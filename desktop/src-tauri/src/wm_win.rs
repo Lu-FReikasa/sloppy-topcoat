@@ -5,11 +5,13 @@
 //! machine. In particular: that the hook's events arrive for every top-level window (out of
 //! context, our own windows included), that `DWMWA_EXTENDED_FRAME_BOUNDS` on a per-monitor-v2
 //! thread gives physical pixels on screens of different DPI, the elevation and full-screen tests,
+//! the path of the foreground process for the screenshot-tool check (#843),
 //! and that `SetForegroundWindow` is allowed right after Topcoat's own hotkey (documented
 //! behaviour; spike b was skipped by the maintainer's choice).
 
 use std::sync::{Mutex, OnceLock};
 
+use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{
     DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
@@ -19,7 +21,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
 use windows::Win32::System::Threading::{
-    OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+    OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::UI::HiDpi::{
@@ -185,6 +188,31 @@ unsafe fn elevated(hwnd: HWND) -> bool {
     .is_ok();
     let _ = CloseHandle(token);
     !ok || e.TokenIsElevated != 0
+}
+
+/// The executable of the window in front (its full path), or None when there is none or its
+/// process cannot be asked (an elevated one). Only the path is read, never a title (#843: is a
+/// screenshot tool in front?).
+pub fn foreground_exe() -> Option<String> {
+    unsafe {
+        let front = GetForegroundWindow();
+        if front.is_invalid() {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(front, Some(&mut pid));
+        if pid == 0 {
+            return None;
+        }
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok =
+            QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len)
+                .is_ok();
+        let _ = CloseHandle(p);
+        ok.then(|| String::from_utf16_lossy(&buf[..len as usize]))
+    }
 }
 
 /// Alt+Shift+arrow: decide on the tracked windows, then bring the window forward. Called from the

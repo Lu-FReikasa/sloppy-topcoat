@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
+import { ablagen, shelve } from "./ablagen";
 import { NodeDetail, type SaveNotice } from "./NodeDetail";
 import { NewProject } from "./ProjectForms";
 import { ProjectSettings } from "./ProjectSettings";
-import { ProjectView } from "./ProjectView";
+import { ProjectView, type ReasonFor } from "./ProjectView";
 import { TemplatesPage } from "./TemplatesPage";
 import { TrashPage } from "./TrashPage";
 import { TodayView } from "./TodayView";
@@ -50,6 +51,8 @@ export function ProjectPage({
   const [hubZone, setHubZone] = useState("UTC");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // closing or reopening the open Akte asks for a reason first (D138)
+  const [reasonFor, setReasonFor] = useState<ReasonFor | null>(null);
 
   // the outcome of a save in the open node's panel, said beside its Save button: the page's own
   // line stands at the top of the tree, which is scrolled away or covered by the panel
@@ -279,14 +282,27 @@ export function ProjectPage({
           <p className="project-muted">{t("project.empty")}</p>
         ) : (
           <ul className="project-list">
-            {projects.map((p) => (
-              <li key={p.id}>
+            {shelve(projects).map(({ project: p, depth, tooDeep }) => (
+              <li key={p.id} className={`project-depth-${depth}`}>
                 <button
                   type="button"
                   className={`project-row${p.id === selected ? " is-selected" : ""}`}
                   onClick={() => select(p.id)}
                 >
-                  <span className="project-name">{p.title}</span>
+                  <span className="sr-only">
+                    {t(depth === 0 ? "project.ablage" : "project.akte")}:{" "}
+                  </span>
+                  <span className="project-name" title={p.title}>
+                    {p.title}
+                  </span>
+                  {tooDeep && (
+                    <span
+                      className="project-too-deep"
+                      title={t("project.tooDeepHelp")}
+                    >
+                      {t("project.tooDeep")}
+                    </span>
+                  )}
                   <span className="project-muted">
                     {t(`project.statuses.${p.status}`)}
                   </span>
@@ -296,9 +312,14 @@ export function ProjectPage({
           </ul>
         )}
         <NewProject
-          onCreate={(title, description) =>
+          ablagen={ablagen(projects ?? [])}
+          onCreate={(title, description, parentId) =>
             write(async () => {
-              const created = await api.createProject({ title, description });
+              const created = await api.createProject({
+                title,
+                description,
+                parent_id: parentId,
+              });
               select(created.id);
             }, t("project.created"))
           }
@@ -421,6 +442,8 @@ export function ProjectPage({
             fail={fail}
             setError={setError}
             setMessage={setMessage}
+            reasonFor={reasonFor}
+            setReasonFor={setReasonFor}
           />
         )}
       </section>

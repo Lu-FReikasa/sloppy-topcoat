@@ -25,6 +25,11 @@ def agent(user_id: uuid.UUID = DEV_ADMIN_ID) -> Caller:
     return Caller(user_id, False, "agent", application="project", task_id=uuid.uuid4())
 
 
+def person(user_id: uuid.UUID = DEV_ADMIN_ID) -> Caller:
+    """The person's click on a prepared card (api/project.py _apply_call)."""
+    return Caller(user_id, False, "gui", application="project")
+
+
 @pytest.fixture
 def tools(client: TestClient) -> ProjectTools:
     return ProjectTools(client.app.state.sessionmaker, "Europe/Berlin")
@@ -46,20 +51,28 @@ def test_no_writing_tool_deletes() -> None:
 
 
 async def test_create_and_move_a_project(tools: ProjectTools, store: ProjectStore) -> None:
-    parent = await call(tools, "project.create", {"title": "Parent", "identifier": "PAR"})
+    # an agent only prepares them (D138); the person's click makes and moves the Akte
+    staged = await call(tools, "project.create", {"title": "Parent", "identifier": "PAR"})
+    assert staged["staged"] is True and staged["applied"] is False
+    assert await store.list_projects(DEV_ADMIN_ID) == []
+    parent = await call(tools, "project.create", {"title": "Parent", "identifier": "PAR"}, person())
     assert parent["identifier"] == "PAR" and parent["status"] == "active"
-    child = await call(tools, "project.create", {"title": "Child", "parent_id": parent["id"]})
-    assert child["parent_id"] == parent["id"]
-    moved = await call(
-        tools,
-        "project.move",
-        {"project_id": child["id"], "revision": child["revision"], "parent_id": None},
+    child = await call(
+        tools, "project.create", {"title": "Child", "parent_id": parent["id"]}, person()
     )
+    assert child["parent_id"] == parent["id"]
+    move = {"project_id": child["id"], "revision": child["revision"], "parent_id": None}
+    assert (await call(tools, "project.move", move))["staged"] is True
+    moved = await call(tools, "project.move", move, person())
     assert moved["parent_id"] is None
 
 
 async def test_a_second_project_with_the_same_title_is_refused(tools: ProjectTools) -> None:
-    await call(tools, "project.create", {"title": "Only one"})
+    await call(tools, "project.create", {"title": "Only one"}, person())
+    with pytest.raises(ToolError) as exc:
+        await call(tools, "project.create", {"title": "Only one"}, person())
+    assert exc.value.status == 422
+    # an agent hears it when it prepares the card, not after the click
     with pytest.raises(ToolError) as exc:
         await call(tools, "project.create", {"title": "Only one"})
     assert exc.value.status == 422
@@ -196,7 +209,9 @@ async def test_duplicate_copies_the_structure_not_the_history(
     await store.create_node(
         DEV_ADMIN_ID, source.id, kind="report", title="Finding", report_kind="note"
     )
-    copy = await call(tools, "project.duplicate", {"project_id": str(source.id), "title": "Copy"})
+    args = {"project_id": str(source.id), "title": "Copy"}
+    assert (await call(tools, "project.duplicate", args))["staged"] is True
+    copy = await call(tools, "project.duplicate", args, person())
     assert copy["title"] == "Copy" and copy["id"] != str(source.id)
     titles = [n.title for n in await store.tree(DEV_ADMIN_ID, uuid.UUID(copy["id"]))]
     assert titles == ["Topic", "Task"]  # the report stays behind

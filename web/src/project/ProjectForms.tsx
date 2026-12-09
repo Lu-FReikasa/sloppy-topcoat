@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   PROJECT_GRANTS,
+  type Project,
   type ProjectGrant,
   type ProjectNode,
   type ProjectReportKind,
@@ -19,17 +20,26 @@ const REPORT_KINDS: readonly ProjectReportKind[] = [
 ];
 
 export function NewProject({
+  ablagen,
   onCreate,
 }: {
-  onCreate: (title: string, description: string) => void;
+  ablagen: Project[];
+  onCreate: (
+    title: string,
+    description: string,
+    parentId: string | null,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [parent, setParent] = useState("");
+  // an Ablage that went away (trashed, deleted) is no longer offered
+  const parentId = ablagen.some((a) => a.id === parent) ? parent : "";
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    onCreate(title.trim(), description.trim());
+    onCreate(title.trim(), description.trim(), parentId || null);
     setTitle("");
     setDescription("");
   };
@@ -43,6 +53,17 @@ export function NewProject({
           onChange={(e) => setTitle(e.target.value)}
           maxLength={200}
         />
+      </label>
+      <label>
+        {t("project.inAblage")}
+        <select value={parentId} onChange={(e) => setParent(e.target.value)}>
+          <option value="">{t("project.newAblage")}</option>
+          {ablagen.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.title}
+            </option>
+          ))}
+        </select>
       </label>
       <label>
         {t("project.description")}

@@ -6,6 +6,8 @@ use std::io::{BufRead, Read, Write};
 
 use serde::{Deserialize, Serialize};
 
+use crate::browser::{self, Browsers, Miss, Page, Tab};
+use crate::capture;
 use crate::guide::{self, Control, Event, Guides, Refusal};
 use crate::registry::{self, RegKey};
 use crate::rules::Rules;
@@ -39,6 +41,11 @@ pub struct Request {
     /// `guide_control`: `stop` or `skip`.
     #[serde(default, rename = "do")]
     pub action: String,
+    /// `browser_page`: the browser (`chrome.exe`) and its tab, as `browser_tabs` named them (#322).
+    #[serde(default)]
+    pub browser: String,
+    #[serde(default)]
+    pub tab: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -180,6 +187,18 @@ pub struct Reply {
     /// restarted).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub gone: bool,
+    /// `browser_tabs`: the tabs the person allowed in the browser extension (#322).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<Vec<Tab>>,
+    /// `browser_page`: the page of one of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<Page>,
+    /// `browser_tabs`, `browser_page`: no browser with the Topcoat extension is connected.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_browser: bool,
+    /// `capture` (#323): the picture of the window (`window` names it), for a local vision model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<capture::Picture>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
 }
@@ -211,6 +230,11 @@ pub trait Desktop {
     fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String>;
     /// The guide of this session (#318), shared with the thread that draws its frame.
     fn guides(&self) -> &Guides;
+    /// The browsers whose Topcoat extension is connected now (#322).
+    fn browsers(&self) -> &Browsers;
+    /// A picture of one top-level window, never the screen (#323): scaled to fit `max_side`
+    /// pixels, as JPEG. Asked only for a window [`listed_window`] let through.
+    fn capture(&self, handle: &str, max_side: u32) -> Result<capture::Image, String>;
 }
 
 /// The window class of every Chromium-based program (Chrome, Edge, Electron).
@@ -219,12 +243,20 @@ const DOCUMENT: &str = "Document";
 
 /// `tree`: the window must be one `windows` lists now and passes the same rules (its program,
 /// title, AppUserModelID and second check); then its tree is read, checked whole and cut.
-fn answer_tree(handle: &str, rules: &Rules, desktop: &dyn Desktop, reply: &mut Reply) {
+/// The window a `tree` or `capture` request names, when `windows` lists it now and the rules
+/// let it be read (its program, title, AppUserModelID and second check); otherwise the reply says
+/// why (`error`, or `withheld`) and there is none.
+pub(crate) fn listed_window(
+    handle: &str,
+    rules: &Rules,
+    desktop: &dyn Desktop,
+    reply: &mut Reply,
+) -> Option<Window> {
     let all = match desktop.windows() {
         Ok(all) => all,
         Err(e) => {
             reply.error = e;
-            return;
+            return None;
         }
     };
     let Some(mut w) = all
@@ -232,18 +264,27 @@ fn answer_tree(handle: &str, rules: &Rules, desktop: &dyn Desktop, reply: &mut R
         .find(|w| !handle.is_empty() && w.handle == handle)
     else {
         reply.error = "no such window: ask for the windows again".into();
-        return;
+        return None;
     };
     // an unverified browser is withheld whole (#362): no need to look into it
     if rules.needs_private_check(&w.process, &w.class) && !rules.unverified_browser(&w.process) {
         w.private_check = desktop.private_check(&w.handle);
     }
     if rules.window_withheld(&w) {
-        reply.tree = Some(Vec::new());
         reply.withheld = 1;
         reply.browsers_unverified = usize::from(rules.unverified_browser(&w.process));
-        return;
+        return None;
     }
+    Some(w)
+}
+
+fn answer_tree(handle: &str, rules: &Rules, desktop: &dyn Desktop, reply: &mut Reply) {
+    let Some(w) = listed_window(handle, rules, desktop, reply) else {
+        if reply.withheld > 0 {
+            reply.tree = Some(Vec::new());
+        }
+        return;
+    };
     let chromium = w.class.eq_ignore_ascii_case(CHROMIUM_CLASS);
     let has_page = |nodes: &[TreeNode]| nodes.iter().any(|n| n.control_type == DOCUMENT);
     let mut nodes = match desktop.tree(handle) {
@@ -386,6 +427,30 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
             };
             reply.gone = !desktop.guides().control(&req.guide, what);
         }
+        "browser_tabs" => match desktop.browsers().tabs(&rules, browser::WAIT) {
+            Ok((tabs, withheld)) => {
+                reply.tabs = Some(tabs);
+                reply.withheld = withheld;
+            }
+            Err(Miss::NoBrowser) => {
+                reply.tabs = Some(Vec::new());
+                reply.no_browser = true;
+            }
+            Err(Miss::Withheld) => reply.tabs = Some(Vec::new()),
+            Err(Miss::Error(e)) => reply.error = e,
+        },
+        "browser_page" => {
+            match desktop
+                .browsers()
+                .page(&req.browser, req.tab, &rules, browser::WAIT)
+            {
+                Ok(p) => reply.page = Some(p),
+                Err(Miss::NoBrowser) => reply.no_browser = true,
+                Err(Miss::Withheld) => reply.withheld = 1,
+                Err(Miss::Error(e)) => reply.error = e,
+            }
+        }
+        "capture" => capture::answer(&req.handle, &rules, desktop, &mut reply),
         _ => reply.error = "unknown request".into(),
     }
     reply
@@ -457,6 +522,8 @@ mod tests {
         seen: std::cell::RefCell<Vec<String>>,
         settled: std::cell::Cell<usize>,
         guides: Guides,
+        browsers: Browsers,
+        captures: std::cell::RefCell<Vec<(String, u32)>>,
     }
 
     impl Desktop for Fake {
@@ -511,6 +578,24 @@ mod tests {
         fn guides(&self) -> &Guides {
             &self.guides
         }
+        fn browsers(&self) -> &Browsers {
+            &self.browsers
+        }
+
+        fn capture(&self, handle: &str, max_side: u32) -> Result<capture::Image, String> {
+            self.captures
+                .borrow_mut()
+                .push((handle.to_string(), max_side));
+            // a JPEG that shrinks with the side asked for: 1 byte per 4 pixels of the side
+            let n = (max_side as usize) * (max_side as usize) / 4;
+            let mut jpeg = vec![0xFF, 0xD8, 0xFF];
+            jpeg.resize(n.max(3), 7);
+            Ok(capture::Image {
+                width: max_side,
+                height: max_side / 2,
+                jpeg,
+            })
+        }
     }
 
     fn win(title: &str, process: &str) -> Window {
@@ -551,6 +636,8 @@ mod tests {
             seen: std::cell::RefCell::new(Vec::new()),
             settled: std::cell::Cell::new(0),
             guides: Guides::new("test".into()),
+            browsers: Browsers::default(),
+            captures: std::cell::RefCell::new(Vec::new()),
         }
     }
 
@@ -1019,5 +1106,153 @@ mod tests {
         assert!(line.len() < MAX_REQUEST, "{}", line.len());
         let got = ask(&f, &line);
         assert!(got[0]["guide"].is_string(), "{got:?}");
+    }
+
+    #[test]
+    fn the_browser_ops_say_when_no_browser_is_connected_and_relay_one_that_is() {
+        use std::io::{BufReader, Write as _};
+        let f = fake();
+        let r = ask(
+            &f,
+            r#"{"v":1,"op":"browser_tabs"}
+"#,
+        );
+        assert_eq!(r[0]["no_browser"], true);
+        assert_eq!(r[0]["tabs"], serde_json::json!([]));
+        let r = ask(
+            &f,
+            r#"{"v":1,"op":"browser_page","browser":"chrome.exe","tab":7}
+"#,
+        );
+        assert_eq!(r[0]["no_browser"], true);
+        assert!(r[0].get("page").is_none());
+
+        // a fake extension: lists one tab and gives its page
+        let (from_helper, to_ext) = std::io::pipe().unwrap();
+        let (from_ext, mut to_helper) = std::io::pipe().unwrap();
+        std::thread::spawn(move || {
+            let mut lines = BufReader::new(from_helper).lines();
+            while let Some(Ok(line)) = lines.next() {
+                let req: serde_json::Value = serde_json::from_str(&line).unwrap();
+                let mut a = if req["op"] == "tabs" {
+                    serde_json::json!({"tabs": [{"tab": 7, "url": "https://example.org/", "title": "Example"}]})
+                } else {
+                    serde_json::json!({"page": {"tab": 7, "url": "https://example.org/", "title": "Example", "text": "# Hello"}})
+                };
+                a["id"] = req["id"].clone();
+                writeln!(to_helper, "{a}").unwrap();
+            }
+        });
+        f.browsers.add(browser::Conn::start(
+            "chrome.exe",
+            BufReader::new(from_ext),
+            Box::new(to_ext),
+        ));
+        let r = ask(
+            &f,
+            r#"{"v":1,"op":"browser_tabs"}
+"#,
+        );
+        assert_eq!(r[0]["tabs"][0]["browser"], "chrome.exe");
+        assert!(r[0].get("no_browser").is_none());
+        let r = ask(
+            &f,
+            r#"{"v":1,"op":"browser_page","browser":"chrome.exe","tab":7}
+"#,
+        );
+        assert_eq!(r[0]["page"]["text"], "# Hello");
+        // the person's deny list reaches the browser too
+        let r = ask(
+            &f,
+            r#"{"v":1,"op":"browser_page","browser":"chrome.exe","tab":7,"deny":["chrome.exe"]}
+"#,
+        );
+        assert_eq!(r[0]["withheld"], 1);
+    }
+
+    #[test]
+    fn a_capture_is_of_one_listed_window_that_the_rules_let_through() {
+        let mut f = fake();
+        for (i, w) in f.windows.iter_mut().enumerate() {
+            w.handle = format!("0x{i}");
+        }
+        let first = f.windows[3].handle.clone(); // "Diary", notes.exe
+        f.trees = std::cell::RefCell::new(vec![vec![
+            node(0, "Window", "Diary", "notes.exe"),
+            node(1, "Pane", "", "notes.exe"),
+        ]]);
+        let r = ask(
+            &f,
+            &format!("{{\"v\":1,\"op\":\"capture\",\"handle\":\"{first}\"}}\n"),
+        );
+        assert_eq!(r[0]["image"]["content_type"], "image/jpeg");
+        assert_eq!(r[0]["window"]["process"], "notes.exe");
+        assert!(r[0]["image"]["data"].as_str().unwrap().starts_with("/9j/"));
+        // a big picture is taken again smaller until it fits
+        let sides: Vec<u32> = f.captures.borrow().iter().map(|(_, s)| *s).collect();
+        assert_eq!(sides, [1280, 960]);
+        // a password manager and Topcoat itself are never taken; nor a window not listed
+        for h in [f.windows[1].handle.clone(), f.windows[2].handle.clone()] {
+            let r = ask(
+                &f,
+                &format!("{{\"v\":1,\"op\":\"capture\",\"handle\":\"{h}\"}}\n"),
+            );
+            assert_eq!(r[0]["withheld"], 1, "{h}");
+            assert!(r[0].get("image").is_none());
+        }
+        let r = ask(&f, "{\"v\":1,\"op\":\"capture\",\"handle\":\"0xdead\"}\n");
+        assert!(r[0]["error"].as_str().unwrap().contains("no such window"));
+        // the person's own deny list too
+        let r = ask(
+            &f,
+            &format!(
+                "{{\"v\":1,\"op\":\"capture\",\"handle\":\"{first}\",\"deny\":[\"notes.exe\"]}}\n"
+            ),
+        );
+        assert_eq!(r[0]["withheld"], 1);
+        assert_eq!(
+            f.captures.borrow().len(),
+            2,
+            "nothing withheld was captured"
+        );
+    }
+
+    #[test]
+    fn a_capture_is_withheld_when_the_window_hosts_a_withheld_program() {
+        // the picture shows a hosted child window too: the same element check as `tree`
+        for hosted in [
+            node(1, "Pane", "Vault", "keepassxc.exe"),
+            node(1, "Pane", "", ""),
+            node(1, "Window", "InPrivate", "notes.exe"),
+        ] {
+            let mut f = fake();
+            for (i, w) in f.windows.iter_mut().enumerate() {
+                w.handle = format!("0x{i}");
+            }
+            let h = f.windows[3].handle.clone();
+            f.trees = std::cell::RefCell::new(vec![vec![
+                node(0, "Window", "Diary", "notes.exe"),
+                hosted.clone(),
+            ]]);
+            let r = ask(
+                &f,
+                &format!("{{\"v\":1,\"op\":\"capture\",\"handle\":\"{h}\"}}\n"),
+            );
+            assert_eq!(r[0]["withheld"], 1, "{hosted:?}");
+            assert!(r[0].get("image").is_none());
+            assert!(f.captures.borrow().is_empty(), "{hosted:?}");
+        }
+        // no tree to check: no picture either
+        let mut f = fake();
+        for (i, w) in f.windows.iter_mut().enumerate() {
+            w.handle = format!("0x{i}");
+        }
+        let h = f.windows[3].handle.clone();
+        let r = ask(
+            &f,
+            &format!("{{\"v\":1,\"op\":\"capture\",\"handle\":\"{h}\"}}\n"),
+        );
+        assert!(r[0]["error"].is_string() && r[0].get("image").is_none());
+        assert!(f.captures.borrow().is_empty());
     }
 }

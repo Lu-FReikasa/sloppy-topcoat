@@ -14,6 +14,7 @@ import { ListView } from "./ListView";
 import { AskAgent, NewNode, ScopeEditor } from "./ProjectForms";
 import { ProjectMenu } from "./ProjectMenu";
 import { QuickAdd } from "./QuickAddForm";
+import { ReasonForm } from "./ReasonForm";
 import { TableView } from "./TableView";
 import { Timeline } from "./Timeline";
 import type {
@@ -28,6 +29,12 @@ import { LAYOUTS, type useProjectTree } from "./useProjectTree";
 
 type ProjectTree = ReturnType<typeof useProjectTree>;
 type ProjectDetailState = ReturnType<typeof useProjectDetail>;
+
+/** The Akte whose close or reopen waits for a reason (D138). */
+export interface ReasonFor {
+  id: string;
+  mode: "close" | "reopen";
+}
 
 /** The selected project in the middle of the Projekte page (ProjectPage): its head with the "⋯"
  *  menu, the tabs (tree, timeline, change sets, chains) and the tree in the chosen layout, with
@@ -44,6 +51,8 @@ export function ProjectView({
   fail,
   setError,
   setMessage,
+  reasonFor,
+  setReasonFor,
 }: {
   api: ApiClient;
   current: Project;
@@ -57,6 +66,8 @@ export function ProjectView({
   fail: (err: unknown) => void;
   setError: (text: string | null) => void;
   setMessage: (text: string | null) => void;
+  reasonFor: ReasonFor | null;
+  setReasonFor: (next: ReasonFor | null) => void;
 }) {
   const tabList = useTabList();
   const { t } = useTranslation();
@@ -252,7 +263,21 @@ export function ProjectView({
                   tree.unselect();
                 }, t("project.trashed")),
             },
-            ...(current.status !== "dropped"
+            current.status === "closed"
+              ? {
+                  key: "reopen",
+                  label: t("project.reopen"),
+                  onSelect: () =>
+                    setReasonFor({ id: current.id, mode: "reopen" }),
+                }
+              : {
+                  key: "close",
+                  label: t("project.close"),
+                  onSelect: () =>
+                    setReasonFor({ id: current.id, mode: "close" }),
+                },
+            ...(current.status !== "dropped" &&
+            current.status !== "closed"
               ? [
                   {
                     key: "archive",
@@ -274,6 +299,35 @@ export function ProjectView({
       </header>
       {notices}
 
+      {current.status === "closed" && (
+        <p className="project-muted">{t("project.closedHint")}</p>
+      )}
+      {reasonFor?.id === current.id && (
+        <ReasonForm
+          key={`${current.id}-${reasonFor.mode}`}
+          mode={reasonFor.mode}
+          onCancel={() => setReasonFor(null)}
+          onSubmit={(reason) => {
+            const mode = reasonFor.mode;
+            setReasonFor(null);
+            void write(
+              () =>
+                (mode === "close"
+                  ? api.closeProject
+                  : api.reopenProject
+                ).call(api, current.id, {
+                  revision: current.revision,
+                  reason,
+                }),
+              t(
+                mode === "close"
+                  ? "project.closedDone"
+                  : "project.reopenedDone",
+              ),
+            );
+          }}
+        />
+      )}
       {naming && (
         <form
           className="project-form project-bar"

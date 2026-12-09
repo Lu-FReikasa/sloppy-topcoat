@@ -84,7 +84,7 @@ describe("WorkspacesAdmin", () => {
     fireEvent.change(within(form).getByLabelText("Schlüssel"), { target: { value: "office" } });
     fireEvent.change(within(form).getByLabelText("Anwendung"), { target: { value: "Büro" } });
     fireEvent.click(within(form).getByLabelText("Chat"));
-    fireEvent.click(within(form).getByLabelText("Ablage"));
+    fireEvent.click(within(form).getByLabelText("Bibliothek"));
     fireEvent.click(within(form).getByLabelText("nur Admin"));
     fireEvent.click(within(form).getByLabelText("Alle Werkzeuggruppen"));
     fireEvent.click(within(form).getByLabelText("Dokumente"));
