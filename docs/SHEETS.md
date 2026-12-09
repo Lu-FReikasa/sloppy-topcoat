@@ -1,0 +1,92 @@
+# Sheets
+
+The program Sheets keeps a person's chord sheets: a song's chords over its lyrics, shown for guitar or
+piano, in any key, with or without a capo. Code: `hub/src/topcoat_hub/sheets/` (the music),
+`hub/src/topcoat_hub/api/sheets.py` (the routes, listed in [HUB-API.md](HUB-API.md#sheets)),
+`web/src/sheets/` (the GUI).
+
+**The rule of the program:** the music is computed, never guessed by a model. Chords are parsed,
+transposed and spelled by the key here; a capo is a view of the chords that sound; two sheets are
+compared after both are brought into degrees of their key. A model only helps a research: it reads what
+a page says about its version and writes the report. The numbers come from the package.
+
+## Data model
+
+Every row belongs to one person (`user_id`, D20); another person's sheet or setlist is a 404, whatever
+its id.
+
+| table | what it holds |
+|---|---|
+| `sheets` | one sheet: `title`, `artist`, `instrument` (`guitar` / `piano`), `key`, `capo` (0-12), `capo_view`, `view_transpose` (-11..11), `version_note`, `chordpro` (the stored text), `sources` (what a research found, each as ChordPro of its own), `report_id` (the research report in the Ablage) |
+| `setlists` | the order of songs for one evening: `name` |
+| `setlist_items` | one song of a setlist, in `position` order: `sheet_id`, `newest` |
+
+**The stored form.** A sheet is stored normalised: parsed and written again as ChordPro with the chords
+**as they sound**, the capo as `{x_capo}`, and a key (estimated from the chords when the text names
+none, `keys.py`). `key` and `capo` repeat what the text says so the list needs no parsing. A plain
+"chords over lyrics" page (`format: plain`) is turned into ChordPro first (`plaintext.py`, the column of
+each chord kept on its syllable). Cleaning rules run on every import (`rules.py`: chord lines outside
+brackets become real chords, tab staves and the page header go). They are idempotent.
+
+**Versions and songs.** A sheet is one *version*. Which sheets are versions of one *song* is decided in
+the web only (`web/src/sheets/group.ts`: same title and artist, compared case- and punctuation-free);
+the newest version of a song is the one in use (library, setlists, stage, print). The hub stores no song
+key (maintainer decision on #617: keep it in the web until setlists grow). `setlist_items.newest` is stored
+as the GUI sends it; the hub does not resolve it. The hub uses the same grouping in one place only
+(`store.song_key`): when a sheet is deleted, setlist items that name it move to the newest other version
+of its song, and only the last version of a song leaves the setlists.
+
+**Limits.** A sheet text is at most 100 000 characters (`MAX_TEXT`); a setlist holds at most 200 songs
+(`MAX_ITEMS`), a person at most 500 setlists (`MAX_SETLISTS`).
+
+## Capo and transposition
+
+There are three different things, and only one of them changes the stored sheet:
+
+| | what it does | stored? |
+|---|---|---|
+| `capo` (PATCH) | keeps the sound, changes the shapes: the stored chords stay, `{x_capo}` changes | yes |
+| `transpose` (PATCH) | rewrites the sheet in another key, by semitones (-11..11) | yes, the chords change |
+| `view_transpose` (PATCH) | the key the sheet *opens* in; the chords stay as stored, 0 is the original key | only the choice |
+| `instrument`, `capo_view`, `transpose` (GET query) | this one view only | no |
+
+The view (`render.py`): the guitar with `capo_view` shows the shapes played with the capo and names their
+key; without it, and always on the piano, it shows the chords that sound. A view transposition moves what
+sounds; the capo stays where it is. `original_key` in the view is the key without the transposition (the
+way back). Chords are spelled with sharps or flats by the key, and German names (H, B) are read.
+
+**Compare** (`compare.py`, `GET /api/sheets/{id}/compare`): the sheet against one of its sources
+(`?source=n`) or another sheet (`?other=id`), after transposition and capo are taken out. It names
+exactly where they differ: transposition, capo, form (parts and their order), chords and lyrics, line by
+line; a chord placed one word earlier or later counts as the same place.
+
+## The research profile `sheets`
+
+`POST /api/sheets/research` searches the web for a song's chord sheets and keeps the best one. It is a
+research *profile*: a contract of what a research delivers to the program that asked for it. Most of it
+is the hub's own exact work (`research.py`):
+
+1. **find**: `web.search` through a node; Ultimate Guitar tab pages first (a tab page lists the other
+   versions of the song), then other chord pages that print the sheet in `<pre>`.
+2. **read**: each page with `web.fetch` as markup (`format: html`, node 0.2.17 and later; the text form
+   loses the columns that place a chord), parsed in `sources.py`.
+3. **identify**: artist and title against the request, the lyrics against a reference (lrclib.net), the
+   page's own words (live, acoustic, cover, remix, demo, piano version), tuning and kind of tab. A model
+   may add a short judgement per source; without one the checks stand alone.
+4. **choose**: the source that agrees most with the others (chords after transposition), weighed by
+   votes, among those of the same song and version; then cleaned with what the other sources say
+   (`tidy.py`: header lines and notes removed, unnamed parts named, verses written once filled in).
+5. **compare and file**: the chosen sheet against every other source, filed as a report in the Ablage
+   (Research), the sheet saved with its `sources` and `report_id`.
+
+**Where data goes.** The research leaves the network only through the `web.*` tools of a node the person
+may use (the provenance rule, #220/#257): the search query is the song, artist and wish the person typed;
+a page is fetched only when a search of the same run returned it. The one URL the hub builds itself is
+the lyrics lookup, made from the person's own request; it is sent with `person_url` so the node can tell
+it from a search hit. The model's judgement runs on the hub's own gateway (no external LLM API).
+
+**Limits of a run** (`service.py`, `research.py`): at most 2 running per person (429 `busy`), at most 6
+sources read, 3 more Ultimate Guitar versions of the song besides the first, 3 other sites. A job lives in
+the hub's memory: progress (`steps`, the last 40) is kept for an hour after it ends; the sheet and the
+report it made are stored. No node with `web.search` gives 409 `no_web`; a node whose `web.fetch` cannot
+return markup gives 409 `no_markup`.
