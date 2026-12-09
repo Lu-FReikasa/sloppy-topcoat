@@ -66,11 +66,11 @@ from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.artifact_store import ArtifactStore
 from topcoat_hub.chat import CHARS_PER_TOKEN, hub_language
 from topcoat_hub.config import Settings
-from topcoat_hub.gateway import set_context_need
+from topcoat_hub.gateway import CUT, set_context_need
 from topcoat_hub.github_access import GITHUB_NODE
 from topcoat_hub.identity import IDENTITY_NODE
 from topcoat_hub.inventory import INVENTORY_NODE
-from topcoat_hub.job_log import job_context, set_job_context
+from topcoat_hub.job_log import set_job_context
 from topcoat_hub.knowledge import KNOWLEDGE_NODE, READ_CAPABILITY, SEARCH_CAPABILITY
 from topcoat_hub.memory_scope import scope_for
 from topcoat_hub.memory_store import MemoryStore
@@ -1998,32 +1998,36 @@ class AgentLoop:
             await self._tool(s, action, tools)
 
     async def _move_part(self, s: "_Run", exc: ModelFailure) -> bool:
-        """A part of a research team whose node became busy (yield, game, pause) or went away
-        moves to another free node of its row instead of failing the whole run (#354, live A/B
-        2026-12-06); its prompt cache is lost, its transcript goes with it. Only a run whose model
-        the row chose: a model the person (or the program) named, ``model@node`` above all
-        (#520), fails as before. ``True``: the next turn asks the row again."""
+        """A run whose node became busy (yield, game, pause) or went away, or whose answer broke
+        off there (``cut``: the node unloaded the model under memory pressure while its owner used
+        the machine, live 2026-12-09), moves to another node of its row instead of failing (#354,
+        live A/B 2026-12-06; first only for the parts of a research team). Its prompt cache is
+        lost, its transcript goes with it. Only a run whose model the row chose: a model the
+        person (or the program) named, ``model@node`` above all (#520), fails as before.
+        ``True``: the next turn asks the row again, without the nodes the run left."""
         if (
             not s.row_model
-            or exc.code != "model_unavailable"
+            or (exc.code != "model_unavailable" and exc.reason != CUT)
             or not exc.node
-            or not job_context().part
             or exc.node in s.left_nodes
             or len(s.left_nodes) >= MAX_PART_MOVES
         ):
             return False
         s.left_nodes.add(exc.node)
-        s.model = None  # the row decides again; the node it left cannot take work now
         leave = getattr(self.model, "leave", None)
         if leave is not None:
             leave(s.task_id)  # its claim and lease would else keep it on the node it left
+        # the row decides again, without the nodes the run left: a node that yielded is
+        # "available" again seconds later and would else get the run back (and yield again)
+        row_model = getattr(self.model, "row_model", None)
+        s.model = await row_model(frozenset(s.left_nodes)) if row_model is not None else None
         await self._step(
             s.user_id,
             s.task_id,
             "note",
             {
-                "text": f"{exc.node} cannot take work now (busy or gone): this part moves to "
-                "another free node of its row.",
+                "text": f"{exc.node} cannot take work now (busy, gone, or its answer broke off): "
+                "this run moves to another node of its row.",
                 "moved_from": exc.node,
             },
         )

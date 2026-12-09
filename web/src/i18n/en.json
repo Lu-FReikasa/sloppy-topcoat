@@ -3449,7 +3449,7 @@
         "plan": "{{capability}} on {{node}}: {{reason}}",
         "call": "{{capability}} on {{node}}",
         "note": "{{text}}",
-        "moved": "moved off {{node}} (busy or gone) to another free machine"
+        "moved": "moved off {{node}} (busy, gone or its answer broke off) to another machine"
       }
     },
     "filed": "Filed in the library: {{ids}}",

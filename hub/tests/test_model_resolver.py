@@ -87,6 +87,19 @@ def test_the_gpu_node_busy_with_a_game_moves_the_answer_and_says_why(
     assert "can take it now" in got.reason and "the row chat of the table" in got.reason
 
 
+def test_a_node_the_run_left_is_avoided_while_the_row_has_another(
+    client: TestClient, world
+) -> None:
+    """A run that moved off a node (its answer broke off there) asks the row again without it:
+    the node is free again seconds later and would else get the run back."""
+    assert resolve(client, "answer").node == "node-amd"
+    got = resolve(client, "answer", avoid={"node-amd"})
+    assert (got.node, got.model) == ("node-laptop", "big")
+    assert "node-amd" not in got.requested
+    # a row with no other node gives the first one again (the run's move limit decides then)
+    assert resolve(client, "answer", avoid={"node-amd", "node-laptop"}).node == "node-amd"
+
+
 def test_a_person_s_pick_wins_over_every_list(client: TestClient, world) -> None:
     got = resolve(client, "answer", picked="small@node-laptop")
     assert (got.node, got.model, got.reason) == ("node-laptop", "small", "chosen by the person")
