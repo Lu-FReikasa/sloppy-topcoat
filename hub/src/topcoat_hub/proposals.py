@@ -77,6 +77,8 @@ GUIDE_FOLLOW_SECONDS = 16 * 60
 GUIDE_MISSES = 5
 GUIDE_EVENTS = 200
 PREVIEW_WRITE_LINES = 80
+# the node's check before a folder release card (D137): no answer in time is no refusal
+CHECK_WAIT_SECONDS = 15.0
 
 
 def _norm_path(value: Any) -> str:
@@ -729,6 +731,9 @@ class ProposalService:
                 folder_releases.CHECK_CAPABILITY,
                 {"path": path, "check_release": True},
                 quiet=True,
+                release_check=True,
+                # a slow node must not hold the run: no answer is no refusal
+                wait_seconds=CHECK_WAIT_SECONDS,
             )
         except Exception as exc:  # not switched on, an older node, offline: no answer
             log.info("folder release: the node could not check %s (%s)", path, exc)

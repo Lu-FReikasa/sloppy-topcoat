@@ -699,3 +699,80 @@ def test_a_node_that_cannot_be_asked_still_gets_the_card(client: TestClient, win
     use(client, _finish_with_release(FOLDER))
     t = wait_for(client, start(client, "look at the crash logs of Foo").json()["id"], "done")
     assert [p["input"] for p in t["proposals"]] == [{"path": FOLDER}]
+
+
+def test_only_the_hub_may_ask_check_release(client: TestClient, windows) -> None:
+    """A model (or an API call) could otherwise probe for links and drive types anywhere on the
+    node without a release: check_release is the hub's own question before a card."""
+    node_id, node = windows
+    nid = uuid.UUID(node_id)
+    before = len(node.capability_calls)
+    for via in ("agent", "gui"):
+        with pytest.raises(ToolError) as err:
+            call(
+                client,
+                client.app.state.tools.invoke,
+                Caller(DEV_ADMIN_ID, True, via),
+                nid,
+                "files.list",
+                {"path": "C:\\Somewhere", "check_release": True},
+            )
+        assert err.value.code == "invalid_input" and "files.release" in err.value.message
+    # and the hub's own question carries the field and nothing else
+    with pytest.raises(ToolError):
+        call(
+            client,
+            client.app.state.tools.invoke,
+            Caller(DEV_ADMIN_ID, True, "agent"),
+            nid,
+            "files.list",
+            {"path": "C:\\Somewhere"},
+            release_check=True,
+        )
+    assert len(node.capability_calls) == before
+
+
+def test_an_older_node_is_not_asked_and_leaves_no_failed_row(client: TestClient, windows) -> None:
+    from sqlalchemy import func, select
+
+    node_id, node = windows
+    for c in node.inventory["capabilities"]:
+        if c["name"] == "files.list":
+            c["input_schema"]["properties"].pop("check_release", None)
+    client.portal.call(_set_inventory, client, uuid.UUID(node_id), node.inventory)
+    before = len(node.capability_calls)
+    with pytest.raises(ToolError) as err:
+        call(
+            client,
+            client.app.state.tools.invoke,
+            Caller(DEV_ADMIN_ID, True, "agent"),
+            uuid.UUID(node_id),
+            "files.list",
+            {"path": FOLDER, "check_release": True},
+            quiet=True,
+            release_check=True,
+        )
+    assert err.value.code == "unknown_capability"
+    assert len(node.capability_calls) == before
+
+    async def rows() -> int:
+        async with client.app.state.sessionmaker() as db:
+            return int(
+                await db.scalar(
+                    select(func.count())
+                    .select_from(ToolCall)
+                    .where(ToolCall.capability == "files.list")
+                )
+                or 0
+            )
+
+    assert client.portal.call(rows) == 0
+
+
+async def _set_inventory(client: TestClient, node_id: uuid.UUID, inventory: dict[str, Any]) -> None:
+    from topcoat_hub.models import NodeInventory
+
+    async with client.app.state.sessionmaker() as db:
+        row = await db.get(NodeInventory, node_id)
+        row.inventory = {**inventory}
+        await db.commit()
