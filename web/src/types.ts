@@ -115,6 +115,15 @@ export interface GpuProblem {
   message: string;
 }
 
+/** inventory.parts[]: one part of the node's stack and whether it answers (D132 amendment, #845). */
+export interface NodePart {
+  name: string;
+  kind: "docker-read-proxy" | "docker-restart-proxy" | "model-runner";
+  state: "ok" | "missing" | "denied" | "wrong_version" | "error";
+  version?: string;
+  detail?: string;
+}
+
 /** inventory.voice.dialogue.state */
 export type DialogueState = "off" | "loading" | "warm" | "talking";
 
@@ -167,6 +176,8 @@ export interface NodeSummary {
   gpu_problem?: GpuProblem | null;
   /** The voice models and what runs now (D127); null = voice is off on this node. */
   voice?: VoiceInfo | null;
+  /** The parts of the node's stack (read proxy, restart proxy, model runner); [] = none (#845). */
+  parts?: NodePart[];
   /** config.allowed_actions, when the hub exposes it in the summary. */
   allowed_actions?: string[];
   /** config.roles: "gpu" = compute node (holds models), "tools" = tool node, "dev" = dev workshop node. */

@@ -37,6 +37,8 @@ class NodeFacts:
     arch: str | None
     hardware: dict[str, Any] | None
     reported: datetime | None
+    # inventory.parts: the node's stack parts (#845); only those that do not answer are named
+    parts: Any = None
 
 
 def _text(value: Any, limit: int = 120) -> str:
@@ -96,6 +98,22 @@ def node_facts(n: NodeFacts) -> list[str]:
         said = _text(problem.get("message") or "", 200)
         out.append(
             f"GPU problem reported: {_text(problem['code'])}" + (f" ({said})" if said else "")
+        )
+    out.extend(_part_problems(n.parts))
+    return out
+
+
+def _part_problems(parts: Any) -> list[str]:
+    """A part of the node's stack that does not answer (D132 amendment, #845): its capabilities are
+    not offered, which a model should know before it asks for them."""
+    out = []
+    for part in parts if isinstance(parts, list) else []:
+        if not isinstance(part, dict) or part.get("state") in (None, "ok"):
+            continue
+        said = _text(part.get("detail") or "", 200)
+        out.append(
+            f"part {_text(part.get('name') or '?')} {_text(part['state'])}"
+            + (f" ({said})" if said else "")
         )
     return out
 
@@ -162,6 +180,7 @@ async def read(db: AsyncSession) -> list[str]:
             arch=node.arch,
             hardware=((inv.inventory or {}).get("hardware") if inv is not None else None),
             reported=inv.updated_at if inv is not None else None,
+            parts=((inv.inventory or {}).get("parts") if inv is not None else None),
         )
         for node, inv in rows
     ]

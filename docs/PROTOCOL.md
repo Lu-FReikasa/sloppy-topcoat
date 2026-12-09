@@ -518,6 +518,14 @@ device?, models, voices, warm_ttl_seconds, state, model?, voice?, since?, warm_u
 runs now. The node sends a fresh inventory whenever the dialogue's state changes. The hub's node view
 (`GET /api/nodes/{id}`) carries both as `gpu_problem` and `voice`; the Machines page shows them.
 
+**Inventory: parts** (additive, #845, D132 amendment). Optional `parts`: the containers of the node's stack that do one
+privileged job each, `{name, kind, state, version?, detail?}` with `kind` `docker-read-proxy`,
+`docker-restart-proxy` or `model-runner` and `state` `ok`, `missing` (the socket does not exist), `denied` (the node
+may not open it), `wrong_version` (a half-updated stack) or `error` (it answered, but not as a part should). The
+node finds its parts through the sockets its config names and asks each once per heartbeat window and on a config
+change; a capability whose part does not answer is `not_offered` naming the part. Absent on nodes without parts.
+The node view (`GET /api/nodes/{id}`) carries them as `parts` (`[]` when none); the node page shows a Parts box.
+
 **Tool mode of the agent (hub).** How the agent talks to a model is set per model — hub setting
 `agent_tool_modes`, `GET/PUT /api/agent/settings` (PUT admin) — to `native` (one function per
 capability plus `finish`, `tool_choice: required`, results as `tool` messages), `json` (the
@@ -1764,6 +1772,8 @@ Additive changes in v1 (no version bump):
 - D127 speed plan: message `dialogue_warm`, error code `gpu_missing`, inventory `hardware.gpu_problem` and `voice`,
   `config.tools.voice.dialogue.warm_ttl_seconds`. A hub without it refuses an inventory that carries `voice` or
   `gpu_problem` (`additionalProperties: false`): update the hub first.
+- #845: inventory `parts`. A hub without it refuses an inventory that carries `parts`
+  (`additionalProperties: false`): update the hub first. No version bump.
 - #488: `model_load_failed` with `code: insufficient_memory` carries `need_mb`, `free_mb`, `reserve_mb`
   (and `reason` for the node's own reloads) and is sent once per verdict; the retry delay of a failed
   automatic load grows from 5 to 30 minutes. Additive (event `data` is a free object); no version bump.

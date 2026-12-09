@@ -11752,6 +11752,14 @@
       "title": "Os",
       "type": "string"
      },
+     "parts": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Parts",
+      "type": "array"
+     },
      "ram_total_mb": {
       "anyOf": [
        {
@@ -11820,6 +11828,7 @@
      "addresses",
      "gpu_problem",
      "voice",
+     "parts",
      "allowed_actions",
      "roles",
      "capabilities",
@@ -12987,6 +12996,14 @@
       "title": "Os",
       "type": "string"
      },
+     "parts": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Parts",
+      "type": "array"
+     },
      "ram_total_mb": {
       "anyOf": [
        {
@@ -13055,6 +13072,7 @@
      "addresses",
      "gpu_problem",
      "voice",
+     "parts",
      "allowed_actions",
      "roles",
      "capabilities",

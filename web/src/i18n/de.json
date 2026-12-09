@@ -4891,6 +4891,28 @@
     "gpuDetectionFailed": "Dieser Rechner kann seine Grafikkarte nicht lesen: Modelle und Stimme laufen auf der CPU, viel zu langsam zum Sprechen. Meist ein Treiber-Update, das einen Neustart braucht.",
     "gpuNoneForBackend": "Dieser Rechner ist für seine Grafikkarte eingerichtet, sieht aber gerade keine: Modelle laufen auf der CPU. Treiber prüfen und den Rechner neu starten."
   },
+  "nodeParts": {
+    "heading": "Teile",
+    "warning": "Nicht jeder Teil antwortet ({{names}}): was ihn braucht, wird erst wieder angeboten, wenn er läuft.",
+    "version": "Version {{version}}",
+    "kind": {
+      "docker-read-proxy": "Docker-Lese-Proxy",
+      "docker-restart-proxy": "Docker-Neustart-Proxy",
+      "model-runner": "Modell-Runner"
+    },
+    "state": {
+      "ok": "antwortet",
+      "missing": "läuft nicht (sein Socket fehlt)",
+      "denied": "kein Zugriff auf seinen Socket",
+      "wrong_version": "andere Version als der Node: Stack aktualisieren",
+      "error": "antwortet falsch"
+    },
+    "needs": {
+      "docker-read-proxy": "Docker-Lesen ist aus",
+      "docker-restart-proxy": "Neustarts nach Klick sind aus",
+      "model-runner": "Modelle können nicht laden"
+    }
+  },
   "guide": {
     "showMe": "Zeig es mir",
     "intro": "Topcoat ändert hier nichts: Es rahmt jedes Bedienelement auf deinem Bildschirm ein, und du machst den Schritt selbst. Strg+Alt+Esc beendet es jederzeit.",

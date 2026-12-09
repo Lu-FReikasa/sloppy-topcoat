@@ -123,3 +123,18 @@ def test_the_hint_says_the_facts_come_first_and_names_stay_off_the_web() -> None
 def test_the_block_stays_short() -> None:
     many = [NodeFacts(f"node-{i:02d}", "linux", None, AMD, DAY) for i in range(40)]
     assert len(machine_facts.lines(many, NONE)) == machine_facts.MAX_MACHINES
+
+
+def test_a_part_that_does_not_answer_is_named_and_one_that_answers_is_not() -> None:
+    parts = [
+        {"name": "docker-read-proxy", "kind": "docker-read-proxy", "state": "ok"},
+        {
+            "name": "model-runner",
+            "kind": "model-runner",
+            "state": "missing",
+            "detail": "socket\nnot there",
+        },
+    ]
+    [line] = machine_facts.lines([NodeFacts("unraid-host", "linux", None, AMD, DAY, parts)], NONE)
+    assert "part model-runner missing (socket not there)" in line
+    assert "docker-read-proxy" not in line
