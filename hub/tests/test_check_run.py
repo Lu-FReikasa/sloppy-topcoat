@@ -481,3 +481,26 @@ def test_the_parts_texts_reach_the_verdict_turn_as_quoted_data() -> None:
     assert json.loads(result.removeprefix("Result: ")).startswith("Fine. Part 9:")
     assert 'State: failed (reason: "boom Part 7")' in lines
 
+
+async def test_a_press_while_the_verdict_is_worded_keeps_the_old_verdict_off_the_new_check(
+    client: TestClient,
+) -> None:
+    """The row is used again on a new press; the old check's wording must not land on it."""
+    pressed: dict[str, Any] = {}
+
+    class PressMeanwhile(Gateway):
+        async def call(self, requested: str, path: str, payload: dict[str, Any], **_: Any) -> Any:
+            if payload.get("response_format") is None and self.calls and not pressed:
+                checker = check_run.Checker(state)
+                pressed["run"] = await checker.start(DEV_ADMIN_ID, True, mid)
+            return await super().call(requested, path, payload)
+
+    state = _state(client, PressMeanwhile(json.dumps(LOOK_ONLY), WORDED))
+    _, mid = await _answer(client)
+    await _check(state, mid)
+    assert pressed, "the verdict turn was not reached"
+    async with client.app.state.sessionmaker() as db:
+        run = await check_run.of_message(db, DEV_ADMIN_ID, mid)
+        assert run is not None
+        assert run.status == "planning"
+        assert run.verdict is None and run.verdict_state is None

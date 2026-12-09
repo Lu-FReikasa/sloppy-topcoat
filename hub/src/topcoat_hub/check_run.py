@@ -524,13 +524,16 @@ class Checker:
             card = await view(db, user_id, run, language)
             if not needs_verdict(card):
                 return
-            # one asker: the row is taken for the wording before the model is called
+            # one asker: the row is taken for the wording before the model is called; its start
+            # time is the token of this run (a new press reuses the row with a new one)
+            started = run.created_at
             taken = await db.execute(
                 text(
                     "UPDATE check_runs SET verdict_state = 'wording', updated_at = now() "
-                    "WHERE id = :r AND user_id = :u AND verdict_state IS NULL"
+                    "WHERE id = :r AND user_id = :u AND verdict_state IS NULL "
+                    "AND created_at = :c"
                 ),
-                {"r": run_id, "u": user_id},
+                {"r": run_id, "u": user_id, "c": started},
             )
             await db.commit()
             if getattr(taken, "rowcount", 0) != 1:
@@ -542,8 +545,15 @@ class Checker:
                 self.state.gateway, ctx["pinned"] or ctx["model"], card, ctx["language"]
             )
         async with self.sessionmaker() as db:
-            run = await db.get(CheckRun, run_id)
-            if run is None or run.user_id != user_id:
+            run = await db.get(CheckRun, run_id, with_for_update=True)
+            # pressed again while the verdict was worded: the row is the new check's now, and
+            # this verdict belongs to the old one
+            if (
+                run is None
+                or run.user_id != user_id
+                or run.created_at != started
+                or run.verdict_state != "wording"
+            ):
                 return
             run.verdict = said
             run.verdict_state = "worded" if said else "none"
