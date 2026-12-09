@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from topcoat_hub import memory_store
@@ -165,3 +165,71 @@ async def test_the_index_is_used_only_from_pgvector_0_8(
         assert await memory_store.use_vector_index(db, 777) is False  # no index of that size
         seen.append(await memory_store._pgvector_version(db))
     assert seen == [(0, 8, 1)]
+
+
+async def test_the_real_index_path_fills_the_limit_past_closer_notes_of_others(
+    clean_db: str, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    """The index path itself, unpatched (pgvector 0.8 or newer, as in CI): the HNSW scan has to
+    walk past more rows of another person than ef_search (40) holds, all closer to the query, and
+    still returns our nearest notes, all of them, in exact order."""
+    rng = random.Random(6080)  # noqa: S311 (test vectors, no secret)
+    other = uuid.uuid4()
+    engine = create_engine(clean_db)
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO users (id, name, role) VALUES (:id, 'user-6080', 'user')"),
+            {"id": str(other)},
+        )
+    engine.dispose()
+    query = _unit(rng, 1024)
+    mine = [(f"m{i}", _unit(rng, 1024), "gateway:bge-m3", DEV_ADMIN_ID) for i in range(30)]
+    theirs = [
+        (f"o{i}", [x + rng.gauss(0, 0.01) for x in query], "gateway:bge-m3", other)
+        for i in range(300)
+    ]
+    _seed(clean_db, [*mine, *theirs])
+    expected = [
+        label
+        for label, v, _, _ in sorted(
+            mine, key=lambda r: -sum(a * b for a, b in zip(query, r[1] or [], strict=True))
+        )[:10]
+    ]
+    memory_store._pgvector.clear()
+    async with sessionmaker() as db:
+        if not await memory_store.use_vector_index(db, 1024):
+            pytest.skip("pgvector older than 0.8: no iterative index scan, the exact scan stays")
+        # the plan a large table gets: the HNSW index, the person filtered on the way (on this
+        # small table the planner would rather take the person's own index; this transaction
+        # drops those and is rolled back)
+        for name in (
+            "ix_memory_items_user_id",
+            "ix_memory_items_core",
+            "ix_memory_items_user_application",
+        ):
+            await db.execute(text(f"DROP INDEX IF EXISTS {name}"))
+        await db.execute(text("SET LOCAL enable_seqscan = off"))
+        # newer pgvector scans iteratively by default; start from "off" so the test shows that
+        # nearest() itself turns it on
+        await db.execute(text("SET LOCAL hnsw.iterative_scan = off"))
+        sent: list[tuple[str, Any]] = []
+
+        def keep(_conn: Any, _cur: Any, stmt: str, params: Any, *_rest: Any) -> None:
+            if "ORDER BY" in stmt:
+                sent.append((stmt, params))
+
+        sync_engine = db.bind.sync_engine  # type: ignore[union-attr]
+        event.listen(sync_engine, "before_cursor_execute", keep)
+        try:
+            found = await MemoryStore(db, DEV_ADMIN_ID).nearest(query, "gateway:bge-m3", 10)
+        finally:
+            event.remove(sync_engine, "before_cursor_execute", keep)
+        stmt, params = sent[-1]
+        raw = await db.connection()
+        cur = await raw.exec_driver_sql("EXPLAIN " + stmt, params)
+        plan = "\n".join(r[0] for r in cur)
+        labels = [i.text for i, _ in found]
+        await db.rollback()
+    memory_store._pgvector.clear()
+    assert "ix_memory_items_embedding_hnsw_1024" in plan
+    assert labels == expected
