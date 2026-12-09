@@ -421,7 +421,7 @@ class ChatDigester:
         models = await self.gateway.list_models()
         allowed = self.gateway.background_allowed()
         chain = await self.gateway.resolver.chain("check")
-        configured = bg.step("check").model
+        configured = ""  # no model is named for the check: the hub picks one (#611)
         nodes = {e["node"] for m in models for e in m["topcoat"]["nodes"]}
         busy = {a["node"] for a in self.gateway.activity()} | set(self._claimed)
         for conversation_id, (user_id, author) in waiting:
