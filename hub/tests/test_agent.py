@@ -620,16 +620,8 @@ def _busy(node: str = "node-amd") -> ModelFailure:
     )
 
 
-@pytest.fixture
-def a_part(monkeypatch) -> None:
-    """The run is a part of a research team (#354): its job context says so."""
-    from types import SimpleNamespace
-
-    monkeypatch.setattr(agent_loop, "job_context", lambda: SimpleNamespace(part=True))
-
-
 def test_a_part_whose_node_becomes_busy_moves_to_another_node_of_its_row(
-    client: TestClient, vm, a_part
+    client: TestClient, vm
 ) -> None:
     """Live A/B 2026-12-06: a part pinned to a desktop that the owner sat down at failed the
     whole run. It moves now (the row is asked again), and says so in its transcript."""
@@ -641,7 +633,7 @@ def test_a_part_whose_node_becomes_busy_moves_to_another_node_of_its_row(
     assert model.models[3] is None  # the turn after the move asks the row again
 
 
-def test_a_part_fails_when_no_other_node_is_left(client: TestClient, vm, a_part) -> None:
+def test_a_part_fails_when_no_other_node_is_left(client: TestClient, vm) -> None:
     # it moved off node-amd; the row's answer is node-amd again (no other node is free): it fails
     use(client, *([_busy()] * 6))
     t = wait_for(client, start(client).json()["id"], "failed")
@@ -649,7 +641,7 @@ def test_a_part_fails_when_no_other_node_is_left(client: TestClient, vm, a_part)
     assert sum(1 for s in t["steps"] if s["data"].get("moved_from")) == 1
 
 
-def test_a_model_the_person_pinned_fails_as_before(client: TestClient, vm, a_part) -> None:
+def test_a_model_the_person_pinned_fails_as_before(client: TestClient, vm) -> None:
     """#520: a model@node the person chose is their choice, a busy node ends the run."""
     use(client, _busy(), _busy(), _busy(), finish("never"))
     t = wait_for(client, start(client, model="big@node-amd").json()["id"], "failed")
@@ -658,7 +650,7 @@ def test_a_model_the_person_pinned_fails_as_before(client: TestClient, vm, a_par
 
 
 def test_a_part_leaves_its_lease_on_each_move_and_stops_after_the_last_one(
-    client: TestClient, vm, a_part
+    client: TestClient, vm
 ) -> None:
     """Each move releases the run's claim and lease once (no double release, nothing kept on
     the busy node); a part that found every node busy stops after MAX_PART_MOVES moves."""
@@ -674,10 +666,35 @@ def test_a_part_leaves_its_lease_on_each_move_and_stops_after_the_last_one(
     assert left == [task_id] * agent_loop.MAX_PART_MOVES
 
 
-def test_a_run_that_is_no_part_fails_as_before(client: TestClient, vm) -> None:
-    use(client, _busy(), _busy(), _busy(), finish("never"))
+def test_a_cut_answer_moves_the_run_off_its_node_and_the_row_avoids_it(
+    client: TestClient, vm
+) -> None:
+    """Live 2026-12-09: a research run on the owner's desktop lost its answer when the node
+    unloaded the model under memory pressure (``cut``), and the whole run failed. It moves now,
+    also when it is no part of a research team, and the row is asked without the node it left."""
+    cut = ModelFailure(
+        "the node ended the answer: interrupted", code="model_error", reason="cut", node="lu-pc"
+    )
+    model = use(client, cut, tool("vm-docker", "system.info"), finish("ok"))
+    asked: list[frozenset[str]] = []
+
+    async def row_model(avoid: frozenset[str]) -> str:
+        asked.append(avoid)
+        return "big@node-nvidia"
+
+    model.row_model = row_model  # type: ignore[attr-defined]
+    t = wait_for(client, start(client).json()["id"], "done")
+    assert t["summary"] == "ok"
+    assert [s["data"]["moved_from"] for s in t["steps"] if s["data"].get("moved_from")] == ["lu-pc"]
+    assert asked == [frozenset({"lu-pc"})]
+    assert model.models[1] == "big@node-nvidia"  # the next turn goes where the row now says
+
+
+def test_a_cut_answer_without_a_bound_node_fails_as_before(client: TestClient, vm) -> None:
+    """Nothing says which node broke off (no pin, no lease): there is nothing to avoid."""
+    use(client, ModelFailure("the node ended the answer", code="model_error", reason="cut"))
     t = wait_for(client, start(client).json()["id"], "failed")
-    assert t["stop_reason"] == "model_unavailable"
+    assert not [s for s in t["steps"] if s["data"].get("moved_from")]
 
 
 # --- cancel and continue --------------------------------------------------------------------

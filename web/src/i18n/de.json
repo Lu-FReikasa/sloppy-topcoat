@@ -3449,7 +3449,7 @@
         "plan": "{{capability}} auf {{node}}: {{reason}}",
         "call": "{{capability}} auf {{node}}",
         "note": "{{text}}",
-        "moved": "von {{node}} (belegt oder weg) auf eine andere freie Maschine gewechselt"
+        "moved": "von {{node}} (belegt, weg oder Antwort abgebrochen) auf eine andere Maschine gewechselt"
       }
     },
     "filed": "In der Bibliothek: {{ids}}",

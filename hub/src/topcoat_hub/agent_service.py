@@ -125,6 +125,15 @@ class GatewayModel:
             await self.gateway.resolver.resolve(role, application=context.application)
         ).requested
 
+    async def row_model(self, avoid: frozenset[str]) -> str:
+        """The row's model for the current run again, without the nodes in ``avoid`` (a run that
+        moved off them, see AgentLoop._move_part); a row with no other node names them again."""
+        context = job_context()
+        choice = await self.gateway.resolver.resolve(
+            context.role or "agent", application=context.application, avoid=avoid
+        )
+        return choice.requested
+
     async def _modes(self) -> dict[str, str]:
         async with self.sessionmaker() as db:
             value = await get_hub_setting(db, TOOL_MODES_KEY)
