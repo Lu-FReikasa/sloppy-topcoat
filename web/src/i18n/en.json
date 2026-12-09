@@ -4355,6 +4355,7 @@
     "running": "working",
     "newTitle": "New chat",
     "newWith": "New chat with {{app}}",
+    "newMenu": "Start a chat with another application",
     "newFailed": "The chat could not be started. Try again."
   },
   "confirm": {
