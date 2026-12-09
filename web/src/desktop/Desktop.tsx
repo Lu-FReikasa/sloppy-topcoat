@@ -107,6 +107,7 @@ import {
   keysOf,
   loadNests,
   followZoom,
+  moveProgram,
   rects as nestRects,
   reveal,
   saveNests,
@@ -141,6 +142,8 @@ interface Props {
 
 // Alt+arrow keys of the nest (nest v2): up goes in one level, down out, 0 shows everything
 const NEST_KEYS: Readonly<Record<string, "in" | "out" | "all">> = { ArrowUp: "in", ArrowDown: "out", "0": "all" };
+// Ctrl+Shift+arrow in the nest: the window in front goes to that side of its neighbour (#349)
+const NEST_SIDE = { left: "left", right: "right", up: "top", down: "bottom" } as const;
 // wheel events closer together than this are one gesture, so one flick zooms one level
 const WHEEL_GESTURE_MS = 250;
 /** How long the line "no assistant figure is installed" stays (AltGr+C without a figure, #20). */
@@ -951,7 +954,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     }
     // measured: the places are final, so the transition coming back starts nothing
     for (const w of windows) w.style.transition = "";
-  }, [nest.zoom]);
+  }, [nest.zoom, nest.tree]);
   // the windows' places read for a zoom belong to that zoom only: one that changed nothing must not
   // leave them for a later move (they would be stale by then)
   useLayoutEffect(() => {
@@ -964,6 +967,28 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       ),
     [zoomNest, state.focus],
   );
+  // Ctrl+Shift+arrow (#349): the window in front moves to that side of the window next to it, and
+  // the others make room (the nest's own split rule); the move plays like a zoom
+  const nestMove = useCallback(
+    (key: string, dir: keyof typeof NEST_SIDE): boolean => {
+      const target = neighbour(windowBoxes(), key, dir);
+      if (!target || target === key) return false;
+      const el = stage.current;
+      nestFrom.current = el
+        ? new Map([...el.querySelectorAll<HTMLElement>(".dt-program:not(.dt-pane)")].map((w) => [w.dataset.program ?? "", w.getBoundingClientRect()]))
+        : null;
+      setNest((n) => {
+        const tree = moveProgram(n.tree, key, target, NEST_SIDE[dir]);
+        return tree === n.tree ? n : { tree, zoom: followZoom(n.tree, n.zoom, tree) };
+      });
+      return true;
+    },
+    [],
+  );
+  // After Ctrl+arrow the person walks the windows by keyboard: plain arrows go on moving the focus
+  // while it sits on a window's frame, until a click or any other key ends the walk (#349). A
+  // click alone never starts it, so arrows inside a program keep scrolling and choosing.
+  const walking = useRef(false);
 
   // The keys of the desktop. Attached while the drawing is committed (layout effect), not after
   // it: a passive effect can run a moment after the windows are already on screen, and a key
@@ -999,16 +1024,50 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
           return;
         }
       }
-      // Ctrl+arrow: the focus goes to the neighbouring window in that direction (every layout). Not
-      // inside a text field: there Ctrl+arrow moves by word or paragraph, and Ctrl+Alt is AltGr on
-      // Windows, so an extra modifier would type characters instead.
-      const dir = e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey ? arrowDirection(e.key) : null;
+      const arrow = arrowDirection(e.key);
+      const bare = !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
+      // a plain arrow walks on only while the walk lasts and the focus sits on a window's frame
+      const walk =
+        arrow !== null &&
+        bare &&
+        walking.current &&
+        e.target instanceof HTMLElement &&
+        e.target.dataset.program !== undefined;
+      if (!walk && e.key !== "Control" && e.key !== "Shift") walking.current = false;
+      // Ctrl+Shift+arrow in the nest: the window in front moves that way, the others make room
+      // (#349). Not in a text field, where it selects by word.
+      if (
+        arrow &&
+        nestKeys &&
+        e.ctrlKey &&
+        e.shiftKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        state.focus &&
+        !typing(e.target) &&
+        !e.defaultPrevented
+      ) {
+        if (nestMove(state.focus, arrow)) e.preventDefault();
+        return;
+      }
+      // Ctrl+arrow: the focus goes to the neighbouring window in that direction (every layout), and
+      // plain arrows go on from there (the walk above). Not inside a text field: there Ctrl+arrow
+      // moves by word or paragraph, and Ctrl+Alt is AltGr on Windows, so an extra modifier would
+      // type characters instead.
+      const dir = (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) || walk ? arrow : null;
       if (dir && !typing(e.target) && !e.defaultPrevented) {
         const next = neighbour(windowBoxes(), state.focus ?? "", dir);
         if (next) {
           e.preventDefault();
+          walking.current = true;
           change((s) => openProgram(s, next));
           requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-program="${next}"]`)?.focus());
+        } else if (state.focus) {
+          // at the edge the focus stays, and the walk starts (or goes on) from the window in front
+          e.preventDefault();
+          walking.current = true;
+          const here = state.focus;
+          if (!walk) document.querySelector<HTMLElement>(`[data-program="${here}"]`)?.focus();
         }
         return;
       }
@@ -1052,7 +1111,15 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [palette, state.focus, programs, change, focusChat, overlay, single, toggleTalk, nestKeys, nestStep, nestZoom.length, callTalk]);
+  }, [palette, state.focus, programs, change, focusChat, overlay, single, toggleTalk, nestKeys, nestStep, nestMove, nestZoom.length, callTalk]);
+  // a click anywhere ends the keyboard walk: the arrows belong to what was clicked
+  useEffect(() => {
+    const stop = () => {
+      walking.current = false;
+    };
+    window.addEventListener("pointerdown", stop, true);
+    return () => window.removeEventListener("pointerdown", stop, true);
+  }, []);
 
   // Alt+wheel and a touchpad pinch (a wheel event with ctrlKey) zoom the nest: up or apart in, down
   // or together out. A plain wheel stays the programs' scrolling. One gesture is one level: events
