@@ -19,6 +19,7 @@ import (
 	"topcoat/node/internal/backoff"
 	"topcoat/node/internal/diskfree"
 	"topcoat/node/internal/gguf"
+	"topcoat/node/internal/parts"
 	"topcoat/node/internal/pressure"
 	"topcoat/node/internal/proc"
 	"topcoat/node/internal/protocol"
@@ -124,6 +125,8 @@ type Agent struct {
 	// caps is the capability registry for toolsCfg (E2-04); capSem limits concurrent calls.
 	caps     *capability.Registry
 	toolsCfg *protocol.ToolsConfig
+	// parts are the containers of this node's stack (D132 amendment, #845); empty without config.parts.
+	parts *parts.Monitor
 	// images is the image runner for imagesCfg (D126); nil = off.
 	images    runner.ImageRunner
 	imagesCfg *protocol.ImagesConfig
@@ -254,6 +257,7 @@ func New(opts Options) (*Agent, error) {
 		press:        pressure.New(protocol.Pressure{}, nil),
 		yc:           yield.New(protocol.Yield{}),
 		dedicatedGPU: true,
+		parts:        parts.NewMonitor(),
 	}
 	if a.queue == nil {
 		q, skipped, err := store.OpenQueue(opts.Dir.QueuePath(), store.DefaultQueueCap)
@@ -389,6 +393,7 @@ func (a *Agent) applyConfig(cfg protocol.NodeConfig, hash string) {
 	}
 	a.dedicatedGPU = dedicated
 	a.cfg = &cfg
+	a.parts.Configure(parts.Specs(&cfg))
 	a.cfgHash = hash
 	var old runner.ModelRunner
 	if a.run == nil || !a.runnerCfg.Equal(cfg.Runner) {
@@ -617,6 +622,22 @@ func (a *Agent) sendHeartbeat(ctx context.Context) {
 		return
 	}
 	a.sendLive(env, false)
+	a.checkParts(ctx)
+}
+
+// checkParts asks the parts of the node's stack once per heartbeat (#845). When one starts or stops
+// answering, the hub gets a fresh inventory: the capabilities it offers change with it.
+func (a *Agent) checkParts(ctx context.Context) {
+	infos, changed := a.parts.Check(ctx)
+	if !changed {
+		return
+	}
+	for _, p := range infos {
+		if p.State != protocol.PartOK {
+			a.log.Warn("part of the stack does not answer", "part", p.Name, "state", p.State, "detail", p.Detail)
+		}
+	}
+	a.sendInventory(ctx)
 }
 
 func (a *Agent) loadedModels(ctx context.Context) []protocol.LoadedModel {
@@ -701,6 +722,12 @@ func (a *Agent) inventory(ctx context.Context) (protocol.Envelope, error) {
 		(inv.Runner.Backend == protocol.BackendCUDA || inv.Runner.Backend == protocol.BackendVulkan) {
 		inv.Hardware.GPUProblem = &protocol.GPUProblem{Code: protocol.GPUNoneForBackend,
 			Message: "the runner uses " + inv.Runner.Backend + " but no GPU is seen: models run on the CPU"}
+	}
+	// the last check, or a first one now (the handshake's inventory comes before any heartbeat);
+	// before the capabilities, which leave out what a silent part needs)
+	inv.Parts = a.parts.Last()
+	if inv.Parts == nil {
+		inv.Parts, _ = a.parts.Check(ctx)
 	}
 	inv.Capabilities = a.capabilityInfos()
 	inv.Update = a.updateInfo()

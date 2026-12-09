@@ -359,6 +359,9 @@ type NodeConfig struct {
 	Transfer *TransferConfig `json:"transfer,omitempty"`
 	// Images switches the image runner on (stable-diffusion.cpp, D126); nil = off.
 	Images *ImagesConfig `json:"images,omitempty"`
+	// Parts: this node runs as one service with parts (D132 amendment, #845); the sockets of its
+	// proxies belong to containers of its stack and are reported as inventory.parts.
+	Parts bool `json:"parts,omitempty"`
 }
 
 // Direct model transfer defaults (E2-07).

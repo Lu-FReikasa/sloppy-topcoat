@@ -32,6 +32,9 @@ func (a *Agent) capabilityInfos() []protocol.CapabilityInfo {
 	}
 	var out []protocol.CapabilityInfo
 	for _, n := range reg.Names() {
+		if part, _ := a.parts.Missing(n); part != "" {
+			continue // its part of the stack does not answer: not offered (D132 rule 3, #845)
+		}
 		c, _ := reg.Get(n)
 		info := capability.InfoOf(c)
 		out = append(out, protocol.CapabilityInfo{Name: n, Description: info.Description, ReadOnly: info.ReadOnly, Scratch: info.Scratch, Manage: info.Manage, URLOrigin: info.URLOrigin, Release: info.Release, InputSchema: c.InputSchema()})
@@ -131,6 +134,9 @@ func (a *Agent) runCapability(ctx context.Context, args map[string]json.RawMessa
 	c, found := reg.Get(name)
 	if !found {
 		return nil, errorf(protocol.ErrNotAllowed, "capability %s is not offered by this node version", name), nil
+	}
+	if part, why := a.parts.Missing(name); part != "" {
+		return nil, errorf(protocol.ErrNotAllowed, "capability %s is not offered right now: part %s of this node does not answer (%s)", name, part, why), nil
 	}
 	info := capability.InfoOf(c)
 	isBuild, isHub := strings.HasPrefix(name, "build."), strings.HasPrefix(name, "hub.")

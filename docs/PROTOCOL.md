@@ -526,6 +526,15 @@ node finds its parts through the sockets its config names and asks each once per
 change; a capability whose part does not answer is `not_offered` naming the part. Absent on nodes without parts.
 The node view (`GET /api/nodes/{id}`) carries them as `parts` (`[]` when none); the node page shows a Parts box.
 
+**Config `parts`** (boolean, #845). On, the sockets of `tools.docker_host` (the read proxy) and
+`tools.docker_write_host` (the restart proxy) are parts of the node's stack. The node asks each with
+`GET /_topcoat/part` (no query, no body; the answer is `{"kind", "version"}`, never passed to Docker) once per
+heartbeat and with every inventory. A part whose state changes makes the node send a fresh inventory; while a part
+does not answer, the capabilities that need it (`docker.ps/inspect/logs/stats`, `compose.projects/logs` need the read
+proxy, `docker.restart` and `compose.restart` the restart proxy) are left out of the inventory and a call to one of
+them is refused with `not_allowed` naming the part. Collecting capabilities (`inventory.snapshot`, `health.check`,
+`logs.digest`) stay offered and say per section what they could not read. Off or absent: no parts, as before.
+
 **Tool mode of the agent (hub).** How the agent talks to a model is set per model — hub setting
 `agent_tool_modes`, `GET/PUT /api/agent/settings` (PUT admin) — to `native` (one function per
 capability plus `finish`, `tool_choice: required`, results as `tool` messages), `json` (the
@@ -1772,7 +1781,7 @@ Additive changes in v1 (no version bump):
 - D127 speed plan: message `dialogue_warm`, error code `gpu_missing`, inventory `hardware.gpu_problem` and `voice`,
   `config.tools.voice.dialogue.warm_ttl_seconds`. A hub without it refuses an inventory that carries `voice` or
   `gpu_problem` (`additionalProperties: false`): update the hub first.
-- #845: inventory `parts`. A hub without it refuses an inventory that carries `parts`
+- #845: inventory `parts`, config `parts`. A hub without it refuses an inventory that carries `parts`
   (`additionalProperties: false`): update the hub first. No version bump.
 - #488: `model_load_failed` with `code: insufficient_memory` carries `need_mb`, `free_mb`, `reserve_mb`
   (and `reason` for the node's own reloads) and is sent once per verdict; the retry delay of a failed

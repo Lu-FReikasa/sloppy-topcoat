@@ -802,6 +802,10 @@
         }
       }
     },
+    "parts": {
+      "type": "boolean",
+      "description": "this node runs as one service with parts (D132 amendment, #845): the sockets of tools.docker_host (read proxy) and tools.docker_write_host (restart proxy) belong to containers of its stack. The node asks each part for its kind and version once per heartbeat, reports them as inventory.parts and does not offer a capability whose part does not answer. Absent or false = no parts (PCs, other hosts)"
+    },
     "transfer": {
       "type": "object",
       "additionalProperties": false,
