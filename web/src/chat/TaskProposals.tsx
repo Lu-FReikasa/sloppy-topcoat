@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
-import { ProposalCard } from "../agent/Proposals";
+import { ProposalCard } from "../shell/ProposalCard";
 import type { AgentProposal } from "../types";
 
 /** What a check of this chat proposed (file changes of the workshop, D99): one card per change
