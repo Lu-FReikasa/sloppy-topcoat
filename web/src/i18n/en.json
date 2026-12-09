@@ -24,7 +24,7 @@
     "settings": "Settings",
     "memory": "Memory",
     "tasks": "Tasks",
-    "project": "Projects",
+    "project": "Cases",
     "knowledge": "Knowledge",
     "instructions": "Instructions",
     "inventory": "Inventory",
@@ -815,7 +815,7 @@
       "research": "What Research knows for itself.",
       "dev": "What Dev knows: repositories, branches, how the tests run, the notes of a day of work. They go stale quickly and are checked against the real state.",
       "admin": "What Admin knows about your machines and systems. These notes go stale fast, so the care run checks them against the servers and corrects them with evidence.",
-      "project": "What Projects knows: how planning goes, which decisions stand and what is open. The projects themselves live in their tree, not here.",
+      "project": "What Cases knows: how planning goes, which decisions stand and what is open. The cases themselves live in their tree, not here.",
       "archive": "Notes put away because they were not useful, not reliable any more and unused for a long time. Nothing is deleted by age; you can restore any of them.",
       "core": "What the assistant knows about you as a person: who you are, what you like, how you want answers. Every program reads it, except the sensitive branches you did not release for it."
     },
@@ -939,7 +939,7 @@
         "knowledge": "Knowledge",
         "development": "Development",
         "infrastructure": "Infrastructure",
-        "project": "Projects"
+        "project": "Cases"
       },
       "person": "you",
       "decides": "decides: {{who}}",
@@ -971,7 +971,7 @@
         "knowledge": "Topics, sources and what was found out",
         "development": "Repositories, code, tests, the workshop",
         "infrastructure": "Servers, devices, services, the network",
-        "project": "Projects being planned: description, the numbered tree, open questions"
+        "project": "Cases being planned: description, the numbered tree, open questions"
       },
       "seeded": {
         "health": "Health",
@@ -1639,7 +1639,7 @@
       "screen": "Your screen (read only)",
       "workshop": "Dev workshop",
       "trace": "How an answer was handled",
-      "project": "Projects",
+      "project": "Cases",
       "wiki": "Wiki",
       "sheets": "Sheets"
     }
@@ -2487,7 +2487,7 @@
     "admin": "Administration",
     "chat": "Chat",
     "research": "Research",
-    "project": "Projects",
+    "project": "Cases",
     "inbox": "Inbox",
     "incognito": "Incognito",
     "settings": "Settings",
@@ -2602,7 +2602,7 @@
       "research": "Research",
       "dev": "Dev",
       "admin": "Admin",
-      "project": "Projects"
+      "project": "Cases"
     },
     "kind": {
       "memory_question": "A question about your notes",
@@ -2667,7 +2667,7 @@
     },
     "criticalHint": "I approve sending this secret-bearing hand-over once",
     "title": "Hand-overs",
-    "intro": "Hand this request to another application. The agent prepares the request first; you read it, and only then it is sent. Every hand-over keeps a file (Akte): the request, the report with its sources and the steps.",
+    "intro": "Hand this request to another application. The agent prepares the request first; you read it, and only then it is sent. Every hand-over keeps a dossier: the request, the report with its sources and the steps.",
     "introIncognito": "Hand the question of this tab to an application. Only the question goes, no context, and nothing says it came from a tab.",
     "note": "Optional: say in a few words what should be done",
     "prepare": "Prepare the request",
@@ -2695,12 +2695,12 @@
       "failed": "failed",
       "cancelled": "withdrawn"
     },
-    "fileOpen": "Open the file",
-    "fileClose": "Close the file",
+    "fileOpen": "Open the dossier",
+    "fileClose": "Close the dossier",
     "fileCopy": "Copy as Markdown",
     "fileDownload": "Download (.md)",
     "filed": "Filed in the knowledge base: {{path}}",
-    "fileFailed": "The file could not be loaded.",
+    "fileFailed": "The dossier could not be loaded.",
     "fullText": "Full request",
     "group": {
       "waiting": "Waiting for you",
@@ -2710,15 +2710,15 @@
     }
   },
   "project": {
-    "title": "Projects",
-    "loading": "Loading the projects …",
-    "projects": "Projects",
-    "empty": "No projects yet. Create the first one on the left.",
-    "pick": "Pick a project on the left.",
-    "newProject": "New project",
+    "title": "Cases",
+    "loading": "Loading the areas and cases …",
+    "projects": "Areas and cases",
+    "empty": "No areas yet. Create the first one on the left.",
+    "pick": "Pick an area or a case on the left.",
+    "newProject": "New case or area",
     "titleLabel": "Title",
     "description": "Description",
-    "noDescription": "No description yet. Write here what this project is about.",
+    "noDescription": "No description yet. Write here what this case is about.",
     "create": "Create",
     "statuses": {
       "active": "Active",
@@ -2726,8 +2726,8 @@
       "done": "Done",
       "dropped": "Archived"
     },
-    "archive": "Archive project",
-    "archived": "The project is archived.",
+    "archive": "Archive",
+    "archived": "This is archived.",
     "scope": "Grants for the agent",
     "scopeHelp": "What the project agent may do in this project. Anything not set is not allowed.",
     "scopeNever": "Never allowed: pushing, merging, applying updates, deploying, deleting.",
@@ -2778,7 +2778,7 @@
     "app": {
       "research": "Research",
       "dev": "Development",
-      "project": "Projects",
+      "project": "Cases",
       "admin": "Administration",
       "adminRights": "admin rights"
     },
@@ -2827,7 +2827,7 @@
     "decline": "Decline",
     "ask": "Ask the project agent",
     "askPlaceholder": "What should the agent plan, check or look at?",
-    "runScope": "The agent may change the entries of “{{project}}” on its own, until this run ends. Nothing outside this project, nothing is deleted, and every change shows in the Akte.",
+    "runScope": "The agent may change the entries of “{{project}}” on its own, until this run ends. Nothing outside it, nothing is deleted, and every change shows in its history.",
     "send": "Send to the agent",
     "started": "The project agent has started a run. Its answer appears in the Tasks page.",
     "conflict": "This changed meanwhile. The page was reloaded; check it and try again.",
@@ -3016,8 +3016,8 @@
       "agent": "Agent",
       "system": "System"
     },
-    "verifyChain": "Check the Akte",
-    "chainOk": "The chain of the Akte is intact.",
+    "verifyChain": "Check the history",
+    "chainOk": "The chain of the history is intact.",
     "chainBroken": "The chain is broken: {{problems}}",
     "viaChangeSet": "via a change set",
     "history": "History",
@@ -3037,7 +3037,7 @@
     "trashed": "Moved to the trash.",
     "restore": "Restore",
     "restored": "Restored.",
-    "trashedProjects": "Projects",
+    "trashedProjects": "Areas and cases",
     "trashedNodes": "Entries",
     "cancel": "Cancel",
     "deleteForGood": "Delete for good",
@@ -3147,7 +3147,7 @@
       "foreign": "from outside"
     },
     "apps": {
-      "project": "Projects",
+      "project": "Cases",
       "research": "Research",
       "dev": "Development",
       "admin": "Administration"
@@ -3235,7 +3235,13 @@
     },
     "labDigest": "Lab digest in my inbox",
     "labDigestHelp": "Every hour while nobody chats and once at night the hub reads the logs, health and monitors of the machines you may read, and puts what is new in your inbox (held back in the quiet hours).",
-    "labDigestHubOff": "The lab digest is switched off for the whole hub."
+    "labDigestHubOff": "The lab digest is switched off for the whole hub.",
+    "inAblage": "In area",
+    "newAblage": "none: a new area",
+    "ablage": "Area",
+    "akte": "Case",
+    "tooDeep": "too deep",
+    "tooDeepHelp": "This sits inside a case. A case sits only directly in an area: move it into an area, or link it to the case."
   },
   "incognito": {
     "title": "Incognito",
@@ -4146,7 +4152,7 @@
     "takeOverTitle": "Into the wiki",
     "takeOverNew": "Wiki: {{path}} - new page",
     "takeOverVersion": "Wiki: {{path}} - version {{n}}",
-    "takeOverChars": "{{chars}} characters. From then on this text is the page; the assistants of Projects and Administration read it.",
+    "takeOverChars": "{{chars}} characters. From then on this text is the page; the assistants of Cases and Administration read it.",
     "takeOverConfirm": "Take over",
     "takeOverUnchanged": "The page {{path}} already has this text.",
     "takenOver": "Taken over as version {{n}}.",
@@ -4294,7 +4300,7 @@
     "newChat": "New chat",
     "purpose": {
       "research": "Have questions researched thoroughly; reports and sources in the shelf.",
-      "project": "Plan projects: tasks, decisions, open questions.",
+      "project": "Your areas and cases: tasks, decisions, open questions.",
       "wiki": "Read and arrange Topcoat's wiki.",
       "dev": "Repositories, tests and the assistant's workshop.",
       "files": "See and edit files on the machines.",

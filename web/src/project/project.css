@@ -188,6 +188,27 @@
   cursor: pointer;
 }
 
+/* D138: Ablagen at the top level, their Akten one step in */
+.project-depth-0 > .project-row .project-name {
+  font-weight: 600;
+}
+
+.project-depth-1 > .project-row {
+  padding-left: 1.5rem;
+}
+
+.project-depth-2 > .project-row {
+  padding-left: 2.5rem;
+}
+
+.project-too-deep {
+  font-size: 0.75rem;
+  padding: 0 0.3rem;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  color: var(--warn, #b58100);
+}
+
 .project-row:hover,
 .project-row.is-selected {
   background: color-mix(in srgb, currentColor 10%, transparent);

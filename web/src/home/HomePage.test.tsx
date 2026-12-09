@@ -20,7 +20,7 @@ describe("HomePage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Research/ }));
     expect(asked).toBe(true);
     expect(takeIntent()).toEqual({ module: "page.research", props: {}, program: "research" });
-    expect(screen.getByRole("button", { name: "Ablage" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bibliothek" })).toBeTruthy();
   });
 
   it("starts a chat with an application, and with Start's own assistant, from Start (#813)", async () => {

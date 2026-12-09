@@ -64,6 +64,7 @@ from topcoat_hub.project_events import SYSTEM, Actor, EventLog, verify
 from topcoat_hub.project_fields import FieldError, check_dates, iso, normalize
 from topcoat_hub.project_filter import compile_filter
 from topcoat_hub.project_labels import LabelMixin
+from topcoat_hub.project_links import LinkMixin
 from topcoat_hub.project_mandates import MandateMixin
 from topcoat_hub.project_messages import MessageMixin
 from topcoat_hub.project_progress import progress
@@ -127,6 +128,9 @@ MUTATORS = (
     "revoke_mandate",
     "use_mandate",
     "note_mandate",
+    "seed_ablagen",
+    "link_projects",
+    "end_project_link",
 )
 # changes that belong to no project: a label's definition is a person's own, only its use on a node
 # is a line in that node's project
@@ -166,7 +170,12 @@ READS = (
     "get_view",
     "search_nodes",
     "latest_events",
+    "deep_project_ids",
+    "links_of",
 )
+
+
+AKTE_IN_AKTE = "an Akte sits directly in an Ablage; an Akte cannot hold another Akte (link it)"
 
 
 def _check_identifier(value: str | None) -> str | None:
@@ -198,6 +207,7 @@ SEARCH_CAP = 2000  # more matches than this are cut: narrow the filter
 class ProjectStore(
     CompleteMixin,
     LabelMixin,
+    LinkMixin,
     MandateMixin,
     MessageMixin,
     RelationMixin,
@@ -258,7 +268,9 @@ class ProjectStore(
             raise Invalid(str(exc)) from exc
         async with self._sessionmaker() as db:
             if parent_id is not None:
-                await get_project(db, user_id, parent_id)
+                parent = await get_project(db, user_id, parent_id)
+                if parent.parent_id is not None:
+                    raise Invalid(AKTE_IN_AKTE)
                 project.parent_id = parent_id
             db.add(project)
             await flush(db, "a project with this title or identifier exists")
@@ -349,21 +361,23 @@ class ProjectStore(
     async def _check_parent_project(
         self, db: AsyncSession, user_id: uuid.UUID, project: Project, parent_id: uuid.UUID | None
     ) -> None:
-        """A project may sit below another project of the person, never below itself or its own
-        descendants."""
+        """A project may sit directly below a top-level project of the person (an Akte in an
+        Ablage, D138), never below itself, below an Akte, or below anything while it holds projects
+        itself (its Akten would end up two levels down)."""
         if parent_id is None:
             return
-        seen = {project.id}
-        current: Project | None = await get_project(db, user_id, parent_id)
-        while current is not None:
-            if current.id in seen:
-                raise Invalid("a project cannot sit below itself")
-            seen.add(current.id)
-            current = (
-                None
-                if current.parent_id is None
-                else await get_project(db, user_id, current.parent_id)
-            )
+        if parent_id == project.id:
+            raise Invalid("a project cannot sit below itself")
+        parent = await get_project(db, user_id, parent_id)
+        if parent.parent_id is not None:
+            raise Invalid(AKTE_IN_AKTE)
+        held = await db.scalar(
+            select(Project.id)
+            .where(owned(Project, user_id), Project.parent_id == project.id)
+            .limit(1)
+        )
+        if held is not None:
+            raise Invalid("an Ablage that holds Akten cannot move into another Ablage")
 
     async def set_scope(
         self, user_id: uuid.UUID, project_id: uuid.UUID, *, revision: int, scope: Any

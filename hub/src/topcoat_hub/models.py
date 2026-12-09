@@ -89,6 +89,8 @@ class User(Base):
     project_quiet_start: Mapped[int | None] = mapped_column(SmallInteger)
     project_quiet_end: Mapped[int | None] = mapped_column(SmallInteger)
     project_digest_hour: Mapped[int | None] = mapped_column(SmallInteger)
+    # D138: when the default Ablagen were set up for this person (once; None = not yet)
+    ablagen_seeded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # D133: the person switched their own lab digest off (the hub-wide switch is a setting)
     lab_digest_off: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # L1 (D60): the profile that decides which workspaces and tool groups the person is offered;
@@ -2138,6 +2140,42 @@ class ProjectRelation(Base):
         UUID(as_uuid=True), ForeignKey("project_nodes.id", ondelete="CASCADE"), index=True
     )
     kind: Mapped[str] = mapped_column(String(14))
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ProjectLink(Base):
+    """A link between two projects of one person (D138): an Akte that builds on (``builds_on``) or
+    refers to (``refers_to``) another, read "``from_id`` builds on / refers to ``to_id``". An Akte
+    never holds an Akte; this is how one case points at another. One open row per pair and kind;
+    ending it sets ``valid_to``, nothing is deleted while both projects exist. Personal (D20): only
+    through :class:`topcoat_hub.project_links.LinkMixin`, which scopes by ``user_id``."""
+
+    __tablename__ = "project_links"
+    __table_args__ = (
+        CheckConstraint("kind IN ('builds_on', 'refers_to')", name="ck_project_links_kind"),
+        CheckConstraint("from_id <> to_id", name="ck_project_links_self"),
+        Index(
+            "uq_project_links_open",
+            "from_id",
+            "to_id",
+            "kind",
+            unique=True,
+            postgresql_where=text("valid_to IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    from_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    to_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(12))
     valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

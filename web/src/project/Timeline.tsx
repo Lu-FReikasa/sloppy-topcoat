@@ -8,6 +8,7 @@ export const KIND_GROUPS: Record<string, string[]> = {
   project: [
     "project.created", "project.updated", "project.from_template", "project.archived",
     "project.scope_changed", "project.trashed", "project.restored", "project.purged",
+    "project.seeded", "project.linked", "project.unlinked",
   ],
   node: [
     "node.created", "node.updated", "node.moved", "node.status_changed", "node.completed",

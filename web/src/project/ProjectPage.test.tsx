@@ -87,6 +87,27 @@ describe("ProjectPage", () => {
       expect(api.createProject).toHaveBeenCalledWith({
         title: "Home-Lab",
         description: "Operations",
+        parent_id: null,
+      }),
+    );
+  });
+
+  it("creates an Akte inside the Ablage picked in the form", async () => {
+    const api = fakeApi({ project: project(), nodes: [] });
+    render(<ProjectPage api={api as unknown as ApiClient} />);
+    await screen.findByRole("button", { name: /Topcoat/ });
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "NAS" },
+    });
+    fireEvent.change(screen.getByLabelText("In area"), {
+      target: { value: project().id },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(api.createProject).toHaveBeenCalledWith({
+        title: "NAS",
+        description: "",
+        parent_id: project().id,
       }),
     );
   });
@@ -240,7 +261,7 @@ describe("ProjectPage", () => {
       new ApiError(409, "conflict", "stale"),
     );
     await openProject(api);
-    chooseProjectAction("Archive project");
+    chooseProjectAction("Archive");
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("alert").textContent ?? "").toContain(
       "changed meanwhile",

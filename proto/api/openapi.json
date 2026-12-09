@@ -7879,6 +7879,131 @@
     "title": "LastToolCall",
     "type": "object"
    },
+   "LinkBody": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "enum": [
+       "builds_on",
+       "refers_to"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "to_id": {
+      "format": "uuid",
+      "title": "To Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "to_id",
+     "kind"
+    ],
+    "title": "LinkBody",
+    "type": "object"
+   },
+   "LinkList": {
+    "additionalProperties": false,
+    "properties": {
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/LinkOut"
+      },
+      "title": "Links",
+      "type": "array"
+     }
+    },
+    "required": [
+     "links"
+    ],
+    "title": "LinkList",
+    "type": "object"
+   },
+   "LinkOut": {
+    "additionalProperties": false,
+    "description": "A link between two projects (D138): ``direction`` ``out`` = this project builds on / refers\nto ``other``, ``in`` = ``other`` builds on / refers to this one.",
+    "properties": {
+     "direction": {
+      "title": "Direction",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "other": {
+      "$ref": "#/components/schemas/LinkedProject"
+     },
+     "valid_from": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valid From"
+     },
+     "valid_to": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valid To"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "direction",
+     "other",
+     "valid_from",
+     "valid_to"
+    ],
+    "title": "LinkOut",
+    "type": "object"
+   },
+   "LinkedProject": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "parent_id"
+    ],
+    "title": "LinkedProject",
+    "type": "object"
+   },
    "ListedConversation": {
     "additionalProperties": false,
     "properties": {
@@ -15370,6 +15495,11 @@
      "title": {
       "title": "Title",
       "type": "string"
+     },
+     "too_deep": {
+      "default": false,
+      "title": "Too Deep",
+      "type": "boolean"
      },
      "trashed_at": {
       "anyOf": [
@@ -35370,6 +35500,46 @@
     "summary": "Update Label"
    }
   },
+  "/api/project/links/{link_id}/end": {
+   "post": {
+    "operationId": "end_link_api_project_links__link_id__end_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "link_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Link Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RelationEnded"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "End Link"
+   }
+  },
   "/api/project/mandates/{mandate_id}/revoke": {
    "post": {
     "description": "Take a mandate back. Orders that have not left yet wait for a click again.",
@@ -37579,6 +37749,106 @@
      }
     },
     "summary": "Export Project"
+   }
+  },
+  "/api/project/projects/{project_id}/links": {
+   "get": {
+    "description": "The links of a project to other Akten (both directions); with ``ended`` the history too.",
+    "operationId": "read_links_api_project_projects__project_id__links_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ended",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Ended",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LinkList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Links"
+   },
+   "post": {
+    "description": "The person links this project to another of theirs (a click on the page, never an agent).",
+    "operationId": "add_link_api_project_projects__project_id__links_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LinkBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LinkList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Link"
    }
   },
   "/api/project/projects/{project_id}/mandates": {

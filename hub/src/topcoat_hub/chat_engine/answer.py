@@ -2330,7 +2330,7 @@ async def _closing_fallback(
 _RESEARCH_LINE = research_chat.STARTED
 # the chat's pointer to the report a research run filed in the Ablage (the document is the answer)
 _RESEARCH_POINTER = {
-    "de": "Der Bericht [„{title}“](#/library/report%3A{id}) liegt in der Ablage.",
+    "de": "Der Bericht [„{title}“](#/library/report%3A{id}) liegt in der Bibliothek.",
     "en": 'The report ["{title}"](#/library/report%3A{id}) is in the library.',
 }
 

@@ -69,6 +69,8 @@ export interface Project {
   color?: string | null;
   identifier?: string | null;
   trashed_at?: string | null;
+  // D138: sits deeper than Ablage/Akte (made before the rule); shown flagged, never moved
+  too_deep?: boolean;
   revision: number;
   created_at: string | null;
   updated_at: string | null;
@@ -263,6 +265,8 @@ export interface ProjectDetail {
 export interface ProjectCreate {
   title: string;
   description: string;
+  /** the Ablage a new Akte goes into (D138); none makes a new Ablage */
+  parent_id?: string | null;
 }
 
 export interface ProjectPatch {

@@ -21,6 +21,7 @@ from topcoat_hub.api.agent_answers import Task
 from topcoat_hub.api.project_answers import (
     LabelList,
     LabelOut,
+    LinkList,
     NodeAt,
     NodeCompleted,
     NodeDiff,
@@ -242,8 +243,12 @@ def _refused(exc: ProjectError) -> HTTPException:
 
 @router.get("/projects", response_model=ProjectList)
 async def list_projects(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
-    projects = await _store(request).list_projects(user.uuid)
-    return {"projects": [project_view(p) for p in projects]}
+    store = _store(request)
+    # D138: the default Ablagen are set up once per person, the first time the list is read
+    await store.seed_ablagen(user.uuid)
+    projects = await store.list_projects(user.uuid)
+    deep = await store.deep_project_ids(user.uuid)
+    return {"projects": [{**project_view(p), "too_deep": p.id in deep} for p in projects]}
 
 
 @router.post("/projects", status_code=201, response_model=ProjectOut)
@@ -277,11 +282,12 @@ async def read_project(
         project = await store.get_project(user.uuid, project_id)
         nodes = await store.tree(user.uuid, project_id, include_trashed=trashed)
         labels = await store.labels_for_nodes(user.uuid, [n.id for n in nodes])
+        deep = await store.deep_project_ids(user.uuid)
     except ProjectError as exc:
         raise _refused(exc) from exc
     done = progress(nodes)
     return {
-        "project": project_view(project),
+        "project": {**project_view(project), "too_deep": project.id in deep},
         "nodes": [
             node_view(n, project.title, progress=done.get(n.id), labels=labels.get(n.id, []))
             for n in nodes
@@ -1175,6 +1181,79 @@ async def end_relation(
     except ProjectError as exc:
         raise _refused(exc) from exc
     return {"id": str(relation.id), "valid_to": relation.valid_to.isoformat()}
+
+
+# --- links between Akten (D138) -------------------------------------------------------------------
+
+
+class LinkBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    to_id: uuid.UUID
+    kind: Literal["builds_on", "refers_to"]
+
+
+async def _link_views(
+    store: ProjectStore, user_id: uuid.UUID, project_id: uuid.UUID, ended: bool
+) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": str(link.id),
+            "kind": link.kind,
+            "direction": "out" if link.from_id == project_id else "in",
+            "other": {
+                "id": str(other.id),
+                "title": other.title,
+                "parent_id": str(other.parent_id) if other.parent_id else None,
+            },
+            "valid_from": link.valid_from.isoformat() if link.valid_from else None,
+            "valid_to": link.valid_to.isoformat() if link.valid_to else None,
+        }
+        for link, other in await store.links_of(user_id, project_id, include_ended=ended)
+    ]
+
+
+@router.get("/projects/{project_id}/links", response_model=LinkList)
+async def read_links(
+    project_id: uuid.UUID,
+    request: Request,
+    ended: bool = False,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """The links of a project to other Akten (both directions); with ``ended`` the history too."""
+    try:
+        return {"links": await _link_views(_store(request), user.uuid, project_id, ended)}
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+
+
+@router.post("/projects/{project_id}/links", status_code=201, response_model=LinkList)
+async def add_link(
+    project_id: uuid.UUID,
+    body: LinkBody,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """The person links this project to another of theirs (a click on the page, never an agent)."""
+    store = _store(request)
+    try:
+        await store.link_projects(user.uuid, project_id, body.to_id, body.kind)
+        return {"links": await _link_views(store, user.uuid, project_id, False)}
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+
+
+@router.post("/links/{link_id}/end", response_model=RelationEnded)
+async def end_link(
+    link_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
+    try:
+        link = await _store(request).end_project_link(user.uuid, link_id)
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    ended = link.valid_to
+    assert ended is not None  # end_project_link sets it
+    return {"id": str(link.id), "valid_to": ended.isoformat()}
 
 
 # --- reminders ------------------------------------------------------------------------------------

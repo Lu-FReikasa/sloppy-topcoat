@@ -222,9 +222,9 @@ describe("Desktop", () => {
     const h = show(desk(["settings"]));
     const settings = await screen.findByRole("region", { name: "Settings" });
     const nav = within(settings).getByRole("navigation");
-    fireEvent.click(within(nav).getByRole("button", { name: "Ablage" }));
+    fireEvent.click(within(nav).getByRole("button", { name: "Bibliothek" }));
     await waitFor(() => expect(h.prefs().desktop.views.settings?.module).toBe("page.library"));
-    expect(within(nav).getByRole("button", { name: "Ablage" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("button", { name: "Bibliothek" }).getAttribute("aria-current")).toBe("page");
   });
 
   it("maximises one program: it only grows, the others stay beneath it", async () => {
@@ -244,9 +244,9 @@ describe("Desktop", () => {
     expect(await screen.findByText(/Keine Anwendung ist offen/)).toBeTruthy();
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const box = await screen.findByRole("combobox", { name: "Anwendung, Ansicht, Einstellung …" });
-    fireEvent.change(box, { target: { value: "ablage sett" } });
+    fireEvent.change(box, { target: { value: "bibliothek sett" } });
     const options = screen.getAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual(["Ablage Settings"]);
+    expect(options.map((o) => o.textContent)).toEqual(["Bibliothek Settings"]);
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(h.prefs().desktop.views.settings?.module).toBe("page.library"));
     expect(screen.queryByRole("dialog")).toBeNull();
