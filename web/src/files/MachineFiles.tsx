@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
@@ -16,6 +16,8 @@ interface Entry {
 
 interface Folder {
   path: string;
+  /** The saved folder this one lies in ("↑" never goes above it). */
+  root: string;
   entries: Entry[];
   /** `next_after` of the last page, when the folder holds more. */
   after: string | null;
@@ -46,10 +48,37 @@ export function browsable(node: NodeSummary): boolean {
   return (node.capabilities ?? []).includes("files.list");
 }
 
+interface Root {
+  path: string;
+  /** false: the node cannot open it now (gone, or not readable by its service account). */
+  available: boolean;
+}
+
 /** The child path of a folder, with the folder's own separator (Windows or POSIX). */
 export function childPath(folder: string, name: string): string {
   const sep = folder.includes("\\") ? "\\" : "/";
   return folder.endsWith(sep) ? folder + name : `${folder}${sep}${name}`;
+}
+
+/** The folder above a path ("D:\\Logs\\plex" -> "D:\\Logs"), or null when there is none. */
+export function parentPath(path: string): string | null {
+  const sep = path.includes("\\") ? "\\" : "/";
+  const trimmed =
+    path.length > 1 && path.endsWith(sep) ? path.slice(0, -1) : path;
+  const at = trimmed.lastIndexOf(sep);
+  if (at < 0) return null;
+  // keep the separator of a drive or the file system root ("D:\\", "/")
+  const parent = trimmed.slice(0, at);
+  return parent === "" || parent.endsWith(":") ? parent + sep : parent;
+}
+
+/** The path inside a folder, or the whole path when it does not lie there in this form. */
+export function inside(folder: string, path: string): string {
+  const sep = folder.includes("\\") ? "\\" : "/";
+  const base = folder.endsWith(sep) ? folder : folder + sep;
+  return path.startsWith(base) && path.length > base.length
+    ? path.slice(base.length)
+    : path;
 }
 
 function asEntries(value: unknown): Entry[] {
@@ -104,7 +133,7 @@ export function MachineFiles({
     [choices, nodeId],
   );
   const id = node?.connected ? node.id : null;
-  const [roots, setRoots] = useState<{ key: string; paths: string[] } | null>(
+  const [roots, setRoots] = useState<{ key: string; paths: Root[] } | null>(
     null,
   );
   const [folder, setFolder] = useState<Folder | null>(null);
@@ -113,6 +142,9 @@ export function MachineFiles({
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // only the newest request may change what is shown: a slow answer for another folder, file or
+  // machine must not replace a newer one (or append to it)
+  const latest = useRef(0);
 
   const run = useCallback(
     async (
@@ -144,12 +176,14 @@ export function MachineFiles({
         return;
       }
       const listed = Array.isArray(a.out.roots)
-        ? (a.out.roots as { path?: unknown }[])
+        ? (a.out.roots as { path?: unknown; available?: unknown }[])
         : [];
       setRoots({
         key: id ?? "",
         paths: listed.flatMap((r) =>
-          typeof r.path === "string" ? [r.path] : [],
+          typeof r.path === "string"
+            ? [{ path: r.path, available: r.available !== false }]
+            : [],
         ),
       });
     }
@@ -159,13 +193,15 @@ export function MachineFiles({
     };
   }, [id, run]);
 
-  async function list(path: string, after: string | null = null) {
+  async function list(path: string, root: string, after: string | null = null) {
+    const ticket = ++latest.current;
     setBusy(true);
     setError(null);
     const a = await run(
       "files.list",
       after ? { path, limit: PAGE, after } : { path, limit: PAGE },
     );
+    if (ticket !== latest.current) return;
     setBusy(false);
     if (!a.ok) {
       setError(a.message);
@@ -178,16 +214,18 @@ export function MachineFiles({
         : null;
     setFolder((prev) =>
       after && prev?.path === path
-        ? { path, entries: [...prev.entries, ...entries], after: next }
-        : { path, entries, after: next },
+        ? { ...prev, entries: [...prev.entries, ...entries], after: next }
+        : { path, root, entries, after: next },
     );
     if (!after) setHits(null);
   }
 
   async function read(path: string, offset = 0, append = false) {
+    const ticket = ++latest.current;
     setBusy(true);
     setError(null);
     const a = await run("files.read", offset > 0 ? { path, offset } : { path });
+    if (ticket !== latest.current) return;
     setBusy(false);
     if (!a.ok) {
       setError(a.message);
@@ -206,12 +244,14 @@ export function MachineFiles({
   async function search(e: FormEvent) {
     e.preventDefault();
     if (!folder || query.trim() === "") return;
+    const ticket = ++latest.current;
     setBusy(true);
     setError(null);
     const a = await run("files.search", {
       path: folder.path,
       pattern: query.trim(),
     });
+    if (ticket !== latest.current) return;
     setBusy(false);
     if (!a.ok) {
       setError(a.message);
@@ -224,20 +264,23 @@ export function MachineFiles({
     if (!folder) return;
     const path = childPath(folder.path, entry.name);
     if (entry.kind === "file") void read(path);
-    else void list(path);
+    else void list(path, folder.root);
   }
 
   function up() {
     if (!folder) return;
-    const root = roots?.paths.find((r) => r === folder.path);
-    if (root !== undefined) {
+    if (folder.path === folder.root) {
+      // up from a saved folder: the list of saved folders again
+      latest.current++;
+      setBusy(false);
       setFolder(null);
       setHits(null);
       return;
     }
-    const sep = folder.path.includes("\\") ? "\\" : "/";
-    const at = folder.path.lastIndexOf(sep);
-    if (at > 0) void list(folder.path.slice(0, at));
+    const parent = parentPath(folder.path);
+    // never above the saved folder, also when it was written with a trailing separator
+    const below = parent !== null && inside(folder.root, parent) !== parent;
+    void list(below ? parent : folder.root, folder.root);
   }
 
   if (choices.length === 0)
@@ -258,6 +301,8 @@ export function MachineFiles({
             aria-label={t("machineFiles.node")}
             value={node?.id ?? ""}
             onChange={(e) => {
+              latest.current++;
+              setBusy(false);
               setNodeId(e.target.value);
               setFolder(null);
               setReader(null);
@@ -314,18 +359,19 @@ export function MachineFiles({
               <p className="muted">{t("machineFiles.noFolders")}</p>
             )}
             {folder === null &&
-              shownRoots?.map((p) => (
+              shownRoots?.map((r) => (
                 <button
-                  key={p}
+                  key={r.path}
                   type="button"
-                  className="files-row files-dir machine-row"
-                  title={p}
-                  onClick={() => void list(p)}
+                  className={`files-row machine-row${r.available ? " files-dir" : " muted"}`}
+                  title={r.path}
+                  onClick={() => void list(r.path, r.path)}
                 >
                   <span aria-hidden="true" className="files-mark">
                     ▸
                   </span>{" "}
-                  {p}
+                  {r.path}
+                  {r.available ? "" : ` (${t("machineFiles.unavailable")})`}
                 </button>
               ))}
             {folder && (
@@ -355,7 +401,7 @@ export function MachineFiles({
                         title={h.text}
                         onClick={() => void read(h.file, h.offset)}
                       >
-                        {h.file.slice(folder.path.length + 1)}:{h.line} {h.text}
+                        {inside(folder.path, h.file)}:{h.line} {h.text}
                       </button>
                     ))}
                     <button
@@ -390,7 +436,9 @@ export function MachineFiles({
                 {hits === null && folder.after && (
                   <button
                     type="button"
-                    onClick={() => void list(folder.path, folder.after)}
+                    onClick={() =>
+                      void list(folder.path, folder.root, folder.after)
+                    }
                   >
                     {t("machineFiles.moreEntries")}
                   </button>

@@ -449,7 +449,7 @@ export function renderModule(
       return <FilesPage api={api} nodes={nodes} />;
     case "page.file_access":
       return <AccessPage api={api} nodes={nodes} />;
-    case "page.machine_files":
+    case "page.machine-files":
       return <MachineFiles api={api} nodes={nodes} />;
     case "page.care":
       return <CarePage api={api} />;

@@ -5044,6 +5044,7 @@
     "backToFolder": "Back to the folder",
     "fromHit": "from the search hit on",
     "moreEntries": "More entries",
-    "readOn": "Read on"
+    "readOn": "Read on",
+    "unavailable": "not available now"
   }
 }

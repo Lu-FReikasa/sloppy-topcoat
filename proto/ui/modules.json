@@ -209,7 +209,7 @@
       "admin": true
     },
     {
-      "id": "page.machine_files",
+      "id": "page.machine-files",
       "kind": "page",
       "admin": true
     },

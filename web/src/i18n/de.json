@@ -5044,6 +5044,7 @@
     "backToFolder": "Zurück zum Ordner",
     "fromHit": "ab dem Suchtreffer",
     "moreEntries": "Weitere Einträge",
-    "readOn": "Weiterlesen"
+    "readOn": "Weiterlesen",
+    "unavailable": "gerade nicht erreichbar"
   }
 }

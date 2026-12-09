@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import type { NodeSummary } from "../types";
-import { browsable, childPath, MachineFiles } from "./MachineFiles";
+import {
+  browsable,
+  childPath,
+  inside,
+  MachineFiles,
+  parentPath,
+} from "./MachineFiles";
 
 const LIST = "POST /api/nodes/n1/capabilities/files.list";
 const READ = "POST /api/nodes/n1/capabilities/files.read";
@@ -156,5 +162,93 @@ describe("MachineFiles", () => {
     expect(childPath("/srv/logs", "a.log")).toBe("/srv/logs/a.log");
     expect(browsable(nodes[0] as NodeSummary)).toBe(true);
     expect(browsable(nodes[1] as NodeSummary)).toBe(false);
+  });
+
+  it("finds the folder above and the path inside a folder, never above the saved folder", () => {
+    expect(parentPath("D:\\Logs\\plex")).toBe("D:\\Logs");
+    expect(parentPath("D:\\Logs")).toBe("D:\\");
+    expect(parentPath("/srv/logs/")).toBe("/srv");
+    expect(parentPath("/srv")).toBe("/");
+    expect(inside("/srv/logs", "/srv/logs/a/b.log")).toBe("a/b.log");
+    expect(inside("/srv/logs/", "/srv/logs/b.log")).toBe("b.log");
+    // the node answered another form of the path (a link resolved): the whole path, not a cut one
+    expect(inside("/srv/logs", "/data/logs/b.log")).toBe("/data/logs/b.log");
+  });
+
+  it("goes up to a saved folder written with a trailing separator, not above it", async () => {
+    const mock = mockFetch({
+      [LIST]: (init: RequestInit | undefined) => {
+        const path = inputOf(init).path;
+        if (path === undefined)
+          return ok({ roots: [{ path: "/srv/logs/", available: true }] });
+        if (path === "/srv/logs/")
+          return ok({ path, entries: [{ name: "app", kind: "dir" }] });
+        return ok({ path, entries: [] });
+      },
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<MachineFiles api={api} nodes={nodes} />);
+    fireEvent.click(await button("/srv/logs/"));
+    fireEvent.click(await button("app"));
+    await waitFor(() =>
+      expect(listedPaths(mock.calls)).toContain("/srv/logs/app"),
+    );
+    fireEvent.click(await button("/srv/logs/app")); // up
+    await waitFor(() =>
+      expect(listedPaths(mock.calls).at(-1)).toBe("/srv/logs/"),
+    );
+    expect(listedPaths(mock.calls)).not.toContain("/srv");
+  });
+
+  it("shows the newest file when an older read answers last", async () => {
+    let releaseSlow: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => {
+      releaseSlow = resolve;
+    });
+    const mock = mockFetch({
+      [LIST]: (init: RequestInit | undefined) => {
+        const path = inputOf(init).path;
+        if (path === undefined)
+          return ok({ roots: [{ path: "/srv/logs", available: true }] });
+        return ok({
+          path,
+          entries: [
+            { name: "slow.log", kind: "file" },
+            { name: "fast.log", kind: "file" },
+          ],
+        });
+      },
+      [READ]: async (init: RequestInit | undefined) => {
+        if (String(inputOf(init).path).endsWith("slow.log")) {
+          await slow;
+          return ok({ content: "SLOW", next_offset: null });
+        }
+        return ok({ content: "FAST", next_offset: null });
+      },
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<MachineFiles api={api} nodes={nodes} />);
+    fireEvent.click(await button("/srv/logs"));
+    fireEvent.click(await button("slow.log"));
+    fireEvent.click(await button("fast.log"));
+    expect(await screen.findByText("FAST")).toBeTruthy();
+    releaseSlow();
+    await slow;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByTestId("machine-reader").textContent).toContain("FAST");
+    expect(screen.getByTestId("machine-reader").textContent).not.toContain(
+      "SLOW",
+    );
+  });
+
+  it("marks a saved folder the node cannot open now", async () => {
+    const mock = mockFetch({
+      [LIST]: ok({ roots: [{ path: "E:\\Gone", available: false }] }),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<MachineFiles api={api} nodes={nodes} />);
+    expect((await button("E:\\Gone")).textContent).toContain(
+      "gerade nicht erreichbar",
+    );
   });
 });
