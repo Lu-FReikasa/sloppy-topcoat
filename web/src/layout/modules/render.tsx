@@ -25,6 +25,7 @@ import { SettingsApp } from "../../settings/SettingsApp";
 import { ApiAccess } from "../../components/ApiAccess";
 import { DevRepos } from "../../components/DevRepos";
 import { DevWorkshop } from "../../components/DevWorkshop";
+import { AccessPage } from "../../files/AccessPage";
 import { FilesPage } from "../../files/FilesPage";
 import { ModelCatalogue } from "../../components/ModelCatalogue";
 import { ModelDetail } from "../../components/ModelDetail";
@@ -445,6 +446,8 @@ export function renderModule(
       return <DevWorkshop api={api} nodes={nodes} />;
     case "page.files":
       return <FilesPage api={api} nodes={nodes} />;
+    case "page.file_access":
+      return <AccessPage api={api} nodes={nodes} />;
     case "page.care":
       return <CarePage api={api} />;
     case "page.sources":

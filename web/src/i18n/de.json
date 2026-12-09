@@ -5009,5 +5009,27 @@
       "waiting": "Wartet auf dich",
       "done": "Erledigt"
     }
+  },
+  "fileAccess": {
+    "title": "Zugriff",
+    "intro": "Was der Assistent auf deinen Rechnern lesen darf, an einer Stelle. Diese Seite zeigt Freigaben nur an und beendet sie; sie erteilt oder erweitert nie eine.",
+    "releases": "Laufende Ordnerfreigaben",
+    "noReleases": "Gerade ist kein Ordner freigegeben.",
+    "lasting": "Ohne Freigabe lesbar",
+    "lastingIntro": "Die auf jedem Rechner gespeicherten Ordner (Maschinen › Rechner › Dateien lesen) und die festen Windows-Prüfungen. Agenten dürfen sie bei jeder Aufgabe lesen, solange sie gespeichert sind.",
+    "noLasting": "Auf keinem Rechner sind Ordner oder Windows-Prüfungen eingeschaltet.",
+    "noFolders": "Keine Ordner gespeichert.",
+    "windowsOn": "Windows-Prüfungen sind an (feste Nur-Lese-Skripte des Nodes).",
+    "nodeDeny": "Dieser Rechner liest außerdem nie:",
+    "never": "Nie lesbar, egal was eine Karte sagt",
+    "neverIntro": "Keine Freigabe und kein gespeicherter Ordner öffnet das. Jeder Node prüft es bei jedem Lesen erneut.",
+    "neverPlaces": "Ganze Laufwerke, der Windows-Ordner, Benutzerprofile (sie kommen später mit dem Desktop-Helfer) und ganze Systemordner werden nie freigegeben.",
+    "neverSecrets": "Passwortspeicher, Browserdaten, Schlüssel, Mail und Wallets: die Ordner- und Dateinamen unten, dazu die eigenen Geheimnisnamen des Nodes (Schlüssel, .env-Dateien, .ssh und Ähnliches).",
+    "neverLinux": "Auf einem Linux-Rechner: die unten genannten Systemordner.",
+    "denyList": "Die ganze Liste",
+    "denyFolders": "Ordnernamen",
+    "denyFiles": "Dateinamen",
+    "denyLinux": "Linux-Ordner",
+    "openAll": "Alle Freigaben und Zugriffe in Dateien"
   }
 }

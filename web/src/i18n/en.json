@@ -5009,5 +5009,27 @@
       "waiting": "Waiting for you",
       "done": "Done"
     }
+  },
+  "fileAccess": {
+    "title": "Access",
+    "intro": "What the assistant may read on your machines, in one place. This page only shows and ends releases; it never makes or widens one.",
+    "releases": "Live folder releases",
+    "noReleases": "No folder is released right now.",
+    "lasting": "Read without a release",
+    "lastingIntro": "The folders saved on each machine (Machines › machine › reading files) and the fixed Windows checks. Agents may read these for every task, as long as they stay saved.",
+    "noLasting": "No machine has folders or Windows checks switched on.",
+    "noFolders": "No folders saved.",
+    "windowsOn": "Windows checks are on (fixed read-only scripts of the node).",
+    "nodeDeny": "This machine also never reads:",
+    "never": "Never readable, whatever a card says",
+    "neverIntro": "No release and no saved folder opens these. Each node checks them again on every read.",
+    "neverPlaces": "Whole drives, the Windows folder, user profiles (they come later with the desktop helper) and whole system folders are never released.",
+    "neverSecrets": "Password stores, browser data, keys, mail and wallets: the folder and file names below, plus the node's own secret names (keys, .env files, .ssh and the like).",
+    "neverLinux": "On a Linux machine: the system folders listed below.",
+    "denyList": "The full list",
+    "denyFolders": "Folder names",
+    "denyFiles": "File names",
+    "denyLinux": "Linux folders",
+    "openAll": "All releases and access in Files"
   }
 }

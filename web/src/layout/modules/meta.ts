@@ -76,6 +76,8 @@ export const MODULES: readonly ModuleMeta[] = [
   page("page.repos", "header.repos", "repos", { admin: true, needs: "workshop" }),
   page("page.workshop", "header.workshop", "workshop", { admin: true, needs: "workshop" }),
   { id: "page.files", titleKey: "header.files", kind: "page", admin: true, needs: "workshop" },
+  // D139 item 5: what the agents may read, every release, the deny list (no workshop needed)
+  { id: "page.file_access", titleKey: "fileAccess.title", kind: "page", admin: true },
   page("page.care", "header.care", "care", { admin: true }),
   { id: "page.sources", titleKey: "header.sources", kind: "page", admin: true, needs: "notes" },
   page("page.access", "header.access", "access", { admin: true }),
