@@ -4823,7 +4823,9 @@
     },
     "reportWhenDone": "Ich sage dir hier Bescheid, wenn es fertig ist.",
     "talkDirectly": "Direkt mit {{employee}} sprechen",
-    "openFailed": "Das Gespräch ließ sich nicht öffnen. Bitte versuch es noch einmal."
+    "openFailed": "Das Gespräch ließ sich nicht öffnen. Bitte versuch es noch einmal.",
+    "retry": "Noch einmal versuchen",
+    "retryFailed": "Die Aufgabe konnte nicht neu gestartet werden. Bitte versuche es später noch einmal."
   },
   "nodeHeader": {
     "version": "Agent {{version}}",

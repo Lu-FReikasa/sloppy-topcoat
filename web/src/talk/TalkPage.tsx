@@ -1,6 +1,14 @@
 import { announceConversations } from "../chat/openChats";
 import { NEW_CHAT_EVENT } from "../chat/startChat";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { overlayOf } from "../desktop/state";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
@@ -24,8 +32,17 @@ import { ReportCardView } from "../chat/ReportCard";
 import { ReviewNote, useReviewLights, useReviews } from "../chat/ReviewNote";
 import { takePendingPrompt } from "../chat/pending";
 import { useChat } from "../chat/useChat";
-import { ImageAttachButton, ImageDraftStrip, MessageImages } from "../chat/ChatImages";
-import { imageFiles, pastedImages, useImageDraft, type DraftImage } from "../chat/images";
+import {
+  ImageAttachButton,
+  ImageDraftStrip,
+  MessageImages,
+} from "../chat/ChatImages";
+import {
+  imageFiles,
+  pastedImages,
+  useImageDraft,
+  type DraftImage,
+} from "../chat/images";
 import { useStickToBottom } from "../chat/useStickToBottom";
 import { dayKey, dayLabel } from "../chat/time";
 import { COMPOSE_EVENT, takeCompose } from "../desktop/compose";
@@ -45,7 +62,11 @@ import type {
 import { EvidenceMark } from "./EvidenceMark";
 import { IdleArt } from "./IdleArt";
 import { Figure, moodOf } from "../persona/Figure";
-import { figureOfPersona, useDefaultPersonaKey, useFigures } from "../persona/figures";
+import {
+  figureOfPersona,
+  useDefaultPersonaKey,
+  useFigures,
+} from "../persona/figures";
 import { MessageLine } from "./MessageLine";
 import { wakeTimeoutNodes } from "../errors";
 import type { StreamError } from "../chat/state";
@@ -53,14 +74,22 @@ import type { TFunction } from "i18next";
 import { MIN_LINES, useGrowingTextarea } from "./growTextarea";
 import { PushToTalkButton, VoiceProblemLine } from "../voice/PushToTalkButton";
 import { usePushToTalk } from "../voice/usePushToTalk";
-import { LiveTalkButton, LiveTalkLine, useLiveTalk } from "../voice/useLiveTalk";
+import {
+  LiveTalkButton,
+  LiveTalkLine,
+  useLiveTalk,
+} from "../voice/useLiveTalk";
 
 /** What the user sees of the history: what was said, an emoji answer, the card of a request that
  *  was handed to the queue, and the result cards of checks (folded), not the run behind it. */
 /** An activity note on the images of an answer (D125): `vision_routed` or `vision_blind`. */
 function isVisionNote(item: ActivityItem): boolean {
   const event = item.data?.event;
-  return item.kind === "note" && typeof event === "string" && event.startsWith("vision_");
+  return (
+    item.kind === "note" &&
+    typeof event === "string" &&
+    event.startsWith("vision_")
+  );
 }
 
 export function visibleMessages(messages: ChatMessage[]): ChatMessage[] {
@@ -70,7 +99,9 @@ export function visibleMessages(messages: ChatMessage[]): ChatMessage[] {
     if (m.kind === "reaction") return m.content.trim() !== "";
     return (
       // a hand-over's dossier opens its chat as the request: shown like the person's message
-      (m.kind === undefined || m.kind === "say" || m.kind === "handover_dossier") &&
+      (m.kind === undefined ||
+        m.kind === "say" ||
+        m.kind === "handover_dossier") &&
       (m.content.trim() !== "" || m.error)
     );
   });
@@ -108,7 +139,9 @@ export function failedText(error: StreamError, t: TFunction): string {
   const nodes = wakeTimeoutNodes(error.message);
   if (!nodes) return t("talk.wakeTimeoutAny");
   // the hub ends the wait as soon as one of them comes, so with several none came
-  return t(nodes.includes(", ") ? "talk.wakeTimeoutMany" : "talk.wakeTimeout", { nodes });
+  return t(nodes.includes(", ") ? "talk.wakeTimeoutMany" : "talk.wakeTimeout", {
+    nodes,
+  });
 }
 
 /** The line between a chat of the continuous conversation and the next one. */
@@ -163,7 +196,10 @@ export function TalkPage({
   // the person's persona stands in the corner when a plug-in brings its figure (Clipper, #20);
   // in the overlay it stands at the windows already, not twice
   const inOverlay = overlayOf(window.location.search);
-  const personaFigure = figureOfPersona(useFigures(api), useDefaultPersonaKey(api, !inOverlay));
+  const personaFigure = figureOfPersona(
+    useFigures(api),
+    useDefaultPersonaKey(api, !inOverlay),
+  );
   const {
     state,
     open,
@@ -180,7 +216,10 @@ export function TalkPage({
   const [draft, setDraft] = useState("");
   // D125: images for the next message (pasted, dropped or chosen)
   const pictures = useImageDraft();
-  const loadImage = useCallback((imageId: string) => api.chatImage(imageId), [api]);
+  const loadImage = useCallback(
+    (imageId: string) => api.chatImage(imageId),
+    [api],
+  );
   const [sections, setSections] = useState<ConversationSegments | null>(null);
   const [thread, setThread] = useState<ConversationThread | null>(null);
   // "new section" was asked: the next message goes into a new chat that continues this one
@@ -264,7 +303,8 @@ export function TalkPage({
   useEffect(() => {
     if (!fresh) return;
     const win = input.current?.closest(".dt-program");
-    if (!win || win.classList.contains("dt-focused")) input.current?.focus({ preventScroll: true });
+    if (!win || win.classList.contains("dt-focused"))
+      input.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -283,7 +323,11 @@ export function TalkPage({
   // a look the person asked for (reviewAnswer) asks the reviews again a few times until it is in
   const [reviewTick, setReviewTick] = useState(0);
   const reviews = useReviews(api, id ?? "", messageCount + reviewTick * 100000);
-  const lights = useReviewLights(api, id ?? "", messageCount + reviewTick * 100000);
+  const lights = useReviewLights(
+    api,
+    id ?? "",
+    messageCount + reviewTick * 100000,
+  );
   const [asked, setAsked] = useState<Set<number>>(new Set());
   const reviewAnswer = (messageId: number) => {
     if (!api) return;
@@ -293,11 +337,12 @@ export function TalkPage({
         for (const ms of [3000, 8000, 20000, 45000])
           window.setTimeout(() => setReviewTick((n) => n + 1), ms);
       },
-      () => setAsked((prev) => {
-        const next = new Set(prev);
-        next.delete(messageId);
-        return next;
-      }),
+      () =>
+        setAsked((prev) => {
+          const next = new Set(prev);
+          next.delete(messageId);
+          return next;
+        }),
     );
   };
   const notes = id ? state.notes[id] : undefined;
@@ -339,7 +384,8 @@ export function TalkPage({
   // message along: it goes out once the new, still empty conversation is open (taken once, so a
   // second render or a reload does not send it again)
   useEffect(() => {
-    if (!detail || detail.messages.length > 0 || state.streams[detail.id]) return;
+    if (!detail || detail.messages.length > 0 || state.streams[detail.id])
+      return;
     const text = takePendingPrompt(detail.id);
     if (text !== null && text.trim() !== "") send(detail.id, text);
   }, [detail, state.streams, send]);
@@ -371,11 +417,14 @@ export function TalkPage({
     ? []
     : [...(showEarlier ? earlier.flatMap((e) => e.messages) : []), ...messages];
   // the secretary's work cards (D112, #37): only Chat's own conversations hand tasks on
+  const [cardKick, setCardKick] = useState(0);
   const cards = useWorkCards(
     api,
     id,
-    detail !== undefined && (detail.application ?? DEFAULT_APPLICATION) === DEFAULT_APPLICATION,
+    detail !== undefined &&
+      (detail.application ?? DEFAULT_APPLICATION) === DEFAULT_APPLICATION,
     messageCount * 2 + (running ? 1 : 0),
+    cardKick,
   );
   const cardsUnder = placeCards(history, cards);
   const breaks = new Map<number, SectionBreak>();
@@ -450,7 +499,11 @@ export function TalkPage({
   // then the stored answer; a stream that ends without one (an error) ends it with what there is
   // a text said in one chat goes into that chat only: when the person opened another chat while
   // it waited, it is dropped (and nothing is read out), never posted into the other one
-  const voiceAsked = useRef<{ after: number; stale: unknown; chat: string } | null>(null);
+  const voiceAsked = useRef<{
+    after: number;
+    stale: unknown;
+    chat: string;
+  } | null>(null);
   const spoken = useRef<{ text: string; chat: string } | null>(null);
   const sendSpoken = useRef<() => void>(() => undefined);
   const stopVoice = useRef<() => void>(() => undefined);
@@ -465,7 +518,9 @@ export function TalkPage({
         void makeChat().then((made) => {
           if (made === null) {
             // what was said is not lost: it waits in the input like a typed message
-            setDraft((d) => (d.trim() === "" ? said.text : `${d}\n${said.text}`));
+            setDraft((d) =>
+              d.trim() === "" ? said.text : `${d}\n${said.text}`,
+            );
             return;
           }
           voiceAsked.current = { after: 0, stale: undefined, chat: made };
@@ -492,7 +547,10 @@ export function TalkPage({
   });
   const voice = usePushToTalk(
     api,
-    { conversationId: detail?.id, language: (i18n.language || "auto").slice(0, 2) },
+    {
+      conversationId: detail?.id,
+      language: (i18n.language || "auto").slice(0, 2),
+    },
     (text, chat) => {
       spoken.current = { text, chat: chat ?? "" };
       sendSpoken.current();
@@ -504,7 +562,10 @@ export function TalkPage({
   // D127 live mode (#251): the hub writes the transcript; the page shows the chat again per line
   const live = useLiveTalk(
     api,
-    { conversationId: detail?.id, language: (i18n.language || "de").slice(0, 2) },
+    {
+      conversationId: detail?.id,
+      language: (i18n.language || "de").slice(0, 2),
+    },
     () => {
       if (detail) open(detail.id);
     },
@@ -537,7 +598,8 @@ export function TalkPage({
   function submit() {
     const text = draft.trim();
     const images = pictures.images;
-    if ((!detail && !fresh) || (!text && images.length === 0) || running) return;
+    if ((!detail && !fresh) || (!text && images.length === 0) || running)
+      return;
     if (!detail) {
       // the first message of a new chat: the chat is made now, the text goes out into it; the
       // input empties at once (a second Enter sends nothing twice) and gets the text back when
@@ -570,7 +632,8 @@ export function TalkPage({
 
   // D131 (#440, #456): from its first answer that read the screen on, this chat makes no internet
   // call and feeds no memory; the head says so instead of leaving it to a refusal sentence
-  const screenRead = detail?.messages.some((m) => m.screen_read === true) ?? false;
+  const screenRead =
+    detail?.messages.some((m) => m.screen_read === true) ?? false;
   const showText = running && (stream?.text ?? "") !== "";
   // what can be done with the last answer: ask for it again, or let a cut-off one go on
   const lastAnswer = lastShown?.role === "assistant" ? lastShown : undefined;
@@ -586,7 +649,11 @@ export function TalkPage({
             <ChatOrigin
               application={application}
               overview={overview}
-              internet={internetOn(overview, newChatScope ?? null, settings?.user.internet ?? true)}
+              internet={internetOn(
+                overview,
+                newChatScope ?? null,
+                settings?.user.internet ?? true,
+              )}
             />
           )}
           {detail && (
@@ -595,18 +662,31 @@ export function TalkPage({
               overview={overview}
               // a chat that read the screen searches nothing (D131): the head says what holds, not
               // the switch's stored choice, so it never says "internet on" beside the mark
-              internet={!screenRead && internetOn(overview, detail.tool_scope, settings?.user.internet ?? true)}
+              internet={
+                !screenRead &&
+                internetOn(
+                  overview,
+                  detail.tool_scope,
+                  settings?.user.internet ?? true,
+                )
+              }
               pinned={detail.pinned}
               onPin={(pinned) => void update(detail.id, { pinned })}
               onDone={() => void update(detail.id, { done: true })}
             />
           )}
           {screenRead && (
-            <p className="talk-screen-mark" data-testid="screen-read-mark" title={t("talk.screenReadHint")}>
+            <p
+              className="talk-screen-mark"
+              data-testid="screen-read-mark"
+              title={t("talk.screenReadHint")}
+            >
               {t("talk.screenRead")}
             </p>
           )}
-          {headerActions && <div className="talk-head-actions">{headerActions}</div>}
+          {headerActions && (
+            <div className="talk-head-actions">{headerActions}</div>
+          )}
         </header>
       )}
       <div
@@ -707,9 +787,16 @@ export function TalkPage({
                     </>
                   ) : m.role === "assistant" ? (
                     <>
-                      <ThemeCardContext.Provider value={api}><Markdown text={m.content} /></ThemeCardContext.Provider>
+                      <ThemeCardContext.Provider value={api}>
+                        <Markdown text={m.content} />
+                      </ThemeCardContext.Provider>
                       {m.report?.research_offer && api && id && (
-                        <ResearchOffer api={api} conversationId={id} messageId={m.id} offer={m.report.research_offer} />
+                        <ResearchOffer
+                          api={api}
+                          conversationId={id}
+                          messageId={m.id}
+                          offer={m.report.research_offer}
+                        />
                       )}
                     </>
                   ) : (
@@ -760,13 +847,20 @@ export function TalkPage({
                         onClick={() => reviewAnswer(m.id)}
                         title={t("talk.reviewAskHint")}
                       >
-                        {asked.has(m.id) ? t("talk.reviewAsked") : t("talk.reviewAsk")}
+                        {asked.has(m.id)
+                          ? t("talk.reviewAsked")
+                          : t("talk.reviewAsk")}
                       </button>
                     )}
                 </MessageLine>
               )}
               {cardsUnder.get(m.id)?.map((card) => (
-                <WorkCardView key={card.id} card={card} api={api} />
+                <WorkCardView
+                  key={card.id}
+                  card={card}
+                  api={api}
+                  onRetried={() => setCardKick((k) => k + 1)}
+                />
               ))}
               {m.role === "assistant" && notes?.[m.id] && id && (
                 <RememberedNotes
@@ -780,7 +874,11 @@ export function TalkPage({
               {m.role === "assistant" &&
                 m.activity?.some((a) => a.data?.event === "vision_blind") && (
                   // D125: the model of this answer could not see the images it was given
-                  <p className="talk-calm" role="status" data-testid="vision-blind">
+                  <p
+                    className="talk-calm"
+                    role="status"
+                    data-testid="vision-blind"
+                  >
                     {t("images.blind")}
                   </p>
                 )}
@@ -840,7 +938,9 @@ export function TalkPage({
         )}
         {showText && (
           <div className="talk-msg talk-assistant" data-testid="talk-live">
-            <ThemeCardContext.Provider value={api}><Markdown text={stream?.text ?? ""} /></ThemeCardContext.Provider>
+            <ThemeCardContext.Provider value={api}>
+              <Markdown text={stream?.text ?? ""} />
+            </ThemeCardContext.Provider>
           </div>
         )}
         {pendingBreak && (
@@ -999,7 +1099,8 @@ export function TalkPage({
           submit();
         }}
         onDragOver={(e) => {
-          if (Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault();
+          if (Array.from(e.dataTransfer.types).includes("Files"))
+            e.preventDefault();
         }}
         onDrop={(e) => {
           const files = imageFiles(e.dataTransfer);
@@ -1028,7 +1129,11 @@ export function TalkPage({
             void pictures.add(files);
           }}
         />
-        <PushToTalkButton voice={voice} scope={room} disabled={!detail && !fresh} />
+        <PushToTalkButton
+          voice={voice}
+          scope={room}
+          disabled={!detail && !fresh}
+        />
         <LiveTalkButton live={live} disabled={!detail} />
         {running ? (
           <button type="button" onClick={() => detail && stop(detail.id)}>
@@ -1038,7 +1143,10 @@ export function TalkPage({
           <button
             type="submit"
             className="primary"
-            disabled={(!detail && !fresh) || (draft.trim() === "" && pictures.images.length === 0)}
+            disabled={
+              (!detail && !fresh) ||
+              (draft.trim() === "" && pictures.images.length === 0)
+            }
           >
             {t("talk.send")}
           </button>

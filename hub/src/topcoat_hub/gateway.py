@@ -265,6 +265,12 @@ def is_context_full(text: str) -> bool:
     return any(m in low for m in _CONTEXT_FULL_MARKERS)
 
 
+def is_context_full_error(text: str) -> bool:
+    """True if a task's error text is the context-full refusal: the hub's own message for it
+    (:data:`CONTEXT_FULL_MESSAGE`, what a run that failed on it keeps) or the server's raw words."""
+    return CONTEXT_FULL_MESSAGE in text or is_context_full(text)
+
+
 CUT = "cut"  # GatewayError.reason: the answer broke off on the node's side (see call_streamed)
 
 
