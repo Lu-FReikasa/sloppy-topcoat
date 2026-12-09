@@ -17923,6 +17923,12 @@
       "title": "Report Id"
      },
      "status": {
+      "enum": [
+       "running",
+       "ok",
+       "failed",
+       "stopped"
+      ],
       "title": "Status",
       "type": "string"
      }

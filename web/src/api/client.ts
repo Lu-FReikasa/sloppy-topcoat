@@ -250,11 +250,15 @@ function errorFromBody(
   return new ApiError(status, code, message, retryAfter, extra);
 }
 
+/** A research run's status as the hub sends it: the block engine's words, "ok" = finished well (#860). */
+export const RESEARCH_STATUSES = ["running", "ok", "failed", "stopped"] as const;
+export type ResearchStatus = (typeof RESEARCH_STATUSES)[number];
+
 /** A research the hub runs for the person (api/research.py). */
 export interface ResearchRun {
   id: string;
   question: string;
-  status: "running" | "done" | "failed" | "stopped" | string;
+  status: ResearchStatus;
   /** While it runs: how many blocks are done and what runs now. */
   progress: string | null;
   error: string | null;
