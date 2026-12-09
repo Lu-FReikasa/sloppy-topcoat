@@ -15,6 +15,9 @@ services:
     init: true
     restart: unless-stopped
     read_only: true
+    # no capabilities and no gain through setuid programs of the image (su, mount, ...)
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     tmpfs: [/tmp]
     user: "10001:10001"
     # 2100 opens the read proxy's socket, 2106 the model runner's; never the restart group 2103
@@ -47,6 +50,9 @@ services:
     restart: unless-stopped
     network_mode: none
     read_only: true
+    # no capabilities and no gain through setuid programs of the image (su, mount, ...)
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # its own user; the socket's group as its primary group, so it can give the socket to it
     user: "2102:2100"
     # the group that owns docker.sock on this host: stat -c %g /var/run/docker.sock
@@ -64,6 +70,9 @@ services:
     restart: unless-stopped
     network_mode: none
     read_only: true
+    # no capabilities and no gain through setuid programs of the image (su, mount, ...)
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     tmpfs: [/tmp]
     # its own user; the socket's group as its primary group (see the read proxy)
     user: "2105:2106"
