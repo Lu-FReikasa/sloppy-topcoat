@@ -358,6 +358,10 @@ describe("WorkCardView with a folder release (D137)", () => {
     const cards = await screen.findAllByTestId("proposal");
     expect(cards).toHaveLength(1);
     expect(cards[0]!.textContent).toContain("D:\\Games\\Foo\\logs");
+    // a release writes nothing: not the intro of file changes ("„Ausführen“ klickst")
+    expect(screen.getByTestId("task-proposals").textContent).toContain(
+      "Es wird nichts gelesen",
+    );
     expect(mock.calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 

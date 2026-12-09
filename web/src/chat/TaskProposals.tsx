@@ -39,10 +39,16 @@ export function TaskProposals({
   }, [load]);
 
   if (!list || list.length === 0) return null;
+  // a folder release reads, it writes nothing: its own heading and the button it really has (D137)
+  const releases = list.every((p) => p.kind === "folder_release");
   return (
     <section className="report-proposals" data-testid="task-proposals">
-      <h4>{t("report.proposalsHeading")}</h4>
-      <p className="muted small">{t("report.proposalsIntro")}</p>
+      <h4>
+        {t(releases ? "report.releaseHeading" : "report.proposalsHeading")}
+      </h4>
+      <p className="muted small">
+        {t(releases ? "report.releaseIntro" : "report.proposalsIntro")}
+      </p>
       {list.map((p) => (
         <ProposalCard key={p.id} api={api} proposal={p} onChanged={load} />
       ))}
