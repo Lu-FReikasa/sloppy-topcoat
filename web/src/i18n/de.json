@@ -4933,5 +4933,32 @@
     },
     "ok": "ok",
     "failed": "fehlgeschlagen ({{code}})"
+  },
+  "aktenMock": {
+    "banner": "Layout-Entwurf (D138 Schritt 4): Beispieldaten, hier funktioniert noch nichts.",
+    "conversation": "Gespräch mit Clipper",
+    "filedIn": "Abgelegt in {{place}}",
+    "refile": "Anders ablegen",
+    "suggested": "Gehört zu {{place}}?",
+    "fileHere": "Hier ablegen",
+    "otherAkte": "Andere Akte …",
+    "notFiled": "Nicht abgelegt",
+    "file": "Ablegen …",
+    "openAkte": "Akte öffnen",
+    "newAkte": "Neue Akte?",
+    "title": "Titel",
+    "ablage": "Ablage",
+    "reason": "Warum",
+    "create": "Anlegen",
+    "notNow": "Nicht jetzt",
+    "write": "An Clipper schreiben",
+    "send": "Senden",
+    "board": "Akten",
+    "col": {
+      "new": "Neu",
+      "working": "In Arbeit",
+      "waiting": "Wartet auf dich",
+      "done": "Erledigt"
+    }
   }
 }
