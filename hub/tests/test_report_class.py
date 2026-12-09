@@ -51,7 +51,7 @@ def test_a_critical_report_passes_only_with_an_approval() -> None:
 
 
 def test_a_result_with_a_secret_waits_for_a_person_not_for_review() -> None:
-    from topcoat_hub.project_runs import secret_problem
+    from topcoat_hub.project_results import secret_problem
 
     assert secret_problem([{"Befund": "ok", "Beleg": "E1"}]) is None
     assert secret_problem([{"Befund": "password = hunter2-geheim"}]) is not None
