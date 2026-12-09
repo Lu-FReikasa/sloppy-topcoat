@@ -24,12 +24,12 @@
     "settings": "Einstellungen",
     "memory": "Gedächtnis",
     "tasks": "Aufgaben",
-    "project": "Projekte",
+    "project": "Akten",
     "knowledge": "Wissen",
     "instructions": "Anweisungen",
     "inventory": "Inventar",
     "identity": "Identitäten",
-    "library": "Ablage",
+    "library": "Bibliothek",
     "scheduling": "Zuständigkeiten",
     "repos": "Repositories",
     "workshop": "Werkstatt",
@@ -815,7 +815,7 @@
       "research": "Was die Recherche für sich weiß.",
       "dev": "Was Dev weiß: Repositories, Branches, wie die Tests laufen, die Notizen eines Arbeitstags. Sie veralten schnell und werden am echten Stand geprüft.",
       "admin": "Was Admin über deine Rechner und Systeme weiß. Solche Notizen veralten schnell, darum prüft der Pflegelauf sie an den Servern und korrigiert sie mit Beleg.",
-      "project": "Was Projekte weiß: wie geplant wird, welche Entscheidungen stehen und was offen ist. Die Projekte selbst stehen in ihrem Baum, nicht hier.",
+      "project": "Was Akten weiß: wie geplant wird, welche Entscheidungen stehen und was offen ist. Die Akten selbst stehen in ihrem Baum, nicht hier.",
       "archive": "Notizen, die weggelegt wurden, weil sie nicht half, nicht mehr verlässlich war und lange nicht gebraucht wurde. Nichts wird wegen des Alters gelöscht; du kannst jede zurückholen.",
       "core": "Was der Assistent über dich als Person weiß: wer du bist, was du magst, wie du Antworten willst. Jede Anwendung liest es, außer den heiklen Zweigen, die du für sie nicht freigegeben hast."
     },
@@ -939,7 +939,7 @@
         "knowledge": "Wissen",
         "development": "Entwicklung",
         "infrastructure": "Infrastruktur",
-        "project": "Projekte"
+        "project": "Akten"
       },
       "person": "du",
       "decides": "entscheidet: {{who}}",
@@ -971,7 +971,7 @@
         "knowledge": "Themen, Quellen und was herausgefunden wurde",
         "development": "Repositories, Code, Tests, die Werkstatt",
         "infrastructure": "Server, Geräte, Dienste, das Netz",
-        "project": "Geplante Projekte: Beschreibung, nummerierter Baum, offene Fragen"
+        "project": "Akten in Planung: Beschreibung, nummerierter Baum, offene Fragen"
       },
       "seeded": {
         "health": "Gesundheit",
@@ -1140,9 +1140,12 @@
         "windows": "Die Fenster auf deinem Bildschirm (Titel, Programm, Lage, welches den Fokus hat); Passwortmanager, Anmeldefenster und private Browserfenster werden nie aufgeführt.",
         "focus": "Das Element mit dem Tastaturfokus auf deinem Bildschirm und seine Eltern; nie der Inhalt eines Felds.",
         "tree": "Die Elemente eines Fensters auf deinem Bildschirm (Schaltflächen, Texte, Felder mit ihren Namen); nie der Inhalt eines Felds, nichts von Passwortmanagern oder privaten Browserfenstern.",
+        "capture": "Ein Fenster auf deinem Bildschirm ansehen, wenn seine Elemente nicht lesbar sind (Spiele, selbst gezeichnete Programme): ein Bildmodell auf deinen Rechnern beschreibt sein Bild, das nirgends gespeichert wird. Windows zeigt solange einen gelben Rahmen; nichts von Passwortmanagern oder privaten Browserfenstern.",
         "guide": "Dir Schritt für Schritt auf deinem Bildschirm zeigen, wie du etwas selbst machst: öffnet eine Einstellungsseite oder eine Datei im Explorer und rahmt ein, was du anklicken sollst. Ändert nichts; startet erst nach deinem Klick auf „Zeig es mir“.",
         "guide_status": "Wie weit eine Anleitung auf deinem Bildschirm ist (welcher Schritt, erledigt, übersprungen, beendet).",
-        "guide_control": "Eine Anleitung auf deinem Bildschirm beenden oder ihren aktuellen Schritt überspringen."
+        "guide_control": "Eine Anleitung auf deinem Bildschirm beenden oder ihren aktuellen Schritt überspringen.",
+        "browser_tabs": "Die Browser-Tabs, die du Topcoat mit einem Klick auf die Topcoat-Erweiterung in Chrome oder Edge freigegeben hast; nie private Fenster.",
+        "browser_page": "Die Seite eines freigegebenen Browser-Tabs: ihr sichtbarer Text und ihre Links; nie, was du in ein Formularfeld getippt hast, nie Topcoats eigene Seiten."
       },
       "windows": {
         "system": "Windows-Version und Build, Laufzeit, Modell, RAM, CPU, BIOS, Zeitzone und die neuesten Updates.",
@@ -1639,7 +1642,7 @@
       "screen": "Dein Bildschirm (nur lesen)",
       "workshop": "Dev-Werkstatt",
       "trace": "Wie eine Antwort bearbeitet wurde",
-      "project": "Projekte",
+      "project": "Akten",
       "wiki": "Wiki",
       "sheets": "Sheets"
     }
@@ -2007,7 +2010,7 @@
   "handoff": {
     "open": "Aufgabe öffnen",
     "running": "Die Aufgabe läuft.",
-    "done": "Fertig. Der Bericht liegt in der Ablage.",
+    "done": "Fertig. Der Bericht liegt in der Bibliothek.",
     "failed": "Die Aufgabe ist nicht fertig geworden."
   },
   "review": {
@@ -2029,6 +2032,7 @@
       "chat": "Chat-Antwort",
       "digest_summary": "Chat-Zusammenfassung",
       "digest_check": "Prüfung der Zusammenfassung",
+      "screen_look": "Blick auf ein Fenster",
       "care": "Gedächtnis-Pflege",
       "memory": "Gedächtnis-Arbeit",
       "review": "Antwort-Review",
@@ -2487,7 +2491,7 @@
     "admin": "Verwaltung",
     "chat": "Chat",
     "research": "Recherche",
-    "project": "Projekte",
+    "project": "Akten",
     "inbox": "Posteingang",
     "incognito": "Inkognito",
     "settings": "Einstellungen",
@@ -2602,7 +2606,7 @@
       "research": "Recherche",
       "dev": "Dev",
       "admin": "Admin",
-      "project": "Projekte"
+      "project": "Akten"
     },
     "kind": {
       "memory_question": "Eine Frage zu deinen Notizen",
@@ -2667,7 +2671,7 @@
     },
     "criticalHint": "Ich bestätige die Übergabe dieses Geheimnisses genau für diesen Klick",
     "title": "Übergaben",
-    "intro": "Gib diese Anfrage an eine andere Anwendung weiter. Der Agent bereitet zuerst die Anfrage vor; du liest sie, erst dann wird sie gesendet. Zu jeder Übergabe wird eine Akte geführt: die Anfrage, der Bericht mit seinen Quellen und der Verlauf.",
+    "intro": "Gib diese Anfrage an eine andere Anwendung weiter. Der Agent bereitet zuerst die Anfrage vor; du liest sie, erst dann wird sie gesendet. Zu jeder Übergabe wird ein Dossier geführt: die Anfrage, der Bericht mit seinen Quellen und der Verlauf.",
     "introIncognito": "Gib die Frage dieses Tabs an eine Anwendung weiter. Es geht nur die Frage, ohne Kontext, und nichts verrät, dass sie aus einem Tab kam.",
     "note": "Optional: ein paar Worte, was getan werden soll",
     "prepare": "Anfrage vorbereiten",
@@ -2695,12 +2699,12 @@
       "failed": "fehlgeschlagen",
       "cancelled": "zurückgezogen"
     },
-    "fileOpen": "Akte öffnen",
-    "fileClose": "Akte schließen",
+    "fileOpen": "Dossier öffnen",
+    "fileClose": "Dossier schließen",
     "fileCopy": "Als Markdown kopieren",
     "fileDownload": "Herunterladen (.md)",
     "filed": "In der Wissensbasis abgelegt: {{path}}",
-    "fileFailed": "Die Akte konnte nicht geladen werden.",
+    "fileFailed": "Das Dossier konnte nicht geladen werden.",
     "fullText": "Ganze Anfrage",
     "group": {
       "waiting": "Wartet auf dich",
@@ -2710,24 +2714,25 @@
     }
   },
   "project": {
-    "title": "Projekte",
-    "loading": "Projekte werden geladen …",
-    "projects": "Projekte",
-    "empty": "Noch keine Projekte. Lege links das erste an.",
-    "pick": "Wähle links ein Projekt.",
-    "newProject": "Neues Projekt",
+    "title": "Akten",
+    "loading": "Ablagen und Akten werden geladen …",
+    "projects": "Ablagen und Akten",
+    "empty": "Noch keine Ablage. Lege links die erste an.",
+    "pick": "Wähle links eine Ablage oder Akte.",
+    "newProject": "Neue Akte oder Ablage",
     "titleLabel": "Titel",
     "description": "Beschreibung",
-    "noDescription": "Noch keine Beschreibung. Schreibe hier, worum es in diesem Projekt geht.",
+    "noDescription": "Noch keine Beschreibung. Schreibe hier, worum es in dieser Akte geht.",
     "create": "Anlegen",
     "statuses": {
       "active": "Aktiv",
       "paused": "Pausiert",
       "done": "Abgeschlossen",
-      "dropped": "Archiviert"
+      "dropped": "Archiviert",
+      "closed": "Geschlossen"
     },
-    "archive": "Projekt archivieren",
-    "archived": "Das Projekt ist archiviert.",
+    "archive": "Archivieren",
+    "archived": "Archiviert.",
     "scope": "Freigaben für den Agenten",
     "scopeHelp": "Was der Planungsagent in diesem Projekt darf. Was nicht gesetzt ist, ist nicht erlaubt.",
     "scopeNever": "Nie erlaubt: Pushen, Mergen, Updates einspielen, Deployen, Löschen.",
@@ -2778,7 +2783,7 @@
     "app": {
       "research": "Recherche",
       "dev": "Entwicklung",
-      "project": "Projekte",
+      "project": "Akten",
       "admin": "Verwaltung",
       "adminRights": "mit Admin-Rechten"
     },
@@ -2827,7 +2832,7 @@
     "decline": "Ablehnen",
     "ask": "Den Planungsagenten fragen",
     "askPlaceholder": "Was soll der Agent planen, prüfen oder ansehen?",
-    "runScope": "Der Agent darf die Einträge von „{{project}}“ selbst ändern, bis dieser Lauf endet. Nichts außerhalb dieses Projekts, nichts wird gelöscht, und jede Änderung steht in der Akte.",
+    "runScope": "Der Agent darf die Einträge von „{{project}}“ selbst ändern, bis dieser Lauf endet. Nichts außerhalb davon, nichts wird gelöscht, und jede Änderung steht im Verlauf.",
     "send": "An den Agenten senden",
     "started": "Der Planungsagent hat einen Lauf gestartet. Die Antwort erscheint auf der Aufgabenseite.",
     "conflict": "Das hat sich inzwischen geändert. Die Seite wurde neu geladen; prüfe es und versuche es erneut.",
@@ -3016,8 +3021,8 @@
       "agent": "Agent",
       "system": "System"
     },
-    "verifyChain": "Akte prüfen",
-    "chainOk": "Die Kette der Akte ist unversehrt.",
+    "verifyChain": "Verlauf prüfen",
+    "chainOk": "Die Kette des Verlaufs ist unversehrt.",
     "chainBroken": "Die Kette ist gebrochen: {{problems}}",
     "viaChangeSet": "über einen Änderungssatz",
     "history": "Verlauf",
@@ -3037,7 +3042,7 @@
     "trashed": "In den Papierkorb gelegt.",
     "restore": "Wiederherstellen",
     "restored": "Wiederhergestellt.",
-    "trashedProjects": "Projekte",
+    "trashedProjects": "Ablagen und Akten",
     "trashedNodes": "Einträge",
     "cancel": "Abbrechen",
     "deleteForGood": "Endgültig löschen",
@@ -3147,7 +3152,7 @@
       "foreign": "von außen"
     },
     "apps": {
-      "project": "Projekte",
+      "project": "Akten",
       "research": "Recherche",
       "dev": "Entwicklung",
       "admin": "Administration"
@@ -3235,7 +3240,24 @@
     },
     "labDigest": "Labor-Übersicht in meinem Posteingang",
     "labDigestHelp": "Stündlich, solange niemand chattet, und einmal nachts liest der Hub Logs, Zustand und Monitore der Maschinen, die du lesen darfst, und legt Neues in deinen Posteingang (in den Ruhezeiten zurückgehalten).",
-    "labDigestHubOff": "Die Labor-Übersicht ist für den ganzen Hub ausgeschaltet."
+    "labDigestHubOff": "Die Labor-Übersicht ist für den ganzen Hub ausgeschaltet.",
+    "inAblage": "In Ablage",
+    "newAblage": "keine: neue Ablage",
+    "ablage": "Ablage",
+    "akte": "Akte",
+    "tooDeep": "zu tief",
+    "tooDeepHelp": "Liegt in einer Akte. Eine Akte liegt nur direkt in einer Ablage: verschiebe sie in eine Ablage oder verknüpfe sie mit der Akte.",
+    "linkedConversations": "Gespräche dazu",
+    "noLinkedConversations": "Noch kein Gespräch hat hier etwas geändert.",
+    "linkedLines": "Einträge im Verlauf: {{count}}",
+    "close": "Abschließen …",
+    "reopen": "Wieder öffnen …",
+    "reasonLabel": "Warum?",
+    "closeDo": "Abschließen",
+    "reopenDo": "Wieder öffnen",
+    "closedDone": "Abgeschlossen.",
+    "reopenedDone": "Wieder geöffnet.",
+    "closedHint": "Geschlossen: lesen geht, ändern nicht. Öffne es mit einem Grund wieder, um etwas zu ändern."
   },
   "incognito": {
     "title": "Inkognito",
@@ -3286,7 +3308,6 @@
     "close": "{{program}} schließen",
     "altKey": "Alt+{{n}}",
     "me": "Ich",
-    "hue": "Farbe",
     "empty": "Keine Anwendung ist offen. Drück Strg+K oder wähl eine aus.",
     "look": "Optik",
     "looks": {
@@ -3313,7 +3334,7 @@
     }
   },
   "shelf": {
-    "heading": "Ablage",
+    "heading": "Bibliothek",
     "intro": "Die Dokumente aller Anwendungen: Recherche-Berichte und Berichte von Aufgaben. Ein Dokument öffnet sich in einem eigenen Fenster und lässt sich dort ins Wiki übernehmen. Alte Chats liegen im Archiv.",
     "search": "Nach Titel suchen",
     "kindOf": {
@@ -3404,7 +3425,7 @@
         "moved": "von {{node}} (belegt oder weg) auf eine andere freie Maschine gewechselt"
       }
     },
-    "filed": "In der Ablage: {{ids}}",
+    "filed": "In der Bibliothek: {{ids}}",
     "palette": "Block hinzufügen",
     "add": "Block hinzufügen: {{kind}}",
     "addHint": "Klicken fügt ihn nach dem gewählten Block ein; ziehen Sie ihn an eine Stelle zwischen Blöcken",
@@ -3877,7 +3898,10 @@
       "reminderCancel": "Erinnerung aufheben",
       "viewSave": "Ansicht speichern",
       "orderDraft": "Auftrag vorbereiten",
-      "projectBatch": "Batch von Aufgaben starten"
+      "projectBatch": "Batch von Aufgaben starten",
+      "projectClose": "Akte abschließen",
+      "projectReopen": "Akte wieder öffnen",
+      "projectMerge": "In eine andere Akte zusammenführen"
     },
     "field": {
       "tasks": "Aufgaben in der Reihenfolge",
@@ -3907,7 +3931,9 @@
       "identifier": "Kürzel",
       "filter": "Filter",
       "sort": "Sortierung",
-      "type": "Darstellung"
+      "type": "Darstellung",
+      "reason": "Grund",
+      "into": "In"
     }
   },
   "machines": {
@@ -4146,7 +4172,7 @@
     "takeOverTitle": "Ins Wiki",
     "takeOverNew": "Wiki: {{path}} – neue Seite",
     "takeOverVersion": "Wiki: {{path}} – Version {{n}}",
-    "takeOverChars": "{{chars}} Zeichen. Ab dann ist dieser Text die Seite; die Assistenten von Projekte und Verwaltung lesen ihn.",
+    "takeOverChars": "{{chars}} Zeichen. Ab dann ist dieser Text die Seite; die Assistenten von Akten und Verwaltung lesen ihn.",
     "takeOverConfirm": "Übernehmen",
     "takeOverUnchanged": "Die Seite {{path}} hat diesen Text schon.",
     "takenOver": "Als Version {{n}} übernommen.",
@@ -4229,7 +4255,7 @@
     "item": {
       "language": "Sprache",
       "look": "Optik",
-      "hue": "Farbton",
+      "colours": "Farben des Themes",
       "chatlist": "Liste der Unterhaltungen",
       "client-keys": "Tasten",
       "client-look": "Hintergrund und Bildschirme",
@@ -4269,21 +4295,21 @@
   "research": {
     "title": "Recherchieren",
     "heading": "Recherchieren",
-    "intro": "Eine Frage, eine gründliche Recherche: Der Assistent sucht im Web und in deinen Notizen, prüft seinen Entwurf und überarbeitet ihn. Der Bericht landet in der Ablage.",
+    "intro": "Eine Frage, eine gründliche Recherche: Der Assistent sucht im Web und in deinen Notizen, prüft seinen Entwurf und überarbeitet ihn. Der Bericht landet in der Bibliothek.",
     "question": "Was soll recherchiert werden?",
     "placeholder": "z. B. Welche lokalen Modelle erzeugen kurze Animationen im Pixel-Look?",
-    "howLong": "Das dauert einige Minuten. Du kannst weiterarbeiten; der Bericht kommt in die Ablage, und hier siehst du, wie weit sie ist.",
+    "howLong": "Das dauert einige Minuten. Du kannst weiterarbeiten; der Bericht kommt in die Bibliothek, und hier siehst du, wie weit sie ist.",
     "start": "Recherche starten",
     "runs": "Laufende und letzte Recherchen",
     "running": "läuft …",
-    "done": "Fertig. Der Bericht liegt in der Ablage.",
+    "done": "Fertig. Der Bericht liegt in der Bibliothek.",
     "failed": "Nicht fertig geworden: {{why}}",
     "stopped": "Abgebrochen.",
     "openReport": "Bericht öffnen",
     "stop": "Abbrechen",
     "again": "Noch einmal versuchen",
     "remove": "Aus der Liste nehmen",
-    "shelfHint": "Alle Berichte stehen unter Ablage › Recherchen.",
+    "shelfHint": "Alle Berichte stehen unter Bibliothek › Recherchen.",
     "why": {
       "no_valid_action": "das Modell hat {{n}}-mal hintereinander keine brauchbare Antwort gegeben",
       "cut_off": "die Antwort des Modells wurde {{n}}-mal hintereinander an der Längengrenze abgeschnitten"
@@ -4296,8 +4322,8 @@
     "paletteHint": "Schneller: Strg+K findet jede Anwendung, Ansicht und Einstellung beim Namen.",
     "newChat": "Neuer Chat",
     "purpose": {
-      "research": "Fragen gründlich recherchieren lassen; Berichte und Quellen in der Ablage.",
-      "project": "Projekte planen: Aufgaben, Entscheidungen, offene Fragen.",
+      "research": "Fragen gründlich recherchieren lassen; Berichte und Quellen in der Bibliothek.",
+      "project": "Deine Ablagen und Akten: Aufgaben, Entscheidungen, offene Fragen.",
       "wiki": "Das Wiki von Topcoat lesen und ordnen.",
       "dev": "Repositories, Tests und die Werkstatt des Assistenten.",
       "files": "Dateien auf den Maschinen ansehen und bearbeiten.",
@@ -4310,7 +4336,7 @@
   },
   "researchOffer": {
     "start": "Als Recherche starten",
-    "started": "Recherche gestartet – der Fortschritt steht unten, der Bericht kommt in Recherche › Ablage."
+    "started": "Recherche gestartet – der Fortschritt steht unten, der Bericht kommt in Recherche › Bibliothek."
   },
   "chatOrigin": {
     "tools": "darf nutzen: {{tools}}",
@@ -4501,7 +4527,7 @@
     "resetKeyTitle": "Zurück zur Originaltonart ({{key}})",
     "transposedFrom": "{{n}} von {{key}}",
     "delete": "Löschen",
-    "deleteConfirm": "Das Sheet „{{title}}“ löschen? Der Bericht bleibt in der Ablage.",
+    "deleteConfirm": "Das Sheet „{{title}}“ löschen? Der Bericht bleibt in der Bibliothek.",
     "cancel": "Abbrechen",
     "flow": "Ablauf des Songs",
     "repeat": "Wiederholung",
@@ -4769,7 +4795,7 @@
     "scopeMissing": "Nicht erteilt: Teilaufgaben, die Dateien ändern, starten nicht.",
     "scopeEnded": "Abgelaufen: Teilaufgaben, die Dateien ändern, starten nicht.",
     "scopeActive": "Erteilt bis {{until}}.",
-    "scopeText": "Vorhaben {{number}} „{{title}}“: Der Hub darf in der Werkstatt auf genau dem Zweig {{branch}} die Entwürfe seiner Teilaufgaben anwenden (Änderungen und neue Dateien), dort committen, Tests, Lint, Typprüfung und Builds laufen lassen, Screenshots des Werkstatt-Builds mit Testdaten machen und Theme- und Persona-Entwürfe ändern, ohne Klick je Fix. Jeder Versuch wird geprüft (Umfang, Inhalt, Pfade, keine Geheimnisse, saubere Werkstatt, Stopp nach gleichem Fehler zweimal) und steht in der Akte. Nicht abgedeckt: Ausrollen auf den Hub (bleibt ein Klick), Themes oder Personas speichern oder aktivieren, andere Zweige oder Repositories, topcoat/live und main, Push, Merge, Deploy, Löschen. Gilt {{days}} Tage oder bis zum Widerruf.",
+    "scopeText": "Vorhaben {{number}} „{{title}}“: Der Hub darf in der Werkstatt auf genau dem Zweig {{branch}} die Entwürfe seiner Teilaufgaben anwenden (Änderungen und neue Dateien), dort committen, Tests, Lint, Typprüfung und Builds laufen lassen, Screenshots des Werkstatt-Builds mit Testdaten machen und Theme- und Persona-Entwürfe ändern, ohne Klick je Fix. Jeder Versuch wird geprüft (Umfang, Inhalt, Pfade, keine Geheimnisse, saubere Werkstatt, Stopp nach gleichem Fehler zweimal) und steht im Verlauf. Nicht abgedeckt: Ausrollen auf den Hub (bleibt ein Klick), Themes oder Personas speichern oder aktivieren, andere Zweige oder Repositories, topcoat/live und main, Push, Merge, Deploy, Löschen. Gilt {{days}} Tage oder bis zum Widerruf.",
     "scopeGive": "Werkstatt-Umfang erteilen",
     "scopeRevoke": "Werkstatt-Umfang widerrufen",
     "scopeGiven": "Werkstatt-Umfang erteilt.",
@@ -4822,7 +4848,9 @@
     },
     "reportWhenDone": "Ich sage dir hier Bescheid, wenn es fertig ist.",
     "talkDirectly": "Direkt mit {{employee}} sprechen",
-    "openFailed": "Das Gespräch ließ sich nicht öffnen. Bitte versuch es noch einmal."
+    "openFailed": "Das Gespräch ließ sich nicht öffnen. Bitte versuch es noch einmal.",
+    "retry": "Noch einmal versuchen",
+    "retryFailed": "Die Aufgabe konnte nicht neu gestartet werden. Bitte versuche es später noch einmal."
   },
   "nodeHeader": {
     "version": "Agent {{version}}",
@@ -4936,5 +4964,51 @@
     },
     "ok": "ok",
     "failed": "fehlgeschlagen ({{code}})"
+  },
+  "tune": {
+    "heading": "Farben dieses Themes",
+    "intro": "Was dieses Theme ändern lässt. Du siehst jede Änderung sofort; sie gilt nur für dieses Theme.",
+    "hue": "Farbton",
+    "bg": "Hintergrund",
+    "surface": "Flächen",
+    "text": "Text",
+    "muted": "Nebentext",
+    "border": "Linien",
+    "accent": "Hervorhebung",
+    "accentText": "Text auf der Hervorhebung",
+    "paper": "Papier",
+    "onPaper": "Auf dem Schreibtisch gelten die Tinten auf dem Papier der Fenster; jedes Programm behält sein eigenes Papier.",
+    "contrast": "Kontrast",
+    "pair": "{{fg}} auf {{bg}}: {{ratio}}:1",
+    "pairAccent": "Text auf der Hervorhebung: {{ratio}}:1",
+    "low": "schwer lesbar (unter 4,5:1)",
+    "reset": "Zurück zu den Farben des Themes"
+  },
+  "aktenMock": {
+    "banner": "Layout-Entwurf (D138 Schritt 4): Beispieldaten, hier funktioniert noch nichts.",
+    "conversation": "Gespräch mit Clipper",
+    "filedIn": "Abgelegt in {{place}}",
+    "refile": "Anders ablegen",
+    "suggested": "Gehört zu {{place}}?",
+    "fileHere": "Hier ablegen",
+    "otherAkte": "Andere Akte …",
+    "notFiled": "Nicht abgelegt",
+    "file": "Ablegen …",
+    "openAkte": "Akte öffnen",
+    "newAkte": "Neue Akte?",
+    "title": "Titel",
+    "ablage": "Ablage",
+    "reason": "Warum",
+    "create": "Anlegen",
+    "notNow": "Nicht jetzt",
+    "write": "An Clipper schreiben",
+    "send": "Senden",
+    "board": "Akten",
+    "col": {
+      "new": "Neu",
+      "working": "In Arbeit",
+      "waiting": "Wartet auf dich",
+      "done": "Erledigt"
+    }
   }
 }

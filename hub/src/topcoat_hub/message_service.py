@@ -24,6 +24,7 @@ from topcoat_hub import (
 )
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
+from topcoat_hub.gateway import is_context_full_error
 from topcoat_hub.models import ProjectMandate, ProjectNode, User
 from topcoat_hub.project_base import Invalid, ProjectError
 from topcoat_hub.project_events import SYSTEM, Actor
@@ -37,6 +38,11 @@ INBOX = {"en": "Inbox", "de": "Eingang"}  # the system project for what nobody a
 SECRETARY = "assistant"  # a request of the secretary (D112): its answer goes back to it, unreviewed
 
 log = logging.getLogger(__name__)
+
+
+# the request's stats key that remembers its retries: ``auto`` the task that failed on a full
+# context (once per request), ``manual`` the tasks the person tried again
+RETRIED_KEY = "retried"
 
 
 def from_secretary(request: ProjectNode) -> bool:
@@ -235,6 +241,26 @@ class MessageService:
                     reason="the mandate ended: a click is needed",
                 )
                 return node, "the mandate is revoked or expired: the order waits for a click"
+        task, reason = await self._start_task(user_id, admin, node, screen_read, model)
+        if task is None:  # the queue refused: the request stays sent, and says why
+            return node, reason
+        node = await self._as(SYSTEM).set_message_state(
+            user_id, node.id, "queued", reason="in the agent queue", task_id=task.id
+        )
+        return node, ""
+
+    async def _start_task(
+        self,
+        user_id: uuid.UUID,
+        admin: bool,
+        node: ProjectNode,
+        screen_read: bool,
+        model: str | None,
+    ) -> tuple[Any, str]:
+        """Start the agent task of a request: ``(task, "")``, or ``(None, why)`` when the queue
+        refused it."""
+        if self.agents is None or node.target_app is None:
+            return None, "the agent queue is not available"
         project = await self.store.get_project(user_id, node.project_id)
         user = CurrentUser(id=str(user_id), name="", role="admin" if admin else "user")
         try:
@@ -246,13 +272,90 @@ class MessageService:
                 screen_read=screen_read,
                 project_id=node.project_id,
             )
-        except Exception as exc:  # the queue refused: the request stays sent, and says why
+        except Exception as exc:
             reason = getattr(exc, "message", None) or str(exc) or type(exc).__name__
-            return node, f"the agent queue refused it: {reason}"
-        node = await self._as(SYSTEM).set_message_state(
-            user_id, node.id, "queued", reason="in the agent queue", task_id=task.id
+            return None, f"the agent queue refused it: {reason}"
+        return task, ""
+
+    # --- trying an order of the secretary again (D138, answer 9) -------------------------------
+
+    async def _is_admin(self, user_id: uuid.UUID) -> bool:
+        async with self.store._sessionmaker() as db:
+            user = await db.get(User, user_id)
+            return user is not None and user.role == "admin"
+
+    async def _retry_context_full(
+        self, user_id: uuid.UUID, request: ProjectNode, task: Any
+    ) -> bool:
+        """A task of an order of the secretary that failed because the model's context was full
+        (slots taken by other requests, or the conversation no longer fits one) is started once
+        more, decided by the error class in code. True when it was; a second failure of the same
+        request fails the order as before. The new task keeps the old one's pinned model and its
+        screen-read mark."""
+        if not from_secretary(request) or (request.stats or {}).get(RETRIED_KEY):
+            return False
+        if not is_context_full_error(str(task.error or "")):
+            return False
+        started, reason = await self._start_task(
+            user_id,
+            await self._is_admin(user_id),
+            request,
+            bool((task.scope or {}).get("screen_read")),
+            task.model,
         )
-        return node, ""
+        if started is None:
+            log.info("order of %s: no retry after a full context (%s)", request.id, reason)
+            return False
+        await self._as(SYSTEM).set_message_state(
+            user_id,
+            request.id,
+            "queued",
+            reason="the model's context was full: started once more",
+            task_id=started.id,
+            stats={RETRIED_KEY: {"auto": str(task.id)}},
+        )
+        await self._tell_secretary(user_id, request, "queued")
+        return True
+
+    async def retry_failed(self, user_id: uuid.UUID, admin: bool, request_id: uuid.UUID) -> str:
+        """The person's "try again" on a failed order of the secretary: its task starts anew and
+        the order follows it. Returns "" when it was started, else why not."""
+        try:
+            request = await self.store.get_node(user_id, request_id)
+        except ProjectError:
+            return "there is no such order"
+        if not from_secretary(request) or request.msg_state != "failed":
+            return "only a failed order can be tried again"
+        old = request.task_id
+        screen_read, model = False, None
+        if old is not None:
+            async with self.store._sessionmaker() as db:
+                task = await AgentStore(db, user_id).get(old)
+                if task is not None:
+                    screen_read = bool((task.scope or {}).get("screen_read"))
+                    model = task.model
+        retried = dict((request.stats or {}).get(RETRIED_KEY) or {})
+        retried["manual"] = [*retried.get("manual", []), str(old) if old else None]
+        try:  # claimed under the row's lock: a second click (another tab) starts nothing
+            await self._as(Actor("person")).set_message_state(
+                user_id,
+                request.id,
+                "queued",
+                reason="tried again by the person",
+                stats={RETRIED_KEY: retried},
+                expect="failed",
+            )
+        except Invalid:
+            return "only a failed order can be tried again"
+        started, reason = await self._start_task(user_id, admin, request, screen_read, model)
+        if started is None:
+            await self._as(SYSTEM).set_message_state(user_id, request.id, "failed", reason=reason)
+            return reason
+        await self._as(SYSTEM).set_message_state(
+            user_id, request.id, "queued", reason="in the agent queue", task_id=started.id
+        )
+        await self._tell_secretary(user_id, request, "queued")
+        return ""
 
     async def _mark_node(self, user_id: uuid.UUID, node: ProjectNode) -> ProjectNode:
         async with self.store._sessionmaker() as db:
@@ -351,6 +454,8 @@ class MessageService:
                 task=task,
                 evidence=evidence,
             )
+        elif event == "failed" and await self._retry_context_full(user_id, request, task):
+            return
         else:
             await self.deliver_failure(user_id, request, message_result.failure_payload(task), task)
 

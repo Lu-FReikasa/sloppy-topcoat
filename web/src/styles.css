@@ -4673,6 +4673,36 @@ button.tag-chip {
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
 }
 
+/* ---------- the colours of the theme shown (#840): Settings › Appearance, under the gallery */
+.theme-colours h3 { margin: 0.5rem 0 0.25rem; font-size: 1rem; }
+.theme-colours-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0;
+}
+/* two classes: `.form label` stacks a label over its field, these sit side by side */
+.theme-colours .theme-colour {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.theme-colour > span { overflow-wrap: anywhere; }
+.theme-colour input[type="color"] {
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  flex: none;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+  background: var(--surface);
+}
+.theme-colour input[type="range"] { flex: 1 1 8rem; min-width: 6rem; }
+.theme-contrast { list-style: none; margin: 0.25rem 0 0.75rem; padding: 0; font-size: 0.9rem; }
+
 /* ---------- the gallery of themes (#42, D113): Settings › Appearance and Administration › Themes */
 .theme-gallery {
   list-style: none;

@@ -54,6 +54,7 @@ import type {
   ProjectCreate,
   OrderRelease,
   ProjectChain,
+  ProjectLinkedConversation,
   ProjectMandate,
   ProjectPatch,
   ProjectScope,
@@ -504,6 +505,15 @@ export class ApiClient {
     return this.request<{ conversation_id: string; application: string }>(
       "POST",
       `/api/orders/${encodeURIComponent(orderId)}/direct${q}`,
+    );
+  }
+
+  /** "Try again" on a failed work card (D138): the order's task starts anew; the card as it is now. */
+  retryOrder(orderId: string, language?: string): Promise<WorkCard> {
+    const q = language === "de" || language === "en" ? `?language=${language}` : "";
+    return this.request<WorkCard>(
+      "POST",
+      `/api/orders/${encodeURIComponent(orderId)}/retry${q}`,
     );
   }
 
@@ -1464,6 +1474,15 @@ export class ApiClient {
     return this.request("PATCH", `/api/project/projects/${encodeURIComponent(id)}`, body);
   }
 
+  /** Close an Akte with a reason (D138): read-only until it is reopened. */
+  closeProject(id: string, body: { revision: number; reason: string }): Promise<Project> {
+    return this.request("POST", `/api/project/projects/${encodeURIComponent(id)}/close`, body);
+  }
+
+  reopenProject(id: string, body: { revision: number; reason: string }): Promise<Project> {
+    return this.request("POST", `/api/project/projects/${encodeURIComponent(id)}/reopen`, body);
+  }
+
   createProjectNode(projectId: string, body: ProjectNodeCreate): Promise<ProjectNode> {
     return this.request("POST", `/api/project/projects/${encodeURIComponent(projectId)}/nodes`, body);
   }
@@ -1482,6 +1501,16 @@ export class ApiClient {
 
   async decideProjectRequest(id: string, confirm: boolean): Promise<ProjectNode> {
     return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/decide`, { confirm }, await this.card("request", id));
+  }
+
+  /** The person's conversations that caused lines in the project's Verlauf (D138 step 2). */
+  projectLinkedConversations(
+    projectId: string,
+  ): Promise<{ conversations: ProjectLinkedConversation[] }> {
+    return this.request(
+      "GET",
+      `/api/project/projects/${encodeURIComponent(projectId)}/conversations`,
+    );
   }
 
   projectChains(projectId: string): Promise<{ chains: ProjectChain[] }> {

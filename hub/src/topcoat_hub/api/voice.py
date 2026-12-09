@@ -102,7 +102,6 @@ class VoiceSession:
         self.wake = asyncio.Event()
         self.current: _Speech | None = None
         self.current_task: asyncio.Task[None] | None = None
-        self.voices: dict[uuid.UUID | None, str | None] = {}
         # the live dialogue of this socket (#251): at most one, its id the client's
         self.live_id: str | None = None
         self.dialogue: LiveDialogue | None = None
@@ -442,11 +441,9 @@ class VoiceSession:
             self.wake.clear()
 
     async def _say(self, speech: _Speech) -> None:
-        if speech.conversation_id not in self.voices:
-            self.voices[speech.conversation_id] = await self.service.voice_of(
-                self.caller.user_id, speech.conversation_id
-            )
-        voice = self.voices[speech.conversation_id]
+        # read per answer, not once per socket: a persona or voice changed while the chat is open
+        # speaks from the next answer on, without a reconnect (#619); one small query per answer
+        voice = await self.service.voice_of(self.caller.user_id, speech.conversation_id)
         parts = pieces(speech.text)
         try:
             for seq, part in enumerate(parts):

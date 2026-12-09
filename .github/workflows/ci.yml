@@ -190,6 +190,24 @@ jobs:
       - run: cargo test --locked
       - run: cargo clippy --locked --target x86_64-pc-windows-gnu -- -D warnings
 
+  browser-extension:
+    # Topcoat's browser extension (#322, desktop/browser-extension): its reading and its handling of
+    # allowed tabs are tested with fake pages and a fake browser API; no dependencies.
+    name: browser extension (node --test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: desktop/browser-extension
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: npm test
+
   desktop-client:
     # The desktop client (Tauri, desktop/src-tauri): its pure parts (window tracking, focus walk,
     # arranger layout) are tested on Linux with fakes; its Windows code is type-checked and linted

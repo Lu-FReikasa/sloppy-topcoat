@@ -633,7 +633,7 @@ class HubBlockPorts:
         question = title or "Report"
         language = hub_language("", question)
         data = ReportInput(
-            title=report_service.title_of(question, question),
+            title=report_service.report_title(body, question),
             question=question,
             language=language,
             depth="thorough",
@@ -704,7 +704,8 @@ class HubBlockPorts:
                     report_id = self.report_id
                 else:
                     created = await store.create(
-                        title=title or "Report",
+                        # the block's title is the question: the report names its topic (#828)
+                        title=report_service.report_title(body, title) if title else "Report",
                         question=title,
                         language=hub_language("", title),
                         depth="thorough",

@@ -27,7 +27,14 @@ import jsonschema
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import folder_releases, memory_filter, node_actions, screen_reads, search_gate
+from topcoat_hub import (
+    folder_releases,
+    memory_filter,
+    node_actions,
+    screen_look,
+    screen_reads,
+    search_gate,
+)
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.config import Settings
@@ -256,6 +263,9 @@ class ToolService:
         # the screen-read mark of each repository's scratch copy (devrepos.DevRepoStore: D131,
         # #477): worktree_marked / note_worktree; None = not kept (tests without repositories)
         self.worktrees: Any = None
+        # the gateway that lends a vision model to desktop.capture (#323, screen_look); None = no
+        # model looks and the picture is dropped
+        self.gateway: Any = None
 
     # --- grants --------------------------------------------------------------------
 
@@ -395,6 +405,44 @@ class ToolService:
                     }
                 )
         return out
+
+    async def node_presence(self, caller: Caller) -> tuple[list[str], list[tuple[str, bool]]]:
+        """``(connected, offline)``: the names of the nodes with a live session, and those the hub
+        knows without one (right after a hub restart, before they are back; #844) that the caller
+        is an admin for or holds a grant on, each with
+        whether it would take a folder release for this caller once back (the test of
+        :meth:`proposable_tools`, D137)."""
+        async with self.sessionmaker() as db:
+            nodes = (await db.scalars(select(Node).order_by(Node.name))).all()
+            inventories = {
+                i.node_id: i.inventory for i in (await db.scalars(select(NodeInventory))).all()
+            }
+            grants: dict[uuid.UUID, set[str]] = {}
+            for node_id, cap in (
+                await db.execute(
+                    select(CapabilityGrant.node_id, CapabilityGrant.capability).where(
+                        CapabilityGrant.user_id == caller.user_id
+                    )
+                )
+            ).all():
+                grants.setdefault(node_id, set()).add(cap)
+        connected: list[str] = []
+        offline: list[tuple[str, bool]] = []
+        for node in nodes:
+            if self.sessions.get(node.id) is not None:
+                connected.append(node.name)
+                continue
+            if not caller.admin and not grants.get(node.id):
+                continue  # a node this person may not use: not theirs to hear about
+            off = offered(inventories.get(node.id))
+            release = (
+                self.releases is not None
+                and (off.get("files.read") or {}).get("release") is True
+                and "files.read" in (node.config or {}).get("capabilities", [])
+                and _granted(caller, grants.get(node.id, set()), "files.read")
+            )
+            offline.append((node.name, release))
+        return connected, offline
 
     # --- audit ---------------------------------------------------------------------
 
@@ -726,6 +774,12 @@ class ToolService:
             return {"ok": False, "call_id": call_id, "capability": capability, "error": err}
         body = result.get("result") or {}
         output = body.get("output")
+        if capability == screen_look.CAPABILITY:
+            # a window's picture goes to a vision model and is dropped here, before anything of
+            # the output is audited, stored or returned (#323)
+            output = await screen_look.look(
+                self.gateway, output, str((tool_input or {}).get("question") or "")
+            )
         if bound is not None and self.releases is not None:
             # what a released folder holds may be private: the run makes no web call from here on
             # (D137 item 8, the D131 mark), stored before the content reaches the model

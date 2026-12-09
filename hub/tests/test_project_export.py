@@ -19,6 +19,7 @@ from sqlalchemy import create_engine, text
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.users import make_user
+from topcoat_hub.project_links import DEFAULT_ABLAGEN
 
 START = "2026-11-02T09:00:00+01:00"
 
@@ -359,8 +360,9 @@ def test_a_failed_creation_leaves_no_project(client: TestClient) -> None:
         f"/api/project/templates/{tpl['id']}/projects", json={"title": "Broken"}, headers=AUTH
     )
     assert bad.status_code == 422
+    seeded = set(DEFAULT_ABLAGEN["en"])  # the default Ablagen (D138) are listed too
     titles = [p["title"] for p in _get(client, "/projects").json()["projects"]]
-    assert titles == ["Launch"]
+    assert [t for t in titles if t not in seeded] == ["Launch"]
     dup = client.post(
         f"/api/project/templates/{tpl['id']}/projects", json={"title": "Launch"}, headers=AUTH
     )
@@ -396,7 +398,8 @@ def test_another_persons_project_and_template_are_not_reachable(client: TestClie
         f"/api/project/templates/{tpl['id']}/projects", json={"title": "Taken"}, headers=who
     )
     assert use.status_code == 404
-    assert _get(client, "/projects", who).json()["projects"] == []
+    theirs = _get(client, "/projects", who).json()["projects"]
+    assert {p["title"] for p in theirs} == set(DEFAULT_ABLAGEN["en"])  # only their own defaults
     assert [t["name"] for t in _get(client, "/templates").json()["templates"]] == ["Mine"]
     _get(client, f"/projects/{pid}/export")  # the owner still can
     anonymous = client.get(f"/api/project/projects/{pid}/export")
