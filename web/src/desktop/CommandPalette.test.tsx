@@ -1,10 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import de from "../i18n/de.json";
 import en from "../i18n/en.json";
 import { SETTINGS } from "../settings/registry";
 import { CommandPalette, rank, type PaletteEntry } from "./CommandPalette";
 
 const item = en.settingsApp.item as Record<string, string>;
+const itemDe = de.settingsApp.item as Record<string, string>;
 
 // the options of Settings as the desktop lists them, with their English names
 const settings: PaletteEntry[] = SETTINGS.map((e) => ({
@@ -34,5 +36,14 @@ describe("the palette's ranking", () => {
     const apps = names.findIndex((n) => n.includes("Frame and tools of the applications"));
     expect(apps).toBeGreaterThan(0);
     expect(names[0]).toBe(screen.getByRole("option", { selected: true }).textContent);
+  });
+
+  it('in German too, "memo" lists "Gedächtnis an oder aus" before "Rahmen und Werkzeuge der Anwendungen" (#82)', () => {
+    const german = settings.map((e) => ({ ...e, label: itemDe[e.id.slice(2)] ?? e.id }));
+    render(<CommandPalette entries={german} onClose={() => undefined} />);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "memo" } });
+    const names = screen.getAllByRole("option").map((o) => o.textContent ?? "");
+    expect(names[0]).toContain("Gedächtnis an oder aus");
+    expect(names.findIndex((n) => n.includes("Rahmen und Werkzeuge der Anwendungen"))).toBeGreaterThan(0);
   });
 });

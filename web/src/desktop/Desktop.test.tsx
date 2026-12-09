@@ -253,6 +253,22 @@ describe("Desktop", () => {
     expect(await screen.findByRole("region", { name: "Settings" })).toBeTruthy();
   });
 
+  it("gives focus back to the button that opened the palette when it closes with Escape (#82)", async () => {
+    const h = show(desk(["settings"]));
+    await screen.findByRole("region", { name: "Settings" });
+    // the taskbar's button that opens the palette (there is no Start program here)
+    const search = screen.getByRole("button", { name: "Anwendungen" });
+    search.focus();
+    fireEvent.click(search);
+    const box = await screen.findByRole("combobox", { name: "Anwendung, Ansicht, Einstellung …" });
+    expect(document.activeElement).toBe(box);
+    fireEvent.keyDown(box, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(search);
+    // the Escape closed only the palette, the window in front stays open
+    expect(h.prefs().desktop.minimised).toEqual([]);
+  });
+
   it("Alt+number brings a program forward, Escape minimises the one in front", async () => {
     const h = show(desk(["settings"]));
     await screen.findByRole("region", { name: "Settings" });
