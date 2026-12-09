@@ -106,6 +106,17 @@ export function IncognitoPage({ api }: Props) {
     { incognito: true, language: (i18n.language || "auto").slice(0, 2) },
     (text) => latest.current(text),
   );
+  // the tab the key went down in: what was said belongs there, not in a tab chosen meanwhile
+  const saidIn = useRef<string | null>(null);
+  const talkKey = {
+    ...voice,
+    press: () => {
+      saidIn.current = current;
+      voice.press();
+    },
+  };
+  /** what was said, kept in the box after what is typed there */
+  const keep = (text: string) => setDraft((d) => (d.trim() ? `${d.trim()} ${text}` : text));
 
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -135,8 +146,11 @@ export function IncognitoPage({ api }: Props) {
       if (spoken) voice.cancel();
       setError(t("incognito.answerFailed"));
       setMessages((m) => m.slice(0, -1));
-      setDraft(content);
-      pictures.setImages(images);
+      if (spoken) keep(content);
+      else {
+        setDraft(content);
+        pictures.setImages(images);
+      }
     } finally {
       setBusy(false);
     }
@@ -144,9 +158,10 @@ export function IncognitoPage({ api }: Props) {
 
   useEffect(() => {
     latest.current = (text: string) => {
-      // an answer is still being written: what was said waits in the box instead of being lost
-      if (busy || !current) {
-        setDraft((d) => (d.trim() ? `${d.trim()} ${text}` : text));
+      // an answer is still being written, or another tab is open now (the one it was said in may
+      // be burnt): what was said waits in the box instead of being lost or sent to the wrong tab
+      if (busy || !current || current !== saidIn.current) {
+        keep(text);
         voice.cancel();
         return;
       }
@@ -328,7 +343,7 @@ export function IncognitoPage({ api }: Props) {
                 }
               }}
             />
-            <PushToTalkButton voice={voice} scope={room} disabled={busy} />
+            <PushToTalkButton voice={talkKey} scope={room} disabled={busy} />
             <button
               type="submit"
               className="primary"

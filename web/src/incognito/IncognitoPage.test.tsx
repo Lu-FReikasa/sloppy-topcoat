@@ -303,4 +303,49 @@ describe("burnFrame", () => {
     expect(link.spoken[0]!.opts.incognito).toBe(true);
     expect(mock.calls.some((c) => c.url.startsWith("/api/conversations"))).toBe(false);
   });
+  it("what was said after the tab was changed waits in the box instead of going to the new tab (#600)", async () => {
+    const { api, mock } = hub([tab("t1", { title: "Erster" }), tab("t2", { title: "Zweiter" })], undefined, {
+      transcribe: true,
+      speak: true,
+    });
+    const link = new FakeVoiceLink();
+    link.transcripts.push("Geheimer Satz");
+    const deps = () => ({ link, mic: new FakeMicrophone(), player: new FakePlayer() });
+    render(
+      <VoiceDepsContext.Provider value={deps}>
+        <IncognitoPage api={api} />
+      </VoiceDepsContext.Provider>,
+    );
+    fireEvent.click(await screen.findByRole("tab", { name: "Erster" }));
+    const key = await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
+    fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
+    await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.click(screen.getByRole("tab", { name: "Zweiter" }));
+    fireEvent.pointerUp(screen.getByRole("button", { name: "Gedrückt halten zum Sprechen" }), { pointerId: 1 });
+    const box = (await screen.findByDisplayValue("Geheimer Satz")) as HTMLTextAreaElement;
+    expect(box.value).toBe("Geheimer Satz");
+    expect(mock.calls.some((c) => c.url.endsWith("/messages"))).toBe(false);
+    expect(link.spoken).toEqual([]);
+  });
+
+  it("a spoken question that fails keeps what was typed in the box (#600)", async () => {
+    // t2 has no route in the fake hub: its messages POST fails
+    const { api } = hub([tab("t2", { title: "Zweiter" })], undefined, { transcribe: true, speak: true });
+    const link = new FakeVoiceLink();
+    link.transcripts.push("und dazu das");
+    const deps = () => ({ link, mic: new FakeMicrophone(), player: new FakePlayer() });
+    render(
+      <VoiceDepsContext.Provider value={deps}>
+        <IncognitoPage api={api} />
+      </VoiceDepsContext.Provider>,
+    );
+    fireEvent.click(await screen.findByRole("tab", { name: "Zweiter" }));
+    const key = await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
+    const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "Getippt" } });
+    fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
+    await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.pointerUp(key, { pointerId: 1 });
+    await waitFor(() => expect(box.value).toBe("Getippt und dazu das"));
+  });
 });
