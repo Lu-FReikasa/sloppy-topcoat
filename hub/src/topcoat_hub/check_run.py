@@ -27,7 +27,8 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import check_plan, result_forms, secretary
@@ -99,11 +100,23 @@ async def _orders_of(db: AsyncSession, user_id: uuid.UUID, run: CheckRun) -> dic
     return {str(o.id): o for o in rows}
 
 
-def _part_state(part: dict[str, Any], orders: dict[str, Order]) -> str:
-    order = orders.get(part.get("order_id") or "")
-    if order is None:
-        return str(part.get("state") or "running")
-    return PART_STATE.get(order.status, "running")
+def _stale(run: CheckRun, now: datetime) -> bool:
+    """A running check whose row has not moved for :data:`PLANNING_LOST`: a part the hub runs
+    itself (the second look) and that still says ``running`` was lost (a hub restart)."""
+    if run.status != "running":
+        return False
+    moved = run.updated_at or run.created_at or now
+    return now - moved > PLANNING_LOST
+
+
+def _part_state(part: dict[str, Any], orders: dict[str, Order], stale: bool = False) -> str:
+    order_id = part.get("order_id")
+    if order_id:
+        order = orders.get(order_id)
+        # an order that is gone checks nothing any more
+        return "failed" if order is None else PART_STATE.get(order.status, "running")
+    state = str(part.get("state") or "running")
+    return "failed" if stale and state == "running" else state
 
 
 def run_status(run: CheckRun, orders: dict[str, Order], now: datetime | None = None) -> str:
@@ -114,7 +127,8 @@ def run_status(run: CheckRun, orders: dict[str, Order], now: datetime | None = N
         return "failed" if _ended(run, now) else "planning"
     if run.status == "failed":
         return "failed"
-    states = [_part_state(p, orders) for p in run.parts or []]
+    stale = _stale(run, now)
+    states = [_part_state(p, orders, stale) for p in run.parts or []]
     return "done" if states and all(s in END for s in states) else "running"
 
 
@@ -129,9 +143,10 @@ async def view(
     orders = await _orders_of(db, user_id, run)
     store = secretary.OrderStore(db, user_id)
     names: tuple[list[str], list[str], list[str]] | None = None
+    stale = _stale(run, datetime.now(UTC))
     parts = []
     for part in run.parts or []:
-        state = _part_state(part, orders)
+        state = _part_state(part, orders, stale)
         out: dict[str, Any] = {
             "kind": part["kind"],
             "question": part["question"],
@@ -173,10 +188,13 @@ async def view(
     }
 
 
-async def of_message(db: AsyncSession, user_id: uuid.UUID, message_id: int) -> CheckRun | None:
-    return await db.scalar(
-        select(CheckRun).where(CheckRun.user_id == user_id, CheckRun.message_id == message_id)
-    )
+async def of_message(
+    db: AsyncSession, user_id: uuid.UUID, message_id: int, lock: bool = False
+) -> CheckRun | None:
+    stmt = select(CheckRun).where(CheckRun.user_id == user_id, CheckRun.message_id == message_id)
+    if lock:
+        stmt = stmt.with_for_update()
+    return await db.scalar(stmt)
 
 
 async def of_conversation(
@@ -197,6 +215,8 @@ class Checker:
     def __init__(self, state: Any) -> None:
         self.state = state
         self.sessionmaker: async_sessionmaker[AsyncSession] = state.sessionmaker
+        # the start time of the run this checker runs: its token against a replaced row
+        self._started: datetime | None = None
 
     async def start(self, user_id: uuid.UUID, is_admin: bool, message_id: int) -> CheckRun:
         """A press of "Prüfen": the check run of this answer, saved as ``planning``; the caller
@@ -214,23 +234,35 @@ class Checker:
             ).first()
             if found is None:
                 raise CheckError(404, "not_found", "no finished answer of yours with that id")
-            old = await of_message(db, user_id, message_id)
-            if old is not None:
-                if run_status(old, await _orders_of(db, user_id, old)) in ("planning", "running"):
+            run = await of_message(db, user_id, message_id, lock=True)
+            if run is not None:
+                if run_status(run, await _orders_of(db, user_id, run)) in ("planning", "running"):
                     raise CheckError(409, "check_running", "this answer's check still runs")
-                await db.execute(
-                    delete(CheckRun).where(CheckRun.user_id == user_id, CheckRun.id == old.id)
+                # the row is used again rather than deleted: the ended check's orders keep
+                # pointing at a check (orders.check_id would turn NULL on a delete, and they would
+                # come up as work cards of their own); a new start time is the new run's token
+                run.status = "planning"
+                run.planned = False
+                run.parts = []
+                run.verdict = None
+                run.verdict_state = None
+                run.created_at = datetime.now(UTC)
+                run.updated_at = run.created_at
+            else:
+                run = CheckRun(
+                    user_id=user_id,
+                    conversation_id=found.conversation_id,
+                    message_id=message_id,
+                    status="planning",
+                    planned=False,
+                    parts=[],
+                    created_at=datetime.now(UTC),
                 )
-            run = CheckRun(
-                user_id=user_id,
-                conversation_id=found.conversation_id,
-                message_id=message_id,
-                status="planning",
-                planned=False,
-                parts=[],
-            )
-            db.add(run)
-            await db.commit()
+                db.add(run)
+            try:
+                await db.commit()
+            except IntegrityError as exc:  # two first presses at once: the other one runs
+                raise CheckError(409, "check_running", "this answer's check still runs") from exc
             await db.refresh(run)
         return run
 
@@ -244,10 +276,20 @@ class Checker:
         except Exception:
             log.exception("check %s failed", run_id)
             async with self.sessionmaker() as db:
-                run = await db.get(CheckRun, run_id)
-                if run is not None and run.user_id == user_id and run.status == "planning":
+                run = await db.get(CheckRun, run_id, with_for_update=True)
+                if run is None or run.user_id != user_id or run.created_at != self._started:
+                    return
+                if run.status == "planning":
                     run.status = "failed"
-                    await db.commit()
+                # a part the hub ran itself and that never ended would keep the check running
+                # (and refuse every new press) for good
+                run.parts = [
+                    {**p, "state": "failed", "reason": "the check stopped on an error"}
+                    if not p.get("order_id") and p.get("state") == "running"
+                    else dict(p)
+                    for p in run.parts or []
+                ]
+                await db.commit()
 
     async def _context(self, user_id: uuid.UUID, run: CheckRun) -> dict[str, Any]:
         from topcoat_hub import app_scope, screen_reads, tool_groups
@@ -300,6 +342,7 @@ class Checker:
             run = await db.get(CheckRun, run_id)
             if run is None or run.user_id != user_id:
                 return
+            self._started = run.created_at
             db.expunge(run)
         ctx = await self._context(user_id, run)
         planned = check_plan.fallback(ctx["language"])
@@ -408,8 +451,10 @@ class Checker:
         planned: bool | None = None,
     ) -> None:
         async with self.sessionmaker() as db:
-            run = await db.get(CheckRun, run_id)
-            if run is None or run.user_id != user_id:
+            run = await db.get(CheckRun, run_id, with_for_update=True)
+            # a run that was replaced meanwhile (a new press after it counted as lost) writes
+            # nothing over the new one
+            if run is None or run.user_id != user_id or run.created_at != self._started:
                 return
             run.parts = [dict(p) for p in parts]
             if status is not None:
