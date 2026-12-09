@@ -307,6 +307,16 @@ def _view(row: TurnFiling, project: Project | None, ablage: str | None) -> dict[
     }
 
 
+def _actor(by: str, conversation_id: uuid.UUID, message_id: int) -> Actor:
+    """Who wrote a filing's Verlauf line: the person, or the assistant's routing."""
+    return Actor(
+        "person" if by == "person" else "app",
+        app=None if by == "person" else "assistant",
+        conversation_id=conversation_id,
+        message_id=message_id,
+    )
+
+
 class TurnFilings:
     """The filings of the person's turns; every method is scoped by ``user_id``."""
 
@@ -387,12 +397,7 @@ class TurnFilings:
         message_id: int,
         by: str,
     ) -> None:
-        actor = Actor(
-            "person" if by == "person" else "app",
-            app=None if by == "person" else "assistant",
-            conversation_id=conversation_id,
-            message_id=message_id,
-        )
+        actor = _actor(by, conversation_id, message_id)
         await EventLog.record(
             db,
             user_id,
@@ -429,7 +434,7 @@ class TurnFilings:
                 )  # fmt: skip
                 if state == FILED:
                     await self._line(db, user_id, project, conversation_id, message_id, by)
-                    await self._attach_orders(db, user_id, project, conversation_id, message_id)
+                    await self._attach_orders(db, user_id, project, conversation_id, message_id, by)
             ablage = await self._ablage_title(db, project)
             await db.commit()
             return _view(row, project, ablage)
@@ -529,7 +534,9 @@ class TurnFilings:
             return True
         row.state, row.project_id, row.by = FILED, project.id, "person"
         await self._line(db, user_id, project, row.conversation_id, row.message_id, "person")
-        await self._attach_orders(db, user_id, project, row.conversation_id, row.message_id)
+        await self._attach_orders(
+            db, user_id, project, row.conversation_id, row.message_id, "person"
+        )
         return True
 
     async def _attach_orders(
@@ -539,6 +546,7 @@ class TurnFilings:
         project: Project,
         conversation_id: uuid.UUID,
         message_id: int,
+        by: str,
     ) -> None:
         """The orders this turn handed on while it was in no Akte (only suggested, or waiting on
         the create card) now belong to ``project``: they report there, with a line in its
@@ -563,7 +571,7 @@ class TurnFilings:
                 project,
                 "order.attached",
                 payload={"order_id": str(order.id), "topic": order.topic, "to": order.target},
-                actor=Actor("person", conversation_id=conversation_id, message_id=message_id),
+                actor=_actor(by, conversation_id, message_id),
             )
 
     async def project_of(self, user_id: uuid.UUID, message_id: int) -> uuid.UUID | None:

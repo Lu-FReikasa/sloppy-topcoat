@@ -199,6 +199,8 @@ async def test_above_the_bar_the_turn_is_filed_and_its_order_goes_into_the_akte(
     conv = _chat(client)
     status, events, _ = ask_with(client, conv, "Have research find out why the backup fails")
     assert status == 200 and "Research" in events[-1][1]["message"]["content"]
+    # an Akte reports its finished orders by default: the reply promises the report
+    assert "tell you here when it is done" in events[-1][1]["message"]["content"]
     [filing] = _filings(client, conv)
     assert filing["state"] == "filed" and filing["by"] == "routing"
     lines = [e for e in await store.timeline(DEV_ADMIN_ID, backup.id) if e.kind == "turn.filed"]

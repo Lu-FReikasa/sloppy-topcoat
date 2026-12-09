@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -509,7 +510,7 @@ async def answered(
             language = (user.language if user else None) or "en"
             report = await _report_text(db, order, result, language)
             if akte is not None:  # one line names the Akte it belongs to
-                report = f"**{akte.title}** · {report}"
+                report = f"**{_plain(akte.title)}** · {report}"
             order.reported_at = datetime.now(UTC)
         await db.commit()
         await db.refresh(order)
@@ -526,6 +527,23 @@ async def answered(
             except LookupError:  # the conversation is gone: nothing to tell it
                 pass
     return order
+
+
+def _plain(text: str) -> str:
+    """``text`` shown as itself in the chat's Markdown: an Akte title with ``*`` or ``[`` in it
+    neither breaks the bold line nor becomes a link."""
+    return re.sub(r"([\\`*_\[\]<>#|~])", r"\\\1", " ".join(text.split()))
+
+
+async def reports_by_default(
+    sm: async_sessionmaker[AsyncSession], user_id: uuid.UUID, order: Order
+) -> bool:
+    """Whether ``order`` will be reported without being asked: it belongs to an Akte that
+    reports its finished orders (D138 step 5). The hand-on reply promises what happens."""
+    if order.project_id is None:
+        return False
+    async with sm() as db:
+        return await _reporting_akte(db, user_id, order) is not None
 
 
 async def _reporting_akte(db: AsyncSession, user_id: uuid.UUID, order: Order) -> Project | None:

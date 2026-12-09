@@ -674,3 +674,8 @@ async def test_the_person_switches_the_reports_of_an_akte_off(client: TestClient
     assert plain.order.project_id is None
     await _answer(client, plain, fake2)
     assert await _messages(client, conv2) == []
+
+
+def test_the_akte_title_of_a_report_stays_plain_text() -> None:
+    assert secretary._plain("Backup R") == "Backup R"
+    assert secretary._plain("**x** [y](http://a)\n_z_") == r"\*\*x\*\* \[y\](http://a) \_z\_"
