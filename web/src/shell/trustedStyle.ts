@@ -108,6 +108,9 @@ function colours(c: Palette): string {
 .trusted button:focus-visible,
 .trusted summary:focus-visible {
   outline: 2px solid ${c.accent};
+}
+.trusted .proposal-target {
+  border-left: 3px solid ${c.border};
 }`;
 }
 
@@ -238,7 +241,6 @@ export const TRUSTED_CSS = `
 .trusted .proposal-target {
   margin: 0.5rem 0;
   padding: 0.4rem 0.6rem;
-  border-left: 3px solid ${c.border};
 }
 .trusted .proposal-target h4 {
   margin: 0 0 0.25rem;

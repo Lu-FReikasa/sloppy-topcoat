@@ -1,7 +1,7 @@
 """rc01: a proposal keeps what its target looked like when the card was made (D132 section 6)
 
 Revision ID: rc01_proposal_target
-Revises: ak02_event_messages
+Revises: ck01_check_runs
 Create Date: 2026-12-09
 
 Schema: ``agent_proposals`` gets ``target`` (JSONB, nullable): for a container or stack restart the
@@ -16,7 +16,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "rc01_proposal_target"
-down_revision: str | None = "ak02_event_messages"
+down_revision: str | None = "ck01_check_runs"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

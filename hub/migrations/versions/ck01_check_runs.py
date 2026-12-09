@@ -1,7 +1,7 @@
 """ck01: check runs of answers (D140 step 3)
 
 Revision ID: ck01_check_runs
-Revises: ak02_event_messages
+Revises: mv01_memory_vector_index
 Create Date: 2026-12-09
 
 Schema: a new table ``check_runs`` (one check of an assistant answer: its planned parts and, from
@@ -16,7 +16,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "ck01_check_runs"
-down_revision: str | None = "ak02_event_messages"
+down_revision: str | None = "mv01_memory_vector_index"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
