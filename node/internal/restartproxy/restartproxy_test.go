@@ -1,33 +1,81 @@
 package restartproxy
 
 import (
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 )
 
-// fakeDocker records every request that reaches it, so the tests can prove what was NOT forwarded.
+// fakeDocker records every write that reaches it, so the tests can prove what was NOT forwarded.
+// It holds containers (name -> full ID) and finds one the way the daemon does: full ID, then exact
+// name, then an unambiguous ID prefix. Look-ups are recorded apart from the writes.
 type fakeDocker struct {
-	mu   sync.Mutex
-	seen []string
+	mu         sync.Mutex
+	seen       []string
+	looked     []string
+	containers map[string]string
+}
+
+const (
+	web1ID  = "1111111111111111111111111111111111111111111111111111111111111111"
+	cafeID  = "cafe000000000000000000000000000000000000000000000000000000000001"
+	ownerID = "dbe0000000000000000000000000000000000000000000000000000000000002"
+)
+
+func newFakeDocker() *fakeDocker {
+	return &fakeDocker{containers: map[string]string{"web-1": web1ID, "topcoat-node": cafeID, "postgres": ownerID}}
+}
+
+func (f *fakeDocker) find(ref string) (name, id string, ok bool) {
+	for n, i := range f.containers {
+		if ref == i {
+			return n, i, true
+		}
+	}
+	if i, ok := f.containers[ref]; ok {
+		return ref, i, true
+	}
+	var hits []string
+	for n, i := range f.containers {
+		if strings.HasPrefix(i, ref) {
+			hits = append(hits, n)
+		}
+	}
+	if len(hits) == 1 {
+		return hits[0], f.containers[hits[0]], true
+	}
+	return "", "", false
 }
 
 func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	if r.Method == http.MethodGet && len(parts) == 3 && parts[0] == "containers" && parts[2] == "json" {
+		f.looked = append(f.looked, parts[1])
+		name, id, ok := f.find(parts[1])
+		if !ok {
+			http.Error(w, `{"message":"No such container"}`, http.StatusNotFound)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"Id":%q,"Name":%q,"State":{"Status":"running"}}`, id, "/"+name)
+		return
+	}
 	f.seen = append(f.seen, r.Method+" "+r.URL.RequestURI())
-	f.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func setup(t *testing.T) (*httptest.Server, *fakeDocker) {
 	t.Helper()
-	fd := &fakeDocker{}
+	fd := newFakeDocker()
 	up := httptest.NewServer(fd)
 	t.Cleanup(up.Close)
 	h, err := Handler("tcp://"+strings.TrimPrefix(up.URL, "http://"), []string{"web-*"}, nil)
@@ -59,7 +107,7 @@ func TestOnlyARestartOfOneContainerIsForwarded(t *testing.T) {
 	if c := do(t, "POST", px.URL+"/v1.45/containers/web-1/restart", ""); c != 204 {
 		t.Fatalf("versioned restart: %d", c)
 	}
-	want := []string{"POST /containers/web-1/restart?t=5", "POST /containers/web-1/restart"}
+	want := []string{"POST /containers/" + web1ID + "/restart?t=5", "POST /containers/" + web1ID + "/restart"}
 	if len(fd.seen) != 2 || fd.seen[0] != want[0] || fd.seen[1] != want[1] {
 		t.Fatalf("forwarded %v, want %v", fd.seen, want)
 	}
@@ -117,7 +165,7 @@ func TestOnlyTheContainerAndTheTimeoutAreCopiedUpstream(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close() //nolint:errcheck
-	if len(fd.seen) != 1 || fd.seen[0] != "POST /containers/web-1/restart?t=3" {
+	if len(fd.seen) != 1 || fd.seen[0] != "POST /containers/"+web1ID+"/restart?t=3" {
 		t.Fatalf("%v", fd.seen)
 	}
 }
@@ -222,7 +270,7 @@ func TestItReachesDockerOverAUnixSocket(t *testing.T) {
 	if err != nil {
 		t.Skip("no unix sockets here:", err)
 	}
-	fd := &fakeDocker{}
+	fd := newFakeDocker()
 	srv := &http.Server{Handler: fd}
 	go srv.Serve(ln) //nolint:errcheck
 	t.Cleanup(func() { _ = srv.Close() })
@@ -234,5 +282,80 @@ func TestItReachesDockerOverAUnixSocket(t *testing.T) {
 	defer px.Close()
 	if c := do(t, "POST", px.URL+"/containers/web-1/restart", ""); c != 204 || len(fd.seen) != 1 {
 		t.Fatalf("%d %v", c, fd.seen)
+	}
+}
+
+// a restart reaches the container with exactly the requested name, by its full ID; a name that no
+// container has is 404 and nothing is restarted, even where the daemon would match an ID to it
+func TestARestartReachesOnlyTheContainerOfThatName(t *testing.T) {
+	fd := newFakeDocker()
+	up := httptest.NewServer(fd)
+	t.Cleanup(up.Close)
+	// hex-looking names on the list, by name and by pattern
+	h, err := Handler("tcp://"+strings.TrimPrefix(up.URL, "http://"), []string{"cafe", "db*", "web-1", "old-app"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	px := httptest.NewServer(h)
+	t.Cleanup(px.Close)
+	for _, name := range []string{
+		"cafe",    // listed by name, no container of that name; an ID prefix of topcoat-node
+		"dbe",     // matches db*, no container of that name; an ID prefix of postgres
+		"old-app", // listed, removed since
+	} {
+		if c := do(t, "POST", px.URL+"/containers/"+name+"/restart", ""); c != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", name, c)
+		}
+	}
+	if !slices.Contains(fd.looked, "cafe") || !slices.Contains(fd.looked, "dbe") {
+		t.Fatalf("looked up %v: the listed names must have been looked up", fd.looked)
+	}
+	// a full ID is no name: off the list
+	if c := do(t, "POST", px.URL+"/containers/"+cafeID+"/restart", ""); c != http.StatusForbidden {
+		t.Errorf("full ID: %d, want 403", c)
+	}
+	// a container that was renamed: its old name no longer finds it
+	fd.mu.Lock()
+	delete(fd.containers, "web-1")
+	fd.containers["web-2"] = web1ID
+	fd.mu.Unlock()
+	if c := do(t, "POST", px.URL+"/containers/web-1/restart", ""); c != http.StatusNotFound {
+		t.Errorf("renamed web-1: %d, want 404", c)
+	}
+	if len(fd.seen) != 0 {
+		t.Fatalf("restarted: %v", fd.seen)
+	}
+	fd.mu.Lock()
+	fd.containers["web-1"] = web1ID
+	delete(fd.containers, "web-2")
+	fd.mu.Unlock()
+	if c := do(t, "POST", px.URL+"/containers/web-1/restart", ""); c != http.StatusNoContent {
+		t.Fatalf("web-1: %d", c)
+	}
+	if len(fd.seen) != 1 || fd.seen[0] != "POST /containers/"+web1ID+"/restart" {
+		t.Fatalf("forwarded %v, want the restart of web-1 by its ID", fd.seen)
+	}
+}
+
+// an answer that is not a plain inspect is never turned into a restart
+func TestAnOddLookUpAnswerRestartsNothing(t *testing.T) {
+	for _, body := range []string{`{"Id":"short","Name":"/web-1"}`, `not json`, `{"Name":"/web-1"}`} {
+		var posts int
+		up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost {
+				posts++
+			}
+			_, _ = io.WriteString(w, body)
+		}))
+		h, err := Handler("tcp://"+strings.TrimPrefix(up.URL, "http://"), []string{"web-1"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		px := httptest.NewServer(h)
+		if c := do(t, "POST", px.URL+"/containers/web-1/restart", ""); c != http.StatusBadGateway || posts != 0 {
+			t.Errorf("%s: %d, %d restarts", body, c, posts)
+		}
+		px.Close()
+		up.Close()
 	}
 }

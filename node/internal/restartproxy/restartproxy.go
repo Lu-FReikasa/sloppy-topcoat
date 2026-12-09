@@ -8,10 +8,14 @@
 // It listens on a Unix socket only (no TCP port, not even on the loopback: every local user,
 // container and web page can reach a loopback port), and it keeps its own list of the containers
 // it may restart, a second check after the node's restart list.
+//
+// Before it forwards a restart it looks the name up itself (GET /containers/<name>/json, never a
+// client's request) and restarts the container that has exactly that name, by its full ID.
 package restartproxy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -151,9 +155,17 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden: "+err.Error(), http.StatusForbidden)
 		return
 	}
+	// the container that has exactly this name, by its full ID: the restart then reaches that one
+	// container and no other, whatever else the daemon would match the reference to
+	id, status, err := p.resolve(r.Context(), container)
+	if err != nil {
+		p.log.Warn("refused", "container", container, "reason", err.Error())
+		http.Error(w, err.Error(), status)
+		return
+	}
 	// a fresh request: nothing of the client's headers or body is passed on; the unversioned path
 	// is used so the daemon's default API version applies
-	target := p.base + "/containers/" + container + "/restart"
+	target := p.base + "/containers/" + id + "/restart"
 	if len(q) > 0 {
 		target += "?" + q.Encode()
 	}
@@ -171,9 +183,50 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close() //nolint:errcheck // only the status and a short message are passed back
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
-	p.log.Info("restart forwarded", "container", container, "status", resp.StatusCode)
+	p.log.Info("restart forwarded", "container", container, "id", id[:12], "status", resp.StatusCode)
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(body)
+}
+
+// fullID is a container ID as the daemon reports it in an inspect answer.
+var fullID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// resolve asks the daemon for the container named name and returns its full ID. Only a container
+// whose own name is name counts: an answer for any other container (the daemon also matches IDs)
+// is "no container of that name", 404. status is the HTTP status to answer with on an error.
+func (p *proxy) resolve(ctx context.Context, name string) (id string, status int, err error) {
+	// name is one restartPath matched: no slash, no query, no escapes
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.base+"/containers/"+name+"/json", nil) //nolint:gosec // see above
+	if err != nil {
+		return "", http.StatusBadRequest, errors.New("bad request")
+	}
+	resp, err := p.client.Do(req) //nolint:gosec // the request is the one built above
+	if err != nil {
+		p.log.Error("docker unreachable", "err", err)
+		return "", http.StatusBadGateway, errors.New("the Docker daemon is not reachable")
+	}
+	defer resp.Body.Close() //nolint:errcheck // read below, nothing to report on close
+	noSuch := fmt.Errorf("no container is named %q", name)
+	if resp.StatusCode == http.StatusNotFound {
+		return "", http.StatusNotFound, noSuch
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", http.StatusBadGateway, fmt.Errorf("the Docker daemon answered %d to the look-up of %q", resp.StatusCode, name)
+	}
+	var in struct {
+		ID   string `json:"Id"`
+		Name string `json:"Name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&in); err != nil {
+		return "", http.StatusBadGateway, errors.New("the Docker daemon answered something unexpected")
+	}
+	if in.Name != "/"+name {
+		return "", http.StatusNotFound, noSuch
+	}
+	if !fullID.MatchString(in.ID) {
+		return "", http.StatusBadGateway, errors.New("the Docker daemon answered something unexpected")
+	}
+	return in.ID, 0, nil
 }
 
 // SystemdListen is the listen value for a socket that systemd opened and passed on (socket

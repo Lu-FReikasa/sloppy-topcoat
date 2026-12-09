@@ -1167,6 +1167,9 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
   Unix socket only, so this is `unix:///run/topcoat-docker-restart.sock` or similar),
   `restart_containers` and `restart_units` (glob lists of what may be restarted; **empty or missing =
   nothing: default deny** — without them `docker.restart` / `service.restart` are not offered).
+  `docker.restart` and `compose.restart` restart only a container that has exactly the listed name:
+  the node inspects it over `docker_host` first and the proxy looks it up again and restarts it by
+  its full ID (no container of that name: refused, nothing restarted).
 - **`capability.invoke {capability, input}`** → `result: {capability, output, bytes, duration_ms,
   at}` or an error: `not_allowed` (not switched on, not offered, not read-only, or the action is not
   allowed), `invalid_args` (input refused), `timeout`, `busy` (4 calls already run),
