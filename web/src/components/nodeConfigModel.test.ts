@@ -61,8 +61,8 @@ describe("formFromConfig", () => {
       { kind: "path", value: "D:\\SteamLibrary\\" },
     ]);
     expect(form.backends).toEqual([
-      { model: "Qwen3-30B", backend: "cpu", layersMode: "fixed", layers: 0, moeLayers: null, noHost: false },
-      { model: "gemma-12B", backend: "", layersMode: "all", layers: 999, moeLayers: 12, noHost: false },
+      { model: "Qwen3-30B", backend: "cpu", layersMode: "fixed", layers: 0, moeLayers: null, noHost: false, kvCacheType: "" },
+      { model: "gemma-12B", backend: "", layersMode: "all", layers: 999, moeLayers: 12, noHost: false, kvCacheType: "" },
     ]);
   });
 });
@@ -87,8 +87,8 @@ describe("applyForm", () => {
   it("writes the placement per model: all layers as 999, fit as no gpu_layers", () => {
     const form = formFromConfig(CONFIG);
     form.backends = [
-      { model: "a", backend: "vulkan", layersMode: "all", layers: 0, moeLayers: null, noHost: false },
-      { model: "b", backend: "", layersMode: "fit", layers: 0, moeLayers: 8, noHost: true },
+      { model: "a", backend: "vulkan", layersMode: "all", layers: 0, moeLayers: null, noHost: false, kvCacheType: "" },
+      { model: "b", backend: "", layersMode: "fit", layers: 0, moeLayers: 8, noHost: true, kvCacheType: "" },
     ];
     const runner = applyForm(CONFIG, form).runner as Record<string, unknown>;
     expect(runner.model_backends).toEqual({
@@ -97,10 +97,23 @@ describe("applyForm", () => {
     });
   });
 
+  it("reads and writes the KV cache type per model, and leaves an unknown one out", () => {
+    const form = formFromConfig({
+      ...CONFIG,
+      runner: { ...CONFIG.runner, model_backends: { g: { kv_cache_type: "q8_0" }, x: { kv_cache_type: "q5_1" } } },
+    });
+    expect(form.backends.map((b) => [b.model, b.kvCacheType])).toEqual([
+      ["g", "q8_0"],
+      ["x", ""],
+    ]);
+    const runner = applyForm(CONFIG, form).runner as Record<string, unknown>;
+    expect(runner.model_backends).toEqual({ g: { kv_cache_type: "q8_0" } });
+  });
+
   it("drops a per-model entry that has nothing to say", () => {
     const form = formFromConfig(CONFIG);
     form.backends = [
-      { model: "empty", backend: "", layersMode: "fit", layers: 0, moeLayers: null, noHost: false },
+      { model: "empty", backend: "", layersMode: "fit", layers: 0, moeLayers: null, noHost: false, kvCacheType: "" },
     ];
     const runner = applyForm(CONFIG, form).runner as Record<string, unknown>;
     expect(runner.model_backends).toEqual({});
@@ -137,8 +150,8 @@ describe("formProblems", () => {
     form.llamacppRelease = "11223";
     form.rules = [{ kind: "process", value: "" }];
     form.backends = [
-      { model: "same", backend: "", layersMode: "fit", layers: 0, moeLayers: null, noHost: false },
-      { model: "same", backend: "cpu", layersMode: "fit", layers: 0, moeLayers: null, noHost: false },
+      { model: "same", backend: "", layersMode: "fit", layers: 0, moeLayers: null, noHost: false, kvCacheType: "" },
+      { model: "same", backend: "cpu", layersMode: "fit", layers: 0, moeLayers: null, noHost: false, kvCacheType: "" },
     ];
     expect(formProblems(form)).toEqual(["release", "duplicate:same", "emptyRule"]);
   });

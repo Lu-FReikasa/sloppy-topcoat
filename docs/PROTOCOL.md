@@ -250,6 +250,13 @@ new node version plus a hub config change. While the build downloads, the runner
   explicit attempt, no staged retry. The GUI benchmark measures that model with `llama-bench
   -ncmoe N`. **UNVERIFIED on real hardware:** for a discrete GPU such as `node-amd`; on an iGPU it
   gains nothing (shared memory). Off by default.
+- `model_backends.<model>.kv_cache_type` (`f16` | `q8_0` | `q4_0`, additive): passes
+  `--cache-type-k T --cache-type-v T` to that model's server, on every load attempt. `q8_0` stores
+  the KV cache in about half the memory of `f16` (34 bytes per 32 values against 64), `q4_0` in
+  about a quarter (18); the node's memory estimate, its fill sizing and the RAM guard count the
+  cache at that size. The hub's fit estimate still counts `f16` (too high, never too low). Absent =
+  llama.cpp's default (`f16`). A quantized V cache needs flash attention, which the pinned b11223
+  turns on by itself (`-fa auto`) where the backend has it. **UNVERIFIED on real hardware.**
 - **Staged retry (discrete GPU).** If a load dies of an allocation failure (`failed to allocate`,
   `out of memory`, `ErrorOutOfDeviceMemory` …) the node tries again with fewer resources: fit →
   half of the layers → CPU only (`--device none`; the model then reports backend `cpu`). An

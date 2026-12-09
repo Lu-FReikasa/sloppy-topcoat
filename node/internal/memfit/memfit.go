@@ -34,6 +34,21 @@ type Model struct {
 	// was read from are page cache the OS can drop. Measured from the llama-server log of an earlier
 	// load; 0 = nothing beyond the file, or not known. Counted on the CPU backend only.
 	ExtraHostMB int64
+	// KVCacheType is the type of the KV cache (runner.model_backends.<model>.kv_cache_type);
+	// "" = f16.
+	KVCacheType string
+}
+
+// kvScale is the size of a KV cache of the given type against f16, as a fraction: q8_0 stores 32
+// values in 34 bytes, q4_0 in 18, f16 in 64.
+func kvScale(t string) (num, den int64) {
+	switch t {
+	case "q8_0":
+		return 34, 64
+	case "q4_0":
+		return 18, 64
+	}
+	return 1, 1
 }
 
 // AutoReserveMB is the RAM that stays free after a load when the config names no reserve: the
@@ -63,12 +78,14 @@ type Need struct {
 // (Model.ExtraHostMB).
 func Estimate(m Model) Need {
 	n := Need{WeightsMB: (m.FileBytes + mb - 1) / mb}
+	num, den := kvScale(m.KVCacheType)
 	if kv := m.Meta.KVCacheBytesSlots(m.Context, m.Slots); kv > 0 {
+		kv = kv * num / den
 		n.KVMB = (kv + mb - 1) / mb
 	} else {
 		// no metadata: about 1 MB per 1000 tokens per GB of weights is a fair guess for
 		// grouped-query models; better too high than swap
-		n.KVMB = int64(m.Context) * max(n.WeightsMB/1024, 1) / 1000
+		n.KVMB = int64(m.Context) * max(n.WeightsMB/1024, 1) / 1000 * num / den
 	}
 	n.OverheadMB = 300 + n.WeightsMB/50
 	if !m.GPU {

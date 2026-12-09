@@ -167,6 +167,15 @@
                 "minimum": 0,
                 "maximum": 1000,
                 "description": "llama-server --n-cpu-moe: the expert weights of the first N layers of a Mixture-of-Experts model stay in the system RAM, the rest runs on the GPU (for a discrete GPU with less VRAM than the model needs); without gpu_layers all other layers go to the GPU without a fit; absent = off; unverified on real hardware"
+              },
+              "kv_cache_type": {
+                "type": "string",
+                "enum": [
+                  "f16",
+                  "q8_0",
+                  "q4_0"
+                ],
+                "description": "llama-server --cache-type-k and --cache-type-v: the type of the KV cache (keys and values); q8_0 takes about half the memory of f16, q4_0 about a quarter; absent = llama.cpp's default (f16); unverified on real hardware"
               }
             }
           }
