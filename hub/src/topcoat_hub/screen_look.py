@@ -41,22 +41,6 @@ NO_VISION = (
 LOOK_FAILED = "the vision model could not look at the window"
 
 
-RAW_REFUSAL = (
-    "desktop.capture runs only through the tool service: a window's picture goes to a vision "
-    "model, never to the caller"
-)
-
-
-def raw_capture(action: str, args: Any) -> bool:
-    """Whether a node action sent as it is (the admin's ``/nodes/{id}/actions``) would run
-    ``desktop.capture``: its answer would hand the caller the picture, past :func:`look`."""
-    return (
-        action in ("capability.invoke", "capability.execute")
-        and isinstance(args, dict)
-        and args.get("capability") == CAPABILITY
-    )
-
-
 def strip(output: Any) -> dict[str, Any] | Any:
     """``output`` without its picture (a copy; the caller's dict is not changed)."""
     if not isinstance(output, dict):

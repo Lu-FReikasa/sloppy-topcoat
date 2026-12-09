@@ -180,7 +180,7 @@ Admin endpoints use `require_admin`, which accepts only the admin token — a ke
 | GET | `/api/nodes` | admin token | nodes with state + latest inventory/heartbeat |
 | GET | `/api/nodes/{id}` | admin token | node detail incl. config and last 50 events |
 | GET | `/api/nodes/{id}/events?limit=` | admin token | event log |
-| POST | `/api/nodes/{id}/actions` | admin token | `{name, args}` → node `action_result` body; a successful manual `models.unload` clears `auto_reload` of resident models, `models.load` sets it again (E1-06) |
+| POST | `/api/nodes/{id}/actions` | admin token | `{name, args}` → node `action_result` body; a successful manual `models.unload` clears `auto_reload` of resident models, `models.load` sets it again (E1-06); `capability.invoke`/`capability.execute` and `workshop.manage`/`build.manage`/`hub.manage` are refused (403 `not_allowed`): capabilities run through `POST /api/nodes/{id}/capabilities/{name}`, the manage steps from their own pages |
 | PUT | `/api/nodes/{id}/config` | admin token | replace the node config (validated against `node_config` schema, pushed to the node) |
 | PUT / DELETE | `/api/nodes/{id}/residents/{model}` | admin token | "Automatisch bereithalten": create or replace the model's `config.residents` entry (`{priority?, context_length?, auto_reload?}`, defaults 50 / – / true) or remove it (idempotent); returns `{config, config_hash, changed}` |
 | GET | `/api/nodes/{id}/benchmarks` | admin token | latest 200 `node_benchmarks` rows |
