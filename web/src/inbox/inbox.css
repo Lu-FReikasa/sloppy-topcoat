@@ -108,6 +108,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.inbox-akte {
+  flex: 0 1 auto;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.85em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .chip.urgent {
   border-color: var(--bad);
   color: var(--bad);

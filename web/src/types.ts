@@ -2088,6 +2088,8 @@ export interface InboxItem {
     task_id?: string;
     findings?: LabFindingRef[];
     total?: number;
+    /** The Akte the item is about (D138): its orders' items open it and show its title. */
+    akte?: { id: string; title: string };
   };
   urgent: boolean;
   /** Urgent and not yet settled: reading it does not put it away. */

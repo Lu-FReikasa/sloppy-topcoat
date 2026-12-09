@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.memory_store import MemoryStore
-from topcoat_hub.models import Conversation, InboxItem
+from topcoat_hub.models import Conversation, InboxItem, Order, Project
 from topcoat_hub.review_store import ReviewStore
 
 DEFAULT_APPLICATION = "chat"
@@ -33,7 +33,7 @@ GROUPS = ("decide", "errors", "results")
 # kinds that report something that went wrong; they are errors whether or not they are urgent
 ERROR_KINDS = frozenset(
     # lab_finding: the lab digest's rules found something new (D133 stage 3)
-    {"task_failed", "handover_failed", "review_error", "review_hint", "lab_finding"}
+    {"task_failed", "handover_failed", "review_error", "review_hint", "lab_finding", "order_failed"}
 )
 RECENT_TASKS = timedelta(days=14)
 # a mistake the second look found is worth an item while it is fresh (2026-11-13: the inbox held
@@ -50,7 +50,12 @@ AUTO_RESOLVED = (
     "instruction_proposal",
     "review_error",
     "task_failed",
+    # an order of an Akte that has a question back for the person: always told (D138), settled
+    # once the order goes on
+    "order_waiting",
 )
+# the kinds of an Akte's orders (D138 step 5): each item carries its Akte (ref["akte"]) and opens it
+ORDER_KINDS = ("order_waiting", "order_done", "order_failed")
 
 
 @dataclass
@@ -383,6 +388,60 @@ async def sources(
             ref={"module": "page.tasks", "props": {"id": str(t.id)}},
         )
         out[c.kind].append(c)
+    out.update(await _akte_orders(db, user_id))
+    return out
+
+
+def _akte_ref(akte: Project) -> dict[str, Any]:
+    """Where an item about an Akte leads: the Akte's page, and the Akte it belongs to (D111 as
+    D138 amends it: inbox items carry their Akte)."""
+    return {
+        "module": "page.project",
+        "props": {"project": str(akte.id)},
+        "akte": {"id": str(akte.id), "title": akte.title},
+    }
+
+
+async def _akte_orders(db: AsyncSession, user_id: uuid.UUID) -> dict[str, list[Candidate]]:
+    """The orders of the person's Akten that the inbox tells (D138): one that waits for the person
+    always, a finished or failed one while it is fresh and unless the Akte's report switch is off.
+    An order of a confidential Akte is told by the Akte's title only, never by its topic or result
+    (D65 as D138 amends it)."""
+    out: dict[str, list[Candidate]] = {k: [] for k in ORDER_KINDS}
+    rows = await db.execute(
+        select(Order, Project)
+        .join(Project, Project.id == Order.project_id)
+        .where(
+            Order.user_id == user_id,
+            Project.user_id == user_id,
+            Project.trashed_at.is_(None),
+            or_(
+                Order.status == "waiting",
+                and_(
+                    Order.status.in_(("done", "failed")),
+                    Order.updated_at >= _now() - RECENT_TASKS,
+                    Project.report_orders.is_(True),
+                ),
+            ),
+        )
+        .order_by(Order.updated_at.desc())
+        .limit(60)
+    )
+    for order, akte in rows.all():
+        kind = {"waiting": "order_waiting", "failed": "order_failed"}.get(
+            order.status, "order_done"
+        )
+        out[kind].append(
+            Candidate(
+                kind,
+                "order",
+                str(order.id),
+                akte.title if akte.confidential else (order.topic or akte.title),
+                "",
+                urgent=kind == "order_waiting",
+                ref=_akte_ref(akte),
+            )
+        )
     return out
 
 

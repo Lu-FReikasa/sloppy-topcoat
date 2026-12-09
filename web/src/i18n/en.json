@@ -2623,7 +2623,10 @@
       "fix_blocked": "A fix waits for you: its drafts keep failing",
       "handover_result": "An answer came back",
       "handover_failed": "A hand-over failed",
-      "lab_finding": "Lab digest"
+      "lab_finding": "Lab digest",
+      "order_waiting": "An order of an Akte waits for you",
+      "order_done": "An order of an Akte is done",
+      "order_failed": "An order of an Akte failed"
     },
     "bundle": {
       "title": "{{count}} notes of the second look",
@@ -2661,7 +2664,8 @@
         "unit_failed": "failed",
         "unit_restart": "restarted"
       }
-    }
+    },
+    "akte": "Akte: {{title}}"
   },
   "handover": {
     "class": {

@@ -2623,7 +2623,10 @@
       "fix_blocked": "Ein Fix wartet auf dich: die Entwürfe scheitern immer wieder",
       "handover_result": "Eine Antwort ist zurück",
       "handover_failed": "Eine Übergabe ist gescheitert",
-      "lab_finding": "Labor-Übersicht"
+      "lab_finding": "Labor-Übersicht",
+      "order_waiting": "Ein Auftrag einer Akte wartet auf dich",
+      "order_done": "Ein Auftrag einer Akte ist fertig",
+      "order_failed": "Ein Auftrag einer Akte ist fehlgeschlagen"
     },
     "bundle": {
       "title": "{{count}} Hinweise vom zweiten Blick",
@@ -2661,7 +2664,8 @@
         "unit_failed": "fehlgeschlagen",
         "unit_restart": "neu gestartet"
       }
-    }
+    },
+    "akte": "Akte: {{title}}"
   },
   "handover": {
     "class": {

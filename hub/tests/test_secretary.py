@@ -4,6 +4,7 @@ click, the open-task list, "how far is it?", and a report only when the person a
 The model is played by fakes: a gateway that answers the routing call, and the agent queue of
 test_project_queue (the real task table, the employee's work done by the test)."""
 
+import json
 import uuid
 from typing import Any
 
@@ -696,3 +697,85 @@ async def test_a_confidential_akte_reports_only_a_pointer(client: TestClient) ->
     assert "done" in status and FINDINGS_SUMMARY not in status
     [card] = await secretary.cards(sm, DEV_ADMIN_ID, conv)
     assert card["status"] == "done" and card["summary"] is None
+
+
+# --- D138 step 5: the inbox tells an Akte's orders and carries the Akte ---------------------------
+
+
+def _inbox(client: TestClient) -> list[dict[str, Any]]:
+    r = client.get("/api/inbox", headers=AUTH)
+    assert r.status_code == 200, r.text
+    return [i for i in r.json()["items"] if i["kind"].startswith("order_")]
+
+
+async def test_a_finished_order_of_an_akte_is_an_inbox_item_that_opens_the_akte(
+    client: TestClient,
+) -> None:
+    akte = await _akte(client)
+    handed, fake, _ = await _hand_on_into(client, akte.id)
+    await _answer(client, handed, fake)
+    [item] = _inbox(client)
+    assert item["kind"] == "order_done" and item["group"] == "results" and not item["urgent"]
+    assert item["title"] == "Compare two backup tools"
+    assert item["ref"]["module"] == "page.project"
+    assert item["ref"]["props"] == {"project": str(akte.id)}
+    assert item["ref"]["akte"] == {"id": str(akte.id), "title": "Backup R"}
+    # an order of no Akte keeps the old rule: its report is the chat message only
+    plain, fake2, _ = await _hand_on(client, report=True)
+    await _answer(client, plain, fake2)
+    assert len(_inbox(client)) == 1
+
+
+async def test_the_report_switch_also_keeps_the_inbox_quiet(client: TestClient) -> None:
+    akte = await _akte(client)
+    r = client.put(
+        f"/api/project/projects/{akte.id}/report_orders",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": False},
+    )
+    assert r.status_code == 200, r.text
+    handed, fake, _ = await _hand_on_into(client, akte.id)
+    await _answer(client, handed, fake)
+    assert _inbox(client) == []
+
+
+async def test_a_confidential_akte_reaches_the_inbox_by_its_title_only(client: TestClient) -> None:
+    akte = await _akte(client)
+    r = client.put(
+        f"/api/project/projects/{akte.id}/confidential",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": True},
+    )
+    assert r.status_code == 200, r.text
+    handed, fake, _ = await _hand_on_into(client, akte.id)
+    await _answer(client, handed, fake)
+    [item] = _inbox(client)
+    assert item["title"] == "Backup R" and item["summary"] == ""
+    assert "Compare two backup tools" not in json.dumps(item)
+    assert FINDINGS_SUMMARY not in json.dumps(item)
+
+
+async def _set_status(client: TestClient, handed: secretary.HandedOn, status: str) -> None:
+    async with client.app.state.sessionmaker() as db:
+        order = await db.get(Order, handed.order.id)
+        assert order is not None
+        order.status = status
+        await db.commit()
+
+
+async def test_an_order_that_waits_for_the_person_is_always_told(client: TestClient) -> None:
+    akte = await _akte(client)
+    r = client.put(
+        f"/api/project/projects/{akte.id}/report_orders",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": False},
+    )
+    assert r.status_code == 200, r.text
+    handed, _, _ = await _hand_on_into(client, akte.id)
+    await _set_status(client, handed, "waiting")
+    [item] = _inbox(client)
+    assert item["kind"] == "order_waiting" and item["unresolved"] and item["group"] == "decide"
+    assert item["ref"]["akte"]["title"] == "Backup R"
+    # once the order goes on, the item is settled and leaves the inbox
+    await _set_status(client, handed, "running")
+    assert _inbox(client) == []
