@@ -11,6 +11,15 @@ const T = de
       cfg: "Hub-Adresse",
       hub: "Adresse des Hubs",
       save: "Speichern",
+      // what the client's commands report, by code (src-tauri/src/errors.rs)
+      errors: {
+        hub_missing: "Noch keine Hub-Adresse eingetragen.",
+        hub_invalid: "Das ist keine Webadresse.",
+        hub_not_https: "Die Hub-Adresse muss mit https:// beginnen.",
+        not_a_program: "Dieses Programm gibt es nicht.",
+        not_saved: "Die Adresse konnte nicht gespeichert werden.",
+        window_failed: "Das Fenster konnte nicht geöffnet werden.",
+      },
     }
   : {
       search: "Program …",
@@ -19,6 +28,14 @@ const T = de
       cfg: "Hub address",
       hub: "Address of the hub",
       save: "Save",
+      errors: {
+        hub_missing: "No hub address is set yet.",
+        hub_invalid: "That is not a web address.",
+        hub_not_https: "The hub address must start with https://",
+        not_a_program: "There is no such program.",
+        not_saved: "The address could not be saved.",
+        window_failed: "The window could not open.",
+      },
     };
 document.documentElement.lang = de ? "de" : "en";
 document.getElementById("q").placeholder = T.search;
@@ -40,6 +57,15 @@ const PROGRAMS = [
   { key: "settings", name: de ? "Einstellungen" : "Settings", words: "settings einstellungen persona anweisungen instructions" },
 ];
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
+
+// A command's failure in the page's language: the text for its code plus the system's own reason;
+// a code this page does not know (an older page, a newer client) shows the client's English text.
+function says(err) {
+  const text = err && T.errors[err.code];
+  if (!text) return String((err && err.message) || err);
+  return err.detail ? `${text} (${err.detail})` : text;
+}
+const isHubError = (err) => Boolean(err && typeof err.code === "string" && err.code.startsWith("hub_"));
 const q = document.getElementById("q");
 const list = document.getElementById("list");
 let shown = PROGRAMS;
@@ -68,8 +94,8 @@ async function open(key) {
     at = 0;
     draw();
   } catch (e) {
-    if (String(e).includes("hub")) return setup(String(e));
-    alert(String(e));
+    if (isHubError(e)) return setup(says(e));
+    alert(says(e));
   }
 }
 
@@ -89,7 +115,7 @@ document.getElementById("setup").onsubmit = async (e) => {
     document.getElementById("pick").hidden = false;
     q.focus();
   } catch (err) {
-    document.getElementById("err").textContent = String(err);
+    document.getElementById("err").textContent = says(err);
   }
 };
 document.getElementById("cfg").onclick = () => setup("");
