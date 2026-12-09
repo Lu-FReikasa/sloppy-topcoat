@@ -1048,12 +1048,20 @@ func ParseNodeConfig(raw []byte) (NodeConfig, error) {
 	return c, nil
 }
 
+// stackRestartName is a Docker container name as the restart part takes it: the name's own
+// characters only, so no glob meta character, no escape (path.Match reads `\` as one: `topcoat\-node`
+// would match topcoat-node), no space and nothing outside ASCII.
+var stackRestartName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
+
 // CheckStackRestartName checks one container name a node with parts may restart (#392, D132 §6 as
 // amended by #845): an explicit name, never a pattern, and never a container of Topcoat's own stack
 // (the node, a part: restarting one cuts the action that asked for it, or the only way back).
 func CheckStackRestartName(name string) error {
-	if strings.ContainsAny(name, "*?[]") {
+	if strings.ContainsAny(name, "*?[]\\") {
 		return fmt.Errorf("%q is a pattern: on a node with parts, name each container that may be restarted", name)
+	}
+	if !stackRestartName.MatchString(name) {
+		return fmt.Errorf("%q is not a container name (letters, digits, _ . -)", name)
 	}
 	if strings.HasPrefix(strings.ToLower(name), "topcoat-") {
 		return fmt.Errorf("%q is a container of Topcoat's own stack and is never restarted by Topcoat", name)

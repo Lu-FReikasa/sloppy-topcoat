@@ -241,7 +241,7 @@ func TestTheStackPartTakesOnlyExplicitNamesOutsideTopcoat(t *testing.T) {
 	if err := CheckNames([]string{"web", "uptime-kuma"}); err != nil {
 		t.Fatalf("explicit names: %v", err)
 	}
-	for _, bad := range [][]string{{"web", "app-*"}, {"*"}, {"db[12]"}, {"topcoat-node"}, {"Topcoat-Model-Runner"}, {}} {
+	for _, bad := range [][]string{{"web", "app-*"}, {"*"}, {"db[12]"}, {"topcoat-node"}, {"Topcoat-Model-Runner"}, {}, {`topcoat\-node`}, {`t\opcoat-docker-restart`}, {"sonarr x"}, {"sonärr"}} {
 		if err := CheckNames(bad); err == nil {
 			t.Errorf("%v passed", bad)
 		}

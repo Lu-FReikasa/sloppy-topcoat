@@ -13,7 +13,7 @@ func TestANodeWithPartsRestartsOnlyNamedContainers(t *testing.T) {
 	if _, err := protocol.ParseNodeConfig([]byte(fmt.Sprintf(base, `"parts":true,`, `"web"`))); err != nil {
 		t.Fatalf("a name: %v", err)
 	}
-	for _, bad := range []string{`"app-*"`, `"topcoat-node"`} {
+	for _, bad := range []string{`"app-*"`, `"topcoat-node"`, `"topcoat\\-node"`, `" web"`} {
 		if _, err := protocol.ParseNodeConfig([]byte(fmt.Sprintf(base, `"parts":true,`, bad))); err == nil {
 			t.Errorf("%s passed on a node with parts", bad)
 		}

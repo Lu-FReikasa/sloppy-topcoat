@@ -1,8 +1,11 @@
 """Rules for a node that runs as one service with parts (D132 amendment, #845; #392)."""
 
+import re
 from typing import Any
 
-_PATTERN_CHARS = set("*?[]")
+_PATTERN_CHARS = set("*?[]\\")
+# a Docker container name: its own characters only (no escape, space or non-ASCII)
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 
 
 def config_refused(config: dict[str, Any]) -> str | None:
@@ -19,6 +22,11 @@ def config_refused(config: dict[str, Any]) -> str | None:
             return (
                 f"tools.restart_containers: {name!r} is a pattern; on a node with parts, name each "
                 "container that may be restarted"
+            )
+        if not _NAME.fullmatch(name):
+            return (
+                f"tools.restart_containers: {name!r} is not a container name "
+                "(letters, digits, _ . -)"
             )
         if name.lower().startswith("topcoat-"):
             return (

@@ -534,8 +534,8 @@ does not answer, the capabilities that need it (`docker.ps/inspect/logs/stats`, 
 proxy, `docker.restart` and `compose.restart` the restart proxy) are left out of the inventory and a call to one of
 them is refused with `not_allowed` naming the part. Collecting capabilities (`inventory.snapshot`, `health.check`,
 `logs.digest`) stay offered and say per section what they could not read. Off or absent: no parts, as before.
-With `parts` on, `tools.restart_containers` names each container (#392): a name with `*`, `?`, `[` or `]`, or one
-that starts with `topcoat-` (the stack's own containers), makes the node refuse the whole config and the hub
+With `parts` on, `tools.restart_containers` names each container (#392): a name with `*`, `?`, `[`, `]` or `\`, anything
+outside a Docker name's characters, or one that starts with `topcoat-` (the stack's own containers), makes the node refuse the whole config and the hub
 refuse to store it (`400 invalid_config`). The restart part itself runs with `--names-only` and checks its
 `--allow` list the same way at start. Nodes without parts keep the glob lists.
 

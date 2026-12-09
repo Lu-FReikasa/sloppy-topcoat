@@ -37,6 +37,9 @@ def test_a_node_with_parts_names_each_container_it_may_restart() -> None:
     for bad in ("plex*", "*", "son?rr", "[ab]x"):
         cfg = {"parts": True, "tools": {"restart_containers": [bad]}}
         assert "name each container" in (stack_parts.config_refused(cfg) or "")
+    for bad in (" web", "sonärr"):
+        cfg = {"parts": True, "tools": {"restart_containers": [bad]}}
+        assert "not a container name" in (stack_parts.config_refused(cfg) or "")
     own = {"parts": True, "tools": {"restart_containers": ["Topcoat-node"]}}
     assert "never restarted" in (stack_parts.config_refused(own) or "")
 
