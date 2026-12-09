@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.users import make_user
 from topcoat_hub.models import DEV_ADMIN_ID
+from topcoat_hub.project_events import EventLog
 from topcoat_hub.project_store import Invalid, ProjectStore
 from topcoat_hub.project_tools import STRUCTURE, ProjectTools
 from topcoat_hub.tools import Caller, ToolError
@@ -198,3 +199,59 @@ async def test_the_person_closes_and_reopens_on_the_page(
         json={"revision": 1, "reason": "x"},
     )
     assert foreign.status_code == 404
+
+
+async def test_a_status_change_does_not_reopen_a_closed_akte(
+    tools: ProjectTools, store: ProjectStore
+) -> None:
+    """Review finding: update_project set the status before its Verlauf line was written, so the
+    event log saw "active" and let a closed Akte reopen without a reason, also from a page run's
+    direct ``project.update``."""
+    akte = await store.create_project(DEV_ADMIN_ID, title="Heater")
+    closed = await store.close_project(DEV_ADMIN_ID, akte.id, revision=akte.revision, reason="ok")
+    for status in ("active", "paused", "done", "dropped"):
+        with pytest.raises(Invalid, match="closed"):
+            await store.update_project(
+                DEV_ADMIN_ID, akte.id, revision=closed.revision, status=status
+            )
+    page_run = replace(agent(), project_scope=akte.id)
+    with pytest.raises(ToolError) as exc:
+        await call(
+            tools,
+            "project.update",
+            {"project_id": str(akte.id), "revision": closed.revision, "status": "active"},
+            page_run,
+        )
+    assert exc.value.status == 422 and "closed" in exc.value.message
+    assert (await store.get_project(DEV_ADMIN_ID, akte.id)).status == "closed"
+
+
+async def test_a_stale_project_row_does_not_write_into_a_closed_akte(
+    client: TestClient, store: ProjectStore
+) -> None:
+    """The event log reads the status again under the row lock: a writer that loaded the project
+    before a close committed is refused too."""
+    akte = await store.create_project(DEV_ADMIN_ID, title="Boiler")
+    stale = await store.get_project(DEV_ADMIN_ID, akte.id)
+    await store.close_project(DEV_ADMIN_ID, akte.id, revision=akte.revision, reason="ok")
+    assert stale.status == "active"
+    async with client.app.state.sessionmaker() as db:
+        with pytest.raises(Invalid, match="closed"):
+            await EventLog.record(db, DEV_ADMIN_ID, stale, "project.updated", payload={})
+        await db.rollback()
+
+
+def test_an_api_key_cannot_close_or_reopen(client: TestClient) -> None:
+    """Closing and reopening on the page stand for the person's click (D138): a key, which an
+    agent or a program could hold, is refused like on every other click route."""
+    made = client.post("/api/project/projects", headers=AUTH, json={"title": "Bike"})
+    assert made.status_code in (200, 201), made.text
+    url = f"/api/project/projects/{made.json()['id']}"
+    key = client.post("/api/keys", headers=AUTH, json={"name": "script"}).json()["key"]
+    for action in ("close", "reopen"):
+        r = client.post(
+            f"{url}/{action}",
+            headers={"Authorization": f"Bearer {key}"},
+            json={"revision": 1, "reason": "x"},
+        )
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "person_only", action

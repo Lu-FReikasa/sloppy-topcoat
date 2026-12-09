@@ -369,9 +369,10 @@ async def close_project(
     project_id: uuid.UUID,
     body: ReasonBody,
     request: Request,
-    user: CurrentUser = Depends(api_user),
+    user: CurrentUser = Depends(person_user),
 ) -> dict[str, Any]:
-    """The person closes an Akte: read-only until it is reopened."""
+    """The person closes an Akte: read-only until it is reopened. The person's own click (D138):
+    an API key, which an agent or a program could hold, gets 403."""
     try:
         project = await _store(request).close_project(
             user.uuid, project_id, revision=body.revision, reason=body.reason
@@ -386,7 +387,7 @@ async def reopen_project(
     project_id: uuid.UUID,
     body: ReasonBody,
     request: Request,
-    user: CurrentUser = Depends(api_user),
+    user: CurrentUser = Depends(person_user),
 ) -> dict[str, Any]:
     try:
         project = await _store(request).reopen_project(

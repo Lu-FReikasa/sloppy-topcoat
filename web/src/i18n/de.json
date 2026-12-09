@@ -2725,7 +2725,7 @@
       "paused": "Pausiert",
       "done": "Abgeschlossen",
       "dropped": "Archiviert",
-      "closed": "Abgeschlossen"
+      "closed": "Geschlossen"
     },
     "archive": "Archivieren",
     "archived": "Archiviert.",
@@ -3253,7 +3253,7 @@
     "reopenDo": "Wieder öffnen",
     "closedDone": "Abgeschlossen.",
     "reopenedDone": "Wieder geöffnet.",
-    "closedHint": "Abgeschlossen: lesen geht, ändern nicht. Öffne es mit einem Grund wieder, um etwas zu ändern."
+    "closedHint": "Geschlossen: lesen geht, ändern nicht. Öffne es mit einem Grund wieder, um etwas zu ändern."
   },
   "incognito": {
     "title": "Inkognito",

@@ -43,6 +43,7 @@ from topcoat_hub.project_base import (
     SETTABLE_STATUSES,
     TASK_STATUSES,
     UNSET,
+    Closed,
     Conflict,
     Invalid,
     NotFound,
@@ -329,6 +330,10 @@ class ProjectStore(
             check_title(title)
         async with self._sessionmaker() as db:
             project = await get_project(db, user_id, project_id, lock=True)
+            if project.status == "closed":
+                # before any field changes: a status set here would also lift the event log's
+                # refusal, so a closed one would reopen without a reason (D138)
+                raise Closed(f"“{project.title}” is closed; reopen it with a reason to change it")
             check_revision(project.revision, revision)
             wanted: dict[str, Any] = {}
             for name, value in (

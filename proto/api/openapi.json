@@ -37747,7 +37747,7 @@
   },
   "/api/project/projects/{project_id}/close": {
    "post": {
-    "description": "The person closes an Akte: read-only until it is reopened.",
+    "description": "The person closes an Akte: read-only until it is reopened. The person's own click (D138):\nan API key, which an agent or a program could hold, gets 403.",
     "operationId": "close_project_api_project_projects__project_id__close_post",
     "parameters": [
      {

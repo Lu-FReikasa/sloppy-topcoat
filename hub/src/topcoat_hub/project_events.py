@@ -325,12 +325,15 @@ class EventLog:
     ) -> ProjectEvent:
         if kind not in KINDS:
             raise ValueError(f"unknown event kind: {kind}")
-        if project.status == "closed" and kind not in WHEN_CLOSED:
-            # every change writes its line here, in its own transaction: refusing the line
-            # refuses the change (D138, a closed Akte is read-only)
-            raise Closed(f"“{project.title}” is closed; reopen it with a reason to change it")
         actor = actor or SYSTEM
-        await db.execute(select(Project.id).where(Project.id == project.id).with_for_update())
+        status = await db.scalar(
+            select(Project.status).where(Project.id == project.id).with_for_update()
+        )
+        if kind not in WHEN_CLOSED and "closed" in (project.status, status):
+            # every change writes its line here, in its own transaction: refusing the line
+            # refuses the change (D138, a closed Akte is read-only). The status is read again
+            # under the row lock: a caller's project row may predate a close that committed since.
+            raise Closed(f"“{project.title}” is closed; reopen it with a reason to change it")
         last = (
             await db.execute(
                 select(ProjectEvent.seq, ProjectEvent.hash)
