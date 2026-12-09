@@ -396,6 +396,41 @@ class ToolService:
                 )
         return out
 
+    async def node_presence(self, caller: Caller) -> tuple[list[str], list[tuple[str, bool]]]:
+        """``(connected, offline)``: the names of the nodes with a live session, and those the hub
+        knows without one (right after a hub restart, before they are back; #844), each with
+        whether it would take a folder release for this caller once back (the test of
+        :meth:`proposable_tools`, D137)."""
+        async with self.sessionmaker() as db:
+            nodes = (await db.scalars(select(Node).order_by(Node.name))).all()
+            inventories = {
+                i.node_id: i.inventory for i in (await db.scalars(select(NodeInventory))).all()
+            }
+            grants: dict[uuid.UUID, set[str]] = {}
+            for node_id, cap in (
+                await db.execute(
+                    select(CapabilityGrant.node_id, CapabilityGrant.capability).where(
+                        CapabilityGrant.user_id == caller.user_id
+                    )
+                )
+            ).all():
+                grants.setdefault(node_id, set()).add(cap)
+        connected: list[str] = []
+        offline: list[tuple[str, bool]] = []
+        for node in nodes:
+            if self.sessions.get(node.id) is not None:
+                connected.append(node.name)
+                continue
+            off = offered(inventories.get(node.id))
+            release = (
+                self.releases is not None
+                and (off.get("files.read") or {}).get("release") is True
+                and "files.read" in (node.config or {}).get("capabilities", [])
+                and _granted(caller, grants.get(node.id, set()), "files.read")
+            )
+            offline.append((node.name, release))
+        return connected, offline
+
     # --- audit ---------------------------------------------------------------------
 
     async def recent_calls(

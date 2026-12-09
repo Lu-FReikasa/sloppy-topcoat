@@ -334,6 +334,52 @@ def names_a_node(
     return False
 
 
+def named_offline(text: str, connected: Iterable[str], offline: Iterable[str]) -> list[str]:
+    """The nodes the hub knows but that are not connected which this message names (#844), by
+    the rule of :func:`names_a_node`. A connected node's whole name is taken out first, so
+    "node-alpha" does not also name an offline "tools-alpha" by its last part."""
+    rest = text
+    for name in sorted(connected, key=len, reverse=True):
+        if len(name) >= 3:
+            rest = re.sub(rf"(?<![a-z0-9-]){re.escape(name)}(?![a-z0-9-])", " ", rest, flags=re.I)
+    return [name for name in offline if names_a_node(rest, [name])]
+
+
+def _listed(names: Sequence[str], conj: str) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {conj} {names[-1]}"
+
+
+def offline_line(language: str, names: Sequence[str], release: bool = False) -> str:
+    """The hub's own one line when the person asks for a node that is not connected (#844): said
+    instead of a check on another machine. ``release``: the ask was a folder release card that
+    only these nodes could make (D137)."""
+    if language == "de":
+        if release:
+            return (
+                f"Für die Freigabekarte brauche ich {_listed(names, 'oder')}, und "
+                f"{'der Knoten ist' if len(names) == 1 else 'keiner davon ist'} gerade nicht "
+                "verbunden. Versuch es noch einmal, wenn er wieder da ist."
+            )
+        if len(names) == 1:
+            return (
+                f"{names[0]} ist gerade nicht verbunden. Versuch es noch einmal, wenn er wieder "
+                "da ist."
+            )
+        return (
+            f"{_listed(names, 'und')} sind gerade nicht verbunden. Versuch es noch einmal, wenn "
+            "sie wieder da sind."
+        )
+    if release:
+        return (
+            f"The release card needs {_listed(names, 'or')}, and "
+            f"{'it is not' if len(names) == 1 else 'none of them is'} connected right now. Try "
+            "again when it is back."
+        )
+    if len(names) == 1:
+        return f"{names[0]} is not connected right now. Try again when it is back."
+    return f"{_listed(names, 'and')} are not connected right now. Try again when they are back."
+
+
 def check_need(
     text: str,
     node_names: set[str] | None = None,

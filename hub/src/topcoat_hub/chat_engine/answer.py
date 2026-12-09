@@ -12,7 +12,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -2032,6 +2032,59 @@ async def _plan_check(
         return None, None
     turn.check_offer = need == "offer"
     return None, None
+
+
+# applications whose questions are not about the person's machines: a node's name there is a word
+OFFLINE_SKIP_APPLICATIONS = frozenset({"research", "project"})
+
+
+async def _offline_line(request: Request, user: CurrentUser, turn: Turn, tools: str) -> str | None:
+    """The hub's own line when the person asks for a node the hub knows but that is not
+    connected (#844: right after a hub restart a release card for a Windows node silently became
+    a check of notes and the wiki on a tools node). Decided from the node list, not by a model:
+    the message names such a node, or asks for a folder release card (D137) that only such a node
+    could make. ``None``: the turn goes on as before."""
+    state = services(request)
+    if (
+        turn.continues is not None
+        or tools == "off"
+        or not state.settings.agent_enabled
+        or turn.application in OFFLINE_SKIP_APPLICATIONS
+    ):
+        return None
+    port = getattr(state, "tools", None)
+    if port is None or not hasattr(port, "node_presence"):
+        return None
+    text = turn.last_user_text
+    connected, offline = await port.node_presence(Caller.of(user, "agent"))
+    if not offline:
+        return None
+    language = chat.hub_language(turn.language, text)
+    named = chat_tools.named_offline(text, connected, [n for n, _ in offline])
+    if named:
+        return chat_tools.offline_line(language, named)
+    if not state.settings.proposals_enabled or not chat_tools.asks_for_release(text):
+        return None
+    loop = getattr(state.agents, "loop", None)
+    if loop is not None and any(
+        a.get("kind") == folder_releases.FOLDER_RELEASE
+        for a in tool_groups.apply_scope(
+            await loop.chat_actions(Caller.of(user, "agent")), turn.scope
+        )
+    ):
+        return None  # a connected node makes the card: the check proposes it
+    releasing = [n for n, release in offline if release]
+    return chat_tools.offline_line(language, releasing, release=True) if releasing else None
+
+
+async def _offline_events(
+    request: Request, user: CurrentUser, turn: Turn, line: str
+) -> AsyncGenerator[str, None]:
+    """The answer that is only the hub's line about a node that is not connected (#844)."""
+    yield _meta_event(turn, "hub", None, None, 0, 0, 0, [])
+    message = await _store_answer(request, user, turn, line, status="complete", error=None)
+    yield chat.sse("delta", {"text": line})
+    yield chat.sse("done", {"message": message})
 
 
 async def _machines(state: Any, available: list[dict[str, Any]]) -> set[str]:
