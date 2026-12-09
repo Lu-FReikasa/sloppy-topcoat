@@ -2265,6 +2265,7 @@
     "screenReadHint": "Eine Antwort in diesem Chat hat deinen Bildschirm gelesen. Bildschirmtext bleibt in deinem Netz, darum sucht dieser Chat nicht im Internet und merkt sich nichts. Frag in einem neuen Chat nach dem Internet.",
     "reference": "Referenz kopieren",
     "copied": "Kopiert",
+    "moreActions": "Mehr zu dieser Nachricht",
     "investigate": "In Entwicklung untersuchen",
     "investigateText": "Wie wurde diese Antwort verarbeitet? Geh die Schritte mit mir anhand des Codes durch. {{reference}}",
     "report": "Ergebnis der Prüfung",
@@ -2316,7 +2317,7 @@
       "hint": "Das zweite Modell hat kleine Mängel oder Zweifel gefunden, die keine Quelle klärt. Die Einzelheiten stehen unter der Antwort.",
       "error": "Das zweite Modell hat etwas gefunden, dem eine Quelle widerspricht. Der Assistent greift es in einer eigenen Nachricht auf."
     },
-    "reviewAsk": "Prüfen lassen",
+    "reviewAsk": "Prüfen",
     "reviewAsked": "Wird geprüft …",
     "reviewAskHint": "Ein Modell liest diese Antwort gegen das Gespräch und die Werkzeugergebnisse."
   },

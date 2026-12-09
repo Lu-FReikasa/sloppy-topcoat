@@ -33,6 +33,20 @@ afterEach(() => {
 });
 
 describe("MessageLine", () => {
+  it("keeps the two ways to point at a message behind ⋯ until asked for (D140 Q1)", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: "Referenz kopieren" })).toBeNull();
+    const more = screen.getByRole("button", { name: "Mehr zu dieser Nachricht" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    const copy = screen.getByRole("button", { name: "Referenz kopieren" });
+    copy.focus();
+    fireEvent.keyDown(copy, { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Referenz kopieren" })).toBeNull();
+    expect(document.activeElement).toBe(more);
+  });
+
   it("shows the time and the number of the message", () => {
     setup();
     expect(document.querySelector("time")?.getAttribute("datetime")).toBe(
@@ -48,6 +62,7 @@ describe("MessageLine", () => {
       configurable: true,
     });
     const mock = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Mehr zu dieser Nachricht" }));
     fireEvent.click(screen.getByRole("button", { name: "Referenz kopieren" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(REF));
     expect(
@@ -58,6 +73,7 @@ describe("MessageLine", () => {
 
   it("hands the answer to the development chat with its reference", async () => {
     setup();
+    fireEvent.click(screen.getByRole("button", { name: "Mehr zu dieser Nachricht" }));
     fireEvent.click(
       screen.getByRole("button", { name: "In Entwicklung untersuchen" }),
     );

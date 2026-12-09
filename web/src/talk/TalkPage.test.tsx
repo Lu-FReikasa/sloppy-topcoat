@@ -1122,26 +1122,25 @@ describe("pointing at code (E8-01)", () => {
     await waitFor(() => expect(input.value).toBe("Wie wurde das beantwortet?"));
   });
 
-  it("shows the number of a message and the two buttons under it", async () => {
+  it("shows the number of a message and ⋯ under it, the two ways to point at it behind ⋯ (D140)", async () => {
     setup({
       ...CONV,
       messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hi")],
     });
     expect(await screen.findByText("#2")).toBeTruthy();
-    expect(
-      screen.getAllByRole("button", { name: "In Entwicklung untersuchen" }),
-    ).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Mehr zu dieser Nachricht" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "In Entwicklung untersuchen" })).toBeNull();
   });
 
-  it("puts 'Have it checked' in the answer's footer as a small button, not as a bar of its own (#77)", async () => {
+  it("puts one 'Check' in the answer's footer as a small button, not as a bar of its own (#77, D140)", async () => {
     const mock = setup(
       { ...CONV, messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hi")] },
       [CONV],
       { "POST /api/messages/2/review": { started: true } },
     );
-    const ask = await screen.findByRole("button", { name: "Prüfen lassen" });
+    const ask = await screen.findByRole("button", { name: "Prüfen" });
     // one per answer, in the line with the answer's time and number, none under the question
-    expect(screen.getAllByRole("button", { name: "Prüfen lassen" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Prüfen" })).toHaveLength(1);
     const footer = ask.closest(".message-line");
     expect(footer?.textContent).toContain("#2");
     fireEvent.click(ask);
