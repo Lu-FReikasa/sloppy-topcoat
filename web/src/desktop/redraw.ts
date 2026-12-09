@@ -20,6 +20,7 @@ const READS: Record<string, readonly Field[]> = {
   "page.workshop": ["nodes"],
   "page.files": ["nodes"],
   "page.file_access": ["nodes"],
+  "page.machine_files": ["nodes"],
   "page.identity": ["isAdmin"],
   "layout.workspaces": ["isAdmin"],
   // only the api (and me)

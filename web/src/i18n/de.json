@@ -5031,5 +5031,19 @@
     "denyFiles": "Dateinamen",
     "denyLinux": "Linux-Ordner",
     "openAll": "Alle Freigaben und Zugriffe in Dateien"
+  },
+  "machineFiles": {
+    "title": "Rechner",
+    "heading": "Ordner auf einem Rechner",
+    "node": "Rechner",
+    "none": "Auf keinem Rechner sind Ordner zum Lesen gespeichert. Speichere einen unter Maschinen › Rechner › Dateien lesen.",
+    "noFolders": "Dieser Rechner nennt keine gespeicherten Ordner.",
+    "readOnly": "nur lesen",
+    "search": "Ordner durchsuchen",
+    "noHits": "In diesem Ordner nichts gefunden.",
+    "backToFolder": "Zurück zum Ordner",
+    "fromHit": "ab dem Suchtreffer",
+    "moreEntries": "Weitere Einträge",
+    "readOn": "Weiterlesen"
   }
 }

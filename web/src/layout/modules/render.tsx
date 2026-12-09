@@ -27,6 +27,7 @@ import { DevRepos } from "../../components/DevRepos";
 import { DevWorkshop } from "../../components/DevWorkshop";
 import { AccessPage } from "../../files/AccessPage";
 import { FilesPage } from "../../files/FilesPage";
+import { MachineFiles } from "../../files/MachineFiles";
 import { ModelCatalogue } from "../../components/ModelCatalogue";
 import { ModelDetail } from "../../components/ModelDetail";
 import { NodeDetailView } from "../../components/NodeDetail";
@@ -448,6 +449,8 @@ export function renderModule(
       return <FilesPage api={api} nodes={nodes} />;
     case "page.file_access":
       return <AccessPage api={api} nodes={nodes} />;
+    case "page.machine_files":
+      return <MachineFiles api={api} nodes={nodes} />;
     case "page.care":
       return <CarePage api={api} />;
     case "page.sources":
