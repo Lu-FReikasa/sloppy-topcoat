@@ -180,11 +180,18 @@ def parse_route(raw: Any, desk: Any = None) -> Route | None:
     except jsonschema.ValidationError:
         if desk is None:
             return None
-        raw = {k: v for k, v in raw.items() if k not in akte_keys}
+        # a model that only left out "read_akte" (added after the other Akte fields) keeps its
+        # filing; reading needs it said, so it stays false
+        loose = {**raw, "read_akte": raw.get("read_akte") is True}
         try:
-            jsonschema.validate(raw, routing_schema(), cls=jsonschema.Draft202012Validator)
+            jsonschema.validate(loose, routing_schema(desk), cls=jsonschema.Draft202012Validator)
+            raw = loose
         except jsonschema.ValidationError:
-            return None
+            raw = {k: v for k, v in raw.items() if k not in akte_keys}
+            try:
+                jsonschema.validate(raw, routing_schema(), cls=jsonschema.Draft202012Validator)
+            except jsonschema.ValidationError:
+                return None
     return Route(
         action=raw["action"],
         to=raw["to"],

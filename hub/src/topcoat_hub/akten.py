@@ -253,7 +253,9 @@ async def read_block(db: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID
     if project is None:
         return ""
     ablage = (
-        await db.scalar(select(Project.title).where(Project.id == project.parent_id))
+        await db.scalar(
+            select(Project.title).where(Project.id == project.parent_id, owned(Project, user_id))
+        )
         if project.parent_id
         else None
     )
