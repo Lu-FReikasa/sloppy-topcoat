@@ -35,16 +35,20 @@ describe("Markdown", () => {
     expect(container.querySelector("code")?.textContent).toBe("x");
   });
 
-  it("highlights known languages and offers a copy button per code block", () => {
+  it("highlights known languages and offers a copy button per code block", async () => {
     const { container } = render(<Markdown text={"```python\ndef f():\n    return 1\n```"} />);
-    expect(container.querySelector(".hljs-keyword")?.textContent).toBe("def");
+    // the highlighting is a chunk of its own (#886): plain first, coloured once it is there
+    await waitFor(() => expect(container.querySelector(".hljs-keyword")?.textContent).toBe("def"));
     expect(container.querySelector("button.copy-code")).not.toBeNull();
   });
 
-  it("shows unknown languages without colours", () => {
-    const { container } = render(<Markdown text={"```brainfuck\n+++\n```"} />);
-    expect(container.querySelector("pre")?.textContent).toContain("+++");
-    expect(container.querySelector("[class*='hljs-']")).toBeNull();
+  it("shows unknown languages without colours", async () => {
+    const { container } = render(<Markdown text={"```brainfuck\n+++\n```\n\n```python\nreturn 1\n```"} />);
+    // once the highlighting is there (the python block is coloured), the unknown one still is not
+    await waitFor(() => expect(container.querySelector(".hljs-keyword")).not.toBeNull());
+    const unknown = container.querySelectorAll("pre")[0];
+    expect(unknown?.textContent).toContain("+++");
+    expect(unknown?.querySelector("[class*='hljs-']")).toBeNull();
   });
 
   it("never turns model output into markup", () => {

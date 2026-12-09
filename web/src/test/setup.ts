@@ -1,6 +1,10 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 import i18n from "../i18n";
+import de from "../i18n/de.json";
+
+// the GUI fetches German when it is chosen (#886); the tests have it from the start
+i18n.addResourceBundle("de", "translation", de);
 
 // Most component tests assert the German texts; English tests switch explicitly.
 void i18n.changeLanguage("de");
