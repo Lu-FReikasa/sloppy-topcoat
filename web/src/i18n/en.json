@@ -3290,7 +3290,6 @@
     "close": "Close {{program}}",
     "altKey": "Alt+{{n}}",
     "me": "Me",
-    "hue": "Colour",
     "empty": "No application is open. Press Ctrl+K or pick one.",
     "look": "Look",
     "looks": {
@@ -4233,7 +4232,7 @@
     "item": {
       "language": "Language",
       "look": "Look",
-      "hue": "Hue",
+      "colours": "Colours of the theme",
       "chatlist": "List of conversations",
       "client-keys": "Keys",
       "client-look": "Backdrop and screens",
@@ -4941,5 +4940,24 @@
     },
     "ok": "ok",
     "failed": "failed ({{code}})"
+  },
+  "tune": {
+    "heading": "Colours of this theme",
+    "intro": "What this theme lets you change. You see each change at once; it is kept for this theme only.",
+    "hue": "Hue",
+    "bg": "Background",
+    "surface": "Panels",
+    "text": "Text",
+    "muted": "Secondary text",
+    "border": "Lines",
+    "accent": "Highlight",
+    "accentText": "Text on the highlight",
+    "paper": "Paper",
+    "onPaper": "On the desk the inks are set on the paper of the windows; each program keeps its own paper.",
+    "contrast": "Contrast",
+    "pair": "{{fg}} on {{bg}}: {{ratio}}:1",
+    "pairAccent": "Text on the highlight: {{ratio}}:1",
+    "low": "hard to read (below 4.5:1)",
+    "reset": "Back to the theme's colours"
   }
 }

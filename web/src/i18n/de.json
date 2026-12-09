@@ -3290,7 +3290,6 @@
     "close": "{{program}} schließen",
     "altKey": "Alt+{{n}}",
     "me": "Ich",
-    "hue": "Farbe",
     "empty": "Keine Anwendung ist offen. Drück Strg+K oder wähl eine aus.",
     "look": "Optik",
     "looks": {
@@ -4233,7 +4232,7 @@
     "item": {
       "language": "Sprache",
       "look": "Optik",
-      "hue": "Farbton",
+      "colours": "Farben des Themes",
       "chatlist": "Liste der Unterhaltungen",
       "client-keys": "Tasten",
       "client-look": "Hintergrund und Bildschirme",
@@ -4941,5 +4940,24 @@
     },
     "ok": "ok",
     "failed": "fehlgeschlagen ({{code}})"
+  },
+  "tune": {
+    "heading": "Farben dieses Themes",
+    "intro": "Was dieses Theme ändern lässt. Du siehst jede Änderung sofort; sie gilt nur für dieses Theme.",
+    "hue": "Farbton",
+    "bg": "Hintergrund",
+    "surface": "Flächen",
+    "text": "Text",
+    "muted": "Nebentext",
+    "border": "Linien",
+    "accent": "Hervorhebung",
+    "accentText": "Text auf der Hervorhebung",
+    "paper": "Papier",
+    "onPaper": "Auf dem Schreibtisch gelten die Tinten auf dem Papier der Fenster; jedes Programm behält sein eigenes Papier.",
+    "contrast": "Kontrast",
+    "pair": "{{fg}} auf {{bg}}: {{ratio}}:1",
+    "pairAccent": "Text auf der Hervorhebung: {{ratio}}:1",
+    "low": "schwer lesbar (unter 4,5:1)",
+    "reset": "Zurück zu den Farben des Themes"
   }
 }

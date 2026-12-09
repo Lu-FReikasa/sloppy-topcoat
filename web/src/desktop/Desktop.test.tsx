@@ -799,3 +799,18 @@ describe("the overlay of the desktop client (?overlay=1)", () => {
     expect(within(views).getAllByRole("button").map((x) => x.textContent)).toHaveLength(2);
   });
 });
+
+describe("tuned colours (#840)", () => {
+  it("draws the colours tuned for the theme shown, and its hue", async () => {
+    const b = desk(["settings"]);
+    show({
+      ...b,
+      prefs: { ...b.prefs, hue: 140, look: "terminal", colours: { terminal: { hue: 20, "--text": "#eeeeee" }, leitstand: { hue: 300 } } },
+    });
+    const tune = await screen.findByTestId("theme-tune");
+    expect(tune.textContent).toBe(".dt-root.dt-theme-terminal:is(.dt-root, #dt-tune) { --text: #eeeeee; }");
+    const root = document.querySelector<HTMLElement>(".dt-root");
+    expect(root?.style.getPropertyValue("--ws-hue")).toBe("20");
+  });
+});
+

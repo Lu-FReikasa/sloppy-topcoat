@@ -121,6 +121,7 @@ import {
   type ZoomPath,
 } from "./nest";
 import { arrowDirection, neighbour, type Box as WindowBox } from "./spatial";
+import { DEFAULT_HUE, themeTuning } from "./tune";
 
 /** The id of a window's zoom move (Web Animations), to take a running one over. */
 const NEST_MOVE = "dt-nest-move";
@@ -1251,10 +1252,12 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       maxi && !tiles.includes(maxi)
       ? [...tiles, maxi]
       : tiles;
-  const hue = prefs?.hue ?? 140;
   const customThemes = ui.boot.themes ?? [];
   const themes = allThemes(customThemes);
   const theme = themeNow;
+  // the colours the person tuned for this theme (#840), drawn on top of the theme's own
+  const tuning = themeTuning(theme, prefs, setPrefs, DEFAULT_HUE);
+  const hue = tuning.hue;
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
   // eslint-disable-next-line react-hooks/refs -- the timing of the closing animation is read in event handlers; it follows the theme of this render
   closeMs.current = leaveMs(theme, "close", reduced);
@@ -1333,8 +1336,9 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     theme,
     themes,
     hue,
+    tuned: tuning.tuned,
     onTheme: (l) => void setPrefs({ look: l }),
-    onHue: (h) => void setPrefs({ hue: h }, { lazy: true }),
+    onTune: tuning.onTune,
     onSaveLanguage,
   };
   const banner = ui.error ? (
@@ -1506,6 +1510,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       }}
     >
       {css && <style data-testid="theme-css">{css}</style>}
+      {tuning.css && <style data-testid="theme-tune">{tuning.css}</style>}
       {!overlay && banner}
       {!overlay && <PersonaPrompt api={api} quiet />}
       {single ? (
