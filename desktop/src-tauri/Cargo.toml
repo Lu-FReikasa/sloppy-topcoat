@@ -1,6 +1,6 @@
 [package]
 name = "topcoat-desktop"
-version = "0.2.0"
+version = "0.2.1"
 description = "Topcoat desktop client: programs in their own windows, a global key for the selector"
 edition = "2021"
 publish = false
