@@ -535,6 +535,16 @@ proxy, `docker.restart` and `compose.restart` the restart proxy) are left out of
 them is refused with `not_allowed` naming the part. Collecting capabilities (`inventory.snapshot`, `health.check`,
 `logs.digest`) stay offered and say per section what they could not read. Off or absent: no parts, as before.
 
+**Config `runner.part`** (#845, D132 amendment). `unix:///…`: the socket of the **model-runner part**. The
+llamaserver runner then starts llama-server in that container (`topcoat-node model-runner`: no network, no host
+mounts) instead of as a child process: it asks the part for a free port, sends the start (llama-server from the
+runtime volume, only the options the runner builds, model paths inside the models volumes, the API key in the
+body), polls the process for its state and output, and reaches the server through the part's relay, which passes
+only `GET /health`, `GET /v1/models` and `POST /v1/chat/completions|/v1/completions|/v1/embeddings` to a server the
+part started. The node's `runtime/` and `models/` folders must be the same volumes at the same paths in both
+containers. Memory fitting uses the part's cgroup limit and use. Benchmarks are not offered in this mode. With
+`parts` on, the part is reported as `model-runner` in `inventory.parts`.
+
 **Tool mode of the agent (hub).** How the agent talks to a model is set per model — hub setting
 `agent_tool_modes`, `GET/PUT /api/agent/settings` (PUT admin) — to `native` (one function per
 capability plus `finish`, `tool_choice: required`, results as `tool` messages), `json` (the
@@ -1781,7 +1791,7 @@ Additive changes in v1 (no version bump):
 - D127 speed plan: message `dialogue_warm`, error code `gpu_missing`, inventory `hardware.gpu_problem` and `voice`,
   `config.tools.voice.dialogue.warm_ttl_seconds`. A hub without it refuses an inventory that carries `voice` or
   `gpu_problem` (`additionalProperties: false`): update the hub first.
-- #845: inventory `parts`, config `parts`. A hub without it refuses an inventory that carries `parts`
+- #845: inventory `parts`, config `parts` and `runner.part`. A hub without it refuses an inventory that carries `parts`
   (`additionalProperties: false`): update the hub first. No version bump.
 - #488: `model_load_failed` with `code: insufficient_memory` carries `need_mb`, `free_mb`, `reserve_mb`
   (and `reason` for the node's own reloads) and is sent once per verdict; the retry delay of a failed

@@ -7,6 +7,7 @@
 //	topcoat-node input-helper
 //	topcoat-node docker-restart-proxy --allow NAMES [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
 //	topcoat-node docker-read-proxy [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
+//	topcoat-node model-runner --listen unix:///path --runtime DIR --models DIR[,DIR] [--socket-group GID] [--key-dir DIR]
 //	topcoat-node updater [--data-dir DIR] [--update-state-dir DIR] [--log-level info] [--log-file FILE]
 //	topcoat-node run  [--data-dir DIR] [--fake] [--fake-profile FILE] [--fake-control FILE] [--log-level info] [--log-file FILE]
 //	topcoat-node version
@@ -39,6 +40,7 @@ import (
 	"topcoat/node/internal/inputhelper"
 	"topcoat/node/internal/llamacpp"
 	"topcoat/node/internal/logfile"
+	"topcoat/node/internal/modelrunner"
 	"topcoat/node/internal/pairing"
 	"topcoat/node/internal/protocol"
 	"topcoat/node/internal/providers/activity"
@@ -108,6 +110,7 @@ Usage:
       POST /containers/<name>/restart for the containers --allow names (comma-separated globs)
       and answers 403 to everything else; it listens on a Unix socket only
   topcoat-node docker-read-proxy [--listen systemd|unix:///path] [--socket-group GID] [--docker unix:///var/run/docker.sock]
+  topcoat-node model-runner --listen unix:///path --runtime DIR --models DIR[,DIR] [--socket-group GID] [--key-dir DIR]
       (tool nodes) the read proxy for the docker.* capabilities: it forwards GET of the container
       list, a container's inspect (without its environment) and its logs, and answers 403 to
       everything else; it listens on a Unix socket only
@@ -144,6 +147,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return cmdInputHelper(args[1:], stderr)
 	case "docker-restart-proxy":
 		return cmdRestartProxy(ctx, args[1:], stderr)
+	case "model-runner":
+		return cmdModelRunner(ctx, args[1:], stderr)
 	case "docker-read-proxy":
 		return cmdReadProxy(ctx, args[1:], stderr)
 	case "run":
@@ -299,6 +304,37 @@ func cmdReadProxy(ctx context.Context, args []string, stderr io.Writer) int {
 	logger.Info("docker read proxy", "listen", *listen, "docker", *docker)
 	if err := readproxy.Serve(ctx, *listen, *docker, logger, *socketGroup); err != nil {
 		fmt.Fprintln(stderr, "docker-read-proxy:", err)
+		return 1
+	}
+	return 0
+}
+
+// cmdModelRunner runs the model-runner part of a node's stack (#845): llama-server from the
+// read-only runtime volume, started and reached only through its Unix socket.
+func cmdModelRunner(ctx context.Context, args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("model-runner", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	listen := fs.String("listen", "", "unix:///path/to.sock (required; 0600, or 0660 with --socket-group)")
+	socketGroup := fs.Int("socket-group", -1, "make the socket 0660 for this numeric group ID (the node's container shares it)")
+	runtimeRoot := fs.String("runtime", "", "the llama.cpp runtime volume: <node data dir>/runtime, at the same path as in the node (required)")
+	models := fs.String("models", "", "comma-separated model folders: <node data dir>/models and runner.model_dirs, at the same paths as in the node (required)")
+	keyDir := fs.String("key-dir", os.TempDir(), "where the API key file of each start is written (a tmpfs)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *listen == "" || *runtimeRoot == "" || *models == "" {
+		fmt.Fprintln(stderr, "model-runner: --listen, --runtime and --models are required")
+		return 2
+	}
+	logger := slog.New(slog.NewTextHandler(stderr, nil))
+	s, err := modelrunner.New(modelrunner.Options{RuntimeRoot: *runtimeRoot, ModelRoots: strings.Split(*models, ","), KeyDir: *keyDir, Logger: logger})
+	if err != nil {
+		fmt.Fprintln(stderr, "model-runner:", err)
+		return 2
+	}
+	logger.Info("model runner part", "listen", *listen, "runtime", *runtimeRoot, "models", *models)
+	if err := modelrunner.Serve(ctx, *listen, *socketGroup, s); err != nil {
+		fmt.Fprintln(stderr, "model-runner:", err)
 		return 1
 	}
 	return 0
@@ -612,7 +648,7 @@ func realRunner(dataDir string, gpus gpu.GPUProvider, sys sysinfo.Provider, logg
 			perModel[m] = runner.ModelBackend{Backend: mb.Backend, GPULayers: mb.GPULayers, NoHost: mb.NoHost, NCPUMoe: mb.NCPUMoe}
 		}
 		guardMode, guardReserve := c.EffectiveGuard()
-		return runner.NewLlamaServer(runner.LlamaServerOptions{
+		opts := runner.LlamaServerOptions{
 			DataDir:        dataDir,
 			ModelDirs:      c.ModelDirs,
 			Backend:        backend,
@@ -628,7 +664,25 @@ func realRunner(dataDir string, gpus gpu.GPUProvider, sys sysinfo.Provider, logg
 			GuardReserveMB: guardReserve,
 			MaxContext:     c.MaxContextLength,
 			FitMarginMB:    c.FitMarginMB,
-		})
+		}
+		if c.Part != "" {
+			// #845: llama-server runs in the model-runner part; this node only drives it
+			mr, err := modelrunner.NewClient(c.Part)
+			if err != nil {
+				return runner.Unavailable{RunnerType: c.Type, Reason: err}
+			}
+			rctx, rcancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if err := mr.Reset(rctx); err != nil {
+				logger.Warn("model runner part: reset failed; servers of an earlier run may still hold memory", "err", err)
+			}
+			rcancel()
+			opts.Start, opts.FreePort, opts.NoBench = mr.Starter(), mr.FreePort, true
+			opts.HTTPClient = mr.HTTPClient(3*time.Second, 0)
+			opts.ProxyClient = mr.HTTPClient(0, 10*time.Minute)
+			opts.SysInfo = modelrunner.SysInfo{Inner: sys, C: mr}
+			logger.Info("llama-server runs in the model runner part", "part", c.Part)
+		}
+		return runner.NewLlamaServer(opts)
 	}
 }
 

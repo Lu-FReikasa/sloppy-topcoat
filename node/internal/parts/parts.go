@@ -65,15 +65,18 @@ type Spec struct {
 
 // Specs lists the parts of a config: none unless config.parts is on; then one per configured socket.
 func Specs(cfg *protocol.NodeConfig) []Spec {
-	if cfg == nil || !cfg.Parts || cfg.Tools == nil {
+	if cfg == nil || !cfg.Parts {
 		return nil
 	}
 	var out []Spec
-	if cfg.Tools.DockerHost != "" {
+	if cfg.Tools != nil && cfg.Tools.DockerHost != "" {
 		out = append(out, Spec{Name: protocol.PartDockerRead, Kind: protocol.PartDockerRead, Socket: cfg.Tools.DockerHost})
 	}
-	if cfg.Tools.DockerWriteHost != "" {
+	if cfg.Tools != nil && cfg.Tools.DockerWriteHost != "" {
 		out = append(out, Spec{Name: protocol.PartDockerRestart, Kind: protocol.PartDockerRestart, Socket: cfg.Tools.DockerWriteHost})
+	}
+	if cfg.Runner.Part != "" {
+		out = append(out, Spec{Name: protocol.PartModelRunner, Kind: protocol.PartModelRunner, Socket: cfg.Runner.Part})
 	}
 	return out
 }

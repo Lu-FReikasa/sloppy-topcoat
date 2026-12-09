@@ -65,6 +65,11 @@
           "maximum": 1024,
           "description": "default CPU thread count (set from the benchmark's thread sweep)"
         },
+        "part": {
+          "type": "string",
+          "pattern": "^unix:///[A-Za-z0-9._/-]{1,200}$",
+          "description": "llamaserver: the socket of the model-runner part (D132 amendment, #845). llama-server then runs in that container (no network, no host data), started and reached through the socket; the runtime and models folders of the node's data folder must be the same volumes in both containers. Benchmarks are not offered then. Absent = local processes"
+        },
         "default_context_length": {
           "type": "integer",
           "minimum": 256,

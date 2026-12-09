@@ -108,6 +108,8 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `deploy/workshop/browser/helper.mjs` | the Playwright side of the browser helper | same run |
 | `deploy/unraid/topcoat-snapshot.sh` | the cleaned snapshot on a real Unraid host | the first snapshot run |
 | `deploy/node-tools/README.md` | the node tools container on its first run | the steps of the README once |
+| `node/internal/modelrunner/server.go` | llama-server in the model-runner part's container (#845): start through the socket, the relay, suspend and stop | load and unload the embedding model on the Unraid stack; one embedding through the gateway |
+| `node/internal/modelrunner/memory.go` | the cgroup v2 memory figures of the part's container | `docker stats` of the part next to the node's memory guard during a load |
 | `hub/src/topcoat_hub/message_check.py` | how the workshop reports a Development result | one Development run to its result |
 | `scripts/dev/research_ab.py` | node use read from the run's steps | one A/B run with both variants |
 | `hub/src/topcoat_hub/blocks/builtin.py` | `FORM_MIN_TPS`, the speed a worker must reach before the form check goes to it (a guess) | one `research_team_workers` run with a CPU worker in the pool; compare its measured tokens per second |
