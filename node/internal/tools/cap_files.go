@@ -125,7 +125,7 @@ func (o Options) resolveRead(in string) (resolvedFile, error) {
 		// whether anything exists.
 		for _, r := range roots {
 			if _, ok := segmentsBelow(filepath.Clean(in), r.real, win); ok {
-				if linkBelow(r.real, filepath.Clean(in)) {
+				if o.linkOut(roots, r.real, filepath.Clean(in)) {
 					return resolvedFile{}, errFilesLink
 				}
 				return resolvedFile{}, inputErr("that path does not exist or cannot be read: %s", fsReason(err))
@@ -212,7 +212,7 @@ func (o Options) openChecked(r resolvedFile, dirOK bool) (*os.File, os.FileInfo,
 		if errors.Is(err, fs.ErrPermission) || errors.Is(err, fs.ErrNotExist) {
 			return nil, nil, inputErr("that path does not exist or cannot be read: %s", fsReason(err))
 		}
-		if linkBelow(r.root.real, r.real) {
+		if o.linkOut([]releasedRoot{r.root}, r.root.real, r.real) {
 			return nil, nil, errFilesLink // os.Root refused to follow a link out of the folder
 		}
 		return nil, nil, errFilesNotAvailable // a swapped path
@@ -249,23 +249,37 @@ func (o Options) openChecked(r resolvedFile, dirOK bool) (*os.File, os.FileInfo,
 	return nil, nil, inputErr("that path is not a regular file")
 }
 
-// linkBelow reports whether p, or a folder between root and p, is a link (a symlink, a junction or
-// a mount point). The root itself and what lies above it do not count: a lasting read root may sit
-// below a link on purpose.
-func linkBelow(root, p string) bool {
-	for {
-		if p == root || len(p) <= len(root) {
-			return false
-		}
-		if isLink(p) {
-			return true
-		}
-		parent := filepath.Dir(p)
-		if parent == p {
-			return false
-		}
-		p = parent
+// linkOut reports whether p, or a folder between root and p, is a link the node does not follow: a
+// junction or mount point, or a symlink that does not resolve into a released folder. A symlink that
+// stays inside a released folder is followed like any folder, so a missing file behind it is just
+// missing. The root itself and what lies above it do not count: a lasting read root may sit below
+// a link on purpose. It walks down from the root and never looks behind a link it does not follow.
+func (o Options) linkOut(roots []releasedRoot, root, p string) bool {
+	below, ok := segmentsBelow(p, root, o.filesWin())
+	if !ok {
+		return false
 	}
+	cur := root
+	for _, s := range below {
+		cur = filepath.Join(cur, s)
+		st, err := os.Lstat(cur)
+		if err != nil {
+			return false // a part that does not exist is no link
+		}
+		switch {
+		case st.Mode()&fs.ModeSymlink != 0:
+			real, err := filepath.EvalSymlinks(cur)
+			if err != nil {
+				return true // a dangling link
+			}
+			if _, _, in := o.rootOf(real, roots); !in {
+				return true
+			}
+		case st.Mode()&fs.ModeIrregular != 0:
+			return true // a junction or mount point
+		}
+	}
+	return false
 }
 
 func sameSegments(a, b string, win bool) bool {

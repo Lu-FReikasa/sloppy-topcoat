@@ -372,6 +372,20 @@ func TestRefusalsSayWhatTheyAre(t *testing.T) {
 			t.Errorf("%s %s: %v", c.capability, c.path, err)
 		}
 	}
+	// a missing file behind a link that leads out is still called a link (dangling target side)
+	if _, err := invokeAs(ctx, t, o, "files.read", mustJSON(map[string]any{"path": filepath.Join(rel, "aussen", "missing.log")})); err == nil || !strings.Contains(err.Error(), "link") {
+		t.Errorf("missing behind an outward link: %v", err)
+	}
+	// a link that stays inside the released folder is followed: a missing file behind it is missing
+	if err := os.MkdirAll(filepath.Join(rel, "sub"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(rel, "sub"), filepath.Join(rel, "innen")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := invokeAs(ctx, t, o, "files.read", mustJSON(map[string]any{"path": filepath.Join(rel, "innen", "missing.log")})); err == nil || strings.Contains(err.Error(), "link") || !strings.Contains(err.Error(), "does not exist") {
+		t.Errorf("missing behind an inner link: %v", err)
+	}
 	// the released folder itself still reads
 	if _, err := invokeAs(ctx, t, o, "files.read", mustJSON(map[string]any{"path": filepath.Join(rel, "crash.log")})); err != nil {
 		t.Fatal(err)
