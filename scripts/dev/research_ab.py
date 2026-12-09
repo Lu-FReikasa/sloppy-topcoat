@@ -2,8 +2,9 @@
 """A/B measurement of two research programs on the same questions (#354 step 4), on the hub host.
 
     research_ab.py run QUESTIONS.json [--baseline research_report] [--candidate research_team]
-                   [--out DIR] [--minutes 90] [--only 1,3] [--judge]
+                   [--out DIR] [--minutes 90] [--only 1,3] [--judge] [--avoid NODE[,NODE]]
     research_ab.py table DIR [--prefs prefs.json]
+    research_ab.py stages DIR [--avoid NODE[,NODE]]
 
 ``run`` asks every question of the list (a JSON list of texts, see ``research_ab.example.json``; keep the
 real list outside the repository) with both programs, ONE AFTER THE OTHER (never side by side, so they do
@@ -18,6 +19,12 @@ or "=", what the reader preferred in ``pairs/``) it decodes the preferences with
 rule to adopt the candidate (plan of #354, section 5, accepted by the maintainer): over all questions the
 backed share is not lower, sources and hosts are higher, the reader prefers the candidate in at least
 6 of 8 pairs (that share of the pairs), and the wall time is at most 1.25x the baseline's.
+
+``stages`` shows where each run's time went: per top-level block of the program its wall time, the model
+time of its calls and agents (side-by-side work counts once per lane, so model time above wall time means
+parallel work) and its tool waits, then the node time per node and the GPU seconds of the run (the sum of
+the nodes' busy time, the cost in GPU load) with the model changes per node (likely unloads and loads). ``--avoid`` (also on ``run`` and ``table``) names nodes the
+measurement must not use, such as a person's working PC: a run that used one is flagged in every table.
 
 Scores are rules only (the report's metadata and the run's steps); no model judges them. The thresholds
 of ``live_judge.judge_research`` stay the floor and are listed per run.
@@ -35,6 +42,7 @@ import ssl
 import sys
 import time
 import urllib.request
+from collections.abc import Set
 from pathlib import Path
 from typing import Any
 
@@ -123,10 +131,11 @@ def report_of(view: dict[str, Any]) -> tuple[dict[str, Any], str]:
 # --- the numbers (plain functions, tested in hub/tests/test_research_ab.py) ----------------------
 
 
-def _intervals(steps: list[dict[str, Any]]) -> list[tuple[float, float, str]]:
-    """(start, end, node) of the model work a run's steps show: each ``call`` of a block until its
-    step ends, each agent block from its start to its end (node "" when the steps do not name it)."""
-    out: list[tuple[float, float, str]] = []
+def _work(steps: list[dict[str, Any]]) -> list[tuple[float, float, str, str]]:
+    """(start, end, path, node) of each piece of model work the steps show: each ``call`` of a block
+    until its step ends, each agent block from its start to its end (node "": the steps of an agent
+    do not name one)."""
+    out: list[tuple[float, float, str, str]] = []
     open_calls: dict[str, list[tuple[float, str]]] = {}
     open_agents: dict[str, float] = {}
     for s in steps:
@@ -137,10 +146,15 @@ def _intervals(steps: list[dict[str, Any]]) -> list[tuple[float, float, str]]:
             open_agents[path] = at
         elif s.get("event") == "step" and s.get("state") in ("done", "end"):
             for start, node in open_calls.pop(path, []):
-                out.append((start, at, node))
+                out.append((start, at, path, node))
             if s.get("b") == "agent" and path in open_agents:
-                out.append((open_agents.pop(path), at, ""))
+                out.append((open_agents.pop(path), at, path, ""))
     return out
+
+
+def _intervals(steps: list[dict[str, Any]]) -> list[tuple[float, float, str]]:
+    """(start, end, node) of the model work a run's steps show (``_work`` without the path)."""
+    return [(a, b, node) for a, b, _path, node in _work(steps)]
 
 
 def parallel_share(intervals: list[tuple[float, float, str]], start: float, end: float) -> float:
@@ -156,6 +170,64 @@ def parallel_share(intervals: list[tuple[float, float, str]], start: float, end:
         running += delta
         last = at
     return round(both / (end - start), 3)
+
+
+def _top(path: str) -> str:
+    """The top-level block a step belongs to: ``stack[2]`` of ``stack[2].stack[1][0]``."""
+    head = path.split(".", 1)[0]
+    return head if head.startswith("stack[") else ""
+
+
+def stages(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Where a run's time went, per top-level block in the order the program ran them: its wall time
+    (first to last event), the model time of its calls and agents (summed over the lanes) and its
+    tool waits."""
+    order: list[str] = []
+    first: dict[str, float] = {}
+    last: dict[str, float] = {}
+    kind: dict[str, str] = {}
+    waits: dict[str, int] = {}
+    for s in steps:
+        top = _top(str(s.get("path") or ""))
+        if not top or not s.get("at"):
+            continue
+        at = float(s["at"])
+        if top not in first:
+            order.append(top)
+            first[top] = at
+        last[top] = max(last.get(top, at), at)
+        if s.get("path") == top and s.get("b"):
+            kind[top] = str(s["b"]) + (f" -> {s['out']}" if s.get("out") else "")
+        if s.get("event") == "activity" and s.get("what") == "tools_wait":
+            waits[top] = waits.get(top, 0) + 1
+    model: dict[str, float] = {}
+    for start, end, path, _node in _work(steps):
+        top = _top(path)
+        model[top] = model.get(top, 0.0) + (end - start)
+    return [
+        {
+            "stage": f"{top} {kind.get(top, '')}".strip(),
+            "wall_s": round(last[top] - first[top]),
+            "model_s": round(model.get(top, 0.0)),
+            "waits": waits.get(top, 0),
+        }
+        for top in order
+    ]
+
+
+def swaps(steps: list[dict[str, Any]]) -> dict[str, int]:
+    """Per node, how often a pick put a different model there than the pick before it: each is a
+    likely unload and load (exclusive picks, a small card holds one model), time no step shows."""
+    now: dict[str, str] = {}
+    out: dict[str, int] = {}
+    for s in steps:
+        if s.get("event") != "pick" or not s.get("node"):
+            continue
+        node, model = str(s["node"]), str(s.get("model") or "")
+        if node in now and now[node] != model:
+            out[node] = out.get(node, 0) + 1
+        now[node] = model
+    return dict(sorted(out.items()))
 
 
 def measure(view: dict[str, Any], meta: dict[str, Any], body: str) -> dict[str, Any]:
@@ -214,6 +286,9 @@ def measure(view: dict[str, Any], meta: dict[str, Any], body: str) -> dict[str, 
         "duplicate_reads": pool.get("duplicate_reads"),
         "nodes": sorted(busy),
         "busy_s": {k: round(v) for k, v in sorted(busy.items())},
+        "gpu_s": round(sum(busy.values())),  # the run's cost in node (GPU) time
+        "stages": stages(steps),
+        "swaps": swaps(steps),
         "parallel_share": parallel_share(spans, start, end),
         "waits": sum(
             1 for s in steps if s.get("event") == "activity" and s.get("what") == "tools_wait"
@@ -277,9 +352,20 @@ def decide(
     return lines
 
 
-def table(results: dict[str, dict[str, dict[str, Any]]], baseline: str, candidate: str) -> str:
+def avoided(r: dict[str, Any], avoid: Set[str]) -> list[str]:
+    """The nodes of ``avoid`` that a run used."""
+    return sorted(set(r.get("nodes") or ()) & avoid)
+
+
+def table(
+    results: dict[str, dict[str, dict[str, Any]]],
+    baseline: str,
+    candidate: str,
+    avoid: Set[str] = frozenset(),
+) -> str:
     cols = (
         "wall_s",
+        "gpu_s",
         "first_draft_s",
         *NUMBERS,
         "backed_share",
@@ -298,6 +384,35 @@ def table(results: dict[str, dict[str, dict[str, Any]]], baseline: str, candidat
             out.append(f"{q:<3} {name[:18]:<18} {cells}")
             for p in r.get("floor") or []:
                 out.append(f"      below the floor: {p}")
+            if used := avoided(r, avoid):
+                out.append(f"      used a node it must not: {', '.join(used)}")
+    return "\n".join(out)
+
+
+def stage_table(
+    results: dict[str, dict[str, dict[str, Any]]], avoid: Set[str] = frozenset()
+) -> str:
+    """Where each run's time went (``stages``), its node time per node and its GPU seconds."""
+    out: list[str] = []
+    for q in sorted(results):
+        for name, r in sorted(results[q].items()):
+            if not isinstance(r, dict) or "wall_s" not in r:
+                continue  # the judge's entry
+            out.append(f"q{q} {name}: wall {r['wall_s']} s, GPU {r.get('gpu_s', '-')} s")
+            out.append(f"  {'stage':<34} {'wall_s':>7} {'model_s':>8} {'waits':>6}")
+            for st in r.get("stages") or []:
+                out.append(
+                    f"  {st['stage'][:34]:<34} {st['wall_s']:>7} {st['model_s']:>8} {st['waits']:>6}"
+                )
+            wall = r["wall_s"] or 1
+            swapped = r.get("swaps") or {}
+            for node, busy in (r.get("busy_s") or {}).items():
+                out.append(
+                    f"  node {node}: busy {busy} s ({busy / wall:.0%} of the wall time), "
+                    f"model changes {swapped.get(node, 0)}"
+                )
+            if used := avoided(r, avoid):
+                out.append(f"  used a node it must not: {', '.join(used)}")
     return "\n".join(out)
 
 
@@ -324,7 +439,28 @@ def _load(out: Path) -> tuple[dict[str, dict[str, dict[str, Any]]], dict[str, di
     path = out / "results.json"
     results = json.loads(path.read_text()) if path.exists() else {}
     key_path = out / "key.json"
+    _fill(out, results)
     return results, (json.loads(key_path.read_text()) if key_path.exists() else {})
+
+
+def _fill(out: Path, results: dict[str, dict[str, dict[str, Any]]]) -> None:
+    """Give runs measured before ``stages``, ``swaps`` and ``gpu_s`` existed those numbers: the GPU
+    seconds from their node time, the rest from the steps their ``qNN-NAME.json`` file kept."""
+    for q, runs in results.items():
+        for name, r in runs.items():
+            if not isinstance(r, dict) or "wall_s" not in r:
+                continue  # the judge's entry
+            if "gpu_s" not in r and r.get("busy_s"):
+                r["gpu_s"] = round(sum(r["busy_s"].values()))
+            raw = out / f"q{q}-{name}.json"
+            if "stages" in r or not raw.exists():
+                continue
+            steps = list((json.loads(raw.read_text()).get("view") or {}).get("steps") or [])
+            r["stages"], r["swaps"] = stages(steps), swaps(steps)
+
+
+def _avoid(opts: dict[str, str]) -> frozenset[str]:
+    return frozenset(x.strip() for x in opts.get("avoid", "").split(",") if x.strip())
 
 
 def cmd_run(questions_file: str, opts: dict[str, str]) -> int:
@@ -355,6 +491,8 @@ def cmd_run(questions_file: str, opts: dict[str, str]) -> int:
                 json.dumps({"view": view, "meta": meta}, indent=1)
             )
             results.setdefault(q, {})[name] = measure(view, meta, body)
+            if used := avoided(results[q][name], _avoid(opts)):
+                print(f"  WARNING: the run used {', '.join(used)}", flush=True)
             texts[name] = body
             (out / "results.json").write_text(json.dumps(results, indent=1))
         key[q] = blind(n, baseline, candidate, rng)
@@ -372,7 +510,7 @@ def cmd_run(questions_file: str, opts: dict[str, str]) -> int:
             tie = any("no answer won both rounds" in d for d in c.get("differences") or [])
             results[q]["judge"] = {"winner": "=" if tie else key[q][won]}
             (out / "results.json").write_text(json.dumps(results, indent=1))
-    print(table(results, baseline, candidate))
+    print(table(results, baseline, candidate, _avoid(opts)))
     print("\n".join(decide(results, key, None, baseline, candidate)))
     print(f"\nblind pairs in {out / 'pairs'}; the key is {out / 'key.json'}")
     return 0
@@ -383,7 +521,7 @@ def cmd_table(out_dir: str, opts: dict[str, str]) -> int:
     results, key = _load(out)
     prefs = json.loads(Path(opts["prefs"]).read_text()) if opts.get("prefs") else None
     baseline, candidate = opts["baseline"], opts["candidate"]
-    print(table(results, baseline, candidate))
+    print(table(results, baseline, candidate, _avoid(opts)))
     judged = [r["judge"]["winner"] for r in results.values() if "judge" in r]
     if judged:
         print(
@@ -406,6 +544,12 @@ def main(argv: list[str]) -> int:
         return cmd_run(rest[1], opts)
     if len(rest) == 2 and rest[0] == "table":
         return cmd_table(rest[1], opts)
+    if len(rest) == 2 and rest[0] == "stages":
+        results, _key = _load(Path(rest[1]).expanduser())
+        if not results:
+            sys.exit(f"no results.json in {rest[1]}")
+        print(stage_table(results, _avoid(opts)))
+        return 0
     print(__doc__)
     return 2
 

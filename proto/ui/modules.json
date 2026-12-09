@@ -204,6 +204,11 @@
       "needs": "workshop"
     },
     {
+      "id": "page.file-access",
+      "kind": "page",
+      "admin": true
+    },
+    {
       "id": "page.care",
       "kind": "page",
       "admin": true

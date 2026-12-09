@@ -1,0 +1,210 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ApiClient } from "../api/client";
+import i18n from "../i18n";
+import { mockFetch } from "../test/mockFetch";
+import { AktenBoard } from "./AktenBoard";
+import { AkteProposal, TurnChip } from "./TurnAkte";
+import type { AktenBoard as Board, TurnFiling } from "./types";
+
+afterEach(cleanup);
+beforeEach(async () => {
+  await i18n.changeLanguage("en");
+});
+
+const CONV = "c0ffee00-0000-4000-8000-000000000001";
+const BACKUP = "b4c0ffee-0000-4000-8000-000000000002";
+const MEDIA = "b4c0ffee-0000-4000-8000-000000000003";
+const MESSAGE = 7;
+
+function filing(over: Partial<TurnFiling> = {}): TurnFiling {
+  return {
+    message_id: MESSAGE,
+    state: "filed",
+    by: "routing",
+    project_id: BACKUP,
+    title: "Backup",
+    ablage: "Homelab",
+    change_set_id: null,
+    ...over,
+  };
+}
+
+const BOARD: Board = {
+  new: [
+    {
+      id: null,
+      title: "Jellyfin buffering",
+      ablage: "Media",
+      change_set_id: "cs1",
+    },
+  ],
+  working: [
+    { id: BACKUP, title: "Backup", ablage: "Homelab", change_set_id: null },
+  ],
+  waiting: [
+    { id: MEDIA, title: "Jellyfin", ablage: "Media", change_set_id: null },
+  ],
+  done: [],
+};
+
+function client(routes: Record<string, unknown>) {
+  const mock = mockFetch({ "GET /api/akten/board": BOARD, ...routes });
+  return {
+    api: new ApiClient({ token: "t", fetchImpl: mock.fetch }),
+    calls: mock.calls,
+  };
+}
+
+const PUT = `PUT /api/conversations/${CONV}/akten/${MESSAGE}`;
+
+describe("TurnChip", () => {
+  it("files a suggested turn only on the person's click", async () => {
+    const { api, calls } = client({ [PUT]: filing({ by: "person" }) });
+    const seen: TurnFiling[] = [];
+    render(
+      <TurnChip
+        api={api}
+        conversationId={CONV}
+        filing={filing({ state: "suggested" })}
+        onChanged={(f) => seen.push(f)}
+      />,
+    );
+    expect(screen.getByText("Belongs in Homelab › Backup?")).toBeTruthy();
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "File here" }));
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
+      project_id: BACKUP,
+    });
+  });
+
+  it("refiles a filed turn into another open Akte or into none", async () => {
+    const { api, calls } = client({
+      [PUT]: filing({ project_id: MEDIA, title: "Jellyfin" }),
+    });
+    render(
+      <TurnChip
+        api={api}
+        conversationId={CONV}
+        filing={filing()}
+        onChanged={() => undefined}
+      />,
+    );
+    expect(screen.getByText("Filed in Homelab › Backup")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "File elsewhere" }));
+    const select = await screen.findByRole("combobox", {
+      name: "Choose an Akte",
+    });
+    await waitFor(() =>
+      expect((select as HTMLSelectElement).disabled).toBe(false),
+    );
+    // the Akte it is in is not offered again; "No Akte" is
+    const labels = [...(select as HTMLSelectElement).options].map(
+      (o) => o.text,
+    );
+    expect(labels).toEqual(["Choose an Akte", "Media › Jellyfin", "No Akte"]);
+    fireEvent.change(select, { target: { value: MEDIA } });
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
+        project_id: MEDIA,
+      }),
+    );
+  });
+
+  it("says when filing failed", async () => {
+    const { api } = client({});
+    render(
+      <TurnChip
+        api={api}
+        conversationId={CONV}
+        filing={filing({ state: "suggested" })}
+        onChanged={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "File here" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+});
+
+describe("AkteProposal", () => {
+  const proposed = filing({
+    state: "proposed",
+    project_id: null,
+    title: "Jellyfin buffering",
+    ablage: "Media",
+    change_set_id: "cs1",
+  });
+
+  it("creates the Akte only through the create card's apply", async () => {
+    const { api, calls } = client({
+      "POST /api/project/changesets/cs1/apply": {
+        id: "cs1",
+        status: "applied",
+      },
+    });
+    let decided = 0;
+    render(
+      <AkteProposal
+        api={api}
+        filing={proposed}
+        onDecided={() => (decided += 1)}
+      />,
+    );
+    expect(screen.getByText("Jellyfin buffering")).toBeTruthy();
+    expect(calls).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(decided).toBe(1));
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      "POST /api/project/changesets/cs1/apply",
+    ]);
+  });
+
+  it("refuses the card on Not now", async () => {
+    const { api, calls } = client({
+      "POST /api/project/changesets/cs1/refuse": {
+        id: "cs1",
+        status: "refused",
+      },
+    });
+    let decided = 0;
+    render(
+      <AkteProposal
+        api={api}
+        filing={proposed}
+        onDecided={() => (decided += 1)}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(decided).toBe(1));
+    expect(calls[0]?.url).toBe("/api/project/changesets/cs1/refuse");
+  });
+
+  it("shows nothing for a filing without a card", () => {
+    const { api } = client({});
+    const { container } = render(
+      <AkteProposal api={api} filing={filing()} onDecided={() => undefined} />,
+    );
+    expect(container.innerHTML).toBe("");
+  });
+});
+
+describe("AktenBoard", () => {
+  it("shows the four columns with their Akten", async () => {
+    const { api } = client({});
+    render(<AktenBoard api={api} />);
+    expect(await screen.findByText("Backup")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "New 1" })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Waiting for you 1" }),
+    ).toBeTruthy();
+    expect(screen.getByText("waits for your click")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Done 0" })).toBeTruthy();
+  });
+});

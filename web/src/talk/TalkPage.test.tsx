@@ -223,6 +223,64 @@ describe("TalkPage", () => {
     expect(mock.calls.some((c) => c.url.includes("/orders"))).toBe(false);
   });
 
+  it("shows the Akte of each turn and a new Akte's card in Clipper's conversation (D138)", async () => {
+    setup(
+      {
+        ...CONV,
+        application: "chat",
+        messages: [
+          msg(1, "user", "The backup failed"),
+          msg(2, "assistant", "I asked Administration."),
+          msg(3, "user", "Jellyfin buffers"),
+          msg(4, "assistant", "Shall I open an Akte?"),
+        ],
+      },
+      [CONV],
+      {
+        "GET /api/conversations/c1/akten": {
+          filings: [
+            {
+              message_id: 2,
+              state: "filed",
+              by: "routing",
+              project_id: "a1",
+              title: "Backup",
+              ablage: "Homelab",
+              change_set_id: null,
+            },
+            {
+              message_id: 4,
+              state: "proposed",
+              by: "routing",
+              project_id: null,
+              title: "Jellyfin",
+              ablage: "Media",
+              change_set_id: "cs1",
+            },
+          ],
+        },
+      },
+    );
+    const chip = await screen.findByTestId("akten-chip");
+    const rows = Array.from(document.querySelectorAll(".talk-row"));
+    expect(rows.find((r) => r.contains(chip))?.textContent).toContain("I asked Administration.");
+    expect(chip.textContent).toContain("Homelab › Backup");
+    // the new Akte is a card inside the answer, not a chip
+    const card = screen.getByTestId("akten-proposal");
+    expect(card.closest(".talk-assistant")?.textContent).toContain("Shall I open an Akte?");
+    expect(screen.getAllByTestId("akten-chip")).toHaveLength(1);
+  });
+
+  it("asks for no Akten in another program's conversation", async () => {
+    const mock = setup({
+      ...CONV,
+      application: "dev",
+      messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hallo zurück")],
+    });
+    await screen.findByText("Hallo zurück");
+    expect(mock.calls.some((c) => c.url.includes("/akten"))).toBe(false);
+  });
+
   it("puts the window's actions and the origin in the header above the stream (#173)", async () => {
     const mock = mockFetch({
       "GET /api/conversations": [CONV],
@@ -258,11 +316,45 @@ describe("TalkPage", () => {
       ],
     });
     const mark = await screen.findByTestId("screen-read-mark");
-    expect(mark.textContent).toBe("Bildschirm gelesen: kein Internet, kein Gedächtnis");
-    expect(screen.getByTestId("talk-head").contains(mark)).toBe(true);
+    expect(mark.textContent).toBe("Bildschirm gelesen, kein Gedächtnis");
+    // in the origin's one line, not a line of its own
+    expect(screen.getByTestId("chat-origin").contains(mark)).toBe(true);
     // the origin beside it says what holds now, not "internet on"
     expect(screen.getByTestId("talk-head").textContent).toContain("Internet aus");
     expect(screen.getByTestId("talk-head").textContent).not.toContain("Internet an");
+  });
+
+  it("keeps the header to one short line: the tool list, in the person's language, behind Tools", async () => {
+    const tools = {
+      groups: [
+        { key: "docker", label: "Docker containers, their logs and compose projects" },
+        { key: "brand-new", label: "Brand-new group" },
+      ],
+      nodes: [],
+      internet: { node: null },
+    };
+    const mock = setup({ ...CONV, messages: [msg(1, "user", "Hello?")] }, [CONV], {
+      "GET /api/chat/tools": tools,
+      "GET /api/chat/tools?application=chat": tools,
+    });
+    await screen.findByText("Hello?");
+    await waitFor(() => expect(mock.calls.some((c) => c.url.startsWith("/api/chat/tools"))).toBe(true));
+    const origin = screen.getByTestId("chat-origin");
+    const button = screen.getByTestId("chat-origin-tools-button");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("chat-origin-tools")).toBeNull();
+    expect(button.textContent).toBe("Werkzeuge");
+    expect(origin.textContent).toMatch(/Internet (an|aus)/);
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    const list = screen.getByTestId("chat-origin-tools");
+    expect(button.getAttribute("aria-controls")).toBe(list.id);
+    await waitFor(() => expect(list.textContent).toContain("Docker-Container"));
+    // the hub's English label is the fallback for a group the GUI has no name for
+    expect(list.textContent).toContain("Brand-new group");
+    expect(list.textContent).not.toContain("Docker containers, their logs");
+    fireEvent.click(button);
+    expect(screen.queryByTestId("chat-origin-tools")).toBeNull();
   });
 
   it("shows no screen mark in a chat that never read the screen", async () => {

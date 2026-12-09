@@ -26,6 +26,7 @@ import { arrange } from "../chat/layout";
 import { Markdown } from "../chat/Markdown";
 import { RememberedNotes } from "../chat/MemoryNotes";
 import { DoneSteps, ProgressLine } from "../chat/MessageView";
+import { AkteProposal, TurnChip, useTurnFilings } from "../akten/TurnAkte";
 import { PreparedChanges } from "../chat/PreparedChanges";
 import { TaskProposals } from "../chat/TaskProposals";
 import { ResearchOffer } from "../chat/ResearchOffer";
@@ -482,6 +483,13 @@ export function TalkPage({
   }
   const arranged = arrange(history);
   const lastShown = arranged.at(-1)?.message;
+  // D138 step 5: the Akte of each turn, only in the conversation with Clipper; read again when an
+  // answer finished (the routing files the turn before the answer ends)
+  const akten = useTurnFilings(
+    detail && ownApp === "chat" ? api : undefined, // not before the chat says whose it is
+    id,
+    `${lastShown?.id ?? ""}:${lastShown?.status ?? ""}:${running ? 1 : 0}`,
+  );
   // the chain of what the hub does for the answer that is made now (E7-01)
   const chain = stream?.activity ?? [];
   useEffect(() => {
@@ -691,19 +699,11 @@ export function TalkPage({
                   settings?.user.internet ?? true,
                 )
               }
+              screenRead={screenRead}
               pinned={detail.pinned}
               onPin={(pinned) => void update(detail.id, { pinned })}
               onDone={() => void update(detail.id, { done: true })}
             />
-          )}
-          {screenRead && (
-            <p
-              className="talk-screen-mark"
-              data-testid="screen-read-mark"
-              title={t("talk.screenReadHint")}
-            >
-              {t("talk.screenRead")}
-            </p>
           )}
           {headerActions && (
             <div className="talk-head-actions">{headerActions}</div>
@@ -861,7 +861,23 @@ export function TalkPage({
                       taskId={report.report.proposals_for}
                     />
                   )}
+                  {api && akten.filings.get(m.id) && (
+                    // D138: a new Akte is a card in the answer, created only by this click
+                    <AkteProposal
+                      api={api}
+                      filing={akten.filings.get(m.id)!}
+                      onDecided={akten.reload}
+                    />
+                  )}
                 </div>
+              )}
+              {api && id && akten.filings.get(m.id) && (
+                <TurnChip
+                  api={api}
+                  conversationId={id}
+                  filing={akten.filings.get(m.id)!}
+                  onChanged={akten.changed}
+                />
               )}
               {id && m.id > 0 && (
                 <MessageLine api={api} conversationId={id} message={m}>

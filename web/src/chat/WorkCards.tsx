@@ -5,6 +5,7 @@ import { programHue } from "../desktop/programs";
 import { requestOpen } from "../layout/intent";
 import type { ChatMessage, WorkCard } from "../types";
 import { Markdown } from "./Markdown";
+import { TaskProposals } from "./TaskProposals";
 
 /** States in which the employee is still at it: the cards are asked again while one is. */
 const OPEN: ReadonlySet<WorkCard["status"]> = new Set([
@@ -18,6 +19,7 @@ const OPEN: ReadonlySet<WorkCard["status"]> = new Set([
 export const CARD_REFRESH_MS = 10_000;
 export const CARD_REFRESH_MAX_MS = 120_000;
 const NONE: WorkCard[] = [];
+const FOLDER_RELEASE = ["folder_release"] as const;
 
 /** The work cards of a conversation (D112, #37): what the secretary handed on in it. Asked again
  *  when the conversation moves (`tick`), when a card changed it (`kick`: "try again" opened a
@@ -176,6 +178,15 @@ export function WorkCardView({
         <div className="work-card-result" data-testid="work-card-result">
           <Markdown text={card.summary} />
         </div>
+      )}
+      {api && card.release_for && (
+        // the employee found a folder not released and proposed the release (D137): the card
+        // stands here, where the person asked, not only on the task's page
+        <TaskProposals
+          api={api}
+          taskId={card.release_for}
+          kinds={FOLDER_RELEASE}
+        />
       )}
       {card.report_when_done && OPEN.has(card.status) && (
         <p className="work-card-note small">{t("workCard.reportWhenDone")}</p>

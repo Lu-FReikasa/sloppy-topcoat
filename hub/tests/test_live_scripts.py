@@ -592,6 +592,11 @@ def test_u1_judge_reads_the_give_up_in_the_words_models_used() -> None:
         "Die App hat auf Transcoding umgeschaltet [E5].",
         "The client then switched over to a transcode [E5].",
         "Der Client hat nach wenigen Sekunden umgeschaltet auf Transkodierung [E5].",
+        # u-d09d run 2 (2026-12-09): participle, no client named
+        "Plex hat kurzzeitig Direct Play signalisiert, aber dann letztlich auf Transcoding "
+        "umgeschaltet [E5].",
+        "Direct Play war erlaubt, PGS kann aber nicht direkt dargestellt werden, daher wurde auf "
+        "Transcoding umgeschaltet [E5].",
     ):
         assert gave_up not in cases.j_u1(base + said, m, {}), said
     # naming the transcode alone is not the give-up, nor "erst/first ... direct play ... dann/then"
@@ -608,5 +613,71 @@ def test_u1_judge_reads_the_give_up_in_the_words_models_used() -> None:
         "Der Player schaltet die Untertitelspur um, Plex transkodiert [E5].",
         "Die App schaltet PGS-Untertitel ein, um sie einzubrennen; Plex transkodiert [E5].",
         "Der Client schaltet auf Transcoding um 20 Uhr ab [E5].",
+        # a switch after a direct play mention only counts when its clause does not negate or
+        # condition it (review of PR #918)
+        "Direct Play lief durch, es wurde nicht auf Transcoding umgeschaltet [E5].",
+        "Direct Play funktioniert; Plex hat nie auf Transcoding umgeschaltet [E5].",
+        "Direct Play ist erlaubt; sonst wird auf Transcoding umgeschaltet [E5].",
+        "Direct Play ist erlaubt, falls nötig wird auf Transcoding umgeschaltet [E5].",
     ):
         assert gave_up in cases.j_u1(base + said, m, {}), said
+
+
+def test_f7_counts_change_sets_only_and_finds_its_test_project(monkeypatch) -> None:
+    """2026-12-09 core test: j_f7 asked the dropped table project_changes, and the TEST project
+    lay in the trash. The judge reads project_change_sets alone; without --project the case takes
+    the project by its title, out of the trash or newly made."""
+    cases = load("live_cases")
+    asked: list[str] = []
+
+    def psql(sql: str) -> list[list[str]]:
+        asked.append(sql)
+        return [["1"]]
+
+    monkeypatch.setattr(cases, "psql", psql)
+    state = {"project": "p-1", "since": "2026-12-09 10:00"}
+    assert cases.j_f7("ok", {}, state) == []
+    assert asked and all("project_changes " not in q for q in asked)
+    assert all("project_change_sets" in q and "p-1" in q for q in asked)
+    assert cases.j_f7("ok", {}, {"since": "x"}) == ["no TEST project (see --project)"]
+
+    calls: list[tuple[str, str]] = []
+
+    def hub(listed: list[dict], trash: list[dict]):
+        def api(method: str, path: str, body: object | None = None, timeout: int = 0) -> bytes:
+            calls.append((method, path))
+            if path == "/api/project/projects" and method == "GET":
+                return json.dumps({"projects": listed}).encode()
+            if path == "/api/project/trash":
+                return json.dumps({"projects": trash, "nodes": []}).encode()
+            if path == "/api/project/projects" and method == "POST":
+                assert body and body["title"] == cases.F7_PROJECT  # type: ignore[index]
+                return json.dumps({"id": "new"}).encode()
+            return b"{}"
+
+        return api
+
+    mine = {"id": "t-1", "title": cases.F7_PROJECT}
+    other = {"id": "o-1", "title": "Topcoat"}
+    assert cases.f7_project("given-id") == ("given-id", "given")
+    monkeypatch.setattr(cases, "api", hub([other, mine], []))
+    assert cases.f7_project(None) == ("t-1", "found")
+    monkeypatch.setattr(cases, "api", hub([other], [mine]))
+    calls.clear()
+    assert cases.f7_project(None) == ("t-1", "restored")
+    assert ("POST", "/api/project/projects/t-1/restore") in calls
+    monkeypatch.setattr(cases, "api", hub([other], []))
+    assert cases.f7_project(None) == ("new", "created")
+
+
+def test_connector_smoke_skips_what_one_call_cannot_test() -> None:
+    """2026-12-09 core test: 7 of 8 FAILs were the script's own (browser.* without a session,
+    voice.dialogue is a stream, media.probe without a file)."""
+    smoke = load("connector_smoke")
+    required = {"input_schema": {"required": ["path"]}}
+    for name in ("browser.shot", "browser.snapshot", "voice.dialogue", "media.probe"):
+        assert smoke.skip_reason(name, {}) is not None, name
+    assert "SAMPLES" in smoke.skip_reason("files.read", required)
+    assert smoke.skip_reason("logs.search", required) is None  # it has a sample
+    assert smoke.skip_reason("docker.ps", {}) is None
+    assert smoke.skip_reason("system.info", {"input_schema": '{"type": "object"}'}) is None

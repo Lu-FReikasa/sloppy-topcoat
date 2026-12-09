@@ -29,7 +29,11 @@ export interface BackendEntry {
   /** null = off; a number = the expert weights of that many first layers stay in RAM */
   moeLayers: number | null;
   noHost: boolean;
+  /** "" = llama.cpp's default (f16); keys and values alike */
+  kvCacheType: KVCacheType;
 }
+
+export type KVCacheType = "" | "f16" | "q8_0" | "q4_0";
 
 export interface WatcherRule {
   kind: "process" | "path";
@@ -113,6 +117,12 @@ export function formFromConfig(config: Json | null): NodeForm {
         layers: layers ?? 0,
         moeLayers: num(entry.n_cpu_moe),
         noHost: entry.no_host === true,
+        kvCacheType:
+          entry.kv_cache_type === "f16" ||
+          entry.kv_cache_type === "q8_0" ||
+          entry.kv_cache_type === "q4_0"
+            ? entry.kv_cache_type
+            : "",
       };
     }),
     graceSeconds: num(watcher.grace_seconds) ?? 5,
@@ -167,6 +177,7 @@ function backendEntry(b: BackendEntry): Json {
   if (b.layersMode === "fixed") entry.gpu_layers = b.layers;
   if (b.moeLayers !== null) entry.n_cpu_moe = b.moeLayers;
   if (b.noHost) entry.no_host = true;
+  if (b.kvCacheType) entry.kv_cache_type = b.kvCacheType;
   return entry;
 }
 

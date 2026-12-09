@@ -563,7 +563,7 @@ class ChatReviewer:
         reviewer = pick_reviewer(
             await self.gateway.list_models(),
             None,  # the author's model is welcome: it is loaded
-            self._step().model,
+            "",  # no model is named for the review: the hub picks one
             await self.gateway.resolver.chain("check"),
             None,
             allowed,
@@ -675,7 +675,7 @@ class ChatReviewer:
                 reviewer = pick_reviewer(
                     models,
                     row.model,
-                    self._step().model,
+                    "",  # no model is named for the review: the hub picks one
                     await self.gateway.resolver.chain("check"),
                     row.node,
                     workers=self.gateway.policy.workers,

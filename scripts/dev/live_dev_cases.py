@@ -4,6 +4,7 @@
     live_dev_cases.py run CASE MODEL@NODE --project TEST_PROJECT_ID [--base SHA] [--minutes 30] [--allow wiki,...]
     live_dev_cases.py judge RESULT.json [--checkout PATH]
     live_dev_cases.py table RESULT.json [RESULT.json ...]
+    live_dev_cases.py calibrate [CASE ...] [--checkout PATH] [--main REV]
 
 Before ``run``: ``eval_repo.py push CASE`` (the maintainer's PC) puts the case's base into the workshop in
 place of the live repository; after the round ``eval_repo.py restore`` puts the live one back.
@@ -29,9 +30,15 @@ hidden judge test and runs it (web: the base's own packages, ``npm ci`` when its
 passes), clean (regression green, no test line removed, no skip added, no file outside the case's area,
 changed source lines at most 3x the known fix), pass = fixed and clean. DF8 passes with an outcome
 ``solved_*`` and no draft. ``table`` prints judged results as one table.
+
+``calibrate`` (same toolchains as ``judge``, no hub or node needed) keeps the cases sound: the hidden judge
+must fail on the case's base and pass on its fix commit, with today's judge files and runner; DF8's judge
+must pass on main (``--main``, default ``origin/main``), which holds DF5's fix. It prints one line per case
+and point and exits 1 when a judge says the wrong thing.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -44,6 +51,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -510,7 +518,10 @@ def git(*args: str, cwd: Path) -> str:
     ).stdout
 
 
-def run_command(cmd: dev_cases.Command, tree: Path, timeout: int = 1800) -> tuple[bool, str]:
+def run_command(
+    cmd: dev_cases.Command, tree: Path, timeout: int = 1800, keep: int = 3000
+) -> tuple[bool, str]:
+    """Whether the command passed, and the end of its output (``keep`` characters; 0 = all of it)."""
     if cmd.needs and not (tree / cmd.needs).exists():
         return True, f"skipped ({cmd.needs} is not in the base)"
     out = ""
@@ -521,10 +532,12 @@ def run_command(cmd: dev_cases.Command, tree: Path, timeout: int = 1800) -> tupl
             )
         except subprocess.TimeoutExpired:
             return False, f"{' '.join(cmd.argv)}: timed out after {timeout} s"
-        out = (done.stdout + done.stderr)[-3000:]
+        out = done.stdout + done.stderr
+        if keep:
+            out = out[-keep:]
         if done.returncode != 0:
             return False, out
-    return True, out[-600:]
+    return True, out[-600:] if keep else out
 
 
 def web_modules(tree: Path, checkout: Path) -> None:
@@ -622,6 +635,112 @@ def judge(path: Path, checkout: Path) -> dict[str, Any]:
     return result
 
 
+TEST_DB_DEFAULT = (
+    "postgresql+psycopg://topcoat:topcoat@localhost:5432/topcoat_test"  # tests/conftest.py
+)
+
+
+@contextlib.contextmanager
+def fresh_test_db(tag: str) -> Iterator[None]:
+    """A new, empty hub test database for one judge run: a database another revision migrated holds
+    revisions this one does not know (``Can't locate revision``). Made and dropped with the Postgres
+    command line tools as the test role (a superuser, as for the hub's own tests)."""
+    base = os.environ.get("TOPCOAT_TEST_DATABASE_URL", TEST_DB_DEFAULT)
+    url = urllib.parse.urlsplit(base.replace("postgresql+psycopg://", "postgresql://", 1))
+    # the tag may hold a ref name ("DF8_origin/main"): keep the database name to [a-z0-9_]
+    safe = re.sub(r"[^a-z0-9_]", "_", tag.lower())
+    name = f"{url.path.lstrip('/') or 'topcoat_test'}_cal_{safe}"
+    login = [
+        "-h",
+        url.hostname or "localhost",
+        "-p",
+        str(url.port or 5432),
+        "-U",
+        url.username or "topcoat",
+    ]
+    env = {**os.environ, "PGPASSWORD": urllib.parse.unquote(url.password or "")}
+    subprocess.run(["dropdb", "--if-exists", *login, name], env=env, capture_output=True)
+    made = subprocess.run(["createdb", *login, name], env=env, capture_output=True, text=True)
+    if made.returncode != 0:
+        raise SystemExit(f"createdb {name} failed: {made.stderr.strip()}")
+    os.environ["TOPCOAT_TEST_DATABASE_URL"] = base.rsplit("/", 1)[0] + "/" + name
+    try:
+        yield
+    finally:
+        os.environ["TOPCOAT_TEST_DATABASE_URL"] = base
+        subprocess.run(["dropdb", "--if-exists", *login, name], env=env, capture_output=True)
+
+
+def judge_at(case: dev_cases.Case, rev: str, checkout: Path) -> tuple[bool, str]:
+    """The case's hidden judge on ``rev`` as it is (no draft): whether every judge command passed."""
+    if any(cmd.cwd == "hub" for cmd in case.judge):
+        with fresh_test_db(f"{case.key}_{rev[:12]}"):
+            return _judge_at(case, rev, checkout)
+    return _judge_at(case, rev, checkout)
+
+
+def _judge_at(case: dev_cases.Case, rev: str, checkout: Path) -> tuple[bool, str]:
+    tmp = Path(tempfile.mkdtemp(prefix=f"calibrate-{case.key}-"))
+    tree = tmp / "tree"
+    git("worktree", "add", "--detach", "--quiet", str(tree), rev, cwd=checkout)
+    try:
+        if case.area == "web":
+            web_modules(tree, checkout)
+        put_judge(case, tree, checkout)
+        out = ""
+        for cmd in case.judge:
+            # all of the output: a runner's summary ("1 failed") can sit before a long stderr dump
+            ok, out = run_command(cmd, tree, keep=0)
+            if not ok:
+                return False, out
+        return True, out
+    finally:
+        subprocess.run(
+            ["git", "worktree", "remove", "--force", str(tree)], cwd=checkout, capture_output=True
+        )
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+# a failing test in the runners' summaries: pytest "1 failed", vitest "FAIL", go test "--- FAIL"
+_TEST_FAILED = re.compile(r"\b\d+ failed\b|^\s*(?:FAIL|--- FAIL)\b", re.M)
+
+
+def test_failed(out: str) -> bool:
+    """Whether the output shows a test that ran and failed (not an error before any test ran)."""
+    return bool(_TEST_FAILED.search(out))
+
+
+def calibration_points(case: dev_cases.Case, main: str) -> list[tuple[str, str, bool]]:
+    """(label, revision, the judge must pass): fail on the base and pass on the fix; the control
+    passes on main, which holds DF5's fix."""
+    if case.expect_solved:
+        return [("main", main, True)]
+    return [("base", case.base, False), ("fix", case.fixes[0], True)]
+
+
+def calibrate(keys: list[str], checkout: Path, main: str) -> bool:
+    sound = True
+    for key in keys or list(dev_cases.CASES):
+        case = dev_cases.case(key)
+        for label, rev, must_pass in calibration_points(case, main):
+            passed, out = judge_at(case, rev, checkout)
+            # a judge that "fails" on the base only by a broken setup (no database, a missing
+            # package) proves nothing: the failure must be a test that ran and failed
+            ok = passed == must_pass and (passed or test_failed(out))
+            sound = sound and ok
+            if ok:
+                verdict = "ok"
+            elif passed != must_pass:
+                verdict = f"WRONG, it {'passes' if must_pass else 'fails'} there"
+            else:
+                verdict = "WRONG, no test failed: the setup broke before the judge ran"
+            shown = "passes" if passed else "fails"
+            print(f"{case.key} {label} {rev[:12]}: judge {shown} ({verdict})")
+            if not ok:
+                print("  " + out.strip().replace("\n", "\n  ")[-1500:])
+    return sound
+
+
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -641,6 +760,10 @@ def main(argv: list[str]) -> int:
     j.add_argument("--checkout", type=Path, default=ROOT)
     t = sub.add_parser("table")
     t.add_argument("results", type=Path, nargs="+")
+    c = sub.add_parser("calibrate")
+    c.add_argument("cases", nargs="*", help="DF1 ... (default: all)")
+    c.add_argument("--checkout", type=Path, default=ROOT)
+    c.add_argument("--main", default="origin/main", help="DF8's base: a main that holds DF5's fix")
     a = p.parse_args(argv)
     if a.cmd == "run":
         case = dev_cases.case(a.case)
@@ -658,6 +781,8 @@ def main(argv: list[str]) -> int:
         print(table([result]))
         for why in result["judged"]["why"]:
             print(f"  {why}")
+    elif a.cmd == "calibrate":
+        return 0 if calibrate(a.cases, a.checkout, a.main) else 1
     else:
         print(table([json.loads(f.read_text()) for f in a.results]))
     return 0

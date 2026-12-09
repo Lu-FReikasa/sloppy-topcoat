@@ -120,13 +120,13 @@ src/topcoat_hub/project_filter.py: [arg-type] Argument 1 to "_like" has incompat
 src/topcoat_hub/project_filter.py: [arg-type] Argument 1 to "_like" has incompatible type "InstrumentedAttribute[str]"; expected "ColumnElement[Any]"
 src/topcoat_hub/project_read_tools.py: [arg-type] Argument 1 to "UUID" has incompatible type "ProjectNode"; expected "str | None"
 src/topcoat_hub/project_read_tools.py: [assignment] Incompatible types in assignment (expression has type "Any | None", variable has type "ProjectNode")
+src/topcoat_hub/project_results.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
 src/topcoat_hub/project_runs.py: [arg-type] Argument 2 to "_settle_end" of "RunService" has incompatible type "UUID | None"; expected "UUID"
 src/topcoat_hub/project_runs.py: [misc] Cannot instantiate type "type[None]"
 src/topcoat_hub/project_runs.py: [no-redef] Name "draft" already defined on line N
 src/topcoat_hub/project_runs.py: [union-attr] Item "None" of "Any | None" has no attribute "reviewer"
 src/topcoat_hub/project_runs.py: [union-attr] Item "None" of "Any | None" has no attribute "reviewer"
 src/topcoat_hub/project_runs.py: [union-attr] Item "None" of "Any | dict[Any, Any] | None" has no attribute "get"
-src/topcoat_hub/project_runs.py: [union-attr] Item "None" of "Any | list[Any] | None" has no attribute "__iter__" (not iterable)
 src/topcoat_hub/project_store.py: [arg-type] Argument 1 to "get" of "dict" has incompatible type "UUID | None"; expected "UUID"
 src/topcoat_hub/project_tick.py: [misc] List comprehension has incompatible type List[tuple[UUID, UUID, datetime | None]]; expected List[tuple[UUID, UUID, datetime]]
 src/topcoat_hub/project_tick.py: [union-attr] Item "None" of "datetime | None" has no attribute "astimezone"
@@ -134,8 +134,8 @@ src/topcoat_hub/project_tools.py: [arg-type] Argument "payload" to "send_request
 src/topcoat_hub/project_tools.py: [misc] Cannot infer value of type parameter "KT" of <dict>
 src/topcoat_hub/project_versions.py: [dict-item] Dict entry 0 has incompatible type "str": "list[str | None] | None"; expected "str": "str"
 src/topcoat_hub/project_versions.py: [dict-item] Dict entry 1 has incompatible type "str": "list[list[Any]] | None"; expected "str": "str"
-src/topcoat_hub/project_views.py: [arg-type] Argument 1 to "list" has incompatible type "list[dict[str, Any]]"; expected "Iterable[str]"
-src/topcoat_hub/project_views.py: [misc] List comprehension has incompatible type List[dict[str, Any]]; expected List[str]
+src/topcoat_hub/project_shapes.py: [arg-type] Argument 1 to "list" has incompatible type "list[dict[str, Any]]"; expected "Iterable[str]"
+src/topcoat_hub/project_shapes.py: [misc] List comprehension has incompatible type List[dict[str, Any]]; expected List[str]
 src/topcoat_hub/proposals.py: [assignment] Incompatible types in assignment (expression has type "None", variable has type "ProjectMandate")
 src/topcoat_hub/proposals.py: [attr-defined] "Result[*tuple[Any, ...]]" has no attribute "rowcount"
 src/topcoat_hub/proposals.py: [attr-defined] "Result[*tuple[Any, ...]]" has no attribute "rowcount"

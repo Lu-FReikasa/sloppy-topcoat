@@ -553,6 +553,7 @@ class ToolService:
         person_url: bool = False,
         url_refusal: str | None = None,
         offline: bool = False,
+        release_check: bool = False,
     ) -> dict[str, Any]:
         """Run one read-only capability. ``quiet`` is for the hub's own periodic reads (the
         inventory, E3-10): a call that works leaves no audit row (it would be one per node per
@@ -570,7 +571,9 @@ class ToolService:
         private-data guard, refused as ``url_not_given`` and audited without the input.
         ``offline``: the run has read the person's screen (D131), so nothing may leave the network;
         a workshop test or build whose template gets a network on this node is refused
-        (:func:`screen_reads.run_has_network`)."""
+        (:func:`screen_reads.run_has_network`). ``release_check``: the hub's own question before
+        a folder release card (``files.list`` with ``check_release``, D137); only that caller may
+        set the field, so no model and no API call can probe paths outside a release with it."""
         audit = self._skip_audit if unrecorded else self._audit
         async with self.sessionmaker() as db:
             node = await db.get(Node, node_id)
@@ -611,6 +614,21 @@ class ToolService:
                 403, "capability_disabled", f"{capability} is not switched on for this node"
             )
         info = offered(inventory).get(capability)
+        asks_release = capability == folder_releases.CHECK_CAPABILITY and (
+            "check_release" in tool_input
+        )
+        if asks_release != release_check:
+            raise await refuse(
+                422,
+                "invalid_input",
+                "check_release is the hub's own check before a folder release card: propose "
+                f"{folder_releases.CAPABILITY} for the folder instead",
+            )
+        if release_check and "check_release" not in (
+            ((info or {}).get("input_schema") or {}).get("properties") or {}
+        ):
+            # an older node build cannot answer it: no call, and no failed row in the audit
+            raise ToolError(409, "unknown_capability", "this node build cannot check a release")
         if info is None:
             raise await refuse(
                 409,

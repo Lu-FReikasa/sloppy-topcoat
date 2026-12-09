@@ -76,9 +76,11 @@ func (a *Agent) pressureStep(ctx context.Context) {
 	a.syncPressureState(ctx)
 }
 
-// nothingToWatch is true when no model is loaded or loading and no resident is to be reloaded.
+// nothingToWatch is true when no model is loaded or loading, no resident is to be reloaded and
+// no pressure episode runs. A running episode ends only on a sample without pressure, so it is
+// watched also after its last model is gone (else the node stays "yielded" for good).
 func (a *Agent) nothingToWatch(ctx context.Context, r runner.ModelRunner, cfg *protocol.NodeConfig) bool {
-	if hasAutoResidents(cfg) || a.press.HasEvicted() || a.selfActivity() {
+	if hasAutoResidents(cfg) || a.press.HasEvicted() || a.press.InEpisode() || a.selfActivity() {
 		return false
 	}
 	loaded, err := r.Loaded(ctx)

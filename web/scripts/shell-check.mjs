@@ -105,7 +105,7 @@ function smallTargets(floor) {
     "button, select, summary, [role='tab'], [role='button'], " +
     "input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='hidden']):not([type='file'])";
   // the links touch.css lifts to 40 px because they stand on their own
-  const links = ".archive-list li > a, td.model-name > a, .mt-title > a, .link-row > a";
+  const links = ".archive-list li > a, td.model-name > a, .mt-title > a, .mt-chips li > a, .link-row > a";
   const sel = sel0 + ", " + links;
   const wide = "button, [role='tab'], [role='button'], " + links;
   const out = [];

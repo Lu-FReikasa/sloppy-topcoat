@@ -4,6 +4,7 @@ click, the open-task list, "how far is it?", and a report only when the person a
 The model is played by fakes: a gateway that answers the routing call, and the agent queue of
 test_project_queue (the real task table, the employee's work done by the test)."""
 
+import json
 import uuid
 from typing import Any
 
@@ -97,6 +98,38 @@ async def test_the_model_decides_in_the_enforced_form() -> None:
     assert sent["response_format"]["json_schema"]["schema"] == secretary.routing_schema()
     assert sent["temperature"] == 0
     assert "Compare A and B" in sent["messages"][1]["content"]
+    # the decision names the model that made it (the per-model bar of D138 step 5)
+    assert decision.model == "small"
+
+
+async def test_the_decision_names_the_model_that_answered() -> None:
+    import json
+
+    class Named(FakeGateway):
+        async def call(
+            self, requested: str, path: str, payload: dict[str, Any], **_: Any
+        ) -> dict[str, Any]:
+            return {**await super().call(requested, path, payload), "model": "gemma-3-12b"}
+
+    decision = await secretary.route(Named(json.dumps(GOOD)), "auto", "Compare A and B")
+    assert decision is not None and decision.model == "gemma-3-12b"
+
+
+async def test_the_bar_goes_by_the_model_that_answered_not_the_one_asked_for() -> None:
+    import json
+
+    from topcoat_hub import akten
+    from topcoat_hub.config import Settings
+
+    class Other(FakeGateway):
+        async def call(
+            self, requested: str, path: str, payload: dict[str, Any], **_: Any
+        ) -> dict[str, Any]:
+            return {**await super().call(requested, path, payload), "model": "gpt-oss-20b"}
+
+    decision = await secretary.route(Other(json.dumps(GOOD)), "gemma-3-12b", "Compare A and B")
+    assert decision is not None and decision.model == "gpt-oss-20b"
+    assert not akten.files_turns(Settings(), decision.model)  # default bar: gemma only
 
 
 async def test_a_server_without_the_form_is_asked_again_without_it() -> None:
@@ -324,7 +357,9 @@ def test_in_chat_a_reading_task_is_handed_on_without_a_click(
     monkeypatch.setattr(client.app.state.agents, "start", fake.start)
     asked: list[str] = []
 
-    async def route(gateway: Any, requested: str, text: str, history: str = "") -> Any:
+    async def route(
+        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
+    ) -> Any:
         asked.append(text)
         if "how far" in text:
             return secretary.Route("status")
@@ -350,7 +385,9 @@ def test_in_chat_the_secretary_answering_itself_keeps_the_answer(
 ) -> None:
     client.app.state.settings.secretary_routing = True
 
-    async def route(gateway: Any, requested: str, text: str, history: str = "") -> Any:
+    async def route(
+        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
+    ) -> Any:
         return secretary.Route("answer")
 
     monkeypatch.setattr(secretary, "route", route)
@@ -358,6 +395,31 @@ def test_in_chat_the_secretary_answering_itself_keeps_the_answer(
     assert status == 200 and events[-1][0] == "done"
     meta = next(d for e, d in events if e == "meta")
     assert meta.get("node") != "hub"  # the model wrote the answer, nothing was handed on
+
+
+def test_in_chat_an_ask_for_a_release_card_is_not_handed_on(
+    client: TestClient,
+    world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live D137: "gib mir die Freigabekarte" was handed on, and the employee answered "I cannot
+    create release cards"; the check of this chat proposes the card (#820)."""
+    client.app.state.settings.secretary_routing = True
+    asked: list[str] = []
+
+    async def route(
+        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
+    ) -> Any:
+        asked.append(text)
+        return secretary.Route("answer")
+
+    monkeypatch.setattr(secretary, "route", route)
+    conv = _chat(client)
+    status, events, _ = ask_with(client, conv, "bitte gib mir die Freigabekarte dafür")
+    assert status == 200 and events[-1][0] == "done"
+    assert asked == []  # the secretary was not asked: the turn stays in this chat
+    ask_with(client, conv, "Have research compare two backup tools")
+    assert asked == ["Have research compare two backup tools"]
 
 
 async def test_a_dev_answer_comes_back_unreviewed_too(client: TestClient) -> None:
@@ -419,7 +481,9 @@ def test_a_work_card_stands_under_the_message_that_handed_it_on(
     fake = QueueFake(client.app.state.sessionmaker)
     monkeypatch.setattr(client.app.state.agents, "start", fake.start)
 
-    async def route(gateway: Any, requested: str, text: str, history: str = "") -> Any:
+    async def route(
+        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
+    ) -> Any:
         return secretary.Route("hand_on", "admin", "Look at the disk usage", (), False)
 
     monkeypatch.setattr(secretary, "route", route)
@@ -543,7 +607,9 @@ def test_in_chat_a_refused_hand_on_says_so_instead_of_handed(
     fake = QueueFake(client.app.state.sessionmaker, refuse="too many tasks")
     monkeypatch.setattr(client.app.state.agents, "start", fake.start)
 
-    async def route(gateway: Any, requested: str, text: str, history: str = "") -> Any:
+    async def route(
+        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
+    ) -> Any:
         return secretary.Route("hand_on", "research", "Compare two backup tools", (), True)
 
     monkeypatch.setattr(secretary, "route", route)
@@ -608,3 +674,275 @@ async def test_an_unmarked_order_reports_unmarked(client: TestClient) -> None:
     handed, fake, conv = await _hand_on(client, report=True)
     await _answer(client, handed, fake)
     assert [m.screen_read for m in await _messages(client, conv)] == [False]
+
+
+# --- a folder release the employee proposed (D137) ---------------------------------------------
+
+
+async def test_the_employees_release_card_reaches_the_chat_and_its_release_the_conversation(
+    client: TestClient,
+) -> None:
+    """Live D137: a task handed on found a folder not released; its card never reached the chat
+    and a release clicked from it could not be read by any later question."""
+    from datetime import UTC, datetime, timedelta
+
+    from topcoat_hub import folder_releases as fr
+    from topcoat_hub.models import AgentProposal, AgentTask
+
+    handed, fake, conv = await _hand_on(client, report=False)
+    sm = client.app.state.sessionmaker
+    service = _service(client, fake)
+    request = await service.store.get_node(DEV_ADMIN_ID, handed.message.id)
+    assert request is not None and request.task_id is not None
+    employee_task = request.task_id
+    node = _node(f"node-{uuid.uuid4().hex[:6]}")
+    async with sm() as db:
+        db.add(node)
+        await db.commit()
+        await db.refresh(node)
+        node_id = node.id
+    # no release proposed: the work card carries none
+    cards = await secretary.cards(sm, DEV_ADMIN_ID, conv)
+    assert cards[0]["release_for"] is None
+    path = "D:\\Games\\Foo\\logs"
+    async with sm() as db:
+        db.add(
+            AgentProposal(
+                task_id=employee_task, user_id=DEV_ADMIN_ID, node_id=node_id,
+                node_name=node.name, kind=fr.FOLDER_RELEASE, capability=fr.CAPABILITY,
+                input={"path": path}, reason="the crash log", effect="e", who_notices="w",
+                way_back="b", preview="", evidence=[], content_hash="h" * 64,
+                expires_at=datetime.now(UTC) + timedelta(minutes=30),
+            )
+        )  # fmt: skip
+        await db.commit()
+    cards = await secretary.cards(sm, DEV_ADMIN_ID, conv)
+    assert cards[0]["release_for"] == str(employee_task)
+    listed = client.get(f"/api/conversations/{conv}/orders", headers=AUTH).json()
+    assert listed[0]["release_for"] == str(employee_task)
+    # another person sees no card at all
+    other, _ = make_user(TEST_DB_URL, "release-stranger")
+    assert await secretary.cards(sm, other, conv) == []
+
+    # the click: the release belongs to the conversation the task was handed on from
+    releases: fr.FolderReleases = client.app.state.folder_releases
+    made = await releases.create(DEV_ADMIN_ID, node_id, path, "crash", None, employee_task)
+    assert made["conversation_id"] == str(conv)
+    # the next question of that conversation (a check of the chat) reads under it
+    async with sm() as db:
+        reader = AgentTask(
+            id=uuid.uuid4(), user_id=DEV_ADMIN_ID, prompt="what is in it?", title="t",
+            origin="chat", conversation_id=conv, status="running",
+        )  # fmt: skip
+        db.add(reader)
+        await db.commit()
+    bound = await releases.bind_for_call(DEV_ADMIN_ID, node_id, reader.id, path + "\\a.log")
+    assert bound is not None and str(bound.id) == made["id"]
+
+
+# --- D138 step 5: an order of an Akte reports by default ------------------------------------------
+
+
+async def _akte(client: TestClient) -> Any:
+    store = ProjectStore(client.app.state.sessionmaker)
+    shelf = await store.create_project(DEV_ADMIN_ID, title="Homelab R")
+    return await store.create_project(DEV_ADMIN_ID, title="Backup R", parent_id=shelf.id)
+
+
+async def _hand_on_into(
+    client: TestClient, akte_id: uuid.UUID
+) -> tuple[secretary.HandedOn, QueueFake, uuid.UUID]:
+    fake = QueueFake(client.app.state.sessionmaker)
+    conv = await _conversation(client)
+    decision = secretary.Route("hand_on", "research", "Compare two backup tools", (), False)
+    handed = await secretary.hand_on(
+        _service(client, fake), DEV_ADMIN_ID, True, conv, decision, project_id=akte_id
+    )
+    return handed, fake, conv
+
+
+async def test_an_order_of_an_akte_reports_without_being_asked(client: TestClient) -> None:
+    akte = await _akte(client)
+    handed, fake, conv = await _hand_on_into(client, akte.id)
+    assert handed.order.project_id == akte.id and handed.message.project_id == akte.id
+    await _answer(client, handed, fake)
+    said = [m.content for m in await _messages(client, conv)]
+    assert len(said) == 1 and said[0].startswith("**Backup R** · ")
+    assert FINDINGS_SUMMARY in said[0]
+
+
+async def test_the_person_switches_the_reports_of_an_akte_off(client: TestClient) -> None:
+    akte = await _akte(client)
+    r = client.put(
+        f"/api/project/projects/{akte.id}/report_orders",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": False},
+    )
+    assert r.status_code == 200 and r.json()["report_orders"] is False, r.text
+    handed, fake, conv = await _hand_on_into(client, akte.id)
+    await _answer(client, handed, fake)
+    order = await _order(client, handed)
+    assert order.status == "done" and order.reported_at is None
+    assert await _messages(client, conv) == []
+    # the switch is a line of the Akte's Verlauf; an order of no Akte keeps the old rule
+    store = ProjectStore(client.app.state.sessionmaker)
+    lines = await store.timeline(DEV_ADMIN_ID, akte.id)
+    assert any(e.kind == "project.updated" and e.payload == {"report_orders": False} for e in lines)
+    plain, fake2, conv2 = await _hand_on(client, report=False)
+    assert plain.order.project_id is None
+    await _answer(client, plain, fake2)
+    assert await _messages(client, conv2) == []
+
+
+async def test_a_confidential_akte_reports_only_a_pointer(client: TestClient) -> None:
+    akte = await _akte(client)
+    r = client.put(
+        f"/api/project/projects/{akte.id}/confidential",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": True},
+    )
+    assert r.status_code == 200 and r.json()["confidential"] is True, r.text
+    handed, fake, conv = await _hand_on_into(client, akte.id)
+    await _answer(client, handed, fake)
+    said = [m.content for m in await _messages(client, conv)]
+    assert len(said) == 1 and said[0].startswith("**Backup R** · ")
+    assert "confidential" in said[0]
+    assert FINDINGS_SUMMARY not in said[0] and "Compare two backup tools" not in said[0]
+    # "how far is it?" and the work card carry no brief of it either
+    sm = client.app.state.sessionmaker
+    status = await secretary.status_lines(sm, DEV_ADMIN_ID, conv)
+    assert "done" in status and FINDINGS_SUMMARY not in status
+    [card] = await secretary.cards(sm, DEV_ADMIN_ID, conv)
+    assert card["status"] == "done" and card["summary"] is None
+
+
+def test_the_akte_title_of_a_report_stays_plain_text() -> None:
+    assert secretary._plain("Backup R") == "Backup R"
+    assert secretary._plain("**x** [y](http://a)\n_z_") == r"\*\*x\*\* \[y\](http://a) \_z\_"
+
+
+# --- D138 step 5: the inbox tells an Akte's orders and carries the Akte ---------------------------
+
+
+def _inbox(client: TestClient) -> list[dict[str, Any]]:
+    r = client.get("/api/inbox", headers=AUTH)
+    assert r.status_code == 200, r.text
+    return [i for i in r.json()["items"] if i["kind"].startswith("order_")]
+
+
+async def test_a_finished_order_of_an_akte_is_an_inbox_item_that_opens_the_akte(
+    client: TestClient,
+) -> None:
+    akte = await _akte(client)
+    handed, fake, _ = await _hand_on_into(client, akte.id)
+    await _answer(client, handed, fake)
+    [item] = _inbox(client)
+    assert item["kind"] == "order_done" and item["group"] == "results" and not item["urgent"]
+    assert item["title"] == "Compare two backup tools"
+    assert item["ref"]["module"] == "page.project"
+    assert item["ref"]["props"] == {"project": str(akte.id)}
+    assert item["ref"]["akte"] == {"id": str(akte.id), "title": "Backup R"}
+    # an order of no Akte keeps the old rule: its report is the chat message only
+    plain, fake2, _ = await _hand_on(client, report=True)
+    await _answer(client, plain, fake2)
+    assert len(_inbox(client)) == 1
+
+
+async def test_the_report_switch_also_keeps_the_inbox_quiet(client: TestClient) -> None:
+    akte = await _akte(client)
+    r = client.put(
+        f"/api/project/projects/{akte.id}/report_orders",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": False},
+    )
+    assert r.status_code == 200, r.text
+    handed, fake, _ = await _hand_on_into(client, akte.id)
+    await _answer(client, handed, fake)
+    assert _inbox(client) == []
+
+
+async def test_a_confidential_akte_reaches_the_inbox_by_its_title_only(client: TestClient) -> None:
+    akte = await _akte(client)
+    r = client.put(
+        f"/api/project/projects/{akte.id}/confidential",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": True},
+    )
+    assert r.status_code == 200, r.text
+    handed, fake, _ = await _hand_on_into(client, akte.id)
+    await _answer(client, handed, fake)
+    [item] = _inbox(client)
+    assert item["title"] == "Backup R" and item["summary"] == ""
+    assert "Compare two backup tools" not in json.dumps(item)
+    assert FINDINGS_SUMMARY not in json.dumps(item)
+
+
+async def _set_status(client: TestClient, handed: secretary.HandedOn, status: str) -> None:
+    async with client.app.state.sessionmaker() as db:
+        order = await db.get(Order, handed.order.id)
+        assert order is not None
+        order.status = status
+        await db.commit()
+
+
+async def test_an_order_that_waits_for_the_person_is_always_told(client: TestClient) -> None:
+    akte = await _akte(client)
+    r = client.put(
+        f"/api/project/projects/{akte.id}/report_orders",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": False},
+    )
+    assert r.status_code == 200, r.text
+    handed, _, _ = await _hand_on_into(client, akte.id)
+    await _set_status(client, handed, "waiting")
+    [item] = _inbox(client)
+    assert item["kind"] == "order_waiting" and item["unresolved"] and item["group"] == "decide"
+    assert item["ref"]["akte"]["title"] == "Backup R"
+    # once the order goes on, the item is settled and leaves the inbox
+    await _set_status(client, handed, "running")
+    assert _inbox(client) == []
+
+
+async def test_an_akte_made_confidential_later_hides_the_topic_of_its_open_items(
+    client: TestClient,
+) -> None:
+    # review of PR #911: the item was made while the Akte was not confidential; a waiting item
+    # stays in the inbox after it was read, and the store only renews unread titles
+    akte = await _akte(client)
+    handed, _, _ = await _hand_on_into(client, akte.id)
+    await _set_status(client, handed, "waiting")
+    [item] = _inbox(client)
+    assert item["title"] == "Compare two backup tools"
+    r = client.post(f"/api/inbox/{item['id']}/open", headers=AUTH)
+    assert r.status_code == 200, r.text
+    r = client.put(
+        f"/api/project/projects/{akte.id}/confidential",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": True},
+    )
+    assert r.status_code == 200, r.text
+    [item] = _inbox(client)
+    assert item["title"] == "Backup R" and item["summary"] == ""
+    assert "Compare two backup tools" not in json.dumps(item)
+
+
+async def test_a_waiting_order_is_not_crowded_out_by_many_finished_ones(
+    client: TestClient,
+) -> None:
+    akte = await _akte(client)
+    handed, _, _ = await _hand_on_into(client, akte.id)
+    await _set_status(client, handed, "waiting")
+    async with client.app.state.sessionmaker() as db:
+        for n in range(70):
+            db.add(
+                Order(
+                    user_id=handed.order.user_id,
+                    target="research",
+                    topic=f"Older finished order {n}",
+                    status="done",
+                    project_id=akte.id,
+                )
+            )
+        await db.commit()
+    waiting = [i for i in _inbox(client) if i["kind"] == "order_waiting"]
+    assert len(waiting) == 1 and waiting[0]["unresolved"]

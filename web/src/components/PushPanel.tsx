@@ -1,6 +1,6 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { ProposalCard } from "../agent/Proposals";
+import { ProposalCard } from "../shell/ProposalCard";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import type { AgentProposal, DevRepo } from "../types";

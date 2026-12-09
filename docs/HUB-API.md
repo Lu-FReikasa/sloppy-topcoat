@@ -873,8 +873,12 @@ oldest first (at most 50; 404 for a conversation that is not the person's): `id`
 `status` (`sent`, `queued`, `running`, `waiting`, `done`, `failed`, `stopped`), `report_when_done`, `created_at`,
 `chat_message_id` (the GUI shows the card under that message; `null` for an order from before the migration, which
 stands after the last message written before it), `summary` (a finished order's result as `result_forms.for_secretary`
-lets it into the secretary's conversation, else `null`), `withheld` (the private kinds the filter found) and
-`direct_conversation_id`.
+lets it into the secretary's conversation, else `null`), `withheld` (the private kinds the filter found),
+`direct_conversation_id` and `release_for`: the order's task when it proposed a folder release (D137), else `null`.
+The GUI shows that task's `folder_release` card on the work card (`GET /api/agent/tasks/{id}/proposals`, only that
+kind), so the card stands where the person asked; the click binds the release to this conversation (the employee's
+task carries no conversation itself: `folder_releases.conversation_of` finds it through the order), and the next
+question there may read the folder.
 
 `POST /api/orders/{id}/direct?language=en|de` is the button "talk to … directly": it returns
 `{conversation_id, application}`, the employee's own conversation about the order. The first click makes it in the
