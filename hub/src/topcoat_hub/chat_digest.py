@@ -495,7 +495,18 @@ class ChatDigester:
                     )
                 ).scalars()
             )
-        return without_turns(list(rows), kept_out), enabled, digest
+            kept = without_turns(list(rows), kept_out)
+            # a turn filed after the summary was written (the person confirmed a suggestion, a
+            # create card was applied) leaves "Discussed last" too: its statements are dropped
+            # from the stored digest, without a model
+            gone = {r.id for r in rows} - {r.id for r in kept}
+            refs = (digest.summary_refs or []) if digest is not None else []
+            if digest is not None and gone and any(r.get("message_id") in gone for r in refs):
+                left = [r for r in refs if r.get("message_id") not in gone]
+                digest.summary_refs = left
+                digest.summary = compose_summary(left)
+                await db.commit()
+        return kept, enabled, digest
 
     async def _close(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> str:
         rows, enabled, digest = await self._load(user_id, conversation_id)
