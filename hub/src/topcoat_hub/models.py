@@ -1729,6 +1729,8 @@ class CheckRun(Base):
     parts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     # the verdict worded by the agent over the parts' results (D140 point 5); NULL = none
     verdict: Mapped[str | None] = mapped_column(Text)
+    # NULL (not yet) | wording | worded | none (the agent step failed or timed out: no line)
+    verdict_state: Mapped[str | None] = mapped_column(String(12))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

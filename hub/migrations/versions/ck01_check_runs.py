@@ -5,8 +5,8 @@ Revises: ak02_event_messages
 Create Date: 2026-12-09
 
 Schema: a new table ``check_runs`` (one check of an assistant answer: its planned parts and, from
-step 4, the verdict) and ``orders.check_id`` (the check an order is a part of; NULL for every
-existing order, so nothing is moved).
+step 4, the verdict and whether it is being worded) and ``orders.check_id`` (the check an order is
+a part of; NULL for every existing order, so nothing is moved).
 """
 
 from collections.abc import Sequence
@@ -53,6 +53,7 @@ def upgrade() -> None:
             server_default=sa.text("'[]'::jsonb"),
         ),
         sa.Column("verdict", sa.Text()),
+        sa.Column("verdict_state", sa.String(12)),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
         ),
