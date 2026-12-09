@@ -9,7 +9,7 @@ containers of the same image that each hold one privilege (D132 and its amendmen
 | `topcoat-docker-read` | Docker read proxy: list, inspect, logs, one stats snapshot, only the fields the node uses | `2102:2100`, group of `docker.sock` | none, read-only | `docker.sock`, its socket volume |
 | `topcoat-model-runner` | runs llama-server for the node (named requests only, no host data) | `2105:2106`, group `10001` | none, read-only | models and runtime volumes `:ro`, its socket volume |
 
-The restart proxy (#392) joins later as a fourth container with its own group `2103`. Nobody creates containers
+Every container runs read-only, without capabilities and with `no-new-privileges`. The restart proxy (#392) joins later as a fourth container with its own group `2103`. Nobody creates containers
 at run time: you install the stack once and update it as a whole. The node never sees `docker.sock`.
 
 Placeholders: hub `https://hub.example.lan:8443`, host `unraid-host`. Status: UNVERIFIED on real hardware until
@@ -59,8 +59,9 @@ first start (as every node); a node with an existing `topcoat-tools-data` ignore
 The node page then shows a **Parts** box: each part `answers`. A part that does not answer is named there, and the
 capabilities that need it are not offered until it runs again.
 
-**Update:** load the new image, **Compose Pull/Up** (or `docker compose ... up -d`): every container gets the same
-version. A part left on an older version shows `wrong_version` on the node page.
+**Update:** load the new image, then **Compose Up** (or `docker compose ... up -d`): Compose recreates the
+containers whose image changed, so every container gets the same version. (Not **Compose Pull**: the image is
+loaded by hand, not from a registry, and a pull of it fails.) A part left on an older version shows `wrong_version` on the node page.
 
 ## Moving from the two-node layout
 
@@ -72,7 +73,8 @@ node (`node-cpu`, `deploy/node-cpu`). They become this one node; the tools node'
 2. Build and load the image (above).
 3. Stop and remove the old containers (`topcoat-tools`, `topcoat-docker-read`); **keep** their volumes and keep
    the CPU node running for now.
-4. Copy the models of the CPU node into the new models volume, readable for the node's group:
+4. Copy the models of the CPU node into the new models volume, readable for the node's group (the CPU node's data
+   volume is `topcoat-node-cpu_node-data` if it was installed with `deploy/node-cpu`'s compose file; `docker volume ls`):
 
    ```bash
    docker volume create topcoat-models
