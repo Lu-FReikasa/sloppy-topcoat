@@ -112,6 +112,17 @@ async def test_a_server_without_the_form_is_asked_again_without_it() -> None:
     secretary._NO_SCHEMA.discard("old-model")
 
 
+async def test_a_long_paste_is_cut_for_the_routing_call() -> None:
+    import json
+
+    gateway = FakeGateway(json.dumps(GOOD))
+    text = "Please compare A and B. " + "log line\n" * 2000 + "Tell me when done."
+    await secretary.route(gateway, "small", text)
+    sent = gateway.payloads[0]["messages"][1]["content"]
+    assert len(sent) < secretary.ROUTE_TEXT_CHARS + 100
+    assert "Please compare A and B." in sent and "Tell me when done." in sent and "[…]" in sent
+
+
 async def test_no_answer_from_the_model_leaves_the_old_path() -> None:
     assert await secretary.route(FakeGateway(GatewayError(503, "x", "down")), "m", "hi") is None
     assert await secretary.route(FakeGateway("I think research should do it"), "m", "hi") is None

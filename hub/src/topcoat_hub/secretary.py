@@ -49,6 +49,10 @@ TOPIC_CHARS = 300
 QUESTION_CHARS = 500
 MAX_QUESTIONS = 5
 ROUTE_TOKENS = 400
+# of the person's message the routing call reads: what is asked stands at its start or end, and a
+# pasted log in between must not overflow the context (whose 400 would read as a refusal of the
+# form and drop the grammar for that model for good, see _NO_SCHEMA)
+ROUTE_TEXT_CHARS = 2000
 # the request's message state -> the order's status as the secretary says it
 STATUS_OF = {
     "sent": "sent",
@@ -178,6 +182,10 @@ async def route(gateway: Any, requested: str, text: str, history: str = "") -> R
     from topcoat_hub.gateway import GatewayError
     from topcoat_hub.memory import parse_json_object
 
+    text = text.strip()
+    if len(text) > ROUTE_TEXT_CHARS:
+        half = ROUTE_TEXT_CHARS // 2
+        text = f"{text[:half]}\n[…]\n{text[-half:]}"
     user = (f"Conversation so far:\n{history}\n\n" if history else "") + f"Message:\n{text}"
     payload: dict[str, Any] = {
         "stream": False,
