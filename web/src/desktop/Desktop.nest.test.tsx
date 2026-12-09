@@ -366,6 +366,13 @@ describe("the nest layout", () => {
     fireEvent.keyDown(archive, { key: "ArrowLeft" });
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     expect(h.prefs().desktop.focus).toBe("archive");
+    // any other key ends it too
+    fireEvent.keyDown(window, { key: "ArrowLeft", ctrlKey: true });
+    await waitFor(() => expect(document.activeElement).toBe(settings));
+    fireEvent.keyDown(settings, { key: "a" });
+    fireEvent.keyDown(settings, { key: "ArrowRight" });
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(h.prefs().desktop.focus).toBe("settings");
     box.mockRestore();
   });
 });

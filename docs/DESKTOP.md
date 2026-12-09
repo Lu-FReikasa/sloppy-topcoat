@@ -40,7 +40,7 @@ it. The admin may still copy and change programs.
 | `Alt+1` … `Alt+9` | the n-th program of the taskbar: open, or bring forward |
 | `Escape` | close the palette; in a `nest` theme zoomed in (wide screen): out one level; otherwise minimise the focused program |
 | `Alt+↑` / `Alt+↓` / `Alt+0` | `nest` themes only: zoom in one level towards the focused program / out one level / the overview of all; `Alt`+wheel and a touchpad pinch zoom too |
-| `Ctrl+←` `Ctrl+→` `Ctrl+↑` `Ctrl+↓` | the focus goes to the neighbouring window in that direction (the nearest window on screen whose row or column overlaps comes first); at the edge nothing happens. The focused window is marked `aria-current` and gets the keyboard focus, so a screen reader follows |
+| `Ctrl+←` `Ctrl+→` `Ctrl+↑` `Ctrl+↓` | the focus goes to the neighbouring window in that direction (the nearest window on screen whose row or column overlaps comes first); at the edge the focus stays, and the keyboard focus goes to the frame of the window in front (the walk below starts there). The focused window is marked `aria-current` and gets the keyboard focus, so a screen reader follows |
 | `←` `→` `↑` `↓` after `Ctrl+arrow` | the **walk**: plain arrows go on moving the focus from window to window while the keyboard focus sits on a window's frame. A click or any other key ends it, so arrows inside a program (scrolling, lists, `Alt+arrow` reordering) are never taken; a click alone never starts it |
 | `Ctrl+Shift+←/→/↑/↓` | `nest` themes only (wide screen, also in the overlay): the window in front moves to that side of its neighbour in that direction, and the others make room (a window beside it in the same split swaps places with it). At the edge nothing moves. The move plays like a zoom |
 
