@@ -525,8 +525,19 @@ function nameChar(ch: string): boolean {
  *  closed, counted as the browser tokenizes (not inside strings, comments, unquoted `url(…)` or
  *  escapes). A theme's rules are nested in its root (`safeCss`); only a sheet whose blocks close
  *  where they open stays inside it. The same as the hub's `_css_read` (ui/themes.py). */
-function cssRead(css: string): { flat: string; badUrl: boolean; unbalanced: boolean } {
+function cssRead(css: string): {
+  flat: string;
+  badUrl: boolean;
+  unbalanced: boolean;
+  /** where each counted `{` (by its index in `css`) is closed */
+  closes: Map<number, number>;
+  /** the indices of `css` read as plain code: not in a string, comment, url or escape */
+  code: Set<number>;
+} {
   const out: string[] = [];
+  const closes = new Map<number, number>();
+  const code = new Set<number>();
+  const opens: number[] = [];
   let i = 0;
   let quote = "";
   // "" outside, "pending" after url( and white space, "open" inside an unquoted url
@@ -589,15 +600,20 @@ function cssRead(css: string): { flat: string; badUrl: boolean; unbalanced: bool
     if (c === "(" && out.slice(-3).join("").toLowerCase() === "url") {
       if (out.length < 4 || !nameChar(out[out.length - 4] ?? "")) url = "pending";
     }
-    if (c === "{") depth += 1;
-    else if (c === "}") {
+    if (c === "{") {
+      depth += 1;
+      opens.push(i);
+    } else if (c === "}") {
       depth -= 1;
       if (depth < 0) unbalanced = true;
+      const open = opens.pop();
+      if (open !== undefined) closes.set(open, i);
     }
+    code.add(i);
     out.push(c);
     i += 1;
   }
-  return { flat: out.join(""), badUrl, unbalanced: unbalanced || depth !== 0 };
+  return { flat: out.join(""), badUrl, unbalanced: unbalanced || depth !== 0, closes, code };
 }
 
 /** The style sheet as the browser reads it: comments out, escapes decoded, in one pass that knows
@@ -647,36 +663,43 @@ export function cssProblems(css: string): string[] {
 }
 
 /** Takes the `@keyframes` blocks out of a style sheet (they cannot be nested in a rule): returns
- *  them and what is left. */
+ *  them and what is left. The keyframes go on the page outside the theme's root, so each must be
+ *  exactly one `@keyframes <name> { … }` as the browser reads it: found where the browser reads
+ *  code (`cssRead`: not in a string, comment, url or escape), a plain name before the block, and
+ *  the block cut at its own `}`. `broken`: a `@keyframes` that cannot be taken out like that; the
+ *  sheet must not be used. */
 export function splitKeyframes(css: string): {
   keyframes: string;
   rest: string;
+  broken: boolean;
 } {
+  const { closes, code } = cssRead(css);
   let keyframes = "";
   let rest = "";
-  let i = 0;
+  let broken = false;
+  let i = 0; // where the rest goes on
   const start = /@(-webkit-)?keyframes\b/gi;
   for (;;) {
-    start.lastIndex = i;
     const m = start.exec(css);
     if (!m) break;
-    const open = css.indexOf("{", m.index);
-    if (open < 0) break;
-    let depth = 0;
-    let j = open;
-    for (; j < css.length; j += 1) {
-      if (css[j] === "{") depth += 1;
-      else if (css[j] === "}") {
-        depth -= 1;
-        if (depth === 0) break;
-      }
+    if (!code.has(m.index)) continue;
+    // a `;` or anything else before the `{` would end the rule there and leave what follows on
+    // the page outside the theme's root
+    const after = m.index + m[0].length;
+    const name = /^[ \t\n\r\f]+(?:[A-Za-z0-9_-]+|"[^"\\\n\r\f]*"|'[^'\\\n\r\f]*')[ \t\n\r\f]*\{/;
+    const prelude = name.exec(css.slice(after));
+    const close = prelude ? closes.get(after + prelude[0].length - 1) : undefined;
+    if (close === undefined) {
+      broken = true;
+      break;
     }
     // a space where the block stood: the parts around it must not join into one name (`ur` + `l(`)
     rest += css.slice(i, m.index) + " ";
-    keyframes += css.slice(m.index, j + 1) + "\n";
-    i = j + 1;
+    keyframes += css.slice(m.index, close + 1) + "\n";
+    i = close + 1;
+    start.lastIndex = i;
   }
-  return { keyframes, rest: rest + css.slice(i) };
+  return { keyframes, rest: rest + css.slice(i), broken };
 }
 
 /** How long a window (`close`) or the overlay (`overlay`) waits for its leaving animation before it
@@ -718,10 +741,10 @@ export function rootSelectors(css: string, key: string): string {
  *  theme could not know). The order among the theme's own rules stays as written. */
 export function safeCss(theme: ThemeManifest): string {
   if (!theme.css || cssProblems(theme.css).length > 0) return "";
-  const { keyframes, rest } = splitKeyframes(theme.css);
+  const { keyframes, rest, broken } = splitKeyframes(theme.css);
   // each part on its own must close what it opens: the cut between them must not leave a block
   // of the keyframes open across the root's nesting, or a `}` of the rest closing it
-  if (cssRead(keyframes).unbalanced || cssRead(rest).unbalanced) return "";
+  if (broken || cssRead(keyframes).unbalanced || cssRead(rest).unbalanced) return "";
   const out = `${keyframes}.dt-theme-${theme.key}:is(.dt-root, #dt-theme) {\n${rootSelectors(rest, theme.key)}\n}`;
   // what goes on the page is checked again: moving the keyframes out must not make a name
   return cssProblems(out).some((p) => !p.startsWith("css: at most")) ? "" : out;

@@ -198,11 +198,40 @@ describe("the style sheet of a theme", () => {
     expect(safeCss({ ...CUSTOM, css })).not.toMatch(/url\(/i);
   });
 
-  it("is dropped when moving the keyframes out would leave a block open across the root", () => {
-    // balanced as the browser reads it, but the cut at the "}" inside the string is not
+  it("moves the keyframes out where the browser ends them, not at a brace in a string", () => {
     const css = '@keyframes k { from { content: "}" } } .dt-task { color: red; }';
     expect(cssProblems(css)).toEqual([]);
-    expect(safeCss({ ...CUSTOM, css })).toBe("");
+    const out = safeCss({ ...CUSTOM, css });
+    expect(out.startsWith('@keyframes k { from { content: "}" } }\n')).toBe(true);
+    expect(out).toContain("{\n  .dt-task { color: red; }\n}");
+  });
+
+  it("puts nothing but the keyframes themselves outside the root", () => {
+    for (const css of [
+      // the at-rule ends at the ";": what follows would stand on its own
+      "@keyframes k; body { display: none; }",
+      "@keyframes k x; body { display: none; }",
+      "@keyframes; body { display: none; }",
+      // braces in strings and comments: balanced as the browser reads it, not when counted raw
+      '@keyframes k { "{" } body { display: none; } .y { "}" }',
+      "@keyframes k { /*{*/ } body { display: none; } .y { /*}*/ }",
+    ]) {
+      const out = safeCss({ ...CUSTOM, css });
+      const root = out.indexOf(".dt-theme-wall:is(.dt-root, #dt-theme) {");
+      const body = out.indexOf("body");
+      expect(out === "" || (root >= 0 && body > root), css).toBe(true);
+    }
+  });
+
+  it("takes out no @keyframes that the browser does not read as one", () => {
+    const css = '.dt-task { content: "@keyframes k {"; } /* @keyframes c { */ .b { color: red; }';
+    expect(splitKeyframes(css)).toEqual({ keyframes: "", rest: css, broken: false });
+    expect(splitKeyframes("@keyframes k; .a {}").broken).toBe(true);
+    expect(splitKeyframes("@keyframes 'k' { to {} } .a {}")).toEqual({
+      keyframes: "@keyframes 'k' { to {} }\n",
+      rest: "  .a {}",
+      broken: false,
+    });
   });
 
   it("lets :root mean the root of the theme (the variables a model writes there apply)", () => {
