@@ -239,6 +239,14 @@
   min-height: 0;
 }
 
+/* a chat window's page never scrolls as a whole: only its stream does. `clip`, not `hidden`, so a
+   focus or scrollIntoView inside the chat cannot scroll the page either; that moved the conversation
+   and the composer up and left an empty band below it (Lu, 2026-12-09: composer at 60 % of the
+   window while a check ran) */
+.ws-page:has(> .chat-window) {
+  overflow: clip;
+}
+
 .ws-note,
 .ws-failed {
   padding: 1rem;

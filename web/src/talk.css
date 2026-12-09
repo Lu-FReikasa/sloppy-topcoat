@@ -37,7 +37,12 @@
   padding: 0.25rem 0.3rem;
 }
 
+/* the stream is the chat's one scroll area. `position: relative` makes it the box of what is laid out
+   absolutely inside it (the message line's hidden buttons): placed against .talk instead, they stood
+   below a long conversation, outside the stream's clip, and gave the page a second scroll bar
+   (Lu, 2026-12-09) */
 .talk-stream {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0; /* a long line in an answer must never widen the window */

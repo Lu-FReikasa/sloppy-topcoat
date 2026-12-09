@@ -129,6 +129,32 @@ export function overlayAudit() {
     }
   }
 
+  // a chat window has one scroll area, its conversation: no page or frame around it scrolls too, and
+  // the composer stays at the window's bottom (Lu, 2026-12-09: a second scroll bar, and after the
+  // wheel went past the conversation's end the composer stood at 60 % of the window)
+  for (const stream of document.querySelectorAll(".talk-stream")) {
+    const program = stream.closest(".dt-program");
+    if (!program || !visible(stream) || program.closest("[inert]")) continue;
+    const name =
+      program.getAttribute("aria-label") || program.dataset.program || "a chat";
+    for (let p = stream.parentElement; p && p !== program; p = p.parentElement) {
+      const oy = getComputedStyle(p).overflowY;
+      if (/(auto|scroll)/.test(oy) && p.scrollHeight > p.clientHeight + 1)
+        problems.push(
+          `${name}: ${p.className || p.tagName} scrolls around the conversation (${p.scrollHeight} > ${p.clientHeight})`,
+        );
+    }
+    const page = stream.closest(".ws-page");
+    const composer = page?.querySelector(".talk-composer");
+    if (page && composer) {
+      const gap = box(page).bottom - box(composer).bottom;
+      if (gap > 40 || gap < -1)
+        problems.push(
+          `${name}: the composer is ${Math.round(gap)} px off the window's bottom`,
+        );
+    }
+  }
+
   return {
     vw,
     vh,
