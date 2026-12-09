@@ -7,6 +7,9 @@
 //   focus back to the menu button;
 // - the user menu wraps its items on its own surface, stays inside the window, closes on Escape and
 //   on a click outside, and gives the focus back to its button.
+// - in the narrow layout every control of the memory page, the instructions page with its persona
+//   questionnaire and the Machines table is a touch target of at least 40 px (touch.css, #601; the
+//   old `npm run layout` measured these until #208).
 //
 //   npm run build && npm run shell-layout      (needs the `playwright` package and a Chromium)
 //
@@ -94,6 +97,44 @@ function measure() {
   };
 }
 
+/** Runs in the page: the controls in the main area (and an open dialog) smaller than the touch floor
+ *  of touch.css (40 px high; buttons, tabs, role=button and its stand-alone links 40 px wide too). */
+function smallTargets(floor) {
+  const roots = [...document.querySelectorAll(".ws-main, [role='dialog']")];
+  const sel0 =
+    "button, select, summary, [role='tab'], [role='button'], " +
+    "input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='hidden']):not([type='file'])";
+  // the links touch.css lifts to 40 px because they stand on their own
+  const links = ".archive-list li > a, td.model-name > a, .mt-title > a, .link-row > a";
+  const sel = sel0 + ", " + links;
+  const wide = "button, [role='tab'], [role='button'], " + links;
+  const out = [];
+  const seen = new Set();
+  const name = (el) =>
+    `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? "." + el.className.split(" ")[0] : ""}` +
+    ` "${(el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || "").trim().slice(0, 30)}"`;
+  for (const root of roots)
+    for (const el of root.querySelectorAll(sel)) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      const r = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      if (r.width === 0 || r.height === 0 || s.visibility === "hidden" || s.display === "none") continue;
+      if (el.closest("[aria-hidden='true'], .sr-only")) continue;
+      if (r.height < floor - 0.5) out.push(`${name(el)} is ${r.height.toFixed(0)} px high`);
+      else if (el.matches(wide) && r.width < floor - 0.5) out.push(`${name(el)} is ${r.width.toFixed(0)} px wide`);
+    }
+  // a checkbox or a radio is hit through its label
+  for (const root of roots)
+    for (const box of root.querySelectorAll("input[type='checkbox'], input[type='radio']")) {
+      const label = box.closest("label");
+      const r = (label ?? box).getBoundingClientRect();
+      if (r.width === 0 || getComputedStyle(box).display === "none") continue;
+      if (r.height < floor - 0.5) out.push(`${label ? "the label of" : "a label-less"} ${box.type} "${(label?.textContent ?? "").trim().slice(0, 30)}" is ${r.height.toFixed(0)} px high`);
+    }
+  return out;
+}
+
 /** Runs in the page: the user menu's surface against its items. */
 function measureMenu() {
   const menu = document.querySelector(".ws-me-menu");
@@ -114,6 +155,50 @@ function measureMenu() {
 const tap = (page, sel) => page.click(sel, { timeout: 2000 }).then(() => true, () => false);
 const focusOn = (page, sel) => page.evaluate((s) => !!document.activeElement?.matches(s), sel);
 
+// the pages whose touch targets are measured (#601): the fake hub's memory program, and the
+// instructions page and the Machines table as programs of their own. `ready` is what shows once the
+// page has its data (a page that never gets there fails, so an error panel or an empty state is not
+// measured instead); `open` is clicked before measuring.
+const TARGET_PAGES = [
+  { key: "memory", module: "page.memory", ready: "[role='tab']" },
+  {
+    key: "instructions",
+    module: "page.instructions",
+    open: { en: "Start the questionnaire", de: "Fragebogen starten" },
+    ready: "[role='dialog'] input[type='radio']",
+  },
+  { key: "machines", module: "page.overview", ready: ".mt-row .mt-title > a" },
+];
+
+// The Machines table needs nodes; the shared fake hub has none, so this check serves its own: a
+// machine with two nodes (one row, a chip per node) and a tools node (the second table).
+const fakeNode = (id, name, roles) => ({
+  id, name, os: "linux", arch: "amd64", state: "available", connected: true, last_seen: "2026-10-01T10:00:00Z",
+  agent_version: "0.2.0", cpu: { model: "Fake CPU", cores: 8 }, ram_total_mb: 32768, ram_used_mb: 8192, roles,
+  gpus: roles.includes("gpu") ? [{ index: 0, name: "Fake GPU", vendor: "amd", vram_total_mb: 24576, vram_used_mb: 8192 }] : [],
+  runner: roles.includes("gpu") ? { type: "fake", available: true } : null, models: [], loaded: [],
+});
+const NODE_ROUTES = {
+  "/api/nodes": [fakeNode("n1", "node-amd", ["gpu"]), fakeNode("n2", "node-amd-voice", ["gpu"]), fakeNode("n3", "tools-a", ["tools"])],
+  "/api/machines": {
+    machines: [{ key: "tower", name: "tower", kind: "physical", host: null, configured: true, nodes: ["node-amd", "node-amd-voice"] }],
+    node_machine: { "node-amd": "tower", "node-amd-voice": "tower", "tools-a": "tools-a" },
+  },
+};
+function withTargetPages(boot) {
+  const have = new Set(boot.modules.map((m) => m.id));
+  const modules = [...boot.modules];
+  for (const p of TARGET_PAGES)
+    if (!have.has(p.module)) modules.push({ id: p.module, kind: "page", admin: false, needs: null, allowed: true });
+  const keys = new Set(boot.workspaces.map((w) => w.key));
+  const workspaces = [...boot.workspaces];
+  TARGET_PAGES.forEach((p, i) => {
+    if (!keys.has(p.key))
+      workspaces.push({ ...boot.workspaces[2], key: p.key, title: p.key[0].toUpperCase() + p.key.slice(1), modules: [p.module], position: 60 + i * 10 });
+  });
+  return { ...boot, modules, workspaces };
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? undefined, args: ["--no-sandbox"] });
 const server = await serve(dist);
 const base = `http://127.0.0.1:${server.address().port}/`;
@@ -132,9 +217,9 @@ try {
       await page.route("**/api/**", (route) => {
         const path = new URL(route.request().url()).pathname;
         if (path === "/api/stream") return route.fulfill({ status: 200, contentType: "text/event-stream", body: "" });
-        let body = JSON_ROUTES[path];
+        let body = NODE_ROUTES[path] ?? JSON_ROUTES[path];
         if (path === "/api/me") body = { ...body, name: NAME, language: lang };
-        if (path === "/api/ui/bootstrap") body = { ...body, prefs: { ...body.prefs, look } };
+        if (path === "/api/ui/bootstrap") body = withTargetPages({ ...body, prefs: { ...body.prefs, look } });
         return route.fulfill({ status: body === undefined ? 404 : 200, contentType: "application/json", body: JSON.stringify(body ?? {}) });
       });
       await page.goto(`${base}#/w/dev`);
@@ -216,6 +301,28 @@ try {
       await page.waitForTimeout(50);
       if (await page.evaluate(measureMenu)) fail(`${where} menu`, "stays open on a click outside");
       runs++;
+
+      // touch targets of the pages that had their own check before (#601), in the narrow layout
+      if (narrow)
+        for (const p of TARGET_PAGES) {
+          await page.goto(`${base}#/w/${p.key}`);
+          if (p.open) {
+            const label = p.open[lang] ?? p.open.en;
+            const button = page.locator(".ws-main button", { hasText: label }).first();
+            const opened = await button.waitFor({ timeout: 10000 }).then(() => button.click({ timeout: 2000 })).then(() => true, () => false);
+            if (!opened) fail(`${where} ${p.key}`, `"${label}" cannot be clicked`);
+          }
+          const ready = await page.waitForSelector(`.ws-main ${p.ready}, [role='dialog'] ${p.ready}`, { timeout: 10000 }).then(() => true, () => false);
+          // let the page's late requests (metrics, activity) settle before measuring
+          await page.waitForTimeout(200);
+          await shot(`targets-${p.key}`);
+          runs++;
+          if (!ready) {
+            fail(`${where} ${p.key}`, `the page never shows ${p.ready}, so its controls cannot be measured`);
+            continue;
+          }
+          for (const t of await page.evaluate(smallTargets, 40)) fail(`${where} ${p.key}`, t);
+        }
       await ctx.close();
     }
   }

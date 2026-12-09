@@ -14,6 +14,7 @@ Which page to open, and which one wins when two disagree.
 | applications, inbox, hand-over, incognito, one home for settings | [PLATFORM.md](PLATFORM.md) | partly built; its flow parts are history (see its top and last section) |
 | the desktop and its programs | [DESKTOP.md](DESKTOP.md), [THEMES.md](THEMES.md) | current |
 | block programs (functions of a program) | [BLOCKS.md](BLOCKS.md) | built, with the editor |
+| the program Sheets (chord sheets, capo, transposition, its research) | [SHEETS.md](SHEETS.md) | current |
 | how Development works on an issue (investigate, plan, steps, test, roll-out) | [PIPELINE.md](PIPELINE.md) | current |
 | the assistant reading Topcoat itself | [TOPCOAT-SELF-TOOL.md](TOPCOAT-SELF-TOOL.md) | prototype |
 | measuring a running hub | [EVAL.md](EVAL.md) | tool for the owner |

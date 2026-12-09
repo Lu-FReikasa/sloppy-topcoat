@@ -8,6 +8,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { ApiError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
+import { ablagen, shelve } from "./ablagen";
 import { BoardView } from "./BoardView";
 import { CalendarView } from "./CalendarView";
 import { ChangeSets } from "./ChangeSets";
@@ -19,6 +20,7 @@ import { ListView } from "./ListView";
 import { NodeDetail, type SaveNotice } from "./NodeDetail";
 import { ProjectSettings } from "./ProjectSettings";
 import { QuickAdd } from "./QuickAddForm";
+import { ReasonForm } from "./ReasonForm";
 import { TemplatesPage } from "./TemplatesPage";
 import { Timeline } from "./Timeline";
 import { TrashPage } from "./TrashPage";
@@ -87,6 +89,11 @@ export function ProjectPage({
   const [hubZone, setHubZone] = useState("UTC");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // closing or reopening the open Akte asks for a reason first (D138)
+  const [reasonFor, setReasonFor] = useState<{
+    id: string;
+    mode: "close" | "reopen";
+  } | null>(null);
 
   // the outcome of a save in the open node's panel, said beside its Save button: the page's own
   // line stands at the top of the tree, which is scrolled away or covered by the panel
@@ -428,14 +435,27 @@ export function ProjectPage({
           <p className="project-muted">{t("project.empty")}</p>
         ) : (
           <ul className="project-list">
-            {projects.map((p) => (
-              <li key={p.id}>
+            {shelve(projects).map(({ project: p, depth, tooDeep }) => (
+              <li key={p.id} className={`project-depth-${depth}`}>
                 <button
                   type="button"
                   className={`project-row${p.id === selected ? " is-selected" : ""}`}
                   onClick={() => select(p.id)}
                 >
-                  <span className="project-name">{p.title}</span>
+                  <span className="sr-only">
+                    {t(depth === 0 ? "project.ablage" : "project.akte")}:{" "}
+                  </span>
+                  <span className="project-name" title={p.title}>
+                    {p.title}
+                  </span>
+                  {tooDeep && (
+                    <span
+                      className="project-too-deep"
+                      title={t("project.tooDeepHelp")}
+                    >
+                      {t("project.tooDeep")}
+                    </span>
+                  )}
                   <span className="project-muted">
                     {t(`project.statuses.${p.status}`)}
                   </span>
@@ -445,9 +465,14 @@ export function ProjectPage({
           </ul>
         )}
         <NewProject
-          onCreate={(title, description) =>
+          ablagen={ablagen(projects ?? [])}
+          onCreate={(title, description, parentId) =>
             write(async () => {
-              const created = await api.createProject({ title, description });
+              const created = await api.createProject({
+                title,
+                description,
+                parent_id: parentId,
+              });
               select(created.id);
             }, t("project.created"))
           }
@@ -611,7 +636,21 @@ export function ProjectPage({
                         tree.unselect();
                       }, t("project.trashed")),
                   },
-                  ...(current.status !== "dropped"
+                  current.status === "closed"
+                    ? {
+                        key: "reopen",
+                        label: t("project.reopen"),
+                        onSelect: () =>
+                          setReasonFor({ id: current.id, mode: "reopen" }),
+                      }
+                    : {
+                        key: "close",
+                        label: t("project.close"),
+                        onSelect: () =>
+                          setReasonFor({ id: current.id, mode: "close" }),
+                      },
+                  ...(current.status !== "dropped" &&
+                  current.status !== "closed"
                     ? [
                         {
                           key: "archive",
@@ -642,6 +681,35 @@ export function ProjectPage({
               </p>
             )}
 
+            {current.status === "closed" && (
+              <p className="project-muted">{t("project.closedHint")}</p>
+            )}
+            {reasonFor?.id === current.id && (
+              <ReasonForm
+                key={`${current.id}-${reasonFor.mode}`}
+                mode={reasonFor.mode}
+                onCancel={() => setReasonFor(null)}
+                onSubmit={(reason) => {
+                  const mode = reasonFor.mode;
+                  setReasonFor(null);
+                  void write(
+                    () =>
+                      (mode === "close"
+                        ? api.closeProject
+                        : api.reopenProject
+                      ).call(api, current.id, {
+                        revision: current.revision,
+                        reason,
+                      }),
+                    t(
+                      mode === "close"
+                        ? "project.closedDone"
+                        : "project.reopenedDone",
+                    ),
+                  );
+                }}
+              />
+            )}
             {naming && (
               <form
                 className="project-form project-bar"
@@ -978,17 +1046,26 @@ export function ProjectPage({
 }
 
 function NewProject({
+  ablagen,
   onCreate,
 }: {
-  onCreate: (title: string, description: string) => void;
+  ablagen: Project[];
+  onCreate: (
+    title: string,
+    description: string,
+    parentId: string | null,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [parent, setParent] = useState("");
+  // an Ablage that went away (trashed, deleted) is no longer offered
+  const parentId = ablagen.some((a) => a.id === parent) ? parent : "";
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    onCreate(title.trim(), description.trim());
+    onCreate(title.trim(), description.trim(), parentId || null);
     setTitle("");
     setDescription("");
   };
@@ -1002,6 +1079,17 @@ function NewProject({
           onChange={(e) => setTitle(e.target.value)}
           maxLength={200}
         />
+      </label>
+      <label>
+        {t("project.inAblage")}
+        <select value={parentId} onChange={(e) => setParent(e.target.value)}>
+          <option value="">{t("project.newAblage")}</option>
+          {ablagen.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.title}
+            </option>
+          ))}
+        </select>
       </label>
       <label>
         {t("project.description")}

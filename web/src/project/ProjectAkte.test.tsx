@@ -142,14 +142,14 @@ describe("the timeline", () => {
     await open(api);
     fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
     fireEvent.click(
-      await screen.findByRole("button", { name: "Check the Akte" }),
+      await screen.findByRole("button", { name: "Check the history" }),
     );
     expect((await screen.findByRole("status")).textContent).toContain("intact");
     api.verifyProjectTimeline.mockResolvedValue({
       ok: false,
       problems: ["line 7 changed"],
     });
-    fireEvent.click(screen.getByRole("button", { name: "Check the Akte" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check the history" }));
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toContain(
         "line 7 changed",
@@ -352,7 +352,7 @@ describe("the trash", () => {
     );
     chooseProjectAction("Move to trash");
     await waitFor(() => expect(api.trashProject).toHaveBeenCalledWith("p1"));
-    expect(await screen.findByText("Pick a project on the left.")).toBeTruthy(); // it left the page
+    expect(await screen.findByText("Pick an area or a case on the left.")).toBeTruthy(); // it left the page
   });
 });
 

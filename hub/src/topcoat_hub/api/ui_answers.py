@@ -17,6 +17,8 @@ class Prefs(Answer):
 
     hue: int
     look: str
+    # #840: per theme key, the values the person tuned ("hue", colour tokens as #rrggbb)
+    colours: dict[str, dict[str, int | str]]
     desktop: dict[str, Any]
 
 

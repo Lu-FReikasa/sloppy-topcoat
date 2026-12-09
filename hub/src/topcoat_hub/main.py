@@ -208,6 +208,7 @@ async def wire_nodes(app: FastAPI, settings: Settings) -> None:
         web_access.make_guard(web_access.private_names_of(s.sessionmaker, settings)),
     )
     s.tools.search_gate = search_gate.SearchGate.from_settings(settings)
+    s.tools.gateway = s.gateway  # desktop.capture: a vision model looks at the window (#323)
     # a one-off folder release (D137): sent to the node with its config, never stored there
     s.folder_releases = folder_releases.FolderReleases(
         s.sessionmaker, push=s.nodes.push_stored, publish=s.bus.publish

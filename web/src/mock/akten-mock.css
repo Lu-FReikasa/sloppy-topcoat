@@ -1,0 +1,212 @@
+/* D138 step 4 layout mock: the one conversation beside the board; the board goes below it in a
+   narrow window (the window's width, not the screen's). */
+
+.am {
+  height: 100%;
+  min-height: 0;
+  container: am / inline-size;
+}
+
+/* the conversation keeps its input in view like the real chat; each column scrolls on its own */
+.am-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 1rem;
+  height: 100%;
+  padding: 1rem;
+  box-sizing: border-box;
+}
+
+/* a container query styles descendants only, so the grid sits inside the container */
+@container am (max-width: 46rem) {
+  .am-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    height: auto;
+  }
+  .am-turns {
+    overflow: visible;
+  }
+}
+
+.am-talk {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.am-banner {
+  margin: 0;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+
+.am-turns {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.am-turn {
+  max-width: 85%;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.am-person {
+  align-self: flex-end;
+}
+
+.am-clipper {
+  align-self: flex-start;
+}
+
+.am-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.am-report {
+  margin: 0 0 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9em;
+}
+
+.am-chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin-top: 0.5rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.75rem;
+  font-size: 0.8em;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.am-chip-filed {
+  border: 1px solid var(--accent);
+}
+
+.am-chip-suggested {
+  border: 1px dashed var(--accent);
+}
+
+.am-chip-none {
+  border: 1px dashed var(--border);
+  color: var(--muted);
+}
+
+.am-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.am-card {
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+}
+
+.am-card dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.2rem 0.75rem;
+  margin: 0.4rem 0;
+}
+
+.am-card dt {
+  color: var(--muted);
+}
+
+.am-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.am-actions,
+.am-input {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.am-input {
+  margin-top: auto;
+}
+
+.am-input input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+}
+
+.am-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-content: start;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.am-col h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95em;
+}
+
+.am-count {
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.am-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.am-akte {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.am-col-waiting .am-akte {
+  border-color: var(--warn);
+}
+
+.am-ablage,
+.am-line {
+  font-size: 0.8em;
+  color: var(--muted);
+}

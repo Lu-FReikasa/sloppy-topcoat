@@ -39,6 +39,8 @@ and blurred. Since client 0.2 **each screen has a window of its own**, built for
 The windows are built once and only shown or hidden. A window is built anew when its screen changed, when Windows gave it
 another DPI (a screen went away while the displays slept: it is hidden then), and after the client's settings changed.
 The same key, Esc, or a click into another program (Alt+Tab) hides it; Esc is a global key only while the overlay is up.
+A screenshot tool is the exception (Snipping Tool, Win+Shift+S, ShareX, Greenshot, Lightshot, Flameshot): the overlay
+stays up while it is in front, Esc belongs to the tool meanwhile, and the overlay takes the focus back when it leaves.
 `"mode": "windows"` brings back the selector and a native window per program; the tray has both.
 
 Until 0.1 the overlay was one window over the rectangle around all screens (`?screens=…`, still understood by the page):
