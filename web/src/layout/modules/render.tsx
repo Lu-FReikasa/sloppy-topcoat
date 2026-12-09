@@ -49,6 +49,7 @@ const DevRepos = lazyPage(async () => (await import("../../components/DevRepos")
 const DevWorkshop = lazyPage(async () => (await import("../../components/DevWorkshop")).DevWorkshop);
 const AccessPage = lazyPage(async () => (await import("../../files/AccessPage")).AccessPage);
 const FilesPage = lazyPage(async () => (await import("../../files/FilesPage")).FilesPage);
+const MachineFiles = lazyPage(async () => (await import("../../files/MachineFiles")).MachineFiles);
 const ModelCatalogue = lazyPage(async () => (await import("../../components/ModelCatalogue")).ModelCatalogue);
 const ModelDetail = lazyPage(async () => (await import("../../components/ModelDetail")).ModelDetail);
 const NodeDetailView = lazyPage(async () => (await import("../../components/NodeDetail")).NodeDetailView);
@@ -473,6 +474,8 @@ export function renderModule(
       return <FilesPage api={api} nodes={nodes} />;
     case "page.file-access":
       return <AccessPage api={api} nodes={nodes} />;
+    case "page.machine-files":
+      return <MachineFiles api={api} nodes={nodes} />;
     case "page.care":
       return <CarePage api={api} />;
     case "page.sources":

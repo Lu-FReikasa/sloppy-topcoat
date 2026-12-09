@@ -5112,5 +5112,20 @@
     "denyLinux": "Linux folders",
     "openAll": "All releases and access in Files",
     "openConversation": "Open the conversation"
+  },
+  "machineFiles": {
+    "title": "Machines",
+    "heading": "Folders on a machine",
+    "node": "Machine",
+    "none": "No machine has folders saved for reading. Save one under Machines › machine › reading files.",
+    "noFolders": "This machine names no saved folders.",
+    "readOnly": "read only",
+    "search": "Search this folder",
+    "noHits": "Nothing found in this folder.",
+    "backToFolder": "Back to the folder",
+    "fromHit": "from the search hit onward",
+    "moreEntries": "More entries",
+    "readOn": "Read on",
+    "unavailable": "not available now"
   }
 }
