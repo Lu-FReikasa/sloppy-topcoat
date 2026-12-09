@@ -726,3 +726,17 @@ def test_a_card_written_as_text_never_reaches_the_person(text: str, kept: str) -
     from topcoat_hub.chat_engine.common import strip_card_placeholder
 
     assert strip_card_placeholder(text) == kept
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Config:\n```ini\n[card]\nwidth=3\n```\nDone.",
+        "  ~~~\n  (Karte)\n  ~~~",
+        "    indented code first\n\n\n\nthen text",
+    ],
+)
+def test_code_and_answers_without_a_placeholder_stay_untouched(text: str) -> None:
+    from topcoat_hub.chat_engine.common import strip_card_placeholder
+
+    assert strip_card_placeholder(text) == text
