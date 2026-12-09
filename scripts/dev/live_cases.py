@@ -1479,6 +1479,10 @@ def main() -> int:
         for t in threads:
             t.join()
     finally:
+        # first, on its own: a later put-back that fails must not leave the TEST project out of the trash
+        if project and how in ("restored", "created"):
+            with contextlib.suppress(Exception):  # back into the trash: nothing stays changed
+                api("POST", f"/api/project/projects/{project}/trash", {})
         api("PUT", "/api/scheduling/pools", {"pools": original})
         if table_before is not None:
             api("PUT", "/api/scheduling/applications", {"rows": table_before})
@@ -1494,9 +1498,6 @@ def main() -> int:
         api("POST", "/api/scheduling/pause", {"minutes": 0})
         if seed_before is not None:
             put_back_seed(seed_before)
-        if project and how in ("restored", "created"):
-            with contextlib.suppress(Exception):  # back into the trash: nothing stays changed
-                api("POST", f"/api/project/projects/{project}/trash", {})
         if traces is not None:
             print(f"trace: {write_trace(args.round, traces)}", flush=True)
     text = table(results)
