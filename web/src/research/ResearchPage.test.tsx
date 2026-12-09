@@ -1,18 +1,20 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ApiClient, type ResearchRun } from "../api/client";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { ApiClient, RESEARCH_STATUSES, type ResearchRun } from "../api/client";
 import { mockFetch } from "../test/mockFetch";
 import { ResearchPage } from "./ResearchPage";
 
 describe("ResearchPage", () => {
   it("starts a research from a question and shows how far it is and where its report is", async () => {
     let runs: ResearchRun[] = [
-      { id: "r0", question: "Alt", status: "done", progress: null, error: null, report_id: "rep1" },
+      { id: "r0", question: "Alt", status: "ok", progress: null, error: null, report_id: "rep1" },
     ];
     const mock = mockFetch({
       "GET /api/research/runs": () => new Response(JSON.stringify({ runs }), { headers: { "Content-Type": "application/json" } }),
       "POST /api/research/runs": () => {
-        const run = { id: "r1", question: "Pixel-Animationen?", status: "running", progress: "Recherche läuft: 0 von 3 Blöcken fertig. Jetzt: agent", error: null, report_id: null };
+        const run: ResearchRun = { id: "r1", question: "Pixel-Animationen?", status: "running", progress: "Recherche läuft: 0 von 3 Blöcken fertig. Jetzt: agent", error: null, report_id: null };
         runs = [run, ...runs];
         return new Response(JSON.stringify(run), { status: 202, headers: { "Content-Type": "application/json" } });
       },
@@ -67,5 +69,27 @@ describe("ResearchPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Aus der Liste nehmen" }));
     await waitFor(() => expect(screen.getAllByTestId("research-run")).toHaveLength(1));
     expect(mock.calls.some((c) => c.method === "DELETE" && c.url.endsWith("/api/research/runs/r1"))).toBe(true);
+  });
+
+  it("words a finished run as done and a stopped one as stopped, not as failures (#860)", async () => {
+    const runs: ResearchRun[] = [
+      { id: "r1", question: "Fertig", status: "ok", progress: null, error: null, report_id: "rep1" },
+      { id: "r2", question: "Angehalten", status: "stopped", progress: null, error: null, report_id: null },
+    ];
+    const mock = mockFetch({
+      "GET /api/research/runs": () => new Response(JSON.stringify({ runs }), { headers: { "Content-Type": "application/json" } }),
+    });
+    render(<ResearchPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    expect(await screen.findByText("Fertig. Der Bericht liegt in der Ablage.")).toBeTruthy();
+    expect(screen.getByText("Abgebrochen.")).toBeTruthy();
+    expect(screen.queryByText(/Nicht fertig geworden/)).toBeNull();
+  });
+
+  it("checks the status words the hub's contract names for a research run (#860)", () => {
+    const contract = JSON.parse(readFileSync(resolve(__dirname, "../../../proto/api/openapi.json"), "utf8")) as {
+      components: { schemas: { ResearchRun: { properties: { status: { enum?: string[] } } } } };
+    };
+    const words = contract.components.schemas.ResearchRun.properties.status.enum;
+    expect(words ? [...words].sort() : words).toEqual([...RESEARCH_STATUSES].sort());
   });
 });

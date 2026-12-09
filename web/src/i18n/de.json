@@ -4278,6 +4278,7 @@
     "running": "läuft …",
     "done": "Fertig. Der Bericht liegt in der Ablage.",
     "failed": "Nicht fertig geworden: {{why}}",
+    "stopped": "Abgebrochen.",
     "openReport": "Bericht öffnen",
     "stop": "Abbrechen",
     "again": "Noch einmal versuchen",

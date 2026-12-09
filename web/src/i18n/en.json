@@ -4278,6 +4278,7 @@
     "running": "running …",
     "done": "Done. The report is in the shelf.",
     "failed": "Did not finish: {{why}}",
+    "stopped": "Stopped.",
     "openReport": "Open report",
     "stop": "Stop",
     "again": "Try again",
