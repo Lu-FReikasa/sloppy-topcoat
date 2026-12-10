@@ -490,6 +490,12 @@ class MessageService:
                 for f in payload["findings"]
             ]
             payload.pop("coverage", None)
+        elif app == "dev":  # a reading answer of Development (2.30): dev.result's finding
+            payload["findings"] = message_result.dev_findings(payload["findings"], evidence)[:100]
+            payload.pop("coverage", None)
+            payload["summary"] = payload["summary"][:6000]  # the bounds of dev.result
+            if payload.get("open_points"):
+                payload["open_points"] = [p[:500] for p in payload["open_points"]][:50]
         # the secretary's task is not the project's: its answer is filed without a review (D112)
         reviewed = messages.get(RESULT_OF[app]).needs_review and not from_secretary(request)
         node = await self._file(
