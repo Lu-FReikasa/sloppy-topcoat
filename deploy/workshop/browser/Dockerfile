@@ -17,6 +17,8 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+# the GUI imports shared lists from proto/ (../../../proto from web/src/<dir>/, so /proto here)
+COPY proto/ /proto/
 RUN npm run build
 
 FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
