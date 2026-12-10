@@ -619,3 +619,52 @@ func TestFilesRootsMustBeAcceptable(t *testing.T) {
 	_, err := readFile(t, Options{ReadRoots: []string{"/", root}}, pathArg("/etc/hostname"))
 	wantRefused(t, err, "outside with a bad root listed")
 }
+
+// The release deny list (proto/files/release-deny.json plus tools.release_deny) holds below a saved
+// read root too, not only under a release: list hides, read and search refuse or skip.
+func TestFilesDenyListHoldsBelowASavedFolder(t *testing.T) {
+	root, _ := filesTree(t)
+	put := func(rel string) {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("needle\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	denied := []string{"mail.eml", "library.sqlite", "media.db", "thunderbird/inside.txt", "KeePass/inside.txt", "private-notes/inside.txt"}
+	for _, d := range denied {
+		put(d)
+	}
+	o := filesOpts(root)
+	o.ReleaseDeny = []string{"private-*"}
+	for _, d := range denied {
+		_, err := readFile(t, o, pathArg(filepath.Join(root, filepath.FromSlash(d))))
+		wantRefused(t, err, d)
+	}
+	_, err := invoke(t, o, "files.list", pathArg(filepath.Join(root, "thunderbird")))
+	wantRefused(t, err, "list thunderbird")
+	lst, err := invoke(t, o, "files.list", pathArg(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := int(lst["hidden"].(float64)); got != 6 {
+		t.Errorf("hidden = %d, want 6", got)
+	}
+	out, err := invoke(t, o, "files.search", mustJSON(map[string]any{"path": root, "pattern": "needle"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out["matches"].(float64) != 0 {
+		t.Errorf("search found text in a denied place: %v", out)
+	}
+	// a saved folder that itself lies inside a place of the list opens nothing
+	inner := filepath.Join(root, "thunderbird")
+	_, err = readFile(t, filesOpts(inner), pathArg(filepath.Join(inner, "inside.txt")))
+	wantRefused(t, err, "file below a saved folder inside thunderbird")
+	// an ordinary file next to them stays readable
+	if _, err := readFile(t, o, pathArg(filepath.Join(root, "app.log"))); err != nil {
+		t.Fatalf("app.log: %v", err)
+	}
+}

@@ -545,6 +545,10 @@ them is refused with `not_allowed` naming the part. A part of another version (`
 before #845 that refuses the status path) still answers: its capabilities stay offered and the GUI asks to update
 the stack (D132 amendment, rule 4). Collecting capabilities (`inventory.snapshot`, `health.check`,
 `logs.digest`) stay offered and say per section what they could not read. Off or absent: no parts, as before.
+With `parts` on, `tools.restart_containers` names each container (#392): a name with `*`, `?`, `[`, `]` or `\`, anything
+outside a Docker name's characters, or one that starts with `topcoat-` (the stack's own containers), makes the node refuse the whole config and the hub
+refuse to store it (`400 invalid_config`). The restart part itself runs with `--names-only` and checks its
+`--allow` list the same way at start. Nodes without parts keep the glob lists.
 
 **Config `runner.part`** (#845, D132 amendment). `unix:///…`: the socket of the **model-runner part**. The
 llamaserver runner then starts llama-server in that container (`topcoat-node model-runner`: no network, no host
@@ -1190,7 +1194,11 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
   to such a node (an older node would refuse the key). The field is not a change of the tools config: pushing a
   release does not rebuild the capabilities.
 - **`config.tools.release_deny`** (D137; additive): at most 100 folder or file names (globs, case-insensitive) added
-  to the fixed deny list of folder releases. It can only lengthen that list.
+  to the fixed deny list of folder releases. It can only lengthen that list. The deny list (fixed list plus
+  `release_deny`) also holds for every read below a saved `read_roots` folder (`files.*`, `media.probe` and the
+  `plex`/`jellyfin` files of `logs.digest`): a file or folder whose resolved path has a name of the list in it (the saved
+  folder's own path included) is refused or hidden, as a secret name is. A node from before #938 applies the list only
+  under a release, so update the node for it to hold below saved folders.
 - **`config.tools`** (optional): `docker_host` (`unix:///path`, normally the socket of the read proxy
   `topcoat-node docker-read-proxy`, which forwards only the four reads below and drops the
   container's environment from the inspect answer; default `unix:///var/run/docker.sock`, the
@@ -1810,6 +1818,8 @@ Additive changes in v1 (no version bump):
 - D127 speed plan: message `dialogue_warm`, error code `gpu_missing`, inventory `hardware.gpu_problem` and `voice`,
   `config.tools.voice.dialogue.warm_ttl_seconds`. A hub without it refuses an inventory that carries `voice` or
   `gpu_problem` (`additionalProperties: false`): update the hub first.
+- #392: with config `parts` on, `tools.restart_containers` takes names only (no patterns, no `topcoat-*`);
+  only configs with `parts`, which are new with #845, are affected.
 - #845: inventory `parts`, config `parts` and `runner.part`. A hub without it refuses an inventory that carries `parts`
   (`additionalProperties: false`): update the hub first. No version bump.
 - #488: `model_load_failed` with `code: insufficient_memory` carries `need_mb`, `free_mb`, `reserve_mb`

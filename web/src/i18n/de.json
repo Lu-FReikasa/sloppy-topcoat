@@ -3449,7 +3449,7 @@
         "plan": "{{capability}} auf {{node}}: {{reason}}",
         "call": "{{capability}} auf {{node}}",
         "note": "{{text}}",
-        "moved": "von {{node}} (belegt oder weg) auf eine andere freie Maschine gewechselt"
+        "moved": "von {{node}} (belegt, weg oder Antwort abgebrochen) auf eine andere Maschine gewechselt"
       }
     },
     "filed": "In der Bibliothek: {{ids}}",
@@ -4864,6 +4864,35 @@
       "dependencies": "startet, wenn die Teilaufgaben davor fertig sind"
     }
   },
+  "checkCard": {
+    "label": "Prüfung dieser Antwort",
+    "title": "Prüfung",
+    "status": {
+      "planning": "Prüfung wird geplant",
+      "running": "Wird geprüft",
+      "done": "Geprüft",
+      "failed": "Konnte nicht geprüft werden"
+    },
+    "state": {
+      "running": "Läuft",
+      "done": "Fertig",
+      "failed": "Fehlgeschlagen"
+    },
+    "kind": {
+      "second_look": "Zweiter Blick",
+      "research": "Recherche",
+      "dev": "Entwicklung",
+      "admin": "Verwaltung"
+    },
+    "review": {
+      "ok": "Nichts widerspricht der Antwort.",
+      "hint": "Punkte ohne Beleg:",
+      "error": "Punkte, denen eine Quelle widerspricht:"
+    },
+    "wording": "Das Ergebnis wird zusammengefasst …",
+    "partRunning": "Noch dabei.",
+    "nothingBack": "Es kam nichts zurück."
+  },
   "workCard": {
     "label": "Aufgabe für {{employee}}",
     "status": {
@@ -5100,9 +5129,9 @@
     "noLasting": "Auf keinem Rechner sind Ordner oder Windows-Prüfungen eingeschaltet.",
     "noFolders": "Keine Ordner gespeichert.",
     "windowsOn": "Windows-Prüfungen sind an (feste Nur-Lese-Skripte des Nodes).",
-    "nodeDeny": "Freigaben auf diesem Rechner lesen außerdem nie:",
-    "never": "Nie freigegeben, egal was eine Karte sagt",
-    "neverIntro": "Keine Ordnerfreigabe öffnet das: Jeder Node prüft es bei jedem Lesen unter einer Freigabe erneut. Für gespeicherte Ordner gilt diese Liste nicht; dort verweigert der Node bei jedem Lesen nur seine eigenen Geheimnisnamen (Schlüssel, .env-Dateien, .ssh, Browserprofile und Ähnliches).",
+    "nodeDeny": "Dieser Rechner liest außerdem nie:",
+    "never": "Nie lesbar, egal was eine Karte sagt",
+    "neverIntro": "Keine Ordnerfreigabe und kein gespeicherter Ordner öffnet das: Jeder Node prüft es bei jedem Lesen erneut, unter einer Freigabe wie unter einem gespeicherten Ordner.",
     "neverPlaces": "Ganze Laufwerke, der Windows-Ordner, Benutzerprofile (sie kommen später mit dem Desktop-Helfer) und ganze Systemordner werden nie freigegeben.",
     "neverSecrets": "Passwortspeicher, Browserdaten, Schlüssel, Mail und Wallets: die Ordner- und Dateinamen unten, dazu die eigenen Geheimnisnamen des Nodes (Schlüssel, .env-Dateien, .ssh und Ähnliches).",
     "neverLinux": "Auf einem Linux-Rechner: die unten genannten Systemordner.",
@@ -5112,5 +5141,20 @@
     "denyLinux": "Linux-Ordner",
     "openAll": "Alle Freigaben und Zugriffe in Dateien",
     "openConversation": "Gespräch öffnen"
+  },
+  "machineFiles": {
+    "title": "Rechner",
+    "heading": "Ordner auf einem Rechner",
+    "node": "Rechner",
+    "none": "Auf keinem Rechner sind Ordner zum Lesen gespeichert. Speichere einen unter Maschinen › Rechner › Dateien lesen.",
+    "noFolders": "Dieser Rechner nennt keine gespeicherten Ordner.",
+    "readOnly": "nur lesen",
+    "search": "Ordner durchsuchen",
+    "noHits": "In diesem Ordner nichts gefunden.",
+    "backToFolder": "Zurück zum Ordner",
+    "fromHit": "ab dem Suchtreffer",
+    "moreEntries": "Weitere Einträge",
+    "readOn": "Weiterlesen",
+    "unavailable": "gerade nicht erreichbar"
   }
 }

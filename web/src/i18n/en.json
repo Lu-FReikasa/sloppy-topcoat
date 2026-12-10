@@ -3449,7 +3449,7 @@
         "plan": "{{capability}} on {{node}}: {{reason}}",
         "call": "{{capability}} on {{node}}",
         "note": "{{text}}",
-        "moved": "moved off {{node}} (busy or gone) to another free machine"
+        "moved": "moved off {{node}} (busy, gone or its answer broke off) to another machine"
       }
     },
     "filed": "Filed in the library: {{ids}}",
@@ -4864,6 +4864,35 @@
       "dependencies": "starts when the sub-tasks before it are done"
     }
   },
+  "checkCard": {
+    "label": "Check of this answer",
+    "title": "Check",
+    "status": {
+      "planning": "Planning the check",
+      "running": "Checking",
+      "done": "Checked",
+      "failed": "Could not be checked"
+    },
+    "state": {
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed"
+    },
+    "kind": {
+      "second_look": "Second look",
+      "research": "Research",
+      "dev": "Development",
+      "admin": "Administration"
+    },
+    "review": {
+      "ok": "Nothing contradicts the answer.",
+      "hint": "Points that are not backed by a source:",
+      "error": "Points that a source contradicts:"
+    },
+    "wording": "The result is being summarised …",
+    "partRunning": "Still at it.",
+    "nothingBack": "Nothing came back."
+  },
   "workCard": {
     "label": "Task for {{employee}}",
     "status": {
@@ -5100,9 +5129,9 @@
     "noLasting": "No machine has folders or Windows checks switched on.",
     "noFolders": "No folders saved.",
     "windowsOn": "Windows checks are on (fixed read-only scripts of the node).",
-    "nodeDeny": "Releases on this machine also never read:",
-    "never": "Never released, whatever a card says",
-    "neverIntro": "No folder release opens these: each node checks them again on every read under a release. Saved folders are not covered by this list; there the node refuses only its own secret names (keys, .env files, .ssh, browser profiles and the like), on every read.",
+    "nodeDeny": "This machine also never reads:",
+    "never": "Never readable, whatever a card says",
+    "neverIntro": "No folder release and no saved folder opens these: each node checks them again on every read, under a release and below a saved folder alike.",
     "neverPlaces": "Whole drives, the Windows folder, user profiles (they come later with the desktop helper) and whole system folders are never released.",
     "neverSecrets": "Password stores, browser data, keys, mail and wallets: the folder and file names below, plus the node's own secret names (keys, .env files, .ssh and the like).",
     "neverLinux": "On a Linux machine: the system folders listed below.",
@@ -5112,5 +5141,20 @@
     "denyLinux": "Linux folders",
     "openAll": "All releases and access in Files",
     "openConversation": "Open the conversation"
+  },
+  "machineFiles": {
+    "title": "Machines",
+    "heading": "Folders on a machine",
+    "node": "Machine",
+    "none": "No machine has folders saved for reading. Save one under Machines › machine › reading files.",
+    "noFolders": "This machine names no saved folders.",
+    "readOnly": "read only",
+    "search": "Search this folder",
+    "noHits": "Nothing found in this folder.",
+    "backToFolder": "Back to the folder",
+    "fromHit": "from the search hit onward",
+    "moreEntries": "More entries",
+    "readOn": "Read on",
+    "unavailable": "not available now"
   }
 }

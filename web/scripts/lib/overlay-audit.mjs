@@ -130,7 +130,7 @@ export function overlayAudit() {
   }
 
   // a chat window has one scroll area, its conversation: no page or frame around it scrolls too, and
-  // the composer stays at the window's bottom (Lu, 2026-12-09: a second scroll bar, and after the
+  // the composer stays at the bottom of the chat (Lu, 2026-12-09: a second scroll bar, and after the
   // wheel went past the conversation's end the composer stood at 60 % of the window)
   for (const stream of document.querySelectorAll(".talk-stream")) {
     const program = stream.closest(".dt-program");
@@ -144,15 +144,26 @@ export function overlayAudit() {
           `${name}: ${p.className || p.tagName} scrolls around the conversation (${p.scrollHeight} > ${p.clientHeight})`,
         );
     }
+    // the composer closes the chat's own column: the window's bottom, or the top of a panel that
+    // a narrow window stacks below the chat (the Akten board, D138 step 4: "below in a narrow
+    // window", Lu 2026-12-09); that column itself must not run past the page
     const page = stream.closest(".ws-page");
-    const composer = page?.querySelector(".talk-composer");
-    if (page && composer) {
-      const gap = box(page).bottom - box(composer).bottom;
+    const column = stream.closest(".chat-window") ?? page;
+    const composer = column?.querySelector(".talk-composer");
+    if (page && column && composer) {
+      const gap = box(column).bottom - box(composer).bottom;
       if (gap > 40 || gap < -1)
         problems.push(
-          `${name}: the composer is ${Math.round(gap)} px off the window's bottom`,
+          `${name}: the composer is ${Math.round(gap)} px off the chat's bottom`,
         );
+      const past = box(column).bottom - box(page).bottom;
+      if (past > 1)
+        problems.push(`${name}: the chat runs ${Math.round(past)} px past the window's bottom`);
     }
+    // a panel stacked below the chat must leave the messages room to read (PR #890 review: a
+    // 2fr:1fr split in a short window left 0 px for them)
+    if (stream.clientHeight < 120)
+      problems.push(`${name}: the messages get only ${stream.clientHeight} px of the window`);
   }
 
   return {

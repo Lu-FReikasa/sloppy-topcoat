@@ -98,6 +98,21 @@ func cleanList(allow []string) ([]string, error) {
 	return out, nil
 }
 
+// CheckNames is the stricter list of the restart part of a node's stack (#392, --names-only): every
+// entry an explicit container name, none of Topcoat's own containers.
+func CheckNames(allow []string) error {
+	list, err := cleanList(allow)
+	if err != nil {
+		return err
+	}
+	for _, n := range list {
+		if err := protocol.CheckStackRestartName(n); err != nil {
+			return fmt.Errorf("restart list: %w", err)
+		}
+	}
+	return nil
+}
+
 func listed(name string, patterns []string) bool {
 	for _, p := range patterns {
 		if ok, err := path.Match(p, name); err == nil && ok {

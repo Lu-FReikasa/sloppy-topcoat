@@ -301,12 +301,15 @@ class ModelResolver:
         fallback: str | None = None,
         if_none: str = "first",
         same_as: str | None = None,
+        avoid: Iterable[str] = (),
     ) -> Choice:
         """The node and model for ``role``. ``picked`` is what a person chose (``model`` or
         ``model@node``); ``fallback`` the model to use when no list is stored (default: the hub's).
         When a list is stored but no node of it can take the work now, ``if_none`` says what comes
         back: ``first`` the first entry (the caller's route check then names the reason), or
-        ``default`` the fallback model as if no list were stored."""
+        ``default`` the fallback model as if no list were stored. ``avoid``: nodes a run moved off
+        (its answer broke off there, or the node yielded); the row's other nodes come first, and
+        only a row with no other node gives one of them again."""
         need = self.min_context(role, application)
         if picked:
             model, _, node = picked.partition("@")
@@ -314,6 +317,9 @@ class ModelResolver:
                 model, node or None, "chosen by the person", min_context=need, why="person"
             )
         chain, where = await self._chain_from(role, application, same_as)
+        skip = set(avoid)
+        if skip:
+            chain = [(n, m) for n, m in chain if n not in skip] or chain
         if chain:
             # a part of a research team: the node with the fewest agent runs (#354 step 5)
             spread = bool(job_context().part) and role == "agent"

@@ -781,8 +781,11 @@ case does not matter. **Names that mark a secret are refused even inside a relea
 `*.key`, `*.pem`, `*.pfx`, `*.p12`, `*.kdbx`, `.env` and `.env.*`, `*credential*`, `*secret*`,
 `*password*`, `id_rsa*` and the other SSH key names, `connectors*` (the node's own credentials file),
 `.ssh`, `.aws`, `.kube`, `.docker`, browser profiles (`User Data`, Firefox and Chrome folders,
-`Login Data`, `Cookies` …), `Protect` and `Crypto` (Windows keys). The list cannot be shortened by
-configuration. What passes goes through the same secret mask as everything else (masked **before** a
+`Login Data`, `Cookies` …), `Protect` and `Crypto` (Windows keys). **The deny list of folder releases
+(`proto/files/release-deny.json` plus `config.tools.release_deny`, D137) holds here too:** password
+manager, mail and wallet folders (`keepass`, `thunderbird`, `outlook` …), `*.sqlite`, `*.db`, `*.eml`,
+`*.pst` and the other names there are never readable, also when a saved folder itself lies inside one.
+Neither list can be shortened by configuration. What passes goes through the same secret mask as everything else (masked **before** a
 `grep` or a `tail` looks at it, so searching for a password finds nothing) and is cut: a page of at
 most 48 KiB, a `tail` of at most 500 lines from the last 256 KiB.
 

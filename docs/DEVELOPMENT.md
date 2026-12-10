@@ -570,7 +570,7 @@ the browser's navigation shell second. Two tools, so nobody has to take screensh
 **1. Simulated overlay (anyone, no client, no hub).** `web/scripts/overlay-check.mjs` loads the built GUI as
 the client does: `?overlay=1&screen=s1`, with `window.topcoatClient.config` set before the page starts. Against
 the faked hub it checks one, two and three programs, a maximised one, the open command palette and a chat
-with a long conversation wheeled past its end (one scroll area, the composer at the bottom), on four
+with a long conversation wheeled past its end (one scroll area, the composer at the bottom of the chat; a narrow Start window may stack the Akten board below it), on four
 screens (1920x1080, 2560x1440 at 150 %, 1366x768, 1280x800), three looks, German and English: overlay mode
 is on, the page paints no ground that covers the screen, nothing scrolls, the taskbar and the programs stay
 on the screen and off the taskbar, no text is cut in title bars, taskbar or navigation, no page errors.

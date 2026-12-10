@@ -8,8 +8,10 @@ containers of the same image that each hold one privilege (D132 and its amendmen
 | `topcoat-node` | the node: talks to the hub, reads the host, downloads the llama.cpp build and models | `10001`, groups `2100`, `2106` | bridge, outbound only | its data volume, models and runtime volumes, the two sockets `:ro`, `/proc` `:ro`, released folders `:ro` |
 | `topcoat-docker-read` | Docker read proxy: list, inspect, logs, one stats snapshot, only the fields the node uses | `2102:2100`, group of `docker.sock` | none, read-only | `docker.sock`, its socket volume |
 | `topcoat-model-runner` | runs llama-server for the node (named requests only, no host data) | `2105:2106`, group `10001` | none, read-only | models and runtime volumes `:ro`, its socket volume |
+| `topcoat-docker-restart` (optional, #392) | Docker restart proxy: `POST /containers/<name>/restart` for the containers it names, nothing else | `2104:2103`, group of `docker.sock` | none, read-only | `docker.sock`, its socket volume |
 
-Every container runs read-only, without capabilities and with `no-new-privileges`. The restart proxy (#392) joins later as a fourth container with its own group `2103`. Nobody creates containers
+Every container runs read-only, without capabilities and with `no-new-privileges`. The restart part is optional and
+has its own group `2103`, so read access never opens it (see "The restart part" below). Nobody creates containers
 at run time: you install the stack once and update it as a whole. The node never sees `docker.sock`.
 
 Placeholders: hub `https://hub.example.lan:8443`, host `unraid-host`. Status: UNVERIFIED on real hardware until
@@ -22,7 +24,7 @@ the maintainer's first run.
 | `topcoat-tools-data` | node | the node's identity key and config (the volume of the earlier tools container; **kept**, so no new pairing) |
 | `topcoat-models` | node `rw`, model runner `ro` | the GGUF files, at `/data/models` in both |
 | `topcoat-llama` | node `rw`, model runner `ro` | the pinned llama.cpp build, at `/data/runtime` in both |
-| `topcoat-sock-dr`, `topcoat-sock-mr` | node `ro`, its part `rw` | the parts' sockets (0660 for the part's group) |
+| `topcoat-sock-dr`, `topcoat-sock-mr`, `topcoat-sock-rs` | node `ro`, its part `rw` | the parts' sockets (0660 for the part's group) |
 
 None of them belongs on a share or under `/mnt/user` (shares are world-writable and exported): named Docker
 volumes only. The models and the runtime must be the same volumes at the same paths in the node and the model
@@ -63,6 +65,32 @@ capabilities that need it are not offered until it runs again.
 containers whose image changed, so every container gets the same version. (Not **Compose Pull**: the image is
 loaded by hand, not from a registry, and a pull of it fails.) A part left on an older version shows `wrong_version` on the node page.
 
+## The restart part (#392, optional)
+
+Add it once you know which containers Topcoat may restart. Each restart still needs a click on a card in the hub
+that names the one container (or the one compose stack) and runs the guard checks again (D15, D83); the agent can
+only propose it.
+
+1. In `stack.env`, `TOPCOAT_RESTART_ALLOW`: the containers, by name, comma-separated (`sonarr,radarr`). No
+   patterns: the part refuses `*`, `?`, `[`, `]` and any `topcoat-` name at start and exits (Docker keeps restarting
+   it, it never serves), so the node shows it as missing. **Never on the list** (D132 section 6): VMs of any kind (they may run other Topcoat machines,
+   the hub included), the media servers, databases (`postgres*`, `redis*`, `mariadb*`, ...), Topcoat's own
+   containers, and a remote-access connector (restarting it can cut the only way in). Add a name deliberately.
+2. Compose Up with both files (in Compose Manager, the restart file as an override):
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.restart.yml --env-file stack.env up -d
+   ```
+
+   This adds `topcoat-docker-restart` and gives the node the group `2103` and the socket volume `:ro`.
+3. In the node's config: `tools.docker_write_host: "unix:///run/topcoat-rs/docker.sock"` and
+   `tools.restart_containers` with the **same names** (the hub refuses patterns on a node with parts). Allow
+   `docker.restart` (and `compose.restart` if whole stacks may be restarted: every running container of the stack
+   must then be on both lists) in its capabilities.
+
+The Parts box then shows `docker-restart-proxy` too. To take the part away: Compose Up without the restart file,
+remove `docker_write_host` and the list from the config.
+
 ## Moving from the two-node layout
 
 The earlier setup on the same host had a tools node (`topcoat-tools`, with `topcoat-docker-read`) and a CPU model
@@ -101,3 +129,5 @@ node (`node-cpu`, `deploy/node-cpu`). They become this one node; the tools node'
 3. Load the embedding model from the node page; one embedding through the gateway; `docker stats
    topcoat-model-runner` stays under its limit.
 4. `system.info`, `files.read` and `media.history` answer as before.
+5. With the restart part: restart one listed, unimportant container from its card; a name that is not listed
+   is refused by the node, and a direct `POST` on the part's socket for it answers 403.

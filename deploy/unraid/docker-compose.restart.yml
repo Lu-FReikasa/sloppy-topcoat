@@ -1,0 +1,41 @@
+# The restart part of the Topcoat stack (#392, D132 amendment step P6): a proxy that forwards
+# POST /containers/<name>/restart for the containers named in TOPCOAT_RESTART_ALLOW and answers 403
+# to everything else. Optional; add it only once the restart list is decided:
+#   docker compose -f deploy/unraid/docker-compose.yml -f deploy/unraid/docker-compose.restart.yml \
+#     --env-file deploy/unraid/stack.env up -d
+# Every restart still needs a click on a card in the hub that names the container (D15).
+# UNVERIFIED on real hardware until the maintainer's first run.
+
+services:
+  node:
+    # 2103 opens the restart part's socket; only this file gives it to the node
+    group_add: ["2103"]
+    volumes:
+      - sock-rs:/run/topcoat-rs:ro
+    depends_on: [docker-restart-proxy]
+
+  docker-restart-proxy:
+    image: ${TOPCOAT_IMAGE:-sloppy-topcoat-unraid:local}
+    container_name: topcoat-docker-restart
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # its own user; the socket's group as its primary group (see the read proxy)
+    user: "2104:2103"
+    group_add: ["${TOPCOAT_DOCKER_GID:-281}"]
+    entrypoint: ["topcoat-node"]
+    # --names-only: the list names each container (no patterns, none of Topcoat's own); an empty or
+    # wrong list makes the part exit at start (Docker keeps restarting it, it never serves), so the node
+    # shows it as missing
+    command: ["docker-restart-proxy", "--names-only", "--allow", "${TOPCOAT_RESTART_ALLOW:?name the containers that may be restarted}",
+              "--listen", "unix:///run/topcoat-rs/docker.sock", "--socket-group", "2103",
+              "--docker", "unix:///var/run/docker.sock"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - sock-rs:/run/topcoat-rs
+
+volumes:
+  sock-rs:
+    name: topcoat-sock-rs

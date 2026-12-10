@@ -209,6 +209,11 @@
       "admin": true
     },
     {
+      "id": "page.machine-files",
+      "kind": "page",
+      "admin": true
+    },
+    {
       "id": "page.care",
       "kind": "page",
       "admin": true

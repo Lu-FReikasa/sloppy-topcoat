@@ -61,7 +61,19 @@ async def get_check(
         run = await check_run.of_message(db, user.uuid, message_id)
         if run is None:
             raise HTTPException(404, detail={"code": "not_found", "message": "no check"})
-        return await check_run.view(db, user.uuid, run, await _language(db, user, language))
+        card = await check_run.view(db, user.uuid, run, await _language(db, user, language))
+    _finish_ended(request, user, [card])
+    return card
+
+
+def _finish_ended(request: Request, user: CurrentUser, cards: list[dict[str, Any]]) -> None:
+    """A check whose last order ended since the run: its verdict is worded now (D140 point 5),
+    in the background; the card says ``wording`` until it is there."""
+    checker = check_run.Checker(services(request))
+    for card in cards:
+        if check_run.needs_verdict(card):
+            card["verdict_state"] = "wording"
+            spawn(checker.finish(user.uuid, uuid.UUID(card["id"])))
 
 
 @router.get("/conversations/{conversation_id}/checks", response_model=list[CheckOut])
@@ -79,4 +91,6 @@ async def conversation_checks(
             )
         lang = await _language(db, user, language)
         runs = await check_run.of_conversation(db, user.uuid, conversation_id)
-        return [await check_run.view(db, user.uuid, r, lang) for r in runs]
+        cards = [await check_run.view(db, user.uuid, r, lang) for r in runs]
+    _finish_ended(request, user, cards)
+    return cards

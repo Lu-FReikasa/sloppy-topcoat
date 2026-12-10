@@ -206,8 +206,17 @@ BUILTIN_TEMPLATES: list[dict[str, Any]] = [
         _contract_agent(frame=FRAMES["dev"]),
         "admin",
     ),
-    # revision 2 (D139, #892): the Access view beside the reader
-    _program("files", 2, "Files", "[]", 45, ["page.files", "page.file-access"], _NO_TOOLS, "admin"),
+    # revision 2 (D139, #892): the Access view beside the reader; revision 3: a machine's folders
+    _program(
+        "files",
+        3,
+        "Files",
+        "[]",
+        45,
+        ["page.files", "page.machine-files", "page.file-access"],
+        _NO_TOOLS,
+        "admin",
+    ),
     _program(
         "project",
         11,
