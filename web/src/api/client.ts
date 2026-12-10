@@ -1616,7 +1616,7 @@ export class ApiClient {
       keep: boolean;
       /** the person's thumb on the version it continues (#43) */
       rating?: "up" | "down" | null;
-      program?: "issue_check" | "issue_fix" | "issue_steps" | "issue_investigate" | "issue_plan";
+      program?: "issue_check" | "issue_fix" | "issue_steps" | "issue_investigate" | "issue_plan" | "issue_brief" | "issue_review" | "issue_mockup";
     },
   ): Promise<{ task: string; run: string }> {
     return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/iterate`, body);
@@ -1629,6 +1629,21 @@ export class ApiClient {
     plan: import("../project/types").IssuePlan,
   ): Promise<{ plan: import("../project/types").IssuePlan }> {
     return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/plan`, plan);
+  }
+
+  /** The issue's newest brief for Claude (hub claude_brief.py, B1), or the empty template. */
+  issueBrief(id: string): Promise<{ text: string }> {
+    return this.request("GET", `/api/project/nodes/${encodeURIComponent(id)}/brief`);
+  }
+
+  /** The brief held against its rules and the live code; changes nothing. */
+  checkIssueBrief(id: string, text: string): Promise<import("../project/types").BriefCheck> {
+    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/brief/check`, { text });
+  }
+
+  /** The person's "Copy": a ready brief is filed as the issue's newest iteration (422 when not ready). */
+  fileIssueBrief(id: string, text: string): Promise<import("../project/types").BriefCheck & { report: string }> {
+    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/brief`, { text });
   }
 
   /** Issues from the running system (hub project_issues.py): the card's click files one. */

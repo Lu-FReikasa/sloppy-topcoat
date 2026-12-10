@@ -335,6 +335,40 @@ async def test_an_edit_that_does_not_fit_leaves_the_workshop_on_live(client: Tes
     assert last[1] == "repo.start" and last[2]["topic"] == "live" and last[2]["discard"] is True
 
 
+def test_the_hub_refuses_a_roll_out_onto_another_base_or_a_second_time() -> None:
+    """B2 (local-first workflow): the hub knows the overlay build it runs; a fix made on another
+    commit, or one the overlay already holds, is refused before the spool with a clear reason."""
+    assert fx.base_refusal("643dde6-overlay", "643dde6abcde", "fix-2.1") is None
+    assert fx.base_refusal("643dde6-overlay+fix-1.3", "643dde6abcde", "fix-2.1") is None
+    code, why = fx.base_refusal("643dde6-overlay+fix-2.1", "643dde6abcde", "fix-2.1") or ("", "")
+    assert code == "already_live" and "already carries fix-2.1" in why
+    code, why = fx.base_refusal("9f00aa1-overlay", "643dde6abcde", "fix-2.1") or ("", "")
+    assert code == "base_changed" and "runs 9f00aa1" in why and "made on 643dde6abcde" in why
+    assert fx.base_refusal("9f00aa1-overlay", "", "fix-2.1") is not None
+    # an image build or a local hub: the host's script decides
+    assert fx.base_refusal("unknown", "643dde6abcde", "fix-2.1") is None
+    assert fx.base_refusal("0.4.2", "643dde6abcde", "fix-2.1") is None
+
+
+@pytest.mark.asyncio
+async def test_a_roll_out_onto_a_changed_base_is_refused_before_the_spool(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issue = await _issue(client)
+    (tmp_path / "request").mkdir()
+    service = _service(client, FakeTools(), spool=tmp_path)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    digest = fx.fix_view(await service.get(USER, fix.id))["diff_sha256"]
+    monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
+    with pytest.raises(fx.FixError, match="base changed") as refused:
+        await service.rollout(ADMIN, fix.id, digest)
+    assert refused.value.code == "base_changed"
+    assert not any((tmp_path / "request").iterdir())  # nothing queued
+    assert (await service.get(USER, fix.id)).state == "passed"  # it can be made again
+
+
 @pytest.mark.asyncio
 async def test_a_passed_fix_goes_to_the_spool_and_the_outcome_comes_back(
     client: TestClient, tmp_path: Path

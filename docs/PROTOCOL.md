@@ -913,9 +913,10 @@ registered repositories and offers only named, schema-checked operations (no she
   GUI with a faked hub; the node talks to its helper through a mailbox directory (`in/<n>.json`,
   `out/<n>.json`), so it opens no port. All of them are `scratch` (an admin on the GUI and the agent acting
   for them, never an API key), one session per node, ended by `browser.close`, by an idle limit (5 minutes)
-  or after 30 minutes. `browser.open` `{repo, mode?: built|dev, path?, theme?}` (a theme document is offered by the faked hub
+  or after 30 minutes. `browser.open` `{repo, mode?: built|dev, path?, theme?, mockup?}` (a theme document is offered by the faked hub
   and chosen, the window desktop is drawn in it; a worktree without `web/dist` is then shown with the GUI
-  the image was built with), `browser.viewport` `{width, height,
+  the image was built with; `mockup`, at most 256 KiB of HTML and never with a theme, is shown instead of the GUI,
+  served with a policy that allows no script and nothing from outside: B4, `hub/src/topcoat_hub/mockup.py`), `browser.viewport` `{width, height,
   dpr?, orientation?, scheme?, reduced_motion?}`, `browser.snapshot` `{scope?, layout?, max_nodes?}` (a
   compact tree with refs like `e12`), `browser.act` `{ref?, action: click|type|hover|scroll|key, value?}`,
   `browser.audit` `{checks?, matrix?}` (violations only, with selector and numbers), `browser.animations`

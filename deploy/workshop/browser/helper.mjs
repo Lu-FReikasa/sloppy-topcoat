@@ -12,6 +12,7 @@
 import { spawn } from "node:child_process";
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { createServer as createHttpServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -82,6 +83,33 @@ function withTheme(routes) {
   };
 }
 
+// A mockup the node left in the mailbox (browser.open with a mockup, B4): one static HTML page shown
+// instead of the GUI. It is served with a policy that allows no script and nothing from outside (the
+// hub took scripts and outside references out before, the container has no network, and every
+// request that is not the page itself is refused below). UNVERIFIED on real hardware inside the
+// image; run outside it with a local Chromium (the policy held: no script, no outside image).
+let mockup = null;
+try {
+  mockup = await readFile(join(BOX, "mockup.html"), "utf8");
+} catch {
+  /* no mockup: the GUI */
+}
+const MOCKUP_POLICY =
+  "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
+function serveMockup(page) {
+  return new Promise((resolve) => {
+    const server = createHttpServer((req, res) => {
+      if (req.method !== "GET" || new URL(req.url, "http://x").pathname !== "/") {
+        res.writeHead(404).end();
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": MOCKUP_POLICY });
+      res.end(page);
+    });
+    server.listen(0, "127.0.0.1", () => resolve(server));
+  });
+}
+
 const freePort = () =>
   new Promise((resolve, reject) => {
     const probe = createNetServer();
@@ -135,6 +163,7 @@ export default mergeConfig(loaded?.config ?? {}, { root: ${JSON.stringify(web)},
 }
 
 async function startServer() {
+  if (mockup !== null) return { server: await serveMockup(mockup), routes: {} };
   if (MODE === "built") {
     // the worktree's own build, else the GUI the image was built with (a theme looks the same in it)
     for (const dist of [join(WORK, "web", "dist"), join(here, "gui")]) {
@@ -186,8 +215,9 @@ async function boot() {
   page.on("requestfailed", (r) => note("requestfailed", `${r.method()} ${r.url()} ${r.failure()?.errorText ?? ""}`));
   page.on("response", (r) => r.status() >= 400 && note("http", `${r.status()} ${r.url()}`));
   const cdp = await context.newCDPSession(page);
-  await page.goto(startUrl(base, START_PATH));
+  await page.goto(mockup !== null ? `${base}/` : startUrl(base, START_PATH));
   await page.waitForLoadState("load");
+  if (mockup !== null) return { server, base, browser, context, page, cdp };
   // the dev server transforms its modules on the first visit: ready means the app has drawn something
   await page.waitForFunction(() => (document.getElementById("root")?.childElementCount ?? 0) > 0, undefined, { timeout: 30000 });
   await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined);

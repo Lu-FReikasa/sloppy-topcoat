@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { formatInt } from "../format";
 import { summarizeTestOutput } from "../summaries";
+import { BriefPanel } from "./BriefPanel";
 import { fixHistory, fixReason, shortPrint, type FixRow } from "./fixHistory";
 import type { IssueFix, IssuePlan, ProjectMandate, ProjectNode } from "./types";
 import { usePoll } from "../data/usePoll";
@@ -148,6 +149,7 @@ export function IssuePanel({
         </div>
       )}
       {running && <p className="project-muted small">{t("issues.running")}</p>}
+      <BriefPanel api={api} task={task} busy={busy} act={act} onError={onError} />
 
       {probeScope && (
         // the scope card of the investigation's tries (hub issue_probes.py, D83): the whole scope
@@ -201,6 +203,22 @@ export function IssuePanel({
               onClick={() => void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_plan" }))}
             >
               {t("issues.runPlan")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {shown.some((f) => f.diff) && (
+        // the local review (hub local_review.py, B3): read-only, its findings land as an iteration
+        <div className="project-form" data-testid="issue-review">
+          <p className="small">{t("issues.reviewLocalHelp")}</p>
+          <div className="project-actions">
+            <button
+              type="button"
+              disabled={busy || running}
+              onClick={() => void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_review" }))}
+            >
+              {t("issues.reviewLocal")}
             </button>
           </div>
         </div>

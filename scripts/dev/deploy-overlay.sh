@@ -54,8 +54,8 @@ EOF
 }
 
 # Fixes the hub rolled out itself (issue_fixes.py, D104) live only on the hub until they are in this
-# checkout: a push from here would drop them. scripts/dev/pull-fixes.py brings them in as commits
-# with the trailer "Topcoat-Fix: <label>".
+# checkout: a push from here would drop them. scripts/dev/pull-fixes.py makes each one a commit with
+# the trailer "Topcoat-Fix: <label>" on its own branch topcoat/<label>; merged, the push carries it.
 check_fixes() {
   local build labels missing=""
   build="$( { remote "cat \$HOME/$rdir/overlay/BUILD 2>/dev/null" || true; } | sed -n '1s/ .*//p')"
@@ -67,7 +67,7 @@ check_fixes() {
   done
   if [ -n "$missing" ] && [ "${TC_DROP_FIXES:-0}" != 1 ]; then
     echo "the hub runs fixes this checkout does not have:$missing" >&2
-    echo "bring them in first: python scripts/dev/pull-fixes.py (or TC_DROP_FIXES=1 to drop them)" >&2
+    echo "bring them in first: python scripts/dev/pull-fixes.py, then merge each topcoat/<label> branch (or TC_DROP_FIXES=1 to drop them)" >&2
     exit 1
   fi
 }

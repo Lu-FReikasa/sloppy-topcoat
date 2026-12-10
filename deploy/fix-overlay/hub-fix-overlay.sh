@@ -6,8 +6,11 @@
 #
 #   1. checks the patch: only files of topcoat_hub/, migrations/, proto/ and web-src/src/ (the
 #      GUI's source, since 2026-11-20), no "..", no absolute path, no rename or mode change;
-#   2. checks the base: the overlay that runs must be the commit the fix was made on (its BUILD
-#      starts with that commit; fixes rolled out before stack on top);
+#   2. checks the base: an overlay that already holds the fix (the patch applies backwards) ends
+#      as live with nothing done; one whose BUILD already names the label (another fix of the same
+#      issue) is refused; else the overlay that runs must be the
+#      commit the fix was made on (its BUILD starts with that commit; fixes rolled out before stack
+#      on top), or the request is refused with "base changed";
 #   3. applies the patch to a copy of the overlay (git apply --check first, nothing is touched when
 #      it does not fit);
 #   4. a patch of the GUI: typecheck and build of web-src in a throw-away node container (its
@@ -178,8 +181,19 @@ one() { # one <request dir>
   if [ -z "$cur" ]; then
     finish "$id" refused "" "the hub runs no overlay: deploy one first"; rm -rf "$req"; return
   fi
+  # the overlay already holds the change (the fix was merged into the checkout and deployed with
+  # it, or rolled out before): nothing to roll out a second time, and no restart. The content
+  # decides: the label is the issue's number, so another fix of the same issue carries it too
+  if (cd "$dir/overlay" && git apply --reverse --check "$req/fix.patch") >/dev/null 2>&1; then
+    finish "$id" live "$cur" "the hub runs $cur, which already holds $label: nothing to roll out"
+    rm -rf "$req"; return
+  fi
+  if [[ "+$cur+" == *"+$label+"* ]]; then
+    finish "$id" refused "$cur" "the hub runs $cur, which already carries another $label: a further fix of the same issue goes through the maintainer's checkout"
+    rm -rf "$req"; return
+  fi
   if [ -z "$base" ] || [ "${cur:0:7}" != "${base:0:7}" ]; then
-    finish "$id" refused "$cur" "the hub runs $cur, the fix was made on $base: make it again on the code that runs"
+    finish "$id" refused "$cur" "base changed: the hub runs ${cur:-?}, the fix was made on ${base:-?}; make it again on the code that runs"
     rm -rf "$req"; return
   fi
   say "fix $label on $cur"

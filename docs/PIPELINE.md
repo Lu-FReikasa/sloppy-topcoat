@@ -16,10 +16,38 @@ Nothing in the pipeline writes code into a repository by itself: every change is
 | **Plan umsetzen** | `issue_plan` | the plan is carried out step by step (below) | one fix draft |
 | **Übernehmen und testen** | (no program) | the draft is applied on a branch of the workshop, committed and tested ([D103](decisions/D103.md)) | a green or red test |
 | **Ausrollen** | (no program) | a passed fix goes to the roll-out on the hub host through the spool ([D104](decisions/D104.md)) | the hub runs the new code |
+| (in the maintainer's checkout) | `scripts/dev/pull-fixes.py` | each fix that runs becomes one commit on a branch `topcoat/fix-<n>` with the trailer `Topcoat-Fix: fix-<n>` | a branch to merge; the next overlay carries the fix |
 
 `POST /api/project/nodes/{id}/iterate` starts a run (body: feedback, `model`, `program`); it answers `{"task", "run"}`.
 The programs `issue_check`, `issue_fix` (the whole fix in one answer) and `issue_steps` (plan and steps in one run)
 can still be chosen there; the GUI uses the two above.
+
+## A brief for Claude (`claude_brief.py`)
+
+Work too large for the local agents goes to a Claude Code session as one Markdown brief (local-first
+workflow). **Brief for Claude** in the issue panel: *Draft with the local model* runs `issue_brief`
+(reads the live code, writes the brief, read-only); the person edits it; *Check* holds it against its
+rules (`POST /api/project/nodes/{id}/brief/check`); *Copy* is enabled only for a ready brief, files it as
+the issue's newest iteration (`POST .../brief`, the person's click) and puts it on the clipboard.
+Fixed sections: Goal, Today vs wanted, Places (`path:line`), Acceptance, Tests to add, Mockup,
+Decisions taken, Open questions, Security notes. Ready means every section is filled (Mockup and
+Decisions may say "none"), Open questions says "none", every place stands in the live code (the
+workshop's `topcoat/live`), and a change under `web/src/` names its strings in en and de. The hub sends
+the brief nowhere.
+
+## A local review (`local_review.py`)
+
+**Review locally** in the issue panel (shown once a fix has a diff) runs `issue_review` on the issue's
+newest fix: read-only, one ask and no tool. The hub first checks the diff's added lines itself (tests and
+comments left out): a process started in node or hub code (`no_shell`), a listener (`no_listening_port`),
+a URL or HTTP client that is not loopback or a placeholder (`no_new_outbound`), an external LLM API
+(`no_external_llm`), a new state-changing route (`person_click`: is it `person_user`?), a new `select(`
+without `user_id` near it (`user_id_scope`), and a key added to `en.json` but not `de.json` or the other
+way round (`strings_en_de`). The run gets the brief, the diff (cut at 30 000 characters) and those
+findings, and answers with findings (`path:line`) and a verdict. The result is filed as an iteration:
+`review_pass` only when the run said pass and nothing was found, `review_changes` when anything was
+found, `review_unclear` otherwise. It is a pre-filter: a change that touches the security baseline still
+goes to Claude.
 
 ## The investigation (`issue_investigation.py`)
 

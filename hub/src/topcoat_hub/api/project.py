@@ -46,6 +46,9 @@ from topcoat_hub.api.project_run_answers import (
     BatchDetail,
     BatchList,
     BatchOut,
+    BriefCheck,
+    BriefFiled,
+    BriefText,
     ChainCheck,
     ChangeSetList,
     ChangeSetOut,
@@ -623,7 +626,9 @@ class IterateBody(BaseModel):
     model: str | None = Field(default=None, max_length=200)
     # an issue chooses its step: find the cause (issue_check), write the fix (issue_fix) or plan
     # it as steps, one fresh run per place (issue_steps)
-    program: str | None = Field(default=None, pattern="^issue_(check|fix|steps|investigate|plan)$")
+    program: str | None = Field(
+        default=None, pattern="^issue_(check|fix|steps|investigate|plan|brief|review|mockup)$"
+    )
 
 
 @router.post("/nodes/{node_id}/iterate", status_code=201, response_model=IterationStarted)
@@ -710,6 +715,73 @@ async def give_plan(
             detail={"code": "plan_refused", "message": "; ".join(problems), "problems": problems},
         )
     return {"plan": plan}
+
+
+class BriefBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=20000)
+
+
+@router.get("/nodes/{node_id}/brief", response_model=BriefText)
+async def get_brief(
+    node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
+    """The issue's newest brief for Claude (B1, claude_brief.py), or the empty template. A draft
+    comes from a run of ``issue_brief`` (``/iterate`` with that program)."""
+    try:
+        text = await services(request).project_runs.newest_brief(user.uuid, node_id)
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    except RunError as exc:
+        raise _run_refused(exc) from exc
+    return {"text": text}
+
+
+@router.post("/nodes/{node_id}/brief/check", response_model=BriefCheck)
+async def check_brief(
+    node_id: uuid.UUID, body: BriefBody, request: Request, user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
+    """The brief as the person edited it, held against its rules and the live code: sections
+    filled, no open question, every ``path:line`` resolves. Changes nothing."""
+    runs = services(request).project_runs
+    try:
+        await runs.newest_brief(user.uuid, node_id)  # the node is this person's issue
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    except RunError as exc:
+        raise _run_refused(exc) from exc
+    return (await runs.check_brief(user.uuid, body.text)).view()
+
+
+@router.post("/nodes/{node_id}/brief", status_code=201, response_model=BriefFiled)
+async def file_brief(
+    node_id: uuid.UUID,
+    body: BriefBody,
+    request: Request,
+    user: CurrentUser = Depends(person_user),
+) -> dict[str, Any]:
+    """The person's click on "Copy" (B1, D15: not an API key): a ready brief is filed as the
+    issue's newest iteration (the GUI copies it to the clipboard); one that is not ready answers
+    422 with its problems. The hub sends it nowhere."""
+    try:
+        report, checked = await services(request).project_runs.file_brief(
+            user.uuid, node_id, body.text
+        )
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    except RunError as exc:
+        raise _run_refused(exc) from exc
+    if report is None:
+        raise HTTPException(
+            422,
+            detail={
+                "code": "brief_not_ready",
+                "message": "; ".join(checked.problems),
+                "problems": checked.problems,
+            },
+        )
+    return {**checked.view(), "report": str(report)}
 
 
 @router.get("/runs/{run_id}", response_model=RunRecord)
