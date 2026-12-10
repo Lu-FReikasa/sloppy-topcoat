@@ -5595,6 +5595,28 @@
     "title": "FixBody",
     "type": "object"
    },
+   "FixDiff": {
+    "additionalProperties": false,
+    "properties": {
+     "diff": {
+      "maxLength": 400000,
+      "minLength": 1,
+      "title": "Diff",
+      "type": "string"
+     },
+     "summary": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Summary",
+      "type": "string"
+     }
+    },
+    "required": [
+     "diff"
+    ],
+    "title": "FixDiff",
+    "type": "object"
+   },
    "FixIssue": {
     "additionalProperties": false,
     "properties": {
@@ -37639,6 +37661,55 @@
      }
     },
     "summary": "List Fixes"
+   },
+   "post": {
+    "description": "A draft of an issue from a diff made by hand. It is tested and rolled out like any draft:\nthe click on it and the click on the passed fix stay the signed-in admin's.",
+    "operationId": "file_fix_from_diff_api_project_nodes__node_id__fixes_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "node_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Node Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FixDiff"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FixOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "File Fix From Diff"
    }
   },
   "/api/project/nodes/{node_id}/history": {
