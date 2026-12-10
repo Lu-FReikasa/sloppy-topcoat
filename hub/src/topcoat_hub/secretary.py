@@ -132,7 +132,8 @@ def routing_prompt(desk: Any = None) -> str:
     lines += [
         "",
         'Answer with one JSON object. "action": "answer" when you can answer from what you know, '
-        "or when the task would change something (that the person asks the employee directly); "
+        "or when the task would change something (the conversation then prepares it as an order "
+        "that waits for the person's click, D142); "
         '"hand_on" when an employee\'s contract covers the task and it only reads; "status" when '
         'the person asks how far the tasks you handed on are. "to": with "hand_on" that '
         'employee ("none" is not allowed then), else any. "topic": the task in one sentence, in '
