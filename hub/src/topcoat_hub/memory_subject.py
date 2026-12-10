@@ -199,6 +199,7 @@ def concerns(
         if found is None:
             return True
         subject, node_id = found.name, found.node_id
+    subject = str(subject or GENERIC)
     if node_id is not None or any(subject in n.names for n in nodes):
         node = next((n for n in nodes if n.id == node_id or subject in n.names), None)
         names = (*node.names, subject) if node is not None else (subject,)
