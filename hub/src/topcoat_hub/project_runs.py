@@ -21,6 +21,7 @@ Every write is a line of the project's Akte in the same transaction (the store's
 import asyncio
 import json
 import logging
+import re
 import uuid
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import replace
@@ -34,6 +35,7 @@ from topcoat_hub import (
     build_info,
     claude_brief,
     clock,
+    code_symbols,
     issue_report,
     local_review,
     mockup,
@@ -356,6 +358,8 @@ class RunStore(StoreBase):
 BLOCKER_RESULT_CHARS = 3000
 # a step of a fix in steps waits for a free place of the person's programs (MAX_ACTIVE_PER_USER)
 STEP_WAITS = 60
+NAMED_FILES = 6  # code files of an issue whose places the planner is given
+NAMED_SYMBOLS = 80  # places listed per file
 STEP_WAIT_SECONDS = 10.0
 BLOCKER_HEADER = (
     "Results of the tasks this one depends on (use them, do not look them up again; they come "
@@ -597,6 +601,48 @@ class RunService:
             return self.blocks.start(user, program, inputs, **marked)  # a service without bindings
         return self.blocks.start(user, program, inputs, function=name, note=note, **marked)
 
+    async def _named_places(self, user_id: uuid.UUID, node: ProjectNode) -> str:
+        """The named places of every code file the issue names (its ``Dateien:`` line, a path in
+        the text), read by the hub itself (code_symbols) from the live code. Live 2026-12-11: the
+        planner saw at most four windows a search model picked, invented a symbol (2.37:
+        ``node_summary`` in api/gui.py) and was refused twice; the workshop's repo.outline has
+        never answered on the dev node, so nothing else gave it the names."""
+        if self.fixes is None:
+            return ""
+        found = re.findall(
+            r"\b(?:hub|web|proto|docs)/[\w./-]+\.(?:py|tsx?|md|css)\b", f"{node.title}\n{node.body}"
+        )
+        paths = list(dict.fromkeys(found))[:NAMED_FILES]
+        if not paths:
+            return ""
+        try:
+            texts = await self.fixes.read_live(user_id, paths)
+        except Exception:  # a help, never a reason for the run to fail
+            log.info("project runs: the named files were not read", exc_info=True)
+            return ""
+        parts = []
+        for path in paths:
+            text = texts.get(path)
+            if not text:
+                continue
+            names = [
+                f"  {sym.kind} {sym.name} (lines {sym.start + 1}-{sym.end})"
+                for sym in code_symbols.symbols(path, text)
+                if sym.kind != "imports"
+            ]
+            if names:
+                shown = "\n".join(names[:NAMED_SYMBOLS])
+                more = (
+                    f"\n  … {len(names) - NAMED_SYMBOLS} more" if len(names) > NAMED_SYMBOLS else ""
+                )
+                parts.append(f"{path}:\n{shown}{more}")
+        if not parts:
+            return ""
+        return (
+            "\n\n## Die Stellen der genannten Dateien (live, vom Hub gelesen; nenne jeden Schritt "
+            'mit einem dieser Namen, oder where "new" für Neues)\n' + "\n".join(parts)
+        )
+
     async def _start_program(
         self,
         user: CurrentUser,
@@ -636,6 +682,8 @@ class RunService:
                 inputs[key] = ""  # a new run of one refused item gets the reviewer's reason
             elif key == "question":
                 inputs[key] = report_question(node.title, node.body) + extra
+                if name in (programs.STEPS_PROGRAM, programs.FIX_PROGRAM, programs.PLAN_PROGRAM):
+                    inputs[key] += await self._named_places(user.uuid, node)
                 if name == programs.THEME_PROGRAM:
                     inputs[key] += await self._theme_context(user.uuid, node)
             elif key == "continued":  # a theme: a version before it, so no new research (#43)

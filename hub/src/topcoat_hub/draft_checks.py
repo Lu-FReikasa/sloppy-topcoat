@@ -150,6 +150,109 @@ def _ts_imports(text: str) -> list[tuple[list[str], int]]:
     return out
 
 
+def without_unused_imports(path: str, text: str) -> tuple[str, list[str]]:
+    """``text`` with the imports it never uses taken out, and their names, as ``ruff --fix`` and
+    ESLint's fixer would (live 2026-12-11, 2.32: a test step was refused twice for one unused
+    import; the fault is mechanical, so the hub mends it instead of asking again)."""
+    if path.endswith(".py"):
+        return _py_without_unused(text)
+    if path.endswith(TS_EXTENSIONS):
+        return _ts_without_unused(text)
+    return text, []
+
+
+def _py_without_unused(text: str) -> tuple[str, list[str]]:
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return text, []
+    lines = text.splitlines(keepends=True)
+    dropped: list[str] = []
+    # from the bottom up, so the line numbers above stay right
+    nodes = sorted(
+        (n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))),
+        key=lambda n: n.lineno,
+        reverse=True,
+    )
+    for node in nodes:
+        if isinstance(node, ast.ImportFrom) and (node.module == "__future__" or node.level):
+            continue
+        first, last = node.lineno - 1, (node.end_lineno or node.lineno) - 1
+        if any("noqa" in lines[i] for i in range(first, last + 1)):
+            continue
+        keep: list[ast.alias] = []
+        gone: list[ast.alias] = []
+        for alias in node.names:
+            bound = alias.asname or alias.name.split(".")[0]
+            unused = alias.name != "*" and _word_count(text, bound) <= 1
+            (gone if unused else keep).append(alias)
+        if not gone:
+            continue
+        dropped += [a.asname or a.name for a in gone]
+        indent = lines[first][: len(lines[first]) - len(lines[first].lstrip())]
+        names = [f"{a.name} as {a.asname}" if a.asname else a.name for a in keep]
+        new: list[str]
+        if not keep:
+            new = []
+        elif isinstance(node, ast.Import):
+            new = [f"{indent}import {', '.join(names)}\n"]
+        elif len(indent) + len(node.module or "") + sum(len(n) + 2 for n in names) < 80:
+            new = [f"{indent}from {node.module} import {', '.join(names)}\n"]
+        else:
+            new = [f"{indent}from {node.module} import (\n"]
+            new += [f"{indent}    {n},\n" for n in names] + [f"{indent})\n"]
+        lines[first : last + 1] = new
+    return "".join(lines), sorted(set(dropped))
+
+
+def _ts_without_unused(text: str) -> tuple[str, list[str]]:
+    dropped: list[str] = []
+    out = text
+    for m in reversed(list(_TS_IMPORT.finditer(text))):
+        what = m.group("what")
+        type_only = re.match(r"import\s+type\s", m.group(0)) is not None
+        braces = re.search(r"\{([^}]*)\}", what)
+        default = (what[: braces.start()] if braces else what).strip().rstrip(",").strip()
+        items = [i.strip() for i in braces.group(1).split(",") if i.strip()] if braces else []
+
+        def local(item: str) -> str:
+            name, _, alias = re.sub(r"^type\s+", "", item).partition(" as ")
+            return (alias or name).strip()
+
+        star = re.match(r"\*\s+as\s+([\w$]+)", default)
+        default_name = star.group(1) if star else default
+        keep_default = bool(default) and _word_count(text, default_name) > 1
+        keep_items = [i for i in items if _word_count(text, local(i)) > 1]
+        gone = ([default_name] if default and not keep_default else []) + [
+            local(i) for i in items if i not in keep_items
+        ]
+        if not gone:
+            continue
+        dropped += gone
+        start, end = m.start(), m.end()
+        semi = ""
+        if out[end : end + 1] == ";":
+            semi, end = ";", end + 1
+        if not keep_default and not keep_items:
+            if out[end : end + 1] == "\n":
+                end += 1
+            out = out[:start] + out[end:]
+            continue
+        kind = "import type " if type_only else "import "
+        lead = default if keep_default else ""
+        src = m.group("src")
+        if keep_items:
+            head = kind + (lead + ", " if lead else "")
+            one = f'{head}{{ {", ".join(keep_items)} }} from "{src}"{semi}'
+            if len(one) > 80:
+                body = "".join(f"  {i},\n" for i in keep_items)
+                one = f'{head}{{\n{body}}} from "{src}"{semi}'
+        else:
+            one = f'{kind}{lead} from "{src}"{semi}'
+        out = out[:start] + one + out[end:]
+    return out, sorted(set(dropped))
+
+
 def source_text_tests(path: str, text: str) -> list[str]:
     """A test that reads source code as text tests the spelling, not the behaviour (live
     2026-12-10, 2.31: a Python test that greps a .tsx file for a word)."""
@@ -274,7 +377,12 @@ async def import_problems(files: Mapping[str, str], read: Read) -> list[str]:
         if (item[0], item[1], item[2]) not in seen:
             seen.add((item[0], item[1], item[2]))
             unique.append(item)
-    need = sorted({c for *_, cands in unique for c in cands if c not in files})
+    need_set = {c for *_, cands in unique for c in cands if c not in files}
+    for path, _, _module, names, cands in unique:
+        if path.endswith(".py"):  # a name of a package may be its submodule (topcoat_hub.clock)
+            pkg = cands[0].removesuffix(".py")
+            need_set |= {f"{pkg}/{n}.py" for n in names} | {f"{pkg}/{n}/__init__.py" for n in names}
+    need = sorted(need_set - set(files))
     live = await read(need) if need else {}
     texts: dict[str, str | None] = {**live, **files}
     problems: list[str] = []
@@ -290,19 +398,24 @@ async def import_problems(files: Mapping[str, str], read: Read) -> list[str]:
             if defined is None:
                 continue
             for name in names:
-                submodule = where.rsplit("/", 1)[0] + f"/{name}.py"
-                if name not in defined and not (
-                    where.endswith("__init__.py") and texts.get(submodule) is not None
-                ):
-                    problems.append(
-                        f"{path}:{line}: {module} has no {name}"
-                        + (
-                            " (a fake or helper of the tests stands in a test file; write it in "
-                            "your test or import it from tests.<file>)"
-                            if module.startswith("topcoat_hub") and is_test_file(path)
-                            else ""
-                        )
+                if name in defined:
+                    continue
+                if where.endswith("__init__.py"):  # the name may be a submodule of the package
+                    pkg = where.rsplit("/", 1)[0]
+                    sub = [f"{pkg}/{name}.py", f"{pkg}/{name}/__init__.py"]
+                    if any(texts.get(c) is not None for c in sub):
+                        continue  # it is one
+                    if not all(c in texts for c in sub):
+                        continue  # not read: the workshop finds out
+                problems.append(
+                    f"{path}:{line}: {module} has no {name}"
+                    + (
+                        " (a fake or helper of the tests stands in a test file; write it in "
+                        "your test or import it from tests.<file>)"
+                        if module.startswith("topcoat_hub") and is_test_file(path)
+                        else ""
                     )
+                )
         else:
             for name in names:
                 if _ts_exports(text, name) is False:
