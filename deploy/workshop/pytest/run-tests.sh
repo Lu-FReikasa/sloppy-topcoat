@@ -61,8 +61,9 @@ fi
 export PYTHONPATH="$WORK/hub/src" TOPCOAT_PROTO_ROOT="$WORK/proto"
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$WORK"
 cd "$WORK/hub" || exit 73
-"$PY" -m pytest -p no:cacheprovider -n "${WORKSHOP_PYTEST_WORKERS:-2}" "$@"
+"$PY" -m pytest -p no:cacheprovider -n "${WORKSHOP_PYTEST_WORKERS:-2}" "$@" > /tmp/hub-tests.log 2>&1
 rc=$?
+cat /tmp/hub-tests.log
 "$PGBIN/pg_ctl" -D /tmp/pgdata -m immediate stop > /dev/null 2>&1
 
 # The web checks of the same repository: lint and typecheck ran in the gate above (GATE is set), the
