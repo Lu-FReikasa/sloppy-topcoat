@@ -175,3 +175,17 @@ async def test_a_submodule_imported_from_its_package_is_no_problem() -> None:
     text = "from topcoat_hub import clock, nothing_here\n\nclock.now()\nnothing_here()\n"
     found = await dc.import_problems({"hub/src/topcoat_hub/api/gui.py": text}, read)
     assert found == ["hub/src/topcoat_hub/api/gui.py:1: topcoat_hub has no nothing_here"]
+
+
+def test_what_the_workshop_reads_as_a_secret_is_named_before_the_commit() -> None:
+    """Live 2026-12-11, 2.32: a test's ``auth=AUTH`` made the workshop keep nothing of the draft.
+    The rules mirror node/internal/tools/mask.go (inlinePair, secretkey.Is, harmlessValue)."""
+    flagged = dc.secret_lookalikes(
+        "hub/tests/test_x.py",
+        ["    r = client.get(url, auth=AUTH)", 'json={"apiToken": "abc"}', "headers=AUTH"],
+    )
+    assert len(flagged) == 2 and "auth=AUTH" in flagged[0] and "apiToken" in flagged[1]
+    assert dc.secret_lookalikes("x.py", ['password="${DB}"', "author = x", "passed = 1"]) == []
+    # only what the draft adds counts: the live file's own lines are committed already
+    before = "token = load()\n"
+    assert dc.file_problems("hub/src/topcoat_hub/x.py", before + "A = 1\n", before=before) == []
