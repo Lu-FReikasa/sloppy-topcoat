@@ -413,7 +413,7 @@ to the E2-02 fields: `kind` (`person` | `preference` | `operational`), `stage` (
 `last_verified_at`, `verified_count` (live checks; a check counts `TOPCOAT_MEMORY_LIVE_CHECK_WEIGHT`
 = 2 times a statement), `expires_at` (volatile notes only), `verify_with` (`{capability, input}` of a
 read-only capability, or `null`; no longer written or used since D124, older notes may still carry one), `recalled_count`, `used_count`, `last_used_at`, `feedback_positive`,
-`feedback_negative`, `halflife_days` (this note's, grown by its confirmations). `status` may now be
+`feedback_negative`, `halflife_days` (this note's, grown by its confirmations), `subject` and `subject_node_id` (#945: the machine a note about hardware is about, the node it names or the device it names, `computer` when it names none; `null` for every other note; a hardware fact about a node the hub knows is not stored from a chat, the node's inventory has it). `status` may now be
 `archived`.
 
 | Request | Meaning |

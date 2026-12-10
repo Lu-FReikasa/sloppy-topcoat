@@ -4356,6 +4356,28 @@
       "title": "Status",
       "type": "string"
      },
+     "subject": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject"
+     },
+     "subject_node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject Node Id"
+     },
      "superseded_by": {
       "anyOf": [
        {
@@ -4439,6 +4461,8 @@
      "tags",
      "example",
      "weak",
+     "subject",
+     "subject_node_id",
      "source_type",
      "source_ref",
      "version",
@@ -9550,6 +9574,28 @@
       "title": "Status",
       "type": "string"
      },
+     "subject": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject"
+     },
+     "subject_node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject Node Id"
+     },
      "superseded_by": {
       "anyOf": [
        {
@@ -9633,6 +9679,8 @@
      "tags",
      "example",
      "weak",
+     "subject",
+     "subject_node_id",
      "source_type",
      "source_ref",
      "version",
@@ -9822,6 +9870,28 @@
       "title": "Status",
       "type": "string"
      },
+     "subject": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject"
+     },
+     "subject_node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject Node Id"
+     },
      "superseded_by": {
       "anyOf": [
        {
@@ -9905,6 +9975,8 @@
      "tags",
      "example",
      "weak",
+     "subject",
+     "subject_node_id",
      "source_type",
      "source_ref",
      "version",
@@ -10087,6 +10159,28 @@
       "title": "Status",
       "type": "string"
      },
+     "subject": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject"
+     },
+     "subject_node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject Node Id"
+     },
      "superseded_by": {
       "anyOf": [
        {
@@ -10177,6 +10271,8 @@
      "tags",
      "example",
      "weak",
+     "subject",
+     "subject_node_id",
      "source_type",
      "source_ref",
      "version",
