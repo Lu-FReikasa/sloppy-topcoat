@@ -129,3 +129,49 @@ async def test_a_clean_draft_has_no_problems() -> None:
         "hub/tests/test_x.py": "from topcoat_hub.x import f\n\ndef test_f():\n    assert f(2, 1)\n",
     }
     assert await dc.draft_problems(files, read, {"hub/tests/test_x.py"}) == []
+
+
+def test_unused_python_imports_are_taken_out() -> None:
+    text = (
+        "from typing import Any\n"
+        "import json, re\n"
+        "from tests.conftest import AUTH, TEST_DB_URL\n\n\n"
+        "def test_x():\n    assert json.dumps(TEST_DB_URL)\n"
+    )
+    fixed, dropped = dc.without_unused_imports("hub/tests/test_x.py", text)
+    assert dropped == ["AUTH", "Any", "re"]
+    assert fixed.startswith("import json\nfrom tests.conftest import TEST_DB_URL\n")
+    assert dc.unused_imports("hub/tests/test_x.py", fixed) == []
+    compile(fixed, "x", "exec")
+
+
+def test_unused_ts_imports_are_taken_out() -> None:
+    text = (
+        'import { describe, expect, it, vi } from "vitest";\n'
+        'import { render, screen } from "@testing-library/react";\n'
+        'import type { WorkCard } from "../types";\n'
+        'import React from "react";\n'
+        "describe('x', () => it('y', () => expect(render).toBeTruthy()));\n"
+    )
+    fixed, dropped = dc.without_unused_imports("web/src/chat/X.test.tsx", text)
+    assert dropped == ["React", "WorkCard", "screen", "vi"]
+    assert fixed.splitlines()[:2] == [
+        'import { describe, expect, it } from "vitest";',
+        'import { render } from "@testing-library/react";',
+    ]
+    assert "WorkCard" not in fixed and "React" not in fixed
+    assert dc.unused_imports("web/src/chat/X.test.tsx", fixed) == []
+
+
+@pytest.mark.asyncio
+async def test_a_submodule_imported_from_its_package_is_no_problem() -> None:
+    """Live 2026-12-11, 2.37: ``from topcoat_hub import clock`` was refused (clock is a module)."""
+    read = _reader(
+        {
+            "hub/src/topcoat_hub/__init__.py": '"""Topcoat."""\n',
+            "hub/src/topcoat_hub/clock.py": "def now():\n    pass\n",
+        }
+    )
+    text = "from topcoat_hub import clock, nothing_here\n\nclock.now()\nnothing_here()\n"
+    found = await dc.import_problems({"hub/src/topcoat_hub/api/gui.py": text}, read)
+    assert found == ["hub/src/topcoat_hub/api/gui.py:1: topcoat_hub has no nothing_here"]
