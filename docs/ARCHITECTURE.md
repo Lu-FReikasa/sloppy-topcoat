@@ -189,6 +189,7 @@ The programs (Chat, Research, Development, Administration, Projects), their righ
 | [D138](decisions/D138.md) | One conversation with Clipper; Ablagen hold Akten; nothing is filed or created silently | Accepted; being built (step 1) |
 | [D140](decisions/D140.md) | One "Check" per answer: the check plans itself and hands each part to the application that can check it | Accepted; being built |
 | [D141](decisions/D141.md) | The answer path is one ordered route table; the chat engine takes the hub's services | Accepted; built after D140, D138 step 5 and M1 (#612) |
+| [D142](decisions/D142.md) | Orders in the Akte replace the hand-over; the dossier becomes the order's content | Accepted 2026-12-10 |
 | [D105](decisions/D105.md) | Applications as plug-ins: data in the hub, code only as a node of its own | Current |
 | [D59](decisions/D59.md) | Flows | Removed |
 | [D66](decisions/D66.md) | Effort is a variable of the run | Amended |
@@ -198,7 +199,7 @@ The programs (Chat, Research, Development, Administration, Projects), their righ
 | [D81](decisions/D81.md) | Applications talk to each other in typed messages | Current |
 | [D82](decisions/D82.md) | A reviewed result becomes part of the Project's Akte | Current |
 | [D84](decisions/D84.md) | The review loop has no hard limit, and its load is observed | Current |
-| [D65](decisions/D65.md) | Hand-over between applications | Amended |
+| [D65](decisions/D65.md) | Hand-over between applications | Replaced by D142 |
 | [D72](decisions/D72.md) | The chat model may propose a hand-over | Current |
 | [D63](decisions/D63.md) | The incognito folder | Current |
 | [D111](decisions/D111.md) | The inbox has no marks, no board and no re-check | Current |

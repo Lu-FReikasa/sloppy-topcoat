@@ -1,13 +1,20 @@
-"""The chat model may propose a hand-over (docs/DESKTOP.md, D72): offered as a function next to the
-check, it prepares a dossier for the person and sends nothing; the answer says where it is."""
+"""The chat model gives work it cannot do here as an order (D142, replacing the hand-over of D65):
+offered as a function next to the check. A change of code becomes a ``project.order`` that waits
+for the person's click in the Akte (Secretary while there is none); reading work goes at once; a
+question about the Akten is pointed there."""
 
+import json
+import uuid
 from typing import Any
 
+import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
 from tests.test_chat_tools import ask_with, use_native_model, world  # noqa: F401 - the fixture
-from topcoat_hub import chat_tools
+from tests.test_project_queue import QueueFake
+from topcoat_hub import chat_tools, clipper_orders
 
 
 def chat_conversation(client: TestClient) -> str:
@@ -17,10 +24,12 @@ def chat_conversation(client: TestClient) -> str:
 
 
 def quiet_dossier(client: TestClient) -> None:
-    async def ask(system: str, user_text: str, max_tokens: int = 700) -> str | None:
-        return None  # the dossier is written from the request itself
+    """No model draft: what is asked comes from the request itself."""
+    client.app.state.handovers._ask = _no_answer
 
-    client.app.state.handovers._ask = ask
+
+async def _no_answer(*_args: Any, **_kw: Any) -> str | None:
+    return None
 
 
 def test_the_chat_model_is_offered_a_hand_over_to_the_other_programs(
@@ -37,13 +46,73 @@ def test_the_chat_model_is_offered_a_hand_over_to_the_other_programs(
     assert "Docker containers" in offered["hand_over"]["description"]
 
 
-def test_calling_it_prepares_a_dossier_and_sends_nothing(
+async def test_a_change_of_code_becomes_an_order_that_waits_for_the_click(
     client: TestClient,
     world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live 2026-12-10: the build of a fix left through a hand-over, outside its Akte."""
+    from topcoat_hub.models import Order, ProjectNode
+
+    _, _, node = world
+    use_native_model(client)
+    fake = QueueFake(client.app.state.sessionmaker)
+    monkeypatch.setattr(client.app.state.agents, "start", fake.start)
+
+    async def repos(state: Any, user: Any) -> list[str]:
+        return ["sloppy-topcoat-local"]
+
+    drafted = {
+        "action": "fix",
+        "topic": "copy split models",
+        "goal": "Let models.send copy a split GGUF part by part.",
+        "acceptance": ["a two-part model arrives whole"],
+        "repo": "somewhere-else",
+    }
+
+    async def ask(state: Any, model: str, system: str, text: str) -> str:
+        assert "sloppy-topcoat-local" in text and "Kopier" in text
+        return json.dumps(drafted)
+
+    monkeypatch.setattr(clipper_orders, "writable_repos", repos)
+    monkeypatch.setattr(clipper_orders, "_ask", ask)
+    node.tool_call_fn = lambda req: {
+        "__name": "hand_over",
+        "to": "dev",
+        "request": "Kopierfunktion für geteilte GGUF-Modelle bauen",
+    }
+    conv = chat_conversation(client)
+    status, events, _ = ask_with(client, conv, "Bau bitte die Kopierfunktion für geteilte Modelle")
+    kinds = [e for e, _ in events]
+    assert status == 200 and kinds[-1] == "done" and "order" in kinds and "handover" not in kinds
+    assert "tools_start" not in kinds  # no check ran in Chat
+    where: dict[str, Any] = next(d for e, d in events if e == "order")
+    done = next(d for e, d in events if e == "done")["message"]
+    assert f"#/project/{where['project']}/{where['node']}" in done["content"]
+    assert "wartet auf deinen Klick" in done["content"] and "Sekretariat" in done["content"]
+    assert fake.calls == []  # nothing went out before the click
+    async with client.app.state.sessionmaker() as db:
+        order = await db.get(ProjectNode, uuid.UUID(where["node"]))
+        assert order is not None and order.message_type == "project.order"
+        assert order.msg_state == "awaiting_click" and order.source_app == "project"
+        payload = order.payload or {}
+        assert payload["repo"] == "sloppy-topcoat-local"  # not a repository it may not build in
+        assert payload["branch"].startswith("topcoat/copy-split-models-")
+        assert payload["spec"]["goal"] == drafted["goal"]
+        assert payload["acceptance"] == drafted["acceptance"]
+        [row] = (await db.scalars(sa.select(Order).where(Order.conversation_id == conv))).all()
+        assert row.message_id == order.id and row.target == "dev" and row.report_when_done
+
+
+def test_reading_work_goes_at_once_as_the_secretarys_order(
+    client: TestClient,
+    world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _, _, node = world
     use_native_model(client)
-    quiet_dossier(client)
+    fake = QueueFake(client.app.state.sessionmaker)
+    monkeypatch.setattr(client.app.state.agents, "start", fake.start)
     node.tool_call_fn = lambda req: {
         "__name": "hand_over",
         "to": "admin",
@@ -52,16 +121,11 @@ def test_calling_it_prepares_a_dossier_and_sends_nothing(
     conv = chat_conversation(client)
     status, events, _ = ask_with(client, conv, "Warum startet mein Container web dauernd neu?")
     kinds = [e for e, _ in events]
-    assert status == 200 and kinds[-1] == "done" and "handover" in kinds
-    assert "tools_start" not in kinds  # no check ran in Chat
-    proposed: dict[str, Any] = next(d for e, d in events if e == "handover")
-    assert proposed["status"] == "proposed" and proposed["to_application"] == "admin"
-    assert proposed["dossier"]["question"] == "Warum startet der Container web dauernd neu?"
+    assert status == 200 and kinds[-1] == "done" and "handover" not in kinds
     done = next(d for e, d in events if e == "done")["message"]
-    assert "Verwaltung" in done["content"] and "abschickst" in done["content"]
-    # nothing went out: no task, the hand-over waits for the click
-    listed = client.get("/api/handovers", headers=AUTH).json()["handovers"]
-    assert [h["status"] for h in listed] == ["proposed"] and listed[0]["task_id"] is None
+    assert "weitergegeben" in done["content"] and "Verwaltung" in done["content"]
+    assert len(fake.calls) == 1 and fake.calls[0]["application"] == "admin"  # no click (D112)
+    assert client.get("/api/handovers", headers=AUTH).json()["handovers"] == []
 
 
 def test_a_target_the_model_made_up_is_not_prepared(client: TestClient, world) -> None:  # noqa: F811
@@ -69,7 +133,7 @@ def test_a_target_the_model_made_up_is_not_prepared(client: TestClient, world) -
     use_native_model(client)
     node.tool_call_fn = lambda req: {"__name": "hand_over", "to": "nowhere"}
     _, events, _ = ask_with(client, chat_conversation(client), "Mach etwas Unmögliches")
-    assert "handover" not in [e for e, _ in events]
+    assert "order" not in [e for e, _ in events]
     assert client.get("/api/handovers", headers=AUTH).json()["handovers"] == []
 
 
@@ -111,12 +175,10 @@ def test_a_project_question_in_chat_becomes_a_hand_over_not_a_hopeless_check(
     question = "Welche Aufgaben hat das Projekt TEST Messlatte?"
     status, events, _ = ask_with(client, conv, question)
     kinds = [e for e, _ in events]
-    assert status == 200 and kinds[-1] == "done" and "handover" in kinds
+    assert status == 200 and kinds[-1] == "done" and "order" not in kinds
     assert "tools_start" not in kinds  # no check without the tools it needs
-    proposed: dict[str, Any] = next(d for e, d in events if e == "handover")
-    assert proposed["to_application"] == "project"
     done = next(d for e, d in events if e == "done")["message"]
-    assert "Projekte" in done["content"]
+    assert "Akten" in done["content"]  # pointed to the Akten, no order (D142)
 
 
 def test_only_a_project_question_without_project_tools_is_redirected() -> None:
@@ -169,7 +231,6 @@ def test_a_check_the_hub_would_start_for_a_project_question_becomes_a_hand_over(
     conv = chat_conversation(client)
     status, events, _ = ask_with(client, conv, "Welche Aufgaben hat das Projekt X?")
     kinds = [e for e, _ in events]
-    assert status == 200 and kinds[-1] == "done" and "handover" in kinds
+    assert status == 200 and kinds[-1] == "done" and "order" not in kinds
     assert "tools_start" not in kinds
-    proposed: dict[str, Any] = next(d for e, d in events if e == "handover")
-    assert proposed["to_application"] == "project"
+    assert "Akten" in next(d for e, d in events if e == "done")["message"]["content"]

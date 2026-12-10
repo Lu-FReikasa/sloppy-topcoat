@@ -209,7 +209,7 @@ export function ClipperDock({
     );
   };
 
-  const waiting = !s.running && (s.offer || s.handoverId || (changesFor && pending > 0)) && (
+  const waiting = !s.running && (s.offer || s.order || (changesFor && pending > 0)) && (
     <span className="clipper-waiting">
       {s.offer && (
         <button type="button" className="primary small" onClick={startOffer}>
@@ -221,13 +221,13 @@ export function ClipperDock({
           {t("figure.dock.changesWaiting", { count: pending })}
         </button>
       )}
-      {s.handoverId && (
+      {s.order && (
         <button
           type="button"
           className="primary small"
-          onClick={() => requestOpen({ module: "page.handovers", props: { id: s.handoverId as string } })}
+          onClick={() => s.order && requestOpen({ module: "page.project", props: { ...s.order } })}
         >
-          {t("figure.dock.handoverWaiting")}
+          {t("figure.dock.orderWaiting")}
         </button>
       )}
     </span>
@@ -396,14 +396,14 @@ export function ClipperDock({
               </li>
             )}
           </ol>
-          {s.handoverId && !s.running && (
+          {s.order && !s.running && (
             <p className="clipper-waiting">
               <button
                 type="button"
                 className="primary small"
-                onClick={() => requestOpen({ module: "page.handovers", props: { id: s.handoverId as string } })}
+                onClick={() => s.order && requestOpen({ module: "page.project", props: { ...s.order } })}
               >
-                {t("figure.dock.handoverWaiting")}
+                {t("figure.dock.orderWaiting")}
               </button>
             </p>
           )}

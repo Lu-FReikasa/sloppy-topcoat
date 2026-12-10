@@ -3269,8 +3269,8 @@ export type ChatEvent =
   | { type: "progress"; message_id: number; text: string }
   | { type: "progress_done"; message_id: number }
   | { type: "report"; message: ChatMessage }
-  /** The model proposed a hand-over to another program: the dossier waits for the person's click. */
-  | ({ type: "handover" } & Handover)
+  /** The model gave the work as an order (D142): it waits in the Akte for the person's click. */
+  | { type: "order"; project: string; node: string }
   /**
    * The node says the answer stands still (`paused`: the person at its machine came first,
    * `running`: it goes on) or that it unloaded the model (`interrupted`, `done` follows).
@@ -3355,7 +3355,7 @@ function toChatEvent(event: string, data: string): ChatEvent | null {
     event === "progress" ||
     event === "progress_done" ||
     event === "report" ||
-    event === "handover"
+    event === "order"
   ) {
     return { type: event, ...obj } as ChatEvent;
   }

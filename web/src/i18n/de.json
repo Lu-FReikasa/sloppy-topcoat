@@ -4175,7 +4175,7 @@
       "more": "weiter …",
       "call": "Assistenten an dieses Fenster holen (AltGr+C)",
       "changesWaiting": "{{count}} vorbereitete Änderung(en) bestätigen",
-      "handoverWaiting": "Übergabe ansehen und abschicken",
+      "orderWaiting": "Auftrag wartet auf dich",
       "none": "Es ist keine Assistenten-Figur installiert. Ein Admin kann eine unter Verwaltung › Plug-ins installieren oder einschalten."
     }
   },

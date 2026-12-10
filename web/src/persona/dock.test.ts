@@ -65,22 +65,23 @@ describe("the dock's conversation", () => {
     expect(long.text.endsWith("wort …")).toBe(true);
   });
 
-  it("keeps what an answer left waiting for a click: prepared changes and a hand-over", () => {
+  it("keeps what an answer left waiting for a click: prepared changes and an order", () => {
     let s = dockReduce(EMPTY_DOCK, { type: "sent", text: "Lege eine Aufgabe an" });
     s = dockReduce(s, ev({ type: "report", message: { role: "assistant", kind: "report", content: "", report: { changes_for: "t1" } } as unknown as ChatMessage }));
-    s = dockReduce(s, ev({ type: "handover", id: "h1" } as unknown as ChatEvent));
+    s = dockReduce(s, ev({ type: "order", project: "p1", node: "n1" } as unknown as ChatEvent));
     expect(s.changesFor).toBe("t1");
-    expect(s.handoverId).toBe("h1");
+    expect(s.order).toEqual({ project: "p1", node: "n1" });
     // a new question starts afresh
     s = dockReduce(s, { type: "sent", text: "und jetzt?" });
-    expect([s.changesFor, s.handoverId]).toEqual([null, null]);
-    // a stored talk: the newest report's changes, the hand-over its answer links to
-    const id = "8c2f0e4a-1b7d-4c3e-9a55-0d6b2e9f1a77";
+    expect([s.changesFor, s.order]).toEqual([null, null]);
+    // a stored talk: the newest report's changes, the order its answer links to (D142)
+    const akte = "8c2f0e4a-1b7d-4c3e-9a55-0d6b2e9f1a77";
+    const node = "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
     const stored = [
       { role: "assistant", kind: "report", content: "", report: { changes_for: "t9" } },
-      { role: "assistant", kind: "say", content: `[Übergabe ansehen](#/handovers/${id})` },
+      { role: "assistant", kind: "say", content: `[Auftrag ansehen und freigeben](#/project/${akte}/${node})` },
     ] as unknown as ChatMessage[];
-    expect(waitingOf(stored)).toEqual({ changesFor: "t9", handoverId: id, offer: null });
+    expect(waitingOf(stored)).toEqual({ changesFor: "t9", order: { project: akte, node }, offer: null });
   });
 
   it("restores a hand-over's chat with its dossier as the first bubble", () => {

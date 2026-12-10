@@ -173,11 +173,9 @@ def test_the_speech_model_takes_over_again_when_the_answer_breaks_off() -> None:
     assert not h.muted()
 
 
-def test_a_prepared_hand_over_is_named_as_a_card_too() -> None:
+def test_a_prepared_order_is_named_as_a_card_too() -> None:
     sp = Speaker()
-    answer = stream(
-        ("delta", "Ich habe eine Übergabe vorbereitet."), ("handover", ""), ("done", {})
-    )
+    answer = stream(("delta", "Ich habe einen Auftrag vorbereitet."), ("order", ""), ("done", {}))
     out = asyncio.run(Handoff(answer, sp.speak, sp.play, "de").run("schick das an die Buchhaltung"))
     assert "Klick" in sp.played[-1][0] and out["card"] is True
 

@@ -20,7 +20,7 @@ export type Route =
   | { view: "memory" }
   | { view: "instructions" }
   | { view: "knowledge" }
-  | { view: "project" }
+  | { view: "project"; project?: string; node?: string }
   | { view: "inventory" }
   | { view: "releases" }
   | { view: "identity" }
@@ -74,7 +74,12 @@ export function parseRoute(hash: string): Route {
   if (/^\/instructions\/?$/.test(path)) return { view: "instructions" };
   if (/^\/knowledge\/?$/.test(path)) return { view: "knowledge" };
   if (/^\/research\/?$/.test(path)) return { view: "research" };
-  if (/^\/project\/?$/.test(path)) return { view: "project" };
+  const pr = /^\/project(?:\/([0-9a-f-]{36}))?(?:\/([0-9a-f-]{36}))?\/?$/i.exec(path);
+  if (pr) {
+    // an Akte and a node of it (D142: the link of an order in a chat answer)
+    if (!pr[1]) return { view: "project" };
+    return pr[2] ? { view: "project", project: pr[1], node: pr[2] } : { view: "project", project: pr[1] };
+  }
   if (/^\/inventory\/?$/.test(path)) return { view: "inventory" };
   if (/^\/releases\/?$/.test(path)) return { view: "releases" };
   if (/^\/identity\/?$/.test(path)) return { view: "identity" };

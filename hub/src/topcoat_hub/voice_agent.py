@@ -219,7 +219,7 @@ def card_of(message: dict[str, Any]) -> str | None:
     return ""
 
 
-# ("delta", text), ("discard", ""), ("report", a report message), ("handover", ""), ("done", the
+# ("delta", text), ("discard", ""), ("report", a report message), ("order", ""), ("done", the
 # stored answer), ("error", why)
 Answer = Callable[[str], AsyncIterator[tuple[str, Any]]]
 Speak = Callable[[str], Awaitable[bytes]]  # one piece -> its WAV in the persona's voice
@@ -327,8 +327,8 @@ class Handoff:
                 found = card_of(value) if isinstance(value, dict) else None
                 if found is not None and not self._what:
                     self._what = found
-            elif kind == "handover" and self._what is None:
-                self._what = ""  # a prepared hand-over: it is sent only by a click
+            elif kind == "order" and self._what is None:
+                self._what = ""  # a prepared order: it goes out only by a click (D142)
             elif kind == "done":
                 self._final = value if isinstance(value, dict) else {}
             elif kind == "error":
