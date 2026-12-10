@@ -57,8 +57,8 @@ const VIEW: SchedulingView = {
 };
 
 const TABLE: ApplicationsView = {
-  keys: ["chat", "research", "dev", "admin", "project", "voice", "check", "background", "api"],
-  system_keys: ["check", "background", "api"],
+  keys: ["chat", "research", "dev", "admin", "project", "voice", "check", "background", "api", "embed"],
+  system_keys: ["check", "background", "api", "embed"],
   channel_keys: ["voice"],
   priorities: ["high", "normal", "low"],
   rows: {
@@ -138,6 +138,12 @@ describe("the table of programs", () => {
     expect(screen.getByTestId("row-voice-empty").textContent).toContain("gesprochene Antwort nimmt");
     expect(
       within(screen.getByTestId("row-api")).queryByText("Modelle, das beste zuerst"),
+    ).toBeNull();
+    // the embeddings row (#944) orders machines only: its model is chosen under Rules
+    within(screen.getByTestId("row-embed")).getByText("Einbettungen");
+    within(screen.getByTestId("row-embed")).getByText(/zuerst die Worker-Maschinen/);
+    expect(
+      within(screen.getByTestId("row-embed")).queryByText("Modelle, das beste zuerst"),
     ).toBeNull();
   });
 

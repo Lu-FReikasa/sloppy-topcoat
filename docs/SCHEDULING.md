@@ -64,6 +64,12 @@ Two special values exist:
 What a person picks in a conversation (`model` or `model@node`) wins over the table. Requests through
 the `/v1` gateway name their model and use the node list of a row `api` (priority `normal`).
 
+The hub's own embeddings (memory recall, the knowledge base) use the node list of a row `embed`
+(#944), whatever application asks: a chat row that leaves out the node with the embedding model no
+longer leaves recall without vectors. Left empty, the workers come first, then every other node that
+has the model; a list without `all` names the only nodes. The embedding model itself is chosen under
+Rules, so the row has no models.
+
 A row `voice` (D127, 2026-12-04) decides the spoken answers of the live voice: an utterance the agent
 answers as a chat turn takes the models and nodes of this row, so a fast model can serve the voice
 while text chat stays where it is. Left without models and nodes it is no row of its own: a spoken

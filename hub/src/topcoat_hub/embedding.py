@@ -20,7 +20,7 @@ import unicodedata
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 
-from topcoat_hub.gateway import Gateway, GatewayError
+from topcoat_hub.gateway import Gateway, GatewayError, embedding_work
 
 log = logging.getLogger(__name__)
 
@@ -97,9 +97,10 @@ class GatewayEmbedder:
         for start in range(0, len(texts), self.batch):
             chunk = texts[start : start + self.batch]
             try:
-                data = await self.gateway.call(
-                    self.model, "/v1/embeddings", {"input": chunk}, label="embedding"
-                )
+                with embedding_work():  # the ``embed`` row, not the asking work's (#944)
+                    data = await self.gateway.call(
+                        self.model, "/v1/embeddings", {"input": chunk}, label="embedding"
+                    )
             except GatewayError as exc:
                 raise EmbeddingError(f"embedding model unavailable: {exc.message}") from exc
             rows = data.get("data")
