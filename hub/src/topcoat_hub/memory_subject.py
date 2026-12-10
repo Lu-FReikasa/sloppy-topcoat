@@ -77,8 +77,8 @@ _NOT_A_QUALIFIER = frozenset(
 # words that mean "a computer" whatever kind: a question with one of them concerns any device
 _GENERIC_WORDS = frozenset(
     {"computer", "computers", "rechner", "pc", "pcs", "maschine", "machine", "machines"}
-    | {"gerät", "geraet", "geräte", "device", "devices", "hardware", "system", "systems"}
-)
+    | {"gerät", "geraet", "geräte", "device", "devices", "hardware"}
+)  # not "system": "the system prompt" names no machine
 
 # the person speaking of their own things ("do I have", "mein Laptop")
 _FIRST_PERSON = frozenset(
@@ -200,8 +200,8 @@ def concerns(
     subject = getattr(item, "subject", None)
     node_id = getattr(item, "subject_node_id", None)
     if subject is None and node_id is None:
-        if getattr(item, "kind", "operational") not in DEVICE_KINDS:
-            return True
+        if getattr(item, "kind", "operational") not in DEVICE_KINDS or getattr(item, "core", False):
+            return True  # as MemoryStore._set_subject: preferences, the pinned core
         found = subject_for(getattr(item, "text", ""), nodes)
         if found is None:
             return True

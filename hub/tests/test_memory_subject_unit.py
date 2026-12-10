@@ -106,3 +106,11 @@ def test_other_notes_always_concern_and_old_notes_get_their_subject_from_the_tex
     legacy = fact("Has an Intel Iris Xe with 0 GB graphics memory")
     assert not ms.concerns(legacy, "What is the difference between RAM and VRAM?", NODES)
     assert ms.concerns(legacy, "How much graphics memory does my laptop have?", NODES)
+
+
+def test_a_system_prompt_is_no_machine_and_the_pinned_core_always_concerns() -> None:
+    assert not ms.concerns(IRIS, "Explain the system prompt to me", NODES)
+    pinned = type("Note", (), {"text": IRIS.text, "subject": None, "subject_node_id": None})()
+    pinned.core = True  # type: ignore[attr-defined]
+    pinned.kind = "person"  # type: ignore[attr-defined]
+    assert ms.concerns(pinned, "What is the difference between RAM and VRAM?", NODES)
