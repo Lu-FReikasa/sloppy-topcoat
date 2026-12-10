@@ -380,6 +380,10 @@ def blocker_results(
     return BLOCKER_HEADER + "\n\n" + "\n\n".join(parts) if parts else ""
 
 
+# the first line of a brief for Claude the person copied (B1): a side result, never the issue's plan
+BRIEF_COPIED = "**Stand:** Brief für Claude, von der Person freigegeben"
+
+
 class RunService:
     """Starts task nodes and batches, and moves them on when a run ends."""
 
@@ -1510,9 +1514,10 @@ class RunService:
     async def issue_plan(self, user_id: uuid.UUID, node_id: uuid.UUID) -> dict[str, Any] | None:
         """The settled plan of an issue: the plan of its newest result, when that result is an
         investigation whose plan the hub accepted; ``None`` otherwise (a later run, a fix of the
-        plan, filed its own result)."""
+        plan, filed its own result). A brief for Claude (B1), drafted or copied, is a side result:
+        it does not hide the plan."""
         async with self._sessionmaker() as db:
-            latest = await db.scalar(
+            reports = await db.scalars(
                 select(ProjectNode)
                 .where(
                     ProjectNode.user_id == user_id,
@@ -1526,10 +1531,18 @@ class RunService:
                     ),
                 )
                 .order_by(ProjectNode.created_at.desc())
-                .limit(1)
+                .limit(20)
             )
-            found = RUN_REF.search(latest.body or "") if latest is not None else None
-            task = await db.get(AgentTask, uuid.UUID(found.group(1))) if found else None
+            task: AgentTask | None = None
+            for latest in reports:
+                if (latest.body or "").startswith(BRIEF_COPIED):
+                    continue  # the person's copy of a brief
+                found = RUN_REF.search(latest.body or "")
+                task = await db.get(AgentTask, uuid.UUID(found.group(1))) if found else None
+                drafted = (task.diagnosis or {}).get("program") if task is not None else None
+                if drafted == programs.BRIEF_PROGRAM:
+                    continue  # a drafted brief
+                break
         if task is None or task.user_id != user_id:
             return None
         diagnosis = task.diagnosis or {}
@@ -1698,7 +1711,7 @@ class RunService:
             node.project_id,
             kind="report",
             title=f"Brief: {node.title}"[:200],
-            body=f"**Stand:** Brief für Claude, von der Person freigegeben\n\n{text}",
+            body=f"{BRIEF_COPIED}\n\n{text}",
             parent_id=node.id,
             report_kind="document",
         )

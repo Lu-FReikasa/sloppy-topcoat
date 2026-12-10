@@ -59,7 +59,10 @@ export function BriefPanel({
         <button
           type="button"
           disabled={busy || running}
-          onClick={() => void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_brief" }))}
+          onClick={() => {
+            close(); // the open text would be the old brief: "Open" reads the new draft once it is done
+            void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_brief" }));
+          }}
         >
           {t("issues.briefDraft")}
         </button>
