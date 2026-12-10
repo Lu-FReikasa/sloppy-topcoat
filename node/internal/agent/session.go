@@ -370,11 +370,51 @@ func (a *Agent) startHeartbeats(ctx context.Context, s *session) {
 					return
 				case <-t.C:
 					a.sendHeartbeat(ctx)
+					a.checkLink(ctx, s)
 					a.checkParts(ctx)
 				}
 			}
 		}()
 	})
+}
+
+// pongTimeout is how long the hub has to answer a WebSocket ping before the session counts as dead.
+const pongTimeout = 20 * time.Second
+
+// checkLink pings the hub and drops the session when no pong comes back. A connection that died
+// while the machine slept (the hub closed its side, a firewall dropped the state) is not noticed
+// otherwise: written frames vanish without a reset, and the read waits for good (geonosis,
+// 2026-12-10: no reconnect for minutes after an idle sleep). The read loop then returns and the
+// node reconnects.
+func (a *Agent) checkLink(ctx context.Context, s *session) {
+	if s == nil {
+		return
+	}
+	pctx, cancel := context.WithTimeout(ctx, a.pongTimeout())
+	defer cancel()
+	if err := s.conn.Ping(pctx); err != nil && ctx.Err() == nil {
+		select {
+		case <-s.done:
+			return // ended meanwhile
+		default:
+		}
+		a.log.Warn("hub does not answer a ping; reconnecting", "err", err)
+		_ = s.conn.CloseNow()
+	}
+}
+
+func (a *Agent) pongTimeout() time.Duration {
+	if a.opts.PongTimeout > 0 {
+		return a.opts.PongTimeout
+	}
+	return pongTimeout
+}
+
+// liveSession is the established session, nil without one.
+func (a *Agent) liveSession() *session {
+	a.emitMu.Lock()
+	defer a.emitMu.Unlock()
+	return a.live
 }
 
 // handleConfig applies a config message; returns false if it was rejected.

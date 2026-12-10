@@ -79,7 +79,11 @@ func (a *Agent) sleepNow(ctx context.Context, delay time.Duration) {
 	if err := a.opts.Sleeper.Sleep(ctx); err != nil {
 		a.log.Error("could not put the machine to sleep", "err", err)
 		a.emit(protocol.EventError, map[string]any{"message": "sleep failed: " + err.Error()})
+		return
 	}
+	// awake again (or the sleep request returned at once): make sure the hub session survived the
+	// sleep instead of waiting up to a heartbeat interval with a dead connection
+	go a.checkLink(ctx, a.liveSession())
 }
 
 func (a *Agent) sleepCheck() time.Duration {
