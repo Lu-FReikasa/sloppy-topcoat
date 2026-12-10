@@ -622,6 +622,32 @@ func TestNCPUMoeIsPartOfTheConfigFingerprint(t *testing.T) {
 	}
 }
 
+// The Engram options are read, checked (they become llama-server arguments) and part of the
+// runner config, so a change restarts the model with them.
+func TestEngramOptionsArePartOfTheRunnerConfig(t *testing.T) {
+	base := `{"roles":["gpu"],"runner":{"type":"llamaserver","model_backends":{"m":{%s}}},"allowed_actions":["models.list"]}`
+	a, err := protocol.ParseNodeConfig([]byte(fmt.Sprintf(base, `"cpu_tensors":["per_layer_token_embd"],"lazy_mode":true,"moe_cache_mib":4000`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mb := a.Runner.ModelBackends["m"]
+	if len(mb.CPUTensors) != 1 || !mb.LazyMode || mb.MoECacheMiB != 4000 {
+		t.Fatalf("%+v", mb)
+	}
+	b, err := protocol.ParseNodeConfig([]byte(fmt.Sprintf(base, `"cpu_tensors":["per_layer_token_embd"],"lazy_mode":true,"moe_cache_mib":3000`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Runner.Equal(b.Runner) {
+		t.Fatal("RunnerConfig.Equal ignores moe_cache_mib")
+	}
+	for _, bad := range []string{`"cpu_tensors":["x=CPU,y"]`, `"cpu_tensors":["a b"]`, `"cpu_tensors":["("]`, `"moe_cache_mib":-1`} {
+		if _, err := protocol.ParseNodeConfig([]byte(fmt.Sprintf(base, bad))); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}
+
 // A changed fit margin (#673) is a changed runner config: the node starts its runner with the new
 // --fit-target instead of keeping the old one.
 func TestFitMarginIsPartOfTheRunnerConfig(t *testing.T) {

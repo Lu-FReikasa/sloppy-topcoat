@@ -305,13 +305,30 @@ func TestSourceValidate(t *testing.T) {
 		{Repo: "a/b", File: "../a.gguf"},
 		{Repo: "a/b", File: "a.bin"},
 		{Repo: "a/b", File: "/abs.gguf"},
-		{Repo: "a/b", File: "m-00001-of-00002.gguf"},
+		{Repo: "a/b", File: "m-00002-of-00002.gguf"},
+		{Repo: "a/b", File: "m-00001-of-00001.gguf"},
 		{Repo: "a/b", File: "a.gguf", Revision: "a b"},
 		{Repo: "a/../b", File: "a.gguf"},
 	}
 	for _, s := range bad {
 		if err := s.Validate(); err == nil {
 			t.Errorf("accepted %+v", s)
+		}
+	}
+}
+
+func TestSplitParts(t *testing.T) {
+	if err := (&Source{Repo: "a/b", File: "Q4/m-00001-of-00003.gguf"}).Validate(); err != nil {
+		t.Fatalf("the first part of a split GGUF is a valid download: %v", err)
+	}
+	got := SplitParts("Q4/m-00001-of-00003.gguf")
+	want := []string{"Q4/m-00001-of-00003.gguf", "Q4/m-00002-of-00003.gguf", "Q4/m-00003-of-00003.gguf"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("%v", got)
+	}
+	for _, f := range []string{"m.gguf", "m-00002-of-00003.gguf", "m-00001-of-00001.gguf"} {
+		if SplitParts(f) != nil {
+			t.Errorf("%s is not the first part of a split GGUF", f)
 		}
 	}
 }

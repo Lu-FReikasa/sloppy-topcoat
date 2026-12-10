@@ -181,6 +181,25 @@
                   "q4_0"
                 ],
                 "description": "llama-server --cache-type-k and --cache-type-v: the type of the KV cache (keys and values); q8_0 takes about half the memory of f16, q4_0 about a quarter; absent = llama.cpp's default (f16); unverified on real hardware"
+              },
+              "cpu_tensors": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._*|()\\[\\]+?\\\\-]{1,128}$"
+                },
+                "description": "llama-server --override-tensor <pattern>=CPU (llama-bench -ot): weight tensors whose names match stay in the system RAM, e.g. the Engram table of Qwen4 (per_layer_token_embd); absent = none"
+              },
+              "lazy_mode": {
+                "type": "boolean",
+                "description": "llama-server --lazy-mode on: tensors kept in RAM are read from the file on first use instead of at load (an Engram table is looked up sparsely); needs llama.cpp b13132 or newer"
+              },
+              "moe_cache_mib": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65536,
+                "description": "llama-server --moe-cache-mib N: caches the most used MoE experts of a model whose experts sit in RAM (n_cpu_moe) on the GPU; 0 or absent = off; needs llama.cpp b13132 or newer; Vulkan refuses a cache above its 2 GiB buffer limit"
               }
             }
           }

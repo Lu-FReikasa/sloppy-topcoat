@@ -61,8 +61,8 @@ describe("formFromConfig", () => {
       { kind: "path", value: "D:\\SteamLibrary\\" },
     ]);
     expect(form.backends).toEqual([
-      { model: "Qwen3-30B", backend: "cpu", layersMode: "fixed", layers: 0, moeLayers: null, noHost: false, kvCacheType: "" },
-      { model: "gemma-12B", backend: "", layersMode: "all", layers: 999, moeLayers: 12, noHost: false, kvCacheType: "" },
+      { model: "Qwen3-30B", backend: "cpu", layersMode: "fixed", layers: 0, moeLayers: null, noHost: false, kvCacheType: "", extra: {} },
+      { model: "gemma-12B", backend: "", layersMode: "all", layers: 999, moeLayers: 12, noHost: false, kvCacheType: "", extra: {} },
     ]);
   });
 });
@@ -95,6 +95,15 @@ describe("applyForm", () => {
       a: { backend: "vulkan", gpu_layers: 999 },
       b: { n_cpu_moe: 8, no_host: true },
     });
+  });
+
+  it("keeps the model options the form has no field for (cpu_tensors, lazy_mode, moe_cache_mib)", () => {
+    const qwen = { n_cpu_moe: 99, cpu_tensors: ["per_layer_token_embd"], lazy_mode: true, moe_cache_mib: 4000 };
+    const config = { ...CONFIG, runner: { ...CONFIG.runner, model_backends: { qwen4: qwen } } };
+    const form = formFromConfig(config);
+    form.backends = form.backends.map((b) => ({ ...b, kvCacheType: "q8_0" as const }));
+    const runner = applyForm(config, form).runner as Record<string, unknown>;
+    expect(runner.model_backends).toEqual({ qwen4: { ...qwen, kv_cache_type: "q8_0" } });
   });
 
   it("reads and writes the KV cache type per model, and leaves an unknown one out", () => {

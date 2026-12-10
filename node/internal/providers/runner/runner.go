@@ -81,6 +81,12 @@ type ModelBackend struct {
 	// KVCacheType is passed as --cache-type-k and --cache-type-v (f16, q8_0, q4_0); "" = llama.cpp's
 	// default (the loads are checked in llamaserver.go's ledger row).
 	KVCacheType string
+	// CPUTensors are tensor-name patterns passed as --override-tensor <pattern>=CPU.
+	CPUTensors []string
+	// LazyMode passes --lazy-mode on (weights in RAM read on first use).
+	LazyMode bool
+	// MoECacheMiB passes --moe-cache-mib N (GPU cache of the experts kept in RAM); 0 = off.
+	MoECacheMiB int
 }
 
 // DownloadRequest describes a model download from Hugging Face.
@@ -174,6 +180,8 @@ type ModelBench struct {
 	FitMarginMB int64
 	// NCPUMoe is the number of layers whose MoE experts stay in RAM (llama-bench -ncmoe); nil = off.
 	NCPUMoe *int
+	// CPUTensors are tensor-name patterns kept in RAM (llama-bench -ot <pattern>=CPU).
+	CPUTensors []string
 }
 
 // Benchmarkable is implemented by runners that can run llama-bench.

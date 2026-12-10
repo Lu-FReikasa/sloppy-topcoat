@@ -95,7 +95,27 @@ type ModelBackend struct {
 	// buys a longer context next to the person's own programs. "" = llama.cpp's default (f16).
 	// UNVERIFIED on real hardware.
 	KVCacheType string `json:"kv_cache_type,omitempty"`
+	// CPUTensors keeps the weight tensors whose names match these patterns in the system RAM
+	// (llama-server and llama-bench --override-tensor <pattern>=CPU), e.g. the large token
+	// embedding table of an Engram model (Qwen4: per_layer_token_embd) that would not fit the GPU.
+	// Each pattern is a llama.cpp tensor name regex of letters, digits and . _ * | ( ) [ ] + ? \ -.
+	CPUTensors []string `json:"cpu_tensors,omitempty"`
+	// LazyMode passes llama-server --lazy-mode on: tensors kept in RAM are read from the file
+	// on first use instead of at load (an Engram table is looked up sparsely). UNVERIFIED beyond
+	// the Qwen4 hand test with llama.cpp b13132.
+	LazyMode bool `json:"lazy_mode,omitempty"`
+	// MoECacheMiB caches the most used MoE experts of a model whose experts sit in RAM on the
+	// GPU (llama-server --moe-cache-mib N); 0 = off. Worked with CUDA in the Qwen4 hand test;
+	// Vulkan refuses a cache buffer above its 2 GiB buffer limit.
+	MoECacheMiB int `json:"moe_cache_mib,omitempty"`
 }
+
+// MaxCPUTensors is the most cpu_tensors patterns a model may have.
+const MaxCPUTensors = 8
+
+// cpuTensorRe is an allowed cpu_tensors pattern: a regex over tensor names, nothing that could
+// end the argument (=, comma, space) or reach outside it.
+var cpuTensorRe = regexp.MustCompile(`^[A-Za-z0-9._*|()\[\]+?\\-]{1,128}$`)
 
 // KV cache types (config.runner.model_backends.<model>.kv_cache_type).
 const (
@@ -314,7 +334,8 @@ func backendsKey(m map[string]ModelBackend) string {
 		if n := m[k].NCPUMoe; n != nil {
 			moe = strconv.Itoa(*n)
 		}
-		fmt.Fprintf(&b, "%s=%s/%s/%t/%s/%s;", k, m[k].Backend, layers, m[k].NoHost, moe, m[k].KVCacheType)
+		fmt.Fprintf(&b, "%s=%s/%s/%t/%s/%s/%s/%t/%d;", k, m[k].Backend, layers, m[k].NoHost, moe, m[k].KVCacheType,
+			strings.Join(m[k].CPUTensors, ","), m[k].LazyMode, m[k].MoECacheMiB)
 	}
 	return b.String()
 }
@@ -1271,6 +1292,21 @@ func (c *NodeConfig) Validate() error {
 		default:
 			// the value becomes a llama-server argument: only the listed types pass
 			return fmt.Errorf("config: runner.model_backends[%q].kv_cache_type %q must be f16, q8_0 or q4_0", m, mb.KVCacheType)
+		}
+		if len(mb.CPUTensors) > MaxCPUTensors {
+			return fmt.Errorf("config: runner.model_backends[%q].cpu_tensors may hold at most %d patterns", m, MaxCPUTensors)
+		}
+		for _, p := range mb.CPUTensors {
+			// the pattern becomes part of a llama-server argument: only a plain tensor-name regex passes
+			if !cpuTensorRe.MatchString(p) {
+				return fmt.Errorf("config: runner.model_backends[%q].cpu_tensors: %q is not a tensor name pattern", m, p)
+			}
+			if _, err := regexp.Compile(p); err != nil {
+				return fmt.Errorf("config: runner.model_backends[%q].cpu_tensors: %q: %v", m, p, err)
+			}
+		}
+		if mb.MoECacheMiB < 0 || mb.MoECacheMiB > 65536 {
+			return fmt.Errorf("config: runner.model_backends[%q].moe_cache_mib must be 0..65536", m)
 		}
 	}
 	if g := c.Runner.MemoryGuard; g != nil {
