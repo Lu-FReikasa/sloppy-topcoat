@@ -839,10 +839,20 @@ class FixService:
                 )
             except FixError:
                 return None if start == 1 else "\n".join(parts)
-            parts.append(str(out.get("text") or ""))
+            text = str(out.get("text") or "")
+            end = int(out.get("end_line") or start)
+            if out.get("truncated") and "\n" in text:
+                # the node cuts a part at 24 KB, mid-line, and counts that line as read: its rest
+                # was lost and the file came back broken (live 2026-12-11, de.json: "invalid JSON"
+                # at line 1190). The cut line is dropped here and read again whole next time.
+                text = text.rsplit("\n", 1)[0]
+                parts.append(text)
+                start = end
+                continue
+            parts.append(text)
             if not out.get("more_after"):
                 break
-            start = int(out.get("end_line") or start) + 1
+            start = end + 1
         return "\n".join(parts) + "\n"
 
     async def verify(
