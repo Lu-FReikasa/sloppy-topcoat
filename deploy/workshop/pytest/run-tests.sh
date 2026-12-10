@@ -80,4 +80,9 @@ if [ -f "$WORK/web/package.json" ] && [ -d /opt/web/node_modules ]; then
   fi
   [ "$rc" -eq 0 ] && rc=$web
 fi
+if [ "$rc" -ne 0 ]; then
+  # the run output is kept from its end only: say again which hub tests failed
+  echo "=== hub failures (again)"
+  grep -E "^(FAILED|ERROR) " /tmp/hub-tests.log | head -n 15 | cut -c1-220
+fi
 exit $rc
