@@ -1159,13 +1159,26 @@ first); the hub keeps them while the node is off. **Aufwecken** on the node page
 or set `power.sleep_after_idle_seconds` so that the machine puts itself to sleep after that long
 without work (no model used, nothing loading, nobody at the machine; a loaded house model does
 not keep it awake). The node unloads its models first. A request that needs the node's house model
-wakes it again (Wake-on-LAN, see below); the house model loads again after the wake. The service account needs the right to suspend — both **unverified** on real hardware:
+wakes it again (Wake-on-LAN, see below); the house model loads again after the wake. The service account needs the right to suspend (Linux verified on a desktop with S3, 2026-12-10; Windows still **unverified** on real hardware):
 - Linux: a polkit rule, e.g. `/etc/polkit-1/rules.d/50-topcoat-suspend.rules`:
-  `polkit.addRule(function(a, s) { if (a.id == "org.freedesktop.login1.suspend" && s.user == "topcoat-node") { return polkit.Result.YES; } });`
+  `polkit.addRule(function(a, s) { if (s.user == "topcoat-node" && (a.id == "org.freedesktop.login1.suspend" || a.id == "org.freedesktop.login1.suspend-multiple-sessions")) { return polkit.Result.YES; } });`
+  (`suspend-multiple-sessions` is what logind asks while anyone else is logged in, an ssh session
+  included). Check: `sudo -u topcoat-node busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspend` answers `"yes"`.
 - Windows: the service account needs `SeShutdownPrivilege`; otherwise the error is in the node log
   and an `error` event.
-A sleeping node is *offline* for the hub; only **Aufwecken** brings it back. Waking by the gateway
-when a model lives only on a sleeping node is not built yet.
+A sleeping node is *offline* for the hub. **Aufwecken** on the node page wakes it, and so does a
+request that only the sleeping node's house model can answer: the gateway sends the packet and the
+request waits up to `TOPCOAT_WAKE_TIMEOUT_SECONDS` (240) for the node to connect (shown as *waking*
+in the activity). Only work someone waits for wakes a node: a chat, a research run, a task. Background
+work (chat summaries, notes, memory care, project batch runs) never does; it runs on the nodes that
+are up, so a timer cannot pull a machine out of its sleep at night. Measured on a Linux desktop with
+S3 sleep: about 55 s from the packet to the node being available again.
+
+*Hub and node in different subnets.* Check the path while the node is still awake: run
+`sudo tcpdump -n -i <eth0> udp port 9` on the node and press **Aufwecken**; nothing arriving means the
+router drops it. On OPNsense/pfSense add a pass rule on the hub's interface (UDP from the hub to the
+node, port 9) above any rule that blocks traffic between the networks; a static ARP entry for the node
+(*Interfaces → Neighbors*) keeps the router from forgetting a sleeping machine's MAC address.
 
 **Energy profile.** `balanced` (default) and `saver` make the node look at the hardware less often
 while nothing is loaded (factor 3 and 6; `saver` also reports less often); `performance` never
