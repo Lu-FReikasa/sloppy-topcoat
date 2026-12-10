@@ -996,3 +996,22 @@ async def test_a_followed_test_run_is_taken_up_when_the_dev_node_is_back(
     await asyncio.gather(*service._tasks)
     assert (await service.get(USER, fix.id)).state == "passed"
     assert sum(1 for c in tools.calls if c[1] == "repo.test_status") == 1
+
+
+@pytest.mark.asyncio
+async def test_verify_reads_the_draft_without_running_it(client: TestClient) -> None:
+    """A fault of the draft that the live code did not have is a problem before any workshop run
+    (draft_checks); one the live file already had is not the draft's."""
+
+    class Reading(FakeTools):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap != "repo.read":
+                return await super().invoke(caller, node, cap, data)
+            if data["path"] == "hub/src/topcoat_hub/x.py":
+                return {"ok": True, "output": {"text": "import os\n\nA = 1", "end_line": 3}}
+            return {"ok": False, "error": {"message": "not a file of this repository"}}
+
+    service = _service(client, Reading())
+    edit = [{"path": "hub/src/topcoat_hub/x.py", "old": "A = 1", "new": "import re\nA = 1"}]
+    _, problems = await service.verify(USER, edit)
+    assert problems == ["hub/src/topcoat_hub/x.py:3: re is imported but never used"]

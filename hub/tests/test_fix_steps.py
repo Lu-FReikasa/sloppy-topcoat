@@ -531,3 +531,19 @@ async def test_a_test_file_that_exists_gets_the_next_free_name() -> None:
     assert p is not None and await fs.settle_test(p, raw, read_live)
     assert p.test_path == raw["test"]["path"] == "hub/tests/test_x_3.py"
     assert fs.plan_problems(p, {**LIVE, **(await read_live([p.test_path]))}) == []
+
+
+@pytest.mark.asyncio
+async def test_the_test_step_sees_the_signatures_and_the_nearest_test() -> None:
+    """Live 2026-12-10: tests called functions with the wrong arguments and imported fakes from
+    the module under test; the test step now sees both the signatures and the existing test."""
+    p, _ = fs.parse_plan(plan())
+    assert p is not None
+    existing = "from tests.conftest import AUTH\n\n\nclass FakeTools:\n    pass\n"
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {x: existing if x == "hub/tests/test_x.py" else None for x in paths}
+
+    shown = await fs.test_context(p, {PATH: CODE}, read)
+    assert "def parse(text):" in shown and "class Service:" in shown
+    assert "hub/tests/test_x.py" in shown and "class FakeTools:" in shown
