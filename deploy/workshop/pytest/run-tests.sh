@@ -19,7 +19,7 @@ web_links() {
 GATE=/work
 if [ -f /work/web/package.json ] && [ -d /opt/web/node_modules ] && [ -d /work/hub/src/topcoat_hub ]; then
   if [ ! -e /work/.git ]; then   # /work may not be writable for this user (see below)
-    GATE=/tmp/gate; mkdir -p "$GATE" && cp -R --no-preserve=ownership /work/web "$GATE"/ || GATE=""
+    GATE=/tmp/gate; mkdir -p "$GATE" && cp -R --no-preserve=ownership /work/web /work/proto "$GATE"/ || GATE=""
   fi
   if [ -n "$GATE" ]; then
     echo "=== web gate: lint, typecheck"
