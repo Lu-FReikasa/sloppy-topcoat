@@ -860,7 +860,7 @@ class FixService:
         paths = {e.get("path", "") for e in edits}
         news = [f.get("path", "") for f in new_files or []]
         files = await self.read_live(user_id, sorted(paths | set(news)))
-        edits, problems, _ = check_edits(edits, {p: t for p, t in files.items() if p in paths})
+        edits, problems, after = check_edits(edits, {p: t for p, t in files.items() if p in paths})
         from topcoat_hub.fix_steps import _is_test_file, free_test_path
 
         async def read(more: list[str]) -> dict[str, str | None]:
@@ -881,6 +881,18 @@ class FixService:
                     f"file {path} exists already: a file of the draft must be new; change an "
                     "existing file with edits, or give the test a new file name"
                 )
+        if not problems:  # the draft as it will stand, read without running it (draft_checks)
+            from topcoat_hub import draft_checks
+
+            done = {p: t for p, t in after.items() if p in paths and t is not None}
+            done |= {f["path"]: f["content"] for f in new_files or []}
+
+            async def read_more(more: list[str]) -> dict[str, str | None]:
+                return await self.read_live(user_id, more)
+
+            problems += await draft_checks.draft_problems(
+                done, read_more, {f["path"] for f in new_files or []}, files
+            )
         return edits, problems
 
     async def read_live(self, user_id: uuid.UUID, paths: list[str]) -> dict[str, str | None]:
