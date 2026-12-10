@@ -407,7 +407,11 @@ class MemoryCare:
                 new = await store.change(item.id, reason=reason, actor="care", status="archived")
                 if new is None:
                     continue
-                await store.close_questions_about([item.id], "the note was archived unconfirmed")
+                # put-aside questions too: once the person restores the note, the old question
+                # must not archive it again on the next run; it is asked about anew
+                await store.close_questions_about(
+                    [item.id], "the note was archived unconfirmed", put_aside=True
+                )
                 await db.commit()
             stats["archived"] += 1
             stats["changes"].append(_change("archived", item, new.version, reason, undo="restore"))

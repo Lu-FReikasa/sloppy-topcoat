@@ -465,6 +465,14 @@ def test_a_stale_assumption_nobody_confirms_is_archived_after_the_wait(
     assert row(item)["status"] == "archived"
     entry = change(last_run(client), "archived")
     assert entry["undo"] == "restore" and "nobody confirmed" in entry["reason"]
+    # restored by the person: the old question no longer counts, so the next run asks again
+    # instead of archiving it straight away
+    r = client.post(f"/api/memory/{item}/restore", headers=AUTH)
+    assert r.status_code == 200, r.text
+    run_care(client)
+    assert row(item)["status"] == "active"
+    (again,) = client.get("/api/memory/questions", headers=AUTH).json()
+    assert again["id"] != question["id"] and again["origin"] == "unconfirmed"
 
 
 def _extraction(used: list[int]) -> Callable[[dict[str, Any]], str | None]:
