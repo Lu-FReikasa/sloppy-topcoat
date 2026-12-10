@@ -19,10 +19,9 @@ function icon(n: ProjectNode): string {
 export function label(n: ProjectNode, t: (key: string) => string): string {
   if (n.kind === "task" && n.status)
     return t(`project.taskStatuses.${n.status}`);
-  if (n.message) {
-    const kind = messageKind(n.message.type);
+  const kind = n.message ? messageKind(n.message.type) : null;
+  if (n.message && kind)
     return `${t(`project.messageKinds.${kind}`)} · ${t(`project.messageStates.${n.message.state}`)}`;
-  }
   if (n.kind === "report" && n.report_kind)
     return t(`project.reportKinds.${n.report_kind}`);
   return t("project.kindTopic");
@@ -101,9 +100,10 @@ export function ListView({
   );
 }
 
-function messageKind(type: string): string {
+/** The kind of a message for its list row; other types (the ".failure" ones) keep the report kind. */
+function messageKind(type: string): "order" | "request" | "result" | null {
   if (type === "project.order") return "order";
   if (type.endsWith(".request")) return "request";
   if (type.endsWith(".result")) return "result";
-  return type;
+  return null;
 }
