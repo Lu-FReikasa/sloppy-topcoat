@@ -20,6 +20,7 @@ NODES = [AMD, ALPHA]
         "node-amd runs a Radeon RX 7900 XTX with 24 GB VRAM",
         "Mein PC läuft mit Windows 11",
         "Der Rechner hat einen Ryzen 7 Prozessor",
+        "The NAS has 4 TB free",
     ],
 )
 def test_hardware_notes_are_device_facts(text: str) -> None:
@@ -35,6 +36,8 @@ def test_hardware_notes_are_device_facts(text: str) -> None:
         "Docker läuft auf vm-docker",
         "Arbeitet gern am Laptop im Garten",
         "The container web listens on port 8080",
+        "Has a 50 GB mobile data plan",
+        "Die Fotobibliothek ist etwa 200 GB groß",
     ],
 )
 def test_other_notes_are_not(text: str) -> None:
@@ -48,6 +51,8 @@ def test_the_subject_is_the_node_the_note_names_else_the_device_else_computer() 
     assert ms.subject_for("old-amd has 24 GB VRAM", NODES) == ms.Subject("node-amd", AMD.id)
     assert ms.subject_for("The worker laptop has an Iris Xe", NODES) == ms.Subject("worker laptop")
     assert ms.subject_for("Der Laptop hat 16 GB RAM", NODES) == ms.Subject("laptop")
+    # a possessive is no qualifier: the device is the laptop, not an "s laptop"
+    assert ms.subject_for("The admin's laptop has 16 GB RAM", NODES) == ms.Subject("laptop")
     assert ms.subject_for("Mein Gaming-PC hat eine RTX 4090", NODES) == ms.Subject("gaming-pc")
     assert ms.subject_for("Has an Intel Iris Xe with 0 GB graphics memory", NODES) == ms.Subject(
         ms.GENERIC

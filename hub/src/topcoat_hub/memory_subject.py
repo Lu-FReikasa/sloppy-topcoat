@@ -30,7 +30,7 @@ GENERIC = "computer"  # the subject of a device fact that names no device
 DEVICE_KINDS = ("person", "operational")
 SUBJECT_MAX = 80
 
-# hardware and a machine's system, in English and German; whole words, numbers with units
+# hardware and a machine's system, in English and German; whole words
 _HARDWARE = re.compile(
     r"(?<![\w-])(?:"
     r"v?ram|gpus?|cpus?|apus?|npus?|ssds?|hdds?|nvme|m\.2|"
@@ -41,11 +41,13 @@ _HARDWARE = re.compile(
     r"iris ?xe|geforce|rtx ?\d{3,4}\w*|gtx ?\d{3,4}\w*|radeon|"
     r"ryzen|threadripper|xeon|core ?i[3579]|celeron|pentium|snapdragon|apple m[1-9]\w*|"
     r"vulkan|cuda|rocm|"
-    r"windows (?:1[01]|server)|macos|ubuntu \d+|debian \d+|"
-    r"\d+(?:[.,]\d+)? ?(?:gb|gib|tb|tib|ghz)"
+    r"windows (?:1[01]|server)|macos|ubuntu \d+|debian \d+"
     r")(?![\w-])",
     re.I,
 )
+# a size or a clock speed: hardware only beside a device ("the NAS has 4 TB"), not on its own
+# ("a 50 GB data plan", "the photo library is 200 GB")
+_SIZE = re.compile(r"(?<![\w-])\d+(?:[.,]\d+)? ?(?:gb|gib|tb|tib|ghz)(?![\w-])", re.I)
 # what a device is called; the word before it, when it is no article or possessive, belongs to it.
 # The longer words also end a compound ("Arbeitslaptop", "Homeserver", "Gaming-Rechner").
 _LONG_DEVICES = (
@@ -56,7 +58,10 @@ _SHORT_DEVICES = (
     r"pcs?|nas|handys?|phones?|macs?|raspberry pis?|vms?|ger(?:ä|ae)te?|devices?|mini-?pcs?|"
     r"gaming-?pcs?"
 )
-_DEVICE = re.compile(rf"(?:([\w-]+)\s+)?\b([\w-]*(?:{_LONG_DEVICES})|(?:{_SHORT_DEVICES}))\b", re.I)
+# the qualifier is no possessive's tail ("the admin's laptop" names a "laptop", not an "s laptop")
+_DEVICE = re.compile(
+    rf"(?:(?<!['\u2019])\b([\w-]+)\s+)?\b([\w-]*(?:{_LONG_DEVICES})|(?:{_SHORT_DEVICES}))\b", re.I
+)
 _NOT_A_QUALIFIER = frozenset(
     {"the", "a", "an", "my", "your", "his", "her", "our", "their", "this", "that", "on", "in"}
     | {"of", "for", "with", "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen"}
@@ -105,7 +110,9 @@ async def known_nodes(db: AsyncSession) -> list[NodeRef]:
 
 def is_device_fact(text: str) -> bool:
     """Does the note describe a machine's hardware or system?"""
-    return _HARDWARE.search(text) is not None
+    if _HARDWARE.search(text) is not None:
+        return True
+    return _SIZE.search(text) is not None and _DEVICE.search(text) is not None
 
 
 def _names(text: str, names: Iterable[str]) -> bool:
