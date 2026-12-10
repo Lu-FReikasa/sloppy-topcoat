@@ -882,3 +882,87 @@ async def test_the_fix_routes_add_the_issue_only_to_the_list_of_running_fixes(
         assert "issue" not in gone.json()
     finally:
         client.app.state.fixes = before
+
+
+# --- a draft from a diff made by hand (issue 2.36) ------------------------------------------------
+
+HAND = (
+    "diff --git a/hub/src/topcoat_hub/x.py b/hub/src/topcoat_hub/x.py\n"
+    "--- a/hub/src/topcoat_hub/x.py\n+++ b/hub/src/topcoat_hub/x.py\n"
+    "@@ -1,3 +1,3 @@\n head\n-a = 1\n+a = 2\n tail\n"
+    "diff --git a/hub/tests/test_x.py b/hub/tests/test_x.py\nnew file mode 100644\n"
+    "--- /dev/null\n+++ b/hub/tests/test_x.py\n@@ -0,0 +1,2 @@\n+def test_x():\n+    assert True\n"
+)
+
+
+def test_a_hand_made_diff_becomes_edits_and_new_files() -> None:
+    edits, files, problems = fx.fix_from_diff(HAND)
+    assert problems == []
+    assert edits == [
+        {"path": "hub/src/topcoat_hub/x.py", "old": "head\na = 1\ntail", "new": "head\na = 2\ntail"}
+    ]
+    assert files == [{"path": "hub/tests/test_x.py", "content": "def test_x():\n    assert True\n"}]
+
+
+def test_a_removed_line_that_looks_like_a_header_stays_in_its_hunk() -> None:
+    diff = (
+        "diff --git a/docs/a.md b/docs/a.md\n--- a/docs/a.md\n+++ b/docs/a.md\n"
+        "@@ -1,3 +1,3 @@\n top\n--- rule\n+++ rule 2\n end\n"
+    )
+    edits, _, problems = fx.fix_from_diff(diff)
+    assert problems == []
+    assert edits[0]["old"] == "top\n-- rule\nend"
+    assert edits[0]["new"] == "top\n++ rule 2\nend"
+
+
+@pytest.mark.parametrize(
+    ("diff", "word"),
+    [
+        ("diff --git a/hub/x.py b/hub/x.py\ndeleted file mode 100644\n", "deleted or renamed"),
+        ("diff --git a/hub/x.py b/hub/y.py\nrename from hub/x.py\n", "renamed"),
+        (
+            "diff --git a/hub/x.py b/hub/x.py\nBinary files a/hub/x.py and b/hub/x.py differ\n",
+            "binary",
+        ),
+        (
+            "diff --git a/etc/x.py b/etc/x.py\n--- a/etc/x.py\n+++ b/etc/x.py\n"
+            "@@ -1,2 +1,2 @@\n a\n-b\n+c\n",
+            "not a file under",
+        ),
+        (
+            "diff --git a/hub/x.py b/hub/x.py\n--- a/hub/x.py\n+++ b/hub/x.py\n@@ -0,0 +1 @@\n+x\n",
+            "without context",
+        ),
+        ("nothing here", "changes nothing"),
+    ],
+)
+def test_a_diff_that_is_no_draft_is_refused(diff: str, word: str) -> None:
+    _, _, problems = fx.fix_from_diff(diff)
+    assert any(word in p for p in problems), problems
+
+
+@pytest.mark.asyncio
+async def test_a_hand_made_diff_is_a_draft_held_against_the_live_code(client: TestClient) -> None:
+    class Reading(FakeTools):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap != "repo.read":
+                return await super().invoke(caller, node, cap, data)
+            if data["path"] == "hub/src/topcoat_hub/x.py":
+                return {"ok": True, "output": {"text": "head\na = 1\ntail", "end_line": 3}}
+            return {"ok": False, "error": {"message": "not a file of this repository"}}
+
+    issue = await _issue(client)
+    service = _service(client, Reading())
+    fix = await service.create_from_diff(ADMIN, issue.id, "By hand", HAND)
+    assert fix.state == "draft" and fix.run_id is None
+    assert fix.edits[0]["new"] == "head\na = 2\ntail"
+    assert fix.files[0]["path"] == "hub/tests/test_x.py"
+    # a diff that does not fit the live code is refused with the reason, nothing is stored
+    stale = HAND.replace("-a = 1", "-a = 9")
+    with pytest.raises(fx.FixError) as bad:
+        await service.create_from_diff(ADMIN, issue.id, "", stale)
+    assert bad.value.code == "bad_diff" and "not in the file" in bad.value.message
+    # only an admin files one
+    with pytest.raises(fx.FixError) as nope:
+        await service.create_from_diff(Caller(USER, False, "api"), issue.id, "", HAND)
+    assert nope.value.status == 403

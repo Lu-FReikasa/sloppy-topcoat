@@ -207,6 +207,84 @@ def parse_fix(text: str) -> tuple[str, list[dict[str, str]], list[dict[str, str]
     return summary, edits, files, problems
 
 
+_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def fix_from_diff(diff: str) -> tuple[list[dict[str, str]], list[dict[str, str]], list[str]]:
+    """``(edits, files, problems)`` of a unified diff (``git diff`` against the live code): a hunk
+    becomes one edit (its context and removed lines are the old text, its context and added lines
+    the new one), a new file becomes a file of the draft. A deleted, renamed or binary file is a
+    problem: a draft only edits or adds. The edits then go through :func:`check_edits` like those
+    of a model's draft."""
+    edits: list[dict[str, str]] = []
+    files: list[dict[str, str]] = []
+    problems: list[str] = []
+    lines = (diff or "").replace("\r\n", "\n").split("\n")
+    i, n = 0, len(lines)
+    path = ""
+    is_new = False
+    new_lines: list[str] = []
+    while i < n:
+        line = lines[i]
+        if line.startswith("diff --git "):
+            if is_new and path:
+                files.append({"path": path, "content": "\n".join(new_lines) + "\n"})
+            path, is_new, new_lines = "", False, []
+            m = re.match(r"diff --git a/(.+) b/(.+)$", line)
+            path = m.group(2) if m else ""
+            if not m or m.group(1) != m.group(2):
+                problems.append(f"{line[:120]}: a renamed file is not a draft")
+                path = ""
+        elif line.startswith("new file mode"):
+            is_new = True
+        elif line.startswith(("deleted file mode", "rename from", "rename to")):
+            problems.append(f"{path or line[:80]}: a deleted or renamed file is not a draft")
+            path = ""
+        elif line.startswith(("Binary files", "GIT binary patch")):
+            problems.append(f"{path or line[:80]}: a binary file is not a draft")
+            path = ""
+        elif (m := _HUNK.match(line)) and path:
+            old_n = int(m.group(2) if m.group(2) is not None else 1)
+            new_n = int(m.group(4) if m.group(4) is not None else 1)
+            old_part: list[str] = []
+            new_part: list[str] = []
+            i += 1
+            while i < n and (old_n > 0 or new_n > 0):
+                body = lines[i]
+                tag, text = body[:1], body[1:]
+                if tag == " " or body == "":
+                    old_part.append(text)
+                    new_part.append(text)
+                    old_n, new_n = old_n - 1, new_n - 1
+                elif tag == "-":
+                    old_part.append(text)
+                    old_n -= 1
+                elif tag == "+":
+                    new_part.append(text)
+                    new_n -= 1
+                i += 1
+            while i < n and lines[i].startswith("\\"):  # "\ No newline at end of file"
+                i += 1
+            if is_new:
+                new_lines.extend(new_part)
+            elif not any(ln.strip() for ln in old_part):
+                problems.append(f"{path}: a hunk without context lines cannot be placed (use -U3)")
+            elif old_part != new_part:
+                edits.append({"path": path, "old": "\n".join(old_part), "new": "\n".join(new_part)})
+            continue
+        i += 1
+    if is_new and path:
+        files.append({"path": path, "content": "\n".join(new_lines) + "\n"})
+    for item in [*edits, *files]:
+        if not _path_ok(item["path"]):
+            problems.append(f"{item['path']!r} is not a file under {PLACES}")
+    if not edits and not files and not problems:
+        problems.append("the diff changes nothing")
+    if len(edits) + len(files) > MAX_EDITS:
+        problems.append(f"at most {MAX_EDITS} edits and files")
+    return edits, files, problems
+
+
 def content_hash(edits: list[dict[str, str]], files: list[dict[str, str]]) -> str:
     raw = json.dumps({"edits": edits, "files": files}, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(raw.encode()).hexdigest()
@@ -671,6 +749,32 @@ class FixService:
             await db.commit()
             await db.refresh(row)
         return row
+
+    async def create_from_diff(
+        self, caller: Caller, issue_id: uuid.UUID, summary: str, diff: str
+    ) -> IssueFix:
+        """A draft from a diff made by hand (``git diff`` against the live code). It is held
+        against the live code like a model's draft and then goes the same way: the click applies
+        it in the workshop, the tests run, only a passed fix is rolled out. An admin only; the
+        hub still runs nothing the workshop has not tested."""
+        if not caller.admin:
+            raise FixError(403, "admin", "only an admin files a draft from a diff")
+        async with self.sessionmaker() as db:
+            issue = await db.get(ProjectNode, issue_id)
+        if issue is None or issue.user_id != caller.user_id:
+            raise FixError(404, "not_found", "no such issue")
+        edits, files, problems = fix_from_diff(diff)
+        if not problems:
+            edits, problems = await self.verify(caller.user_id, edits, files)
+        if problems:
+            raise FixError(422, "bad_diff", "; ".join(problems)[:1500])
+        size = sum(len(e["old"]) + len(e["new"]) for e in edits) + sum(
+            len(f["content"]) for f in files
+        )
+        if size > MAX_BYTES:
+            raise FixError(422, "bad_diff", f"the diff is larger than {MAX_BYTES} characters")
+        summary = " ".join((summary or "").split())[:500] or f"Handmade fix for {issue.number}"
+        return await self.create(caller.user_id, issue_id, None, summary, edits, files)
 
     async def of_issue(self, user_id: uuid.UUID, issue_id: uuid.UUID) -> list[IssueFix]:
         async with self.sessionmaker() as db:
