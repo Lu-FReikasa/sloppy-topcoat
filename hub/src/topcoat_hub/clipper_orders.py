@@ -122,7 +122,7 @@ async def _ask(state: Any, model: str, system: str, text: str) -> str | None:
     payload = {
         "stream": False,
         "temperature": 0,
-        "max_tokens": 1500,
+        "max_tokens": 3000,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
     }
     try:
