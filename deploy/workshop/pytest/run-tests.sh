@@ -28,6 +28,24 @@ if [ -f /work/web/package.json ] && [ -d /opt/web/node_modules ] && [ -d /work/h
   fi
 fi
 
+# Hub gate: ruff and the type check against its baseline, before the hub suite (live 2026-12-11, 2.37:
+# a draft passed a NodeInventory row where a dict was wanted and called node_summary with keywords it
+# does not take; mypy names both in 15 s, the suite found them after 15 min). Line length and import
+# order are left to the formatter (mechanical; RUF100 then flags the noqa of E501). Both checks run, so
+# one run names all faults. Caches go to /tmp: the copy may not be writable for this user.
+if [ -f /work/hub/scripts/mypy_baseline.py ]; then
+  echo "=== hub gate: ruff, mypy"
+  export MYPY_CACHE_DIR=/tmp/mypy-cache RUFF_CACHE_DIR=/tmp/ruff-cache
+  HUBGATE=/work/hub
+  if [ ! -w /work/hub ]; then
+    mkdir -p /tmp/hubgate && cp -R --no-preserve=ownership /work/hub /tmp/hubgate/ && HUBGATE=/tmp/hubgate/hub
+  fi
+  gate=0
+  ( cd "$HUBGATE" && "$PY" -m ruff check --output-format concise --extend-ignore E501,I001,RUF100 src tests ) || gate=1
+  ( cd "$HUBGATE" && "$PY" scripts/mypy_baseline.py ) || gate=1
+  [ "$gate" = 0 ] || exit 65
+fi
+
 # The hub tests need PostgreSQL with pgvector. The container has no network and a read-only root,
 # so the database lives in /tmp and is gone with the container.
 PGBIN=$(ls -d /usr/lib/postgresql/*/bin | tail -n 1)
