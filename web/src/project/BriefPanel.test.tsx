@@ -40,6 +40,14 @@ describe("the brief for Claude (B1)", () => {
     );
   });
 
+  it("drafts a mockup through the issue_mockup program", async () => {
+    const { api } = setup(false);
+    fireEvent.click(screen.getByRole("button", { name: "Mockup entwerfen" }));
+    await waitFor(() =>
+      expect(api.iterateProjectNode).toHaveBeenCalledWith("t1", { feedback: "", keep: false, program: "issue_mockup" }),
+    );
+  });
+
   it("copies only a brief the hub found ready, and files it first", async () => {
     const { api, writeText } = setup(false);
     fireEvent.click(screen.getByRole("button", { name: "Brief öffnen" }));

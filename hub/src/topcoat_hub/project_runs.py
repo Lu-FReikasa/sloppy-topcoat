@@ -36,6 +36,7 @@ from topcoat_hub import (
     clock,
     issue_report,
     local_review,
+    mockup,
     model_facts,
     model_profiles,
     persona_draft,
@@ -151,6 +152,8 @@ OUTCOME_TEXT = {
     "security-relevant changes still go to Claude)",
     "review_changes": "local review: findings against the brief or the baseline (see the review)",
     "review_unclear": "local review: the run gave no clear answer (see the review)",
+    "mockup_drawn": "mockup written and drawn in en and de at 1920 and 1366 (see the pictures)",
+    "mockup_no_pictures": "mockup written; the workshop browser drew no pictures (see the result)",
 }
 
 
@@ -1154,6 +1157,8 @@ class RunService:
             text, review_outcome, problems = self._review_report(
                 node.id if node is not None else None, text
             )
+        if name == programs.MOCKUP_PROGRAM and text:
+            text, problems = await self._mockup(user_id, task_id, text)
         if name in (programs.STEPS_PROGRAM, programs.PLAN_PROGRAM) and text:
             text, problems = await self._fix_in_steps(
                 user_id,
@@ -1181,6 +1186,8 @@ class RunService:
             outcome = "brief_open" if problems else "brief_ready"
         elif name == programs.REVIEW_PROGRAM:
             outcome = review_outcome
+        elif name == programs.MOCKUP_PROGRAM and text:
+            outcome = "mockup_no_pictures" if problems else "mockup_drawn"
         elif name == programs.ISSUE_CHECK_PROGRAM and text:
             shown = issue_report.render(text)
             if shown is not None:  # the form (X2 step 2); else the Markdown of a model without it
@@ -1835,6 +1842,47 @@ class RunService:
             await db.commit()
         section = "\n\n## Vorschau\n\n" + "\n\n".join(lines) if lines else ""
         return section, shot.note
+
+    async def _mockup(
+        self, user_id: uuid.UUID, task_id: uuid.UUID, text: str
+    ) -> tuple[str, list[str]]:
+        """A run of ``issue_mockup`` (B4): its HTML cleaned, drawn by the workshop browser in en
+        and de, the pictures kept by the hub (report_images, shown only to this person) and the
+        HTML below them. Returns the result and, without pictures, why."""
+        from topcoat_hub.models import ReportImage
+        from topcoat_hub.tools import Caller
+
+        html, removed = mockup.clean(mockup.extract(text))
+        tools = getattr(self._agents, "tools", None)
+        if tools is not None and not hasattr(tools, "usable_tools"):
+            tools = getattr(tools, "tools", None)
+        shots = mockup.Shots(note="no node tools in this hub")
+        if tools is not None:
+            user = await self._user(user_id)
+            caller = Caller(user_id, user.is_admin, "agent", application="dev", task_id=task_id)
+            try:
+                shots = await mockup.take(tools, self._sessionmaker, caller, html)
+            except Exception as exc:  # a picture is a bonus: the HTML stands without it
+                log.warning("mockup pictures failed", exc_info=True)
+                shots = mockup.Shots(note=str(exc)[:300])
+        lines: list[str] = []
+        async with self._sessionmaker() as db:
+            for caption, data in shots.pictures:
+                image = ReportImage(
+                    user_id=user_id,
+                    task_id=task_id,
+                    content_type="image/jpeg",
+                    data=data,
+                    image_url="workshop:browser.shot",
+                    page_url="",
+                    caption=caption,
+                )
+                db.add(image)
+                await db.flush()
+                lines.append(f"![{caption}](/api/reports/images/{image.id})")
+            await db.commit()
+        problems = [] if lines else [shots.note or "no pictures"]
+        return mockup.report(html, removed, lines, shots.note), problems
 
     async def _look(
         self,

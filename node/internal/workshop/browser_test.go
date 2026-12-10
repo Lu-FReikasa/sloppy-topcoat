@@ -238,6 +238,37 @@ func TestBrowserOpenPutsTheThemeIntoTheMailbox(t *testing.T) {
 	}
 }
 
+func TestBrowserOpenPutsTheMockupIntoTheMailbox(t *testing.T) {
+	fb := &fakeBrowser{}
+	f := browserFixture(t, fb, nil)
+	page := "<!DOCTYPE html><html><body><span lang=\"en\">Save</span></body></html>"
+	open := f.must(t, "browser.open", map[string]any{"repo": "demo", "mockup": page})
+	if open["mockup"] != true || open["theme"] != nil {
+		t.Fatalf("open: %v", open)
+	}
+	raw, err := os.ReadFile(filepath.Join(fb.spec.NodeBoxDir, "mockup.html"))
+	if err != nil || string(raw) != page {
+		t.Fatalf("mockup.html: %q %v", raw, err)
+	}
+	if _, err := os.Stat(filepath.Join(fb.spec.NodeBoxDir, "theme.json")); err == nil {
+		t.Fatal("a theme.json without a theme")
+	}
+}
+
+func TestBrowserOpenRefusesABadMockup(t *testing.T) {
+	f := browserFixture(t, &fakeBrowser{}, nil)
+	theme := map[string]any{"key": "abend"}
+	for _, in := range []map[string]any{
+		{"repo": "demo", "mockup": strings.Repeat("x", 257<<10)},
+		{"repo": "demo", "mockup": "<p>x</p>", "theme": theme},
+		{"repo": "demo", "mockup": 3},
+	} {
+		if _, err := f.call(t, "browser.open", in); err == nil {
+			t.Errorf("%v: accepted", in["mockup"])
+		}
+	}
+}
+
 func TestBrowserMailboxIsWritableForTheHelper(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("file modes")

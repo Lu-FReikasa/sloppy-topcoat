@@ -55,6 +55,7 @@ export function BriefPanel({
         <strong>{t("issues.brief")}</strong>
       </p>
       <p className="small">{t("issues.briefHelp")}</p>
+      <p className="small">{t("issues.mockupHelp")}</p>
       <div className="project-actions">
         <button
           type="button"
@@ -65,6 +66,13 @@ export function BriefPanel({
           }}
         >
           {t("issues.briefDraft")}
+        </button>
+        <button
+          type="button"
+          disabled={busy || running}
+          onClick={() => void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_mockup" }))}
+        >
+          {t("issues.mockupDraft")}
         </button>
         <button type="button" disabled={busy} onClick={() => (text === null ? void open() : close())}>
           {text === null ? t("issues.briefOpen") : t("issues.briefClose")}

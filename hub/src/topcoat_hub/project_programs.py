@@ -188,6 +188,7 @@ REPORT_PROGRAMS = (
     "issue_plan",
     "issue_brief",
     "issue_review",
+    "issue_mockup",
 )
 # an issue (project_issues.py): the check finds the cause, the fix writes the edits (issue_fixes.py)
 ISSUE_PROGRAMS = (
@@ -198,6 +199,7 @@ ISSUE_PROGRAMS = (
     "issue_plan",
     "issue_brief",
     "issue_review",
+    "issue_mockup",
 )
 ISSUE_CHECK_PROGRAM = "issue_check"
 FIX_PROGRAM = "issue_fix"
@@ -211,6 +213,8 @@ PLAN_PROGRAM = "issue_plan"
 BRIEF_PROGRAM = "issue_brief"
 # a local review of the issue's newest fix (B3, local_review.py): read-only, one ask, no tool
 REVIEW_PROGRAM = "issue_review"
+# a mockup of a screen as HTML and CSS (B4, mockup.py): drawn by the workshop browser, read-only
+MOCKUP_PROGRAM = "issue_mockup"
 FIX_PROGRAMS = (FIX_PROGRAM, STEPS_PROGRAM, PLAN_PROGRAM)
 DEFAULT_PROGRAMS = {"research": "research_report"}
 CHECKLIST_PROGRAM = "checklist_check"

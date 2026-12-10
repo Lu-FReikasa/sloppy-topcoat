@@ -3541,6 +3541,7 @@
       "probe_test": "Einen kleinen Test schreiben, der eine Vermutung einer Untersuchung ausprobiert",
       "issue_plan": "Den beschlossenen Plan eines Issues Schritt für Schritt ausführen",
       "issue_review": "Einen Fix gegen seinen Brief und die Sicherheitsregeln prüfen (nur lesend)",
+      "issue_mockup": "Ein Mockup eines Bildschirms als HTML und CSS aus dem Brief eines Issues zeichnen",
       "issue_brief": "Einen Brief für eine Claude-Code-Sitzung aus einem Issue schreiben",
       "decompose": "Eine große Aufgabe in geprüfte Teilaufgaben zerlegen",
       "checklist_check": "Die Checkliste einer Aufgabe abarbeiten, ein Punkt pro neuem Lauf"
@@ -4486,6 +4487,8 @@
     "briefCopied": "Kopiert und als Iteration abgelegt.",
     "reviewLocal": "Lokal prüfen",
     "reviewLocalHelp": "Eine nur lesende Prüfung des neuesten Fixes durch das lokale Modell: sein Diff gegen die Abnahme des Briefs, die Sicherheitsregeln und die Texte in en/de. Sie filtert vor; sicherheitsrelevante Änderungen gehen weiter an Claude.",
+    "mockupDraft": "Mockup entwerfen",
+    "mockupHelp": "Das lokale Modell schreibt den Bildschirm als HTML und CSS; der Werkstatt-Browser zeichnet ihn auf Englisch und Deutsch mit 1920 und 1366 Pixeln. Bilder und HTML landen unter dem Issue; das HTML gehört in den Abschnitt Mockup des Briefs.",
     "briefReady": "Fertig: jede Stelle ist gefunden, keine Frage offen.",
     "briefNotReady": "Noch nicht fertig:",
     "probes": "Versuche in der Werkstatt.",
