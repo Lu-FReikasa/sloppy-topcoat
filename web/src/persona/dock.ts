@@ -26,7 +26,8 @@ export interface DockState {
    *  only text, so prepared changes and hand-overs were there but nobody could see them): the
    *  check whose changes are prepared, and the hand-over that waits to be sent. */
   changesFor: string | null;
-  handoverId: string | null;
+  /** The order the newest answer prepared (D142): its Akte and node, to open at its card. */
+  order: { project: string; node: string } | null;
   /** The newest answer offered a research that is not started yet: its question and message. */
   offer: { question: string; messageId: number } | null;
 }
@@ -40,7 +41,7 @@ export const EMPTY_DOCK: DockState = {
   last: null,
   taskId: null,
   changesFor: null,
-  handoverId: null,
+  order: null,
   offer: null,
 };
 
@@ -50,25 +51,25 @@ function offerOf(m: ChatMessage): DockState["offer"] {
   return o && !o.started ? { question: o.question, messageId: m.id } : null;
 }
 
-/** The hand-over a stored answer links to (`#/handovers/<id>`, api/chat.py). */
-const HANDOVER_LINK = /#\/handovers\/([0-9a-f-]{36})/i;
+/** The order a stored answer links to (`#/project/<akte>/<node>`, chat_engine/answer.py, D142). */
+const ORDER_LINK = /#\/project\/([0-9a-f-]{36})\/([0-9a-f-]{36})/i;
 
 /** What a stored conversation left waiting: the newest report's prepared changes, the newest
- *  answer's hand-over. */
+ *  answer's order. */
 export function waitingOf(
   messages: readonly ChatMessage[],
-): Pick<DockState, "changesFor" | "handoverId" | "offer"> {
+): Pick<DockState, "changesFor" | "order" | "offer"> {
   let changesFor: string | null = null;
-  let handoverId: string | null = null;
+  let order: DockState["order"] = null;
   let offer: DockState["offer"] = null;
   for (const m of messages) {
     if (m.role !== "assistant") continue;
     if (m.kind === "report" && m.report?.changes_for) changesFor = m.report.changes_for;
-    const link = HANDOVER_LINK.exec(m.content);
-    if (link?.[1]) handoverId = link[1];
+    const link = ORDER_LINK.exec(m.content);
+    if (link?.[1] && link[2]) order = { project: link[1], node: link[2] };
     offer = offerOf(m) ?? (m.kind === "say" || !m.kind ? null : offer);
   }
-  return { changesFor, handoverId, offer };
+  return { changesFor, order, offer };
 }
 
 /** How many bubbles the talk keeps: the column shows them, the perch only the newest; the whole
@@ -142,7 +143,7 @@ export function dockReduce(s: DockState, a: DockAction): DockState {
         last: null,
         taskId: null,
         changesFor: null,
-        handoverId: null,
+        order: null,
         offer: null,
       };
     case "conversation":
@@ -167,8 +168,8 @@ export function dockReduce(s: DockState, a: DockAction): DockState {
         case "report":
           // the hub's card of the check: what it prepared waits for a click
           return ev.message.report?.changes_for ? { ...s, changesFor: ev.message.report.changes_for } : s;
-        case "handover":
-          return { ...s, handoverId: ev.id };
+        case "order":
+          return { ...s, order: { project: ev.project, node: ev.node } };
         case "discard":
           return { ...s, answer: "" };
         case "activity": {

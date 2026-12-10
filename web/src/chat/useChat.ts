@@ -162,9 +162,9 @@ export function useChat(
               dispatch({ type: "stream_event", id, event });
               // a note may have been written, corrected or questioned: look at the questions again
               if (event.type === "memory") announceMemoryChange();
-              // the assistant prepared a hand-over: the inbox shows the dossier to send
-              if (event.type === "handover")
-                requestOpen({ module: "page.handovers", props: { id: event.id } });
+              // the assistant prepared an order (D142): the Akte opens at its card to release it
+              if (event.type === "order")
+                requestOpen({ module: "page.project", props: { project: event.project, node: event.node } });
             }
           } catch (err) {
             if (err instanceof UnauthorizedError) return;

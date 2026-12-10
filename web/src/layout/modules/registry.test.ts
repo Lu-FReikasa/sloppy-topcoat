@@ -115,6 +115,14 @@ describe("every address of a page (old bookmarks, links in pages) leads to a vie
     expect(routeToModule(parseRoute("#/admin/nodes"))?.module).toBe("page.overview");
     expect(routeToModule(parseRoute("#/dev"))?.module).toBe("page.workshop");
     expect(routeToModule(parseRoute("#/admin/nodes/abc"))).toEqual({ module: "page.node", props: { id: "abc" } });
+    // D142: an order's link in a chat answer opens its Akte at the order
+    const akte = "8c2f0e4a-1b7d-4c3e-9a55-0d6b2e9f1a77";
+    const node = "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+    expect(routeToModule(parseRoute(`#/project/${akte}/${node}`))).toEqual({
+      module: "page.project",
+      props: { project: akte, node },
+    });
+    expect(routeToModule(parseRoute("#/project"))).toEqual({ module: "page.project", props: {} });
   });
 
   it("does not offer a module that cannot open without props", () => {

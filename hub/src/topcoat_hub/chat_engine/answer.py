@@ -100,6 +100,7 @@ from topcoat_hub.models import (
     Message,
     Node,
     NodeInventory,
+    Project,
     ProjectChangeSet,
 )
 from topcoat_hub.project_base import ProjectError, user_zone
@@ -410,7 +411,7 @@ async def _answer(
             message = await _store_answer(request, user, turn, text, **meta("complete"))
             stored = True
             if proposed is not None:
-                yield chat.sse("handover", proposed)
+                yield chat.sse("order", proposed)
             yield chat.sse("done", {"message": message})
             return
         if tool_called and on_tool is not None and not error:
@@ -1303,7 +1304,7 @@ async def _handover_answer_events(
     message = await _store_answer(request, user, turn, text, status="complete", error=None)
     yield chat.sse("delta", {"text": text})
     if proposed is not None:
-        yield chat.sse("handover", proposed)
+        yield chat.sse("order", proposed)
     yield chat.sse("done", {"message": message})
 
 
@@ -1785,6 +1786,8 @@ def project_owner(turn: Turn) -> str | None:
     return None
 
 
+AKTEN_PROGRAM = "project"  # the program of the Akten: named, never given an order (D142)
+
 # what a program is called in the answer that proposes a hand-over to it
 PROGRAM_NAMES = {lang: applications.names(lang) for lang in ("de", "en")}
 
@@ -1826,7 +1829,9 @@ async def _handover_targets(
                 # research with sources and a report (2026-11-13: a hand-over "to Research" went
                 # to Projekte, because Research was never offered)
                 what.insert(0, "a thorough research with sources, filed as a report")
-            if what:
+            if what and (template.key in secretary.targets() or template.key == AKTEN_PROGRAM):
+                # D142: only Clipper's employees take orders; Akten is offered so a question about
+                # an Akte is pointed there instead of a check without project tools
                 out.append((template.key, ", ".join(what)))
     return tuple(out)
 
@@ -1834,46 +1839,136 @@ async def _handover_targets(
 async def _propose_handover(
     request: Request, user: CurrentUser, turn: Turn, arguments: str
 ) -> tuple[str, dict[str, Any] | None]:
-    """The model called ``hand_over``: prepare the dossier (status ``proposed``) and say so. The
-    person reads it in the inbox and sends it; nothing leaves this conversation before (D15)."""
-    from topcoat_hub.handover import HandoverError
-    from topcoat_hub.handover import view as handover_view
+    """The model called ``hand_over``: the work becomes an order in the Akte this turn is filed
+    into, "Secretary" while there is none (D142, replacing the hand-over dossier of D65). A change
+    of code is a ``project.order`` to Development that waits for the person's click on its card
+    (D15/D83); reading work goes to its employee at once (D112). Returns the answer's text and
+    where the order is (``{"project", "node"}``) for the page to open, or ``None``."""
+    from topcoat_hub import clipper_orders
 
+    state = services(request)
     lang = hub_language(turn.language, turn.last_user_text)  # the language of the question
     to, wanted = chat_tools.handover_from(arguments)
     targets = dict(turn.handover_targets)
     name = PROGRAM_NAMES[lang].get(to, to)
-    if to not in targets:
+    de = lang == "de"
+    if to not in targets or turn.conversation_id is None:
         return (
-            "Das kann ich hier nicht beantworten, und es gibt kein Programm, an das ich es "
-            "übergeben könnte."
-            if lang == "de"
-            else "I cannot answer this here, and there is no program I could hand it to."
+            "Das kann ich hier nicht beantworten, und es gibt kein Programm, das es übernehmen "
+            "könnte."
+            if de
+            else "I cannot answer this here, and there is no program that could take it."
         ), None
-    try:
-        proposed = await services(request).handovers.prepare(
-            user, to, conversation_id=turn.conversation_id, note=wanted or None
-        )
-    except HandoverError as exc:
-        log.info("chat: the hand-over to %s could not be prepared: %s", to, exc.code)
+    if to not in secretary.targets():
+        # the Akten themselves (D142): no order, the person reads the Akte or asks me about it
         return (
-            f"Dafür ist {name} zuständig, aber die Übergabe ließ sich nicht vorbereiten."
-            if lang == "de"
-            else f"{name} is the program for this, but the hand-over could not be prepared."
+            f"Das steht in deinen Akten: öffne sie unter **{name}**, oder frag mich, was in einer "
+            "bestimmten Akte steht."
+            if de
+            else f"That is in your Akten: open them in **{name}**, or ask me what an Akte holds."
         ), None
-    # where it is, as a link that stays in the conversation (2026-11-13: the text sent the person
-    # to the inbox, where hand-overs are not, and the talk at a window showed no button)
-    link = f"#/handovers/{proposed.id}"
-    text = (
-        f"Dafür ist **{name}** zuständig. Ich habe eine Übergabe vorbereitet, sie ist noch nicht "
-        f"abgeschickt: [Übergabe ansehen und abschicken]({link}) (in Start unter „Übergaben“). "
-        "Erst wenn du sie abschickst, geht sie raus; die Antwort kommt dann in deinen Posteingang."
-        if lang == "de"
-        else f"That is what **{name}** is for. I prepared a hand-over; it is not sent yet: "
-        f'[See and send the hand-over]({link}) (in Start under "Hand-overs"). Only when you send '
-        "it does it go out; the answer then comes to your inbox."
+    akte = (
+        await akten.TurnFilings(state.sessionmaker).project_of(user.uuid, turn.message_id)
+        if turn.message_id is not None
+        else None
     )
-    return text, handover_view(proposed)
+    if to != clipper_orders.TARGET:
+        # Research and Administration only read: the order goes at once, as the secretary's
+        decision = secretary.Route(
+            "hand_on",
+            to,
+            " ".join((wanted or turn.last_user_text).split())[: secretary.TOPIC_CHARS],
+            report_when_done=True,
+        )
+        return await _reading_order(request, user, turn, decision, akte, name, de), None
+    model = str(
+        (
+            await state.gateway.resolver.resolve(
+                "answer", application=turn.application or "chat", if_none="default"
+            )
+        ).requested
+    )
+    try:
+        drafted = await clipper_orders.draft(
+            state,
+            user,
+            model=turn.pinned or model,
+            conversation_id=turn.conversation_id,
+            request=wanted,
+            akte_id=akte,
+            chat_message_id=turn.message_id,
+        )
+    except (clipper_orders.OrderDraftError, ProjectError) as exc:
+        reason = getattr(exc, "message", None) or str(exc)
+        log.info("chat: the order for %s could not be drafted: %s", to, reason)
+        return (
+            f"Dafür ist {name} zuständig, aber der Auftrag ließ sich nicht vorbereiten ({reason})."
+            if de
+            else f"{name} is the program for this, but the order could not be prepared ({reason})."
+        ), None
+    node = drafted.node
+    goal = str(((node.payload or {}).get("spec") or {}).get("goal") or "")
+    short = goal if len(goal) <= 160 else goal[:157].rsplit(" ", 1)[0] + " …"
+    link = f"#/project/{drafted.project_id}/{node.id}"
+    async with state.sessionmaker() as db:
+        title = await db.scalar(select(Project.title).where(Project.id == drafted.project_id))
+    where = (
+        (f"in der Akte „{title}“" if drafted.in_akte else "im Sekretariat")
+        if de
+        else (f"in the Akte “{title}”" if drafted.in_akte else "in Secretary")
+    )
+    waits = node.msg_state == "awaiting_click"
+    if de:
+        text = f"Ich habe einen Auftrag an **{name}** vorbereitet: „{short}“. Er liegt {where}"
+        text += (
+            f" und wartet auf deinen Klick: [Auftrag ansehen und freigeben]({link}). Erst dann "
+            "geht er raus; ich sage dir hier Bescheid, wenn er fertig ist."
+            if waits
+            else f" und ist im Rahmen deiner Vollmacht schon unterwegs: [Auftrag ansehen]({link})."
+        )
+    else:
+        text = f"I prepared an order for **{name}**: “{short}”. It is {where}"
+        text += (
+            f" and waits for your click: [See and release the order]({link}). Only then does it "
+            "go out; I'll tell you here when it is done."
+            if waits
+            else f" and already on its way inside your mandate: [See the order]({link})."
+        )
+    return text, {"project": str(drafted.project_id), "node": str(node.id)}
+
+
+async def _reading_order(
+    request: Request,
+    user: CurrentUser,
+    turn: Turn,
+    decision: secretary.Route,
+    akte: uuid.UUID | None,
+    name: str,
+    de: bool,
+) -> str:
+    """Reading work the model handed on: the secretary's order, at once (D112), in the Akte."""
+    from topcoat_hub.message_service import MessageService
+
+    state = services(request)
+    say = SECRETARY_SAY["de" if de else "en"]
+    service = MessageService(
+        ProjectStore(state.sessionmaker, PERSON, state.settings.hub_timezone),
+        state.agents,
+        getattr(state, "proposals", None),
+    )
+    try:
+        handed = await secretary.hand_on(
+            service, user.uuid, user.is_admin, turn.conversation_id, decision,
+            chat_message_id=turn.message_id, model=turn.pinned, project_id=akte,
+        )  # fmt: skip
+    except (ValueError, ProjectError) as exc:
+        return say["failed"].format(reason=str(exc)[:200], who=name)
+    if handed.order.status == "failed":
+        return say["failed"].format(reason=handed.reason[:200], who=name)
+    text = say["handed"].format(who=name, topic=decision.topic) + say["report"]
+    if handed.reason:
+        text += say["held"].format(reason=handed.reason)
+    return text
 
 
 async def _can_decide(request: Request, turn: Turn) -> bool:

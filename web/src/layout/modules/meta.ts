@@ -142,6 +142,11 @@ export function routeToModule(route: Route): { module: string; props: Props; mov
       return { module: `page.${route.view}`, props: route.id ? { id: route.id } : {} };
     case "node":
       return { module: "page.node", props: { id: route.id } };
+    case "project":
+      return {
+        module: "page.project",
+        props: { ...(route.project ? { project: route.project } : {}), ...(route.node ? { node: route.node } : {}) },
+      };
     case "model":
       return { module: "page.model", props: { name: route.name } };
     default: {

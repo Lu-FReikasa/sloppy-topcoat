@@ -800,12 +800,12 @@ def handover_tool(targets: dict[str, str]) -> dict[str, Any]:
         "function": {
             "name": "hand_over",
             "description": (
-                "Propose to hand the user's request to another program of this assistant, which "
+                "Give the user's request as an order to another program of this assistant, which "
                 "has tools this conversation does not have: "
                 + "; ".join(f"{key}: {what}" for key, what in targets.items())
                 + ". Call it when the request needs one of those (for example a look at the "
-                "user's servers from a chat that has no server tools). It only prepares the "
-                "hand-over; the user reads it and sends it."
+                "user's servers, or a change of code). A change is only prepared: it waits in "
+                "the user's case file for their click; reading work starts at once."
             ),
             "parameters": {
                 "type": "object",
@@ -813,7 +813,10 @@ def handover_tool(targets: dict[str, str]) -> dict[str, Any]:
                     "to": {"type": "string", "enum": list(targets)},
                     "request": {
                         "type": "string",
-                        "description": "the request in full, understandable without this chat",
+                        "description": (
+                            "the request in full, understandable without this chat, with every "
+                            "fact the conversation settled"
+                        ),
                     },
                 },
                 "required": ["to"],
@@ -832,7 +835,7 @@ def handover_from(arguments: str) -> tuple[str, str]:
         return "", ""
     to = obj.get("to") if isinstance(obj.get("to"), str) else ""
     request = obj.get("request") if isinstance(obj.get("request"), str) else ""
-    return to.strip(), " ".join(request.split())[:2000]
+    return to.strip(), " ".join(request.split())[:4000]
 
 
 def focus_from(arguments: str) -> str:

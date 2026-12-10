@@ -4175,7 +4175,7 @@
       "more": "more …",
       "call": "Call the assistant to this window (AltGr+C)",
       "changesWaiting": "Confirm {{count}} prepared change(s)",
-      "handoverWaiting": "See and send the hand-over",
+      "orderWaiting": "An order waits for you",
       "none": "No assistant figure is installed. An admin can install or enable one under Administration › Plug-ins."
     }
   },
