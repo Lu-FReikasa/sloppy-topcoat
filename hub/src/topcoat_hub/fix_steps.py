@@ -738,6 +738,27 @@ async def run_steps(
     out = Outcome()
     base_edits, base_files = base or ([], [])
     base_paths = {e["path"] for e in base_edits}
+    if base_files:
+        # the files of the red draft are kept only when they read clean (live 2026-12-11, 2.32:
+        # every repair carried the old test file that imported a fake from the module under
+        # test, and the whole draft was refused for it again and again)
+        async def with_base(paths: list[str]) -> dict[str, str | None]:
+            # the modules as the red draft's edits left them: its test imports what they added
+            live = await read(sorted(set(paths) | base_paths))
+            _, misfit, after = check_edits(base_edits, live)
+            texts = live if misfit else after
+            return {p: texts.get(p) for p in paths}
+
+        kept = []
+        for f in base_files:
+            text, _ = draft_checks.without_unused_imports(f["path"], f["content"])
+            bad = draft_checks.file_problems(f["path"], text, new=True)
+            bad += await draft_checks.import_problems({f["path"]: text}, with_base)
+            if bad:
+                out.log.append(f"Entwurf davor: {f['path']} verworfen ({bad[0][:200]})")
+            else:
+                kept.append({**f, "content": text})
+        base_files = kept
 
     async def read_state(paths: set[str]) -> dict[str, str | None]:
         nonlocal base_edits
