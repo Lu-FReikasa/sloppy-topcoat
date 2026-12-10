@@ -4921,8 +4921,6 @@
       "stopped": "Stopped"
     },
     "reportWhenDone": "I'll tell you here when it is done.",
-    "talkDirectly": "Talk to {{employee}} directly",
-    "openFailed": "The conversation could not be opened. Please try again.",
     "retry": "Try again",
     "retryFailed": "It could not be started again. Please try once more later."
   },
