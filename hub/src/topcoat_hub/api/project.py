@@ -1972,6 +1972,33 @@ async def live_fixes(request: Request, user: CurrentUser = Depends(api_user)) ->
     return {"fixes": out}
 
 
+class FixDiff(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    summary: str = Field(default="", max_length=500)
+    diff: str = Field(min_length=1, max_length=400_000)
+
+
+@router.post("/nodes/{node_id}/fixes", response_model=FixOut, response_model_exclude_unset=True)
+async def file_fix_from_diff(
+    node_id: uuid.UUID,
+    body: FixDiff,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """A draft of an issue from a diff made by hand. It is tested and rolled out like any draft:
+    the click on it and the click on the passed fix stay the signed-in admin's."""
+    from topcoat_hub.issue_fixes import FixError, fix_view
+    from topcoat_hub.tools import Caller
+
+    try:
+        fix = await services(request).fixes.create_from_diff(
+            Caller.of(user), node_id, body.summary, body.diff
+        )
+    except FixError as exc:
+        raise _fix_refused(exc) from exc
+    return fix_view(fix)
+
+
 @router.post("/fixes/{fix_id}/apply", response_model=FixOut, response_model_exclude_unset=True)
 async def apply_fix(
     fix_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
