@@ -20,10 +20,18 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = await mkdtemp(join(tmpdir(), "topcoat-browser-selftest-"));
 
 // the helper wants `lib/` next to it (the image copies it there); from a checkout it is in web/scripts
-const helperDir = join(root, "helper");
+const helperDir = join(root, "opt", "helper");
 await mkdir(helperDir, { recursive: true });
 await cp(join(here, "helper.mjs"), join(helperDir, "helper.mjs"));
 await cp(existsSync(join(here, "lib")) ? join(here, "lib") : join(here, "..", "..", "..", "web", "scripts", "lib"), join(helperDir, "lib"), { recursive: true });
+// lib/fake-hub.mjs reads the Clipper figure from ../../../hub/... beside lib/ (in the image /hub, as
+// for /opt/helper/lib); the copy sits at <root>/opt/helper/lib, so the file goes to <root>/hub/...
+const clipper = join("hub", "src", "topcoat_hub", "plugin_data", "clipper.json");
+const clipperFrom = [join(here, "..", "..", clipper), join(here, "..", "..", "..", clipper)].find((p) => existsSync(p));
+if (clipperFrom) {
+  await mkdir(dirname(join(root, clipper)), { recursive: true });
+  await cp(clipperFrom, join(root, clipper));
+}
 
 const work = join(root, "work");
 await mkdir(join(work, "web", "dist"), { recursive: true });
