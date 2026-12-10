@@ -7,6 +7,27 @@ if [ ! -f /work/hub/pyproject.toml ] || [ ! -d /work/hub/src/topcoat_hub ]; then
     exec "$PY" -m pytest -p no:cacheprovider "$@"
 fi
 
+# Web gate first (live 2026-12-10: two of four drafts ran the 14 minute hub suite and then failed on one
+# tsc or eslint line that takes seconds to find). Lint and typecheck of web/ run before the hub tests and
+# a failure ends the run at once. Its header is not WEB_MARK and no hub summary follows, so the hub
+# counts it as the draft's own failure, not as the image's. The web tests stay at the end.
+web_links() {
+  ( cd "$1/web" && mkdir -p node_modules \
+    && for pkg in /opt/web/node_modules/* /opt/web/node_modules/.[!.]*; do \
+         ln -sfn "$pkg" "node_modules/$(basename "$pkg")"; done )
+}
+GATE=/work
+if [ -f /work/web/package.json ] && [ -d /opt/web/node_modules ] && [ -d /work/hub/src/topcoat_hub ]; then
+  if [ ! -e /work/.git ]; then   # /work may not be writable for this user (see below)
+    GATE=/tmp/gate; mkdir -p "$GATE" && cp -R --no-preserve=ownership /work/web "$GATE"/ || GATE=""
+  fi
+  if [ -n "$GATE" ]; then
+    echo "=== web gate: lint, typecheck"
+    export HOME=/tmp
+    ( web_links "$GATE" && cd "$GATE/web" && npm run --silent lint && npm run --silent typecheck ) || exit 65
+  fi
+fi
+
 # The hub tests need PostgreSQL with pgvector. The container has no network and a read-only root,
 # so the database lives in /tmp and is gone with the container.
 PGBIN=$(ls -d /usr/lib/postgresql/*/bin | tail -n 1)
@@ -44,17 +65,18 @@ cd "$WORK/hub" || exit 73
 rc=$?
 "$PGBIN/pg_ctl" -D /tmp/pgdata -m immediate stop > /dev/null 2>&1
 
-# The web checks of the same repository (the project's own scripts): typecheck, lint, tests. The
-# packages are in the image; the root file system is read-only, so the copy gets a writable
-# node_modules of links to them (the tools write their caches there). A failure in either part
-# fails the run.
+# The web checks of the same repository: lint and typecheck ran in the gate above (GATE is set), the
+# tests run here. The header stays the one the hub looks for (issue_fixes.WEB_MARK). The packages
+# are in the image; the root file system is read-only, so the copy gets a writable node_modules of
+# links to them. A failure fails the run.
 if [ -f "$WORK/web/package.json" ] && [ -d /opt/web/node_modules ]; then
   echo "=== web: lint, typecheck, tests"
   web=0
-  ( cd "$WORK/web" && mkdir -p node_modules \
-    && for pkg in /opt/web/node_modules/* /opt/web/node_modules/.[!.]*; do \
-         ln -sfn "$pkg" "node_modules/$(basename "$pkg")"; done \
-    && npm run --silent lint && npm run --silent typecheck && npm test ) || web=$?
+  if [ -n "${GATE:-}" ]; then
+    ( web_links "$WORK" && cd "$WORK/web" && npm test ) || web=$?
+  else
+    ( web_links "$WORK" && cd "$WORK/web" && npm run --silent lint && npm run --silent typecheck && npm test ) || web=$?
+  fi
   [ "$rc" -eq 0 ] && rc=$web
 fi
 exit $rc
