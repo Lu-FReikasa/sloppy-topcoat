@@ -114,3 +114,24 @@ def test_waking_on_demand_can_be_switched_off(client: TestClient, connect) -> No
 def test_several_broadcast_addresses_are_allowed() -> None:
     assert broadcasts("10.0.0.255, 10.1.0.255") == ["10.0.0.255", "10.1.0.255"]
     assert broadcasts("") == ["255.255.255.255"]
+
+
+def test_background_work_never_wakes_a_node(client: TestClient, connect) -> None:
+    """A timer must not pull a sleeping machine out of its standby (geonosis, 2026-12-10); a
+    chat request for the same model still does."""
+    from topcoat_hub.gateway import GatewayError, background_work
+
+    _asleep(client, connect, timeout=20)
+    client.app.state.wake = WakeThat()
+    gateway = client.app.state.gateway
+
+    @background_work
+    async def summary() -> str:
+        try:
+            await gateway.route("big@node-a")
+        except GatewayError as exc:
+            return exc.code
+        return "routed"
+
+    assert client.portal.call(summary) == "model_unavailable"
+    assert client.app.state.wake.sent == []

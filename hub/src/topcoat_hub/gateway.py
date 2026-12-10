@@ -1363,11 +1363,15 @@ class Gateway:
         offline (asleep), that node is woken and the request waits for it (plan step 1.7, E2):
         it shows as ``waking`` in the activity, and ends with ``wake_timeout`` when the node does
         not come within ``wake_timeout_seconds``.
+
+        Background work (summaries, notes, memory care) never wakes a node: a machine that sleeps
+        to save power must not be pulled out of it at night by a timer. It runs on the nodes that
+        are up, or waits (2026-12-10, geonosis standby).
         """
         try:
             return await self._candidates(model, pin)
         except GatewayError as exc:
-            if exc.code != "model_unavailable" or self.waker is None:
+            if exc.code != "model_unavailable" or self.waker is None or _IN_BACKGROUND_WORK.get():
                 raise
             asleep = await self._sleeping_house_nodes(model, pin)
             if not asleep:
