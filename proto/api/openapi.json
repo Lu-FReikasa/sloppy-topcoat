@@ -1746,6 +1746,131 @@
     "title": "BranchStep",
     "type": "object"
    },
+   "BriefBody": {
+    "additionalProperties": false,
+    "properties": {
+     "text": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "BriefBody",
+    "type": "object"
+   },
+   "BriefCheck": {
+    "additionalProperties": false,
+    "description": "A brief for Claude held against its rules and the live code (claude_brief.py, B1).",
+    "properties": {
+     "places": {
+      "items": {
+       "$ref": "#/components/schemas/BriefPlace"
+      },
+      "title": "Places",
+      "type": "array"
+     },
+     "problems": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ready",
+     "problems",
+     "places"
+    ],
+    "title": "BriefCheck",
+    "type": "object"
+   },
+   "BriefFiled": {
+    "additionalProperties": false,
+    "properties": {
+     "places": {
+      "items": {
+       "$ref": "#/components/schemas/BriefPlace"
+      },
+      "title": "Places",
+      "type": "array"
+     },
+     "problems": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "report": {
+      "title": "Report",
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "problems",
+     "places",
+     "report"
+    ],
+    "title": "BriefFiled",
+    "type": "object"
+   },
+   "BriefPlace": {
+    "additionalProperties": false,
+    "properties": {
+     "end": {
+      "title": "End",
+      "type": "integer"
+     },
+     "line": {
+      "title": "Line",
+      "type": "integer"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "line",
+     "end",
+     "ok"
+    ],
+    "title": "BriefPlace",
+    "type": "object"
+   },
+   "BriefText": {
+    "additionalProperties": false,
+    "properties": {
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "BriefText",
+    "type": "object"
+   },
    "Budget": {
     "additionalProperties": false,
     "properties": {
@@ -7522,7 +7647,7 @@
      "program": {
       "anyOf": [
        {
-        "pattern": "^issue_(check|fix|steps|investigate|plan)$",
+        "pattern": "^issue_(check|fix|steps|investigate|plan|brief)$",
         "type": "string"
        },
        {
@@ -36982,6 +37107,147 @@
      }
     },
     "summary": "Node At"
+   }
+  },
+  "/api/project/nodes/{node_id}/brief": {
+   "get": {
+    "description": "The issue's newest brief for Claude (B1, claude_brief.py), or the empty template. A draft\ncomes from a run of ``issue_brief`` (``/iterate`` with that program).",
+    "operationId": "get_brief_api_project_nodes__node_id__brief_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "node_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Node Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BriefText"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Brief"
+   },
+   "post": {
+    "description": "The person's click on \"Copy\" (B1, D15: not an API key): a ready brief is filed as the\nissue's newest iteration (the GUI copies it to the clipboard); one that is not ready answers\n422 with its problems. The hub sends it nowhere.",
+    "operationId": "file_brief_api_project_nodes__node_id__brief_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "node_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Node Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BriefBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BriefFiled"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "File Brief"
+   }
+  },
+  "/api/project/nodes/{node_id}/brief/check": {
+   "post": {
+    "description": "The brief as the person edited it, held against its rules and the live code: sections\nfilled, no open question, every ``path:line`` resolves. Changes nothing.",
+    "operationId": "check_brief_api_project_nodes__node_id__brief_check_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "node_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Node Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BriefBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BriefCheck"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Check Brief"
    }
   },
   "/api/project/nodes/{node_id}/complete": {

@@ -77,6 +77,29 @@ class GivenPlan(Answer):
     plan: dict[str, Any]
 
 
+class BriefPlace(Answer):
+    path: str
+    line: int
+    end: int
+    ok: bool
+
+
+class BriefCheck(Answer):
+    """A brief for Claude held against its rules and the live code (claude_brief.py, B1)."""
+
+    ready: bool
+    problems: list[str]
+    places: list[BriefPlace]
+
+
+class BriefText(Answer):
+    text: str
+
+
+class BriefFiled(BriefCheck):
+    report: str
+
+
 class RunResult(Answer):
     id: str
     number: str

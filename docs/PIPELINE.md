@@ -21,6 +21,19 @@ Nothing in the pipeline writes code into a repository by itself: every change is
 The programs `issue_check`, `issue_fix` (the whole fix in one answer) and `issue_steps` (plan and steps in one run)
 can still be chosen there; the GUI uses the two above.
 
+## A brief for Claude (`claude_brief.py`)
+
+Work too large for the local agents goes to a Claude Code session as one Markdown brief (local-first
+workflow). **Brief for Claude** in the issue panel: *Draft with the local model* runs `issue_brief`
+(reads the live code, writes the brief, read-only); the person edits it; *Check* holds it against its
+rules (`POST /api/project/nodes/{id}/brief/check`); *Copy* is enabled only for a ready brief, files it as
+the issue's newest iteration (`POST .../brief`, the person's click) and puts it on the clipboard.
+Fixed sections: Goal, Today vs wanted, Places (`path:line`), Acceptance, Tests to add, Mockup,
+Decisions taken, Open questions, Security notes. Ready means every section is filled (Mockup and
+Decisions may say "none"), Open questions says "none", every place stands in the live code (the
+workshop's `topcoat/live`), and a change under `web/src/` names its strings in en and de. The hub sends
+the brief nowhere.
+
 ## The investigation (`issue_investigation.py`)
 
 - A **lead** model reads the issue, the wiki paragraphs that name what the issue names, and everything found so far.

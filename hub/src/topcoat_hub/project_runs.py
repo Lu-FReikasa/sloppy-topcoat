@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub import (
     applications,
     build_info,
+    claude_brief,
     clock,
     issue_report,
     model_facts,
@@ -143,6 +144,8 @@ OUTCOME_TEXT = {
     '"Übernehmen und testen"',
     "diagnosis": "diagnosis written from the code read (not checked by another model)",
     "question_for_person": "the code read does not show the cause: the report asks you a question",
+    "brief_ready": "brief for Claude drafted: every place resolves and no question is open",
+    "brief_open": "brief for Claude drafted: open questions or places to settle (see the brief)",
 }
 
 
@@ -370,6 +373,10 @@ def blocker_results(
         body = (found.body or "")[:max_chars]
         parts.append(f"### {task.number} {task.title}\n{body}")
     return BLOCKER_HEADER + "\n\n" + "\n\n".join(parts) if parts else ""
+
+
+# the first line of a brief for Claude the person copied (B1): a side result, never the issue's plan
+BRIEF_COPIED = "**Stand:** Brief für Claude, von der Person freigegeben"
 
 
 class RunService:
@@ -1126,6 +1133,10 @@ class RunService:
         if name == programs.FIX_PROGRAM and text:
             text, problems = await self._fix_draft(user_id, task_id, text)
             notes += problems
+        if name == programs.BRIEF_PROGRAM and text:
+            node = await self._node_of(user_id, task_id)
+            text = claude_brief.normalized(text, node.title if node is not None else "")
+            problems = (await self.check_brief(user_id, text)).problems
         if name in (programs.STEPS_PROGRAM, programs.PLAN_PROGRAM) and text:
             text, problems = await self._fix_in_steps(
                 user_id,
@@ -1149,6 +1160,8 @@ class RunService:
                 issue = {"node": str(node_id)}
         elif name in programs.FIX_PROGRAMS and text:
             outcome = "fix_refused" if problems else "fix_drafted"
+        elif name == programs.BRIEF_PROGRAM and text:
+            outcome = "brief_open" if problems else "brief_ready"
         elif name == programs.ISSUE_CHECK_PROGRAM and text:
             shown = issue_report.render(text)
             if shown is not None:  # the form (X2 step 2); else the Markdown of a model without it
@@ -1482,9 +1495,10 @@ class RunService:
     async def issue_plan(self, user_id: uuid.UUID, node_id: uuid.UUID) -> dict[str, Any] | None:
         """The settled plan of an issue: the plan of its newest result, when that result is an
         investigation whose plan the hub accepted; ``None`` otherwise (a later run, a fix of the
-        plan, filed its own result)."""
+        plan, filed its own result). A brief for Claude (B1), drafted or copied, is a side result:
+        it does not hide the plan."""
         async with self._sessionmaker() as db:
-            latest = await db.scalar(
+            reports = await db.scalars(
                 select(ProjectNode)
                 .where(
                     ProjectNode.user_id == user_id,
@@ -1498,10 +1512,18 @@ class RunService:
                     ),
                 )
                 .order_by(ProjectNode.created_at.desc())
-                .limit(1)
+                .limit(20)
             )
-            found = RUN_REF.search(latest.body or "") if latest is not None else None
-            task = await db.get(AgentTask, uuid.UUID(found.group(1))) if found else None
+            task: AgentTask | None = None
+            for latest in reports:
+                if (latest.body or "").startswith(BRIEF_COPIED):
+                    continue  # the person's copy of a brief
+                found = RUN_REF.search(latest.body or "")
+                task = await db.get(AgentTask, uuid.UUID(found.group(1))) if found else None
+                drafted = (task.diagnosis or {}).get("program") if task is not None else None
+                if drafted == programs.BRIEF_PROGRAM:
+                    continue  # a drafted brief
+                break
         if task is None or task.user_id != user_id:
             return None
         diagnosis = task.diagnosis or {}
@@ -1589,6 +1611,64 @@ class RunService:
             user_id, node.id, status="in_review", task_id=task_id, reason="Plan vorgegeben"
         )
         return plan_raw, []
+
+    # -- a brief for Claude (B1, claude_brief.py) --
+
+    async def check_brief(self, user_id: uuid.UUID, text: str) -> claude_brief.Check:
+        """The brief held against its rules and the live code: every place is read from the
+        workshop's live branch (none is read when there is no workshop: then no place resolves)."""
+        files: dict[str, str | None] = {}
+        wanted = claude_brief.paths(text)[: claude_brief.MAX_PLACES]
+        if wanted and self.fixes is not None:
+            files = await self.fixes.read_live(user_id, wanted)
+        return claude_brief.check(text, files)
+
+    async def newest_brief(self, user_id: uuid.UUID, node_id: uuid.UUID) -> str:
+        """The issue's newest brief (drafted by ``issue_brief`` or copied by the person), else the
+        empty template."""
+        from topcoat_hub import project_issues
+
+        node, _project = await self._store.load(user_id, node_id)
+        if not project_issues.is_issue(node):
+            raise RunError("only an issue has a brief")
+        reports = sorted(
+            (n for n in await self._children(user_id, node.id) if n.kind == "report"),
+            key=lambda n: n.created_at,
+            reverse=True,
+        )
+        return claude_brief.newest([r.body or "" for r in reports]) or claude_brief.template(
+            node.title
+        )
+
+    async def file_brief(
+        self, user_id: uuid.UUID, node_id: uuid.UUID, text: str
+    ) -> tuple[uuid.UUID | None, claude_brief.Check]:
+        """The person's click on "Copy" (B1): a ready brief is filed as the issue's newest
+        iteration and the GUI copies it; one that is not ready is refused with its problems. The
+        brief goes nowhere else: the person carries it to Claude."""
+        from topcoat_hub import project_issues
+        from topcoat_hub.project_store import ProjectStore
+
+        node, _project = await self._store.load(user_id, node_id)
+        if not project_issues.is_issue(node):
+            raise RunError("only an issue has a brief")
+        text = claude_brief.normalized(text, node.title)
+        checked = await self.check_brief(user_id, text)
+        if not checked.ready:
+            return None, checked
+        report = await ProjectStore(self._sessionmaker, self._store.actor).create_node(
+            user_id,
+            node.project_id,
+            kind="report",
+            title=f"Brief: {node.title}"[:200],
+            body=f"{BRIEF_COPIED}\n\n{text}",
+            parent_id=node.id,
+            report_kind="document",
+        )
+        await IterationStore(self._sessionmaker, self._store.actor).file(
+            user_id, node.id, report.id, {"feedback": "brief for Claude copied"}
+        )
+        return report.id, checked
 
     async def _fix_in_steps(
         self,

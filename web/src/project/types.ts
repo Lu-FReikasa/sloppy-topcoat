@@ -228,6 +228,13 @@ export interface IssuePlan {
   test: { path: string; do: string };
 }
 
+/** A brief for Claude held against its rules and the live code (hub claude_brief.py, B1). */
+export interface BriefCheck {
+  ready: boolean;
+  problems: string[];
+  places: { path: string; line: number; end: number; ok: boolean }[];
+}
+
 /** A sub-task of a large task: its body carries the spec the hub reads back (hub vorhaben.spec_of). */
 export function isSubtask(node: Pick<ProjectNode, "kind" | "body">): boolean {
   return node.kind === "task" && /```teilaufgabe\s*\n/.test(node.body ?? "");
