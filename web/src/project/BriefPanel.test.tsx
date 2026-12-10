@@ -30,7 +30,11 @@ function setup(ready: boolean) {
 describe("the brief for Claude (B1)", () => {
   it("drafts with the local model through the issue_brief program", async () => {
     const { api } = setup(false);
+    fireEvent.click(screen.getByRole("button", { name: "Brief öffnen" }));
+    await screen.findByRole("textbox", { name: "Brief für Claude" });
     fireEvent.click(screen.getByRole("button", { name: "Mit dem lokalen Modell entwerfen" }));
+    // the open text would be the old brief: the panel closes, "Open" reads the new draft
+    expect(screen.queryByRole("textbox", { name: "Brief für Claude" })).toBeNull();
     await waitFor(() =>
       expect(api.iterateProjectNode).toHaveBeenCalledWith("t1", { feedback: "", keep: false, program: "issue_brief" }),
     );

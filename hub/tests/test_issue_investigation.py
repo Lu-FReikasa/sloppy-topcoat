@@ -176,7 +176,7 @@ async def test_the_rounds_end_and_the_last_one_is_told_so() -> None:
 @pytest.mark.asyncio
 async def test_the_settled_plan_is_the_one_of_the_newest_result(client: TestClient) -> None:
     from topcoat_hub.project_events import PERSON
-    from topcoat_hub.project_runs import RunService
+    from topcoat_hub.project_runs import BRIEF_COPIED, RunService
 
     sm = client.app.state.sessionmaker
     store = ProjectStore(sm)
@@ -205,6 +205,19 @@ async def test_the_settled_plan_is_the_one_of_the_newest_result(client: TestClie
                                 report_kind="document")  # fmt: skip
         if program == "issue_investigate":
             assert await runs.issue_plan(USER, issue.id) == plan
+            # a brief for Claude (B1), drafted by a run or copied by the person, is a side result:
+            # "Plan umsetzen" stays
+            bid = uuid.uuid4()
+            async with sm() as db:
+                brief = {"program": "issue_brief", "report": {"text": "b"}}
+                db.add(AgentTask(id=bid, user_id=USER, prompt="p", title="t", status="done",
+                                 diagnosis=brief))  # fmt: skip
+                await db.commit()
+            for body in (f"# Brief for Claude: Leer\n\n_Lauf: {bid}_", f"{BRIEF_COPIED}\n\nb"):
+                await store.create_node(USER, project.id, kind="report", title="Brief",
+                                        body=body, parent_id=issue.id,
+                                        report_kind="document")  # fmt: skip
+                assert await runs.issue_plan(USER, issue.id) == plan
     # the fix of the plan filed its own result: the plan is carried out, no button any more
     assert await runs.issue_plan(USER, issue.id) is None
 
