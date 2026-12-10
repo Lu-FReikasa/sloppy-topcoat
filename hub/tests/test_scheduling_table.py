@@ -161,7 +161,7 @@ def test_the_table_is_stored_and_shown_with_what_each_row_comes_to(
 ) -> None:
     view = put_table(client, {"research": {"models": ["small"], "nodes": ["node-laptop"]}}).json()
     assert view["rows"] == {"research": {"models": ["small"], "nodes": ["node-laptop"]}}
-    assert view["keys"][-3:] == ["check", "background", "api"]
+    assert view["keys"][-4:] == ["check", "background", "api", "embed"]
     assert view["preview"]["research"]["node"] == "node-laptop"
     assert "table" in view["preview"]["research"]["reason"]
     assert client.get("/api/scheduling/applications", headers=AUTH).json()["rows"] == view["rows"]
