@@ -789,7 +789,8 @@
         "pet": "About your pet",
         "family": "About your family",
         "other": "Which of these is right?",
-        "care": "Check a note"
+        "care": "Check a note",
+        "confirm": "Is this still true?"
       },
       "intro": "My notes contradict each other and I cannot tell which one is true:",
       "notesAbout": "My notes on this:",
@@ -800,6 +801,9 @@
       "write": "Or write what is true",
       "placeholder": "e.g. I live in …",
       "send": "Send",
+      "unconfirmedIntro": "I only assumed this, nobody confirmed it, and it is getting old. I will not use it until you confirm it:",
+      "stillTrue": "Yes, still true",
+      "notTrue": "Not true",
       "careIntro": "A check of my systems shows something different from what you told me:",
       "observed": "The check showed: “{{text}}”"
     },

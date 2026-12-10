@@ -55,6 +55,9 @@ class CareConfig:
     archive_reliability: float = 0.25
     archive_idle_days: float = 90.0
     volatile_ttl_hours: float = 24.0
+    # #945: stale assumptions wait for the person's word (a question), then are archived
+    unconfirmed_max_open: int = 3
+    unconfirmed_wait_days: float = 30.0
 
     @classmethod
     def of(cls, s: Any) -> "CareConfig":
@@ -75,6 +78,8 @@ class CareConfig:
             archive_reliability=s.memory_archive_reliability,
             archive_idle_days=s.memory_archive_idle_days,
             volatile_ttl_hours=s.memory_volatile_ttl_hours,
+            unconfirmed_max_open=s.memory_unconfirmed_max_open,
+            unconfirmed_wait_days=s.memory_unconfirmed_wait_days,
         )
 
 
@@ -154,6 +159,17 @@ def stage(item: Any, now: datetime | None = None, cfg: CareConfig = DEFAULT) -> 
     if value >= cfg.stage_older:
         return "older"
     return "stale"
+
+
+def unconfirmed(item: Any, now: datetime | None = None, cfg: CareConfig = DEFAULT) -> bool:
+    """#945: only an assumption (nobody stated or checked it) and gone stale. Such a note is not
+    recalled unasked: it waits for the person's confirmation (a memory question) or is archived.
+    A note mirrored from a note file is never one (the file wins)."""
+    return (
+        getattr(item, "evidence", "doc") == "assumption"
+        and getattr(item, "source_type", None) != "kb"
+        and stage(item, now, cfg) == "stale"
+    )
 
 
 def expiry_for(now: datetime | None, cfg: CareConfig = DEFAULT) -> datetime | None:

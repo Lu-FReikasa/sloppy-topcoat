@@ -241,6 +241,8 @@ says otherwise.
 | `TOPCOAT_MEMORY_ARCHIVE_USEFULNESS` | `float` | `0.3` | a note is archived only if usefulness AND reliability are below these AND it has not been used for this many days (age alone never archives) |
 | `TOPCOAT_MEMORY_ARCHIVE_RELIABILITY` | `float` | `0.25` |  |
 | `TOPCOAT_MEMORY_ARCHIVE_IDLE_DAYS` | `float` | `90` |  |
+| `TOPCOAT_MEMORY_UNCONFIRMED_MAX_OPEN` | `int` | `3` | #945: a note that is only an assumption and has gone stale is not recalled unasked; the care run asks the person about it (a memory question in the inbox, at most this many open at a time) and archives it when nobody confirmed it this many days after the question |
+| `TOPCOAT_MEMORY_UNCONFIRMED_WAIT_DAYS` | `float` | `30` |  |
 | `TOPCOAT_MEMORY_CARE_HOUR` | `int` | `3` | The care run: nightly at this hour (server time; -1 = no fixed hour), and when the hub has been idle; the tick looks this often (0 = never on its own, the GUI can still start a run). |
 | `TOPCOAT_MEMORY_CARE_INTERVAL_SECONDS` | `float` | `900` |  |
 | `TOPCOAT_MEMORY_CARE_MAX_NOTES` | `int` | `10` | unused since D124 (the care run checks no note); still shown in the GUI's care settings |

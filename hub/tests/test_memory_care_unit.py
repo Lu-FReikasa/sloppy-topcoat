@@ -2,6 +2,7 @@
 the model sees, usefulness and "used", expiry, archive, the plan of a care run
 and the night boundary — all with an explicit ``now`` (a fake clock)."""
 
+import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -11,7 +12,7 @@ import pytest
 from topcoat_hub import chat
 from topcoat_hub import memory_care as mc
 from topcoat_hub.config import Settings
-from topcoat_hub.memory_care_service import night_boundary, plan_for
+from topcoat_hub.memory_care_service import first_asked, night_boundary, plan_for
 
 NOW = datetime(2026, 10, 1, 3, 0, tzinfo=UTC)
 
@@ -302,3 +303,56 @@ def test_a_mirrored_profile_with_a_check_hint_is_no_work_for_the_run() -> None:
     )
     plan = plan_for([profile], [], NOW, mc.DEFAULT)
     assert plan.archive == [] and not plan.has_work  # never archived either: the file wins
+
+
+# --- unconfirmed assumptions (#945) -------------------------------------------------------------
+
+
+def test_only_a_stale_assumption_is_unconfirmed() -> None:
+    stale_guess = note(kind="operational", evidence="assumption", created_at=days(40))
+    fresh_guess = note(kind="operational", evidence="assumption", created_at=NOW)
+    stale_said = note(kind="operational", evidence="doc", created_at=days(40))
+    mirrored = note(
+        kind="operational", evidence="assumption", created_at=days(40), source_type="kb"
+    )
+    assert mc.unconfirmed(stale_guess, NOW)
+    assert not mc.unconfirmed(fresh_guess, NOW)
+    assert not mc.unconfirmed(stale_said, NOW)
+    assert not mc.unconfirmed(mirrored, NOW)
+
+
+def test_the_plan_asks_about_a_few_stale_assumptions_and_archives_the_ones_asked_long_ago() -> None:
+    cfg = mc.DEFAULT
+    guesses = [
+        note(id=n, kind="operational", evidence="assumption", created_at=days(40), core=False)
+        for n in range(5)
+    ]
+    plan = plan_for(guesses, [], NOW, cfg)
+    assert plan.confirm == guesses[: cfg.unconfirmed_max_open] and plan.has_work
+    # two already open: room for one more
+    assert len(plan_for(guesses, [], NOW, cfg, open_questions=2).confirm) == 1
+    # asked a while ago: waits; asked longer than the wait: archived; never asked again
+    asked = {0: days(cfg.unconfirmed_wait_days + 1), 1: days(1)}
+    plan = plan_for(guesses, [], NOW, cfg, asked, open_questions=2)  # type: ignore[arg-type]
+    assert plan.unconfirmed == [guesses[0]]
+    assert guesses[1] not in plan.confirm and guesses[0] not in plan.confirm
+    # a pinned core note is the person's own choice: never asked about here
+    pinned = note(kind="person", evidence="assumption", created_at=days(5000), core=True)
+    assert not plan_for([pinned], [], NOW, cfg).has_work
+
+
+def test_a_question_before_the_last_confirmation_starts_no_wait() -> None:
+    item = note(
+        id=uuid.uuid4(), evidence="assumption", created_at=days(100), last_confirmed_at=days(5)
+    )
+    old = SimpleNamespace(
+        origin="unconfirmed", status="dismissed", created_at=days(50), item_ids=[str(item.id)]
+    )
+    new = SimpleNamespace(
+        origin="unconfirmed", status="open", created_at=days(2), item_ids=[str(item.id)]
+    )
+    other = SimpleNamespace(
+        origin="chat", status="open", created_at=days(3), item_ids=[str(item.id)]
+    )
+    since, open_count = first_asked([old, new, other], [item])  # type: ignore[arg-type]
+    assert since == {item.id: days(2)} and open_count == 1

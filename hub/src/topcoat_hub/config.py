@@ -470,6 +470,11 @@ class Settings(BaseSettings):
     memory_archive_usefulness: float = 0.3
     memory_archive_reliability: float = 0.25
     memory_archive_idle_days: float = 90.0
+    # #945: a note that is only an assumption and has gone stale is not recalled unasked; the care
+    # run asks the person about it (a memory question in the inbox, at most this many open at a
+    # time) and archives it when nobody confirmed it this many days after the question
+    memory_unconfirmed_max_open: int = 3
+    memory_unconfirmed_wait_days: float = 30.0
     # The care run: nightly at this hour (server time; -1 = no fixed hour), and when the hub has
     # been idle; the tick looks this often (0 = never on its own, the GUI can still start a run).
     memory_care_hour: int = 3
