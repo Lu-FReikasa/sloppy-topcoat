@@ -877,7 +877,11 @@ async def run_steps(
         if edits or len(mine) != 1 or len(new_files) != 1:
             bad.append(f"the test step gives exactly one file, {plan.test_path}, and no edits")
         if not bad:  # the test as written, read without running it (draft_checks)
-            text = mine[0]["content"]
+            # an unused import is mended, not refused (live 2026-12-11, 2.32: refused twice)
+            text, dropped = draft_checks.without_unused_imports(plan.test_path, mine[0]["content"])
+            if dropped:
+                mine = [{**mine[0], "content": text}]
+                out.log.append(f"Test: unbenutzte Importe entfernt ({', '.join(dropped)})")
             bad += draft_checks.file_problems(plan.test_path, text, new=True)
             bad += await draft_checks.import_problems({plan.test_path: text}, read_now)
         return mine, bad
