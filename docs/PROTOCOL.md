@@ -250,6 +250,21 @@ new node version plus a hub config change. While the build downloads, the runner
   explicit attempt, no staged retry. The GUI benchmark measures that model with `llama-bench
   -ncmoe N`. **UNVERIFIED on real hardware:** for a discrete GPU such as `node-amd`; on an iGPU it
   gains nothing (shared memory). Off by default.
+- `model_backends.<model>.cpu_tensors` (list of up to 8 tensor-name patterns, additive): passes
+  `--override-tensor <pattern>=CPU` per pattern to that model's server and one `-ot` list to its
+  benchmark; matching weights stay in the system RAM. For the Engram table of Qwen4
+  (`per_layer_token_embd`), which does not fit a consumer GPU. A pattern is a llama.cpp regex of
+  letters, digits and `. _ * | ( ) [ ] + ? \ -`.
+- `model_backends.<model>.lazy_mode` (bool, additive): passes `--lazy-mode on` (llama.cpp b13132 and
+  newer): weights kept in RAM are read from the file on first use, not at load.
+- `model_backends.<model>.moe_cache_mib` (integer 0..65536, additive): passes `--moe-cache-mib N`
+  (b13132 and newer): the most used experts of a model whose experts sit in RAM are cached on the
+  GPU. In the Qwen4 hand test with CUDA 4000 MiB on an 8 GB card gave +40 % generation speed;
+  Vulkan refuses a cache buffer above 2 GiB.
+- `models.download` accepts the first part of a split GGUF (`…-00001-of-0000N.gguf`): the node
+  fetches every part, last part first, verifies each against its SHA-256 and stores them as
+  `<name>-0000i-of-0000N.gguf`; the model appears once part 1 is there. A model transfer between
+  nodes (`models.send`) still refuses a split model.
 - `model_backends.<model>.kv_cache_type` (`f16` | `q8_0` | `q4_0`, additive): passes
   `--cache-type-k T --cache-type-v T` to that model's server, on every load attempt. `q8_0` stores
   the KV cache in about half the memory of `f16` (34 bytes per 32 values against 64), `q4_0` in

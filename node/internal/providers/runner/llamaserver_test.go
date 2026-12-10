@@ -1452,6 +1452,101 @@ func TestTheKVCacheTypeIsPassedOnRequest(t *testing.T) {
 	}
 }
 
+func TestEngramOptionsArePassedOnRequest(t *testing.T) {
+	moe := 99
+	args := loadArgs(t, iris, 5<<30, func(o *LlamaServerOptions) {
+		o.ModelBackends = map[string]ModelBackend{"m": {NCPUMoe: &moe, CPUTensors: []string{"per_layer_token_embd", "blk\\.1\\..*"}, LazyMode: true, MoECacheMiB: 4000}}
+	})
+	a := strings.Join(args[0], " ")
+	for _, want := range []string{"--override-tensor per_layer_token_embd=CPU", "--override-tensor blk\\.1\\..*=CPU", "--lazy-mode on", "--moe-cache-mib 4000"} {
+		if !strings.Contains(a, want) {
+			t.Errorf("missing %q: %v", want, args[0])
+		}
+	}
+	plain := strings.Join(loadArgs(t, iris, 5<<30, nil)[0], " ")
+	for _, opt := range []string{"--override-tensor", "--lazy-mode", "--moe-cache-mib"} {
+		if strings.Contains(plain, opt) {
+			t.Errorf("%s is an opt-in: %s", opt, plain)
+		}
+	}
+}
+
+// A split GGUF is downloaded part by part (last part first), stored in llama.cpp's layout, listed
+// once with the size of all parts and deleted whole.
+func TestSplitModelDownload(t *testing.T) {
+	parts := map[string][]byte{
+		"Q/M-IQ4_XS-00001-of-00002.gguf": []byte("GGUF first part"),
+		"Q/M-IQ4_XS-00002-of-00002.gguf": []byte("GGUF engram part, longer"),
+	}
+	var order []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/models/org/repo/paths-info/main", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		p := r.Form.Get("paths")
+		c, ok := parts[p]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		sum := sha256.Sum256(c)
+		fmt.Fprintf(w, `[{"type":"file","path":%q,"size":%d,"lfs":{"oid":%q,"size":%d}}]`, p, len(c), hex.EncodeToString(sum[:]), len(c))
+	})
+	mux.HandleFunc("GET /org/repo/resolve/main/Q/{file}", func(w http.ResponseWriter, r *http.Request) {
+		order = append(order, r.PathValue("file"))
+		_, _ = w.Write(parts["Q/"+r.PathValue("file")])
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	l, data := newTestServer(t, "cpu", &fakeStarter{}, func(o *LlamaServerOptions) { o.HF = &hf.Client{BaseURL: srv.URL} })
+	ctx := context.Background()
+	var last [2]int64
+	req := DownloadRequest{Repo: "org/repo", File: "Q/M-IQ4_XS-00001-of-00002.gguf", Progress: func(d, t int64) { last = [2]int64{d, t} }}
+	if DownloadName(req) != "M-IQ4_XS" {
+		t.Fatalf("name %q", DownloadName(req))
+	}
+	m, err := l.Download(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := int64(len(parts["Q/M-IQ4_XS-00001-of-00002.gguf"]) + len(parts["Q/M-IQ4_XS-00002-of-00002.gguf"]))
+	if m.Name != "M-IQ4_XS" || m.SizeBytes != total || last != [2]int64{total, total} {
+		t.Fatalf("%+v progress %v", m, last)
+	}
+	if strings.Join(order, ",") != "M-IQ4_XS-00002-of-00002.gguf,M-IQ4_XS-00001-of-00002.gguf" {
+		t.Fatalf("part 1 must come last: %v", order)
+	}
+	dir := filepath.Join(data, "models")
+	for _, f := range []string{"M-IQ4_XS-00001-of-00002.gguf", "M-IQ4_XS-00002-of-00002.gguf"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	models, _ := l.ListModels(ctx)
+	if len(models) != 1 || models[0].Name != "M-IQ4_XS" || models[0].SizeBytes != total {
+		t.Fatalf("%+v", models)
+	}
+	if err := l.Delete(ctx, "M-IQ4_XS"); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Fatalf("parts left after delete: %v", left)
+	}
+	// a finished later part from an interrupted attempt is not fetched again
+	order = nil
+	if err := os.WriteFile(filepath.Join(dir, "M-IQ4_XS-00002-of-00002.gguf"), parts["Q/M-IQ4_XS-00002-of-00002.gguf"], 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Download(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(order, ",") != "M-IQ4_XS-00001-of-00002.gguf" {
+		t.Fatalf("refetched a finished part: %v", order)
+	}
+	if _, err := l.Download(ctx, DownloadRequest{Repo: "org/repo", File: "Q/M-IQ4_XS-00002-of-00002.gguf"}); err == nil {
+		t.Fatal("a later part was accepted as a download")
+	}
+}
+
 func TestEmbeddingModelsStartAsEmbeddingServers(t *testing.T) {
 	l, _ := newTestServer(t, "cpu", &fakeStarter{})
 	plan := loadPlan{cpu: true}

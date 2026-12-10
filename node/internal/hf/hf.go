@@ -39,7 +39,7 @@ var (
 	repoRe     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$`)
 	pathRe     = regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`)
 	revisionRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
-	splitRe    = regexp.MustCompile(`-\d{5}-of-\d{5}\.gguf$`)
+	splitRe    = regexp.MustCompile(`-(\d{5})-of-(\d{5})\.gguf$`)
 	sha256Re   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	sha1Re     = regexp.MustCompile(`^[0-9a-f]{40}$`)
 )
@@ -63,10 +63,39 @@ func (s *Source) Validate() error {
 	if err := s.ValidateFile(".gguf"); err != nil {
 		return err
 	}
-	if splitRe.MatchString(s.File) {
-		return fmt.Errorf("file %q is part of a split GGUF; split models are not supported yet", s.File)
+	if m := splitRe.FindStringSubmatch(s.File); m != nil {
+		n, _ := strconv.Atoi(m[2])
+		switch {
+		case m[1] != "00001":
+			return fmt.Errorf("file %q is a later part of a split GGUF; name the first part (-00001-of-%s.gguf)", s.File, m[2])
+		case n < 2 || n > MaxSplitParts:
+			return fmt.Errorf("file %q: a split GGUF must have 2..%d parts", s.File, MaxSplitParts)
+		}
 	}
 	return nil
+}
+
+// MaxSplitParts is the most parts a split GGUF download may have.
+const MaxSplitParts = 64
+
+// SplitParts lists the files of a split GGUF named by its first part
+// (model-00001-of-00003.gguf -> model-00001-of-00003.gguf, model-00002-of-00003.gguf, …);
+// nil for a file that is not the first part of a split GGUF.
+func SplitParts(file string) []string {
+	m := splitRe.FindStringSubmatch(file)
+	if m == nil || m[1] != "00001" {
+		return nil
+	}
+	n, _ := strconv.Atoi(m[2])
+	if n < 2 || n > MaxSplitParts {
+		return nil
+	}
+	prefix := file[:len(file)-len(m[0])]
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("%s-%05d-of-%s.gguf", prefix, i+1, m[2])
+	}
+	return out
 }
 
 // ValidateFile checks repo, revision and that the file is a path inside the repo ending in

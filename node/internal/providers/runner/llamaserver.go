@@ -436,7 +436,7 @@ func (l *LlamaServer) scan() []modelFile {
 				return nil
 			}
 			seen[name] = true
-			out = append(out, modelFile{Name: name, Path: p, Size: info.Size(), Own: own})
+			out = append(out, modelFile{Name: name, Path: p, Size: info.Size() + laterPartsSize(p), Own: own})
 			return nil
 		})
 	}
@@ -511,26 +511,81 @@ func (l *LlamaServer) ReceiveDir() string { return l.ownDir() }
 // ModelDir implements DiskReporter.
 func (l *LlamaServer) ModelDir() string { return l.ownDir() }
 
-// CheckDownload implements DownloadChecker: the size comes from the Hugging Face metadata,
-// what a resumable .part file already holds is not counted again.
-func (l *LlamaServer) CheckDownload(ctx context.Context, req DownloadRequest) error {
+// laterPartsSize is the size of parts 2..N of a split GGUF whose first part is path; 0 otherwise.
+func laterPartsSize(path string) int64 {
+	parts := hf.SplitParts(filepath.Base(path))
+	var n int64
+	for _, f := range parts[min(1, len(parts)):] {
+		if st, err := os.Stat(filepath.Join(filepath.Dir(path), f)); err == nil {
+			n += st.Size()
+		}
+	}
+	return n
+}
+
+// downloadPart is one file of a download: a whole model, or one part of a split GGUF.
+type downloadPart struct {
+	src  hf.Source
+	dest string
+	size int64 // from the Hugging Face metadata
+	have int64 // already on disk: the finished file, or what its .part holds
+	done bool  // the finished file is there (verified before it was renamed)
+}
+
+// downloadParts resolves the files of a download with their sizes. A split GGUF (req.File is its
+// first part) is stored as <name>-0000i-of-0000N.gguf, the layout llama.cpp loads from the first
+// part; the parts are listed last part first, so the model appears only when it is complete.
+func (l *LlamaServer) downloadParts(ctx context.Context, req DownloadRequest) ([]downloadPart, error) {
 	src := hf.Source{Repo: req.Repo, File: req.File, Revision: req.Revision}
 	if err := src.Validate(); err != nil {
-		return err
+		return nil, err
 	}
-	info, err := l.opts.HF.Info(ctx, src)
+	name := DownloadName(req)
+	files := hf.SplitParts(src.File)
+	var out []downloadPart
+	if files == nil {
+		out = []downloadPart{{src: src, dest: filepath.Join(l.ownDir(), name+".gguf")}}
+	} else {
+		for i := len(files) - 1; i >= 0; i-- {
+			ps := src
+			ps.File = files[i]
+			out = append(out, downloadPart{src: ps, dest: filepath.Join(l.ownDir(), fmt.Sprintf("%s-%05d-of-%05d.gguf", name, i+1, len(files)))})
+		}
+	}
+	for i := range out {
+		info, err := l.opts.HF.Info(ctx, out[i].src)
+		if err != nil {
+			return nil, err
+		}
+		out[i].size = info.Size
+		if st, err := os.Stat(out[i].dest); err == nil && st.Size() == info.Size {
+			out[i].have, out[i].done = info.Size, true
+		} else if st, err := os.Stat(out[i].dest + ".part"); err == nil {
+			out[i].have = min(st.Size(), info.Size)
+		}
+	}
+	return out, nil
+}
+
+// CheckDownload implements DownloadChecker: the size comes from the Hugging Face metadata,
+// what a resumable .part file (or a finished part of a split GGUF) already holds is not counted again.
+func (l *LlamaServer) CheckDownload(ctx context.Context, req DownloadRequest) error {
+	parts, err := l.downloadParts(ctx, req)
 	if err != nil {
 		return err
 	}
+	return l.checkDisk(req, parts)
+}
+
+func (l *LlamaServer) checkDisk(req DownloadRequest, parts []downloadPart) error {
 	free, err := l.opts.DiskFree(l.ownDir())
 	if err != nil {
 		return err
 	}
-	var have int64
-	if st, err := os.Stat(filepath.Join(l.ownDir(), DownloadName(req)+".gguf.part")); err == nil {
-		have = st.Size()
+	var need int64
+	for _, p := range parts {
+		need += max(p.size-p.have, 0)
 	}
-	need := max(info.Size-have, 0)
 	reserve := l.opts.DiskReserveMB << 20
 	if free.FreeBytes < need+reserve {
 		return fmt.Errorf("%w: %s needs %d MB, %d MB must stay free, but only %d MB are free on the drive of %s",
@@ -539,7 +594,7 @@ func (l *LlamaServer) CheckDownload(ctx context.Context, req DownloadRequest) er
 	return nil
 }
 
-// Download implements ModelRunner (Hugging Face, resumable, SHA-256 verified).
+// Download implements ModelRunner (Hugging Face, resumable, SHA-256 verified; a split GGUF part by part).
 func (l *LlamaServer) Download(ctx context.Context, req DownloadRequest) (Model, error) {
 	src := hf.Source{Repo: req.Repo, File: req.File, Revision: req.Revision}
 	if err := src.Validate(); err != nil {
@@ -552,22 +607,41 @@ func (l *LlamaServer) Download(ctx context.Context, req DownloadRequest) (Model,
 	if _, err := l.find(name); err == nil {
 		return Model{}, fmt.Errorf("%w: %s", ErrModelExists, name)
 	}
-	if err := l.CheckDownload(ctx, req); errors.Is(err, ErrInsufficientDisk) {
+	parts, err := l.downloadParts(ctx, req)
+	if err != nil {
+		return Model{}, err
+	}
+	if err := l.checkDisk(req, parts); errors.Is(err, ErrInsufficientDisk) {
 		return Model{}, err
 	}
 	if err := os.MkdirAll(l.ownDir(), 0o750); err != nil {
 		return Model{}, err
 	}
-	dest := filepath.Join(l.ownDir(), name+".gguf")
-	info, err := l.opts.HF.Download(ctx, src, dest, req.Progress)
-	if err != nil {
-		return Model{}, err
+	var total, offset int64
+	for _, p := range parts {
+		total += p.size
 	}
-	return Model{Name: name, SizeBytes: info.Size, Format: "gguf", Own: true}, nil
+	for _, p := range parts {
+		if p.done {
+			offset += p.size
+			continue
+		}
+		var progress hf.Progress
+		if req.Progress != nil {
+			base := offset
+			progress = func(done, _ int64) { req.Progress(base+done, total) }
+		}
+		info, err := l.opts.HF.Download(ctx, p.src, p.dest, progress)
+		if err != nil {
+			return Model{}, err
+		}
+		offset += info.Size
+	}
+	return Model{Name: name, SizeBytes: total, Format: "gguf", Own: true}, nil
 }
 
 // DownloadName is the model name a download will get: target_name, or the
-// file name without directory and .gguf.
+// file name without directory, .gguf and the -00001-of-0000N of a split GGUF.
 func DownloadName(req DownloadRequest) string {
 	name := strings.TrimSpace(req.TargetName)
 	if name == "" {
@@ -575,6 +649,9 @@ func DownloadName(req DownloadRequest) string {
 	}
 	if strings.EqualFold(filepath.Ext(name), ".gguf") {
 		name = name[:len(name)-len(".gguf")]
+	}
+	if m := splitPartRe.FindStringSubmatch(name); m != nil && m[1] == "00001" {
+		name = name[:len(name)-len(m[0])]
 	}
 	return name
 }
@@ -591,6 +668,13 @@ func (l *LlamaServer) Delete(ctx context.Context, name string) error {
 	}
 	if err := l.Unload(ctx, name); err != nil && !errors.Is(err, ErrNotLoaded) {
 		return err
+	}
+	// a split GGUF: the later parts first, so a failure leaves no listed model without its parts
+	parts := hf.SplitParts(filepath.Base(m.Path))
+	for i := len(parts) - 1; i >= 1; i-- {
+		if err := os.Remove(filepath.Join(filepath.Dir(m.Path), parts[i])); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return os.Remove(m.Path)
 }
@@ -1200,7 +1284,18 @@ func (l *LlamaServer) serverArgs(path, name string, port, ctxLen, slots int, jin
 	if plan.nCPUMoe != nil {
 		args = append(args, "--n-cpu-moe", strconv.Itoa(*plan.nCPUMoe))
 	}
-	if t := l.opts.ModelBackends[name].KVCacheType; t != "" {
+	mbk := l.opts.ModelBackends[name]
+	for _, p := range mbk.CPUTensors {
+		// validated by the config (a tensor-name regex); keeps e.g. an Engram table in RAM
+		args = append(args, "--override-tensor", p+"=CPU")
+	}
+	if mbk.LazyMode {
+		args = append(args, "--lazy-mode", "on")
+	}
+	if mbk.MoECacheMiB > 0 && !plan.cpu {
+		args = append(args, "--moe-cache-mib", strconv.Itoa(mbk.MoECacheMiB))
+	}
+	if t := mbk.KVCacheType; t != "" {
 		// UNVERIFIED on real hardware: a quantized V cache needs flash attention, which b11223
 		// turns on by itself where the backend has it (-fa auto)
 		args = append(args, "--cache-type-k", t, "--cache-type-v", t)
@@ -1498,12 +1593,13 @@ func (l *LlamaServer) BenchTarget(ctx context.Context) (BenchTarget, error) {
 		For: func(model string) (ModelBench, error) {
 			backend, layers := l.backendFor(model)
 			moe := l.opts.ModelBackends[model].NCPUMoe
+			cpuTensors := l.opts.ModelBackends[model].CPUTensors
 			in, err := l.installationFor(backend)
 			if err != nil {
 				return ModelBench{}, err
 			}
 			// the benchmark leaves the same memory free as a load does (the server's fit margin)
-			return ModelBench{Bench: in.Bench, Backend: backend, GPULayers: layers, FitMarginMB: l.fitMargin(ctx, backend), NCPUMoe: moe}, nil
+			return ModelBench{Bench: in.Bench, Backend: backend, GPULayers: layers, FitMarginMB: l.fitMargin(ctx, backend), NCPUMoe: moe, CPUTensors: cpuTensors}, nil
 		},
 		ModelPath: func(name string) (string, error) {
 			m, err := l.find(name)

@@ -268,6 +268,14 @@ func Run(ctx context.Context, target runner.BenchTarget, spec Spec, emit Emit) (
 			if r.nCPUMoe != nil {
 				args = append(args, "-ncmoe", strconv.Itoa(*r.nCPUMoe))
 			}
+			if len(mb.CPUTensors) > 0 && !r.cpuOnly {
+				// llama-bench takes one -ot with a comma-separated list
+				ot := make([]string, len(mb.CPUTensors))
+				for i, p := range mb.CPUTensors {
+					ot[i] = p + "=CPU"
+				}
+				args = append(args, "-ot", strings.Join(ot, ","))
+			}
 			if r.threads > 0 {
 				args = append(args, "-t", strconv.Itoa(r.threads))
 			}

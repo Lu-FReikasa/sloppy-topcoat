@@ -31,7 +31,15 @@ export interface BackendEntry {
   noHost: boolean;
   /** "" = llama.cpp's default (f16); keys and values alike */
   kvCacheType: KVCacheType;
+  /**
+   * The entry's other keys (cpu_tensors, lazy_mode, moe_cache_mib …) that the form has no field
+   * for: kept as they are, so saving the form never drops them.
+   */
+  extra?: Record<string, unknown>;
 }
+
+/** The model_backends keys the form edits itself; everything else passes through as extra. */
+const FORM_BACKEND_KEYS = new Set(["backend", "gpu_layers", "n_cpu_moe", "no_host", "kv_cache_type"]);
 
 export type KVCacheType = "" | "f16" | "q8_0" | "q4_0";
 
@@ -123,6 +131,7 @@ export function formFromConfig(config: Json | null): NodeForm {
           entry.kv_cache_type === "q4_0"
             ? entry.kv_cache_type
             : "",
+        extra: Object.fromEntries(Object.entries(entry).filter(([k]) => !FORM_BACKEND_KEYS.has(k))),
       };
     }),
     graceSeconds: num(watcher.grace_seconds) ?? 5,
@@ -171,7 +180,7 @@ export function applyForm(config: Json, form: NodeForm): Json {
 }
 
 function backendEntry(b: BackendEntry): Json {
-  const entry: Json = {};
+  const entry: Json = { ...(b.extra ?? {}) };
   if (b.backend) entry.backend = b.backend;
   if (b.layersMode === "all") entry.gpu_layers = ALL_LAYERS;
   if (b.layersMode === "fixed") entry.gpu_layers = b.layers;
