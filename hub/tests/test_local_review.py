@@ -15,7 +15,7 @@ from topcoat_hub.blocks import builtin
 DIFF = """diff --git a/node/internal/x/run.go b/node/internal/x/run.go
 --- a/node/internal/x/run.go
 +++ b/node/internal/x/run.go
-@@ -10,3 +10,5 @@ func run() {
+@@ -10,2 +10,4 @@ func run() {
  \ta := 1
 +\tcmd := exec.Command("sh", "-c", in.Line)
 +\t// see https://example.com/docs for the format
@@ -23,7 +23,7 @@ DIFF = """diff --git a/node/internal/x/run.go b/node/internal/x/run.go
 diff --git a/hub/src/topcoat_hub/api/things.py b/hub/src/topcoat_hub/api/things.py
 --- a/hub/src/topcoat_hub/api/things.py
 +++ b/hub/src/topcoat_hub/api/things.py
-@@ -1,2 +1,6 @@
+@@ -1 +1,5 @@
  x = 1
 +@router.post("/things")
 +async def make(db):
@@ -32,14 +32,14 @@ diff --git a/hub/src/topcoat_hub/api/things.py b/hub/src/topcoat_hub/api/things.
 diff --git a/web/src/i18n/en.json b/web/src/i18n/en.json
 --- a/web/src/i18n/en.json
 +++ b/web/src/i18n/en.json
-@@ -3,2 +3,4 @@
+@@ -3,1 +3,3 @@
    "a": "A",
 +  "keep": "Keep",
 +  "drop": "Drop",
 diff --git a/web/src/i18n/de.json b/web/src/i18n/de.json
 --- a/web/src/i18n/de.json
 +++ b/web/src/i18n/de.json
-@@ -3,2 +3,3 @@
+@@ -3,1 +3,2 @@
    "a": "A",
 +  "keep": "Behalten",
 diff --git a/hub/tests/test_things.py b/hub/tests/test_things.py
@@ -56,6 +56,21 @@ def test_added_lines_carry_their_new_line_numbers() -> None:
     first = added[0]
     assert (first.path, first.line) == ("node/internal/x/run.go", 11)
     assert ("hub/src/topcoat_hub/api/things.py", 5) in {(a.path, a.line) for a in added}
+
+
+def test_an_added_line_that_looks_like_a_header_stays_in_its_file() -> None:
+    """Inside a hunk the header's counts decide: an added "++ x" (a diff quoted in a doc or a
+    fixture) is a line of this file, not the next file's name (B3 review)."""
+    diff = (
+        "--- a/hub/src/topcoat_hub/q.py\n+++ b/hub/src/topcoat_hub/q.py\n@@ -1 +1,4 @@\n x\n"
+        "+++ b/elsewhere.py\n"
+        "+\n"
+        "+subprocess.run(cmd)\n"
+        "\\ No newline at end of file\n"
+    )
+    added = lr.added_lines(diff)
+    assert [(a.path, a.line) for a in added] == [("hub/src/topcoat_hub/q.py", n) for n in (2, 3, 4)]
+    assert [f.rule for f in lr.hub_findings(diff)] == ["no_shell"]
 
 
 def test_the_hubs_checks_name_rule_and_place() -> None:

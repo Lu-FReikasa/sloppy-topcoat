@@ -43,26 +43,38 @@ class Added:
 
 
 def added_lines(diff: str) -> list[Added]:
-    """The lines a unified diff adds, with their file and line number in the new file."""
+    """The lines a unified diff adds, with their file and line number in the new file. Inside a
+    hunk the lines are counted by its header, so an added line that itself starts with ``++ `` (a
+    diff in a test fixture or a doc) is not read as the next file's header."""
     out: list[Added] = []
     path = ""
     line = 0
+    old_left = new_left = 0  # lines of the current hunk still to come
     for raw in diff.replace("\r\n", "\n").split("\n"):
+        if old_left > 0 or new_left > 0:
+            if raw.startswith("+"):
+                if path:
+                    out.append(Added(path, line, raw[1:]))
+                line += 1
+                new_left -= 1
+            elif raw.startswith("-"):
+                old_left -= 1
+            elif raw.startswith("\\"):
+                pass  # "\ No newline at end of file"
+            else:  # a context line (an empty one may have lost its space)
+                line += 1
+                old_left -= 1
+                new_left -= 1
+            continue
         if raw.startswith("+++ "):
-            target = raw[4:].strip()
+            target = raw[4:].split("\t", 1)[0].strip()
             path = "" if target == "/dev/null" else target.removeprefix("b/")
             continue
-        m = re.match(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", raw)
+        m = re.match(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", raw)
         if m:
-            line = int(m.group(1))
-            continue
-        if not path or raw.startswith(("--- ", "diff --git", "index ")):
-            continue
-        if raw.startswith("+"):
-            out.append(Added(path, line, raw[1:]))
-            line += 1
-        elif raw.startswith(" "):
-            line += 1
+            old_left = int(m.group(1)) if m.group(1) is not None else 1
+            line = int(m.group(2))
+            new_left = int(m.group(3)) if m.group(3) is not None else 1
     return out
 
 
