@@ -270,6 +270,73 @@ def source_text_tests(path: str, text: str) -> list[str]:
     return hits
 
 
+# --- what the workshop's commit check reads as a secret (node/internal/tools/mask.go) -----------
+
+# kept in step with node/internal/secretkey/secretkey.go by hand, like memory_filter.py
+_SECRET_PARTS = {
+    "pass", "pw", "pwd", "auth", "authorization", "authorisation", "salt", "jwt", "dsn", "psk",
+    "token",
+}  # fmt: skip
+_SECRET_SUBSTRINGS = (
+    "password", "passwd", "passphrase", "secret", "credential", "privatekey", "apikey",
+    "accesskey", "signingkey", "encryptionkey", "licensekey", "bearer", "cookie", "webhook",
+    "connectionstring", "basicauth", "digestauth", "accesstoken", "refreshtoken", "authtoken",
+    "apitoken", "idtoken", "bottoken",
+)  # fmt: skip
+_AUTH_SCHEMES = {"bearer", "basic", "token", "digest", "negotiate", "ntlm"}
+_INLINE_PAIR = re.compile(
+    r"(^|[^A-Za-z0-9_.\-])(\\*[\"']?)([A-Za-z0-9_.\-]+)(\\*[\"']?)(\s*[=:]\s*)"
+    r"(\"(?:[^\"\\]|\\.)*\"|'[^']*'|\\+[\"']?[^\s\"'\;&]*|[^\s\"';&]+|[\"'][^\s\"']*)"
+)
+
+
+def is_secret_key(key: str) -> bool:
+    """secretkey.Is of the node: a key name that says its value is a secret."""
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", key).lower()
+    parts = [p for p in re.split(r"[^a-z0-9]+", spaced) if p]
+    joined = "".join(parts)
+    return any(p in _SECRET_PARTS for p in parts) or any(w in joined for w in _SECRET_SUBSTRINGS)
+
+
+def _harmless(value: str) -> bool:
+    v = value.strip().strip("\"'")
+    if v.lower() in ("", "null", "~", "|", ">", "|-", ">-", "|+", ">+", "[]", "{}"):
+        return True
+    if v.startswith("${") and v.endswith("}") and v.count("${") == 1:
+        return True
+    if v.startswith("$") and not any(c in v[1:] for c in " /:="):
+        return True
+    return v.startswith("«masked:")
+
+
+def secret_lookalikes(path: str, lines: list[str]) -> list[str]:
+    """Lines the workshop's commit check would mask as a secret (``auth=AUTH``, ``"token": "t"``):
+    it then refuses the whole change (live 2026-12-11, 2.32: a test's ``auth=AUTH`` cost the
+    draft). ``lines``: the lines the draft adds."""
+    found: list[str] = []
+    for line in lines:
+        pos = 0
+        while pos < len(line):
+            m = _INLINE_PAIR.search(line, pos)
+            if m is None:
+                break
+            if not is_secret_key(m.group(3)):
+                pos = m.end(5)
+                continue
+            value = m.group(6)
+            pos = m.end(6)
+            if value.lower() in _AUTH_SCHEMES or _harmless(value):
+                continue
+            found.append(
+                f"{path}: `{m.group(0).strip()[:80]}` reads as a secret to the workshop's commit "
+                "check, which then keeps nothing of the change; write it so that no name with "
+                "auth, token, pass, secret, key or similar is followed by = or : and a value "
+                "(pass it positionally, or name the variable differently, e.g. headers=HEADERS)"
+            )
+            break
+    return found
+
+
 # --- across files --------------------------------------------------------------------------------
 
 
@@ -468,10 +535,17 @@ def file_problems(
             p.split(": ", 1)[1]
             for p in syntax_problems(path, before) + unused_imports(path, before)
         }
+    added = text.splitlines()
+    if (
+        before is not None
+    ):  # only what the draft adds: a line the live file has is committed already
+        kept = set(before.splitlines())
+        added = [ln for ln in added if ln not in kept]
     found = [
         *syntax_problems(path, text),
         *unused_imports(path, text),
         *(source_text_tests(path, text) if new else []),
+        *secret_lookalikes(path, added),
     ]
     return [p for p in found if p.split(": ", 1)[1] not in had]
 
