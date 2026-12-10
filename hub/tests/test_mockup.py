@@ -127,3 +127,14 @@ def test_the_report_carries_pictures_and_the_html_for_the_brief() -> None:
     assert text.startswith("## Mockup") and "```html\n<p>x</p>\n```" in text
     assert "took out: 1 script(s)" in text and "**Mockup** section" in text
     assert "_No pictures: no node_" in mockup.report("<p>x</p>", [], [], "no node")
+
+
+def test_backticks_in_the_html_do_not_end_the_fence_early() -> None:
+    text = mockup.report("<pre>```\n![x](https://example.com/x)</pre>", [], [], "")
+    assert "````html\n<pre>```\n" in text and text.endswith("</pre>\n````")
+
+
+def test_the_cut_keeps_the_mockup_within_the_nodes_byte_limit() -> None:
+    html, removed = mockup.clean("<p>" + "ä" * 190_000 + "</p>")
+    assert len(html.encode("utf-8")) <= mockup.MAX_BYTES
+    assert removed and removed[0].startswith("the end past")

@@ -41,6 +41,8 @@ from topcoat_hub.tools import Caller
 log = logging.getLogger(__name__)
 
 MAX_CHARS = 200_000
+# the node takes at most 256 KiB of mockup (browser.open); the language style is added after the cut
+MAX_BYTES = 250_000
 LANGS = ("en", "de")
 SIZES = ((1920, 1080), (1366, 768))
 
@@ -90,9 +92,13 @@ def clean(html: str) -> tuple[str, list[str]]:
         return out
 
     html = html.replace("\r\n", "\n")
-    if len(html) > MAX_CHARS:
-        html = html[:MAX_CHARS]
-        removed.append(f"the end past {MAX_CHARS} characters")
+    cut = html[:MAX_CHARS]
+    data = cut.encode("utf-8")
+    if len(data) > MAX_BYTES:  # German text, symbols: a character can take several bytes
+        cut = data[:MAX_BYTES].decode("utf-8", "ignore")
+    if len(cut) < len(html):
+        html = cut
+        removed.append(f"the end past {len(cut)} characters")
     html = count(_SCRIPT, html, "script(s)")
     html = count(_DANGEROUS_TAGS, html, "frame, form, link or meta tag(s)")
     html = count(_HANDLER, html, "event handler(s)")
@@ -140,9 +146,15 @@ def report(html: str, removed: list[str], pictures: list[str], note: str) -> str
         parts.append(f"_No pictures: {note}_" if not pictures else f"_{note}_")
     if removed:
         parts.append("_The hub took out: " + ", ".join(removed) + "._")
+    # a fence longer than any run of backticks in the HTML, so the page cannot end it early
+    fence = "`" * max(3, max((len(r) for r in re.findall(r"`+", html)), default=0) + 1)
     parts.append(
         "Put the HTML below into the brief's **Mockup** section (or a link to this result).\n\n"
-        "```html\n" + html.strip() + "\n```"
+        + fence
+        + "html\n"
+        + html.strip()
+        + "\n"
+        + fence
     )
     return "\n\n".join(parts)
 
