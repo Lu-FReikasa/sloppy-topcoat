@@ -226,3 +226,19 @@ describe("an issue's way to the fix", () => {
     await waitFor(() => expect(api.confirmIssue).toHaveBeenCalledWith("t1", { works: false, feedback: "springt noch" }));
   });
 });
+
+describe("the local review (B3)", () => {
+  it("is offered once a fix has a diff and starts the read-only issue_review program", async () => {
+    const api = setup([fix("passed", { diff: "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b" })]);
+    fireEvent.click(await screen.findByRole("button", { name: "Lokal prüfen" }));
+    await waitFor(() =>
+      expect(api.iterateProjectNode).toHaveBeenCalledWith("t1", { feedback: "", keep: false, program: "issue_review" }),
+    );
+  });
+
+  it("is not offered without a diff", async () => {
+    setup([fix("draft")]);
+    await screen.findAllByRole("button");
+    expect(screen.queryByTestId("issue-review")).toBeNull();
+  });
+});

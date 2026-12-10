@@ -34,6 +34,20 @@ Decisions may say "none"), Open questions says "none", every place stands in the
 workshop's `topcoat/live`), and a change under `web/src/` names its strings in en and de. The hub sends
 the brief nowhere.
 
+## A local review (`local_review.py`)
+
+**Review locally** in the issue panel (shown once a fix has a diff) runs `issue_review` on the issue's
+newest fix: read-only, one ask and no tool. The hub first checks the diff's added lines itself (tests and
+comments left out): a process started in node or hub code (`no_shell`), a listener (`no_listening_port`),
+a URL or HTTP client that is not loopback or a placeholder (`no_new_outbound`), an external LLM API
+(`no_external_llm`), a new state-changing route (`person_click`: is it `person_user`?), a new `select(`
+without `user_id` near it (`user_id_scope`), and a key added to `en.json` but not `de.json` or the other
+way round (`strings_en_de`). The run gets the brief, the diff (cut at 30 000 characters) and those
+findings, and answers with findings (`path:line`) and a verdict. The result is filed as an iteration:
+`review_pass` only when the run said pass and nothing was found, `review_changes` when anything was
+found, `review_unclear` otherwise. It is a pre-filter: a change that touches the security baseline still
+goes to Claude.
+
 ## The investigation (`issue_investigation.py`)
 
 - A **lead** model reads the issue, the wiki paragraphs that name what the issue names, and everything found so far.

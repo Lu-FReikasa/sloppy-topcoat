@@ -208,6 +208,22 @@ export function IssuePanel({
         </div>
       )}
 
+      {shown.some((f) => f.diff) && (
+        // the local review (hub local_review.py, B3): read-only, its findings land as an iteration
+        <div className="project-form" data-testid="issue-review">
+          <p className="small">{t("issues.reviewLocalHelp")}</p>
+          <div className="project-actions">
+            <button
+              type="button"
+              disabled={busy || running}
+              onClick={() => void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_review" }))}
+            >
+              {t("issues.reviewLocal")}
+            </button>
+          </div>
+        </div>
+      )}
+
       {shown.length > 0 && (
         <ol className="project-fixes">
           {history.map((row) => (
