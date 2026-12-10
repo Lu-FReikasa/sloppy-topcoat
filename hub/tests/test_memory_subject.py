@@ -5,9 +5,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 
 from tests import test_memory_care as care
-from tests.conftest import AUTH
+from tests.conftest import AUTH, TEST_DB_URL
 from tests.test_chat import ask, new_conv
 from tests.test_memory import chat_once, memory_items, model, note, setup_node
 from tests.test_memory_care import Clock, notes_in, seed
@@ -141,3 +142,21 @@ def test_the_care_binds_old_device_facts_to_their_node_or_archives_them_once(
     care.run_care(client)
     assert care.row(loose)["status"] == "active"
     assert "device_pass" not in care.last_run(client)["stats"]
+
+
+def test_a_device_pass_that_broke_off_runs_again(client: TestClient, world, clock: Clock) -> None:
+    # a marker left "running" (the hub stopped half way): the notes it did not reach still count
+    engine = create_engine(TEST_DB_URL)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO memory_runs (id, user_id, trigger, kind, status, stats)"
+                " VALUES (gen_random_uuid(), :u, 'once', 'device_pass', 'running', '{}')"
+            ),
+            {"u": DEV_ADMIN_ID},
+        )
+    engine.dispose()
+    loose = care.seed(clock, "Hat eine Intel Iris Xe mit 0 GB Grafikspeicher")
+    care.run_care(client)
+    assert care.row(loose)["status"] == "archived"
+    assert care.last_run(client)["stats"]["device_pass"] == {"bound": 0, "archived": 1}

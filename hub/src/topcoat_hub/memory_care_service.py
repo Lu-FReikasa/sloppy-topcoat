@@ -336,7 +336,10 @@ class MemoryCare:
 
     async def _device_pass_due(self, user_id: uuid.UUID) -> bool:
         async with self.sessionmaker() as db:
-            return not await MemoryStore(db, user_id).runs(limit=1, kind=DEVICE_RUN)
+            # due until a pass finished: one that broke off half way (hub stopped, an error) left
+            # its marker "running" and the rest of the notes undone; doing it again is harmless
+            runs = await MemoryStore(db, user_id).runs(limit=20, kind=DEVICE_RUN)
+            return not any(r.status == "ok" for r in runs)
 
     async def _device_pass(self, user_id: uuid.UUID, stats: dict[str, Any]) -> None:
         """#945, once per person: the notes from before #945 that describe a machine's hardware
