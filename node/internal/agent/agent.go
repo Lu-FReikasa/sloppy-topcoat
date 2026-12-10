@@ -87,6 +87,8 @@ type Options struct {
 	DiskFree diskfree.Func
 	// HeartbeatInterval overrides config.heartbeat_interval_seconds when > 0 (tests).
 	HeartbeatInterval time.Duration
+	// PongTimeout is how long the hub has to answer a ping (checkLink); 0 = 20 s.
+	PongTimeout time.Duration
 	// PressurePoll overrides config.pressure.poll_seconds when > 0 (tests).
 	PressurePoll time.Duration
 	// Activity tells what the person at this machine does (E2-05 B, D24). Nil: nothing is
