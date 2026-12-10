@@ -315,13 +315,62 @@ def _claim_under_other_keys(c: dict[str, Any]) -> dict[str, Any]:
 
 
 def _refusal(exc: jsonschema.ValidationError) -> str:
-    """The schema's complaint with where it is and, for a claim, the shape it wants: "'claim' is a
-    required property" alone did not tell a model which of its claims was meant."""
+    """The schema's complaint with where it is and, for a claim or a finding, the shape it wants:
+    "'claim' is a required property" alone did not tell a model which of its claims was meant, and
+    "'tag' was unexpected" made a model try the next key name (live 2026-12-10: evidence, then tag,
+    until the run's tool calls were used up)."""
     where = "/".join(str(p) for p in exc.absolute_path)
     text = f"{where}: {exc.message}" if where else exc.message
     if exc.absolute_path and exc.absolute_path[0] == "claims":
         text += '; each claim is {"claim": "<one statement>", "evidence": ["E1"]}'
+    elif exc.absolute_path and exc.absolute_path[0] == "findings":
+        text += (
+            "; each finding has only the keys claim, path, lines and quote: "
+            '{"claim": "<one statement, marks like (E1) in its text>", "path": "dir/file.go", '
+            '"lines": "40-52", "quote": "<the line as read>"}'
+        )
     return text
+
+
+_DEV_FINDING_KEYS = ("claim", "path", "lines", "quote")
+
+
+def normalise_dev_send(tool_input: dict[str, Any]) -> dict[str, Any]:
+    """The dev answer's findings in the shape DEV_SEND_SCHEMA wants, from what the finish action
+    of a diagnosis taught the model to write ({claim, tag, evidence}): the evidence marks go into
+    the claim's text, a finding tagged "assumption" says so in its text, the other extra keys are
+    dropped. A finding without a readable claim stays as it is and the schema refuses it."""
+    if not isinstance(tool_input, dict) or not isinstance(tool_input.get("findings"), list):
+        return tool_input
+    fixed: list[Any] = []
+    for f in tool_input["findings"]:
+        if isinstance(f, str) and f.strip():
+            f = {"claim": f}
+        if isinstance(f, dict) and not isinstance(f.get("claim"), str):
+            text = next(
+                (f[k] for k in _CLAIM_KEYS if isinstance(f.get(k), str) and f[k].strip()), None
+            )
+            if text is not None:
+                f = {**f, "claim": text}
+        if isinstance(f, dict) and isinstance(f.get("claim"), str):
+            claim = f["claim"].strip()
+            marks: Any = next((f[k] for k in _MARK_KEYS if f.get(k)), [])
+            if isinstance(marks, str):
+                marks = [marks]
+            found = [m for x in marks if isinstance(x, str) for m in re.findall(r"E\d{1,4}", x)]
+            missing = [m for m in dict.fromkeys(found) if m not in claim]
+            if missing:
+                claim += f" ({', '.join(missing)})"
+            if str(
+                f.get("tag") or ""
+            ).strip().lower() == "assumption" and not claim.lower().startswith("assumption"):
+                claim = "Assumption: " + claim
+            f = {
+                "claim": claim[:1000],
+                **{k: f[k] for k in _DEV_FINDING_KEYS[1:] if isinstance(f.get(k), str)},
+            }
+        fixed.append(f)
+    return {**tool_input, "findings": fixed}
 
 
 def normalise_send(tool_input: dict[str, Any]) -> dict[str, Any]:
@@ -586,8 +635,8 @@ class MessageTools:
             return await self._image(caller, tool_input)
         if app not in ANSWERING or capability != capability_of(app) or caller.task_id is None:
             raise ToolError(404, "unknown_capability", f"no such capability: {capability}")
-        if app != "dev":  # the dev answer has its own fields (DEV_SEND_SCHEMA)
-            tool_input = normalise_send(tool_input)
+        # the dev answer has its own fields (DEV_SEND_SCHEMA)
+        tool_input = normalise_dev_send(tool_input) if app == "dev" else normalise_send(tool_input)
         try:
             jsonschema.validate(tool_input, schema_for(app))
         except jsonschema.ValidationError as exc:

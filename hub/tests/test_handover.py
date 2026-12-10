@@ -313,3 +313,19 @@ def test_a_proposed_hand_over_can_be_withdrawn(client: TestClient) -> None:
     r = client.post(f"/api/handovers/{view['id']}/cancel", headers=AUTH)
     assert r.status_code == 200 and r.json()["status"] == "cancelled"
     assert send(client, view).status_code == 409
+
+
+def test_a_long_request_is_cut_at_a_sentence_and_says_so() -> None:
+    """Live 2026-12-10: a build order was cut at 1500 characters in the middle of a sentence
+    ("Fortschrittsanzeige (pro Datei vs."); the receiving run stopped and asked what was meant."""
+    from topcoat_hub.handover import QUESTION_CHARS, clean_dossier, clip
+
+    text = "First sentence. " * 300  # 4800 characters
+    cut = clip(text, 100)
+    assert cut.endswith(". …") and len(cut) <= 100
+    assert clip("one two three four five six seven", 20).endswith(" …")
+    assert not clip("one two three four five six seven", 20).rstrip(" …").endswith("fi")
+    assert clip("short", 100) == "short"
+    question = "Build it. " * 350  # 3500 characters: under the request limit, kept whole
+    assert clean_dossier({"question": question}, "", False)["question"] == question.strip()
+    assert len(question) < QUESTION_CHARS

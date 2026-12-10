@@ -27,7 +27,7 @@ export const KIND_GROUPS: Record<string, string[]> = {
   messages: [
     "message.sent", "message.received", "message.reviewed", "message.state_changed",
     "chain.started", "chain.flagged", "chain.stopped", "mandate.created", "mandate.used",
-    "mandate.revoked", "turn.filed", "akte.read", "order.attached",
+    "mandate.revoked", "turn.filed", "akte.read", "order.attached", "order.moved",
   ],
   sets: ["changeset.proposed", "changeset.applied", "changeset.refused"],
 }; // prettier-ignore

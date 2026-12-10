@@ -58,6 +58,9 @@ CONTEXT_MESSAGES = 8  # how much of the conversation the draft is made from
 CONTEXT_QUOTES = 4  # how many quotes the dossier may hold
 QUOTE_CHARS = 400
 FIELD_CHARS = 1500
+# the request itself: a worked-out order from a long conversation is longer than a question
+# (live 2026-12-10: a build order cut at 1500 characters mid-sentence; the receiving run asked)
+QUESTION_CHARS = 4000
 SUMMARY_CHARS = 700
 ENDED = ("done", "failed", "canceled")
 
@@ -100,7 +103,18 @@ class HandoverError(Exception):
 
 
 def clip(value: Any, limit: int) -> str:
-    return " ".join(str(value or "").split())[:limit]
+    """The text on one line, at most ``limit`` characters. A longer one ends at the last sentence
+    end (or else the last word) inside the limit and says so with "…": a cut in the middle of a
+    word reads as if the sender stopped there."""
+    text = " ".join(str(value or "").split())
+    if len(text) <= limit:
+        return text
+    cut = text[: max(limit - 2, 0)]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "), cut.rfind(": "))
+    if end >= limit // 2:
+        return cut[: end + 1] + " …"
+    space = cut.rfind(" ")
+    return (cut[:space] if space > 0 else cut) + " …"
 
 
 def clean_dossier(
@@ -109,7 +123,7 @@ def clean_dossier(
     """A dossier in its fixed shape: every field text of a bounded length, at most four quotes
     (none at all when there is no context to quote)."""
     raw = raw if isinstance(raw, dict) else {}
-    question = clip(raw.get("question"), FIELD_CHARS) or clip(fallback_question, FIELD_CHARS)
+    question = clip(raw.get("question"), QUESTION_CHARS) or clip(fallback_question, QUESTION_CHARS)
     quotes: list[dict[str, str]] = []
     if with_context and isinstance(raw.get("context"), list):
         for q in raw["context"][:CONTEXT_QUOTES]:
@@ -123,7 +137,7 @@ def clean_dossier(
     return {
         "question": question,
         "context": quotes,
-        "asked": clip(raw.get("asked"), FIELD_CHARS) or question,
+        "asked": clip(raw.get("asked"), QUESTION_CHARS) or question,
         "expected": clip(raw.get("expected"), 500) or "a short summary without secrets",
         "withheld": kept_back,
     }
@@ -383,7 +397,7 @@ class HandoverService:
         shown_text = "\n".join(f"{r}: {c[:QUOTE_CHARS]}" for r, c in quotes) or "(no conversation)"
         prompt = (
             f"From application: {from_app}\nTo application: {to_application}\n"
-            f"The request: {question[:FIELD_CHARS]}\n\nThe conversation:\n{shown_text}"
+            f"The request: {question[:QUESTION_CHARS]}\n\nThe conversation:\n{shown_text}"
         )
         drafted = parse_json_object(await self._ask(DOSSIER_SYSTEM, prompt) or "")
         key = memory_scope.clean_application(to_application) or to_application

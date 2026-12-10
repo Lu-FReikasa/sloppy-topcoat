@@ -539,6 +539,25 @@ async def test_an_order_joins_the_akte_the_person_files_its_turn_into(
     lines = [e for e in await store.timeline(DEV_ADMIN_ID, backup.id) if e.kind == "order.attached"]
     assert len(lines) == 1 and lines[0].payload["topic"] == "Why does the backup fail"
     assert lines[0].message_id == filing["message_id"]
+    # the request it wrote in Secretary moved with it (D138 question 5), its chain too, so the
+    # Akte holds it and later messages of the chain land there; Secretary keeps a line
+    from topcoat_hub.models import ProjectChain, ProjectNode
+
+    async with client.app.state.sessionmaker() as db:
+        request = await db.get(ProjectNode, order.message_id)
+        assert request is not None and request.project_id == backup.id
+        assert request.parent_id is None and "." not in request.number
+        chain = await db.get(ProjectChain, request.chain_id)
+        assert chain is not None and chain.project_id == backup.id
+    assert lines[0].payload["messages"] == 1
+    moved = [
+        e
+        for p in await store.list_projects(DEV_ADMIN_ID)
+        if p.id != backup.id
+        for e in await store.timeline(DEV_ADMIN_ID, p.id)
+        if e.kind == "order.moved"
+    ]
+    assert len(moved) == 1 and moved[0].payload["akte"] == backup.title
     # filed again elsewhere, it stays in the Akte it joined
     r = client.put(
         f"/api/conversations/{conv}/akten/{filing['message_id']}",
