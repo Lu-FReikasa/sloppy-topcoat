@@ -1616,7 +1616,7 @@ export class ApiClient {
       keep: boolean;
       /** the person's thumb on the version it continues (#43) */
       rating?: "up" | "down" | null;
-      program?: "issue_check" | "issue_fix" | "issue_steps" | "issue_investigate" | "issue_plan" | "issue_brief";
+      program?: "issue_check" | "issue_fix" | "issue_steps" | "issue_investigate" | "issue_plan" | "issue_brief" | "issue_mockup";
     },
   ): Promise<{ task: string; run: string }> {
     return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/iterate`, body);

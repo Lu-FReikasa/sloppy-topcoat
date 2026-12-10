@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"topcoat/node/internal/providers/capability"
 	"topcoat/node/internal/tools"
@@ -90,15 +92,19 @@ func (w *Workshop) capBrowserOpen() capability.Capability {
 			"throw-away container with no network. One session per node; close it when done. Then use " +
 			"browser.snapshot, browser.act, browser.audit and browser.animations. With theme (a theme " +
 			"document, docs/THEMES.md) the faked hub offers it and has it chosen, and the window desktop " +
-			"is drawn in it; a worktree without a built GUI is then shown with the GUI of the image.",
+			"is drawn in it; a worktree without a built GUI is then shown with the GUI of the image. With " +
+			"mockup (one static HTML document, B4) the browser shows only that page, with no script and " +
+			"nothing from outside allowed, instead of the GUI.",
 		schema: `{"type":"object","additionalProperties":false,"required":["repo"],"properties":{` + repoProp +
-			`,"mode":{"enum":["built","dev"]},"path":{"type":"string","maxLength":200},"theme":{"type":"object"}}}`,
+			`,"mode":{"enum":["built","dev"]},"path":{"type":"string","maxLength":200},"theme":{"type":"object"}` +
+			`,"mockup":{"type":"string","maxLength":` + strconv.Itoa(browserMockupBytes) + `}}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct {
-				Repo  string          `json:"repo"`
-				Mode  string          `json:"mode"`
-				Path  string          `json:"path"`
-				Theme json.RawMessage `json:"theme"`
+				Repo   string          `json:"repo"`
+				Mode   string          `json:"mode"`
+				Path   string          `json:"path"`
+				Theme  json.RawMessage `json:"theme"`
+				Mockup string          `json:"mockup"`
 			}
 			if err := decode(raw, &in); err != nil {
 				return nil, err
@@ -119,9 +125,35 @@ func (w *Workshop) capBrowserOpen() capability.Capability {
 			if err != nil {
 				return nil, err
 			}
-			return w.openSession(ctx, in.Repo, in.Mode, in.Path, theme)
+			mockup, err := browserMockup(in.Mockup, theme != nil)
+			if err != nil {
+				return nil, err
+			}
+			return w.openSession(ctx, in.Repo, in.Mode, in.Path, theme, mockup)
 		},
 	}
+}
+
+// browserMockupBytes bounds a mockup page (B4): the hub cuts its mockups at 200 000 characters.
+const browserMockupBytes = 256 << 10
+
+// browserMockup checks a mockup page: text, not too large, not together with a theme. Its content
+// is data for a page that the helper serves with a policy that allows no script and nothing from
+// outside, in a container without network; the hub took scripts and outside references out before.
+func browserMockup(page string, withTheme bool) ([]byte, error) {
+	if page == "" {
+		return nil, nil
+	}
+	if withTheme {
+		return nil, inputErr("give either a theme or a mockup, not both")
+	}
+	if len(page) > browserMockupBytes {
+		return nil, inputErr("mockup is larger than %d KiB", browserMockupBytes>>10)
+	}
+	if !utf8.ValidString(page) {
+		return nil, inputErr("mockup must be UTF-8 text")
+	}
+	return []byte(page), nil
 }
 
 // browserThemeBytes bounds a theme document (the hub allows 40 000 characters of style sheet).

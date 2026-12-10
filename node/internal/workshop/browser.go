@@ -87,8 +87,9 @@ func (w *Workshop) browserIdle() time.Duration {
 
 // openSession starts the session for a repository. One session per node: a second open is refused
 // until the first is closed (or ended by its idle limit).
-// A theme (optional) goes into the mailbox as theme.json; the helper hands it to the faked hub.
-func (w *Workshop) openSession(ctx context.Context, repo, mode, page string, theme []byte) (map[string]any, error) {
+// A theme (optional) goes into the mailbox as theme.json; the helper hands it to the faked hub. A
+// mockup (optional, B4) goes there as mockup.html; the helper serves it instead of the GUI.
+func (w *Workshop) openSession(ctx context.Context, repo, mode, page string, theme, mockup []byte) (map[string]any, error) {
 	rc := w.o.RunnerConfig
 	image := rc.Images[protocol.WorkshopBrowser]
 	if image == "" {
@@ -134,6 +135,13 @@ func (w *Workshop) openSession(ctx context.Context, repo, mode, page string, the
 			return nil, err
 		}
 	}
+	// a mockup (B4) goes into the mailbox as mockup.html; the helper then serves only that page
+	if mockup != nil {
+		if err := os.WriteFile(filepath.Join(box, "mockup.html"), mockup, 0o644); err != nil { //nolint:gosec // G306: read by the helper, see Open
+			cleanup()
+			return nil, err
+		}
+	}
 	sctx, cancel := context.WithCancel(context.Background())
 	sess, err := w.o.Browser.Open(ctx, BrowserSpec{
 		Image: image, Dir: w.hostPath(work), BoxDir: w.hostPath(box), NodeBoxDir: box, Mode: mode, Path: page,
@@ -152,6 +160,9 @@ func (w *Workshop) openSession(ctx context.Context, repo, mode, page string, the
 	out := map[string]any{"session": id, "repo": repo, "mode": mode, "path": page}
 	if theme != nil {
 		out["theme"] = true
+	}
+	if mockup != nil {
+		out["mockup"] = true
 	}
 	return out, nil
 }

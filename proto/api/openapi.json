@@ -7647,7 +7647,7 @@
      "program": {
       "anyOf": [
        {
-        "pattern": "^issue_(check|fix|steps|investigate|plan|brief)$",
+        "pattern": "^issue_(check|fix|steps|investigate|plan|brief|mockup)$",
         "type": "string"
        },
        {

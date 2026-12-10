@@ -26,6 +26,8 @@ ARG PLAYWRIGHT_VERSION
 COPY deploy/workshop/browser/helper.mjs /opt/helper/helper.mjs
 COPY deploy/workshop/browser/selftest.mjs /opt/helper/selftest.mjs
 COPY web/scripts/lib/ /opt/helper/lib/
+# the faked hub reads the figure of the Clipper plug-in from the hub's tree (../../../hub/... from lib/)
+COPY hub/src/topcoat_hub/plugin_data/clipper.json /hub/src/topcoat_hub/plugin_data/clipper.json
 COPY --from=gui /web/dist /opt/helper/gui
 # the Playwright package at exactly the version the browsers in this image belong to
 RUN npm install --prefix /opt/helper --no-audit --no-fund playwright@${PLAYWRIGHT_VERSION}

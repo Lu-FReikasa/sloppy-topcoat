@@ -3540,6 +3540,7 @@
       "probe_read": "Find the code an investigation's test must call",
       "probe_test": "Write one small test that tries a guess of an investigation",
       "issue_plan": "Carry out an issue's settled plan step by step",
+      "issue_mockup": "Draw a mockup of a screen as HTML and CSS from an issue's brief",
       "issue_brief": "Write a brief for a Claude Code session from an issue",
       "decompose": "Cut a large task into checked sub-tasks",
       "checklist_check": "Work through a task's checklist, one item per fresh run"
@@ -4483,6 +4484,8 @@
     "briefCheck": "Check",
     "briefCopy": "Copy",
     "briefCopied": "Copied and filed as an iteration.",
+    "mockupDraft": "Draft a mockup",
+    "mockupHelp": "The local model writes the screen as HTML and CSS; the workshop browser draws it in English and German at 1920 and 1366 pixels. The pictures and the HTML land below the issue; put the HTML into the brief's Mockup section.",
     "briefReady": "Ready: every place resolves, no open question.",
     "briefNotReady": "Not ready yet:",
     "probes": "Tries in the workshop.",

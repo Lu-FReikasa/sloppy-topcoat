@@ -187,6 +187,7 @@ REPORT_PROGRAMS = (
     "issue_investigate",
     "issue_plan",
     "issue_brief",
+    "issue_mockup",
 )
 # an issue (project_issues.py): the check finds the cause, the fix writes the edits (issue_fixes.py)
 ISSUE_PROGRAMS = (
@@ -196,6 +197,7 @@ ISSUE_PROGRAMS = (
     "issue_investigate",
     "issue_plan",
     "issue_brief",
+    "issue_mockup",
 )
 ISSUE_CHECK_PROGRAM = "issue_check"
 FIX_PROGRAM = "issue_fix"
@@ -207,6 +209,8 @@ INVESTIGATE_PROGRAM = "issue_investigate"
 PLAN_PROGRAM = "issue_plan"
 # a brief for a Claude Code session (B1, claude_brief.py): read-only, the hub checks its places
 BRIEF_PROGRAM = "issue_brief"
+# a mockup of a screen as HTML and CSS (B4, mockup.py): drawn by the workshop browser, read-only
+MOCKUP_PROGRAM = "issue_mockup"
 FIX_PROGRAMS = (FIX_PROGRAM, STEPS_PROGRAM, PLAN_PROGRAM)
 DEFAULT_PROGRAMS = {"research": "research_report"}
 CHECKLIST_PROGRAM = "checklist_check"

@@ -105,7 +105,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `node/internal/tools/cap_digest_test.go` | the Plex, Jellyfin, Docker and journal line formats of `logs.digest` (placeholder fixtures, D133 §9) | `logs.digest` on a node with each source; live case U7 |
 | `node/internal/workshop/docker.go` | reading a watched run's log (needs a readable log driver) | `repo.test` with an idle timeout on the dev node |
 | `node/internal/workshop/browser.go` | starting the browser session container | a `browser.audit` run |
-| `deploy/workshop/browser/helper.mjs` | the Playwright side of the browser helper | same run |
+| `deploy/workshop/browser/helper.mjs` | the Playwright side of the browser helper; the mockup page (B4) inside the image (run outside the container with a local Chromium: policy, no script, language switch, shot) | same run; then a run of `issue_mockup` on an issue (four pictures in its result) |
 | `deploy/unraid/topcoat-snapshot.sh` | the cleaned snapshot on a real Unraid host | the first snapshot run |
 | `deploy/node-tools/README.md` | the node tools container on its first run | the steps of the README once |
 | `deploy/unraid/README.md` | the stack of one node with its parts, its ids and volumes, the move from the two-node layout (#845) | the install, the move and the live checks of the README |

@@ -16,6 +16,7 @@ Which page to open, and which one wins when two disagree.
 | block programs (functions of a program) | [BLOCKS.md](BLOCKS.md) | built, with the editor |
 | the program Sheets (chord sheets, capo, transposition, its research) | [SHEETS.md](SHEETS.md) | current |
 | how Development works on an issue (investigate, plan, steps, test, roll-out) | [PIPELINE.md](PIPELINE.md) | current |
+| working local-first: what the local agents do, the brief for Claude, mockups, the local review | [WORKFLOW-LOCAL.md](WORKFLOW-LOCAL.md) | current |
 | the assistant reading Topcoat itself | [TOPCOAT-SELF-TOOL.md](TOPCOAT-SELF-TOOL.md) | prototype |
 | measuring a running hub | [EVAL.md](EVAL.md) | tool for the owner |
 | trying it, installing nodes | [QUICKSTART.md](QUICKSTART.md), [INSTALL-NODE.md](INSTALL-NODE.md) | current |
