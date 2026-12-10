@@ -966,3 +966,33 @@ async def test_a_hand_made_diff_is_a_draft_held_against_the_live_code(client: Te
     with pytest.raises(fx.FixError) as nope:
         await service.create_from_diff(Caller(USER, False, "api"), issue.id, "", HAND)
     assert nope.value.status == 403
+
+
+@pytest.mark.asyncio
+async def test_a_followed_test_run_is_taken_up_when_the_dev_node_is_back(
+    client: TestClient,
+) -> None:
+    """Live 2026-12-10: the hub restarted during a test run; resume() ran before the dev node had
+    reconnected, found no workshop and the fix stayed "testing" for good."""
+
+    class Late(FakeTools):
+        back = False
+
+        async def proposable_tools(self, caller: Caller) -> list[dict[str, Any]]:
+            return await super().proposable_tools(caller) if self.back else []
+
+    issue = await _issue(client)
+    tools = Late()
+    service = _service(client, tools)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service._set(
+        fix.id, state="testing", decided_by=USER, tests={"job_id": "a" * 24, "state": "running"}
+    )
+    await service.resume()  # the hub's start: no dev node yet
+    assert (await service.get(USER, fix.id)).state == "testing"
+    assert not service._following
+    tools.back = True
+    await asyncio.gather(service.resume(), service.resume())  # two nodes connect at once
+    await asyncio.gather(*service._tasks)
+    assert (await service.get(USER, fix.id)).state == "passed"
+    assert sum(1 for c in tools.calls if c[1] == "repo.test_status") == 1

@@ -712,6 +712,7 @@ class FixService:
         self.bus: Any = None  # EventBus, to tell the inbox (main.py)
         self._lock = asyncio.Lock()
         self._tasks: set[asyncio.Future[None]] = set()
+        self._following: set[uuid.UUID] = set()  # fixes whose test run is followed now
 
     # -- rows --
 
@@ -1082,6 +1083,15 @@ class FixService:
         await self._follow(caller, fix.id, node, job)
 
     async def _follow(self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str) -> None:
+        self._following.add(fix_id)
+        try:
+            await self._follow_run(caller, fix_id, node, job)
+        finally:
+            self._following.discard(fix_id)
+
+    async def _follow_run(
+        self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str
+    ) -> None:
         # wall-clock time, not 15 s per call: a node that answers at once would otherwise end
         # the follow after TEST_POLL_LIMIT / 15 quick calls (#606)
         started = time.monotonic()
@@ -1262,17 +1272,21 @@ class FixService:
             self.bus.publish("inbox", {"_user": str(fix.user_id)})
 
     async def resume(self) -> None:
-        """After a restart: fixes whose tests were being followed are followed again."""
+        """After a restart: fixes whose tests were being followed are followed again. Called at
+        the start and again whenever a node connects: right after a restart the dev node is not
+        back yet (live 2026-12-10: a fix stayed "testing" for good after an overlay deploy)."""
         async with self.sessionmaker() as db:
             rows = list(await db.scalars(select(IssueFix).where(IssueFix.state == "testing")))
         for fix in rows:
             job = str((fix.tests or {}).get("job_id") or "")
-            if not job or fix.decided_by is None:
+            if not job or fix.decided_by is None or fix.id in self._following:
                 continue
             caller = Caller(fix.decided_by, True, "gui")
+            self._following.add(fix.id)  # before the await: a second resume skips it
             try:
                 node = await self._dev_node(caller)
             except FixError:
+                self._following.discard(fix.id)
                 continue
             task = asyncio.ensure_future(self._follow(caller, fix.id, node, job))
             self._tasks.add(task)
