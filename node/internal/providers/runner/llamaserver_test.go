@@ -232,7 +232,7 @@ func TestModelScanning(t *testing.T) {
 	for _, m := range models {
 		got = append(got, fmt.Sprintf("%s:%d", m.Name, m.SizeBytes))
 	}
-	if strings.Join(got, ",") != "a-q4:10,b-q8:20,big:7" {
+	if strings.Join(got, ",") != "a-q4:10,b-q8:20,big:14" { // a split model counts all its parts
 		t.Fatalf("%v", got)
 	}
 }
