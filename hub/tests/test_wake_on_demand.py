@@ -117,7 +117,7 @@ def test_several_broadcast_addresses_are_allowed() -> None:
 
 
 def test_background_work_never_wakes_a_node(client: TestClient, connect) -> None:
-    """A timer must not pull a sleeping machine out of its standby (geonosis, 2026-12-10); a
+    """A timer must not pull a sleeping machine out of its standby (node-nvidia, 2026-12-10); a
     chat request for the same model still does."""
     from topcoat_hub.gateway import GatewayError, background_work
 

@@ -1366,7 +1366,7 @@ class Gateway:
 
         Background work (summaries, notes, memory care) never wakes a node: a machine that sleeps
         to save power must not be pulled out of it at night by a timer. It runs on the nodes that
-        are up, or waits (2026-12-10, geonosis standby).
+        are up, or waits (2026-12-10, standby of node-nvidia).
         """
         try:
             return await self._candidates(model, pin)
