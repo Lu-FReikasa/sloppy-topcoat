@@ -65,3 +65,18 @@ def test_the_embed_row_is_a_system_row_of_the_table(client: TestClient) -> None:
     view = client.get("/api/scheduling/applications", headers=AUTH).json()
     assert "embed" in view["system_keys"] and "embed" in view["keys"]
     assert view["preview"]["embed"]["why"] == "embed"
+
+
+def test_the_embed_rows_priority_decides_the_place_of_an_embedding(client: TestClient) -> None:
+    gw: Gateway = client.app.state.gateway
+
+    async def places() -> tuple[int, int]:
+        set_job_context(application="chat")
+        plain = gw._place(1)
+        with embedding_work():
+            return plain, gw._place(1)
+
+    _policy(gw, applications={"chat": AppRow(priority="low")})
+    assert client.portal.call(places) == (2, 2)  # no priority of its own: the asking row's
+    _policy(gw, applications={"chat": AppRow(priority="low"), "embed": AppRow(priority="high")})
+    assert client.portal.call(places) == (2, 0)

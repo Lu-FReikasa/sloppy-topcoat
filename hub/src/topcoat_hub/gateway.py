@@ -1304,9 +1304,12 @@ class Gateway:
         """The queue place of a request after the priority of its row in the table of applications
         (SCH-04): ``high`` is one place better, ``low`` one worse, ``normal`` and no priority leave
         it. The row is the one of the application the work is for (the job context), else, for
-        background work, the row ``background``."""
+        background work, the row ``background``; an embedding takes the priority of the ``embed``
+        row when that row sets one (#944)."""
         rows = self._policy.applications
-        row = rows.get(job_context().application or "")
+        row = rows.get(EMBED) if _EMBEDDING.get() else None
+        if row is None or row.priority is None:
+            row = rows.get(job_context().application or "")
         if (row is None or row.priority is None) and _IN_BACKGROUND_WORK.get():
             row = rows.get("background")
         if row is None or row.priority is None:
