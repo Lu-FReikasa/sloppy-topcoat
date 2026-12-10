@@ -6,18 +6,23 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tests import test_memory_care as care
 from tests.conftest import AUTH
+from tests.test_chat import ask, new_conv
 from tests.test_memory import chat_once, memory_items, model, note, setup_node
+from tests.test_memory_care import Clock, notes_in, seed
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.models import DEV_ADMIN_ID
 
-pytestmark = pytest.mark.usefixtures("notes_from_every_answer")
+EXTRACTING = pytest.mark.usefixtures("notes_from_every_answer")  # drives the extraction
+clock, world = care.clock, care.world  # the care tests' fake clock and nodes
 
 
 def by_text(client: TestClient) -> dict[str, dict[str, Any]]:
     return {i["text"]: i for i in memory_items(client)}
 
 
+@EXTRACTING
 def test_a_device_fact_carries_its_device_and_a_node_hardware_fact_is_not_copied(
     client: TestClient, connect
 ) -> None:
@@ -80,3 +85,22 @@ def test_a_note_written_outright_about_a_node_is_bound_to_it_and_an_edit_rebinds
     first, after = client.portal.call(add_and_edit)
     assert first == ("node-a", node_id)
     assert after == (None, None)
+
+
+# --- recall (#945 part 2): the RAM/VRAM question gets no hardware note ---------------------------
+
+
+def test_the_ram_vram_question_gets_no_hardware_note_but_a_question_about_the_laptop_does(
+    client: TestClient, world, clock: Clock
+) -> None:
+    _, mnode = world
+    # as seen live: a note about one machine, carrying no machine (written before #945)
+    seed(clock, "Hat eine Intel Iris Xe mit 0 GB Grafikspeicher (Arbeitslaptop)")
+    seed(clock, "Erklärungen zu Grafikspeicher bitte kurz halten", kind="preference")
+    # the hardware note shares the question's words: only the rule keeps it out
+    ask(client, new_conv(client), "Was ist der Unterschied zwischen RAM und Grafikspeicher?")
+    prompt = notes_in(mnode)
+    assert "Erklärungen zu Grafikspeicher bitte kurz halten" in prompt
+    assert "Iris Xe" not in prompt
+    ask(client, new_conv(client), "Wie viel Grafikspeicher hat mein Laptop?")
+    assert "Iris Xe" in notes_in(mnode)
