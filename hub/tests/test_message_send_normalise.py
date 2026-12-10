@@ -3,7 +3,7 @@
 
 import jsonschema
 
-from topcoat_hub.message_tools import normalise_send, schema_for
+from topcoat_hub.message_tools import normalise_dev_send, normalise_send, schema_for
 
 
 def _valid(doc: dict) -> None:
@@ -147,3 +147,31 @@ def test_marks_under_other_keys_keep_only_the_marks() -> None:
         {"claim": "C", "evidence": []},
     ]
     jsonschema.validate(doc, schema_for("admin"))
+
+
+def test_dev_findings_written_like_a_diagnosis_pass_the_schema() -> None:
+    """Live 2026-12-10 (Qwen4, the split-model copy): a dev result's findings carried the
+    diagnosis keys tag and evidence; the run spent its last tool calls guessing key names."""
+    doc = normalise_dev_send(
+        {
+            "kind": "result",
+            "summary": "s",
+            "findings": [
+                {
+                    "claim": "ModelFile refuses split models",
+                    "evidence": ["E5", "E6"],
+                    "tag": "live",
+                },
+                {"claim": "The hub tracks one size", "tag": "assumption", "evidence": []},
+                {"statement": "Tests exist", "refs": "E13", "path": "node/x_test.go"},
+                "A plain finding",
+            ],
+        }
+    )
+    assert doc["findings"] == [
+        {"claim": "ModelFile refuses split models (E5, E6)"},
+        {"claim": "Assumption: The hub tracks one size"},
+        {"claim": "Tests exist (E13)", "path": "node/x_test.go"},
+        {"claim": "A plain finding"},
+    ]
+    jsonschema.validate(doc, schema_for("dev"))

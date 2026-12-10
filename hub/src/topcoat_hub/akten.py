@@ -29,8 +29,10 @@ from topcoat_hub.models import (
     Message,
     Order,
     Project,
+    ProjectChain,
     ProjectChangeSet,
     ProjectEvent,
+    ProjectNode,
     TurnFiling,
 )
 from topcoat_hub.project_base import NotFound, by_number, get_nodes, owned
@@ -730,12 +732,20 @@ class TurnFilings:
         ).all()
         for order in orders:
             order.project_id = project.id
+            moved = await _move_chain(
+                db, user_id, order, project, _actor(by, conversation_id, message_id)
+            )
             await EventLog.record(
                 db,
                 user_id,
                 project,
                 "order.attached",
-                payload={"order_id": str(order.id), "topic": order.topic, "to": order.target},
+                payload={
+                    "order_id": str(order.id),
+                    "topic": order.topic,
+                    "to": order.target,
+                    "messages": moved,
+                },
                 actor=_actor(by, conversation_id, message_id),
             )
 
@@ -749,6 +759,87 @@ class TurnFilings:
                     TurnFiling.state == FILED,
                 )
             )
+
+
+async def _move_chain(
+    db: AsyncSession, user_id: uuid.UUID, order: Order, akte: Project, actor: Actor
+) -> int:
+    """Move what an order wrote while it waited in Secretary into the Akte it joined (D138
+    question 5: "moves into the Akte"): its chain and every message of it (the request, results,
+    questions, follow-ups) with the nodes below them. They get new numbers in the Akte (a number
+    is unique per project); later messages of the chain follow it there, because the chain names
+    the project. Secretary keeps an ``order.moved`` line. Returns how many nodes moved; 0 when
+    the order has no message or it is already in the Akte."""
+    if order.message_id is None:
+        return 0
+    first = await db.scalar(
+        select(ProjectNode).where(
+            ProjectNode.id == order.message_id, ProjectNode.user_id == user_id
+        )
+    )
+    if first is None or first.project_id == akte.id:
+        return 0
+    source = await db.scalar(
+        select(Project)
+        .where(Project.id == first.project_id, owned(Project, user_id))
+        .with_for_update()
+    )
+    if source is None:
+        return 0
+    rows = (
+        await db.scalars(
+            select(ProjectNode)
+            .where(ProjectNode.user_id == user_id, ProjectNode.project_id == source.id)
+            .order_by(ProjectNode.created_at, ProjectNode.number)
+            .with_for_update()
+        )
+    ).all()
+    chain = None
+    if first.chain_id is not None:
+        chain = await db.scalar(
+            select(ProjectChain).where(
+                ProjectChain.id == first.chain_id, ProjectChain.user_id == user_id
+            )
+        )
+    moving = {n.id for n in rows if n.id == first.id or (chain and n.chain_id == chain.id)}
+    grew = True
+    while grew:  # the nodes below a moving node move with it
+        below = {n.id for n in rows if n.parent_id in moving and n.id not in moving}
+        grew = bool(below)
+        moving |= below
+    by_id = {n.id: n for n in rows}
+    old = {i: by_id[i].number for i in moving}
+    renamed: dict[uuid.UUID, str] = {}
+    for node in sorted(
+        (by_id[i] for i in moving), key=lambda n: (old[n.id].count("."), n.created_at)
+    ):
+        parent_id = node.parent_id
+        if parent_id is not None and parent_id in moving:
+            # below a moved node: the parent's new number, the same place below it
+            renamed[node.id] = renamed[parent_id] + old[node.id][len(old[parent_id]) :]
+        else:
+            node.parent_id = None
+            akte.next_child += 1
+            renamed[node.id] = str(akte.next_child)
+    for node_id, number in renamed.items():
+        by_id[node_id].number = number
+        by_id[node_id].project_id = akte.id
+    if chain is not None:
+        chain.project_id = akte.id
+    await EventLog.record(
+        db,
+        user_id,
+        source,
+        "order.moved",
+        payload={
+            "order_id": str(order.id),
+            "topic": order.topic,
+            "akte": akte.title,
+            "messages": len(moving),
+        },
+        actor=actor,
+    )
+    return len(moving)
 
 
 # --- the board ----------------------------------------------------------------------------------

@@ -94,6 +94,7 @@ KINDS: dict[str, dict[str, str]] = {
     "turn.filed": {"en": "Conversation filed here", "de": "Gespräch hier abgelegt"},
     "akte.read": {"en": "Read in a conversation", "de": "In einem Gespräch gelesen"},
     "order.attached": {"en": "Order joined this Akte", "de": "Auftrag in diese Akte übernommen"},
+    "order.moved": {"en": "Order moved into an Akte", "de": "Auftrag in eine Akte verschoben"},
     "node.created": {"en": "Created", "de": "Angelegt"},
     "node.updated": {"en": "Changed", "de": "Geändert"},
     "node.moved": {"en": "Moved", "de": "Verschoben"},
