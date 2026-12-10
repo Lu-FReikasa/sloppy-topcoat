@@ -61,9 +61,10 @@ fi
 export PYTHONPATH="$WORK/hub/src" TOPCOAT_PROTO_ROOT="$WORK/proto"
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$WORK"
 cd "$WORK/hub" || exit 73
-"$PY" -m pytest -p no:cacheprovider -n "${WORKSHOP_PYTEST_WORKERS:-2}" "$@" > /tmp/hub-tests.log 2>&1
-rc=$?
-cat /tmp/hub-tests.log
+# The output streams (the workshop kills a run that is silent too long) and is kept in a file for
+# the summary at the end; plain sh has no pipefail, so the exit code goes through a file.
+{ "$PY" -m pytest -p no:cacheprovider -n "${WORKSHOP_PYTEST_WORKERS:-2}" "$@"; echo $? > /tmp/hub-rc; } 2>&1 | tee /tmp/hub-tests.log
+rc=$(cat /tmp/hub-rc)
 "$PGBIN/pg_ctl" -D /tmp/pgdata -m immediate stop > /dev/null 2>&1
 
 # The web checks of the same repository: lint and typecheck ran in the gate above (GATE is set), the
