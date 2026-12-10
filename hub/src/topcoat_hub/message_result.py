@@ -108,6 +108,50 @@ def dev_findings(
     return out
 
 
+def _bounded(name: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """The payload cut to the bounds of its registry entry: a summary, a list and a list's strings
+    no longer than the entry allows (live 2026-12-10: result_payload kept 60000 characters of
+    summary and any number of open points, every ``*.result`` allows 6000 and 50 of 500; a long
+    answer would have been refused as a whole)."""
+    from topcoat_hub import messages
+
+    props = (messages.get(name).payload or {}).get("properties") or {}
+    for key, rule in props.items():
+        value = payload.get(key)
+        if isinstance(value, str) and isinstance(rule.get("maxLength"), int):
+            limit = rule["maxLength"]
+            if len(value) > limit:
+                payload[key] = value[: limit - 1].rstrip() + "…"
+        elif isinstance(value, list):
+            if isinstance(rule.get("maxItems"), int):
+                value = value[: rule["maxItems"]]
+            item = rule.get("items") or {}
+            if isinstance(item.get("maxLength"), int):
+                n = item["maxLength"]
+                value = [
+                    v[: n - 1] + "…" if isinstance(v, str) and len(v) > n else v for v in value
+                ]
+            payload[key] = value
+    return payload
+
+
+def shaped_for(app: str, payload: dict[str, Any], evidence: Sequence[Any]) -> dict[str, Any]:
+    """A result payload (:func:`result_payload`) in the registry's shape of ``<app>.result``:
+    Administration and Development have their own finding and no coverage (live 2026-12-10, 2.30:
+    a reading dev answer in the research shape would have been refused), and every app is cut to
+    its entry's bounds. tests/test_result_contracts.py holds every app to its registry entry."""
+    if app == "admin":  # the registry's shape of an Administration finding
+        payload["findings"] = [
+            {"claim": f["claim"], "quote": f["quote"], "source": f["source_url"][:500]}
+            for f in payload["findings"]
+        ]
+        payload.pop("coverage", None)
+    elif app == "dev":  # a reading answer of Development (2.30): dev.result's finding
+        payload["findings"] = dev_findings(payload["findings"], evidence)
+        payload.pop("coverage", None)
+    return _bounded(f"{app}.result", payload)
+
+
 def stats_of(task: Any, findings: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """What the work cost, from the task and the findings (observation only, no limit)."""
     sources = {f["source_url"] for f in findings}
