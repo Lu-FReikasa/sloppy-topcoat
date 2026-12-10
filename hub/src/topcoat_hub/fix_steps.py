@@ -321,7 +321,19 @@ def read_answer(
         if not edits and not contents:
             problems.append("the answer changes nothing")
         return edits, [{"path": path, "content": c} for c in contents], problems
+    lines = [ln.strip().strip("*`.").upper() for ln in answer.splitlines() if ln.strip()]
+    if lines and NOTHING in lines:
+        # live 2026-12-11 (2.34): "Looking at the code, ... already ... NOTHING" - the reasoning
+        # before the word is no fault; the word is the answer
+        return [], [], []
     _, edits, files, problems = parse_fix(answer)
+    if problems and "{" not in answer:
+        # the step answers in edit blocks, not JSON: say that (live 2026-12-11: the hint "holds
+        # no JSON object" contradicted the prompt's "no JSON", and the second answer was prose)
+        problems = [
+            "the answer has no edit block (<<<<<<< OLD ... ======= ... >>>>>>> NEW); when the "
+            f"code already does your step, answer with the single word {NOTHING} and nothing else"
+        ]
     return edits, files, problems
 
 

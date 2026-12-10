@@ -570,3 +570,11 @@ async def test_the_planner_is_given_the_places_of_the_files_the_issue_names(
     shown = await runs._named_places(USER, node)
     assert PATH in shown and "function parse" in shown and "Service.run" in shown
     assert await runs._named_places(USER, NS(title="x", body="no files")) == ""
+
+
+def test_a_step_that_reasons_before_nothing_has_nothing_to_do() -> None:
+    """Live 2026-12-11, 2.34: prose, then the word; and prose alone is told the block form."""
+    said = "Looking at the code, the import is already there (a step before added it).\n\nNOTHING"
+    assert fs.read_answer(said, PATH) == ([], [], [])
+    _, _, [problem] = fs.read_answer("Looking at the code, it is already done.", PATH)
+    assert "no edit block" in problem and "NOTHING" in problem and "JSON" not in problem
