@@ -399,6 +399,8 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
     # after a roll-out restarted the hub: the outcome waits in the spool, tests are followed on
     s.sessions.on_connect.append(lambda: spawn(s.fixes.sync_rollouts()))
     spawn(s.fixes.resume())
+    # the dev node comes back after the hub: a followed test run is taken up again then
+    s.sessions.on_connect.append(lambda: spawn(s.fixes.resume()))
     s.digester = ChatDigester(
         s.sessionmaker,
         s.gateway,
