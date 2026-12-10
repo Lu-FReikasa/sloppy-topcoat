@@ -8,7 +8,6 @@ import {
 } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
-import { takeIntent } from "../layout/intent";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import type { ChatMessage, WorkCard } from "../types";
 import {
@@ -101,41 +100,10 @@ describe("WorkCardView", () => {
     expect(screen.queryByText(/Bescheid, wenn es fertig ist/)).toBeNull();
   });
 
-  it("opens the employee's own conversation in the employee's program", async () => {
-    const mock = mockFetch({
-      "POST /api/orders/o1/direct?language=de": jsonResponse({
-        conversation_id: "c9",
-        application: "admin",
-      }),
-    });
-    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
-    render(<WorkCardView card={card()} api={api} />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Direkt mit Verwaltung sprechen" }),
-    );
-    await waitFor(() =>
-      expect(mock.calls.some((c) => c.method === "POST")).toBe(true),
-    );
-    await waitFor(() =>
-      expect(takeIntent()).toEqual({
-        module: "page.chat",
-        props: { id: "c9" },
-        program: "admin",
-      }),
-    );
-  });
-
-  it("says so when the conversation could not be opened", async () => {
-    const mock = mockFetch({});
-    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
-    render(<WorkCardView card={card()} api={api} />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Direkt mit Verwaltung sprechen" }),
-    );
-    expect((await screen.findByRole("alert")).textContent).toMatch(
-      /nicht öffnen/,
-    );
-    expect(takeIntent()).toBeNull();
+  it("has no button to talk to the employee directly", () => {
+    render(<WorkCardView card={card()} api={{} as unknown as ApiClient} />);
+    expect(screen.queryByRole("button", { name: /Direkt mit/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Talk to/ })).toBeNull();
   });
 
   it("offers to try a failed task again and shows the card the hub answers", async () => {
