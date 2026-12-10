@@ -3540,6 +3540,7 @@
       "probe_read": "Den Code finden, den der Test einer Untersuchung aufrufen muss",
       "probe_test": "Einen kleinen Test schreiben, der eine Vermutung einer Untersuchung ausprobiert",
       "issue_plan": "Den beschlossenen Plan eines Issues Schritt für Schritt ausführen",
+      "issue_brief": "Einen Brief für eine Claude-Code-Sitzung aus einem Issue schreiben",
       "decompose": "Eine große Aufgabe in geprüfte Teilaufgaben zerlegen",
       "checklist_check": "Die Checkliste einer Aufgabe abarbeiten, ein Punkt pro neuem Lauf"
     }
