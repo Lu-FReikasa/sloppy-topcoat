@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { formatInt } from "../format";
 import { summarizeTestOutput } from "../summaries";
+import { BriefPanel } from "./BriefPanel";
 import { fixHistory, fixReason, shortPrint, type FixRow } from "./fixHistory";
 import type { IssueFix, IssuePlan, ProjectMandate, ProjectNode } from "./types";
 import { usePoll } from "../data/usePoll";
@@ -148,6 +149,7 @@ export function IssuePanel({
         </div>
       )}
       {running && <p className="project-muted small">{t("issues.running")}</p>}
+      <BriefPanel api={api} task={task} busy={busy} act={act} onError={onError} />
 
       {probeScope && (
         // the scope card of the investigation's tries (hub issue_probes.py, D83): the whole scope
