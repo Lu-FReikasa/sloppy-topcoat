@@ -157,6 +157,7 @@ async def pipeline_events(
                 also=turn.last_refs if is_followup(turn.last_user_text) else (),
                 ask_allowed=not turn.care_asked,
                 application=turn.application,
+                scope_nodes=(turn.scope or {}).get("nodes"),
             )
         # The secretary decides who does the task, by the contracts (D112, issue #36).
         decision = await steps._secretary_route(request, user, turn, tools, bool(route.candidates))

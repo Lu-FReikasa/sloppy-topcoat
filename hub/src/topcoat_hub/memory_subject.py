@@ -8,6 +8,10 @@ list, never by a model, so it holds for every model.
   disks, the operating system's version).
 * :func:`subject_for`: for such a note, the node it names (by name or an earlier name), else the
   device it names ("worker laptop", "Gaming-PC"), else the generic ``computer``.
+* :func:`concerns`: does a question concern the machine of a device fact? It names the node (or
+  the chat's chosen servers include it), names that kind of device, or speaks of a computer in
+  general. A question that names no machine ("What is the difference between RAM and VRAM?")
+  concerns none, and the note stays out of the answer.
 * :func:`inventory_copy`: a hardware fact about a node the hub knows copies the node's inventory
   (which the chat reads live anyway): such a note is not stored, the inventory answers it.
 
@@ -15,8 +19,9 @@ Pure functions besides :func:`known_nodes`; the node list is not personal (D20).
 
 import re
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -68,6 +73,11 @@ _NOT_A_QUALIFIER = frozenset(
 _GENERIC_WORDS = frozenset(
     {"computer", "computers", "rechner", "pc", "pcs", "maschine", "machine", "machines"}
     | {"gerät", "geraet", "geräte", "device", "devices", "hardware", "system", "systems"}
+)
+
+# the person speaking of their own things ("do I have", "mein Laptop")
+_FIRST_PERSON = frozenset(
+    {"i", "my", "mine", "me", "ich", "mein", "meine", "meinem", "meinen", "meiner", "mir", "mich"}
 )
 
 
@@ -151,3 +161,58 @@ def inventory_copy(text: str, nodes: Sequence[NodeRef]) -> str | None:
         return None
     node = named_node(text, nodes)
     return node.name if node is not None else None
+
+
+_BASE = re.compile(rf"(?:{_LONG_DEVICES}|{_SHORT_DEVICES})$", re.I)
+
+
+def _base(device: str) -> str:
+    """The kind of device a name ends in ("arbeitslaptop" -> "laptop", "gaming-pcs" -> "pc")."""
+    found = _BASE.search(device.lower())
+    word = found.group(0) if found else device.lower()
+    word = re.sub(r"^(?:gaming-?|mini-?)", "", word)
+    if word.endswith("s") and len(word) > 3 and word not in ("nas",):
+        word = word[:-1]
+    return {"maschinen": "maschine", "geraete": "gerät", "geräte": "gerät", "handy": "phone"}.get(
+        word, word
+    )
+
+
+def _devices_in(text: str) -> set[str]:
+    return {_base(m.group(2)) for m in _DEVICE.finditer(text)}
+
+
+def concerns(
+    item: Any,
+    question: str,
+    nodes: Sequence[NodeRef],
+    scope_nodes: Collection[str] | None = None,
+) -> bool:
+    """Does ``question`` concern the machine a device fact is about? Always for a note that is no
+    device fact. A note from before #945 that carries no subject gets one from its text now."""
+    subject = getattr(item, "subject", None)
+    node_id = getattr(item, "subject_node_id", None)
+    if subject is None and node_id is None:
+        if getattr(item, "kind", "operational") not in DEVICE_KINDS:
+            return True
+        found = subject_for(getattr(item, "text", ""), nodes)
+        if found is None:
+            return True
+        subject, node_id = found.name, found.node_id
+    subject = str(subject or GENERIC)
+    if node_id is not None or any(subject in n.names for n in nodes):
+        node = next((n for n in nodes if n.id == node_id or subject in n.names), None)
+        names = (*node.names, subject) if node is not None else (subject,)
+        chosen = set(scope_nodes or ())
+        if node is not None and (node.name in chosen or str(node.id) in chosen):
+            return True
+        return _names(question, names)
+    asked = _devices_in(question)
+    words = {_fold(w) for w in re.findall(r"[\w-]+", question.lower())}
+    if words & {_fold(w) for w in _GENERIC_WORDS}:
+        return True  # "my computer", "Rechner", "the machine": any device of the person
+    if words & _FIRST_PERSON and is_device_fact(question):
+        return True  # "How much VRAM do I have?": the person's own hardware
+    if subject == GENERIC:
+        return bool(asked)  # a note that names no device: any device the question names
+    return _base(subject) in asked
