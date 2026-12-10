@@ -37,7 +37,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from topcoat_hub import failure_print
+from topcoat_hub import build_info, failure_print
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.models import IssueFix, ProjectNode
 from topcoat_hub.tools import Caller, ToolError
@@ -281,6 +281,36 @@ def overlay_patch(diff: str) -> tuple[str, list[str], list[str]]:
         dst = dict(OVERLAY_MAP)[src]
         kept.append(_moved(section, src, dst))
     return "".join(kept), left_out, refused
+
+
+# the build an overlay deploy names (scripts/dev/deploy-overlay.sh): "<commit>-overlay", with
+# "+fix-<n>" for every fix rolled out onto it since (deploy/fix-overlay/hub-fix-overlay.sh)
+_OVERLAY_BUILD = re.compile(r"^([0-9a-f]{7,40})-overlay((?:\+[A-Za-z0-9.-]+)*)$")
+
+
+def base_refusal(build: str, base: str, label: str) -> tuple[str, str] | None:
+    """Why a roll-out must not be queued, before the host's script sees it (B2, D104): the fix is
+    already on the overlay that runs, or it was made on another commit than the one that runs.
+    ``None`` when the hub's build is no overlay build (the host's script still checks)."""
+    m = _OVERLAY_BUILD.match(build.split(" ", 1)[0].strip())
+    if m is None:
+        return None
+    commit, fixes = m.group(1), m.group(2).split("+")[1:]
+    if label in fixes:
+        # only a passed fix gets here, so the one that runs is another fix of the same issue
+        # (the label is the issue's number), or the same change made again
+        return (
+            "already_live",
+            f"the hub runs {build}, which already carries {label} (a fix of this issue): a further "
+            "fix of the same issue goes through the maintainer's checkout",
+        )
+    if not base or commit[:7] != base[:7]:
+        return (
+            "base_changed",
+            f"base changed: the hub runs {commit[:12]}, the fix was made on {base[:12] or '?'}; "
+            "make it again on the code that runs",
+        )
+    return None
 
 
 def _moved(section: str, src: str, dst: str) -> str:
@@ -1209,6 +1239,9 @@ class FixService:
         async with self.sessionmaker() as db:
             issue = await db.get(ProjectNode, fix.issue_id)
         number = issue.number if issue is not None else "?"
+        refusal = base_refusal(build_info.BUILD, fix.base_commit or "", f"fix-{number}")
+        if refusal is not None:
+            raise FixError(409, *refusal)
         request = spool / "request" / str(fix.id)
         manifest = {
             "id": str(fix.id),
