@@ -32,6 +32,11 @@ services:
       TZ: ${TOPCOAT_TZ:-Europe/Berlin}
       TOPCOAT_DATABASE_URL: postgresql+psycopg://topcoat:${TOPCOAT_DB_PASSWORD}@db:5432/topcoat
       TOPCOAT_DEV_ADMIN_TOKEN: ${TOPCOAT_DEV_ADMIN_TOKEN:?set TOPCOAT_DEV_ADMIN_TOKEN in deploy/hub.env}
+      # Wake-on-LAN (docs/INSTALL-NODE.md "Energy"): a hub in another subnet than the node needs the
+      # node LAN's directed broadcast (or the node's address) and a firewall rule for UDP 9
+      TOPCOAT_WOL_BROADCAST: ${TOPCOAT_WOL_BROADCAST:-255.255.255.255}
+      TOPCOAT_WOL_PORT: ${TOPCOAT_WOL_PORT:-9}
+      TOPCOAT_WAKE_TIMEOUT_SECONDS: ${TOPCOAT_WAKE_TIMEOUT_SECONDS:-240}
       TOPCOAT_TLS_MODE: ${TOPCOAT_TLS_MODE:-auto}
       TOPCOAT_TLS_HOSTNAMES: ${TOPCOAT_TLS_HOSTNAMES:?set TOPCOAT_TLS_HOSTNAMES in deploy/hub.env}
       # the hub's time zone (the taskbar clock of everyone who chose none); UTC when unset
