@@ -13,7 +13,6 @@ import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { applicationAccent } from "../../chat/applications";
 import { aktenMockOn } from "../../mock/aktenMockOn";
-import { AktenBoard } from "../../akten/AktenBoard";
 import "../../akten/akten.css";
 
 // D138 step 4: the layout mock, loaded only when the page is opened with ?mock=akten
@@ -174,17 +173,9 @@ function ChatWindow({
       />
     </div>
   );
-  // D138 step 5: the conversation with Clipper sits beside the person's Akten (below them when
-  // the window is narrow), as in the step 4 mock
-  if (workspace !== "chat") return talk;
-  return (
-    <div className="akten-layout">
-      <div className="akten-grid">
-        {talk}
-        <AktenBoard api={api} />
-      </div>
-    </div>
-  );
+  // #946 step a: the chat view is the conversation alone, at full width (the Akten board left it;
+  // what waits, runs and is done moves to the Overview)
+  return talk;
 }
 
 /** The tabs of a view the person may use (a page whose module is not allowed is left out). */
@@ -204,7 +195,7 @@ export function renderModule(
   const { api, me, nodes } = ctx;
   switch (id) {
     case "page.home":
-      return <HomePage api={api} workspaces={win.boot?.workspaces ?? []} modules={win.boot?.modules ?? []} self={win.workspace} />;
+      return <HomePage workspaces={win.boot?.workspaces ?? []} modules={win.boot?.modules ?? []} self={win.workspace} />;
     case "page.inbox":
       return <InboxPage api={api} tick={ctx.inboxTick} />;
     case "page.incognito":
