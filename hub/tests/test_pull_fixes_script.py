@@ -45,9 +45,9 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def fix(base: str, diff: str = DIFF, label: str = "fix-2.1") -> dict[str, Any]:
+def fix(base: str, diff: str = DIFF, label: str = "fix-2.1", fid: str = "f-1") -> dict[str, Any]:
     return {
-        "id": "f-1",
+        "id": fid,
         "summary": "a is two",
         "diff": diff,
         "base_commit": base,
@@ -99,6 +99,20 @@ def test_no_second_branch_once_the_fix_is_merged_or_held(repo: Path, capsys: Any
     out = capsys.readouterr().out
     assert "fix-2.2" in out and " here " in out
     assert "topcoat/fix-2.2" not in git(repo, "branch", "--list")
+
+
+def test_a_second_fix_of_the_same_issue_gets_its_own_branch(repo: Path, capsys: Any) -> None:
+    """The label is the issue's number: a later fix of the same issue is not taken for the first
+    one, and its branch does not collide with the first one's."""
+    base = git(repo, "rev-parse", "HEAD")
+    pf.main([], root=repo, fixes=[fix(base)])
+    git(repo, "merge", "-q", "--no-edit", "topcoat/fix-2.1")
+    head = git(repo, "rev-parse", "HEAD")
+    later = DIFF.replace("-a = 1", "-a = 2").replace("+a = 2", "+a = 3")
+    pf.main([], root=repo, fixes=[fix(head, later, fid="f-2abcdef9")])
+    out = capsys.readouterr().out
+    assert " missing " in out and "branch topcoat/fix-2.1-f2abcdef at" in out
+    assert git(repo, "show", "topcoat/fix-2.1-f2abcdef:hub/src/topcoat_hub/x.py").endswith("a = 3")
 
 
 def test_a_fix_that_does_not_apply_stops_with_the_reason(repo: Path) -> None:

@@ -109,17 +109,30 @@ def already_in(root: Path, patch: bytes, ref: str = "HEAD") -> bool:
     return ok
 
 
-def state_of(root: Path, label: str, patch: bytes) -> str:
-    """``here`` when HEAD's history has a commit with the fix's trailer or HEAD holds the change,
-    ``branch`` when such a commit is only on another branch, else ``missing``."""
-    mark = f"^Topcoat-Fix: {re.escape(label)}$"
-    if git(root, "log", "HEAD", "-1", "--format=%h", f"--grep={mark}").strip():
+def state_of(root: Path, label: str, patch: bytes, fix_id: str = "") -> str:
+    """``here`` when HEAD's history has a commit of this fix (its trailer and its id) or HEAD holds
+    the change, ``branch`` when such a commit is only on another branch, else ``missing``. The
+    label is the issue's number, so the id tells two fixes of the same issue apart."""
+    marks = [f"--grep=^Topcoat-Fix: {re.escape(label)}$"]
+    if fix_id:
+        marks += ["--all-match", f"--grep=, fix {re.escape(fix_id)})"]
+    if git(root, "log", "HEAD", "-1", "--format=%h", *marks).strip():
         return "here"
     if already_in(root, patch):
         return "here"
-    if git(root, "log", "--all", "-1", "--format=%h", f"--grep={mark}").strip():
+    if git(root, "log", "--all", "-1", "--format=%h", *marks).strip():
         return "branch"
     return "missing"
+
+
+def branch_name(root: Path, label: str, fix_id: str) -> str:
+    """``topcoat/<label>``; with the fix's id added when another fix of the issue has it."""
+    name = f"topcoat/{label}"
+    try:
+        git(root, "rev-parse", "-q", "--verify", f"refs/heads/{name}")
+    except subprocess.CalledProcessError:
+        return name
+    return f"{name}-{re.sub(r'[^A-Za-z0-9]', '', fix_id)[:8] or 'next'}"
 
 
 def make_branch(root: Path, fix: dict[str, Any]) -> str:
@@ -146,8 +159,9 @@ def make_branch(root: Path, fix: dict[str, Any]) -> str:
     )
     parent = git(root, "rev-parse", f"{base}^{{commit}}").strip()
     commit = git(root, "commit-tree", tree, "-p", parent, "-F", "-", data=message.encode()).strip()
-    git(root, "branch", f"topcoat/{label}", commit)
-    return f"branch topcoat/{label} at {commit[:10]}{note}: merge it (a pull request or git merge)"
+    name = branch_name(root, label, str(fix["id"]))
+    git(root, "branch", name, commit)
+    return f"branch {name} at {commit[:10]}{note}: merge it (a pull request or git merge)"
 
 
 def fetch(host: str) -> list[dict[str, Any]]:
@@ -175,7 +189,7 @@ def main(argv: list[str], root: Path = ROOT, fixes: list[dict[str, Any]] | None 
         issue = f.get("issue") or {}
         state = "?"
         if LABEL.match(label) and f.get("diff"):
-            state = state_of(root, label, lf_patch(f["diff"]))
+            state = state_of(root, label, lf_patch(f["diff"]), str(f.get("id") or ""))
         number = str(issue.get("number", "?"))
         print(f"{label or '?':<20} {number:<10} {state:<8} {str(f.get('summary', ''))[:70]}")
         if state == "missing":

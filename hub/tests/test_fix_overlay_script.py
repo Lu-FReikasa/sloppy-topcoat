@@ -225,10 +225,22 @@ def test_a_fix_the_overlay_already_holds_is_not_rolled_out_again(box: dict[str, 
     assert out["state"] == "live" and "already holds fix-1.9.3" in out["message"]
     assert not box["log"].exists() or "up -d" not in box["log"].read_text()  # no restart
     (box["top"] / "overlay" / "BUILD").write_text("643dde6-overlay+fix-1.9.3 migrations=abc\n")
-    (box["top"] / "overlay" / "topcoat_hub" / "x.py").write_text("a = 1\n")  # label decides
     rid = queue(box)
     run(box)
-    assert outcome(box, rid)["state"] == "live"
+    assert outcome(box, rid)["state"] == "live"  # label and content: held
+
+
+def test_another_fix_of_an_issue_whose_label_runs_is_refused_not_marked_live(
+    box: dict[str, Path],
+) -> None:
+    """The label is the issue's number: a second, different fix of the same issue must not end as
+    live while its change is not on the overlay."""
+    (box["top"] / "overlay" / "BUILD").write_text("643dde6-overlay+fix-1.9.3 migrations=abc\n")
+    rid = queue(box)
+    run(box)
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and "already carries another fix-1.9.3" in out["message"]
+    assert (box["top"] / "overlay" / "topcoat_hub" / "x.py").read_text() == "a = 1\n"
 
 
 def test_a_fix_made_on_another_base_is_refused_with_the_reason(box: dict[str, Path]) -> None:

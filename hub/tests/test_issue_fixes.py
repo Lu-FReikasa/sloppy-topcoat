@@ -341,7 +341,7 @@ def test_the_hub_refuses_a_roll_out_onto_another_base_or_a_second_time() -> None
     assert fx.base_refusal("643dde6-overlay", "643dde6abcde", "fix-2.1") is None
     assert fx.base_refusal("643dde6-overlay+fix-1.3", "643dde6abcde", "fix-2.1") is None
     code, why = fx.base_refusal("643dde6-overlay+fix-2.1", "643dde6abcde", "fix-2.1") or ("", "")
-    assert code == "already_live" and "already holds fix-2.1" in why
+    assert code == "already_live" and "already carries fix-2.1" in why
     code, why = fx.base_refusal("9f00aa1-overlay", "643dde6abcde", "fix-2.1") or ("", "")
     assert code == "base_changed" and "runs 9f00aa1" in why and "made on 643dde6abcde" in why
     assert fx.base_refusal("9f00aa1-overlay", "", "fix-2.1") is not None

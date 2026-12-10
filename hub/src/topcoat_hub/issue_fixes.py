@@ -297,9 +297,12 @@ def base_refusal(build: str, base: str, label: str) -> tuple[str, str] | None:
         return None
     commit, fixes = m.group(1), m.group(2).split("+")[1:]
     if label in fixes:
+        # only a passed fix gets here, so the one that runs is another fix of the same issue
+        # (the label is the issue's number), or the same change made again
         return (
             "already_live",
-            f"the hub runs {build}, which already holds {label}: nothing to roll out",
+            f"the hub runs {build}, which already carries {label} (a fix of this issue): a further "
+            "fix of the same issue goes through the maintainer's checkout",
         )
     if not base or commit[:7] != base[:7]:
         return (
