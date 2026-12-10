@@ -8,6 +8,7 @@ claim becomes an open point, so a result never cites a source the task did not s
 no model, no network.
 """
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 from urllib.parse import urlsplit
@@ -70,6 +71,41 @@ def findings_of(
             continue
         findings.append({"claim": claim, "quote": quote, **_source(backing)})
     return findings, open_points
+
+
+def claims_from_findings(findings: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Turn dev findings into claims with extracted evidence marks.
+
+    Each finding's ``claim`` text is scanned for evidence marks (E1..E9999) using
+    ``re.findall(r"\\bE\\d{1,4}\\b", claim)``.  The marks are stripped from the
+    claim text and returned as a separate ``evidence`` list."""
+    result: list[dict[str, Any]] = []
+    for finding in findings:
+        text = str(finding.get("claim") or "")
+        marks = re.findall(r"\bE\d{1,4}\b", text)
+        cleaned = re.sub(r"\bE\d{1,4}\b", "", text)
+        cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+        result.append({"claim": cleaned, "evidence": marks})
+    return result
+
+
+def dev_findings(
+    findings: Sequence[Mapping[str, Any]], evidence: Sequence[Any]
+) -> list[dict[str, Any]]:
+    """Checked findings in the shape of a ``dev.result`` (claim, quote, path): the path is the
+    file the backing tool call read (``source.input.path``), found again through the mark at the
+    end of the finding's source (``repo.read@node#E3``)."""
+    rows = {r.ref: r for r in evidence}
+    out: list[dict[str, Any]] = []
+    for f in findings:
+        item: dict[str, Any] = {"claim": f["claim"], "quote": f["quote"][:QUOTE_CHARS]}
+        row = rows.get(str(f.get("source_url") or "").rpartition("#")[2])
+        source = (row.source or {}) if row is not None else {}
+        path = (source.get("input") or {}).get("path")
+        if isinstance(path, str) and path:
+            item["path"] = path[:500]
+        out.append(item)
+    return out
 
 
 def stats_of(task: Any, findings: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
