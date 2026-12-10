@@ -578,3 +578,39 @@ def test_a_step_that_reasons_before_nothing_has_nothing_to_do() -> None:
     assert fs.read_answer(said, PATH) == ([], [], [])
     _, _, [problem] = fs.read_answer("Looking at the code, it is already done.", PATH)
     assert "no edit block" in problem and "NOTHING" in problem and "JSON" not in problem
+
+
+@pytest.mark.asyncio
+async def test_a_repair_drops_a_file_of_the_red_draft_that_does_not_read_clean() -> None:
+    """Live 2026-12-11, 2.32: every repair carried the red draft's test file, which imported a
+    fake from the module under test; such a file is dropped, a clean one is kept (its unused
+    imports taken out), and a name the red draft's own edits added counts."""
+    answers = [plan(), "NOTHING", "NOTHING", TEST_FILE]
+
+    async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
+        return answers.pop(0), "m"
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {p: LIVE.get(p) for p in paths}
+
+    base_edits = [
+        {
+            "path": PATH,
+            "old": "class Service:",
+            "new": "def helper():\n    pass\n\n\nclass Service:",
+        }
+    ]
+    bad = {
+        "path": "hub/tests/test_old_bad.py",
+        "content": "from topcoat_hub.x import FakeTools\n\nFakeTools()\n",
+    }
+    good = {
+        "path": "hub/tests/test_old_good.py",
+        "content": "import re\nfrom topcoat_hub.x import helper\n\n\ndef test_h():\n    helper()\n",
+    }
+    out = await fs.run_steps(ask, read, "q", answers.pop(0), "p", (base_edits, [bad, good]))
+    paths = [f["path"] for f in out.files]
+    assert "hub/tests/test_old_bad.py" not in paths and "hub/tests/test_old_good.py" in paths
+    kept = next(f for f in out.files if f["path"] == "hub/tests/test_old_good.py")
+    assert "import re" not in kept["content"]
+    assert any("test_old_bad.py verworfen" in line for line in out.log)
