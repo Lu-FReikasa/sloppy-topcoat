@@ -13,7 +13,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from topcoat_hub import stop_reasons
-from topcoat_hub.handover_file import best_quote
+from topcoat_hub.quotes import best_quote
 
 QUOTE_CHARS = 2000
 SUMMARY_CHARS = 60000  # a thorough report is a document (research_profile.py)
