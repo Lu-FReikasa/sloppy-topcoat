@@ -35,6 +35,7 @@ from topcoat_hub import (
     claude_brief,
     clock,
     issue_report,
+    local_review,
     model_facts,
     model_profiles,
     persona_draft,
@@ -146,6 +147,10 @@ OUTCOME_TEXT = {
     "question_for_person": "the code read does not show the cause: the report asks you a question",
     "brief_ready": "brief for Claude drafted: every place resolves and no question is open",
     "brief_open": "brief for Claude drafted: open questions or places to settle (see the brief)",
+    "review_pass": "local review: nothing found against the brief or the baseline (a pre-filter: "
+    "security-relevant changes still go to Claude)",
+    "review_changes": "local review: findings against the brief or the baseline (see the review)",
+    "review_unclear": "local review: the run gave no clear answer (see the review)",
 }
 
 
@@ -405,6 +410,8 @@ class RunService:
         # fix drafts refused against the live code, by run: their next draft starts once the
         # run has ended (the issue is in progress until then)
         self._refused_fixes: dict[uuid.UUID, tuple[Any, str]] = {}
+        # the hub's own findings of a review run until it ends (B3), by issue
+        self._reviews: dict[uuid.UUID, tuple[list[Any], bool]] = {}
         # what a run of issue_steps was asked, by task: its steps get the same task (fix_steps.py)
         self._step_questions: dict[uuid.UUID, str] = {}
         self._watchers: set[asyncio.Future[None]] = set()
@@ -493,6 +500,10 @@ class RunService:
         # what the tasks it waits for found, in their own applications (issue 2.3)
         section = blocker_results(await self._blockers(user_id, node.id))
         if section:
+            prompt += "\n\n" + section
+            extra += "\n\n" + section
+        if program == programs.REVIEW_PROGRAM:  # the newest fix, its brief, the hub's checks
+            section = await self._review_material(user_id, node)
             prompt += "\n\n" + section
             extra += "\n\n" + section
         if program is not None:  # the check is a fixed program, not a free agent run
@@ -1137,6 +1148,12 @@ class RunService:
             node = await self._node_of(user_id, task_id)
             text = claude_brief.normalized(text, node.title if node is not None else "")
             problems = (await self.check_brief(user_id, text)).problems
+        review_outcome = ""
+        if name == programs.REVIEW_PROGRAM:
+            node = await self._node_of(user_id, task_id)
+            text, review_outcome, problems = self._review_report(
+                node.id if node is not None else None, text
+            )
         if name in (programs.STEPS_PROGRAM, programs.PLAN_PROGRAM) and text:
             text, problems = await self._fix_in_steps(
                 user_id,
@@ -1162,6 +1179,8 @@ class RunService:
             outcome = "fix_refused" if problems else "fix_drafted"
         elif name == programs.BRIEF_PROGRAM and text:
             outcome = "brief_open" if problems else "brief_ready"
+        elif name == programs.REVIEW_PROGRAM:
+            outcome = review_outcome
         elif name == programs.ISSUE_CHECK_PROGRAM and text:
             shown = issue_report.render(text)
             if shown is not None:  # the form (X2 step 2); else the Markdown of a model without it
@@ -1611,6 +1630,37 @@ class RunService:
             user_id, node.id, status="in_review", task_id=task_id, reason="Plan vorgegeben"
         )
         return plan_raw, []
+
+    # -- a local review (B3, local_review.py) --
+
+    async def _review_material(self, user_id: uuid.UUID, node: ProjectNode) -> str:
+        """What the review run of an issue reads: its newest fix's diff, its newest brief and the
+        hub's own findings over the diff (kept for the result until the run ends)."""
+        from topcoat_hub import project_issues
+
+        if not project_issues.is_issue(node):
+            raise RunError("only an issue is reviewed")
+        fixes = await self.fixes.of_issue(user_id, node.id) if self.fixes is not None else []
+        with_diff = [f for f in fixes if f.diff and f.state != "discarded"]
+        if not with_diff:
+            raise RunError("the issue has no fix with a diff to review: apply a draft first")
+        fix = max(with_diff, key=lambda f: f.created_at or clock.hub_now())
+        brief = await self.newest_brief(user_id, node.id)
+        if brief.strip() == claude_brief.template(node.title).strip():
+            brief = ""  # the empty template is no brief
+        hub = local_review.hub_findings(fix.diff)
+        text, cut = local_review.material(brief, fix.diff, hub)
+        self._reviews[node.id] = (hub, cut)
+        return f"# The fix to review: {fix.summary or fix.id}\n\n{text}"
+
+    def _review_report(self, node_id: uuid.UUID | None, text: str) -> tuple[str, str, list[str]]:
+        """The review run's answer and the hub's findings as the issue's result: the text, the
+        outcome and the findings as problems."""
+        hub, cut = self._reviews.pop(node_id, ([], False)) if node_id else ([], False)
+        said, found = local_review.parse(text)
+        verdict = local_review.verdict_of(said, hub, found)
+        problems = [f"{f.path}:{f.line} [{f.rule}] {f.text}" for f in hub + found]
+        return local_review.report(verdict, hub, found, cut), f"review_{verdict}", problems
 
     # -- a brief for Claude (B1, claude_brief.py) --
 
