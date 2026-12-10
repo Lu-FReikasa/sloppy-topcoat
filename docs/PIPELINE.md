@@ -16,6 +16,7 @@ Nothing in the pipeline writes code into a repository by itself: every change is
 | **Plan umsetzen** | `issue_plan` | the plan is carried out step by step (below) | one fix draft |
 | **Übernehmen und testen** | (no program) | the draft is applied on a branch of the workshop, committed and tested ([D103](decisions/D103.md)) | a green or red test |
 | **Ausrollen** | (no program) | a passed fix goes to the roll-out on the hub host through the spool ([D104](decisions/D104.md)) | the hub runs the new code |
+| (in the maintainer's checkout) | `scripts/dev/pull-fixes.py` | each fix that runs becomes one commit on a branch `topcoat/fix-<n>` with the trailer `Topcoat-Fix: fix-<n>` | a branch to merge; the next overlay carries the fix |
 
 `POST /api/project/nodes/{id}/iterate` starts a run (body: feedback, `model`, `program`); it answers `{"task", "run"}`.
 The programs `issue_check`, `issue_fix` (the whole fix in one answer) and `issue_steps` (plan and steps in one run)
