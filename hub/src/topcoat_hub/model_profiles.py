@@ -17,7 +17,7 @@ FUNCTIONS = ("answer", "tools", "extract", "review")
 # work labels of the hub's own checks that read an answer (they are "review" work), and those that
 # extract something into a fixed shape
 _REVIEW = frozenset({"review", "quality", "precheck", "core_review", "digest_check"})
-_EXTRACT = frozenset({"memory", "digest_summary", "care", "handover"})
+_EXTRACT = frozenset({"memory", "digest_summary", "care", "handover", "order"})
 
 
 class ProfileError(ValueError):
