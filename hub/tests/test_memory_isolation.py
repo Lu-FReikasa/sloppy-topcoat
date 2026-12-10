@@ -23,6 +23,7 @@ from tests.test_memory import (
     with_contradicts,
 )
 from tests.users import make_user
+from topcoat_hub import memory_subject
 from topcoat_hub.embedding import HashingEmbedder
 from topcoat_hub.memory import EXTRACTION_SYSTEM
 from topcoat_hub.memory_store import MemoryStore
@@ -191,7 +192,8 @@ def test_a_consolidation_prompt_never_contains_notes_of_two_users(
 
 STORE_METHODS_COVERED = {
     "get", "items", "counts", "add", "change", "mark_checked", "versions", "version", "top",
-    "find_same", "confirm", "nearest", "keyword", "similar_pairs", "needing_embedding", "unchecked",
+    "find_same", "confirm", "bind_subject", "nearest", "keyword", "similar_pairs",
+    "needing_embedding", "unchecked",
     "active", "forget_all", "purge_deleted", "add_block", "blocked_count", "start_run",
     "finish_run", "runs", "running_run", "live", "get_many", "superseded_by", "add_question",
     "questions", "question", "close_question", "close_questions_about", "mark_question_checked",
@@ -260,6 +262,7 @@ def test_the_memory_store_scopes_every_statement_by_user(
             found["version"] = await store.version(item_id, 1)
             found["same"] = await store.find_same("Hund heißt Bello", emb.id)
             found["confirm"] = await store.confirm(item_id)
+            found["bind"] = await store.bind_subject(item_id, memory_subject.Subject("laptop"))
             found["nearest"] = await store.nearest(vec, emb.id)
             found["keyword"] = await store.keyword("Bello Hamburg")
             # D74: A's tags find nothing for B, and B's tree names no tag on A's note
@@ -342,7 +345,7 @@ def test_the_memory_store_scopes_every_statement_by_user(
                 "questions"):  # fmt: skip
         assert found[key] == [], key
     assert found["feedback"] is None and found["expired"] == []
-    assert found["same"] is None and found["confirm"] is None
+    assert found["same"] is None and found["confirm"] is None and found["bind"] is False
     assert found["question"] is None and found["closed"] is None
     for key in ("instructions", "profile", "pinned", "proposals", "household"):
         assert found[key] == [], key

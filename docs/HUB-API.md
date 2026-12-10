@@ -425,7 +425,7 @@ read-only capability, or `null`; no longer written or used since D124, older not
 | `POST /api/memory/care` → `202 {started}` | start a care run for the caller (`409 memory_disabled`, `already_running`, `no_node_available`) |
 
 **A run** (`memory_runs`, `kind` `consolidation` | `care`; `trigger` `nightly` | `idle` | `manual` for a care run; `status` `running` | `ok` | `stopped_budget` | `paused` | `no_model` | `error`; a care run no longer stops at a budget since D124) of kind `care` has
-`stats = {expired, archived, proposed, changes[]}` plus the cross-check's counts (`crosschecked`,
+`stats = {expired, archived, proposed, changes[]}` (once per person also `device_pass = {bound, archived}`, #945; a change may be `bound`) plus the cross-check's counts (`crosschecked`,
 `discrepancies`, `agreed`, `decided`, `asked_person`, `tokens`) and `core_review` when the core was looked at.
 Runs from before D124 also carry `checked`, `unchanged`, `changed`, `asked`, `unverifiable`, `skipped`,
 `failed`, `no_node` and `model`. Each `changes[]` entry is `{action, item_id, text, kind, version, reason, undo}` with `action`

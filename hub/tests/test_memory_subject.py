@@ -6,18 +6,22 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tests import test_memory_care as care
 from tests.conftest import AUTH
 from tests.test_memory import chat_once, memory_items, model, note, setup_node
+from tests.test_memory_care import Clock
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.models import DEV_ADMIN_ID
 
-pytestmark = pytest.mark.usefixtures("notes_from_every_answer")
+EXTRACTING = pytest.mark.usefixtures("notes_from_every_answer")  # drives the extraction
+clock, world = care.clock, care.world  # the care tests' fake clock and nodes
 
 
 def by_text(client: TestClient) -> dict[str, dict[str, Any]]:
     return {i["text"]: i for i in memory_items(client)}
 
 
+@EXTRACTING
 def test_a_device_fact_carries_its_device_and_a_node_hardware_fact_is_not_copied(
     client: TestClient, connect
 ) -> None:
@@ -80,3 +84,40 @@ def test_a_note_written_outright_about_a_node_is_bound_to_it_and_an_edit_rebinds
     first, after = client.portal.call(add_and_edit)
     assert first == ("node-a", node_id)
     assert after == (None, None)
+
+
+# --- the one-off care pass (#945 part 4) ----------------------------------------------------------
+
+
+def test_the_care_binds_old_device_facts_to_their_node_or_archives_them_once(
+    client: TestClient, world, clock: Clock
+) -> None:
+    bound = care.seed(clock, "node-a hat eine Radeon mit 24 GB VRAM")
+    loose = care.seed(clock, "Hat eine Intel Iris Xe mit 0 GB Grafikspeicher")
+    liked = care.seed(clock, "Mag NVIDIA-Karten mit viel VRAM", kind="preference")
+    plain = care.seed(clock, "Wohnt in Hamburg", kind="person")
+    mirrored = care.seed(clock, "alpha hat 64 GB RAM", source_type="kb")
+    care.run_care(client)
+    node_id = next(
+        n["id"] for n in client.get("/api/nodes", headers=AUTH).json() if n["name"] == "node-a"
+    )
+    after = care.row(bound)
+    assert (after["subject"], str(after["subject_node_id"]), after["status"]) == (
+        "node-a",
+        node_id,
+        "active",
+    )
+    assert care.row(loose)["status"] == "archived"
+    for untouched in (liked, plain, mirrored):
+        assert care.row(untouched)["status"] == "active"
+        assert care.row(untouched)["subject"] is None
+    run = care.last_run(client)
+    assert run["stats"]["device_pass"] == {"bound": 1, "archived": 1}
+    entry = care.change(run, "archived")
+    assert entry["item_id"] == loose and entry["undo"] == "restore" and "#945" in entry["reason"]
+    assert care.change(run, "bound")["item_id"] == bound
+    # restored by the person, it stays: the pass runs once
+    assert client.post(f"/api/memory/{loose}/restore", headers=AUTH).status_code == 200
+    care.run_care(client)
+    assert care.row(loose)["status"] == "active"
+    assert "device_pass" not in care.last_run(client)["stats"]

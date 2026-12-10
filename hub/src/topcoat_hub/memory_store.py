@@ -649,6 +649,16 @@ class MemoryStore:
         await self.db.refresh(item)
         return item
 
+    async def bind_subject(self, item_id: uuid.UUID, subject: memory_subject.Subject) -> bool:
+        """#945: give a device fact the machine it is about (the one-off care pass). Metadata only,
+        like a confirmation: no new version, nothing about the note's content changed."""
+        result = await self.db.execute(
+            update(MemoryItem)
+            .where(MemoryItem.id == item_id, MemoryItem.user_id == self.user_id)
+            .values(subject=subject.name, subject_node_id=subject.node_id)
+        )
+        return bool(getattr(result, "rowcount", 0))
+
     async def confirm(self, item_id: uuid.UUID) -> MemoryItem | None:
         """The user said it again: count it and remember when. No new version (nothing about
         the note changed) and no ``updated_at`` (that would send it to the consolidation

@@ -784,7 +784,9 @@ export interface CareChange {
     | "asked"
     | "unverifiable"
     | "expired"
-    | "archived";
+    | "archived"
+    /** #945: a device fact from before got the node it names (once per person). */
+    | "bound";
   item_id: string;
   text: string;
   kind: MemoryKind;

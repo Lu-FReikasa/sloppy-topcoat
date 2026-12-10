@@ -7,6 +7,9 @@ after the notes of every user, one user at a time (D20), and writes down what it
 * **No live checks (D124).** The care run checks no note against a live system and lowers no
   trust: a chat note keeps the reliability its statement, the settling of contradictions and its
   age give it.
+* **Device facts without a machine (#945, once per person).** A note from before #945 that
+  describes a machine's hardware but carries no machine is bound to the node it names, or archived
+  (restorable) when it names none: such a note was recalled as a fact about the person.
 * **Mirrored notes.** A note mirrored from a note file (``steckbriefe/``, E3-06) is never
   archived or rewritten by the care: the file wins.
 * **The core.** The entries that stand first in every prompt are looked at for contradictions,
@@ -28,7 +31,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import memory_care
+from topcoat_hub import memory_care, memory_subject
 from topcoat_hub.background import current
 from topcoat_hub.config import Settings
 from topcoat_hub.core_review import CoreReview
@@ -41,6 +44,7 @@ from topcoat_hub.models import MemoryItem
 log = logging.getLogger(__name__)
 
 RUN_KIND = "care"
+DEVICE_RUN = "device_pass"  # the marker run of the one-off device-fact pass (#945)
 
 
 def night_boundary(now: datetime, hour: int, tz: Any = None) -> datetime | None:
@@ -186,6 +190,7 @@ class MemoryCare:
             if (
                 only_with_work
                 and not (await self._plan(user_id)).has_work
+                and not await self._device_pass_due(user_id)
                 and not await self._core_due(user_id)
                 and not await self._crosscheck_due(user_id)
             ):
@@ -227,6 +232,10 @@ class MemoryCare:
     async def _work(self, user_id: uuid.UUID, run_id: uuid.UUID, stats: dict[str, Any]) -> str:
         plan = await self._plan(user_id)
         bg = current(self, "care")  # what the flow of the care run says (D75)
+        # 0. once per person: device facts from before #945 get their machine or are archived
+        if bg.step("device_pass").on and await self._device_pass_due(user_id):
+            await self._device_pass(user_id, stats)
+            plan = await self._plan(user_id)  # what was archived is no work any more
         # 1. what needs no model: expiry and archive
         if bg.step("expire").on:
             await self._expire(user_id, plan.expired, stats)
@@ -324,6 +333,65 @@ class MemoryCare:
                 await db.commit()
             stats["archived"] += 1
             stats["changes"].append(_change("archived", item, new.version, reason, undo="restore"))
+
+    async def _device_pass_due(self, user_id: uuid.UUID) -> bool:
+        async with self.sessionmaker() as db:
+            return not await MemoryStore(db, user_id).runs(limit=1, kind=DEVICE_RUN)
+
+    async def _device_pass(self, user_id: uuid.UUID, stats: dict[str, Any]) -> None:
+        """#945, once per person: the notes from before #945 that describe a machine's hardware
+        but carry no machine. One that names a node the hub knows is bound to it; any other is
+        archived (restorable), since it was recalled as a fact about the person. A note mirrored
+        from a file (the file wins), a pinned core note and a preference are left alone. A run of
+        kind ``device_pass`` records that the pass was made (and what it did)."""
+        async with self.sessionmaker() as db:
+            store = MemoryStore(db, user_id)
+            nodes = await memory_subject.known_nodes(db)
+            todo = [
+                i
+                for i in await store.active(mirror=True)
+                if i.subject is None
+                and i.subject_node_id is None
+                and i.kind in memory_subject.DEVICE_KINDS
+                and not i.core
+                and i.source_type != "kb"
+                and memory_subject.is_device_fact(i.text)
+            ]
+            marker = await store.start_run("once", DEVICE_RUN)
+            await db.commit()
+        done: dict[str, Any] = {"bound": 0, "archived": 0}
+        reason = (
+            "care: a note about a machine's hardware that names no machine the hub knows "
+            "(#945): archived, so it is no longer taken for a fact about you (restorable)"
+        )
+        for item in todo:
+            node = memory_subject.named_node(item.text, nodes)
+            async with self.sessionmaker() as db:
+                store = MemoryStore(db, user_id)
+                if node is not None:
+                    if await store.bind_subject(
+                        item.id, memory_subject.Subject(node.name, node.id)
+                    ):
+                        done["bound"] += 1
+                        stats["changes"].append(
+                            _change("bound", item, None, f"care: bound to node {node.name} (#945)")
+                        )
+                else:
+                    new = await store.change(
+                        item.id, reason=reason, actor="care", status="archived"
+                    )
+                    if new is not None:
+                        await store.close_questions_about([item.id], "the note was archived")
+                        done["archived"] += 1
+                        stats["archived"] += 1
+                        stats["changes"].append(
+                            _change("archived", item, new.version, reason, undo="restore")
+                        )
+                await db.commit()
+        stats[DEVICE_RUN] = done
+        async with self.sessionmaker() as db:
+            await MemoryStore(db, user_id).finish_run(marker.id, "ok", done)
+            await db.commit()
 
     async def _deep_model(self) -> str:
         """The deep role: the model the memory uses (the pick of the row ``background``)."""
