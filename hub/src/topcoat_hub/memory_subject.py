@@ -25,6 +25,9 @@ from topcoat_hub.embedding import _fold
 from topcoat_hub.models import Node, NodeAlias
 
 GENERIC = "computer"  # the subject of a device fact that names no device
+# the kinds of note that can be a device fact: a preference ("likes NVIDIA cards", "explain the
+# graphics memory briefly") is about the person even when it names hardware
+DEVICE_KINDS = ("person", "operational")
 SUBJECT_MAX = 80
 
 # hardware and a machine's system, in English and German; whole words, numbers with units

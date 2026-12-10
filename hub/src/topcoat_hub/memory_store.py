@@ -459,11 +459,11 @@ class MemoryStore:
 
     async def _set_subject(self, item: MemoryItem) -> None:
         """#945: a fact that describes a machine's hardware carries the machine it is about (the
-        node it names, or the device it names); every other note carries none. Rules, styles and
-        the pinned core are the person's own words and get none."""
+        node it names, or the device it names); every other note carries none. Preferences, rules,
+        styles and the pinned core are about the person or their own words and get none."""
         subject = None
         if (
-            item.kind in ("person", "preference", "operational")
+            item.kind in memory_subject.DEVICE_KINDS
             and not item.core
             and memory_subject.is_device_fact(item.text)
         ):
