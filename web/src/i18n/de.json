@@ -2851,6 +2851,11 @@
       "failed": "fehlgeschlagen",
       "stopped": "gestoppt"
     },
+    "messageKinds": {
+      "request": "Anfrage",
+      "result": "Ergebnis",
+      "order": "Bauauftrag"
+    },
     "confirm": "Bestätigen",
     "decline": "Ablehnen",
     "ask": "Den Planungsagenten fragen",

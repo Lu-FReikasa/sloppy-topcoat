@@ -16,9 +16,13 @@ function icon(n: ProjectNode): string {
   return "✎";
 }
 
-function label(n: ProjectNode, t: (key: string) => string): string {
+export function label(n: ProjectNode, t: (key: string) => string): string {
   if (n.kind === "task" && n.status)
     return t(`project.taskStatuses.${n.status}`);
+  if (n.message) {
+    const kind = messageKind(n.message.type);
+    return `${t(`project.messageKinds.${kind}`)} · ${t(`project.messageStates.${n.message.state}`)}`;
+  }
   if (n.kind === "report" && n.report_kind)
     return t(`project.reportKinds.${n.report_kind}`);
   return t("project.kindTopic");
@@ -95,4 +99,11 @@ export function ListView({
       ))}
     </ul>
   );
+}
+
+function messageKind(type: string): string {
+  if (type === "project.order") return "order";
+  if (type.endsWith(".request")) return "request";
+  if (type.endsWith(".result")) return "result";
+  return type;
 }
