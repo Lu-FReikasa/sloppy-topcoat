@@ -190,6 +190,7 @@ The programs (Chat, Research, Development, Administration, Projects), their righ
 | [D140](decisions/D140.md) | One "Check" per answer: the check plans itself and hands each part to the application that can check it | Accepted; being built |
 | [D141](decisions/D141.md) | The answer path is one ordered route table; the chat engine takes the hub's services | Accepted; built after D140, D138 step 5 and M1 (#612) |
 | [D142](decisions/D142.md) | Orders in the Akte replace the hand-over; the dossier becomes the order's content | Accepted 2026-12-10 |
+| [D143](decisions/D143.md) | One work list for every kind of work; late binding by priority, model family and node tier | Accepted 2026-12-10 |
 | [D105](decisions/D105.md) | Applications as plug-ins: data in the hub, code only as a node of its own | Current |
 | [D59](decisions/D59.md) | Flows | Removed |
 | [D66](decisions/D66.md) | Effort is a variable of the run | Amended |
