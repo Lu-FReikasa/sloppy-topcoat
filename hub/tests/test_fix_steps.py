@@ -547,3 +547,26 @@ async def test_the_test_step_sees_the_signatures_and_the_nearest_test() -> None:
     shown = await fs.test_context(p, {PATH: CODE}, read)
     assert "def parse(text):" in shown and "class Service:" in shown
     assert "hub/tests/test_x.py" in shown and "class FakeTools:" in shown
+
+
+@pytest.mark.asyncio
+async def test_the_planner_is_given_the_places_of_the_files_the_issue_names(
+    client: TestClient,
+) -> None:
+    """Live 2026-12-11, 2.37: the planner invented ``node_summary`` in api/gui.py twice; it now
+    gets the named places of every file the issue names, read by the hub itself."""
+    from types import SimpleNamespace as NS
+
+    from topcoat_hub.project_events import PERSON
+    from topcoat_hub.project_runs import RunService
+
+    runs = RunService(client.app.state.sessionmaker, NS(), PERSON)
+
+    async def read_live(user_id: Any, paths: list[str]) -> dict[str, str | None]:
+        return {p: CODE if p == PATH else None for p in paths}
+
+    runs.fixes = NS(read_live=read_live)
+    node = NS(title="Leere Texte", body=f"Ort: {PATH}\nDateien: {PATH}, hub/gone.py\n")
+    shown = await runs._named_places(USER, node)
+    assert PATH in shown and "function parse" in shown and "Service.run" in shown
+    assert await runs._named_places(USER, NS(title="x", body="no files")) == ""
