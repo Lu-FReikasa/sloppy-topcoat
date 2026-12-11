@@ -33,6 +33,8 @@ class MemoryItemOut(Answer):
     tags: list[str]
     example: str | None
     weak: bool
+    subject: str | None  # #945: the machine a device fact is about
+    subject_node_id: str | None
     source_type: str
     source_ref: dict[str, Any]
     version: int

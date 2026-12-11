@@ -6,7 +6,23 @@ import { formatDateTime } from "../format";
 import type { MemoryQuestion, QuestionAnswer } from "../types";
 import { announceMemoryChange } from "./useQuestions";
 
-const TOPICS = ["residence", "birthday", "age", "name", "work", "pet", "family", "care"];
+const TOPICS = [
+  "residence",
+  "birthday",
+  "age",
+  "name",
+  "work",
+  "pet",
+  "family",
+  "care",
+  "confirm",
+];
+
+/** #945: a stale assumption is asked about on its own ("is this still true?"). */
+const INTROS: Partial<Record<MemoryQuestion["origin"], string>> = {
+  care: "memory.question.careIntro",
+  unconfirmed: "memory.question.unconfirmedIntro",
+};
 
 interface Props {
   api: ApiClient;
@@ -33,16 +49,22 @@ function QuestionCard({ api, question, onDone }: Props) {
       announceMemoryChange();
       onDone();
     } catch (err) {
-      if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
+      if (!(err instanceof UnauthorizedError))
+        setError(describeError(toActionError(err), t, i18n));
     } finally {
       setBusy(false);
     }
   }
 
-  const answer = (a: QuestionAnswer) => void send(() => api.answerQuestion(question.id, a));
+  const answer = (a: QuestionAnswer) =>
+    void send(() => api.answerQuestion(question.id, a));
 
   return (
-    <article className="question-card card" data-testid="question-card" aria-busy={busy}>
+    <article
+      className="question-card card"
+      data-testid="question-card"
+      aria-busy={busy}
+    >
       <h2>{t(`memory.question.topic.${topic}`)}</h2>
       {question.question ? (
         <>
@@ -52,7 +74,7 @@ function QuestionCard({ api, question, onDone }: Props) {
           <p className="muted small">{t("memory.question.notesAbout")}</p>
         </>
       ) : (
-        <p>{t(question.origin === "care" ? "memory.question.careIntro" : "memory.question.intro")}</p>
+        <p>{t(INTROS[question.origin] ?? "memory.question.intro")}</p>
       )}
       {question.origin === "care" && question.observed && (
         <p data-testid="care-observed">
@@ -72,7 +94,8 @@ function QuestionCard({ api, question, onDone }: Props) {
                 (
                 {t("memory.confirmedCount", {
                   count: c.confirmed_count,
-                  when: formatDateTime(c.last_confirmed_at, i18n.language) ?? "–",
+                  when:
+                    formatDateTime(c.last_confirmed_at, i18n.language) ?? "–",
                 })}
                 )
               </span>
@@ -94,11 +117,21 @@ function QuestionCard({ api, question, onDone }: Props) {
             disabled={busy}
             onClick={() => answer({ note_id: c.id })}
           >
-            {t("memory.question.isRight", { text: c.text })}
+            {question.origin === "unconfirmed"
+              ? t("memory.question.stillTrue")
+              : t("memory.question.isRight", { text: c.text })}
           </button>
         ))}
-        <button type="button" disabled={busy} onClick={() => answer({ none: true })}>
-          {t("memory.question.none")}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => answer({ none: true })}
+        >
+          {t(
+            question.origin === "unconfirmed"
+              ? "memory.question.notTrue"
+              : "memory.question.none",
+          )}
         </button>
         <button
           type="button"

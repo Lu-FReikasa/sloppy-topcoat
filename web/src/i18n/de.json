@@ -789,7 +789,8 @@
         "pet": "Zu deinem Haustier",
         "family": "Zu deiner Familie",
         "other": "Was davon stimmt?",
-        "care": "Notiz prüfen"
+        "care": "Notiz prüfen",
+        "confirm": "Stimmt das noch?"
       },
       "intro": "Meine Notizen widersprechen sich, und ich kann nicht sagen, welche stimmt:",
       "notesAbout": "Dazu meine Notizen:",
@@ -800,6 +801,9 @@
       "write": "Oder schreib, was stimmt",
       "placeholder": "z. B. Ich wohne in …",
       "send": "Senden",
+      "unconfirmedIntro": "Das habe ich nur angenommen, niemand hat es bestätigt, und es ist schon älter. Ich verwende es erst wieder, wenn du es bestätigst:",
+      "stillTrue": "Ja, stimmt noch",
+      "notTrue": "Stimmt nicht",
       "careIntro": "Eine Prüfung meiner Systeme zeigt etwas anderes als das, was du mir gesagt hast:",
       "observed": "Die Prüfung ergab: „{{text}}“"
     },
@@ -876,7 +880,8 @@
         "asked": "Dich gefragt",
         "unverifiable": "Nicht prüfbar",
         "expired": "Gestrichen (abgelaufen)",
-        "archived": "Archiviert"
+        "archived": "Archiviert",
+        "bound": "Seiner Maschine zugeordnet"
       },
       "was": "war: {{text}}",
       "undoRestore": "Zurückholen",
@@ -2263,6 +2268,8 @@
       "background": "Hintergrundarbeit",
       "api": "Gateway (/v1)",
       "apiHint": "Anfragen über das Gateway nennen ihr Modell selbst; die Zeile sagt, auf welchen Maschinen sie laufen und wie wichtig sie sind.",
+      "embed": "Einbettungen",
+      "embedHint": "Erinnerung und Wissensbasis berechnen ihre Vektoren hier, egal welches Programm fragt. Leer gelassen: zuerst die Worker-Maschinen, dann jede andere Maschine mit dem Embedding-Modell (gewählt unter Regeln).",
       "systemHint": "Leer folgt sie der Antwort: dasselbe Modell, auf einer Maschine, die frei ist."
     },
     "rulesHeading": "Regeln",
@@ -2275,6 +2282,7 @@
       "first_listed_house": "kein Hausmodell ist jetzt frei: das erste",
       "default": "keine Zeile entscheidet für {{role}}: das Standardmodell des Hubs",
       "api": "Anfragen über das /v1-Gateway nennen ihr Modell selbst",
+      "embed": "Einbettungen: zuerst die Maschinen dieser Zeile, sonst die Worker, dann der Rest",
       "unknown": "gerade nicht bekannt"
     }
   },
@@ -4348,21 +4356,7 @@
   "home": {
     "title": "Anwendungen",
     "heading": "Anwendungen",
-    "intro": "Alles, was Topcoat kann, an einem Ort. Ein Klick öffnet die Anwendung; an jedem Fenster holst du den Assistenten mit AltGr+C.",
-    "paletteHint": "Schneller: Strg+K findet jede Anwendung, Ansicht und Einstellung beim Namen.",
-    "newChat": "Neuer Chat",
-    "purpose": {
-      "research": "Fragen gründlich recherchieren lassen; Berichte und Quellen in der Bibliothek.",
-      "project": "Deine Ablagen und Akten: Aufgaben, Entscheidungen, offene Fragen.",
-      "wiki": "Das Wiki von Topcoat lesen und ordnen.",
-      "dev": "Repositories, Tests und die Werkstatt des Assistenten.",
-      "files": "Dateien auf den Maschinen ansehen und bearbeiten.",
-      "incognito": "Fragen, die nichts hinterlassen.",
-      "admin": "Maschinen, Modelle, Anwendungen und Zugang verwalten.",
-      "settings": "Sprache, Aussehen, Assistent und Gedächtnis.",
-      "sheets": "Chord Sheets: im Netz recherchiert, je Instrument gezeigt, mit ihren Quellen verglichen.",
-      "voice": "Mit dem Assistenten laut reden."
-    }
+    "paletteHint": "Schneller: Strg+K findet jede Anwendung, Ansicht und Einstellung beim Namen."
   },
   "researchOffer": {
     "start": "Als Recherche starten",
@@ -5124,17 +5118,7 @@
     "ablage": "Ablage",
     "create": "Anlegen",
     "notNow": "Nicht jetzt",
-    "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
-    "board": "Akten",
-    "boardFailed": "Die Akten konnten nicht geladen werden.",
-    "empty": "Keine",
-    "pending": "wartet auf deinen Klick",
-    "col": {
-      "new": "Neu",
-      "working": "In Arbeit",
-      "waiting": "Wartet auf dich",
-      "done": "Erledigt"
-    }
+    "failed": "Das hat nicht geklappt. Versuch es noch einmal."
   },
   "fileAccess": {
     "title": "Zugriff",

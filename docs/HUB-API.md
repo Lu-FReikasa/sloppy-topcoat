@@ -413,7 +413,7 @@ to the E2-02 fields: `kind` (`person` | `preference` | `operational`), `stage` (
 `last_verified_at`, `verified_count` (live checks; a check counts `TOPCOAT_MEMORY_LIVE_CHECK_WEIGHT`
 = 2 times a statement), `expires_at` (volatile notes only), `verify_with` (`{capability, input}` of a
 read-only capability, or `null`; no longer written or used since D124, older notes may still carry one), `recalled_count`, `used_count`, `last_used_at`, `feedback_positive`,
-`feedback_negative`, `halflife_days` (this note's, grown by its confirmations). `status` may now be
+`feedback_negative`, `halflife_days` (this note's, grown by its confirmations), `subject` and `subject_node_id` (#945: the machine a note about hardware is about, the node it names or the device it names, `computer` when it names none; `null` for every other note; a hardware fact about a node the hub knows is not stored from a chat, the node's inventory has it). `status` may now be
 `archived`.
 
 | Request | Meaning |
@@ -425,7 +425,7 @@ read-only capability, or `null`; no longer written or used since D124, older not
 | `POST /api/memory/care` → `202 {started}` | start a care run for the caller (`409 memory_disabled`, `already_running`, `no_node_available`) |
 
 **A run** (`memory_runs`, `kind` `consolidation` | `care`; `trigger` `nightly` | `idle` | `manual` for a care run; `status` `running` | `ok` | `stopped_budget` | `paused` | `no_model` | `error`; a care run no longer stops at a budget since D124) of kind `care` has
-`stats = {expired, archived, proposed, changes[]}` plus the cross-check's counts (`crosschecked`,
+`stats = {expired, archived, proposed, asked, changes[]}` (`asked`: questions about stale assumptions, #945; once per person also `device_pass = {bound, archived}`, #945; a change may be `bound`) plus the cross-check's counts (`crosschecked`,
 `discrepancies`, `agreed`, `decided`, `asked_person`, `tokens`) and `core_review` when the core was looked at.
 Runs from before D124 also carry `checked`, `unchanged`, `changed`, `asked`, `unverifiable`, `skipped`,
 `failed`, `no_node` and `model`. Each `changes[]` entry is `{action, item_id, text, kind, version, reason, undo}` with `action`

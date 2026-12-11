@@ -81,6 +81,9 @@ def item_view(
         "tags": tags or [],
         "example": i.example,
         "weak": i.weak,
+        # #945: the machine a device fact is about (a node's name, or the device it names)
+        "subject": i.subject,
+        "subject_node_id": str(i.subject_node_id) if i.subject_node_id else None,
         "id": str(i.id),
         "text": i.text,
         "status": i.status,

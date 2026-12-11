@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { mockFetch } from "../test/mockFetch";
-import { AktenBoard } from "./AktenBoard";
 import { AkteProposal, TurnChip } from "./TurnAkte";
 import type { AktenBoard as Board, TurnFiling } from "./types";
 
@@ -192,19 +191,5 @@ describe("AkteProposal", () => {
       <AkteProposal api={api} filing={filing()} onDecided={() => undefined} />,
     );
     expect(container.innerHTML).toBe("");
-  });
-});
-
-describe("AktenBoard", () => {
-  it("shows the four columns with their Akten", async () => {
-    const { api } = client({});
-    render(<AktenBoard api={api} />);
-    expect(await screen.findByText("Backup")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "New 1" })).toBeTruthy();
-    expect(
-      screen.getByRole("heading", { name: "Waiting for you 1" }),
-    ).toBeTruthy();
-    expect(screen.getByText("waits for your click")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Done 0" })).toBeTruthy();
   });
 });

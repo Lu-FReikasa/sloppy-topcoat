@@ -668,6 +668,10 @@ export interface MemoryItem {
   tags?: string[];
   /** Held in the core by the person: it stands in every answer, whatever the ranking says. */
   core?: boolean;
+  /** #945: the machine a device fact is about (a node's name, or the device the note names);
+   *  null: no device fact. Absent from an older hub. */
+  subject?: string | null;
+  subject_node_id?: string | null;
   text: string;
   status: MemoryStatus;
   evidence: MemoryEvidence;
@@ -742,7 +746,7 @@ export interface MemoryQuestion {
   id: string;
   /** residence, birthday, age, name, work, pet, family, or "" */
   topic: string;
-  origin: "chat" | "consolidation" | "care" | "crosscheck";
+  origin: "chat" | "consolidation" | "care" | "crosscheck" | "unconfirmed";
   status: "open" | "answered" | "dismissed";
   candidates: QuestionCandidate[];
   /** D74: where a question of the cross-check belongs (a program, or "person" for Settings). */
@@ -780,7 +784,9 @@ export interface CareChange {
     | "asked"
     | "unverifiable"
     | "expired"
-    | "archived";
+    | "archived"
+    /** #945: a device fact from before got the node it names (once per person). */
+    | "bound";
   item_id: string;
   text: string;
   kind: MemoryKind;

@@ -144,9 +144,8 @@ export function overlayAudit() {
           `${name}: ${p.className || p.tagName} scrolls around the conversation (${p.scrollHeight} > ${p.clientHeight})`,
         );
     }
-    // the composer closes the chat's own column: the window's bottom, or the top of a panel that
-    // a narrow window stacks below the chat (the Akten board, D138 step 4: "below in a narrow
-    // window", Lu 2026-12-09); that column itself must not run past the page
+    // the composer closes the chat's own column (the window's bottom; since #946 a the chat has no
+    // panel beside or below it); that column itself must not run past the page
     const page = stream.closest(".ws-page");
     const column = stream.closest(".chat-window") ?? page;
     const composer = column?.querySelector(".talk-composer");

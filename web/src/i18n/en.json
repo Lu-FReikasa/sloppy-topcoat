@@ -789,7 +789,8 @@
         "pet": "About your pet",
         "family": "About your family",
         "other": "Which of these is right?",
-        "care": "Check a note"
+        "care": "Check a note",
+        "confirm": "Is this still true?"
       },
       "intro": "My notes contradict each other and I cannot tell which one is true:",
       "notesAbout": "My notes on this:",
@@ -800,6 +801,9 @@
       "write": "Or write what is true",
       "placeholder": "e.g. I live in …",
       "send": "Send",
+      "unconfirmedIntro": "I only assumed this, nobody confirmed it, and it is getting old. I will not use it until you confirm it:",
+      "stillTrue": "Yes, still true",
+      "notTrue": "Not true",
       "careIntro": "A check of my systems shows something different from what you told me:",
       "observed": "The check showed: “{{text}}”"
     },
@@ -876,7 +880,8 @@
         "asked": "Asked you",
         "unverifiable": "Not verifiable",
         "expired": "Struck (expired)",
-        "archived": "Archived"
+        "archived": "Archived",
+        "bound": "Bound to its machine"
       },
       "was": "was: {{text}}",
       "undoRestore": "Bring back",
@@ -2263,6 +2268,8 @@
       "background": "Background work",
       "api": "Gateway (/v1)",
       "apiHint": "Requests through the gateway name their model; the row says on which machines they run and how important they are.",
+      "embed": "Embeddings",
+      "embedHint": "Memory recall and the knowledge base compute their vectors here, whatever program asks. Left empty: the worker machines first, then every other machine that has the embedding model (chosen under Rules).",
       "systemHint": "Left empty it follows the answer: the same model, on a machine that is free."
     },
     "rulesHeading": "Rules",
@@ -2275,6 +2282,7 @@
       "first_listed_house": "no house model can take it now: the first one",
       "default": "no row decides for {{role}}: the hub's default model",
       "api": "requests of the /v1 gateway name their model",
+      "embed": "embeddings: the nodes of this row first, else the workers, then the rest",
       "unknown": "not known now"
     }
   },
@@ -4348,21 +4356,7 @@
   "home": {
     "title": "Applications",
     "heading": "Applications",
-    "intro": "Everything Topcoat does, in one place. A click opens the application; at every window AltGr+C calls the assistant.",
-    "paletteHint": "Faster: Ctrl+K finds every application, view and setting by name.",
-    "newChat": "New chat",
-    "purpose": {
-      "research": "Have questions researched thoroughly; reports and sources in the shelf.",
-      "project": "Your areas and cases: tasks, decisions, open questions.",
-      "wiki": "Read and arrange Topcoat's wiki.",
-      "dev": "Repositories, tests and the assistant's workshop.",
-      "files": "See and edit files on the machines.",
-      "incognito": "Questions that leave nothing behind.",
-      "admin": "Manage machines, models, applications and access.",
-      "settings": "Language, look, assistant and memory.",
-      "sheets": "Chord sheets: researched on the web, shown per instrument, compared with their sources.",
-      "voice": "Talk with the assistant out loud."
-    }
+    "paletteHint": "Faster: Ctrl+K finds every application, view and setting by name."
   },
   "researchOffer": {
     "start": "Start as research",
@@ -5124,17 +5118,7 @@
     "ablage": "Ablage",
     "create": "Create",
     "notNow": "Not now",
-    "failed": "That did not work. Try again.",
-    "board": "Akten",
-    "boardFailed": "The Akten could not be loaded.",
-    "empty": "None",
-    "pending": "waits for your click",
-    "col": {
-      "new": "New",
-      "working": "In progress",
-      "waiting": "Waiting for you",
-      "done": "Done"
-    }
+    "failed": "That did not work. Try again."
   },
   "fileAccess": {
     "title": "Access",

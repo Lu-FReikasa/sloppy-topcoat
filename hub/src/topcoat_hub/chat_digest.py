@@ -47,6 +47,7 @@ from topcoat_hub.memory import (
     NOTE_MIN_CHARS,
     MemoryService,
     _answer_text,
+    copies_inventory,
     parse_json_object,
 )
 from topcoat_hub.memory_store import FACT_KINDS, MemoryStore, normalise_text
@@ -936,6 +937,8 @@ class ChatDigester:
                     continue
                 if memory_filter.transient(entry["text"]):
                     continue  # true for a moment only: it would come back in unrelated chats
+                if await copies_inventory(db, entry["text"]):
+                    continue  # #945: the node's inventory has it
                 if entry["volatile"] and memory_care.expiry_for(now) is None:
                     continue  # a passing state and no expiry allowed: not stored at all
                 fresh.append(entry)

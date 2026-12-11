@@ -39,7 +39,7 @@ from topcoat_hub.job_queue import (
 from topcoat_hub.live import STREAM_LOST, ActionTimeout, NodeOffline, NodeReadOnly, NodeSessions
 from topcoat_hub.model_facts import PROOF_KEY, proven_kinds
 from topcoat_hub.models import HubSetting, Node, NodeBenchmark, NodeInventory, NodeSpeed
-from topcoat_hub.node_policy import ALL_NODES, POLICY_KEY, SAME_AS_ANSWER, NodePolicy
+from topcoat_hub.node_policy import ALL_NODES, EMBED, POLICY_KEY, SAME_AS_ANSWER, NodePolicy
 from topcoat_hub.pool_queue import PoolQueue, QueueFull
 from topcoat_hub.protocol import envelope
 from topcoat_hub.views import node_summary, voice_holds_gpu
@@ -81,6 +81,22 @@ CONTEXT_FULL_MESSAGE = (
 _IN_BACKGROUND_WORK: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "topcoat_background_work", default=False
 )
+# set while an embedding request is routed: it follows the ``embed`` row, not the row of the work
+# that asked (#944: a chat's row without the embedding node left recall without vectors)
+# (the hub's own embeddings only; a /v1 client's request keeps the ``api`` row)
+_EMBEDDING: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "topcoat_embedding", default=False
+)
+
+
+@contextlib.contextmanager
+def embedding_work() -> Iterator[None]:
+    """Route the gateway requests inside the block as the hub's embeddings (the ``embed`` row)."""
+    token = _EMBEDDING.set(True)
+    try:
+        yield
+    finally:
+        _EMBEDDING.reset(token)
 
 
 CLAIM_SECONDS = 120.0  # how long a part's claim on a node counts before its first turn runs
@@ -1288,9 +1304,12 @@ class Gateway:
         """The queue place of a request after the priority of its row in the table of applications
         (SCH-04): ``high`` is one place better, ``low`` one worse, ``normal`` and no priority leave
         it. The row is the one of the application the work is for (the job context), else, for
-        background work, the row ``background``."""
+        background work, the row ``background``; an embedding takes the priority of the ``embed``
+        row when that row sets one (#944)."""
         rows = self._policy.applications
-        row = rows.get(job_context().application or "")
+        row = rows.get(EMBED) if _EMBEDDING.get() else None
+        if row is None or row.priority is None:
+            row = rows.get(job_context().application or "")
         if (row is None or row.priority is None) and _IN_BACKGROUND_WORK.get():
             row = rows.get("background")
         if row is None or row.priority is None:
@@ -1301,7 +1320,11 @@ class Gateway:
         return (self._order.get(name, len(self._order)), name)
 
     def _lane(self, name: str) -> int:
-        """0 for a node background work tries first (only inside :func:`background_work`)."""
+        """0 for a node background work tries first (only inside :func:`background_work`); for an
+        embedding, the node's place in :meth:`NodePolicy.embed_order` (the rest after it)."""
+        if _EMBEDDING.get():
+            order = self._policy.embed_order()
+            return order.index(name) if name in order else len(order)
         return 0 if not _IN_BACKGROUND_WORK.get() or name in self._background_nodes else 1
 
     async def list_models(self) -> list[dict[str, Any]]:
@@ -1584,11 +1607,16 @@ class Gateway:
                 retry_after=min(wait, 3600),
             )
         # a node that is not in the node list of the row of the work is kept free of it: the row
-        # ``background`` for background work, the row of the application for the rest
-        key = "background" if background else (job_context().application or "")
+        # ``embed`` for an embedding (whoever asks), ``background`` for background work, the row
+        # of the application for the rest
+        embedding = _EMBEDDING.get()
+        if embedding:
+            key = EMBED
+        else:
+            key = "background" if background else (job_context().application or "")
         row = policy.applications.get(key)
         named = policy.row_nodes(key)
-        if background and named:
+        if background and named and not embedding:
             named = [*named, *(w for w in policy.workers if w not in named)]  # a worker's job
         if named and row is not None and ALL_NODES not in row.nodes:
             left = [n for n in having if n.name in named]

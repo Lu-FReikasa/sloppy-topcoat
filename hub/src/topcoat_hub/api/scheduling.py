@@ -39,6 +39,7 @@ from topcoat_hub.model_probes import run_probes
 from topcoat_hub.models import ChatReview, Conversation, JobRecord, Node, NodeInventory
 from topcoat_hub.node_policy import (
     CHANNEL_ROWS,
+    EMBED,
     MAX_PAUSE_HOURS,
     POLICY_KEY,
     PRIORITIES,
@@ -261,6 +262,18 @@ async def _row_preview(state: Any, key: str) -> dict[str, Any]:
             "node": None,
             "reason": "requests of the /v1 gateway name their model",
             "why": "api",
+            "why_args": {},
+        }
+    if key == EMBED:
+        policy = state.gateway.policy
+        order = policy.embed_order()
+        return {
+            "model": policy.embedding_model or None,
+            "node": order[0] if order else None,
+            "reason": (
+                "embeddings go to the nodes of this row, else the workers first, then the rest"
+            ),
+            "why": "embed",
             "why_args": {},
         }
     role = key if key in ("check", "background") else "answer"

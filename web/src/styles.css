@@ -4184,7 +4184,7 @@ pre.diff {
   white-space: nowrap;
 }
 
-/* ---------- Start › Anwendungen (2026-11-13) ---------- */
+/* ---------- Start › Anwendungen (2026-11-13; mark + name only since #946 a) ---------- */
 .home-grid {
   list-style: none;
   margin: 1rem 0;
@@ -4202,9 +4202,6 @@ pre.diff {
   border: 1px solid var(--border);
   border-left: 3px solid hsl(var(--pg-hue, 140) 60% 50%);
   border-radius: var(--radius);
-}
-.home-card p {
-  margin: 0;
 }
 .home-open {
   display: flex;
@@ -4224,15 +4221,6 @@ pre.diff {
   /* 70 % like the application names: 60 % fell to 3.5:1 at blue hues on the dark grounds */
   color: hsl(var(--pg-hue, 140) 60% 70%);
   font-family: ui-monospace, monospace;
-}
-/* a chat with the application's assistant, from its card (#813) */
-.home-chat {
-  justify-self: start;
-}
-.home-views {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.8rem;
 }
 
 /* the Ablage as one list (2026-11-13): one line per entry, the title cut, the details after it */

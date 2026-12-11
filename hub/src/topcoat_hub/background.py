@@ -97,8 +97,10 @@ TASKS: dict[str, TaskSpec] = {
                 "event": "the night hour, or the hub is idle",
             },
             (
+                StepSpec("device_pass"),
                 StepSpec("expire"),
                 StepSpec("archive"),
+                StepSpec("confirm"),
                 StepSpec("core_review"),
                 StepSpec("crosscheck"),
             ),

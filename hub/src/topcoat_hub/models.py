@@ -523,6 +523,14 @@ class MemoryItem(Base):
     scope: Mapped[str] = mapped_column(String(10), default="user", server_default="user")
     example: Mapped[str | None] = mapped_column(Text)
     weak: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # #945: the machine a device fact is about (memory_subject.py): the node it names (its id;
+    # the name it had then stays in ``subject``) or the device it names ("worker laptop",
+    # "computer" when it names none). None: the note is no device fact.
+    subject: Mapped[str | None] = mapped_column(String(80))
+    subject_node_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("nodes.id", ondelete="SET NULL", name="fk_memory_items_subject_node"),
+    )
 
 
 class MemoryTag(Base):
