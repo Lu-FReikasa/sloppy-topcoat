@@ -531,3 +531,117 @@ async def test_a_test_file_that_exists_gets_the_next_free_name() -> None:
     assert p is not None and await fs.settle_test(p, raw, read_live)
     assert p.test_path == raw["test"]["path"] == "hub/tests/test_x_3.py"
     assert fs.plan_problems(p, {**LIVE, **(await read_live([p.test_path]))}) == []
+
+
+@pytest.mark.asyncio
+async def test_the_test_step_sees_the_signatures_and_the_nearest_test() -> None:
+    """Live 2026-12-10: tests called functions with the wrong arguments and imported fakes from
+    the module under test; the test step now sees both the signatures and the existing test."""
+    p, _ = fs.parse_plan(plan())
+    assert p is not None
+    existing = "from tests.conftest import AUTH\n\n\nclass FakeTools:\n    pass\n"
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {x: existing if x == "hub/tests/test_x.py" else None for x in paths}
+
+    shown = await fs.test_context(p, {PATH: CODE}, read)
+    assert "def parse(text):" in shown and "class Service:" in shown
+    assert "hub/tests/test_x.py" in shown and "class FakeTools:" in shown
+
+
+@pytest.mark.asyncio
+async def test_the_planner_is_given_the_places_of_the_files_the_issue_names(
+    client: TestClient,
+) -> None:
+    """Live 2026-12-11, 2.37: the planner invented ``node_summary`` in api/gui.py twice; it now
+    gets the named places of every file the issue names, read by the hub itself."""
+    from types import SimpleNamespace as NS
+
+    from topcoat_hub.project_events import PERSON
+    from topcoat_hub.project_runs import RunService
+
+    runs = RunService(client.app.state.sessionmaker, NS(), PERSON)
+
+    async def read_live(user_id: Any, paths: list[str]) -> dict[str, str | None]:
+        return {p: CODE if p == PATH else None for p in paths}
+
+    runs.fixes = NS(read_live=read_live)
+    node = NS(title="Leere Texte", body=f"Ort: {PATH}\nDateien: {PATH}, hub/gone.py\n")
+    shown = await runs._named_places(USER, node)
+    assert PATH in shown and "function parse" in shown and "Service.run" in shown
+    assert await runs._named_places(USER, NS(title="x", body="no files")) == ""
+
+
+def test_a_step_that_reasons_before_nothing_has_nothing_to_do() -> None:
+    """Live 2026-12-11, 2.34: prose, then the word; and prose alone is told the block form."""
+    said = "Looking at the code, the import is already there (a step before added it).\n\nNOTHING"
+    assert fs.read_answer(said, PATH) == ([], [], [])
+    _, _, [problem] = fs.read_answer("Looking at the code, it is already done.", PATH)
+    assert "no edit block" in problem and "NOTHING" in problem and "JSON" not in problem
+
+
+@pytest.mark.asyncio
+async def test_a_repair_drops_a_file_of_the_red_draft_that_does_not_read_clean() -> None:
+    """Live 2026-12-11, 2.32: every repair carried the red draft's test file, which imported a
+    fake from the module under test; such a file is dropped, a clean one is kept (its unused
+    imports taken out), and a name the red draft's own edits added counts."""
+    answers = [plan(), "NOTHING", "NOTHING", TEST_FILE]
+
+    async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
+        return answers.pop(0), "m"
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {p: LIVE.get(p) for p in paths}
+
+    base_edits = [
+        {
+            "path": PATH,
+            "old": "class Service:",
+            "new": "def helper():\n    pass\n\n\nclass Service:",
+        }
+    ]
+    bad = {
+        "path": "hub/tests/test_old_bad.py",
+        "content": "from topcoat_hub.x import FakeTools\n\nFakeTools()\n",
+    }
+    good = {
+        "path": "hub/tests/test_old_good.py",
+        "content": "import re\nfrom topcoat_hub.x import helper\n\n\ndef test_h():\n    helper()\n",
+    }
+    out = await fs.run_steps(ask, read, "q", answers.pop(0), "p", (base_edits, [bad, good]))
+    paths = [f["path"] for f in out.files]
+    assert "hub/tests/test_old_bad.py" not in paths and "hub/tests/test_old_good.py" in paths
+    kept = next(f for f in out.files if f["path"] == "hub/tests/test_old_good.py")
+    assert "import re" not in kept["content"]
+    assert any("test_old_bad.py verworfen" in line for line in out.log)
+
+
+def test_the_planner_sees_what_a_class_holds_on_self() -> None:
+    """Live 2026-12-11, 2.34: a plan used RunService._gateway, which does not exist."""
+    from topcoat_hub.project_runs import class_attributes
+
+    text = (
+        "class RunService:\n"
+        "    limit: int = 3\n"
+        "    def __init__(self, sm):\n"
+        "        self._sessionmaker = sm\n"
+        "        self.second_look: object = None\n"
+        "        if sm:\n            self.blocks = None\n"
+        "    def run(self):\n        self.later = 1\n"
+    )
+    assert class_attributes("hub/x.py", text) == [
+        ("RunService", ["limit", "_sessionmaker", "second_look", "blocks"])
+    ]
+
+
+def test_search_replace_blocks_are_read_as_edit_blocks() -> None:
+    # live 2026-12-11 (2.34): a step answered in SEARCH/REPLACE blocks and failed twice
+    path = "hub/src/topcoat_hub/x.py"
+    answer = "<<<<<<< SEARCH\na = 1\n=======\na = 2\n>>>>>>> REPLACE\n"
+    edits, files, problems = fs.read_answer(answer, path)
+    assert problems == [] and files == []
+    assert edits == [{"path": path, "old": "a = 1\n", "new": "a = 2\n"}]
+    # a whole symbol written anew still is a symbol block, not an edit
+    sym = "<<<<<<< REPLACE SYMBOL parse\ndef parse(t):\n    return t\n>>>>>>> END\n"
+    edits, _, problems = fs.read_answer(sym, path)
+    assert problems == [] and edits[0]["symbol"] == "parse"

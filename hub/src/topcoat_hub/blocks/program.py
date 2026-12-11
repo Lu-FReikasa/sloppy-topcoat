@@ -78,7 +78,7 @@ CATALOGUE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "choose": (("in", "field", "cases", "out"), ("found",)),
     "ranges": (("in", "size", "out"), ("at",)),
 }
-# blocks a caller may give a model by its role (project_runs: "Modelle: judge=model@node")
+# blocks a caller may give a model by its role (a task's run.models: {"judge": "model@node"})
 ROLE_BLOCKS = ("ask", "agent")
 ASK_AS = ("text", "texts")  # what an ask block writes: its answer, or the JSON list it answers
 _CAPABILITY = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")

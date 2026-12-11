@@ -37,7 +37,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from topcoat_hub import build_info, failure_print
+from topcoat_hub import build_info, code_symbols, failure_print
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.models import IssueFix, ProjectNode
 from topcoat_hub.tools import Caller, ToolError
@@ -205,6 +205,84 @@ def parse_fix(text: str) -> tuple[str, list[dict[str, str]], list[dict[str, str]
     if size > MAX_BYTES:
         problems.append(f"the fix is larger than {MAX_BYTES} characters")
     return summary, edits, files, problems
+
+
+_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def fix_from_diff(diff: str) -> tuple[list[dict[str, str]], list[dict[str, str]], list[str]]:
+    """``(edits, files, problems)`` of a unified diff (``git diff`` against the live code): a hunk
+    becomes one edit (its context and removed lines are the old text, its context and added lines
+    the new one), a new file becomes a file of the draft. A deleted, renamed or binary file is a
+    problem: a draft only edits or adds. The edits then go through :func:`check_edits` like those
+    of a model's draft."""
+    edits: list[dict[str, str]] = []
+    files: list[dict[str, str]] = []
+    problems: list[str] = []
+    lines = (diff or "").replace("\r\n", "\n").split("\n")
+    i, n = 0, len(lines)
+    path = ""
+    is_new = False
+    new_lines: list[str] = []
+    while i < n:
+        line = lines[i]
+        if line.startswith("diff --git "):
+            if is_new and path:
+                files.append({"path": path, "content": "\n".join(new_lines) + "\n"})
+            path, is_new, new_lines = "", False, []
+            m = re.match(r"diff --git a/(.+) b/(.+)$", line)
+            path = m.group(2) if m else ""
+            if not m or m.group(1) != m.group(2):
+                problems.append(f"{line[:120]}: a renamed file is not a draft")
+                path = ""
+        elif line.startswith("new file mode"):
+            is_new = True
+        elif line.startswith(("deleted file mode", "rename from", "rename to")):
+            problems.append(f"{path or line[:80]}: a deleted or renamed file is not a draft")
+            path = ""
+        elif line.startswith(("Binary files", "GIT binary patch")):
+            problems.append(f"{path or line[:80]}: a binary file is not a draft")
+            path = ""
+        elif (m := _HUNK.match(line)) and path:
+            old_n = int(m.group(2) if m.group(2) is not None else 1)
+            new_n = int(m.group(4) if m.group(4) is not None else 1)
+            old_part: list[str] = []
+            new_part: list[str] = []
+            i += 1
+            while i < n and (old_n > 0 or new_n > 0):
+                body = lines[i]
+                tag, text = body[:1], body[1:]
+                if tag == " " or body == "":
+                    old_part.append(text)
+                    new_part.append(text)
+                    old_n, new_n = old_n - 1, new_n - 1
+                elif tag == "-":
+                    old_part.append(text)
+                    old_n -= 1
+                elif tag == "+":
+                    new_part.append(text)
+                    new_n -= 1
+                i += 1
+            while i < n and lines[i].startswith("\\"):  # "\ No newline at end of file"
+                i += 1
+            if is_new:
+                new_lines.extend(new_part)
+            elif not any(ln.strip() for ln in old_part):
+                problems.append(f"{path}: a hunk without context lines cannot be placed (use -U3)")
+            elif old_part != new_part:
+                edits.append({"path": path, "old": "\n".join(old_part), "new": "\n".join(new_part)})
+            continue
+        i += 1
+    if is_new and path:
+        files.append({"path": path, "content": "\n".join(new_lines) + "\n"})
+    for item in [*edits, *files]:
+        if not _path_ok(item["path"]):
+            problems.append(f"{item['path']!r} is not a file under {PLACES}")
+    if not edits and not files and not problems:
+        problems.append("the diff changes nothing")
+    if len(edits) + len(files) > MAX_EDITS:
+        problems.append(f"at most {MAX_EDITS} edits and files")
+    return edits, files, problems
 
 
 def content_hash(edits: list[dict[str, str]], files: list[dict[str, str]]) -> str:
@@ -563,6 +641,20 @@ def check_edits(
         if old and edit.get("new") and (fixed := mended(old, edit["new"])) != edit["new"]:
             edit = {**edit, "new": fixed}  # a kept line that lost its first characters
         text = state.get(path)
+        masked = [
+            part for part in ("old", "new") if code_symbols.MASKED.search(edit.get(part) or "")
+        ]
+        if masked:
+            # the node masks secret-like lines of what it reads (repo.read); the workshop applies
+            # to the real file, so a masked line never matches there, and written back it would
+            # put the marker into the code (live 2026-12-11, project_runs.py:2727)
+            out.append(edit)
+            problems.append(
+                f"edit {i} ({path}): its {' and '.join(masked)} text holds a line the node masked "
+                "(«masked:…»); that line is not the code: leave it out of the edit and anchor on "
+                "the lines before or after it"
+            )
+            continue
         if text is not None and text.count(old) == 0 and (exact := verbatim(text, old)):
             edit = {**edit, "old": exact}
             old = exact
@@ -634,6 +726,7 @@ class FixService:
         self.bus: Any = None  # EventBus, to tell the inbox (main.py)
         self._lock = asyncio.Lock()
         self._tasks: set[asyncio.Future[None]] = set()
+        self._following: set[uuid.UUID] = set()  # fixes whose test run is followed now
 
     # -- rows --
 
@@ -671,6 +764,32 @@ class FixService:
             await db.commit()
             await db.refresh(row)
         return row
+
+    async def create_from_diff(
+        self, caller: Caller, issue_id: uuid.UUID, summary: str, diff: str
+    ) -> IssueFix:
+        """A draft from a diff made by hand (``git diff`` against the live code). It is held
+        against the live code like a model's draft and then goes the same way: the click applies
+        it in the workshop, the tests run, only a passed fix is rolled out. An admin only; the
+        hub still runs nothing the workshop has not tested."""
+        if not caller.admin:
+            raise FixError(403, "admin", "only an admin files a draft from a diff")
+        async with self.sessionmaker() as db:
+            issue = await db.get(ProjectNode, issue_id)
+        if issue is None or issue.user_id != caller.user_id:
+            raise FixError(404, "not_found", "no such issue")
+        edits, files, problems = fix_from_diff(diff)
+        if not problems:
+            edits, problems = await self.verify(caller.user_id, edits, files)
+        if problems:
+            raise FixError(422, "bad_diff", "; ".join(problems)[:1500])
+        size = sum(len(e["old"]) + len(e["new"]) for e in edits) + sum(
+            len(f["content"]) for f in files
+        )
+        if size > MAX_BYTES:
+            raise FixError(422, "bad_diff", f"the diff is larger than {MAX_BYTES} characters")
+        summary = " ".join((summary or "").split())[:500] or f"Handmade fix for {issue.number}"
+        return await self.create(caller.user_id, issue_id, None, summary, edits, files)
 
     async def of_issue(self, user_id: uuid.UUID, issue_id: uuid.UUID) -> list[IssueFix]:
         async with self.sessionmaker() as db:
@@ -725,19 +844,41 @@ class FixService:
         parts: list[str] = []
         start = 1
         for _ in range(100):  # 40,000 lines at most
+            args = {"repo": LIVE_REPO, "path": path, "start_line": start}
             try:
-                out = await self._read(
-                    caller,
-                    node,
-                    "repo.read",
-                    {"repo": LIVE_REPO, "path": path, "start_line": start},
-                )
-            except FixError:
-                return None if start == 1 else "\n".join(parts)
-            parts.append(str(out.get("text") or ""))
+                out = await self._read(caller, node, "repo.read", args)
+            except FixError as first:
+                if start == 1:
+                    return None
+                # a later part that fails leaves the file unread, never cut short: a cut text
+                # parses as broken before and after the draft, so its faults counted as old and
+                # the attribute check passed over it (live 2026-12-11, 2.34: self._gateway in
+                # project_runs.py went through verify twice, mypy found it in the workshop)
+                try:
+                    out = await self._read(caller, node, "repo.read", args)
+                except FixError:
+                    raise FixError(
+                        502, "unreadable", f"{path}:{start} could not be read ({first.message})"
+                    ) from None
+            text = str(out.get("text") or "")
+            end = int(out.get("end_line") or start)
+            if out.get("truncated"):
+                # the node cuts a part at 24 KB (headBytes, workshop/caps.go), mid-line or right
+                # after a newline, and adds a line of its own "[… cut after N bytes]" that its
+                # end_line counts too. Only the lines before the cut are whole: the marker and the
+                # cut line (empty when the cut fell on a newline) are dropped, and the next part
+                # starts at the first line not read whole, counted here, not from end_line (live
+                # 2026-12-11, de.json: half of line 1190 kept, then line 1191 lost)
+                whole = text.split("\n")[:-2]
+                if not whole:  # one line longer than a part: it can never be read whole
+                    raise FixError(422, "unreadable", f"{path}:{start} is longer than a part")
+                parts.append("\n".join(whole))
+                start += len(whole)
+                continue
+            parts.append(text)
             if not out.get("more_after"):
                 break
-            start = int(out.get("end_line") or start) + 1
+            start = end + 1
         return "\n".join(parts) + "\n"
 
     async def verify(
@@ -755,7 +896,7 @@ class FixService:
         paths = {e.get("path", "") for e in edits}
         news = [f.get("path", "") for f in new_files or []]
         files = await self.read_live(user_id, sorted(paths | set(news)))
-        edits, problems, _ = check_edits(edits, {p: t for p, t in files.items() if p in paths})
+        edits, problems, after = check_edits(edits, {p: t for p, t in files.items() if p in paths})
         from topcoat_hub.fix_steps import _is_test_file, free_test_path
 
         async def read(more: list[str]) -> dict[str, str | None]:
@@ -776,6 +917,27 @@ class FixService:
                     f"file {path} exists already: a file of the draft must be new; change an "
                     "existing file with edits, or give the test a new file name"
                 )
+        if not problems:  # the draft as it will stand, read without running it (draft_checks)
+            from topcoat_hub import draft_checks
+
+            done = {p: t for p, t in after.items() if p in paths and t is not None}
+            done |= {f["path"]: f["content"] for f in new_files or []}
+
+            async def read_more(more: list[str]) -> dict[str, str | None]:
+                return await self.read_live(user_id, more)
+
+            problems += await draft_checks.draft_problems(
+                done, read_more, {f["path"] for f in new_files or []}, files
+            )
+        unread = sorted(p for p in paths | set(news) if p not in files)
+        log.info(
+            "fix check: %d edit(s), %d of %d file(s) read%s, %d problem(s)",
+            len(edits),
+            len(paths | set(news)) - len(unread),
+            len(paths | set(news)),
+            f" (not read: {', '.join(unread)})" if unread else "",
+            len(problems),
+        )
         return edits, problems
 
     async def read_live(self, user_id: uuid.UUID, paths: list[str]) -> dict[str, str | None]:
@@ -784,14 +946,16 @@ class FixService:
         caller = Caller(user_id, True, "agent", application="dev")
         try:
             node = await self._dev_node(caller)
-        except Exception:
+        except Exception as exc:
+            log.warning("fix check: no workshop to read from, nothing is checked (%s)", exc)
             return {}
         files: dict[str, str | None] = {}
         for path in paths:
             try:
                 files[path] = await self._live_text(caller, node, path)
-            except Exception:
-                log.info("fix check: %s could not be read", path, exc_info=True)
+            except Exception as exc:
+                # a file left out is not checked (check_edits): say so where it can be seen
+                log.warning("fix check: %s could not be read, it is not checked (%s)", path, exc)
         return files
 
     async def outline_live(self, user_id: uuid.UUID, path: str) -> list[dict[str, Any]]:
@@ -978,6 +1142,15 @@ class FixService:
         await self._follow(caller, fix.id, node, job)
 
     async def _follow(self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str) -> None:
+        self._following.add(fix_id)
+        try:
+            await self._follow_run(caller, fix_id, node, job)
+        finally:
+            self._following.discard(fix_id)
+
+    async def _follow_run(
+        self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str
+    ) -> None:
         # wall-clock time, not 15 s per call: a node that answers at once would otherwise end
         # the follow after TEST_POLL_LIMIT / 15 quick calls (#606)
         started = time.monotonic()
@@ -1024,15 +1197,19 @@ class FixService:
     async def next_draft(self, fix: IssueFix, why: str) -> None:
         """The next draft of a failed fix, with what went wrong and the last version at the place
         that failed. None when the same failure came twice in a row (failure_print.py) or the
-        issue's drafts already failed AUTO_RETRIES times in a row: then the person decides, told
-        by an inbox item."""
+        issue's drafts already failed AUTO_RETRIES times in a row (a failed draft the person
+        discarded ends the row): then the person decides, told by an inbox item."""
         if self.runs is None:
             return
         failed: list[IssueFix] = []
         for f in reversed(await self.of_issue(fix.user_id, fix.issue_id)):
             if f.state == "failed":
                 failed.append(f)
-            elif f.state not in ("discarded",):
+            elif f.state != "discarded" or f.error or f.tests:
+                # a failed draft the person discarded starts the count again: they looked at it
+                # and asked for a new start (live 2026-12-11: "11 drafts failed in a row" kept a
+                # fresh run on another model from getting a single repair); a draft the hub set
+                # aside unapplied (a newer one came) stays transparent
                 break
         prints = [failure_print.of_fix(f) for f in failed]
         same = failure_print.repeats(prints)
@@ -1158,17 +1335,21 @@ class FixService:
             self.bus.publish("inbox", {"_user": str(fix.user_id)})
 
     async def resume(self) -> None:
-        """After a restart: fixes whose tests were being followed are followed again."""
+        """After a restart: fixes whose tests were being followed are followed again. Called at
+        the start and again whenever a node connects: right after a restart the dev node is not
+        back yet (live 2026-12-10: a fix stayed "testing" for good after an overlay deploy)."""
         async with self.sessionmaker() as db:
             rows = list(await db.scalars(select(IssueFix).where(IssueFix.state == "testing")))
         for fix in rows:
             job = str((fix.tests or {}).get("job_id") or "")
-            if not job or fix.decided_by is None:
+            if not job or fix.decided_by is None or fix.id in self._following:
                 continue
             caller = Caller(fix.decided_by, True, "gui")
+            self._following.add(fix.id)  # before the await: a second resume skips it
             try:
                 node = await self._dev_node(caller)
             except FixError:
+                self._following.discard(fix.id)
                 continue
             task = asyncio.ensure_future(self._follow(caller, fix.id, node, job))
             self._tasks.add(task)

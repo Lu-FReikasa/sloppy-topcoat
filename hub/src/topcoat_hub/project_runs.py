@@ -21,6 +21,7 @@ Every write is a line of the project's Akte in the same transaction (the store's
 import asyncio
 import json
 import logging
+import re
 import uuid
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import replace
@@ -34,6 +35,7 @@ from topcoat_hub import (
     build_info,
     claude_brief,
     clock,
+    code_symbols,
     issue_report,
     local_review,
     mockup,
@@ -356,6 +358,53 @@ class RunStore(StoreBase):
 BLOCKER_RESULT_CHARS = 3000
 # a step of a fix in steps waits for a free place of the person's programs (MAX_ACTIVE_PER_USER)
 STEP_WAITS = 60
+NAMED_FILES = 6  # code files of an issue whose places the planner is given
+NAMED_SYMBOLS = 80  # places listed per file
+USED_MODULES = 24  # hub modules whose used names get card lines (api/gui.py uses 22)
+USED_LINES = 120  # card lines of those modules, all together (api/gui.py: 77)
+
+
+def class_attributes(path: str, text: str) -> list[tuple[str, list[str]]]:
+    """``(class, attribute names)`` of a Python file: what ``__init__`` sets on ``self`` and what
+    the class body annotates (live 2026-12-11, 2.34: a plan used ``RunService._gateway``, which
+    does not exist; the places listed only the methods)."""
+    import ast
+
+    from topcoat_hub.code_symbols import parse_python
+
+    if not path.endswith(".py"):
+        return []
+    try:
+        tree = parse_python(text)
+    except SyntaxError:
+        return []
+    out: list[tuple[str, list[str]]] = []
+    for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
+        attrs: list[str] = []
+        for item in cls.body:
+            if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
+                attrs.append(item.target.id)
+            elif isinstance(item, ast.FunctionDef) and item.name == "__init__":
+                for node in ast.walk(item):
+                    targets = (
+                        node.targets
+                        if isinstance(node, ast.Assign)
+                        else [node.target]
+                        if isinstance(node, ast.AnnAssign)
+                        else []
+                    )
+                    for t in targets:
+                        if (
+                            isinstance(t, ast.Attribute)
+                            and isinstance(t.value, ast.Name)
+                            and t.value.id == "self"
+                        ):
+                            attrs.append(t.attr)
+        if attrs:
+            out.append((cls.name, list(dict.fromkeys(attrs))))
+    return out
+
+
 STEP_WAIT_SECONDS = 10.0
 BLOCKER_HEADER = (
     "Results of the tasks this one depends on (use them, do not look them up again; they come "
@@ -388,7 +437,14 @@ BRIEF_COPIED = "**Stand:** Brief für Claude, von der Person freigegeben"
 
 
 class RunService:
-    """Starts task nodes and batches, and moves them on when a run ends."""
+    """Starts task nodes and batches, and moves them on when a run ends.
+
+    It holds no gateway and calls no model directly. A model is asked in one of two ways:
+    through a block program (``ask = await self._asker(user_id, node)``, then
+    ``await ask("<program name>", inputs)``; the program is defined in ``blocks/builtin.py``),
+    or through ``self.second_look`` (``SecondLook``, wired with the gateway in ``main.py``), the
+    second model that checks a result. A new model call adds a block program or uses
+    ``second_look``; it does not add a gateway to this class (live 2026-12-11, issue 2.34)."""
 
     def __init__(
         self, sessionmaker: async_sessionmaker[AsyncSession], agents: Any, actor: Actor
@@ -597,6 +653,97 @@ class RunService:
             return self.blocks.start(user, program, inputs, **marked)  # a service without bindings
         return self.blocks.start(user, program, inputs, function=name, note=note, **marked)
 
+    async def _named_places(self, user_id: uuid.UUID, node: ProjectNode, also: str = "") -> str:
+        """The named places of every code file the issue names (its ``Dateien:`` line, a path in
+        the text; ``also``: the feedback of a refused draft, which names the file that defines a
+        name the draft got wrong), read by the hub itself (code_symbols) from the live code, and
+        the cards of the hub names those files use (module_cards). Live 2026-12-11: the
+        planner saw at most four windows a search model picked, invented a symbol (2.37:
+        ``node_summary`` in api/gui.py) and was refused twice; the workshop's repo.outline has
+        never answered on the dev node, so nothing else gave it the names."""
+        if self.fixes is None:
+            return ""
+        found = re.findall(
+            r"\b(?:hub|web|proto|docs)/[\w./-]+\.(?:py|tsx?|md|css)\b",
+            f"{node.title}\n{node.body}\n{also}",
+        )
+        paths = list(dict.fromkeys(found))[:NAMED_FILES]
+        if not paths:
+            return ""
+        try:
+            texts = await self.fixes.read_live(user_id, paths)
+        except Exception:  # a help, never a reason for the run to fail
+            log.info("project runs: the named files were not read", exc_info=True)
+            return ""
+        parts = []
+        for path in paths:
+            text = texts.get(path)
+            if not text:
+                continue
+            names = [
+                f"  {sym.kind} {sym.name} (lines {sym.start + 1}-{sym.end})"
+                for sym in code_symbols.symbols(path, text)
+                if sym.kind != "imports"
+            ]
+            names += [
+                f"  attributes of {cls}: {', '.join(attrs)} (no other attribute exists)"
+                for cls, attrs in class_attributes(path, text)
+            ]
+            if names:
+                shown = "\n".join(names[:NAMED_SYMBOLS])
+                more = (
+                    f"\n  … {len(names) - NAMED_SYMBOLS} more" if len(names) > NAMED_SYMBOLS else ""
+                )
+                parts.append(f"{path}:\n{shown}{more}")
+        if not parts:
+            return ""
+        shown = (
+            "\n\n## Die Stellen der genannten Dateien (live, vom Hub gelesen; nenne jeden Schritt "
+            'mit einem dieser Namen, oder where "new" für Neues)\n' + "\n".join(parts)
+        )
+        return shown + await self._used_cards(user_id, paths, texts)
+
+    async def _used_cards(
+        self, user_id: uuid.UUID, paths: list[str], texts: dict[str, str | None]
+    ) -> str:
+        """The card lines (module_cards) of the hub names the named files use, from the modules
+        that define them: what a function takes, what a class holds. Live 2026-12-11, 2.37: the
+        drafts called ``node_summary(wakerable=...)`` and read ``NodeEvent.created_at``; neither
+        definition stood in a named file."""
+        from topcoat_hub import module_cards
+
+        wanted: dict[str, dict[str, None]] = {}  # module path -> names
+        for path in paths:
+            for module, names in module_cards.hub_uses(path, texts.get(path) or "").items():
+                where = module_cards.module_path(module)
+                if where is not None and where not in paths:
+                    wanted.setdefault(where, {}).update(dict.fromkeys(names))
+        if not wanted:
+            return ""
+        modules = list(wanted)[:USED_MODULES]
+        try:
+            live = await self.fixes.read_live(user_id, modules) if self.fixes else {}
+        except Exception:  # a help, never a reason for the run to fail
+            log.info("project runs: the used modules were not read", exc_info=True)
+            return ""
+        parts: list[str] = []
+        budget = USED_LINES
+        for where in modules:
+            text = live.get(where)
+            if not text or budget <= 0:
+                continue
+            lines = module_cards.lines_for(where, text, list(wanted[where]))[:budget]
+            if lines:
+                budget -= len(lines)
+                parts.append(f"{where}:\n" + "\n".join(f"  {line}" for line in lines))
+        if not parts:
+            return ""
+        return (
+            "\n\n## Was diese Dateien aus anderen Hub-Modulen benutzen (live; nur diese Parameter "
+            "und Attribute gibt es; braucht der Fix einen neuen, ändere auch die Datei, die ihn "
+            "definiert)\n" + "\n".join(parts)
+        )
+
     async def _start_program(
         self,
         user: CurrentUser,
@@ -636,6 +783,17 @@ class RunService:
                 inputs[key] = ""  # a new run of one refused item gets the reviewer's reason
             elif key == "question":
                 inputs[key] = report_question(node.title, node.body) + extra
+                if name in (programs.STEPS_PROGRAM, programs.FIX_PROGRAM, programs.PLAN_PROGRAM):
+                    inputs[key] += await self._named_places(user.uuid, node, extra)
+                    # what the wiki says about the named files and names, as the investigation
+                    # gets it (live 2026-12-11, 2.34: the plan invented RunService._gateway; the
+                    # wiki says how project_runs asks a model, the steps never saw it)
+                    wiki = await self._wiki_for(user.uuid, f"{node.title}\n{node.body}")
+                    if wiki:
+                        inputs[key] += (
+                            "\n\n## Aus dem Wiki (beschreibt den Code Seite für Seite; was es über "
+                            f"die genannten Dateien und Namen sagt)\n{wiki}"
+                        )
                 if name == programs.THEME_PROGRAM:
                     inputs[key] += await self._theme_context(user.uuid, node)
             elif key == "continued":  # a theme: a version before it, so no new research (#43)

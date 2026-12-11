@@ -25,7 +25,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from topcoat_hub import code_symbols
+from topcoat_hub import code_symbols, draft_checks
 from topcoat_hub.blocks.builtin import MAX_FIX_STEPS
 from topcoat_hub.issue_fixes import PLACES, _json_object, _path_ok, check_edits, parse_fix
 
@@ -94,13 +94,48 @@ def _is_test_file(path: str) -> bool:
     )
 
 
+def steps_in_order(doc: dict[str, Any]) -> dict[str, Any]:
+    """The steps sorted so that each comes after the steps it builds on (``needs``), renumbered,
+    their ``needs`` following. A plan whose step 3 built on step 4 was refused and cost a whole
+    run (live 2026-12-11, issue 2.37); the order is the hub's job, only a cycle stays an error
+    (``parse_plan`` names it). Steps without ``needs`` keep their place relative to each other."""
+    from topcoat_hub.decompose import topological
+
+    raw: list[Any] = doc["steps"] if isinstance(doc.get("steps"), list) else []
+    if len(raw) < 2 or not all(isinstance(s, dict) for s in raw):
+        return doc
+
+    def deps(n: int, s: dict[str, Any]) -> list[str]:
+        return [
+            str(a)
+            for a in _needs(s)
+            if str(a).isdigit() and 1 <= int(a) <= len(raw) and int(a) != n
+        ]
+
+    order = topological([(str(n), deps(n, s)) for n, s in enumerate(raw, 1)])
+    if order is None or order == [str(n) for n in range(1, len(raw) + 1)]:
+        return doc
+    renumber = {int(old): new for new, old in enumerate(order, 1)}
+    steps: list[Any] = []
+    for old in order:
+        s = dict(raw[int(old) - 1])
+        if _needs(s):
+            s["needs"] = [
+                renumber[int(a)] for a in _needs(s) if str(a).isdigit() and int(a) in renumber
+            ]
+            s.pop("after", None)
+        steps.append(s)
+    return {**doc, "steps": steps}
+
+
 def tests_out_of_steps(doc: dict[str, Any]) -> dict[str, Any]:
     """A step that writes a test file is the plan's test, not a step (live 2026-11-21, issue 2.10:
     gpt-oss put the new GUI test among the steps in four rounds, and named a Python test for a
     change of web/ only). The hub moves it: such steps leave the list (the others are numbered
     again, their "after" follows), and the plan's test becomes the step's test when the plan has
     none, or when every code step is in web/ and its test is not a GUI test. A step another step
-    builds on stays where it is."""
+    builds on stays where it is. The steps are put in order first (:func:`steps_in_order`)."""
+    doc = steps_in_order(doc)
     raw = doc.get("steps") if isinstance(doc.get("steps"), list) else []
     needed = {int(a) for s in raw if isinstance(s, dict) for a in _needs(s) if str(a).isdigit()}
     moved = [
@@ -209,9 +244,12 @@ def parse_plan(text: str, *, repair: bool = False) -> tuple[Plan | None, list[st
     return Plan(summary, steps, test_path, test_do), []
 
 
-_OLD = re.compile(r"^\s*<{5,}\s*OLD\s*$")
+# the markers models know from other tools count too (live 2026-12-11, 2.34: Gemma answered in
+# SEARCH/REPLACE blocks and the step failed twice): SEARCH/ORIGINAL/HEAD open, REPLACE/UPDATED
+# close a block; a model-agnostic reading, not a per-model rule
+_OLD = re.compile(r"^\s*<{5,}\s*(?:OLD|SEARCH|ORIGINAL|HEAD)\s*$", re.I)
 _MID = re.compile(r"^\s*={5,}\s*$")
-_NEW = re.compile(r"^\s*>{5,}\s*NEW\s*$")
+_NEW = re.compile(r"^\s*>{5,}\s*(?:NEW|REPLACE|UPDATED)\s*$", re.I)
 _FILE = re.compile(r"^\s*<{5,}\s*FILE\s*$")
 _END = re.compile(r"^\s*>{5,}\s*END\s*$")
 _SYMBOL = re.compile(r"^\s*<{5,}\s*(?:REPLACE\s+)?SYMBOL\s+(\S.*?)\s*$")
@@ -321,7 +359,19 @@ def read_answer(
         if not edits and not contents:
             problems.append("the answer changes nothing")
         return edits, [{"path": path, "content": c} for c in contents], problems
+    lines = [ln.strip().strip("*`.").upper() for ln in answer.splitlines() if ln.strip()]
+    if lines and NOTHING in lines:
+        # live 2026-12-11 (2.34): "Looking at the code, ... already ... NOTHING" - the reasoning
+        # before the word is no fault; the word is the answer
+        return [], [], []
     _, edits, files, problems = parse_fix(answer)
+    if problems and "{" not in answer:
+        # the step answers in edit blocks, not JSON: say that (live 2026-12-11: the hint "holds
+        # no JSON object" contradicted the prompt's "no JSON", and the second answer was prose)
+        problems = [
+            "the answer has no edit block (<<<<<<< OLD ... ======= ... >>>>>>> NEW); when the "
+            f"code already does your step, answer with the single word {NOTHING} and nothing else"
+        ]
     return edits, files, problems
 
 
@@ -634,16 +684,64 @@ def plan_text(plan: Plan) -> str:
 
 # (inputs) -> (answer, model)
 Ask = Callable[[str, dict[str, Any]], Awaitable[tuple[str, str]]]
+
+SIGNATURES_SHOWN = 40  # signature lines of a changed file shown to the test step
+TEST_HEAD_LINES = 60  # lines of the nearest existing test file shown to the test step
+_SIGNATURE = re.compile(r"^\s*(?:async\s+def|def|class)\s|^export\s")
+
+
+def nearest_tests(path: str) -> list[str]:
+    """The existing test files that belong to ``path`` by name."""
+    if path.startswith("web/src/") and path.endswith((".ts", ".tsx")):
+        stem = re.sub(r"\.tsx?$", "", path)
+        return [stem + ".test.tsx", stem + ".test.ts"]
+    if path.startswith("hub/src/topcoat_hub/") and path.endswith(".py"):
+        return ["hub/tests/test_" + path.rsplit("/", 1)[1]]
+    return []
+
+
+async def test_context(plan: "Plan", state: dict[str, str | None], read: "Read") -> str:
+    """What the test step is shown besides the changes (live 2026-12-10: tests of 2.28, 2.31 and
+    2.32 called a function with the wrong arguments, imported a fake from the module under test
+    and built objects in the wrong type, because the step saw none of it): the signatures of the
+    changed files as the steps left them, and the head of the nearest existing test file, whose
+    imports, fakes and helpers the new test should reuse."""
+    parts = ["(a new file: the changes it tests are above)"]
+    changed = list(dict.fromkeys(s.path for s in plan.steps))
+    for path in changed:
+        text = state.get(path) or ""
+        sigs = [ln.rstrip() for ln in text.splitlines() if _SIGNATURE.match(ln)]
+        if sigs:
+            shown = "\n".join(sigs[:SIGNATURES_SHOWN])
+            parts.append(f"### Signatures in {path} (as the steps left it)\n{shown}")
+    cands = [c for p in changed for c in nearest_tests(p) if c != plan.test_path]
+    if cands:
+        found = await read(cands)
+        for cand in cands:
+            existing = found.get(cand)
+            if existing:
+                head = "\n".join(existing.splitlines()[:TEST_HEAD_LINES])
+                parts.append(
+                    f"### The head of the existing test {cand}: reuse its imports, fakes and "
+                    "helpers; import a helper from a test file (tests.<name>), never from the "
+                    f"module under test\n{head}"
+                )
+                break
+    return "\n\n".join(parts)
+
+
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
 
 
 async def _one_step(
-    ask: Ask, inputs: dict[str, Any], check: Callable[[str], tuple[Any, list[str]]]
+    ask: Ask,
+    inputs: dict[str, Any],
+    check: Callable[[str], Awaitable[tuple[Any, list[str]]]],
 ) -> tuple[Any, list[str], str, int]:
     """A step's run, and once more with the reason when its answer is refused:
     ``(result, problems, model, attempts)``."""
     answer, model = await ask("fix_step", inputs)
-    result, problems = check(answer)
+    result, problems = await check(answer)
     if not problems:
         return result, [], model, 1
     hint = (
@@ -652,7 +750,7 @@ async def _one_step(
         + "\nWrite it again; copy old texts verbatim from the code above."
     )
     answer, model = await ask("fix_step", {**inputs, "hint": hint})
-    result, problems = check(answer)
+    result, problems = await check(answer)
     if problems:  # what it answered, so the person sees why (live 2026-11-19: "changes nothing")
         problems = [*problems, f"die letzte Antwort begann mit: {answer.strip()[:600]!r}"]
     return result, problems, model, 2
@@ -678,6 +776,27 @@ async def run_steps(
     out = Outcome()
     base_edits, base_files = base or ([], [])
     base_paths = {e["path"] for e in base_edits}
+    if base_files:
+        # the files of the red draft are kept only when they read clean (live 2026-12-11, 2.32:
+        # every repair carried the old test file that imported a fake from the module under
+        # test, and the whole draft was refused for it again and again)
+        async def with_base(paths: list[str]) -> dict[str, str | None]:
+            # the modules as the red draft's edits left them: its test imports what they added
+            live = await read(sorted(set(paths) | base_paths))
+            _, misfit, after = check_edits(base_edits, live)
+            texts = live if misfit else after
+            return {p: texts.get(p) for p in paths}
+
+        kept = []
+        for f in base_files:
+            text, _ = draft_checks.without_unused_imports(f["path"], f["content"])
+            bad = draft_checks.file_problems(f["path"], text, new=True)
+            bad += await draft_checks.import_problems({f["path"]: text}, with_base)
+            if bad:
+                out.log.append(f"Entwurf davor: {f['path']} verworfen ({bad[0][:200]})")
+            else:
+                kept.append({**f, "content": text})
+        base_files = kept
 
     async def read_state(paths: set[str]) -> dict[str, str | None]:
         nonlocal base_edits
@@ -757,7 +876,7 @@ async def run_steps(
         first = len(out.edits) + 1
         now = state
 
-        def check(
+        async def check(
             answer: str, step: Step = step, first: int = first, now: dict[str, Any] = now
         ) -> tuple[Any, list[str]]:
             edits, new_files, bad = read_answer(answer, step.path)
@@ -772,6 +891,15 @@ async def run_steps(
             if bad:
                 return None, bad
             fitted, misfit, after = check_edits(edits, now, first=first)
+            was = now.get(step.path)
+            if (
+                not misfit
+                and after.get(step.path) is not None
+                and not (was and draft_checks.syntax_problems(step.path, was))
+            ):
+                # the file must still parse after the step (draft_checks): told to this step now,
+                # not after a workshop run; imports and names are checked on the whole draft
+                misfit = draft_checks.syntax_problems(step.path, after[step.path] or "")
             return (fitted, after), misfit
 
         result, bad, model, tries = await _one_step(ask, inputs, check)
@@ -795,23 +923,38 @@ async def run_steps(
             + (
                 'A vitest file of the GUI: import { describe, expect, it } from "vitest", '
                 "render with @testing-library/react, import the changed module by its relative "
-                "path; test what the steps changed. The workshop runs ESLint first: never the "
-                "type any (cast with `as unknown as T`, take Record<string, unknown> for plain "
-                "objects; live 2026-11-21 a test failed for one `any`)."
+                "path; test what the steps changed. The workshop runs ESLint and the type check "
+                "first: never the type any, no import you do not use; build test data in the "
+                "real type (`{ ... } as unknown as WorkCard`, importing the type), never as "
+                "Record<string, unknown> where a typed prop is expected (live 2026-12-10: 2.31)."
                 if plan.test_path.startswith("web/")
                 else "Import from topcoat_hub, plain pytest functions; test what the steps changed."
             )
         ),
-        "code": "(a new file: the changes it tests are above)",
+        "code": await test_context(plan, state, read),
         "done": done_text(),
         "hint": "",
     }
 
-    def check_test(answer: str) -> tuple[Any, list[str]]:
+    async def read_now(paths: list[str]) -> dict[str, str | None]:
+        # the files as the steps left them, else the live code
+        fresh = [p for p in paths if p not in state]
+        live = await read(fresh) if fresh else {}
+        return {p: state[p] if p in state else live.get(p) for p in paths}
+
+    async def check_test(answer: str) -> tuple[Any, list[str]]:
         edits, new_files, bad = read_answer(answer, plan.test_path)
         mine = [f for f in new_files if f["path"] == plan.test_path]
         if edits or len(mine) != 1 or len(new_files) != 1:
             bad.append(f"the test step gives exactly one file, {plan.test_path}, and no edits")
+        if not bad:  # the test as written, read without running it (draft_checks)
+            # an unused import is mended, not refused (live 2026-12-11, 2.32: refused twice)
+            text, dropped = draft_checks.without_unused_imports(plan.test_path, mine[0]["content"])
+            if dropped:
+                mine = [{**mine[0], "content": text}]
+                out.log.append(f"Test: unbenutzte Importe entfernt ({', '.join(dropped)})")
+            bad += draft_checks.file_problems(plan.test_path, text, new=True)
+            bad += await draft_checks.import_problems({plan.test_path: text}, read_now)
         return mine, bad
 
     test, bad, model, tries = await _one_step(ask, inputs, check_test)

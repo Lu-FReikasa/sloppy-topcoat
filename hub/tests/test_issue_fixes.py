@@ -718,6 +718,25 @@ async def test_the_same_failure_twice_stops_the_drafts_and_tells_the_inbox(
 
 
 @pytest.mark.asyncio
+async def test_a_failed_draft_the_person_discards_starts_the_count_again(
+    client: TestClient,
+) -> None:
+    """Live 2026-12-11: after "11 drafts failed in a row" a fresh run on another model got no
+    repair at all, though the person had discarded the red drafts."""
+    issue = await _issue(client)
+    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    first = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.apply(ADMIN, first.id)
+    await asyncio.gather(*service._tasks)
+    assert len(service.runs.started) == 1
+    await service.discard(USER, first.id)
+    second = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
+    await service.apply(ADMIN, second.id)
+    await asyncio.gather(*service._tasks)
+    assert len(service.runs.started) == 2  # the same failure, but a new start: one repair again
+
+
+@pytest.mark.asyncio
 async def test_a_blocked_sub_task_of_a_large_task_still_tells_the_inbox(
     client: TestClient,
 ) -> None:
@@ -882,3 +901,224 @@ async def test_the_fix_routes_add_the_issue_only_to_the_list_of_running_fixes(
         assert "issue" not in gone.json()
     finally:
         client.app.state.fixes = before
+
+
+# --- a draft from a diff made by hand (issue 2.36) ------------------------------------------------
+
+HAND = (
+    "diff --git a/hub/src/topcoat_hub/x.py b/hub/src/topcoat_hub/x.py\n"
+    "--- a/hub/src/topcoat_hub/x.py\n+++ b/hub/src/topcoat_hub/x.py\n"
+    "@@ -1,3 +1,3 @@\n head\n-a = 1\n+a = 2\n tail\n"
+    "diff --git a/hub/tests/test_x.py b/hub/tests/test_x.py\nnew file mode 100644\n"
+    "--- /dev/null\n+++ b/hub/tests/test_x.py\n@@ -0,0 +1,2 @@\n+def test_x():\n+    assert True\n"
+)
+
+
+def test_a_hand_made_diff_becomes_edits_and_new_files() -> None:
+    edits, files, problems = fx.fix_from_diff(HAND)
+    assert problems == []
+    assert edits == [
+        {"path": "hub/src/topcoat_hub/x.py", "old": "head\na = 1\ntail", "new": "head\na = 2\ntail"}
+    ]
+    assert files == [{"path": "hub/tests/test_x.py", "content": "def test_x():\n    assert True\n"}]
+
+
+def test_a_removed_line_that_looks_like_a_header_stays_in_its_hunk() -> None:
+    diff = (
+        "diff --git a/docs/a.md b/docs/a.md\n--- a/docs/a.md\n+++ b/docs/a.md\n"
+        "@@ -1,3 +1,3 @@\n top\n--- rule\n+++ rule 2\n end\n"
+    )
+    edits, _, problems = fx.fix_from_diff(diff)
+    assert problems == []
+    assert edits[0]["old"] == "top\n-- rule\nend"
+    assert edits[0]["new"] == "top\n++ rule 2\nend"
+
+
+@pytest.mark.parametrize(
+    ("diff", "word"),
+    [
+        ("diff --git a/hub/x.py b/hub/x.py\ndeleted file mode 100644\n", "deleted or renamed"),
+        ("diff --git a/hub/x.py b/hub/y.py\nrename from hub/x.py\n", "renamed"),
+        (
+            "diff --git a/hub/x.py b/hub/x.py\nBinary files a/hub/x.py and b/hub/x.py differ\n",
+            "binary",
+        ),
+        (
+            "diff --git a/etc/x.py b/etc/x.py\n--- a/etc/x.py\n+++ b/etc/x.py\n"
+            "@@ -1,2 +1,2 @@\n a\n-b\n+c\n",
+            "not a file under",
+        ),
+        (
+            "diff --git a/hub/x.py b/hub/x.py\n--- a/hub/x.py\n+++ b/hub/x.py\n@@ -0,0 +1 @@\n+x\n",
+            "without context",
+        ),
+        ("nothing here", "changes nothing"),
+    ],
+)
+def test_a_diff_that_is_no_draft_is_refused(diff: str, word: str) -> None:
+    _, _, problems = fx.fix_from_diff(diff)
+    assert any(word in p for p in problems), problems
+
+
+@pytest.mark.asyncio
+async def test_a_hand_made_diff_is_a_draft_held_against_the_live_code(client: TestClient) -> None:
+    class Reading(FakeTools):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap != "repo.read":
+                return await super().invoke(caller, node, cap, data)
+            if data["path"] == "hub/src/topcoat_hub/x.py":
+                return {"ok": True, "output": {"text": "head\na = 1\ntail", "end_line": 3}}
+            return {"ok": False, "error": {"message": "not a file of this repository"}}
+
+    issue = await _issue(client)
+    service = _service(client, Reading())
+    fix = await service.create_from_diff(ADMIN, issue.id, "By hand", HAND)
+    assert fix.state == "draft" and fix.run_id is None
+    assert fix.edits[0]["new"] == "head\na = 2\ntail"
+    assert fix.files[0]["path"] == "hub/tests/test_x.py"
+    # a diff that does not fit the live code is refused with the reason, nothing is stored
+    stale = HAND.replace("-a = 1", "-a = 9")
+    with pytest.raises(fx.FixError) as bad:
+        await service.create_from_diff(ADMIN, issue.id, "", stale)
+    assert bad.value.code == "bad_diff" and "not in the file" in bad.value.message
+    # only an admin files one
+    with pytest.raises(fx.FixError) as nope:
+        await service.create_from_diff(Caller(USER, False, "api"), issue.id, "", HAND)
+    assert nope.value.status == 403
+
+
+@pytest.mark.asyncio
+async def test_a_followed_test_run_is_taken_up_when_the_dev_node_is_back(
+    client: TestClient,
+) -> None:
+    """Live 2026-12-10: the hub restarted during a test run; resume() ran before the dev node had
+    reconnected, found no workshop and the fix stayed "testing" for good."""
+
+    class Late(FakeTools):
+        back = False
+
+        async def proposable_tools(self, caller: Caller) -> list[dict[str, Any]]:
+            return await super().proposable_tools(caller) if self.back else []
+
+    issue = await _issue(client)
+    tools = Late()
+    service = _service(client, tools)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service._set(
+        fix.id, state="testing", decided_by=USER, tests={"job_id": "a" * 24, "state": "running"}
+    )
+    await service.resume()  # the hub's start: no dev node yet
+    assert (await service.get(USER, fix.id)).state == "testing"
+    assert not service._following
+    tools.back = True
+    await asyncio.gather(service.resume(), service.resume())  # two nodes connect at once
+    await asyncio.gather(*service._tasks)
+    assert (await service.get(USER, fix.id)).state == "passed"
+    assert sum(1 for c in tools.calls if c[1] == "repo.test_status") == 1
+
+
+@pytest.mark.asyncio
+async def test_verify_reads_the_draft_without_running_it(client: TestClient) -> None:
+    """A fault of the draft that the live code did not have is a problem before any workshop run
+    (draft_checks); one the live file already had is not the draft's."""
+
+    class Reading(FakeTools):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap != "repo.read":
+                return await super().invoke(caller, node, cap, data)
+            if data["path"] == "hub/src/topcoat_hub/x.py":
+                return {"ok": True, "output": {"text": "import os\n\nA = 1", "end_line": 3}}
+            return {"ok": False, "error": {"message": "not a file of this repository"}}
+
+    service = _service(client, Reading())
+    edit = [{"path": "hub/src/topcoat_hub/x.py", "old": "A = 1", "new": "import re\nA = 1"}]
+    _, problems = await service.verify(USER, edit)
+    assert problems == ["hub/src/topcoat_hub/x.py:3: re is imported but never used"]
+
+
+def _node_like_reader(lines: list[str], limit: int) -> type[FakeTools]:
+    """repo.read as the workshop node answers it (workshop/caps.go): 400 lines a part, cut at
+    ``limit`` bytes by headBytes, which adds a line "[… cut after N bytes]" that end_line counts."""
+
+    class Reading(FakeTools):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap != "repo.read":
+                return await super().invoke(caller, node, cap, data)
+            start = data.get("start_line", 1)
+            end = min(start + 399, len(lines))
+            chunk = "\n".join(lines[start - 1 : end])
+            cut = len(chunk) > limit
+            if cut:
+                chunk = chunk[:limit] + f"\n[… cut after {limit} bytes]"
+                end = start + chunk.count("\n")
+            out = {"text": chunk, "end_line": end, "truncated": cut}
+            return {"ok": True, "output": {**out, "more_after": end < len(lines)}}
+
+    return Reading
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("where", ["mid-line", "after a newline"])
+async def test_a_part_the_node_cut_is_read_on_from_the_first_line_not_read_whole(
+    client: TestClient, where: str
+) -> None:
+    """Live 2026-12-11: repo.read cuts a part at 24 KB and adds a marker line that its end_line
+    counts. Cut mid-line, half of de.json's line 1190 was kept (invalid JSON); cut right after a
+    newline, line 1191 was lost. The whole file is read as it is now in both cases."""
+    lines = [f'  "k{i}": "' + "x" * 50 + '",' for i in range(1, 41)]
+    first = len("\n".join(lines[:7]))  # the bytes of 7 whole lines, without the 7th newline
+    limit = first + 20 if where == "mid-line" else first + 1
+    service = _service(client, _node_like_reader(lines, limit)())
+    read = await service.read_live(USER, ["web/src/i18n/de.json"])
+    assert read["web/src/i18n/de.json"] == "\n".join(lines) + "\n"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [1, 2])
+async def test_a_later_part_that_fails_is_read_again_and_never_cut_short(
+    client: TestClient, fails: int
+) -> None:
+    """Live 2026-12-11, 2.34: a draft with ``self._gateway`` passed verify twice and only mypy in
+    the workshop found it. A part that failed after the first one returned the file cut short;
+    a cut file parses as broken before and after the draft, so the check passed over it. A failed
+    part is asked once more; failing again, the file is left unread (and that is logged)."""
+    lines = [f"line_{i} = {i}" for i in range(1, 901)]
+    calls: list[int] = []
+
+    class Flaky(_node_like_reader(lines, 100_000)):  # type: ignore[misc]
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap == "repo.read" and data.get("start_line") == 401:
+                calls.append(1)
+                if len(calls) <= fails:
+                    return {"ok": False, "error": {"message": "the node is busy"}}
+            return await super().invoke(caller, node, cap, data)
+
+    service = _service(client, Flaky())
+    read = await service.read_live(USER, ["hub/src/topcoat_hub/big.py"])
+    if fails == 1:
+        assert read["hub/src/topcoat_hub/big.py"] == "\n".join(lines) + "\n"
+    else:
+        assert read == {}  # unread: never the first 400 lines as if they were the file
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_line_longer_than_a_part_leaves_the_file_unread(client: TestClient) -> None:
+    lines = ["short", "y" * 900, "short"]
+    service = _service(client, _node_like_reader(lines, 500)())
+    assert await service.read_live(USER, ["web/dist/app.js"]) == {}
+
+
+def test_an_edit_on_a_masked_line_is_named_before_the_workshop() -> None:
+    # live 2026-12-11: the node masks secret-like lines; the masked text matched the hub's copy,
+    # failed in the workshop, and written back it would put the marker into the code
+    path = "hub/src/topcoat_hub/x.py"
+    text = "def f():\n    secret = «masked:password»\n    return secret\n"
+    anchored = [{"path": path, "old": "    secret = «masked:password»\n", "new": "    pass\n"}]
+    problems = fx.edit_problems(anchored, {path: text})
+    assert len(problems) == 1 and "masked" in problems[0] and "old text" in problems[0]
+    written = [{"path": path, "old": "def f():\n", "new": "def f():\n    k = «masked:password»\n"}]
+    problems = fx.edit_problems(written, {path: text})
+    assert len(problems) == 1 and "new text" in problems[0]
+    fine = [{"path": path, "old": "    return secret\n", "new": "    return None\n"}]
+    assert fx.edit_problems(fine, {path: text}) == []
