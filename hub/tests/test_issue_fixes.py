@@ -718,6 +718,25 @@ async def test_the_same_failure_twice_stops_the_drafts_and_tells_the_inbox(
 
 
 @pytest.mark.asyncio
+async def test_a_failed_draft_the_person_discards_starts_the_count_again(
+    client: TestClient,
+) -> None:
+    """Live 2026-12-11: after "11 drafts failed in a row" a fresh run on another model got no
+    repair at all, though the person had discarded the red drafts."""
+    issue = await _issue(client)
+    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    first = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.apply(ADMIN, first.id)
+    await asyncio.gather(*service._tasks)
+    assert len(service.runs.started) == 1
+    await service.discard(USER, first.id)
+    second = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
+    await service.apply(ADMIN, second.id)
+    await asyncio.gather(*service._tasks)
+    assert len(service.runs.started) == 2  # the same failure, but a new start: one repair again
+
+
+@pytest.mark.asyncio
 async def test_a_blocked_sub_task_of_a_large_task_still_tells_the_inbox(
     client: TestClient,
 ) -> None:
