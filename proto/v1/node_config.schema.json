@@ -770,6 +770,7 @@
                 },
                 "memory_mb": {"type": "integer", "minimum": 0, "maximum": 65536},
                 "cpu_milli": {"type": "integer", "minimum": 0, "maximum": 64000, "description": "1000 = one CPU"},
+                "tmp_mb": {"type": "integer", "minimum": 0, "maximum": 65536, "description": "size of a test run's /tmp (tmpfs, counted against memory_mb); 0 = 1024. The hub's suite keeps its databases there: about 450 MB per pytest worker"},
                 "timeout_seconds": {"type": "integer", "minimum": 0, "maximum": 3600, "description": "hard upper limit of one run: repo.test 600 s by default, a background run (repo.test_start) 1800 s"},
                 "idle_seconds": {"type": "integer", "minimum": 0, "maximum": 3600, "description": "a background run (repo.test_start) that printed nothing new for this long is ended (default 180)"}
               }

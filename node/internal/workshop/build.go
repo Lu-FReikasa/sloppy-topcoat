@@ -148,6 +148,7 @@ func (w *Workshop) capBuildNode() capability.Capability {
 			limits := func(j Job) Job {
 				j.Template, j.Image = buildKey, image
 				j.MemoryMB, j.CPUMilli = orDefault(rc.MemoryMB, defaultTestMemoryMB), orDefault(rc.CPUMilli, defaultTestCPUMilli)
+				j.TmpMB = orDefault(rc.TmpMB, defaultTestTmpMB)
 				j.Timeout = time.Duration(orDefault(rc.TimeoutSeconds, buildSeconds)) * time.Second
 				return j
 			}

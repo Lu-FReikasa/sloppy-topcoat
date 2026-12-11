@@ -958,7 +958,7 @@ registered repositories and offers only named, schema-checked operations (no she
 - **`config.tools.workshop`**: `dir` (default `<data dir>/workshop`), `allowed_hosts` (default
   `github.com`), `max_repo_mb` (default 500) and `runner`: `{type: none|docker, docker_host,
   host_dir, images: {template: image}, network, network_templates, memory_mb, cpu_milli,
-  timeout_seconds}`. Test templates are `make-check`, `npm-test`, `go-test`, `pytest`; the command
+  tmp_mb, timeout_seconds}`; `tmp_mb` is the size of a run's `/tmp` (tmpfs, default 1024). Test templates are `make-check`, `npm-test`, `go-test`, `pytest`; the command
   of each is fixed in the node, a repository chooses a name. A run gets a copy of the worktree
   (without `.git`, links or credential-looking files), no network unless the template is listed in
   `network_templates`, a read-only root file system, no capabilities, an unprivileged user, and is
