@@ -841,13 +841,18 @@ class FixService:
                 return None if start == 1 else "\n".join(parts)
             text = str(out.get("text") or "")
             end = int(out.get("end_line") or start)
-            if out.get("truncated") and "\n" in text:
-                # the node cuts a part at 24 KB, mid-line, and counts that line as read: its rest
-                # was lost and the file came back broken (live 2026-12-11, de.json: "invalid JSON"
-                # at line 1190). The cut line is dropped here and read again whole next time.
-                text = text.rsplit("\n", 1)[0]
-                parts.append(text)
-                start = end
+            if out.get("truncated"):
+                # the node cuts a part at 24 KB (headBytes, workshop/caps.go), mid-line or right
+                # after a newline, and adds a line of its own "[… cut after N bytes]" that its
+                # end_line counts too. Only the lines before the cut are whole: the marker and the
+                # cut line (empty when the cut fell on a newline) are dropped, and the next part
+                # starts at the first line not read whole, counted here, not from end_line (live
+                # 2026-12-11, de.json: half of line 1190 kept, then line 1191 lost)
+                whole = text.split("\n")[:-2]
+                if not whole:  # one line longer than a part: it can never be read whole
+                    raise FixError(422, "unreadable", f"{path}:{start} is longer than a part")
+                parts.append("\n".join(whole))
+                start += len(whole)
                 continue
             parts.append(text)
             if not out.get("more_after"):

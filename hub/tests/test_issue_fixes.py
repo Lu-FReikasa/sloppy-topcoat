@@ -1017,27 +1017,45 @@ async def test_verify_reads_the_draft_without_running_it(client: TestClient) -> 
     assert problems == ["hub/src/topcoat_hub/x.py:3: re is imported but never used"]
 
 
-@pytest.mark.asyncio
-async def test_a_part_cut_mid_line_is_read_again_from_that_line(client: TestClient) -> None:
-    """Live 2026-12-11: repo.read cuts a part at 24 KB in the middle of a line and counts the line
-    as read; the file came back with half a line (de.json: invalid JSON). The whole file is read
-    as it is now."""
-    lines = [f'  "k{i}": "' + "x" * 50 + '",' for i in range(1, 41)]
-    whole = "\n".join(lines)
+def _node_like_reader(lines: list[str], limit: int) -> type[FakeTools]:
+    """repo.read as the workshop node answers it (workshop/caps.go): 400 lines a part, cut at
+    ``limit`` bytes by headBytes, which adds a line "[… cut after N bytes]" that end_line counts."""
 
-    class Cutting(FakeTools):
+    class Reading(FakeTools):
         async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
             if cap != "repo.read":
                 return await super().invoke(caller, node, cap, data)
             start = data.get("start_line", 1)
-            chunk = "\n".join(lines[start - 1 :])
-            cut = len(chunk) > 500
-            if cut:  # like the node: bytes, mid-line, the cut line counted as read
-                chunk = chunk[:500]
-            end = start + chunk.count("\n")
+            end = min(start + 399, len(lines))
+            chunk = "\n".join(lines[start - 1 : end])
+            cut = len(chunk) > limit
+            if cut:
+                chunk = chunk[:limit] + f"\n[… cut after {limit} bytes]"
+                end = start + chunk.count("\n")
             out = {"text": chunk, "end_line": end, "truncated": cut}
             return {"ok": True, "output": {**out, "more_after": end < len(lines)}}
 
-    service = _service(client, Cutting())
+    return Reading
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("where", ["mid-line", "after a newline"])
+async def test_a_part_the_node_cut_is_read_on_from_the_first_line_not_read_whole(
+    client: TestClient, where: str
+) -> None:
+    """Live 2026-12-11: repo.read cuts a part at 24 KB and adds a marker line that its end_line
+    counts. Cut mid-line, half of de.json's line 1190 was kept (invalid JSON); cut right after a
+    newline, line 1191 was lost. The whole file is read as it is now in both cases."""
+    lines = [f'  "k{i}": "' + "x" * 50 + '",' for i in range(1, 41)]
+    first = len("\n".join(lines[:7]))  # the bytes of 7 whole lines, without the 7th newline
+    limit = first + 20 if where == "mid-line" else first + 1
+    service = _service(client, _node_like_reader(lines, limit)())
     read = await service.read_live(USER, ["web/src/i18n/de.json"])
-    assert read["web/src/i18n/de.json"] == whole + "\n"
+    assert read["web/src/i18n/de.json"] == "\n".join(lines) + "\n"
+
+
+@pytest.mark.asyncio
+async def test_a_line_longer_than_a_part_leaves_the_file_unread(client: TestClient) -> None:
+    lines = ["short", "y" * 900, "short"]
+    service = _service(client, _node_like_reader(lines, 500)())
+    assert await service.read_live(USER, ["web/dist/app.js"]) == {}
