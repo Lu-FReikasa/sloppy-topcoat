@@ -418,25 +418,29 @@ def test_a_stale_assumption_is_not_recalled_unasked_but_a_stale_statement_is(
     client: TestClient, world, clock: Clock
 ) -> None:
     _, mnode = world
-    seed(clock, "Der Laptop hat eine Iris Xe Grafik", age=90, evidence="assumption")
+    seed(clock, "Das Backup läuft jeden Sonntag um drei", age=90, evidence="assumption")
     seed(clock, "Der Container web braucht viel Speicher", age=90)
-    ask(client, new_conv(client), "Wie viel Speicher braucht der Container web und die Grafik?")
+    ask(
+        client,
+        new_conv(client),
+        "Wie viel Speicher braucht der Container web und wann läuft das Backup?",
+    )
     prompt = notes_in(mnode)
     assert "Der Container web braucht viel Speicher" in prompt
-    assert "Iris Xe" not in prompt
+    assert "Sonntag um drei" not in prompt
 
 
 def test_the_care_asks_about_a_stale_assumption_and_a_yes_makes_it_a_statement(
     client: TestClient, world, clock: Clock
 ) -> None:
-    item = seed(clock, "Der Laptop hat eine Iris Xe Grafik", age=90, evidence="assumption")
+    item = seed(clock, "Das Backup läuft jeden Sonntag um drei", age=90, evidence="assumption")
     run_care(client)
     questions = client.get("/api/memory/questions", headers=AUTH).json()
     assert [(q["origin"], q["topic"]) for q in questions] == [("unconfirmed", "confirm")]
     assert questions[0]["candidates"][0]["id"] == item
     inbox = client.get("/api/inbox", headers=AUTH).json()
     asked = [i for i in inbox["items"] if i["kind"] == "memory_question"]
-    assert asked and "Iris Xe" in asked[0]["summary"]
+    assert asked and "Sonntag um drei" in asked[0]["summary"]
     # a second run asks nothing new while the question is open
     run_care(client)
     assert len(client.get("/api/memory/questions", headers=AUTH).json()) == 1
@@ -451,7 +455,7 @@ def test_the_care_asks_about_a_stale_assumption_and_a_yes_makes_it_a_statement(
 def test_a_stale_assumption_nobody_confirms_is_archived_after_the_wait(
     client: TestClient, world, clock: Clock
 ) -> None:
-    item = seed(clock, "Der Laptop hat eine Iris Xe Grafik", age=90, evidence="assumption")
+    item = seed(clock, "Das Backup läuft jeden Sonntag um drei", age=90, evidence="assumption")
     run_care(client)
     (question,) = client.get("/api/memory/questions", headers=AUTH).json()
     r = client.post(f"/api/memory/questions/{question['id']}/dismiss", headers=AUTH)
