@@ -627,7 +627,8 @@ class IterateBody(BaseModel):
     # an issue chooses its step: find the cause (issue_check), write the fix (issue_fix) or plan
     # it as steps, one fresh run per place (issue_steps)
     program: str | None = Field(
-        default=None, pattern="^issue_(check|fix|steps|investigate|plan|repair|brief|review|mockup)$"
+        default=None,
+        pattern="^issue_(check|fix|steps|investigate|plan|repair|brief|review|mockup)$",
     )
 
 
