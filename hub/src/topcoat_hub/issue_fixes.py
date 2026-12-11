@@ -164,6 +164,50 @@ class FixError(Exception):
 PLACES = "hub/, proto/, docs/ or web/src/"
 
 
+def tidy_edits(
+    edits: list[dict[str, str]],
+    live: dict[str, str | None],
+    after: dict[str, str | None],
+) -> tuple[list[dict[str, str]], dict[str, str | None]]:
+    """The edits without spaces at the ends of the lines they write (ruff W291/W293; live
+    2026-12-11: a blank line with spaces in 2.48 cost a workshop run). A later edit of the same
+    file that quotes such a line in its old text quotes it as the earlier edit now writes it (live
+    2026-12-11: the spaces were taken out after the check, and that edit no longer occurred in the
+    workshop's file). ``(edits, files after them)``; unchanged when they would not fit exactly."""
+    written: dict[str, set[str]] = {}  # path -> lines an edit wrote with spaces at the end
+    tidied: list[dict[str, str]] = []
+    for e in edits:
+        path = e.get("path", "")
+        if not (e.get("new") and path.endswith((".py", ".ts", ".tsx"))):
+            tidied.append(e)
+            continue
+        dirty = written.setdefault(path, set())
+        old = e.get("old")
+        if old is not None and dirty:
+            old = "".join(
+                (ln.rstrip(" \t\n") + "\n" if ln.endswith("\n") else ln.rstrip(" \t"))
+                if ln.rstrip("\n") in dirty
+                else ln
+                for ln in old.splitlines(keepends=True)
+            )
+        dirty.update(ln for ln in e["new"].splitlines() if ln != ln.rstrip(" \t"))
+        tidied.append(
+            {**e, **({"old": old} if old is not None else {}),
+             "new": draft_checks.without_trailing_spaces(e["new"])}
+        )  # fmt: skip
+    if tidied == edits:
+        return edits, after
+    state = dict(live)
+    for e in tidied:
+        text, old = state.get(e.get("path", "")), e.get("old")
+        if old is None or "symbol" in e:
+            return edits, after
+        if text is None or text.count(old) != 1 or old == e["new"]:
+            return edits, after
+        state[e["path"]] = text.replace(old, e["new"], 1)
+    return tidied, state
+
+
 def quick_test(files: list[dict[str, str]] | None) -> str | None:
     """The draft's new hub test file as the workshop names it (relative to hub/), or None: the
     file a quick check runs alone before the whole suite."""
@@ -773,14 +817,9 @@ class FixService:
         files: list[dict[str, str]],
     ) -> IssueFix:
         # the lint faults a machine mends are mended here, not found by a workshop run (live
-        # 2026-12-11: W293 in 2.48 and RUF059 in 2.46 each cost a run of seven minutes)
+        # 2026-12-11: RUF059 in 2.46 cost three runs of seven minutes); the edits are mended in
+        # verify(), which knows the live texts their old texts must match
         files = [{**f, "content": draft_checks.tidy(f["path"], f["content"])[0]} for f in files]
-        edits = [
-            {**e, "new": draft_checks.without_trailing_spaces(e["new"])}
-            if e.get("new") and e.get("path", "").endswith((".py", ".ts", ".tsx"))
-            else e
-            for e in edits
-        ]
         row = IssueFix(
             id=uuid.uuid4(),
             user_id=user_id,
@@ -938,7 +977,10 @@ class FixService:
         paths = {e.get("path", "") for e in edits}
         news = [f.get("path", "") for f in new_files or []]
         files = await self.read_live(user_id, sorted(paths | set(news)))
-        edits, problems, after = check_edits(edits, {p: t for p, t in files.items() if p in paths})
+        live = {p: t for p, t in files.items() if p in paths}
+        edits, problems, after = check_edits(edits, live)
+        if not problems:
+            edits, after = tidy_edits(edits, live, after)
         from topcoat_hub.fix_steps import _is_test_file, free_test_path
 
         async def read(more: list[str]) -> dict[str, str | None]:

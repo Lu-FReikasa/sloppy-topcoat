@@ -1164,3 +1164,23 @@ def test_an_edit_on_a_masked_line_is_named_before_the_workshop() -> None:
     assert len(problems) == 1 and "new text" in problems[0]
     fine = [{"path": path, "old": "    return secret\n", "new": "    return None\n"}]
     assert fx.edit_problems(fine, {path: text}) == []
+
+
+def test_spaces_at_line_ends_go_and_a_later_edit_still_fits_exactly() -> None:
+    """Live 2026-12-11 (2.48): the spaces were taken out of an edit's new text after the check, and
+    a later edit that quoted that line no longer occurred in the file the workshop edits."""
+    path = "hub/src/topcoat_hub/x.py"
+    live = {path: "def a():\n    return 1\n"}
+    edits = [
+        {"path": path, "old": "    return 1\n", "new": "    x = 1\n    \n    return x\n"},
+        {"path": path, "old": "    x = 1\n    \n", "new": "    x = 2\n    \n"},
+    ]
+    fitted, problems, after = fx.check_edits(edits, live)
+    assert problems == []
+    tidied, state = fx.tidy_edits(fitted, live, after)
+    assert all(" \n" not in e["new"] for e in tidied)
+    text = live[path] or ""
+    for e in tidied:  # as the workshop applies them: each old text exactly once, no fitting
+        assert text.count(e["old"]) == 1
+        text = text.replace(e["old"], e["new"], 1)
+    assert text == state[path] == "def a():\n    x = 2\n\n    return x\n"
