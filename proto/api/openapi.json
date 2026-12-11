@@ -7693,7 +7693,7 @@
      "program": {
       "anyOf": [
        {
-        "pattern": "^issue_(check|fix|steps|investigate|plan|brief|review|mockup)$",
+        "pattern": "^issue_(check|fix|steps|investigate|plan|repair|brief|review|mockup)$",
         "type": "string"
        },
        {
