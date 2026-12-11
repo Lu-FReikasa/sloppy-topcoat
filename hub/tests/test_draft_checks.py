@@ -318,3 +318,28 @@ async def test_the_self_of_a_class_nested_in_a_method_is_its_own() -> None:
     path = "hub/tests/test_x.py"
     found = await dc.attribute_problems({path: text}, _reader({}), {path: None})
     assert found == [f"{path}:10: FakeGitHub has no attribute missing"]
+
+
+@pytest.mark.asyncio
+async def test_a_file_with_a_value_the_node_masked_is_still_checked() -> None:
+    """Live 2026-12-11, 2.34: repo.read gave line 2727 of project_runs.py as
+    ``secret = «masked:password»`` (tools.Mask). The file did not parse, so the attribute check
+    passed over it and ``self._gateway`` reached the workshop three times; the planner saw none of
+    the file's names either."""
+    from topcoat_hub import code_symbols, module_cards
+
+    before = (
+        "class RunService:\n"
+        "    def __init__(self, store):\n"
+        "        self._store = store\n"
+        "    def check(self, d):\n"
+        "        secret = \u00abmasked:password\u00bb\n"
+        "        return secret\n"
+    )
+    after = before + "    async def review(self):\n        return await self._gateway.ask()\n"
+    path = "hub/src/topcoat_hub/project_runs.py"
+    found = await dc.attribute_problems({path: after}, _reader({}), {path: before})
+    assert found == [f"{path}:8: RunService has no attribute _gateway"]
+    names = [s.name for s in code_symbols.symbols(path, before)]
+    assert "RunService.check" in names
+    assert module_cards.card(path, before)[0].startswith("class RunService")
