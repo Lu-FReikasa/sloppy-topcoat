@@ -81,8 +81,29 @@ export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$W
 cd "$WORK/hub" || exit 73
 # The output streams (the workshop kills a run that is silent too long) and is kept in a file for
 # the summary at the end; plain sh has no pipefail, so the exit code goes through a file.
-{ "$PY" -m pytest -p no:cacheprovider -n "${WORKSHOP_PYTEST_WORKERS:-2}" "$@"; echo $? > /tmp/hub-rc; } 2>&1 | tee /tmp/hub-tests.log
-rc=$(cat /tmp/hub-rc)
+# Workers: the container's CPU quota (cgroup v2 cpu.max) less one, and at most one per 450 MB of
+# /tmp, where the suite keeps its database and every worker's throw-away databases (live
+# 2026-12-11: four workers filled a 1 GB /tmp, PostgreSQL stopped and hundreds of tests failed);
+# WORKSHOP_PYTEST_WORKERS, when set, wins.
+if [ -z "${WORKSHOP_PYTEST_WORKERS:-}" ]; then
+  cpus=$(awk '$1 != "max" { printf "%d", $1 / $2 }' /sys/fs/cgroup/cpu.max 2>/dev/null)
+  case "$cpus" in ''|*[!0-9]*|0) cpus=$(nproc 2>/dev/null || echo 2) ;; esac
+  tmp_mb=$(df -Pm /tmp 2>/dev/null | awk 'NR == 2 { print $2 }')
+  case "$tmp_mb" in ''|*[!0-9]*) tmp_mb=1024 ;; esac
+  WORKSHOP_PYTEST_WORKERS=$((cpus - 1))
+  [ "$WORKSHOP_PYTEST_WORKERS" -gt $((tmp_mb / 450)) ] && WORKSHOP_PYTEST_WORKERS=$((tmp_mb / 450))
+  [ "$WORKSHOP_PYTEST_WORKERS" -lt 1 ] && WORKSHOP_PYTEST_WORKERS=1
+fi
+echo "=== hub tests: $WORKSHOP_PYTEST_WORKERS workers"
+rm -f /tmp/hub-rc
+{ "$PY" -m pytest -p no:cacheprovider -n "$WORKSHOP_PYTEST_WORKERS" "$@"; echo $? > /tmp/hub-rc; } 2>&1 | tee /tmp/hub-tests.log
+rc=$(cat /tmp/hub-rc 2>/dev/null)
+case "$rc" in
+  ''|*[!0-9]*)
+    # no exit code: the file could not be written (a full /tmp) or pytest never ended. Never green.
+    echo "=== the hub tests left no exit code (is /tmp full?): the run counts as failed"
+    rc=75 ;;
+esac
 "$PGBIN/pg_ctl" -D /tmp/pgdata -m immediate stop > /dev/null 2>&1
 
 # The web checks of the same repository: lint and typecheck ran in the gate above (GATE is set), the

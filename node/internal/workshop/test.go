@@ -42,6 +42,8 @@ type Job struct {
 	Env      []string
 	MemoryMB int
 	CPUMilli int
+	// TmpMB is the size of the container's /tmp (tmpfs); 0 = defaultTestTmpMB.
+	TmpMB int
 	// Timeout is the hard upper limit of a run.
 	Timeout time.Duration
 	// IdleTimeout ends a run that has printed nothing new for that long; 0 = no such limit.
@@ -70,6 +72,7 @@ type Runner interface {
 const (
 	defaultTestMemoryMB = 2048
 	defaultTestCPUMilli = 2000
+	defaultTestTmpMB    = 1024
 	defaultTestSeconds  = 600
 	testOutputBytes     = 24 << 10
 )
@@ -144,6 +147,7 @@ func (w *Workshop) testSetup(ctx context.Context, repo string) (Spec, string, Jo
 	return spec, dir, Job{
 		Template: spec.Template, Image: image, Cmd: tpl.Cmd, Network: network,
 		MemoryMB: orDefault(rc.MemoryMB, defaultTestMemoryMB), CPUMilli: orDefault(rc.CPUMilli, defaultTestCPUMilli),
+		TmpMB:   orDefault(rc.TmpMB, defaultTestTmpMB),
 		Timeout: time.Duration(orDefault(rc.TimeoutSeconds, defaultTestSeconds)) * time.Second,
 	}, nil
 }

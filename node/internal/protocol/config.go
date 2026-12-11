@@ -597,6 +597,10 @@ type WorkshopRunner struct {
 	// MemoryMB, CPUMilli (1000 = one CPU) and TimeoutSeconds bound one run; 0 = the defaults.
 	MemoryMB int `json:"memory_mb,omitempty"`
 	CPUMilli int `json:"cpu_milli,omitempty"`
+	// TmpMB is the size of the run's /tmp (a tmpfs in RAM, counted against MemoryMB); 0 = 1024.
+	// The hub's test suite keeps its database and the throw-away databases of every pytest
+	// worker there: more workers need more room.
+	TmpMB int `json:"tmp_mb,omitempty"`
 	// TimeoutSeconds is the hard upper limit of one run (repo.test: 600 by default; the
 	// background run of repo.test_start: 1800).
 	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
@@ -1550,7 +1554,7 @@ func (w *WorkshopConfig) validate() error {
 		return fmt.Errorf("config: tools.workshop.runner.network is not a Docker network name")
 	}
 	if r.MemoryMB < 0 || r.MemoryMB > 65536 || r.CPUMilli < 0 || r.CPUMilli > 64000 ||
-		r.TimeoutSeconds < 0 || r.TimeoutSeconds > 3600 {
+		r.TimeoutSeconds < 0 || r.TimeoutSeconds > 3600 || r.TmpMB < 0 || r.TmpMB > 65536 {
 		return fmt.Errorf("config: tools.workshop.runner limits are out of range")
 	}
 	return nil

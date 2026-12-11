@@ -133,7 +133,7 @@ func createBody(j Job, uid, gid int) map[string]any {
 		"CapDrop":        []string{"ALL"},
 		"SecurityOpt":    []string{"no-new-privileges"},
 		"Privileged":     false,
-		"Tmpfs":          map[string]string{"/tmp": "rw,exec,size=1g"},
+		"Tmpfs":          map[string]string{"/tmp": fmt.Sprintf("rw,exec,size=%dm", orDefault(j.TmpMB, defaultTestTmpMB))},
 	}
 	if j.Network != "" {
 		host["NetworkMode"] = j.Network

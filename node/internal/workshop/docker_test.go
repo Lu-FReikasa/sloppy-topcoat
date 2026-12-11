@@ -122,6 +122,24 @@ func TestDockerRunnerAsksForASealedContainer(t *testing.T) {
 	}
 }
 
+func TestDockerRunnerSizesTheTmpfsFromTheJob(t *testing.T) {
+	for _, tc := range []struct {
+		tmp  int
+		want string
+	}{{0, "rw,exec,size=1024m"}, {6144, "rw,exec,size=6144m"}} {
+		f := &fakeDocker{}
+		j := job(t)
+		j.TmpMB = tc.tmp
+		if _, err := runnerFor(t, f).Run(context.Background(), j); err != nil {
+			t.Fatal(err)
+		}
+		tmpfs := f.created["HostConfig"].(map[string]any)["Tmpfs"].(map[string]any)
+		if len(tmpfs) != 1 || tmpfs["/tmp"] != tc.want {
+			t.Fatalf("tmp_mb %d: tmpfs %v, want /tmp %s", tc.tmp, tmpfs, tc.want)
+		}
+	}
+}
+
 func TestDockerRunnerUsesTheNetworkOnlyWhenTold(t *testing.T) {
 	f := &fakeDocker{}
 	j := job(t)
