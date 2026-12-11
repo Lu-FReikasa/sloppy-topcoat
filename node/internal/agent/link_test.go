@@ -37,7 +37,8 @@ func TestCheckLinkDropsASessionWithoutPong(t *testing.T) {
 			defer srv.Close()
 			defer close(release)
 			ctx := context.Background()
-			conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+			// resp.Body is the hijacked connection owned by conn (as in session.go).
+			conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil) //nolint:bodyclose // see above
 			if err != nil {
 				t.Fatal(err)
 			}

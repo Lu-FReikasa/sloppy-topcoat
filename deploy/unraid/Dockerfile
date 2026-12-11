@@ -5,7 +5,7 @@
 #   docker build -f deploy/unraid/Dockerfile -t sloppy-topcoat-unraid:local .
 # ffprobe (media.probe) and sqlite3 (media.history) are dependencies of this image, not of the
 # node binary. Nothing here listens on a network port.
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 FROM golang:${GO_VERSION} AS build
 WORKDIR /src/node
 COPY node/go.mod node/go.sum ./
