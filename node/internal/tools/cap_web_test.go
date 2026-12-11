@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -538,5 +539,28 @@ func TestWebSearchTopicAsksTheSpecialistSourceToo(t *testing.T) {
 	var ie *InputError
 	if _, err := invoke(t, Options{Web: WebOptions{SearxngURL: srv.URL}}, "web.search", `{"query":"x","topic":"cooking"}`); !errors.As(err, &ie) {
 		t.Fatalf("unknown topic: %v", err)
+	}
+}
+
+// The web transport speaks HTTP/2 to a server that offers it (live 2026-12-11: Cloudflare refused
+// the node's HTTP/1.1-only handshake with HTTP 429; the same request over HTTP/2 was read).
+func TestWebTransportSpeaksHTTP2(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, r.Proto)
+	}))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+
+	var d net.Dialer
+	tr := webTransport(d.DialContext)
+	tr.TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	resp, err := (&http.Client{Transport: tr}).Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close() //nolint:errcheck // test
+	if resp.ProtoMajor != 2 {
+		t.Fatalf("the web transport spoke %s, want HTTP/2", resp.Proto)
 	}
 }
