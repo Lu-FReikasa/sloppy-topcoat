@@ -1183,15 +1183,19 @@ class FixService:
     async def next_draft(self, fix: IssueFix, why: str) -> None:
         """The next draft of a failed fix, with what went wrong and the last version at the place
         that failed. None when the same failure came twice in a row (failure_print.py) or the
-        issue's drafts already failed AUTO_RETRIES times in a row: then the person decides, told
-        by an inbox item."""
+        issue's drafts already failed AUTO_RETRIES times in a row (a failed draft the person
+        discarded ends the row): then the person decides, told by an inbox item."""
         if self.runs is None:
             return
         failed: list[IssueFix] = []
         for f in reversed(await self.of_issue(fix.user_id, fix.issue_id)):
             if f.state == "failed":
                 failed.append(f)
-            elif f.state not in ("discarded",):
+            elif f.state != "discarded" or f.error or f.tests:
+                # a failed draft the person discarded starts the count again: they looked at it
+                # and asked for a new start (live 2026-12-11: "11 drafts failed in a row" kept a
+                # fresh run on another model from getting a single repair); a draft the hub set
+                # aside unapplied (a newer one came) stays transparent
                 break
         prints = [failure_print.of_fix(f) for f in failed]
         same = failure_print.repeats(prints)
