@@ -8,6 +8,7 @@ claim becomes an open point, so a result never cites a source the task did not s
 no model, no network.
 """
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 from urllib.parse import urlsplit
@@ -70,6 +71,85 @@ def findings_of(
             continue
         findings.append({"claim": claim, "quote": quote, **_source(backing)})
     return findings, open_points
+
+
+def claims_from_findings(findings: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Turn dev findings into claims with extracted evidence marks.
+
+    Each finding's ``claim`` text is scanned for evidence marks (E1..E9999) using
+    ``re.findall(r"\\bE\\d{1,4}\\b", claim)``.  The marks are stripped from the
+    claim text and returned as a separate ``evidence`` list."""
+    result: list[dict[str, Any]] = []
+    for finding in findings:
+        text = str(finding.get("claim") or "")
+        marks = re.findall(r"\bE\d{1,4}\b", text)
+        cleaned = re.sub(r"\bE\d{1,4}\b", "", text)
+        cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+        result.append({"claim": cleaned, "evidence": marks})
+    return result
+
+
+def dev_findings(
+    findings: Sequence[Mapping[str, Any]], evidence: Sequence[Any]
+) -> list[dict[str, Any]]:
+    """Checked findings in the shape of a ``dev.result`` (claim, quote, path): the path is the
+    file the backing tool call read (``source.input.path``), found again through the mark at the
+    end of the finding's source (``repo.read@node#E3``)."""
+    rows = {r.ref: r for r in evidence}
+    out: list[dict[str, Any]] = []
+    for f in findings:
+        item: dict[str, Any] = {"claim": f["claim"], "quote": f["quote"][:QUOTE_CHARS]}
+        row = rows.get(str(f.get("source_url") or "").rpartition("#")[2])
+        source = (row.source or {}) if row is not None else {}
+        path = (source.get("input") or {}).get("path")
+        if isinstance(path, str) and path:
+            item["path"] = path[:500]
+        out.append(item)
+    return out
+
+
+def _bounded(name: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """The payload cut to the bounds of its registry entry: a summary, a list and a list's strings
+    no longer than the entry allows (live 2026-12-10: result_payload kept 60000 characters of
+    summary and any number of open points, every ``*.result`` allows 6000 and 50 of 500; a long
+    answer would have been refused as a whole)."""
+    from topcoat_hub import messages
+
+    props = (messages.get(name).payload or {}).get("properties") or {}
+    for key, rule in props.items():
+        value = payload.get(key)
+        if isinstance(value, str) and isinstance(rule.get("maxLength"), int):
+            limit = rule["maxLength"]
+            if len(value) > limit:
+                payload[key] = value[: limit - 1].rstrip() + "…"
+        elif isinstance(value, list):
+            if isinstance(rule.get("maxItems"), int):
+                value = value[: rule["maxItems"]]
+            item = rule.get("items") or {}
+            if isinstance(item.get("maxLength"), int):
+                n = item["maxLength"]
+                value = [
+                    v[: n - 1] + "…" if isinstance(v, str) and len(v) > n else v for v in value
+                ]
+            payload[key] = value
+    return payload
+
+
+def shaped_for(app: str, payload: dict[str, Any], evidence: Sequence[Any]) -> dict[str, Any]:
+    """A result payload (:func:`result_payload`) in the registry's shape of ``<app>.result``:
+    Administration and Development have their own finding and no coverage (live 2026-12-10, 2.30:
+    a reading dev answer in the research shape would have been refused), and every app is cut to
+    its entry's bounds. tests/test_result_contracts.py holds every app to its registry entry."""
+    if app == "admin":  # the registry's shape of an Administration finding
+        payload["findings"] = [
+            {"claim": f["claim"], "quote": f["quote"], "source": f["source_url"][:500]}
+            for f in payload["findings"]
+        ]
+        payload.pop("coverage", None)
+    elif app == "dev":  # a reading answer of Development (2.30): dev.result's finding
+        payload["findings"] = dev_findings(payload["findings"], evidence)
+        payload.pop("coverage", None)
+    return _bounded(f"{app}.result", payload)
 
 
 def stats_of(task: Any, findings: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
