@@ -70,20 +70,82 @@ def trim_text(text: str, chars: int) -> str:
     return "\n".join(parts)
 
 
+# sections of a prompt that help but are not the task, in the order they are given up when the
+# prompt does not fit (live 2026-12-11, 2.34: at 16k the middle of the planner's prompt was cut
+# blindly, the places of the named files with it, while the wiki stayed). A section starts at a
+# line "## <heading>" and runs to the next "## " heading or the end.
+GIVE_UP = (
+    "## Aus dem Wiki",
+    "## Entscheidungen dazu",
+    "## Was diese Dateien aus anderen Hub-Modulen benutzen",
+)
+GAVE_UP = "## {heading}\n[left out to fit the model's context]"
+SHORTENED = "\n[... the rest of this part left out to fit the model's context]"
+_HEADING = re.compile(r"^## .*$", re.M)
+
+
+def _sections(text: str) -> list[tuple[int, int, int]]:
+    """``(rank, start, end)`` of the sections of ``text`` that may be given up."""
+    heads = list(_HEADING.finditer(text))
+    out: list[tuple[int, int, int]] = []
+    for k, h in enumerate(heads):
+        rank = next((r for r, g in enumerate(GIVE_UP) if h.group().startswith(g)), None)
+        if rank is not None:
+            end = heads[k + 1].start() if k + 1 < len(heads) else len(text)
+            out.append((rank, h.start(), end))
+    return out
+
+
+def give_up_sections(text: str, need: int) -> str:
+    """``text`` shorter by about ``need`` characters, taken from the sections of :data:`GIVE_UP`
+    in their order: a section is shortened when that is enough, else left out with a note, so
+    the model knows what it does not see."""
+    for rank in range(len(GIVE_UP)):
+        for r, start, end in reversed(_sections(text)):
+            if need <= 0:
+                return text
+            if r != rank:
+                continue
+            body = text[start:end]
+            heading = body.split("\n", 1)[0][3:].strip()
+            tail = body[len(body.rstrip("\n")) :]  # the blank lines before the next section
+            gone = GAVE_UP.format(heading=heading[:80]) + tail
+            if len(body) - len(gone) > need + len(SHORTENED) + 200:
+                keep = body.rfind("\n", 0, len(body) - need - len(SHORTENED)) + 1
+                short = body[:keep].rstrip("\n") + SHORTENED + tail
+                text = text[:start] + short + text[end:]
+                need -= len(body) - len(short)
+            else:
+                text = text[:start] + gone + text[end:]
+                need -= len(body) - len(gone)
+    return text
+
+
 def fit(messages: list[dict[str, str]], chars: int) -> tuple[list[dict[str, str]], int]:
-    """The messages with their longest one cut so all of them fit ``chars``; also how many
-    characters were left out (0: they fit as they were). A system message (the step's rules) is
-    never cut."""
+    """The messages cut so all of them fit ``chars``; also how many characters were left out (0:
+    they fit as they were). The sections of :data:`GIVE_UP` go first; only then is the longest
+    message cut (:func:`trim_text`). A system message (the step's rules) is never cut."""
     total = message_chars(messages)
     others = [i for i, m in enumerate(messages) if m.get("role") != "system"]
     if total <= chars or not others:
         return messages, 0
+    given = list(messages)
+    for i in sorted(others, key=lambda i: -len(messages[i].get("content") or "")):
+        over = message_chars(given) - chars
+        if over <= 0:
+            break
+        text = given[i].get("content") or ""
+        shorter = give_up_sections(text, over)
+        if shorter != text:
+            given[i] = {**given[i], "content": shorter}
+    if message_chars(given) <= chars:
+        return given, total - message_chars(given)
+    before, messages, total = total, given, message_chars(given)
     longest = max(others, key=lambda i: len(messages[i].get("content") or ""))
     text = messages[longest].get("content") or ""
     room = max(chars - (total - len(text)), MIN_CHARS)
     cut = trim_text(text, room)
-    if len(cut) >= len(text):
-        return messages, 0
     out = list(messages)
-    out[longest] = {**messages[longest], "content": cut}
-    return out, len(text) - len(cut)
+    if len(cut) < len(text):
+        out[longest] = {**messages[longest], "content": cut}
+    return out, before - message_chars(out)
