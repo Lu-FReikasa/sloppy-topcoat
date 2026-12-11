@@ -18,6 +18,7 @@ anyone writes code:
 Nothing here writes code anywhere: the result is a draft; applying it stays the person's click
 (issue_fixes.py, D103)."""
 
+import ast
 import difflib
 import json
 import re
@@ -690,6 +691,48 @@ TEST_HEAD_LINES = 60  # lines of the nearest existing test file shown to the tes
 _SIGNATURE = re.compile(r"^\s*(?:async\s+def|def|class)\s|^export\s")
 
 
+SHAPES_SHOWN = 12  # data classes of a changed file shown to the test step with their fields
+SHAPE_LINES = 25
+_SHAPE_BASES = {"BaseModel", "NamedTuple", "TypedDict", "Base", "DeclarativeBase"}
+
+
+def data_shapes(path: str, text: str) -> list[str]:
+    """The data classes of a Python file with their fields (a ``@dataclass``, a pydantic model, a
+    NamedTuple or TypedDict, an ORM model): the class line and its annotated fields, as they stand.
+    Live 2026-12-11 (2.47, 2.48): every red test of the day built an object wrong (``Plan`` without
+    ``test_path`` and ``test_do``, ``Subtask`` with ``depends_on`` twice), the step saw only the
+    class line."""
+    if not path.endswith(".py"):
+        return []
+    try:
+        tree = code_symbols.parse_python(text)
+    except SyntaxError:
+        return []
+    lines = text.splitlines()
+    out: list[str] = []
+    for cls in tree.body:
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        decorated = any(
+            "dataclass" in ast.unparse(d.func if isinstance(d, ast.Call) else d)
+            for d in cls.decorator_list
+        )
+        based = any(ast.unparse(b).rsplit(".", 1)[-1] in _SHAPE_BASES for b in cls.bases)
+        if not (decorated or based):
+            continue
+        fields = [s for s in cls.body if isinstance(s, ast.AnnAssign)]
+        if not fields:
+            continue
+        head = [lines[d.lineno - 1] for d in cls.decorator_list] + [lines[cls.lineno - 1]]
+        body = [ln for f in fields for ln in lines[f.lineno - 1 : (f.end_lineno or f.lineno)]][
+            :SHAPE_LINES
+        ]
+        out.append("\n".join([*head, *body]))
+        if len(out) >= SHAPES_SHOWN:
+            break
+    return out
+
+
 def nearest_tests(path: str) -> list[str]:
     """The existing test files that belong to ``path`` by name."""
     if path.startswith("web/src/") and path.endswith((".ts", ".tsx")):
@@ -714,6 +757,12 @@ async def test_context(plan: "Plan", state: dict[str, str | None], read: "Read")
         if sigs:
             shown = "\n".join(sigs[:SIGNATURES_SHOWN])
             parts.append(f"### Signatures in {path} (as the steps left it)\n{shown}")
+        shapes = data_shapes(path, text)
+        if shapes:
+            parts.append(
+                f"### Data classes in {path} with their fields: build each object with exactly "
+                "these fields (a field without a default must be given)\n" + "\n\n".join(shapes)
+            )
     cands = [c for p in changed for c in nearest_tests(p) if c != plan.test_path]
     if cands:
         found = await read(cands)

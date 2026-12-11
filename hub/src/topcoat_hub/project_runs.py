@@ -1317,6 +1317,9 @@ class RunService:
             )
         if name == programs.MOCKUP_PROGRAM and text:
             text, problems = await self._mockup(user_id, task_id, text)
+        if name == programs.REPAIR_PROGRAM:
+            text, problems = await self._repair(user_id, task_id)
+            notes += problems
         if name in (programs.STEPS_PROGRAM, programs.PLAN_PROGRAM) and text:
             text, problems = await self._fix_in_steps(
                 user_id,
@@ -1922,6 +1925,7 @@ class RunService:
             if older.state == "failed" and await self.fixes.program_of(older) in (
                 programs.STEPS_PROGRAM,
                 programs.PLAN_PROGRAM,
+                programs.REPAIR_PROGRAM,
             ):
                 base = (list(older.edits or []), list(older.files or []))
             break
@@ -1940,6 +1944,60 @@ class RunService:
             )
         text, problems = await self._fix_draft(user_id, task_id, fix_steps.as_draft(out))
         return f"{steps}\n\n{text}", problems
+
+    async def _repair(self, user_id: uuid.UUID, task_id: uuid.UUID) -> tuple[str, list[str]]:
+        """A run of ``issue_repair``: one round of the repair of the issue's newest red draft
+        (fix_repair.py), a fresh run of ``fix_repair`` with the draft, its error and the definitions
+        the error names. The repaired draft goes on like any other; a repair that does not fit
+        ends in a refused draft with the reason, and the next round starts after the run."""
+        from topcoat_hub import fix_repair, fix_steps, issue_fixes
+
+        async with self._sessionmaker() as db:
+            node = await db.scalar(select(ProjectNode).where(ProjectNode.task_id == task_id))
+        if node is None or self.fixes is None:
+            return "**Reparatur ohne Werkstatt-Dienst**", ["the repair could not run"]
+        base = None
+        for older in reversed(await self.fixes.of_issue(user_id, node.id)):
+            if older.state == "discarded":
+                continue
+            if older.state == "failed" and (older.edits or older.files):
+                base = older
+            break
+        if base is None:
+            return "**Nichts zu reparieren:** der neueste Entwurf ist nicht rot.", [
+                "no red draft to repair"
+            ]
+        ask = await self._asker(user_id, node, await self._model_of(user_id, task_id))
+
+        async def read(paths: list[str]) -> dict[str, str | None]:
+            return await self.fixes.read_live(user_id, paths)
+
+        out = await fix_repair.run_repair(
+            ask,
+            read,
+            report_question(node.title, node.body),
+            base.summary,
+            list(base.edits or []),
+            list(base.files or []),
+            str(base.error or ""),
+            str((base.tests or {}).get("output") or ""),
+        )
+        steps = "**Reparatur:**\n" + "\n".join(f"- {line}" for line in out.log)
+        if out.failed:
+            fix = await self.fixes.create(
+                user_id, node.id, task_id, out.summary, out.edits, out.files
+            )
+            # the draft is the old one: the next round gets its test output again
+            await self.fixes.refuse_draft(fix.id, out.failed, base.tests)
+            fix = await self.fixes.get(user_id, fix.id)
+            self._refused_fixes[task_id] = (fix, out.failed)
+            return (
+                f"{steps}\n\n_Fix {fix.id}: {out.failed}; die nächste Runde folgt._",
+                [out.failed.split("\n", 1)[0][:300]],
+            )
+        text, problems = await self._fix_draft(user_id, task_id, fix_steps.as_draft(out))
+        done = issue_fixes.render(out.summary, out.edits, out.files) if not text else ""
+        return f"{steps}\n\n{text or done}", problems
 
     async def _persona_figure(self, task_id: uuid.UUID) -> dict[str, Any] | None:
         """The figure a persona task gives (a ``figure`` block, persona_draft.figure_slot): in the
