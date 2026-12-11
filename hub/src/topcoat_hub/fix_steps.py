@@ -101,7 +101,7 @@ def steps_in_order(doc: dict[str, Any]) -> dict[str, Any]:
     (``parse_plan`` names it). Steps without ``needs`` keep their place relative to each other."""
     from topcoat_hub.decompose import topological
 
-    raw = doc.get("steps") if isinstance(doc.get("steps"), list) else []
+    raw: list[Any] = doc["steps"] if isinstance(doc.get("steps"), list) else []
     if len(raw) < 2 or not all(isinstance(s, dict) for s in raw):
         return doc
 
