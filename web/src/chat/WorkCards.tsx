@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { programHue } from "../desktop/programs";
-import { requestOpen } from "../layout/intent";
 import type { ChatMessage, WorkCard } from "../types";
 import { Markdown } from "./Markdown";
 import { TaskProposals } from "./TaskProposals";
@@ -114,7 +113,6 @@ export function WorkCardView({
 }) {
   const { t, i18n } = useTranslation();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [retryFailed, setRetryFailed] = useState(false);
   // the card as "try again" answered it, until the next look brings a newer one (a new object,
   // even when that run has failed again: the hub's word then wins)
@@ -136,23 +134,6 @@ export function WorkCardView({
       onRetried?.();
     } catch {
       setRetryFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const open = async () => {
-    if (!api) return;
-    setBusy(true);
-    setFailed(false);
-    try {
-      const r = await api.talkToEmployee(card.id, language);
-      requestOpen({
-        module: "page.chat",
-        props: { id: r.conversation_id },
-        program: r.application,
-      });
-    } catch {
-      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -201,19 +182,7 @@ export function WorkCardView({
             {t("workCard.retry")}
           </button>
         )}
-        <button
-          type="button"
-          disabled={busy || !api}
-          onClick={() => void open()}
-        >
-          {t("workCard.talkDirectly", { employee: card.employee_title })}
-        </button>
       </p>
-      {failed && (
-        <p className="work-card-note small" role="alert">
-          {t("workCard.openFailed")}
-        </p>
-      )}
       {retryFailed && (
         <p className="work-card-note small" role="alert">
           {t("workCard.retryFailed")}

@@ -2859,6 +2859,11 @@
       "failed": "failed",
       "stopped": "stopped"
     },
+    "messageKinds": {
+      "request": "Request",
+      "result": "Result",
+      "order": "Project order"
+    },
     "confirm": "Confirm",
     "decline": "Decline",
     "ask": "Ask the project agent",
@@ -4916,8 +4921,6 @@
       "stopped": "Stopped"
     },
     "reportWhenDone": "I'll tell you here when it is done.",
-    "talkDirectly": "Talk to {{employee}} directly",
-    "openFailed": "The conversation could not be opened. Please try again.",
     "retry": "Try again",
     "retryFailed": "It could not be started again. Please try once more later."
   },
