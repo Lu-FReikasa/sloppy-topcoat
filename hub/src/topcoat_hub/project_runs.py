@@ -433,7 +433,14 @@ BRIEF_COPIED = "**Stand:** Brief für Claude, von der Person freigegeben"
 
 
 class RunService:
-    """Starts task nodes and batches, and moves them on when a run ends."""
+    """Starts task nodes and batches, and moves them on when a run ends.
+
+    It holds no gateway and calls no model directly. A model is asked in one of two ways:
+    through a block program (``ask = await self._asker(user_id, node)``, then
+    ``await ask("<program name>", inputs)``; the program is defined in ``blocks/builtin.py``),
+    or through ``self.second_look`` (``SecondLook``, wired with the gateway in ``main.py``), the
+    second model that checks a result. A new model call adds a block program or uses
+    ``second_look``; it does not add a gateway to this class (live 2026-12-11, issue 2.34)."""
 
     def __init__(
         self, sessionmaker: async_sessionmaker[AsyncSession], agents: Any, actor: Actor
