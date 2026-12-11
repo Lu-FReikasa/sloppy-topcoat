@@ -876,7 +876,8 @@
         "asked": "Dich gefragt",
         "unverifiable": "Nicht prüfbar",
         "expired": "Gestrichen (abgelaufen)",
-        "archived": "Archiviert"
+        "archived": "Archiviert",
+        "bound": "Seiner Maschine zugeordnet"
       },
       "was": "war: {{text}}",
       "undoRestore": "Zurückholen",

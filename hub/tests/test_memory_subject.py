@@ -5,9 +5,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 
 from tests import test_memory_care as care
-from tests.conftest import AUTH
+from tests.conftest import AUTH, TEST_DB_URL
 from tests.test_chat import ask, new_conv
 from tests.test_memory import chat_once, memory_items, model, note, setup_node
 from tests.test_memory_care import Clock, notes_in, seed
@@ -104,3 +105,58 @@ def test_the_ram_vram_question_gets_no_hardware_note_but_a_question_about_the_la
     assert "Iris Xe" not in prompt
     ask(client, new_conv(client), "Wie viel Grafikspeicher hat mein Laptop?")
     assert "Iris Xe" in notes_in(mnode)
+
+
+# --- the one-off care pass (#945 part 4) ----------------------------------------------------------
+
+
+def test_the_care_binds_old_device_facts_to_their_node_or_archives_them_once(
+    client: TestClient, world, clock: Clock
+) -> None:
+    bound = care.seed(clock, "node-a hat eine Radeon mit 24 GB VRAM")
+    loose = care.seed(clock, "Hat eine Intel Iris Xe mit 0 GB Grafikspeicher")
+    liked = care.seed(clock, "Mag NVIDIA-Karten mit viel VRAM", kind="preference")
+    plain = care.seed(clock, "Wohnt in Hamburg", kind="person")
+    mirrored = care.seed(clock, "alpha hat 64 GB RAM", source_type="kb")
+    care.run_care(client)
+    node_id = next(
+        n["id"] for n in client.get("/api/nodes", headers=AUTH).json() if n["name"] == "node-a"
+    )
+    after = care.row(bound)
+    assert (after["subject"], str(after["subject_node_id"]), after["status"]) == (
+        "node-a",
+        node_id,
+        "active",
+    )
+    assert care.row(loose)["status"] == "archived"
+    for untouched in (liked, plain, mirrored):
+        assert care.row(untouched)["status"] == "active"
+        assert care.row(untouched)["subject"] is None
+    run = care.last_run(client)
+    assert run["stats"]["device_pass"] == {"bound": 1, "archived": 1}
+    entry = care.change(run, "archived")
+    assert entry["item_id"] == loose and entry["undo"] == "restore" and "#945" in entry["reason"]
+    assert care.change(run, "bound")["item_id"] == bound
+    # restored by the person, it stays: the pass runs once
+    assert client.post(f"/api/memory/{loose}/restore", headers=AUTH).status_code == 200
+    care.run_care(client)
+    assert care.row(loose)["status"] == "active"
+    assert "device_pass" not in care.last_run(client)["stats"]
+
+
+def test_a_device_pass_that_broke_off_runs_again(client: TestClient, world, clock: Clock) -> None:
+    # a marker left "running" (the hub stopped half way): the notes it did not reach still count
+    engine = create_engine(TEST_DB_URL)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO memory_runs (id, user_id, trigger, kind, status, stats)"
+                " VALUES (gen_random_uuid(), :u, 'once', 'device_pass', 'running', '{}')"
+            ),
+            {"u": DEV_ADMIN_ID},
+        )
+    engine.dispose()
+    loose = care.seed(clock, "Hat eine Intel Iris Xe mit 0 GB Grafikspeicher")
+    care.run_care(client)
+    assert care.row(loose)["status"] == "archived"
+    assert care.last_run(client)["stats"]["device_pass"] == {"bound": 0, "archived": 1}

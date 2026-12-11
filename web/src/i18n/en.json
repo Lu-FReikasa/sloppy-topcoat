@@ -876,7 +876,8 @@
         "asked": "Asked you",
         "unverifiable": "Not verifiable",
         "expired": "Struck (expired)",
-        "archived": "Archived"
+        "archived": "Archived",
+        "bound": "Bound to its machine"
       },
       "was": "was: {{text}}",
       "undoRestore": "Bring back",
