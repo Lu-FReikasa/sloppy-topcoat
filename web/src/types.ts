@@ -668,6 +668,10 @@ export interface MemoryItem {
   tags?: string[];
   /** Held in the core by the person: it stands in every answer, whatever the ranking says. */
   core?: boolean;
+  /** #945: the machine a device fact is about (a node's name, or the device the note names);
+   *  null: no device fact. Absent from an older hub. */
+  subject?: string | null;
+  subject_node_id?: string | null;
   text: string;
   status: MemoryStatus;
   evidence: MemoryEvidence;

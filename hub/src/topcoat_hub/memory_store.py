@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import and_, bindparam, case, delete, exists, false, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import core_rules, memory_filter
+from topcoat_hub import core_rules, memory_filter, memory_subject
 from topcoat_hub.memory_scope import (
     DEFAULT_APPLICATION,
     PROGRAM_KINDS,
@@ -448,6 +448,7 @@ class MemoryStore:
             source_ref=source_ref,
             version=1,
         )
+        await self._set_subject(item)
         self.db.add(item)
         await self.db.flush()
         self._version(item, reason, actor)
@@ -455,6 +456,22 @@ class MemoryStore:
         await self.db.flush()
         await self.db.refresh(item)
         return item
+
+    async def _set_subject(self, item: MemoryItem) -> None:
+        """#945: a fact that describes a machine's hardware carries the machine it is about (the
+        node it names, or the device it names); every other note carries none. Preferences, rules,
+        styles and the pinned core are about the person or their own words and get none."""
+        subject = None
+        if (
+            item.kind in memory_subject.DEVICE_KINDS
+            and not item.core
+            and memory_subject.is_device_fact(item.text)
+        ):
+            subject = memory_subject.subject_for(
+                item.text, await memory_subject.known_nodes(self.db)
+            )
+        item.subject = subject.name if subject else None
+        item.subject_node_id = subject.node_id if subject else None
 
     async def _conversation_program(self, source_ref: dict[str, Any]) -> str | None:
         """The program of the conversation a note was learned in, or None."""
@@ -603,6 +620,8 @@ class MemoryStore:
             item.expires_at = expires_at
         if text_ is not None:
             item.text = normalise_text(text_)
+        if text_ is not None or kind is not None or core is not None:
+            await self._set_subject(item)
         if embedding is not _UNSET:
             item.embedding = embedding
         if embedder is not _UNSET:

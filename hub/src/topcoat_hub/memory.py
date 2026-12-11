@@ -29,7 +29,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import chat, memory_care, memory_filter, node_chain
+from topcoat_hub import chat, memory_care, memory_filter, memory_subject, node_chain
 from topcoat_hub.background import current
 from topcoat_hub.config import Settings
 from topcoat_hub.embedding import Embedder, EmbeddingError, _fold
@@ -529,6 +529,17 @@ _CONTRADICTION = re.compile(
 # --- the service ----------------------------------------------------------------------------------
 
 
+async def copies_inventory(db: AsyncSession, text: str) -> bool:
+    """#945: a hardware fact about a node the hub knows is in that node's inventory, which the
+    chat reads live: the note would only copy it (and go stale), so it is not stored."""
+    if not memory_subject.is_device_fact(text):
+        return False
+    node = memory_subject.inventory_copy(text, await memory_subject.known_nodes(db))
+    if node is not None:
+        log.info("memory: not noted: hardware of node %s is in its inventory", node)
+    return node is not None
+
+
 class MemoryService:
     def __init__(
         self,
@@ -809,6 +820,8 @@ class MemoryService:
                     continue
                 if rule := memory_filter.transient(text):
                     log.info("memory: not noted (%s): a state of the moment", rule)
+                    continue
+                if await copies_inventory(db, text):
                     continue
                 # the deterministic rules come first: their name is the useful log line; the
                 # model's own flag only decides what the rules did not catch
