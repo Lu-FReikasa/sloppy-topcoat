@@ -2263,6 +2263,8 @@
       "background": "Hintergrundarbeit",
       "api": "Gateway (/v1)",
       "apiHint": "Anfragen über das Gateway nennen ihr Modell selbst; die Zeile sagt, auf welchen Maschinen sie laufen und wie wichtig sie sind.",
+      "embed": "Einbettungen",
+      "embedHint": "Erinnerung und Wissensbasis berechnen ihre Vektoren hier, egal welches Programm fragt. Leer gelassen: zuerst die Worker-Maschinen, dann jede andere Maschine mit dem Embedding-Modell (gewählt unter Regeln).",
       "systemHint": "Leer folgt sie der Antwort: dasselbe Modell, auf einer Maschine, die frei ist."
     },
     "rulesHeading": "Regeln",
@@ -2275,6 +2277,7 @@
       "first_listed_house": "kein Hausmodell ist jetzt frei: das erste",
       "default": "keine Zeile entscheidet für {{role}}: das Standardmodell des Hubs",
       "api": "Anfragen über das /v1-Gateway nennen ihr Modell selbst",
+      "embed": "Einbettungen: zuerst die Maschinen dieser Zeile, sonst die Worker, dann der Rest",
       "unknown": "gerade nicht bekannt"
     }
   },

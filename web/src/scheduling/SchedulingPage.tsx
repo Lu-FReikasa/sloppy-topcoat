@@ -288,6 +288,8 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
         const isSystem = table.system_keys.includes(key);
         const followsAnswer = key === "check" || key === "background";
         const isApi = key === "api";
+        // the embedding model is chosen under Rules; this row orders the nodes only (#944)
+        const isEmbed = key === "embed";
         const preview = table.preview[key];
         const problems = problemsOf(row, view.nodes);
         const decides = (row.models?.length ?? 0) + (row.nodes?.length ?? 0) > 0;
@@ -296,6 +298,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
           <div className="card" key={key} data-testid={`row-${key}`}>
             <h3>{name}</h3>
             {isApi && <p className="muted small">{t("scheduling.row.apiHint")}</p>}
+            {isEmbed && <p className="muted small">{t("scheduling.row.embedHint")}</p>}
             {key === "voice" && <p className="muted small">{t("scheduling.row.voiceHint")}</p>}
             {!decides && (
               <p className="muted small" data-testid={`row-${key}-empty`}>
@@ -339,7 +342,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
                 ))}
               </select>
             </label>
-            {!isApi && (
+            {!isApi && !isEmbed && (
               <>
                 <h4>{t("scheduling.modelsOf")}</h4>
                 <NameList
@@ -370,7 +373,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
               idPrefix={`row-${key}-nodes`}
               onChange={(nodes) => edit(key, { nodes })}
             />
-            {isSystem && !isApi && (
+            {isSystem && !isApi && !isEmbed && (
               <p className="muted small">{t("scheduling.row.systemHint")}</p>
             )}
           </div>

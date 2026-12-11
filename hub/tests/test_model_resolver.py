@@ -169,6 +169,7 @@ def test_a_row_that_is_stored_again_replaces_the_one_before(client: TestClient, 
         "check",
         "background",
         "api",
+        "embed",
     ]
 
 

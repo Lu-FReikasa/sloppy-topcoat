@@ -2263,6 +2263,8 @@
       "background": "Background work",
       "api": "Gateway (/v1)",
       "apiHint": "Requests through the gateway name their model; the row says on which machines they run and how important they are.",
+      "embed": "Embeddings",
+      "embedHint": "Memory recall and the knowledge base compute their vectors here, whatever program asks. Left empty: the worker machines first, then every other machine that has the embedding model (chosen under Rules).",
       "systemHint": "Left empty it follows the answer: the same model, on a machine that is free."
     },
     "rulesHeading": "Rules",
@@ -2275,6 +2277,7 @@
       "first_listed_house": "no house model can take it now: the first one",
       "default": "no row decides for {{role}}: the hub's default model",
       "api": "requests of the /v1 gateway name their model",
+      "embed": "embeddings: the nodes of this row first, else the workers, then the rest",
       "unknown": "not known now"
     }
   },

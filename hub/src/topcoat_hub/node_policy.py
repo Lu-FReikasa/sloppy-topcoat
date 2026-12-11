@@ -52,7 +52,10 @@ DEFAULT = "default"
 Entry = tuple[str, str]  # (node, model); model may be AUTO
 
 # the table of applications (SCH-04): the rows besides the applications, and its special values
-SYSTEM_ROWS = ("check", "background", "api")
+# ``embed``: the nodes that compute embeddings (memory recall, the knowledge base) and their order,
+# whatever row the asking work belongs to (#944); left empty: workers first, then every other node
+EMBED = "embed"
+SYSTEM_ROWS = ("check", "background", "api", EMBED)
 # rows of a way to talk rather than of a program: ``voice`` decides the answers of the live voice
 # (D127) when it names models or nodes; left empty, they follow the row of the conversation's
 # application as a typed answer would (:func:`spoken_row`)
@@ -122,6 +125,11 @@ class NodePolicy:
         house model always.)"""
         pool = self.pools.get(node)
         return pool is None or model in pool or self.house.get(node) == model
+
+    def embed_order(self) -> list[str]:
+        """The nodes embeddings try first, in order: the ``embed`` row's nodes, else the workers
+        (small and fast on CPU, #944); the nodes not listed follow."""
+        return self.row_nodes(EMBED) or list(self.workers)
 
     def row_nodes(self, key: str) -> list[str]:
         """The nodes a row names (without ``all``); empty when the row is missing or names none."""
