@@ -678,6 +678,14 @@ async def attribute_problems(
             return None
         return parsed[where[0]], where[1]
 
+    def defined_in(path: str, local: str) -> str:
+        """`` (defined in hub/src/...)`` for a name a file imports from the hub: the next plan
+        reads that file's places (project_runs._named_places takes paths from the feedback), so a
+        new parameter can be added where it belongs (live 2026-12-11, 2.37)."""
+        where = bound[path].get(local)
+        mpath = wanted.get(where[0]) if where else None
+        return f" (defined in {mpath})" if mpath else ""
+
     problems: list[str] = []
     for path, tree in trees.items():
         old = before.get(path) if before else None
@@ -739,7 +747,8 @@ async def attribute_problems(
                             add(
                                 node.lineno,
                                 f"{found[1]} has no attribute {node.attr}"
-                                + _near(node.attr, attrs),
+                                + _near(node.attr, attrs)
+                                + defined_in(path, node.value.id),
                             )
             # keyword arguments of a known function
             if not isinstance(node, ast.Call):
@@ -749,6 +758,7 @@ async def attribute_problems(
                 continue
             fn: ast.FunctionDef | ast.AsyncFunctionDef | None = None
             label = ""
+            source = ""  # where an imported function is defined
             method = False
             func = node.func
             if isinstance(func, ast.Name):
@@ -758,10 +768,12 @@ async def attribute_problems(
                     found = lookup(path, func.id)
                     if found is not None and found[1] is not None:
                         fn, label = _functions(found[0]).get(found[1]), found[1]
+                        source = defined_in(path, func.id)
             elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
                 found = lookup(path, func.value.id)
                 if found is not None and found[1] is None:  # module.function(...)
                     fn, label = _functions(found[0]).get(func.attr), f"{func.value.id}.{func.attr}"
+                    source = defined_in(path, func.value.id)
                 elif func.value.id == "self":  # a method of the class it stands in
                     for cname, cls in own_classes.items():
                         if cls.lineno <= node.lineno <= (cls.end_lineno or cls.lineno):
@@ -786,7 +798,7 @@ async def attribute_problems(
                     add(
                         node.lineno,
                         f"{label}() takes no keyword argument {kw.arg}"
-                        f" (it takes: {', '.join(sorted(takes)) or 'none'})",
+                        f" (it takes: {', '.join(sorted(takes)) or 'none'}){source}",
                     )
 
     def place(problem: str) -> tuple[str, int]:  # in the order of the code, file by file
