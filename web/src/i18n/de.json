@@ -789,7 +789,8 @@
         "pet": "Zu deinem Haustier",
         "family": "Zu deiner Familie",
         "other": "Was davon stimmt?",
-        "care": "Notiz prüfen"
+        "care": "Notiz prüfen",
+        "confirm": "Stimmt das noch?"
       },
       "intro": "Meine Notizen widersprechen sich, und ich kann nicht sagen, welche stimmt:",
       "notesAbout": "Dazu meine Notizen:",
@@ -800,6 +801,9 @@
       "write": "Oder schreib, was stimmt",
       "placeholder": "z. B. Ich wohne in …",
       "send": "Senden",
+      "unconfirmedIntro": "Das habe ich nur angenommen, niemand hat es bestätigt, und es ist schon älter. Ich verwende es erst wieder, wenn du es bestätigst:",
+      "stillTrue": "Ja, stimmt noch",
+      "notTrue": "Stimmt nicht",
       "careIntro": "Eine Prüfung meiner Systeme zeigt etwas anderes als das, was du mir gesagt hast:",
       "observed": "Die Prüfung ergab: „{{text}}“"
     },

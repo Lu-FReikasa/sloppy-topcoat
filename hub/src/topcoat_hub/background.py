@@ -100,6 +100,7 @@ TASKS: dict[str, TaskSpec] = {
                 StepSpec("device_pass"),
                 StepSpec("expire"),
                 StepSpec("archive"),
+                StepSpec("confirm"),
                 StepSpec("core_review"),
                 StepSpec("crosscheck"),
             ),

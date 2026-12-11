@@ -295,6 +295,14 @@ async def _applications(
     return {cid: app or DEFAULT_APPLICATION for cid, app in rows}
 
 
+def _unconfirmed_note(origin: str, context: dict[str, Any]) -> str:
+    """#945: a question about a stale assumption shows the note it asks about."""
+    candidates = context.get("candidates") or []
+    if origin != "unconfirmed" or not candidates:
+        return ""
+    return str(candidates[0].get("text") or "")
+
+
 async def sources(
     db: AsyncSession, user_id: uuid.UUID, proposals: Any | None
 ) -> dict[str, list[Candidate]]:
@@ -310,7 +318,7 @@ async def sources(
                 "memory_question",
                 str(q.id),
                 q.topic or "Question",
-                str(context.get("question") or ""),
+                str(context.get("question") or _unconfirmed_note(q.origin, context)),
                 urgent=True,
                 ref={"module": "page.memory"},
             )

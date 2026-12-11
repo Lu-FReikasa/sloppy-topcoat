@@ -1014,13 +1014,16 @@ class MemoryStore:
         await self.db.refresh(question)
         return question
 
-    async def close_questions_about(self, item_ids: Sequence[uuid.UUID], resolution: str) -> int:
+    async def close_questions_about(
+        self, item_ids: Sequence[uuid.UUID], resolution: str, put_aside: bool = False
+    ) -> int:
         """The doubt is gone (a note was settled, deleted or reverted): close the open
-        questions that name any of these notes."""
+        questions that name any of these notes (and the ones put aside, with ``put_aside``)."""
         wanted = {str(i) for i in item_ids}
+        statuses = ("open", "dismissed") if put_aside else ("open",)
         n = 0
-        for q in await self.questions("open"):
-            if wanted & set(q.item_ids):
+        for q in await self.questions(None):
+            if q.status in statuses and wanted & set(q.item_ids):
                 await self.close_question(q.id, "answered", resolution)
                 n += 1
         return n

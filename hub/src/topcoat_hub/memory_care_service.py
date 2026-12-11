@@ -10,6 +10,9 @@ after the notes of every user, one user at a time (D20), and writes down what it
 * **Device facts without a machine (#945, once per person).** A note from before #945 that
   describes a machine's hardware but carries no machine is bound to the node it names, or archived
   (restorable) when it names none: such a note was recalled as a fact about the person.
+* **Unconfirmed assumptions (#945).** A note that is only an assumption and has gone stale is not
+  recalled unasked; the care run asks the person about it (a memory question in the inbox, a few
+  at a time) and archives it (restorable) when nobody confirmed it some time after the question.
 * **Mirrored notes.** A note mirrored from a note file (``steckbriefe/``, E3-06) is never
   archived or rewritten by the care: the file wins.
 * **The core.** The entries that stand first in every prompt are looked at for contradictions,
@@ -38,6 +41,7 @@ from topcoat_hub.core_review import CoreReview
 from topcoat_hub.gateway import Gateway, GatewayError, background_work
 from topcoat_hub.memory import MemoryService
 from topcoat_hub.memory_check import CrossCheck
+from topcoat_hub.memory_clarify import question_context
 from topcoat_hub.memory_store import MemoryStore, users_with_memory
 from topcoat_hub.models import MemoryItem
 
@@ -59,16 +63,22 @@ def night_boundary(now: datetime, hour: int, tz: Any = None) -> datetime | None:
     return boundary.astimezone(UTC)
 
 
+CONFIRM_ORIGIN = "unconfirmed"  # the origin of a question about a stale assumption (#945)
+
+
 @dataclass
 class Plan:
     """What a run would do for one user right now."""
 
     expired: list[MemoryItem] = field(default_factory=list)
     archive: list[MemoryItem] = field(default_factory=list)
+    # #945: stale assumptions to ask the person about, and those nobody confirmed in time
+    confirm: list[MemoryItem] = field(default_factory=list)
+    unconfirmed: list[MemoryItem] = field(default_factory=list)
 
     @property
     def has_work(self) -> bool:
-        return bool(self.expired or self.archive)
+        return bool(self.expired or self.archive or self.confirm or self.unconfirmed)
 
 
 def plan_for(
@@ -76,18 +86,60 @@ def plan_for(
     expired: list[MemoryItem],
     now: datetime,
     cfg: memory_care.CareConfig,
+    asked: dict[uuid.UUID, datetime] | None = None,
+    open_questions: int = 0,
 ) -> Plan:
     """Sort a user's live notes into what the care does with them (pure, tested with a fake
     clock). ``items`` are the active notes, ``expired`` the live ones past their expiry. A note
-    mirrored from a file is never archived: the file wins."""
+    mirrored from a file is never archived: the file wins.
+
+    ``asked``: when the person was first asked about a note (a question of origin
+    ``unconfirmed``, open or put aside); ``open_questions``: how many such questions are open. A
+    stale assumption nobody asked about yet gets a question while fewer than
+    ``unconfirmed_max_open`` are open; one asked about ``unconfirmed_wait_days`` ago or longer is
+    archived."""
     plan = Plan(expired=list(expired))
     gone = {i.id for i in expired}
+    asked = asked or {}
+    room = max(cfg.unconfirmed_max_open - open_questions, 0)
     for item in items:
         if item.id in gone or getattr(item, "source_type", None) == "kb":
             continue
         if memory_care.archive_due(item, now, cfg):
             plan.archive.append(item)
+            continue
+        if getattr(item, "core", False) or not memory_care.unconfirmed(item, now, cfg):
+            continue
+        since = asked.get(item.id)
+        if since is None:
+            if len(plan.confirm) < room:
+                plan.confirm.append(item)
+        elif (now - since).total_seconds() >= cfg.unconfirmed_wait_days * 86400:
+            plan.unconfirmed.append(item)
     return plan
+
+
+def first_asked(
+    questions: list[Any], items: list[MemoryItem]
+) -> tuple[dict[uuid.UUID, datetime], int]:
+    """When the person was first asked about each note (#945), counting only the questions of
+    origin ``unconfirmed`` made after the note was last confirmed or checked (an answer "is
+    right" confirms it, and the wait starts anew), and how many such questions are open."""
+    since: dict[uuid.UUID, datetime] = {}
+    by_id = {str(i.id): i for i in items}
+    open_count = 0
+    for q in questions:
+        if q.origin != CONFIRM_ORIGIN or q.status == "answered":
+            continue
+        open_count += q.status == "open"
+        at = q.created_at if q.created_at.tzinfo else q.created_at.replace(tzinfo=UTC)
+        for raw in q.item_ids:
+            item = by_id.get(raw)
+            if item is None or at < memory_care.reference_time(item):
+                continue
+            if item.id not in since or at < since[item.id]:
+                since[item.id] = at
+    return since, open_count
 
 
 class MemoryCare:
@@ -225,9 +277,9 @@ class MemoryCare:
         now = memory_care.utcnow()
         async with self.sessionmaker() as db:
             store = MemoryStore(db, user_id)
-            return plan_for(
-                await store.active(mirror=True), await store.expired(now), now, self.cfg
-            )
+            items = await store.active(mirror=True)
+            asked, open_count = first_asked(await store.questions(None), items)
+            return plan_for(items, await store.expired(now), now, self.cfg, asked, open_count)
 
     async def _work(self, user_id: uuid.UUID, run_id: uuid.UUID, stats: dict[str, Any]) -> str:
         plan = await self._plan(user_id)
@@ -241,6 +293,8 @@ class MemoryCare:
             await self._expire(user_id, plan.expired, stats)
         if bg.step("archive").on:
             await self._archive(user_id, plan.archive, stats)
+        if bg.step("confirm").on:
+            await self._confirm(user_id, plan.confirm, plan.unconfirmed, stats)
         # 2. the core: contradictions and room-takers become proposals, never changes
         if bg.step("core_review").on:
             await self._review_core(user_id, stats)
@@ -395,6 +449,43 @@ class MemoryCare:
         async with self.sessionmaker() as db:
             await MemoryStore(db, user_id).finish_run(marker.id, "ok", done)
             await db.commit()
+
+    async def _confirm(
+        self,
+        user_id: uuid.UUID,
+        ask: list[MemoryItem],
+        expired: list[MemoryItem],
+        stats: dict[str, Any],
+    ) -> None:
+        """#945: ask the person about stale assumptions (one question per note, the inbox shows
+        it), and archive the ones nobody confirmed in time (restorable)."""
+        for item in ask:
+            async with self.sessionmaker() as db:
+                store = MemoryStore(db, user_id)
+                await store.add_question(
+                    [item.id], "confirm", CONFIRM_ORIGIN, question_context([item])
+                )
+                await db.commit()
+            stats["asked"] = stats.get("asked", 0) + 1
+        days = round(self.cfg.unconfirmed_wait_days)
+        for item in expired:
+            reason = (
+                "care: archived — only an assumption, gone stale, and nobody confirmed it "
+                f"{days} days after it was asked about"
+            )
+            async with self.sessionmaker() as db:
+                store = MemoryStore(db, user_id)
+                new = await store.change(item.id, reason=reason, actor="care", status="archived")
+                if new is None:
+                    continue
+                # put-aside questions too: once the person restores the note, the old question
+                # must not archive it again on the next run; it is asked about anew
+                await store.close_questions_about(
+                    [item.id], "the note was archived unconfirmed", put_aside=True
+                )
+                await db.commit()
+            stats["archived"] += 1
+            stats["changes"].append(_change("archived", item, new.version, reason, undo="restore"))
 
     async def _deep_model(self) -> str:
         """The deep role: the model the memory uses (the pick of the row ``background``)."""

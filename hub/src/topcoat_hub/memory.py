@@ -647,11 +647,13 @@ class MemoryService:
         asked_for = {n.id for n in previous}
         for item_id in order:
             item = items[item_id]
-            if item_id not in asked_for and not memory_subject.concerns(
-                item, query, nodes, scope_nodes
+            if item_id not in asked_for and (
+                memory_care.unconfirmed(item, now, self.care_config)
+                or not memory_subject.concerns(item, query, nodes, scope_nodes)
             ):
-                # #945: a fact about a machine is no fact about the person: it comes only when
-                # the question concerns that machine
+                # #945: a stale assumption is not brought up unasked; it waits for the
+                # person's word (the care run asks) or is archived. A fact about a machine is
+                # no fact about the person: it comes only when the question concerns that machine
                 continue
             cost = chat.estimate_tokens(item.text) + 4
             if out and used + cost > max_tokens:
@@ -1754,6 +1756,15 @@ class MemoryService:
                 if winner is None:
                     raise ValueError("unknown_note")
                 await store.confirm(winner.id)
+                if winner.evidence == "assumption":
+                    # #945: the person vouched for an assumption: it is their statement now
+                    await store.change(
+                        winner.id,
+                        reason="the user answered a question about it: it is right",
+                        actor="user",
+                        evidence="doc",
+                        source=src,
+                    )
                 if winner.status == "disputed":
                     await store.change(
                         winner.id,

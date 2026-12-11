@@ -6,6 +6,7 @@ import json
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -408,6 +409,70 @@ def test_an_outdated_operational_note_is_flagged_not_asked_about(
     prompt = notes_in(mnode)
     assert "possibly outdated, say that it should be checked" in prompt
     assert "ask once" not in prompt
+
+
+# --- unconfirmed assumptions (#945) ----------------------------------------------------------
+
+
+def test_a_stale_assumption_is_not_recalled_unasked_but_a_stale_statement_is(
+    client: TestClient, world, clock: Clock
+) -> None:
+    _, mnode = world
+    seed(clock, "Der Laptop hat eine Iris Xe Grafik", age=90, evidence="assumption")
+    seed(clock, "Der Container web braucht viel Speicher", age=90)
+    ask(client, new_conv(client), "Wie viel Speicher braucht der Container web und die Grafik?")
+    prompt = notes_in(mnode)
+    assert "Der Container web braucht viel Speicher" in prompt
+    assert "Iris Xe" not in prompt
+
+
+def test_the_care_asks_about_a_stale_assumption_and_a_yes_makes_it_a_statement(
+    client: TestClient, world, clock: Clock
+) -> None:
+    item = seed(clock, "Der Laptop hat eine Iris Xe Grafik", age=90, evidence="assumption")
+    run_care(client)
+    questions = client.get("/api/memory/questions", headers=AUTH).json()
+    assert [(q["origin"], q["topic"]) for q in questions] == [("unconfirmed", "confirm")]
+    assert questions[0]["candidates"][0]["id"] == item
+    inbox = client.get("/api/inbox", headers=AUTH).json()
+    asked = [i for i in inbox["items"] if i["kind"] == "memory_question"]
+    assert asked and "Iris Xe" in asked[0]["summary"]
+    # a second run asks nothing new while the question is open
+    run_care(client)
+    assert len(client.get("/api/memory/questions", headers=AUTH).json()) == 1
+    answer = {"note_id": item}
+    r = client.post(f"/api/memory/questions/{questions[0]['id']}/answer", json=answer, headers=AUTH)
+    assert r.status_code == 200, r.text
+    after = row(item)
+    assert after["status"] == "active" and after["evidence"] == "doc"
+    assert not memory_care.unconfirmed(SimpleNamespace(**after), clock.now())
+
+
+def test_a_stale_assumption_nobody_confirms_is_archived_after_the_wait(
+    client: TestClient, world, clock: Clock
+) -> None:
+    item = seed(clock, "Der Laptop hat eine Iris Xe Grafik", age=90, evidence="assumption")
+    run_care(client)
+    (question,) = client.get("/api/memory/questions", headers=AUTH).json()
+    r = client.post(f"/api/memory/questions/{question['id']}/dismiss", headers=AUTH)
+    assert r.status_code == 200
+    clock.advance(10)
+    run_care(client)
+    assert row(item)["status"] == "active"  # put aside: still waits, not asked again
+    assert client.get("/api/memory/questions", headers=AUTH).json() == []
+    clock.advance(25)
+    run_care(client)
+    assert row(item)["status"] == "archived"
+    entry = change(last_run(client), "archived")
+    assert entry["undo"] == "restore" and "nobody confirmed" in entry["reason"]
+    # restored by the person: the old question no longer counts, so the next run asks again
+    # instead of archiving it straight away
+    r = client.post(f"/api/memory/{item}/restore", headers=AUTH)
+    assert r.status_code == 200, r.text
+    run_care(client)
+    assert row(item)["status"] == "active"
+    (again,) = client.get("/api/memory/questions", headers=AUTH).json()
+    assert again["id"] != question["id"] and again["origin"] == "unconfirmed"
 
 
 def _extraction(used: list[int]) -> Callable[[dict[str, Any]], str | None]:

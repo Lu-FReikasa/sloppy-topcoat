@@ -746,7 +746,7 @@ export interface MemoryQuestion {
   id: string;
   /** residence, birthday, age, name, work, pet, family, or "" */
   topic: string;
-  origin: "chat" | "consolidation" | "care" | "crosscheck";
+  origin: "chat" | "consolidation" | "care" | "crosscheck" | "unconfirmed";
   status: "open" | "answered" | "dismissed";
   candidates: QuestionCandidate[];
   /** D74: where a question of the cross-check belongs (a program, or "person" for Settings). */
