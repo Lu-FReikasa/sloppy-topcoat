@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import ast
 
+from topcoat_hub.code_symbols import parse_python
+
 HUB_SRC = "hub/src/"
 MAX_ANNOTATION = 60  # an annotation longer than this is cut (a card is read, not type-checked)
 MAX_ATTRIBUTES = 40
@@ -117,7 +119,7 @@ def _parse(path: str, text: str) -> ast.Module | None:
     if not path.endswith(".py"):
         return None
     try:
-        return ast.parse(text)
+        return parse_python(text)
     except SyntaxError:
         return None
 

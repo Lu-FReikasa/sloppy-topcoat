@@ -24,6 +24,18 @@ from dataclasses import dataclass
 
 IMPORTS = "imports"
 NEAREST = 5
+# the workshop node masks the value of a secret-looking key in what repo.read gives (tools.Mask:
+# ``secret = «masked:password»``); the guillemets make the file unparsable, and every check and card
+# built on the parse passed over it without a word (live 2026-12-11: project_runs.py line 2727
+# ``secret = secret_problem(...)``; self._gateway went through three drafts, the planner saw none of
+# the file's names). For parsing only, a marker stands as a name.
+MASKED = re.compile("\u00abmasked:[^\u00bb\n]*\u00bb")
+
+
+def parse_python(text: str) -> ast.Module:
+    """``ast.parse`` of a file as the hub read it from the node: a masked value counts as a name.
+    Raises SyntaxError like ``ast.parse``."""
+    return ast.parse(MASKED.sub("__masked__", text))
 
 
 @dataclass(frozen=True)
@@ -57,7 +69,7 @@ def _kind_of(path: str) -> str:
 
 def _python(text: str) -> list[Symbol]:
     try:
-        tree = ast.parse(text)
+        tree = parse_python(text)
     except SyntaxError:
         return _python_lines(text)
     out: list[Symbol] = []
