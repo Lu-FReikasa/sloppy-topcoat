@@ -20,6 +20,8 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
+from topcoat_hub.code_symbols import parse_python
+
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
 
 CATALOGUES = ("web/src/i18n/en.json", "web/src/i18n/de.json")
@@ -97,7 +99,7 @@ def unused_imports(path: str, text: str) -> list[str]:
         if posixpath.basename(path) == "__init__.py":
             return []  # re-exports
         try:
-            tree = ast.parse(text)
+            tree = parse_python(text)
         except SyntaxError:
             return []
         for name, _, line, _ in _py_imports(tree):
@@ -164,7 +166,7 @@ def without_unused_imports(path: str, text: str) -> tuple[str, list[str]]:
 
 def _py_without_unused(text: str) -> tuple[str, list[str]]:
     try:
-        tree = ast.parse(text)
+        tree = parse_python(text)
     except SyntaxError:
         return text, []
     lines = text.splitlines(keepends=True)
@@ -356,7 +358,7 @@ def _py_defined(text: str) -> set[str] | None:
     """The names a module defines at its top level; ``None``: it cannot be told (``__getattr__``,
     a star import, no parse)."""
     try:
-        tree = ast.parse(text)
+        tree = parse_python(text)
     except SyntaxError:
         return None
     names: set[str] = set()
@@ -421,7 +423,7 @@ async def import_problems(files: Mapping[str, str], read: Read) -> list[str]:
     for path, text in files.items():
         if path.endswith(".py"):
             try:
-                tree = ast.parse(text)
+                tree = parse_python(text)
             except SyntaxError:
                 continue
             for node in tree.body + [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]:
@@ -633,7 +635,7 @@ async def attribute_problems(
     for path, text in files.items():
         if path.endswith(".py"):
             try:
-                trees[path] = ast.parse(text)
+                trees[path] = parse_python(text)
             except SyntaxError:
                 continue  # reported on its own
     # the hub modules the draft's files import names or modules from
@@ -667,7 +669,7 @@ async def attribute_problems(
         if source is None:
             continue
         try:
-            parsed[module] = ast.parse(source)
+            parsed[module] = parse_python(source)
         except SyntaxError:
             continue
 

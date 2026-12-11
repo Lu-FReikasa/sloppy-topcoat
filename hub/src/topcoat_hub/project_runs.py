@@ -370,10 +370,12 @@ def class_attributes(path: str, text: str) -> list[tuple[str, list[str]]]:
     does not exist; the places listed only the methods)."""
     import ast
 
+    from topcoat_hub.code_symbols import parse_python
+
     if not path.endswith(".py"):
         return []
     try:
-        tree = ast.parse(text)
+        tree = parse_python(text)
     except SyntaxError:
         return []
     out: list[tuple[str, list[str]]] = []
