@@ -273,10 +273,12 @@ async def test_apply_runs_the_workshop_steps_and_goes_back_to_live(client: TestC
     order = [c[1] for c in tools.calls]
     assert order == [
         "repo.status", "repo.start", "repo.edit", "repo.write", "repo.diff", "repo.commit",
-        "repo.status", "repo.test_start", "repo.start", "repo.test_status",
+        "repo.status", "repo.test_start", "repo.test_status",  # the draft's own test first
+        "repo.test_start", "repo.start", "repo.test_status",  # then the whole suite
     ]  # fmt: skip
     assert [c[0] for c in tools.calls if c[1] in ("repo.edit", "repo.write")] == ["confirmed"] * 2
-    assert tools.calls[8][2]["topic"] == "live"  # back to the live code before the tests end
+    assert tools.calls[7][2]["path"] == "tests/test_x.py" and "path" not in tools.calls[9][2]
+    assert tools.calls[10][2]["topic"] == "live"  # back to the live code before the tests end
 
 
 @pytest.mark.asyncio
@@ -288,17 +290,17 @@ async def test_a_red_test_starts_the_next_draft_with_the_output(client: TestClie
     await asyncio.gather(*service._tasks)
     assert (await service.get(USER, fix.id)).state == "failed"
     [started] = service.runs.started
-    assert started["program"] == "issue_fix" and started["iterate"] is True
+    # a whole draft is repaired from its code and its error, not written anew (2026-12-11); the
+    # round reads the output from the draft's test run
+    assert started["program"] == "issue_repair" and started["iterate"] is True
     node = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
-    assert (
-        "1 passed" in node.next_iteration["feedback"]
-        and "failed" in node.next_iteration["feedback"]
-    )
+    assert node.next_iteration["feedback"].startswith("Reparatur des roten Entwurfs")
+    assert "1 passed" in (await service.get(USER, fix.id)).tests["output"]
 
 
 @pytest.mark.asyncio
-async def test_a_red_fix_in_steps_is_planned_again_in_steps(client: TestClient) -> None:
-    """A fix from issue_steps gets issue_steps again, with the failed draft beside the output."""
+async def test_a_red_fix_in_steps_is_repaired_on_the_same_model(client: TestClient) -> None:
+    """A whole fix from issue_steps is repaired round by round (issue_repair), not planned anew."""
     from topcoat_hub.models import AgentTask
 
     issue = await _issue(client)
@@ -313,13 +315,56 @@ async def test_a_red_fix_in_steps_is_planned_again_in_steps(client: TestClient) 
     await service.apply(ADMIN, fix.id)
     await asyncio.gather(*service._tasks)
     [started] = service.runs.started
-    assert started["program"] == "issue_steps"
+    assert started["program"] == "issue_repair"
     # a pinned run's repair runs on the same model and node (#262: a measuring run measured
     # only its first draft)
     assert started["model"] == "m-pinned@node-nvidia"
-    node = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
-    assert "gescheiterte Entwurf" in node.next_iteration["feedback"]
-    assert "+a = 2" in node.next_iteration["feedback"]
+
+
+@pytest.mark.asyncio
+async def test_a_draft_that_failed_before_it_was_whole_is_planned_anew(client: TestClient) -> None:
+    issue = await _issue(client)
+    service = _service(client, FakeTools())
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    why = (
+        "Schritt 2 (hub/src/topcoat_hub/x.py) passte zweimal nicht: the old text is not in the file"
+    )
+    await service.refuse_draft(fix.id, why)
+    await service.next_draft(await service.get(USER, fix.id), why)
+    [started] = service.runs.started
+    assert started["program"] == "issue_fix"
+    assert not fx.repairable(SimpleNamespace(edits=[], files=[], error="red"))
+
+
+@pytest.mark.asyncio
+async def test_a_red_quick_check_spares_the_whole_suite(client: TestClient) -> None:
+    issue = await _issue(client)
+    tools = FakeTools(test_state="failed", log=RED_LOG)
+    service = _service(client, tools)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    starts = [c[2] for c in tools.calls if c[1] == "repo.test_start"]
+    assert starts == [{"repo": fx.LIVE_REPO, "path": "tests/test_x.py"}]
+    assert tools.calls[-1][1] == "repo.start" and tools.calls[-1][2]["topic"] == "live"
+    done = await service.get(USER, fix.id)
+    assert done.state == "failed" and done.tests["phase"] == "quick"
+    assert [s["program"] for s in service.runs.started] == ["issue_repair"]
+
+
+@pytest.mark.asyncio
+async def test_the_repair_goes_on_through_more_failures_than_a_new_plan(client: TestClient) -> None:
+    """Each round is small: a third red draft in a row still gets a repair (a new plan stopped at
+    the third, AUTO_RETRIES); the same failure twice stops it anyway."""
+    issue = await _issue(client)
+    tools = FakeTools(test_state="failed")
+    service = _service(client, tools)
+    for n in range(3):
+        tools.log = f"E   KeyError: 'k{n}x'\nFAILED hub/tests/test_x.py::test_{'abc'[n]}\n"
+        fix = await service.create(USER, issue.id, None, f"r{n}", GOOD["edits"], [])
+        await service.apply(ADMIN, fix.id)
+        await asyncio.gather(*service._tasks)
+    assert [s["program"] for s in service.runs.started] == ["issue_repair"] * 3
 
 
 @pytest.mark.asyncio
@@ -699,11 +744,8 @@ async def test_the_same_failure_twice_stops_the_drafts_and_tells_the_inbox(
     first = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, first.id)
     await asyncio.gather(*service._tasks)
-    assert len(service.runs.started) == 1  # a first failure gets its next draft
-    node = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
-    # the failure names the test: its last version is the place a new draft must change
-    assert "Fehlerstelle (hub/tests/test_x.py)" in node.next_iteration["feedback"]
-    assert "letzte Fassung an der Fehlerstelle" in node.next_iteration["feedback"]
+    assert len(service.runs.started) == 1  # a first failure gets its repair
+    assert service.runs.started[0]["program"] == "issue_repair"
     second = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
     await service.apply(ADMIN, second.id)
     await asyncio.gather(*service._tasks)

@@ -3553,6 +3553,8 @@
       "probe_read": "Den Code finden, den der Test einer Untersuchung aufrufen muss",
       "probe_test": "Einen kleinen Test schreiben, der eine Vermutung einer Untersuchung ausprobiert",
       "issue_plan": "Den beschlossenen Plan eines Issues Schritt für Schritt ausführen",
+      "issue_repair": "Den roten Entwurf eines Issues mit seinem Fehler reparieren, Runde für Runde",
+      "fix_repair": "Einen Entwurf mit roten Tests aus seinem Code und seinem Fehler reparieren",
       "issue_review": "Einen Fix gegen seinen Brief und die Sicherheitsregeln prüfen (nur lesend)",
       "issue_mockup": "Ein Mockup eines Bildschirms als HTML und CSS aus dem Brief eines Issues zeichnen",
       "issue_brief": "Einen Brief für eine Claude-Code-Sitzung aus einem Issue schreiben",

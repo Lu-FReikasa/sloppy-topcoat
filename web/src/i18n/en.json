@@ -3553,6 +3553,8 @@
       "probe_read": "Find the code an investigation's test must call",
       "probe_test": "Write one small test that tries a guess of an investigation",
       "issue_plan": "Carry out an issue's settled plan step by step",
+      "issue_repair": "Repair an issue's red draft with its error, round by round",
+      "fix_repair": "Repair a draft whose tests failed, from its code and its error",
       "issue_review": "Review a fix against its brief and the security baseline (read-only)",
       "issue_mockup": "Draw a mockup of a screen as HTML and CSS from an issue's brief",
       "issue_brief": "Write a brief for a Claude Code session from an issue",

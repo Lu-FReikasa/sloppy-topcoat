@@ -208,6 +208,85 @@ def _py_without_unused(text: str) -> tuple[str, list[str]]:
     return "".join(lines), sorted(set(dropped))
 
 
+_TRAILING = re.compile(r"[ \t]+$", re.MULTILINE)
+
+
+def without_trailing_spaces(text: str) -> str:
+    """``text`` without spaces at line ends (ruff W291/W293): mechanical, never worth a run."""
+    return _TRAILING.sub("", text)
+
+
+def without_unused_unpacked(path: str, text: str) -> tuple[str, list[str]]:
+    """``(text, names)``: in the functions of a Python file, a name bound by unpacking (``a, b =
+    ...``, ``for a, b in ...``) and never read in that function gets a leading underscore (ruff
+    RUF059; live 2026-12-11, 2.46: three workshop runs refused for it). Unchanged when the file
+    does not parse."""
+    if not path.endswith(".py"):
+        return text, []
+    try:
+        tree = parse_python(text)
+    except SyntaxError:
+        return text, []
+    spots: dict[int, list[tuple[int, str]]] = {}  # line -> (column, name)
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        read = {
+            n.id for n in ast.walk(fn) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+        }
+        declared = {
+            name
+            for n in ast.walk(fn)
+            if isinstance(n, (ast.Global, ast.Nonlocal))
+            for name in n.names
+        }
+        targets: list[ast.Tuple | ast.List] = []
+        for n in ast.walk(fn):
+            if isinstance(n, ast.Assign):
+                targets += [t for t in n.targets if isinstance(t, (ast.Tuple, ast.List))]
+            elif isinstance(n, (ast.For, ast.AsyncFor)) and isinstance(
+                n.target, (ast.Tuple, ast.List)
+            ):
+                targets.append(n.target)
+        for target in targets:
+            for el in target.elts:
+                if (
+                    isinstance(el, ast.Name)
+                    and not el.id.startswith("_")
+                    and el.id not in read
+                    and el.id not in declared
+                ):
+                    spots.setdefault(el.lineno, []).append((el.col_offset, el.id))
+    if not spots:
+        return text, []
+    lines = text.splitlines(keepends=True)
+    renamed: list[str] = []
+    for line, cols in spots.items():
+        row = lines[line - 1]
+        for col, name in sorted(set(cols), reverse=True):
+            if (
+                row[col : col + len(name)] == name
+            ):  # the column counts characters here (ASCII names)
+                row = row[:col] + "_" + row[col:]
+                renamed.append(name)
+        lines[line - 1] = row
+    return "".join(lines), sorted(set(renamed))
+
+
+def tidy(path: str, text: str) -> tuple[str, list[str]]:
+    """The mechanical lint fixes of a file the draft writes whole: ``(text, notes)``."""
+    if not path.endswith((".py", ".ts", ".tsx")):
+        return text, []
+    notes: list[str] = []
+    clean = without_trailing_spaces(text)
+    if clean != text:
+        notes.append(f"{path}: spaces at line ends removed")
+    clean, renamed = without_unused_unpacked(path, clean)
+    if renamed:
+        notes.append(f"{path}: unused unpacked names marked with _ ({', '.join(renamed)})")
+    return clean, notes
+
+
 def _ts_without_unused(text: str) -> tuple[str, list[str]]:
     dropped: list[str] = []
     out = text
@@ -617,6 +696,65 @@ def _keywords_of(
     return {a.arg for a in [*params, *fn.args.kwonlyargs]} - {a.arg for a in fn.args.posonlyargs}
 
 
+def _dataclass_fields(cls: ast.ClassDef) -> list[tuple[str, bool]] | None:
+    """``(name, required)`` of the fields a plain ``@dataclass`` takes in ``__init__``, in order;
+    ``None`` when the class is no such dataclass or its constructor cannot be told (a base, an own
+    ``__init__``, ``init=False``, a field from a function)."""
+    plain = False
+    for dec in cls.decorator_list:
+        target = dec.func if isinstance(dec, ast.Call) else dec
+        if _base_name(target) != "dataclass":
+            return None
+        if isinstance(dec, ast.Call) and any(k.arg in ("init", "kw_only") for k in dec.keywords):
+            return None
+        plain = True
+    if not plain or cls.bases or cls.keywords:
+        return None
+    fields: list[tuple[str, bool]] = []
+    for stmt in cls.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)) and stmt.name == "__init__":
+            return None
+        if not (isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)):
+            continue
+        annotation = ast.unparse(stmt.annotation)
+        if "InitVar" in annotation:
+            return None
+        if "ClassVar" in annotation:
+            continue  # no field
+        required = stmt.value is None
+        if isinstance(stmt.value, ast.Call) and _base_name(stmt.value.func) == "field":
+            kws = {k.arg: k.value for k in stmt.value.keywords}
+            if None in kws:
+                return None  # field(**options)
+            init = kws.get("init")
+            if isinstance(init, ast.Constant) and init.value is False:
+                continue
+            required = "default" not in kws and "default_factory" not in kws
+        fields.append((stmt.target.id, required))
+    return fields
+
+
+def _constructor_problem(fields: list[tuple[str, bool]], call: ast.Call) -> str | None:
+    """What is wrong with ``call`` of a dataclass with ``fields`` (None: nothing that can be
+    told; a call with ``*args`` or ``**kwargs`` cannot be told)."""
+    if any(isinstance(a, ast.Starred) for a in call.args) or any(
+        k.arg is None for k in call.keywords
+    ):
+        return None
+    names = [n for n, _ in fields]
+    if len(call.args) > len(names):
+        return f"takes at most {len(names)} positional arguments, {len(call.args)} given"
+    given = set(names[: len(call.args)])
+    unknown = [k.arg for k in call.keywords if k.arg not in names]
+    if unknown:
+        return f"has no field {', '.join(str(u) for u in unknown)}"
+    given |= {str(k.arg) for k in call.keywords}
+    missing = [n for n, req in fields if req and n not in given]
+    if missing:
+        return f"misses the required field(s) {', '.join(missing)}"
+    return None
+
+
 def _near(name: str, known: set[str]) -> str:
 
     close = difflib.get_close_matches(name, sorted(known), n=3, cutoff=0.75)
@@ -754,6 +892,35 @@ async def attribute_problems(
                             )
             # keyword arguments of a known function
             if not isinstance(node, ast.Call):
+                continue
+            # a dataclass of the file or of the hub built with fields it does not have, or
+            # without one it needs (live 2026-12-11, 2.48: five drafts built fix_steps.Plan
+            # wrong, each found only by a workshop run of seven minutes)
+            built: ast.ClassDef | None = None
+            cls_label, cls_source = "", ""
+            if isinstance(node.func, ast.Name):
+                if node.func.id in own_classes:
+                    built, cls_label = own_classes[node.func.id], node.func.id
+                else:
+                    found = lookup(path, node.func.id)
+                    if found is not None and found[1] is not None:
+                        built, cls_label = _classes(found[0]).get(found[1]), found[1]
+                        cls_source = defined_in(path, node.func.id)
+            elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+                found = lookup(path, node.func.value.id)
+                if found is not None and found[1] is None:  # module.Class(...)
+                    built = _classes(found[0]).get(node.func.attr)
+                    cls_label = f"{node.func.value.id}.{node.func.attr}"
+                    cls_source = defined_in(path, node.func.value.id)
+            fields = _dataclass_fields(built) if built is not None else None
+            if fields is not None:
+                wrong = _constructor_problem(fields, node)
+                if wrong:
+                    shown = ", ".join(n if req else f"{n}=…" for n, req in fields)
+                    add(
+                        node.lineno,
+                        f"{cls_label}(...) {wrong} (its fields: {shown}){cls_source}",
+                    )
                 continue
             given = [k for k in node.keywords if k.arg is not None]
             if not given:

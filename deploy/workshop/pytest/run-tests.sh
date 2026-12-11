@@ -85,6 +85,10 @@ cd "$WORK/hub" || exit 73
 # /tmp, where the suite keeps its database and every worker's throw-away databases (live
 # 2026-12-11: four workers filled a 1 GB /tmp, PostgreSQL stopped and hundreds of tests failed);
 # WORKSHOP_PYTEST_WORKERS, when set, wins.
+# One test file (the quick check) runs without workers: starting them costs more than the file.
+if [ -z "${WORKSHOP_PYTEST_WORKERS:-}" ] && [ $# -gt 0 ]; then
+  WORKSHOP_PYTEST_WORKERS=0
+fi
 if [ -z "${WORKSHOP_PYTEST_WORKERS:-}" ]; then
   cpus=$(awk '$1 != "max" { printf "%d", $1 / $2 }' /sys/fs/cgroup/cpu.max 2>/dev/null)
   case "$cpus" in ''|*[!0-9]*|0) cpus=$(nproc 2>/dev/null || echo 2) ;; esac
@@ -105,6 +109,17 @@ case "$rc" in
     rc=75 ;;
 esac
 "$PGBIN/pg_ctl" -D /tmp/pgdata -m immediate stop > /dev/null 2>&1
+
+# A run of one test file (repo.test_start with path, the hub's quick check of a draft's new test
+# before the whole suite, 2026-12-11) ends here: the web tests belong to the whole run.
+if [ $# -gt 0 ]; then
+  echo "=== quick check of $*: the web tests are left to the whole run"
+  if [ "$rc" -ne 0 ]; then
+    echo "=== hub failures (again)"
+    grep -E "^(FAILED|ERROR) " /tmp/hub-tests.log | head -n 15 | cut -c1-220
+  fi
+  exit $rc
+fi
 
 # The web checks of the same repository: lint and typecheck ran in the gate above (GATE is set), the
 # tests run here. The header stays the one the hub looks for (issue_fixes.WEB_MARK). The packages

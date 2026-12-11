@@ -37,7 +37,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from topcoat_hub import build_info, code_symbols, failure_print
+from topcoat_hub import build_info, code_symbols, draft_checks, failure_print
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.models import IssueFix, ProjectNode
 from topcoat_hub.tools import Caller, ToolError
@@ -122,6 +122,28 @@ MAX_BYTES = 300_000
 AUTO_RETRIES = 2
 # the same failure (failure_print.py) this many times in a row: no further automatic draft
 SAME_FAILURE_STOP = 2
+# red drafts in a row a repair goes on through (fix_repair.py): each round is one small fresh run on
+# the draft and its error, and the same failure twice stops it anyway (SAME_FAILURE_STOP)
+REPAIR_ROUNDS = 5
+REPAIR_PROGRAM = "issue_repair"
+# a draft that failed before it was whole (no plan, a step or the test that did not fit, no fix
+# form) is planned anew; a whole draft is repaired
+_NOT_WHOLE = (
+    "der Plan passt nicht",
+    "Schritt ",
+    "der Test passte zweimal nicht",
+    "der Entwurf hat nicht die verlangte Form",
+)
+
+
+def repairable(fix: Any) -> bool:
+    """Whether a red draft is repaired from its code and its error (fix_repair.py) rather than
+    planned anew: it writes something and it was whole when it failed."""
+    if not (getattr(fix, "edits", None) or getattr(fix, "files", None)):
+        return False
+    return not str(getattr(fix, "error", "") or "").startswith(_NOT_WHOLE)
+
+
 KIND_BLOCKED = "fix_blocked"  # the inbox item when the automatic drafts stop
 TEST_POLL_LIMIT = 60 * 60  # seconds (wall clock) the hub follows a test run
 # a node that answers repo.test_status at once (no long poll) is asked again after this pause at
@@ -140,6 +162,17 @@ class FixError(Exception):
 
 
 PLACES = "hub/, proto/, docs/ or web/src/"
+
+
+def quick_test(files: list[dict[str, str]] | None) -> str | None:
+    """The draft's new hub test file as the workshop names it (relative to hub/), or None: the
+    file a quick check runs alone before the whole suite."""
+    for f in files or []:
+        path = str(f.get("path") or "")
+        name = path.rsplit("/", 1)[-1]
+        if path.startswith("hub/tests/") and name.startswith("test_") and name.endswith(".py"):
+            return path.removeprefix("hub/")
+    return None
 
 
 def touches_web(paths: list[str]) -> bool:
@@ -739,6 +772,15 @@ class FixService:
         edits: list[dict[str, str]],
         files: list[dict[str, str]],
     ) -> IssueFix:
+        # the lint faults a machine mends are mended here, not found by a workshop run (live
+        # 2026-12-11: W293 in 2.48 and RUF059 in 2.46 each cost a run of seven minutes)
+        files = [{**f, "content": draft_checks.tidy(f["path"], f["content"])[0]} for f in files]
+        edits = [
+            {**e, "new": draft_checks.without_trailing_spaces(e["new"])}
+            if e.get("new") and e.get("path", "").endswith((".py", ".ts", ".tsx"))
+            else e
+            for e in edits
+        ]
         row = IssueFix(
             id=uuid.uuid4(),
             user_id=user_id,
@@ -989,7 +1031,8 @@ class FixService:
         async with self.sessionmaker() as db:
             task = await db.get(AgentTask, fix.run_id)
         name = str(((task.diagnosis or {}) if task else {}).get("program") or "")
-        return name if name in ("issue_fix", "issue_steps", "issue_plan") else "issue_fix"
+        known = ("issue_fix", "issue_steps", "issue_plan", REPAIR_PROGRAM)
+        return name if name in known else "issue_fix"
 
     async def model_of(self, fix: IssueFix) -> str | None:
         """The model the run that wrote the draft was asked for (``model@node`` when pinned), or
@@ -1012,9 +1055,15 @@ class FixService:
         latest_fix = fixes[-1]
         return await self.program_of(latest_fix)
 
-    async def refuse_draft(self, fix_id: uuid.UUID, why: str) -> None:
-        """A draft whose edits do not fit the code: failed at once, before any click."""
-        await self._set(fix_id, state="failed", error=why[:2000])
+    async def refuse_draft(
+        self, fix_id: uuid.UUID, why: str, tests: dict[str, Any] | None = None
+    ) -> None:
+        """A draft whose edits do not fit the code: failed at once, before any click. ``tests``:
+        the test run of the draft it stands for (a repair round that did not fit keeps the draft
+        unchanged; the next round needs the output that made it red)."""
+        await self._set(
+            fix_id, state="failed", error=why[:2000], **({"tests": tests} if tests else {})
+        )
 
     async def _dev_node(self, caller: Caller) -> uuid.UUID:
         offers = [
@@ -1116,6 +1165,39 @@ class FixService:
             message = f"Fix {issue.number}: {fix.summary or issue.title}"[:300]
             await self._run(caller, node, fix, "repo.commit", {**repo, "message": message})
             head = await self._read(caller, node, "repo.status", repo)
+            quick = quick_test(fix.files)
+            if quick:
+                # the draft's own new test first, alone (a minute), the whole suite only when it
+                # is green (live 2026-12-11: nine of fifteen red drafts failed in their own test,
+                # each found after the whole run of seven minutes)
+                started = await self._run(
+                    caller, node, fix, "repo.test_start", {**repo, "path": quick}
+                )
+                await self._set(
+                    fix.id,
+                    state="testing",
+                    diff=text,
+                    commit=str(head.get("head") or ""),
+                    tests={
+                        "job_id": str((started or {}).get("job_id") or ""),
+                        "state": "running",
+                        "phase": "quick",
+                        "quick": quick,
+                        "started_at": _now().isoformat(),
+                        "notes": notes,
+                    },
+                )
+                self._following.add(fix.id)  # resume() leaves it to this wait
+                try:
+                    ran = await self._wait_job(
+                        caller, node, str((started or {}).get("job_id") or "")
+                    )
+                finally:
+                    self._following.discard(fix.id)
+                if str(ran.get("state") or "") != "passed":
+                    await self._run(caller, node, fix, "repo.start", {**repo, "topic": LIVE_TOPIC})
+                    await self._ended(caller, fix.id, ran)
+                    return
             started = await self._run(caller, node, fix, "repo.test_start", repo)
             job = str((started or {}).get("job_id") or "")
         except BaseException:
@@ -1136,7 +1218,8 @@ class FixService:
                 "job_id": job,
                 "state": "running",
                 "started_at": _now().isoformat(),
-                "notes": notes,
+                "notes": notes,  # what makes the recorded diff not whole (the roll-out reads it)
+                **({"quick": f"{quick}: passed"} if quick else {}),
             },
         )
         await self._follow(caller, fix.id, node, job)
@@ -1148,9 +1231,8 @@ class FixService:
         finally:
             self._following.discard(fix_id)
 
-    async def _follow_run(
-        self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str
-    ) -> None:
+    async def _wait_job(self, caller: Caller, node: uuid.UUID, job: str) -> dict[str, Any]:
+        """The end of a workshop test run (``repo.test_status`` when it no longer runs)."""
         # wall-clock time, not 15 s per call: a node that answers at once would otherwise end
         # the follow after TEST_POLL_LIMIT / 15 quick calls (#606)
         started = time.monotonic()
@@ -1164,10 +1246,35 @@ class FixService:
                 {"repo": LIVE_REPO, "job_id": job, "wait_seconds": 15},
             )
             if not out.get("running") or time.monotonic() - started >= TEST_POLL_LIMIT:
-                break
+                return out
             rest = TEST_POLL_PAUSE - (time.monotonic() - asked)
             if rest > 0:
                 await asyncio.sleep(rest)
+
+    async def _follow_run(
+        self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str
+    ) -> None:
+        out = await self._wait_job(caller, node, job)
+        fix = await self.get(caller.user_id, fix_id)
+        if (fix.tests or {}).get("phase") == "quick" and str(out.get("state")) == "passed":
+            # followed again after a restart: the quick check passed, the whole run never started
+            # (the workshop went back to the live code); the draft waits for its click again
+            await self._set(
+                fix_id,
+                state="draft",
+                tests={
+                    **(fix.tests or {}),
+                    "state": "passed",
+                    "note": (
+                        "quick check passed; the hub restarted before the whole run: apply again"
+                    ),
+                },
+            )
+            return
+        await self._ended(caller, fix_id, out)
+
+    async def _ended(self, caller: Caller, fix_id: uuid.UUID, out: dict[str, Any]) -> None:
+        """A test run of the fix ended with ``out`` (``repo.test_status``): passed or failed."""
         fix = await self.get(caller.user_id, fix_id)
         state = str(out.get("state") or "unknown")
         tests = {
@@ -1216,8 +1323,14 @@ class FixService:
         if same >= SAME_FAILURE_STOP:
             await self._blocked(fix, f"the same failure {same} times in a row: {prints[0]}")
             return
-        if len(failed) > AUTO_RETRIES:
+        # a whole red draft is repaired round by round from its code and its error, a fresh
+        # context each round (the maintainer, 2026-12-11), not planned anew
+        repair = repairable(fix)
+        if len(failed) > (REPAIR_ROUNDS if repair else AUTO_RETRIES):
             await self._blocked(fix, f"{len(failed)} drafts failed in a row")
+            return
+        if repair:
+            await self._start_repair(fix, why)
             return
         output = str((fix.tests or {}).get("output") or "")[-2500:]
         feedback = f"Der Fix scheiterte: {why}." + (f"\n\nTestausgabe:\n{output}" if output else "")
@@ -1269,6 +1382,33 @@ class FixService:
             )
         except Exception as exc:  # the person can still start it by hand
             log.info("fix %s: the next iteration did not start (%s)", fix.id, exc)
+
+    async def _start_repair(self, fix: IssueFix, why: str) -> None:
+        """The next round of the repair of ``fix``: a run of ``issue_repair`` (project_runs._repair
+        gives the draft, its error and the definitions to a fresh ``fix_repair``)."""
+        if self.runs is None:
+            return
+        try:
+            from topcoat_hub.project_events import PERSON
+            from topcoat_hub.project_iterations import IterationStore
+
+            await IterationStore(self.sessionmaker, PERSON).begin(
+                fix.user_id,
+                fix.issue_id,
+                based_on=None,
+                feedback=f"Reparatur des roten Entwurfs: {why}"[:1000],
+                keep=False,
+            )
+            await self.runs.start_node(
+                fix.user_id,
+                fix.issue_id,
+                iterate=True,
+                program=REPAIR_PROGRAM,
+                model=await self.model_of(fix),  # a pinned run's repair stays pinned (#262)
+                parent_run=fix.run_id,  # the run chain (#264)
+            )
+        except Exception as exc:  # the person can still start it by hand
+            log.info("fix %s: the repair round did not start (%s)", fix.id, exc)
 
     async def unchanged_at_failure(
         self,

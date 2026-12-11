@@ -645,3 +645,18 @@ def test_search_replace_blocks_are_read_as_edit_blocks() -> None:
     sym = "<<<<<<< REPLACE SYMBOL parse\ndef parse(t):\n    return t\n>>>>>>> END\n"
     edits, _, problems = fs.read_answer(sym, path)
     assert problems == [] and edits[0]["symbol"] == "parse"
+
+
+def test_the_test_step_sees_the_fields_of_the_data_classes() -> None:
+    """Live 2026-12-11 (2.47, 2.48): the red tests built objects wrong; the step saw only the
+    class lines."""
+    from topcoat_hub.fix_steps import data_shapes
+
+    text = (
+        "from dataclasses import dataclass\n\n\n"
+        "@dataclass\nclass Plan:\n    summary: str\n    test_path: str\n\n    def n(self) -> int:\n"
+        "        return 1\n\n\nclass Plain:\n    a: int\n"
+    )
+    [shape] = data_shapes("hub/src/topcoat_hub/x.py", text)
+    assert shape == "@dataclass\nclass Plan:\n    summary: str\n    test_path: str"
+    assert data_shapes("web/src/x.ts", text) == []

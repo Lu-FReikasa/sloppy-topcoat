@@ -343,3 +343,55 @@ async def test_a_file_with_a_value_the_node_masked_is_still_checked() -> None:
     names = [s.name for s in code_symbols.symbols(path, before)]
     assert "RunService.check" in names
     assert module_cards.card(path, before)[0].startswith("class RunService")
+
+
+PLAN_MODULE = {
+    "hub/src/topcoat_hub/fix_plans.py": (
+        "from dataclasses import dataclass, field\n\n\n"
+        "@dataclass\nclass Plan:\n    summary: str\n    steps: list[str]\n    test_path: str\n"
+        "    test_do: str\n    notes: list[str] = field(default_factory=list)\n"
+    )
+}
+
+
+@pytest.mark.asyncio
+async def test_a_dataclass_of_the_hub_built_with_wrong_fields_is_named() -> None:
+    """Live 2026-12-11 (2.48): five drafts built fix_steps.Plan without test_path and test_do, or
+    with a field test it does not have; each was found only by a workshop run."""
+    path = "hub/tests/test_new_symbol.py"
+    text = (
+        "from topcoat_hub.fix_plans import Plan\n\n\n"
+        "def test_a():\n    assert Plan('s', [])\n\n\n"
+        "def test_b():\n    assert Plan(summary='s', steps=[], test='t')\n\n\n"
+        "def test_c():\n    assert Plan('s', [], 'p', 'd', notes=['x'])\n"
+    )
+    found = await dc.attribute_problems({path: text}, _reader(PLAN_MODULE), {path: None})
+    assert len(found) == 2
+    assert found[0].startswith(
+        f"{path}:5: Plan(...) misses the required field(s) test_path, test_do"
+    )
+    assert "its fields: summary, steps, test_path, test_do, notes=…" in found[0]
+    assert "(defined in hub/src/topcoat_hub/fix_plans.py)" in found[0]
+    assert found[1].startswith(f"{path}:9: Plan(...) has no field test")
+
+
+def test_a_dataclass_the_check_cannot_tell_is_left_alone() -> None:
+    import ast
+
+    own_init = ast.parse("@dataclass\nclass A:\n    a: int\n    def __init__(self): ...\n")
+    based = ast.parse("@dataclass\nclass B(Base):\n    a: int\n")
+    plain = ast.parse("class C:\n    a: int\n")
+    for tree in (own_init, based, plain):
+        assert dc._dataclass_fields(tree.body[0]) is None  # type: ignore[arg-type]
+
+
+def test_spaces_at_line_ends_and_unused_unpacked_names_are_mended() -> None:
+    text = (
+        "def test_x():\n    \n    subs, parsed = split()  \n    assert parsed\n"
+        "    for key, value in pairs():\n        print(value)\n"
+    )
+    clean, notes = dc.tidy("hub/tests/test_x.py", text)
+    assert "    \n" not in clean and "split()  " not in clean
+    assert "_subs, parsed = split()" in clean and "for _key, value in" in clean
+    assert any("unused unpacked names" in n for n in notes)
+    assert dc.tidy("docs/x.md", "a  \n") == ("a  \n", [])
