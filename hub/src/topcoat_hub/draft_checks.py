@@ -13,6 +13,7 @@ No model, no network: the texts of the draft and of the live files it imports (`
 from __future__ import annotations
 
 import ast
+import difflib
 import json
 import posixpath
 import re
@@ -490,6 +491,311 @@ async def import_problems(files: Mapping[str, str], read: Read) -> list[str]:
     return problems
 
 
+# --- attributes and keyword arguments ------------------------------------------------------------
+#
+# Live 2026-12-11: after the planner saw the places of the named files, the drafts still failed on
+# names that do not exist: ``self._gateway`` in RunService (2.34), ``NodeEvent.created_at`` (the
+# column is ``ts``) and ``node_summary(wakerable=...)`` (2.37). mypy in the workshop found them a
+# minute later; here they are named in seconds, with the names that do exist. Only what is certain
+# is said: a class with a base that cannot be read, a ``__getattr__``, a decorated function or a
+# ``**kwargs`` is left to the workshop.
+
+# bases whose attributes are known without reading them (anything else: the class is not judged)
+_KNOWN_BASES: dict[str, frozenset[str]] = {
+    "object": frozenset(),
+    "DeclarativeBase": frozenset({"metadata", "registry", "__table__", "__mapper__"}),
+    "Exception": frozenset({"args", "with_traceback", "add_note"}),
+    "RuntimeError": frozenset({"args", "with_traceback", "add_note"}),
+    "ValueError": frozenset({"args", "with_traceback", "add_note"}),
+}
+# decorators that leave a function's parameters as they are
+_PLAIN_DECORATORS = {"staticmethod", "classmethod", "property", "cache", "lru_cache", "override"}
+
+
+def _walk_own(node: ast.AST) -> list[ast.AST]:
+    """``ast.walk`` without going into a nested class: its ``self`` is another one."""
+    out: list[ast.AST] = []
+    todo = list(ast.iter_child_nodes(node))
+    while todo:
+        n = todo.pop()
+        out.append(n)
+        if not isinstance(n, ast.ClassDef):
+            todo.extend(ast.iter_child_nodes(n))
+    return out
+
+
+def _base_name(node: ast.expr) -> str | None:
+    if isinstance(node, ast.Subscript):  # Generic[T]
+        node = node.value
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return None
+
+
+def _own_attrs(cls: ast.ClassDef) -> set[str] | None:
+    """The names a class body and its methods bind; ``None`` when they cannot be told."""
+    names: set[str] = set()
+    for stmt in cls.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(stmt.name)
+        elif isinstance(stmt, ast.Assign):
+            for target in stmt.targets:
+                names.update(n.id for n in ast.walk(target) if isinstance(n, ast.Name))
+        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+            names.add(stmt.target.id)
+    if "__getattr__" in names or "__getattribute__" in names:
+        return None
+    for node in _walk_own(cls):
+        if (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.ctx, ast.Store)
+            and isinstance(node.value, ast.Name)
+            and node.value.id in ("self", "cls")
+        ):
+            names.add(node.attr)
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "setattr"
+        ):
+            return None
+    return names
+
+
+def _class_attrs(
+    name: str, classes: Mapping[str, ast.ClassDef], seen: frozenset[str] = frozenset()
+) -> set[str] | None:
+    """Every attribute of the class ``name`` of a module, its bases in the module included;
+    ``None``: a base, a metaclass or the body make it unknowable."""
+    cls = classes.get(name)
+    if cls is None or name in seen or cls.keywords:
+        return None
+    own = _own_attrs(cls)
+    if own is None:
+        return None
+    for base in cls.bases:
+        bname = _base_name(base)
+        if bname is None:
+            return None
+        if bname in classes:
+            inherited = _class_attrs(bname, classes, seen | {name})
+            if inherited is None:
+                return None
+            own |= inherited
+        elif bname in _KNOWN_BASES:
+            own |= _KNOWN_BASES[bname]
+        else:
+            return None
+    return own
+
+
+def _classes(tree: ast.Module) -> dict[str, ast.ClassDef]:
+    return {n.name: n for n in tree.body if isinstance(n, ast.ClassDef)}
+
+
+def _functions(tree: ast.Module) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef]:
+    return {n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+
+def _keywords_of(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef, method: bool = False
+) -> set[str] | None:
+    """The keyword names ``fn`` takes; ``None``: any (``**kwargs``) or not to be told (a
+    decorator that may change them)."""
+    for dec in fn.decorator_list:
+        if _base_name(dec.func if isinstance(dec, ast.Call) else dec) not in _PLAIN_DECORATORS:
+            return None
+    if fn.args.kwarg is not None:
+        return None
+    params = [*fn.args.posonlyargs, *fn.args.args]
+    if method and params:
+        params = params[1:]
+    return {a.arg for a in [*params, *fn.args.kwonlyargs]} - {a.arg for a in fn.args.posonlyargs}
+
+
+def _near(name: str, known: set[str]) -> str:
+
+    close = difflib.get_close_matches(name, sorted(known), n=3, cutoff=0.75)
+    return f" (did you mean {', '.join(close)}?)" if close else ""
+
+
+async def attribute_problems(
+    files: Mapping[str, str],
+    read: Read,
+    before: Mapping[str, str | None] | None = None,
+) -> list[str]:
+    """Attributes the draft's Python code reads that their class does not have (``self.x`` in a
+    method, ``Model.x`` of a class of the hub), and keyword arguments a known function does not
+    take. Only lines the draft adds are judged: a fault the live code already has is not its."""
+    trees: dict[str, ast.Module] = {}
+    for path, text in files.items():
+        if path.endswith(".py"):
+            try:
+                trees[path] = ast.parse(text)
+            except SyntaxError:
+                continue  # reported on its own
+    # the hub modules the draft's files import names or modules from
+    bound: dict[str, dict[str, tuple[str, str | None]]] = {}  # path -> local -> (module, name)
+    modules: set[str] = set()
+    for path, tree in trees.items():
+        local: dict[str, tuple[str, str | None]] = {}
+        for stmt in tree.body:
+            if isinstance(stmt, ast.ImportFrom) and stmt.level == 0 and stmt.module:
+                for a in stmt.names:
+                    if stmt.module.startswith("topcoat_hub"):
+                        if stmt.module == "topcoat_hub":  # from topcoat_hub import views
+                            local[a.asname or a.name] = (f"topcoat_hub.{a.name}", None)
+                            modules.add(f"topcoat_hub.{a.name}")
+                        else:
+                            local[a.asname or a.name] = (stmt.module, a.name)
+                            modules.add(stmt.module)
+            elif isinstance(stmt, ast.Import):
+                for a in stmt.names:
+                    if a.name.startswith("topcoat_hub.") and a.asname:
+                        local[a.asname] = (a.name, None)
+                        modules.add(a.name)
+        bound[path] = local
+    wanted = {m: _py_module_paths(m)[0] for m in modules if _py_module_paths(m)}
+    need = sorted(p for p in wanted.values() if p not in files)
+    live = await read(need) if need else {}
+    texts = {**live, **files}
+    parsed: dict[str, ast.Module] = {}
+    for module, mpath in wanted.items():
+        source = texts.get(mpath)
+        if source is None:
+            continue
+        try:
+            parsed[module] = ast.parse(source)
+        except SyntaxError:
+            continue
+
+    def lookup(path: str, local: str) -> tuple[ast.Module, str | None] | None:
+        """The module tree and the name a local name stands for (None: the module itself)."""
+        where = bound[path].get(local)
+        if where is None or where[0] not in parsed:
+            return None
+        return parsed[where[0]], where[1]
+
+    problems: list[str] = []
+    for path, tree in trees.items():
+        old = before.get(path) if before else None
+        kept = set(old.splitlines()) if old is not None else set()
+        lines = files[path].splitlines()
+
+        def add(
+            line: int,
+            text: str,
+            _lines: list[str] = lines,
+            _kept: set[str] = kept,
+            _path: str = path,
+        ) -> None:
+            if 0 < line <= len(_lines) and _lines[line - 1] in _kept:
+                return  # a line the live code has: not the draft's
+            problems.append(f"{_path}:{line}: {text}")
+
+        own_classes = _classes(tree)
+        own_functions = _functions(tree)
+        # self.x in the methods of the file's classes
+        for cname, cls in own_classes.items():
+            attrs = _class_attrs(cname, own_classes)
+            for meth in cls.body:
+                if not isinstance(meth, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                if not meth.args.args or any(
+                    _base_name(d) == "staticmethod" for d in meth.decorator_list
+                ):
+                    continue
+                me = meth.args.args[0].arg
+                for node in _walk_own(meth):
+                    if not (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)):
+                        continue
+                    if node.value.id != me or not isinstance(node.ctx, ast.Load):
+                        continue
+                    if (
+                        attrs is not None
+                        and not node.attr.startswith("__")
+                        and (node.attr not in attrs)
+                    ):
+                        add(
+                            node.lineno,
+                            f"{cname} has no attribute {node.attr}{_near(node.attr, attrs)}",
+                        )
+        for node in ast.walk(tree):
+            # Model.x of a class the file imports from the hub
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and isinstance(node.ctx, ast.Load)
+                and not node.attr.startswith("__")
+            ):
+                found = lookup(path, node.value.id)
+                if found is not None and found[1] is not None:
+                    classes = _classes(found[0])
+                    if found[1] in classes:
+                        attrs = _class_attrs(found[1], classes)
+                        if attrs is not None and node.attr not in attrs:
+                            add(
+                                node.lineno,
+                                f"{found[1]} has no attribute {node.attr}"
+                                + _near(node.attr, attrs),
+                            )
+            # keyword arguments of a known function
+            if not isinstance(node, ast.Call):
+                continue
+            given = [k for k in node.keywords if k.arg is not None]
+            if not given:
+                continue
+            fn: ast.FunctionDef | ast.AsyncFunctionDef | None = None
+            label = ""
+            method = False
+            func = node.func
+            if isinstance(func, ast.Name):
+                if func.id in own_functions:
+                    fn, label = own_functions[func.id], func.id
+                else:
+                    found = lookup(path, func.id)
+                    if found is not None and found[1] is not None:
+                        fn, label = _functions(found[0]).get(found[1]), found[1]
+            elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+                found = lookup(path, func.value.id)
+                if found is not None and found[1] is None:  # module.function(...)
+                    fn, label = _functions(found[0]).get(func.attr), f"{func.value.id}.{func.attr}"
+                elif func.value.id == "self":  # a method of the class it stands in
+                    for cname, cls in own_classes.items():
+                        if cls.lineno <= node.lineno <= (cls.end_lineno or cls.lineno):
+                            if node not in _walk_own(cls):  # in a class nested in it
+                                break
+                            if _class_attrs(cname, own_classes) is None:
+                                break
+                            meths = {
+                                m.name: m
+                                for m in cls.body
+                                if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef))
+                            }
+                            fn, label, method = meths.get(func.attr), f"{cname}.{func.attr}", True
+                            break
+            if fn is None:
+                continue
+            takes = _keywords_of(fn, method)
+            if takes is None:
+                continue
+            for kw in given:
+                if kw.arg not in takes:
+                    add(
+                        node.lineno,
+                        f"{label}() takes no keyword argument {kw.arg}"
+                        f" (it takes: {', '.join(sorted(takes)) or 'none'})",
+                    )
+
+    def place(problem: str) -> tuple[str, int]:  # in the order of the code, file by file
+        path, line, _ = problem.split(":", 2)
+        return path, int(line)
+
+    return sorted(dict.fromkeys(problems), key=place)
+
+
 def _flat(doc: Any, prefix: str = "") -> set[str]:
     if not isinstance(doc, dict):
         return {prefix}
@@ -563,5 +869,6 @@ async def draft_problems(
     for path, text in files.items():
         problems += file_problems(path, text, new=path in new, before=(before or {}).get(path))
     problems += await import_problems(files, read)
+    problems += await attribute_problems(files, read, before)
     problems += await catalogue_problems(files, read)
     return problems
