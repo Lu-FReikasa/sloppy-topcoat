@@ -4348,21 +4348,7 @@
   "home": {
     "title": "Anwendungen",
     "heading": "Anwendungen",
-    "intro": "Alles, was Topcoat kann, an einem Ort. Ein Klick öffnet die Anwendung; an jedem Fenster holst du den Assistenten mit AltGr+C.",
-    "paletteHint": "Schneller: Strg+K findet jede Anwendung, Ansicht und Einstellung beim Namen.",
-    "newChat": "Neuer Chat",
-    "purpose": {
-      "research": "Fragen gründlich recherchieren lassen; Berichte und Quellen in der Bibliothek.",
-      "project": "Deine Ablagen und Akten: Aufgaben, Entscheidungen, offene Fragen.",
-      "wiki": "Das Wiki von Topcoat lesen und ordnen.",
-      "dev": "Repositories, Tests und die Werkstatt des Assistenten.",
-      "files": "Dateien auf den Maschinen ansehen und bearbeiten.",
-      "incognito": "Fragen, die nichts hinterlassen.",
-      "admin": "Maschinen, Modelle, Anwendungen und Zugang verwalten.",
-      "settings": "Sprache, Aussehen, Assistent und Gedächtnis.",
-      "sheets": "Chord Sheets: im Netz recherchiert, je Instrument gezeigt, mit ihren Quellen verglichen.",
-      "voice": "Mit dem Assistenten laut reden."
-    }
+    "paletteHint": "Schneller: Strg+K findet jede Anwendung, Ansicht und Einstellung beim Namen."
   },
   "researchOffer": {
     "start": "Als Recherche starten",
@@ -5124,17 +5110,7 @@
     "ablage": "Ablage",
     "create": "Anlegen",
     "notNow": "Nicht jetzt",
-    "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
-    "board": "Akten",
-    "boardFailed": "Die Akten konnten nicht geladen werden.",
-    "empty": "Keine",
-    "pending": "wartet auf deinen Klick",
-    "col": {
-      "new": "Neu",
-      "working": "In Arbeit",
-      "waiting": "Wartet auf dich",
-      "done": "Erledigt"
-    }
+    "failed": "Das hat nicht geklappt. Versuch es noch einmal."
   },
   "fileAccess": {
     "title": "Zugriff",

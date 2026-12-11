@@ -124,6 +124,8 @@ const SCENES = MOCK
         }),
         wheel: true,
       },
+      // Start's application grid: mark + name only (#946 a)
+      { name: "start", desk: desk(["chat"], { views: { chat: { module: "page.home", props: {} } } }) },
     ];
 
 // the client's blur with its dark tint (overlay.rs: Color(8, 10, 14, 150)) over a busy desktop
