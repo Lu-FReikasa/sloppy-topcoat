@@ -189,3 +189,125 @@ def test_what_the_workshop_reads_as_a_secret_is_named_before_the_commit() -> Non
     # only what the draft adds counts: the live file's own lines are committed already
     before = "token = load()\n"
     assert dc.file_problems("hub/src/topcoat_hub/x.py", before + "A = 1\n", before=before) == []
+
+
+# --- attributes and keyword arguments (live drafts of 2.34 and 2.37, 2026-12-11) -----------------
+
+MODELS = (
+    "from sqlalchemy.orm import DeclarativeBase, Mapped\n"
+    "class Base(DeclarativeBase):\n"
+    "    pass\n"
+    "class NodeEvent(Base):\n"
+    '    __tablename__ = "node_events"\n'
+    "    id: Mapped[int]\n"
+    "    node_id: Mapped[str]\n"
+    "    kind: Mapped[str]\n"
+    "    ts: Mapped[str]\n"
+)
+VIEWS = (
+    "def node_summary(node, inv, connected, latest_release=None):\n"
+    "    return {}\n"
+    "def loose(**kw):\n"
+    "    return kw\n"
+)
+LIVE = {"hub/src/topcoat_hub/models.py": MODELS, "hub/src/topcoat_hub/views.py": VIEWS}
+
+
+@pytest.mark.asyncio
+async def test_an_attribute_a_method_reads_that_its_class_never_sets_is_named() -> None:
+    before = (
+        "class RunService:\n"
+        "    def __init__(self, store):\n"
+        "        self._store = store\n"
+        "    async def run(self):\n"
+        "        return self._store\n"
+    )
+    after = before + "    async def review(self):\n        return await self._gateway.ask()\n"
+    path = "hub/src/topcoat_hub/project_runs.py"
+    found = await dc.attribute_problems({path: after}, _reader({}), {path: before})
+    assert found == [f"{path}:7: RunService has no attribute _gateway"]
+
+
+@pytest.mark.asyncio
+async def test_a_column_and_a_keyword_the_hub_does_not_have_are_named_with_the_near_ones() -> None:
+    gui = (
+        "from topcoat_hub.models import NodeEvent\n"
+        "from topcoat_hub.views import node_summary\n"
+        "def nodes(rows):\n"
+        "    order = NodeEvent.created_at.desc()\n"
+        "    ok = NodeEvent.ts.desc(), NodeEvent.node_id, NodeEvent.__table__\n"
+        "    return [node_summary(n, i, True, latest_release=None, wakerable=True)\n"
+        "            for n, i in rows]\n"
+    )
+    path = "hub/src/topcoat_hub/api/gui.py"
+    found = await dc.attribute_problems({path: gui}, _reader(LIVE), {path: None})
+    assert found == [
+        f"{path}:4: NodeEvent has no attribute created_at",
+        f"{path}:6: node_summary() takes no keyword argument wakerable"
+        " (it takes: connected, inv, latest_release, node)",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_what_cannot_be_told_is_left_to_the_workshop() -> None:
+    text = (
+        "from pydantic import BaseModel\n"
+        "from topcoat_hub.views import loose\n"
+        "from topcoat_hub import views\n"
+        "class Shape(BaseModel):\n"  # a base it cannot read: anything may come from there
+        "    def f(self):\n"
+        "        return self.model_dump()\n"
+        "class Lazy:\n"
+        "    def __getattr__(self, name):\n"
+        "        return name\n"
+        "    def g(self):\n"
+        "        return self.anything\n"
+        "class Plain:\n"
+        "    size = 1\n"
+        "    def __init__(self):\n"
+        "        self.a, self.b = 1, 2\n"
+        "    def h(self):\n"
+        "        return self.a + self.b + self.size + self.h.__name__ + self.__class__.__name__\n"
+        "    @classmethod\n"
+        "    def make(cls):\n"
+        "        return cls.size\n"
+        "x = loose(anything=1)\n"  # **kwargs
+        "y = views.node_summary(1, 2, True, latest_release=None)\n"
+    )
+    path = "hub/src/topcoat_hub/x.py"
+    assert await dc.attribute_problems({path: text}, _reader(LIVE), {path: None}) == []
+
+
+@pytest.mark.asyncio
+async def test_a_fault_the_live_code_already_has_is_not_the_draft_s() -> None:
+    before = "class A:\n    def f(self):\n        return self.missing\n"
+    after = before + "    def g(self):\n        return 1\n"
+    path = "hub/src/topcoat_hub/a.py"
+    assert await dc.attribute_problems({path: after}, _reader({}), {path: before}) == []
+
+
+@pytest.mark.asyncio
+async def test_draft_problems_include_the_attribute_check() -> None:
+    path = "hub/src/topcoat_hub/api/gui.py"
+    text = "from topcoat_hub.models import NodeEvent\nX = NodeEvent.type\n"
+    found = await dc.draft_problems({path: text}, _reader(LIVE), before={path: None})
+    assert f"{path}:2: NodeEvent has no attribute type" in found
+
+
+@pytest.mark.asyncio
+async def test_the_self_of_a_class_nested_in_a_method_is_its_own() -> None:
+    text = (
+        "from http.server import BaseHTTPRequestHandler\n"
+        "class FakeGitHub:\n"
+        "    def __init__(self):\n"
+        "        self.requests = []\n"
+        "        class Handler(BaseHTTPRequestHandler):\n"
+        "            def do_GET(self):\n"
+        "                self.send_response(200, message=None)\n"
+        "                return self.path\n"
+        "    def seen(self):\n"
+        "        return self.requests, self.missing\n"
+    )
+    path = "hub/tests/test_x.py"
+    found = await dc.attribute_problems({path: text}, _reader({}), {path: None})
+    assert found == [f"{path}:10: FakeGitHub has no attribute missing"]
