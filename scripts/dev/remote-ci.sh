@@ -29,6 +29,39 @@ case "${1:-}" in
   changed | lint | fmt | reset | stop) mode="$1"; shift ;;
 esac
 
+# --- wake: the test host sleeps when idle (#947); the hub wakes it by name (#949) --------------
+# TOPCOAT_CI_NODE names the host's node on the hub; the hub is asked on TOPCOAT_OVERLAY_HOST with the
+# admin token of its hub.env, so no token leaves that machine. Without both, the script only waits.
+wake_host() {
+  ssh -o ConnectTimeout=5 -o BatchMode=yes "$host" true 2>/dev/null && return 0
+  local node="${TOPCOAT_CI_NODE:-}" hubhost="${TOPCOAT_OVERLAY_HOST:-}"
+  local rdir="${TOPCOAT_OVERLAY_DIR:-topcoat}"
+  if [ -n "$node" ] && [ -n "$hubhost" ]; then
+    echo "test host asleep: asking the hub to wake node $node"
+    # shellcheck disable=SC2087  # $node is expanded here on purpose, the rest on the hub host
+    ssh "$hubhost" sh -s <<EOF || echo "wake request failed; waiting anyway"
+set -e
+tok="\$(grep -E '^TOPCOAT_DEV_ADMIN_TOKEN=' "\$HOME/$rdir/deploy/hub.env" | head -1 | cut -d= -f2- | tr -d "'\"")"
+id="\$(curl -sk -H "Authorization: Bearer \$tok" https://127.0.0.1:8443/api/nodes \
+  | python3 -c 'import json,sys; print(next((n["id"] for n in json.load(sys.stdin) if n.get("name")=="$node"),""))')"
+[ -n "\$id" ] || { echo "no node named $node"; exit 1; }
+curl -sk -o /dev/null -w "wake: HTTP %{http_code}\n" -X POST -H "Authorization: Bearer \$tok" \
+  "https://127.0.0.1:8443/api/nodes/\$id/wake"
+EOF
+  else
+    echo "test host does not answer (set TOPCOAT_CI_NODE in .dev/hosts.env to wake it through the hub)"
+  fi
+  local i
+  for i in $(seq 1 36); do
+    ssh -o ConnectTimeout=5 -o BatchMode=yes "$host" true 2>/dev/null && { echo " awake"; return 0; }
+    printf '.'
+    sleep 5
+  done
+  echo " the test host did not answer within 3 minutes" >&2
+  exit 1
+}
+wake_host
+
 if [ "$mode" = "stop" ]; then
   ssh "$host" "docker rm -f tc-ci-pg >/dev/null 2>&1; echo stopped"
   exit 0

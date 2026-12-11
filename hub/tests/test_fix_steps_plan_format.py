@@ -38,12 +38,24 @@ def test_needs_names_earlier_steps_and_after_still_works() -> None:
         assert problems == [] and p.steps[1].after == [1], key
 
 
-def test_a_line_number_in_needs_is_dropped_but_a_later_step_is_still_refused() -> None:
+def test_a_line_number_in_needs_is_dropped_and_a_later_step_is_moved_first() -> None:
     # live 1.19 (2.16, 2.23): line numbers 482-490 and 46/397 refused the whole plan
     p, problems = settled(plan({"symbol": "parse", "needs": [482, 490]}, {"symbol": "parse"}))
     assert problems == [] and p.steps[0].after == []
-    p2, problems2 = fs.parse_plan(plan({"symbol": "parse", "needs": [2]}, {"symbol": "parse"}))
-    assert p2 is None and any("comes later" in x for x in problems2)
+    # live 2026-12-11 (2.37): "step 3 builds on step 4" cost a whole run; the hub sorts now
+    p2, problems2 = fs.parse_plan(
+        plan({"symbol": "BlockService.ask", "needs": [2]}, {"symbol": "parse"})
+    )
+    assert p2 is not None, problems2
+    assert [s.symbol for s in p2.steps] == ["parse", "BlockService.ask"]
+    assert p2.steps[1].after == [1]
+
+
+def test_a_cycle_of_needs_is_still_refused() -> None:
+    p, problems = fs.parse_plan(
+        plan({"symbol": "parse", "needs": [2]}, {"symbol": "BlockService.ask", "needs": [1]})
+    )
+    assert p is None and any("comes later" in x for x in problems)
 
 
 def test_new_code_goes_after_near_or_at_the_end() -> None:

@@ -94,13 +94,46 @@ def _is_test_file(path: str) -> bool:
     )
 
 
+def steps_in_order(doc: dict[str, Any]) -> dict[str, Any]:
+    """The steps sorted so that each comes after the steps it builds on (``needs``), renumbered,
+    their ``needs`` following. A plan whose step 3 built on step 4 was refused and cost a whole
+    run (live 2026-12-11, issue 2.37); the order is the hub's job, only a cycle stays an error
+    (``parse_plan`` names it). Steps without ``needs`` keep their place relative to each other."""
+    from topcoat_hub.decompose import topological
+
+    raw = doc.get("steps") if isinstance(doc.get("steps"), list) else []
+    if len(raw) < 2 or not all(isinstance(s, dict) for s in raw):
+        return doc
+
+    def deps(n: int, s: dict[str, Any]) -> list[str]:
+        return [
+            str(a) for a in _needs(s) if str(a).isdigit() and 1 <= int(a) <= len(raw) and int(a) != n
+        ]
+
+    order = topological([(str(n), deps(n, s)) for n, s in enumerate(raw, 1)])
+    if order is None or order == [str(n) for n in range(1, len(raw) + 1)]:
+        return doc
+    renumber = {int(old): new for new, old in enumerate(order, 1)}
+    steps: list[Any] = []
+    for old in order:
+        s = dict(raw[int(old) - 1])
+        if _needs(s):
+            s["needs"] = [
+                renumber[int(a)] for a in _needs(s) if str(a).isdigit() and int(a) in renumber
+            ]
+            s.pop("after", None)
+        steps.append(s)
+    return {**doc, "steps": steps}
+
+
 def tests_out_of_steps(doc: dict[str, Any]) -> dict[str, Any]:
     """A step that writes a test file is the plan's test, not a step (live 2026-11-21, issue 2.10:
     gpt-oss put the new GUI test among the steps in four rounds, and named a Python test for a
     change of web/ only). The hub moves it: such steps leave the list (the others are numbered
     again, their "after" follows), and the plan's test becomes the step's test when the plan has
     none, or when every code step is in web/ and its test is not a GUI test. A step another step
-    builds on stays where it is."""
+    builds on stays where it is. The steps are put in order first (:func:`steps_in_order`)."""
+    doc = steps_in_order(doc)
     raw = doc.get("steps") if isinstance(doc.get("steps"), list) else []
     needed = {int(a) for s in raw if isinstance(s, dict) for a in _needs(s) if str(a).isdigit()}
     moved = [
