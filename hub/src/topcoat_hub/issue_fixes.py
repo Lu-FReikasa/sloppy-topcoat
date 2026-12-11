@@ -37,7 +37,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from topcoat_hub import build_info, failure_print
+from topcoat_hub import build_info, code_symbols, failure_print
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.models import IssueFix, ProjectNode
 from topcoat_hub.tools import Caller, ToolError
@@ -641,6 +641,20 @@ def check_edits(
         if old and edit.get("new") and (fixed := mended(old, edit["new"])) != edit["new"]:
             edit = {**edit, "new": fixed}  # a kept line that lost its first characters
         text = state.get(path)
+        masked = [
+            part for part in ("old", "new") if code_symbols.MASKED.search(edit.get(part) or "")
+        ]
+        if masked:
+            # the node masks secret-like lines of what it reads (repo.read); the workshop applies
+            # to the real file, so a masked line never matches there, and written back it would
+            # put the marker into the code (live 2026-12-11, project_runs.py:2727)
+            out.append(edit)
+            problems.append(
+                f"edit {i} ({path}): its {' and '.join(masked)} text holds a line the node masked "
+                "(«masked:…»); that line is not the code: leave it out of the edit and anchor on "
+                "the lines before or after it"
+            )
+            continue
         if text is not None and text.count(old) == 0 and (exact := verbatim(text, old)):
             edit = {**edit, "old": exact}
             old = exact

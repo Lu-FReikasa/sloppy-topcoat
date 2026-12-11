@@ -242,9 +242,12 @@ def parse_plan(text: str, *, repair: bool = False) -> tuple[Plan | None, list[st
     return Plan(summary, steps, test_path, test_do), []
 
 
-_OLD = re.compile(r"^\s*<{5,}\s*OLD\s*$")
+# the markers models know from other tools count too (live 2026-12-11, 2.34: Gemma answered in
+# SEARCH/REPLACE blocks and the step failed twice): SEARCH/ORIGINAL/HEAD open, REPLACE/UPDATED
+# close a block; a model-agnostic reading, not a per-model rule
+_OLD = re.compile(r"^\s*<{5,}\s*(?:OLD|SEARCH|ORIGINAL|HEAD)\s*$", re.I)
 _MID = re.compile(r"^\s*={5,}\s*$")
-_NEW = re.compile(r"^\s*>{5,}\s*NEW\s*$")
+_NEW = re.compile(r"^\s*>{5,}\s*(?:NEW|REPLACE|UPDATED)\s*$", re.I)
 _FILE = re.compile(r"^\s*<{5,}\s*FILE\s*$")
 _END = re.compile(r"^\s*>{5,}\s*END\s*$")
 _SYMBOL = re.compile(r"^\s*<{5,}\s*(?:REPLACE\s+)?SYMBOL\s+(\S.*?)\s*$")
