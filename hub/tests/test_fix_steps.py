@@ -632,3 +632,16 @@ def test_the_planner_sees_what_a_class_holds_on_self() -> None:
     assert class_attributes("hub/x.py", text) == [
         ("RunService", ["limit", "_sessionmaker", "second_look", "blocks"])
     ]
+
+
+def test_search_replace_blocks_are_read_as_edit_blocks() -> None:
+    # live 2026-12-11 (2.34): a step answered in SEARCH/REPLACE blocks and failed twice
+    path = "hub/src/topcoat_hub/x.py"
+    answer = "<<<<<<< SEARCH\na = 1\n=======\na = 2\n>>>>>>> REPLACE\n"
+    edits, files, problems = fs.read_answer(answer, path)
+    assert problems == [] and files == []
+    assert edits == [{"path": path, "old": "a = 1\n", "new": "a = 2\n"}]
+    # a whole symbol written anew still is a symbol block, not an edit
+    sym = "<<<<<<< REPLACE SYMBOL parse\ndef parse(t):\n    return t\n>>>>>>> END\n"
+    edits, _, problems = fs.read_answer(sym, path)
+    assert problems == [] and edits[0]["symbol"] == "parse"

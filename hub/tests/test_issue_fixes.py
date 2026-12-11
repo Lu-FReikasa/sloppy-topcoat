@@ -1107,3 +1107,18 @@ async def test_a_line_longer_than_a_part_leaves_the_file_unread(client: TestClie
     lines = ["short", "y" * 900, "short"]
     service = _service(client, _node_like_reader(lines, 500)())
     assert await service.read_live(USER, ["web/dist/app.js"]) == {}
+
+
+def test_an_edit_on_a_masked_line_is_named_before_the_workshop() -> None:
+    # live 2026-12-11: the node masks secret-like lines; the masked text matched the hub's copy,
+    # failed in the workshop, and written back it would put the marker into the code
+    path = "hub/src/topcoat_hub/x.py"
+    text = "def f():\n    secret = «masked:password»\n    return secret\n"
+    anchored = [{"path": path, "old": "    secret = «masked:password»\n", "new": "    pass\n"}]
+    problems = fx.edit_problems(anchored, {path: text})
+    assert len(problems) == 1 and "masked" in problems[0] and "old text" in problems[0]
+    written = [{"path": path, "old": "def f():\n", "new": "def f():\n    k = «masked:password»\n"}]
+    problems = fx.edit_problems(written, {path: text})
+    assert len(problems) == 1 and "new text" in problems[0]
+    fine = [{"path": path, "old": "    return secret\n", "new": "    return None\n"}]
+    assert fx.edit_problems(fine, {path: text}) == []
