@@ -937,7 +937,7 @@ copy and run their tests. It never merges, signs or uploads anything.
 4. Register the repository (Repositories, mode `test-branch` to let the assistant change it) and
    ask in the chat; the group "workshop" appears next to the other tools.
 5. Optional, builds of the node (`repo.build_node`): add `"build-node": "golang:1.27"` to `images`
-   (pull it by hand, and again when `node/go.mod` asks for a newer Go: it holds 1.27.4 or newer) and `"build-node"` to `network_templates` (Go downloads its modules).
+   (pull it by hand, and again when `node/go.mod` asks for a newer Go: it holds 1.27.5 or newer) and `"build-node"` to `network_templates` (Go downloads its modules).
    With a network the build runs in two steps: first `go mod download` with the network, in a
    directory that holds only `go.mod` and `go.sum` of the repository's default branch (the
    worktree's own copies are not used, so a changed module list fetches nothing new), then the

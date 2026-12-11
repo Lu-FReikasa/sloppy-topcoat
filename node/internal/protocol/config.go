@@ -1302,7 +1302,7 @@ func (c *NodeConfig) Validate() error {
 				return fmt.Errorf("config: runner.model_backends[%q].cpu_tensors: %q is not a tensor name pattern", m, p)
 			}
 			if _, err := regexp.Compile(p); err != nil {
-				return fmt.Errorf("config: runner.model_backends[%q].cpu_tensors: %q: %v", m, p, err)
+				return fmt.Errorf("config: runner.model_backends[%q].cpu_tensors: %q: %w", m, p, err)
 			}
 		}
 		if mb.MoECacheMiB < 0 || mb.MoECacheMiB > 65536 {

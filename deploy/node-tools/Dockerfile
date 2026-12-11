@@ -6,7 +6,7 @@
 # ffprobe is here for media.probe (it reads headers of media files in the released folders) and
 # sqlite3 for media.history (fixed read-only queries on a media server's database, #400); both are
 # dependencies of this image, not of the node binary.
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 FROM golang:${GO_VERSION} AS build
 WORKDIR /src/node
 COPY node/go.mod node/go.sum ./
