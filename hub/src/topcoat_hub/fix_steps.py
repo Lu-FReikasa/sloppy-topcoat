@@ -107,7 +107,9 @@ def steps_in_order(doc: dict[str, Any]) -> dict[str, Any]:
 
     def deps(n: int, s: dict[str, Any]) -> list[str]:
         return [
-            str(a) for a in _needs(s) if str(a).isdigit() and 1 <= int(a) <= len(raw) and int(a) != n
+            str(a)
+            for a in _needs(s)
+            if str(a).isdigit() and 1 <= int(a) <= len(raw) and int(a) != n
         ]
 
     order = topological([(str(n), deps(n, s)) for n, s in enumerate(raw, 1)])
