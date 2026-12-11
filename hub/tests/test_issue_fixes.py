@@ -1055,6 +1055,35 @@ async def test_a_part_the_node_cut_is_read_on_from_the_first_line_not_read_whole
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [1, 2])
+async def test_a_later_part_that_fails_is_read_again_and_never_cut_short(
+    client: TestClient, fails: int
+) -> None:
+    """Live 2026-12-11, 2.34: a draft with ``self._gateway`` passed verify twice and only mypy in
+    the workshop found it. A part that failed after the first one returned the file cut short;
+    a cut file parses as broken before and after the draft, so the check passed over it. A failed
+    part is asked once more; failing again, the file is left unread (and that is logged)."""
+    lines = [f"line_{i} = {i}" for i in range(1, 901)]
+    calls: list[int] = []
+
+    class Flaky(_node_like_reader(lines, 100_000)):  # type: ignore[misc]
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap == "repo.read" and data.get("start_line") == 401:
+                calls.append(1)
+                if len(calls) <= fails:
+                    return {"ok": False, "error": {"message": "the node is busy"}}
+            return await super().invoke(caller, node, cap, data)
+
+    service = _service(client, Flaky())
+    read = await service.read_live(USER, ["hub/src/topcoat_hub/big.py"])
+    if fails == 1:
+        assert read["hub/src/topcoat_hub/big.py"] == "\n".join(lines) + "\n"
+    else:
+        assert read == {}  # unread: never the first 400 lines as if they were the file
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
 async def test_a_line_longer_than_a_part_leaves_the_file_unread(client: TestClient) -> None:
     lines = ["short", "y" * 900, "short"]
     service = _service(client, _node_like_reader(lines, 500)())
