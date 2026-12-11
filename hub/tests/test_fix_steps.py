@@ -614,3 +614,21 @@ async def test_a_repair_drops_a_file_of_the_red_draft_that_does_not_read_clean()
     kept = next(f for f in out.files if f["path"] == "hub/tests/test_old_good.py")
     assert "import re" not in kept["content"]
     assert any("test_old_bad.py verworfen" in line for line in out.log)
+
+
+def test_the_planner_sees_what_a_class_holds_on_self() -> None:
+    """Live 2026-12-11, 2.34: a plan used RunService._gateway, which does not exist."""
+    from topcoat_hub.project_runs import class_attributes
+
+    text = (
+        "class RunService:\n"
+        "    limit: int = 3\n"
+        "    def __init__(self, sm):\n"
+        "        self._sessionmaker = sm\n"
+        "        self.second_look: object = None\n"
+        "        if sm:\n            self.blocks = None\n"
+        "    def run(self):\n        self.later = 1\n"
+    )
+    assert class_attributes("hub/x.py", text) == [
+        ("RunService", ["limit", "_sessionmaker", "second_look", "blocks"])
+    ]

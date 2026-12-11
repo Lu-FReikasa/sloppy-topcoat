@@ -360,6 +360,47 @@ BLOCKER_RESULT_CHARS = 3000
 STEP_WAITS = 60
 NAMED_FILES = 6  # code files of an issue whose places the planner is given
 NAMED_SYMBOLS = 80  # places listed per file
+
+
+def class_attributes(path: str, text: str) -> list[tuple[str, list[str]]]:
+    """``(class, attribute names)`` of a Python file: what ``__init__`` sets on ``self`` and what
+    the class body annotates (live 2026-12-11, 2.34: a plan used ``RunService._gateway``, which
+    does not exist; the places listed only the methods)."""
+    import ast
+
+    if not path.endswith(".py"):
+        return []
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+    out: list[tuple[str, list[str]]] = []
+    for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
+        attrs: list[str] = []
+        for item in cls.body:
+            if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
+                attrs.append(item.target.id)
+            elif isinstance(item, ast.FunctionDef) and item.name == "__init__":
+                for node in ast.walk(item):
+                    targets = (
+                        node.targets
+                        if isinstance(node, ast.Assign)
+                        else [node.target]
+                        if isinstance(node, ast.AnnAssign)
+                        else []
+                    )
+                    for t in targets:
+                        if (
+                            isinstance(t, ast.Attribute)
+                            and isinstance(t.value, ast.Name)
+                            and t.value.id == "self"
+                        ):
+                            attrs.append(t.attr)
+        if attrs:
+            out.append((cls.name, list(dict.fromkeys(attrs))))
+    return out
+
+
 STEP_WAIT_SECONDS = 10.0
 BLOCKER_HEADER = (
     "Results of the tasks this one depends on (use them, do not look them up again; they come "
@@ -630,6 +671,10 @@ class RunService:
                 for sym in code_symbols.symbols(path, text)
                 if sym.kind != "imports"
             ]
+            names += [
+                f"  attributes of {cls}: {', '.join(attrs)} (no other attribute exists)"
+                for cls, attrs in class_attributes(path, text)
+            ]
             if names:
                 shown = "\n".join(names[:NAMED_SYMBOLS])
                 more = (
@@ -684,6 +729,15 @@ class RunService:
                 inputs[key] = report_question(node.title, node.body) + extra
                 if name in (programs.STEPS_PROGRAM, programs.FIX_PROGRAM, programs.PLAN_PROGRAM):
                     inputs[key] += await self._named_places(user.uuid, node)
+                    # what the wiki says about the named files and names, as the investigation
+                    # gets it (live 2026-12-11, 2.34: the plan invented RunService._gateway; the
+                    # wiki says how project_runs asks a model, the steps never saw it)
+                    wiki = await self._wiki_for(user.uuid, f"{node.title}\n{node.body}")
+                    if wiki:
+                        inputs[key] += (
+                            "\n\n## Aus dem Wiki (beschreibt den Code Seite für Seite; was es über "
+                            f"die genannten Dateien und Namen sagt)\n{wiki}"
+                        )
                 if name == programs.THEME_PROGRAM:
                     inputs[key] += await self._theme_context(user.uuid, node)
             elif key == "continued":  # a theme: a version before it, so no new research (#43)
