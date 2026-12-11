@@ -241,10 +241,14 @@ async def test_a_column_and_a_keyword_the_hub_does_not_have_are_named_with_the_n
     )
     path = "hub/src/topcoat_hub/api/gui.py"
     found = await dc.attribute_problems({path: gui}, _reader(LIVE), {path: None})
+    # each names the file that defines it: the next plan reads that file's places (2.37 needed a
+    # new parameter in views.py, which no plan had shown)
     assert found == [
-        f"{path}:4: NodeEvent has no attribute created_at",
+        f"{path}:4: NodeEvent has no attribute created_at"
+        " (defined in hub/src/topcoat_hub/models.py)",
         f"{path}:6: node_summary() takes no keyword argument wakerable"
-        " (it takes: connected, inv, latest_release, node)",
+        " (it takes: connected, inv, latest_release, node)"
+        " (defined in hub/src/topcoat_hub/views.py)",
     ]
 
 
@@ -291,7 +295,10 @@ async def test_draft_problems_include_the_attribute_check() -> None:
     path = "hub/src/topcoat_hub/api/gui.py"
     text = "from topcoat_hub.models import NodeEvent\nX = NodeEvent.type\n"
     found = await dc.draft_problems({path: text}, _reader(LIVE), before={path: None})
-    assert f"{path}:2: NodeEvent has no attribute type" in found
+    assert (
+        f"{path}:2: NodeEvent has no attribute type (defined in hub/src/topcoat_hub/models.py)"
+        in found
+    )
 
 
 @pytest.mark.asyncio
