@@ -830,15 +830,22 @@ class FixService:
         parts: list[str] = []
         start = 1
         for _ in range(100):  # 40,000 lines at most
+            args = {"repo": LIVE_REPO, "path": path, "start_line": start}
             try:
-                out = await self._read(
-                    caller,
-                    node,
-                    "repo.read",
-                    {"repo": LIVE_REPO, "path": path, "start_line": start},
-                )
-            except FixError:
-                return None if start == 1 else "\n".join(parts)
+                out = await self._read(caller, node, "repo.read", args)
+            except FixError as first:
+                if start == 1:
+                    return None
+                # a later part that fails leaves the file unread, never cut short: a cut text
+                # parses as broken before and after the draft, so its faults counted as old and
+                # the attribute check passed over it (live 2026-12-11, 2.34: self._gateway in
+                # project_runs.py went through verify twice, mypy found it in the workshop)
+                try:
+                    out = await self._read(caller, node, "repo.read", args)
+                except FixError:
+                    raise FixError(
+                        502, "unreadable", f"{path}:{start} could not be read ({first.message})"
+                    ) from None
             text = str(out.get("text") or "")
             end = int(out.get("end_line") or start)
             if out.get("truncated"):
@@ -908,6 +915,15 @@ class FixService:
             problems += await draft_checks.draft_problems(
                 done, read_more, {f["path"] for f in new_files or []}, files
             )
+        unread = sorted(p for p in paths | set(news) if p not in files)
+        log.info(
+            "fix check: %d edit(s), %d of %d file(s) read%s, %d problem(s)",
+            len(edits),
+            len(paths | set(news)) - len(unread),
+            len(paths | set(news)),
+            f" (not read: {', '.join(unread)})" if unread else "",
+            len(problems),
+        )
         return edits, problems
 
     async def read_live(self, user_id: uuid.UUID, paths: list[str]) -> dict[str, str | None]:
@@ -916,14 +932,16 @@ class FixService:
         caller = Caller(user_id, True, "agent", application="dev")
         try:
             node = await self._dev_node(caller)
-        except Exception:
+        except Exception as exc:
+            log.warning("fix check: no workshop to read from, nothing is checked (%s)", exc)
             return {}
         files: dict[str, str | None] = {}
         for path in paths:
             try:
                 files[path] = await self._live_text(caller, node, path)
-            except Exception:
-                log.info("fix check: %s could not be read", path, exc_info=True)
+            except Exception as exc:
+                # a file left out is not checked (check_edits): say so where it can be seen
+                log.warning("fix check: %s could not be read, it is not checked (%s)", path, exc)
         return files
 
     async def outline_live(self, user_id: uuid.UUID, path: str) -> list[dict[str, Any]]:
