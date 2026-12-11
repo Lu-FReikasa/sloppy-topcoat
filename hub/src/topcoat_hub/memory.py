@@ -567,6 +567,7 @@ class MemoryService:
         ask_allowed: bool = True,
         application: str | None = None,
         conversation_id: uuid.UUID | None = None,
+        scope_nodes: Sequence[str] | None = None,
     ) -> list[Recalled]:
         """Notes of this user that fit ``query``, best first, within ``max_tokens``. Never
         raises: a chat must work when the embedder or the database hiccups. ``also`` are notes
@@ -577,7 +578,10 @@ class MemoryService:
 
         ``application`` (or the ``conversation_id`` it is read from) limits the notes to the shared
         ones and that application's own (docs/PLATFORM.md, section 6); without either, nothing is
-        left out."""
+        left out.
+
+        #945: a note about a machine's hardware comes only when the question concerns that
+        machine (:func:`memory_subject.concerns`); ``scope_nodes`` are the chat's chosen servers."""
         if not query.strip() or max_tokens <= 0:
             return []
         try:
@@ -613,6 +617,7 @@ class MemoryService:
                 tag_hits = await self._tag_hits(db, user_id, store, query)
                 top = await store.top(MAX_RECALLED * 2) if is_personal(query) else []
                 previous = [n for n in await store.get_many(list(also)) if n.status != "deleted"]
+                nodes = await memory_subject.known_nodes(db)
         except Exception:
             log.exception("memory recall failed")
             return []
@@ -639,8 +644,15 @@ class MemoryService:
                 order.append(item.id)
         out: list[Recalled] = []
         used = 0
+        asked_for = {n.id for n in previous}
         for item_id in order:
             item = items[item_id]
+            if item_id not in asked_for and not memory_subject.concerns(
+                item, query, nodes, scope_nodes
+            ):
+                # #945: a fact about a machine is no fact about the person: it comes only when
+                # the question concerns that machine
+                continue
             cost = chat.estimate_tokens(item.text) + 4
             if out and used + cost > max_tokens:
                 break
