@@ -213,3 +213,29 @@ def test_a_port_without_the_role_parameter_is_called_as_before() -> None:
     p = prog({"b": "ask", "prompt": "{{question}}", "out": "a", "role": "planner"})
     result = asyncio.run(BlockEngine(ports_, seed=1).run(p, {"question": "why?"}))
     assert result.status == "ok"
+
+
+def test_the_helping_sections_go_first_in_their_order_and_the_task_stays() -> None:
+    # live 2026-12-11 (2.34): at 16k the middle of the planner's prompt was cut blindly, the
+    # places of the named files with it, while the wiki stayed
+    from topcoat_hub.blocks import prompt_budget as pb
+
+    task = "Fix the thing.\n\n"
+    places = "## Die Stellen der genannten Dateien\n" + "place line\n" * 300
+    cards = "## Was diese Dateien aus anderen Hub-Modulen benutzen (live)\n" + "card\n" * 300
+    wiki = "## Aus dem Wiki (beschreibt)\n" + "wiki line\n" * 600
+    text = task + places + "\n" + cards + "\n" + wiki
+    msgs = [{"role": "system", "content": "rules"}, {"role": "user", "content": text}]
+    room = len(text) - len(wiki) + 100  # the wiki has to go, nothing else
+    out, left_out = pb.fit(msgs, room)
+    got = out[1]["content"]
+    assert got.startswith(task + places) and cards in got
+    assert "## Aus dem Wiki (beschreibt)\n[left out to fit the model's context]" in got
+    assert "wiki line" not in got and left_out == len(text) - len(got)
+    # a little too long: the wiki is shortened, not dropped
+    out, _ = pb.fit(msgs, len(text) - 500)
+    got = out[1]["content"]
+    assert "wiki line" in got and "the rest of this part left out" in got and cards in got
+    # still too long without wiki and cards: only then the blind cut (system never cut)
+    out, _ = pb.fit(msgs, 3000)
+    assert out[0]["content"] == "rules" and len(out[1]["content"]) < len(task + places)
