@@ -103,6 +103,9 @@ if [ -z "${WORKSHOP_PYTEST_WORKERS:-}" ]; then
   [ "$WORKSHOP_PYTEST_WORKERS" -gt $((tmp_mb / 450)) ] && WORKSHOP_PYTEST_WORKERS=$((tmp_mb / 450))
   [ "$WORKSHOP_PYTEST_WORKERS" -lt 1 ] && WORKSHOP_PYTEST_WORKERS=1
 fi
+# pytest's summary lines name a test file; captured log records also start with ERROR (live
+# 2026-12-12: fifteen of them filled the list and no red test was named)
+SUMMARY='^(FAILED|ERROR) [^ []*tests/'
 echo "=== hub tests: $WORKSHOP_PYTEST_WORKERS workers"
 rm -f /tmp/hub-rc
 { "$PY" -m pytest -p no:cacheprovider -n "$WORKSHOP_PYTEST_WORKERS" "$@"; echo $? > /tmp/hub-rc; } 2>&1 | tee /tmp/hub-tests.log
@@ -121,7 +124,7 @@ if [ -n "$QUICK" ]; then
   echo "=== quick check of $*: the web tests are left to the whole run"
   if [ "$rc" -ne 0 ]; then
     echo "=== hub failures (again)"
-    grep -E "^(FAILED|ERROR) " /tmp/hub-tests.log | head -n 15 | cut -c1-220
+    grep -E "$SUMMARY" /tmp/hub-tests.log | head -n 15 | cut -c1-220
   fi
   exit $rc
 fi
@@ -143,6 +146,6 @@ fi
 if [ "$rc" -ne 0 ]; then
   # the run output is kept from its end only: say again which hub tests failed
   echo "=== hub failures (again)"
-  grep -E "^(FAILED|ERROR) " /tmp/hub-tests.log | head -n 15 | cut -c1-220
+  grep -E "$SUMMARY" /tmp/hub-tests.log | head -n 15 | cut -c1-220
 fi
 exit $rc
