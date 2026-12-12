@@ -1545,6 +1545,16 @@ export class ApiClient {
     );
   }
 
+  /** The click on the card of an issue: the hub applies and tests its drafts itself (hub fix_selftest.py, D144). */
+  async allowSelfTests(issueId: string): Promise<{ mandate: ProjectMandate }> {
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(issueId)}/selftest-mandate`,
+      {},
+      await this.card("selftest_scope", issueId),
+    );
+  }
+
   revokeProjectMandate(id: string): Promise<{ mandate: ProjectMandate }> {
     return this.request("POST", `/api/project/mandates/${encodeURIComponent(id)}/revoke`, {});
   }
@@ -1705,6 +1715,7 @@ export class ApiClient {
     fixes: import("../project/types").IssueFix[];
     plan?: import("../project/types").IssuePlan | null;
     probe_mandate?: ProjectMandate | null;
+    selftest?: { mandate: ProjectMandate | null; branch: string; repo: string; days: number };
     probe_scope?: string;
   }> {
     return this.request("GET", `/api/project/nodes/${encodeURIComponent(nodeId)}/fixes`);

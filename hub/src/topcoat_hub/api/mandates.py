@@ -100,6 +100,38 @@ async def allow_probes(
     return {"mandate": mandate_view(mandate)}
 
 
+@router.post("/nodes/{issue_id}/selftest-mandate", response_model=MandateGiven)
+async def allow_self_tests(
+    issue_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
+    """The person's click on the card "test drafts by itself" of an issue (fix_selftest.py, D144,
+    D83). The scope is the hub's, fixed by the issue: the request names nothing but the issue."""
+    from topcoat_hub.fix_selftest import ACTION, DAYS, selftest_branch, selftest_text
+    from topcoat_hub.issue_fixes import LIVE_REPO
+
+    _person(user)
+    await card_nonce.require(request, user, "selftest_scope", issue_id)
+    store = _store(request)
+    try:
+        issue = await store.get_node(user.uuid, issue_id)
+        if issue.kind != "task":
+            raise HTTPException(409, {"error": "not_issue", "message": "only an issue has drafts"})
+        mandate = await store.create_mandate(
+            user.uuid,
+            issue.project_id,
+            repo=LIVE_REPO,
+            branch=selftest_branch(issue.number),
+            actions=[ACTION],
+            push=False,
+            text=selftest_text(issue.number, LIVE_REPO),
+            days=DAYS,
+        )
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    services(request).fixes.schedule_self_test()  # a draft may be waiting already
+    return {"mandate": mandate_view(mandate)}
+
+
 @router.get("/projects/{project_id}/mandates", response_model=MandateList)
 async def read_mandates(
     project_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)

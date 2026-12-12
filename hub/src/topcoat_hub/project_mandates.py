@@ -23,7 +23,9 @@ ORDER_ACTIONS = ("create_prototype", "fix")
 # workshop: the drafts of a large task's sub-tasks on its branch topcoat/v-<nr> (D110, vorhaben.py);
 # a mandate of its own, never with another action and never with the push flag
 WORKSHOP = "workshop"
-ACTIONS = (*ORDER_ACTIONS, "probe", WORKSHOP)
+# selftest: apply and test the drafts of one issue (fix_selftest.py, D144); a mandate of its own
+SELFTEST = "selftest"
+ACTIONS = (*ORDER_ACTIONS, "probe", WORKSHOP, SELFTEST)
 DEFAULT_DAYS = 14
 MAX_DAYS = 90
 BRANCH_PREFIX = "topcoat/"
@@ -93,6 +95,8 @@ class MandateMixin(StoreBase):
             raise Invalid(f"a mandate covers {' and '.join(ACTIONS)}, nothing else")
         if WORKSHOP in actions and (push or len(set(actions)) > 1):
             raise Invalid("a workshop scope covers only the workshop and never pushes (D110)")
+        if SELFTEST in actions and (push or len(set(actions)) > 1):
+            raise Invalid("a self-test scope covers only testing and never pushes (D144)")
         if not 1 <= days <= MAX_DAYS:
             raise Invalid(f"a mandate runs 1 to {MAX_DAYS} days")
         async with self._sessionmaker() as db:

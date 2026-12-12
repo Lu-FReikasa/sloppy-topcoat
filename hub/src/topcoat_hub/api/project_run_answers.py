@@ -295,11 +295,19 @@ class MandateOut(Answer):
     not_covered: list[str]
 
 
+class SelfTestScope(Answer):
+    mandate: MandateOut | None
+    branch: str
+    repo: str
+    days: int
+
+
 class IssueFixes(Answer):
     fixes: list[FixOut]
     plan: dict[str, Any] | None
     probe_mandate: MandateOut | None
     probe_scope: str
+    selftest: SelfTestScope
 
 
 class LiveFixes(Answer):

@@ -1226,3 +1226,39 @@ def test_the_quick_check_runs_the_tests_of_what_a_draft_edits() -> None:
         "hub/tests/test_store.py",
         "hub/tests/test_sheets_store.py",
     ]
+
+
+async def test_the_self_test_scope_replaces_the_click_until_it_is_revoked(
+    client: TestClient,
+) -> None:
+    """D144: without the scope a run's draft waits; with it the hub applies it; a draft filed by
+    hand waits either way, and so does everything after the revocation."""
+    from topcoat_hub import fix_selftest
+    from topcoat_hub.models import Node
+
+    issue = await _issue(client)
+    tools = FakeTools()
+    service = _service(client, tools)
+    store = ProjectStore(client.app.state.sessionmaker)
+    async with client.app.state.sessionmaker() as db:
+        db.add(Node(id=tools.node, name=f"dev-{tools.node.hex[:6]}", os="linux", arch="amd64",
+                    config={}, config_hash="x",
+                    public_key=tools.node.hex, state="available"))  # fmt: skip
+        await db.commit()
+    by_run = await service.create(USER, issue.id, uuid.uuid4(), "x", GOOD["edits"], [])
+    assert await service.self_test() is None  # no scope yet
+    mandate = await store.create_mandate(
+        USER, issue.project_id, repo=fx.LIVE_REPO, push=False, days=fix_selftest.DAYS,
+        branch=fix_selftest.selftest_branch(issue.number), actions=[fix_selftest.ACTION],
+    )  # fmt: skip
+    applied = await service.self_test()
+    assert applied is not None and applied.id == by_run.id
+    await asyncio.gather(*service._tasks)
+    assert (await service.get(USER, by_run.id)).state == "passed"
+    by_hand = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    assert await service.self_test() is None
+    await service.discard(USER, by_hand.id)
+    await store.revoke_mandate(USER, mandate.id)
+    after = await service.create(USER, issue.id, uuid.uuid4(), "y", GOOD["edits"], [])
+    assert await service.self_test() is None
+    assert (await service.get(USER, after.id)).state == "draft"
