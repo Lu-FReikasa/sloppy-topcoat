@@ -20,8 +20,9 @@ So a red draft is repaired in rounds. Each round is one fresh run of ``fix_repai
 Its answer is edit blocks on the draft's files. The hub applies them to the draft, checks the
 result without running anything (draft_checks) and asks once more with the reason when it does not
 fit. The repaired draft then goes through the workshop like any other; red again, the next round
-starts with the new error. The rounds stop when the same failure comes twice (failure_print) or
-after :data:`issue_fixes.REPAIR_ROUNDS` red drafts in a row; then the person decides.
+starts with the new error. The rounds stop when the same failure comes three times
+(failure_print) or after :data:`issue_fixes.REPAIR_ROUNDS` red drafts in a row; then the person
+decides.
 
 Nothing here writes code anywhere: the result is a draft, applying it stays the person's click
 (issue_fixes.py, D103)."""
@@ -33,7 +34,14 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from topcoat_hub import code_symbols, draft_checks
-from topcoat_hub.fix_steps import Ask, Outcome, edit_diff, parse_blocks, symbol_edits
+from topcoat_hub.fix_steps import (
+    SAME_SYMBOL,
+    Ask,
+    Outcome,
+    edit_diff,
+    parse_blocks,
+    symbol_edits,
+)
 from topcoat_hub.issue_fixes import check_edits
 
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
@@ -83,6 +91,10 @@ _NAME_PATTERNS = (
     # mypy: "FixService" has no attribute "_sleep" (live 2026-12-12, 2.53: the repair never saw the
     # class and wrote the same invented attributes twice)
     re.compile(r'"([A-Za-z_]\w*)" has no attribute\b'),
+    # mypy: Missing positional arguments "code", "message" in call to "ToolError" (live
+    # 2026-12-12, 2.54)
+    re.compile(r'(?:in call|[Aa]rgument \S+) to "([A-Za-z_]\w*)"'),
+    re.compile(r'(?:[Aa]rgument|arguments?) "\w+" (?:in call to|for) "([A-Za-z_]\w*)"'),
 )
 _NOT_NAMES = {"object", "str", "int", "dict", "list", "tuple", "NoneType", "type", "module"}
 
@@ -334,7 +346,10 @@ async def _apply(
     for path in dict.fromkeys(e["path"] for e in edits):
         mine = [e for e in edits if e["path"] == path]
         mine, bad = symbol_edits(mine, new_own.get(path, texts.get(path, "")), path)
-        problems += bad
+        # a symbol written back as it is says nothing about the other blocks (live 2026-12-12,
+        # 2.53: the fixed test was thrown away twice with it); an answer of only such blocks
+        # still "changes nothing"
+        problems += [b for b in bad if not b.endswith(SAME_SYMBOL)]
         if path in new_own:  # a file of the draft: its text changes
             _, misfit, after = check_edits(mine, {path: new_own[path]})
             problems += misfit
@@ -362,6 +377,11 @@ async def _apply(
     for path in edited:
         if after.get(path) is not None:
             standing[path] = after[path] or ""
+    all_edits, added, imported = draft_checks.add_missing_imports(all_edits, files, after)
+    notes += imported
+    for f in files:
+        f["content"] = added.get(f["path"], f["content"])
+    standing.update(added)
 
     async def read_now(want: list[str]) -> dict[str, str | None]:
         fresh = [p for p in want if p not in standing]

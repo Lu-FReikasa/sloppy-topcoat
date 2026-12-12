@@ -355,7 +355,7 @@ async def test_a_red_quick_check_spares_the_whole_suite(client: TestClient) -> N
 @pytest.mark.asyncio
 async def test_the_repair_goes_on_through_more_failures_than_a_new_plan(client: TestClient) -> None:
     """Each round is small: a third red draft in a row still gets a repair (a new plan stopped at
-    the third, AUTO_RETRIES); the same failure twice stops it anyway."""
+    the third, AUTO_RETRIES); the same failure three times stops it anyway."""
     issue = await _issue(client)
     tools = FakeTools(test_state="failed")
     service = _service(client, tools)
@@ -365,6 +365,23 @@ async def test_the_repair_goes_on_through_more_failures_than_a_new_plan(client: 
         await service.apply(ADMIN, fix.id)
         await asyncio.gather(*service._tasks)
     assert [s["program"] for s in service.runs.started] == ["issue_repair"] * 3
+
+
+@pytest.mark.asyncio
+async def test_plans_that_never_became_a_draft_leave_the_repair_its_rounds(
+    client: TestClient,
+) -> None:
+    """Live 2026-12-12, 2.54: seven refused plans, then the first whole draft, and no repair."""
+    issue = await _issue(client)
+    tools = FakeTools(test_state="failed")
+    service = _service(client, tools)
+    for n in range(fx.REPAIR_ROUNDS):
+        old = await service.create(USER, issue.id, None, f"plan{n}", [], [])
+        await service.refuse_draft(old.id, f"der Plan passt nicht zum Code: {'abcdefg'[n]}")
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    assert [s["program"] for s in service.runs.started] == ["issue_repair"]
 
 
 @pytest.mark.asyncio
@@ -716,7 +733,7 @@ def test_a_kept_line_that_lost_its_first_characters_is_restored() -> None:
     assert problems == [] and after[path] == "/** The nodes in their order. */\nexport f();\n"
 
 
-# --- the same failure twice: stop (plan step 1.13, failure_print.py) ------------------------------
+# --- the same failure again: stop (plan step 1.13, failure_print.py) ------------------------------
 
 RED_LOG = (
     "E       AssertionError: assert 3 == 2\n"
@@ -735,7 +752,7 @@ async def _blocked_items(client: TestClient) -> list[Any]:
 
 
 @pytest.mark.asyncio
-async def test_the_same_failure_twice_stops_the_drafts_and_tells_the_inbox(
+async def test_a_repeated_failure_stops_the_drafts_and_tells_the_inbox(
     client: TestClient,
 ) -> None:
     issue = await _issue(client)
@@ -749,11 +766,15 @@ async def test_the_same_failure_twice_stops_the_drafts_and_tells_the_inbox(
     second = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
     await service.apply(ADMIN, second.id)
     await asyncio.gather(*service._tasks)
-    assert len(service.runs.started) == 1  # the same failure again: no further draft
+    assert len(service.runs.started) == 2  # a repair gets one more look at the same print
+    third = await service.create(USER, issue.id, None, "z", GOOD["edits"], [])
+    await service.apply(ADMIN, third.id)
+    await asyncio.gather(*service._tasks)
+    assert len(service.runs.started) == 2  # the same failure a third time: no further draft
     items = await _blocked_items(client)
     assert len(items) == before + 1
     item = items[-1]
-    assert issue.number in item.title and "same failure 2 times" in item.summary
+    assert issue.number in item.title and "same failure 3 times" in item.summary
     assert item.ref["node_id"] == str(issue.id)
     view = fx.fix_view(await service.get(USER, second.id))
     assert view["failure_print"] == fx.fix_view(await service.get(USER, first.id))["failure_print"]
@@ -795,11 +816,11 @@ async def test_a_blocked_sub_task_of_a_large_task_still_tells_the_inbox(
     )  # fmt: skip
     service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
     before = len(await _blocked_items(client))
-    for summary in ("x", "y"):
+    for summary in ("x", "y", "z"):
         fix = await service.create(USER, issue.id, None, summary, GOOD["edits"], [])
         await service.apply(ADMIN, fix.id)
         await asyncio.gather(*service._tasks)
-    assert len(service.runs.started) == 1  # the drafts stopped as for any issue
+    assert len(service.runs.started) == 2  # the drafts stopped as for any issue
     assert len(await _blocked_items(client)) == before + 1
 
 

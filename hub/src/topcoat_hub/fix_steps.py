@@ -680,6 +680,9 @@ def where_text(step: Step) -> str:
     return f"at `{step.anchor}`"
 
 
+SAME_SYMBOL = "the new text is the same"
+
+
 def symbol_edits(
     edits: list[dict[str, str]], text: str, path: str
 ) -> tuple[list[dict[str, str]], list[str]]:
@@ -708,7 +711,7 @@ def symbol_edits(
         else:
             old = "\n".join(lines[found[0].start : found[0].end]) + "\n"
             if old == e["new"]:
-                problems.append(f"REPLACE SYMBOL {e['symbol']!r}: the new text is the same")
+                problems.append(f"REPLACE SYMBOL {e['symbol']!r}: {SAME_SYMBOL}")
             else:
                 out.append({"path": path, "old": old, "new": e["new"]})
     return out, problems

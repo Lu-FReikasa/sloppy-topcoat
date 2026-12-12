@@ -13,6 +13,7 @@ No model, no network: the texts of the draft and of the live files it imports (`
 from __future__ import annotations
 
 import ast
+import builtins
 import difflib
 import json
 import posixpath
@@ -273,6 +274,168 @@ def without_unused_unpacked(path: str, text: str) -> tuple[str, list[str]]:
     return "".join(lines), sorted(set(renamed))
 
 
+def with_raise_causes(path: str, text: str) -> tuple[str, int]:
+    """``(text, count)``: a ``raise X`` inside ``except`` names its cause (ruff B904; live
+    2026-12-12, 2.54): ``from <the caught name>``, else ``from None``. Unchanged when the file does
+    not parse."""
+    if not path.endswith(".py"):
+        return text, 0
+    try:
+        tree = parse_python(text)
+    except SyntaxError:
+        return text, 0
+    spots: list[tuple[int, int, str]] = []  # end line, end column (bytes), cause
+    for handler in ast.walk(tree):
+        if not isinstance(handler, ast.ExceptHandler):
+            continue
+        todo: list[ast.AST] = list(handler.body)
+        while todo:
+            node = todo.pop()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+                continue
+            if isinstance(node, ast.ExceptHandler):
+                continue  # its own turn, with its own name
+            if isinstance(node, ast.Raise) and node.exc is not None and node.cause is None:
+                if node.end_lineno is not None and node.end_col_offset is not None:
+                    spots.append((node.end_lineno, node.end_col_offset, handler.name or "None"))
+                continue
+            todo.extend(ast.iter_child_nodes(node))
+    lines = text.splitlines(keepends=True)
+    for line, col, cause in sorted(spots, reverse=True):
+        row = lines[line - 1].encode()
+        lines[line - 1] = (row[:col] + f" from {cause}".encode() + row[col:]).decode()
+    return "".join(lines), len(spots)
+
+
+# --- imports the draft forgot --------------------------------------------------------------------
+
+_HUB_SOURCE = "hub/src/"
+
+
+def _top_names(tree: ast.Module) -> set[str]:
+    """The names a module binds at its top level by a definition or an assignment."""
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names.update(t.id for t in targets if isinstance(t, ast.Name))
+    return {n for n in names if not n.startswith("_")}
+
+
+def _unbound_names(tree: ast.Module) -> set[str]:
+    """The names a module reads and binds nowhere (no import, definition, assignment or
+    parameter at any depth): certain to be undefined."""
+    read: set[str] = set()
+    bound: set[str] = set(dir(builtins))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            (read if isinstance(node.ctx, ast.Load) else bound).add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+        elif isinstance(node, ast.alias):
+            bound.add(node.asname or node.name.split(".")[0])
+        elif (isinstance(node, ast.ExceptHandler) and node.name) or (
+            isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name
+        ):
+            bound.add(node.name)
+    return read - bound
+
+
+def _import_statement(module: str, names: list[str]) -> str:
+    # ruff's order inside one import: CONSTANTS, Classes, functions
+    names = sorted(names, key=lambda n: (0 if n.isupper() else 1 if n[0].isupper() else 2, n))
+    line = f"from {module} import {', '.join(names)}\n"
+    if len(line) <= 101:
+        return line
+    return f"from {module} import (\n" + "".join(f"    {n},\n" for n in names) + ")\n"
+
+
+def _import_edit(text: str, module: str, names: list[str]) -> tuple[str, str] | None:
+    """``(old, new)``: an edit that adds the import among the module's imports, in its sorted
+    place; ``None`` when the module imports nothing to stand beside."""
+    imports = [n for n in parse_python(text).body if isinstance(n, (ast.Import, ast.ImportFrom))]
+    if not imports:
+        return None
+    ours = [
+        n
+        for n in imports
+        if isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] == "topcoat_hub"
+    ]
+    lines = text.splitlines(keepends=True)
+    statement = _import_statement(module, names)
+    later = next((n for n in ours if (n.module or "") > module), None)
+    if later is not None:  # before the first one that sorts after it
+        start, end = later.lineno - 1, later.end_lineno or later.lineno
+        new_lines = statement + "".join(lines[start:end])
+    else:
+        anchor = (ours or imports)[-1]
+        start, end = anchor.lineno - 1, anchor.end_lineno or anchor.lineno
+        # a first import of the hub opens its own block
+        new_lines = "".join(lines[start:end]) + ("" if ours else "\n") + statement
+    old = "".join(lines[start:end])
+    while text.count(old) != 1 and start > 0:
+        start -= 1
+        old, new_lines = lines[start] + old, lines[start] + new_lines
+    return old, new_lines
+
+
+def add_missing_imports(
+    edits: list[dict[str, str]],
+    files: list[dict[str, str]],
+    after: Mapping[str, str | None],
+) -> tuple[list[dict[str, str]], dict[str, str], list[str]]:
+    """The draft uses a name of a module it writes new and does not import it (ruff F821; live
+    2026-12-12, 2.54: ``SheetTools`` of the new ``sheet_tools.py`` in ``agent_service.py``): the
+    hub writes the import. ``after``: the edited files as the edits leave them. Returns the edits
+    (with one more per file it mends), the texts it changed (of new and edited files) and notes."""
+    owners: dict[str, list[str]] = {}
+    for f in files:
+        path = f.get("path", "")
+        if not (path.startswith(_HUB_SOURCE) and path.endswith(".py")) or is_test_file(path):
+            continue
+        module = path.removeprefix(_HUB_SOURCE).removesuffix(".py").replace("/", ".")
+        try:
+            tree = parse_python(f.get("content", ""))
+        except SyntaxError:
+            continue
+        for name in _top_names(tree):
+            owners.setdefault(name, []).append(module)
+    if not owners:
+        return edits, {}, []
+    standing = {e.get("path", ""): after.get(e.get("path", "")) for e in edits}
+    standing |= {f.get("path", ""): f.get("content", "") for f in files}
+    out = list(edits)
+    changed: dict[str, str] = {}
+    notes: list[str] = []
+    new_paths = {f.get("path", "") for f in files}
+    for path, text in standing.items():
+        if text is None or not path.endswith(".py"):
+            continue
+        try:
+            unbound = _unbound_names(parse_python(text))
+        except SyntaxError:
+            continue
+        wanted: dict[str, list[str]] = {}
+        for name in sorted(unbound):
+            if len(owners.get(name, [])) == 1:  # two new modules define it: not to be told
+                wanted.setdefault(owners[name][0], []).append(name)
+        for module, names in sorted(wanted.items()):
+            edit = _import_edit(text, module, names)
+            if edit is None:
+                continue
+            old, new = edit
+            text = text.replace(old, new, 1)
+            changed[path] = text
+            if path not in new_paths:
+                out.append({"path": path, "old": old, "new": new})
+            notes.append(f"{path}: import of {', '.join(names)} added")
+    return out, changed, notes
+
+
 def tidy(path: str, text: str) -> tuple[str, list[str]]:
     """The mechanical lint fixes of a file the draft writes whole: ``(text, notes)``."""
     if not path.endswith((".py", ".ts", ".tsx")):
@@ -284,6 +447,9 @@ def tidy(path: str, text: str) -> tuple[str, list[str]]:
     clean, renamed = without_unused_unpacked(path, clean)
     if renamed:
         notes.append(f"{path}: unused unpacked names marked with _ ({', '.join(renamed)})")
+    clean, caused = with_raise_causes(path, clean)
+    if caused:
+        notes.append(f"{path}: {caused} raise in except given its cause")
     return clean, notes
 
 
