@@ -86,6 +86,10 @@ failure comes three times. What a machine can mend it mends without a round: spa
 unpacked names, a `raise` in `except` without its cause, and a missing import of a name from a module the draft
 itself writes new (`draft_checks.py`).
 
+A repair may also extend an existing test file that the failure names (a fake that must learn what the change asks of
+it), as long as no assertion goes. A new service class that nothing outside the tests builds is refused before any run
+and planned anew with the step that wires it in: green tests with mocks do not show that code ever runs.
+
 ## What the status line says *(#278)*
 
 Each issue program reports its own **outcome**; the task's status line is the sentence for it

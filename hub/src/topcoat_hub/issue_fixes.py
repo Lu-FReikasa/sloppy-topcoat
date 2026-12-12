@@ -136,6 +136,7 @@ _NOT_WHOLE = (
     "Schritt ",
     "der Test passte zweimal nicht",
     "der Entwurf hat nicht die verlangte Form",
+    "der Entwurf ist nicht verdrahtet",  # a step is missing: only a plan adds one
 )
 
 
@@ -1393,7 +1394,7 @@ class FixService:
         # beside it (the failed branch is not what the hub runs)
         program = await self.program_of(fix)
         # a red fix of a settled plan is repaired in steps too, on top of it
-        program = "issue_steps" if program == "issue_plan" else program
+        program = "issue_steps" if program in ("issue_plan", REPAIR_PROGRAM) else program
         spot = failure_print.spot_paths(
             [x.get("path", "") for x in [*(fix.edits or []), *(fix.files or [])]], why, output
         )

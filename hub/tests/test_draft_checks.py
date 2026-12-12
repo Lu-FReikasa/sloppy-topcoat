@@ -435,3 +435,17 @@ def test_a_raise_in_except_gets_its_cause() -> None:
     assert count == 2
     assert "raise KeyError('ü') from None\n" in done
     assert "            ) from exc\n        raise\n" in done
+
+
+def test_a_new_service_that_nothing_builds_is_named() -> None:
+    path = "hub/src/topcoat_hub/sheet_tools.py"
+    service = "class SheetTools:\n    def __init__(self, sm):\n        self.sm = sm\n"
+    typed = (
+        "from topcoat_hub.sheet_tools import SheetTools\n\n\n"
+        "def adapter(sheets: SheetTools | None = None) -> None:\n    pass\n"
+    )
+    files = {path: service, "hub/src/topcoat_hub/a.py": typed}
+    [problem] = dc.unwired_problems(files, {path})
+    assert "SheetTools is never constructed" in problem
+    files["hub/src/topcoat_hub/main.py"] = "x = adapter(SheetTools(None))\n"
+    assert dc.unwired_problems(files, {path}) == []
