@@ -38,6 +38,7 @@ from typing import Any
 from sqlalchemy import select
 
 from topcoat_hub import build_info, code_symbols, draft_checks, failure_print, fix_selftest
+from topcoat_hub.agent_tests import ENDED_WITHOUT_RESULT
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.models import IssueFix, Node, ProjectNode, User
 from topcoat_hub.tools import Caller, ToolError
@@ -46,6 +47,7 @@ log = logging.getLogger(__name__)
 
 LIVE_REPO = "sloppy-topcoat-local"
 LIVE_TOPIC = "live"
+WAKE_WAITS = 40  # times 3 s: how long a woken dev node may take to offer the workshop
 # web/src since 2026-11-20 (the maintainer: Topcoat fixes its own GUI too); the roll-out builds it
 # on the hub host (deploy/fix-overlay/hub-fix-overlay.sh), package files stay out of reach
 ALLOWED = ("hub/", "proto/", "docs/", "web/src/")
@@ -825,18 +827,20 @@ class FixService:
         self._lock = asyncio.Lock()
         self._tasks: set[asyncio.Future[Any]] = set()
         self._following: set[uuid.UUID] = set()  # fixes whose test run is followed now
+        self.waker: Any = None  # async (node_id, model) -> number of packets
+        self.sleep: Any = asyncio.sleep  # replaceable in tests
         self._selftest_lock = asyncio.Lock()
 
     # -- the self-test scope (fix_selftest.py, D144) --
 
-    def schedule_self_test(self) -> None:
+    def schedule_self_test(self, *, retry_infra: bool = False) -> None:
         """Look for a draft a scope covers, in the background: after a run wrote one, after a test
         run ended, after the person gave a scope, and when a node connects."""
-        task = asyncio.ensure_future(self.self_test())
+        task = asyncio.ensure_future(self.self_test(retry_infra=retry_infra))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def self_test(self) -> IssueFix | None:
+    async def self_test(self, *, retry_infra: bool = False) -> IssueFix | None:
         """Apply the oldest waiting draft whose issue has an active scope (one at a time, like
         the click). A draft that does not qualify keeps waiting for the person's click."""
         async with self._selftest_lock:
@@ -851,6 +855,10 @@ class FixService:
                     )
                 )
             for fix in drafts:
+                # a draft that infrastructure stopped waits for a node to connect or for a new
+                # scope; taken at once again it would fail the same way, over and over
+                if not retry_infra and str(fix.error or "").startswith("infra:"):
+                    continue
                 try:
                     started = await self._self_apply(fix)
                 except Exception:  # one draft never stops the others
@@ -879,9 +887,9 @@ class FixService:
         if mandate is None:
             return None
         caller = Caller(fix.user_id, True, "gui")  # the person's click on the scope card
-        # no workshop now (the dev node sleeps): the draft waits, it did not fail
+        # no workshop now (it cannot be woken): the draft waits, it did not fail
         try:
-            node_id = await self._dev_node(caller)
+            node_id = await self._workshop(caller)
         except FixError:
             return None
         async with self.sessionmaker() as db:
@@ -1218,6 +1226,31 @@ class FixService:
             raise FixError(409, "no_workshop", "no connected dev node offers the workshop")
         return uuid.UUID(str(offers[0]["node_id"]))
 
+    async def _workshop(self, caller: Caller) -> uuid.UUID:
+        """The dev node with the workshop, woken when it sleeps: a sleeping node offers no tools,
+        so it is found by its config (``repo.edit``) and waited for until it offers the workshop."""
+        try:
+            return await self._dev_node(caller)
+        except FixError as exc:
+            if exc.code != "no_workshop" or self.waker is None:
+                raise
+        async with self.sessionmaker() as db:
+            nodes = list(await db.scalars(select(Node).order_by(Node.name)))
+        sent = 0
+        for node in nodes:
+            can_edit = "repo.edit" in (node.config or {}).get("capabilities", [])
+            if can_edit and not self.tools.sessions.is_connected(node.id):
+                sent += await self.waker(node.id, "workshop")
+        if not sent:
+            raise FixError(503, "node_asleep", "the workshop node is asleep and cannot be woken")
+        for _ in range(WAKE_WAITS):
+            await self.sleep(3)
+            try:
+                return await self._dev_node(caller)
+            except FixError:
+                continue
+        raise FixError(503, "node_asleep", "the workshop node did not wake up")
+
     async def _read(self, caller: Caller, node: uuid.UUID, cap: str, data: dict[str, Any]) -> Any:
         res = await self.tools.invoke(caller, node, cap, data)
         if not res.get("ok", True):
@@ -1268,9 +1301,16 @@ class FixService:
             try:
                 await self._apply_steps(caller, fix)
             except FixError as exc:
+                if is_infra_failure(exc.message):
+                    await self._infra(fix.id, exc.message)
+                    return
                 await self._failed(caller, fix.id, exc.message, retry=True)
             except ToolError as exc:
-                await self._failed(caller, fix.id, f"{exc.code}: {exc.message}", retry=True)
+                msg = f"{exc.code}: {exc.message}"
+                if is_infra_failure(msg):
+                    await self._infra(fix.id, msg)
+                    return
+                await self._failed(caller, fix.id, msg, retry=True)
             except Exception as exc:  # the outcome is unknown: say so, never "nothing happened"
                 log.exception("fix %s: applying failed", fix.id)
                 await self._failed(caller, fix.id, f"unexpected: {exc}", retry=False)
@@ -1280,7 +1320,7 @@ class FixService:
             issue = await db.get(ProjectNode, fix.issue_id)
         if issue is None:
             raise FixError(404, "not_found", "the issue is gone")
-        node = await self._dev_node(caller)
+        node = await self._workshop(caller)
         repo = {"repo": LIVE_REPO}
         status = await self._read(caller, node, "repo.status", repo)
         if not status.get("clean", False):
@@ -1431,6 +1471,9 @@ class FixService:
             "output": str(out.get("log") or "")[-6000:],
             "ended_at": _now().isoformat(),
         }
+        if state in ENDED_WITHOUT_RESULT:
+            await self._infra(fix_id, f"the tests ended {state}")
+            return
         if state == "passed":
             await self._set(fix_id, state="passed", tests=tests)
             return
@@ -1642,7 +1685,7 @@ class FixService:
         back yet (live 2026-12-10: a fix stayed "testing" for good after an overlay deploy)."""
         async with self.sessionmaker() as db:
             rows = list(await db.scalars(select(IssueFix).where(IssueFix.state == "testing")))
-        self.schedule_self_test()  # a draft may have waited for the dev node
+        self.schedule_self_test(retry_infra=True)  # a draft may have waited for the dev node
         for fix in rows:
             job = str((fix.tests or {}).get("job_id") or "")
             if not job or fix.decided_by is None or fix.id in self._following:
@@ -1776,3 +1819,22 @@ class FixService:
             )
             done += 1
         return done
+
+    async def _infra(self, fix_id: uuid.UUID, message: str) -> None:
+        await self._set(fix_id, state="draft", error=f"infra: {message}"[:2000])
+
+
+_INFRA_PATTERNS = (
+    "node offline",
+    "node_asleep",
+    "busy",
+    "cannot connect to the docker daemon",
+    "context deadline exceeded",
+)
+
+
+def is_infra_failure(message: str, state: str = "") -> bool:
+    if state in ENDED_WITHOUT_RESULT:
+        return True
+    lowered = message.lower()
+    return any(pat in lowered for pat in _INFRA_PATTERNS)

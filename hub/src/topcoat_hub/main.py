@@ -125,6 +125,7 @@ from topcoat_hub.security_headers import SecurityHeaders
 from topcoat_hub.segments import SegmentService
 from topcoat_hub.service import NodeService
 from topcoat_hub.services import Services, services_of
+from topcoat_hub.sheet_tools import SheetTools
 from topcoat_hub.sheets.service import SheetResearchService
 from topcoat_hub.steering import SteeringBoard
 from topcoat_hub.tools import ToolService
@@ -304,6 +305,7 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
             messages=s.message_tools,
             browser_shot=settings.browser_shot_allowed,
             wiki=WikiTools(s.sessionmaker),
+            sheets=SheetTools(s.sessionmaker),
             downloads=s.downloads,
             fit=FitService(s.sessionmaker),  # will a model fit a node (#672)
         ),
@@ -321,6 +323,7 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
     s.project_runs.fixes = s.fixes
     s.fixes.runs = s.project_runs
     s.fixes.bus = s.bus  # "fix blocked" reaches the inbox at once
+    s.fixes.waker = s.gateway.waker  # wake the dev node before applying fixes
 
     async def _answer_requests(user_id: uuid.UUID, task_id: uuid.UUID, event: str) -> None:
         store = ProjectStore(s.sessionmaker, SYSTEM, settings.hub_timezone)
