@@ -847,10 +847,11 @@ async def test_a_draft_that_stays_the_same_where_it_failed_is_refused(client: Te
     first = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, first.id)
     await asyncio.gather(*service._tasks)
-    # the failure names test_x.py: the same test again is refused, whatever else changes
+    why = await service.unchanged_at_failure(USER, issue.id, GOOD["edits"], GOOD["files"])
+    assert why and "same as the failed one" in why
+    # the failure names test_x.py, the repair fixes the code it calls: not refused
     other_edit = [{"path": "hub/src/topcoat_hub/x.py", "old": "a = 1\n", "new": "a = 3\n"}]
-    why = await service.unchanged_at_failure(USER, issue.id, other_edit, GOOD["files"])
-    assert why and "hub/tests/test_x.py" in why
+    assert await service.unchanged_at_failure(USER, issue.id, other_edit, GOOD["files"]) is None
     changed = [{"path": "hub/tests/test_x.py", "content": "def test_x():\n    assert 2 == 2\n"}]
     assert await service.unchanged_at_failure(USER, issue.id, GOOD["edits"], changed) is None
 

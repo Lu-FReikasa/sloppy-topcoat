@@ -1472,9 +1472,12 @@ class FixService:
         edits: list[dict[str, str]],
         files: list[dict[str, str]],
     ) -> str | None:
-        """Why a new draft is refused at once: it writes the same as the issue's last failed draft
-        into the files the failure named (None when it changes something there, or when the last
-        draft did not fail). Call it before :meth:`create` (which discards older drafts)."""
+        """Why a new draft is refused at once: it writes the same as the issue's last failed
+        draft (None when it changes something, or when the last draft did not fail). A plan made
+        anew must change the files the failure named; a whole draft repaired may be right to
+        change another one only (live 2026-12-12, 2.54: mypy named the caller, the fault was the
+        missing ``async`` in the called module). Call it before :meth:`create` (which discards
+        older drafts)."""
         last = None
         for f in reversed(await self.of_issue(user_id, issue_id)):
             if f.state != "discarded":
@@ -1483,6 +1486,13 @@ class FixService:
         if last is None or last.state != "failed":
             return None
         before_edits, before_files = list(last.edits or []), list(last.files or [])
+        if repairable(last):
+            everywhere = [x.get("path", "") for x in [*before_edits, *before_files, *edits, *files]]
+            if failure_print.at_spot(edits, files, everywhere) == failure_print.at_spot(
+                before_edits, before_files, everywhere
+            ):
+                return "the draft is the same as the failed one: it would fail the same way"
+            return None
         spot = failure_print.spot_paths(
             [x.get("path", "") for x in [*before_edits, *before_files]],
             str(last.error or ""),
