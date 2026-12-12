@@ -1246,7 +1246,8 @@ ISSUE_STEPS: dict[str, Any] = {
                 ' "steps": [{"path": "<file as in the parts>", "symbol": "<the name of the '
                 "place: Class.method, function, component, Component.innerFunction, CONSTANT, "
                 "a JSON key path like issues.tests, a Markdown heading, a CSS selector, or "
-                'imports>", "where": "in" | "before" | "after" | "end" | "new", "near": "<only '
+                'imports>", "where": "in" | "before" | "after" | "end" | "new" | "file", '
+                '"near": "<only '
                 'for new: the existing symbol the new code goes after>", "do": "<one or two '
                 'sentences: what to change there>", "needs": [<numbers of earlier steps of this '
                 "plan it builds on: 1, 2, ...; never line numbers>]}],"
@@ -1259,7 +1260,9 @@ ISSUE_STEPS: dict[str, Any] = {
                 'function) right before or after it; "end" adds at the end of the file (the '
                 'symbol may then be empty); "new" adds code that does not exist yet: "symbol" '
                 'is its new name, "near" the existing symbol it goes after (no near: the end of '
-                'the file); an import is "in" the symbol "imports". The hub '
+                'the file); "file" writes a NEW file (a new module) whole in this one step: '
+                '"path" is the new file, "symbol" empty, no other step on it; an import is "in" '
+                'the symbol "imports". The hub '
                 "finds the lines and lists the nearest names when a symbol is not there. A fix "
                 "that failed before keeps its edits: plan only what repairs it. Paths lie under "
                 "hub/, proto/, docs/ or web/src/ "
