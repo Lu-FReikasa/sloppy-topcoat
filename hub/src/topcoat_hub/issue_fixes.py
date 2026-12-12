@@ -122,6 +122,9 @@ MAX_BYTES = 300_000
 AUTO_RETRIES = 2
 # the same failure (failure_print.py) this many times in a row: no further automatic draft
 SAME_FAILURE_STOP = 2
+# a repair sees the draft and its error and changes it, so the same print twice can be progress
+# (live 2026-12-12, 2.53: "assert 3 == 2", then "assert 2 == 1", one round short of green)
+REPAIR_SAME_FAILURE_STOP = 3
 # red drafts in a row a repair goes on through (fix_repair.py): each round is one small fresh run on
 # the draft and its error, and the same failure twice stops it anyway (SAME_FAILURE_STOP)
 REPAIR_ROUNDS = 5
@@ -1004,7 +1007,13 @@ class FixService:
         if not problems:  # the draft as it will stand, read without running it (draft_checks)
             from topcoat_hub import draft_checks
 
+            edits, added, notes = draft_checks.add_missing_imports(edits, new_files or [], after)
+            for f in new_files or []:
+                f["content"] = added.get(f["path"], f["content"])
+            if notes:
+                log.info("fix check: %s", "; ".join(notes))
             done = {p: t for p, t in after.items() if p in paths and t is not None}
+            done |= {p: t for p, t in added.items() if p in done}
             done |= {f["path"]: f["content"] for f in new_files or []}
 
             async def read_more(more: list[str]) -> dict[str, str | None]:
@@ -1362,14 +1371,18 @@ class FixService:
                 break
         prints = [failure_print.of_fix(f) for f in failed]
         same = failure_print.repeats(prints)
-        if same >= SAME_FAILURE_STOP:
-            await self._blocked(fix, f"the same failure {same} times in a row: {prints[0]}")
-            return
         # a whole red draft is repaired round by round from its code and its error, a fresh
         # context each round (the maintainer, 2026-12-11), not planned anew
         repair = repairable(fix)
-        if len(failed) > (REPAIR_ROUNDS if repair else AUTO_RETRIES):
-            await self._blocked(fix, f"{len(failed)} drafts failed in a row")
+        if same >= (REPAIR_SAME_FAILURE_STOP if repair else SAME_FAILURE_STOP):
+            await self._blocked(fix, f"the same failure {same} times in a row: {prints[0]}")
+            return
+        # a repair's rounds are the red whole drafts: the plans that never became one before it
+        # do not use them up (live 2026-12-12, 2.54: stopped after its first whole draft, seven
+        # refused plans before it)
+        tried = [f for f in failed if repairable(f)] if repair else failed
+        if len(tried) > (REPAIR_ROUNDS if repair else AUTO_RETRIES):
+            await self._blocked(fix, f"{len(tried)} drafts failed in a row")
             return
         if repair:
             await self._start_repair(fix, why)

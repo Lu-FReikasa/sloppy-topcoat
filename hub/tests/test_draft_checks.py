@@ -395,3 +395,43 @@ def test_spaces_at_line_ends_and_unused_unpacked_names_are_mended() -> None:
     assert "_subs, parsed = split()" in clean and "for _key, value in" in clean
     assert any("unused unpacked names" in n for n in notes)
     assert dc.tidy("docs/x.md", "a  \n") == ("a  \n", [])
+
+
+def test_a_name_of_a_new_module_gets_its_import() -> None:
+    new = {
+        "path": "hub/src/topcoat_hub/sheet_tools.py",
+        "content": "SHEETS_ID = 1\n\n\nclass SheetTools:\n    pass\n",
+    }
+    old = "from topcoat_hub.wiki_tools import WikiTools\n"
+    after = {
+        "hub/src/topcoat_hub/service.py": (
+            "import uuid\n\n" + old + "\nx = (uuid, WikiTools, SheetTools(), SHEETS_ID)\n"
+        )
+    }
+    edit = {"path": "hub/src/topcoat_hub/service.py", "old": "x = 1", "new": "x = 2"}
+    edits, changed, notes = dc.add_missing_imports([edit], [new], after)
+    text = changed["hub/src/topcoat_hub/service.py"]
+    assert (
+        "import uuid\n\nfrom topcoat_hub.sheet_tools import SHEETS_ID, SheetTools\n" + old in text
+    )
+    assert notes == ["hub/src/topcoat_hub/service.py: import of SHEETS_ID, SheetTools added"]
+    assert after["hub/src/topcoat_hub/service.py"].replace(edits[1]["old"], edits[1]["new"]) == text
+
+
+def test_nothing_is_imported_that_is_bound_already() -> None:
+    new = {"path": "hub/src/topcoat_hub/tools_x.py", "content": "def helper():\n    pass\n"}
+    after = {"hub/src/topcoat_hub/a.py": "import os\n\n\ndef f(helper):\n    return helper(os)\n"}
+    edit = {"path": "hub/src/topcoat_hub/a.py", "old": "a", "new": "b"}
+    assert dc.add_missing_imports([edit], [new], after) == ([edit], {}, [])
+
+
+def test_a_raise_in_except_gets_its_cause() -> None:
+    text = (
+        "def f(x):\n    try:\n        int(x)\n    except ValueError:\n"
+        "        raise KeyError('ü')\n    except TypeError as exc:\n        if x:\n"
+        "            raise KeyError(\n                x\n            )\n        raise\n"
+    )
+    done, count = dc.with_raise_causes("a.py", text)
+    assert count == 2
+    assert "raise KeyError('ü') from None\n" in done
+    assert "            ) from exc\n        raise\n" in done

@@ -80,6 +80,12 @@ by itself (`issue_fixes.next_draft`), with what went wrong and the code at the f
 person through the inbox, after `AUTO_RETRIES` (2) failed drafts in a row, or when the same failure comes twice
 (`failure_print.py`). The next drafts keep the model the person pinned *(#278)*.
 
+A red draft that was whole is not planned anew but **repaired round by round** (`issue_repair`, `fix_repair.py`):
+up to `REPAIR_ROUNDS` (5) red whole drafts in a row (refused plans before them do not count), stopping when the same
+failure comes three times. What a machine can mend it mends without a round: spaces at line ends, unused imports and
+unpacked names, a `raise` in `except` without its cause, and a missing import of a name from a module the draft
+itself writes new (`draft_checks.py`).
+
 ## What the status line says *(#278)*
 
 Each issue program reports its own **outcome**; the task's status line is the sentence for it

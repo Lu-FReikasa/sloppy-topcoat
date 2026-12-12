@@ -149,3 +149,24 @@ def test_a_mypy_attribute_error_names_the_class() -> None:
         '"_node_service"  [attr-defined]'
     )
     assert fix_repair.named_symbols(text) == ["FixService"]
+
+
+@pytest.mark.asyncio
+async def test_an_unchanged_symbol_block_does_not_throw_away_the_repaired_test() -> None:
+    same = (
+        f"### {SOURCE}\n<<<<<<< REPLACE SYMBOL Shape\n@dataclass\nclass Shape:\n    a: int\n"
+        "    b: int\n    tags: list[str] = field(default_factory=list)\n>>>>>>> END\n\n"
+    )
+    out = await fix_repair.run_repair(
+        FakeAsk(same + GOOD), read, "t", "s", EDITS, FILES, "the tests ended failed", OUTPUT
+    )
+    assert out.failed == ""
+    assert "Shape(1, 2).a == 1" in out.files[0]["content"]
+
+
+def test_a_mypy_call_error_names_the_class() -> None:
+    text = (
+        'a.py:95: error: Missing positional arguments "code", "message" in call to "ToolError"\n'
+        'a.py:96: error: Argument 1 to "Shape" has incompatible type "str"\n'
+    )
+    assert fix_repair.named_symbols(text) == ["ToolError", "Shape"]
