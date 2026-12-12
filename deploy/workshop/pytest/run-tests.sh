@@ -147,5 +147,10 @@ if [ "$rc" -ne 0 ]; then
   # the run output is kept from its end only: say again which hub tests failed
   echo "=== hub failures (again)"
   grep -E "$SUMMARY" /tmp/hub-tests.log | head -n 15 | cut -c1-220
+  # why they failed: a summary line often says only "assert 'failed' == 'passed'", the exception
+  # behind it stands in a captured log far above the cut (live 2026-12-12, 2.53)
+  echo "=== the errors behind them (times seen)"
+  grep -E "^(E +)?[A-Za-z_.]*(Error|Exception): " /tmp/hub-tests.log | cut -c1-200 | sort | uniq -c \
+    | sort -rn | head -n 8
 fi
 exit $rc
