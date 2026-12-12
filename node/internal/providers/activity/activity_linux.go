@@ -181,7 +181,7 @@ func batteryState(root string) (onBattery, known bool) {
 type logindSession struct {
 	active, remote, idleHint bool
 	idleSince                time.Duration // IdleSinceHintMonotonic; 0 = unknown
-	service   bool // class manager or background: no seat, IdleHint never set
+	service                  bool          // class manager or background: no seat, IdleHint never set
 }
 
 func parseSession(b []byte) logindSession {
