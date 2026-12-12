@@ -32,6 +32,9 @@ esac
 # --- wake: the test host sleeps when idle (#947); the hub wakes it by name (#949) --------------
 # TOPCOAT_CI_NODE names the host's node on the hub; the hub is asked on TOPCOAT_OVERLAY_HOST with the
 # admin token of its hub.env, so no token leaves that machine. Without both, the script only waits.
+# a run holds the test host awake: its node's idle sleep would suspend it mid-suite (2026-12-12)
+INHIBIT="systemd-inhibit --what=sleep --mode=block --who=remote-ci --why=tests"
+
 wake_host() {
   ssh -o ConnectTimeout=5 -o BatchMode=yes "$host" true 2>/dev/null && return 0
   local node="${TOPCOAT_CI_NODE:-}" hubhost="${TOPCOAT_OVERLAY_HOST:-}"
@@ -114,7 +117,7 @@ fi
 scp -q "$here/remote-hub-tests.sh" "$host:$dir/remote-hub-tests.sh"
 
 uvrun() { # uvrun <shell command inside the hub directory>
-  ssh "$host" "mkdir -p ~/$dir/venv ~/$dir/uvcache && docker run --rm -v ~/$dir/src:/src -v ~/$dir/venv:/venv -v ~/$dir/uvcache:/uvcache -e UV_PROJECT_ENVIRONMENT=/venv -e UV_CACHE_DIR=/uvcache -e UV_LINK_MODE=copy -w /src/hub tc-ci-uv bash -c 'uv sync --quiet --frozen; $1'"
+  ssh "$host" "mkdir -p ~/$dir/venv ~/$dir/uvcache && $INHIBIT docker run --rm -v ~/$dir/src:/src -v ~/$dir/venv:/venv -v ~/$dir/uvcache:/uvcache -e UV_PROJECT_ENVIRONMENT=/venv -e UV_CACHE_DIR=/uvcache -e UV_LINK_MODE=copy -w /src/hub tc-ci-uv bash -c 'uv sync --quiet --frozen; $1'"
 }
 hub_py_changed() { grep '^hub/.*\.py$' "$CHANGED_FILE" | while IFS= read -r f; do [ -e "$f" ] && printf '%s\n' "${f#hub/}"; done; }
 
@@ -148,9 +151,9 @@ case "$mode" in
       echo "no test is named after the changed files; running everything"
     fi
     # shellcheck disable=SC2086
-    ssh "$host" "WORKERS=${WORKERS:-10} TOPCOAT_CI_DIR=\$HOME/$dir bash ~/$dir/remote-hub-tests.sh $sel"
+    ssh "$host" "WORKERS=${WORKERS:-10} TOPCOAT_CI_DIR=\$HOME/$dir $INHIBIT bash ~/$dir/remote-hub-tests.sh $sel"
     ;;
   tests)
-    ssh "$host" "WORKERS=${WORKERS:-10} TOPCOAT_CI_DIR=\$HOME/$dir bash ~/$dir/remote-hub-tests.sh $*"
+    ssh "$host" "WORKERS=${WORKERS:-10} TOPCOAT_CI_DIR=\$HOME/$dir $INHIBIT bash ~/$dir/remote-hub-tests.sh $*"
     ;;
 esac

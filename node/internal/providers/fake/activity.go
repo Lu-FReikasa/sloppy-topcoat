@@ -147,6 +147,20 @@ func (s fakeSleeper) Sleep(context.Context) error {
 }
 
 // Slept counts the sleeps the fake machine went through.
+// Blocked is the fake machine's sleep hold (power.Blocker), set with SetSleepHold.
+func (s fakeSleeper) Blocked(context.Context) string {
+	s.w.mu.Lock()
+	defer s.w.mu.Unlock()
+	return s.w.sleepHold
+}
+
+// SetSleepHold makes another process hold the fake machine awake ("" = nobody).
+func (w *World) SetSleepHold(why string) {
+	w.mu.Lock()
+	w.sleepHold = why
+	w.mu.Unlock()
+}
+
 func (w *World) Slept() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
