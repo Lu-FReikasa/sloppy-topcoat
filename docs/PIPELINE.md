@@ -86,6 +86,9 @@ failure comes three times. What a machine can mend it mends without a round: spa
 unpacked names, a `raise` in `except` without its cause, and a missing import of a name from a module the draft
 itself writes new (`draft_checks.py`).
 
+Before the whole suite a quick check runs, one file at a time, the draft's own tests and the existing tests of the
+modules it edits (`quick_tests`, at most four files).
+
 A repair may also extend an existing test file that the failure names (a fake that must learn what the change asks of
 it), as long as no assertion goes. A new service class that nothing outside the tests builds is refused before any run
 and planned anew with the step that wires it in: green tests with mocks do not show that code ever runs.

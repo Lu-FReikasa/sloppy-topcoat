@@ -924,7 +924,9 @@ async def test_the_follow_of_a_test_run_counts_wall_clock_time_not_calls(
     await service.apply(ADMIN, fix.id)
     await asyncio.gather(*service._tasks)
     assert (await service.get(USER, fix.id)).state == "passed"
-    assert sum(1 for c in tools.calls if c[1] == "repo.test_status") == 301
+    # 300 running answers, the end of the quick check (test_x.py, of the edited module) and
+    # the end of the whole run
+    assert sum(1 for c in tools.calls if c[1] == "repo.test_status") == 302
 
     # the limit is wall-clock time: a run that never ends is left after it
     monkeypatch.setattr(fx, "TEST_POLL_LIMIT", 0.2)
@@ -1206,3 +1208,21 @@ def test_spaces_at_line_ends_go_and_a_later_edit_still_fits_exactly() -> None:
         assert text.count(e["old"]) == 1
         text = text.replace(e["old"], e["new"], 1)
     assert text == state[path] == "def a():\n    x = 2\n\n    return x\n"
+
+
+def test_the_quick_check_runs_the_tests_of_what_a_draft_edits() -> None:
+    own, maybe = fx.quick_tests(
+        [
+            {"path": "hub/src/topcoat_hub/issue_fixes.py"},
+            {"path": "hub/src/topcoat_hub/sheets/store.py"},
+            {"path": "hub/tests/test_other.py"},
+            {"path": "web/src/a.ts"},
+        ],
+        [{"path": "hub/tests/test_new.py"}, {"path": "hub/src/topcoat_hub/new.py"}],
+    )
+    assert own == ["hub/tests/test_new.py", "hub/tests/test_other.py"]
+    assert maybe == [
+        "hub/tests/test_issue_fixes.py",
+        "hub/tests/test_store.py",
+        "hub/tests/test_sheets_store.py",
+    ]

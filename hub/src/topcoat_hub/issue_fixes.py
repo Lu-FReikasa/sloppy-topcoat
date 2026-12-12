@@ -212,15 +212,32 @@ def tidy_edits(
     return tidied, state
 
 
-def quick_test(files: list[dict[str, str]] | None) -> str | None:
-    """The draft's new hub test file as the workshop names it (relative to hub/), or None: the
-    file a quick check runs alone before the whole suite."""
-    for f in files or []:
-        path = str(f.get("path") or "")
-        name = path.rsplit("/", 1)[-1]
-        if path.startswith("hub/tests/") and name.startswith("test_") and name.endswith(".py"):
-            return path.removeprefix("hub/")
-    return None
+MAX_QUICK = 4  # test files of one quick check, about a minute each
+
+
+def _hub_test(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return path.startswith("hub/tests/") and name.startswith("test_") and name.endswith(".py")
+
+
+def quick_tests(
+    edits: list[dict[str, str]] | None, files: list[dict[str, str]] | None
+) -> tuple[list[str], list[str]]:
+    """``(own, maybe)``: the hub test files a quick check runs one by one before the whole suite.
+    ``own``: the draft's new test files and the existing ones it edits. ``maybe``: the tests of
+    the modules it edits, run when they exist (live 2026-12-12, 2.53: the draft broke
+    test_issue_fixes.py, found each round only after the whole suite)."""
+    own = [str(f.get("path") or "") for f in files or []]
+    own += [str(e.get("path") or "") for e in edits or []]
+    own = list(dict.fromkeys(p for p in own if _hub_test(p)))
+    maybe: list[str] = []
+    for e in edits or []:
+        path = str(e.get("path") or "")
+        if not (path.startswith("hub/src/topcoat_hub/") and path.endswith(".py")):
+            continue
+        parts = path.removeprefix("hub/src/topcoat_hub/").removesuffix(".py").split("/")
+        maybe += [f"hub/tests/test_{parts[-1]}.py", f"hub/tests/test_{'_'.join(parts)}.py"]
+    return own, [p for p in dict.fromkeys(maybe) if p not in own]
 
 
 def touches_web(paths: list[str]) -> bool:
@@ -1201,6 +1218,10 @@ class FixService:
         topic = f"{topic_of(issue.number)}-{fix.id.hex[:6]}"
         branch = f"topcoat/{topic}"
         await self._set(fix.id, base_commit=base, branch=branch)
+        own, maybe = quick_tests(fix.edits, fix.files)
+        existing = await self.read_live(fix.user_id, maybe) if maybe else {}
+        quick = [*own, *[p for p in maybe if existing.get(p)]]
+        quick = [p.removeprefix("hub/") for p in quick][:MAX_QUICK]
         await self._run(caller, node, fix, "repo.start", {**repo, "topic": topic})
         try:
             for e in fix.edits:
@@ -1217,13 +1238,12 @@ class FixService:
             message = f"Fix {issue.number}: {fix.summary or issue.title}"[:300]
             await self._run(caller, node, fix, "repo.commit", {**repo, "message": message})
             head = await self._read(caller, node, "repo.status", repo)
-            quick = quick_test(fix.files)
-            if quick:
-                # the draft's own new test first, alone (a minute), the whole suite only when it
-                # is green (live 2026-12-11: nine of fifteen red drafts failed in their own test,
-                # each found after the whole run of seven minutes)
+            # the draft's own tests and the tests of what it edits first, one file at a time
+            # (about a minute each), the whole suite only when they are green (live 2026-12-11:
+            # nine of fifteen red drafts failed in their own test, each found after the whole run)
+            for one in quick:
                 started = await self._run(
-                    caller, node, fix, "repo.test_start", {**repo, "path": quick}
+                    caller, node, fix, "repo.test_start", {**repo, "path": one}
                 )
                 await self._set(
                     fix.id,
@@ -1234,7 +1254,7 @@ class FixService:
                         "job_id": str((started or {}).get("job_id") or ""),
                         "state": "running",
                         "phase": "quick",
-                        "quick": quick,
+                        "quick": one,
                         "started_at": _now().isoformat(),
                         "notes": notes,
                     },
@@ -1271,7 +1291,7 @@ class FixService:
                 "state": "running",
                 "started_at": _now().isoformat(),
                 "notes": notes,  # what makes the recorded diff not whole (the roll-out reads it)
-                **({"quick": f"{quick}: passed"} if quick else {}),
+                **({"quick": f"{', '.join(quick)}: passed"} if quick else {}),
             },
         )
         await self._follow(caller, fix.id, node, job)
