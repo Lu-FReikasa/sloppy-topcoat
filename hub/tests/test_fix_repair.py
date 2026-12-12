@@ -140,3 +140,12 @@ async def test_a_draft_the_live_code_moved_away_from_is_not_repaired() -> None:
     ask = FakeAsk()
     out = await fix_repair.run_repair(ask, read, "t", "s", moved, FILES, "red", OUTPUT)
     assert "passt nicht mehr zum Code" in out.failed and ask.asked == []
+
+
+def test_a_mypy_attribute_error_names_the_class() -> None:
+    """Live 2026-12-12 (2.53): mypy quotes the class in double quotes; the repair must see it."""
+    text = (
+        'src/topcoat_hub/issue_fixes.py:1669: error: "FixService" has no attribute '
+        '"_node_service"  [attr-defined]'
+    )
+    assert fix_repair.named_symbols(text) == ["FixService"]
