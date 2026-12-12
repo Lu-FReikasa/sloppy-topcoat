@@ -37,7 +37,7 @@ TASK_CHARS = 6000
 _NUMBERED = re.compile(r"^\s*\d+\s*[:|\t]\s?")  # "120: def x()" - a line number copied along
 # "147-148", "l. 120", "line 88": a line number given as the anchor (live 2026-11-23, 2.18.3)
 _LINE_NUMBER = re.compile(r"^\s*(?:l\.|lines?|zeilen?)?\s*\d+(?:\s*[-–]\s*\d+)?\s*$", re.I)  # noqa: RUF001
-WHERE = ("in", "before", "after", "end", "new")
+WHERE = ("in", "before", "after", "end", "new", "file")
 
 
 def _needs(s: dict[str, Any]) -> list[Any]:
@@ -61,7 +61,8 @@ class Step:
     do: str
     after: list[int] = field(default_factory=list)
     symbol: str = ""  # Class.method, function, JSON key path, heading, CSS selector (1.10)
-    where: str = "in"  # in, before, after the symbol, the end of the file, or "new" (see below)
+    where: str = "in"  # in, before, after the symbol, the end of the file, "new" (see below), or
+    # "file": the step writes the NEW file ``path`` whole (2026-12-12: a new module was refused)
     near: str = ""  # where: "new": the existing symbol the new code goes after (#238)
 
 
@@ -210,7 +211,9 @@ def parse_plan(text: str, *, repair: bool = False) -> tuple[Plan | None, list[st
             problems.append(f"step {n}: {path!r} is not a file under {PLACES}")
         elif where not in WHERE:
             problems.append(f"step {n} ({path}): where is one of {', '.join(WHERE)}, not {where!r}")
-        elif not symbol and where not in ("end", "new") and _LINE_NUMBER.match(anchor or "0"):
+        elif (
+            not symbol and where not in ("end", "new", "file") and _LINE_NUMBER.match(anchor or "0")
+        ):
             problems.append(
                 f"step {n} ({path}): name the symbol the change is at (function, Class.method, "
                 "component, JSON key path, heading), not a line number"
@@ -527,7 +530,20 @@ def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
     """What is wrong with the plan held against the live code: a file that is not there, an anchor
     that does not stand in it exactly once, a "new" test file that exists."""
     problems: list[str] = []
+    created: set[str] = set()
     for s in plan.steps:
+        if s.where == "file":
+            if files.get(s.path) is not None:
+                problems.append(f"step {s.n}: {s.path} exists already; change it with in/after/end")
+            elif s.path in created:
+                problems.append(f"step {s.n}: {s.path} is written in one step (where: file)")
+            created.add(s.path)
+            continue
+        if s.path in created:
+            problems.append(
+                f"step {s.n}: {s.path} is a new file; write it whole in its one step (where: file)"
+            )
+            continue
         if s.path not in files:
             continue  # not read: the step finds out
         text = files[s.path]
@@ -615,6 +631,8 @@ def where_text(step: Step) -> str:
             "new": "new code next to",
         }[step.where]
         return f"{how} `{step.symbol}`"
+    if step.where == "file":
+        return "a NEW file: write it whole"
     if step.where == "end":
         return "at the end of the file"
     return f"at `{step.anchor}`"
@@ -911,9 +929,14 @@ async def run_steps(
         return text[-DONE_CHARS:]
 
     total = len(plan.steps) + 1
+    created: list[dict[str, str]] = []  # new files the steps wrote whole (where: file)
     for step in plan.steps:
         text = state.get(step.path) or ""
-        code = code_at(text, step, written.get(step.path, []))
+        code = (
+            "(a NEW file: answer with the whole file as one FILE block for this path)"
+            if step.where == "file"
+            else code_at(text, step, written.get(step.path, []))
+        )
         inputs = {
             "task": task,
             "plan": overview,
@@ -924,6 +947,29 @@ async def run_steps(
         }
         first = len(out.edits) + 1
         now = state
+
+        async def check_file(answer: str, step: Step = step) -> tuple[Any, list[str]]:
+            edits, new_files, bad = read_answer(answer, step.path)
+            mine = [f for f in new_files if f["path"] == step.path]
+            if edits or len(mine) != 1 or len(new_files) != 1:
+                bad.append(f"this step gives exactly one file, {step.path}, and no edits")
+            if not bad:
+                bad += draft_checks.file_problems(step.path, mine[0]["content"], new=True)
+            return mine, bad
+
+        if step.where == "file":
+            made, bad, model, tries = await _one_step(ask, inputs, check_file)
+            if bad:
+                out.log.append(f"Schritt {step.n} ({step.path}, {model or '?'}): abgelehnt")
+                out.failed = f"Schritt {step.n} ({step.path}) passte zweimal nicht: " + "; ".join(
+                    bad
+                )
+                return out
+            created += made
+            state[step.path] = made[0]["content"]  # later steps and the test read it
+            note = "neue Datei" if tries == 1 else "neue Datei im 2. Versuch"
+            out.log.append(f"Schritt {step.n} ({step.path}, {model or '?'}): {note}")
+            continue
 
         async def check(
             answer: str, step: Step = step, first: int = first, now: dict[str, Any] = now
@@ -1011,7 +1057,8 @@ async def run_steps(
         out.log.append(f"Test ({plan.test_path}, {model or '?'}): abgelehnt")
         out.failed = "der Test passte zweimal nicht: " + "; ".join(bad)
         return out
-    out.files = [f for f in base_files if f["path"] != plan.test_path] + test
+    mine = {plan.test_path} | {f["path"] for f in created}
+    out.files = [f for f in base_files if f["path"] not in mine] + created + test
     note = "ok" if tries == 1 else "ok im 2. Versuch"
     out.log.append(f"Test ({plan.test_path}, {model or '?'}): {note}")
     return out

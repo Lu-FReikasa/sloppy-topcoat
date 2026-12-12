@@ -660,3 +660,53 @@ def test_the_test_step_sees_the_fields_of_the_data_classes() -> None:
     [shape] = data_shapes("hub/src/topcoat_hub/x.py", text)
     assert shape == "@dataclass\nclass Plan:\n    summary: str\n    test_path: str"
     assert data_shapes("web/src/x.ts", text) == []
+
+
+NEW_MODULE = "hub/src/topcoat_hub/y_tools.py"
+
+
+@pytest.mark.asyncio
+async def test_a_step_writes_a_new_module_whole_and_later_steps_see_it() -> None:
+    """Live 2026-12-12 (2.54): a plan with a new module was refused three times, because every
+    step on it "does not exist in the live code". A step with where "file" writes it whole."""
+    doc = {
+        "summary": "Neues Modul",
+        "steps": [
+            {"path": NEW_MODULE, "where": "file", "do": "a module with def tools()"},
+            {"path": PATH, "anchor": "import re", "do": "import the module", "after": [1]},
+        ],
+        "test": {"path": "hub/tests/test_y_tools.py", "do": "tools() lists one tool"},
+    }
+    module = json.dumps(
+        {"edits": [], "files": [{"path": NEW_MODULE, "content": "def tools():\n    return [1]\n"}]}
+    )
+    new_test = {"path": "hub/tests/test_y_tools.py", "content": "def test(): pass\n"}
+    test = json.dumps({"edits": [], "files": [new_test]})
+    step2 = edit("import re\n", "import re\n\nfrom topcoat_hub import y_tools\n")
+    asker = Asker([module, step2, test])
+    out = await fs.run_steps(asker, read, "Neues Modul", json.dumps(doc), "p")
+    assert out.failed == "", out.failed
+    assert [f["path"] for f in out.files] == [NEW_MODULE, "hub/tests/test_y_tools.py"]
+    assert len(out.edits) == 1 and "y_tools" in out.edits[0]["new"]
+    assert "NEW file" in asker.calls[0][1]["step"]
+    assert "def tools()" in asker.calls[2][1]["code"]  # the test step reads the new module
+
+
+def test_a_new_file_step_on_an_existing_file_or_a_second_step_on_it_is_refused() -> None:
+    plan_, problems = fs.parse_plan(
+        json.dumps(
+            {
+                "summary": "s",
+                "steps": [
+                    {"path": PATH, "where": "file", "do": "x"},
+                    {"path": NEW_MODULE, "where": "file", "do": "y"},
+                    {"path": NEW_MODULE, "symbol": "tools", "do": "z"},
+                ],
+                "test": {"path": "hub/tests/test_y.py", "do": "t"},
+            }
+        )
+    )
+    assert plan_ is not None and problems == []
+    found = fs.plan_problems(plan_, {PATH: CODE, NEW_MODULE: None})
+    assert any("exists already" in p for p in found)
+    assert any("write it whole in its one step" in p for p in found)
