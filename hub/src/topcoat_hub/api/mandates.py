@@ -128,7 +128,7 @@ async def allow_self_tests(
         )
     except ProjectError as exc:
         raise _refused(exc) from exc
-    services(request).fixes.schedule_self_test()  # a draft may be waiting already
+    services(request).fixes.schedule_self_test(retry_infra=True)  # a draft may be waiting already
     return {"mandate": mandate_view(mandate)}
 
 

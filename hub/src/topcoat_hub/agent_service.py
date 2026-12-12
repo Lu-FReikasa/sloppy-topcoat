@@ -48,6 +48,7 @@ from topcoat_hub.model_fit_tool import FitService
 from topcoat_hub.models import AgentTask
 from topcoat_hub.project_store import APPLICATION
 from topcoat_hub.project_tools import PROJECT_NODE_ID, ProjectTools
+from topcoat_hub.sheet_tools import SheetTools
 from topcoat_hub.tools import Caller, ToolError, ToolService, project_scope_of
 from topcoat_hub.topcoat_self import TOPCOAT_NODE_ID, TopcoatService
 from topcoat_hub.wiki_tools import WIKI_NODE_ID, WikiTools
@@ -330,6 +331,7 @@ class ToolsAdapter:
         messages: MessageTools | None = None,
         browser_shot: bool = False,
         wiki: WikiTools | None = None,
+        sheets: SheetTools | None = None,
         downloads: DownloadsService | None = None,
         fit: FitService | None = None,
     ) -> None:
@@ -343,6 +345,7 @@ class ToolsAdapter:
         self.project = project
         self.messages = messages
         self.wiki = wiki  # read-only, released pages, Projekte and Verwaltung only (wiki_tools.py)
+        self.sheets = sheets  # read-only, chord sheets, chat and sheets only (sheet_tools.py)
         self.downloads = downloads  # the nodes' model downloads, admins only (D134 S2)
         self.fit = fit  # will a model fit a node, computed, admins only (#672)
 
@@ -366,6 +369,8 @@ class ToolsAdapter:
                 tools = [*tools, *await self.knowledge.offer(caller.user_id)]
             if self.wiki is not None:
                 tools = [*tools, *await self.wiki.offer(caller)]
+            if self.sheets is not None:
+                tools = [*tools, *await self.sheets.offer(caller)]
             return tools
         # D99: a file change is never a direct call of the agent; it comes back as a proposal the
         # user confirms one by one (ToolService.writable), so it is not in this list
@@ -373,6 +378,8 @@ class ToolsAdapter:
         usable = [t for t in usable if t["capability"] not in WORKSHOP_EDITS]
         if usable and self.knowledge is not None:
             usable = [*usable, *await self.knowledge.offer(caller.user_id)]
+        if usable and self.sheets is not None:
+            usable = [*usable, *await self.sheets.offer(caller)]
         if usable and self.inventory is not None:
             listing = await self.inventory.offer(caller)
             if listing:

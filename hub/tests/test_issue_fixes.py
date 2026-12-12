@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -190,6 +191,8 @@ class FakeTools:
         self.log = log
         self.edit_fails = edit_fails
         self.node = uuid.uuid4()
+        self.sessions = MagicMock()
+        self.sessions.is_connected.return_value = True
 
     async def proposable_tools(self, caller: Caller) -> list[dict[str, Any]]:
         return [{"capability": "repo.edit", "node_id": str(self.node), "node": "dev-node"}]
