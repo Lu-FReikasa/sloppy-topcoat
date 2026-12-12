@@ -564,6 +564,14 @@ def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
     """What is wrong with the plan held against the live code: a file that is not there, an anchor
     that does not stand in it exactly once, a "new" test file that exists."""
     problems: list[str] = []
+    # a step on a file that is not there writes it new, however the model marked it (live
+    # 2026-12-12, 2.54: "in" on the new module was refused as "does not exist")
+    missing = {s.path for s in plan.steps if s.path in files and files[s.path] is None}
+    if missing:
+        for s in plan.steps:
+            if s.path in missing:
+                s.where = "file"
+        plan.steps, _ = merge_new_files(plan.steps)
     created: set[str] = set()
     for s in plan.steps:
         if s.where == "file":
