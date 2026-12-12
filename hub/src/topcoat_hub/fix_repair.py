@@ -80,6 +80,9 @@ _NAME_PATTERNS = (
     re.compile(r"\b([A-Z]\w*)\(\.\.\.\) (?:has no field|misses|takes at most)"),  # draft_checks
     re.compile(r"\b([A-Za-z_]\w*)\(\) takes no keyword argument"),  # draft_checks
     re.compile(r"\b([A-Z]\w*) has no attribute\b"),  # draft_checks
+    # mypy: "FixService" has no attribute "_sleep" (live 2026-12-12, 2.53: the repair never saw the
+    # class and wrote the same invented attributes twice)
+    re.compile(r'"([A-Za-z_]\w*)" has no attribute\b'),
 )
 _NOT_NAMES = {"object", "str", "int", "dict", "list", "tuple", "NoneType", "type", "module"}
 
