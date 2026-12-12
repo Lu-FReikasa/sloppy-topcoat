@@ -1930,6 +1930,9 @@ async def list_fixes(
     # the settled plan of the investigation, which "Plan umsetzen" carries out in steps
     plan = await services(request).project_runs.issue_plan(user.uuid, node_id)
     # the person's probe mandate: whether the investigation may try (issue_probes.py, D83)
+    from topcoat_hub.fix_selftest import ACTION as SELFTEST
+    from topcoat_hub.fix_selftest import DAYS as SELFTEST_DAYS
+    from topcoat_hub.fix_selftest import selftest_branch
     from topcoat_hub.issue_fixes import LIVE_REPO
     from topcoat_hub.issue_probes import ACTION, probe_branch, probe_scope
     from topcoat_hub.project_mandates import mandate_view
@@ -1944,6 +1947,14 @@ async def list_fixes(
             user.uuid, issue.project_id, LIVE_REPO, probe_branch(issue.number), ACTION
         )
         probes = mandate_view(found) if found is not None else None
+        branch = selftest_branch(issue.number)
+        given = await store.find_mandate(user.uuid, issue.project_id, LIVE_REPO, branch, SELFTEST)
+        selftest = {
+            "mandate": mandate_view(given) if given is not None else None,
+            "branch": branch,
+            "repo": LIVE_REPO,
+            "days": SELFTEST_DAYS,
+        }
     except ProjectError as exc:
         raise _refused(exc) from exc
     return {
@@ -1951,6 +1962,7 @@ async def list_fixes(
         "plan": plan,
         "probe_mandate": probes,
         "probe_scope": scope,
+        "selftest": selftest,
     }
 
 

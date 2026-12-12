@@ -73,6 +73,9 @@ edits applied to the live text), the plan and their diffs. Its edits are checked
 once more with the reason and the real lines. All edits together (at most 30, 300 000 characters) are the **draft**,
 which the hub checks against the live code like any other.
 
+With the issue's **self-test scope** (one click on its card, three days, revocable) the hub applies and tests the drafts of
+its runs itself; the roll-out stays a click ([D144](decisions/D144.md)).
+
 ## When a draft fails
 
 A draft that does not fit the code, or a red workshop test after "Übernehmen und testen", starts the **next draft**

@@ -1448,6 +1448,8 @@ class RunService:
                 + "\n".join(f"- {m}" for m in misfit),
                 [m.split("\n", 1)[0] for m in misfit],
             )
+        # an issue with the person's self-test scope is applied without the click (D144)
+        self.fixes.schedule_self_test()
         return f"{body}\n\n_Fix {fix.id}: wartet auf „Übernehmen und testen“._", []
 
     async def _asker(self, user_id: uuid.UUID, node: ProjectNode, model: str | None = None) -> Any:

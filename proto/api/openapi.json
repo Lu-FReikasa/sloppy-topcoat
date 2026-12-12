@@ -7537,13 +7537,17 @@
      "probe_scope": {
       "title": "Probe Scope",
       "type": "string"
+     },
+     "selftest": {
+      "$ref": "#/components/schemas/SelfTestScope"
      }
     },
     "required": [
      "fixes",
      "plan",
      "probe_mandate",
-     "probe_scope"
+     "probe_scope",
+     "selftest"
     ],
     "title": "IssueFixes",
     "type": "object"
@@ -19851,6 +19855,41 @@
      "segments"
     ],
     "title": "Segments",
+    "type": "object"
+   },
+   "SelfTestScope": {
+    "additionalProperties": false,
+    "properties": {
+     "branch": {
+      "title": "Branch",
+      "type": "string"
+     },
+     "days": {
+      "title": "Days",
+      "type": "integer"
+     },
+     "mandate": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MandateOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "repo": {
+      "title": "Repo",
+      "type": "string"
+     }
+    },
+    "required": [
+     "mandate",
+     "branch",
+     "repo",
+     "days"
+    ],
+    "title": "SelfTestScope",
     "type": "object"
    },
    "Send": {
@@ -37074,6 +37113,47 @@
      }
     },
     "summary": "Allow Probes"
+   }
+  },
+  "/api/project/nodes/{issue_id}/selftest-mandate": {
+   "post": {
+    "description": "The person's click on the card \"test drafts by itself\" of an issue (fix_selftest.py, D144,\nD83). The scope is the hub's, fixed by the issue: the request names nothing but the issue.",
+    "operationId": "allow_self_tests_api_project_nodes__issue_id__selftest_mandate_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "issue_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Issue Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MandateGiven"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Allow Self Tests"
    }
   },
   "/api/project/nodes/{node_id}": {

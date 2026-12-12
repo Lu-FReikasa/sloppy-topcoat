@@ -37,9 +37,9 @@ from typing import Any
 
 from sqlalchemy import select
 
-from topcoat_hub import build_info, code_symbols, draft_checks, failure_print
+from topcoat_hub import build_info, code_symbols, draft_checks, failure_print, fix_selftest
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
-from topcoat_hub.models import IssueFix, ProjectNode
+from topcoat_hub.models import IssueFix, Node, ProjectNode, User
 from topcoat_hub.tools import Caller, ToolError
 
 log = logging.getLogger(__name__)
@@ -823,8 +823,82 @@ class FixService:
         self.runs: Any = None  # RunService, for the next iteration after a red test (main.py)
         self.bus: Any = None  # EventBus, to tell the inbox (main.py)
         self._lock = asyncio.Lock()
-        self._tasks: set[asyncio.Future[None]] = set()
+        self._tasks: set[asyncio.Future[Any]] = set()
         self._following: set[uuid.UUID] = set()  # fixes whose test run is followed now
+        self._selftest_lock = asyncio.Lock()
+
+    # -- the self-test scope (fix_selftest.py, D144) --
+
+    def schedule_self_test(self) -> None:
+        """Look for a draft a scope covers, in the background: after a run wrote one, after a test
+        run ended, after the person gave a scope, and when a node connects."""
+        task = asyncio.ensure_future(self.self_test())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def self_test(self) -> IssueFix | None:
+        """Apply the oldest waiting draft whose issue has an active scope (one at a time, like
+        the click). A draft that does not qualify keeps waiting for the person's click."""
+        async with self._selftest_lock:
+            if self._lock.locked():
+                return None  # the end of the running apply looks again
+            async with self.sessionmaker() as db:
+                drafts = list(
+                    await db.scalars(
+                        select(IssueFix)
+                        .where(IssueFix.state == "draft", IssueFix.run_id.is_not(None))
+                        .order_by(IssueFix.created_at)
+                    )
+                )
+            for fix in drafts:
+                try:
+                    started = await self._self_apply(fix)
+                except Exception:  # one draft never stops the others
+                    log.exception("fix %s: the self-test did not start", fix.id)
+                    continue
+                if started is not None:
+                    return started
+        return None
+
+    async def _self_apply(self, fix: IssueFix) -> IssueFix | None:
+        from topcoat_hub.project_store import ProjectStore
+
+        store = ProjectStore(self.sessionmaker)
+        async with self.sessionmaker() as db:
+            issue = await db.get(ProjectNode, fix.issue_id)
+            user = await db.get(User, fix.user_id)
+        if issue is None or issue.user_id != fix.user_id or user is None or user.role != "admin":
+            return None
+        mandate = await store.find_mandate(
+            fix.user_id,
+            issue.project_id,
+            LIVE_REPO,
+            fix_selftest.selftest_branch(issue.number),
+            fix_selftest.ACTION,
+        )
+        if mandate is None:
+            return None
+        caller = Caller(fix.user_id, True, "gui")  # the person's click on the scope card
+        # no workshop now (the dev node sleeps): the draft waits, it did not fail
+        try:
+            node_id = await self._dev_node(caller)
+        except FixError:
+            return None
+        async with self.sessionmaker() as db:
+            node = await db.get(Node, node_id)
+        why = fix_selftest.refusal(list(fix.edits or []), list(fix.files or []))
+        if node is None or fix_selftest.has_network(node.config):
+            why = "the workshop's test runs have a network"
+        if why is not None:
+            log.info("fix %s: waits for the click: %s", fix.id, why)
+            return None
+        await store.use_mandate(
+            fix.user_id,
+            mandate.id,
+            what=f"applied and tested a draft of issue {issue.number}",
+            payload={"fix": str(fix.id), "content_hash": fix.content_hash},
+        )
+        return await self.apply(caller, fix.id)
 
     # -- rows --
 
@@ -1185,6 +1259,8 @@ class FixService:
         task = asyncio.ensure_future(self._apply(caller, fix))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        # another draft may wait for the workshop this one had
+        task.add_done_callback(lambda t: None if t.cancelled() else self.schedule_self_test())
         return fix
 
     async def _apply(self, caller: Caller, fix: IssueFix) -> None:
@@ -1566,6 +1642,7 @@ class FixService:
         back yet (live 2026-12-10: a fix stayed "testing" for good after an overlay deploy)."""
         async with self.sessionmaker() as db:
             rows = list(await db.scalars(select(IssueFix).where(IssueFix.state == "testing")))
+        self.schedule_self_test()  # a draft may have waited for the dev node
         for fix in rows:
             job = str((fix.tests or {}).get("job_id") or "")
             if not job or fix.decided_by is None or fix.id in self._following:
