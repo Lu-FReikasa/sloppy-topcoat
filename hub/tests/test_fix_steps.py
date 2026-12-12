@@ -755,3 +755,26 @@ async def test_a_new_file_with_an_unused_import_is_mended_not_refused() -> None:
     out = await fs.run_steps(asker, read, "Neues Modul", json.dumps(doc), "p")
     assert out.failed == "", out.failed
     assert "import os" not in out.files[0]["content"] and "def tools()" in out.files[0]["content"]
+
+
+def test_a_step_on_a_file_that_is_not_there_writes_it_new() -> None:
+    """Live 2026-12-12 (2.54): the new module planned as an "in" step was refused."""
+    plan_, problems = fs.parse_plan(
+        json.dumps(
+            {
+                "summary": "s",
+                "steps": [
+                    {"path": NEW_MODULE, "symbol": "SheetTools", "where": "in", "do": "a class"},
+                    {"path": NEW_MODULE, "symbol": "tools", "where": "after", "do": "a function"},
+                    {"path": PATH, "symbol": "imports", "where": "in", "do": "import it"},
+                ],
+                "test": {"path": "hub/tests/test_y.py", "do": "t"},
+            }
+        )
+    )
+    assert plan_ is not None, problems
+    assert fs.plan_problems(plan_, {PATH: CODE, NEW_MODULE: None}) == []
+    assert [(st.n, st.path, st.where) for st in plan_.steps] == [
+        (1, NEW_MODULE, "file"),
+        (2, PATH, "in"),
+    ]
