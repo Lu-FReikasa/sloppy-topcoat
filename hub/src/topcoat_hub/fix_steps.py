@@ -324,7 +324,7 @@ def parse_blocks(text: str, path: str) -> tuple[list[dict[str, str]], list[str],
             if not "".join(old).strip():
                 problems.append(f"edit {len(edits) + 1}: the OLD part is empty")
             elif old_text == new_text:
-                problems.append(f"edit {len(edits) + 1}: OLD and NEW are the same")
+                problems.append(f"edit {len(edits) + 1}: {SAME_BLOCK}")
             else:
                 edits.append({"path": path, "old": old_text, "new": new_text})
         elif _FILE.match(lines[i]):
@@ -681,6 +681,7 @@ def where_text(step: Step) -> str:
 
 
 SAME_SYMBOL = "the new text is the same"
+SAME_BLOCK = "OLD and NEW are the same"
 
 
 def symbol_edits(

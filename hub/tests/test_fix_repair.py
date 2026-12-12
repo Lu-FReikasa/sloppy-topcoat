@@ -200,3 +200,13 @@ async def test_a_fake_of_a_red_existing_test_can_be_extended_but_not_its_asserti
     assert "class FakeTools:" in ask.asked[0][1]["definitions"]
     assert "keeps its assertions" in ask.asked[1][1]["hint"]
     assert out.edits[-1]["path"] == old_test and "sessions = None" in out.edits[-1]["new"]
+
+
+@pytest.mark.asyncio
+async def test_a_block_that_changes_nothing_does_not_throw_away_the_others() -> None:
+    same = f"### {TEST}\n<<<<<<< OLD\ndef test_shape():\n=======\ndef test_shape():\n>>>>>>> NEW\n"
+    out = await fix_repair.run_repair(
+        FakeAsk(same + GOOD), read, "t", "s", EDITS, FILES, "the tests ended failed", OUTPUT
+    )
+    assert out.failed == ""
+    assert "Shape(1, 2).a == 1" in out.files[0]["content"]
