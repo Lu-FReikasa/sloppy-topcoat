@@ -922,7 +922,9 @@ func addWorkshop(reg *capability.Registry, c *protocol.WorkshopConfig, dataDir s
 		if err != nil {
 			logger.Warn("repo.test is off", "err", err)
 		} else {
-			o.Runner, o.RunnerConfig = r, *c.Runner
+			// each run holds the machine awake: a second node on it (the GPU node beside a dev
+			// node) must not put it to sleep in the middle of a test (2026-12-12)
+			o.Runner, o.RunnerConfig = awakeRunner{r}, *c.Runner
 			// the browser.* capabilities run in the same Docker, with the image the configuration
 			// names (E6-02); without an image they are not offered. Until 0.2.12 nothing set this,
 			// so a configured browser image was never used (2026-11-15).
@@ -1065,4 +1067,13 @@ func cmdSetHub(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return 1
 	}
 	return 0
+}
+
+// awakeRunner holds the machine awake (power.Hold) while a workshop job runs.
+type awakeRunner struct{ workshop.Runner }
+
+func (r awakeRunner) Run(ctx context.Context, j workshop.Job) (workshop.Result, error) {
+	release := power.Hold("workshop run")
+	defer release()
+	return r.Runner.Run(ctx, j)
 }

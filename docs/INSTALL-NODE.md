@@ -1169,6 +1169,13 @@ wakes it again (Wake-on-LAN, see below); the house model loads again after the w
   `polkit.addRule(function(a, s) { if (s.user == "topcoat-node" && (a.id == "org.freedesktop.login1.suspend" || a.id == "org.freedesktop.login1.suspend-multiple-sessions")) { return polkit.Result.YES; } });`
   (`suspend-multiple-sessions` is what logind asks while anyone else is logged in, an ssh session
   included). Check: `sudo -u topcoat-node busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspend` answers `"yes"`.
+- Linux, a second node or test runs on the same machine (a dev node with the workshop, `remote-ci.sh`):
+  each workshop job and each remote test run holds a logind sleep lock (`systemd-inhibit --what=sleep
+  --mode=block`), and the idle sleep and `node.sleep` wait while any such lock is held. Those accounts
+  need the right to take it, e.g. `/etc/polkit-1/rules.d/51-topcoat-inhibit.rules`:
+  `polkit.addRule(function(a, s) { if (a.id == "org.freedesktop.login1.inhibit-block-sleep" && (s.user == "topcoat-dev" || s.user == "topcoat-node")) { return polkit.Result.YES; } });`
+  (add the SSH account of the test runs). Without it the lock is refused and the machine may sleep in
+  the middle of a test. Check: `sudo -u topcoat-dev systemd-inhibit --what=sleep --why=probe true`.
 - Windows: the service account needs `SeShutdownPrivilege`; otherwise the error is in the node log
   and an `error` event.
 A sleeping node is *offline* for the hub. **Aufwecken** on the node page wakes it, and so does a

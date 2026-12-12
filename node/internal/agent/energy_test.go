@@ -231,3 +231,22 @@ func TestPollingBacksOffWhileIdleAndNeverWithThePerformanceProfile(t *testing.T)
 		t.Fatalf("saver heartbeat %v", got)
 	}
 }
+
+// A hold on the whole machine (a second node's workshop test on it) keeps it awake: the idle
+// sleep waits and node.sleep refuses, naming the hold. Released, the machine sleeps.
+func TestAHoldOnTheMachineKeepsItAwake(t *testing.T) {
+	h, hc := energySetupWorld(t, sleepConfig(`{"sleep_after_idle_seconds":1}`), func(w *fake.World) {
+		w.SetInputIdle(time.Hour, true)
+		w.SetSleepHold("topcoat-node: workshop run")
+	})
+	if res := hc.action(t, "node.sleep", `{}`); res.OK || res.Error.Code != protocol.ErrBusy ||
+		!strings.Contains(res.Error.Message, "workshop run") {
+		t.Fatalf("%+v %+v", res, res.Error)
+	}
+	staysAwake(t, h, hc, 1500*time.Millisecond, "while the machine was held awake")
+	h.world.SetSleepHold("")
+	if d := hc.waitEvent(t, protocol.EventSleeping); d["reason"] != "idle" {
+		t.Fatalf("%v", d)
+	}
+	waitSlept(t, h, 1)
+}

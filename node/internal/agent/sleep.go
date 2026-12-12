@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"topcoat/node/internal/protocol"
+	"topcoat/node/internal/providers/power"
 )
 
 // Sleeping (E2-05 E): a node that is only needed now and then can put its machine to sleep and
@@ -48,6 +49,9 @@ func (a *Agent) actNodeSleep(ctx context.Context, args map[string]json.RawMessag
 	if why := a.busyReason(); why != "" {
 		return nil, errorf(protocol.ErrBusy, "the node does not sleep now: %s", why), nil
 	}
+	if why := a.machineHold(ctx); why != "" {
+		return nil, errorf(protocol.ErrBusy, "the node does not sleep now: the machine is held awake by %s", why), nil
+	}
 	delay := a.opts.SleepDelay
 	if delay <= 0 {
 		delay = 3 * time.Second
@@ -60,6 +64,15 @@ func (a *Agent) actNodeSleep(ctx context.Context, args map[string]json.RawMessag
 			a.sleepNow(a.jobCtx(), delay)
 		}()
 	}
+}
+
+// machineHold names a hold on the whole machine that keeps it awake ("" = none): work of another
+// process, such as a second node's workshop test on the same machine, which busyReason cannot see.
+func (a *Agent) machineHold(ctx context.Context) string {
+	if b, ok := a.opts.Sleeper.(power.Blocker); ok {
+		return b.Blocked(ctx)
+	}
+	return ""
 }
 
 // sleepNow unloads the models, waits delay and puts the machine to sleep.
@@ -117,7 +130,7 @@ func (a *Agent) sleepLoop(ctx context.Context) {
 		}
 		after := cfg.EffectivePower().SleepAfterIdle
 		lastUse, quiet := a.quietSince(ctx)
-		if after <= 0 || !quiet || a.busyReason() != "" || a.userIsHere(ctx, cfg, after) {
+		if after <= 0 || !quiet || a.busyReason() != "" || a.userIsHere(ctx, cfg, after) || a.machineHold(ctx) != "" {
 			idleSince = time.Time{}
 			continue
 		}
