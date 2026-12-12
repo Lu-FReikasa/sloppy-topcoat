@@ -987,8 +987,14 @@ async def run_steps(
             mine = [f for f in new_files if f["path"] == step.path]
             if edits or len(mine) != 1 or len(new_files) != 1:
                 bad.append(f"this step gives exactly one file, {step.path}, and no edits")
-            if not bad:
-                bad += draft_checks.file_problems(step.path, mine[0]["content"], new=True)
+            if not bad:  # an unused import is mended, not refused, as in the test step
+                text, dropped = draft_checks.without_unused_imports(step.path, mine[0]["content"])
+                if dropped:
+                    mine = [{**mine[0], "content": text}]
+                    out.log.append(
+                        f"Schritt {step.n}: unbenutzte Importe entfernt ({', '.join(dropped)})"
+                    )
+                bad += draft_checks.file_problems(step.path, text, new=True)
             return mine, bad
 
         if step.where == "file":

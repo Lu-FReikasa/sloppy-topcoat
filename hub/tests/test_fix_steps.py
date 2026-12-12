@@ -738,3 +738,20 @@ def test_new_file_steps_one_per_function_become_one_file_step() -> None:
     ]
     assert plan_.steps[0].do.count("add part") == 5
     assert plan_.steps[1].after == [1] and plan_.steps[2].after == [2]
+
+
+@pytest.mark.asyncio
+async def test_a_new_file_with_an_unused_import_is_mended_not_refused() -> None:
+    """Live 2026-12-12 (2.54): the new module was refused twice for imports it did not use."""
+    doc = {
+        "summary": "Neues Modul",
+        "steps": [{"path": NEW_MODULE, "where": "file", "do": "a module with def tools()"}],
+        "test": {"path": "hub/tests/test_y_tools.py", "do": "tools() lists one tool"},
+    }
+    content = "import os\n\n\ndef tools():\n    return [1]\n"
+    module = json.dumps({"edits": [], "files": [{"path": NEW_MODULE, "content": content}]})
+    new_test = {"path": "hub/tests/test_y_tools.py", "content": "def test(): pass\n"}
+    asker = Asker([module, json.dumps({"edits": [], "files": [new_test]})])
+    out = await fs.run_steps(asker, read, "Neues Modul", json.dumps(doc), "p")
+    assert out.failed == "", out.failed
+    assert "import os" not in out.files[0]["content"] and "def tools()" in out.files[0]["content"]
