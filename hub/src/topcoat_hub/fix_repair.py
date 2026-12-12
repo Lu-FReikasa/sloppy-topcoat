@@ -35,6 +35,7 @@ from typing import Any
 
 from topcoat_hub import code_symbols, draft_checks
 from topcoat_hub.fix_steps import (
+    SAME_BLOCK,
     SAME_SYMBOL,
     Ask,
     Outcome,
@@ -314,7 +315,9 @@ def parse_repair(
         if not chunk.strip():
             continue
         found, contents, bad = parse_blocks(chunk, path or "?")
-        problems += bad
+        # a block that changes nothing is left out, like an unchanged symbol (live 2026-12-12,
+        # 2.54: four of them threw the whole repair away)
+        problems += [b for b in bad if not b.endswith(SAME_BLOCK)]
         for e in found:
             target = e["path"]
             if target not in paths:
