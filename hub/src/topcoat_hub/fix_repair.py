@@ -64,13 +64,19 @@ _TELLING = re.compile(
     r"\berror\b|^\s*(?:×|FAIL)\s|^>\s|assert",  # noqa: RUF001 (vitest)
 )
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
+# records the code under test logged, not what broke
+_LOG_RECORD = re.compile(r"^(?:ERROR|WARNING|INFO)\s+(?:\[|topcoat_hub\.)")
 
 
 def failure_text(why: str, output: str) -> str:
     """What the repair is told about the failure: the reason and the lines of the output that
     say what broke (in their order, without repeats), else the end of the output."""
     lines = [_ANSI.sub("", ln).rstrip() for ln in (output or "").splitlines()]
-    telling = list(dict.fromkeys(ln for ln in lines if ln.strip() and _TELLING.search(ln)))
+    telling = list(
+        dict.fromkeys(
+            ln for ln in lines if ln.strip() and _TELLING.search(ln) and not _LOG_RECORD.match(ln)
+        )
+    )
     body = "\n".join(telling) if telling else "\n".join(lines[-60:])
     text = f"{why}\n\n{body}".strip()
     if len(text) > FAILURE_CHARS:
