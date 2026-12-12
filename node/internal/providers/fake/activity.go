@@ -161,6 +161,7 @@ func (w *World) SetSleepHold(why string) {
 	w.mu.Unlock()
 }
 
+// Slept says how often the fake machine was put to sleep.
 func (w *World) Slept() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
