@@ -228,8 +228,9 @@ def parse_plan(text: str, *, repair: bool = False) -> tuple[Plan | None, list[st
         problems.append("the plan has no steps")
     # a plan the person wrote ("given", RunService.given_plan) may be finer: the limit is the
     # models' (live 2026-11-21: the plan of issue 2.10 needed ten small steps)
+    steps, merged = merge_new_files(steps)
     limit = MAX_GIVEN_STEPS if doc.get("given") is True else MAX_FIX_STEPS
-    if len(raw) > limit:
+    if len(raw) - merged > limit:
         problems.append(f"at most {limit} steps")
     test = doc.get("test") if isinstance(doc.get("test"), dict) else {}
     test_path = str(test.get("path") or "").strip()
@@ -524,6 +525,39 @@ async def settle_test(plan: Plan, raw: dict[str, Any], read: "Read") -> str:
     if note and isinstance(raw.get("test"), dict):
         raw["test"]["path"] = plan.test_path
     return note
+
+
+_NEW_FILE = re.compile(r"\bnew\s+(?:file|module)\b|\bneue[sn]?\s+(?:datei|modul)\b", re.I)
+
+
+def merge_new_files(steps: list[Step]) -> tuple[list[Step], int]:
+    """A new file is written whole in one step (where "file"). Models plan it as "new" steps with
+    the symbol "new file", one per function (live 2026-12-12, 2.54: refused as too many steps):
+    every step of such a path becomes part of its first step. Returns the steps, renumbered, and
+    how many were merged away."""
+    new_paths = {
+        s.path for s in steps if s.where == "file" or _NEW_FILE.search(f"{s.symbol} {s.do}")
+    }
+    kept: list[Step] = []
+    into: dict[int, int] = {}  # old step number -> the old number of the step that holds it
+    first: dict[str, Step] = {}
+    for s in steps:
+        if s.path in new_paths and s.path in first:
+            head = first[s.path]
+            head.do = f"{head.do}; {s.do}"
+            into[s.n] = head.n
+            continue
+        if s.path in new_paths:
+            s.where, s.symbol, s.anchor, s.near = "file", "", "", ""
+            first[s.path] = s
+        kept.append(s)
+    number = {s.n: i for i, s in enumerate(kept, 1)}
+    for old, holder in into.items():
+        number[old] = number[holder]
+    for s in kept:
+        s.after = sorted({number[a] for a in s.after if a in number} - {number[s.n]})
+        s.n = number[s.n]
+    return kept, len(steps) - len(kept)
 
 
 def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:

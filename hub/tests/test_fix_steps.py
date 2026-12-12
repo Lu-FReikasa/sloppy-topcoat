@@ -692,7 +692,7 @@ async def test_a_step_writes_a_new_module_whole_and_later_steps_see_it() -> None
     assert "def tools()" in asker.calls[2][1]["code"]  # the test step reads the new module
 
 
-def test_a_new_file_step_on_an_existing_file_or_a_second_step_on_it_is_refused() -> None:
+def test_a_new_file_step_on_an_existing_file_is_refused_and_a_second_one_merged() -> None:
     plan_, problems = fs.parse_plan(
         json.dumps(
             {
@@ -707,6 +707,34 @@ def test_a_new_file_step_on_an_existing_file_or_a_second_step_on_it_is_refused()
         )
     )
     assert plan_ is not None and problems == []
+    # the second step on the new module is merged into its file step
+    assert [(st.path, st.where) for st in plan_.steps] == [(PATH, "file"), (NEW_MODULE, "file")]
     found = fs.plan_problems(plan_, {PATH: CODE, NEW_MODULE: None})
-    assert any("exists already" in p for p in found)
-    assert any("write it whole in its one step" in p for p in found)
+    assert len(found) == 1 and "exists already" in found[0]
+
+
+def test_new_file_steps_one_per_function_become_one_file_step() -> None:
+    """Live 2026-12-12 (2.54): seven steps, five of them "new" with the symbol "new file" in one
+    new module, were refused as too many. They are one step that writes the module whole."""
+    new = [
+        {"path": NEW_MODULE, "symbol": "new file", "where": "new", "do": f"add part {i}"}
+        for i in range(5)
+    ]
+    rest = [
+        {"path": PATH, "symbol": "imports", "where": "in", "do": "import it", "needs": [5]},
+        {"path": PATH, "symbol": "Service.run", "where": "in", "do": "use it", "needs": [6]},
+    ]
+    doc = {
+        "summary": "s",
+        "steps": new + rest,
+        "test": {"path": "hub/tests/test_y.py", "do": "t"},
+    }
+    plan_, problems = fs.parse_plan(json.dumps(doc))
+    assert plan_ is not None, problems
+    assert [(s.n, s.path, s.where) for s in plan_.steps] == [
+        (1, NEW_MODULE, "file"),
+        (2, PATH, "in"),
+        (3, PATH, "in"),
+    ]
+    assert plan_.steps[0].do.count("add part") == 5
+    assert plan_.steps[1].after == [1] and plan_.steps[2].after == [2]
