@@ -170,3 +170,33 @@ def test_a_mypy_call_error_names_the_class() -> None:
         'a.py:96: error: Argument 1 to "Shape" has incompatible type "str"\n'
     )
     assert fix_repair.named_symbols(text) == ["ToolError", "Shape"]
+
+
+@pytest.mark.asyncio
+async def test_a_fake_of_a_red_existing_test_can_be_extended_but_not_its_assertions() -> None:
+    old_test = "hub/tests/test_old.py"
+    text = "class FakeTools:\n    pass\n\n\ndef test_old():\n    assert FakeTools()\n"
+    live = {**LIVE, old_test: text}
+
+    async def read_all(paths: list[str]) -> dict[str, str | None]:
+        return {p: live.get(p) for p in paths}
+
+    output = (
+        "AttributeError: 'FakeTools' object has no attribute 'sessions'\n"
+        "FAILED tests/test_old.py::test_old - assert 0\n"
+    )
+    weaker = (
+        f"### {old_test}\n<<<<<<< OLD\n    assert FakeTools()\n=======\n    pass\n>>>>>>> NEW\n"
+    )
+    better = (
+        f"### {old_test}\n<<<<<<< OLD\nclass FakeTools:\n    pass\n=======\n"
+        "class FakeTools:\n    sessions = None\n>>>>>>> NEW\n"
+    )
+    ask = FakeAsk(GOOD + "\n" + weaker, GOOD + "\n" + better)
+    out = await fix_repair.run_repair(
+        ask, read_all, "t", "s", EDITS, FILES, "the tests ended failed", output
+    )
+    assert out.failed == ""
+    assert "class FakeTools:" in ask.asked[0][1]["definitions"]
+    assert "keeps its assertions" in ask.asked[1][1]["hint"]
+    assert out.edits[-1]["path"] == old_test and "sessions = None" in out.edits[-1]["new"]

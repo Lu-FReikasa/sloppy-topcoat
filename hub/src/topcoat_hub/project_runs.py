@@ -1397,7 +1397,7 @@ class RunService:
     ) -> tuple[str, list[str]]:
         """A run of ``issue_fix``: its JSON becomes a fix draft (issue_fixes.py) and the result
         shows it as a diff; a draft that is no fix stays text with what is wrong with it."""
-        from topcoat_hub import issue_fixes
+        from topcoat_hub import draft_checks, issue_fixes
 
         summary, edits, files, problems = issue_fixes.parse_fix(text)
         async with self._sessionmaker() as db:
@@ -1434,7 +1434,13 @@ class RunService:
             self._refused_fixes[task_id] = (fix, why)
             return f"{body}\n\n_Fix {fix.id}: {why}._", [same]
         if misfit:
-            why = "die Edits passen nicht zum Code: " + "; ".join(misfit)
+            unwired = all(draft_checks.UNWIRED in m for m in misfit)
+            head = (
+                "der Entwurf ist nicht verdrahtet: "
+                if unwired
+                else "die Edits passen nicht zum Code: "
+            )
+            why = head + "; ".join(misfit)
             await self.fixes.refuse_draft(fix.id, why)
             self._refused_fixes[task_id] = (fix, why)
             return (

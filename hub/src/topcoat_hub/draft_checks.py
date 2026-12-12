@@ -1203,6 +1203,66 @@ def file_problems(
     return [p for p in found if p.split(": ", 1)[1] not in had]
 
 
+# --- new services nobody builds -------------------------------------------------------------------
+
+UNWIRED = "is never constructed"
+
+
+def unwired_problems(files: Mapping[str, str], new: set[str] | frozenset[str]) -> list[str]:
+    """A class with an ``__init__`` that the draft writes in a new module and that no code of the
+    draft, tests aside, ever uses beyond a type: it would never run (live 2026-12-12, 2.54: green
+    tests, and ``SheetTools`` was built nowhere). Only code the draft writes is read, which is all
+    there is: the module is new."""
+    uses: set[str] = set()
+    for path, text in files.items():
+        if not path.endswith(".py") or is_test_file(path):
+            continue
+        try:
+            tree = parse_python(text)
+        except SyntaxError:
+            return []
+        typed: set[int] = set()
+        for node in ast.walk(tree):
+            hints = []
+            if isinstance(node, (ast.arg, ast.AnnAssign)):
+                hints.append(node.annotation)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                hints.append(node.returns)
+            for hint in hints:
+                if hint is not None:
+                    typed.update(id(n) for n in ast.walk(hint))
+        uses |= {
+            n.id
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in typed
+        }
+        uses |= {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    problems: list[str] = []
+    for path in sorted(new):
+        written = files.get(path)
+        if written is None or not path.startswith("hub/src/") or not path.endswith(".py"):
+            continue
+        try:
+            tree = parse_python(written)
+        except SyntaxError:
+            continue
+        for cls in tree.body:
+            if (
+                isinstance(cls, ast.ClassDef)
+                and not cls.bases
+                and not cls.decorator_list
+                and any(isinstance(f, ast.FunctionDef) and f.name == "__init__" for f in cls.body)
+                and cls.name not in uses
+            ):
+                problems.append(
+                    f"{path}:{cls.lineno}: the class {cls.name} {UNWIRED}: no code outside the "
+                    "tests builds it, so it never runs. Plan the step that builds it and passes it "
+                    "on where its peers are built (the application is put together in "
+                    "hub/src/topcoat_hub/main.py)."
+                )
+    return problems
+
+
 async def draft_problems(
     files: Mapping[str, str],
     read: Read,
@@ -1218,4 +1278,5 @@ async def draft_problems(
     problems += await import_problems(files, read)
     problems += await attribute_problems(files, read, before)
     problems += await catalogue_problems(files, read)
+    problems += unwired_problems(files, new)
     return problems

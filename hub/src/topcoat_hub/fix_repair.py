@@ -268,6 +268,26 @@ def draft_view(
     return "\n\n".join(parts)[:DRAFT_CHARS]
 
 
+# --- files the failure names beyond the draft -----------------------------------------------------
+
+_NAMED_TEST = re.compile(r"\b(?:hub/)?(tests/test_\w+\.py)\b")
+MAX_NAMED_TESTS = 3
+_ASSERTION = re.compile(r"^\s*(?:assert\b|with pytest\.raises)|\.assert_\w+\(", re.M)
+
+
+def named_tests(failure: str, own: set[str]) -> list[str]:
+    """The existing test files the failure names that are not the draft's: a red test there often
+    means a fake of it must learn what the change asks of it (live 2026-12-12, 2.53: ``FakeTools``
+    had no ``sessions``, and the repair could neither see nor extend it)."""
+    found = dict.fromkeys(f"hub/{m.group(1)}" for m in _NAMED_TEST.finditer(failure))
+    return [p for p in found if p not in own][:MAX_NAMED_TESTS]
+
+
+def weakened(before: str, after: str) -> bool:
+    """Whether an edit takes assertions out of an existing test."""
+    return len(_ASSERTION.findall(after)) < len(_ASSERTION.findall(before))
+
+
 # --- the answer ----------------------------------------------------------------------------------
 
 _HEADER = re.compile(r"^\s*#{2,4}\s*`?([\w][\w./-]*\.\w+)`?(?:\s.*)?$")
@@ -336,11 +356,14 @@ async def _apply(
     live: dict[str, str | None],
     state: dict[str, str | None],
     read: Read,
+    tests: list[str],
 ) -> tuple[list[dict[str, str]], list[dict[str, str]], list[str], list[str]]:
-    """The draft with the answer applied: ``(edits, files, problems, notes)``."""
+    """The draft with the answer applied: ``(edits, files, problems, notes)``. ``tests``: existing
+    test files the failure names, open to edits that keep their assertions."""
     own = {f["path"]: f["content"] for f in base_files}
     edited = list(dict.fromkeys(e["path"] for e in base_edits))
     paths = [*own, *[p for p in edited if p not in own]]
+    paths += [p for p in tests if p not in paths]
     texts = {p: (own.get(p) if p in own else state.get(p)) or "" for p in paths}
     edits, rewritten, problems = parse_repair(answer, paths, texts)
     if problems:
@@ -380,6 +403,12 @@ async def _apply(
         notes += tidied + ([f"{f['path']}: unused imports removed"] if dropped else [])
         f["content"] = text
         standing[f["path"]] = text
+    edited = list(dict.fromkeys(e["path"] for e in all_edits))
+    problems += [
+        f"{p}: an existing test keeps its assertions; extend its fake or fix the code instead"
+        for p in tests
+        if weakened(live.get(p) or "", after.get(p) or "")
+    ]
     for path in edited:
         if after.get(path) is not None:
             standing[path] = after[path] or ""
@@ -428,6 +457,10 @@ async def run_repair(
         return out
     state: dict[str, str | None] = {**after, **{f["path"]: f["content"] for f in files}}
     failure = failure_text(why, output)
+    tests = [p for p, t in (await read(named_tests(failure, set(paths)))).items() if t is not None]
+    if tests:
+        live |= await read(tests)
+        state |= {p: live[p] for p in tests}
     defs = await definitions(named_symbols(failure), state, read)
     out.log.append(
         "Reparatur: "
@@ -435,7 +468,13 @@ async def run_repair(
     )
     inputs: dict[str, Any] = {
         "task": task[-TASK_CHARS:],
-        "draft": draft_view(edits, files, state, failure),
+        "draft": draft_view(edits, files, state, failure)
+        + (
+            "\n\nRed tests of the live code you may extend (their fakes; keep every assertion): "
+            + ", ".join(tests)
+            if tests
+            else ""
+        ),
         "failure": failure,
         "definitions": defs or "(none named)",
         "hint": "",
@@ -444,7 +483,7 @@ async def run_repair(
     for attempt in (1, 2):
         answer, model = await ask(PROGRAM, inputs)
         new_edits, new_files, problems, notes = await _apply(
-            answer, edits, files, live, state, read
+            answer, edits, files, live, state, read, tests
         )
         if not problems:
             out.edits, out.files = new_edits, new_files
