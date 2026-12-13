@@ -48,7 +48,7 @@ from topcoat_hub.model_fit_tool import FitService
 from topcoat_hub.models import AgentTask
 from topcoat_hub.project_store import APPLICATION
 from topcoat_hub.project_tools import PROJECT_NODE_ID, ProjectTools
-from topcoat_hub.sheet_tools import SheetTools
+from topcoat_hub.sheet_tools import SHEETS_NODE_ID, SheetTools
 from topcoat_hub.tools import Caller, ToolError, ToolService, project_scope_of
 from topcoat_hub.topcoat_self import TOPCOAT_NODE_ID, TopcoatService
 from topcoat_hub.wiki_tools import WIKI_NODE_ID, WikiTools
@@ -497,6 +497,8 @@ class ToolsAdapter:
             return await self.messages.run_tool(caller, capability, tool_input)
         if node_id == WIKI_NODE_ID and self.wiki is not None:
             return await self.wiki.run_tool(caller, capability, tool_input)
+        if node_id == SHEETS_NODE_ID and self.sheets is not None:
+            return await self.sheets.run_tool(caller, capability, tool_input)
         if node_id == MODELS_NODE_ID and capability == FIT_CAPABILITY and self.fit is not None:
             return await self.fit.run_tool(caller, tool_input)
         if node_id == MODELS_NODE_ID and self.downloads is not None:

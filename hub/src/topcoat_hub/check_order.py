@@ -36,7 +36,7 @@ GOAL_MAX = 300
 BRIEF_MAX = 4000
 # the groups every check may read: cheap, and the evidence needs them (the notes, Topcoat itself
 # and its wiki - the wiki only where the application's ceiling has it: Projekte and Verwaltung)
-ALWAYS = ("topcoat", "notes", "wiki")
+ALWAYS = ("topcoat", "notes", "wiki", "sheets")
 _WINDOW = re.compile(r"^(\d{1,4})\s*([mhd])$")
 _MINUTES = {"m": 1, "h": 60, "d": 1440}
 _MIN_WINDOW = 15  # minutes

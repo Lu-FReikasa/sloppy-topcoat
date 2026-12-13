@@ -23392,6 +23392,7 @@
           "trace",
           "project",
           "wiki",
+          "sheets",
           "screen"
          ],
          "type": "string"
