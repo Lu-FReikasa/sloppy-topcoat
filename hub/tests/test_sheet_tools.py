@@ -24,20 +24,25 @@ def test_tools_returns_two_definitions():
     assert caps == {"sheets.list", "sheets.read"}
 
 
+async def _offer(application: str, sheets: list[object]) -> list[dict[str, object]]:
+    with patch("topcoat_hub.sheet_tools.SheetStore") as store:
+        store.return_value.sheets = AsyncMock(return_value=sheets)
+        return await SheetTools(MagicMock()).offer(_caller(application))
+
+
 @pytest.mark.asyncio
 async def test_offer_chat_returns_tools():
-    st = SheetTools(MagicMock())
-    caller = _caller("chat")
-    result = await st.offer(caller)
-    assert len(result) == 2
+    assert len(await _offer("chat", [MagicMock()])) == 2
 
 
 @pytest.mark.asyncio
 async def test_offer_sheets_returns_tools():
-    st = SheetTools(MagicMock())
-    caller = _caller("sheets")
-    result = await st.offer(caller)
-    assert len(result) == 2
+    assert len(await _offer("sheets", [MagicMock()])) == 2
+
+
+@pytest.mark.asyncio
+async def test_offer_without_a_sheet_returns_empty():
+    assert await _offer("chat", []) == []
 
 
 @pytest.mark.asyncio

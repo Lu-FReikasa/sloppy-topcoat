@@ -72,10 +72,13 @@ class SheetTools:
         self._sessionmaker = sessionmaker
 
     async def offer(self, caller: Caller) -> list[dict[str, Any]]:
-        """Return tool descriptors if the caller's application is allowed."""
-        if caller.application in APPLICATIONS:
-            return tools()
-        return []
+        """Return tool descriptors if the caller's application is allowed and the person has a
+        sheet: a chat with no sheets must not count as one that has something to look at."""
+        if caller.application not in APPLICATIONS:
+            return []
+        async with self._sessionmaker() as db:
+            own = await SheetStore(db, caller.user_id).sheets()
+        return tools() if own else []
 
     async def run_tool(
         self, caller: Caller, capability: str, tool_input: dict[str, Any]
