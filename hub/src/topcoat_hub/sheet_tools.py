@@ -11,7 +11,9 @@ SHEETS_NODE_ID = uuid.UUID("00000000-0000-4000-8000-00000000a1c2")
 SHEETS_NODE = "sheets"
 LIST_CAPABILITY = "sheets.list"
 READ_CAPABILITY = "sheets.read"
-APPLICATIONS = ("chat", "sheets")
+# None: a check of a chat runs without an application, so that its server tools are not narrowed to
+# the chat's ceiling (chat_engine/answer.py); it reads the person's own sheets like the chat does
+APPLICATIONS = ("chat", "sheets", None)
 
 LIST_SCHEMA: dict[str, Any] = {
     "type": "object",

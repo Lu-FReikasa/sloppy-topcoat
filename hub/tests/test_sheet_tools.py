@@ -41,6 +41,11 @@ async def test_offer_sheets_returns_tools():
 
 
 @pytest.mark.asyncio
+async def test_offer_to_a_check_without_an_application_returns_tools():
+    assert len(await _offer(None, [MagicMock()])) == 2
+
+
+@pytest.mark.asyncio
 async def test_offer_without_a_sheet_returns_empty():
     assert await _offer("chat", []) == []
 
