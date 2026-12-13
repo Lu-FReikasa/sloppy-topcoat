@@ -66,6 +66,7 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Topcoat's own wiki: its pages, checked against the code (read only)",
         ("wiki.",),
     ),
+    ("sheets", "the user's chord sheets (read only)", ("sheets.",)),
     (
         "screen",
         "what is open on the person's own screen (the windows and the focused element), read by "
@@ -82,7 +83,7 @@ WEB = "web"
 # nodes that are the hub's own view of something, not machines the user can pick; a choice of
 # servers never takes them away (the group switch and the incognito mode do; incognito takes every
 # tool away but the web)
-HUB_VIEWS = ("topcoat", "github", "knowledge", "trace", "messages", "wiki", "models")
+HUB_VIEWS = ("topcoat", "github", "knowledge", "trace", "messages", "wiki", "sheets", "models")
 SELECTABLE = tuple(k for k in KEYS if k != WEB)
 
 

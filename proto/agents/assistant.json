@@ -45,6 +45,11 @@
       "say_en": "read the wiki of Topcoat"
     },
     {
+      "group": "sheets",
+      "say_de": "deine Sheets auflisten und lesen",
+      "say_en": "list and read your chord sheets"
+    },
+    {
       "group": "internet",
       "say_de": "öffentliche Seiten im Web suchen und lesen (nie mit deinen Hostnamen oder Daten)",
       "say_en": "search and read public web pages (never with your host names or data)"

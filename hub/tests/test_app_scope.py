@@ -48,7 +48,7 @@ def ceiling(client: TestClient, application: str | None) -> dict[str, Any]:
 
 def test_the_built_in_applications_keep_to_what_they_need(client: TestClient) -> None:
     chat = ceiling(client, "chat")
-    assert chat["groups"] == ["notes", "wiki"] and chat["internet"] is True
+    assert chat["groups"] == ["notes", "wiki", "sheets"] and chat["internet"] is True
     assert ceiling(client, "research")["groups"] == ["notes", "wiki"]
     dev = ceiling(client, "dev")
     assert sorted(dev["groups"]) == ["github", "notes", "trace", "wiki", "workshop"]
