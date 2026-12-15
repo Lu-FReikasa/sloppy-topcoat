@@ -803,6 +803,34 @@ async def test_a_failed_draft_the_person_discards_starts_the_count_again(
 
 
 @pytest.mark.asyncio
+async def test_a_run_started_anew_starts_the_count_again(client: TestClient) -> None:
+    """Live 2026-12-16 (2.56, 2.58): a run started anew got no repair, "7 drafts failed in a
+    row" counted the drafts of the evening before. The hub's own next drafts (with a parent run)
+    still count on."""
+    from topcoat_hub.models import AgentTask
+
+    issue = await _issue(client)
+    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    ids = [uuid.uuid4() for _ in range(4)]
+    async with client.app.state.sessionmaker() as db:
+        for i, run_id in enumerate(ids):
+            db.add(AgentTask(
+                id=run_id, user_id=USER, prompt="p", title="t", status="done",
+                parent_run_id=ids[i - 1] if i in (1, 2) else None,
+            ))  # fmt: skip
+        await db.commit()
+    for run_id, summary in zip(ids[:3], ("x", "y", "w"), strict=True):
+        fix = await service.create(USER, issue.id, run_id, summary, GOOD["edits"], [])
+        await service.apply(ADMIN, fix.id)
+        await asyncio.gather(*service._tasks)
+    assert len(service.runs.started) == 2  # the same failure 3 times in one row: stopped
+    anew = await service.create(USER, issue.id, ids[3], "z", GOOD["edits"], [])
+    await service.apply(ADMIN, anew.id)
+    await asyncio.gather(*service._tasks)
+    assert len(service.runs.started) == 3  # a new start: one repair again
+
+
+@pytest.mark.asyncio
 async def test_a_blocked_sub_task_of_a_large_task_still_tells_the_inbox(
     client: TestClient,
 ) -> None:

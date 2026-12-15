@@ -41,7 +41,7 @@ from sqlalchemy import select
 from topcoat_hub import build_info, code_symbols, draft_checks, failure_print, fix_selftest
 from topcoat_hub.agent_tests import ENDED_WITHOUT_RESULT
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
-from topcoat_hub.models import IssueFix, Node, ProjectNode, User
+from topcoat_hub.models import AgentTask, IssueFix, Node, ProjectNode, User
 from topcoat_hub.tools import Caller, ToolError
 
 log = logging.getLogger(__name__)
@@ -987,6 +987,23 @@ class FixService:
                 )
             )
 
+    async def _fresh_runs(
+        self, user_id: uuid.UUID, run_ids: list[uuid.UUID]
+    ) -> set[uuid.UUID]:
+        """The runs among ``run_ids`` that follow no other run: started by someone, not by the
+        hub's next draft or repair (those carry ``parent_run_id``, #264)."""
+        if not run_ids:
+            return set()
+        async with self.sessionmaker() as db:
+            rows = await db.execute(
+                select(AgentTask.id).where(
+                    AgentTask.id.in_(run_ids),
+                    AgentTask.user_id == user_id,
+                    AgentTask.parent_run_id.is_(None),
+                )
+            )
+        return {r[0] for r in rows}
+
     async def get(self, user_id: uuid.UUID, fix_id: uuid.UUID) -> IssueFix:
         async with self.sessionmaker() as db:
             row = await db.get(IssueFix, fix_id)
@@ -1177,8 +1194,6 @@ class FixService:
 
     async def program_of(self, fix: IssueFix) -> str:
         """The program whose run wrote the draft (``issue_fix`` when that is not known)."""
-        from topcoat_hub.models import AgentTask
-
         if fix.run_id is None:
             return "issue_fix"
         async with self.sessionmaker() as db:
@@ -1190,8 +1205,6 @@ class FixService:
     async def model_of(self, fix: IssueFix) -> str | None:
         """The model the run that wrote the draft was asked for (``model@node`` when pinned), or
         ``None``: a repair keeps it, so a measuring run measures its own model to the end."""
-        from topcoat_hub.models import AgentTask
-
         if fix.run_id is None:
             return None
         async with self.sessionmaker() as db:
@@ -1553,9 +1566,16 @@ class FixService:
         if self.runs is None:
             return
         failed: list[IssueFix] = []
-        for f in reversed(await self.of_issue(fix.user_id, fix.issue_id)):
+        drafts = await self.of_issue(fix.user_id, fix.issue_id)
+        fresh = await self._fresh_runs(fix.user_id, [f.run_id for f in drafts if f.run_id])
+        for f in reversed(drafts):
             if f.state == "failed":
                 failed.append(f)
+                if f.run_id in fresh:
+                    # a run someone started anew (no run before it in its chain) begins the row:
+                    # the drafts before it were judged then (live 2026-12-16, 2.56/2.58: a new
+                    # start got no repair, "7 drafts failed in a row" counted the evening before)
+                    break
             elif f.state != "discarded" or f.error or f.tests:
                 # a failed draft the person discarded starts the count again: they looked at it
                 # and asked for a new start (live 2026-12-11: "11 drafts failed in a row" kept a
