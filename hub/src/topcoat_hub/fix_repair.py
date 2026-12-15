@@ -33,7 +33,7 @@ import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from topcoat_hub import code_symbols, draft_checks
+from topcoat_hub import code_symbols, draft_checks, interfaces
 from topcoat_hub.fix_steps import (
     SAME_BLOCK,
     SAME_SYMBOL,
@@ -158,6 +158,13 @@ def definition_of(path: str, text: str, name: str) -> str | None:
         return None
     sym = found[0]
     lines = text.splitlines()[sym.start : sym.end]
+    if sym.kind == "class" and len(lines) > DEFINITION_LINES and "." not in sym.name:
+        # a long class by its outline: all its attributes and method signatures, not only its
+        # first lines (live 2026-12-12, 2.53: three repairs of "FixService has no attribute
+        # _node_service" saw 40 lines of a class of 1000 and guessed the same names again)
+        got = interfaces.class_outline(text, sym.name)
+        if got is not None:
+            return f"### {name} ({path}, line {sym.start + 1}, outline)\n{got}"
     if sym.kind != "class":
         # the signature up to its colon, and the docstring
         head: list[str] = []

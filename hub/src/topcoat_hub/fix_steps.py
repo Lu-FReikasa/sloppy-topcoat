@@ -26,7 +26,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from topcoat_hub import code_symbols, draft_checks
+from topcoat_hub import code_symbols, draft_checks, interfaces
 from topcoat_hub.blocks.builtin import MAX_FIX_STEPS
 from topcoat_hub.issue_fixes import PLACES, _json_object, _path_ok, check_edits, parse_fix
 
@@ -662,6 +662,58 @@ def code_at(text: str, step: Step, written: list[str]) -> str:
     return excerpt(text, place_of(text, step, written))
 
 
+def step_line(text: str, step: Step, written: list[str]) -> int | None:
+    """The 0-based line a step works at, for its interface sheet (``None``: a new file)."""
+    if step.where == "file" or not text:
+        return None
+    if step.symbol:
+        found, _ = code_symbols.find(step.path, text, step.symbol)
+        if len(found) == 1:
+            return found[0].start
+    return place_of(text, step, written)
+
+
+def plan_imports(state: dict[str, str | None]) -> dict[str, tuple[str, str | None]]:
+    """The hub imports of every Python file the plan touches: what a NEW file's step may mean
+    by a name its order uses (it has no imports of its own yet)."""
+    out: dict[str, tuple[str, str | None]] = {}
+    for path, text in state.items():
+        if path.endswith(".py") and text:
+            for local, where in interfaces.hub_imports(text).items():
+                out.setdefault(local, where)
+    return out
+
+
+FIXUP_PATHS = 3  # files a settle pass mends after the steps, at most
+FIXUP_AROUND = 25  # lines shown on each side of a line the static check names
+
+
+def problem_lines(path: str, problems: list[str]) -> list[int]:
+    """The 1-based lines of ``path`` the problems of draft_checks name (``path:line: ...``)."""
+    out = []
+    for p in problems:
+        if p.startswith(f"{path}:"):
+            parts = p.split(":", 2)
+            if len(parts) > 1 and parts[1].isdigit():
+                out.append(int(parts[1]))
+    return out
+
+
+def problem_excerpt(text: str, lines: list[int]) -> str:
+    """The lines around each named line (1-based), merged where they meet."""
+    all_lines = text.splitlines()
+    spans: list[list[int]] = []
+    for ln in sorted(set(lines)):
+        lo, hi = max(ln - 1 - FIXUP_AROUND, 0), min(ln + FIXUP_AROUND, len(all_lines))
+        if spans and lo <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], hi)
+        else:
+            spans.append([lo, hi])
+    return "\n…\n".join(
+        f"(lines {lo + 1}-{hi})\n" + "\n".join(all_lines[lo:hi]) for lo, hi in spans
+    )
+
+
 def where_text(step: Step) -> str:
     """Where a step works, in the words of its order."""
     if step.symbol:
@@ -827,6 +879,16 @@ async def test_context(plan: "Plan", state: dict[str, str | None], read: "Read")
                 f"### Data classes in {path} with their fields: build each object with exactly "
                 "these fields (a field without a default must be given)\n" + "\n\n".join(shapes)
             )
+    # the classes the steps worked in, whole: every attribute and method a test's fake must have
+    # (live 2026-12-12, 2.53: 44 red tests of one run said "'FakeTools' object has no attribute")
+    outlined: list[tuple[str, str]] = []
+    for step in plan.steps:
+        cls = step.symbol.split(".", 1)[0] if "." in step.symbol else ""
+        if cls and (step.path, cls) not in outlined and len(outlined) < 3:
+            got = interfaces.class_outline(state.get(step.path) or "", cls)
+            if got:
+                outlined.append((step.path, cls))
+                parts.append(f"### Outline of {cls} in {step.path} (as the steps left it)\n{got}")
     cands = [c for p in changed for c in nearest_tests(p) if c != plan.test_path]
     if cands:
         found = await read(cands)
@@ -844,6 +906,148 @@ async def test_context(plan: "Plan", state: dict[str, str | None], read: "Read")
 
 
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
+
+
+def check_step_answer(
+    answer: str, path: str, now: dict[str, Any], first: int
+) -> tuple[Any, list[str]]:
+    """A step's answer read as edits of ``path`` and fitted onto ``now`` (the files as the steps
+    before left them): ``((fitted edits, files after), [])`` or ``(…, problems)``."""
+    edits, new_files, bad = read_answer(answer, path)
+    if new_files:
+        bad.append("a step of an existing file gives edits, no files")
+    off = [e["path"] for e in edits if e["path"] != path]
+    if off:
+        bad.append(f"the edits must change {path} only, not {', '.join(off)}")
+    if bad:
+        return None, bad
+    edits, bad = symbol_edits(edits, now.get(path) or "", path)
+    if bad:
+        return None, bad
+    fitted, misfit, after = check_edits(edits, now, first=first)
+    was = now.get(path)
+    if (
+        not misfit
+        and after.get(path) is not None
+        and not (was and draft_checks.syntax_problems(path, was))
+    ):
+        # the file must still parse after the step (draft_checks): told to this step now, not
+        # after a workshop run; imports and names are checked after the last step (settle)
+        misfit = draft_checks.syntax_problems(path, after[path] or "")
+    return (fitted, after), misfit
+
+
+def _imports_only(imports: dict[str, tuple[str, str | None]]) -> str:
+    """Import lines that bind ``imports`` (a NEW file's sheet resolves its order's names by
+    them)."""
+    lines = []
+    for local, (path, name) in sorted(imports.items()):
+        module = path.removeprefix("hub/src/").removesuffix(".py").replace("/", ".")
+        if name is None:
+            parent, _, leaf = module.rpartition(".")
+            lines.append(f"from {parent} import {leaf} as {local}")
+        else:
+            lines.append(f"from {module} import {name} as {local}")
+    return "\n".join(lines)
+
+
+async def settle_static(
+    ask: Ask,
+    read: Read,
+    out: "Outcome",
+    state: dict[str, str | None],
+    original: dict[str, str | None],
+    task: str,
+    overview: str,
+    done: Callable[[], str],
+    created: list[dict[str, str]] | None = None,
+) -> dict[str, str | None]:
+    """After the last step: read the changed Python files as a type checker would (attributes a
+    class does not have, a constructor called wrong, a keyword a function does not take, a name
+    imported from where it is not), and let one fresh run of ``fix_step`` mend each file with
+    exactly those lines, the code around them and the interface sheet. Live 2026-12-12: these
+    faults were found only by the workshop (a minute to seven), and each cost a whole round; here
+    they cost one model call in the same round. A mend that does not fit is left out: the draft
+    goes on as it was, and the checks after it decide as before. Returns the files after it."""
+    changed = {
+        p: t
+        for p, t in state.items()
+        if p.endswith(".py") and t is not None and t != original.get(p)
+    }
+    if not changed:
+        return state
+
+    async def read_now(paths: list[str]) -> dict[str, str | None]:
+        fresh = [p for p in paths if p not in state]
+        live = await read(fresh) if fresh else {}
+        return {p: state[p] if p in state else live.get(p) for p in paths}
+
+    async def problems_of(files: dict[str, str]) -> list[str]:
+        found = await draft_checks.attribute_problems(files, read_now, before=original)
+        found += await draft_checks.import_problems(files, read_now)
+        return list(dict.fromkeys(found))
+
+    try:
+        problems = await problems_of(changed)
+    except Exception:  # a check that cannot run is no finding
+        return state
+    if not problems:
+        return state
+    out.log.append(f"Statische Prüfung nach den Schritten: {len(problems)} Stellen")
+    for path in list(changed)[:FIXUP_PATHS]:
+        mine = [p for p in problems if p.startswith(f"{path}:")]
+        lines = problem_lines(path, mine)
+        if not mine or not lines:
+            continue
+        text = state.get(path) or ""
+        try:
+            sheet = await interfaces.sheet(
+                path, text, lines[0] - 1, "\n".join(mine), problem_excerpt(text, lines), read, state
+            )
+        except Exception:
+            sheet = ""
+        inputs = {
+            "task": task,
+            "plan": overview,
+            "step": (
+                f"Mend {path}: a static check of the steps' code found these faults. Change only "
+                "what they name, using the interfaces below (bind a missing attribute in __init__ "
+                "or use the one that exists; call a constructor with its real parameters):\n"
+                + "\n".join(f"- {p}" for p in mine)
+            ),
+            "code": f"### {path} {problem_excerpt(text, lines)}"
+            + (f"\n\n{sheet}" if sheet else ""),
+            "done": done(),
+            "hint": "",
+        }
+        first = len(out.edits) + 1
+
+        async def check(
+            answer: str, path: str = path, first: int = first, now: dict[str, Any] = state
+        ) -> tuple[Any, list[str]]:
+            return check_step_answer(answer, path, now, first)
+
+        result, bad, model, _ = await _one_step(ask, inputs, check)
+        if bad or not result or not result[0]:
+            out.log.append(f"Nachbesserung {path} ({model or '?'}): nicht übernommen")
+            continue
+        fitted, after = result
+        try:
+            left = await problems_of({path: after[path] or ""})
+        except Exception:
+            left = []
+        if len([p for p in left if p.startswith(f"{path}:")]) >= len(mine):
+            out.log.append(f"Nachbesserung {path} ({model or '?'}): behob nichts, verworfen")
+            continue
+        new_file = next((f for f in created or [] if f["path"] == path), None)
+        if new_file is not None:
+            # a file the steps wrote whole is written after the edits: it takes the mended text
+            new_file["content"] = after[path] or ""
+        else:
+            out.edits += fitted
+        state = after
+        out.log.append(f"Nachbesserung {path} ({model or '?'}): ok")
+    return state
 
 
 async def _one_step(
@@ -976,6 +1180,7 @@ async def run_steps(
 
     total = len(plan.steps) + 1
     created: list[dict[str, str]] = []  # new files the steps wrote whole (where: file)
+    original = dict(files)  # the texts before any step: the settle pass judges only new lines
     for step in plan.steps:
         text = state.get(step.path) or ""
         code = (
@@ -983,11 +1188,25 @@ async def run_steps(
             if step.where == "file"
             else code_at(text, step, written.get(step.path, []))
         )
+        # what the code may use, as it stands (interfaces.py, live 2026-12-12: invented
+        # attributes and constructors were most of the red rounds)
+        try:
+            sheet = await interfaces.sheet(
+                step.path,
+                text if step.where != "file" else _imports_only(plan_imports(state)),
+                step_line(text, step, written.get(step.path, [])),
+                step.do,
+                code,
+                read,
+                state,
+            )
+        except Exception:  # a sheet is help, never a reason to stop
+            sheet = ""
         inputs = {
             "task": task,
             "plan": overview,
             "step": f"Step {step.n} of {total}: {step.path}, {where_text(step)}\n{step.do}",
-            "code": f"### {step.path} {code}",
+            "code": f"### {step.path} {code}" + (f"\n\n{sheet}" if sheet else ""),
             "done": done_text(),
             "hint": "",
         }
@@ -1026,28 +1245,7 @@ async def run_steps(
         async def check(
             answer: str, step: Step = step, first: int = first, now: dict[str, Any] = now
         ) -> tuple[Any, list[str]]:
-            edits, new_files, bad = read_answer(answer, step.path)
-            if new_files:
-                bad.append("a step of an existing file gives edits, no files")
-            off = [e["path"] for e in edits if e["path"] != step.path]
-            if off:
-                bad.append(f"the edits must change {step.path} only, not {', '.join(off)}")
-            if bad:
-                return None, bad
-            edits, bad = symbol_edits(edits, now.get(step.path) or "", step.path)
-            if bad:
-                return None, bad
-            fitted, misfit, after = check_edits(edits, now, first=first)
-            was = now.get(step.path)
-            if (
-                not misfit
-                and after.get(step.path) is not None
-                and not (was and draft_checks.syntax_problems(step.path, was))
-            ):
-                # the file must still parse after the step (draft_checks): told to this step now,
-                # not after a workshop run; imports and names are checked on the whole draft
-                misfit = draft_checks.syntax_problems(step.path, after[step.path] or "")
-            return (fitted, after), misfit
+            return check_step_answer(answer, step.path, now, first)
 
         result, bad, model, tries = await _one_step(ask, inputs, check)
         if bad:
@@ -1061,6 +1259,9 @@ async def run_steps(
         if not fitted:
             note = "nichts zu tun (steht schon im Code)"
         out.log.append(f"Schritt {step.n} ({step.path}, {model or '?'}): {note}")
+
+    # faults a type checker names, mended in this round instead of the next (settle_static)
+    state = await settle_static(ask, read, out, state, original, task, overview, done_text, created)
 
     inputs = {
         "task": task,
