@@ -51,14 +51,14 @@ def tools() -> list[dict[str, Any]]:
     """Return the tool descriptors for the sheets node."""
     return [
         {
-            "node_id": SHEETS_NODE_ID,
+            "node_id": str(SHEETS_NODE_ID),
             "node": SHEETS_NODE,
             "capability": LIST_CAPABILITY,
             "description": LIST_DESCRIPTION,
             "input_schema": LIST_SCHEMA,
         },
         {
-            "node_id": SHEETS_NODE_ID,
+            "node_id": str(SHEETS_NODE_ID),
             "node": SHEETS_NODE,
             "capability": READ_CAPABILITY,
             "description": READ_DESCRIPTION,
