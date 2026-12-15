@@ -45,6 +45,7 @@ from topcoat_hub.chat import hub_language
 from topcoat_hub.chat_tools import ToolCheck
 from topcoat_hub.config import Settings
 from topcoat_hub.gateway import CUT, ROOM_CODES, Gateway, GatewayError, Placement
+from topcoat_hub.job_log import job_context
 from topcoat_hub.report_doc import ReportInput, build_document
 from topcoat_hub.report_store import ReportError, ReportStore, utcnow
 from topcoat_hub.tools import Caller, ToolError
@@ -67,6 +68,8 @@ MAX_ACTIVE_PER_USER = 3
 # models whose server refused ``response_format`` json_schema (400/422): asked without it until
 # the hub restarts, the tolerant JSON reader is the net (as agent_service does for json_object)
 _NO_SCHEMA: set[str] = set()
+# the row of the table a program's step without a pick follows when its run names no application
+WORK_ROW = "project"
 # families whose schema answers break with thinking on: a schema step runs there with thinking
 # off. Bench 2026-11-25 (scripts/dev/schema_bench.py, a plan_v2-like schema): Qwen3-Coder on
 # node-tower and gpt-oss-20b on the laptop answered in form with thinking on and off, 8 of 8; none
@@ -193,8 +196,14 @@ class HubBlockPorts:
         bare model name then goes to the gateway as before). Issue 2.24 (live 2026-11-23): only the
         name went to the gateway, which sent it to any node holding that model, the laptop worker
         too, and a foreground step waited for a CPU."""
+        # a program's step is work, not the chat's answer: it follows the row of its application
+        # when the run knows one, else the row "project" (live 2026-12-15: with no application it
+        # took the chat's row, and when the chat moved to lu-pc every dev step went there too)
+        application = job_context().application or WORK_ROW
         chain = [
-            (n, m) for n, m in self.gateway.resolver.house_entries("answer", None) if n != without
+            (n, m)
+            for n, m in self.gateway.resolver.house_entries("answer", application)
+            if n != without
         ]
         if not chain:
             return None

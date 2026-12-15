@@ -58,6 +58,24 @@ async def test_a_cut_answer_is_tried_once_more_on_the_next_house_node() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_step_without_a_pick_follows_the_work_row_not_the_chats() -> None:
+    """Live 2026-12-15: the chat's row moved to node-desk; every dev step went there too and
+    waited for room, while node-tower, the work row's first node, idled."""
+    from topcoat_hub.node_policy import AppRow
+
+    policy = NodePolicy(
+        house={"node-desk": "gpt-oss", "node-tower": "coder"},
+        applications={
+            "chat": AppRow(nodes=("node-desk",)),
+            "project": AppRow(nodes=("node-tower", "node-desk")),
+        },
+    )
+    gw = Gateway(policy, [OK])
+    assert await ports(gw).ask(MSGS, None, 100, 0.0) == ("ok", "coder")
+    assert gw.sent == ["coder@node-tower"]
+
+
+@pytest.mark.asyncio
 async def test_a_second_cut_ends_the_step_and_says_both() -> None:
     gw = Gateway(HOUSE, [cut(), cut()])
     with pytest.raises(BlockFailure, match="once more on coder@node-tower"):
