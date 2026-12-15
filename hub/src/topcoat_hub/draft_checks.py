@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import builtins
+import contextlib
 import difflib
 import json
 import posixpath
@@ -359,10 +360,8 @@ def new_name_problems(path: str, text: str, before: str | None) -> list[str]:
     old_unbound: set[str] = set()
     old_unused: set[str] = set()
     if before:
-        try:
+        with contextlib.suppress(SyntaxError):
             old_unbound = _unbound_names(parse_python(before))
-        except SyntaxError:
-            pass
         old_unused = {p.split(": ", 1)[1] for p in unused_imports(path, before)}
     found: list[str] = []
     unbound = _unbound_names(tree) - old_unbound

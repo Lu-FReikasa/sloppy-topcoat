@@ -683,7 +683,9 @@ async def test_a_step_writes_a_new_module_whole_and_later_steps_see_it() -> None
     )
     new_test = {"path": "hub/tests/test_y_tools.py", "content": "def test(): pass\n"}
     test = json.dumps({"edits": [], "files": [new_test]})
-    step2 = edit("import re\n", "import re\n\nfrom topcoat_hub import y_tools\n\nTOOLS = y_tools.tools()\n")
+    step2 = edit(
+        "import re\n", "import re\n\nfrom topcoat_hub import y_tools\n\nTOOLS = y_tools.tools()\n"
+    )
     asker = Asker([module, step2, test])
     out = await fs.run_steps(asker, read, "Neues Modul", json.dumps(doc), "p")
     assert out.failed == "", out.failed
