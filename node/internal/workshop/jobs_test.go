@@ -73,9 +73,16 @@ func TestATestRunGoesOnAfterTheCallThatStartedItAndShowsItsState(t *testing.T) {
 	if st["state"] != "running" || st["running"] != true || st["passed"] != nil || !strings.Contains(st["log"].(string), "collecting") {
 		t.Fatalf("running: %v", st)
 	}
-	// a second run of the same repository is refused and names the first
+	// a second run of the same repository goes on beside it (a quick check while a suite runs),
+	// a third is refused and names the first
+	second := f.must(t, "repo.test_start", repoIn{"repo": "demo"})["job_id"].(string)
+	<-r.started
 	_, err := f.call(t, "repo.test_start", repoIn{"repo": "demo"})
 	refused(t, err, id)
+	if st := f.must(t, "repo.test_cancel", repoIn{"repo": "demo", "job_id": second}); st["state"] != "canceled" {
+		t.Fatalf("cancel of the second: %v", st)
+	}
+	<-r.canceled
 	// a status call that waits returns early when the run ends
 	go func() {
 		time.Sleep(150 * time.Millisecond)
@@ -197,5 +204,29 @@ func TestOneTestFileIsAnArgumentNeverAnOption(t *testing.T) {
 	}
 	if _, err := withTestPath(Job{Template: "go-test", Cmd: []string{"go", "test"}}, "x.py"); err == nil {
 		t.Fatal("a path for another template was taken")
+	}
+}
+
+func TestSeveralTestFilesAreOneRunEachCheckedLikeOne(t *testing.T) {
+	job := Job{Template: "pytest", Cmd: []string{"pytest", "-q"}}
+	cmd, err := withTestPaths(job, []string{"tests/test_a.py", "tests/test_b.py"})
+	if err != nil || strings.Join(cmd, " ") != "pytest -q tests/test_a.py tests/test_b.py" {
+		t.Fatalf("two files: %v %v", cmd, err)
+	}
+	if strings.Join(job.Cmd, " ") != "pytest -q" {
+		t.Fatalf("the template's command was changed: %v", job.Cmd)
+	}
+	for _, bad := range [][]string{
+		{"tests/test_a.py", "-k x.py"},
+		{"tests/test_a.py", "tests/test_a.py"},
+		{"tests/test_a.py", "../x.py"},
+		{"a.py", "b.py", "c.py", "d.py", "e.py", "f.py", "g.py", "h.py", "i.py"},
+	} {
+		if _, err := withTestPaths(job, bad); err == nil {
+			t.Fatalf("%q was taken", bad)
+		}
+	}
+	if _, err := withTestPaths(Job{Template: "go-test", Cmd: []string{"go", "test"}}, []string{"x.py"}); err == nil {
+		t.Fatal("paths for another template were taken")
 	}
 }

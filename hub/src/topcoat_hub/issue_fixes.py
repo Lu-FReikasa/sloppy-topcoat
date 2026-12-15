@@ -31,6 +31,7 @@ import logging
 import re
 import time
 import uuid
+from collections.abc import Awaitable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -830,6 +831,7 @@ class FixService:
         self.waker: Any = None  # async (node_id, model) -> number of packets
         self.sleep: Any = asyncio.sleep  # replaceable in tests
         self._selftest_lock = asyncio.Lock()
+        self._suite = asyncio.Lock()  # one whole test suite at a time (see _apply)
 
     # -- the self-test scope (fix_selftest.py, D144) --
 
@@ -1297,25 +1299,62 @@ class FixService:
         return fix
 
     async def _apply(self, caller: Caller, fix: IssueFix) -> None:
+        # The workshop copy is held only while the draft is applied, its quick check runs and its
+        # whole suite starts (on a copy of its own). The suite is then followed without the
+        # workshop: the next draft's quick check runs meanwhile (live 2026-12-12: drafts waited
+        # up to 17 minutes behind another issue's seven-minute suite). One suite at a time
+        # (``_suite``): the test machine's memory holds the house model and one suite.
         async with self._lock:
-            try:
-                await self._apply_steps(caller, fix)
-            except FixError as exc:
-                if is_infra_failure(exc.message):
-                    await self._infra(fix.id, exc.message)
-                    return
-                await self._failed(caller, fix.id, exc.message, retry=True)
-            except ToolError as exc:
-                msg = f"{exc.code}: {exc.message}"
-                if is_infra_failure(msg):
-                    await self._infra(fix.id, msg)
-                    return
-                await self._failed(caller, fix.id, msg, retry=True)
-            except Exception as exc:  # the outcome is unknown: say so, never "nothing happened"
-                log.exception("fix %s: applying failed", fix.id)
-                await self._failed(caller, fix.id, f"unexpected: {exc}", retry=False)
+            started = await self._guarded(caller, fix.id, self._apply_steps(caller, fix))
+        if not started:
+            return
+        node, job = started
+        self.schedule_self_test()  # the workshop is free for the next waiting draft
+        try:
+            await self._guarded(caller, fix.id, self._follow(caller, fix.id, node, job))
+        finally:
+            self._suite.release()
 
-    async def _apply_steps(self, caller: Caller, fix: IssueFix) -> None:
+    async def _guarded(self, caller: Caller, fix_id: uuid.UUID, work: Awaitable[Any]) -> Any:
+        """``work``'s result; a failure is told on the fix (``None`` then)."""
+        try:
+            return await work
+        except FixError as exc:
+            if is_infra_failure(exc.message):
+                await self._infra(fix_id, exc.message)
+                return None
+            await self._failed(caller, fix_id, exc.message, retry=True)
+        except ToolError as exc:
+            msg = f"{exc.code}: {exc.message}"
+            if is_infra_failure(msg):
+                await self._infra(fix_id, msg)
+                return None
+            await self._failed(caller, fix_id, msg, retry=True)
+        except Exception as exc:  # the outcome is unknown: say so, never "nothing happened"
+            log.exception("fix %s: applying failed", fix_id)
+            await self._failed(caller, fix_id, f"unexpected: {exc}", retry=False)
+        return None
+
+    async def _start_quick(
+        self,
+        caller: Caller,
+        node: uuid.UUID,
+        fix: IssueFix,
+        repo: dict[str, Any],
+        batch: list[str],
+    ) -> Any:
+        """One quick run of ``batch`` (test files): all in one run, so the gate runs once (a run
+        of one file is about a minute, nearly all of it lint and type check). ``None``: the node
+        takes one file only (a node before ``paths``); the caller then runs them one by one."""
+        args = {**repo, "paths": batch} if len(batch) > 1 else {**repo, "path": batch[0]}
+        try:
+            return await self._run(caller, node, fix, "repo.test_start", args)
+        except FixError as exc:
+            if len(batch) > 1 and "paths" in exc.message:
+                return None
+            raise
+
+    async def _apply_steps(self, caller: Caller, fix: IssueFix) -> tuple[uuid.UUID, str] | None:
         async with self.sessionmaker() as db:
             issue = await db.get(ProjectNode, fix.issue_id)
         if issue is None:
@@ -1354,13 +1393,16 @@ class FixService:
             message = f"Fix {issue.number}: {fix.summary or issue.title}"[:300]
             await self._run(caller, node, fix, "repo.commit", {**repo, "message": message})
             head = await self._read(caller, node, "repo.status", repo)
-            # the draft's own tests and the tests of what it edits first, one file at a time
-            # (about a minute each), the whole suite only when they are green (live 2026-12-11:
-            # nine of fifteen red drafts failed in their own test, each found after the whole run)
-            for one in quick:
-                started = await self._run(
-                    caller, node, fix, "repo.test_start", {**repo, "path": one}
-                )
+            # the draft's own tests and the tests of what it edits first, in one run, the whole
+            # suite only when they are green (live 2026-12-11: nine of fifteen red drafts failed
+            # in their own test, each found after the whole run)
+            batches: list[list[str]] = [quick] if quick else []
+            while batches:
+                batch = batches.pop(0)
+                started = await self._start_quick(caller, node, fix, repo, batch)
+                if started is None:  # an older node: one file at a time
+                    batches[:0] = [[p] for p in batch]
+                    continue
                 await self._set(
                     fix.id,
                     state="testing",
@@ -1370,7 +1412,7 @@ class FixService:
                         "job_id": str((started or {}).get("job_id") or ""),
                         "state": "running",
                         "phase": "quick",
-                        "quick": one,
+                        "quick": ", ".join(batch),
                         "started_at": _now().isoformat(),
                         "notes": notes,
                     },
@@ -1385,8 +1427,14 @@ class FixService:
                 if str(ran.get("state") or "") != "passed":
                     await self._run(caller, node, fix, "repo.start", {**repo, "topic": LIVE_TOPIC})
                     await self._ended(caller, fix.id, ran)
-                    return
-            started = await self._run(caller, node, fix, "repo.test_start", repo)
+                    return None
+            # one whole suite at a time; held until _apply has followed it to its end
+            await self._suite.acquire()
+            try:
+                started = await self._run(caller, node, fix, "repo.test_start", repo)
+            except BaseException:
+                self._suite.release()
+                raise
             job = str((started or {}).get("job_id") or "")
         except BaseException:
             # back to the live code, the fix's branch keeps what was done
@@ -1395,22 +1443,27 @@ class FixService:
                     caller, node, fix, "repo.start", {**repo, "topic": LIVE_TOPIC, "discard": True}
                 )
             raise
-        # the tests run on a copy: the workshop goes back to the live code at once
-        await self._run(caller, node, fix, "repo.start", {**repo, "topic": LIVE_TOPIC})
-        await self._set(
-            fix.id,
-            state="testing",
-            diff=text,
-            commit=str(head.get("head") or ""),
-            tests={
-                "job_id": job,
-                "state": "running",
-                "started_at": _now().isoformat(),
-                "notes": notes,  # what makes the recorded diff not whole (the roll-out reads it)
-                **({"quick": f"{', '.join(quick)}: passed"} if quick else {}),
-            },
-        )
-        await self._follow(caller, fix.id, node, job)
+        try:
+            # the tests run on a copy: the workshop goes back to the live code at once
+            await self._run(caller, node, fix, "repo.start", {**repo, "topic": LIVE_TOPIC})
+            await self._set(
+                fix.id,
+                state="testing",
+                diff=text,
+                commit=str(head.get("head") or ""),
+                tests={
+                    "job_id": job,
+                    "state": "running",
+                    "started_at": _now().isoformat(),
+                    # what makes the recorded diff not whole (the roll-out reads it)
+                    "notes": notes,
+                    **({"quick": f"{', '.join(quick)}: passed"} if quick else {}),
+                },
+            )
+        except BaseException:
+            self._suite.release()
+            raise
+        return node, job
 
     async def _follow(self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str) -> None:
         self._following.add(fix_id)
