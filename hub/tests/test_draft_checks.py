@@ -449,3 +449,23 @@ def test_a_new_service_that_nothing_builds_is_named() -> None:
     assert "SheetTools is never constructed" in problem
     files["hub/src/topcoat_hub/main.py"] = "x = adapter(SheetTools(None))\n"
     assert dc.unwired_problems(files, {path}) == []
+
+
+def test_new_name_problems_names_what_the_draft_added_only() -> None:
+    """Live 2026-12-16: 2.58 used ``logger`` undefined, 2.56 left ``parse`` imported unused; an
+    undefined name or unused import the file had before is not the draft's."""
+    before = "import os\nfrom a import old\n\n\ndef f():\n    return legacy\n"
+    after = (
+        "import os\nfrom a import old\nfrom b import parse\n\n\ndef f():\n"
+        "    logger.info('x')\n    return legacy, os\n"
+    )
+    found = dc.new_name_problems("hub/src/topcoat_hub/x.py", after, before)
+    assert found == [
+        "hub/src/topcoat_hub/x.py:7: name logger is not defined (no import or definition)",
+        "hub/src/topcoat_hub/x.py:3: parse is imported but never used",
+    ]
+    assert dc.new_name_problems("hub/src/topcoat_hub/x.py", before, before) == []
+    # a new file: everything counts
+    assert dc.new_name_problems("hub/src/topcoat_hub/y.py", "x = nope\n", None) == [
+        "hub/src/topcoat_hub/y.py:1: name nope is not defined (no import or definition)"
+    ]

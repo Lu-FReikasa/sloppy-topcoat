@@ -19,6 +19,7 @@ from topcoat_hub.project_store import ProjectStore
 
 CODE = (
     "import re\n\n\n"
+    "def check(text):\n    return text or None\n\n\n"
     "def parse(text):\n    return text.strip()\n\n\n"
     "class Service:\n    def run(self, text):\n        value = parse(text)\n        return value\n"
 )
@@ -104,7 +105,7 @@ def test_a_plan_is_read_and_its_anchors_held_against_the_code() -> None:
     assert near is not None
     [miss] = fs.plan_problems(near, dict(LIVE))
     assert "the file has: 'value = parse(text)'" in miss
-    assert any("stands 2 times" in m for m in problems)
+    assert any("stands 3 times" in m for m in problems)
     assert any("exists already" in m for m in problems)
     # a line number copied along is no part of the anchor
     numbered, _ = fs.parse_plan(
@@ -682,7 +683,7 @@ async def test_a_step_writes_a_new_module_whole_and_later_steps_see_it() -> None
     )
     new_test = {"path": "hub/tests/test_y_tools.py", "content": "def test(): pass\n"}
     test = json.dumps({"edits": [], "files": [new_test]})
-    step2 = edit("import re\n", "import re\n\nfrom topcoat_hub import y_tools\n")
+    step2 = edit("import re\n", "import re\n\nfrom topcoat_hub import y_tools\n\nTOOLS = y_tools.tools()\n")
     asker = Asker([module, step2, test])
     out = await fs.run_steps(asker, read, "Neues Modul", json.dumps(doc), "p")
     assert out.failed == "", out.failed

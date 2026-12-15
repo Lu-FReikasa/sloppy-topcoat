@@ -985,6 +985,8 @@ async def settle_static(
     async def problems_of(files: dict[str, str]) -> list[str]:
         found = await draft_checks.attribute_problems(files, read_now, before=original)
         found += await draft_checks.import_problems(files, read_now)
+        for path, text in files.items():
+            found += draft_checks.new_name_problems(path, text, original.get(path))
         return list(dict.fromkeys(found))
 
     try:
