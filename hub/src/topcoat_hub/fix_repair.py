@@ -216,6 +216,32 @@ async def definitions(names: list[str], state: dict[str, str | None], read: Read
     return out[:DEFINITIONS_CHARS]
 
 
+_NO_NAME = re.compile(r"\b(topcoat_hub(?:\.\w+)+) has no (\w+)")
+MAX_MODULES = 3
+
+
+async def module_offers(failure: str, state: dict[str, str | None], read: Read) -> str:
+    """For each "<module> has no <name>" of the failure (draft_checks.import_problems): what the
+    module offers instead (interfaces.module_outline). Live 2026-12-15 (2.56): three repairs of
+    "topcoat_hub.sheets.chords has no transpose" guessed ``transpose_chord`` each time; the module
+    has ``Chord.transpose``."""
+    wanted: dict[str, str] = {}
+    for m in _NO_NAME.finditer(failure or ""):
+        wanted.setdefault(module_path(m.group(1)), m.group(2))
+    paths = list(wanted)[:MAX_MODULES]
+    if not paths:
+        return ""
+    need = [p for p in paths if state.get(p) is None]
+    live = await read(need) if need else {}
+    parts = []
+    for path in paths:
+        text = state.get(path) or live.get(path)
+        got = interfaces.module_outline(text) if text else None
+        if got:
+            parts.append(f"### {path} has no {wanted[path]}; it offers (use one of these)\n{got}")
+    return "\n\n".join(parts)
+
+
 # --- the draft as it stands ----------------------------------------------------------------------
 
 
@@ -472,6 +498,9 @@ async def run_repair(
         live |= await read(tests)
         state |= {p: live[p] for p in tests}
     defs = await definitions(named_symbols(failure), state, read)
+    offers = await module_offers(failure, state, read)
+    if offers:
+        defs = f"{defs}\n\n{offers}".strip()[: DEFINITIONS_CHARS + len(offers)]
     out.log.append(
         "Reparatur: "
         + (f"Definitionen von {', '.join(named_symbols(failure))}" if defs else "ohne Definitionen")

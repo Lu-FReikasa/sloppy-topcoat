@@ -165,6 +165,37 @@ def function_outline(text: str, name: str) -> str | None:
     return _signature(fn) + (f"\n    {_cut(doc)}" if doc else "")
 
 
+MODULE_LINES = 40  # lines of a module's outline
+
+
+def module_outline(text: str) -> str | None:
+    """What a module offers at its top level: each function's signature, each class's head with
+    its methods' signatures. ``None``: no parse. Shown for a name the code imports from a module
+    that does not define it (live 2026-12-15, 2.56: ``from topcoat_hub.sheets.chords import
+    transpose``; the mend saw nothing of chords.py and could not find ``Chord.transpose``)."""
+    tree = _parse(text)
+    if tree is None:
+        return None
+    out: list[str] = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith(
+            "_"
+        ):
+            out.append(_signature(node))
+        elif isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
+            bases = ", ".join(ast.unparse(b) for b in node.bases)
+            out.append(f"class {node.name}({bases}):" if bases else f"class {node.name}:")
+            out += [
+                _signature(m, "    ")
+                for m in node.body
+                if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and (not m.name.startswith("_") or m.name == "__init__")
+            ]
+    if len(out) > MODULE_LINES:
+        out = [*out[:MODULE_LINES], "…"]
+    return "\n".join(out) if out else None
+
+
 def outline(text: str, name: str) -> str | None:
     """The outline of a top-level class or function ``name`` of a Python text."""
     return class_outline(text, name) or function_outline(text, name)
@@ -287,6 +318,12 @@ async def sheet(
         got = outline(source, name)
         if got:
             parts.append(f"### {shown_name} ({mpath})\n{got}")
+        elif mpath != path and (offered := module_outline(source)):
+            # a name its module does not have: what the module has instead
+            parts.append(
+                f"### {mpath} has no {name}; it offers (use one of these, or nothing from it)\n"
+                f"{offered}"
+            )
     if not parts:
         return ""
     head = (
