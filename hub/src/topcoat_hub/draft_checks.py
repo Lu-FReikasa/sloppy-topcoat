@@ -345,6 +345,37 @@ def _unbound_names(tree: ast.Module) -> set[str]:
     return read - bound
 
 
+def new_name_problems(path: str, text: str, before: str | None) -> list[str]:
+    """Names the draft reads and binds nowhere, and imports it never uses, that the file did not
+    have ``before`` (ruff F821 / F401 in the workshop's gate). Live 2026-12-16: 2.58 used
+    ``logger`` without defining it, 2.56 imported ``parse`` and ``write`` unused; the check after
+    the steps saw neither, so the whole draft failed for a line."""
+    if not path.endswith(".py"):
+        return []
+    try:
+        tree = parse_python(text)
+    except SyntaxError:
+        return []
+    old_unbound: set[str] = set()
+    old_unused: set[str] = set()
+    if before:
+        try:
+            old_unbound = _unbound_names(parse_python(before))
+        except SyntaxError:
+            pass
+        old_unused = {p.split(": ", 1)[1] for p in unused_imports(path, before)}
+    found: list[str] = []
+    unbound = _unbound_names(tree) - old_unbound
+    first: dict[str, int] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in unbound:
+            first[node.id] = min(first.get(node.id, node.lineno), node.lineno)
+    for name, line in sorted(first.items(), key=lambda x: x[1]):
+        found.append(f"{path}:{line}: name {name} is not defined (no import or definition)")
+    found += [p for p in unused_imports(path, text) if p.split(": ", 1)[1] not in old_unused]
+    return found
+
+
 def _import_statement(module: str, names: list[str]) -> str:
     # ruff's order inside one import: CONSTANTS, Classes, functions
     names = sorted(names, key=lambda n: (0 if n.isupper() else 1 if n[0].isupper() else 2, n))
