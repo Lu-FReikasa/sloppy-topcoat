@@ -75,6 +75,29 @@ async def test_a_step_without_a_pick_follows_the_work_row_not_the_chats() -> Non
     assert gw.sent == ["coder@node-tower"]
 
 
+def _lanes() -> NodePolicy:
+    from topcoat_hub.node_policy import AppRow
+
+    return NodePolicy(
+        house={"node-desk": "small-9b", "node-tower": "big-35b"},
+        applications={
+            "check": AppRow(nodes=("node-desk", "node-tower")),
+            "project": AppRow(models=("big-35b",), nodes=("node-desk", "node-tower")),
+        },
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_light_role_goes_to_the_fast_reader_a_code_role_to_a_big_model() -> None:
+    """2026-12-15: choosing search terms and places is reading (the 9B model reads ~7x faster);
+    planning and writing code stay on the models the work row lists, even when a small one is
+    first in the row (live: issue 2.58 was written by the 9B model)."""
+    gw = Gateway(_lanes(), [OK, OK])
+    assert await ports(gw).ask(MSGS, None, 100, 0.0, role="extract") == ("ok", "small-9b")
+    assert await ports(gw).ask(MSGS, None, 100, 0.0, role="author") == ("ok", "big-35b")
+    assert gw.sent == ["small-9b@node-desk", "big-35b@node-tower"]
+
+
 @pytest.mark.asyncio
 async def test_a_second_cut_ends_the_step_and_says_both() -> None:
     gw = Gateway(HOUSE, [cut(), cut()])
