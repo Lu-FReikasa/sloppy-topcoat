@@ -987,9 +987,7 @@ class FixService:
                 )
             )
 
-    async def _fresh_runs(
-        self, user_id: uuid.UUID, run_ids: list[uuid.UUID]
-    ) -> set[uuid.UUID]:
+    async def _fresh_runs(self, user_id: uuid.UUID, run_ids: list[uuid.UUID]) -> set[uuid.UUID]:
         """The runs among ``run_ids`` that follow no other run: started by someone, not by the
         hub's next draft or repair (those carry ``parent_run_id``, #264)."""
         if not run_ids:
