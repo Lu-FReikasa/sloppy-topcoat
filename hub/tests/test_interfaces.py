@@ -97,6 +97,28 @@ async def test_a_new_files_step_resolves_names_by_the_plans_imports() -> None:
     assert "def __init__(self, code: int, message: str)" in sheet
 
 
+@pytest.mark.asyncio
+async def test_a_name_the_module_lacks_shows_what_the_module_offers() -> None:
+    """Live 2026-12-15 (2.56): ``from topcoat_hub.errs import transpose``; the mend saw nothing of
+    the module and kept the name."""
+    text = "from topcoat_hub.errs import transpose\n\n\ndef f(x):\n    return transpose(x)\n"
+    sheet = await interfaces.sheet(
+        "hub/src/topcoat_hub/new.py", text, 4, "fix the import", text, read
+    )
+    assert "has no transpose; it offers" in sheet
+    assert "class ToolError(Exception):" in sheet and "def parse(" in sheet
+    assert "def __init__(self, code: int, message: str)" in sheet
+
+
+@pytest.mark.asyncio
+async def test_a_repair_of_a_missing_name_sees_what_the_module_offers() -> None:
+    failure = "hub/src/topcoat_hub/new.py:5: topcoat_hub.errs has no transpose"
+    got = await fix_repair.module_offers(failure, {}, read)
+    assert "hub/src/topcoat_hub/errs.py has no transpose; it offers" in got
+    assert "class ToolError(Exception):" in got
+    assert await fix_repair.module_offers("1 failed", {}, read) == ""
+
+
 def test_a_repair_sees_a_long_class_by_its_outline() -> None:
     got = fix_repair.definition_of(SERVICE, SVC, "FixService")
     assert got is not None and "outline" in got
