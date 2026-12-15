@@ -1041,8 +1041,16 @@ async def settle_static(
             continue
         new_file = next((f for f in created or [] if f["path"] == path), None)
         if new_file is not None:
-            # a file the steps wrote whole is written after the edits: it takes the mended text
-            new_file["content"] = after[path] or ""
+            # a file the steps wrote whole is written after the edits: it takes the mended text,
+            # without the imports the mend left unused (live 2026-12-15, 2.56: the whole draft was
+            # refused for "write is imported but never used")
+            mended, dropped = draft_checks.without_unused_imports(path, after[path] or "")
+            if dropped:
+                out.log.append(
+                    f"Nachbesserung {path}: unbenutzte Importe entfernt ({', '.join(dropped)})"
+                )
+            new_file["content"] = mended
+            after = {**after, path: mended}
         else:
             out.edits += fitted
         state = after

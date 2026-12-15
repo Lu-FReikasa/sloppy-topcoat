@@ -70,6 +70,10 @@ MAX_ACTIVE_PER_USER = 3
 _NO_SCHEMA: set[str] = set()
 # the row of the table a program's step without a pick follows when its run names no application
 WORK_ROW = "project"
+# block roles that only choose from a text (search terms, the places to read): the fastest reader
+# takes them, from the row READ_ROW (its nodes; their house models), see BlockService._house_target
+LIGHT_ROLES = frozenset({"extract"})
+READ_ROW = "check"
 # families whose schema answers break with thinking on: a schema step runs there with thinking
 # off. Bench 2026-11-25 (scripts/dev/schema_bench.py, a plan_v2-like schema): Qwen3-Coder on
 # node-tower and gpt-oss-20b on the laptop answered in form with thinking on and off, 8 of 8; none
@@ -190,21 +194,36 @@ class HubBlockPorts:
             return picked
         return picks.place_exclusive(picked, candidates, loaded, free)
 
-    async def _house_target(self, without: str = "") -> tuple[str, str] | None:
+    async def _house_target(self, without: str = "", role: str = "") -> tuple[str, str] | None:
         """``(model@node, model)`` for a step no pick decides, from the house models of the nodes
         that are no worker, the first with a free place first; ``None`` without house models (the
         bare model name then goes to the gateway as before). Issue 2.24 (live 2026-11-23): only the
         name went to the gateway, which sent it to any node holding that model, the laptop worker
-        too, and a foreground step waited for a CPU."""
-        # a program's step is work, not the chat's answer: it follows the row of its application
-        # when the run knows one, else the row "project" (live 2026-12-15: with no application it
-        # took the chat's row, and when the chat moved to lu-pc every dev step went there too)
-        application = job_context().application or WORK_ROW
-        chain = [
-            (n, m)
-            for n, m in self.gateway.resolver.house_entries("answer", application)
-            if n != without
-        ]
+        too, and a foreground step waited for a CPU.
+
+        Lanes by the block's ``role`` (2026-12-15): a light role (:data:`LIGHT_ROLES`: choosing
+        search terms and places) goes to the row :data:`READ_ROW`, whose first node is the fastest
+        reader (Qwen3.5-9B on lu-pc reads ~3700 tokens/s, Qwen4 on geonosis ~480). Every other
+        role reads and writes code: it takes only the models the work row lists, and waits for
+        one of them rather than going to a small model with a free place (live 2026-12-15: issue
+        2.58 was planned and written by the 9B model because geonosis was busy with 2.56)."""
+        light = role in LIGHT_ROLES
+        if light:
+            key = READ_ROW
+            entries = self.gateway.resolver.house_entries(READ_ROW, None)
+        else:
+            # a program's step is work, not the chat's answer: it follows the row of its
+            # application when the run knows one, else the row "project" (live 2026-12-15: with
+            # no application it took the chat's row, and when the chat moved to lu-pc every dev
+            # step went there too)
+            key = job_context().application or WORK_ROW
+            entries = self.gateway.resolver.house_entries("answer", key)
+        chain = [(n, m) for n, m in entries if n != without]
+        if not light:
+            row = self.gateway.policy.applications.get(key)
+            strong = set(row.models) if row is not None else set()
+            if strong:
+                chain = [(n, m) for n, m in chain if m in strong] or chain
         if not chain:
             return None
         found = await node_chain.pick(self.gateway, chain)
@@ -348,7 +367,7 @@ class HubBlockPorts:
         """``role``: the block's role; a ``planner`` asks for ``block_planner_min_context``."""
         if picked is not None:
             requested, model = picked.requested, picked.model
-        elif (target := await self._house_target()) is not None:
+        elif (target := await self._house_target(role=role)) is not None:
             requested, model = target
         else:
             model = await self.gateway.resolver.default_model()
