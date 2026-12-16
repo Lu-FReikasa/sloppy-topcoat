@@ -138,6 +138,7 @@ for part in "${PARTS[@]}"; do
       run "scripts/dev: ruff check" hub uv run ruff check ../scripts/dev
       run "scripts: ruff format --check" hub uv run ruff format --check ../scripts ../node/scripts
       run "hub: mypy (baseline)" hub uv run python scripts/mypy_baseline.py
+      run "hub: code rules (baseline)" hub uv run python scripts/code_rules_baseline.py
       if [ $FAST -eq 1 ]; then
         SUMMARY+=("skip  -     hub: pytest/migrations (--fast)")
       elif pg_start; then

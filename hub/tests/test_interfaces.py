@@ -232,3 +232,32 @@ async def test_clean_steps_ask_for_no_mend() -> None:
     out = await fs.run_steps(asker, read, "Frage", PLAN, "p")
     assert out.failed == "" and [c[0] for c in asker.calls] == ["fix_step", "fix_step"]
     assert not any("Statische Prüfung" in line for line in out.log)
+
+
+@pytest.mark.asyncio
+async def test_a_swallowed_broad_except_is_mended_in_the_same_round() -> None:
+    """Code rule 7 (code_rules): a step that adds ``except Exception: pass`` is asked in the same
+    round to log, re-raise or say on the line why swallowing is right."""
+    swallow = _edit(
+        "        return parse(node)",
+        "        try:\n            await self.waker(node)\n        except Exception:\n"
+        "            pass\n        return parse(node)",
+    )
+    mend = json.dumps(
+        {
+            "edits": [
+                {
+                    "path": SERVICE,
+                    "old": "        except Exception:\n",
+                    "new": "        except Exception:  # an unwoken node is read as it is\n",
+                }
+            ],
+            "files": [],
+        }
+    )
+    asker = Asker([swallow, mend, TEST_FILE])
+    out = await fs.run_steps(asker, read, "Frage", PLAN, "p")
+    assert out.failed == ""
+    name, inputs = asker.calls[1]
+    assert name == "fix_step" and "broad 'except'" in inputs["step"]
+    assert any("Nachbesserung" in line and "ok" in line for line in out.log)

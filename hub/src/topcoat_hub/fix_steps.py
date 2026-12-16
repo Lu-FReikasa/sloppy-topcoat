@@ -26,7 +26,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from topcoat_hub import code_symbols, draft_checks, interfaces
+from topcoat_hub import code_rules, code_symbols, draft_checks, interfaces
 from topcoat_hub.blocks.builtin import MAX_FIX_STEPS
 from topcoat_hub.issue_fixes import PLACES, _json_object, _path_ok, check_edits, parse_fix
 
@@ -987,6 +987,8 @@ async def settle_static(
         found += await draft_checks.import_problems(files, read_now)
         for path, text in files.items():
             found += draft_checks.new_name_problems(path, text, original.get(path))
+            if not draft_checks.is_test_file(path):
+                found += code_rules.new_problems(path, text, original.get(path))
         return list(dict.fromkeys(found))
 
     try:

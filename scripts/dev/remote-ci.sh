@@ -123,7 +123,7 @@ hub_py_changed() { grep '^hub/.*\.py$' "$CHANGED_FILE" | while IFS= read -r f; d
 
 case "$mode" in
   lint)
-    uvrun 'uv run --frozen ruff check src tests && uv run --frozen ruff format --check src tests && uv run --frozen python scripts/mypy_baseline.py'
+    uvrun 'uv run --frozen ruff check src tests && uv run --frozen ruff format --check src tests && uv run --frozen python scripts/mypy_baseline.py && uv run --frozen python scripts/code_rules_baseline.py'
     ;;
   fmt)
     files="$(hub_py_changed | tr '\n' ' ')"
