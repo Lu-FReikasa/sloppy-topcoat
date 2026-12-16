@@ -42,6 +42,7 @@ from topcoat_hub.fix_steps import (
     edit_diff,
     parse_blocks,
     symbol_edits,
+    within_limit,
 )
 from topcoat_hub.issue_fixes import check_edits
 
@@ -530,6 +531,7 @@ async def run_repair(
             out.log.append(
                 f"Reparatur ({model or '?'}): ok" + (" im 2. Versuch" if attempt > 1 else "")
             )
+            await within_limit(out, read)
             return out
         out.log.append(f"Reparatur ({model or '?'}): abgelehnt: {'; '.join(problems)[:300]}")
         inputs["hint"] = (

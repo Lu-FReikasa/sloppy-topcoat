@@ -822,3 +822,27 @@ async def test_the_test_is_read_statically_and_mended_in_the_same_round() -> Non
     assert "class GatewayError" not in test["content"]
     assert any(line.startswith("Statische Prüfung nach dem Test") for line in out.log), out.log
     assert len(asker.calls) == 3
+
+
+def test_many_edits_become_one_per_file_with_the_same_result() -> None:
+    """Live 2026-12-16 (2.58): runs built on the red draft before them until it had over 30 edits
+    and was refused for their number alone."""
+    live = {PATH: "a = 1\nb = 2\nc = 3\nd = 4\ne = 5\n", "hub/src/topcoat_hub/y.py": "x = 1\n"}
+    edits = [
+        {"path": PATH, "old": "a = 1\n", "new": "a = 10\n"},
+        {"path": PATH, "old": "d = 4\n", "new": "d = 40\n"},
+        {"path": PATH, "old": "a = 10\n", "new": "a = 100\n"},
+        {"path": "hub/src/topcoat_hub/y.py", "old": "x = 1\n", "new": "x = 2\n"},
+    ]
+    short = fx.compact_edits(edits, dict(live))
+    assert short is not None and [e["path"] for e in short] == [PATH, "hub/src/topcoat_hub/y.py"]
+    _, misfit, after = fx.check_edits(short, dict(live))
+    _, _, want = fx.check_edits(edits, dict(live))
+    assert misfit == [] and after == want
+    assert short[0]["old"] == "a = 1\nb = 2\nc = 3\nd = 4\n"
+    # an insertion widens to a line that stands once; edits that do not fit give None
+    ins = [{"path": PATH, "old": "c = 3\n", "new": "c = 3\nc2 = 3\n"}]
+    [one] = fx.compact_edits(ins, dict(live)) or [{}]
+    assert one["old"] and live[PATH].count(one["old"]) == 1
+    assert fx.check_edits([one], dict(live))[2] == fx.check_edits(ins, dict(live))[2]
+    assert fx.compact_edits([{"path": PATH, "old": "zzz", "new": "y"}], dict(live)) is None

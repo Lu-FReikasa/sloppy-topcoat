@@ -719,6 +719,49 @@ def insertion(text: str, old: str, new: str) -> tuple[str, str] | None:
     return None
 
 
+def _one_edit(path: str, before: str, now: str) -> dict[str, str]:
+    """The change from ``before`` to ``now`` as one edit: the lines from the first that differs to
+    the last, widened until its old text is not empty and stands once in the file."""
+    a, b = before.splitlines(keepends=True), now.splitlines(keepends=True)
+    head = 0
+    while head < min(len(a), len(b)) and a[head] == b[head]:
+        head += 1
+    tail = 0
+    while tail < min(len(a), len(b)) - head and a[-1 - tail] == b[-1 - tail]:
+        tail += 1
+    start, end_a, end_b = head, len(a) - tail, len(b) - tail
+    old = "".join(a[start:end_a])
+    while not old or before.count(old) != 1:  # bounded: the whole file stands once
+        if start > 0:
+            start -= 1
+        elif end_a < len(a):
+            end_a, end_b = end_a + 1, end_b + 1
+        else:
+            break
+        old = "".join(a[start:end_a])
+    return {"path": path, "old": old, "new": "".join(b[start:end_b])}
+
+
+def compact_edits(
+    edits: list[dict[str, str]], live: dict[str, str | None]
+) -> list[dict[str, str]] | None:
+    """The edits as one edit per file, from its first changed line to its last, against the live
+    texts: the same files after them, in fewer edits. Live 2026-12-16 (2.58): each new run built on
+    the red draft before it, its edits grew to over :data:`MAX_EDITS`, and two drafts were refused
+    for their number alone. ``None`` when the edits do not fit the live code."""
+    fitted, misfit, after = check_edits(edits, dict(live))
+    if misfit:
+        return None
+    out: list[dict[str, str]] = []
+    for path in dict.fromkeys(e["path"] for e in fitted):
+        before, now = live.get(path), after.get(path)
+        if before is None or now is None:
+            return None
+        if before != now:
+            out.append(_one_edit(path, before, now))
+    return out
+
+
 def check_edits(
     edits: list[dict[str, str]], files: dict[str, str | None], *, first: int = 1
 ) -> tuple[list[dict[str, str]], list[str], dict[str, str | None]]:
