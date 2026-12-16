@@ -245,6 +245,9 @@ def pytest_configure(config: pytest.Config) -> None:
     # after this module is loaded (fakenode imports it) and before any test module is collected,
     # so every connection of every test is slow
     if slowmode.ON:
+        # xdist workers inherit the environment: one seed for the whole run, so a failure's
+        # SLOW_SEED replays it (each worker drew its own before)
+        os.environ.setdefault("SLOW_SEED", slowmode.SEED)
         slowmode.install()
 
 

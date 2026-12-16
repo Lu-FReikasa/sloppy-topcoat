@@ -166,7 +166,10 @@ def test_after_a_give_up_the_next_turns_do_not_wait_again(client: TestClient, co
     # the turns of a run on a busy node must not each wait the whole bound for the reload
     node = online_node(client, connect, "node-a", loaded=["small"], context_length=16384)
     gateway: Gateway = client.app.state.gateway
-    gateway.settings.gateway_fill_wait_seconds = 1.0
+    # the bound well above a reload's own time: "did not wait" is under half of it (slow mode
+    # 2026-12-16: a reload through a slow node session took 0.58 s against a 0.5 s threshold)
+    bound = 2.0
+    gateway.settings.gateway_fill_wait_seconds = bound
     eventually(lambda: _lists(client, "small"))
 
     async def turn() -> float:
@@ -185,7 +188,7 @@ def test_after_a_give_up_the_next_turns_do_not_wait_again(client: TestClient, co
         return first, second, await turn()  # idle now: reloaded at once
 
     first, second, third = client.portal.call(go)
-    assert first >= 1.0 and second < 0.5 and third < 0.5
+    assert first >= bound and second < bound / 2 and third < bound / 2
     assert node.unloaded == ["small"]
     assert node.load_args[-1] == {"model": "small", "min_context_length": 16384, "fill": True}
 

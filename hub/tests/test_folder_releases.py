@@ -254,7 +254,7 @@ def test_the_first_task_of_the_conversation_takes_the_release_and_only_it(
     roots = call(client, svc.roots, nid)
     assert [(r["id"], r["path"], r["task"]) for r in roots] == [(str(rid), FOLDER, str(first))]
     assert roots[0]["max_reads"] == 200 and roots[0]["max_bytes"] == 20 << 20
-    eventually(lambda: sent_roots(node) == roots or pytest.fail(str(sent_roots(node))))
+    eventually(lambda: sent_roots(node) == roots)  # pytest.fail here ended the wait at once
 
     # the task ends: the sweep ends the release and sends the node a config without it
     call(client, _set, client, AgentTask, first, status="done", finished_at=datetime.now(UTC))
@@ -262,7 +262,7 @@ def test_the_first_task_of_the_conversation_takes_the_release_and_only_it(
     ended = client.portal.call(_get, client, FolderRelease, rid)
     assert ended.end_reason == "task_ended" and ended.ended_at is not None
     assert call(client, svc.roots, nid) == []
-    eventually(lambda: sent_roots(node) == [] or pytest.fail(str(sent_roots(node))))
+    eventually(lambda: sent_roots(node) == [])
 
 
 def test_an_expired_release_ends_and_a_revoked_one_too(client: TestClient, windows) -> None:
