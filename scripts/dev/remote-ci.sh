@@ -56,8 +56,7 @@ EOF
   else
     echo "test host does not answer (set TOPCOAT_CI_NODE in .dev/hosts.env to wake it through the hub)"
   fi
-  local i
-  for i in $(seq 1 36); do
+  for _ in $(seq 1 36); do
     ssh -o ConnectTimeout=5 -o BatchMode=yes "$host" true 2>/dev/null && { echo " awake"; return 0; }
     printf '.'
     sleep 5
