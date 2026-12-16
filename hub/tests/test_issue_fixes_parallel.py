@@ -74,7 +74,12 @@ async def test_a_quick_check_runs_while_another_drafts_suite_runs(
         USER, (await _issue(client)).id, None, "b", GOOD["edits"], GOOD["files"]
     )
     await service.apply(ADMIN, first.id)
-    await _until(lambda: len(tools.starts("suite")) == 1, "the first suite starts")
+    # the lock goes a few awaits after the suite starts (a slow database made the second apply
+    # come too early in a full run): wait for both, as the test is about the free workshop
+    await _until(
+        lambda: len(tools.starts("suite")) == 1 and not service._lock.locked(),
+        "the first suite starts and the workshop is free",
+    )
     # the workshop is free while the suite runs: the second draft is applied and checked
     await service.apply(ADMIN, second.id)
     await _until(lambda: len(tools.starts("quick")) == 2, "the second quick check starts")
