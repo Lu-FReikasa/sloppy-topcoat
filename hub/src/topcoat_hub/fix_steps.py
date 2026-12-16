@@ -28,7 +28,15 @@ from typing import Any
 
 from topcoat_hub import code_rules, code_symbols, draft_checks, draft_lint, interfaces
 from topcoat_hub.blocks.builtin import MAX_FIX_STEPS
-from topcoat_hub.issue_fixes import PLACES, _json_object, _path_ok, check_edits, parse_fix
+from topcoat_hub.issue_fixes import (
+    MAX_EDITS,
+    PLACES,
+    _json_object,
+    _path_ok,
+    check_edits,
+    compact_edits,
+    parse_fix,
+)
 
 AROUND = 60  # lines of code on each side of a step's anchor
 NOTHING = "NOTHING"  # a step's answer when its work is in the code already
@@ -1348,7 +1356,20 @@ async def run_steps(
     out.files = [f for f in base_files if f["path"] not in mine] + created + test
     note = "ok" if tries == 1 else "ok im 2. Versuch"
     out.log.append(f"Test ({plan.test_path}, {model or '?'}): {note}")
+    await within_limit(out, read)
     return out
+
+
+async def within_limit(out: "Outcome", read: Read) -> None:
+    """A draft over :data:`MAX_EDITS` edits and files gets one edit per file instead (the same
+    code: :func:`issue_fixes.compact_edits`); one that is not over it stays as it is."""
+    if len(out.edits) + len(out.files) <= MAX_EDITS or not out.edits:
+        return
+    live = await read(sorted({e["path"] for e in out.edits}))
+    short = compact_edits(out.edits, live)
+    if short is not None and len(short) < len(out.edits):
+        out.log.append(f"Edits zusammengefasst: {len(out.edits)} zu {len(short)}, eine je Datei")
+        out.edits = short
 
 
 def as_draft(out: Outcome) -> str:
