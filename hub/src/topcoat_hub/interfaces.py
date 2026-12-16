@@ -32,6 +32,11 @@ MAX_ATTRS = 40
 MAX_METHODS = 45
 _WORD = re.compile(r"\b[A-Za-z_]\w*\b")
 
+AGENTS_FILE = "AGENTS.md"
+AGENTS_CHARS = 4000  # the house rules of one step, at most
+# the sections of an AGENTS.md a step is shown; the rest (layout, checklists) is for people
+AGENTS_SECTIONS = ("Conventions", "Code rules", "Don'ts", "Rules", "The format")
+
 
 def _cut(line: str) -> str:
     line = line.rstrip()
@@ -334,3 +339,39 @@ async def sheet(
     if len(body) > SHEET_CHARS:
         body = body[:SHEET_CHARS].rsplit("\n", 1)[0] + "\n…"
     return f"{head}\n{body}"
+
+
+def agents_paths(path: str) -> list[str]:
+    """The ``AGENTS.md`` files that apply to ``path``, nearest folder first, the root's last."""
+    parts = path.split("/")[:-1]
+    return ["/".join([*parts[:i], AGENTS_FILE]) for i in range(len(parts), -1, -1)]
+
+
+def agents_rules(text: str) -> str:
+    """The sections of an ``AGENTS.md`` a writer needs (:data:`AGENTS_SECTIONS`), headings kept."""
+    kept: list[str] = []
+    keep = False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            keep = line[3:].startswith(AGENTS_SECTIONS)
+        elif line.startswith("# "):
+            keep = False
+        if keep:
+            kept.append(line.rstrip())
+    return "\n".join(kept).strip()
+
+
+async def house_rules(path: str, read: Read) -> str:
+    """The house rules for a step in ``path``: the rule sections of every ``AGENTS.md`` from the
+    file's folder up to the root (2026-12-16: a step of 2.62 wrote a block program in an invented
+    format, ``"type"`` instead of ``"b"``; the folder's AGENTS.md shows the real one). ``""`` when
+    there is none."""
+    paths = agents_paths(path)
+    got = await read(paths)
+    parts: list[str] = []
+    for where in paths:
+        rules = agents_rules(got.get(where) or "")
+        if rules:
+            parts.append(f"### House rules ({where})\n{rules}")
+    text = "\n\n".join(parts)
+    return text if len(text) <= AGENTS_CHARS else text[: AGENTS_CHARS - 1] + "…"

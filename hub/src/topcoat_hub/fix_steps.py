@@ -1214,11 +1214,16 @@ async def run_steps(
             )
         except Exception:  # a sheet is help, never a reason to stop
             sheet = ""
+        try:
+            rules = await interfaces.house_rules(step.path, read)
+        except Exception:  # house rules are help, never a reason to stop
+            rules = ""
         inputs = {
             "task": task,
             "plan": overview,
             "step": f"Step {step.n} of {total}: {step.path}, {where_text(step)}\n{step.do}",
-            "code": f"### {step.path} {code}" + (f"\n\n{sheet}" if sheet else ""),
+            "code": f"### {step.path} {code}"
+            + "".join(f"\n\n{part}" for part in (sheet, rules) if part),
             "done": done_text(),
             "hint": "",
         }
