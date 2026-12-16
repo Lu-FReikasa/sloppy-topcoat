@@ -21,6 +21,12 @@ if [ -z "$host" ]; then
   exit 0
 fi
 
+# the dev node may sleep (it suspends when idle): wake it through the hub first. Its node name is
+# TOPCOAT_DEVNODE_NODE, or TOPCOAT_CI_NODE when the dev node is the test host
+node="${TOPCOAT_DEVNODE_NODE:-}"
+if [ -z "$node" ] && [ "$host" = "${TOPCOAT_CI_HOST:-}" ]; then node="${TOPCOAT_CI_NODE:-}"; fi
+"$root/scripts/dev/wake-node.sh" "$host" "$node"
+
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 git -C "$root" bundle create --quiet "$tmp/live.bundle" HEAD
