@@ -203,10 +203,10 @@ class HubBlockPorts:
 
         Lanes by the block's ``role`` (2026-12-15): a light role (:data:`LIGHT_ROLES`: choosing
         search terms and places) goes to the row :data:`READ_ROW`, whose first node is the fastest
-        reader (Qwen3.5-9B on lu-pc reads ~3700 tokens/s, Qwen4 on geonosis ~480). Every other
+        reader (Qwen3.5-9B on node-amd reads ~3700 tokens/s, Qwen4 on node-nvidia ~480). Every other
         role reads and writes code: it takes only the models the work row lists, and waits for
         one of them rather than going to a small model with a free place (live 2026-12-15: issue
-        2.58 was planned and written by the 9B model because geonosis was busy with 2.56)."""
+        2.58 was planned and written by the 9B model because node-nvidia was busy with 2.56)."""
         light = role in LIGHT_ROLES
         if light:
             key = READ_ROW
@@ -214,7 +214,7 @@ class HubBlockPorts:
         else:
             # a program's step is work, not the chat's answer: it follows the row of its
             # application when the run knows one, else the row "project" (live 2026-12-15: with
-            # no application it took the chat's row, and when the chat moved to lu-pc every dev
+            # no application it took the chat's row, and when the chat moved to node-amd every dev
             # step went there too)
             key = job_context().application or WORK_ROW
             entries = self.gateway.resolver.house_entries("answer", key)
