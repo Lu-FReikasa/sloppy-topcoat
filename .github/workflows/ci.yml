@@ -57,6 +57,8 @@ jobs:
         run: uv run ruff format --check ../scripts ../node/scripts
       - name: mypy (only errors beyond hub/mypy-baseline.txt fail)
         run: uv run python scripts/mypy_baseline.py
+      - name: code rules (only findings beyond hub/code-rules-baseline.txt fail)
+        run: uv run python scripts/code_rules_baseline.py
       - name: migrations up/down and models in sync
         run: |
           uv run alembic upgrade head
