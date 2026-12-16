@@ -961,14 +961,16 @@ async def settle_static(
     overview: str,
     done: Callable[[], str],
     created: list[dict[str, str]] | None = None,
+    stage: str = "den Schritten",
 ) -> dict[str, str | None]:
-    """After the last step: read the changed Python files as a type checker would (attributes a
-    class does not have, a constructor called wrong, a keyword a function does not take, a name
-    imported from where it is not), and let one fresh run of ``fix_step`` mend each file with
-    exactly those lines, the code around them and the interface sheet. Live 2026-12-12: these
-    faults were found only by the workshop (a minute to seven), and each cost a whole round; here
-    they cost one model call in the same round. A mend that does not fit is left out: the draft
-    goes on as it was, and the checks after it decide as before. Returns the files after it."""
+    """After the last step (and once more after the test step, ``stage``): read the changed
+    Python files as a type checker would (attributes a class does not have, a constructor called
+    wrong, a keyword a function does not take, a name imported from where it is not), and let one
+    fresh run of ``fix_step`` mend each file with exactly those lines, the code around them and
+    the interface sheet. Live 2026-12-12: these faults were found only by the workshop (a minute
+    to seven), and each cost a whole round; here they cost one model call in the same round. A
+    mend that does not fit is left out: the draft goes on as it was, and the checks after it
+    decide as before. Returns the files after it."""
     changed = {
         p: t
         for p, t in state.items()
@@ -998,7 +1000,7 @@ async def settle_static(
         return state
     if not problems:
         return state
-    out.log.append(f"Statische Prüfung nach den Schritten: {len(problems)} Stellen")
+    out.log.append(f"Statische Prüfung nach {stage}: {len(problems)} Stellen")
     for path in list(changed)[:FIXUP_PATHS]:
         mine = [p for p in problems if p.startswith(f"{path}:")]
         lines = problem_lines(path, mine)
@@ -1328,6 +1330,20 @@ async def run_steps(
         out.log.append(f"Test ({plan.test_path}, {model or '?'}): abgelehnt")
         out.failed = "der Test passte zweimal nicht: " + "; ".join(bad)
         return out
+    # the test read as the steps' code was (live 2026-12-16, 2.58: an unused import and a copied
+    # exception class each cost a workshop round): only the test counts, the steps are settled
+    await settle_static(
+        ask,
+        read,
+        out,
+        {**state, plan.test_path: test[0]["content"]},
+        {**state, plan.test_path: None},
+        task,
+        overview,
+        done_text,
+        test,
+        stage="dem Test",
+    )
     mine = {plan.test_path} | {f["path"] for f in created}
     out.files = [f for f in base_files if f["path"] not in mine] + created + test
     note = "ok" if tries == 1 else "ok im 2. Versuch"
