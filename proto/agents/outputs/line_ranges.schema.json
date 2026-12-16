@@ -1,23 +1,22 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "topcoat:agents/outputs/quotes",
-  "title": "Passages of a piece of text, quoted word for word, that touch a question: at most 8",
+  "$id": "topcoat:agents/outputs/line_ranges",
+  "title": "The line ranges of a numbered piece of text that touch a question: at most 8",
   "type": "array",
   "maxItems": 8,
   "items": {
     "type": "object",
     "properties": {
-      "quote": {
+      "lines": {
         "type": "string",
-        "minLength": 8,
-        "maxLength": 600
+        "pattern": "^[1-9][0-9]{0,6}(-[1-9][0-9]{0,6})?$"
       },
       "why": {
         "type": "string",
         "maxLength": 300
       }
     },
-    "required": ["quote"],
+    "required": ["lines"],
     "additionalProperties": false
   }
 }

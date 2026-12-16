@@ -79,7 +79,7 @@ CATALOGUE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "choose": (("in", "field", "cases", "out"), ("found",)),
     "ranges": (("in", "size", "out"), ("at",)),
     "pieces": (("in", "out"), ("size",)),
-    "quotes_in": (("in", "piece", "out"), ()),
+    "lines_in": (("in", "piece", "out"), ()),
 }
 # blocks a caller may give a model by its role (a task's run.models: {"judge": "model@node"})
 ROLE_BLOCKS = ("ask", "agent")
@@ -311,10 +311,10 @@ class _Walker:
         env[_name(b["out"], where)] = "texts"
         return env
 
-    def _check_quotes_in(
+    def _check_lines_in(
         self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
     ) -> dict[str, str]:
-        # the quotes of an answer that stand in its piece, no model (passages.verified, 2.62)
+        # the line ranges an answer names, cut out of its piece, no model (passages.ranges_found)
         self.want(env, b["in"], ("text",), f"{where}.in")
         self.want(env, b["piece"], ("text",), f"{where}.piece")
         env[_name(b["out"], where)] = "text"
