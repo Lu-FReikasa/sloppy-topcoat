@@ -6,6 +6,8 @@
 #   scripts/dev/remote-ci.sh                    all hub tests (~2 minutes on 12 cores)
 #   scripts/dev/remote-ci.sh changed            only the tests that belong to the changed files
 #   scripts/dev/remote-ci.sh tests/test_x.py -k pools     any pytest arguments
+#   scripts/dev/remote-ci.sh slow [pytest args]  slow mode: node delays, each test 3 times, 4 workers
+#                                               (hub/tests/slowmode.py; SLOW_* settings pass through)
 #   scripts/dev/remote-ci.sh lint               ruff check + format --check + mypy (baseline)
 #   scripts/dev/remote-ci.sh fmt                ruff format on the changed Python files, copied back here
 #   scripts/dev/remote-ci.sh reset              ship the whole tree again (after a pull or a rebase)
@@ -26,7 +28,7 @@ cd "$root"
 
 mode="tests"
 case "${1:-}" in
-  changed | lint | fmt | reset | stop) mode="$1"; shift ;;
+  changed | lint | fmt | reset | stop | slow) mode="$1"; shift ;;
 esac
 
 # --- wake: the test host sleeps when idle (#947); the hub wakes it by name (#949) --------------
@@ -152,6 +154,11 @@ case "$mode" in
     fi
     # shellcheck disable=SC2086
     ssh "$host" "WORKERS=${WORKERS:-10} TOPCOAT_CI_DIR=\$HOME/$dir $INHIBIT bash ~/$dir/remote-hub-tests.sh $sel"
+    ;;
+  slow)
+    slowenv="SLOW_MODE=1 SLOW_COUNT=${SLOW_COUNT:-3} SLOW_NODE_MS=${SLOW_NODE_MS:-250}"
+    slowenv="$slowenv SLOW_WAIT_FACTOR=${SLOW_WAIT_FACTOR:-2} ${SLOW_SEED:+SLOW_SEED=$SLOW_SEED}"
+    ssh "$host" "$slowenv WORKERS=${WORKERS:-4} TOPCOAT_CI_DIR=\$HOME/$dir $INHIBIT bash ~/$dir/remote-hub-tests.sh $*"
     ;;
   tests)
     ssh "$host" "WORKERS=${WORKERS:-10} TOPCOAT_CI_DIR=\$HOME/$dir $INHIBIT bash ~/$dir/remote-hub-tests.sh $*"

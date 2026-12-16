@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
     from tests.fakenode import FakeNode
 
+from tests import slowmode
 from topcoat_hub import wiki_tools
 from topcoat_hub.config import Settings
 from topcoat_hub.main import create_app
@@ -235,3 +236,54 @@ def _chat_without_wiki(request: pytest.FixtureRequest, monkeypatch: pytest.Monke
     if request.node.get_closest_marker("chat_wiki"):
         return
     monkeypatch.setattr(wiki_tools, "APPLICATIONS", ("project", "admin"))
+
+
+# --- slow mode (tests/slowmode.py): repeat each test, seed per test, say the seed on failure ---
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    # after this module is loaded (fakenode imports it) and before any test module is collected,
+    # so every connection of every test is slow
+    if slowmode.ON:
+        slowmode.install()
+
+
+def pytest_report_header() -> str | None:
+    if not slowmode.ON:
+        return None
+    return (
+        f"slow mode: SLOW_SEED={slowmode.SEED} node delay up to {slowmode.NODE_MAX:.3f} s, "
+        f"waits x{slowmode.WAIT_FACTOR}, each test {slowmode.COUNT} times"
+    )
+
+
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    if slowmode.ON and slowmode.COUNT > 1:
+        metafunc.fixturenames.append("_slow_run")
+        metafunc.parametrize("_slow_run", range(slowmode.COUNT), ids=lambda i: f"slow{i}")
+
+
+@pytest.fixture
+def _slow_run(request: pytest.FixtureRequest) -> int:
+    run: int = request.param
+    return run
+
+
+@pytest.fixture(autouse=True)
+def _slow_seed(request: pytest.FixtureRequest) -> None:
+    if slowmode.ON:
+        slowmode.seed_for(request.node.nodeid)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) -> Iterator[None]:
+    report = yield
+    if slowmode.ON and report.failed:
+        report.sections.append(
+            (
+                "slow mode",
+                f"replay this order: SLOW_MODE=1 SLOW_SEED={slowmode.SEED} "
+                f"SLOW_NODE_MS={int(slowmode.NODE_MAX * 1000)} pytest '{item.nodeid}'",
+            )
+        )
+    return report
