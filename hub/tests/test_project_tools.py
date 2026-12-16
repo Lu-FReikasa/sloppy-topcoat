@@ -30,6 +30,7 @@ EXPECTED = {
     # the reading tools of 04d (project_read_tools.py): none of them changes anything
     "project.node.search",
     "project.node.get",
+    "project.node.find",  # a long text through the finder (find_passages), read only
     "project.agenda",
     "project.summary",
     "project.timeline",
