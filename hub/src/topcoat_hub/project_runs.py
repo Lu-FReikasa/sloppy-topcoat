@@ -102,6 +102,9 @@ RETRY_MARK = "[retry]"  # opens the request of a run that asks again for a missi
 REQUEUE_REASONS = ("model_unavailable", "node_offline", "node_busy", "timeout", "hub_restart")
 ORIGIN = "batch"  # the agent task's origin: idle in the node queue (agent_service.ORIGIN_BATCH)
 END_STATES = ("done", "failed", "canceled")
+# how long project.node.find waits for the finder: pieces run in parallel on the fast reader
+# (live 2026-12-16: 6 s for 12k characters on the 9B model); a sleeping node may need waking
+FIND_SECONDS = 120.0
 MAX_RUNS = 50
 PREVIOUS_REPORT_CHARS = 8000  # of the issue's previous investigation, at the start of the next
 
@@ -2384,6 +2387,34 @@ class RunService:
                 select(AgentTask).where(AgentTask.id == task_id, AgentTask.user_id == user_id)
             )
         return task.model if task is not None else None
+
+    async def find_passages(
+        self, user_id: uuid.UUID, text: str, question: str, seconds: float = FIND_SECONDS
+    ) -> tuple[str, str]:
+        """The passages of a long ``text`` about ``question`` (the block program
+        ``find_passages``: a fast reader per piece, the hub cuts the lines out), and why there
+        are none when the run could not give them (no place, a failure, too slow): ``(passages,
+        "")`` or ``("", why)``. For ``project.node.find`` (2.62 part 3)."""
+        if self.blocks is None:
+            return "", "the program service is not there"
+        program = self.blocks.programs().get("find_passages")
+        if program is None:
+            return "", "the program find_passages is not there"
+        try:
+            run = self.blocks.start(
+                await self._user(user_id), program, {"text": text, "question": question}
+            )
+        except Exception as exc:  # no free place (429), an invalid program: the caller reads on
+            return "", str(getattr(exc, "message", exc))
+        try:
+            await asyncio.wait_for(asyncio.shield(run.task), seconds)
+        except TimeoutError:
+            await self.blocks.stop(user_id, run.run_id)
+            return "", f"the finder took longer than {int(seconds)} seconds"
+        result = run.result
+        if result.status != "ok":
+            return "", result.error or result.status
+        return str(result.vars.get("passages") or ""), ""
 
     async def _user(self, user_id: uuid.UUID) -> CurrentUser:
         async with self._sessionmaker() as db:
