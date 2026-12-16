@@ -1,0 +1,196 @@
+"""Gate faults a fix draft makes that the hub finds from the texts, before the workshop runs.
+
+Live 2026-12-16 (issue 2.58, 8 red drafts): four rounds of seven minutes each ended on faults the
+workshop's gate names in seconds: a coroutine used without ``await`` (``node_chain.pick(...)``,
+then ``.model`` on it: mypy), the same exception caught twice (ruff B025), and a ``"%s" % x``
+format (ruff UP031). Found here, they go to the mend of the same round
+(``fix_steps.settle_static``) instead.
+
+Only what the draft added counts (:func:`new_lint_problems` compares with the file before it). Pure
+functions plus one ``read`` of the hub modules a file calls into; no model, no network.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+from collections.abc import Awaitable, Callable
+
+from topcoat_hub.code_symbols import parse_python
+
+Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
+
+HUB_SRC = "hub/src/"
+# calls that take a coroutine and run it: a coroutine passed to them is not "not awaited"
+RUNNERS = frozenset(
+    {"create_task", "ensure_future", "gather", "spawn", "wait_for", "shield", "run", "wait"}
+)
+_LINE = re.compile(r"^(?P<path>[^:]+):\d+: ")
+
+
+def _tree(text: str) -> ast.Module | None:
+    try:
+        return parse_python(text)
+    except SyntaxError:
+        return None
+
+
+def duplicate_excepts(path: str, tree: ast.Module) -> list[str]:
+    """``try`` blocks that catch one exception class twice (ruff B025): the second never runs."""
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Try):
+            continue
+        seen: set[str] = set()
+        for handler in node.handlers:
+            kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+            for kind in kinds:
+                if kind is None:
+                    continue
+                name = ast.unparse(kind)
+                if name in seen:
+                    found.append(
+                        f"{path}:{handler.lineno}: {name} is caught twice in one try "
+                        "(the second handler never runs): merge the two handlers"
+                    )
+                seen.add(name)
+    return found
+
+
+def percent_formats(path: str, tree: ast.Module) -> list[str]:
+    """``"..." % x`` (ruff UP031): the gate refuses it; an f-string is the house style."""
+    return [
+        f"{path}:{node.lineno}: '%' string formatting: write an f-string instead"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.BinOp)
+        and isinstance(node.op, ast.Mod)
+        and isinstance(node.left, ast.Constant)
+        and isinstance(node.left.value, str)
+    ]
+
+
+def _async_names(tree: ast.Module) -> set[str]:
+    """Top-level ``async def`` names and ``Class.method`` of async methods."""
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.AsyncFunctionDef):
+            names.add(node.name)
+        elif isinstance(node, ast.ClassDef):
+            names.update(f"self.{n.name}" for n in node.body if isinstance(n, ast.AsyncFunctionDef))
+    return names
+
+
+def _hub_modules(tree: ast.Module) -> dict[str, str]:
+    """Local name -> module for ``from topcoat_hub import x`` and ``import topcoat_hub.x as y``."""
+    out: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            for a in node.names:
+                full = f"{node.module}.{a.name}"
+                if full.startswith("topcoat_hub."):
+                    out[a.asname or a.name] = full
+        elif isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name.startswith("topcoat_hub.") and a.asname:
+                    out[a.asname] = a.name
+    return out
+
+
+def _module_path(module: str) -> str:
+    return HUB_SRC + module.replace(".", "/") + ".py"
+
+
+def _parents(tree: ast.Module) -> dict[ast.AST, ast.AST]:
+    return {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+
+
+def _runs_it(call: ast.Call, parents: dict[ast.AST, ast.AST]) -> bool:
+    """The call's coroutine is awaited, returned, or handed to something that runs it."""
+    parent = parents.get(call)
+    if isinstance(parent, (ast.Await, ast.Return, ast.Yield)):
+        return True
+    if isinstance(parent, ast.Call) and call in parent.args:
+        fn = parent.func
+        name = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
+        return name in RUNNERS
+    if isinstance(parent, ast.Assign) and len(parent.targets) == 1:
+        target = parent.targets[0]
+        if isinstance(target, ast.Name):
+            # ``picked = pick(...)`` then ``picked.model``: used as the result, not run
+            return not _attribute_read(target.id, _scope(parent, parents))
+    # kept for later (a list for gather, a task variable): not judged here
+    return isinstance(parent, (ast.Assign, ast.AnnAssign, ast.List, ast.Tuple, ast.ListComp))
+
+
+def _scope(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> ast.AST:
+    """The function (or module) the node stands in."""
+    current: ast.AST | None = node
+    while current is not None and not isinstance(
+        current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Module)
+    ):
+        current = parents.get(current)
+    return current if current is not None else node
+
+
+def _attribute_read(name: str, scope: ast.AST) -> bool:
+    return any(
+        isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == name
+        for n in ast.walk(scope)
+    )
+
+
+async def unawaited_calls(path: str, tree: ast.Module, read: Read) -> list[str]:
+    """Calls of an ``async def`` whose coroutine is used as if it were the result (``x.model`` of
+    ``pick(...)``) or dropped: of this file's own async functions and methods, and of the async
+    functions of the hub modules it imports (read live)."""
+    local = _async_names(tree)
+    modules = _hub_modules(tree)
+    texts = await read(sorted({_module_path(m) for m in modules.values()})) if modules else {}
+    remote: set[str] = set()
+    for alias, module in modules.items():
+        other = _tree(texts.get(_module_path(module)) or "")
+        if other is not None:
+            remote.update(f"{alias}.{n}" for n in _async_names(other) if "." not in n)
+    parents = _parents(tree)
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = ast.unparse(node.func)
+        if (name in local or name in remote) and not _runs_it(node, parents):
+            found.append(
+                f"{path}:{node.lineno}: {name}(...) is async and is not awaited: "
+                f"write await {name}(...)"
+            )
+    return found
+
+
+async def lint_problems(path: str, text: str, read: Read) -> list[str]:
+    """Every finding of this module in one Python file of a draft."""
+    if not path.endswith(".py"):
+        return []
+    tree = _tree(text)
+    if tree is None:
+        return []
+    found = duplicate_excepts(path, tree) + percent_formats(path, tree)
+    return found + await unawaited_calls(path, tree, read)
+
+
+def _without_line(problem: str) -> str:
+    return _LINE.sub(lambda m: f"{m['path']}: ", problem)
+
+
+async def new_lint_problems(path: str, text: str, before: str | None, read: Read) -> list[str]:
+    """The findings the draft added: one the file had before (same message, any line) is not its."""
+    old = await lint_problems(path, before, read) if before else []
+    known: dict[str, int] = {}
+    for p in old:
+        known[_without_line(p)] = known.get(_without_line(p), 0) + 1
+    out: list[str] = []
+    for p in await lint_problems(path, text, read):
+        key = _without_line(p)
+        if known.get(key, 0) > 0:
+            known[key] -= 1
+            continue
+        out.append(p)
+    return out
