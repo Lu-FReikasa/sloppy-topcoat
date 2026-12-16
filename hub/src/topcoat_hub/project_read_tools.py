@@ -257,7 +257,7 @@ async def run_read(
             hint = (
                 f"The text has {len(body)} characters in {body.count(NL) + 1} lines. To find "
                 f"what it says about something, call {FIND_TOOL} with node_id and your question "
-                "(through project.more.run if it is not offered) instead of reading it in parts."
+                "instead of reading it in parts."
             )
             out = {"long_text": hint, **out}
         # why the status is what it is (live 2026-11-10: "why is 2.1 blocked?" had no answer,

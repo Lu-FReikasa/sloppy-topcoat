@@ -406,6 +406,9 @@ CORE = (
     "project.get",
     "project.node.search",
     "project.node.get",
+    # offered directly: live 2026-12-16 the 9B model paged a long report nine times and never
+    # went through project.more.run, though project.node.get pointed to the finder
+    "project.node.find",
     "project.agenda",
     "project.node.create",
     "project.node.update",
