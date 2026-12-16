@@ -490,3 +490,35 @@ def test_a_new_web_file_nothing_imports_is_named_one_that_is_imported_is_not() -
         "export { ChatMessage } from './components/ChatMessage';",
     ):
         assert dc.unimported_web_files({**files, "web/src/a.tsx": line}, new) == []
+
+
+def test_a_name_another_file_of_the_draft_imports_from_the_hub_is_imported_too() -> None:
+    """Live 2026-12-16 (2.58): api/chat.py used GatewayError, pipeline.py of the same draft
+    imported it from topcoat_hub.gateway; four repair rounds ended red on F821."""
+    chat = "hub/src/topcoat_hub/api/chat.py"
+    pipe = "hub/src/topcoat_hub/chat_engine/pipeline.py"
+    chat_after = (
+        "import json\n\nfrom topcoat_hub.gateway import split_model\n\n\n"
+        "def f():\n    try:\n        return json.dumps(split_model('m'))\n"
+        "    except GatewayError:\n        return None\n"
+    )
+    pipe_after = (
+        "from topcoat_hub.gateway import GatewayError, Upstream\n\n\nX = (GatewayError, Upstream)\n"
+    )
+    edits = [
+        {"path": chat, "old": "a", "new": "b"},
+        {"path": pipe, "old": "c", "new": "d"},
+    ]
+    out, changed, notes = dc.add_missing_imports(edits, [], {chat: chat_after, pipe: pipe_after})
+    # joined into the file's own import of that module, not a second line
+    assert "from topcoat_hub.gateway import GatewayError, split_model\n" in changed[chat]
+    assert changed[chat].count("from topcoat_hub.gateway") == 1
+    assert pipe not in changed and notes == [f"{chat}: import of GatewayError added"]
+    assert len(out) == 3
+    # a name two hub modules of the draft offer is not guessed
+    other = "hub/src/topcoat_hub/x.py"
+    errors = "from topcoat_hub.errors import GatewayError\n"
+    two = {chat: chat_after, pipe: pipe_after, other: errors}
+    edits3 = [*edits, {"path": other, "old": "e", "new": "f"}]
+    _, changed, _ = dc.add_missing_imports(edits3, [], two)
+    assert chat not in changed

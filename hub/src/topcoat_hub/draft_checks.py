@@ -413,15 +413,57 @@ def _import_edit(text: str, module: str, names: list[str]) -> tuple[str, str] | 
     return old, new_lines
 
 
+def _imported_by_draft(texts: Mapping[str, str | None]) -> dict[str, set[str]]:
+    """Name -> the hub modules the draft's files import it from (``from topcoat_hub.x import N``,
+    no alias): a name one file imports and another uses unbound has one obvious source."""
+    known: dict[str, set[str]] = {}
+    for path, text in texts.items():
+        if text is None or not path.endswith(".py"):
+            continue
+        try:
+            tree = parse_python(text)
+        except SyntaxError:
+            continue
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom) and node.level == 0:
+                module = node.module or ""
+                if module.split(".")[0] != "topcoat_hub":
+                    continue
+                for a in node.names:
+                    if a.asname is None and a.name != "*":
+                        known.setdefault(a.name, set()).add(module)
+    return known
+
+
+def _joined_import_edit(text: str, module: str, names: list[str]) -> tuple[str, str] | None:
+    """``(old, new)``: the names added to the file's own ``from module import ...`` (one import
+    per module, as ruff sorts them); ``None`` when it has none without an alias."""
+    for node in parse_python(text).body:
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.level == 0
+            and node.module == module
+            and all(a.asname is None for a in node.names)
+        ):
+            lines = text.splitlines(keepends=True)
+            old = "".join(lines[node.lineno - 1 : node.end_lineno or node.lineno])
+            if text.count(old) != 1:
+                return None
+            had = [a.name for a in node.names]
+            return old, _import_statement(module, had + [n for n in names if n not in had])
+    return None
+
+
 def add_missing_imports(
     edits: list[dict[str, str]],
     files: list[dict[str, str]],
     after: Mapping[str, str | None],
 ) -> tuple[list[dict[str, str]], dict[str, str], list[str]]:
-    """The draft uses a name of a module it writes new and does not import it (ruff F821; live
-    2026-12-12, 2.54: ``SheetTools`` of the new ``sheet_tools.py`` in ``agent_service.py``): the
-    hub writes the import. ``after``: the edited files as the edits leave them. Returns the edits
-    (with one more per file it mends), the texts it changed (of new and edited files) and notes."""
+    """The draft uses a name of a module it writes new, or one another of its files imports from the
+    hub, and does not import it (ruff F821; live 2026-12-12, 2.54: ``SheetTools`` of the new
+    ``sheet_tools.py`` in ``agent_service.py``): the hub writes the import. ``after``: the
+    edited files as the edits leave them. Returns the edits (with one more per file it mends),
+    the texts it changed (of new and edited files) and notes."""
     owners: dict[str, list[str]] = {}
     for f in files:
         path = f.get("path", "")
@@ -434,10 +476,11 @@ def add_missing_imports(
             continue
         for name in _top_names(tree):
             owners.setdefault(name, []).append(module)
-    if not owners:
-        return edits, {}, []
     standing = {e.get("path", ""): after.get(e.get("path", "")) for e in edits}
     standing |= {f.get("path", ""): f.get("content", "") for f in files}
+    known = _imported_by_draft(standing)
+    if not owners and not known:
+        return edits, {}, []
     out = list(edits)
     changed: dict[str, str] = {}
     notes: list[str] = []
@@ -453,8 +496,12 @@ def add_missing_imports(
         for name in sorted(unbound):
             if len(owners.get(name, [])) == 1:  # two new modules define it: not to be told
                 wanted.setdefault(owners[name][0], []).append(name)
+            elif name not in owners and len(known.get(name, ())) == 1:
+                # another file of the draft imports it from the hub (live 2026-12-16, 2.58:
+                # GatewayError in api/chat.py, imported by pipeline.py; four rounds red on F821)
+                wanted.setdefault(next(iter(known[name])), []).append(name)
         for module, names in sorted(wanted.items()):
-            edit = _import_edit(text, module, names)
+            edit = _joined_import_edit(text, module, names) or _import_edit(text, module, names)
             if edit is None:
                 continue
             old, new = edit
