@@ -230,7 +230,14 @@ class HubBlockPorts:
             return None
         found = await node_chain.pick(self.gateway, chain)
         if found is None:
-            return None
+            if light:
+                return None
+            # no node of the work row can take it right now (asleep, busy): pin its first entry,
+            # whose route wakes or waits for it (live 2026-12-16: node-nvidia slept, the pick found
+            # nothing, and the step fell back to the default model, the 9B: every plan of 2.56 and
+            # 2.58 was written by the small model)
+            node, model = chain[0]
+            return f"{model}@{node}", model
         return f"{found.model}@{found.node}", found.model
 
     async def _retry_target(
