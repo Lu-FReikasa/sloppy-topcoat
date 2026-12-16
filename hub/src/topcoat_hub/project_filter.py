@@ -6,7 +6,7 @@ condition.
 * **Fields** (`FIELDS`): done, status, kind, reportKind, priority, percentDone, dueDate, startDate,
   endDate, doneAt, created, updated, labels, project, number, milestone, blocked, ready, superseded,
   unanswered, trashed, reminders, childCount, openChildCount, q (free text in the title and the
-  body).
+  body; a node number such as "2.56.9" or "Topcoat 2.56.9" also finds the node itself).
 * **Operators**: `=` `!=` `>` `>=` `<` `<=` `like` `in` `not in`; `&&`, `||` and parentheses.
 * **Values**: a word or a "quoted string", a number, `true`/`false`, `null`, a list `(a, b)`, a
   date.
@@ -78,6 +78,8 @@ FIELDS: dict[str, str] = {
 }
 OPERATORS = ("=", "!=", ">=", "<=", ">", "<", "like", "not in", "in")
 _ORDERED = (">", ">=", "<", "<=")
+# a search that is a node number, alone or after the project ("2.56.9", "Topcoat 2.56.9")
+_NODE_NUMBER = re.compile(r"(?:.*\s)?(\d+(?:\.\d+)+)")
 _COLUMNS = {
     "status": ProjectNode.status,
     "kind": ProjectNode.kind,
@@ -423,7 +425,11 @@ def _compare(field: str, op: str, value: Any, now: datetime, tz: ZoneInfo) -> Co
         if op not in ("=", "like"):
             raise FilterError("q is searched with = or like")
         needle = f"*{value[1]}*"
-        return or_(_like(ProjectNode.title, needle), _like(ProjectNode.body, needle))
+        found = [_like(ProjectNode.title, needle), _like(ProjectNode.body, needle)]
+        number = _NODE_NUMBER.fullmatch(value[1].strip())
+        if number:  # a node's number stands in neither (live 2026-12-16: q = "2.56.9" found none)
+            found.append(ProjectNode.number == number.group(1))
+        return or_(*found)
     if kind == "set":  # labels
         return _labels(op, values)
     if field == "project":
@@ -580,7 +586,7 @@ def help_text() -> str:
         f"Status is one of {', '.join(_STATUSES)}; kind is one of {', '.join(_KINDS)}.\n"
         "Examples: status = in_review; dueDate < now && done = false; "
         'labels in (urgent, "next up") && priority >= 3; ready = true; number = 1.2; '
-        "q like *login*.\n"
+        'q like *login*; q = "2.56.9" (a node by its number).\n'
         "A node without a value is not found by a comparison on it: use = null to ask for those."
     )
 
