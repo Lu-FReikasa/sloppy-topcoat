@@ -137,6 +137,11 @@ interface SectionBreak {
 /** The calm line under an answer that failed: a node woken for it that did not come gets its own
  *  (#102), everything else the general "try again". */
 export function failedText(error: StreamError, t: TFunction): string {
+  if (error.code === "node_taken") {
+    // the hub's message starts with the node ("lu-pc was taken by its owner ..."), answer.py
+    const node = /^(\S+) was taken\b/.exec(error.message.trim())?.[1];
+    return node ? t("talk.nodeTaken", { node }) : t("talk.failed");
+  }
   if (error.code !== "wake_timeout") return t("talk.failed");
   const nodes = wakeTimeoutNodes(error.message);
   if (!nodes) return t("talk.wakeTimeoutAny");

@@ -2304,6 +2304,7 @@
     "background": "The summary of this chat is still being brought up to date in the background. You can keep writing.",
     "failed": "That did not work just now. Try again in a moment.",
     "wakeTimeoutAny": "The machine for this model was woken but did not come online in time. Try again in a moment.",
+    "nodeTaken": "{{node}} was taken by its owner (a game, a pause) before the answer began. Send it again: another machine answers.",
     "wakeTimeout": "The machine for this model ({{nodes}}) was woken but did not come online in time. Try again in a moment.",
     "wakeTimeoutMany": "The machines for this model ({{nodes}}) were woken but none came online in time. Try again in a moment.",
     "jump": "Jump to the latest",
@@ -3462,7 +3463,8 @@
         "plan": "{{capability}} on {{node}}: {{reason}}",
         "call": "{{capability}} on {{node}}",
         "note": "{{text}}",
-        "moved": "moved off {{node}} (busy, gone or its answer broke off) to another machine"
+        "moved": "moved off {{node}} (busy, gone or its answer broke off) to another machine",
+        "parked": "waiting for {{node}} ({{state}}): the step goes on when it is free"
       }
     },
     "filed": "Filed in the library: {{ids}}",

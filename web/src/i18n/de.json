@@ -2304,6 +2304,7 @@
     "background": "Die Zusammenfassung dieses Chats wird im Hintergrund noch nachgeführt. Du kannst weiterschreiben.",
     "failed": "Das hat gerade nicht geklappt. Versuch es gleich noch einmal.",
     "wakeTimeoutAny": "Die Maschine für dieses Modell wurde geweckt, ist aber nicht rechtzeitig online gekommen. Versuch es gleich noch einmal.",
+    "nodeTaken": "{{node}} wurde belegt (Spiel oder Pause), bevor die Antwort begann. Schick die Nachricht noch einmal: eine andere Maschine antwortet.",
     "wakeTimeout": "Die Maschine für dieses Modell ({{nodes}}) wurde geweckt, ist aber nicht rechtzeitig online gekommen. Versuch es gleich noch einmal.",
     "wakeTimeoutMany": "Die Maschinen für dieses Modell ({{nodes}}) wurden geweckt, aber keine ist rechtzeitig online gekommen. Versuch es gleich noch einmal.",
     "jump": "Zum Neuesten springen",
@@ -3462,7 +3463,8 @@
         "plan": "{{capability}} auf {{node}}: {{reason}}",
         "call": "{{capability}} auf {{node}}",
         "note": "{{text}}",
-        "moved": "von {{node}} (belegt, weg oder Antwort abgebrochen) auf eine andere Maschine gewechselt"
+        "moved": "von {{node}} (belegt, weg oder Antwort abgebrochen) auf eine andere Maschine gewechselt",
+        "parked": "wartet auf {{node}} ({{state}}): der Schritt geht weiter, sobald sie frei ist"
       }
     },
     "filed": "In der Bibliothek: {{ids}}",

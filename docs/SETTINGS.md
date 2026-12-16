@@ -199,6 +199,8 @@ says otherwise.
 | `TOPCOAT_GATEWAY_FILL_WAIT_SECONDS` | `float` | `120` | A fill load for heavy work replaces an everyday load of the same model only while the node answers nobody else: the reload waits this long for running requests to end, then the work runs on the everyday load as it is (D135). |
 | `TOPCOAT_GATEWAY_LEASE_SECONDS` | `float` | `1800` | A running agent run leases the model on the node it works on: between its turns (a tool call, a workshop test) the model is not unloaded for another load (A2-06). A lease lapses this long after the run's last request (a run the hub lost track of). |
 | `TOPCOAT_BLOCK_ROOM_WAIT_SECONDS` | `float` | `600` |  |
+| `TOPCOAT_BLOCK_PARK_SECONDS` | `float` | `10800` | A block step whose node is taken by its owner (a game, a yield, a pause: Gateway BLOCKED_STATES) and has no other place for its model parks: it asks the node's state every ``block_park_poll_seconds`` and goes on when the node is free, up to this long; then the run fails as before. The GPU is the owner's at once; the work waits instead of failing. |
+| `TOPCOAT_BLOCK_PARK_POLL_SECONDS` | `float` | `30` |  |
 | `TOPCOAT_BLOCK_PLANNER_MIN_CONTEXT` | `int` | `16384` | The context a block program's planner step (``"role": "planner"``: the lead of an issue investigation, the plan of a thorough research) asks a node to load its model with: it reads everything found so far (#604). 0 = do not ask; every ask step is still cut to the context the node has (blocks/prompt_budget.py). |
 
 | variable | type | default | meaning |

@@ -2745,6 +2745,14 @@ class Gateway:
             )
         return assembler.result()
 
+    async def node_state(self, name: str) -> str:
+        """The state a node reports (``available``, ``busy_gaming``, ``yielded``, ``paused``, ...),
+        ``offline`` when it is not connected or unknown: what a parked block step waits on."""
+        for n in await self._nodes():
+            if n.name == name:
+                return n.state if n.connected else "offline"
+        return "offline"
+
     async def any_node_available(self) -> bool:
         """True if a connected node is ``available`` (no game, no VRAM pressure): the
         condition for background work such as the memory consolidation."""

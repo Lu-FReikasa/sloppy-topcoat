@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -44,7 +45,14 @@ from topcoat_hub.build_info import BUILD
 from topcoat_hub.chat import hub_language
 from topcoat_hub.chat_tools import ToolCheck
 from topcoat_hub.config import Settings
-from topcoat_hub.gateway import CUT, ROOM_CODES, Gateway, GatewayError, Placement
+from topcoat_hub.gateway import (
+    BLOCKED_STATES,
+    CUT,
+    ROOM_CODES,
+    Gateway,
+    GatewayError,
+    Placement,
+)
 from topcoat_hub.job_log import job_context
 from topcoat_hub.report_doc import ReportInput, build_document
 from topcoat_hub.report_store import ReportError, ReportStore, utcnow
@@ -104,6 +112,14 @@ def findings_text(findings: Any) -> str:
     return "\n".join(lines)
 
 
+def _tell_into(ports: "HubBlockPorts", engine: BlockEngine) -> None:
+    """A step's wait for a busy node, or its move to another, shows on the block that waits (an
+    ``activity`` event of the run, the programs page's live view)."""
+    ports.on_event = lambda what, data: engine._event(
+        "activity", {"path": engine._at, "what": what, "data": data}
+    )
+
+
 class HubBlockPorts:
     """Models through the gateway (the pool only), the agent for one person, the Ablage."""
 
@@ -131,6 +147,12 @@ class HubBlockPorts:
         self.task_marked = False
         # the run's hold on the large models of its code roles (Gateway.hold), released at its end
         self.hold_id = uuid.uuid4()
+        # where a step's waits and moves are told (the run's live view, BlockRuns.start)
+        self.on_event: Callable[[str, dict[str, Any]], None] | None = None
+
+    def _tell(self, what: str, data: dict[str, Any]) -> None:
+        if self.on_event is not None:
+            self.on_event(what, data)
 
     async def _keep_mark(self) -> None:
         """The run read the screen (or a stored result with screen text): the task it works for
@@ -241,7 +263,7 @@ class HubBlockPorts:
         return f"{found.model}@{found.node}", found.model
 
     async def _retry_target(
-        self, requested: str, model: str, picked: picks.Picked | None
+        self, requested: str, model: str, picked: picks.Picked | None, role: str = ""
     ) -> tuple[str, str] | None:
         """Where a step whose answer broke off is tried once more: the same model on another node
         (a pick keeps its model, so its rules, e.g. "other than the author", still hold); without a
@@ -251,13 +273,58 @@ class HubBlockPorts:
         if not node:
             return requested, model
         if picked is None:
-            return await self._house_target(without=node)
+            return await self._house_target(without=node, role=role)
         found = await self.candidates()
         side = picks.same_side(picked, found) if isinstance(picked, picks.Picked) else found
         for c in side:
             if c.model == model and c.node != node:
                 return f"{c.model}@{c.node}", c.model
         return None
+
+    async def _elsewhere(
+        self, requested: str, model: str, picked: picks.Picked | None, role: str, exc: GatewayError
+    ) -> tuple[str, str] | None:
+        """Where a step goes on after its node failed it: its answer broke off (``cut``: a game
+        started and the node unloaded the model), or a pinned request found no room there. First
+        another place (:meth:`_retry_target`), else the same place once its owner is done with it
+        (:meth:`_park`). ``None``: the step fails as before."""
+        node = requested.partition("@")[2]
+        cut = exc.reason == CUT
+        if not cut and not (node and exc.status == 503 and exc.code in ROOM_CODES):
+            return None
+        again = await self._retry_target(requested, model, picked, role)
+        if again is not None and again[0] != requested:
+            if node:
+                self._tell("node_moved", {"node": node})
+            return again
+        return await self._park(requested, model)
+
+    async def _park(self, requested: str, model: str) -> tuple[str, str] | None:
+        """The step waits for its node while the owner uses it (a game, a yield, a pause:
+        ``BLOCKED_STATES``) instead of failing the run: the GPU was freed at once, the work goes on
+        when the node is free again, up to ``block_park_seconds``. The live view says so. A node
+        that is available again (an answer broke off on a stall) is asked once more at once."""
+        node = requested.partition("@")[2]
+        state_of = getattr(self.gateway, "node_state", None)  # a stand-in gateway may have none
+        if not node or "," in node or state_of is None:
+            return None
+        bound = float(getattr(self.settings, "block_park_seconds", 0) or 0)
+        poll = float(getattr(self.settings, "block_park_poll_seconds", 0) or 30.0)
+        clock = asyncio.get_running_loop()
+        until = clock.time() + bound
+        told = False
+        while True:  # bounded: block_park_seconds, and a node that leaves BLOCKED_STATES
+            state = await state_of(node)
+            if state == "available":
+                return requested, model
+            left = until - clock.time()
+            if state not in BLOCKED_STATES or left <= 0:
+                return None
+            if not told:
+                log.info("block step: %s is %s, the step waits for it", node, state)
+                self._tell("node_wait", {"node": node, "state": state})
+                told = True
+            await asyncio.sleep(min(poll, left))
 
     async def _call(
         self,
@@ -406,14 +473,14 @@ class HubBlockPorts:
         try:
             data = await self._call(requested, model, payload, min_context, placement)
         except GatewayError as exc:
-            if exc.reason != CUT:
-                raise BlockFailure(failure_text(requested, exc)) from exc
             # the answer broke off on the node (live 2026-11-22: gpt-oss was unloaded on node-desk
-            # and two documentation runs lost 45 and 55 finished paragraphs): once more on another
-            # place, then the run ends as before (issue 2.18)
-            again = await self._retry_target(requested, model, picked)
+            # and two documentation runs lost 45 and 55 finished paragraphs; issue 2.18), or its
+            # owner started a game: once more on another place or, with none, on the same once it
+            # is free again (2026-12-16); then the run ends as before
+            again = await self._elsewhere(requested, model, picked, role, exc)
             if again is None:
-                raise BlockFailure(exc.message) from exc
+                why = exc.message if exc.reason == CUT else failure_text(requested, exc)
+                raise BlockFailure(why) from exc
             log.warning("block step: %s broke off (%s), once more on %s", requested, exc, again[0])
             requested, model = again
             # the prompt was cut for the node that broke off: cut it again for the other one
@@ -913,6 +980,7 @@ class BlockService:
             function=function or str(checked["name"]),
         )
         self._runs[run.run_id] = run
+        _tell_into(ports, engine)
 
         async def drive() -> None:
             try:
