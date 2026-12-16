@@ -148,3 +148,30 @@ async def test_the_agent_service_releases_the_lease_when_its_run_ends() -> None:
     assert run not in gw._leases
     await gw._make_room(CAND, "other")  # type: ignore[arg-type]
     assert unloaded == ["coder"]
+
+
+@pytest.mark.asyncio
+async def test_a_block_runs_work_model_is_not_unloaded_between_its_steps() -> None:
+    # live 2026-12-16: a 9B reader evicted the plan model of the same run on node-nvidia, and the
+    # plan step waited half an hour for room
+    gw, unloaded = gateway()
+    run = uuid.uuid4()
+    set_job_context(task_id=None)
+    gw.hold(run, "node-amd", "coder")
+    with pytest.raises(GatewayError) as refused:
+        await gw._make_room(CAND, "other")  # type: ignore[arg-type]
+    assert refused.value.code == "node_holds_other_model" and unloaded == []
+    gw.release_hold(run)  # the run ended
+    await gw._make_room(CAND, "other")  # type: ignore[arg-type]
+    assert unloaded == ["coder"]
+
+
+@pytest.mark.asyncio
+async def test_a_hold_lapses_when_the_run_is_lost() -> None:
+    gw, unloaded = gateway(lease_seconds=60)
+    run = uuid.uuid4()
+    gw.hold(run, "node-amd", "coder")
+    gw._holds[run][("node-amd", "coder")] = time.monotonic() - 61
+    set_job_context(task_id=None)
+    await gw._make_room(CAND, "other")  # type: ignore[arg-type]
+    assert unloaded == ["coder"] and gw._holds == {}

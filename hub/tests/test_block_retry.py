@@ -23,6 +23,10 @@ class Gateway:
         self.resolver = ModelResolver(self)  # type: ignore[arg-type]
         self.answers = answers
         self.sent: list[str] = []
+        self.held: list[tuple[str, str]] = []
+
+    def hold(self, owner: object, node: str, model: str) -> None:
+        self.held.append((node, model))
 
     async def route(self, requested: str) -> SimpleNamespace:
         return SimpleNamespace(candidates=[requested.partition("@")[2]])
@@ -96,6 +100,9 @@ async def test_a_light_role_goes_to_the_fast_reader_a_code_role_to_a_big_model()
     assert await ports(gw).ask(MSGS, None, 100, 0.0, role="extract") == ("ok", "small-9b")
     assert await ports(gw).ask(MSGS, None, 100, 0.0, role="author") == ("ok", "big-35b")
     assert gw.sent == ["small-9b@node-desk", "big-35b@node-tower"]
+    # only the code role holds its model between steps (Gateway.hold): the reader must not keep
+    # the big model's node from loading it
+    assert gw.held == [("node-tower", "big-35b")]
 
 
 @pytest.mark.asyncio
