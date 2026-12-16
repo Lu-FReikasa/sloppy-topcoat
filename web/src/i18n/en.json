@@ -3559,6 +3559,7 @@
       "issue_mockup": "Draw a mockup of a screen as HTML and CSS from an issue's brief",
       "issue_brief": "Write a brief for a Claude Code session from an issue",
       "decompose": "Cut a large task into checked sub-tasks",
+      "find_passages": "Find the passages of a long text that answer a question, quoted word for word",
       "checklist_check": "Work through a task's checklist, one item per fresh run"
     }
   },

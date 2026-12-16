@@ -32,6 +32,7 @@ NAMES = (
     "issue_report",
     "terms",
     "places",
+    "quotes",
     "doc_rows",
     "fix",
     "persona",

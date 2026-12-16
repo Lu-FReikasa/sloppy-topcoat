@@ -37,7 +37,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from topcoat_hub import output_schemas, search_gate, templating
+from topcoat_hub import output_schemas, passages, search_gate, templating
 from topcoat_hub.blocks import pick as picks
 from topcoat_hub.blocks import program as prog
 
@@ -305,6 +305,7 @@ COMPARE_SYSTEM = (
 
 
 _DEF_LINE = re.compile(r"^[^:\n]*:(\d+):", re.MULTILINE)  # "path:120:def ..." of a repo.search
+_PIECE_HEAD = re.compile(r"\[ab Zeile (\d+)\]\n")  # the head of a piece (pieces block)
 
 
 class BlockEngine:
@@ -914,6 +915,23 @@ class BlockEngine:
                     starts[k] = near[-1]
         bounds = [*starts, total + 1]
         self._set(b["out"], [f"{a}-{bounds[i + 1] - 1}" for i, a in enumerate(starts)])
+
+    async def _b_pieces(self, b: dict[str, Any], where: str) -> None:
+        """A long text in pieces (no model), each headed by the line it starts at, which
+        ``quotes_in`` reads back: ``[ab Zeile 120]``."""
+        text = templating.as_text(self._var(b["in"]))
+        size = int(b.get("size") or prog.PIECE_SIZE)
+        self._set(b["out"], [f"[ab Zeile {line}]\n{t}" for line, t in passages.split(text, size)])
+
+    async def _b_quotes_in(self, b: dict[str, Any], where: str) -> None:
+        """The quotes of a model's answer that stand word for word in its piece (no model), one
+        line each with the line they stand at; an invented quote never goes on."""
+        piece = templating.as_text(self._var(b["piece"]))
+        head = _PIECE_HEAD.match(piece)
+        first = int(head.group(1)) if head else 1
+        body = piece[head.end() :] if head else piece
+        found = passages.verified(templating.as_text(self._var(b["in"])), body, first)
+        self._set(b["out"], passages.as_text(found))
 
     async def _b_choose(self, b: dict[str, Any], where: str) -> None:
         """The variable the object in ``in`` names in ``field`` (no model): one case per value."""

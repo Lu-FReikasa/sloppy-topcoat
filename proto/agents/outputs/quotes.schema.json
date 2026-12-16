@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "topcoat:agents/outputs/quotes",
+  "title": "Passages of a piece of text, quoted word for word, that touch a question: at most 8",
+  "type": "array",
+  "maxItems": 8,
+  "items": {
+    "type": "object",
+    "properties": {
+      "quote": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 600
+      },
+      "why": {
+        "type": "string",
+        "maxLength": 300
+      }
+    },
+    "required": ["quote"],
+    "additionalProperties": false
+  }
+}

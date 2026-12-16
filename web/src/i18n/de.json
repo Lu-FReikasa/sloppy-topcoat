@@ -3559,6 +3559,7 @@
       "issue_mockup": "Ein Mockup eines Bildschirms als HTML und CSS aus dem Brief eines Issues zeichnen",
       "issue_brief": "Einen Brief für eine Claude-Code-Sitzung aus einem Issue schreiben",
       "decompose": "Eine große Aufgabe in geprüfte Teilaufgaben zerlegen",
+      "find_passages": "Die Stellen eines langen Texts zu einer Frage finden, wörtlich zitiert",
       "checklist_check": "Die Checkliste einer Aufgabe abarbeiten, ein Punkt pro neuem Lauf"
     }
   },
