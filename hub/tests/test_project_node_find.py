@@ -58,8 +58,21 @@ async def test_a_short_text_comes_whole_and_a_long_one_through_the_finder(
     assert len(out["text"]) == LONG_TEXT and "too many runs" in out["cut"]
     got = (await tools.run_tool(AGENT, "project.node.get", {"node_id": str(long.id)}))["output"]
     assert "project.node.find" in got["long_text"]
+    assert next(iter(got)) == "long_text"  # before the text: a reader sees long output in parts
     got = (await tools.run_tool(AGENT, "project.node.get", {"node_id": str(short.id)}))["output"]
     assert "long_text" not in got
+
+
+@pytest.mark.asyncio
+async def test_many_passages_are_cut_to_whole_ones_that_fit_one_part(client: TestClient) -> None:
+    """Live 2026-12-16: 7 kB of passages were cut for the prompt themselves."""
+    block = "Zeilen 1-15 (x):\n" + "\n".join(f"  {'y' * 60}" for _ in range(15))  # ~1k chars
+    tools = ProjectTools(client.app.state.sessionmaker)
+    tools.runs = FakeRuns(("\n\n".join([block] * 6), ""))
+    long = await _node(client, LONG)
+    args = {"node_id": str(long.id), "question": "Was?"}
+    out = (await tools.run_tool(AGENT, "project.node.find", args))["output"]
+    assert out["passages"] == "\n\n".join([block] * 2) and out["left_out"].startswith("4 more")
 
 
 class FakeBlocks:
