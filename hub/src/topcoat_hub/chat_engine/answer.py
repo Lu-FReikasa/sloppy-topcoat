@@ -460,6 +460,14 @@ async def _answer(
         elif error or not finished:
             error = error or "the connection to the node was lost during the answer"
             code = "stream_broken"
+            if not text.strip() and upstream.ended.get("code") == "interrupted":
+                # the node's owner took it (a game) before a word of the answer: nothing is lost,
+                # and the same message sent again goes to another machine (the node is busy now)
+                code = "node_taken"
+                error = (
+                    f"{upstream.node or 'the node'} was taken by its owner before the answer "
+                    "began; send it again and another machine answers"
+                )
             if is_context_full(error):
                 # the window of the model is used up (by other requests on it, most likely)
                 code, error = "context_full", CONTEXT_FULL_MESSAGE
@@ -471,7 +479,7 @@ async def _answer(
                     "code": code,
                     "message": error,
                     "message_row": message,
-                    "retry": code == "context_full",
+                    "retry": code in ("context_full", "node_taken"),
                 },
             )
         else:

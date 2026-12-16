@@ -96,3 +96,20 @@ describe("activity and progress", () => {
     expect(topLevelProgress(stack, live)).toEqual({ done: 1, total: 3 });
   });
 });
+
+describe("a block step that waits for a busy node", () => {
+  it("shows the wait and the move with the node", () => {
+    const wait = describeActivity({
+      event: "activity",
+      what: "node_wait",
+      data: { node: "lu-pc", state: "busy_gaming" },
+    } as unknown as BlockRunStep);
+    expect(wait).toEqual({ key: "parked", values: { node: "lu-pc", state: "busy_gaming" } });
+    const moved = describeActivity({
+      event: "activity",
+      what: "node_moved",
+      data: { node: "lu-pc" },
+    } as unknown as BlockRunStep);
+    expect(moved).toEqual({ key: "moved", values: { node: "lu-pc" } });
+  });
+});

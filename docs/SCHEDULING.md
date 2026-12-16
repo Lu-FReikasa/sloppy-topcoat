@@ -135,6 +135,16 @@ not pinned waits in the block port up to `block_room_wait_seconds` (default 10 m
 free of this row's work even when a run is pinned to it, `context_full`) fails the step at once, and
 the task's status line names the model, the node and the gateway's reason.
 
+**A game takes the GPU at once; the work moves or parks (2026-12-16).** A node that detects a game
+unloads its models after `watcher.grace_seconds` (5 s): an answer in progress breaks off. A block
+step whose answer broke off, or whose pinned request found no room, goes to another place for its
+model (a pick keeps its model, an unpicked step takes the next house node of its role); with none,
+it parks on its node while that is `busy_gaming`, `yielded` or `paused`, asks its state every
+`block_park_poll_seconds` and goes on when it is free, up to `block_park_seconds` (default 3 h). The
+programs page shows the wait on the block. A chat answer cut before its first word ends with the
+code `node_taken`: sending it again goes to another machine; one cut later is kept and continued
+(D21/D24).
+
 **A person's pin does not override the row (pinned lane, 2026-12-06).** A conversation pinned to a
 node (the picker's node) still obeys the row of its application: the row protects a person's own
 machine. A refusal of a pinned request names the pin as its reason (`pinned to 'node-x': ...`). Every

@@ -183,9 +183,15 @@ async def test_no_room_for_the_model_is_a_wait_on_retry_after(monkeypatch) -> No
     p, slept = waiting_ports(gw, 600, monkeypatch)
     assert await p.ask(MSGS, ANY, 100, 0.0) == ("ok", "m")  # type: ignore[arg-type]
     assert gw.sent == ["m"] * 3 and slept == [30, 30]
-    # a pinned step has waited in the gateway already (Gateway.forward): no second wait here
+    # a pinned step has waited in the gateway already (Gateway.forward): no second wait here; with
+    # no other node for its model and a gateway that cannot say the node's state, it fails
     gw = Gateway(NodePolicy(), [busy()])
     p, slept = waiting_ports(gw, 600, monkeypatch)
+
+    async def alone() -> list[picks.Candidate]:
+        return [picks.Candidate("m", "node-amd")]
+
+    monkeypatch.setattr(p, "candidates", alone)
     with pytest.raises(BlockFailure, match=r"m@node-amd: .*node-amd: yielded"):
         await p.ask(MSGS, PINNED, 100, 0.0)  # type: ignore[arg-type]
     assert slept == []
@@ -318,3 +324,93 @@ async def test_a_code_role_waits_for_the_work_rows_model_when_its_node_sleeps() 
     gw = Asleep(_lanes(), [OK])
     assert await ports(gw).ask(MSGS, None, 100, 0.0, role="author") == ("ok", "big-35b")
     assert gw.sent == ["big-35b@node-tower"]
+
+
+# 2026-12-16: a game on the node of a picked step. The node frees its GPU at once (it unloads the
+# model, the answer breaks off); the step goes elsewhere or waits for the node, the run lives on.
+class Gaming(Gateway):
+    def __init__(self, answers: list[object], states: list[str]) -> None:
+        super().__init__(NodePolicy(), answers)
+        self.states = states
+        self.asked: list[str] = []
+
+    async def node_state(self, name: str) -> str:
+        self.asked.append(name)
+        return self.states.pop(0) if len(self.states) > 1 else self.states[0]
+
+
+def parking_ports(
+    gateway: Gateway, monkeypatch, bound: float = 3600.0
+) -> tuple[service.HubBlockPorts, list[float], list[tuple[str, dict]]]:  # type: ignore[no-untyped-def,type-arg]
+    slept: list[float] = []
+    told: list[tuple[str, dict]] = []  # type: ignore[type-arg]
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr(service.asyncio, "sleep", sleep)
+    settings = SimpleNamespace(
+        block_room_wait_seconds=0, block_park_seconds=bound, block_park_poll_seconds=30
+    )
+    p = service.HubBlockPorts(gateway, None, None, settings, SimpleNamespace())  # type: ignore[arg-type]
+    p.on_event = lambda what, data: told.append((what, data))
+
+    async def alone() -> list[picks.Candidate]:
+        return [picks.Candidate("m", "lu-pc")]
+
+    monkeypatch.setattr(p, "candidates", alone)
+    return p, slept, told
+
+
+ON_LU = picks.Picked("m", "lu-pc", "fixed")
+
+
+@pytest.mark.asyncio
+async def test_a_step_cut_by_a_game_waits_for_its_node_and_goes_on(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    gw = Gaming([cut(), OK], ["busy_gaming", "busy_gaming", "available"])
+    p, slept, told = parking_ports(gw, monkeypatch)
+    assert await p.ask(MSGS, ON_LU, 100, 0.0) == ("ok", "m")
+    assert gw.sent == ["m@lu-pc", "m@lu-pc"] and slept == [30, 30]
+    # the live view says it once, with the node and its state
+    assert told == [("node_wait", {"node": "lu-pc", "state": "busy_gaming"})]
+
+
+@pytest.mark.asyncio
+async def test_a_pinned_step_with_no_room_while_gaming_parks_too(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """The gateway waited its bound for room on the gaming node; the step parks, not fails."""
+    gw = Gaming([busy(), OK], ["busy_gaming", "available"])
+    p, slept, _ = parking_ports(gw, monkeypatch)
+    assert await p.ask(MSGS, ON_LU, 100, 0.0) == ("ok", "m")
+    assert gw.sent == ["m@lu-pc", "m@lu-pc"] and slept == [30]
+
+
+@pytest.mark.asyncio
+async def test_the_park_is_bounded_and_an_offline_node_is_not_waited_for(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    gw = Gaming([cut()], ["busy_gaming"])
+    p, slept, _ = parking_ports(gw, monkeypatch, bound=0)
+    with pytest.raises(BlockFailure):
+        await p.ask(MSGS, ON_LU, 100, 0.0)
+    assert gw.sent == ["m@lu-pc"] and slept == []
+    gw = Gaming([cut()], ["offline"])
+    p, slept, _ = parking_ports(gw, monkeypatch)
+    with pytest.raises(BlockFailure):
+        await p.ask(MSGS, ON_LU, 100, 0.0)
+    assert gw.sent == ["m@lu-pc"] and slept == []
+
+
+@pytest.mark.asyncio
+async def test_a_cut_on_a_node_that_is_free_again_is_asked_once_more_there(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    gw = Gaming([cut(), OK], ["available"])
+    p, slept, told = parking_ports(gw, monkeypatch)
+    assert await p.ask(MSGS, ON_LU, 100, 0.0) == ("ok", "m")
+    assert gw.sent == ["m@lu-pc", "m@lu-pc"] and slept == [] and told == []
+
+
+@pytest.mark.asyncio
+async def test_a_step_that_moves_to_another_node_says_so() -> None:
+    gw = Gateway(HOUSE, [cut(), OK])
+    p = ports(gw)
+    told: list[tuple[str, dict]] = []  # type: ignore[type-arg]
+    p.on_event = lambda what, data: told.append((what, data))
+    assert await p.ask(MSGS, None, 100, 0.0) == ("ok", "coder")
+    assert told == [("node_moved", {"node": "node-desk"})]

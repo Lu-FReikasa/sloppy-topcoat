@@ -272,6 +272,9 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
   // the live view: the state of every block of the program, from the run's events
   const live = liveByPath(run?.steps ?? [], run?.status === "failed");
   const progress = topLevelProgress(stack, live);
+  // a node state in an activity line ("busy_gaming") is shown as the state badge names it
+  const actValues = (values: Record<string, string>) =>
+    values.state ? { ...values, state: t(`state.${values.state}`, { defaultValue: values.state }) } : values;
 
   /** The program as a chain: each block with its state, and for the one running now: which node
    *  and model it uses and what it does (the agent's plan, its last call, a wait). */
@@ -305,7 +308,7 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
                     </span>
                   )}
                   {l.activity && (
-                    <span> · {t(`blocksPage.live.act.${l.activity.key}`, l.activity.values)}</span>
+                    <span> · {t(`blocksPage.live.act.${l.activity.key}`, actValues(l.activity.values))}</span>
                   )}
                 </div>
               )}
