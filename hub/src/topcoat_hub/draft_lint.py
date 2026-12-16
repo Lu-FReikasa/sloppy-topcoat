@@ -3,7 +3,8 @@
 Live 2026-12-16 (issue 2.58, 8 red drafts): four rounds of seven minutes each ended on faults the
 workshop's gate names in seconds: a coroutine used without ``await`` (``node_chain.pick(...)``,
 then ``.model`` on it: mypy), the same exception caught twice (ruff B025), and a ``"%s" % x``
-format (ruff UP031). Found here, they go to the mend of the same round
+format (ruff UP031); and a test that writes its own copy of an exception class the tested code
+catches. Found here, they go to the mend of the same round
 (``fix_steps.settle_static``) instead.
 
 Only what the draft added counts (:func:`new_lint_problems` compares with the file before it). Pure
@@ -165,6 +166,70 @@ async def unawaited_calls(path: str, tree: ast.Module, read: Read) -> list[str]:
     return found
 
 
+def _is_test(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return "/tests/" in f"/{path}" or name.startswith("test_")
+
+
+def _raises_kind(node: ast.ClassDef) -> bool:
+    """A class meant to be raised: it derives from an exception class (by name)."""
+    return any(
+        ast.unparse(b).rsplit(".", 1)[-1].endswith(("Error", "Exception", "Failure", "Timeout"))
+        for b in node.bases
+    )
+
+
+def _bound_from(tree: ast.Module) -> dict[str, str]:
+    """Top-level names of a module -> where they come from (``from x import N`` or the module)."""
+    out: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            for a in node.names:
+                out[a.asname or a.name] = f"from {node.module} import {a.name}"
+        elif isinstance(node, ast.ClassDef):
+            out[node.name] = ""
+    return out
+
+
+async def shadowed_exceptions(path: str, tree: ast.Module, read: Read) -> list[str]:
+    """A test that writes its own exception class under the name of one the code it tests uses.
+    The code catches (``except``) its own class, never the test's: the test cannot pass. Live
+    2026-12-16 (2.58): ``class GatewayError(Exception)`` in the test, ``except GatewayError`` in
+    ``chat_engine/pipeline.py``; three rounds red on assertions, not on the gate."""
+    if not _is_test(path):
+        return []
+    mine = {n.name: n for n in tree.body if isinstance(n, ast.ClassDef) and _raises_kind(n)}
+    if not mine:
+        return []
+    modules = sorted(
+        {
+            n.module
+            for n in ast.walk(tree)
+            if isinstance(n, ast.ImportFrom) and n.level == 0 and n.module
+            if n.module.startswith("topcoat_hub")
+        }
+    )
+    texts = await read([_module_path(m) for m in modules]) if modules else {}
+    found: list[str] = []
+    reported: set[str] = set()
+    for module in modules:
+        other = _tree(texts.get(_module_path(module)) or "")
+        if other is None:
+            continue
+        bound = _bound_from(other)
+        for name, node in mine.items():
+            if name not in bound or name in reported:
+                continue
+            reported.add(name)
+            source = bound[name] or f"from {module} import {name}"
+            found.append(
+                f"{path}:{node.lineno}: class {name} copies the {name} that {module} uses; "
+                f"its except catches only the real one, so this test cannot pass: "
+                f"delete the class and write {source}"
+            )
+    return found
+
+
 async def lint_problems(path: str, text: str, read: Read) -> list[str]:
     """Every finding of this module in one Python file of a draft."""
     if not path.endswith(".py"):
@@ -173,6 +238,7 @@ async def lint_problems(path: str, text: str, read: Read) -> list[str]:
     if tree is None:
         return []
     found = duplicate_excepts(path, tree) + percent_formats(path, tree)
+    found += await shadowed_exceptions(path, tree, read)
     return found + await unawaited_calls(path, tree, read)
 
 

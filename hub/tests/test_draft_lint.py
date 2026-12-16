@@ -73,3 +73,45 @@ async def test_only_what_the_draft_added_counts() -> None:
     after = '\n\nx = "%s" % 1\ny = "%d" % 2\n'
     found = await dl.new_lint_problems("hub/src/topcoat_hub/a.py", after, before, read)
     assert len(found) == 1 and found[0].startswith("hub/src/topcoat_hub/a.py:4:")
+
+
+GATE = "hub/src/topcoat_hub/gateway.py"
+COPIED = {
+    PIPE: (
+        "from topcoat_hub.gateway import GatewayError\n\n\n"
+        "async def reserve(gw):\n"
+        "    try:\n        return await gw.reserve()\n"
+        "    except GatewayError:\n        return None\n"
+    ),
+    GATE: "class GatewayError(Exception):\n    pass\n",
+}
+
+
+async def read_copied(paths: list[str]) -> dict[str, str | None]:
+    return {p: COPIED.get(p) for p in paths}
+
+
+@pytest.mark.asyncio
+async def test_a_test_that_copies_the_exception_the_code_catches_is_named() -> None:
+    """Live 2026-12-16 (2.58): the test wrote its own GatewayError; reserve() never caught it."""
+    text = (
+        "from topcoat_hub.chat_engine.pipeline import reserve\n\n\n"
+        "class GatewayError(Exception):\n    pass\n\n\n"
+        "class Turn:\n    pass\n"
+    )
+    [p] = await dl.lint_problems("hub/tests/test_reserve.py", text, read_copied)
+    assert p.startswith("hub/tests/test_reserve.py:4: class GatewayError copies")
+    assert "from topcoat_hub.gateway import GatewayError" in p
+
+
+@pytest.mark.asyncio
+async def test_own_stand_ins_and_exceptions_of_code_files_are_fine() -> None:
+    text = (
+        "from topcoat_hub.chat_engine.pipeline import reserve\n\n\n"
+        "class NotTheirs(Exception):\n    pass\n\n\n"
+        "class Turn:\n    pass\n"
+    )
+    assert await dl.lint_problems("hub/tests/test_reserve.py", text, read_copied) == []
+    # a code file may define its own error class of that name: only tests are held to this
+    code = "from topcoat_hub.gateway import x\n\n\nclass GatewayError(Exception):\n    pass\n"
+    assert await dl.lint_problems(PIPE, code, read_copied) == []

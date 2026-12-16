@@ -781,3 +781,44 @@ def test_a_step_on_a_file_that_is_not_there_writes_it_new() -> None:
         (1, NEW_MODULE, "file"),
         (2, PATH, "in"),
     ]
+
+
+@pytest.mark.asyncio
+async def test_the_test_is_read_statically_and_mended_in_the_same_round() -> None:
+    """Live 2026-12-16 (2.58): a test that copied the exception its code catches cost three
+    workshop rounds; read after the test step, it is mended by one more model call."""
+    doc = {
+        "summary": "Neues Modul",
+        "steps": [{"path": NEW_MODULE, "where": "file", "do": "a module with def tools()"}],
+        "test": {"path": "hub/tests/test_y_tools.py", "do": "tools() catches the error"},
+    }
+    content = (
+        "from topcoat_hub.gateway import GatewayError\n\n\n"
+        "def tools():\n    try:\n        return [1]\n    except GatewayError:\n        return []\n"
+    )
+    module = json.dumps({"edits": [], "files": [{"path": NEW_MODULE, "content": content}]})
+    copied = (
+        "from topcoat_hub.y_tools import tools\n\n\n"
+        "class GatewayError(Exception):\n    pass\n\n\n"
+        "def test():\n    assert tools() == [1]\n"
+    )
+    new_test = {"path": "hub/tests/test_y_tools.py", "content": copied}
+    mend = json.dumps(
+        {
+            "edits": [
+                {
+                    "path": "hub/tests/test_y_tools.py",
+                    "old": "class GatewayError(Exception):\n    pass\n",
+                    "new": "from topcoat_hub.gateway import GatewayError  # noqa: F401\n",
+                }
+            ],
+            "files": [],
+        }
+    )
+    asker = Asker([module, json.dumps({"edits": [], "files": [new_test]}), mend])
+    out = await fs.run_steps(asker, read, "Neues Modul", json.dumps(doc), "p")
+    assert out.failed == "", out.failed
+    test = next(f for f in out.files if f["path"] == "hub/tests/test_y_tools.py")
+    assert "class GatewayError" not in test["content"]
+    assert any(line.startswith("Statische Prüfung nach dem Test") for line in out.log), out.log
+    assert len(asker.calls) == 3
