@@ -129,6 +129,8 @@ class HubBlockPorts:
         # the read itself (#462 review)
         self.task_id: uuid.UUID | None = None
         self.task_marked = False
+        # the run's hold on the large models of its code roles (Gateway.hold), released at its end
+        self.hold_id = uuid.uuid4()
 
     async def _keep_mark(self) -> None:
         """The run read the screen (or a stored result with screen text): the task it works for
@@ -417,6 +419,11 @@ class HubBlockPorts:
                 raise BlockFailure(
                     f"{exc.message}; once more on {requested}: {exc2.message}"
                 ) from exc2
+        if role not in LIGHT_ROLES:
+            node = requested.partition("@")[2] or (placement.cand.name if placement else "")
+            hold = getattr(self.gateway, "hold", None)  # a stand-in gateway may have none
+            if node and hold is not None:
+                hold(self.hold_id, node, model)
         choices = data.get("choices")
         message = choices[0].get("message") if isinstance(choices, list) and choices else None
         text = message.get("content") if isinstance(message, dict) else None
@@ -909,6 +916,7 @@ class BlockService:
                 log.exception("blocks: run %s crashed", run.run_id)
                 engine.result.status, engine.result.error = "failed", f"{type(exc).__name__}: {exc}"
             finally:
+                self._release_hold(ports)
                 if note:  # the engine starts a fresh result: the note goes in when it ends
                     engine.result.notes.insert(0, note)
                 asyncio.get_running_loop().call_later(
@@ -917,6 +925,12 @@ class BlockService:
 
         run.task = asyncio.ensure_future(drive())
         return run
+
+    def _release_hold(self, ports: HubBlockPorts) -> None:
+        """The run ended: the models its code roles held may be unloaded again (Gateway.hold)."""
+        release = getattr(self.gateway, "release_hold", None)  # a stand-in gateway may have none
+        if release is not None:
+            release(ports.hold_id)
 
     def forget(
         self, user_id: uuid.UUID, run_id: uuid.UUID, function: str | None = None

@@ -231,10 +231,11 @@ def report_text(report: dict[str, Any], plan: dict[str, Any] | None, problems: l
     head = "## Lösungsplan" + ("" if plan else " (passt nicht zum Code)")
     parts.append(head + "\n" + "\n".join(rows))
     if problems:
-        parts.append("Der Hub hat den Plan abgelehnt: " + "; ".join(problems))
+        parts.append(REFUSED_PLAN + "; ".join(problems))
     return "\n\n".join(parts)
 
 
+REFUSED_PLAN = "Der Hub hat den Plan abgelehnt: "  # the line the task's summary quotes
 _FILE = re.compile(r"\b([\w-]+)\.(?:tsx?|py|go|css)\b")
 _CODE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]{3,40})")
 _GENERIC = frozenset({"const", "return", "import", "export", "function", "useState", "useEffect"})

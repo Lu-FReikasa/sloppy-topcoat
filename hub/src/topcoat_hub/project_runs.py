@@ -2375,8 +2375,7 @@ class RunService:
             task.stop_reason = stop_reason
             if diagnosis is not None:
                 task.diagnosis = diagnosis
-                table = diagnosis.get("table") or []
-                task.summary = f"{len(table)} result rows by the program {diagnosis['program']}"
+                task.summary = program_summary(diagnosis)
             task.finished_at = clock.hub_now()
             await db.commit()
 
@@ -3146,3 +3145,22 @@ def _works_for(run: Any, task_id: uuid.UUID | None) -> None:
     ports = getattr(getattr(run, "engine", None), "ports", None)
     if task_id is not None and ports is not None and hasattr(ports, "task_id"):
         ports.task_id = task_id
+
+
+def program_summary(diagnosis: dict[str, Any]) -> str:
+    """The one line a finished program task shows. A program that writes a report and no result
+    rows (``issue_investigate``) says so, and names a refused plan: live 2026-12-16 two
+    investigations ended as "0 result rows", which read like nothing had happened, while each had
+    written a report whose plan the hub refused."""
+    from topcoat_hub.issue_investigation import REFUSED_PLAN  # it imports this module's kin
+
+    program = diagnosis.get("program") or "?"
+    table = diagnosis.get("table") or []
+    report = diagnosis.get("report") if isinstance(diagnosis.get("report"), dict) else {}
+    text = str((report or {}).get("text") or "")
+    if table or not text:
+        return f"{len(table)} result rows by the program {program}"
+    refused = next((ln for ln in text.splitlines() if ln.startswith(REFUSED_PLAN)), "")
+    if refused:
+        return f"report by {program}; plan refused: {refused[len(REFUSED_PLAN) :][:240]}"
+    return f"report by {program}"

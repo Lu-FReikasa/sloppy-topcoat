@@ -815,6 +815,9 @@ class Gateway:
         # next request prefers that node (A2-04). Released when the run ends (release_lease),
         # and it lapses after gateway_lease_seconds without a request (a run that was lost).
         self._leases: dict[uuid.UUID, tuple[str, str, float]] = {}
+        # the work models block runs hold between their steps (hold/release_hold, 2026-12-16):
+        # owner -> {(node, model): last use}; they lapse like leases (gateway_lease_seconds)
+        self._holds: dict[uuid.UUID, dict[tuple[str, str], float]] = {}
         # a part of a research team that was given a node but has not started its first turn yet
         # (#354 step 5): counted for that node, so parts started at the same moment spread out
         self._claims: dict[uuid.UUID, tuple[str, float]] = {}
@@ -1173,6 +1176,31 @@ class Gateway:
         if queue is None:
             return 1
         return max(0, int(queue.capacity) - sum(queue.running()))
+
+    def hold(self, owner: uuid.UUID, node: str, model: str) -> None:
+        """A block run used ``model`` on ``node`` for a step that needs a large model and will
+        ask again: the model is not unloaded to make room for another between its steps (live
+        2026-12-16: a 9B reader of the same run evicted Qwen4 on node-nvidia, and the plan step
+        then waited half an hour for room). Ends with :meth:`release_hold` or after
+        ``gateway_lease_seconds`` without a new step."""
+        holds = self.__dict__.setdefault("_holds", {})  # a gateway built without __init__ (tests)
+        holds.setdefault(owner, {})[(node, model)] = time.monotonic()
+
+    def release_hold(self, owner: uuid.UUID) -> None:
+        self.__dict__.get("_holds", {}).pop(owner, None)
+
+    def held(self, node: str, model: str) -> bool:
+        """``model`` on ``node`` is held by a running block run (:meth:`hold`)."""
+        holds: dict[uuid.UUID, dict[tuple[str, str], float]] = self.__dict__.get("_holds", {})
+        ttl = float(getattr(self.settings, "gateway_lease_seconds", 0) or 0)
+        now = time.monotonic()
+        for owner, places in list(holds.items()):
+            for key, at in list(places.items()):
+                if now - at > ttl:
+                    places.pop(key, None)
+            if not places:
+                holds.pop(owner, None)
+        return any((node, model) in places for places in holds.values())
 
     def leased(self, node: str, model: str) -> bool:
         """``model`` on ``node`` is held by a running agent run other than the current one (a
@@ -1873,6 +1901,8 @@ class Gateway:
             ):
                 return False
             if self.leased(cand.name, m):  # a running agent run's model, between its turns
+                return False
+            if self.held(cand.name, m):  # a running block run's work model, between its steps
                 return False
             return now - self._last_used.get((cand.name, m), -1e9) >= keep_for
 
