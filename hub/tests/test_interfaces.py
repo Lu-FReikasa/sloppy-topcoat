@@ -261,3 +261,33 @@ async def test_a_swallowed_broad_except_is_mended_in_the_same_round() -> None:
     name, inputs = asker.calls[1]
     assert name == "fix_step" and "broad 'except'" in inputs["step"]
     assert any("Nachbesserung" in line and "ok" in line for line in out.log)
+
+
+def test_house_rules_apply_from_the_nearest_folder_up_to_the_root() -> None:
+    assert interfaces.agents_paths("hub/src/x.py") == [
+        "hub/src/AGENTS.md",
+        "hub/AGENTS.md",
+        "AGENTS.md",
+    ]
+    text = "# T\nintro\n## The parts\nlayout\n## Don'ts\n- no hosts\n## Before you are done\n- lint"
+    assert interfaces.agents_rules(text) == "## Don'ts\n- no hosts"
+
+
+@pytest.mark.asyncio
+async def test_a_step_sees_the_house_rules_of_its_folder() -> None:
+    rules = {
+        "AGENTS.md": "# Root\n## Don'ts\n- never hard-wire a node name\n",
+        "hub/src/topcoat_hub/AGENTS.md": "# Hub\n## Rules\n- log with log\n",
+    }
+
+    async def read_with_rules(paths: list[str]) -> dict[str, str | None]:
+        got = await read([p for p in paths if p not in rules])
+        return {**got, **{p: rules[p] for p in paths if p in rules}}
+
+    good = _edit("        return parse(node)", "        return parse(node)  # read as is")
+    asker = Asker([good, TEST_FILE])
+    out = await fs.run_steps(asker, read_with_rules, "Frage", PLAN, "p")
+    assert out.failed == ""
+    code = asker.calls[0][1]["code"]
+    assert "House rules (hub/src/topcoat_hub/AGENTS.md)" in code and "log with log" in code
+    assert code.index("log with log") < code.index("never hard-wire a node name")
