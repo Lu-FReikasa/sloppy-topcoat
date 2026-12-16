@@ -114,6 +114,15 @@ async def test_a_number_finds_the_node_and_everything_below_it(store: ProjectSto
     ]
 
 
+async def test_a_search_for_a_node_number_finds_the_node(store: ProjectStore) -> None:
+    """Live 2026-12-16: an agent searched q = "2.56.9" three times and found nothing, as a node's
+    number stands neither in its title nor in its text."""
+    await world(store)
+    assert await refs(store, 'q = "6.1"') == ["Web 6.1"]
+    assert await refs(store, 'q = "Web 6.2"') == ["Web 6.2"]  # after the project, as a ref reads
+    assert await refs(store, 'project = Ops && q = "6.1"') == []
+
+
 async def test_no_value_means_no_match_unless_asked(store: ProjectStore) -> None:
     await world(store)
     late = await refs(store, "kind = task && dueDate < now+100d")
