@@ -115,3 +115,25 @@ async def test_own_stand_ins_and_exceptions_of_code_files_are_fine() -> None:
     # a code file may define its own error class of that name: only tests are held to this
     code = "from topcoat_hub.gateway import x\n\n\nclass GatewayError(Exception):\n    pass\n"
     assert await dl.lint_problems(PIPE, code, read_copied) == []
+
+
+@pytest.mark.asyncio
+async def test_an_unused_loop_variable_and_a_nested_with_are_named() -> None:
+    """Live 2026-12-16 (2.58): B007 and SIM117 each cost a workshop round."""
+    text = (
+        "def f(xs):\n"
+        "    for attempt in range(2):\n        print(1)\n"
+        "    for _ in range(2):\n        print(2)\n"
+        "    for x in xs:\n        print(x)\n"
+        "    with open('a') as a:\n        with open('b') as b:\n            return a, b\n"
+    )
+    found = await dl.lint_problems(PIPE, text, read)
+    assert any("variable attempt is not used" in p and p.startswith(f"{PIPE}:2:") for p in found)
+    assert any("another with" in p and p.startswith(f"{PIPE}:8:") for p in found)
+    assert len(found) == 2
+    # a with that does more than open the next one is fine
+    ok = (
+        "def g():\n    with open('a') as a:\n        x = 1\n"
+        "        with open('b') as b:\n            return a, b, x\n"
+    )
+    assert await dl.lint_problems(PIPE, ok, read) == []
