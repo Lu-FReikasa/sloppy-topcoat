@@ -301,3 +301,20 @@ async def test_a_cut_answer_moves_between_workers_when_only_workers_are_left(mon
     with pytest.raises(BlockFailure):
         await p2.ask(MSGS, on_a, 100, 0.0)
     assert gw2.sent == ["small@node-a"]  # no other non-worker node: no retry onto a worker
+
+
+@pytest.mark.asyncio
+async def test_a_code_role_waits_for_the_work_rows_model_when_its_node_sleeps() -> None:
+    """Live 2026-12-16: node-nvidia slept, the pick found no node that could take it now, and the
+    plan steps fell back to the default model (the 9B). A code role stays pinned to the big model
+    (the gateway's pinned route wakes or waits); a light role may go elsewhere."""
+
+    class Asleep(Gateway):
+        async def route(self, requested: str) -> SimpleNamespace:
+            if requested.endswith("@node-tower"):
+                raise GatewayError(503, "node_offline", "node-tower: offline")
+            return await super().route(requested)
+
+    gw = Asleep(_lanes(), [OK])
+    assert await ports(gw).ask(MSGS, None, 100, 0.0, role="author") == ("ok", "big-35b")
+    assert gw.sent == ["big-35b@node-tower"]
