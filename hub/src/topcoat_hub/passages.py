@@ -16,7 +16,7 @@ from typing import Any
 
 MIN_QUOTE = 8
 MAX_WHY = 300
-MAX_RANGE = 30  # lines one range may hold: "1-400" is no finding
+MAX_RANGE = 15  # lines one range may hold: "1-400" is no finding
 _NUMBERED = re.compile(r"^\d+\| ", re.MULTILINE)
 _RANGE = re.compile(r"^\s*(\d+)\s*(?:[-\u2013]\s*(\d+))?\s*$")
 # the quote marks of German, English and French texts

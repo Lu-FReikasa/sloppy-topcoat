@@ -251,12 +251,15 @@ async def run_read(
             "reminders": [reminder_view(r) for r in await store.reminders_of(user_id, node.id)],
         }
         body = node.body or ""
-        if len(body) > LONG_TEXT:  # the finder is the way into it (2.62 part 3)
-            out["long_text"] = (
+        if len(body) > LONG_TEXT:
+            # the finder is the way into it (2.62 part 3), said first: a reader sees a long
+            # output in parts, and a hint after the text came eight parts late (live 2026-12-16)
+            hint = (
                 f"The text has {len(body)} characters in {body.count(NL) + 1} lines. To find "
                 f"what it says about something, call {FIND_TOOL} with node_id and your question "
-                "(through project.more.run if it is not offered)."
+                "(through project.more.run if it is not offered) instead of reading it in parts."
             )
+            out = {"long_text": hint, **out}
         # why the status is what it is (live 2026-11-10: "why is 2.1 blocked?" had no answer,
         # the hub had blocked it after a run's result check, which only the timeline said)
         changes = await store.timeline(

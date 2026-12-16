@@ -460,6 +460,23 @@ def _first_line(text: str) -> str:
     return first if first.endswith(".") else first + "."
 
 
+# what project.node.find gives back at most: whole passages that fit one part of a reader's prompt
+# (live 2026-12-16: 7 kB of passages were themselves cut for the prompt)
+FIND_OUTPUT = 2800
+
+
+def _fit_passages(text: str, limit: int) -> tuple[str, int]:
+    """The passages (blank-line separated) that fit ``limit``, the first always, and how many were
+    left out."""
+    parts = [p for p in text.split("\n\n") if p.strip()]
+    kept: list[str] = []
+    for p in parts:
+        if kept and sum(len(k) + 2 for k in kept) + len(p) > limit:
+            break
+        kept.append(p if kept or len(p) <= limit else p[:limit] + " …")
+    return "\n\n".join(kept), len(parts) - len(kept)
+
+
 class ProjectTools:
     def __init__(
         self, sessionmaker: async_sessionmaker[AsyncSession], hub_timezone: str = "UTC"
@@ -494,6 +511,9 @@ class ProjectTools:
         if why_not:
             return {**out, "text": body[:LONG_TEXT], "cut": f"the first {LONG_TEXT} characters "
                     f"only: {why_not}"}  # fmt: skip
+        found, left_out = _fit_passages(found, FIND_OUTPUT)
+        if left_out:
+            out["left_out"] = f"{left_out} more passages; ask a narrower question for them"
         return {
             **out,
             "passages": found or "(nothing in the text touches the question)",

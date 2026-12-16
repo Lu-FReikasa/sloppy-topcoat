@@ -1879,7 +1879,7 @@ FIND_PASSAGES: dict[str, Any] = {
                     "prompt": (
                         "The question:\n<<<\n{{question}}\n>>>\n\nA piece of a longer text, "
                         "each line starting with its number and '| ':\n<<<\n{{piece}}\n>>>\n\n"
-                        "Which lines answer or touch the question? At most 8 ranges, each as "
+                        "Which lines answer or touch the question? At most 5 ranges, each as "
                         "short as it can be; none: []. Answer with ONE JSON list of objects "
                         '{"lines": "<first>-<last>", "why": "<a few words, German>"}.'
                     ),
