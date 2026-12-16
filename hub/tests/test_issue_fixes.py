@@ -388,6 +388,40 @@ async def test_plans_that_never_became_a_draft_leave_the_repair_its_rounds(
 
 
 @pytest.mark.asyncio
+async def test_a_repair_round_that_did_not_fit_is_a_round_not_a_plan(client: TestClient) -> None:
+    """Live 2026-12-16 (2.58): two red whole drafts, then a repair round whose answer had the wrong
+    form; the row was counted as plans (AUTO_RETRIES) and stopped. It is a repair round: the next
+    round repairs the last whole draft again."""
+    from topcoat_hub.models import AgentTask
+
+    issue = await _issue(client)
+    tools = FakeTools(test_state="failed")
+    service = _service(client, tools)
+    for n in range(2):
+        tools.log = f"E   KeyError: 'k{n}x'\nFAILED hub/tests/test_x.py::test_{'ab'[n]}\n"
+        fix = await service.create(USER, issue.id, None, f"r{n}", GOOD["edits"], [])
+        await service.apply(ADMIN, fix.id)
+        await asyncio.gather(*service._tasks)
+    first, run = uuid.uuid4(), uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        # the round follows the run before it (#264): it is no new start
+        db.add(AgentTask(id=first, user_id=USER, prompt="p", title="t", status="done"))
+        await db.flush()
+        db.add(AgentTask(id=run, user_id=USER, prompt="p", title="t", status="done",
+                         parent_run_id=first,
+                         diagnosis={"program": fx.REPAIR_PROGRAM}))  # fmt: skip
+        await db.commit()
+    misfit = await service.create(USER, issue.id, run, "x", [], [])
+    why = "der Entwurf hat nicht die verlangte Form: file 1 (web/x.tsx): the content is cut"
+    await service.refuse_draft(misfit.id, why)
+    await service.next_draft(await service.get(USER, misfit.id), why)
+    assert [s["program"] for s in service.runs.started] == ["issue_repair"] * 3
+    # without a whole draft before it, a draft in the wrong form is planned anew as before
+    repair, _ = await service._repair_row(await service.get(USER, misfit.id), [misfit])
+    assert repair is False
+
+
+@pytest.mark.asyncio
 async def test_an_edit_that_does_not_fit_leaves_the_workshop_on_live(client: TestClient) -> None:
     issue = await _issue(client)
     tools = FakeTools(edit_fails=True)

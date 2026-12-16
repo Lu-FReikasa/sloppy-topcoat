@@ -1132,6 +1132,12 @@ class FixService:
             done = {p: t for p, t in after.items() if p in paths and t is not None}
             done |= {p: t for p, t in added.items() if p in done}
             done |= {f["path"]: f["content"] for f in new_files or []}
+            unused = draft_checks.unimported_web_files(done, {f["path"] for f in new_files or []})
+            if unused and new_files is not None:
+                # left out in the caller's list itself, as a renamed test file above
+                new_files[:] = [f for f in new_files if f["path"] not in unused]
+                done = {p: t for p, t in done.items() if p not in unused}
+                log.info("fix check: new file(s) nothing imports left out: %s", ", ".join(unused))
 
             async def read_more(more: list[str]) -> dict[str, str | None]:
                 return await self.read_live(user_id, more)
@@ -1584,14 +1590,10 @@ class FixService:
         same = failure_print.repeats(prints)
         # a whole red draft is repaired round by round from its code and its error, a fresh
         # context each round (the maintainer, 2026-12-11), not planned anew
-        repair = repairable(fix)
+        repair, tried = await self._repair_row(fix, failed)
         if same >= (REPAIR_SAME_FAILURE_STOP if repair else SAME_FAILURE_STOP):
             await self._blocked(fix, f"the same failure {same} times in a row: {prints[0]}")
             return
-        # a repair's rounds are the red whole drafts: the plans that never became one before it
-        # do not use them up (live 2026-12-12, 2.54: stopped after its first whole draft, seven
-        # refused plans before it)
-        tried = [f for f in failed if repairable(f)] if repair else failed
         if len(tried) > (REPAIR_ROUNDS if repair else AUTO_RETRIES):
             await self._blocked(fix, f"{len(tried)} drafts failed in a row")
             return
@@ -1648,6 +1650,26 @@ class FixService:
             )
         except Exception as exc:  # the person can still start it by hand
             log.info("fix %s: the next iteration did not start (%s)", fix.id, exc)
+
+    async def _repair_row(
+        self, fix: IssueFix, failed: list[IssueFix]
+    ) -> tuple[bool, list[IssueFix]]:
+        """Whether the row of red drafts ``failed`` (newest first, ``fix`` among them) goes on as a
+        repair, and the drafts that used up its rounds.
+
+        A repair's rounds are the red whole drafts: the plans that never became one before it do
+        not use them up (live 2026-12-12, 2.54: stopped after its first whole draft, seven refused
+        plans before it). A repair round whose answer did not fit (no whole draft of its own) is a
+        round of the repair too, not a new plan: the next round repairs the last whole draft again
+        (live 2026-12-16, 2.58: the second round gave a file in the wrong form, the row was counted
+        as plans, and it stopped after three drafts instead of five rounds)."""
+        whole = [f for f in failed if repairable(f)]
+        if repairable(fix):
+            return True, whole
+        if not whole or await self.program_of(fix) != REPAIR_PROGRAM:
+            return False, failed
+        rounds = [f for f in failed if repairable(f) or await self.program_of(f) == REPAIR_PROGRAM]
+        return True, rounds
 
     async def _start_repair(self, fix: IssueFix, why: str) -> None:
         """The next round of the repair of ``fix``: a run of ``issue_repair`` (project_runs._repair

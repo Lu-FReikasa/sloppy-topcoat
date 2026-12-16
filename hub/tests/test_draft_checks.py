@@ -469,3 +469,24 @@ def test_new_name_problems_names_what_the_draft_added_only() -> None:
     assert dc.new_name_problems("hub/src/topcoat_hub/y.py", "x = nope\n", None) == [
         "hub/src/topcoat_hub/y.py:1: name nope is not defined (no import or definition)"
     ]
+
+
+def test_a_new_web_file_nothing_imports_is_named_one_that_is_imported_is_not() -> None:
+    """Live 2026-12-16 (2.58): a new ChatMessage.tsx no step wired in; knip refused the draft."""
+    orphan = "web/src/components/ChatMessage.tsx"
+    used = "web/src/components/RetryButton.tsx"
+    files = {
+        orphan: "export function ChatMessage() { return null; }\n",
+        used: "export function RetryButton() { return null; }\n",
+        "web/src/talk/TalkPage.tsx": 'import { RetryButton } from "../components/RetryButton";\n',
+        "hub/src/topcoat_hub/x.py": "y = 1\n",
+    }
+    new = {orphan, used, "hub/src/topcoat_hub/x.py"}
+    assert dc.unimported_web_files(files, new) == [orphan]
+    # an import with an extension, a lazy import and a re-export count too
+    for line in (
+        'import { ChatMessage } from "./ChatMessage.tsx";',
+        'const M = lazy(() => import("../components/ChatMessage"));',
+        "export { ChatMessage } from './components/ChatMessage';",
+    ):
+        assert dc.unimported_web_files({**files, "web/src/a.tsx": line}, new) == []
