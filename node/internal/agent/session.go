@@ -383,7 +383,7 @@ const pongTimeout = 20 * time.Second
 
 // checkLink pings the hub and drops the session when no pong comes back. A connection that died
 // while the machine slept (the hub closed its side, a firewall dropped the state) is not noticed
-// otherwise: written frames vanish without a reset, and the read waits for good (geonosis,
+// otherwise: written frames vanish without a reset, and the read waits for good (node-nvidia,
 // 2026-12-10: no reconnect for minutes after an idle sleep). The read loop then returns and the
 // node reconnects.
 func (a *Agent) checkLink(ctx context.Context, s *session) {
