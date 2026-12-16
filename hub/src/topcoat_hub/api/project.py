@@ -65,6 +65,7 @@ from topcoat_hub.api.project_run_answers import (
     Timeline,
 )
 from topcoat_hub.auth import CurrentUser, api_user, person_user
+from topcoat_hub.gateway import asked_by_person
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_base import user_zone
 from topcoat_hub.project_changesets import (
@@ -575,7 +576,8 @@ async def run_node(
     """Start one task node in its application (``run.application``). The node shows in progress
     until the run ends; the result is checked against its form (project_runs.py)."""
     try:
-        task = await services(request).project_runs.start_node(user.uuid, node_id, model=model)
+        with asked_by_person():  # the person started it: it may wake a sleeping node
+            task = await services(request).project_runs.start_node(user.uuid, node_id, model=model)
     except ProgramsBusy as exc:
         raise _busy() from exc
     except RunError as exc:
@@ -651,9 +653,10 @@ async def iterate_node(
             keep=body.keep,
             rating=body.rating,
         )
-        task = await services(request).project_runs.start_node(
-            user.uuid, node_id, model=body.model, iterate=True, program=body.program
-        )
+        with asked_by_person():  # the person's click (D15): it may wake a sleeping node
+            task = await services(request).project_runs.start_node(
+                user.uuid, node_id, model=body.model, iterate=True, program=body.program
+            )
     except ProgramsBusy as exc:
         await iterations.cancel(user.uuid, node_id)  # the begun iteration does not stay open
         raise _busy() from exc
@@ -1097,15 +1100,16 @@ async def start_run(
     digest = await project_digest(_store(request), user.uuid, project_id, zone=zone)
     prompt = f"[project {project.id}: {project.title}]\n{digest}\n\n{body.prompt.strip()}"
     try:
-        task = await services(request).agents.start(
-            # the person's own words, not the digest the hub built from the project's nodes
-            user,
-            prompt,
-            body.model,
-            application=APPLICATION,
-            person_text=body.prompt,
-            project_scope=project_id,
-        )
+        with asked_by_person():  # the person's own run: it may wake a sleeping node
+            task = await services(request).agents.start(
+                # the person's own words, not the digest the hub built from the project's nodes
+                user,
+                prompt,
+                body.model,
+                application=APPLICATION,
+                person_text=body.prompt,
+                project_scope=project_id,
+            )
     except AgentError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code, "message": exc.message}) from exc
     return agent_task_view(task)
