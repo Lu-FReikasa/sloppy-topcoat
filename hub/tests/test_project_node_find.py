@@ -105,6 +105,10 @@ async def test_the_run_service_waits_for_the_finder_and_says_why_not(client: Tes
     assert await runs.find_passages(USER, LONG, "q") == ("Zeile 3:\n  x", "")
     runs.blocks = FakeBlocks(RunResult(status="failed", error="no model"))
     assert await runs.find_passages(USER, LONG, "q") == ("", "no model")
+    failed_reads = RunResult(status="ok", vars={"passages": ""}, notes=["stack[1]: no model"])
+    runs.blocks = FakeBlocks(failed_reads)
+    found, why = await runs.find_passages(USER, LONG, "q")
+    assert found == "" and why == "nothing came back; the run noted: stack[1]: no model"
     slow = FakeBlocks(ok, seconds=5)
     runs.blocks = slow
     found, why = await runs.find_passages(USER, LONG, "q", seconds=0.05)

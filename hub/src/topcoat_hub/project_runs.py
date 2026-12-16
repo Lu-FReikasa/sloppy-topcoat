@@ -2414,7 +2414,15 @@ class RunService:
         result = run.result
         if result.status != "ok":
             return "", result.error or result.status
-        return str(result.vars.get("passages") or ""), ""
+        found = str(result.vars.get("passages") or "")
+        if not found and result.notes:
+            # a reader call that failed goes on empty (on_fail): with nothing found, say so
+            # rather than "nothing touches the question" (live 2026-12-16: the agent then
+            # searched the report with eleven keywords)
+            return "", "nothing came back; the run noted: " + "; ".join(map(str, result.notes))[
+                :300
+            ]
+        return found, ""
 
     async def _user(self, user_id: uuid.UUID) -> CurrentUser:
         async with self._sessionmaker() as db:
