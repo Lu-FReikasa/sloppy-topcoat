@@ -1,11 +1,11 @@
 """Gate faults a fix draft makes that the hub finds from the texts, before the workshop runs.
 
 Live 2026-12-16 (issue 2.58, 8 red drafts): four rounds of seven minutes each ended on faults the
-workshop's gate names in seconds: a coroutine used without ``await`` (``node_chain.pick(...)``,
-then ``.model`` on it: mypy), the same exception caught twice (ruff B025), and a ``"%s" % x``
-format (ruff UP031); and a test that writes its own copy of an exception class the tested code
-catches. Found here, they go to the mend of the same round
-(``fix_steps.settle_static``) instead.
+workshop's gate names in seconds: a coroutine used without ``await`` (``node_chain.pick(...)``, then
+``.model`` on it: mypy), the same exception caught twice (ruff B025), and a ``"%s" % x`` format
+(ruff UP031); later a loop variable the loop never reads (B007), a ``with`` nested in another for
+nothing (SIM117), and a test that writes its own copy of an exception class the tested code catches.
+Found here, they go to the mend of the same round (``fix_steps.settle_static``) instead.
 
 Only what the draft added counts (:func:`new_lint_problems` compares with the file before it). Pure
 functions plus one ``read`` of the hub modules a file calls into; no model, no network.
@@ -68,6 +68,45 @@ def percent_formats(path: str, tree: ast.Module) -> list[str]:
         and isinstance(node.left, ast.Constant)
         and isinstance(node.left.value, str)
     ]
+
+
+def unused_loop_variables(path: str, tree: ast.Module) -> list[str]:
+    """A ``for`` variable its loop never reads (ruff B007): the gate refuses it; ``_name`` is the
+    house form (live 2026-12-16, 2.58: ``for attempt in range(2)`` cost a round)."""
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.For, ast.AsyncFor)) or not isinstance(node.target, ast.Name):
+            continue
+        name = node.target.id
+        if name.startswith("_"):
+            continue
+        read = any(
+            isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, ast.Load)
+            for part in [*node.body, *node.orelse]
+            for n in ast.walk(part)
+        )
+        if not read:
+            found.append(
+                f"{path}:{node.lineno}: loop variable {name} is not used in the loop: "
+                f"name it _{name}"
+            )
+    return found
+
+
+def nested_withs(path: str, tree: ast.Module) -> list[str]:
+    """A ``with`` whose whole body is another ``with`` of the same kind (ruff SIM117): the gate
+    wants one ``with a, b:`` (live 2026-12-16, 2.58: a test's nested ``with`` cost a round)."""
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.With, ast.AsyncWith)) or len(node.body) != 1:
+            continue
+        inner = node.body[0]
+        if type(inner) is type(node):
+            found.append(
+                f"{path}:{node.lineno}: a with whose whole body is another with: "
+                "write one with statement with both contexts"
+            )
+    return found
 
 
 def _async_names(tree: ast.Module) -> set[str]:
@@ -238,6 +277,7 @@ async def lint_problems(path: str, text: str, read: Read) -> list[str]:
     if tree is None:
         return []
     found = duplicate_excepts(path, tree) + percent_formats(path, tree)
+    found += unused_loop_variables(path, tree) + nested_withs(path, tree)
     found += await shadowed_exceptions(path, tree, read)
     return found + await unawaited_calls(path, tree, read)
 
