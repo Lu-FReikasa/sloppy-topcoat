@@ -81,6 +81,26 @@ CONTEXT_FULL_MESSAGE = (
 _IN_BACKGROUND_WORK: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "topcoat_background_work", default=False
 )
+# set while work runs that the person asked for (a project run they started): it may wake a
+# sleeping node although it runs as background work (Lu, 2026-12-16: "work I asked for may wake
+# nodes"; the chat answers on node-amd and wakes node-nvidia for the task). Timers and the hub's own
+# chores never set it, so they still never wake a node at night (2026-12-10).
+_PERSON_ASKED: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "topcoat_person_asked", default=False
+)
+
+
+@contextlib.contextmanager
+def asked_by_person() -> Iterator[None]:
+    """Mark the work started inside the block (and every task it spawns) as asked for by the
+    person: its requests may wake a sleeping node (:meth:`Gateway.candidates`)."""
+    token = _PERSON_ASKED.set(True)
+    try:
+        yield
+    finally:
+        _PERSON_ASKED.reset(token)
+
+
 # set while an embedding request is routed: it follows the ``embed`` row, not the row of the work
 # that asked (#944: a chat's row without the embedding node left recall without vectors)
 # (the hub's own embeddings only; a /v1 client's request keeps the ``api`` row)
@@ -1417,13 +1437,15 @@ class Gateway:
         not come within ``wake_timeout_seconds``.
 
         Background work (summaries, notes, memory care) never wakes a node: a machine that sleeps
-        to save power must not be pulled out of it at night by a timer. It runs on the nodes that
+        to save power must not be pulled out of it at night by a timer. Work the person asked for
+        (:func:`asked_by_person`, a project run they started) may wake it. It runs on the nodes that
         are up, or waits (2026-12-10, standby of node-nvidia).
         """
         try:
             return await self._candidates(model, pin)
         except GatewayError as exc:
-            if exc.code != "model_unavailable" or self.waker is None or _IN_BACKGROUND_WORK.get():
+            timer_work = _IN_BACKGROUND_WORK.get() and not _PERSON_ASKED.get()
+            if exc.code != "model_unavailable" or self.waker is None or timer_work:
                 raise
             asleep = await self._sleeping_house_nodes(model, pin)
             if not asleep:
