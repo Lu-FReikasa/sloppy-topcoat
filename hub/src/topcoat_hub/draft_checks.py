@@ -1293,6 +1293,31 @@ def unwired_problems(files: Mapping[str, str], new: set[str] | frozenset[str]) -
     return problems
 
 
+# --- new web files nobody imports ---------------------------------------------------------------
+
+_WEB_CODE = (".ts", ".tsx")
+
+
+def unimported_web_files(files: Mapping[str, str], new: set[str] | frozenset[str]) -> list[str]:
+    """New code files under ``web/src/`` that no file of the draft imports. The workshop's web gate
+    (knip) refuses them as "Unused files", and a file nothing imports does nothing: the draft goes
+    on without them (live 2026-12-16, 2.58: a new ChatMessage.tsx no step wired in turned three
+    otherwise whole drafts red). The file is new, so only the draft's own files can import it."""
+    out: list[str] = []
+    for path in sorted(new):
+        if not path.startswith("web/src/") or not path.endswith(_WEB_CODE):
+            continue
+        stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        imported = re.compile(
+            r"""(?:from|import)\s*\(?\s*["'][^"']*/"""
+            + re.escape(stem)
+            + r"""(?:\.tsx?|\.js)?["']"""
+        )
+        if not any(imported.search(text) for other, text in files.items() if other != path):
+            out.append(path)
+    return out
+
+
 async def draft_problems(
     files: Mapping[str, str],
     read: Read,
