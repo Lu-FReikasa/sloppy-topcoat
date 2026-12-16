@@ -1,9 +1,11 @@
-"""find_passages (2.62): the hub cuts a long text, a fast reader quotes each piece, and only quotes
-that stand in their piece go on, with the line of the whole text they stand at."""
+"""find_passages (2.62): the hub cuts a long text and numbers its lines, a fast reader names the
+line ranges of each piece that touch a question, and the hub cuts them out itself: nothing goes on
+that is not in the text, with the lines of the whole text."""
 
 import asyncio
 import copy
 import json
+import re
 from typing import Any
 
 import pytest
@@ -15,11 +17,12 @@ from topcoat_hub.blocks.program import ProgramError
 
 FILLER = "".join(f"Füllzeile {i} ohne Belang für die Frage.\n" for i in range(40))  # ~1.5k chars
 SECTIONS = [
-    ("## Montag\n", "Der Node node-amd schlief um 22 Uhr ein.\n"),
+    ("## Montag\n", 'Chat-Zeile: `{"node": "node-amd"}`, nie node-nvidia.\n'),
     ("## Dienstag\n", "Das Wecken von node-nvidia dauerte 29 Sekunden.\n"),
     ("## Mittwoch\n", "Kein Lauf wartete länger als eine Minute.\n"),
 ]
 TEXT = "".join(head + FILLER + fact for head, fact in SECTIONS)
+LINES = TEXT.split("\n")
 
 
 def _program(size: int) -> dict[str, Any]:
@@ -34,12 +37,18 @@ def test_the_validator_takes_the_program_and_refuses_a_tiny_piece() -> None:
         program.validate(_program(10))
 
 
-def test_only_quotes_that_stand_in_their_piece_go_on_with_their_line() -> None:
+def test_the_lines_a_reader_names_go_on_as_they_stand_in_the_text() -> None:
+    """Live 2026-12-16: a quoted line with a double quote in it was cut short. Now the reader
+    names lines; the line with ``{"node": ...}`` goes on whole, a range past the piece not."""
+    seen: list[str] = []
+
     def reply(model: str, messages: list[dict[str, str]]) -> str:
         prompt = messages[-1]["content"]
+        seen.append(prompt)
         fact = next(f for h, f in SECTIONS if h.strip() in prompt).strip()
-        invented = {"quote": "Der Node node-amd lief die ganze Nacht durch.", "why": "erfunden"}
-        return json.dumps([{"quote": fact, "why": "Fakt"}, invented])
+        number = next(m.group(1) for m in re.finditer(r"^(\d+)\| (.*)$", prompt, re.M)
+                      if m.group(2) == fact)  # fmt: skip
+        return json.dumps([{"lines": number, "why": "Fakt"}, {"lines": "9000-9001", "why": "x"}])
 
     ports = FakePorts(reply)
     result = asyncio.run(
@@ -47,10 +56,8 @@ def test_only_quotes_that_stand_in_their_piece_go_on_with_their_line() -> None:
     )
     assert result.status == "ok", result.error
     assert len(ports.asked) == 3  # one fast reader call per piece
-    lines = {n + 1: line for n, line in enumerate(TEXT.splitlines())}
-    passages = [p for p in result.vars["passages"].splitlines() if p]  # join: a blank between
-    assert len(passages) == 3 and "lief die ganze Nacht" not in result.vars["passages"]
-    for passage, (_, fact) in zip(passages, SECTIONS, strict=True):
-        number = int(passage.split(":", 1)[0].removeprefix("Zeile "))
-        assert lines[number] == fact.strip()  # the line of the whole text, not of the piece
-        assert passage.endswith("– Fakt")  # noqa: RUF001
+    heads = re.findall(r"^Zeile (\d+) \(Fakt\):$", result.vars["passages"], re.M)
+    assert [LINES[int(n) - 1] for n in heads] == [f.strip() for _, f in SECTIONS]
+    assert '  Chat-Zeile: `{"node": "node-amd"}`, nie node-nvidia.' in result.vars["passages"]
+    assert "9000" not in result.vars["passages"]
+    assert "41| " in seen[0]  # the reader sees the lines numbered as in the whole text

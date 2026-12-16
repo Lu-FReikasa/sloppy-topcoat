@@ -2,7 +2,15 @@
 
 import json
 
-from topcoat_hub.passages import as_text, split, verified
+from topcoat_hub.passages import (
+    as_text,
+    numbered,
+    ranges_found,
+    ranges_text,
+    split,
+    unnumbered,
+    verified,
+)
 
 
 def _answer(*quotes: str, why: str = "passt") -> str:
@@ -68,3 +76,34 @@ def test_as_text_writes_one_line_per_passage() -> None:
     ]
     assert as_text(found) == "Zeile 3: «Erste / Zweite» – Grund\nZeile 7: «Ohne Grund hier»"  # noqa: RUF001
     assert as_text([]) == ""
+
+
+def test_numbered_lines_go_back_as_they_were() -> None:
+    piece = 'erste\n  {"a": 1}\n'
+    text = numbered(piece, 41)
+    assert text == '41| erste\n42|   {"a": 1}\n43| '
+    assert unnumbered(text) == piece
+
+
+def test_ranges_found_cuts_the_named_lines_out_of_the_piece() -> None:
+    piece = "\n".join(f"L{n}" for n in range(10, 20))  # lines 10..19
+    answer = "\n".join(
+        json.dumps(x)
+        for x in (  # one object per line, as a small model writes without a schema
+            {"lines": "12-13", "why": "a"},
+            {"lines": "13-14", "why": "b"},  # overlaps: merged
+            {"lines": "18-25", "why": "c"},  # past the piece: cut to it
+            {"lines": "30-31", "why": "d"},  # wholly outside: dropped
+            {"lines": "abc", "why": "e"},
+            {"lines": "16"},
+        )
+    )
+    found = ranges_found(answer, piece, first_line=10)
+    assert [(f["first"], f["last"], f["why"]) for f in found] == [
+        (12, 14, "a; b"),
+        (16, 16, ""),
+        (18, 19, "c"),
+    ]
+    assert found[0]["text"] == "L12\nL13\nL14"
+    assert ranges_found('[{"lines": "10-19"}]', piece, 10, max_lines=3)[0]["last"] == 12
+    assert ranges_text(found[:2]) == "Zeilen 12-14 (a; b):\n  L12\n  L13\n  L14\n\nZeile 16:\n  L16"

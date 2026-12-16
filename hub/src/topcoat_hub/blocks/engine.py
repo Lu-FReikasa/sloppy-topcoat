@@ -917,21 +917,28 @@ class BlockEngine:
         self._set(b["out"], [f"{a}-{bounds[i + 1] - 1}" for i, a in enumerate(starts)])
 
     async def _b_pieces(self, b: dict[str, Any], where: str) -> None:
-        """A long text in pieces (no model), each headed by the line it starts at, which
-        ``quotes_in`` reads back: ``[ab Zeile 120]``."""
+        """A long text in pieces (no model), each headed by the line it starts at and with its
+        lines numbered as in the whole text (``[ab Zeile 120]``, ``120| ...``): a model names line
+        ranges, ``lines_in`` cuts them out."""
         text = templating.as_text(self._var(b["in"]))
         size = int(b.get("size") or prog.PIECE_SIZE)
-        self._set(b["out"], [f"[ab Zeile {line}]\n{t}" for line, t in passages.split(text, size)])
+        self._set(
+            b["out"],
+            [
+                f"[ab Zeile {line}]\n{passages.numbered(t, line)}"
+                for line, t in passages.split(text, size)
+            ],
+        )
 
-    async def _b_quotes_in(self, b: dict[str, Any], where: str) -> None:
-        """The quotes of a model's answer that stand word for word in its piece (no model), one
-        line each with the line they stand at; an invented quote never goes on."""
+    async def _b_lines_in(self, b: dict[str, Any], where: str) -> None:
+        """The line ranges a model named (``in``) cut out of its piece (no model), each with its
+        lines as they stand there; a range outside the piece never goes on."""
         piece = templating.as_text(self._var(b["piece"]))
         head = _PIECE_HEAD.match(piece)
         first = int(head.group(1)) if head else 1
-        body = piece[head.end() :] if head else piece
-        found = passages.verified(templating.as_text(self._var(b["in"])), body, first)
-        self._set(b["out"], passages.as_text(found))
+        body = passages.unnumbered(piece[head.end() :] if head else piece)
+        found = passages.ranges_found(templating.as_text(self._var(b["in"])), body, first)
+        self._set(b["out"], passages.ranges_text(found))
 
     async def _b_choose(self, b: dict[str, Any], where: str) -> None:
         """The variable the object in ``in`` names in ``field`` (no model): one case per value."""

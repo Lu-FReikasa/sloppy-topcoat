@@ -11,7 +11,7 @@ from topcoat_hub.blocks.program import CATALOGUE
 EDIT_TS = Path(__file__).resolve().parents[2] / "web" / "src" / "blocks" / "edit.ts"
 
 # kinds the editor does not offer yet (built-in programs use them; written by hand or by the hub)
-NOT_IN_EDITOR = {"pool", "join", "tool", "choose", "ranges", "pieces", "quotes_in"}
+NOT_IN_EDITOR = {"pool", "join", "tool", "choose", "ranges", "pieces", "lines_in"}
 # optional fields of offered kinds that the editor does not show yet
 FIELDS_NOT_IN_EDITOR = {
     "ask": {"think", "role", "on_fail", "schema", "max_items"},
