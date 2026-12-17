@@ -5,12 +5,7 @@
  * "paused": the node froze its models for the person using the machine (E2-05 B).
  */
 export type NodeState =
-  | "available"
-  | "busy_gaming"
-  | "degraded"
-  | "yielded"
-  | "paused"
-  | "offline";
+  "available" | "busy_gaming" | "degraded" | "yielded" | "paused" | "offline";
 
 /** llama.cpp backend of a node-managed build. */
 export type Backend = "cuda" | "vulkan" | "cpu";
@@ -401,13 +396,7 @@ export interface WorkCard {
   employee_title: string;
   topic: string;
   status:
-    | "sent"
-    | "queued"
-    | "running"
-    | "waiting"
-    | "done"
-    | "failed"
-    | "stopped";
+    "sent" | "queued" | "running" | "waiting" | "done" | "failed" | "stopped";
   report_when_done: boolean;
   created_at: string | null;
   /** The secretary's message that said it was handed on; the card stands under it. */
@@ -429,12 +418,7 @@ export interface ChatMessage {
   node: string | null;
   fallback_from: string | null;
   status:
-    | "complete"
-    | "stopped"
-    | "error"
-    | "truncated"
-    | "running"
-    | "interrupted";
+    "complete" | "stopped" | "error" | "truncated" | "running" | "interrupted";
   error: string | null;
   prompt_tokens: number | null;
   completion_tokens: number | null;
@@ -455,12 +439,7 @@ export interface ChatMessage {
   /** E3-07 D3: a chat bubble (default), the line that shows which tool runs, or the report card
    *  the hub built from a server check (`report` holds its structure). */
   kind?:
-    | "say"
-    | "progress"
-    | "report"
-    | "handoff"
-    | "reaction"
-    | "handover_dossier";
+    "say" | "progress" | "report" | "handoff" | "reaction" | "handover_dossier";
   /** D131, #440: written by a run that read the person's screen (or from a conversation that
    *  did): this conversation makes no web call any more. */
   screen_read?: boolean;
@@ -648,11 +627,7 @@ export interface MemoryRef {
 }
 
 export type MemoryStatus =
-  | "active"
-  | "superseded"
-  | "disputed"
-  | "deleted"
-  | "archived";
+  "active" | "superseded" | "disputed" | "deleted" | "archived";
 export type MemoryEvidence = "live" | "doc" | "assumption";
 /** What a note is about: the person, their preferences, their infrastructure (E3-05). */
 export type MemoryKind = "person" | "preference" | "operational";
@@ -762,9 +737,7 @@ export interface MemoryQuestion {
 
 /** How a question is answered: one of its notes, none of them, or what is true. */
 export type QuestionAnswer =
-  | { note_id: string }
-  | { none: true }
-  | { text: string };
+  { note_id: string } | { none: true } | { text: string };
 
 export interface MemoryRun {
   id: string;
@@ -1103,12 +1076,7 @@ export interface AgentChild {
 }
 
 export type ProposalStatus =
-  | "pending"
-  | "running"
-  | "executed"
-  | "failed"
-  | "refused"
-  | "expired";
+  "pending" | "running" | "executed" | "failed" | "refused" | "expired";
 
 /** A folder the person released by a click for one task of a conversation (D137): read-only,
  *  ended by expiry, by the end of its task, or by the person. */
@@ -1216,12 +1184,7 @@ export interface GuidePlan {
 }
 
 export type GuideState =
-  | "active"
-  | "done"
-  | "timeout"
-  | "lost"
-  | "skipped"
-  | "stopped";
+  "active" | "done" | "timeout" | "lost" | "skipped" | "stopped";
 
 export interface GuideEvent {
   n: number;
@@ -1302,12 +1265,7 @@ export interface CoreBudgetPart {
 }
 
 export type CorePartName =
-  | "system"
-  | "persona"
-  | "rules"
-  | "profile"
-  | "household"
-  | "recent";
+  "system" | "persona" | "rules" | "profile" | "household" | "recent";
 
 export interface CoreRecentChat {
   id: string;
@@ -1885,6 +1843,21 @@ export interface SchedulingView {
   history: SchedulingEvent[];
 }
 
+/** One change of the node policy, kept like a git log (hub policy_history): who, what kind, why,
+ * and a unified diff of the settings, one `path = value` line each. `by` null = the hub itself. */
+export interface PolicyChange {
+  id: number;
+  at: string | null;
+  by: string | null;
+  kind: string;
+  reason: string;
+  diff: string[];
+}
+
+export interface PolicyHistory {
+  changes: PolicyChange[];
+}
+
 /** One row of the table of applications (SCH-04, D85): what an application may use, in order. An
  *  empty field means "whatever is there": all nodes, the model that is fast enough. */
 export interface ApplicationRow {
@@ -2276,11 +2249,7 @@ export interface HandoverDossier {
 }
 
 export type HandoverStatus =
-  | "proposed"
-  | "sent"
-  | "done"
-  | "failed"
-  | "cancelled";
+  "proposed" | "sent" | "done" | "failed" | "cancelled";
 
 export interface Handover {
   id: string;

@@ -18,6 +18,23 @@ class SchedulingNode(Answer):
     models: list[str]
 
 
+class PolicyChange(Answer):
+    """One change of the node policy (``policy_history``): a unified diff of the two states."""
+
+    id: int
+    at: str | None
+    by: str | None
+    kind: str
+    reason: str
+    diff: list[str]
+
+
+class PolicyHistory(Answer):
+    """``GET /api/scheduling/policy-history``, newest first."""
+
+    changes: list[PolicyChange]
+
+
 class SchedulingEvent(Answer):
     """One entry of the in-memory history of scheduling changes (``SchedulingLog``)."""
 

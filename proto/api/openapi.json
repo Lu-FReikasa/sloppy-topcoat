@@ -15310,6 +15310,81 @@
     "title": "Plugins",
     "type": "object"
    },
+   "PolicyChange": {
+    "additionalProperties": false,
+    "description": "One change of the node policy (``policy_history``): a unified diff of the two states.",
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "By"
+     },
+     "diff": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Diff",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "at",
+     "by",
+     "kind",
+     "reason",
+     "diff"
+    ],
+    "title": "PolicyChange",
+    "type": "object"
+   },
+   "PolicyHistory": {
+    "additionalProperties": false,
+    "description": "``GET /api/scheduling/policy-history``, newest first.",
+    "properties": {
+     "changes": {
+      "items": {
+       "$ref": "#/components/schemas/PolicyChange"
+      },
+      "title": "Changes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "changes"
+    ],
+    "title": "PolicyHistory",
+    "type": "object"
+   },
    "PolicyUpdate": {
     "additionalProperties": false,
     "description": "The settings besides the table: the embedding model of the notes and the knowledge base\n(\"\" = the first served bge-m3); missing = keep what is stored.",
@@ -42295,6 +42370,99 @@
      }
     },
     "summary": "Pause Background"
+   }
+  },
+  "/api/scheduling/policy-history": {
+   "get": {
+    "description": "Every change of the node policy, newest first, as diffs; pauses only when asked for.",
+    "operationId": "policy_changes_api_scheduling_policy_history_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pauses",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Pauses",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PolicyHistory"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Policy Changes"
+   }
+  },
+  "/api/scheduling/policy-history/{change_id}/restore": {
+   "post": {
+    "description": "Put back the policy as it stood right after that change (a running pause stays as it is).\nThe restore is a new change of its own; the house residents follow as for a house change.",
+    "operationId": "restore_policy_api_scheduling_policy_history__change_id__restore_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "change_id",
+      "required": true,
+      "schema": {
+       "title": "Change Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PolicyHistory"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Restore Policy"
    }
   },
   "/api/scheduling/pools": {
