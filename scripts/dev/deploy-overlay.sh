@@ -14,8 +14,10 @@
 #   TOPCOAT_OVERLAY_HOST   ssh alias of the hub host (default: hub.example.lan)
 #   TOPCOAT_OVERLAY_DIR    directory on the host that holds deploy/ (default: topcoat, relative to $HOME)
 #   TOPCOAT_HEALTH_WAIT    seconds to wait for the health URL (default: 90)
+#   TOPCOAT_DUMP_KEEP      pre-deploy dumps kept in <dir>/backup, newest first (default: 5)
 #
-# Safety: a pg_dump goes to <dir>/backup before the first start with changed migrations, and a hub
+# Safety: a pg_dump goes to <dir>/backup before the first start with changed migrations (only the
+# newest TOPCOAT_DUMP_KEEP *.dump files stay), and a hub
 # that does not answer after a push is switched back to the image code by the script itself.
 # Uncommitted changes are refused so that the shown build always names a real commit.
 set -euo pipefail
@@ -26,6 +28,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 host="${TOPCOAT_OVERLAY_HOST:-hub.example.lan}"
 rdir="${TOPCOAT_OVERLAY_DIR:-topcoat}"
 wait_s="${TOPCOAT_HEALTH_WAIT:-90}"
+dump_keep="${TOPCOAT_DUMP_KEEP:-5}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 remote() { ssh -o BatchMode=yes "$host" "$@"; }
@@ -140,6 +143,9 @@ cmd_push() {
   if [ "$old_sum" != "$mig_sum" ]; then
     echo "migrations differ from the last overlay (or first overlay): dump first"
     remote "mkdir -p \$HOME/$rdir/backup && $compose_cmd --env-file hub.env exec -T db pg_dump -U topcoat -Fc topcoat > \$HOME/$rdir/backup/topcoat-before-$build.dump"
+    # keep only the newest dumps: they share the hub's system disk, and the daily dump of the host
+    # (topcoat-db-dump.timer) is what reaches the backup; other files in backup/ are left alone
+    remote "cd \$HOME/$rdir/backup && ls -1t -- *.dump 2>/dev/null | tail -n +$((dump_keep + 1)) | xargs -r -d '\n' rm -f --"
   fi
 
   # a push without --web keeps the GUI of the last overlay: a fresh empty web-dist would drop the
