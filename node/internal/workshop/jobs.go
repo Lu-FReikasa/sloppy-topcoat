@@ -27,10 +27,13 @@ const (
 	defaultRunSeconds  = 1800
 	defaultIdleSeconds = 180
 	maxStatusWait      = 15 // seconds a status call may wait for news (the call itself has 20 s)
-	maxRunsPerNode     = 2
-	keepFinished       = time.Hour
-	keepMax            = 20
-	cancelWait         = 10 * time.Second
+	// a draft's quick check runs while another draft's whole suite runs (hub issue_fixes.py,
+	// 2026-12-15): each run has a copy of its own, so two of one repository do not meet
+	maxRunsPerNode = 3
+	maxRunsPerRepo = 2
+	keepFinished   = time.Hour
+	keepMax        = 20
+	cancelWait     = 10 * time.Second
 )
 
 // Run states.
@@ -102,27 +105,36 @@ func (w *Workshop) gcRuns(now time.Time) {
 func (w *Workshop) capTestStart() capability.Capability {
 	return wcap{
 		name:   "repo.test_start",
-		desc:   "Start the repository's tests in the background and return at once with a job_id. The run goes on by itself (a long test suite is fine): check it with repo.test_status, stop it with repo.test_cancel. The run is ended only when it prints nothing new for a long time or runs far too long, never because you waited. Do other work meanwhile. Same test template, copy and limits as repo.test; never changes the worktree. path (pytest template only): run just this one test file.",
+		desc:   "Start the repository's tests in the background and return at once with a job_id. The run goes on by itself (a long test suite is fine): check it with repo.test_status, stop it with repo.test_cancel. The run is ended only when it prints nothing new for a long time or runs far too long, never because you waited. Do other work meanwhile. Same test template, copy and limits as repo.test; never changes the worktree. path (pytest template only): run just this one test file; paths: several test files in one run. Two runs of one repository may go at once (each on its own copy).",
 		schema: `{"type":"object","additionalProperties":false,"required":["repo"],"properties":{` + repoProp + `,` + testPathProp + `}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct {
-				Repo string `json:"repo"`
-				Path string `json:"path"`
+				Repo  string   `json:"repo"`
+				Path  string   `json:"path"`
+				Paths []string `json:"paths"`
 			}
 			if err := decode(raw, &in); err != nil {
 				return nil, err
+			}
+			if in.Path != "" && len(in.Paths) > 0 {
+				return nil, inputErr("give path or paths, not both")
 			}
 			_, dir, job, err := w.testSetup(ctx, in.Repo)
 			if err != nil {
 				return nil, err
 			}
-			if job.Cmd, err = withTestPath(job, in.Path); err != nil {
+			if len(in.Paths) > 0 {
+				job.Cmd, err = withTestPaths(job, in.Paths)
+			} else {
+				job.Cmd, err = withTestPath(job, in.Path)
+			}
+			if err != nil {
 				return nil, err
 			}
 			now := w.o.Now()
 			w.runsMu.Lock()
 			w.gcRuns(now)
-			running := 0
+			running, sameRepo, first := 0, 0, ""
 			for _, r := range w.runs {
 				r.mu.Lock()
 				live := r.state == runRunning
@@ -132,9 +144,15 @@ func (w *Workshop) capTestStart() capability.Capability {
 				}
 				running++
 				if r.repo == in.Repo {
-					w.runsMu.Unlock()
-					return nil, inputErr("a test run of %q is already going on: job_id %s (repo.test_status shows it, repo.test_cancel stops it)", in.Repo, r.id)
+					sameRepo++
+					if first == "" || r.started.Before(w.runs[first].started) {
+						first = r.id
+					}
 				}
+			}
+			if sameRepo >= maxRunsPerRepo {
+				w.runsMu.Unlock()
+				return nil, inputErr("%d test runs of %q are already going on, the first is job_id %s (repo.test_status shows it, repo.test_cancel stops it)", sameRepo, in.Repo, first)
 			}
 			if running >= maxRunsPerNode {
 				w.runsMu.Unlock()
@@ -327,7 +345,12 @@ func decodeJob(raw json.RawMessage, repo, id *string, wait *int) error {
 
 // testPathProp is the optional one test file of repo.test_start (2026-11-19: an issue's
 // investigation tries a guess with one small test instead of the whole suite).
-const testPathProp = `"path":{"type":"string","maxLength":200,"pattern":"^[A-Za-z0-9_][A-Za-z0-9_./-]*\\.py$","description":"one test file, relative to the test root (pytest template only)"}`
+const testPathProp = `"path":{"type":"string","maxLength":200,"pattern":"^[A-Za-z0-9_][A-Za-z0-9_./-]*\\.py$","description":"one test file, relative to the test root (pytest template only)"},` +
+	`"paths":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"string","maxLength":200,"pattern":"^[A-Za-z0-9_][A-Za-z0-9_./-]*\\.py$"},"description":"several test files in one run, relative to the test root (pytest template only; not with path)"}`
+
+// maxTestPaths is the most test files one run takes (the schema's maxItems; the hub's quick
+// check names up to four).
+const maxTestPaths = 8
 
 // withTestPath is the template's command with one test file added. Only the pytest template takes
 // one, and the file is a plain relative .py path: never an option (no leading "-"), never outside
@@ -344,6 +367,29 @@ func withTestPath(job Job, path string) ([]string, error) {
 		return nil, inputErr("path must be one relative .py file without .. (got %q)", path)
 	}
 	cmd := append(append([]string{}, job.Cmd...), path)
+	return cmd, nil
+}
+
+// withTestPaths is the template's command with several test files added, each checked like
+// withTestPath's one (2026-12-15: a quick check of four files ran the lint and type gate four
+// times, about a minute each).
+func withTestPaths(job Job, paths []string) ([]string, error) {
+	if len(paths) > maxTestPaths {
+		return nil, inputErr("at most %d test files in one run (got %d)", maxTestPaths, len(paths))
+	}
+	cmd := job.Cmd
+	seen := map[string]bool{}
+	for _, p := range paths {
+		if p == "" || seen[p] {
+			return nil, inputErr("paths must be different test files (got %q)", p)
+		}
+		seen[p] = true
+		one, err := withTestPath(Job{Template: job.Template, Cmd: cmd}, p)
+		if err != nil {
+			return nil, err
+		}
+		cmd = one
+	}
 	return cmd, nil
 }
 

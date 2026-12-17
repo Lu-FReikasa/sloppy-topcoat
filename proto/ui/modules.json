@@ -219,6 +219,11 @@
       "admin": true
     },
     {
+      "id": "page.kb",
+      "kind": "page",
+      "admin": true
+    },
+    {
       "id": "page.sources",
       "kind": "page",
       "admin": true,

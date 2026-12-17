@@ -172,11 +172,23 @@ func ipv4First(addrs []netip.Addr) []netip.Addr {
 }
 
 // webClient is a client whose connections go only to checked public addresses.
-func (w WebOptions) webClient() *http.Client {
-	var rt http.RoundTripper = &http.Transport{
+// webTransport is the network of web.fetch and web.image: no proxy, no kept connections, the
+// given dialer. HTTP/2 is asked for explicitly: a Transport with its own DialContext speaks only
+// HTTP/1.1 otherwise, and Cloudflare answered that handshake of the node (Go 1.27.4) with HTTP 429
+// in 40 ms while curl and Python on the same host read the page (live 2026-12-11: every Ultimate
+// Guitar page of the Sheets research). The node still names itself in the User-Agent.
+func webTransport(dial func(ctx context.Context, network, address string) (net.Conn, error)) *http.Transport {
+	return &http.Transport{
 		Proxy:             nil,
 		DisableKeepAlives: true,
-		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+		ForceAttemptHTTP2: true,
+		DialContext:       dial,
+	}
+}
+
+func (w WebOptions) webClient() *http.Client {
+	var rt http.RoundTripper = webTransport(
+		func(ctx context.Context, network, address string) (net.Conn, error) {
 			host, port, err := net.SplitHostPort(address)
 			if err != nil {
 				return nil, err
@@ -197,7 +209,7 @@ func (w WebOptions) webClient() *http.Client {
 			}
 			return nil, last
 		},
-	}
+	)
 	if w.Transport != nil {
 		rt = w.Transport
 	}

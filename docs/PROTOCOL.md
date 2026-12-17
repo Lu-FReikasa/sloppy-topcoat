@@ -874,7 +874,8 @@ registered repositories and offers only named, schema-checked operations (no she
   `repo.test` (the repository's test template in a throw-away container; offered only where
   `tools.workshop.runner` is configured). All of them take `repo`, the registered repository's name.
   Background test runs: `repo.test_start` (same template and limits as `repo.test`; an optional `path`
-  runs one relative `.py` test file only, pytest template only, D108; it returns
+  runs one relative `.py` test file only, pytest template only, D108; or `paths`, up to 8 such files in
+  one run (not with `path`; nodes before 0.2.40 refuse it, the hub then runs them one by one); it returns
   `{repo, job_id, state: "running", ...}` at once and the run goes on in the node), `repo.test_status`
   (`{repo, job_id, wait_seconds?}`: `state` is `running`, `passed`, `failed`, `timed_out_idle`,
   `timed_out_cap`, `canceled` or `error`, plus `elapsed_ms`, the end of the output (`log`) and, once ended,
@@ -882,8 +883,9 @@ registered repositories and offers only named, schema-checked operations (no she
   and `repo.test_cancel`. A run ends when the test ends, when it printed nothing new for
   `runner.idle_seconds` (default 180), when it hit `runner.timeout_seconds` (default 1800 for a
   background run) or when it is canceled - never because a call that asked for it timed out. Runs
-  live in the node's memory (a restart ends them: the job is then unknown), at most 2 at a time and
-  one per repository; an ended run stays readable for an hour.
+  live in the node's memory (a restart ends them: the job is then unknown), at most 3 at a time and
+  2 per repository (each on its own copy: a draft's quick check while another draft's suite runs);
+  an ended run stays readable for an hour.
   Leaving the workshop: `repo.push` (`read_only: false`, no `scratch`), run by `capability.execute`
   for a confirmed proposal only. Input `{repo, message, branch, diff_sha256}`: the node refuses
   unless the worktree is on `branch`, `branch` starts with `topcoat/` and is not the default branch,
@@ -958,7 +960,7 @@ registered repositories and offers only named, schema-checked operations (no she
 - **`config.tools.workshop`**: `dir` (default `<data dir>/workshop`), `allowed_hosts` (default
   `github.com`), `max_repo_mb` (default 500) and `runner`: `{type: none|docker, docker_host,
   host_dir, images: {template: image}, network, network_templates, memory_mb, cpu_milli,
-  timeout_seconds}`. Test templates are `make-check`, `npm-test`, `go-test`, `pytest`; the command
+  tmp_mb, timeout_seconds}`; `tmp_mb` is the size of a run's `/tmp` (tmpfs, default 1024). Test templates are `make-check`, `npm-test`, `go-test`, `pytest`; the command
   of each is fixed in the node, a repository chooses a name. A run gets a copy of the worktree
   (without `.git`, links or credential-looking files), no network unless the template is listed in
   `network_templates`, a read-only root file system, no capabilities, an unprivileged user, and is

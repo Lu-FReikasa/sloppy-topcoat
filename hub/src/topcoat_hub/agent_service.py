@@ -40,6 +40,7 @@ from topcoat_hub.identity import IDENTITY_NODE_ID, IdentityService
 from topcoat_hub.inventory import CAPABILITY as INVENTORY_CAPABILITY
 from topcoat_hub.inventory import INVENTORY_NODE_ID, InventoryService
 from topcoat_hub.job_log import job_context
+from topcoat_hub.kb_tools import KB_NODE_ID, KbTools
 from topcoat_hub.knowledge import KNOWLEDGE_NODE_ID, READ_CAPABILITY, KnowledgeService
 from topcoat_hub.message_tools import MESSAGES_NODE_ID, MessageTools
 from topcoat_hub.model_downloads import MODELS_NODE_ID, DownloadsService
@@ -48,6 +49,7 @@ from topcoat_hub.model_fit_tool import FitService
 from topcoat_hub.models import AgentTask
 from topcoat_hub.project_store import APPLICATION
 from topcoat_hub.project_tools import PROJECT_NODE_ID, ProjectTools
+from topcoat_hub.sheet_tools import SHEETS_NODE_ID, SheetTools
 from topcoat_hub.tools import Caller, ToolError, ToolService, project_scope_of
 from topcoat_hub.topcoat_self import TOPCOAT_NODE_ID, TopcoatService
 from topcoat_hub.wiki_tools import WIKI_NODE_ID, WikiTools
@@ -330,6 +332,8 @@ class ToolsAdapter:
         messages: MessageTools | None = None,
         browser_shot: bool = False,
         wiki: WikiTools | None = None,
+        sheets: SheetTools | None = None,
+        kb: KbTools | None = None,
         downloads: DownloadsService | None = None,
         fit: FitService | None = None,
     ) -> None:
@@ -343,6 +347,8 @@ class ToolsAdapter:
         self.project = project
         self.messages = messages
         self.wiki = wiki  # read-only, released pages, Projekte and Verwaltung only (wiki_tools.py)
+        self.sheets = sheets  # read-only, chord sheets, chat and sheets only (sheet_tools.py)
+        self.kb = kb  # read-only, the infrastructure knowledge base, Verwaltung only (D145)
         self.downloads = downloads  # the nodes' model downloads, admins only (D134 S2)
         self.fit = fit  # will a model fit a node, computed, admins only (#672)
 
@@ -366,6 +372,8 @@ class ToolsAdapter:
                 tools = [*tools, *await self.knowledge.offer(caller.user_id)]
             if self.wiki is not None:
                 tools = [*tools, *await self.wiki.offer(caller)]
+            if self.sheets is not None:
+                tools = [*tools, *await self.sheets.offer(caller)]
             return tools
         # D99: a file change is never a direct call of the agent; it comes back as a proposal the
         # user confirms one by one (ToolService.writable), so it is not in this list
@@ -373,6 +381,8 @@ class ToolsAdapter:
         usable = [t for t in usable if t["capability"] not in WORKSHOP_EDITS]
         if usable and self.knowledge is not None:
             usable = [*usable, *await self.knowledge.offer(caller.user_id)]
+        if usable and self.sheets is not None:
+            usable = [*usable, *await self.sheets.offer(caller)]
         if usable and self.inventory is not None:
             listing = await self.inventory.offer(caller)
             if listing:
@@ -398,6 +408,8 @@ class ToolsAdapter:
             usable = [*usable, *await self.messages.offer(caller)]
         if self.wiki is not None:  # the released wiki pages, for Verwaltung (and Projekte above)
             usable = [*usable, *await self.wiki.offer(caller)]
+        if self.kb is not None:  # the infrastructure knowledge base, Verwaltung only (D145)
+            usable = [*usable, *await self.kb.offer(caller)]
         return without_shot(await self._name_local_repos(caller, usable), self.browser_shot)
 
     async def _name_local_repos(
@@ -490,6 +502,10 @@ class ToolsAdapter:
             return await self.messages.run_tool(caller, capability, tool_input)
         if node_id == WIKI_NODE_ID and self.wiki is not None:
             return await self.wiki.run_tool(caller, capability, tool_input)
+        if node_id == KB_NODE_ID and self.kb is not None:
+            return await self.kb.run_tool(caller, capability, tool_input)
+        if node_id == SHEETS_NODE_ID and self.sheets is not None:
+            return await self.sheets.run_tool(caller, capability, tool_input)
         if node_id == MODELS_NODE_ID and capability == FIT_CAPABILITY and self.fit is not None:
             return await self.fit.run_tool(caller, tool_input)
         if node_id == MODELS_NODE_ID and self.downloads is not None:

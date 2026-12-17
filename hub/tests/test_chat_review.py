@@ -386,14 +386,16 @@ def wait_for_reviews(client: TestClient, conv: str, count: int) -> list[dict[str
 
 
 def test_a_finding_reaches_the_agent_with_the_next_question_once(client: TestClient, world) -> None:
-    author, _, rv, _ = world
+    author, reviewer, rv, _ = world
     prompts: list[str] = []
 
     def answer(req: dict) -> str:
         prompts.append(req["messages"][-1]["content"])
         return LONG
 
-    author.stream_text_fn = answer
+    # both nodes: a turn falls back to node-b while node-a is busy with background work (slow
+    # mode 2026-12-16), and its prompt must be seen too
+    author.stream_text_fn = reviewer.stream_text_fn = answer
     conv = new_conv(client)
     chat_once(client, ASKED, conv)
     assert client.portal.call(rv.tick) == 1

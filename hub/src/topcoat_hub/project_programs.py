@@ -186,6 +186,7 @@ REPORT_PROGRAMS = (
     "issue_steps",
     "issue_investigate",
     "issue_plan",
+    "issue_repair",
     "issue_brief",
     "issue_review",
     "issue_mockup",
@@ -197,6 +198,7 @@ ISSUE_PROGRAMS = (
     "issue_steps",
     "issue_investigate",
     "issue_plan",
+    "issue_repair",
     "issue_brief",
     "issue_review",
     "issue_mockup",
@@ -209,13 +211,15 @@ STEPS_PROGRAM = "issue_steps"
 # (issue_investigation.py); "Plan umsetzen": that plan in steps, without planning again
 INVESTIGATE_PROGRAM = "issue_investigate"
 PLAN_PROGRAM = "issue_plan"
+# a red draft repaired round by round from its code and its error (fix_repair.py, 2026-12-11)
+REPAIR_PROGRAM = "issue_repair"
 # a brief for a Claude Code session (B1, claude_brief.py): read-only, the hub checks its places
 BRIEF_PROGRAM = "issue_brief"
 # a local review of the issue's newest fix (B3, local_review.py): read-only, one ask, no tool
 REVIEW_PROGRAM = "issue_review"
 # a mockup of a screen as HTML and CSS (B4, mockup.py): drawn by the workshop browser, read-only
 MOCKUP_PROGRAM = "issue_mockup"
-FIX_PROGRAMS = (FIX_PROGRAM, STEPS_PROGRAM, PLAN_PROGRAM)
+FIX_PROGRAMS = (FIX_PROGRAM, STEPS_PROGRAM, PLAN_PROGRAM, REPAIR_PROGRAM)
 DEFAULT_PROGRAMS = {"research": "research_report"}
 CHECKLIST_PROGRAM = "checklist_check"
 FREE = task_run.FREE  # program "free": the task is a free agent run whatever it looks like

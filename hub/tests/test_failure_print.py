@@ -81,3 +81,11 @@ def test_the_spot_is_the_files_the_failure_names() -> None:
     edits = [{"path": paths[0], "old": "a", "new": "b"}, {"path": paths[1], "old": "c", "new": "d"}]
     only_test = fp.at_spot(edits, [], [paths[1]])
     assert only_test == {("edit", paths[1], "c", "d")}
+
+
+def test_a_captured_log_record_is_not_a_red_test() -> None:
+    log = (
+        "ERROR [topcoat_hub.issue_fixes] fix 9063: applying failed\n"
+        "FAILED tests/test_a.py::test_b - KeyError: 'x'\n"
+    )
+    assert "test_a.py::test_b" in fp.fingerprint("the tests ended failed", log)

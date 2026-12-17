@@ -6,6 +6,8 @@
 #   scripts/dev/remote-ci.sh                    all hub tests (~2 minutes on 12 cores)
 #   scripts/dev/remote-ci.sh changed            only the tests that belong to the changed files
 #   scripts/dev/remote-ci.sh tests/test_x.py -k pools     any pytest arguments
+#   scripts/dev/remote-ci.sh slow [pytest args]  slow mode: node delays, each test 3 times, 4 workers
+#                                               (hub/tests/slowmode.py; SLOW_* settings pass through)
 #   scripts/dev/remote-ci.sh lint               ruff check + format --check + mypy (baseline)
 #   scripts/dev/remote-ci.sh fmt                ruff format on the changed Python files, copied back here
 #   scripts/dev/remote-ci.sh reset              ship the whole tree again (after a pull or a rebase)
@@ -26,8 +28,43 @@ cd "$root"
 
 mode="tests"
 case "${1:-}" in
-  changed | lint | fmt | reset | stop) mode="$1"; shift ;;
+  changed | lint | fmt | reset | stop | slow) mode="$1"; shift ;;
 esac
+
+# --- wake: the test host sleeps when idle (#947); the hub wakes it by name (#949) --------------
+# TOPCOAT_CI_NODE names the host's node on the hub; the hub is asked on TOPCOAT_OVERLAY_HOST with the
+# admin token of its hub.env, so no token leaves that machine. Without both, the script only waits.
+# a run holds the test host awake: its node's idle sleep would suspend it mid-suite (2026-12-12)
+INHIBIT="systemd-inhibit --what=sleep --mode=block --who=remote-ci --why=tests"
+
+wake_host() {
+  ssh -o ConnectTimeout=5 -o BatchMode=yes "$host" true 2>/dev/null && return 0
+  local node="${TOPCOAT_CI_NODE:-}" hubhost="${TOPCOAT_OVERLAY_HOST:-}"
+  local rdir="${TOPCOAT_OVERLAY_DIR:-topcoat}"
+  if [ -n "$node" ] && [ -n "$hubhost" ]; then
+    echo "test host asleep: asking the hub to wake node $node"
+    # shellcheck disable=SC2087  # $node is expanded here on purpose, the rest on the hub host
+    ssh "$hubhost" sh -s <<EOF || echo "wake request failed; waiting anyway"
+set -e
+tok="\$(grep -E '^TOPCOAT_DEV_ADMIN_TOKEN=' "\$HOME/$rdir/deploy/hub.env" | head -1 | cut -d= -f2- | tr -d "'\"")"
+id="\$(curl -sk -H "Authorization: Bearer \$tok" https://127.0.0.1:8443/api/nodes \
+  | python3 -c 'import json,sys; print(next((n["id"] for n in json.load(sys.stdin) if n.get("name")=="$node"),""))')"
+[ -n "\$id" ] || { echo "no node named $node"; exit 1; }
+curl -sk -o /dev/null -w "wake: HTTP %{http_code}\n" -X POST -H "Authorization: Bearer \$tok" \
+  "https://127.0.0.1:8443/api/nodes/\$id/wake"
+EOF
+  else
+    echo "test host does not answer (set TOPCOAT_CI_NODE in .dev/hosts.env to wake it through the hub)"
+  fi
+  for _ in $(seq 1 36); do
+    ssh -o ConnectTimeout=5 -o BatchMode=yes "$host" true 2>/dev/null && { echo " awake"; return 0; }
+    printf '.'
+    sleep 5
+  done
+  echo " the test host did not answer within 3 minutes" >&2
+  exit 1
+}
+wake_host
 
 if [ "$mode" = "stop" ]; then
   ssh "$host" "docker rm -f tc-ci-pg >/dev/null 2>&1; echo stopped"
@@ -81,13 +118,13 @@ fi
 scp -q "$here/remote-hub-tests.sh" "$host:$dir/remote-hub-tests.sh"
 
 uvrun() { # uvrun <shell command inside the hub directory>
-  ssh "$host" "mkdir -p ~/$dir/venv ~/$dir/uvcache && docker run --rm -v ~/$dir/src:/src -v ~/$dir/venv:/venv -v ~/$dir/uvcache:/uvcache -e UV_PROJECT_ENVIRONMENT=/venv -e UV_CACHE_DIR=/uvcache -e UV_LINK_MODE=copy -w /src/hub tc-ci-uv bash -c 'uv sync --quiet --frozen; $1'"
+  ssh "$host" "mkdir -p ~/$dir/venv ~/$dir/uvcache && $INHIBIT docker run --rm -v ~/$dir/src:/src -v ~/$dir/venv:/venv -v ~/$dir/uvcache:/uvcache -e UV_PROJECT_ENVIRONMENT=/venv -e UV_CACHE_DIR=/uvcache -e UV_LINK_MODE=copy -w /src/hub tc-ci-uv bash -c 'uv sync --quiet --frozen; $1'"
 }
 hub_py_changed() { grep '^hub/.*\.py$' "$CHANGED_FILE" | while IFS= read -r f; do [ -e "$f" ] && printf '%s\n' "${f#hub/}"; done; }
 
 case "$mode" in
   lint)
-    uvrun 'uv run --frozen ruff check src tests && uv run --frozen ruff format --check src tests && uv run --frozen python scripts/mypy_baseline.py'
+    uvrun 'uv run --frozen ruff check src tests && uv run --frozen ruff format --check src tests && uv run --frozen python scripts/mypy_baseline.py && uv run --frozen python scripts/code_rules_baseline.py'
     ;;
   fmt)
     files="$(hub_py_changed | tr '\n' ' ')"
@@ -115,9 +152,14 @@ case "$mode" in
       echo "no test is named after the changed files; running everything"
     fi
     # shellcheck disable=SC2086
-    ssh "$host" "WORKERS=${WORKERS:-10} TOPCOAT_CI_DIR=\$HOME/$dir bash ~/$dir/remote-hub-tests.sh $sel"
+    ssh "$host" "WORKERS=${WORKERS:-10} TOPCOAT_CI_DIR=\$HOME/$dir $INHIBIT bash ~/$dir/remote-hub-tests.sh $sel"
+    ;;
+  slow)
+    slowenv="SLOW_MODE=1 SLOW_COUNT=${SLOW_COUNT:-3} SLOW_NODE_MS=${SLOW_NODE_MS:-250}"
+    slowenv="$slowenv SLOW_WAIT_FACTOR=${SLOW_WAIT_FACTOR:-2} ${SLOW_SEED:+SLOW_SEED=$SLOW_SEED}"
+    ssh "$host" "$slowenv WORKERS=${WORKERS:-4} TOPCOAT_CI_DIR=\$HOME/$dir $INHIBIT bash ~/$dir/remote-hub-tests.sh $*"
     ;;
   tests)
-    ssh "$host" "WORKERS=${WORKERS:-10} TOPCOAT_CI_DIR=\$HOME/$dir bash ~/$dir/remote-hub-tests.sh $*"
+    ssh "$host" "WORKERS=${WORKERS:-10} TOPCOAT_CI_DIR=\$HOME/$dir $INHIBIT bash ~/$dir/remote-hub-tests.sh $*"
     ;;
 esac

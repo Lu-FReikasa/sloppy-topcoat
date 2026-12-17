@@ -447,6 +447,45 @@ async def test_a_dev_answer_comes_back_unreviewed_too(client: TestClient) -> Non
     assert len(said) == 1 and "The queue hands tasks to workers." in said[0]
 
 
+async def test_a_reading_dev_answer_is_filed_from_its_evidence(client: TestClient) -> None:
+    """2.30: a dev answer without a branch goes the way of research; its findings must still fit
+    dev.result (claim, quote, path; no source_url, no coverage), or the filing is refused."""
+    from types import SimpleNamespace
+
+    fake = QueueFake(client.app.state.sessionmaker)
+    conv = await _conversation(client, DEV_ADMIN_ID)
+    decision = secretary.Route("hand_on", "dev", "Explain the queue module", (), True)
+    handed = await secretary.hand_on(_service(client, fake), DEV_ADMIN_ID, True, conv, decision)
+    service = _service(client, fake)
+    request = await service.store.get_node(DEV_ADMIN_ID, handed.message.id)
+    task = await _task(client, request.task_id)
+    rows = [
+        SimpleNamespace(
+            ref="E2",
+            excerpt="hub/q.py: lines 1-2 of 2\ndef hand(task):\n    return worker(task)",
+            source={"capability": "repo.read", "node": "dev-node", "input": {"path": "hub/q.py"}},
+        )
+    ]
+    claims = [
+        {"claim": "hand() gives the task to a worker", "evidence": ["E2"]},
+        {"claim": "x" * 900, "evidence": ["E9"]},  # not backed: a long open point
+    ]
+    await service.deliver_result(
+        DEV_ADMIN_ID, request, summary="The queue hands tasks to workers.", claims=claims,
+        task=task, evidence=rows, coverage={"covered": []},
+    )  # fmt: skip
+    [result] = [
+        m
+        for m in await service.store.messages_of(DEV_ADMIN_ID, request.project_id)
+        if m.message_type == "dev.result"
+    ]
+    finding = result.payload["findings"][0]
+    assert finding["path"] == "hub/q.py" and finding["quote"] in rows[0].excerpt
+    assert set(finding) == {"claim", "quote", "path"}
+    assert "coverage" not in result.payload
+    assert len(result.payload["open_points"][0]) == 500
+
+
 async def test_a_question_back_makes_the_order_wait_without_a_planner(client: TestClient) -> None:
     handed, fake, conv = await _hand_on(client, report=True)
     service = _service(client, fake)

@@ -181,6 +181,7 @@ func batteryState(root string) (onBattery, known bool) {
 type logindSession struct {
 	active, remote, idleHint bool
 	idleSince                time.Duration // IdleSinceHintMonotonic; 0 = unknown
+	service                  bool          // class manager or background: no seat, IdleHint never set
 }
 
 func parseSession(b []byte) logindSession {
@@ -196,6 +197,9 @@ func parseSession(b []byte) logindSession {
 			s.active = v == "yes"
 		case "Remote":
 			s.remote = v == "yes"
+		case "Class":
+			// a user's service manager and background jobs are no one at the machine
+			s.service = strings.HasPrefix(v, "manager") || strings.HasPrefix(v, "background")
 		case "IdleHint":
 			s.idleHint = v == "yes"
 		case "IdleSinceHintMonotonic":
@@ -213,7 +217,7 @@ func parseSession(b []byte) logindSession {
 func idleFromSessions(sessions []logindSession, now time.Duration) (idle time.Duration, known bool) {
 	first := true
 	for _, s := range sessions {
-		if !s.active || s.remote {
+		if !s.active || s.remote || s.service {
 			continue
 		}
 		var d time.Duration
@@ -244,7 +248,7 @@ func (s *system) input(ctx context.Context) (time.Duration, bool, string) {
 		if len(f) == 0 {
 			continue
 		}
-		b, err := s.loginc(ctx, "show-session", f[0], "-p", "Active", "-p", "Remote", "-p", "IdleHint", "-p", "IdleSinceHintMonotonic")
+		b, err := s.loginc(ctx, "show-session", f[0], "-p", "Class", "-p", "Active", "-p", "Remote", "-p", "IdleHint", "-p", "IdleSinceHintMonotonic")
 		if err != nil {
 			continue
 		}

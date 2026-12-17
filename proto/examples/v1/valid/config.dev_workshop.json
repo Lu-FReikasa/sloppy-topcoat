@@ -66,6 +66,7 @@
             ],
             "memory_mb": 2048,
             "cpu_milli": 2000,
+            "tmp_mb": 2048,
             "timeout_seconds": 600
           }
         }

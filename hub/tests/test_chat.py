@@ -605,6 +605,24 @@ def test_a_paused_node_is_not_a_timeout_and_the_chat_is_told(client: TestClient,
     assert answer_text(events).startswith("Antwort von") and "sechs" in answer_text(events)
 
 
+def test_an_answer_cut_before_its_first_word_says_the_node_was_taken(
+    client: TestClient, connect
+) -> None:
+    """2026-12-16: the person starts a game, the node unloads the model before a word of the
+    answer: nothing is lost, the message says so and that sending again goes elsewhere."""
+    node = online_node(client, connect, "node-a", loaded=["small"])
+    use_model(client)
+    node.stream_reasoning = "erst nachdenken"  # the first chunks are thinking, no answer text
+    node.drop_stream_after = 1
+    node.drop_error_code = "interrupted"
+    conv = new_conv(client)
+    status, events, _ = ask(client, conv, "eins zwei drei")
+    assert status == 200
+    last = events[-1][1]
+    assert events[-1][0] == "error" and last["code"] == "node_taken" and last["retry"] is True
+    assert last["message"].startswith("node-a was taken by its owner")
+
+
 def test_an_answer_the_node_stopped_by_unloading_can_be_continued(
     client: TestClient, connect
 ) -> None:

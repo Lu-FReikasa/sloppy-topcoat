@@ -17,7 +17,8 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 # pytest's short summary: "FAILED hub/tests/test_a.py::test_b[1] - AssertionError: assert 1 == 2"
-_SUMMARY = re.compile(r"^(?:FAILED|ERROR)\s+(\S+)(?:\s+-\s+(.*))?$")
+# (a test's id names a .py file; "ERROR [topcoat_hub.x] ..." is a captured log record)
+_SUMMARY = re.compile(r"^(?:FAILED|ERROR)\s+([^\s\[]+\.py\S*)(?:\s+-\s+(.*))?$")
 # the "E   ..." lines under a pytest failure
 _E_LINE = re.compile(r"^E\s+(.+)$")
 # vitest / tsc: "FAIL  src/a.test.tsx > panel > shows", "src/a.ts(3,4): error TS2304: …"

@@ -137,6 +137,11 @@ interface SectionBreak {
 /** The calm line under an answer that failed: a node woken for it that did not come gets its own
  *  (#102), everything else the general "try again". */
 export function failedText(error: StreamError, t: TFunction): string {
+  if (error.code === "node_taken") {
+    // the hub's message starts with the node ("lu-pc was taken by its owner ..."), answer.py
+    const node = /^(\S+) was taken\b/.exec(error.message.trim())?.[1];
+    return node ? t("talk.nodeTaken", { node }) : t("talk.failed");
+  }
   if (error.code !== "wake_timeout") return t("talk.failed");
   const nodes = wakeTimeoutNodes(error.message);
   if (!nodes) return t("talk.wakeTimeoutAny");
@@ -668,6 +673,9 @@ export function TalkPage({
   const lastAnswer = lastShown?.role === "assistant" ? lastShown : undefined;
   const cutOff =
     lastAnswer?.status === "truncated" || lastAnswer?.status === "interrupted";
+  // issue 2.58: a message that got no answer (no node could take it) says so, after a reload or
+  // a change of page too, and can be answered again (the hub's regenerate answers it)
+  const unanswered = !running && lastShown?.role === "user";
   return (
     <section ref={room} className="talk" aria-label={t("talk.label")}>
       {(detail || fresh || headerActions) && (
@@ -1045,6 +1053,11 @@ export function TalkPage({
             {failedText(stream.error, t)}
           </p>
         )}
+        {unanswered && !stream?.error && (
+          <p className="talk-calm" role="status" data-testid="unanswered">
+            {t("talk.unanswered")}
+          </p>
+        )}
         {!running && work !== "idle" && (
           <p
             className="muted talk-thinking"
@@ -1061,6 +1074,11 @@ export function TalkPage({
         </button>
       )}
       <div className="talk-tools">
+        {detail && unanswered && (
+          <button type="button" onClick={() => regenerate(detail.id)}>
+            {t("talk.retryUnanswered")}
+          </button>
+        )}
         {detail && !running && lastAnswer && (
           <>
             {cutOff && (

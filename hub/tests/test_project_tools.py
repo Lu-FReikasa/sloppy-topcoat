@@ -30,6 +30,7 @@ EXPECTED = {
     # the reading tools of 04d (project_read_tools.py): none of them changes anything
     "project.node.search",
     "project.node.get",
+    "project.node.find",  # a long text through the finder (find_passages), read only
     "project.agenda",
     "project.summary",
     "project.timeline",
@@ -85,7 +86,7 @@ async def test_only_the_project_application_is_offered_the_tools(tools: ProjectT
     offered = await tools.offer(planner())
     # the core tier with its schemas and the two tools that reach the rest (04d, tiers)
     assert {t["capability"] for t in offered} == set(CORE) | set(META_SPECS)
-    assert set(CORE) <= EXPECTED and len(CORE) == 12
+    assert set(CORE) <= EXPECTED and len(CORE) == 13
 
 
 def test_there_is_no_delete_and_no_scope_tool() -> None:

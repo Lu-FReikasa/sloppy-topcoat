@@ -1,0 +1,1384 @@
+"""Static checks of a fix draft, in the hub, in seconds, before the workshop's test run.
+
+Live 2026-12-10 (issues 2.28-2.35, ~45 drafts): a third of the red test runs were faults a reader
+finds without running anything: an import that is never used, a name imported from a module that
+does not define it (``FakeTools`` from ``topcoat_hub.issue_fixes``), a GUI function imported that
+its module does not export, a JSON catalogue with a key twice, the English and German catalogues
+apart, a test that reads source code as text instead of testing behaviour. Each cost a whole
+workshop run (~15 min) and a new draft. Here they are found from the texts alone; a problem names
+the file and the line, so the step that wrote it can be asked again with exactly that.
+
+No model, no network: the texts of the draft and of the live files it imports (``read``)."""
+
+from __future__ import annotations
+
+import ast
+import builtins
+import contextlib
+import difflib
+import json
+import posixpath
+import re
+from collections.abc import Awaitable, Callable, Mapping
+from typing import Any
+
+from topcoat_hub.code_symbols import parse_python
+
+Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
+
+CATALOGUES = ("web/src/i18n/en.json", "web/src/i18n/de.json")
+HUB_SRC = "hub/src/"
+HUB_TESTS = "hub/tests/"
+TS_EXTENSIONS = (".ts", ".tsx")
+MAX_LISTED = 8
+
+
+def is_test_file(path: str) -> bool:
+    name = posixpath.basename(path)
+    return (path.startswith(HUB_TESTS) and name.startswith("test_") and name.endswith(".py")) or (
+        path.startswith("web/") and re.search(r"\.test\.tsx?$", name) is not None
+    )
+
+
+# --- one file ------------------------------------------------------------------------------------
+
+
+def syntax_problems(path: str, text: str) -> list[str]:
+    """A Python file that does not parse; a JSON file that does not parse or has a key twice."""
+    if path.endswith(".py"):
+        try:
+            compile(text, path, "exec", dont_inherit=True)
+        except SyntaxError as exc:
+            return [f"{path}:{exc.lineno}: syntax error: {exc.msg}"]
+        return []
+    if path.endswith(".json"):
+        twice: list[str] = []
+
+        def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+            seen: set[str] = set()
+            for key, _ in items:
+                if key in seen:
+                    twice.append(key)
+                seen.add(key)
+            return dict(items)
+
+        try:
+            json.loads(text, object_pairs_hook=pairs)
+        except ValueError as exc:
+            return [f"{path}: not valid JSON: {exc}"]
+        if twice:
+            keys = ", ".join(sorted(set(twice))[:MAX_LISTED])
+            return [
+                f"{path}: the key(s) {keys} stand twice in one object; the second one replaces "
+                "the first (add to the existing block instead of writing a new one)"
+            ]
+    return []
+
+
+def _word_count(text: str, name: str) -> int:
+    return len(re.findall(rf"(?<![\w$]){re.escape(name)}(?![\w$])", text))
+
+
+def _py_imports(tree: ast.AST) -> list[tuple[str, str, int, ast.stmt]]:
+    """``(bound name, module, line, node)`` of every import (``module`` "" for ``import x``)."""
+    out: list[tuple[str, str, int, ast.stmt]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                out.append((alias.asname or alias.name.split(".")[0], "", node.lineno, node))
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            for alias in node.names:
+                if alias.name != "*":
+                    out.append((alias.asname or alias.name, node.module, node.lineno, node))
+    return out
+
+
+def unused_imports(path: str, text: str) -> list[str]:
+    """Imports a file never uses (ruff F401 / eslint no-unused-vars fail the workshop's gate)."""
+    lines = text.splitlines()
+    unused: list[str] = []
+    if path.endswith(".py"):
+        if posixpath.basename(path) == "__init__.py":
+            return []  # re-exports
+        try:
+            tree = parse_python(text)
+        except SyntaxError:
+            return []
+        for name, _, line, _ in _py_imports(tree):
+            if "noqa" in (lines[line - 1] if line <= len(lines) else ""):
+                continue
+            if name != "annotations" and _word_count(text, name) <= 1:
+                unused.append(f"{path}:{line}: {name} is imported but never used")
+        return unused
+    if path.endswith(TS_EXTENSIONS):
+        for spec, line in _ts_imports(text):
+            for name in spec:
+                if _word_count(text, name) <= 1:
+                    unused.append(f"{path}:{line}: {name} is imported but never used")
+    return unused
+
+
+_TS_IMPORT = re.compile(
+    r"^import\s+(?:type\s+)?(?P<what>[^'\";]*?)\s+from\s+['\"](?P<src>[^'\"]+)['\"]",
+    re.MULTILINE | re.DOTALL,
+)
+
+
+def _ts_bindings(what: str) -> tuple[list[str], list[str]]:
+    """``(local names, imported names)`` of an import clause: ``A, { b as c, type D }``."""
+    local: list[str] = []
+    named: list[str] = []
+    braces = re.search(r"\{([^}]*)\}", what)
+    head = what[: braces.start()] if braces else what
+    for part in head.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        star = re.match(r"\*\s+as\s+([\w$]+)", part)
+        local.append(star.group(1) if star else part)
+    if braces:
+        for part in braces.group(1).split(","):
+            part = re.sub(r"^type\s+", "", part.strip())
+            if not part:
+                continue
+            name, _, alias = part.partition(" as ")
+            local.append((alias or name).strip())
+            named.append(name.strip())
+    return local, named
+
+
+def _ts_imports(text: str) -> list[tuple[list[str], int]]:
+    out = []
+    for m in _TS_IMPORT.finditer(text):
+        local, _ = _ts_bindings(m.group("what"))
+        out.append((local, text.count("\n", 0, m.start()) + 1))
+    return out
+
+
+def without_unused_imports(path: str, text: str) -> tuple[str, list[str]]:
+    """``text`` with the imports it never uses taken out, and their names, as ``ruff --fix`` and
+    ESLint's fixer would (live 2026-12-11, 2.32: a test step was refused twice for one unused
+    import; the fault is mechanical, so the hub mends it instead of asking again)."""
+    if path.endswith(".py"):
+        return _py_without_unused(text)
+    if path.endswith(TS_EXTENSIONS):
+        return _ts_without_unused(text)
+    return text, []
+
+
+def _py_without_unused(text: str) -> tuple[str, list[str]]:
+    try:
+        tree = parse_python(text)
+    except SyntaxError:
+        return text, []
+    lines = text.splitlines(keepends=True)
+    dropped: list[str] = []
+    # from the bottom up, so the line numbers above stay right
+    nodes = sorted(
+        (n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))),
+        key=lambda n: n.lineno,
+        reverse=True,
+    )
+    for node in nodes:
+        if isinstance(node, ast.ImportFrom) and (node.module == "__future__" or node.level):
+            continue
+        first, last = node.lineno - 1, (node.end_lineno or node.lineno) - 1
+        if any("noqa" in lines[i] for i in range(first, last + 1)):
+            continue
+        keep: list[ast.alias] = []
+        gone: list[ast.alias] = []
+        for alias in node.names:
+            bound = alias.asname or alias.name.split(".")[0]
+            unused = alias.name != "*" and _word_count(text, bound) <= 1
+            (gone if unused else keep).append(alias)
+        if not gone:
+            continue
+        dropped += [a.asname or a.name for a in gone]
+        indent = lines[first][: len(lines[first]) - len(lines[first].lstrip())]
+        names = [f"{a.name} as {a.asname}" if a.asname else a.name for a in keep]
+        new: list[str]
+        if not keep:
+            new = []
+        elif isinstance(node, ast.Import):
+            new = [f"{indent}import {', '.join(names)}\n"]
+        elif len(indent) + len(node.module or "") + sum(len(n) + 2 for n in names) < 80:
+            new = [f"{indent}from {node.module} import {', '.join(names)}\n"]
+        else:
+            new = [f"{indent}from {node.module} import (\n"]
+            new += [f"{indent}    {n},\n" for n in names] + [f"{indent})\n"]
+        lines[first : last + 1] = new
+    return "".join(lines), sorted(set(dropped))
+
+
+_TRAILING = re.compile(r"[ \t]+$", re.MULTILINE)
+
+
+def without_trailing_spaces(text: str) -> str:
+    """``text`` without spaces at line ends (ruff W291/W293): mechanical, never worth a run."""
+    return _TRAILING.sub("", text)
+
+
+def without_unused_unpacked(path: str, text: str) -> tuple[str, list[str]]:
+    """``(text, names)``: in the functions of a Python file, a name bound by unpacking (``a, b =
+    ...``, ``for a, b in ...``) and never read in that function gets a leading underscore (ruff
+    RUF059; live 2026-12-11, 2.46: three workshop runs refused for it). Unchanged when the file
+    does not parse."""
+    if not path.endswith(".py"):
+        return text, []
+    try:
+        tree = parse_python(text)
+    except SyntaxError:
+        return text, []
+    spots: dict[int, list[tuple[int, str]]] = {}  # line -> (column, name)
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        read = {
+            n.id for n in ast.walk(fn) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+        }
+        declared = {
+            name
+            for n in ast.walk(fn)
+            if isinstance(n, (ast.Global, ast.Nonlocal))
+            for name in n.names
+        }
+        targets: list[ast.Tuple | ast.List] = []
+        for n in ast.walk(fn):
+            if isinstance(n, ast.Assign):
+                targets += [t for t in n.targets if isinstance(t, (ast.Tuple, ast.List))]
+            elif isinstance(n, (ast.For, ast.AsyncFor)) and isinstance(
+                n.target, (ast.Tuple, ast.List)
+            ):
+                targets.append(n.target)
+        for target in targets:
+            for el in target.elts:
+                if (
+                    isinstance(el, ast.Name)
+                    and not el.id.startswith("_")
+                    and el.id not in read
+                    and el.id not in declared
+                ):
+                    spots.setdefault(el.lineno, []).append((el.col_offset, el.id))
+    if not spots:
+        return text, []
+    lines = text.splitlines(keepends=True)
+    renamed: list[str] = []
+    for line, cols in spots.items():
+        row = lines[line - 1]
+        for col, name in sorted(set(cols), reverse=True):
+            if (
+                row[col : col + len(name)] == name
+            ):  # the column counts characters here (ASCII names)
+                row = row[:col] + "_" + row[col:]
+                renamed.append(name)
+        lines[line - 1] = row
+    return "".join(lines), sorted(set(renamed))
+
+
+def with_raise_causes(path: str, text: str) -> tuple[str, int]:
+    """``(text, count)``: a ``raise X`` inside ``except`` names its cause (ruff B904; live
+    2026-12-12, 2.54): ``from <the caught name>``, else ``from None``. Unchanged when the file does
+    not parse."""
+    if not path.endswith(".py"):
+        return text, 0
+    try:
+        tree = parse_python(text)
+    except SyntaxError:
+        return text, 0
+    spots: list[tuple[int, int, str]] = []  # end line, end column (bytes), cause
+    for handler in ast.walk(tree):
+        if not isinstance(handler, ast.ExceptHandler):
+            continue
+        todo: list[ast.AST] = list(handler.body)
+        while todo:
+            node = todo.pop()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+                continue
+            if isinstance(node, ast.ExceptHandler):
+                continue  # its own turn, with its own name
+            if isinstance(node, ast.Raise) and node.exc is not None and node.cause is None:
+                if node.end_lineno is not None and node.end_col_offset is not None:
+                    spots.append((node.end_lineno, node.end_col_offset, handler.name or "None"))
+                continue
+            todo.extend(ast.iter_child_nodes(node))
+    lines = text.splitlines(keepends=True)
+    for line, col, cause in sorted(spots, reverse=True):
+        row = lines[line - 1].encode()
+        lines[line - 1] = (row[:col] + f" from {cause}".encode() + row[col:]).decode()
+    return "".join(lines), len(spots)
+
+
+# --- imports the draft forgot --------------------------------------------------------------------
+
+_HUB_SOURCE = "hub/src/"
+
+
+def _top_names(tree: ast.Module) -> set[str]:
+    """The names a module binds at its top level by a definition or an assignment."""
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names.update(t.id for t in targets if isinstance(t, ast.Name))
+    return {n for n in names if not n.startswith("_")}
+
+
+def _unbound_names(tree: ast.Module) -> set[str]:
+    """The names a module reads and binds nowhere (no import, definition, assignment or
+    parameter at any depth): certain to be undefined."""
+    read: set[str] = set()
+    bound: set[str] = set(dir(builtins))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            (read if isinstance(node.ctx, ast.Load) else bound).add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+        elif isinstance(node, ast.alias):
+            bound.add(node.asname or node.name.split(".")[0])
+        elif (isinstance(node, ast.ExceptHandler) and node.name) or (
+            isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name
+        ):
+            bound.add(node.name)
+    return read - bound
+
+
+def new_name_problems(path: str, text: str, before: str | None) -> list[str]:
+    """Names the draft reads and binds nowhere, and imports it never uses, that the file did not
+    have ``before`` (ruff F821 / F401 in the workshop's gate). Live 2026-12-16: 2.58 used
+    ``logger`` without defining it, 2.56 imported ``parse`` and ``write`` unused; the check after
+    the steps saw neither, so the whole draft failed for a line."""
+    if not path.endswith(".py"):
+        return []
+    try:
+        tree = parse_python(text)
+    except SyntaxError:
+        return []
+    old_unbound: set[str] = set()
+    old_unused: set[str] = set()
+    if before:
+        with contextlib.suppress(SyntaxError):
+            old_unbound = _unbound_names(parse_python(before))
+        old_unused = {p.split(": ", 1)[1] for p in unused_imports(path, before)}
+    found: list[str] = []
+    unbound = _unbound_names(tree) - old_unbound
+    first: dict[str, int] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in unbound:
+            first[node.id] = min(first.get(node.id, node.lineno), node.lineno)
+    for name, line in sorted(first.items(), key=lambda x: x[1]):
+        found.append(f"{path}:{line}: name {name} is not defined (no import or definition)")
+    found += [p for p in unused_imports(path, text) if p.split(": ", 1)[1] not in old_unused]
+    return found
+
+
+def _import_statement(module: str, names: list[str]) -> str:
+    # ruff's order inside one import: CONSTANTS, Classes, functions
+    names = sorted(names, key=lambda n: (0 if n.isupper() else 1 if n[0].isupper() else 2, n))
+    line = f"from {module} import {', '.join(names)}\n"
+    if len(line) <= 101:
+        return line
+    return f"from {module} import (\n" + "".join(f"    {n},\n" for n in names) + ")\n"
+
+
+def _import_edit(text: str, module: str, names: list[str]) -> tuple[str, str] | None:
+    """``(old, new)``: an edit that adds the import among the module's imports, in its sorted
+    place; ``None`` when the module imports nothing to stand beside."""
+    imports = [n for n in parse_python(text).body if isinstance(n, (ast.Import, ast.ImportFrom))]
+    if not imports:
+        return None
+    ours = [
+        n
+        for n in imports
+        if isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] == "topcoat_hub"
+    ]
+    lines = text.splitlines(keepends=True)
+    statement = _import_statement(module, names)
+    later = next((n for n in ours if (n.module or "") > module), None)
+    if later is not None:  # before the first one that sorts after it
+        start, end = later.lineno - 1, later.end_lineno or later.lineno
+        new_lines = statement + "".join(lines[start:end])
+    else:
+        anchor = (ours or imports)[-1]
+        start, end = anchor.lineno - 1, anchor.end_lineno or anchor.lineno
+        # a first import of the hub opens its own block
+        new_lines = "".join(lines[start:end]) + ("" if ours else "\n") + statement
+    old = "".join(lines[start:end])
+    while text.count(old) != 1 and start > 0:
+        start -= 1
+        old, new_lines = lines[start] + old, lines[start] + new_lines
+    return old, new_lines
+
+
+def _imported_by_draft(texts: Mapping[str, str | None]) -> dict[str, set[str]]:
+    """Name -> the hub modules the draft's files import it from (``from topcoat_hub.x import N``,
+    no alias): a name one file imports and another uses unbound has one obvious source."""
+    known: dict[str, set[str]] = {}
+    for path, text in texts.items():
+        if text is None or not path.endswith(".py"):
+            continue
+        try:
+            tree = parse_python(text)
+        except SyntaxError:
+            continue
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom) and node.level == 0:
+                module = node.module or ""
+                if module.split(".")[0] != "topcoat_hub":
+                    continue
+                for a in node.names:
+                    if a.asname is None and a.name != "*":
+                        known.setdefault(a.name, set()).add(module)
+    return known
+
+
+def _joined_import_edit(text: str, module: str, names: list[str]) -> tuple[str, str] | None:
+    """``(old, new)``: the names added to the file's own ``from module import ...`` (one import
+    per module, as ruff sorts them); ``None`` when it has none without an alias."""
+    for node in parse_python(text).body:
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.level == 0
+            and node.module == module
+            and all(a.asname is None for a in node.names)
+        ):
+            lines = text.splitlines(keepends=True)
+            old = "".join(lines[node.lineno - 1 : node.end_lineno or node.lineno])
+            if text.count(old) != 1:
+                return None
+            had = [a.name for a in node.names]
+            return old, _import_statement(module, had + [n for n in names if n not in had])
+    return None
+
+
+def add_missing_imports(
+    edits: list[dict[str, str]],
+    files: list[dict[str, str]],
+    after: Mapping[str, str | None],
+) -> tuple[list[dict[str, str]], dict[str, str], list[str]]:
+    """The draft uses a name of a module it writes new, or one another of its files imports from the
+    hub, and does not import it (ruff F821; live 2026-12-12, 2.54: ``SheetTools`` of the new
+    ``sheet_tools.py`` in ``agent_service.py``): the hub writes the import. ``after``: the
+    edited files as the edits leave them. Returns the edits (with one more per file it mends),
+    the texts it changed (of new and edited files) and notes."""
+    owners: dict[str, list[str]] = {}
+    for f in files:
+        path = f.get("path", "")
+        if not (path.startswith(_HUB_SOURCE) and path.endswith(".py")) or is_test_file(path):
+            continue
+        module = path.removeprefix(_HUB_SOURCE).removesuffix(".py").replace("/", ".")
+        try:
+            tree = parse_python(f.get("content", ""))
+        except SyntaxError:
+            continue
+        for name in _top_names(tree):
+            owners.setdefault(name, []).append(module)
+    standing = {e.get("path", ""): after.get(e.get("path", "")) for e in edits}
+    standing |= {f.get("path", ""): f.get("content", "") for f in files}
+    known = _imported_by_draft(standing)
+    if not owners and not known:
+        return edits, {}, []
+    out = list(edits)
+    changed: dict[str, str] = {}
+    notes: list[str] = []
+    new_paths = {f.get("path", "") for f in files}
+    for path, text in standing.items():
+        if text is None or not path.endswith(".py"):
+            continue
+        try:
+            unbound = _unbound_names(parse_python(text))
+        except SyntaxError:
+            continue
+        wanted: dict[str, list[str]] = {}
+        for name in sorted(unbound):
+            if len(owners.get(name, [])) == 1:  # two new modules define it: not to be told
+                wanted.setdefault(owners[name][0], []).append(name)
+            elif name not in owners and len(known.get(name, ())) == 1:
+                # another file of the draft imports it from the hub (live 2026-12-16, 2.58:
+                # GatewayError in api/chat.py, imported by pipeline.py; four rounds red on F821)
+                wanted.setdefault(next(iter(known[name])), []).append(name)
+        for module, names in sorted(wanted.items()):
+            edit = _joined_import_edit(text, module, names) or _import_edit(text, module, names)
+            if edit is None:
+                continue
+            old, new = edit
+            text = text.replace(old, new, 1)
+            changed[path] = text
+            if path not in new_paths:
+                out.append({"path": path, "old": old, "new": new})
+            notes.append(f"{path}: import of {', '.join(names)} added")
+    return out, changed, notes
+
+
+def tidy(path: str, text: str) -> tuple[str, list[str]]:
+    """The mechanical lint fixes of a file the draft writes whole: ``(text, notes)``."""
+    if not path.endswith((".py", ".ts", ".tsx")):
+        return text, []
+    notes: list[str] = []
+    clean = without_trailing_spaces(text)
+    if clean != text:
+        notes.append(f"{path}: spaces at line ends removed")
+    clean, renamed = without_unused_unpacked(path, clean)
+    if renamed:
+        notes.append(f"{path}: unused unpacked names marked with _ ({', '.join(renamed)})")
+    clean, caused = with_raise_causes(path, clean)
+    if caused:
+        notes.append(f"{path}: {caused} raise in except given its cause")
+    return clean, notes
+
+
+def _ts_without_unused(text: str) -> tuple[str, list[str]]:
+    dropped: list[str] = []
+    out = text
+    for m in reversed(list(_TS_IMPORT.finditer(text))):
+        what = m.group("what")
+        type_only = re.match(r"import\s+type\s", m.group(0)) is not None
+        braces = re.search(r"\{([^}]*)\}", what)
+        default = (what[: braces.start()] if braces else what).strip().rstrip(",").strip()
+        items = [i.strip() for i in braces.group(1).split(",") if i.strip()] if braces else []
+
+        def local(item: str) -> str:
+            name, _, alias = re.sub(r"^type\s+", "", item).partition(" as ")
+            return (alias or name).strip()
+
+        star = re.match(r"\*\s+as\s+([\w$]+)", default)
+        default_name = star.group(1) if star else default
+        keep_default = bool(default) and _word_count(text, default_name) > 1
+        keep_items = [i for i in items if _word_count(text, local(i)) > 1]
+        gone = ([default_name] if default and not keep_default else []) + [
+            local(i) for i in items if i not in keep_items
+        ]
+        if not gone:
+            continue
+        dropped += gone
+        start, end = m.start(), m.end()
+        semi = ""
+        if out[end : end + 1] == ";":
+            semi, end = ";", end + 1
+        if not keep_default and not keep_items:
+            if out[end : end + 1] == "\n":
+                end += 1
+            out = out[:start] + out[end:]
+            continue
+        kind = "import type " if type_only else "import "
+        lead = default if keep_default else ""
+        src = m.group("src")
+        if keep_items:
+            head = kind + (lead + ", " if lead else "")
+            one = f'{head}{{ {", ".join(keep_items)} }} from "{src}"{semi}'
+            if len(one) > 80:
+                body = "".join(f"  {i},\n" for i in keep_items)
+                one = f'{head}{{\n{body}}} from "{src}"{semi}'
+        else:
+            one = f'{kind}{lead} from "{src}"{semi}'
+        out = out[:start] + one + out[end:]
+    return out, sorted(set(dropped))
+
+
+def source_text_tests(path: str, text: str) -> list[str]:
+    """A test that reads source code as text tests the spelling, not the behaviour (live
+    2026-12-10, 2.31: a Python test that greps a .tsx file for a word)."""
+    if not is_test_file(path):
+        return []
+    hits: list[str] = []
+    for n, line in enumerate(text.splitlines(), 1):
+        reads = re.search(r"read_text\(|readFileSync\(|open\(", line)
+        source = re.search(r"\.tsx?\b|\.py\b|topcoat_hub|src/", line)
+        if reads and source:
+            hits.append(
+                f"{path}:{n}: the test reads source code as text; test what the code does "
+                "(render it, call it), not how it is written"
+            )
+    return hits
+
+
+# --- what the workshop's commit check reads as a secret (node/internal/tools/mask.go) -----------
+
+# kept in step with node/internal/secretkey/secretkey.go by hand, like memory_filter.py
+_SECRET_PARTS = {
+    "pass", "pw", "pwd", "auth", "authorization", "authorisation", "salt", "jwt", "dsn", "psk",
+    "token",
+}  # fmt: skip
+_SECRET_SUBSTRINGS = (
+    "password", "passwd", "passphrase", "secret", "credential", "privatekey", "apikey",
+    "accesskey", "signingkey", "encryptionkey", "licensekey", "bearer", "cookie", "webhook",
+    "connectionstring", "basicauth", "digestauth", "accesstoken", "refreshtoken", "authtoken",
+    "apitoken", "idtoken", "bottoken",
+)  # fmt: skip
+_AUTH_SCHEMES = {"bearer", "basic", "token", "digest", "negotiate", "ntlm"}
+_INLINE_PAIR = re.compile(
+    r"(^|[^A-Za-z0-9_.\-])(\\*[\"']?)([A-Za-z0-9_.\-]+)(\\*[\"']?)(\s*[=:]\s*)"
+    r"(\"(?:[^\"\\]|\\.)*\"|'[^']*'|\\+[\"']?[^\s\"'\;&]*|[^\s\"';&]+|[\"'][^\s\"']*)"
+)
+
+
+def is_secret_key(key: str) -> bool:
+    """secretkey.Is of the node: a key name that says its value is a secret."""
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", key).lower()
+    parts = [p for p in re.split(r"[^a-z0-9]+", spaced) if p]
+    joined = "".join(parts)
+    return any(p in _SECRET_PARTS for p in parts) or any(w in joined for w in _SECRET_SUBSTRINGS)
+
+
+def _harmless(value: str) -> bool:
+    v = value.strip().strip("\"'")
+    if v.lower() in ("", "null", "~", "|", ">", "|-", ">-", "|+", ">+", "[]", "{}"):
+        return True
+    if v.startswith("${") and v.endswith("}") and v.count("${") == 1:
+        return True
+    if v.startswith("$") and not any(c in v[1:] for c in " /:="):
+        return True
+    return v.startswith("«masked:")
+
+
+def secret_lookalikes(path: str, lines: list[str]) -> list[str]:
+    """Lines the workshop's commit check would mask as a secret (``auth=AUTH``, ``"token": "t"``):
+    it then refuses the whole change (live 2026-12-11, 2.32: a test's ``auth=AUTH`` cost the
+    draft). ``lines``: the lines the draft adds."""
+    found: list[str] = []
+    for line in lines:
+        pos = 0
+        while pos < len(line):
+            m = _INLINE_PAIR.search(line, pos)
+            if m is None:
+                break
+            if not is_secret_key(m.group(3)):
+                pos = m.end(5)
+                continue
+            value = m.group(6)
+            pos = m.end(6)
+            if value.lower() in _AUTH_SCHEMES or _harmless(value):
+                continue
+            found.append(
+                f"{path}: `{m.group(0).strip()[:80]}` reads as a secret to the workshop's commit "
+                "check, which then keeps nothing of the change; write it so that no name with "
+                "auth, token, pass, secret, key or similar is followed by = or : and a value "
+                "(pass it positionally, or name the variable differently, e.g. headers=HEADERS)"
+            )
+            break
+    return found
+
+
+# --- across files --------------------------------------------------------------------------------
+
+
+def _py_module_paths(module: str) -> list[str]:
+    parts = module.split(".")
+    if parts[0] == "topcoat_hub":
+        base = HUB_SRC + "/".join(parts)
+    elif parts[0] == "tests":
+        base = "hub/" + "/".join(parts)
+    else:
+        return []
+    return [base + ".py", base + "/__init__.py"]
+
+
+def _py_defined(text: str) -> set[str] | None:
+    """The names a module defines at its top level; ``None``: it cannot be told (``__getattr__``,
+    a star import, no parse)."""
+    try:
+        tree = parse_python(text)
+    except SyntaxError:
+        return None
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                names.update(n.id for n in ast.walk(target) if isinstance(n, ast.Name))
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)) and isinstance(node.target, ast.Name):
+            names.add(node.target.id)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            if any(a.name == "*" for a in node.names):
+                return None
+            names.update(a.asname or a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, (ast.If, ast.Try, ast.With)):
+            # names bound inside (TYPE_CHECKING, optional imports): counted, never refused
+            for sub in ast.walk(node):
+                if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    names.add(sub.name)
+                elif isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Store):
+                    names.add(sub.id)
+                elif isinstance(sub, (ast.Import, ast.ImportFrom)):
+                    names.update(a.asname or a.name.split(".")[0] for a in sub.names)
+    if "__getattr__" in names:
+        return None
+    return names
+
+
+def _ts_candidates(importer: str, spec: str) -> list[str]:
+    base = posixpath.normpath(posixpath.join(posixpath.dirname(importer), spec))
+    if spec.endswith(TS_EXTENSIONS):
+        return [base]
+    return [base + ".ts", base + ".tsx", base + "/index.ts", base + "/index.tsx"]
+
+
+def _ts_exports(text: str, name: str) -> bool | None:
+    """Whether a module exports ``name``; ``None`` when a star re-export hides it."""
+    decl = (
+        r"export\s+(?:declare\s+)?(?:default\s+)?(?:async\s+)?(?:abstract\s+)?"
+        r"(?:function\*?|const|let|var|class|type|interface|enum|namespace)\s+"
+        + re.escape(name)
+        + r"(?![\w$])"
+    )
+    if re.search(decl, text):
+        return True
+    for block in re.finditer(r"export\s+(?:type\s+)?\{([^}]*)\}", text):
+        for part in block.group(1).split(","):
+            part = re.sub(r"^type\s+", "", part.strip())
+            exported = part.partition(" as ")[2].strip() or part.strip()
+            if exported == name:
+                return True
+    if re.search(r"export\s+\*\s+from", text):
+        return None
+    return False
+
+
+async def import_problems(files: Mapping[str, str], read: Read) -> list[str]:
+    """Names a file of the draft imports that their module does not define or export. The module
+    is taken from the draft when the draft changes it, else from the live code."""
+    wanted: list[tuple[str, int, str, list[str], list[str]]] = []
+    for path, text in files.items():
+        if path.endswith(".py"):
+            try:
+                tree = parse_python(text)
+            except SyntaxError:
+                continue
+            for node in tree.body + [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]:
+                if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    names = [a.name for a in node.names if a.name != "*"]
+                    cands = _py_module_paths(node.module)
+                    if names and cands:
+                        wanted.append((path, node.lineno, node.module, names, cands))
+        elif path.endswith(TS_EXTENSIONS):
+            for m in _TS_IMPORT.finditer(text):
+                spec = m.group("src")
+                if not spec.startswith("."):
+                    continue
+                _, named = _ts_bindings(m.group("what"))
+                if named:
+                    line = text.count("\n", 0, m.start()) + 1
+                    wanted.append((path, line, spec, named, _ts_candidates(path, spec)))
+    seen: set[tuple[str, int, str]] = set()
+    unique = []
+    for item in wanted:
+        if (item[0], item[1], item[2]) not in seen:
+            seen.add((item[0], item[1], item[2]))
+            unique.append(item)
+    need_set = {c for *_, cands in unique for c in cands if c not in files}
+    for path, _, _module, names, cands in unique:
+        if path.endswith(".py"):  # a name of a package may be its submodule (topcoat_hub.clock)
+            pkg = cands[0].removesuffix(".py")
+            need_set |= {f"{pkg}/{n}.py" for n in names} | {f"{pkg}/{n}/__init__.py" for n in names}
+    need = sorted(need_set - set(files))
+    live = await read(need) if need else {}
+    texts: dict[str, str | None] = {**live, **files}
+    problems: list[str] = []
+    for path, line, module, names, cands in unique:
+        found = next(((c, t) for c in cands if (t := texts.get(c)) is not None), None)
+        if found is None:
+            if all(c in texts for c in cands) and path.endswith(TS_EXTENSIONS):
+                problems.append(f"{path}:{line}: there is no module {module!r}")
+            continue  # not read: the workshop finds out
+        where, text = found
+        if where.endswith(".py"):
+            defined = _py_defined(text)
+            if defined is None:
+                continue
+            for name in names:
+                if name in defined:
+                    continue
+                if where.endswith("__init__.py"):  # the name may be a submodule of the package
+                    pkg = where.rsplit("/", 1)[0]
+                    sub = [f"{pkg}/{name}.py", f"{pkg}/{name}/__init__.py"]
+                    if any(texts.get(c) is not None for c in sub):
+                        continue  # it is one
+                    if not all(c in texts for c in sub):
+                        continue  # not read: the workshop finds out
+                problems.append(
+                    f"{path}:{line}: {module} has no {name}"
+                    + (
+                        " (a fake or helper of the tests stands in a test file; write it in "
+                        "your test or import it from tests.<file>)"
+                        if module.startswith("topcoat_hub") and is_test_file(path)
+                        else ""
+                    )
+                )
+        else:
+            for name in names:
+                if _ts_exports(text, name) is False:
+                    problems.append(f"{path}:{line}: {module} does not export {name}")
+    return problems
+
+
+# --- attributes and keyword arguments ------------------------------------------------------------
+#
+# Live 2026-12-11: after the planner saw the places of the named files, the drafts still failed on
+# names that do not exist: ``self._gateway`` in RunService (2.34), ``NodeEvent.created_at`` (the
+# column is ``ts``) and ``node_summary(wakerable=...)`` (2.37). mypy in the workshop found them a
+# minute later; here they are named in seconds, with the names that do exist. Only what is certain
+# is said: a class with a base that cannot be read, a ``__getattr__``, a decorated function or a
+# ``**kwargs`` is left to the workshop.
+
+# bases whose attributes are known without reading them (anything else: the class is not judged)
+_KNOWN_BASES: dict[str, frozenset[str]] = {
+    "object": frozenset(),
+    "DeclarativeBase": frozenset({"metadata", "registry", "__table__", "__mapper__"}),
+    "Exception": frozenset({"args", "with_traceback", "add_note"}),
+    "RuntimeError": frozenset({"args", "with_traceback", "add_note"}),
+    "ValueError": frozenset({"args", "with_traceback", "add_note"}),
+}
+# decorators that leave a function's parameters as they are
+_PLAIN_DECORATORS = {"staticmethod", "classmethod", "property", "cache", "lru_cache", "override"}
+
+
+def _walk_own(node: ast.AST) -> list[ast.AST]:
+    """``ast.walk`` without going into a nested class: its ``self`` is another one."""
+    out: list[ast.AST] = []
+    todo = list(ast.iter_child_nodes(node))
+    while todo:
+        n = todo.pop()
+        out.append(n)
+        if not isinstance(n, ast.ClassDef):
+            todo.extend(ast.iter_child_nodes(n))
+    return out
+
+
+def _base_name(node: ast.expr) -> str | None:
+    if isinstance(node, ast.Subscript):  # Generic[T]
+        node = node.value
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return None
+
+
+def _own_attrs(cls: ast.ClassDef) -> set[str] | None:
+    """The names a class body and its methods bind; ``None`` when they cannot be told."""
+    names: set[str] = set()
+    for stmt in cls.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(stmt.name)
+        elif isinstance(stmt, ast.Assign):
+            for target in stmt.targets:
+                names.update(n.id for n in ast.walk(target) if isinstance(n, ast.Name))
+        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+            names.add(stmt.target.id)
+    if "__getattr__" in names or "__getattribute__" in names:
+        return None
+    for node in _walk_own(cls):
+        if (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.ctx, ast.Store)
+            and isinstance(node.value, ast.Name)
+            and node.value.id in ("self", "cls")
+        ):
+            names.add(node.attr)
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "setattr"
+        ):
+            return None
+    return names
+
+
+def _class_attrs(
+    name: str, classes: Mapping[str, ast.ClassDef], seen: frozenset[str] = frozenset()
+) -> set[str] | None:
+    """Every attribute of the class ``name`` of a module, its bases in the module included;
+    ``None``: a base, a metaclass or the body make it unknowable."""
+    cls = classes.get(name)
+    if cls is None or name in seen or cls.keywords:
+        return None
+    own = _own_attrs(cls)
+    if own is None:
+        return None
+    for base in cls.bases:
+        bname = _base_name(base)
+        if bname is None:
+            return None
+        if bname in classes:
+            inherited = _class_attrs(bname, classes, seen | {name})
+            if inherited is None:
+                return None
+            own |= inherited
+        elif bname in _KNOWN_BASES:
+            own |= _KNOWN_BASES[bname]
+        else:
+            return None
+    return own
+
+
+def _classes(tree: ast.Module) -> dict[str, ast.ClassDef]:
+    return {n.name: n for n in tree.body if isinstance(n, ast.ClassDef)}
+
+
+def _functions(tree: ast.Module) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef]:
+    return {n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+
+def _keywords_of(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef, method: bool = False
+) -> set[str] | None:
+    """The keyword names ``fn`` takes; ``None``: any (``**kwargs``) or not to be told (a
+    decorator that may change them)."""
+    for dec in fn.decorator_list:
+        if _base_name(dec.func if isinstance(dec, ast.Call) else dec) not in _PLAIN_DECORATORS:
+            return None
+    if fn.args.kwarg is not None:
+        return None
+    params = [*fn.args.posonlyargs, *fn.args.args]
+    if method and params:
+        params = params[1:]
+    return {a.arg for a in [*params, *fn.args.kwonlyargs]} - {a.arg for a in fn.args.posonlyargs}
+
+
+def _dataclass_fields(cls: ast.ClassDef) -> list[tuple[str, bool]] | None:
+    """``(name, required)`` of the fields a plain ``@dataclass`` takes in ``__init__``, in order;
+    ``None`` when the class is no such dataclass or its constructor cannot be told (a base, an own
+    ``__init__``, ``init=False``, a field from a function)."""
+    plain = False
+    for dec in cls.decorator_list:
+        target = dec.func if isinstance(dec, ast.Call) else dec
+        if _base_name(target) != "dataclass":
+            return None
+        if isinstance(dec, ast.Call) and any(k.arg in ("init", "kw_only") for k in dec.keywords):
+            return None
+        plain = True
+    if not plain or cls.bases or cls.keywords:
+        return None
+    fields: list[tuple[str, bool]] = []
+    for stmt in cls.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)) and stmt.name == "__init__":
+            return None
+        if not (isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)):
+            continue
+        annotation = ast.unparse(stmt.annotation)
+        if "InitVar" in annotation:
+            return None
+        if "ClassVar" in annotation:
+            continue  # no field
+        required = stmt.value is None
+        if isinstance(stmt.value, ast.Call) and _base_name(stmt.value.func) == "field":
+            kws = {k.arg: k.value for k in stmt.value.keywords}
+            if None in kws:
+                return None  # field(**options)
+            init = kws.get("init")
+            if isinstance(init, ast.Constant) and init.value is False:
+                continue
+            required = "default" not in kws and "default_factory" not in kws
+        fields.append((stmt.target.id, required))
+    return fields
+
+
+def _constructor_problem(fields: list[tuple[str, bool]], call: ast.Call) -> str | None:
+    """What is wrong with ``call`` of a dataclass with ``fields`` (None: nothing that can be
+    told; a call with ``*args`` or ``**kwargs`` cannot be told)."""
+    if any(isinstance(a, ast.Starred) for a in call.args) or any(
+        k.arg is None for k in call.keywords
+    ):
+        return None
+    names = [n for n, _ in fields]
+    if len(call.args) > len(names):
+        return f"takes at most {len(names)} positional arguments, {len(call.args)} given"
+    given = set(names[: len(call.args)])
+    unknown = [k.arg for k in call.keywords if k.arg not in names]
+    if unknown:
+        return f"has no field {', '.join(str(u) for u in unknown)}"
+    given |= {str(k.arg) for k in call.keywords}
+    missing = [n for n, req in fields if req and n not in given]
+    if missing:
+        return f"misses the required field(s) {', '.join(missing)}"
+    return None
+
+
+def _near(name: str, known: set[str]) -> str:
+
+    close = difflib.get_close_matches(name, sorted(known), n=3, cutoff=0.75)
+    return f" (did you mean {', '.join(close)}?)" if close else ""
+
+
+async def attribute_problems(
+    files: Mapping[str, str],
+    read: Read,
+    before: Mapping[str, str | None] | None = None,
+) -> list[str]:
+    """Attributes the draft's Python code reads that their class does not have (``self.x`` in a
+    method, ``Model.x`` of a class of the hub), and keyword arguments a known function does not
+    take. Only lines the draft adds are judged: a fault the live code already has is not its."""
+    trees: dict[str, ast.Module] = {}
+    for path, text in files.items():
+        if path.endswith(".py"):
+            try:
+                trees[path] = parse_python(text)
+            except SyntaxError:
+                continue  # reported on its own
+    # the hub modules the draft's files import names or modules from
+    bound: dict[str, dict[str, tuple[str, str | None]]] = {}  # path -> local -> (module, name)
+    modules: set[str] = set()
+    for path, tree in trees.items():
+        local: dict[str, tuple[str, str | None]] = {}
+        for stmt in tree.body:
+            if isinstance(stmt, ast.ImportFrom) and stmt.level == 0 and stmt.module:
+                for a in stmt.names:
+                    if stmt.module.startswith("topcoat_hub"):
+                        if stmt.module == "topcoat_hub":  # from topcoat_hub import views
+                            local[a.asname or a.name] = (f"topcoat_hub.{a.name}", None)
+                            modules.add(f"topcoat_hub.{a.name}")
+                        else:
+                            local[a.asname or a.name] = (stmt.module, a.name)
+                            modules.add(stmt.module)
+            elif isinstance(stmt, ast.Import):
+                for a in stmt.names:
+                    if a.name.startswith("topcoat_hub.") and a.asname:
+                        local[a.asname] = (a.name, None)
+                        modules.add(a.name)
+        bound[path] = local
+    wanted = {m: _py_module_paths(m)[0] for m in modules if _py_module_paths(m)}
+    need = sorted(p for p in wanted.values() if p not in files)
+    live = await read(need) if need else {}
+    texts = {**live, **files}
+    parsed: dict[str, ast.Module] = {}
+    for module, mpath in wanted.items():
+        source = texts.get(mpath)
+        if source is None:
+            continue
+        try:
+            parsed[module] = parse_python(source)
+        except SyntaxError:
+            continue
+
+    def lookup(path: str, local: str) -> tuple[ast.Module, str | None] | None:
+        """The module tree and the name a local name stands for (None: the module itself)."""
+        where = bound[path].get(local)
+        if where is None or where[0] not in parsed:
+            return None
+        return parsed[where[0]], where[1]
+
+    def defined_in(path: str, local: str) -> str:
+        """`` (defined in hub/src/...)`` for a name a file imports from the hub: the next plan
+        reads that file's places (project_runs._named_places takes paths from the feedback), so a
+        new parameter can be added where it belongs (live 2026-12-11, 2.37)."""
+        where = bound[path].get(local)
+        mpath = wanted.get(where[0]) if where else None
+        return f" (defined in {mpath})" if mpath else ""
+
+    problems: list[str] = []
+    for path, tree in trees.items():
+        old = before.get(path) if before else None
+        kept = set(old.splitlines()) if old is not None else set()
+        lines = files[path].splitlines()
+
+        def add(
+            line: int,
+            text: str,
+            _lines: list[str] = lines,
+            _kept: set[str] = kept,
+            _path: str = path,
+        ) -> None:
+            if 0 < line <= len(_lines) and _lines[line - 1] in _kept:
+                return  # a line the live code has: not the draft's
+            problems.append(f"{_path}:{line}: {text}")
+
+        own_classes = _classes(tree)
+        own_functions = _functions(tree)
+        # self.x in the methods of the file's classes
+        for cname, cls in own_classes.items():
+            attrs = _class_attrs(cname, own_classes)
+            for meth in cls.body:
+                if not isinstance(meth, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                if not meth.args.args or any(
+                    _base_name(d) == "staticmethod" for d in meth.decorator_list
+                ):
+                    continue
+                me = meth.args.args[0].arg
+                for node in _walk_own(meth):
+                    if not (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)):
+                        continue
+                    if node.value.id != me or not isinstance(node.ctx, ast.Load):
+                        continue
+                    if (
+                        attrs is not None
+                        and not node.attr.startswith("__")
+                        and (node.attr not in attrs)
+                    ):
+                        add(
+                            node.lineno,
+                            f"{cname} has no attribute {node.attr}{_near(node.attr, attrs)}",
+                        )
+        for node in ast.walk(tree):
+            # Model.x of a class the file imports from the hub
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and isinstance(node.ctx, ast.Load)
+                and not node.attr.startswith("__")
+            ):
+                found = lookup(path, node.value.id)
+                if found is not None and found[1] is not None:
+                    classes = _classes(found[0])
+                    if found[1] in classes:
+                        attrs = _class_attrs(found[1], classes)
+                        if attrs is not None and node.attr not in attrs:
+                            add(
+                                node.lineno,
+                                f"{found[1]} has no attribute {node.attr}"
+                                + _near(node.attr, attrs)
+                                + defined_in(path, node.value.id),
+                            )
+            # keyword arguments of a known function
+            if not isinstance(node, ast.Call):
+                continue
+            # a dataclass of the file or of the hub built with fields it does not have, or
+            # without one it needs (live 2026-12-11, 2.48: five drafts built fix_steps.Plan
+            # wrong, each found only by a workshop run of seven minutes)
+            built: ast.ClassDef | None = None
+            cls_label, cls_source = "", ""
+            if isinstance(node.func, ast.Name):
+                if node.func.id in own_classes:
+                    built, cls_label = own_classes[node.func.id], node.func.id
+                else:
+                    found = lookup(path, node.func.id)
+                    if found is not None and found[1] is not None:
+                        built, cls_label = _classes(found[0]).get(found[1]), found[1]
+                        cls_source = defined_in(path, node.func.id)
+            elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+                found = lookup(path, node.func.value.id)
+                if found is not None and found[1] is None:  # module.Class(...)
+                    built = _classes(found[0]).get(node.func.attr)
+                    cls_label = f"{node.func.value.id}.{node.func.attr}"
+                    cls_source = defined_in(path, node.func.value.id)
+            fields = _dataclass_fields(built) if built is not None else None
+            if fields is not None:
+                wrong = _constructor_problem(fields, node)
+                if wrong:
+                    shown = ", ".join(n if req else f"{n}=…" for n, req in fields)
+                    add(
+                        node.lineno,
+                        f"{cls_label}(...) {wrong} (its fields: {shown}){cls_source}",
+                    )
+                continue
+            given = [k for k in node.keywords if k.arg is not None]
+            if not given:
+                continue
+            fn: ast.FunctionDef | ast.AsyncFunctionDef | None = None
+            label = ""
+            source = ""  # where an imported function is defined
+            method = False
+            func = node.func
+            if isinstance(func, ast.Name):
+                if func.id in own_functions:
+                    fn, label = own_functions[func.id], func.id
+                else:
+                    found = lookup(path, func.id)
+                    if found is not None and found[1] is not None:
+                        fn, label = _functions(found[0]).get(found[1]), found[1]
+                        source = defined_in(path, func.id)
+            elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+                found = lookup(path, func.value.id)
+                if found is not None and found[1] is None:  # module.function(...)
+                    fn, label = _functions(found[0]).get(func.attr), f"{func.value.id}.{func.attr}"
+                    source = defined_in(path, func.value.id)
+                elif func.value.id == "self":  # a method of the class it stands in
+                    for cname, cls in own_classes.items():
+                        if cls.lineno <= node.lineno <= (cls.end_lineno or cls.lineno):
+                            if node not in _walk_own(cls):  # in a class nested in it
+                                break
+                            if _class_attrs(cname, own_classes) is None:
+                                break
+                            meths = {
+                                m.name: m
+                                for m in cls.body
+                                if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef))
+                            }
+                            fn, label, method = meths.get(func.attr), f"{cname}.{func.attr}", True
+                            break
+            if fn is None:
+                continue
+            takes = _keywords_of(fn, method)
+            if takes is None:
+                continue
+            for kw in given:
+                if kw.arg not in takes:
+                    add(
+                        node.lineno,
+                        f"{label}() takes no keyword argument {kw.arg}"
+                        f" (it takes: {', '.join(sorted(takes)) or 'none'}){source}",
+                    )
+
+    def place(problem: str) -> tuple[str, int]:  # in the order of the code, file by file
+        path, line, _ = problem.split(":", 2)
+        return path, int(line)
+
+    return sorted(dict.fromkeys(problems), key=place)
+
+
+def _flat(doc: Any, prefix: str = "") -> set[str]:
+    if not isinstance(doc, dict):
+        return {prefix}
+    out: set[str] = set()
+    for key, value in doc.items():
+        out |= _flat(value, f"{prefix}.{key}" if prefix else key)
+    return out
+
+
+async def catalogue_problems(files: Mapping[str, str], read: Read) -> list[str]:
+    """The English and German catalogues must have the same keys (a CI test fails otherwise)."""
+    if not any(p in files for p in CATALOGUES):
+        return []
+    live = await read([p for p in CATALOGUES if p not in files])
+    texts = {**live, **files}
+    try:
+        en, de = (_flat(json.loads(texts[p] or "")) for p in CATALOGUES)
+    except (KeyError, ValueError):
+        return []  # a syntax problem is reported on its own
+    problems = []
+    for here, there, missing in ((en, de, "de"), (de, en, "en")):
+        gone = sorted(here - there)
+        if gone:
+            problems.append(
+                f"web/src/i18n/{missing}.json lacks {len(gone)} key(s) the other catalogue has: "
+                + ", ".join(gone[:MAX_LISTED])
+            )
+    return problems
+
+
+# --- the draft ----------------------------------------------------------------------------------
+
+
+def file_problems(
+    path: str, text: str, *, new: bool = False, before: str | None = None
+) -> list[str]:
+    """What is wrong with one finished file by itself (``new``: a file the draft writes, where a
+    test that reads source text is refused; an existing test may do so for a reason). ``before``:
+    the live text; a fault it already had is not the draft's."""
+    had = set()
+    if before is not None:
+        had = {
+            p.split(": ", 1)[1]
+            for p in syntax_problems(path, before) + unused_imports(path, before)
+        }
+    added = text.splitlines()
+    if (
+        before is not None
+    ):  # only what the draft adds: a line the live file has is committed already
+        kept = set(before.splitlines())
+        added = [ln for ln in added if ln not in kept]
+    found = [
+        *syntax_problems(path, text),
+        *unused_imports(path, text),
+        *(source_text_tests(path, text) if new else []),
+        *secret_lookalikes(path, added),
+    ]
+    return [p for p in found if p.split(": ", 1)[1] not in had]
+
+
+# --- new services nobody builds -------------------------------------------------------------------
+
+UNWIRED = "is never constructed"
+
+
+def unwired_problems(files: Mapping[str, str], new: set[str] | frozenset[str]) -> list[str]:
+    """A class with an ``__init__`` that the draft writes in a new module and that no code of the
+    draft, tests aside, ever uses beyond a type: it would never run (live 2026-12-12, 2.54: green
+    tests, and ``SheetTools`` was built nowhere). Only code the draft writes is read, which is all
+    there is: the module is new."""
+    uses: set[str] = set()
+    for path, text in files.items():
+        if not path.endswith(".py") or is_test_file(path):
+            continue
+        try:
+            tree = parse_python(text)
+        except SyntaxError:
+            return []
+        typed: set[int] = set()
+        for node in ast.walk(tree):
+            hints = []
+            if isinstance(node, (ast.arg, ast.AnnAssign)):
+                hints.append(node.annotation)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                hints.append(node.returns)
+            for hint in hints:
+                if hint is not None:
+                    typed.update(id(n) for n in ast.walk(hint))
+        uses |= {
+            n.id
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in typed
+        }
+        uses |= {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    problems: list[str] = []
+    for path in sorted(new):
+        written = files.get(path)
+        if written is None or not path.startswith("hub/src/") or not path.endswith(".py"):
+            continue
+        try:
+            tree = parse_python(written)
+        except SyntaxError:
+            continue
+        for cls in tree.body:
+            if (
+                isinstance(cls, ast.ClassDef)
+                and not cls.bases
+                and not cls.decorator_list
+                and any(isinstance(f, ast.FunctionDef) and f.name == "__init__" for f in cls.body)
+                and cls.name not in uses
+            ):
+                problems.append(
+                    f"{path}:{cls.lineno}: the class {cls.name} {UNWIRED}: no code outside the "
+                    "tests builds it, so it never runs. Plan the step that builds it and passes it "
+                    "on where its peers are built (the application is put together in "
+                    "hub/src/topcoat_hub/main.py)."
+                )
+    return problems
+
+
+# --- new web files nobody imports ---------------------------------------------------------------
+
+_WEB_CODE = (".ts", ".tsx")
+
+
+def unimported_web_files(files: Mapping[str, str], new: set[str] | frozenset[str]) -> list[str]:
+    """New code files under ``web/src/`` that no file of the draft imports. The workshop's web gate
+    (knip) refuses them as "Unused files", and a file nothing imports does nothing: the draft goes
+    on without them (live 2026-12-16, 2.58: a new ChatMessage.tsx no step wired in turned three
+    otherwise whole drafts red). The file is new, so only the draft's own files can import it."""
+    out: list[str] = []
+    for path in sorted(new):
+        if not path.startswith("web/src/") or not path.endswith(_WEB_CODE):
+            continue
+        stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        imported = re.compile(
+            r"""(?:from|import)\s*\(?\s*["'][^"']*/"""
+            + re.escape(stem)
+            + r"""(?:\.tsx?|\.js)?["']"""
+        )
+        if not any(imported.search(text) for other, text in files.items() if other != path):
+            out.append(path)
+    return out
+
+
+async def draft_problems(
+    files: Mapping[str, str],
+    read: Read,
+    new: frozenset[str] | set[str] = frozenset(),
+    before: Mapping[str, str | None] | None = None,
+) -> list[str]:
+    """Every problem of the draft's files as they will stand (``files``: path -> text after the
+    draft; ``new``: the paths it creates; ``before``: their live texts). ``read`` gives live texts
+    of the modules they import."""
+    problems: list[str] = []
+    for path, text in files.items():
+        problems += file_problems(path, text, new=path in new, before=(before or {}).get(path))
+    problems += await import_problems(files, read)
+    problems += await attribute_problems(files, read, before)
+    problems += await catalogue_problems(files, read)
+    problems += unwired_problems(files, new)
+    return problems

@@ -484,12 +484,7 @@ class MessageService:
         )
         payload = message_check.clean(payload)
         verification = message_check.verify(payload, request.payload or {}, evidence)
-        if app == "admin":  # the registry's shape of an Administration finding
-            payload["findings"] = [
-                {"claim": f["claim"], "quote": f["quote"], "source": f["source_url"][:500]}
-                for f in payload["findings"]
-            ]
-            payload.pop("coverage", None)
+        payload = message_result.shaped_for(app, payload, evidence)
         # the secretary's task is not the project's: its answer is filed without a review (D112)
         reviewed = messages.get(RESULT_OF[app]).needs_review and not from_secretary(request)
         node = await self._file(

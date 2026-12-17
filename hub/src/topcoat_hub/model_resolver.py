@@ -240,6 +240,12 @@ class ModelResolver:
         nodes that cannot take work now left out (#354 step 5)."""
         return await node_chain.free_places(self.gateway, await self.chain(role, application))
 
+    async def row_chain(self, role: str, application: str | None) -> list[tuple[str, str]]:
+        """``(node, model)`` of the row for ``role`` in its order, as :meth:`resolve` reads it:
+        what a caller tries next when the node it chose cannot serve (chat, issue 2.58)."""
+        chain, _ = await self._chain_from(role, application)
+        return chain
+
     async def _chain_from(
         self, role: str, application: str | None, same_as: str | None = None
     ) -> tuple[list[tuple[str, str]], str]:

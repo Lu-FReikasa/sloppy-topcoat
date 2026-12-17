@@ -121,6 +121,12 @@ func TestIdleFromLogindSessions(t *testing.T) {
 	if _, known := idleFromSessions([]logindSession{remote, background}, now); known {
 		t.Fatal("remote and inactive sessions are nobody at this machine")
 	}
+	// a lingering service manager is "active" with IdleHint=no for good (live 2026-12-12: the
+	// second node's user kept the machine from ever sleeping)
+	manager := parseSession([]byte("Class=manager\nActive=yes\nRemote=no\nIdleHint=no\n"))
+	if _, known := idleFromSessions([]logindSession{manager, remote}, now); known {
+		t.Fatal("a service manager is nobody at this machine")
+	}
 	if _, known := idleFromSessions(nil, now); known {
 		t.Fatal("no session (headless): unknown")
 	}

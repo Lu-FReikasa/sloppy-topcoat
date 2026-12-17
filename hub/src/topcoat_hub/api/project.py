@@ -65,6 +65,7 @@ from topcoat_hub.api.project_run_answers import (
     Timeline,
 )
 from topcoat_hub.auth import CurrentUser, api_user, person_user
+from topcoat_hub.gateway import asked_by_person
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_base import user_zone
 from topcoat_hub.project_changesets import (
@@ -575,7 +576,8 @@ async def run_node(
     """Start one task node in its application (``run.application``). The node shows in progress
     until the run ends; the result is checked against its form (project_runs.py)."""
     try:
-        task = await services(request).project_runs.start_node(user.uuid, node_id, model=model)
+        with asked_by_person():  # the person started it: it may wake a sleeping node
+            task = await services(request).project_runs.start_node(user.uuid, node_id, model=model)
     except ProgramsBusy as exc:
         raise _busy() from exc
     except RunError as exc:
@@ -627,7 +629,8 @@ class IterateBody(BaseModel):
     # an issue chooses its step: find the cause (issue_check), write the fix (issue_fix) or plan
     # it as steps, one fresh run per place (issue_steps)
     program: str | None = Field(
-        default=None, pattern="^issue_(check|fix|steps|investigate|plan|brief|review|mockup)$"
+        default=None,
+        pattern="^issue_(check|fix|steps|investigate|plan|repair|brief|review|mockup)$",
     )
 
 
@@ -650,9 +653,10 @@ async def iterate_node(
             keep=body.keep,
             rating=body.rating,
         )
-        task = await services(request).project_runs.start_node(
-            user.uuid, node_id, model=body.model, iterate=True, program=body.program
-        )
+        with asked_by_person():  # the person's click (D15): it may wake a sleeping node
+            task = await services(request).project_runs.start_node(
+                user.uuid, node_id, model=body.model, iterate=True, program=body.program
+            )
     except ProgramsBusy as exc:
         await iterations.cancel(user.uuid, node_id)  # the begun iteration does not stay open
         raise _busy() from exc
@@ -1096,15 +1100,16 @@ async def start_run(
     digest = await project_digest(_store(request), user.uuid, project_id, zone=zone)
     prompt = f"[project {project.id}: {project.title}]\n{digest}\n\n{body.prompt.strip()}"
     try:
-        task = await services(request).agents.start(
-            # the person's own words, not the digest the hub built from the project's nodes
-            user,
-            prompt,
-            body.model,
-            application=APPLICATION,
-            person_text=body.prompt,
-            project_scope=project_id,
-        )
+        with asked_by_person():  # the person's own run: it may wake a sleeping node
+            task = await services(request).agents.start(
+                # the person's own words, not the digest the hub built from the project's nodes
+                user,
+                prompt,
+                body.model,
+                application=APPLICATION,
+                person_text=body.prompt,
+                project_scope=project_id,
+            )
     except AgentError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code, "message": exc.message}) from exc
     return agent_task_view(task)
@@ -1929,6 +1934,9 @@ async def list_fixes(
     # the settled plan of the investigation, which "Plan umsetzen" carries out in steps
     plan = await services(request).project_runs.issue_plan(user.uuid, node_id)
     # the person's probe mandate: whether the investigation may try (issue_probes.py, D83)
+    from topcoat_hub.fix_selftest import ACTION as SELFTEST
+    from topcoat_hub.fix_selftest import DAYS as SELFTEST_DAYS
+    from topcoat_hub.fix_selftest import selftest_branch
     from topcoat_hub.issue_fixes import LIVE_REPO
     from topcoat_hub.issue_probes import ACTION, probe_branch, probe_scope
     from topcoat_hub.project_mandates import mandate_view
@@ -1943,6 +1951,14 @@ async def list_fixes(
             user.uuid, issue.project_id, LIVE_REPO, probe_branch(issue.number), ACTION
         )
         probes = mandate_view(found) if found is not None else None
+        branch = selftest_branch(issue.number)
+        given = await store.find_mandate(user.uuid, issue.project_id, LIVE_REPO, branch, SELFTEST)
+        selftest = {
+            "mandate": mandate_view(given) if given is not None else None,
+            "branch": branch,
+            "repo": LIVE_REPO,
+            "days": SELFTEST_DAYS,
+        }
     except ProjectError as exc:
         raise _refused(exc) from exc
     return {
@@ -1950,6 +1966,7 @@ async def list_fixes(
         "plan": plan,
         "probe_mandate": probes,
         "probe_scope": scope,
+        "selftest": selftest,
     }
 
 
@@ -1970,6 +1987,33 @@ async def live_fixes(request: Request, user: CurrentUser = Depends(api_user)) ->
             item["issue"] = {"number": issue.number, "title": issue.title}
         out.append(item)
     return {"fixes": out}
+
+
+class FixDiff(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    summary: str = Field(default="", max_length=500)
+    diff: str = Field(min_length=1, max_length=400_000)
+
+
+@router.post("/nodes/{node_id}/fixes", response_model=FixOut, response_model_exclude_unset=True)
+async def file_fix_from_diff(
+    node_id: uuid.UUID,
+    body: FixDiff,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """A draft of an issue from a diff made by hand. It is tested and rolled out like any draft:
+    the click on it and the click on the passed fix stay the signed-in admin's."""
+    from topcoat_hub.issue_fixes import FixError, fix_view
+    from topcoat_hub.tools import Caller
+
+    try:
+        fix = await services(request).fixes.create_from_diff(
+            Caller.of(user), node_id, body.summary, body.diff
+        )
+    except FixError as exc:
+        raise _fix_refused(exc) from exc
+    return fix_view(fix)
 
 
 @router.post("/fixes/{fix_id}/apply", response_model=FixOut, response_model_exclude_unset=True)

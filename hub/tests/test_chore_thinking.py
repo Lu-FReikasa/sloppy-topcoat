@@ -35,3 +35,25 @@ def test_a_switch_the_caller_set_is_kept_and_embeddings_are_not_touched() -> Non
 
 def test_the_chores_are_the_labels_the_background_work_uses() -> None:
     assert {"memory", "care", "digest_summary", "digest_check", "review"} <= CHORE_LABELS
+
+
+async def test_the_order_draft_is_a_chore_that_extracts() -> None:
+    """The draft of a build order (clipper_orders._ask) is one JSON object: a thinking model
+    spent the 1500 tokens on thoughts and the order fell back to the bare goal (2026-12-10)."""
+    from types import SimpleNamespace
+
+    from topcoat_hub import clipper_orders
+    from topcoat_hub.model_profiles import function_of
+
+    calls: list[tuple[dict, str]] = []
+
+    async def call(model: str, path: str, payload: dict, label: str = "") -> dict:
+        calls.append((payload, label))
+        return {"choices": [{"message": {"content": "{}"}}]}
+
+    state = SimpleNamespace(gateway=SimpleNamespace(call=call))
+    assert await clipper_orders._ask(state, "m", "system", "text") == "{}"
+    payload, label = calls[0]
+    assert chore_payload(payload, label, CHAT)["chat_template_kwargs"] == {"enable_thinking": False}
+    assert function_of(payload, label) == "extract"
+    assert payload["max_tokens"] >= 3000

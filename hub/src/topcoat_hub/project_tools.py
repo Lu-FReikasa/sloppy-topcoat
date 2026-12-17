@@ -40,7 +40,7 @@ from topcoat_hub.project_plan import (
     repair_plan,
     schema_problems,
 )
-from topcoat_hub.project_read_tools import READ_SPECS, run_read
+from topcoat_hub.project_read_tools import FIND_TOOL, LONG_TEXT, READ_SPECS, run_read
 from topcoat_hub.project_runs import (
     MAX_RUNS,
     RunError,
@@ -406,6 +406,9 @@ CORE = (
     "project.get",
     "project.node.search",
     "project.node.get",
+    # offered directly: live 2026-12-16 the 9B model paged a long report nine times and never
+    # went through project.more.run, though project.node.get pointed to the finder
+    "project.node.find",
     "project.agenda",
     "project.node.create",
     "project.node.update",
@@ -460,6 +463,23 @@ def _first_line(text: str) -> str:
     return first if first.endswith(".") else first + "."
 
 
+# what project.node.find gives back at most: whole passages that fit one part of a reader's prompt
+# (live 2026-12-16: 7 kB of passages were themselves cut for the prompt)
+FIND_OUTPUT = 2800
+
+
+def _fit_passages(text: str, limit: int) -> tuple[str, int]:
+    """The passages (blank-line separated) that fit ``limit``, the first always, and how many were
+    left out."""
+    parts = [p for p in text.split("\n\n") if p.strip()]
+    kept: list[str] = []
+    for p in parts:
+        if kept and sum(len(k) + 2 for k in kept) + len(p) > limit:
+            break
+        kept.append(p if kept or len(p) <= limit else p[:limit] + " …")
+    return "\n\n".join(kept), len(parts) - len(kept)
+
+
 class ProjectTools:
     def __init__(
         self, sessionmaker: async_sessionmaker[AsyncSession], hub_timezone: str = "UTC"
@@ -470,6 +490,39 @@ class ProjectTools:
         self.agents: Any = None
         # the run service (project_runs.py), set once it exists: the person's click starts a batch
         self.runs: Any = None
+
+    async def _find(
+        self, store: ProjectStore, caller: Caller, tool_input: dict[str, Any]
+    ) -> dict[str, Any]:
+        """``project.node.find``: a short text whole, a long one through the finder
+        (``find_passages``: a fast reader names the lines, the hub cuts them out). Without the
+        finder (no run service, no free place, a failed run) the head of the text, said so."""
+        node = await store.get_node(caller.user_id, uuid.UUID(tool_input["node_id"]))
+        body = node.body or ""
+        out: dict[str, Any] = {
+            "node": {"id": str(node.id), "number": node.number, "title": node.title},
+            "characters": len(body),
+            "lines": body.count("\n") + 1,
+        }
+        if len(body) <= LONG_TEXT:
+            return {**out, "text": body}
+        found, why_not = "", "the finder is not running"
+        if self.runs is not None:
+            found, why_not = await self.runs.find_passages(
+                caller.user_id, body, str(tool_input["question"])
+            )
+        if why_not:
+            return {**out, "text": body[:LONG_TEXT], "cut": f"the first {LONG_TEXT} characters "
+                    f"only: {why_not}"}  # fmt: skip
+        found, left_out = _fit_passages(found, FIND_OUTPUT)
+        if left_out:
+            out["left_out"] = f"{left_out} more passages; ask a narrower question for them"
+        return {
+            **out,
+            "passages": found or "(nothing in the text touches the question)",
+            "how": "Each passage: its lines in the whole text, why it was chosen, and the lines "
+            "as they stand. Passages are quoted from the text, not summarised.",
+        }
 
     async def offer(self, caller: Caller) -> list[dict[str, Any]]:
         """The tools, for the project agent only."""
@@ -551,6 +604,8 @@ class ProjectTools:
                 output = await self._batch(store, caller, tool_input)
             elif capability in PROPOSE:
                 output = await self._propose(store, caller, tool_input)
+            elif capability == FIND_TOOL:
+                output = await self._find(store, caller, tool_input)
             elif capability in READ_SPECS:
                 zone = await user_zone(self.sm, caller.user_id, self.hub_timezone)
                 output = await run_read(store, caller.user_id, capability, tool_input, zone=zone)

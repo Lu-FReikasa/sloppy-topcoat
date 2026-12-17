@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import chat_policy, model_facts, model_profiles
+from topcoat_hub import chat_policy, model_facts, model_profiles, policy_history
 from topcoat_hub import model_switches as model_switches_view
 from topcoat_hub.api import memory as memory_api
 from topcoat_hub.api.scheduling_answers import (
@@ -22,6 +22,7 @@ from topcoat_hub.api.scheduling_answers import (
     ChoiceMode,
     Measurements,
     ModelSwitches,
+    PolicyHistory,
     PoolsView,
     ProbeResults,
     QualityCounters,
@@ -204,8 +205,27 @@ async def get_scheduling(
     return await _view(request, db)
 
 
-async def _store(request: Request, db: AsyncSession, policy: NodePolicy) -> Any:
-    await set_hub_setting(db, POLICY_KEY, policy.to_json() or None)
+def _reason(request: Request, what: str) -> str:
+    """What changed, and the person's own words why when the call gave them (``?reason=``)."""
+    said = (request.query_params.get("reason") or "").strip()[: policy_history.MAX_REASON]
+    return f"{what} — {said}" if said and what else (said or what)
+
+
+async def _store(
+    request: Request,
+    db: AsyncSession,
+    policy: NodePolicy,
+    user: CurrentUser,
+    kind: str,
+    what: str = "",
+) -> Any:
+    """Store the policy, apply it, and add the change to its history (policy_history)."""
+    before = services(request).gateway.policy.to_json()
+    value = policy.to_json() or None
+    await set_hub_setting(db, POLICY_KEY, value)
+    policy_history.record(
+        db, before, value, actor=user.id, kind=kind, reason=_reason(request, what)
+    )
     await db.commit()
     services(request).gateway.set_policy(policy)
     return await _view(request, db)
@@ -244,7 +264,7 @@ async def put_scheduling(
         return _error(400, "invalid_policy", str(exc))
     log.info("scheduling changed by %s: %s", user.name, policy.to_json())
     services(request).scheduling_log.add("policy", user.name, _describe(policy))
-    view = await _store(request, db, policy)
+    view = await _store(request, db, policy, user, "policy", _describe(policy))
     if policy.embedding_model != current.embedding_model:
         embedder = getattr(services(request), "embedder", None)
         refresh = getattr(embedder, "refresh", None)
@@ -346,15 +366,12 @@ async def put_table(
     except PolicyError as exc:
         return _error(400, "invalid_table", str(exc))
     log.info("scheduling table changed by %s: %s", user.name, policy.to_json().get("applications"))
-    services(request).scheduling_log.add(
-        "table",
-        user.name,
-        "; ".join(
-            f"{k}: {','.join(r.models) or '-'} on {','.join(r.nodes) or 'all'}"
-            for k, r in policy.applications.items()
-        ),
+    what = "; ".join(
+        f"{k}: {','.join(r.models) or '-'} on {','.join(r.nodes) or 'all'}"
+        for k, r in policy.applications.items()
     )
-    await _store(request, db, policy)
+    services(request).scheduling_log.add("table", user.name, what)
+    await _store(request, db, policy, user, "table", what)
     return await _table_view(request)
 
 
@@ -439,12 +456,9 @@ async def put_pools(
     except PolicyError as exc:
         return _error(400, "invalid_pools", str(exc))
     log.info("scheduling pools changed by %s: %s", user.name, policy.to_json().get("pools"))
-    services(request).scheduling_log.add(
-        "pools",
-        user.name,
-        "; ".join(f"{n}: {len(m)} models" for n, m in policy.pools.items()) or "no pools",
-    )
-    await _store(request, db, policy)
+    what = "; ".join(f"{n}: {len(m)} models" for n, m in policy.pools.items()) or "no pools"
+    services(request).scheduling_log.add("pools", user.name, what)
+    await _store(request, db, policy, user, "pools", what)
     return await _pools_view(request)
 
 
@@ -488,12 +502,11 @@ async def put_house(
         policy.workers,
         policy.on_demand,
     )
-    services(request).scheduling_log.add(
-        "house",
-        user.name,
-        ", ".join(f"{n}={m}" for n, m in policy.house.items()) or "none",
-    )
-    await _store(request, db, policy)
+    what = ", ".join(f"{n}={m}" for n, m in policy.house.items()) or "none"
+    if policy.on_demand:
+        what += "; on demand: " + ", ".join(policy.on_demand)
+    services(request).scheduling_log.add("house", user.name, what)
+    await _store(request, db, policy, user, "house", what)
     await _sync_house_residents(request, db, current, policy)
     return await _pools_view(request)
 
@@ -552,12 +565,9 @@ async def put_max_loaded(
     except PolicyError as exc:
         return _error(400, "invalid_max_loaded", str(exc))
     log.info("max loaded models changed by %s: %s", user.name, policy.max_loaded)
-    services(request).scheduling_log.add(
-        "max_loaded",
-        user.name,
-        ", ".join(f"{n}={c}" for n, c in policy.max_loaded.items()) or "none",
-    )
-    await _store(request, db, policy)
+    what = ", ".join(f"{n}={c}" for n, c in policy.max_loaded.items()) or "none"
+    services(request).scheduling_log.add("max_loaded", user.name, what)
+    await _store(request, db, policy, user, "max_loaded", what)
     return await _pools_view(request)
 
 
@@ -577,12 +587,9 @@ async def put_model_kinds(
     except PolicyError as exc:
         return _error(400, "invalid_model_kinds", str(exc))
     log.info("model kinds changed by %s: %s", user.name, policy.to_json().get("model_kinds"))
-    services(request).scheduling_log.add(
-        "model_kinds",
-        user.name,
-        ", ".join(f"{m}={'+'.join(k)}" for m, k in policy.model_kinds.items()) or "none",
-    )
-    await _store(request, db, policy)
+    what = ", ".join(f"{m}={'+'.join(k)}" for m, k in policy.model_kinds.items()) or "none"
+    services(request).scheduling_log.add("model_kinds", user.name, what)
+    await _store(request, db, policy, user, "model_kinds", what)
     return await _pools_view(request)
 
 
@@ -931,7 +938,7 @@ async def reset_scheduling(
     """Back to the environment's order and background nodes, nothing kept free, no pause."""
     log.info("scheduling reset by %s", user.name)
     services(request).scheduling_log.add("reset", user.name)
-    return await _store(request, db, NodePolicy())
+    return await _store(request, db, NodePolicy(), user, "reset", "back to the defaults")
 
 
 @router.post("/scheduling/pause", response_model=SchedulingView)
@@ -950,8 +957,50 @@ async def pause_background(
         "pause" if until else "resume", user.name, until.isoformat() if until else ""
     )
     return await _store(
-        request, db, load_policy({**current.to_json(), "paused_until": until and until.isoformat()})
+        request,
+        db,
+        load_policy({**current.to_json(), "paused_until": until and until.isoformat()}),
+        user,
+        "pause",
+        f"background paused until {until.isoformat()}" if until else "background resumed",
     )
+
+
+@router.get("/scheduling/policy-history", response_model=PolicyHistory)
+async def policy_changes(
+    db: AsyncSession = Depends(get_db),
+    _user: CurrentUser = Depends(require_admin),
+    limit: int = Query(100, ge=1, le=500),
+    pauses: bool = False,
+) -> Any:
+    """Every change of the node policy, newest first, as diffs; pauses only when asked for."""
+    return {"changes": await policy_history.entries(db, limit, pauses)}
+
+
+@router.post("/scheduling/policy-history/{change_id}/restore", response_model=PolicyHistory)
+async def restore_policy(
+    change_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    user: CurrentUser = Depends(require_admin),
+) -> Any:
+    """Put back the policy as it stood right after that change (a running pause stays as it is).
+    The restore is a new change of its own; the house residents follow as for a house change."""
+    value = await policy_history.state_after(db, change_id)
+    if value is None:
+        return _error(404, "change_not_found", f"no policy change {change_id}")
+    current: NodePolicy = services(request).gateway.policy
+    paused = current.to_json().get("paused_until")
+    try:
+        policy = parse_policy({**value, "paused_until": paused} if paused else value)
+        check_nodes(policy, await _known_nodes(db))
+    except PolicyError as exc:
+        return _error(400, "invalid_policy", f"change {change_id} no longer fits: {exc}")
+    log.info("node policy restored to change %s by %s", change_id, user.name)
+    services(request).scheduling_log.add("restore", user.name, f"change {change_id}")
+    await _store(request, db, policy, user, "restore", f"state after change {change_id}")
+    await _sync_house_residents(request, db, current, policy)
+    return {"changes": await policy_history.entries(db)}
 
 
 # the background jobs the admin can start by hand, and the call that starts each of them

@@ -145,10 +145,13 @@ build_web() { # build_web <overlay copy>: web-src typechecked and built, web-dis
   out="$(mktemp -d)"
   mkdir -p "$dir/web-npm-cache"
   # the source read-only, built in the container's /tmp; npm fetches the packages of the lock file
-  # (cached between fixes); the result is copied out
-  if ! docker run --rm -v "$copy/web-src:/src:ro" -v "$dir/web-npm-cache:/npm" -v "$out:/out" \
+  # (cached between fixes); the result is copied out. The GUI imports JSON from ../proto (the
+  # shared cases of web and hub), so proto sits next to it as in the repository.
+  if ! docker run --rm -v "$copy/web-src:/src:ro" -v "$copy/proto:/proto:ro" \
+      -v "$dir/web-npm-cache:/npm" -v "$out:/out" \
       -e npm_config_cache=/npm "$node_image" sh -c \
-      'cp -r /src /tmp/w && cd /tmp/w && npm ci --no-audit --no-fund --prefer-offline >/dev/null \
+      'mkdir -p /tmp/b && cp -r /src /tmp/b/web && cp -r /proto /tmp/b/proto && cd /tmp/b/web \
+       && npm ci --no-audit --no-fund --prefer-offline >/dev/null \
        && npm run --silent build && cp -r dist/. /out/' >>"$log_file" 2>&1; then
     rm -rf "$out"; return 1
   fi

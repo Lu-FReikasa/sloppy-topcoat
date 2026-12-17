@@ -73,12 +73,28 @@ edits applied to the live text), the plan and their diffs. Its edits are checked
 once more with the reason and the real lines. All edits together (at most 30, 300 000 characters) are the **draft**,
 which the hub checks against the live code like any other.
 
+With the issue's **self-test scope** (one click on its card, three days, revocable) the hub applies and tests the drafts of
+its runs itself; the roll-out stays a click ([D144](decisions/D144.md)).
+
 ## When a draft fails
 
 A draft that does not fit the code, or a red workshop test after "Übernehmen und testen", starts the **next draft**
 by itself (`issue_fixes.next_draft`), with what went wrong and the code at the failing place. It stops, and tells the
 person through the inbox, after `AUTO_RETRIES` (2) failed drafts in a row, or when the same failure comes twice
 (`failure_print.py`). The next drafts keep the model the person pinned *(#278)*.
+
+A red draft that was whole is not planned anew but **repaired round by round** (`issue_repair`, `fix_repair.py`):
+up to `REPAIR_ROUNDS` (5) red whole drafts in a row (refused plans before them do not count), stopping when the same
+failure comes three times. What a machine can mend it mends without a round: spaces at line ends, unused imports and
+unpacked names, a `raise` in `except` without its cause, and a missing import of a name from a module the draft
+itself writes new (`draft_checks.py`).
+
+Before the whole suite a quick check runs, one file at a time, the draft's own tests and the existing tests of the
+modules it edits (`quick_tests`, at most four files).
+
+A repair may also extend an existing test file that the failure names (a fake that must learn what the change asks of
+it), as long as no assertion goes. A new service class that nothing outside the tests builds is refused before any run
+and planned anew with the step that wires it in: green tests with mocks do not show that code ever runs.
 
 ## What the status line says *(#278)*
 

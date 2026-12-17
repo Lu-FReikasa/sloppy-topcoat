@@ -42,6 +42,8 @@ After an `if`, only what both branches define exists.
 | `choose` | no model: the variable that `cases` names for the value of `field` in the JSON object `in` (`found` says whether a case matched) | text |
 | `join` | no model: the items of a `texts` as one text, an empty line between them (empty items left out) | text |
 | `ranges` | no model: line ranges of `size` lines over a file read that names `total_lines`; with `at` (a search's `path:line:def` lines) a range starts where a definition starts | texts |
+| `pieces` | no model: a long text in pieces of at most `size` characters (default 12000, 2000–40000), cut before a heading, after a blank line or a line; each piece starts `[ab Zeile N]` and its lines are numbered as in the whole text, `N| …` (`passages.split`, `passages.numbered`) | texts |
+| `lines_in` | no model: the line ranges a model named (`in`, a JSON list of `{"lines": "12-15", "why"}`, schema `line_ranges`) cut out of `piece` (a `pieces` item) with the lines as they stand there; a range outside the piece is dropped, one longer than 15 lines cut (`passages.ranges_found`) | text |
 
 ## Picks
 

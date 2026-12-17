@@ -1,0 +1,544 @@
+"""The repair of a red draft in rounds (2026-12-11): a fresh context per round, not a new plan.
+
+Live 2026-12-11 (issues 2.44-2.48, about fifteen drafts, none green): a red draft started the whole
+``issue_steps`` again, a new plan from the live code, new steps and a new test, with the failed
+draft only as text beside it. The faults were small and in the draft itself (a dataclass built
+with the wrong fields five times, an unused unpacked name, a blank line with spaces), and every
+new plan brought new ones. The maintainer: a fresh context should get the code that was written,
+with its error, and repair it; an iterative process.
+
+So a red draft is repaired in rounds. Each round is one fresh run of ``fix_repair`` that sees
+
+- the task, short;
+- the draft as it stands: each file it writes whole, and each file it edits as the edits leave it
+  (whole when short, else the parts around the edits and the lines the error names);
+- the failure: the lines of the test output that say what broke;
+- the definitions of the names the failure names (``Plan.__init__() missing ...``, ``'X' object has
+  no attribute ...``, ``cannot import name ...``), read from the draft and the live code: the hub
+  looks them up, the model does not have to guess them.
+
+Its answer is edit blocks on the draft's files. The hub applies them to the draft, checks the
+result without running anything (draft_checks) and asks once more with the reason when it does not
+fit. The repaired draft then goes through the workshop like any other; red again, the next round
+starts with the new error. The rounds stop when the same failure comes three times
+(failure_print) or after :data:`issue_fixes.REPAIR_ROUNDS` red drafts in a row; then the person
+decides.
+
+Nothing here writes code anywhere: the result is a draft, applying it stays the person's click
+(issue_fixes.py, D103)."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from topcoat_hub import code_symbols, draft_checks, interfaces
+from topcoat_hub.fix_steps import (
+    SAME_BLOCK,
+    SAME_SYMBOL,
+    Ask,
+    Outcome,
+    edit_diff,
+    parse_blocks,
+    symbol_edits,
+    within_limit,
+)
+from topcoat_hub.issue_fixes import check_edits
+
+Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
+
+PROGRAM = "fix_repair"
+TASK_CHARS = 3000
+FAILURE_CHARS = 4000
+WHOLE_LINES = 300  # a file the draft writes or edits is shown whole up to this many lines
+AROUND = 25  # else: lines on each side of an edit or a line the error names
+DRAFT_CHARS = 30000
+DEFINITION_LINES = 40  # of one definition shown
+DEFINITIONS_CHARS = 8000
+MAX_NAMES = 8
+
+# --- the failure ---------------------------------------------------------------------------------
+
+# lines of a test log that say what broke (pytest, ruff, mypy, tsc, eslint, vitest)
+_TELLING = re.compile(
+    r"^(?:FAILED|ERROR)\s|^E\s|Error\b|Exception\b|^\S+\.(?:py|tsx?):\d+(?::\d+)?:|"
+    r"\berror\b|^\s*(?:×|FAIL)\s|^>\s|assert",  # noqa: RUF001 (vitest)
+)
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+# records the code under test logged, not what broke
+_LOG_RECORD = re.compile(r"^(?:ERROR|WARNING|INFO)\s+(?:\[|topcoat_hub\.)")
+
+
+def failure_text(why: str, output: str) -> str:
+    """What the repair is told about the failure: the reason and the lines of the output that
+    say what broke (in their order, without repeats), else the end of the output."""
+    lines = [_ANSI.sub("", ln).rstrip() for ln in (output or "").splitlines()]
+    telling = list(
+        dict.fromkeys(
+            ln for ln in lines if ln.strip() and _TELLING.search(ln) and not _LOG_RECORD.match(ln)
+        )
+    )
+    body = "\n".join(telling) if telling else "\n".join(lines[-60:])
+    text = f"{why}\n\n{body}".strip()
+    if len(text) > FAILURE_CHARS:
+        text = text[: FAILURE_CHARS // 4] + "\n[...]\n" + text[-(FAILURE_CHARS * 3) // 4 :]
+    return text
+
+
+# the names a failure is about, each a symbol the hub can look up
+_NAME_PATTERNS = (
+    re.compile(r"\b([A-Za-z_]\w*)\.__init__\(\)"),  # Plan.__init__() missing ...
+    re.compile(r"\b([A-Za-z_]\w*)\(\) (?:got|missing|takes)\b"),  # f() got an unexpected ...
+    re.compile(r"'([A-Za-z_]\w*)' object has no attribute"),  # 'ProjectNode' object has no ...
+    re.compile(r"cannot import name '([A-Za-z_]\w*)'"),
+    re.compile(r"module '[\w.]+' has no attribute '([A-Za-z_]\w*)'"),
+    re.compile(r"\b([A-Z]\w*)\(\.\.\.\) (?:has no field|misses|takes at most)"),  # draft_checks
+    re.compile(r"\b([A-Za-z_]\w*)\(\) takes no keyword argument"),  # draft_checks
+    re.compile(r"\b([A-Z]\w*) has no attribute\b"),  # draft_checks
+    # mypy: "FixService" has no attribute "_sleep" (live 2026-12-12, 2.53: the repair never saw the
+    # class and wrote the same invented attributes twice)
+    re.compile(r'"([A-Za-z_]\w*)" has no attribute\b'),
+    # mypy: Missing positional arguments "code", "message" in call to "ToolError" (live
+    # 2026-12-12, 2.54)
+    re.compile(r'(?:in call|[Aa]rgument \S+) to "([A-Za-z_]\w*)"'),
+    re.compile(r'(?:[Aa]rgument|arguments?) "\w+" (?:in call to|for) "([A-Za-z_]\w*)"'),
+)
+_NOT_NAMES = {"object", "str", "int", "dict", "list", "tuple", "NoneType", "type", "module"}
+
+
+def named_symbols(text: str) -> list[str]:
+    """The names of classes and functions a failure is about, in the order it names them."""
+    found: list[str] = []
+    for line in (text or "").splitlines():
+        for pattern in _NAME_PATTERNS:
+            for m in pattern.finditer(line):
+                name = m.group(1)
+                if name not in _NOT_NAMES and not name.startswith("__") and name not in found:
+                    found.append(name)
+    return found[:MAX_NAMES]
+
+
+# --- the definitions -----------------------------------------------------------------------------
+
+_HUB_IMPORT = re.compile(r"^\s*from\s+(topcoat_hub(?:\.\w+)*)\s+import\s+\(?([^)#\n]*)", re.M)
+_HUB_MODULE_IMPORT = re.compile(r"^\s*import\s+(topcoat_hub(?:\.\w+)+)", re.M)
+
+
+def module_path(module: str) -> str:
+    return "hub/src/" + module.replace(".", "/") + ".py"
+
+
+def imported_modules(texts: dict[str, str]) -> dict[str, str]:
+    """``name -> module path`` of the hub names the draft's Python files import (``from
+    topcoat_hub.x import A`` gives A; ``from topcoat_hub import x`` gives the module x)."""
+    out: dict[str, str] = {}
+    for path, text in texts.items():
+        if not path.endswith(".py"):
+            continue
+        for m in _HUB_IMPORT.finditer(text):
+            for part in m.group(2).split(","):
+                name = part.strip().split(" as ")[0].strip()
+                if not name:
+                    continue
+                if m.group(1) == "topcoat_hub":
+                    out.setdefault(name, module_path(f"topcoat_hub.{name}"))
+                else:
+                    out.setdefault(name, module_path(m.group(1)))
+        for m in _HUB_MODULE_IMPORT.finditer(text):
+            out.setdefault(m.group(1).rsplit(".", 1)[-1], module_path(m.group(1)))
+    return out
+
+
+def definition_of(path: str, text: str, name: str) -> str | None:
+    """The head of the definition of ``name`` in ``text`` (a class with its fields, a function
+    with its signature and docstring), or ``None`` when the file does not define it."""
+    found, _ = code_symbols.find(path, text, name)
+    found = [s for s in found if s.kind in ("class", "function", "method")]
+    if len(found) != 1:
+        return None
+    sym = found[0]
+    lines = text.splitlines()[sym.start : sym.end]
+    if sym.kind == "class" and len(lines) > DEFINITION_LINES and "." not in sym.name:
+        # a long class by its outline: all its attributes and method signatures, not only its
+        # first lines (live 2026-12-12, 2.53: three repairs of "FixService has no attribute
+        # _node_service" saw 40 lines of a class of 1000 and guessed the same names again)
+        got = interfaces.class_outline(text, sym.name)
+        if got is not None:
+            return f"### {name} ({path}, line {sym.start + 1}, outline)\n{got}"
+    if sym.kind != "class":
+        # the signature up to its colon, and the docstring
+        head: list[str] = []
+        for ln in lines:
+            head.append(ln)
+            if ln.rstrip().endswith(":") and not ln.lstrip().startswith("@"):
+                break
+        rest = lines[len(head) : len(head) + 15]
+        if rest and rest[0].strip().startswith(('"""', "'''")):
+            quote = rest[0].strip()[:3]
+            for k, ln in enumerate(rest):
+                head.append(ln)
+                s = ln.strip()
+                if (k == 0 and len(s) >= 6 and s.endswith(quote)) or (k > 0 and s.endswith(quote)):
+                    break
+        lines = head
+    if len(lines) > DEFINITION_LINES:
+        lines = [*lines[:DEFINITION_LINES], "    ..."]
+    return f"### {name} ({path}, line {sym.start + 1})\n" + "\n".join(lines)
+
+
+async def definitions(names: list[str], state: dict[str, str | None], read: Read) -> str:
+    """The definitions of ``names``: from the files as the draft leaves them, else from the hub
+    modules the draft imports them from (live code)."""
+    if not names:
+        return ""
+    texts = {p: t for p, t in state.items() if t is not None}
+    shown: list[str] = []
+    missing: list[str] = []
+    for name in names:
+        hit = next(
+            (d for p, t in texts.items() if (d := definition_of(p, t, name)) is not None), None
+        )
+        if hit is None:
+            missing.append(name)
+        else:
+            shown.append(hit)
+    if missing:
+        where = imported_modules(texts)
+        paths = sorted({where[n] for n in missing if n in where} - set(texts))
+        live = await read(paths) if paths else {}
+        for name in missing:
+            path = where.get(name)
+            text = (texts.get(path) or live.get(path)) if path else None
+            hit = definition_of(path, text, name) if path and text else None
+            if hit is not None:
+                shown.append(hit)
+    out = "\n\n".join(shown)
+    return out[:DEFINITIONS_CHARS]
+
+
+_NO_NAME = re.compile(r"\b(topcoat_hub(?:\.\w+)+) has no (\w+)")
+MAX_MODULES = 3
+
+
+async def module_offers(failure: str, state: dict[str, str | None], read: Read) -> str:
+    """For each "<module> has no <name>" of the failure (draft_checks.import_problems): what the
+    module offers instead (interfaces.module_outline). Live 2026-12-15 (2.56): three repairs of
+    "topcoat_hub.sheets.chords has no transpose" guessed ``transpose_chord`` each time; the module
+    has ``Chord.transpose``."""
+    wanted: dict[str, str] = {}
+    for m in _NO_NAME.finditer(failure or ""):
+        wanted.setdefault(module_path(m.group(1)), m.group(2))
+    paths = list(wanted)[:MAX_MODULES]
+    if not paths:
+        return ""
+    need = [p for p in paths if state.get(p) is None]
+    live = await read(need) if need else {}
+    parts = []
+    for path in paths:
+        text = state.get(path) or live.get(path)
+        got = interfaces.module_outline(text) if text else None
+        if got:
+            parts.append(f"### {path} has no {wanted[path]}; it offers (use one of these)\n{got}")
+    return "\n\n".join(parts)
+
+
+# --- the draft as it stands ----------------------------------------------------------------------
+
+
+def _lines_named(path: str, failure: str) -> list[int]:
+    """The line numbers (1-based) the failure names in ``path``."""
+    name = re.escape(path.rsplit("/", 1)[-1])
+    return [int(m.group(1)) for m in re.finditer(rf"{name}:(\d+)", failure)]
+
+
+def _excerpt(text: str, centres: list[int]) -> str:
+    lines = text.splitlines()
+    keep: set[int] = set()
+    for c in centres or [0]:
+        keep.update(range(max(c - AROUND, 0), min(c + AROUND + 1, len(lines))))
+    out: list[str] = []
+    last = -2
+    for i in sorted(keep):
+        if i != last + 1:
+            out.append(f"[... from line {i + 1}]")
+        out.append(lines[i])
+        last = i
+    return "\n".join(out)
+
+
+def draft_view(
+    edits: list[dict[str, str]],
+    files: list[dict[str, str]],
+    state: dict[str, str | None],
+    failure: str,
+) -> str:
+    """The draft as the repair sees it: the files it writes, whole; the files it edits as the edits
+    leave them, whole when short, else around the edits and the lines the failure names."""
+    parts: list[str] = []
+    for f in files:
+        text = f["content"]
+        if len(text.splitlines()) > WHOLE_LINES:
+            text = _excerpt(text, [n - 1 for n in _lines_named(f["path"], failure)])
+        parts.append(f"### {f['path']} (a NEW file of the draft)\n{text}")
+    for path in dict.fromkeys(e["path"] for e in edits):
+        now = state.get(path)
+        if now is None:
+            continue
+        text = now
+        if len(text.splitlines()) > WHOLE_LINES:
+            lines = text.splitlines()
+            centres = [n - 1 for n in _lines_named(path, failure)]
+            for e in edits:
+                if e["path"] != path or not e.get("new"):
+                    continue
+                head = next((ln for ln in e["new"].splitlines() if ln.strip()), "")
+                centres += [i for i, ln in enumerate(lines) if head and ln == head][:1]
+            text = _excerpt(text, centres)
+        changes = "\n".join(edit_diff(e) for e in edits if e["path"] == path and "old" in e)
+        parts.append(
+            f"### {path} (an existing file, as the draft's edits leave it)\n{text}\n\n"
+            f"(the draft's changes to it:)\n{changes}"
+        )
+    return "\n\n".join(parts)[:DRAFT_CHARS]
+
+
+# --- files the failure names beyond the draft -----------------------------------------------------
+
+_NAMED_TEST = re.compile(r"\b(?:hub/)?(tests/test_\w+\.py)\b")
+MAX_NAMED_TESTS = 3
+_ASSERTION = re.compile(r"^\s*(?:assert\b|with pytest\.raises)|\.assert_\w+\(", re.M)
+
+
+def named_tests(failure: str, own: set[str]) -> list[str]:
+    """The existing test files the failure names that are not the draft's: a red test there often
+    means a fake of it must learn what the change asks of it (live 2026-12-12, 2.53: ``FakeTools``
+    had no ``sessions``, and the repair could neither see nor extend it)."""
+    found = dict.fromkeys(f"hub/{m.group(1)}" for m in _NAMED_TEST.finditer(failure))
+    return [p for p in found if p not in own][:MAX_NAMED_TESTS]
+
+
+def weakened(before: str, after: str) -> bool:
+    """Whether an edit takes assertions out of an existing test."""
+    return len(_ASSERTION.findall(after)) < len(_ASSERTION.findall(before))
+
+
+# --- the answer ----------------------------------------------------------------------------------
+
+_HEADER = re.compile(r"^\s*#{2,4}\s*`?([\w][\w./-]*\.\w+)`?(?:\s.*)?$")
+
+
+def parse_repair(
+    answer: str, paths: list[str], texts: dict[str, str]
+) -> tuple[list[dict[str, str]], list[dict[str, str]], list[str]]:
+    """``(edits, files, problems)`` of a repair's answer: edit blocks under ``### <path>`` lines.
+    A block without a path (or with one the draft does not have) goes to the one file whose text
+    holds its old text exactly once."""
+    sections: list[tuple[str, list[str]]] = [("", [])]
+    for line in (answer or "").splitlines():
+        m = _HEADER.match(line)
+        if m:
+            sections.append((m.group(1), []))
+        else:
+            sections[-1][1].append(line)
+    edits: list[dict[str, str]] = []
+    files: list[dict[str, str]] = []
+    problems: list[str] = []
+    for path, body in sections:
+        chunk = "\n".join(body)
+        if not chunk.strip():
+            continue
+        found, contents, bad = parse_blocks(chunk, path or "?")
+        # a block that changes nothing is left out, like an unchanged symbol (live 2026-12-12,
+        # 2.54: four of them threw the whole repair away)
+        problems += [b for b in bad if not b.endswith(SAME_BLOCK)]
+        for e in found:
+            target = e["path"]
+            if target not in paths:
+                old = e.get("old") or ""
+                fits = [p for p in paths if old and texts.get(p, "").count(old) == 1]
+                if len(paths) == 1 and "symbol" in e:
+                    fits = paths
+                if len(fits) != 1:
+                    problems.append(
+                        "an edit block names no file of the draft; put '### <path>' above it "
+                        f"(the draft's files: {', '.join(paths)})"
+                    )
+                    continue
+                target = fits[0]
+            edits.append({**e, "path": target})
+        for content in contents:
+            if path in paths:
+                files.append({"path": path, "content": content})
+            else:
+                problems.append(
+                    f"a FILE block for {path or 'no path'}: a repair rewrites only the draft's own "
+                    f"files ({', '.join(paths)})"
+                )
+    if not edits and not files and not problems:
+        problems.append(
+            "the answer has no edit block (### <path>, then <<<<<<< OLD ... ======= ... "
+            ">>>>>>> NEW)"
+        )
+    return edits, files, problems
+
+
+# --- one round -----------------------------------------------------------------------------------
+
+
+async def _apply(
+    answer: str,
+    base_edits: list[dict[str, str]],
+    base_files: list[dict[str, str]],
+    live: dict[str, str | None],
+    state: dict[str, str | None],
+    read: Read,
+    tests: list[str],
+) -> tuple[list[dict[str, str]], list[dict[str, str]], list[str], list[str]]:
+    """The draft with the answer applied: ``(edits, files, problems, notes)``. ``tests``: existing
+    test files the failure names, open to edits that keep their assertions."""
+    own = {f["path"]: f["content"] for f in base_files}
+    edited = list(dict.fromkeys(e["path"] for e in base_edits))
+    paths = [*own, *[p for p in edited if p not in own]]
+    paths += [p for p in tests if p not in paths]
+    texts = {p: (own.get(p) if p in own else state.get(p)) or "" for p in paths}
+    edits, rewritten, problems = parse_repair(answer, paths, texts)
+    if problems:
+        return base_edits, base_files, problems, []
+    new_own = dict(own)
+    for f in rewritten:
+        new_own[f["path"]] = f["content"]
+    more: list[dict[str, str]] = []
+    for path in dict.fromkeys(e["path"] for e in edits):
+        mine = [e for e in edits if e["path"] == path]
+        mine, bad = symbol_edits(mine, new_own.get(path, texts.get(path, "")), path)
+        # a symbol written back as it is says nothing about the other blocks (live 2026-12-12,
+        # 2.53: the fixed test was thrown away twice with it); an answer of only such blocks
+        # still "changes nothing"
+        problems += [b for b in bad if not b.endswith(SAME_SYMBOL)]
+        if path in new_own:  # a file of the draft: its text changes
+            _, misfit, after = check_edits(mine, {path: new_own[path]})
+            problems += misfit
+            if not misfit:
+                new_own[path] = after[path] or ""
+        else:
+            more += mine
+    all_edits = [*base_edits, *more]
+    _, misfit, after = check_edits(all_edits, live)
+    problems += misfit
+    if problems:
+        return base_edits, base_files, problems, []
+    files = [{"path": p, "content": t} for p, t in new_own.items()]
+    if all_edits == base_edits and files == base_files:
+        return base_edits, base_files, ["the answer changes nothing"], []
+    # the draft as it will stand, read without running anything
+    notes: list[str] = []
+    standing: dict[str, str] = {}
+    for f in files:
+        text, dropped = draft_checks.without_unused_imports(f["path"], f["content"])
+        text, tidied = draft_checks.tidy(f["path"], text)
+        notes += tidied + ([f"{f['path']}: unused imports removed"] if dropped else [])
+        f["content"] = text
+        standing[f["path"]] = text
+    edited = list(dict.fromkeys(e["path"] for e in all_edits))
+    problems += [
+        f"{p}: an existing test keeps its assertions; extend its fake or fix the code instead"
+        for p in tests
+        if weakened(live.get(p) or "", after.get(p) or "")
+    ]
+    for path in edited:
+        if after.get(path) is not None:
+            standing[path] = after[path] or ""
+    all_edits, added, imported = draft_checks.add_missing_imports(all_edits, files, after)
+    notes += imported
+    for f in files:
+        f["content"] = added.get(f["path"], f["content"])
+    standing.update(added)
+
+    async def read_now(want: list[str]) -> dict[str, str | None]:
+        fresh = [p for p in want if p not in standing]
+        got = await read(fresh) if fresh else {}
+        return {p: standing[p] if p in standing else got.get(p) for p in want}
+
+    for path, text in standing.items():
+        problems += draft_checks.file_problems(
+            path, text, new=path in new_own, before=live.get(path) if path not in new_own else None
+        )
+    problems += await draft_checks.import_problems(standing, read_now)
+    problems += await draft_checks.attribute_problems(
+        standing, read_now, {p: live.get(p) for p in standing if p not in new_own}
+    )
+    return all_edits, files, problems, notes
+
+
+async def run_repair(
+    ask: Ask,
+    read: Read,
+    task: str,
+    summary: str,
+    edits: list[dict[str, str]],
+    files: list[dict[str, str]],
+    why: str,
+    output: str,
+) -> Outcome:
+    """One round: the red draft (``edits``, ``files``) with its failure (``why``, the test
+    ``output``) to a fresh run of ``fix_repair``, its answer applied and checked; once more with the
+    reason when it does not fit. ``Outcome.failed`` says why no repaired draft came of it (the draft
+    is then the old one, unchanged)."""
+    out = Outcome(summary=summary, edits=list(edits), files=list(files))
+    paths = sorted({e["path"] for e in edits} | {f["path"] for f in files})
+    live = await read(paths)
+    _, misfit, after = check_edits(edits, live)
+    if misfit:
+        out.failed = "der Entwurf passt nicht mehr zum Code: " + "; ".join(misfit)[:1500]
+        return out
+    state: dict[str, str | None] = {**after, **{f["path"]: f["content"] for f in files}}
+    failure = failure_text(why, output)
+    tests = [p for p, t in (await read(named_tests(failure, set(paths)))).items() if t is not None]
+    if tests:
+        live |= await read(tests)
+        state |= {p: live[p] for p in tests}
+    defs = await definitions(named_symbols(failure), state, read)
+    offers = await module_offers(failure, state, read)
+    if offers:
+        defs = f"{defs}\n\n{offers}".strip()[: DEFINITIONS_CHARS + len(offers)]
+    out.log.append(
+        "Reparatur: "
+        + (f"Definitionen von {', '.join(named_symbols(failure))}" if defs else "ohne Definitionen")
+    )
+    inputs: dict[str, Any] = {
+        "task": task[-TASK_CHARS:],
+        "draft": draft_view(edits, files, state, failure)
+        + (
+            "\n\nRed tests of the live code you may extend (their fakes; keep every assertion): "
+            + ", ".join(tests)
+            if tests
+            else ""
+        ),
+        "failure": failure,
+        "definitions": defs or "(none named)",
+        "hint": "",
+    }
+    problems: list[str] = []
+    for attempt in (1, 2):
+        answer, model = await ask(PROGRAM, inputs)
+        new_edits, new_files, problems, notes = await _apply(
+            answer, edits, files, live, state, read, tests
+        )
+        if not problems:
+            out.edits, out.files = new_edits, new_files
+            out.log += notes
+            out.log.append(
+                f"Reparatur ({model or '?'}): ok" + (" im 2. Versuch" if attempt > 1 else "")
+            )
+            await within_limit(out, read)
+            return out
+        out.log.append(f"Reparatur ({model or '?'}): abgelehnt: {'; '.join(problems)[:300]}")
+        inputs["hint"] = (
+            "\nYOUR LAST ANSWER WAS REFUSED: "
+            + "; ".join(problems)[:3000]
+            + "\nWrite it again: copy OLD texts verbatim from the draft above, one '### <path>' "
+            "line above the blocks of each file.\n"
+        )
+    out.failed = "die Reparatur passte zweimal nicht: " + "; ".join(problems)[:1500]
+    return out
