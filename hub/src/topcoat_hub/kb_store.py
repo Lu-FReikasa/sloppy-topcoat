@@ -236,6 +236,28 @@ def stale(page: KbPage, today: date | None = None) -> bool:
         return True
 
 
+_Planned = tuple[KbPage | None, Parsed | None, str]
+
+
+def _vetted(text: str, name: str) -> Parsed:
+    """A page's text parsed and checked: the name the request gives is the header's, and the
+    secret filter finds nothing (else a refusal that names the line and the rule)."""
+    parsed = parse(text)
+    if name and name != parsed.name:
+        raise KbError("name_mismatch", f"the header says '{parsed.name}', not '{name}'", name)
+    found = secret_in(parsed.text)
+    if found:
+        line, rule = found
+        where = f"line {line}" if line else "the text"
+        raise KbError(
+            "secret",
+            f"{parsed.name}: {where} holds what the secret filter calls '{rule}'; replace the "
+            "value with a placeholder (secrets never go into the knowledge base)",
+            parsed.name,
+        )
+    return parsed
+
+
 @dataclass
 class Edit:
     """One page of a change: its new text, or its deletion."""
@@ -371,30 +393,29 @@ class KbStore:
             raise KbError("empty", "a change needs at least one page")
         if len(edits) > PAGES_PER_CHANGE:
             raise KbError("too_many", f"at most {PAGES_PER_CHANGE} pages in one change")
-        planned: list[tuple[KbPage | None, Parsed | None, str]] = []
+        planned, warnings = await self._plan(edits)
+        if not planned:
+            return None, warnings
+        change = KbChange(user_id=self.user_id, author=author, kind=kind, reason=reason)
+        self.db.add(change)
+        await self.db.flush()
+        for current, parsed, name in planned:
+            await self._write(change.id, current, parsed, name)
+        await self.db.flush()
+        return change, warnings
+
+    async def _plan(self, edits: list[Edit]) -> tuple[list[_Planned], list[str]]:
+        """Every edit checked (header, name, secrets, duplicates, deletions, aliases) before
+        anything is written; an unchanged page is left out."""
+        planned: list[_Planned] = []
         seen: set[str] = set()
         warnings: list[str] = []
         for edit in edits:
             name = (edit.name or "").strip().lower()
             parsed: Parsed | None = None
             if not edit.delete:
-                parsed = parse(edit.text or "")
-                if name and name != parsed.name:
-                    raise KbError(
-                        "name_mismatch", f"the header says '{parsed.name}', not '{name}'", name
-                    )
+                parsed = _vetted(edit.text or "", name)
                 name = parsed.name
-                found = secret_in(parsed.text)
-                if found:
-                    line, rule = found
-                    where = f"line {line}" if line else "the text"
-                    raise KbError(
-                        "secret",
-                        f"{name}: {where} holds what the secret filter calls '{rule}'; "
-                        "replace the value with a placeholder "
-                        "(secrets never go into the knowledge base)",
-                        name,
-                    )
                 warnings += parsed.warnings
             if name in seen:
                 raise KbError("duplicate", f"'{name}' twice in one change", name)
@@ -412,47 +433,42 @@ class KbStore:
                 continue  # unchanged: not part of the change
             planned.append((current, parsed, name))
         warnings += await self._alias_clashes([p for _, p, _ in planned if p is not None])
-        if not planned:
-            return None, warnings
-        change = KbChange(user_id=self.user_id, author=author, kind=kind, reason=reason)
-        self.db.add(change)
-        await self.db.flush()
+        return planned, warnings
+
+    async def _write(
+        self, change_id: int, current: KbPage | None, parsed: Parsed | None, name: str
+    ) -> None:
+        """One page of a change: its new version (or its deletion) and the row as it stands."""
         now = datetime.now(UTC)
-        for current, parsed, name in planned:
-            if parsed is None:
-                if current is None:  # checked above: a deletion needs a page
-                    raise KbError("not_found", f"no page '{name}' to delete", name)
-                current.deleted = True
-                current.version += 1
-                current.updated_at = now
-                self.db.add(
-                    KbPageVersion(
-                        page_id=current.id,
-                        change_id=change.id,
-                        number=current.version,
-                        content="",
-                        deleted=True,
-                    )
-                )
-                continue
-            if current is None:
-                current = KbPage(user_id=self.user_id, name=name, version=0)
-                self.db.add(current)
-            self._fill(current, parsed)
-            current.deleted = False
-            current.version = (current.version or 0) + 1
+        if parsed is None:
+            if current is None:  # checked in _plan: a deletion needs a page
+                raise KbError("not_found", f"no page '{name}' to delete", name)
+            current.deleted = True
+            current.version += 1
             current.updated_at = now
-            await self.db.flush()
             self.db.add(
                 KbPageVersion(
                     page_id=current.id,
-                    change_id=change.id,
+                    change_id=change_id,
                     number=current.version,
-                    content=parsed.text,
+                    content="",
+                    deleted=True,
                 )
             )
+            return
+        if current is None:
+            current = KbPage(user_id=self.user_id, name=name, version=0)
+            self.db.add(current)
+        self._fill(current, parsed)
+        current.deleted = False
+        current.version = (current.version or 0) + 1
+        current.updated_at = now
         await self.db.flush()
-        return change, warnings
+        self.db.add(
+            KbPageVersion(
+                page_id=current.id, change_id=change_id, number=current.version, content=parsed.text
+            )
+        )
 
     @staticmethod
     def _fill(row: KbPage, parsed: Parsed) -> None:

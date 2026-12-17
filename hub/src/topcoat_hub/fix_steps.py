@@ -582,10 +582,13 @@ def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
         plan.steps, _ = merge_new_files(plan.steps)
     created: set[str] = set()
     for s in plan.steps:
+        if s.where == "file" and files.get(s.path) is not None and s.path not in created:
+            # the plan writes a file new that exists (live 2026-12-16, 2.56: sheet_tools.py planned
+            # as a new module twice, refused twice): the new code goes to the end of the file, as
+            # the "new" place of a symbol does; the draft sees "end" and appends
+            s.where, s.symbol, s.anchor = "end", "", ""
         if s.where == "file":
-            if files.get(s.path) is not None:
-                problems.append(f"step {s.n}: {s.path} exists already; change it with in/after/end")
-            elif s.path in created:
+            if s.path in created:
                 problems.append(f"step {s.n}: {s.path} is written in one step (where: file)")
             created.add(s.path)
             continue
