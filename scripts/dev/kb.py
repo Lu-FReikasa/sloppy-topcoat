@@ -103,10 +103,16 @@ def main(argv: list[str]) -> int:
             print(f"{p['kind']:<9} {p['name']:<28} {day} {p['verified_how']:<9}{mark} {p['title']}")
     elif args.cmd == "get":
         # bytes as they are: a page fetched, edited and put back must not gain CRLF on Windows
-        sys.stdout.buffer.write(call("GET", f"/api/kb/pages/{q(args.name)}")["text"].encode("utf-8"))
+        sys.stdout.buffer.write(
+            call("GET", f"/api/kb/pages/{q(args.name)}")["text"].encode("utf-8")
+        )
     elif args.cmd == "put":
         pages = [{"text": Path(f).read_text(encoding="utf-8")} for f in args.files]
-        body = {"reason": args.reason, "kind": "import" if args.as_import else "edit", "pages": pages}
+        body = {
+            "reason": args.reason,
+            "kind": "import" if args.as_import else "edit",
+            "pages": pages,
+        }
         _print_change(call("POST", "/api/kb/changes", body))
     elif args.cmd == "delete":
         body = {"reason": args.reason, "pages": [{"name": args.name, "delete": True}]}
