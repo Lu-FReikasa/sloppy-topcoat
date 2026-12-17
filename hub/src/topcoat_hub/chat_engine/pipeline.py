@@ -130,27 +130,35 @@ async def _row_stands_in(state: Any, turn: Turn, exc: GatewayError) -> Any:
 
 async def _rest_of_row(state: Any, turn: Turn, exc: GatewayError) -> Any:
     """The node the row chose cannot serve (live 2026-12-13: the Akten chat was pinned to lu-pc,
-    which had no room for the model, while geonosis slept): the row's other nodes in its order,
-    the ones that are up first, a sleeping one last (its reservation wakes it, Gateway.candidates);
-    one its owner uses (a game) is left out. The first that takes it answers."""
+    which had no room for the model, while geonosis slept), or no node of the row could take it
+    and the hub's default model, asked without a node, cannot either (live 2026-12-17: lu-pc was
+    gaming, the chat row's laptop was not "able now", the default model is lu-pc's): the row's
+    nodes in its order, the ones that are up first, a sleeping one last (its reservation wakes it,
+    Gateway.candidates); one its owner uses (a game) is left out. The first that takes it
+    answers, and the answer names the node it stands in for."""
     away = turn.requested.partition("@")[2]
     row_chain = getattr(state.gateway.resolver, "row_chain", None)
-    if not away or row_chain is None:
+    if row_chain is None:
         raise exc
-    chain = await row_chain("answer", turn.row or turn.application or "chat")
-    rest = [(node, model) for node, model in dict.fromkeys(chain) if node != away]
-    states = {node: await state.gateway.node_state(node) for node, _ in rest}
-    rest = [e for e in rest if states[e[0]] not in BLOCKED_STATES]
+    chain = list(dict.fromkeys(await row_chain("answer", turn.row or turn.application or "chat")))
+    states = {node: await state.gateway.node_state(node) for node, _ in chain}
+    rest = [(n, m) for n, m in chain if n != away and states[n] not in BLOCKED_STATES]
     rest.sort(key=lambda e: states[e[0]] == "offline")  # stable: the row's order inside each
+    # whom the answer stands in for: the node that failed, else the row's first one its owner uses
+    passed = away or next((n for n, _ in chain if states[n] in BLOCKED_STATES), "")
     for node, model in rest:
         requested = f"{model}@{node}"
+        if requested == turn.requested:
+            continue
         try:
             placement = await state.gateway.reserve(requested)
         except GatewayError as again:
             _refused(requested, again)
             continue
         log.info("chat: %s not served (%s); %s stands in", turn.requested, exc.code, requested)
-        turn.chain_from, turn.chain_state = away, _passed_over(exc)
+        if passed:
+            turn.chain_from = passed
+            turn.chain_state = states.get(passed) if not away else _passed_over(exc)
         turn.requested, turn.model = requested, model
         return placement
     raise exc
