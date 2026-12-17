@@ -41,6 +41,7 @@ from sqlalchemy import select
 from topcoat_hub import build_info, code_symbols, draft_checks, failure_print, fix_selftest
 from topcoat_hub.agent_tests import ENDED_WITHOUT_RESULT
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
+from topcoat_hub.gateway import may_wake
 from topcoat_hub.models import AgentTask, IssueFix, Node, ProjectNode, User
 from topcoat_hub.tools import Caller, ToolError
 
@@ -1204,7 +1205,7 @@ class FixService:
         all of them when no workshop is there, is left out."""
         caller = Caller(user_id, True, "agent", application="dev")
         try:
-            node = await self._dev_node(caller)
+            node = await self._live_node(caller)
         except Exception as exc:
             log.warning("fix check: no workshop to read from, nothing is checked (%s)", exc)
             return {}
@@ -1223,7 +1224,7 @@ class FixService:
         capability is there (it needs a node release, D123) or the node does not switch it on."""
         caller = Caller(user_id, True, "agent", application="dev")
         try:
-            node = await self._dev_node(caller)
+            node = await self._live_node(caller)
             # #396: a dev node whose config does not switch repo.outline on (one paired before the
             # capability existed) is not asked: the call could only be refused, and every refusal
             # was an audit row (95 capability_disabled in three weeks)
@@ -1287,6 +1288,14 @@ class FixService:
         if not offers:
             raise FixError(409, "no_workshop", "no connected dev node offers the workshop")
         return uuid.UUID(str(offers[0]["node_id"]))
+
+    async def _live_node(self, caller: Caller) -> uuid.UUID:
+        """The workshop to read the live code from, woken when it sleeps and the work running now
+        may wake a node (live 2026-12-17, 2.65: a fix run the person started while the dev node
+        slept read nothing, so its fix check checked nothing). A timer's work does not wake it."""
+        if may_wake():
+            return await self._workshop(caller)
+        return await self._dev_node(caller)
 
     async def _workshop(self, caller: Caller) -> uuid.UUID:
         """The dev node with the workshop, woken when it sleeps: a sleeping node offers no tools,

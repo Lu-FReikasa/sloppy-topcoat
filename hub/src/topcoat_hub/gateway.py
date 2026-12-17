@@ -101,6 +101,12 @@ def asked_by_person() -> Iterator[None]:
         _PERSON_ASKED.reset(token)
 
 
+def may_wake() -> bool:
+    """Whether the work running now may wake a sleeping node: anything but a timer's or the hub's
+    own background work, unless the person asked for it (:func:`asked_by_person`)."""
+    return not (_IN_BACKGROUND_WORK.get() and not _PERSON_ASKED.get())
+
+
 # set while an embedding request is routed: it follows the ``embed`` row, not the row of the work
 # that asked (#944: a chat's row without the embedding node left recall without vectors)
 # (the hub's own embeddings only; a /v1 client's request keeps the ``api`` row)
@@ -1452,8 +1458,7 @@ class Gateway:
         try:
             return await self._candidates(model, pin)
         except GatewayError as exc:
-            timer_work = _IN_BACKGROUND_WORK.get() and not _PERSON_ASKED.get()
-            if exc.code != "model_unavailable" or self.waker is None or timer_work:
+            if exc.code != "model_unavailable" or self.waker is None or not may_wake():
                 raise
             asleep = await self._sleeping_house_nodes(model, pin)
             if not asleep:
