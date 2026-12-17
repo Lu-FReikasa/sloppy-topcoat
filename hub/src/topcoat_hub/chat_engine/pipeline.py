@@ -20,7 +20,13 @@ from topcoat_hub.chat_engine.common import (
     _error,
 )
 from topcoat_hub.chat_engine.turn import Turn, replace_old_answer
-from topcoat_hub.gateway import CONTEXT_FULL_MESSAGE, GatewayError, Upstream, is_context_full
+from topcoat_hub.gateway import (
+    BLOCKED_STATES,
+    CONTEXT_FULL_MESSAGE,
+    GatewayError,
+    Upstream,
+    is_context_full,
+)
 from topcoat_hub.job_log import set_job_context
 from topcoat_hub.memory import Recalled, is_followup
 from topcoat_hub.services import services
@@ -56,45 +62,98 @@ async def pipeline(
             outcome.set_result(_error(500, "internal_error", "the answer could not be started"))
 
 
+def _refused(requested: str, exc: GatewayError) -> None:
+    """Every refusal of a reservation in the log, with model, node and code (issue 2.58: a 503
+    left neither a log line nor a job record, and its code could not be found afterwards)."""
+    model, _, node = requested.partition("@")
+    log.warning(
+        "chat: reservation refused: model=%s node=%s code=%s status=%s: %s",
+        model,
+        node or "-",
+        exc.code,
+        exc.status,
+        exc.message,
+    )
+
+
+def _passed_over(exc: GatewayError) -> str:
+    """The state node_chain gives a passed-over first entry, which the GUI knows ("paused" = kept
+    for other use)."""
+    if exc.code == "node_kept_free":
+        return "paused"
+    return "busy_gaming" if "busy" in exc.message else "offline"
+
+
 async def reserve(state: Any, turn: Turn) -> Any:
-    """The place for this answer. A model or node the person picked wins, but a pick that cannot
-    be served now (its machine is off, away or kept free) does not end in an error: the row of the
-    program in the table of applications answers instead, and the answer says whom it replaces
-    (the same label as any other hand-over to the next node)."""
+    """The place for this answer. Neither a pick of the person nor a node the row chose ends in an
+    error while another place can answer: a pick that cannot be served now (its machine is off,
+    away or kept free) hands over to the row of the program in the table of applications; a node
+    the row chose hands over to the row's next nodes, a sleeping one last, which is woken (issue
+    2.58, Lu 2026-12-17). The answer says whom it replaces. A model that is nowhere (404) stays an
+    error: a model the person named is not answered by another one in its place."""
     try:
         return await state.gateway.reserve(turn.requested)
     except GatewayError as exc:
-        if not turn.picked or not (exc.status == 503 or exc.code == "node_not_found"):
+        _refused(turn.requested, exc)
+        if not (exc.status == 503 or exc.code == "node_not_found"):
             raise
-        choice = await state.gateway.resolver.resolve(
-            "answer", application=turn.row or turn.application or "chat", if_none="first"
-        )
-        if choice.node is None or choice.requested == turn.requested:
-            raise
+        if turn.picked:
+            return await _row_stands_in(state, turn, exc)
+        return await _rest_of_row(state, turn, exc)
+
+
+async def _row_stands_in(state: Any, turn: Turn, exc: GatewayError) -> Any:
+    """A pick of the person that cannot be served now: the row answers instead."""
+    choice = await state.gateway.resolver.resolve(
+        "answer", application=turn.row or turn.application or "chat", if_none="first"
+    )
+    if choice.node is None or choice.requested == turn.requested:
+        raise exc
+    try:
+        placement = await state.gateway.reserve(choice.requested)
+    except GatewayError as again:
+        _refused(choice.requested, again)
+        raise exc from None
+    # why the pick was passed over, so a measured lane that ran elsewhere says why (live u-d07i)
+    log.info(
+        "chat: %s not served (%s: %s); %s stands in",
+        turn.requested,
+        exc.code,
+        exc.message,
+        choice.requested,
+    )
+    turn.chain_from = turn.requested.partition("@")[2] or turn.requested
+    turn.chain_state = _passed_over(exc)
+    turn.requested, turn.model = choice.requested, choice.model
+    return placement
+
+
+async def _rest_of_row(state: Any, turn: Turn, exc: GatewayError) -> Any:
+    """The node the row chose cannot serve (live 2026-12-13: the Akten chat was pinned to lu-pc,
+    which had no room for the model, while geonosis slept): the row's other nodes in its order,
+    the ones that are up first, a sleeping one last (its reservation wakes it, Gateway.candidates);
+    one its owner uses (a game) is left out. The first that takes it answers."""
+    away = turn.requested.partition("@")[2]
+    row_chain = getattr(state.gateway.resolver, "row_chain", None)
+    if not away or row_chain is None:
+        raise exc
+    chain = await row_chain("answer", turn.row or turn.application or "chat")
+    rest = [(node, model) for node, model in dict.fromkeys(chain) if node != away]
+    states = {node: await state.gateway.node_state(node) for node, _ in rest}
+    rest = [e for e in rest if states[e[0]] not in BLOCKED_STATES]
+    rest.sort(key=lambda e: states[e[0]] == "offline")  # stable: the row's order inside each
+    for node, model in rest:
+        requested = f"{model}@{node}"
         try:
-            placement = await state.gateway.reserve(choice.requested)
-        except GatewayError:
-            raise exc from None
-        away = turn.requested.partition("@")[2]
-        # why the pick was passed over: the row keeps its machine free, or it cannot serve now (the
-        # log names the code: model_unavailable, wake_timeout, ...), so a measured lane that ran
-        # elsewhere says why (live u-d07i)
-        log.info(
-            "chat: %s not served (%s: %s); %s stands in",
-            turn.requested,
-            exc.code,
-            exc.message,
-            choice.requested,
-        )
-        # the states node_chain gives a passed-over first entry, which the GUI knows ("paused" =
-        # kept for other use)
-        if exc.code == "node_kept_free":
-            why = "paused"
-        else:
-            why = "busy_gaming" if "busy" in exc.message else "offline"
-        turn.chain_from, turn.chain_state = away or turn.requested, why
-        turn.requested, turn.model = choice.requested, choice.model
+            placement = await state.gateway.reserve(requested)
+        except GatewayError as again:
+            _refused(requested, again)
+            continue
+        log.info("chat: %s not served (%s); %s stands in", turn.requested, exc.code, requested)
+        turn.chain_from, turn.chain_state = away, _passed_over(exc)
+        turn.requested, turn.model = requested, model
         return placement
+    raise exc
 
 
 async def pipeline_events(
