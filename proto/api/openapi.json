@@ -23912,6 +23912,7 @@
           "project",
           "wiki",
           "sheets",
+          "infra",
           "screen"
          ],
          "type": "string"

@@ -96,3 +96,17 @@ def test_a_step_that_writes_an_existing_file_new_appends_to_it() -> None:
     assert problems == []
     step = plan.steps[0]
     assert step.where == "end" and step.anchor == "pass"
+
+
+def test_a_file_that_does_not_parse_still_shows_its_constants() -> None:
+    from topcoat_hub import code_symbols
+
+    text = (
+        'LIMIT = 9_000  # a limit\nKINDS: tuple[str, ...] = ("a",)\n'
+        "x «masked:secret» y\n\ndef f():\n    pass\n"
+    )
+    names = {s.name: s.kind for s in code_symbols.symbols(f"{PKG}/x.py", text)}
+    assert names.get("LIMIT") == "const" and names.get("KINDS") == "const"
+    assert names.get("f") == "function"
+    found, _ = code_symbols.find(f"{PKG}/x.py", text, "LIMIT")
+    assert [s.name for s in found] == ["LIMIT"]

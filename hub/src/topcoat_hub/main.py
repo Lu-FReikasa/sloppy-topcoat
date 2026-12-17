@@ -89,6 +89,7 @@ from topcoat_hub.incognito import IncognitoService
 from topcoat_hub.inventory import InventoryService
 from topcoat_hub.issue_fixes import FixService
 from topcoat_hub.job_log import JobLog
+from topcoat_hub.kb_tools import KbTools
 from topcoat_hub.knowledge import KnowledgeService
 from topcoat_hub.lab_digest import LabDigests
 from topcoat_hub.live import EventBus, NodeSessions
@@ -307,6 +308,7 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
             browser_shot=settings.browser_shot_allowed,
             wiki=WikiTools(s.sessionmaker),
             sheets=SheetTools(s.sessionmaker),
+            kb=KbTools(s.sessionmaker),
             downloads=s.downloads,
             fit=FitService(s.sessionmaker),  # will a model fit a node (#672)
         ),

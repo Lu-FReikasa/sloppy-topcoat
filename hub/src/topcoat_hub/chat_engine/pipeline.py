@@ -334,6 +334,7 @@ async def pipeline_events(
         notes = chat.notes_context([n.prompt_line() for n in recalled])
         notes = await steps._brief_block(request, user, turn) + notes
         notes = await steps._akten_block(request, user, turn) + notes
+        notes = await steps._kb_core_block(request, user, turn) + notes
         if turn.segment_block:  # the hand-over comes first, capped by what the context allows
             cap = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
             notes = turn.segment_block[:cap] + notes
