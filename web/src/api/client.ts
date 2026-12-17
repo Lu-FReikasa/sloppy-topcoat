@@ -80,6 +80,12 @@ import type {
   BackgroundTask,
   SchedulingUpdate,
   SchedulingView,
+  PolicyHistory,
+  KbChangeResult,
+  KbHistory,
+  KbPageEdit,
+  KbPageList,
+  KbPageView,
   ApplicationRow,
   ApplicationsView,
   BlockCatalogue,
@@ -253,7 +259,12 @@ function errorFromBody(
 }
 
 /** A research run's status as the hub sends it: the block engine's words, "ok" = finished well (#860). */
-export const RESEARCH_STATUSES = ["running", "ok", "failed", "stopped"] as const;
+export const RESEARCH_STATUSES = [
+  "running",
+  "ok",
+  "failed",
+  "stopped",
+] as const;
 export type ResearchStatus = (typeof RESEARCH_STATUSES)[number];
 
 /** A research the hub runs for the person (api/research.py). */
@@ -286,7 +297,10 @@ export class ApiClient {
 
   /** The one-time nonce of an approval card (D130) as a header, asked for right before the click;
    *  without a sign-in session (a token) there is none and the click needs none. */
-  private async card(kind: string, target: string): Promise<Record<string, string>> {
+  private async card(
+    kind: string,
+    target: string,
+  ): Promise<Record<string, string>> {
     if (this.token !== SESSION) return {};
     const { nonce } = await this.request<{ nonce: string | null }>(
       "POST",
@@ -369,7 +383,10 @@ export class ApiClient {
   }
 
   releaseBuild(id: string): Promise<ReleaseBuild> {
-    return this.request("GET", `/api/releases/builds/${encodeURIComponent(id)}`);
+    return this.request(
+      "GET",
+      `/api/releases/builds/${encodeURIComponent(id)}`,
+    );
   }
 
   releaseManifests(id: string, channel: string): Promise<ReleasePreview> {
@@ -382,9 +399,17 @@ export class ApiClient {
   /** Publish with the signatures the browser made; the key never goes along. */
   publishRelease(
     id: string,
-    body: { channel: string; created: string; signatures: Record<string, string> },
+    body: {
+      channel: string;
+      created: string;
+      signatures: Record<string, string>;
+    },
   ): Promise<ReleaseBuild> {
-    return this.request("POST", `/api/releases/builds/${encodeURIComponent(id)}/publish`, body);
+    return this.request(
+      "POST",
+      `/api/releases/builds/${encodeURIComponent(id)}/publish`,
+      body,
+    );
   }
 
   me(): Promise<Me> {
@@ -394,12 +419,18 @@ export class ApiClient {
   // --- chat (E2-01) ----------------------------------------------------------------------
 
   /** `channel`: only text or only voice conversations (D127 V5). */
-  listConversations(q?: string, channel?: "text" | "voice"): Promise<Conversation[]> {
+  listConversations(
+    q?: string,
+    channel?: "text" | "voice",
+  ): Promise<Conversation[]> {
     const params = new URLSearchParams();
     if (q?.trim()) params.set("q", q.trim());
     if (channel) params.set("channel", channel);
     const query = params.toString();
-    return this.request<Conversation[]>("GET", `/api/conversations${query ? `?${query}` : ""}`);
+    return this.request<Conversation[]>(
+      "GET",
+      `/api/conversations${query ? `?${query}` : ""}`,
+    );
   }
 
   createConversation(
@@ -415,7 +446,11 @@ export class ApiClient {
       /** A voice conversation (D127 V5); text when left out. */
       channel?: "text" | "voice";
       /** Where it was started: a desktop window's view, ids and title (Clipper at a window). */
-      context?: { module: string; props: Record<string, string | number | boolean>; title: string };
+      context?: {
+        module: string;
+        props: Record<string, string | number | boolean>;
+        title: string;
+      };
     } = {},
   ) {
     return this.request<Conversation>("POST", "/api/conversations", body);
@@ -491,7 +526,8 @@ export class ApiClient {
 
   /** The work cards of a conversation: what the secretary handed on in it (D112, #37). */
   conversationOrders(id: string, language?: string): Promise<WorkCard[]> {
-    const q = language === "de" || language === "en" ? `?language=${language}` : "";
+    const q =
+      language === "de" || language === "en" ? `?language=${language}` : "";
     return this.request<WorkCard[]>(
       "GET",
       `/api/conversations/${encodeURIComponent(id)}/orders${q}`,
@@ -503,7 +539,8 @@ export class ApiClient {
     orderId: string,
     language?: string,
   ): Promise<{ conversation_id: string; application: string }> {
-    const q = language === "de" || language === "en" ? `?language=${language}` : "";
+    const q =
+      language === "de" || language === "en" ? `?language=${language}` : "";
     return this.request<{ conversation_id: string; application: string }>(
       "POST",
       `/api/orders/${encodeURIComponent(orderId)}/direct${q}`,
@@ -512,7 +549,8 @@ export class ApiClient {
 
   /** "Try again" on a failed work card (D138): the order's task starts anew; the card as it is now. */
   retryOrder(orderId: string, language?: string): Promise<WorkCard> {
-    const q = language === "de" || language === "en" ? `?language=${language}` : "";
+    const q =
+      language === "de" || language === "en" ? `?language=${language}` : "";
     return this.request<WorkCard>(
       "POST",
       `/api/orders/${encodeURIComponent(orderId)}/retry${q}`,
@@ -559,7 +597,10 @@ export class ApiClient {
    *  answers that still wait for it. */
   reviewLights(
     conversationId: string,
-  ): Promise<{ lights: Record<string, "ok" | "hint" | "error">; waiting: number[] }> {
+  ): Promise<{
+    lights: Record<string, "ok" | "hint" | "error">;
+    waiting: number[];
+  }> {
     return this.request(
       "GET",
       `/api/conversations/${encodeURIComponent(conversationId)}/review-lights`,
@@ -696,11 +737,16 @@ export class ApiClient {
   sheet(id: string, params: SheetViewParams = {}): Promise<SheetDetail> {
     const q = new URLSearchParams();
     if (params.instrument) q.set("instrument", params.instrument);
-    if (params.capo_view !== undefined) q.set("capo_view", String(params.capo_view));
+    if (params.capo_view !== undefined)
+      q.set("capo_view", String(params.capo_view));
     // 0 is sent too: it is the original key, while a left-out value is the sheet's remembered one
-    if (params.transpose !== undefined) q.set("transpose", String(params.transpose));
+    if (params.transpose !== undefined)
+      q.set("transpose", String(params.transpose));
     const qs = q.toString();
-    return this.request<SheetDetail>("GET", `/api/sheets/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`);
+    return this.request<SheetDetail>(
+      "GET",
+      `/api/sheets/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`,
+    );
   }
 
   sheetCreate(body: {
@@ -714,35 +760,64 @@ export class ApiClient {
   }
 
   sheetUpdate(id: string, patch: SheetPatch): Promise<SheetDetail> {
-    return this.request<SheetDetail>("PATCH", `/api/sheets/${encodeURIComponent(id)}`, patch);
+    return this.request<SheetDetail>(
+      "PATCH",
+      `/api/sheets/${encodeURIComponent(id)}`,
+      patch,
+    );
   }
 
   sheetDelete(id: string): Promise<void> {
-    return this.request<void>("DELETE", `/api/sheets/${encodeURIComponent(id)}`);
+    return this.request<void>(
+      "DELETE",
+      `/api/sheets/${encodeURIComponent(id)}`,
+    );
   }
 
   /** The sheet against one of its sources (by index) or another sheet of the person (an older or
    *  newer version of the song): what differs from `id` to the other. */
-  sheetCompare(id: string, against: { source: number } | { other: string }): Promise<SheetComparison> {
-    const qs = "source" in against ? `source=${against.source}` : `other=${encodeURIComponent(against.other)}`;
-    return this.request<SheetComparison>("GET", `/api/sheets/${encodeURIComponent(id)}/compare?${qs}`);
+  sheetCompare(
+    id: string,
+    against: { source: number } | { other: string },
+  ): Promise<SheetComparison> {
+    const qs =
+      "source" in against
+        ? `source=${against.source}`
+        : `other=${encodeURIComponent(against.other)}`;
+    return this.request<SheetComparison>(
+      "GET",
+      `/api/sheets/${encodeURIComponent(id)}/compare?${qs}`,
+    );
   }
 
   setlists(): Promise<{ setlists: Setlist[] }> {
     return this.request<{ setlists: Setlist[] }>("GET", "/api/sheets/setlists");
   }
 
-  setlistCreate(body: { name: string; items?: SetlistItem[] }): Promise<Setlist> {
+  setlistCreate(body: {
+    name: string;
+    items?: SetlistItem[];
+  }): Promise<Setlist> {
     return this.request<Setlist>("POST", "/api/sheets/setlists", body);
   }
 
   /** Only the fields given change; items is the whole new order. */
-  setlistUpdate(id: string, patch: { name?: string; items?: SetlistItem[] }): Promise<Setlist> {
-    return this.request<Setlist>("PATCH", `/api/sheets/setlists/${encodeURIComponent(id)}`, patch);
+  setlistUpdate(
+    id: string,
+    patch: { name?: string; items?: SetlistItem[] },
+  ): Promise<Setlist> {
+    return this.request<Setlist>(
+      "PATCH",
+      `/api/sheets/setlists/${encodeURIComponent(id)}`,
+      patch,
+    );
   }
 
   setlistDelete(id: string): Promise<void> {
-    return this.request<void>("DELETE", `/api/sheets/setlists/${encodeURIComponent(id)}`);
+    return this.request<void>(
+      "DELETE",
+      `/api/sheets/setlists/${encodeURIComponent(id)}`,
+    );
   }
 
   sheetResearchStart(body: {
@@ -755,7 +830,10 @@ export class ApiClient {
   }
 
   sheetResearchJobs(): Promise<{ jobs: SheetResearchJob[] }> {
-    return this.request<{ jobs: SheetResearchJob[] }>("GET", "/api/sheets/research");
+    return this.request<{ jobs: SheetResearchJob[] }>(
+      "GET",
+      "/api/sheets/research",
+    );
   }
 
   // --- the wiki: pages taken over from projects, released by a click ---------------------------
@@ -766,15 +844,25 @@ export class ApiClient {
 
   wikiPage(id: string, version?: number): Promise<WikiPageDetail> {
     const q = version ? `?version=${version}` : "";
-    return this.request<WikiPageDetail>("GET", `/api/wiki/pages/${encodeURIComponent(id)}${q}`);
+    return this.request<WikiPageDetail>(
+      "GET",
+      `/api/wiki/pages/${encodeURIComponent(id)}${q}`,
+    );
   }
 
   wikiUpdatePage(id: string, patch: WikiPagePatch): Promise<WikiPage> {
-    return this.request<WikiPage>("PATCH", `/api/wiki/pages/${encodeURIComponent(id)}`, patch);
+    return this.request<WikiPage>(
+      "PATCH",
+      `/api/wiki/pages/${encodeURIComponent(id)}`,
+      patch,
+    );
   }
 
   wikiRenameFolder(old: string, next: string): Promise<{ moved: number }> {
-    return this.request<{ moved: number }>("POST", "/api/wiki/folders/rename", { old, new: next });
+    return this.request<{ moved: number }>("POST", "/api/wiki/folders/rename", {
+      old,
+      new: next,
+    });
   }
 
   wikiDiff(id: string, from: number, to: number): Promise<ReportDiff> {
@@ -785,7 +873,11 @@ export class ApiClient {
   }
 
   /** What taking a document of the Ablage into the wiki would do (changes nothing). */
-  wikiAblagePreview(kind: string, id: string, lang: string): Promise<WikiTakeOver> {
+  wikiAblagePreview(
+    kind: string,
+    id: string,
+    lang: string,
+  ): Promise<WikiTakeOver> {
     return this.request<WikiTakeOver>(
       "GET",
       `/api/wiki/ablage/${encodeURIComponent(kind)}/${encodeURIComponent(id)}?lang=${encodeURIComponent(lang)}`,
@@ -793,7 +885,11 @@ export class ApiClient {
   }
 
   /** The person's click: a document of the Ablage becomes a page in its application's folder. */
-  wikiAblageTakeOver(kind: string, id: string, lang: string): Promise<WikiPage & { version: number }> {
+  wikiAblageTakeOver(
+    kind: string,
+    id: string,
+    lang: string,
+  ): Promise<WikiPage & { version: number }> {
     return this.request<WikiPage & { version: number }>(
       "POST",
       `/api/wiki/ablage/${encodeURIComponent(kind)}/${encodeURIComponent(id)}?lang=${encodeURIComponent(lang)}`,
@@ -802,17 +898,25 @@ export class ApiClient {
 
   /** What taking this document into the wiki would do (changes nothing). */
   wikiTakeOverPreview(nodeId: string): Promise<WikiTakeOver> {
-    return this.request<WikiTakeOver>("GET", `/api/project/nodes/${encodeURIComponent(nodeId)}/wiki`);
+    return this.request<WikiTakeOver>(
+      "GET",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/wiki`,
+    );
   }
 
   /** The person's click on the preview card: a new page or the next version of it. */
   wikiTakeOver(nodeId: string): Promise<WikiPage & { version: number }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(nodeId)}/wiki`);
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/wiki`,
+    );
   }
 
   /** With ``application``: only the tools that application allows (its ceiling). */
   chatTools(application?: string): Promise<ChatToolsOverview> {
-    const q = application ? `?application=${encodeURIComponent(application)}` : "";
+    const q = application
+      ? `?application=${encodeURIComponent(application)}`
+      : "";
     return this.request<ChatToolsOverview>("GET", `/api/chat/tools${q}`);
   }
 
@@ -822,7 +926,11 @@ export class ApiClient {
 
   /** Whether push to talk can work for this person now (D127): a node offers speech to text,
    *  and text to speech for the answers. */
-  voiceStatus(): Promise<{ transcribe: boolean; speak: boolean; dialogue?: boolean }> {
+  voiceStatus(): Promise<{
+    transcribe: boolean;
+    speak: boolean;
+    dialogue?: boolean;
+  }> {
     return this.request("GET", "/api/voice");
   }
 
@@ -1068,14 +1176,20 @@ export class ApiClient {
     id: string,
     body: { application?: string | null; tags?: string[] },
   ): Promise<MemoryItem> {
-    return this.request<MemoryItem>("PATCH", `/api/memory/${encodeURIComponent(id)}/placement`, body);
+    return this.request<MemoryItem>(
+      "PATCH",
+      `/api/memory/${encodeURIComponent(id)}/placement`,
+      body,
+    );
   }
 
   memorySort(): Promise<{ suggestions: MemorySortSuggestion[] }> {
     return this.request("GET", "/api/memory/sort");
   }
 
-  applyMemorySort(assignments: { id: string; application: string | null }[]): Promise<{ moved: number }> {
+  applyMemorySort(
+    assignments: { id: string; application: string | null }[],
+  ): Promise<{ moved: number }> {
     return this.request("POST", "/api/memory/sort", { assignments });
   }
 
@@ -1083,7 +1197,11 @@ export class ApiClient {
     return this.request("GET", "/api/memory/tags");
   }
 
-  createMemoryTag(body: { name: string; parent_id: string; description?: string }): Promise<MemoryTagTree> {
+  createMemoryTag(body: {
+    name: string;
+    parent_id: string;
+    description?: string;
+  }): Promise<MemoryTagTree> {
     return this.request("POST", "/api/memory/tags", body);
   }
 
@@ -1100,11 +1218,19 @@ export class ApiClient {
       reviewed?: boolean;
     },
   ): Promise<MemoryTagTree> {
-    return this.request("PATCH", `/api/memory/tags/${encodeURIComponent(id)}`, body);
+    return this.request(
+      "PATCH",
+      `/api/memory/tags/${encodeURIComponent(id)}`,
+      body,
+    );
   }
 
   mergeMemoryTag(id: string, into: string): Promise<MemoryTagTree> {
-    return this.request("POST", `/api/memory/tags/${encodeURIComponent(id)}/merge`, { into });
+    return this.request(
+      "POST",
+      `/api/memory/tags/${encodeURIComponent(id)}/merge`,
+      { into },
+    );
   }
 
   deleteMemoryTag(id: string): Promise<MemoryTagTree> {
@@ -1213,11 +1339,17 @@ export class ApiClient {
 
   /** What the cross-check told a program (or the person: `person`). */
   memoryReports(recipient: string): Promise<{ reports: MemoryReport[] }> {
-    return this.request("GET", `/api/memory/reports?recipient=${encodeURIComponent(recipient)}`);
+    return this.request(
+      "GET",
+      `/api/memory/reports?recipient=${encodeURIComponent(recipient)}`,
+    );
   }
 
   markReportSeen(id: string): Promise<{ id: string; status: string }> {
-    return this.request("POST", `/api/memory/reports/${encodeURIComponent(id)}/seen`);
+    return this.request(
+      "POST",
+      `/api/memory/reports/${encodeURIComponent(id)}/seen`,
+    );
   }
 
   crosscheckMemory(): Promise<{ started: boolean }> {
@@ -1252,7 +1384,6 @@ export class ApiClient {
       `/api/memory/${encodeURIComponent(id)}/archive`,
     );
   }
-
 
   /** Send a message and stream the answer. Aborting `signal` is the stop button. */
   sendMessage(
@@ -1293,7 +1424,12 @@ export class ApiClient {
       this.onUnauthorized?.();
       throw new UnauthorizedError();
     }
-    if (!res.ok) throw new ApiError(res.status, "not_found", "the image could not be loaded");
+    if (!res.ok)
+      throw new ApiError(
+        res.status,
+        "not_found",
+        "the image could not be loaded",
+      );
     return URL.createObjectURL(await res.blob());
   }
 
@@ -1348,7 +1484,10 @@ export class ApiClient {
     return this.request<ParamsView>("GET", "/api/admin/params");
   }
 
-  setParam(key: string, value: unknown): Promise<{ key: string; value: unknown }> {
+  setParam(
+    key: string,
+    value: unknown,
+  ): Promise<{ key: string; value: unknown }> {
     return this.request<{ key: string; value: unknown }>(
       "PUT",
       `/api/admin/params/${encodeURIComponent(key)}`,
@@ -1375,7 +1514,11 @@ export class ApiClient {
   }
 
   importParams(preset: ParamPreset): Promise<{ applied: string[] }> {
-    return this.request<{ applied: string[] }>("PUT", "/api/admin/params/import", preset);
+    return this.request<{ applied: string[] }>(
+      "PUT",
+      "/api/admin/params/import",
+      preset,
+    );
   }
 
   // --- the incognito folder (docs/PLATFORM.md, 3.9) ------------------------------------------------
@@ -1393,14 +1536,20 @@ export class ApiClient {
   }
 
   updateIncognitoTab(id: string, internet: boolean): Promise<IncognitoTab> {
-    return this.request("PATCH", `/api/incognito/${encodeURIComponent(id)}`, { internet });
+    return this.request("PATCH", `/api/incognito/${encodeURIComponent(id)}`, {
+      internet,
+    });
   }
 
   sendIncognito(
     id: string,
     content: string,
     images: string[] = [],
-  ): Promise<{ message: IncognitoMessage; asked?: IncognitoMessage; tab: IncognitoTab }> {
+  ): Promise<{
+    message: IncognitoMessage;
+    asked?: IncognitoMessage;
+    tab: IncognitoTab;
+  }> {
     return this.request(
       "POST",
       `/api/incognito/${encodeURIComponent(id)}/messages`,
@@ -1409,7 +1558,10 @@ export class ApiClient {
   }
 
   deleteIncognitoTab(id: string): Promise<void> {
-    return this.request<void>("DELETE", `/api/incognito/${encodeURIComponent(id)}`);
+    return this.request<void>(
+      "DELETE",
+      `/api/incognito/${encodeURIComponent(id)}`,
+    );
   }
 
   // --- hand-over between applications (docs/PLATFORM.md, 3.8) --------------------------------------
@@ -1429,9 +1581,18 @@ export class ApiClient {
 
   /** Sending binds to the dossier the person saw; a dossier that holds a secret needs the
    *  explicit approval of this click (approveCritical). */
-  async sendHandover(id: string, hash: string, approveCritical = false): Promise<Handover> {
+  async sendHandover(
+    id: string,
+    hash: string,
+    approveCritical = false,
+  ): Promise<Handover> {
     const body = approveCritical ? { hash, approve_critical: true } : { hash };
-    return this.request("POST", `/api/handovers/${encodeURIComponent(id)}/send`, body, await this.card("handover", id));
+    return this.request(
+      "POST",
+      `/api/handovers/${encodeURIComponent(id)}/send`,
+      body,
+      await this.card("handover", id),
+    );
   }
 
   /** The machines the nodes run on, with the nodes on each. */
@@ -1447,12 +1608,17 @@ export class ApiClient {
   }
 
   /** The Akte of a hand-over as the Markdown text the person reads. */
-  handoverFile(id: string): Promise<{ id: string; markdown: string; knowledge_path: string | null }> {
+  handoverFile(
+    id: string,
+  ): Promise<{ id: string; markdown: string; knowledge_path: string | null }> {
     return this.request("GET", `/api/handovers/${encodeURIComponent(id)}/file`);
   }
 
   cancelHandover(id: string): Promise<Handover> {
-    return this.request("POST", `/api/handovers/${encodeURIComponent(id)}/cancel`);
+    return this.request(
+      "POST",
+      `/api/handovers/${encodeURIComponent(id)}/cancel`,
+    );
   }
 
   // --- the project application (brief PPH-01-planning-app) -------------------------------
@@ -1469,40 +1635,88 @@ export class ApiClient {
   }
 
   projectProject(id: string): Promise<ProjectDetail> {
-    return this.request("GET", `/api/project/projects/${encodeURIComponent(id)}`);
+    return this.request(
+      "GET",
+      `/api/project/projects/${encodeURIComponent(id)}`,
+    );
   }
 
   updateProject(id: string, body: ProjectPatch): Promise<Project> {
-    return this.request("PATCH", `/api/project/projects/${encodeURIComponent(id)}`, body);
+    return this.request(
+      "PATCH",
+      `/api/project/projects/${encodeURIComponent(id)}`,
+      body,
+    );
   }
 
   /** Close an Akte with a reason (D138): read-only until it is reopened. */
-  closeProject(id: string, body: { revision: number; reason: string }): Promise<Project> {
-    return this.request("POST", `/api/project/projects/${encodeURIComponent(id)}/close`, body);
+  closeProject(
+    id: string,
+    body: { revision: number; reason: string },
+  ): Promise<Project> {
+    return this.request(
+      "POST",
+      `/api/project/projects/${encodeURIComponent(id)}/close`,
+      body,
+    );
   }
 
-  reopenProject(id: string, body: { revision: number; reason: string }): Promise<Project> {
-    return this.request("POST", `/api/project/projects/${encodeURIComponent(id)}/reopen`, body);
+  reopenProject(
+    id: string,
+    body: { revision: number; reason: string },
+  ): Promise<Project> {
+    return this.request(
+      "POST",
+      `/api/project/projects/${encodeURIComponent(id)}/reopen`,
+      body,
+    );
   }
 
-  createProjectNode(projectId: string, body: ProjectNodeCreate): Promise<ProjectNode> {
-    return this.request("POST", `/api/project/projects/${encodeURIComponent(projectId)}/nodes`, body);
+  createProjectNode(
+    projectId: string,
+    body: ProjectNodeCreate,
+  ): Promise<ProjectNode> {
+    return this.request(
+      "POST",
+      `/api/project/projects/${encodeURIComponent(projectId)}/nodes`,
+      body,
+    );
   }
 
   updateProjectNode(id: string, body: ProjectNodePatch): Promise<ProjectNode> {
-    return this.request("PATCH", `/api/project/nodes/${encodeURIComponent(id)}`, body);
+    return this.request(
+      "PATCH",
+      `/api/project/nodes/${encodeURIComponent(id)}`,
+      body,
+    );
   }
 
   moveProjectNode(id: string, body: ProjectMove): Promise<ProjectNode> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/move`, body);
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/move`,
+      body,
+    );
   }
 
   answerProjectQuestion(id: string, answer: string): Promise<ProjectNode> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/answer`, { answer });
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/answer`,
+      { answer },
+    );
   }
 
-  async decideProjectRequest(id: string, confirm: boolean): Promise<ProjectNode> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/decide`, { confirm }, await this.card("request", id));
+  async decideProjectRequest(
+    id: string,
+    confirm: boolean,
+  ): Promise<ProjectNode> {
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/decide`,
+      { confirm },
+      await this.card("request", id),
+    );
   }
 
   /** The person's conversations that caused lines in the project's Verlauf (D138 step 2). */
@@ -1516,23 +1730,44 @@ export class ApiClient {
   }
 
   projectChains(projectId: string): Promise<{ chains: ProjectChain[] }> {
-    return this.request("GET", `/api/project/projects/${encodeURIComponent(projectId)}/chains`);
+    return this.request(
+      "GET",
+      `/api/project/projects/${encodeURIComponent(projectId)}/chains`,
+    );
   }
 
-  stopProjectChain(id: string): Promise<{ chain: ProjectChain; stopped: string[] }> {
-    return this.request("POST", `/api/project/chains/${encodeURIComponent(id)}/stop`, {});
+  stopProjectChain(
+    id: string,
+  ): Promise<{ chain: ProjectChain; stopped: string[] }> {
+    return this.request(
+      "POST",
+      `/api/project/chains/${encodeURIComponent(id)}/stop`,
+      {},
+    );
   }
 
   projectMandates(projectId: string): Promise<{ mandates: ProjectMandate[] }> {
-    return this.request("GET", `/api/project/projects/${encodeURIComponent(projectId)}/mandates`);
+    return this.request(
+      "GET",
+      `/api/project/projects/${encodeURIComponent(projectId)}/mandates`,
+    );
   }
 
   /** The click on an order that waits: release it and give the mandate for its branch. */
   async releaseProjectOrder(
     id: string,
     body: OrderRelease,
-  ): Promise<{ order: ProjectNode; mandate: ProjectMandate; queue_note: string }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/mandate`, body, await this.card("mandate", id));
+  ): Promise<{
+    order: ProjectNode;
+    mandate: ProjectMandate;
+    queue_note: string;
+  }> {
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/mandate`,
+      body,
+      await this.card("mandate", id),
+    );
   }
 
   /** The click on the card of an issue: the probe mandate of its investigation (hub issue_probes.py, D83). */
@@ -1545,11 +1780,28 @@ export class ApiClient {
     );
   }
 
-  revokeProjectMandate(id: string): Promise<{ mandate: ProjectMandate }> {
-    return this.request("POST", `/api/project/mandates/${encodeURIComponent(id)}/revoke`, {});
+  /** The click on the card of an issue: the hub applies and tests its drafts itself (hub fix_selftest.py, D144). */
+  async allowSelfTests(issueId: string): Promise<{ mandate: ProjectMandate }> {
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(issueId)}/selftest-mandate`,
+      {},
+      await this.card("selftest_scope", issueId),
+    );
   }
 
-  async decideProjectProposal(id: string, accept: boolean): Promise<ProjectNode> {
+  revokeProjectMandate(id: string): Promise<{ mandate: ProjectMandate }> {
+    return this.request(
+      "POST",
+      `/api/project/mandates/${encodeURIComponent(id)}/revoke`,
+      {},
+    );
+  }
+
+  async decideProjectProposal(
+    id: string,
+    accept: boolean,
+  ): Promise<ProjectNode> {
     return this.request(
       "POST",
       `/api/project/nodes/${encodeURIComponent(id)}/proposal`,
@@ -1562,7 +1814,11 @@ export class ApiClient {
     projectId: string,
     body: { revision: number; scope: ProjectScope },
   ): Promise<Project> {
-    return this.request("PUT", `/api/project/projects/${encodeURIComponent(projectId)}/scope`, body);
+    return this.request(
+      "PUT",
+      `/api/project/projects/${encodeURIComponent(projectId)}/scope`,
+      body,
+    );
   }
 
   /** D138 step 5: whether this Akte reports its finished orders into the chat. */
@@ -1591,7 +1847,11 @@ export class ApiClient {
 
   async startProjectRun(
     projectId: string,
-    body: { prompt: string; model?: string | null; scope: { project_id: string } },
+    body: {
+      prompt: string;
+      model?: string | null;
+      scope: { project_id: string };
+    },
   ): Promise<{ id: string; title: string }> {
     return this.request(
       "POST",
@@ -1603,7 +1863,10 @@ export class ApiClient {
 
   /** Start one task node in its application; the node shows in progress until the run ends. */
   runProjectNode(id: string): Promise<{ id: string; title: string }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/run`);
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/run`,
+    );
   }
 
   /** The next iteration of a task (one click of the person): it continues `based_on` (a result
@@ -1616,10 +1879,23 @@ export class ApiClient {
       keep: boolean;
       /** the person's thumb on the version it continues (#43) */
       rating?: "up" | "down" | null;
-      program?: "issue_check" | "issue_fix" | "issue_steps" | "issue_investigate" | "issue_plan" | "issue_brief" | "issue_review" | "issue_mockup";
+      program?:
+        | "issue_check"
+        | "issue_fix"
+        | "issue_steps"
+        | "issue_investigate"
+        | "issue_plan"
+        | "issue_repair"
+        | "issue_brief"
+        | "issue_review"
+        | "issue_mockup";
     },
   ): Promise<{ task: string; run: string }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/iterate`, body);
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/iterate`,
+      body,
+    );
   }
 
   /** The person's own plan of an issue ("Plan vorgeben", hub RunService.given_plan): checked against
@@ -1628,22 +1904,43 @@ export class ApiClient {
     id: string,
     plan: import("../project/types").IssuePlan,
   ): Promise<{ plan: import("../project/types").IssuePlan }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/plan`, plan);
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/plan`,
+      plan,
+    );
   }
 
   /** The issue's newest brief for Claude (hub claude_brief.py, B1), or the empty template. */
   issueBrief(id: string): Promise<{ text: string }> {
-    return this.request("GET", `/api/project/nodes/${encodeURIComponent(id)}/brief`);
+    return this.request(
+      "GET",
+      `/api/project/nodes/${encodeURIComponent(id)}/brief`,
+    );
   }
 
   /** The brief held against its rules and the live code; changes nothing. */
-  checkIssueBrief(id: string, text: string): Promise<import("../project/types").BriefCheck> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/brief/check`, { text });
+  checkIssueBrief(
+    id: string,
+    text: string,
+  ): Promise<import("../project/types").BriefCheck> {
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/brief/check`,
+      { text },
+    );
   }
 
   /** The person's "Copy": a ready brief is filed as the issue's newest iteration (422 when not ready). */
-  fileIssueBrief(id: string, text: string): Promise<import("../project/types").BriefCheck & { report: string }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/brief`, { text });
+  fileIssueBrief(
+    id: string,
+    text: string,
+  ): Promise<import("../project/types").BriefCheck & { report: string }> {
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/brief`,
+      { text },
+    );
   }
 
   /** Issues from the running system (hub project_issues.py): the card's click files one. */
@@ -1651,18 +1948,28 @@ export class ApiClient {
     text: string;
     application?: string | null;
     conversation?: string | null;
-  }): Promise<{ task: ProjectNode; similar: { id: string; number: string; title: string }[] }> {
+  }): Promise<{
+    task: ProjectNode;
+    similar: { id: string; number: string; title: string }[];
+  }> {
     return this.request("POST", "/api/project/issues", body);
   }
 
-  checkOpenIssues(projectId: string): Promise<{ batch: unknown; count: number }> {
-    return this.request("POST", "/api/project/issues/check-open", { project_id: projectId });
+  checkOpenIssues(
+    projectId: string,
+  ): Promise<{ batch: unknown; count: number }> {
+    return this.request("POST", "/api/project/issues/check-open", {
+      project_id: projectId,
+    });
   }
 
   /** A large task with its sub-tasks (hub api/vorhaben.py, D109, issue #33). The one call the
    *  sub-task view reads; the actions below answer the same object under `large_task`. */
   largeTask(nodeId: string): Promise<import("../project/types").LargeTaskView> {
-    return this.request("GET", `/api/project/nodes/${encodeURIComponent(nodeId)}/large-task`);
+    return this.request(
+      "GET",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/large-task`,
+    );
   }
 
   /** Cut a task into sub-tasks: filed at once under the grant `project: {decompose}` at level free,
@@ -1674,13 +1981,20 @@ export class ApiClient {
     model: string;
     large_task: import("../project/types").LargeTaskView;
   }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(nodeId)}/decompose`, {});
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/decompose`,
+      {},
+    );
   }
 
   /** The admin's click on the card of a large task's workshop scope (D110): the hub sets branch,
    *  actions and duration, the request names nothing but the large task and the language the card
    *  was shown in (the hub stores its card text in that language, #190). */
-  async giveWorkshopScope(nodeId: string, language?: "en" | "de"): Promise<{ mandate: ProjectMandate }> {
+  async giveWorkshopScope(
+    nodeId: string,
+    language?: "en" | "de",
+  ): Promise<{ mandate: ProjectMandate }> {
     const query = language ? `?language=${language}` : "";
     return this.request(
       "POST",
@@ -1695,27 +2009,44 @@ export class ApiClient {
     tick: import("../project/types").LargeTaskTick;
     large_task: import("../project/types").LargeTaskView;
   }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(nodeId)}/large-task/tick`, {});
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/large-task/tick`,
+      {},
+    );
   }
 
   /** The fixes of an issue (hub issue_fixes.py, D103, D104). */
-  issueFixes(
-    nodeId: string,
-  ): Promise<{
+  issueFixes(nodeId: string): Promise<{
     fixes: import("../project/types").IssueFix[];
     plan?: import("../project/types").IssuePlan | null;
     probe_mandate?: ProjectMandate | null;
+    selftest?: {
+      mandate: ProjectMandate | null;
+      branch: string;
+      repo: string;
+      days: number;
+    };
     probe_scope?: string;
   }> {
-    return this.request("GET", `/api/project/nodes/${encodeURIComponent(nodeId)}/fixes`);
+    return this.request(
+      "GET",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/fixes`,
+    );
   }
 
   applyFix(id: string): Promise<import("../project/types").IssueFix> {
-    return this.request("POST", `/api/project/fixes/${encodeURIComponent(id)}/apply`);
+    return this.request(
+      "POST",
+      `/api/project/fixes/${encodeURIComponent(id)}/apply`,
+    );
   }
 
   /** The roll-out click names the print of the diff the card showed (`diff_sha256`). */
-  async rolloutFix(id: string, diffSha256: string): Promise<import("../project/types").IssueFix> {
+  async rolloutFix(
+    id: string,
+    diffSha256: string,
+  ): Promise<import("../project/types").IssueFix> {
     return this.request(
       "POST",
       `/api/project/fixes/${encodeURIComponent(id)}/rollout`,
@@ -1725,23 +2056,46 @@ export class ApiClient {
   }
 
   discardFix(id: string): Promise<import("../project/types").IssueFix> {
-    return this.request("POST", `/api/project/fixes/${encodeURIComponent(id)}/discard`);
+    return this.request(
+      "POST",
+      `/api/project/fixes/${encodeURIComponent(id)}/discard`,
+    );
   }
 
-  async confirmIssue(id: string, body: { works: boolean; feedback?: string }): Promise<{ task: ProjectNode; run: string | null }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/confirm`, body, await this.card("issue_confirm", id));
+  async confirmIssue(
+    id: string,
+    body: { works: boolean; feedback?: string },
+  ): Promise<{ task: ProjectNode; run: string | null }> {
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/confirm`,
+      body,
+      await this.card("issue_confirm", id),
+    );
   }
 
-  projectIterations(id: string): Promise<import("../project/types").ProjectIterations> {
-    return this.request("GET", `/api/project/nodes/${encodeURIComponent(id)}/iterations`);
+  projectIterations(
+    id: string,
+  ): Promise<import("../project/types").ProjectIterations> {
+    return this.request(
+      "GET",
+      `/api/project/nodes/${encodeURIComponent(id)}/iterations`,
+    );
   }
 
   /** What every further iteration of a task must hold; the person adds and strikes out. */
   putProjectRequirements(
     id: string,
-    body: { revision: number; items: (string | import("../project/types").ProjectRequirement)[] },
+    body: {
+      revision: number;
+      items: (string | import("../project/types").ProjectRequirement)[];
+    },
   ): Promise<import("../project/types").ProjectNode> {
-    return this.request("PUT", `/api/project/nodes/${encodeURIComponent(id)}/requirements`, body);
+    return this.request(
+      "PUT",
+      `/api/project/nodes/${encodeURIComponent(id)}/requirements`,
+      body,
+    );
   }
 
   /** The person's approval of a batch: the tasks run in this order while their results fit. */
@@ -1756,9 +2110,7 @@ export class ApiClient {
     );
   }
 
-  listProjectBatches(
-    projectId: string,
-  ): Promise<{ batches: ProjectBatch[] }> {
+  listProjectBatches(projectId: string): Promise<{ batches: ProjectBatch[] }> {
     return this.request(
       "GET",
       `/api/project/projects/${encodeURIComponent(projectId)}/batches`,
@@ -1766,12 +2118,20 @@ export class ApiClient {
   }
 
   /** The batch and the state of each of its tasks (the card in the chat reads it while it runs). */
-  projectBatchState(id: string): Promise<import("../project/types").ProjectBatchState> {
-    return this.request("GET", `/api/project/batches/${encodeURIComponent(id)}`);
+  projectBatchState(
+    id: string,
+  ): Promise<import("../project/types").ProjectBatchState> {
+    return this.request(
+      "GET",
+      `/api/project/batches/${encodeURIComponent(id)}`,
+    );
   }
 
   stopProjectBatch(id: string): Promise<ProjectBatch> {
-    return this.request("POST", `/api/project/batches/${encodeURIComponent(id)}/stop`);
+    return this.request(
+      "POST",
+      `/api/project/batches/${encodeURIComponent(id)}/stop`,
+    );
   }
 
   // --- PPH-04: search, labels, relations, reminders, saved views ---------------------------------
@@ -1794,14 +2154,21 @@ export class ApiClient {
   }
 
   completeProjectNode(id: string, revision: number): Promise<ProjectCompleted> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/complete`, { revision });
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/complete`,
+      { revision },
+    );
   }
 
   projectLabels(): Promise<{ labels: ProjectLabel[] }> {
     return this.request("GET", "/api/project/labels");
   }
 
-  createProjectLabel(body: { title: string; color?: string | null }): Promise<ProjectLabel> {
+  createProjectLabel(body: {
+    title: string;
+    color?: string | null;
+  }): Promise<ProjectLabel> {
     return this.request("POST", "/api/project/labels", body);
   }
 
@@ -1809,37 +2176,67 @@ export class ApiClient {
     nodeId: string,
     body: { add?: string[]; remove?: string[] },
   ): Promise<{ labels: ProjectLabel[] }> {
-    return this.request("PUT", `/api/project/nodes/${encodeURIComponent(nodeId)}/labels`, body);
+    return this.request(
+      "PUT",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/labels`,
+      body,
+    );
   }
 
   projectRelations(nodeId: string): Promise<{ relations: ProjectRelation[] }> {
-    return this.request("GET", `/api/project/nodes/${encodeURIComponent(nodeId)}/relations`);
+    return this.request(
+      "GET",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/relations`,
+    );
   }
 
   addProjectRelation(
     nodeId: string,
     body: { other_id: string; kind: ProjectRelationKind },
   ): Promise<{ relations: ProjectRelation[] }> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(nodeId)}/relations`, body);
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/relations`,
+      body,
+    );
   }
 
-  endProjectRelation(relationId: string): Promise<{ id: string; valid_to: string }> {
-    return this.request("POST", `/api/project/relations/${encodeURIComponent(relationId)}/end`);
+  endProjectRelation(
+    relationId: string,
+  ): Promise<{ id: string; valid_to: string }> {
+    return this.request(
+      "POST",
+      `/api/project/relations/${encodeURIComponent(relationId)}/end`,
+    );
   }
 
   projectReminders(nodeId: string): Promise<{ reminders: ProjectReminder[] }> {
-    return this.request("GET", `/api/project/nodes/${encodeURIComponent(nodeId)}/reminders`);
+    return this.request(
+      "GET",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/reminders`,
+    );
   }
 
   addProjectReminder(
     nodeId: string,
-    body: { at?: string; relative_to?: "due" | "start" | "end"; offset_seconds?: number },
+    body: {
+      at?: string;
+      relative_to?: "due" | "start" | "end";
+      offset_seconds?: number;
+    },
   ): Promise<ProjectReminder> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(nodeId)}/reminders`, body);
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/reminders`,
+      body,
+    );
   }
 
   removeProjectReminder(reminderId: string): Promise<void> {
-    return this.request("DELETE", `/api/project/reminders/${encodeURIComponent(reminderId)}`);
+    return this.request(
+      "DELETE",
+      `/api/project/reminders/${encodeURIComponent(reminderId)}`,
+    );
   }
 
   projectViews(project?: string): Promise<{ views: ProjectSavedView[] }> {
@@ -1859,7 +2256,10 @@ export class ApiClient {
   }
 
   deleteProjectView(id: string): Promise<void> {
-    return this.request("DELETE", `/api/project/views/${encodeURIComponent(id)}`);
+    return this.request(
+      "DELETE",
+      `/api/project/views/${encodeURIComponent(id)}`,
+    );
   }
 
   /** The grammar of the filter box, as the hub explains it. */
@@ -1871,31 +2271,62 @@ export class ApiClient {
 
   projectTimeline(
     projectId: string,
-    opts: { after?: number; kinds?: string[]; node?: string; limit?: number } = {},
+    opts: {
+      after?: number;
+      kinds?: string[];
+      node?: string;
+      limit?: number;
+    } = {},
   ): Promise<ProjectTimeline> {
     const q = new URLSearchParams();
     if (opts.after) q.set("after", String(opts.after));
-    if (opts.kinds && opts.kinds.length > 0) q.set("kinds", opts.kinds.join(","));
+    if (opts.kinds && opts.kinds.length > 0)
+      q.set("kinds", opts.kinds.join(","));
     if (opts.node) q.set("node", opts.node);
     q.set("limit", String(opts.limit ?? 50));
-    return this.request("GET", `/api/project/projects/${encodeURIComponent(projectId)}/timeline?${q.toString()}`);
+    return this.request(
+      "GET",
+      `/api/project/projects/${encodeURIComponent(projectId)}/timeline?${q.toString()}`,
+    );
   }
 
-  verifyProjectTimeline(projectId: string): Promise<{ ok: boolean; problems: string[] }> {
-    return this.request("GET", `/api/project/projects/${encodeURIComponent(projectId)}/timeline/verify`);
+  verifyProjectTimeline(
+    projectId: string,
+  ): Promise<{ ok: boolean; problems: string[] }> {
+    return this.request(
+      "GET",
+      `/api/project/projects/${encodeURIComponent(projectId)}/timeline/verify`,
+    );
   }
 
   projectNodeHistory(nodeId: string): Promise<{ versions: ProjectVersion[] }> {
-    return this.request("GET", `/api/project/nodes/${encodeURIComponent(nodeId)}/history`);
+    return this.request(
+      "GET",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/history`,
+    );
   }
 
-  projectNodeDiff(nodeId: string, from: number, to: number): Promise<ProjectDiff> {
-    return this.request("GET", `/api/project/nodes/${encodeURIComponent(nodeId)}/diff?from=${from}&to=${to}`);
+  projectNodeDiff(
+    nodeId: string,
+    from: number,
+    to: number,
+  ): Promise<ProjectDiff> {
+    return this.request(
+      "GET",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/diff?from=${from}&to=${to}`,
+    );
   }
 
   /** Put a node's title and body back as they were at `toRev`: a new revision, nothing overwritten. */
-  revertProjectNode(nodeId: string, body: { revision: number; to_rev: number }): Promise<ProjectNode> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(nodeId)}/revert`, body);
+  revertProjectNode(
+    nodeId: string,
+    body: { revision: number; to_rev: number },
+  ): Promise<ProjectNode> {
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(nodeId)}/revert`,
+      body,
+    );
   }
 
   projectTrash(): Promise<ProjectTrash> {
@@ -1903,11 +2334,17 @@ export class ApiClient {
   }
 
   trashProjectNode(id: string): Promise<ProjectNode> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/trash`);
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/trash`,
+    );
   }
 
   restoreProjectNode(id: string): Promise<ProjectNode> {
-    return this.request("POST", `/api/project/nodes/${encodeURIComponent(id)}/restore`);
+    return this.request(
+      "POST",
+      `/api/project/nodes/${encodeURIComponent(id)}/restore`,
+    );
   }
 
   async purgeProjectNode(id: string, confirmTitle: string): Promise<void> {
@@ -1920,14 +2357,24 @@ export class ApiClient {
   }
 
   trashProject(id: string): Promise<Project> {
-    return this.request("POST", `/api/project/projects/${encodeURIComponent(id)}/trash`);
+    return this.request(
+      "POST",
+      `/api/project/projects/${encodeURIComponent(id)}/trash`,
+    );
   }
 
   restoreProject(id: string): Promise<Project> {
-    return this.request("POST", `/api/project/projects/${encodeURIComponent(id)}/restore`);
+    return this.request(
+      "POST",
+      `/api/project/projects/${encodeURIComponent(id)}/restore`,
+    );
   }
 
-  async purgeProject(id: string, confirmTitle: string, mode: ProjectPurgeMode): Promise<void> {
+  async purgeProject(
+    id: string,
+    confirmTitle: string,
+    mode: ProjectPurgeMode,
+  ): Promise<void> {
     return this.request(
       "POST",
       `/api/project/projects/${encodeURIComponent(id)}/purge`,
@@ -1936,12 +2383,20 @@ export class ApiClient {
     );
   }
 
-  projectChangeSets(by: { project?: string; taskId?: string }): Promise<{ change_sets: ProjectChangeSet[] }> {
-    const q = by.taskId ? `task_id=${encodeURIComponent(by.taskId)}` : `project=${encodeURIComponent(by.project ?? "")}`;
+  projectChangeSets(by: {
+    project?: string;
+    taskId?: string;
+  }): Promise<{ change_sets: ProjectChangeSet[] }> {
+    const q = by.taskId
+      ? `task_id=${encodeURIComponent(by.taskId)}`
+      : `project=${encodeURIComponent(by.project ?? "")}`;
     return this.request("GET", `/api/project/changesets?${q}`);
   }
 
-  async applyProjectChangeSet(id: string, selection?: number[]): Promise<ProjectChangeSet> {
+  async applyProjectChangeSet(
+    id: string,
+    selection?: number[],
+  ): Promise<ProjectChangeSet> {
     return this.request(
       "POST",
       `/api/project/changesets/${encodeURIComponent(id)}/apply`,
@@ -1951,17 +2406,29 @@ export class ApiClient {
   }
 
   refuseProjectChangeSet(id: string): Promise<ProjectChangeSet> {
-    return this.request("POST", `/api/project/changesets/${encodeURIComponent(id)}/refuse`);
+    return this.request(
+      "POST",
+      `/api/project/changesets/${encodeURIComponent(id)}/refuse`,
+    );
   }
 
   // --- D138 step 5: which Akte each turn of a conversation is filed in, and the board ----------
 
-  conversationAkten(conversationId: string): Promise<{ filings: TurnFiling[] }> {
-    return this.request("GET", `/api/conversations/${encodeURIComponent(conversationId)}/akten`);
+  conversationAkten(
+    conversationId: string,
+  ): Promise<{ filings: TurnFiling[] }> {
+    return this.request(
+      "GET",
+      `/api/conversations/${encodeURIComponent(conversationId)}/akten`,
+    );
   }
 
   /** The person files one turn into an open Akte of theirs, or into none (``null``). */
-  fileTurn(conversationId: string, messageId: number, projectId: string | null): Promise<TurnFiling> {
+  fileTurn(
+    conversationId: string,
+    messageId: number,
+    projectId: string | null,
+  ): Promise<TurnFiling> {
     return this.request(
       "PUT",
       `/api/conversations/${encodeURIComponent(conversationId)}/akten/${messageId}`,
@@ -1979,7 +2446,9 @@ export class ApiClient {
     return this.request("GET", "/api/project/notification-settings");
   }
 
-  putProjectNotificationSettings(body: ProjectNotificationSettings): Promise<ProjectNotificationSettings> {
+  putProjectNotificationSettings(
+    body: ProjectNotificationSettings,
+  ): Promise<ProjectNotificationSettings> {
     return this.request("PUT", "/api/project/notification-settings", body);
   }
 
@@ -1991,21 +2460,30 @@ export class ApiClient {
   /** An image of a theme or persona (`/api/ui/assets/<id>`, D114), loaded with the token: a style
    *  sheet cannot send it. The caller revokes the object URL. */
   async themeAsset(id: string): Promise<string> {
-    if (!/^[0-9a-f]{32}$/.test(id)) throw new ApiError(0, "bad_path", "not an image of a theme");
+    if (!/^[0-9a-f]{32}$/.test(id))
+      throw new ApiError(0, "bad_path", "not an image of a theme");
     return this.imageBlob(`/api/ui/assets/${id}`);
   }
 
   /** A picture of a report (`/api/reports/images/<id>`), loaded with the token: an <img> cannot
    *  send it. The caller revokes the object URL. */
   async reportImage(path: string): Promise<string> {
-    if (!/^\/api\/reports\/images\/[0-9a-f-]{36}$/.test(path)) throw new ApiError(0, "bad_path", "not a report picture");
+    if (!/^\/api\/reports\/images\/[0-9a-f-]{36}$/.test(path))
+      throw new ApiError(0, "bad_path", "not a report picture");
     const doFetch = this.fetchImpl ?? globalThis.fetch;
-    const res = await doFetch(`${this.baseUrl}${path}`, { headers: authHeaders(this.token) });
+    const res = await doFetch(`${this.baseUrl}${path}`, {
+      headers: authHeaders(this.token),
+    });
     if (res.status === 401) {
       this.onUnauthorized?.();
       throw new UnauthorizedError();
     }
-    if (!res.ok) throw new ApiError(res.status, "not_found", "the picture could not be loaded");
+    if (!res.ok)
+      throw new ApiError(
+        res.status,
+        "not_found",
+        "the picture could not be loaded",
+      );
     return URL.createObjectURL(await res.blob());
   }
 
@@ -2022,7 +2500,11 @@ export class ApiClient {
         { headers: authHeaders(this.token) },
       );
     } catch (err) {
-      throw new ApiError(0, "network", err instanceof Error ? err.message : String(err));
+      throw new ApiError(
+        0,
+        "network",
+        err instanceof Error ? err.message : String(err),
+      );
     }
     if (res.status === 401) {
       this.onUnauthorized?.();
@@ -2035,33 +2517,58 @@ export class ApiClient {
       } catch {
         parsed = undefined;
       }
-      throw errorFromBody(res.status, parsed, res.statusText || `HTTP ${res.status}`);
+      throw errorFromBody(
+        res.status,
+        parsed,
+        res.statusText || `HTTP ${res.status}`,
+      );
     }
-    const named = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "");
-    return { blob: await res.blob(), filename: named?.[1] ?? `project.${format === "json" ? "json" : "zip"}` };
+    const named = /filename="([^"]+)"/.exec(
+      res.headers.get("Content-Disposition") ?? "",
+    );
+    return {
+      blob: await res.blob(),
+      filename: named?.[1] ?? `project.${format === "json" ? "json" : "zip"}`,
+    };
   }
 
   projectTemplates(): Promise<{ templates: ProjectTemplate[] }> {
     return this.request("GET", "/api/project/templates");
   }
 
-  saveProjectTemplate(body: { project_id: string; name: string; description?: string }): Promise<ProjectTemplate> {
+  saveProjectTemplate(body: {
+    project_id: string;
+    name: string;
+    description?: string;
+  }): Promise<ProjectTemplate> {
     return this.request("POST", "/api/project/templates", body);
   }
 
   deleteProjectTemplate(id: string): Promise<void> {
-    return this.request("DELETE", `/api/project/templates/${encodeURIComponent(id)}`);
+    return this.request(
+      "DELETE",
+      `/api/project/templates/${encodeURIComponent(id)}`,
+    );
   }
 
-  createProjectFromTemplate(id: string, body: { title: string; start_at?: string }): Promise<Project> {
-    return this.request("POST", `/api/project/templates/${encodeURIComponent(id)}/projects`, body);
+  createProjectFromTemplate(
+    id: string,
+    body: { title: string; start_at?: string },
+  ): Promise<Project> {
+    return this.request(
+      "POST",
+      `/api/project/templates/${encodeURIComponent(id)}/projects`,
+      body,
+    );
   }
 
   // --- the inbox (docs/PLATFORM.md, 3.7) -----------------------------------------------------------
 
   /** Unread items and urgent ones that are not settled, in their groups (D111). */
   inbox(application?: string): Promise<InboxListing> {
-    const q = application ? `?application=${encodeURIComponent(application)}` : "";
+    const q = application
+      ? `?application=${encodeURIComponent(application)}`
+      : "";
     return this.request<InboxListing>("GET", `/api/inbox${q}`);
   }
 
@@ -2071,21 +2578,34 @@ export class ApiClient {
 
   /** Read it: marked read and, unless pinned or still urgent, filed. */
   openInboxItem(id: string): Promise<InboxItem> {
-    return this.request<InboxItem>("POST", `/api/inbox/${encodeURIComponent(id)}/open`);
+    return this.request<InboxItem>(
+      "POST",
+      `/api/inbox/${encodeURIComponent(id)}/open`,
+    );
   }
 
   /** "Als Recherche starten" in a chat: the research runs in this conversation (progress, then the
    *  chat's summary of the report). */
-  startResearchInChat(conversationId: string, question: string, offerMessageId?: number): Promise<ChatMessage> {
-    return this.request<ChatMessage>("POST", `/api/conversations/${encodeURIComponent(conversationId)}/research`, {
-      question,
-      offer_message_id: offerMessageId ?? null,
-    });
+  startResearchInChat(
+    conversationId: string,
+    question: string,
+    offerMessageId?: number,
+  ): Promise<ChatMessage> {
+    return this.request<ChatMessage>(
+      "POST",
+      `/api/conversations/${encodeURIComponent(conversationId)}/research`,
+      {
+        question,
+        offer_message_id: offerMessageId ?? null,
+      },
+    );
   }
 
   /** Research › Recherchieren: a research of its own (api/research.py), its report in the shelf. */
   startResearch(question: string): Promise<ResearchRun> {
-    return this.request<ResearchRun>("POST", "/api/research/runs", { question });
+    return this.request<ResearchRun>("POST", "/api/research/runs", {
+      question,
+    });
   }
 
   researchRuns(): Promise<{ runs: ResearchRun[] }> {
@@ -2093,26 +2613,39 @@ export class ApiClient {
   }
 
   stopResearch(id: string): Promise<{ stopped: boolean }> {
-    return this.request<{ stopped: boolean }>("POST", `/api/research/runs/${encodeURIComponent(id)}/stop`);
+    return this.request<{ stopped: boolean }>(
+      "POST",
+      `/api/research/runs/${encodeURIComponent(id)}/stop`,
+    );
   }
 
   /** Takes an ended research off the list (#622); its report stays in the shelf. */
   removeResearch(id: string): Promise<{ removed: boolean }> {
-    return this.request<{ removed: boolean }>("DELETE", `/api/research/runs/${encodeURIComponent(id)}`);
+    return this.request<{ removed: boolean }>(
+      "DELETE",
+      `/api/research/runs/${encodeURIComponent(id)}`,
+    );
   }
 
   /** Everything read (of one application, if named); what waits for an action stays. */
   readAllInbox(application?: string): Promise<{ read: number }> {
-    const q = application ? `?application=${encodeURIComponent(application)}` : "";
+    const q = application
+      ? `?application=${encodeURIComponent(application)}`
+      : "";
     return this.request<{ read: number }>("POST", `/api/inbox/read-all${q}`);
   }
 
   resolveInboxItem(id: string): Promise<InboxItem> {
-    return this.request<InboxItem>("POST", `/api/inbox/${encodeURIComponent(id)}/resolve`);
+    return this.request<InboxItem>(
+      "POST",
+      `/api/inbox/${encodeURIComponent(id)}/resolve`,
+    );
   }
 
   /** The person's click on "Look into it" of a lab digest item (D133): one admin task per item. */
-  lookIntoLabFinding(id: string): Promise<{ task_id: string; started: boolean }> {
+  lookIntoLabFinding(
+    id: string,
+  ): Promise<{ task_id: string; started: boolean }> {
     return this.request<{ task_id: string; started: boolean }>(
       "POST",
       `/api/lab-digest/look/${encodeURIComponent(id)}`,
@@ -2121,11 +2654,18 @@ export class ApiClient {
 
   /** The person's own lab digest switch and the hub's (D133). */
   labDigestSettings(): Promise<{ on: boolean; hub_on: boolean }> {
-    return this.request<{ on: boolean; hub_on: boolean }>("GET", "/api/lab-digest/settings");
+    return this.request<{ on: boolean; hub_on: boolean }>(
+      "GET",
+      "/api/lab-digest/settings",
+    );
   }
 
   putLabDigestSettings(on: boolean): Promise<{ on: boolean; hub_on: boolean }> {
-    return this.request<{ on: boolean; hub_on: boolean }>("PUT", "/api/lab-digest/settings", { on });
+    return this.request<{ on: boolean; hub_on: boolean }>(
+      "PUT",
+      "/api/lab-digest/settings",
+      { on },
+    );
   }
 
   deleteInboxItem(id: string): Promise<void> {
@@ -2295,23 +2835,46 @@ export class ApiClient {
   }
 
   /** D76: a local clone of an external repository, to edit and test it in the workshop. */
-  cloneLocalRepo(id: string, body: { name: string; node_id?: string }): Promise<DevRepo> {
-    return this.request<DevRepo>("POST", `/api/dev/repos/${encodeURIComponent(id)}/clone`, body);
+  cloneLocalRepo(
+    id: string,
+    body: { name: string; node_id?: string },
+  ): Promise<DevRepo> {
+    return this.request<DevRepo>(
+      "POST",
+      `/api/dev/repos/${encodeURIComponent(id)}/clone`,
+      body,
+    );
   }
 
-  repoBranches(id: string): Promise<{ repo: string; default_branch: string; branches: DevBranch[] }> {
-    return this.request("GET", `/api/dev/repos/${encodeURIComponent(id)}/branches`);
+  repoBranches(
+    id: string,
+  ): Promise<{ repo: string; default_branch: string; branches: DevBranch[] }> {
+    return this.request(
+      "GET",
+      `/api/dev/repos/${encodeURIComponent(id)}/branches`,
+    );
   }
 
-  createRepoBranch(id: string, name: string, from?: string): Promise<Record<string, unknown>> {
-    return this.request("POST", `/api/dev/repos/${encodeURIComponent(id)}/branches`, {
-      name,
-      ...(from ? { from } : {}),
-    });
+  createRepoBranch(
+    id: string,
+    name: string,
+    from?: string,
+  ): Promise<Record<string, unknown>> {
+    return this.request(
+      "POST",
+      `/api/dev/repos/${encodeURIComponent(id)}/branches`,
+      {
+        name,
+        ...(from ? { from } : {}),
+      },
+    );
   }
 
   /** Take a branch into the default branch: the person's click (D76). */
-  async mergeRepoBranch(id: string, branch: string): Promise<Record<string, unknown>> {
+  async mergeRepoBranch(
+    id: string,
+    branch: string,
+  ): Promise<Record<string, unknown>> {
     return this.request(
       "POST",
       `/api/dev/repos/${encodeURIComponent(id)}/merge`,
@@ -2320,16 +2883,34 @@ export class ApiClient {
     );
   }
 
-  publishRepoBranch(id: string, branch: string): Promise<Record<string, unknown>> {
-    return this.request("POST", `/api/dev/repos/${encodeURIComponent(id)}/publish`, { branch });
+  publishRepoBranch(
+    id: string,
+    branch: string,
+  ): Promise<Record<string, unknown>> {
+    return this.request(
+      "POST",
+      `/api/dev/repos/${encodeURIComponent(id)}/publish`,
+      { branch },
+    );
   }
 
-  pullRepoBranch(id: string, branch?: string): Promise<Record<string, unknown>> {
-    return this.request("POST", `/api/dev/repos/${encodeURIComponent(id)}/pull`, branch ? { branch } : {});
+  pullRepoBranch(
+    id: string,
+    branch?: string,
+  ): Promise<Record<string, unknown>> {
+    return this.request(
+      "POST",
+      `/api/dev/repos/${encodeURIComponent(id)}/pull`,
+      branch ? { branch } : {},
+    );
   }
 
   setRepoUpstream(id: string, upstream: string | null): Promise<DevRepo> {
-    return this.request<DevRepo>("PUT", `/api/dev/repos/${encodeURIComponent(id)}/upstream`, { upstream });
+    return this.request<DevRepo>(
+      "PUT",
+      `/api/dev/repos/${encodeURIComponent(id)}/upstream`,
+      { upstream },
+    );
   }
 
   removeDevRepo(id: string): Promise<void> {
@@ -2353,7 +2934,10 @@ export class ApiClient {
   }
 
   getApplications(): Promise<ApplicationsView> {
-    return this.request<ApplicationsView>("GET", "/api/scheduling/applications");
+    return this.request<ApplicationsView>(
+      "GET",
+      "/api/scheduling/applications",
+    );
   }
 
   /** Replace the table of applications; a row left out is cleared. */
@@ -2382,21 +2966,41 @@ export class ApiClient {
     return this.request("POST", "/api/blocks/validate", { program });
   }
 
-  saveBlockProgram(name: string, program: Record<string, unknown>): Promise<unknown> {
-    return this.request("PUT", `/api/blocks/programs/${encodeURIComponent(name)}`, { program });
+  saveBlockProgram(
+    name: string,
+    program: Record<string, unknown>,
+  ): Promise<unknown> {
+    return this.request(
+      "PUT",
+      `/api/blocks/programs/${encodeURIComponent(name)}`,
+      { program },
+    );
   }
 
   /** Run a saved program for a function (D115, X3), or (null) give the function its built-in back. */
   bindBlockProgram(func: string, program: string | null): Promise<unknown> {
-    return this.request("PUT", `/api/blocks/bindings/${encodeURIComponent(func)}`, { program });
+    return this.request(
+      "PUT",
+      `/api/blocks/bindings/${encodeURIComponent(func)}`,
+      { program },
+    );
   }
 
   deleteBlockProgram(name: string): Promise<unknown> {
-    return this.request("DELETE", `/api/blocks/programs/${encodeURIComponent(name)}`);
+    return this.request(
+      "DELETE",
+      `/api/blocks/programs/${encodeURIComponent(name)}`,
+    );
   }
 
-  startBlockRun(program: Record<string, unknown>, inputs: Record<string, string>): Promise<BlockRunView> {
-    return this.request<BlockRunView>("POST", "/api/blocks/runs", { program, inputs });
+  startBlockRun(
+    program: Record<string, unknown>,
+    inputs: Record<string, string>,
+  ): Promise<BlockRunView> {
+    return this.request<BlockRunView>("POST", "/api/blocks/runs", {
+      program,
+      inputs,
+    });
   }
 
   getBlockRun(id: string): Promise<BlockRunView> {
@@ -2419,11 +3023,17 @@ export class ApiClient {
 
   /** Admin: replace the chat policy (a key left out is the hub's own rule). */
   putChatPolicy(policy: Record<string, unknown>): Promise<ChatPolicyView> {
-    return this.request<ChatPolicyView>("PUT", "/api/scheduling/chat-policy", { policy });
+    return this.request<ChatPolicyView>("PUT", "/api/scheduling/chat-policy", {
+      policy,
+    });
   }
 
   /** Admin: take a setting of the bench for a model and a kind of work, or give it back (null). */
-  putModelProfile(model: string, fn: string, variant: string | null): Promise<PoolsView> {
+  putModelProfile(
+    model: string,
+    fn: string,
+    variant: string | null,
+  ): Promise<PoolsView> {
     return this.request<PoolsView>("PUT", "/api/scheduling/model-profile", {
       model,
       function: fn,
@@ -2433,22 +3043,35 @@ export class ApiClient {
 
   /** Admin: what the models did in everyday use over the last days (SCH-06). */
   getMeasurements(days: number): Promise<Measurements> {
-    return this.request<Measurements>("GET", `/api/scheduling/measurements?days=${days}`);
+    return this.request<Measurements>(
+      "GET",
+      `/api/scheduling/measurements?days=${days}`,
+    );
   }
 
   /** Admin: how often the machines loaded or changed a model, and what caused the loads (P2a). */
   getModelSwitches(days: number): Promise<ModelSwitches> {
-    return this.request<ModelSwitches>("GET", `/api/scheduling/model-switches?days=${days}`);
+    return this.request<ModelSwitches>(
+      "GET",
+      `/api/scheduling/model-switches?days=${days}`,
+    );
   }
 
   /** Admin: the gateway picks the first node by the old order ("alt") or by the profile ("neu"). */
   setChoiceMode(mode: "alt" | "neu"): Promise<{ mode: string }> {
-    return this.request<{ mode: string }>("PUT", "/api/scheduling/choice-mode", { mode });
+    return this.request<{ mode: string }>(
+      "PUT",
+      "/api/scheduling/choice-mode",
+      { mode },
+    );
   }
 
   /** Admin: how the second look judged the answers of each model in each application. */
   getQuality(days: number): Promise<QualityCounters> {
-    return this.request<QualityCounters>("GET", `/api/scheduling/quality?days=${days}`);
+    return this.request<QualityCounters>(
+      "GET",
+      `/api/scheduling/quality?days=${days}`,
+    );
   }
 
   /** Admin: the lowest share of green second looks an application should see (null = none). */
@@ -2456,7 +3079,10 @@ export class ApiClient {
     application: string,
     floor: number | null,
   ): Promise<{ floors: Record<string, number> }> {
-    return this.request("PUT", "/api/scheduling/quality-floor", { application, floor });
+    return this.request("PUT", "/api/scheduling/quality-floor", {
+      application,
+      floor,
+    });
   }
 
   /** Admin: the house model of each node (left out = none) and the background workers. */
@@ -2477,13 +3103,18 @@ export class ApiClient {
 
   /** "Prüfen" (D140): the hub plans the check of this answer and hands its parts on. */
   startCheck(messageId: number, language?: string): Promise<CheckCard> {
-    const q = language === "de" || language === "en" ? `?language=${language}` : "";
-    return this.request<CheckCard>("POST", `/api/messages/${messageId}/check${q}`);
+    const q =
+      language === "de" || language === "en" ? `?language=${language}` : "";
+    return this.request<CheckCard>(
+      "POST",
+      `/api/messages/${messageId}/check${q}`,
+    );
   }
 
   /** The checks of a conversation's answers, one card under each checked answer. */
   conversationChecks(id: string, language?: string): Promise<CheckCard[]> {
-    const q = language === "de" || language === "en" ? `?language=${language}` : "";
+    const q =
+      language === "de" || language === "en" ? `?language=${language}` : "";
     return this.request<CheckCard[]>(
       "GET",
       `/api/conversations/${encodeURIComponent(id)}/checks${q}`,
@@ -2497,24 +3128,37 @@ export class ApiClient {
 
   /** Admin: how many models a node may hold at once; a node left out has no limit. */
   putMaxLoaded(maxLoaded: Record<string, number>): Promise<PoolsView> {
-    return this.request<PoolsView>("PUT", "/api/scheduling/max-loaded", { max_loaded: maxLoaded });
+    return this.request<PoolsView>("PUT", "/api/scheduling/max-loaded", {
+      max_loaded: maxLoaded,
+    });
   }
 
   /** Admin: prove what a model can do on one node (a tool call and an embedding). */
-  runModelProbes(model: string, node: string): Promise<{ results: Record<string, { ok: boolean }> }> {
-    return this.request("POST", "/api/scheduling/model-probes", { model, node });
+  runModelProbes(
+    model: string,
+    node: string,
+  ): Promise<{ results: Record<string, { ok: boolean }> }> {
+    return this.request("POST", "/api/scheduling/model-probes", {
+      model,
+      node,
+    });
   }
 
   /** Admin: kinds set by hand, model -> kinds (the others stay detected by name). */
   putModelKinds(modelKinds: Record<string, string[]>): Promise<PoolsView> {
-    return this.request<PoolsView>("PUT", "/api/scheduling/model-kinds", { model_kinds: modelKinds });
+    return this.request<PoolsView>("PUT", "/api/scheduling/model-kinds", {
+      model_kinds: modelKinds,
+    });
   }
 
   /** Replace the pools: node -> available models; a node left out offers every model. */
   putPools(pools: Record<string, string[]>): Promise<PoolsView> {
     const body: Record<string, { available: string[] }> = {};
-    for (const [node, available] of Object.entries(pools)) body[node] = { available };
-    return this.request<PoolsView>("PUT", "/api/scheduling/pools", { pools: body });
+    for (const [node, available] of Object.entries(pools))
+      body[node] = { available };
+    return this.request<PoolsView>("PUT", "/api/scheduling/pools", {
+      pools: body,
+    });
   }
 
   benchSuites(): Promise<BenchSuite[]> {
@@ -2527,7 +3171,10 @@ export class ApiClient {
 
   /** A better default model of the pool, if the ratings show one; it changes nothing by itself. */
   benchSuggestion(): Promise<{ suggestion: BenchSuggestion | null }> {
-    return this.request<{ suggestion: BenchSuggestion | null }>("GET", "/api/bench/suggestion");
+    return this.request<{ suggestion: BenchSuggestion | null }>(
+      "GET",
+      "/api/bench/suggestion",
+    );
   }
 
   benchRuns(): Promise<BenchRun[]> {
@@ -2535,8 +3182,18 @@ export class ApiClient {
   }
 
   /** Admin: rate a model of the pool on a node with the chosen suites. */
-  startBench(model: string, node: string, suites: string[], variant = ""): Promise<BenchRun> {
-    return this.request<BenchRun>("POST", "/api/bench/runs", { model, node, suites, variant });
+  startBench(
+    model: string,
+    node: string,
+    suites: string[],
+    variant = "",
+  ): Promise<BenchRun> {
+    return this.request<BenchRun>("POST", "/api/bench/runs", {
+      model,
+      node,
+      suites,
+      variant,
+    });
   }
 
   benchVariants(): Promise<BenchVariant[]> {
@@ -2544,7 +3201,63 @@ export class ApiClient {
   }
 
   stopBench(runId: string): Promise<{ stopped: boolean }> {
-    return this.request<{ stopped: boolean }>("DELETE", `/api/bench/runs/${encodeURIComponent(runId)}`);
+    return this.request<{ stopped: boolean }>(
+      "DELETE",
+      `/api/bench/runs/${encodeURIComponent(runId)}`,
+    );
+  }
+
+  /** The node policy's changes, newest first, each with its diff; pauses only when asked. */
+  getPolicyHistory(pauses = false): Promise<PolicyHistory> {
+    return this.request<PolicyHistory>(
+      "GET",
+      `/api/scheduling/policy-history?pauses=${pauses}`,
+    );
+  }
+
+  /** Put back the policy as it stood right after that change (itself a new change). */
+  restorePolicy(changeId: number, reason = ""): Promise<PolicyHistory> {
+    const query = reason ? `?reason=${encodeURIComponent(reason)}` : "";
+    return this.request<PolicyHistory>(
+      "POST",
+      `/api/scheduling/policy-history/${changeId}/restore${query}`,
+    );
+  }
+
+  /** The pages of the infrastructure knowledge base (D145), without their text. */
+  listKbPages(): Promise<KbPageList> {
+    return this.request<KbPageList>("GET", "/api/kb/pages");
+  }
+
+  /** One page by its name or an alias, with its text and the pages that depend on it. */
+  getKbPage(name: string): Promise<KbPageView> {
+    return this.request<KbPageView>(
+      "GET",
+      `/api/kb/pages/${encodeURIComponent(name)}`,
+    );
+  }
+
+  /** The knowledge base's changes, newest first, with a diff per page (one page's only). */
+  getKbHistory(page?: string): Promise<KbHistory> {
+    const query = page ? `?page=${encodeURIComponent(page)}` : "";
+    return this.request<KbHistory>("GET", `/api/kb/history${query}`);
+  }
+
+  /** Write pages as one change with a reason; a refusal writes nothing. */
+  writeKbChange(reason: string, pages: KbPageEdit[]): Promise<KbChangeResult> {
+    return this.request<KbChangeResult>("POST", "/api/kb/changes", {
+      reason,
+      kind: "edit",
+      pages,
+    });
+  }
+
+  /** Write the pages of a change back as it left them (a new change). */
+  restoreKbChange(changeId: number): Promise<KbChangeResult> {
+    return this.request<KbChangeResult>(
+      "POST",
+      `/api/kb/changes/${changeId}/restore`,
+    );
   }
 
   /** Back to the environment's order and background nodes; nothing kept free, no pause. */
@@ -2633,7 +3346,10 @@ export class ApiClient {
       );
     } catch (err) {
       if (err instanceof ApiError && !(err instanceof UnauthorizedError)) {
-        return { ok: false, error: { code: err.code, message: err.message, status: err.status } };
+        return {
+          ok: false,
+          error: { code: err.code, message: err.message, status: err.status },
+        };
       }
       throw err;
     }
@@ -2643,8 +3359,15 @@ export class ApiClient {
   renameNode(
     id: string,
     name: string,
-  ): Promise<{ id: string; from: string; to: string; rewritten: Record<string, number> }> {
-    return this.request("POST", `/api/nodes/${encodeURIComponent(id)}/rename`, { name });
+  ): Promise<{
+    id: string;
+    from: string;
+    to: string;
+    rewritten: Record<string, number>;
+  }> {
+    return this.request("POST", `/api/nodes/${encodeURIComponent(id)}/rename`, {
+      name,
+    });
   }
 
   /** Wake an offline node with Wake-on-LAN (E2-05 E); the hub sends the magic packet. */
@@ -2952,7 +3675,10 @@ export class ApiClient {
     } catch (err) {
       if (err instanceof ApiError && !(err instanceof UnauthorizedError)) {
         // the status tells the hub's own refusal from the node's answer (describeError)
-        return { ok: false, error: { code: err.code, message: err.message, status: err.status } };
+        return {
+          ok: false,
+          error: { code: err.code, message: err.message, status: err.status },
+        };
       }
       throw err;
     }
@@ -3011,7 +3737,11 @@ export class ApiClient {
   }
 
   putTheme(key: string, theme: ThemeManifest): Promise<ThemeManifest> {
-    return this.request("PUT", `/api/ui/themes/${encodeURIComponent(key)}`, theme);
+    return this.request(
+      "PUT",
+      `/api/ui/themes/${encodeURIComponent(key)}`,
+      theme,
+    );
   }
 
   /** The theme workshop (hub api/theme_workshop.py): one turn is one patch the hub checked. */
@@ -3025,11 +3755,16 @@ export class ApiClient {
   }
 
   /** Without a model: a dark theme's own light backgrounds and dark text become the variables. */
-  workshopFixContrast(theme: ThemeManifest): Promise<{ theme: ThemeManifest; changed: string[]; lint: string[] }> {
+  workshopFixContrast(
+    theme: ThemeManifest,
+  ): Promise<{ theme: ThemeManifest; changed: string[]; lint: string[] }> {
     return this.request("POST", "/api/ui/workshop/fix-contrast", { theme });
   }
 
-  workshopStart(q: { base?: string; key?: string }): Promise<{ theme: ThemeManifest; lint: string[]; from: string | null }> {
+  workshopStart(q: {
+    base?: string;
+    key?: string;
+  }): Promise<{ theme: ThemeManifest; lint: string[]; from: string | null }> {
     const params = new URLSearchParams();
     if (q.base) params.set("base", q.base);
     if (q.key) params.set("key", q.key);
@@ -3044,7 +3779,13 @@ export class ApiClient {
     based_on?: string | null;
     steps: { message: string; reply: string }[];
     store: boolean;
-  }): Promise<{ key: string; stored: boolean; result: string | null; number?: string; iteration: number | null }> {
+  }): Promise<{
+    key: string;
+    stored: boolean;
+    result: string | null;
+    number?: string;
+    iteration: number | null;
+  }> {
     return this.request("POST", "/api/ui/workshop/save", body);
   }
 
@@ -3065,7 +3806,10 @@ export class ApiClient {
     }
   > {
     const query = language ? `?language=${language}` : "";
-    return this.request("GET", `/api/ui/workspaces/${encodeURIComponent(key)}/agent${query}`);
+    return this.request(
+      "GET",
+      `/api/ui/workspaces/${encodeURIComponent(key)}/agent${query}`,
+    );
   }
 
   /** The registry of data plug-ins (D105, admin in the GUI only). */
@@ -3082,27 +3826,57 @@ export class ApiClient {
     return this.request("GET", `/api/plugins/${encodeURIComponent(key)}`);
   }
 
-  pluginDiff(key: string, a: string, b: string): Promise<{ a: string; b: string; lines: string[] }> {
+  pluginDiff(
+    key: string,
+    a: string,
+    b: string,
+  ): Promise<{ a: string; b: string; lines: string[] }> {
     const q = new URLSearchParams({ a, b }).toString();
-    return this.request("GET", `/api/plugins/${encodeURIComponent(key)}/diff?${q}`);
+    return this.request(
+      "GET",
+      `/api/plugins/${encodeURIComponent(key)}/diff?${q}`,
+    );
   }
 
   /** Install a new plug-in. */
-  installPlugin(manifest: unknown): Promise<import("../plugins/types").PluginRow> {
+  installPlugin(
+    manifest: unknown,
+  ): Promise<import("../plugins/types").PluginRow> {
     return this.request("POST", "/api/plugins", manifest);
   }
 
   /** A new version of an installed plug-in. */
-  updatePlugin(key: string, manifest: unknown): Promise<import("../plugins/types").PluginRow> {
-    return this.request("POST", `/api/plugins/${encodeURIComponent(key)}/versions`, manifest);
+  updatePlugin(
+    key: string,
+    manifest: unknown,
+  ): Promise<import("../plugins/types").PluginRow> {
+    return this.request(
+      "POST",
+      `/api/plugins/${encodeURIComponent(key)}/versions`,
+      manifest,
+    );
   }
 
-  rollbackPlugin(key: string, version: string): Promise<import("../plugins/types").PluginRow> {
-    return this.request("POST", `/api/plugins/${encodeURIComponent(key)}/rollback`, { version });
+  rollbackPlugin(
+    key: string,
+    version: string,
+  ): Promise<import("../plugins/types").PluginRow> {
+    return this.request(
+      "POST",
+      `/api/plugins/${encodeURIComponent(key)}/rollback`,
+      { version },
+    );
   }
 
-  setPluginEnabled(key: string, enabled: boolean): Promise<import("../plugins/types").PluginRow> {
-    return this.request("PUT", `/api/plugins/${encodeURIComponent(key)}/enabled`, { enabled });
+  setPluginEnabled(
+    key: string,
+    enabled: boolean,
+  ): Promise<import("../plugins/types").PluginRow> {
+    return this.request(
+      "PUT",
+      `/api/plugins/${encodeURIComponent(key)}/enabled`,
+      { enabled },
+    );
   }
 
   removePlugin(key: string): Promise<{ removed: string }> {
@@ -3124,18 +3898,33 @@ export class ApiClient {
       requires_role?: "admin" | null;
     },
   ): Promise<UiTemplateView> {
-    return this.request("PUT", `/api/ui/templates/${encodeURIComponent(key)}`, body);
+    return this.request(
+      "PUT",
+      `/api/ui/templates/${encodeURIComponent(key)}`,
+      body,
+    );
   }
 
-  duplicateUiTemplate(key: string, newKey: string, title?: string): Promise<UiTemplateView> {
-    return this.request("POST", `/api/ui/templates/${encodeURIComponent(key)}/duplicate`, {
-      key: newKey,
-      ...(title ? { title } : {}),
-    });
+  duplicateUiTemplate(
+    key: string,
+    newKey: string,
+    title?: string,
+  ): Promise<UiTemplateView> {
+    return this.request(
+      "POST",
+      `/api/ui/templates/${encodeURIComponent(key)}/duplicate`,
+      {
+        key: newKey,
+        ...(title ? { title } : {}),
+      },
+    );
   }
 
   deleteUiTemplate(key: string): Promise<{ deleted: string }> {
-    return this.request("DELETE", `/api/ui/templates/${encodeURIComponent(key)}`);
+    return this.request(
+      "DELETE",
+      `/api/ui/templates/${encodeURIComponent(key)}`,
+    );
   }
 
   uiProfiles(): Promise<{ profiles: UiProfileView[] }> {
@@ -3146,11 +3935,18 @@ export class ApiClient {
     name: string,
     body: Pick<UiProfileView, "description" | "grants"> & { default?: boolean },
   ): Promise<UiProfileView> {
-    return this.request("PUT", `/api/ui/profiles/${encodeURIComponent(name)}`, body);
+    return this.request(
+      "PUT",
+      `/api/ui/profiles/${encodeURIComponent(name)}`,
+      body,
+    );
   }
 
   deleteUiProfile(name: string): Promise<{ deleted: string }> {
-    return this.request("DELETE", `/api/ui/profiles/${encodeURIComponent(name)}`);
+    return this.request(
+      "DELETE",
+      `/api/ui/profiles/${encodeURIComponent(name)}`,
+    );
   }
 
   uiUsers(): Promise<{ users: UiUserView[] }> {
@@ -3160,14 +3956,21 @@ export class ApiClient {
   /** The admin ends every sign-in session of one person (#343); their next sign-in reads the
    *  role again. */
   endUserSessions(userId: string): Promise<{ ended: number }> {
-    return this.request("DELETE", `/api/auth/users/${encodeURIComponent(userId)}/sessions`);
+    return this.request(
+      "DELETE",
+      `/api/auth/users/${encodeURIComponent(userId)}/sessions`,
+    );
   }
 
   putUiUserProfile(
     userId: string,
     profile: string | null,
   ): Promise<{ user: string; profile: string | null }> {
-    return this.request("PUT", `/api/ui/users/${encodeURIComponent(userId)}/profile`, { profile });
+    return this.request(
+      "PUT",
+      `/api/ui/users/${encodeURIComponent(userId)}/profile`,
+      { profile },
+    );
   }
 }
 

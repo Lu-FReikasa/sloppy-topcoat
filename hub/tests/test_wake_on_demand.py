@@ -135,3 +135,29 @@ def test_background_work_never_wakes_a_node(client: TestClient, connect) -> None
 
     assert client.portal.call(summary) == "model_unavailable"
     assert client.app.state.wake.sent == []
+
+
+def test_background_work_the_person_asked_for_wakes_the_node(client: TestClient, connect) -> None:
+    """Lu, 2026-12-16: work I asked for may wake nodes. A project run started by the person runs
+    as background work, but asks for the sleeping node's model: the packet goes out (live: the run
+    waited 13 minutes in silence while node-nvidia slept)."""
+    from topcoat_hub.gateway import GatewayError, asked_by_person, background_work
+
+    _asleep(client, connect, timeout=1)
+    client.app.state.wake = WakeThat()
+    gateway = client.app.state.gateway
+
+    @background_work
+    async def run_step() -> str:
+        try:
+            await gateway.route("big@node-a")
+        except GatewayError as exc:
+            return exc.code
+        return "routed"
+
+    async def started_by_the_person() -> str:
+        with asked_by_person():
+            return await run_step()
+
+    client.portal.call(started_by_the_person)  # the node does not come up here: only the packet
+    assert len(client.app.state.wake.sent) >= 1

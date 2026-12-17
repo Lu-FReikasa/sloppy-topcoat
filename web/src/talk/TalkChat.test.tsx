@@ -147,7 +147,8 @@ describe("the answer", () => {
     const t = i18n.getFixedT("en");
     const error = {
       code: "wake_timeout",
-      message: "node-amd, node-nvidia did not wake within 240 s to serve 'qwen-7b' (…)",
+      message:
+        "node-amd, node-nvidia did not wake within 240 s to serve 'qwen-7b' (…)",
     };
     expect(failedText(error, t)).toBe(
       "The machines for this model (node-amd, node-nvidia) were woken but none came online in time. Try again in a moment.",
@@ -157,10 +158,27 @@ describe("the answer", () => {
     );
   });
 
+  it("says which machine was taken before the answer began", () => {
+    const t = i18n.getFixedT("de");
+    const error = {
+      code: "node_taken",
+      message:
+        "lu-pc was taken by its owner before the answer began; send it again",
+    };
+    expect(failedText(error, t)).toBe(
+      "lu-pc wurde belegt (Spiel oder Pause), bevor die Antwort begann. Schick die Nachricht noch einmal: eine andere Maschine antwortet.",
+    );
+    expect(failedText({ code: "node_taken", message: "" }, t)).toBe(
+      t("talk.failed"),
+    );
+  });
+
   it("keeps the general line for other failures", async () => {
     setup({
       "POST /api/conversations/c1/messages": () =>
-        sseResponse([["error", { code: "stream_broken", message: "lost", retry: false }]]),
+        sseResponse([
+          ["error", { code: "stream_broken", message: "lost", retry: false }],
+        ]),
     });
     await type("Next question");
     expect((await screen.findByRole("alert")).textContent).toBe(
@@ -303,6 +321,43 @@ describe("what the memory did", () => {
         (c) => c.method === "DELETE" && c.url === "/api/memory/n1",
       ),
     ).toBe(true);
+  });
+
+  it("says that a message got no answer and answers it again on a click (2.58)", async () => {
+    const { mock } = setup({
+      "GET /api/conversations/c1": {
+        ...CONV,
+        messages: [msg(1, "user", "Hallo?")],
+      },
+      "POST /api/conversations/c1/regenerate": () =>
+        sseResponse([
+          ["meta", META],
+          ["delta", { text: "Da bin ich" }],
+          ["done", { message: msg(4, "assistant", "Da bin ich") }],
+        ]),
+    });
+    const note = await screen.findByTestId("unanswered");
+    expect(note.textContent).toBe(
+      "Auf deine letzte Nachricht kam keine Antwort.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Erneut versuchen" }));
+    await waitFor(() =>
+      expect(
+        mock.calls.some(
+          (c) =>
+            c.method === "POST" && c.url === "/api/conversations/c1/regenerate",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("shows no such note under an answer", async () => {
+    setup();
+    await screen.findByText("there");
+    expect(screen.queryByTestId("unanswered")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Erneut versuchen" }),
+    ).toBeNull();
   });
 
   it("says why nothing was noted when the person asked for it", async () => {

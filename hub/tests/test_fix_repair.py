@@ -1,0 +1,212 @@
+"""The repair of a red draft in rounds (fix_repair.py): a fresh context with the draft, its error
+and the definitions the error names; the answer applied to the draft and checked."""
+
+from typing import Any
+
+import pytest
+
+from topcoat_hub import fix_repair
+
+SOURCE = "hub/src/topcoat_hub/shapes.py"
+TEST = "hub/tests/test_shapes.py"
+LIVE = {
+    SOURCE: (
+        "from dataclasses import dataclass, field\n\n\n"
+        "@dataclass\nclass Shape:\n    a: int\n    b: int\n"
+        "    tags: list[str] = field(default_factory=list)\n\n\n"
+        "LIMIT = 1\n"
+    ),
+}
+EDITS = [{"path": SOURCE, "old": "LIMIT = 1\n", "new": "LIMIT = 2\n"}]
+FILES = [
+    {
+        "path": TEST,
+        "content": (
+            "from topcoat_hub.shapes import LIMIT, Shape\n\n\n"
+            "def test_shape():\n    assert Shape(1).a == 1\n    assert LIMIT == 2\n"
+        ),
+    }
+]
+OUTPUT = (
+    "tests/test_shapes.py F\n"
+    "E   TypeError: Shape.__init__() missing 1 required positional argument: 'b'\n"
+    "some noise\n"
+    "FAILED tests/test_shapes.py::test_shape - TypeError: Shape.__init__() missing 1 required "
+    "positional argument: 'b'\n"
+)
+GOOD = (
+    "The test builds Shape without b.\n\n"
+    f"### {TEST}\n"
+    "<<<<<<< OLD\n    assert Shape(1).a == 1\n=======\n    assert Shape(1, 2).a == 1\n>>>>>>> NEW\n"
+)
+
+
+async def read(paths: list[str]) -> dict[str, str | None]:
+    return {p: LIVE.get(p) for p in paths}
+
+
+class FakeAsk:
+    """The model of the repair: answers in turn, keeps what it was shown."""
+
+    def __init__(self, *answers: str) -> None:
+        self.answers = list(answers)
+        self.asked: list[tuple[str, dict[str, Any]]] = []
+
+    async def __call__(self, name: str, inputs: dict[str, Any]) -> tuple[str, str]:
+        self.asked.append((name, dict(inputs)))
+        return self.answers.pop(0), "m@node"
+
+
+def test_the_failure_keeps_the_lines_that_say_what_broke() -> None:
+    text = fix_repair.failure_text("the tests ended failed", OUTPUT)
+    assert "missing 1 required positional argument: 'b'" in text
+    assert "some noise" not in text
+    assert fix_repair.named_symbols(text) == ["Shape"]
+
+
+def test_the_names_of_attribute_import_and_keyword_errors() -> None:
+    text = (
+        "AttributeError: 'ProjectNode' object has no attribute 'fields'\n"
+        "ImportError: cannot import name 'run_of' from 'topcoat_hub.vorhaben'\n"
+        "TypeError: Subtask() got multiple values for keyword argument 'depends_on'\n"
+        "AttributeError: 'str' object has no attribute 'x'\n"
+    )
+    assert fix_repair.named_symbols(text) == ["ProjectNode", "run_of", "Subtask"]
+
+
+@pytest.mark.asyncio
+async def test_a_round_repairs_the_test_with_the_definition_it_was_shown() -> None:
+    ask = FakeAsk(GOOD)
+    out = await fix_repair.run_repair(
+        ask, read, "Limit auf 2", "s", EDITS, FILES, "the tests ended failed", OUTPUT
+    )
+    assert out.failed == ""
+    [(name, shown)] = ask.asked
+    assert name == "fix_repair"
+    # the real fields of Shape, looked up by the hub in the module the test imports it from
+    assert "class Shape:" in shown["definitions"] and "b: int" in shown["definitions"]
+    assert "Shape(1).a" in shown["draft"] and "LIMIT = 2" in shown["draft"]
+    assert out.edits == EDITS  # the code stays as it was
+    assert out.files[0]["path"] == TEST and "Shape(1, 2).a == 1" in out.files[0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_an_answer_that_does_not_fit_is_asked_again_with_the_reason() -> None:
+    wrong = f"### {TEST}\n<<<<<<< OLD\n    assert Shape(7).a\n=======\n    x\n>>>>>>> NEW\n"
+    ask = FakeAsk(wrong, GOOD)
+    out = await fix_repair.run_repair(ask, read, "t", "s", EDITS, FILES, "red", OUTPUT)
+    assert out.failed == "" and len(ask.asked) == 2
+    assert "not in the file" in ask.asked[1][1]["hint"]
+
+
+@pytest.mark.asyncio
+async def test_a_repair_that_builds_the_object_wrong_again_is_refused_before_any_run() -> None:
+    again = (
+        f"### {TEST}\n<<<<<<< OLD\n    assert Shape(1).a == 1\n=======\n"
+        "    assert Shape(1, c=2).a == 1\n>>>>>>> NEW\n"
+    )
+    ask = FakeAsk(again, again)
+    out = await fix_repair.run_repair(ask, read, "t", "s", EDITS, FILES, "red", OUTPUT)
+    assert "has no field c" in out.failed
+    assert "has no field c" in ask.asked[1][1]["hint"]
+    assert out.files == FILES and out.edits == EDITS  # the draft as it was
+
+
+@pytest.mark.asyncio
+async def test_a_block_without_a_path_goes_to_the_file_that_holds_its_old_text() -> None:
+    bare = GOOD.split(f"### {TEST}\n", 1)[1]
+    out = await fix_repair.run_repair(FakeAsk(bare), read, "t", "s", EDITS, FILES, "red", OUTPUT)
+    assert out.failed == "" and "Shape(1, 2)" in out.files[0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_the_code_of_the_draft_can_be_repaired_too() -> None:
+    fix_code = (
+        f"### {SOURCE}\n<<<<<<< OLD\nLIMIT = 2\n=======\nLIMIT = 3\n>>>>>>> NEW\n"
+        f"### {TEST}\n<<<<<<< OLD\n    assert LIMIT == 2\n=======\n"
+        "    assert LIMIT == 3\n>>>>>>> NEW\n"
+    )
+    # a test that builds Shape right: the static check would refuse Shape(1) (missing b)
+    files = [{**FILES[0], "content": FILES[0]["content"].replace("Shape(1)", "Shape(1, 2)")}]
+    out = await fix_repair.run_repair(FakeAsk(fix_code), read, "t", "s", EDITS, files, "red", "")
+    assert out.failed == ""
+    assert out.edits == [*EDITS, {"path": SOURCE, "old": "LIMIT = 2\n", "new": "LIMIT = 3\n"}]
+    assert "LIMIT == 3" in out.files[0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_a_draft_the_live_code_moved_away_from_is_not_repaired() -> None:
+    moved = [{"path": SOURCE, "old": "LIMIT = 9\n", "new": "LIMIT = 2\n"}]
+    ask = FakeAsk()
+    out = await fix_repair.run_repair(ask, read, "t", "s", moved, FILES, "red", OUTPUT)
+    assert "passt nicht mehr zum Code" in out.failed and ask.asked == []
+
+
+def test_a_mypy_attribute_error_names_the_class() -> None:
+    """Live 2026-12-12 (2.53): mypy quotes the class in double quotes; the repair must see it."""
+    text = (
+        'src/topcoat_hub/issue_fixes.py:1669: error: "FixService" has no attribute '
+        '"_node_service"  [attr-defined]'
+    )
+    assert fix_repair.named_symbols(text) == ["FixService"]
+
+
+@pytest.mark.asyncio
+async def test_an_unchanged_symbol_block_does_not_throw_away_the_repaired_test() -> None:
+    same = (
+        f"### {SOURCE}\n<<<<<<< REPLACE SYMBOL Shape\n@dataclass\nclass Shape:\n    a: int\n"
+        "    b: int\n    tags: list[str] = field(default_factory=list)\n>>>>>>> END\n\n"
+    )
+    out = await fix_repair.run_repair(
+        FakeAsk(same + GOOD), read, "t", "s", EDITS, FILES, "the tests ended failed", OUTPUT
+    )
+    assert out.failed == ""
+    assert "Shape(1, 2).a == 1" in out.files[0]["content"]
+
+
+def test_a_mypy_call_error_names_the_class() -> None:
+    text = (
+        'a.py:95: error: Missing positional arguments "code", "message" in call to "ToolError"\n'
+        'a.py:96: error: Argument 1 to "Shape" has incompatible type "str"\n'
+    )
+    assert fix_repair.named_symbols(text) == ["ToolError", "Shape"]
+
+
+@pytest.mark.asyncio
+async def test_a_fake_of_a_red_existing_test_can_be_extended_but_not_its_assertions() -> None:
+    old_test = "hub/tests/test_old.py"
+    text = "class FakeTools:\n    pass\n\n\ndef test_old():\n    assert FakeTools()\n"
+    live = {**LIVE, old_test: text}
+
+    async def read_all(paths: list[str]) -> dict[str, str | None]:
+        return {p: live.get(p) for p in paths}
+
+    output = (
+        "AttributeError: 'FakeTools' object has no attribute 'sessions'\n"
+        "FAILED tests/test_old.py::test_old - assert 0\n"
+    )
+    weaker = (
+        f"### {old_test}\n<<<<<<< OLD\n    assert FakeTools()\n=======\n    pass\n>>>>>>> NEW\n"
+    )
+    better = (
+        f"### {old_test}\n<<<<<<< OLD\nclass FakeTools:\n    pass\n=======\n"
+        "class FakeTools:\n    sessions = None\n>>>>>>> NEW\n"
+    )
+    ask = FakeAsk(GOOD + "\n" + weaker, GOOD + "\n" + better)
+    out = await fix_repair.run_repair(
+        ask, read_all, "t", "s", EDITS, FILES, "the tests ended failed", output
+    )
+    assert out.failed == ""
+    assert "class FakeTools:" in ask.asked[0][1]["definitions"]
+    assert "keeps its assertions" in ask.asked[1][1]["hint"]
+    assert out.edits[-1]["path"] == old_test and "sessions = None" in out.edits[-1]["new"]
+
+
+@pytest.mark.asyncio
+async def test_a_block_that_changes_nothing_does_not_throw_away_the_others() -> None:
+    same = f"### {TEST}\n<<<<<<< OLD\ndef test_shape():\n=======\ndef test_shape():\n>>>>>>> NEW\n"
+    out = await fix_repair.run_repair(
+        FakeAsk(same + GOOD), read, "t", "s", EDITS, FILES, "the tests ended failed", OUTPUT
+    )
+    assert out.failed == ""
+    assert "Shape(1, 2).a == 1" in out.files[0]["content"]

@@ -21,7 +21,8 @@ jobs:
   hub:
     name: hub (ruff + pytest)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # ~6000 tests on 4 workers: 20 minutes reached 91 % on 2026-12-17
+    timeout-minutes: 35
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -57,6 +58,8 @@ jobs:
         run: uv run ruff format --check ../scripts ../node/scripts
       - name: mypy (only errors beyond hub/mypy-baseline.txt fail)
         run: uv run python scripts/mypy_baseline.py
+      - name: code rules (only findings beyond hub/code-rules-baseline.txt fail)
+        run: uv run python scripts/code_rules_baseline.py
       - name: migrations up/down and models in sync
         run: |
           uv run alembic upgrade head

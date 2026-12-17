@@ -33,9 +33,12 @@ from topcoat_hub.blocks.builtin import LAYERS, MAX_SUBTASK_FILES, MAX_SUBTASKS
 PROGRAM = "decompose"
 TRIES = 2  # the first answer and one more with all its problems
 # where the files of a layer lie; a layer that is not here changes no file
+# (the hub's code lives in its package; live 2026-12-17, 2.63: "hub/api/kb_read.py" passed as an
+# api file and would have been written beside the package, where nothing imports it)
+HUB_ROOTS = ("hub/src/topcoat_hub/", "hub/tests/", "hub/migrations/versions/")
 LAYER_PATHS: dict[str, tuple[str, ...]] = {
-    "store": ("hub/",),
-    "api": ("hub/",),
+    "store": HUB_ROOTS,
+    "api": HUB_ROOTS,
     "gui": ("web/src/",),
     "proto": ("proto/",),
     "docs": ("docs/",),
@@ -216,10 +219,38 @@ def _layer_problems(sub: Subtask) -> list[str]:
         if not _path_ok(path):
             problems.append(f"{name}: {path!r} is not a path in the repository")
         elif not path.startswith(places):
+            hint = ""
+            if places == HUB_ROOTS and path.startswith("hub/") and not path.startswith("hub/src/"):
+                hint = f"; did you mean hub/src/topcoat_hub/{path.removeprefix('hub/')}?"
             problems.append(
                 f"{name}: {path} is not under {' or '.join(places)} (layer {sub.layer}); a "
-                "sub-task stays in one layer"
+                f"sub-task stays in one layer{hint}"
             )
+    return problems
+
+
+def _stem(path: str) -> tuple[str, str]:
+    folder, _, base = path.rpartition("/")
+    return folder, base.rsplit(".", 1)[0]
+
+
+def twin_problems(subs: list[Subtask], existing: set[str] | frozenset[str]) -> list[str]:
+    """A new file beside an existing one whose name it extends (``api/kb_read.py`` next to
+    ``api/kb.py``) is most likely that file's feature built a second time (live 2026-12-17, 2.63:
+    the read API planned new although ``/api/kb`` existed). The sub-task extends the existing file
+    instead. ``existing`` is what the hub knows exists (the map of the task)."""
+    problems: list[str] = []
+    for sub in subs:
+        for path in sub.new_files:
+            folder, stem = _stem(path)
+            for have in sorted(existing):
+                h_folder, h_stem = _stem(have)
+                if h_folder == folder and stem != h_stem and stem.startswith(h_stem + "_"):
+                    problems.append(
+                        f"sub-task {sub.id}: {path} looks like a second {have}; extend {have} "
+                        "(name it in files) unless the task really needs a new module"
+                    )
+                    break
     return problems
 
 
@@ -229,6 +260,7 @@ async def check(
     *,
     outside: set[str] | frozenset[str] = frozenset(),
     taken: set[str] | frozenset[str] = frozenset(),
+    existing: set[str] | frozenset[str] = frozenset(),
 ) -> tuple[Decomposition | None, list[str]]:
     """The decomposition an answer of ``decompose`` holds, or every problem that makes it none.
     A replan of one branch may depend on the sub-tasks that stay (``outside``) and must not reuse
@@ -252,6 +284,7 @@ async def check(
                 problems.append(f"sub-task {sub.id}: it depends on itself")
             elif d not in ids:
                 problems.append(f"sub-task {sub.id}: depends on {d!r}, which is not in the answer")
+    problems += twin_problems(subs, existing)
     nodes = [(s.id, s.depends_on) for s in subs]
     if subs and topological(nodes) is None:
         stuck = [n for n in _in_cycle(nodes) if n in ids]
@@ -291,6 +324,27 @@ async def check(
     return Decomposition(summary, subs), []
 
 
+_ROUTE = re.compile(r"/api/([a-z][a-z0-9_-]*)")
+_DECISION = re.compile(r"\bD(\d{2,3})\b")
+
+
+def hinted_files(text: str) -> list[str]:
+    """Files a task text points at without naming them (live 2026-12-17, 2.63: "/api/kb" and
+    "D145" in the text, no path, and the model planned the existing API anew): a route
+    ``/api/<x>`` hints at ``api/<x>.py``, ``<x>_store.py`` and ``<x>.py`` of the hub, a decision
+    ``D<n>`` at its page. The caller keeps the ones that exist."""
+    out: list[str] = []
+    for seg in _ROUTE.findall(text or ""):
+        s = seg.replace("-", "_")
+        out += [
+            f"hub/src/topcoat_hub/api/{s}.py",
+            f"hub/src/topcoat_hub/{s}_store.py",
+            f"hub/src/topcoat_hub/{s}.py",
+        ]
+    out += [f"docs/decisions/D{n}.md" for n in _DECISION.findall(text or "")]
+    return list(dict.fromkeys(out))
+
+
 def feedback(problems: list[str], answer: str) -> str:
     """What the next try is told: its answer before and every problem of it."""
     return (
@@ -312,6 +366,7 @@ async def decompose(
     tries: int = TRIES,
     outside: set[str] | frozenset[str] = frozenset(),
     taken: set[str] | frozenset[str] = frozenset(),
+    existing: set[str] | frozenset[str] = frozenset(),
 ) -> Outcome:
     """Up to ``tries`` runs of ``decompose``: each answer checked, the next one told every problem
     of the one before. ``hint`` goes in front of the feedback (a replan says its branch there)."""
@@ -329,7 +384,7 @@ async def decompose(
         )
         out.answers.append(answer)
         out.model = model or out.model
-        found, problems = await check(answer, read, outside=outside, taken=taken)
+        found, problems = await check(answer, read, outside=outside, taken=taken, existing=existing)
         if found is not None:
             out.decomposition, out.problems = found, []
             return out

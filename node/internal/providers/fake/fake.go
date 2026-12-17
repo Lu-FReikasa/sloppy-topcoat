@@ -209,8 +209,9 @@ type World struct {
 	frozen bool
 	thawed chan struct{} // closed while not frozen
 	// act is what the person at the fake machine does.
-	act   fakeActivity
-	slept int // times the fake machine went to sleep
+	act       fakeActivity
+	slept     int    // times the fake machine went to sleep
+	sleepHold string // another process holds the machine awake (power.Blocker)
 }
 
 // NewWorld creates a world from a profile (models in profile.Loaded are loaded).

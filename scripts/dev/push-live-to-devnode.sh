@@ -21,10 +21,17 @@ if [ -z "$host" ]; then
   exit 0
 fi
 
+# the dev node may sleep (it suspends when idle): wake it through the hub first. Its node name is
+# TOPCOAT_DEVNODE_NODE, or TOPCOAT_CI_NODE when the dev node is the test host
+node="${TOPCOAT_DEVNODE_NODE:-}"
+if [ -z "$node" ] && [ "$host" = "${TOPCOAT_CI_HOST:-}" ]; then node="${TOPCOAT_CI_NODE:-}"; fi
+"$root/scripts/dev/wake-node.sh" "$host" "$node"
+
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 git -C "$root" bundle create --quiet "$tmp/live.bundle" HEAD
-scp -q -o BatchMode=yes "$tmp/live.bundle" "$host:/var/tmp/topcoat-live.bundle.new"
+# through ssh, not scp: scp from Git Bash closed the connection (2026-12-16), a stream works everywhere
+ssh -o BatchMode=yes "$host" 'cat > /var/tmp/topcoat-live.bundle.new' < "$tmp/live.bundle"
 ssh -o BatchMode=yes "$host" 'chmod 0644 /var/tmp/topcoat-live.bundle.new &&
   mv -f /var/tmp/topcoat-live.bundle.new /var/tmp/topcoat-live.bundle &&
   sudo -n -u topcoat-dev /usr/local/sbin/topcoat-live-import'

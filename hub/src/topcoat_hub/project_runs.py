@@ -21,6 +21,7 @@ Every write is a line of the project's Akte in the same transaction (the store's
 import asyncio
 import json
 import logging
+import re
 import uuid
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import replace
@@ -34,6 +35,7 @@ from topcoat_hub import (
     build_info,
     claude_brief,
     clock,
+    code_symbols,
     issue_report,
     local_review,
     mockup,
@@ -100,6 +102,9 @@ RETRY_MARK = "[retry]"  # opens the request of a run that asks again for a missi
 REQUEUE_REASONS = ("model_unavailable", "node_offline", "node_busy", "timeout", "hub_restart")
 ORIGIN = "batch"  # the agent task's origin: idle in the node queue (agent_service.ORIGIN_BATCH)
 END_STATES = ("done", "failed", "canceled")
+# how long project.node.find waits for the finder: pieces run in parallel on the fast reader
+# (live 2026-12-16: 6 s for 12k characters on the 9B model); a sleeping node may need waking
+FIND_SECONDS = 120.0
 MAX_RUNS = 50
 PREVIOUS_REPORT_CHARS = 8000  # of the issue's previous investigation, at the start of the next
 
@@ -140,6 +145,9 @@ OUTCOME_TEXT = {
     "another model confirmed it",
     "plan_unreviewed": "report and plan written; the plan fits the live code, but the second look "
     "gave no clear yes (the workshop test decides)",
+    "plan_disputed": "report and plan written; the plan fits the live code, the second look "
+    "objected and the hub could not confirm it, the lead kept the plan: read both views in the "
+    "report",
     "plan_refused": "report written; its last plan was refused (see the report): the next "
     "investigation starts from it",
     "fix_drafted": "fix draft written and held against the live code: test it with "
@@ -356,6 +364,53 @@ class RunStore(StoreBase):
 BLOCKER_RESULT_CHARS = 3000
 # a step of a fix in steps waits for a free place of the person's programs (MAX_ACTIVE_PER_USER)
 STEP_WAITS = 60
+NAMED_FILES = 6  # code files of an issue whose places the planner is given
+NAMED_SYMBOLS = 80  # places listed per file
+USED_MODULES = 24  # hub modules whose used names get card lines (api/gui.py uses 22)
+USED_LINES = 120  # card lines of those modules, all together (api/gui.py: 77)
+
+
+def class_attributes(path: str, text: str) -> list[tuple[str, list[str]]]:
+    """``(class, attribute names)`` of a Python file: what ``__init__`` sets on ``self`` and what
+    the class body annotates (live 2026-12-11, 2.34: a plan used ``RunService._gateway``, which
+    does not exist; the places listed only the methods)."""
+    import ast
+
+    from topcoat_hub.code_symbols import parse_python
+
+    if not path.endswith(".py"):
+        return []
+    try:
+        tree = parse_python(text)
+    except SyntaxError:
+        return []
+    out: list[tuple[str, list[str]]] = []
+    for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
+        attrs: list[str] = []
+        for item in cls.body:
+            if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
+                attrs.append(item.target.id)
+            elif isinstance(item, ast.FunctionDef) and item.name == "__init__":
+                for node in ast.walk(item):
+                    targets = (
+                        node.targets
+                        if isinstance(node, ast.Assign)
+                        else [node.target]
+                        if isinstance(node, ast.AnnAssign)
+                        else []
+                    )
+                    for t in targets:
+                        if (
+                            isinstance(t, ast.Attribute)
+                            and isinstance(t.value, ast.Name)
+                            and t.value.id == "self"
+                        ):
+                            attrs.append(t.attr)
+        if attrs:
+            out.append((cls.name, list(dict.fromkeys(attrs))))
+    return out
+
+
 STEP_WAIT_SECONDS = 10.0
 BLOCKER_HEADER = (
     "Results of the tasks this one depends on (use them, do not look them up again; they come "
@@ -388,7 +443,14 @@ BRIEF_COPIED = "**Stand:** Brief für Claude, von der Person freigegeben"
 
 
 class RunService:
-    """Starts task nodes and batches, and moves them on when a run ends."""
+    """Starts task nodes and batches, and moves them on when a run ends.
+
+    It holds no gateway and calls no model directly. A model is asked in one of two ways:
+    through a block program (``ask = await self._asker(user_id, node)``, then
+    ``await ask("<program name>", inputs)``; the program is defined in ``blocks/builtin.py``),
+    or through ``self.second_look`` (``SecondLook``, wired with the gateway in ``main.py``), the
+    second model that checks a result. A new model call adds a block program or uses
+    ``second_look``; it does not add a gateway to this class (live 2026-12-11, issue 2.34)."""
 
     def __init__(
         self, sessionmaker: async_sessionmaker[AsyncSession], agents: Any, actor: Actor
@@ -597,6 +659,97 @@ class RunService:
             return self.blocks.start(user, program, inputs, **marked)  # a service without bindings
         return self.blocks.start(user, program, inputs, function=name, note=note, **marked)
 
+    async def _named_places(self, user_id: uuid.UUID, node: ProjectNode, also: str = "") -> str:
+        """The named places of every code file the issue names (its ``Dateien:`` line, a path in
+        the text; ``also``: the feedback of a refused draft, which names the file that defines a
+        name the draft got wrong), read by the hub itself (code_symbols) from the live code, and
+        the cards of the hub names those files use (module_cards). Live 2026-12-11: the
+        planner saw at most four windows a search model picked, invented a symbol (2.37:
+        ``node_summary`` in api/gui.py) and was refused twice; the workshop's repo.outline has
+        never answered on the dev node, so nothing else gave it the names."""
+        if self.fixes is None:
+            return ""
+        found = re.findall(
+            r"\b(?:hub|web|proto|docs)/[\w./-]+\.(?:py|tsx?|md|css)\b",
+            f"{node.title}\n{node.body}\n{also}",
+        )
+        paths = list(dict.fromkeys(found))[:NAMED_FILES]
+        if not paths:
+            return ""
+        try:
+            texts = await self.fixes.read_live(user_id, paths)
+        except Exception:  # a help, never a reason for the run to fail
+            log.info("project runs: the named files were not read", exc_info=True)
+            return ""
+        parts = []
+        for path in paths:
+            text = texts.get(path)
+            if not text:
+                continue
+            names = [
+                f"  {sym.kind} {sym.name} (lines {sym.start + 1}-{sym.end})"
+                for sym in code_symbols.symbols(path, text)
+                if sym.kind != "imports"
+            ]
+            names += [
+                f"  attributes of {cls}: {', '.join(attrs)} (no other attribute exists)"
+                for cls, attrs in class_attributes(path, text)
+            ]
+            if names:
+                shown = "\n".join(names[:NAMED_SYMBOLS])
+                more = (
+                    f"\n  … {len(names) - NAMED_SYMBOLS} more" if len(names) > NAMED_SYMBOLS else ""
+                )
+                parts.append(f"{path}:\n{shown}{more}")
+        if not parts:
+            return ""
+        shown = (
+            "\n\n## Die Stellen der genannten Dateien (live, vom Hub gelesen; nenne jeden Schritt "
+            'mit einem dieser Namen, oder where "new" für Neues)\n' + "\n".join(parts)
+        )
+        return shown + await self._used_cards(user_id, paths, texts)
+
+    async def _used_cards(
+        self, user_id: uuid.UUID, paths: list[str], texts: dict[str, str | None]
+    ) -> str:
+        """The card lines (module_cards) of the hub names the named files use, from the modules
+        that define them: what a function takes, what a class holds. Live 2026-12-11, 2.37: the
+        drafts called ``node_summary(wakerable=...)`` and read ``NodeEvent.created_at``; neither
+        definition stood in a named file."""
+        from topcoat_hub import module_cards
+
+        wanted: dict[str, dict[str, None]] = {}  # module path -> names
+        for path in paths:
+            for module, names in module_cards.hub_uses(path, texts.get(path) or "").items():
+                where = module_cards.module_path(module)
+                if where is not None and where not in paths:
+                    wanted.setdefault(where, {}).update(dict.fromkeys(names))
+        if not wanted:
+            return ""
+        modules = list(wanted)[:USED_MODULES]
+        try:
+            live = await self.fixes.read_live(user_id, modules) if self.fixes else {}
+        except Exception:  # a help, never a reason for the run to fail
+            log.info("project runs: the used modules were not read", exc_info=True)
+            return ""
+        parts: list[str] = []
+        budget = USED_LINES
+        for where in modules:
+            text = live.get(where)
+            if not text or budget <= 0:
+                continue
+            lines = module_cards.lines_for(where, text, list(wanted[where]))[:budget]
+            if lines:
+                budget -= len(lines)
+                parts.append(f"{where}:\n" + "\n".join(f"  {line}" for line in lines))
+        if not parts:
+            return ""
+        return (
+            "\n\n## Was diese Dateien aus anderen Hub-Modulen benutzen (live; nur diese Parameter "
+            "und Attribute gibt es; braucht der Fix einen neuen, ändere auch die Datei, die ihn "
+            "definiert)\n" + "\n".join(parts)
+        )
+
     async def _start_program(
         self,
         user: CurrentUser,
@@ -636,6 +789,17 @@ class RunService:
                 inputs[key] = ""  # a new run of one refused item gets the reviewer's reason
             elif key == "question":
                 inputs[key] = report_question(node.title, node.body) + extra
+                if name in (programs.STEPS_PROGRAM, programs.FIX_PROGRAM, programs.PLAN_PROGRAM):
+                    inputs[key] += await self._named_places(user.uuid, node, extra)
+                    # what the wiki says about the named files and names, as the investigation
+                    # gets it (live 2026-12-11, 2.34: the plan invented RunService._gateway; the
+                    # wiki says how project_runs asks a model, the steps never saw it)
+                    wiki = await self._wiki_for(user.uuid, f"{node.title}\n{node.body}")
+                    if wiki:
+                        inputs[key] += (
+                            "\n\n## Aus dem Wiki (beschreibt den Code Seite für Seite; was es über "
+                            f"die genannten Dateien und Namen sagt)\n{wiki}"
+                        )
                 if name == programs.THEME_PROGRAM:
                     inputs[key] += await self._theme_context(user.uuid, node)
             elif key == "continued":  # a theme: a version before it, so no new research (#43)
@@ -1159,6 +1323,9 @@ class RunService:
             )
         if name == programs.MOCKUP_PROGRAM and text:
             text, problems = await self._mockup(user_id, task_id, text)
+        if name == programs.REPAIR_PROGRAM:
+            text, problems = await self._repair(user_id, task_id)
+            notes += problems
         if name in (programs.STEPS_PROGRAM, programs.PLAN_PROGRAM) and text:
             text, problems = await self._fix_in_steps(
                 user_id,
@@ -1236,7 +1403,7 @@ class RunService:
     ) -> tuple[str, list[str]]:
         """A run of ``issue_fix``: its JSON becomes a fix draft (issue_fixes.py) and the result
         shows it as a diff; a draft that is no fix stays text with what is wrong with it."""
-        from topcoat_hub import issue_fixes
+        from topcoat_hub import draft_checks, issue_fixes
 
         summary, edits, files, problems = issue_fixes.parse_fix(text)
         async with self._sessionmaker() as db:
@@ -1273,7 +1440,13 @@ class RunService:
             self._refused_fixes[task_id] = (fix, why)
             return f"{body}\n\n_Fix {fix.id}: {why}._", [same]
         if misfit:
-            why = "die Edits passen nicht zum Code: " + "; ".join(misfit)
+            unwired = all(draft_checks.UNWIRED in m for m in misfit)
+            head = (
+                "der Entwurf ist nicht verdrahtet: "
+                if unwired
+                else "die Edits passen nicht zum Code: "
+            )
+            why = head + "; ".join(misfit)
             await self.fixes.refuse_draft(fix.id, why)
             self._refused_fixes[task_id] = (fix, why)
             return (
@@ -1281,6 +1454,8 @@ class RunService:
                 + "\n".join(f"- {m}" for m in misfit),
                 [m.split("\n", 1)[0] for m in misfit],
             )
+        # an issue with the person's self-test scope is applied without the click (D144)
+        self.fixes.schedule_self_test()
         return f"{body}\n\n_Fix {fix.id}: wartet auf „Übernehmen und testen“._", []
 
     async def _asker(self, user_id: uuid.UUID, node: ProjectNode, model: str | None = None) -> Any:
@@ -1764,6 +1939,7 @@ class RunService:
             if older.state == "failed" and await self.fixes.program_of(older) in (
                 programs.STEPS_PROGRAM,
                 programs.PLAN_PROGRAM,
+                programs.REPAIR_PROGRAM,
             ):
                 base = (list(older.edits or []), list(older.files or []))
             break
@@ -1782,6 +1958,60 @@ class RunService:
             )
         text, problems = await self._fix_draft(user_id, task_id, fix_steps.as_draft(out))
         return f"{steps}\n\n{text}", problems
+
+    async def _repair(self, user_id: uuid.UUID, task_id: uuid.UUID) -> tuple[str, list[str]]:
+        """A run of ``issue_repair``: one round of the repair of the issue's newest red draft
+        (fix_repair.py), a fresh run of ``fix_repair`` with the draft, its error and the definitions
+        the error names. The repaired draft goes on like any other; a repair that does not fit
+        ends in a refused draft with the reason, and the next round starts after the run."""
+        from topcoat_hub import fix_repair, fix_steps, issue_fixes
+
+        async with self._sessionmaker() as db:
+            node = await db.scalar(select(ProjectNode).where(ProjectNode.task_id == task_id))
+        if node is None or self.fixes is None:
+            return "**Reparatur ohne Werkstatt-Dienst**", ["the repair could not run"]
+        base = None
+        for older in reversed(await self.fixes.of_issue(user_id, node.id)):
+            if older.state == "discarded":
+                continue
+            if older.state == "failed" and (older.edits or older.files):
+                base = older
+            break
+        if base is None:
+            return "**Nichts zu reparieren:** der neueste Entwurf ist nicht rot.", [
+                "no red draft to repair"
+            ]
+        ask = await self._asker(user_id, node, await self._model_of(user_id, task_id))
+
+        async def read(paths: list[str]) -> dict[str, str | None]:
+            return await self.fixes.read_live(user_id, paths)
+
+        out = await fix_repair.run_repair(
+            ask,
+            read,
+            report_question(node.title, node.body),
+            base.summary,
+            list(base.edits or []),
+            list(base.files or []),
+            str(base.error or ""),
+            str((base.tests or {}).get("output") or ""),
+        )
+        steps = "**Reparatur:**\n" + "\n".join(f"- {line}" for line in out.log)
+        if out.failed:
+            fix = await self.fixes.create(
+                user_id, node.id, task_id, out.summary, out.edits, out.files
+            )
+            # the draft is the old one: the next round gets its test output again
+            await self.fixes.refuse_draft(fix.id, out.failed, base.tests)
+            fix = await self.fixes.get(user_id, fix.id)
+            self._refused_fixes[task_id] = (fix, out.failed)
+            return (
+                f"{steps}\n\n_Fix {fix.id}: {out.failed}; die nächste Runde folgt._",
+                [out.failed.split("\n", 1)[0][:300]],
+            )
+        text, problems = await self._fix_draft(user_id, task_id, fix_steps.as_draft(out))
+        done = issue_fixes.render(out.summary, out.edits, out.files) if not text else ""
+        return f"{steps}\n\n{text or done}", problems
 
     async def _persona_figure(self, task_id: uuid.UUID) -> dict[str, Any] | None:
         """The figure a persona task gives (a ``figure`` block, persona_draft.figure_slot): in the
@@ -2148,8 +2378,7 @@ class RunService:
             task.stop_reason = stop_reason
             if diagnosis is not None:
                 task.diagnosis = diagnosis
-                table = diagnosis.get("table") or []
-                task.summary = f"{len(table)} result rows by the program {diagnosis['program']}"
+                task.summary = program_summary(diagnosis)
             task.finished_at = clock.hub_now()
             await db.commit()
 
@@ -2160,6 +2389,42 @@ class RunService:
                 select(AgentTask).where(AgentTask.id == task_id, AgentTask.user_id == user_id)
             )
         return task.model if task is not None else None
+
+    async def find_passages(
+        self, user_id: uuid.UUID, text: str, question: str, seconds: float = FIND_SECONDS
+    ) -> tuple[str, str]:
+        """The passages of a long ``text`` about ``question`` (the block program
+        ``find_passages``: a fast reader per piece, the hub cuts the lines out), and why there
+        are none when the run could not give them (no place, a failure, too slow): ``(passages,
+        "")`` or ``("", why)``. For ``project.node.find`` (2.62 part 3)."""
+        if self.blocks is None:
+            return "", "the program service is not there"
+        program = self.blocks.programs().get("find_passages")
+        if program is None:
+            return "", "the program find_passages is not there"
+        try:
+            run = self.blocks.start(
+                await self._user(user_id), program, {"text": text, "question": question}
+            )
+        except Exception as exc:  # no free place (429), an invalid program: the caller reads on
+            return "", str(getattr(exc, "message", exc))
+        try:
+            await asyncio.wait_for(asyncio.shield(run.task), seconds)
+        except TimeoutError:
+            await self.blocks.stop(user_id, run.run_id)
+            return "", f"the finder took longer than {int(seconds)} seconds"
+        result = run.result
+        if result.status != "ok":
+            return "", result.error or result.status
+        found = str(result.vars.get("passages") or "")
+        if not found and result.notes:
+            # a reader call that failed goes on empty (on_fail): with nothing found, say so
+            # rather than "nothing touches the question" (live 2026-12-16: the agent then
+            # searched the report with eleven keywords)
+            return "", "nothing came back; the run noted: " + "; ".join(map(str, result.notes))[
+                :300
+            ]
+        return found, ""
 
     async def _user(self, user_id: uuid.UUID) -> CurrentUser:
         async with self._sessionmaker() as db:
@@ -2883,3 +3148,22 @@ def _works_for(run: Any, task_id: uuid.UUID | None) -> None:
     ports = getattr(getattr(run, "engine", None), "ports", None)
     if task_id is not None and ports is not None and hasattr(ports, "task_id"):
         ports.task_id = task_id
+
+
+def program_summary(diagnosis: dict[str, Any]) -> str:
+    """The one line a finished program task shows. A program that writes a report and no result
+    rows (``issue_investigate``) says so, and names a refused plan: live 2026-12-16 two
+    investigations ended as "0 result rows", which read like nothing had happened, while each had
+    written a report whose plan the hub refused."""
+    from topcoat_hub.issue_investigation import REFUSED_PLAN  # it imports this module's kin
+
+    program = diagnosis.get("program") or "?"
+    table = diagnosis.get("table") or []
+    report = diagnosis.get("report") if isinstance(diagnosis.get("report"), dict) else {}
+    text = str((report or {}).get("text") or "")
+    if table or not text:
+        return f"{len(table)} result rows by the program {program}"
+    refused = next((ln for ln in text.splitlines() if ln.startswith(REFUSED_PLAN)), "")
+    if refused:
+        return f"report by {program}; plan refused: {refused[len(REFUSED_PLAN) :][:240]}"
+    return f"report by {program}"

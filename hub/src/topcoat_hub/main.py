@@ -41,6 +41,7 @@ from topcoat_hub.api import identity as identity_api
 from topcoat_hub.api import inbox as inbox_api
 from topcoat_hub.api import incognito as incognito_api
 from topcoat_hub.api import inventory as inventory_api
+from topcoat_hub.api import kb as kb_api
 from topcoat_hub.api import knowledge as knowledge_api
 from topcoat_hub.api import lab_digest as lab_digest_api
 from topcoat_hub.api import machines as machines_api
@@ -88,6 +89,7 @@ from topcoat_hub.incognito import IncognitoService
 from topcoat_hub.inventory import InventoryService
 from topcoat_hub.issue_fixes import FixService
 from topcoat_hub.job_log import JobLog
+from topcoat_hub.kb_tools import KbTools
 from topcoat_hub.knowledge import KnowledgeService
 from topcoat_hub.lab_digest import LabDigests
 from topcoat_hub.live import EventBus, NodeSessions
@@ -125,6 +127,7 @@ from topcoat_hub.security_headers import SecurityHeaders
 from topcoat_hub.segments import SegmentService
 from topcoat_hub.service import NodeService
 from topcoat_hub.services import Services, services_of
+from topcoat_hub.sheet_tools import SheetTools
 from topcoat_hub.sheets.service import SheetResearchService
 from topcoat_hub.steering import SteeringBoard
 from topcoat_hub.tools import ToolService
@@ -304,6 +307,8 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
             messages=s.message_tools,
             browser_shot=settings.browser_shot_allowed,
             wiki=WikiTools(s.sessionmaker),
+            sheets=SheetTools(s.sessionmaker),
+            kb=KbTools(s.sessionmaker),
             downloads=s.downloads,
             fit=FitService(s.sessionmaker),  # will a model fit a node (#672)
         ),
@@ -321,6 +326,7 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
     s.project_runs.fixes = s.fixes
     s.fixes.runs = s.project_runs
     s.fixes.bus = s.bus  # "fix blocked" reaches the inbox at once
+    s.fixes.waker = s.gateway.waker  # wake the dev node before applying fixes
 
     async def _answer_requests(user_id: uuid.UUID, task_id: uuid.UUID, event: str) -> None:
         store = ProjectStore(s.sessionmaker, SYSTEM, settings.hub_timezone)
@@ -399,6 +405,8 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
     # after a roll-out restarted the hub: the outcome waits in the spool, tests are followed on
     s.sessions.on_connect.append(lambda: spawn(s.fixes.sync_rollouts()))
     spawn(s.fixes.resume())
+    # the dev node comes back after the hub: a followed test run is taken up again then
+    s.sessions.on_connect.append(lambda: spawn(s.fixes.resume()))
     s.digester = ChatDigester(
         s.sessionmaker,
         s.gateway,
@@ -604,6 +612,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(machines_api.router)
     app.include_router(gui.router)
     app.include_router(scheduling_api.router)
+    app.include_router(kb_api.router)
     app.include_router(params_api.router)
     app.include_router(blocks_api.router)
     app.include_router(bench_api.router)

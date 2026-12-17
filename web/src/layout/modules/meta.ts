@@ -81,6 +81,8 @@ export const MODULES: readonly ModuleMeta[] = [
   // D139 item 1: the saved folders of a node, read only through its files.* (no workshop needed)
   { id: "page.machine-files", titleKey: "machineFiles.title", kind: "page", admin: true },
   page("page.care", "header.care", "care", { admin: true }),
+  // D145: the infrastructure knowledge base, a tab of the overview
+  { id: "page.kb", titleKey: "header.kb", kind: "page", admin: true },
   { id: "page.sources", titleKey: "header.sources", kind: "page", admin: true, needs: "notes" },
   page("page.access", "header.access", "access", { admin: true }),
   {

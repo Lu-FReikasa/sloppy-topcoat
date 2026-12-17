@@ -76,6 +76,11 @@
       "group": "wiki",
       "say_de": "das Wiki von Topcoat lesen",
       "say_en": "read the wiki of Topcoat"
+    },
+    {
+      "group": "infra",
+      "say_de": "die Infrastruktur-Wissensbasis lesen (Steckbriefe, Regeln, Abläufe)",
+      "say_en": "read the infrastructure knowledge base (profiles, rules, procedures)"
     }
   ],
   "limits": {

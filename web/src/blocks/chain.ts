@@ -103,6 +103,11 @@ export function describeActivity(
       return { key: "started", values: {} };
     case "tools_wait":
       return { key: "waiting", values: {} };
+    case "node_wait":
+      // a block step waits for its node while the owner uses it (a game): hub blocks/service.py
+      return { key: "parked", values: { node: text("node"), state: text("state") } };
+    case "node_moved":
+      return { key: "moved", values: { node: text("node") } };
     case "tool_step": {
       const kind = text("kind");
       if (kind === "plan" || kind === "call") {

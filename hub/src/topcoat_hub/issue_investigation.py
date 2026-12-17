@@ -57,6 +57,17 @@ FORCE_HINT = (
 )
 WIKI_CHARS = 6000  # of the wiki paragraphs that name what the issue names, at the start
 MAX_REVIEWS = 2  # second looks at a plan; after that a plan that fits the code is taken
+# An objection of the second look the hub cannot confirm in the code (live 2026-12-17, issue 2.64:
+# "the usable condition is missing" - the pattern it copies has none either; "project agents would
+# get the tool" - offer() filters by application) goes back to the lead once; a lead that sends the
+# same plan again keeps it, and the person reads both views before "Plan umsetzen".
+DISPUTE_HINT = (
+    "THE SECOND LOOK OBJECTS TO YOUR PLAN, BUT THE HUB COULD NOT CONFIRM IT IN THE CODE: {problems}"
+    "\nIf the code shows the objection is right, correct the plan. If it is wrong, send the SAME "
+    "plan again (the same steps at the same places): the hub takes it and shows the person both "
+    "views."
+)
+DISPUTED_HEAD = "## Einwände des Zweitchecks (vom Hub nicht bestätigt)"
 AROUND = 25  # lines before and after an anchor that the second look reads
 REVIEW_CODE_CHARS = 12_000
 SAME_QUESTION = 0.8  # a question this close to one asked before is not sent again
@@ -130,6 +141,7 @@ OUTCOMES = (
     "solved_unreviewed",  # "already solved", places in the live code, no second look ran
     "plan_checked",  # the plan fits the code and the second look confirmed it
     "plan_unreviewed",  # the plan fits the code; the second look gave no clear yes or ran out
+    "plan_disputed",  # the plan fits the code; the lead kept it against an unconfirmed objection
     "plan_refused",  # the last plan was refused (by the hub's check or the second look)
     "outside",  # the plan lies outside what the pipeline changes (desktop/, node/)
     "no_report",  # no report after all rounds
@@ -230,11 +242,21 @@ def report_text(report: dict[str, Any], plan: dict[str, Any] | None, problems: l
     rows.append(f"{len(rows) + 1}. Test, neue Datei `{test.get('path')}`: {test.get('do')}")
     head = "## Lösungsplan" + ("" if plan else " (passt nicht zum Code)")
     parts.append(head + "\n" + "\n".join(rows))
+    notes = (plan or {}).get("review_notes") or []
+    if notes:
+        parts.append(
+            DISPUTED_HEAD
+            + "\n"
+            + "\n".join(f"- {n}" for n in notes)
+            + "\n\nDie Leitung hat den Plan danach unverändert beibehalten. Lies beide Sichten, "
+            "bevor du „Plan umsetzen“ klickst."
+        )
     if problems:
-        parts.append("Der Hub hat den Plan abgelehnt: " + "; ".join(problems))
+        parts.append(REFUSED_PLAN + "; ".join(problems))
     return "\n\n".join(parts)
 
 
+REFUSED_PLAN = "Der Hub hat den Plan abgelehnt: "  # the line the task's summary quotes
 _FILE = re.compile(r"\b([\w-]+)\.(?:tsx?|py|go|css)\b")
 _CODE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]{3,40})")
 _GENERIC = frozenset({"const", "return", "import", "export", "function", "useState", "useEffect"})
@@ -369,6 +391,59 @@ def plan_text(raw: dict[str, Any]) -> str:
     test = raw.get("test") if isinstance(raw.get("test"), dict) else {}
     rows.append(f"Test (new file {test.get('path')}): {test.get('do')}")
     return "\n".join(rows)
+
+
+_NAME_USED = re.compile(r"`([A-Za-z_][\w.]{2,80})`|\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)\b")
+_FILE_SUFFIX = re.compile(r"\.(?:py|tsx?|json|md|go|css|sql|ya?ml)$")
+_ADDS = r"\b(?:add|adds|new|define|defines|create|creates|write|writes)\b[^.\n]{{0,60}}\b{name}\b"
+
+
+def plan_signature(raw: dict[str, Any]) -> tuple[Any, ...]:
+    """The places of a plan: the same steps at the same places is the same plan, however the
+    lead words the change."""
+    steps = tuple(
+        (
+            str(st.get("path") or ""),
+            str(st.get("symbol") or "").strip()
+            or str(st.get("anchor") or "").strip().split("\n")[0],
+            str(st.get("where") or ""),
+        )
+        for st in raw.get("steps") or []
+        if isinstance(st, dict)
+    )
+    test = raw.get("test")
+    return (*steps, str(test.get("path") or "") if isinstance(test, dict) else "")
+
+
+def confirmed_objections(
+    found: list[str], raw: dict[str, Any], files: dict[str, str | None]
+) -> list[str]:
+    """The objections of the second look the hub confirms in the code: a name the plan uses that
+    stands nowhere in the files read and that no step adds (the class of live 2026-11-21: a plan
+    used n.childCount, the type has no such field). Everything else is the reviewer's view, not a
+    fact the hub can check."""
+    text = plan_text(raw)
+    code = "\n".join(t for t in files.values() if t)
+    added = {
+        str(st.get("symbol") or "").split(".")[-1]
+        for st in raw.get("steps") or []
+        if isinstance(st, dict) and st.get("where") in ("new", "file")
+    }
+    sure: list[str] = []
+    for problem in found:
+        for m in _NAME_USED.finditer(problem):
+            name = m.group(1) or m.group(2)
+            if _FILE_SUFFIX.search(name) or "/" in name:
+                continue
+            last = name.split(".")[-1]
+            if len(last) < 3 or last in added or last not in text:
+                continue
+            if re.search(_ADDS.format(name=re.escape(last)), text, re.I):
+                continue
+            if not re.search(rf"\b{re.escape(last)}\b", code):
+                sure.append(problem)
+                break
+    return sure
 
 
 def _place(st: dict[str, Any], at: str) -> str:
@@ -537,6 +612,56 @@ def _outside(out: Investigation, stop: tuple[str, list[str]], findings: list[str
     return out
 
 
+@dataclass
+class Look:
+    """What the second look at a plan gave (see :func:`second_look`)."""
+
+    ok: bool = False  # it said yes
+    problems: list[str] = field(default_factory=list)  # the plan is not taken for these
+    who: str = ""
+    refusal: str = ""  # the hint for the lead, "" for the hub's own
+    note: str = ""  # the log line when the plan is taken
+    disputed: tuple[tuple[Any, ...], list[str]] | None = None  # see DISPUTE_HINT
+
+
+async def second_look(
+    ask: Ask,
+    question: str,
+    report: dict[str, Any],
+    raw: dict[str, Any],
+    plan: Any,
+    files: dict[str, str | None],
+) -> Look:
+    """The anchors stand in the code; whether the places serve the checks is the second look's
+    question (another model, the code around each anchor). An objection blocks when the hub
+    confirms it in the code; any other goes back to the lead once (DISPUTE_HINT)."""
+    checks = "\n".join(f"- {c}" for c in report.get("checks") or [])
+    verdict, reviewer = await ask(
+        "review_plan",
+        {
+            "question": question[-6000:] + "\n\nChecks:\n" + checks,
+            "plan": plan_text(raw),
+            "code": around_anchors(plan, files),
+        },
+    )
+    said = _json_object(verdict or "") or {}
+    found = [str(p) for p in said.get("problems") or [] if str(p).strip()]
+    name = f"Zweitcheck ({reviewer or '?'})"
+    if said.get("ok") is not False or not found:
+        ok = said.get("ok") is True
+        return Look(ok=ok, note=f"{name}: " + ("Plan passt" if ok else "keine klare Antwort"))
+    if sure := confirmed_objections(found, raw, files):
+        return Look(problems=sure[:6], who=f"{name} lehnt den Plan ab")
+    # the reviewer's view, not a fact in the code: once back to the lead
+    problems = found[:6]
+    return Look(
+        problems=problems,
+        who=f"{name} hat Einwände, vom Hub nicht bestätigt",
+        refusal=DISPUTE_HINT.format(problems="; ".join(problems)[:3000]),
+        disputed=(plan_signature(raw), problems),
+    )
+
+
 async def investigate(
     ask: Ask,
     read: Read,
@@ -584,6 +709,9 @@ async def investigate(
     # questions a round could not send for lack of a free place (A2-03): the next round asks them
     # first, before the lead's new ones (``places``: the person's free program places now)
     waiting: list[tuple[str, str, int]] = []
+    # the places of the plan the second look objected to without a fact the hub could confirm,
+    # with the objections (see DISPUTE_HINT)
+    disputed: tuple[tuple[Any, ...], list[str]] | None = None
     while True:
         rnd += 1
         if deadline is not None and time.monotonic() > deadline:
@@ -713,33 +841,24 @@ async def investigate(
                 settled_into(raw.get("steps"), plan)
             who = "Plan abgelehnt"
             looked = False  # the second look said yes
-            if not problems and plan is not None and review and reviews < MAX_REVIEWS:
-                # the anchors stand in the code; whether the places serve the checks is the
-                # second look's question (another model, the code around each anchor)
-                reviews += 1
-                verdict, reviewer = await ask(
-                    "review_plan",
-                    {
-                        "question": question[-6000:]
-                        + (
-                            "\n\nChecks:\n"
-                            + "\n".join(f"- {c}" for c in report.get("checks") or [])
-                        ),
-                        "plan": plan_text(raw),
-                        "code": around_anchors(plan, files),
-                    },
+            refusal = ""  # the hint for the lead when the plan is not taken ("" = the hub's)
+            kept = disputed is not None and disputed[0] == plan_signature(raw)
+            if not problems and plan is not None and disputed and kept:
+                # the lead kept its plan against an objection the hub could not confirm
+                raw["review_notes"] = disputed[1]
+                out.plan, out.outcome = raw, "plan_disputed"
+                out.log.append(
+                    f"Runde {rnd} ({model or '?'}): Plan beibehalten gegen den Einwand des "
+                    "Zweitchecks; die Person entscheidet mit beiden Sichten"
                 )
-                said = _json_object(verdict or "") or {}
-                found = [str(p) for p in said.get("problems") or [] if str(p).strip()]
-                looked = said.get("ok") is True
-                if said.get("ok") is False and found:
-                    problems = found[:6]
-                    who = f"Zweitcheck ({reviewer or '?'}) lehnt den Plan ab"
-                else:
-                    out.log.append(
-                        f"Runde {rnd}, Zweitcheck ({reviewer or '?'}): "
-                        + ("Plan passt" if said.get("ok") is True else "keine klare Antwort")
-                    )
+                break
+            if not problems and plan is not None and review and reviews < MAX_REVIEWS:
+                reviews += 1
+                look = await second_look(ask, question, report, raw, plan, files)
+                looked, problems, who, refusal = look.ok, look.problems, look.who, look.refusal
+                disputed = look.disputed or disputed
+                if look.note:
+                    out.log.append(f"Runde {rnd}, {look.note}")
             if not problems:
                 out.plan = raw
                 out.outcome = "plan_checked" if looked else "plan_unreviewed"
@@ -747,7 +866,7 @@ async def investigate(
                 break
             out.draft = raw  # the next investigation of the issue starts from it
             out.log.append(f"Runde {rnd} ({model or '?'}): {who}: " + "; ".join(problems))
-            hint = (
+            hint = refusal or (
                 "YOUR PLAN WAS REFUSED BY THE HUB: " + "; ".join(problems)[:3000] + "\nAsk Dev "
                 "for the exact lines, or correct the plan."
             )

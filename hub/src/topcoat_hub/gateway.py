@@ -25,7 +25,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import legacy_policy, model_profiles, node_rename
+from topcoat_hub import legacy_policy, model_profiles, node_rename, policy_history
 from topcoat_hub.config import Settings
 from topcoat_hub.job_log import NO_RECORD_WORK, JobLog, job_context, utcnow
 from topcoat_hub.job_queue import (
@@ -81,6 +81,26 @@ CONTEXT_FULL_MESSAGE = (
 _IN_BACKGROUND_WORK: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "topcoat_background_work", default=False
 )
+# set while work runs that the person asked for (a project run they started): it may wake a
+# sleeping node although it runs as background work (Lu, 2026-12-16: "work I asked for may wake
+# nodes"; the chat answers on node-amd and wakes node-nvidia for the task). Timers and the hub's own
+# chores never set it, so they still never wake a node at night (2026-12-10).
+_PERSON_ASKED: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "topcoat_person_asked", default=False
+)
+
+
+@contextlib.contextmanager
+def asked_by_person() -> Iterator[None]:
+    """Mark the work started inside the block (and every task it spawns) as asked for by the
+    person: its requests may wake a sleeping node (:meth:`Gateway.candidates`)."""
+    token = _PERSON_ASKED.set(True)
+    try:
+        yield
+    finally:
+        _PERSON_ASKED.reset(token)
+
+
 # set while an embedding request is routed: it follows the ``embed`` row, not the row of the work
 # that asked (#944: a chat's row without the embedding node left recall without vectors)
 # (the hub's own embeddings only; a /v1 client's request keeps the ``api`` row)
@@ -143,6 +163,7 @@ CHORE_LABELS = frozenset(
         "precheck",  # the second model's look at an agent's draft (400 tokens, one JSON object)
         "screen_look",  # a vision model's look at one window (desktop.capture, #323)
         "theme_workshop",  # a patch to a theme the person shapes live (api/theme_workshop.py)
+        "order",  # the draft of a build order from the chat (clipper_orders.py, one JSON object)
     }
 )
 
@@ -814,6 +835,9 @@ class Gateway:
         # next request prefers that node (A2-04). Released when the run ends (release_lease),
         # and it lapses after gateway_lease_seconds without a request (a run that was lost).
         self._leases: dict[uuid.UUID, tuple[str, str, float]] = {}
+        # the work models block runs hold between their steps (hold/release_hold, 2026-12-16):
+        # owner -> {(node, model): last use}; they lapse like leases (gateway_lease_seconds)
+        self._holds: dict[uuid.UUID, dict[tuple[str, str], float]] = {}
         # a part of a research team that was given a node but has not started its first turn yet
         # (#354 step 5): counted for that node, so parts started at the same moment spread out
         self._claims: dict[uuid.UUID, tuple[str, float]] = {}
@@ -932,6 +956,14 @@ class Gateway:
                     db.add(HubSetting(key=POLICY_KEY, value=value))
                 else:
                     row.value = value
+                policy_history.record(
+                    db,
+                    stored,
+                    value,
+                    actor=None,
+                    kind="convert",
+                    reason="hub start: the older lists became the table of applications",
+                )
                 await db.commit()
         self.set_policy(policy)
         await self.load_proofs()
@@ -1173,6 +1205,31 @@ class Gateway:
             return 1
         return max(0, int(queue.capacity) - sum(queue.running()))
 
+    def hold(self, owner: uuid.UUID, node: str, model: str) -> None:
+        """A block run used ``model`` on ``node`` for a step that needs a large model and will
+        ask again: the model is not unloaded to make room for another between its steps (live
+        2026-12-16: a 9B reader of the same run evicted Qwen4 on node-nvidia, and the plan step
+        then waited half an hour for room). Ends with :meth:`release_hold` or after
+        ``gateway_lease_seconds`` without a new step."""
+        holds = self.__dict__.setdefault("_holds", {})  # a gateway built without __init__ (tests)
+        holds.setdefault(owner, {})[(node, model)] = time.monotonic()
+
+    def release_hold(self, owner: uuid.UUID) -> None:
+        self.__dict__.get("_holds", {}).pop(owner, None)
+
+    def held(self, node: str, model: str) -> bool:
+        """``model`` on ``node`` is held by a running block run (:meth:`hold`)."""
+        holds: dict[uuid.UUID, dict[tuple[str, str], float]] = self.__dict__.get("_holds", {})
+        ttl = float(getattr(self.settings, "gateway_lease_seconds", 0) or 0)
+        now = time.monotonic()
+        for owner, places in list(holds.items()):
+            for key, at in list(places.items()):
+                if now - at > ttl:
+                    places.pop(key, None)
+            if not places:
+                holds.pop(owner, None)
+        return any((node, model) in places for places in holds.values())
+
     def leased(self, node: str, model: str) -> bool:
         """``model`` on ``node`` is held by a running agent run other than the current one (a
         run that itself needs another model there may let its own go)."""
@@ -1388,13 +1445,15 @@ class Gateway:
         not come within ``wake_timeout_seconds``.
 
         Background work (summaries, notes, memory care) never wakes a node: a machine that sleeps
-        to save power must not be pulled out of it at night by a timer. It runs on the nodes that
+        to save power must not be pulled out of it at night by a timer. Work the person asked for
+        (:func:`asked_by_person`, a project run they started) may wake it. It runs on the nodes that
         are up, or waits (2026-12-10, standby of node-nvidia).
         """
         try:
             return await self._candidates(model, pin)
         except GatewayError as exc:
-            if exc.code != "model_unavailable" or self.waker is None or _IN_BACKGROUND_WORK.get():
+            timer_work = _IN_BACKGROUND_WORK.get() and not _PERSON_ASKED.get()
+            if exc.code != "model_unavailable" or self.waker is None or timer_work:
                 raise
             asleep = await self._sleeping_house_nodes(model, pin)
             if not asleep:
@@ -1872,6 +1931,8 @@ class Gateway:
             ):
                 return False
             if self.leased(cand.name, m):  # a running agent run's model, between its turns
+                return False
+            if self.held(cand.name, m):  # a running block run's work model, between its steps
                 return False
             return now - self._last_used.get((cand.name, m), -1e9) >= keep_for
 
@@ -2691,6 +2752,14 @@ class Gateway:
                 502, "model_error", "the answer ended before it was complete", reason=CUT
             )
         return assembler.result()
+
+    async def node_state(self, name: str) -> str:
+        """The state a node reports (``available``, ``busy_gaming``, ``yielded``, ``paused``, ...),
+        ``offline`` when it is not connected or unknown: what a parked block step waits on."""
+        for n in await self._nodes():
+            if n.name == name:
+                return n.state if n.connected else "offline"
+        return "offline"
 
     async def any_node_available(self) -> bool:
         """True if a connected node is ``available`` (no game, no VRAM pressure): the

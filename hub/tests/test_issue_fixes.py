@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -190,6 +191,8 @@ class FakeTools:
         self.log = log
         self.edit_fails = edit_fails
         self.node = uuid.uuid4()
+        self.sessions = MagicMock()
+        self.sessions.is_connected.return_value = True
 
     async def proposable_tools(self, caller: Caller) -> list[dict[str, Any]]:
         return [{"capability": "repo.edit", "node_id": str(self.node), "node": "dev-node"}]
@@ -273,10 +276,12 @@ async def test_apply_runs_the_workshop_steps_and_goes_back_to_live(client: TestC
     order = [c[1] for c in tools.calls]
     assert order == [
         "repo.status", "repo.start", "repo.edit", "repo.write", "repo.diff", "repo.commit",
-        "repo.status", "repo.test_start", "repo.start", "repo.test_status",
+        "repo.status", "repo.test_start", "repo.test_status",  # the draft's own test first
+        "repo.test_start", "repo.start", "repo.test_status",  # then the whole suite
     ]  # fmt: skip
     assert [c[0] for c in tools.calls if c[1] in ("repo.edit", "repo.write")] == ["confirmed"] * 2
-    assert tools.calls[8][2]["topic"] == "live"  # back to the live code before the tests end
+    assert tools.calls[7][2]["path"] == "tests/test_x.py" and "path" not in tools.calls[9][2]
+    assert tools.calls[10][2]["topic"] == "live"  # back to the live code before the tests end
 
 
 @pytest.mark.asyncio
@@ -288,17 +293,17 @@ async def test_a_red_test_starts_the_next_draft_with_the_output(client: TestClie
     await asyncio.gather(*service._tasks)
     assert (await service.get(USER, fix.id)).state == "failed"
     [started] = service.runs.started
-    assert started["program"] == "issue_fix" and started["iterate"] is True
+    # a whole draft is repaired from its code and its error, not written anew (2026-12-11); the
+    # round reads the output from the draft's test run
+    assert started["program"] == "issue_repair" and started["iterate"] is True
     node = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
-    assert (
-        "1 passed" in node.next_iteration["feedback"]
-        and "failed" in node.next_iteration["feedback"]
-    )
+    assert node.next_iteration["feedback"].startswith("Reparatur des roten Entwurfs")
+    assert "1 passed" in (await service.get(USER, fix.id)).tests["output"]
 
 
 @pytest.mark.asyncio
-async def test_a_red_fix_in_steps_is_planned_again_in_steps(client: TestClient) -> None:
-    """A fix from issue_steps gets issue_steps again, with the failed draft beside the output."""
+async def test_a_red_fix_in_steps_is_repaired_on_the_same_model(client: TestClient) -> None:
+    """A whole fix from issue_steps is repaired round by round (issue_repair), not planned anew."""
     from topcoat_hub.models import AgentTask
 
     issue = await _issue(client)
@@ -313,13 +318,107 @@ async def test_a_red_fix_in_steps_is_planned_again_in_steps(client: TestClient) 
     await service.apply(ADMIN, fix.id)
     await asyncio.gather(*service._tasks)
     [started] = service.runs.started
-    assert started["program"] == "issue_steps"
+    assert started["program"] == "issue_repair"
     # a pinned run's repair runs on the same model and node (#262: a measuring run measured
     # only its first draft)
     assert started["model"] == "m-pinned@node-nvidia"
-    node = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
-    assert "gescheiterte Entwurf" in node.next_iteration["feedback"]
-    assert "+a = 2" in node.next_iteration["feedback"]
+
+
+@pytest.mark.asyncio
+async def test_a_draft_that_failed_before_it_was_whole_is_planned_anew(client: TestClient) -> None:
+    issue = await _issue(client)
+    service = _service(client, FakeTools())
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    why = (
+        "Schritt 2 (hub/src/topcoat_hub/x.py) passte zweimal nicht: the old text is not in the file"
+    )
+    await service.refuse_draft(fix.id, why)
+    await service.next_draft(await service.get(USER, fix.id), why)
+    [started] = service.runs.started
+    assert started["program"] == "issue_fix"
+    assert not fx.repairable(SimpleNamespace(edits=[], files=[], error="red"))
+
+
+@pytest.mark.asyncio
+async def test_a_red_quick_check_spares_the_whole_suite(client: TestClient) -> None:
+    issue = await _issue(client)
+    tools = FakeTools(test_state="failed", log=RED_LOG)
+    service = _service(client, tools)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    starts = [c[2] for c in tools.calls if c[1] == "repo.test_start"]
+    assert starts == [{"repo": fx.LIVE_REPO, "path": "tests/test_x.py"}]
+    assert tools.calls[-1][1] == "repo.start" and tools.calls[-1][2]["topic"] == "live"
+    done = await service.get(USER, fix.id)
+    assert done.state == "failed" and done.tests["phase"] == "quick"
+    assert [s["program"] for s in service.runs.started] == ["issue_repair"]
+
+
+@pytest.mark.asyncio
+async def test_the_repair_goes_on_through_more_failures_than_a_new_plan(client: TestClient) -> None:
+    """Each round is small: a third red draft in a row still gets a repair (a new plan stopped at
+    the third, AUTO_RETRIES); the same failure three times stops it anyway."""
+    issue = await _issue(client)
+    tools = FakeTools(test_state="failed")
+    service = _service(client, tools)
+    for n in range(3):
+        tools.log = f"E   KeyError: 'k{n}x'\nFAILED hub/tests/test_x.py::test_{'abc'[n]}\n"
+        fix = await service.create(USER, issue.id, None, f"r{n}", GOOD["edits"], [])
+        await service.apply(ADMIN, fix.id)
+        await asyncio.gather(*service._tasks)
+    assert [s["program"] for s in service.runs.started] == ["issue_repair"] * 3
+
+
+@pytest.mark.asyncio
+async def test_plans_that_never_became_a_draft_leave_the_repair_its_rounds(
+    client: TestClient,
+) -> None:
+    """Live 2026-12-12, 2.54: seven refused plans, then the first whole draft, and no repair."""
+    issue = await _issue(client)
+    tools = FakeTools(test_state="failed")
+    service = _service(client, tools)
+    for n in range(fx.REPAIR_ROUNDS):
+        old = await service.create(USER, issue.id, None, f"plan{n}", [], [])
+        await service.refuse_draft(old.id, f"der Plan passt nicht zum Code: {'abcdefg'[n]}")
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    assert [s["program"] for s in service.runs.started] == ["issue_repair"]
+
+
+@pytest.mark.asyncio
+async def test_a_repair_round_that_did_not_fit_is_a_round_not_a_plan(client: TestClient) -> None:
+    """Live 2026-12-16 (2.58): two red whole drafts, then a repair round whose answer had the wrong
+    form; the row was counted as plans (AUTO_RETRIES) and stopped. It is a repair round: the next
+    round repairs the last whole draft again."""
+    from topcoat_hub.models import AgentTask
+
+    issue = await _issue(client)
+    tools = FakeTools(test_state="failed")
+    service = _service(client, tools)
+    for n in range(2):
+        tools.log = f"E   KeyError: 'k{n}x'\nFAILED hub/tests/test_x.py::test_{'ab'[n]}\n"
+        fix = await service.create(USER, issue.id, None, f"r{n}", GOOD["edits"], [])
+        await service.apply(ADMIN, fix.id)
+        await asyncio.gather(*service._tasks)
+    first, run = uuid.uuid4(), uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        # the round follows the run before it (#264): it is no new start
+        db.add(AgentTask(id=first, user_id=USER, prompt="p", title="t", status="done"))
+        await db.flush()
+        db.add(AgentTask(id=run, user_id=USER, prompt="p", title="t", status="done",
+                         parent_run_id=first,
+                         diagnosis={"program": fx.REPAIR_PROGRAM}))  # fmt: skip
+        await db.commit()
+    misfit = await service.create(USER, issue.id, run, "x", [], [])
+    why = "der Entwurf hat nicht die verlangte Form: file 1 (web/x.tsx): the content is cut"
+    await service.refuse_draft(misfit.id, why)
+    await service.next_draft(await service.get(USER, misfit.id), why)
+    assert [s["program"] for s in service.runs.started] == ["issue_repair"] * 3
+    # without a whole draft before it, a draft in the wrong form is planned anew as before
+    repair, _ = await service._repair_row(await service.get(USER, misfit.id), [misfit])
+    assert repair is False
 
 
 @pytest.mark.asyncio
@@ -671,7 +770,7 @@ def test_a_kept_line_that_lost_its_first_characters_is_restored() -> None:
     assert problems == [] and after[path] == "/** The nodes in their order. */\nexport f();\n"
 
 
-# --- the same failure twice: stop (plan step 1.13, failure_print.py) ------------------------------
+# --- the same failure again: stop (plan step 1.13, failure_print.py) ------------------------------
 
 RED_LOG = (
     "E       AssertionError: assert 3 == 2\n"
@@ -690,7 +789,7 @@ async def _blocked_items(client: TestClient) -> list[Any]:
 
 
 @pytest.mark.asyncio
-async def test_the_same_failure_twice_stops_the_drafts_and_tells_the_inbox(
+async def test_a_repeated_failure_stops_the_drafts_and_tells_the_inbox(
     client: TestClient,
 ) -> None:
     issue = await _issue(client)
@@ -699,22 +798,70 @@ async def test_the_same_failure_twice_stops_the_drafts_and_tells_the_inbox(
     first = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, first.id)
     await asyncio.gather(*service._tasks)
-    assert len(service.runs.started) == 1  # a first failure gets its next draft
-    node = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
-    # the failure names the test: its last version is the place a new draft must change
-    assert "Fehlerstelle (hub/tests/test_x.py)" in node.next_iteration["feedback"]
-    assert "letzte Fassung an der Fehlerstelle" in node.next_iteration["feedback"]
+    assert len(service.runs.started) == 1  # a first failure gets its repair
+    assert service.runs.started[0]["program"] == "issue_repair"
     second = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
     await service.apply(ADMIN, second.id)
     await asyncio.gather(*service._tasks)
-    assert len(service.runs.started) == 1  # the same failure again: no further draft
+    assert len(service.runs.started) == 2  # a repair gets one more look at the same print
+    third = await service.create(USER, issue.id, None, "z", GOOD["edits"], [])
+    await service.apply(ADMIN, third.id)
+    await asyncio.gather(*service._tasks)
+    assert len(service.runs.started) == 2  # the same failure a third time: no further draft
     items = await _blocked_items(client)
     assert len(items) == before + 1
     item = items[-1]
-    assert issue.number in item.title and "same failure 2 times" in item.summary
+    assert issue.number in item.title and "same failure 3 times" in item.summary
     assert item.ref["node_id"] == str(issue.id)
     view = fx.fix_view(await service.get(USER, second.id))
     assert view["failure_print"] == fx.fix_view(await service.get(USER, first.id))["failure_print"]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_draft_the_person_discards_starts_the_count_again(
+    client: TestClient,
+) -> None:
+    """Live 2026-12-11: after "11 drafts failed in a row" a fresh run on another model got no
+    repair at all, though the person had discarded the red drafts."""
+    issue = await _issue(client)
+    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    first = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.apply(ADMIN, first.id)
+    await asyncio.gather(*service._tasks)
+    assert len(service.runs.started) == 1
+    await service.discard(USER, first.id)
+    second = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
+    await service.apply(ADMIN, second.id)
+    await asyncio.gather(*service._tasks)
+    assert len(service.runs.started) == 2  # the same failure, but a new start: one repair again
+
+
+@pytest.mark.asyncio
+async def test_a_run_started_anew_starts_the_count_again(client: TestClient) -> None:
+    """Live 2026-12-16 (2.56, 2.58): a run started anew got no repair, "7 drafts failed in a
+    row" counted the drafts of the evening before. The hub's own next drafts (with a parent run)
+    still count on."""
+    from topcoat_hub.models import AgentTask
+
+    issue = await _issue(client)
+    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    ids = [uuid.uuid4() for _ in range(4)]
+    async with client.app.state.sessionmaker() as db:
+        for i, run_id in enumerate(ids):
+            db.add(AgentTask(
+                id=run_id, user_id=USER, prompt="p", title="t", status="done",
+                parent_run_id=ids[i - 1] if i in (1, 2) else None,
+            ))  # fmt: skip
+        await db.commit()
+    for run_id, summary in zip(ids[:3], ("x", "y", "w"), strict=True):
+        fix = await service.create(USER, issue.id, run_id, summary, GOOD["edits"], [])
+        await service.apply(ADMIN, fix.id)
+        await asyncio.gather(*service._tasks)
+    assert len(service.runs.started) == 2  # the same failure 3 times in one row: stopped
+    anew = await service.create(USER, issue.id, ids[3], "z", GOOD["edits"], [])
+    await service.apply(ADMIN, anew.id)
+    await asyncio.gather(*service._tasks)
+    assert len(service.runs.started) == 3  # a new start: one repair again
 
 
 @pytest.mark.asyncio
@@ -734,11 +881,11 @@ async def test_a_blocked_sub_task_of_a_large_task_still_tells_the_inbox(
     )  # fmt: skip
     service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
     before = len(await _blocked_items(client))
-    for summary in ("x", "y"):
+    for summary in ("x", "y", "z"):
         fix = await service.create(USER, issue.id, None, summary, GOOD["edits"], [])
         await service.apply(ADMIN, fix.id)
         await asyncio.gather(*service._tasks)
-    assert len(service.runs.started) == 1  # the drafts stopped as for any issue
+    assert len(service.runs.started) == 2  # the drafts stopped as for any issue
     assert len(await _blocked_items(client)) == before + 1
 
 
@@ -765,10 +912,11 @@ async def test_a_draft_that_stays_the_same_where_it_failed_is_refused(client: Te
     first = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, first.id)
     await asyncio.gather(*service._tasks)
-    # the failure names test_x.py: the same test again is refused, whatever else changes
+    why = await service.unchanged_at_failure(USER, issue.id, GOOD["edits"], GOOD["files"])
+    assert why and "same as the failed one" in why
+    # the failure names test_x.py, the repair fixes the code it calls: not refused
     other_edit = [{"path": "hub/src/topcoat_hub/x.py", "old": "a = 1\n", "new": "a = 3\n"}]
-    why = await service.unchanged_at_failure(USER, issue.id, other_edit, GOOD["files"])
-    assert why and "hub/tests/test_x.py" in why
+    assert await service.unchanged_at_failure(USER, issue.id, other_edit, GOOD["files"]) is None
     changed = [{"path": "hub/tests/test_x.py", "content": "def test_x():\n    assert 2 == 2\n"}]
     assert await service.unchanged_at_failure(USER, issue.id, GOOD["edits"], changed) is None
 
@@ -841,7 +989,9 @@ async def test_the_follow_of_a_test_run_counts_wall_clock_time_not_calls(
     await service.apply(ADMIN, fix.id)
     await asyncio.gather(*service._tasks)
     assert (await service.get(USER, fix.id)).state == "passed"
-    assert sum(1 for c in tools.calls if c[1] == "repo.test_status") == 301
+    # 300 running answers, the end of the quick check (test_x.py, of the edited module) and
+    # the end of the whole run
+    assert sum(1 for c in tools.calls if c[1] == "repo.test_status") == 302
 
     # the limit is wall-clock time: a run that never ends is left after it
     monkeypatch.setattr(fx, "TEST_POLL_LIMIT", 0.2)
@@ -882,3 +1032,298 @@ async def test_the_fix_routes_add_the_issue_only_to_the_list_of_running_fixes(
         assert "issue" not in gone.json()
     finally:
         client.app.state.fixes = before
+
+
+# --- a draft from a diff made by hand (issue 2.36) ------------------------------------------------
+
+HAND = (
+    "diff --git a/hub/src/topcoat_hub/x.py b/hub/src/topcoat_hub/x.py\n"
+    "--- a/hub/src/topcoat_hub/x.py\n+++ b/hub/src/topcoat_hub/x.py\n"
+    "@@ -1,3 +1,3 @@\n head\n-a = 1\n+a = 2\n tail\n"
+    "diff --git a/hub/tests/test_x.py b/hub/tests/test_x.py\nnew file mode 100644\n"
+    "--- /dev/null\n+++ b/hub/tests/test_x.py\n@@ -0,0 +1,2 @@\n+def test_x():\n+    assert True\n"
+)
+
+
+def test_a_hand_made_diff_becomes_edits_and_new_files() -> None:
+    edits, files, problems = fx.fix_from_diff(HAND)
+    assert problems == []
+    assert edits == [
+        {"path": "hub/src/topcoat_hub/x.py", "old": "head\na = 1\ntail", "new": "head\na = 2\ntail"}
+    ]
+    assert files == [{"path": "hub/tests/test_x.py", "content": "def test_x():\n    assert True\n"}]
+
+
+def test_a_removed_line_that_looks_like_a_header_stays_in_its_hunk() -> None:
+    diff = (
+        "diff --git a/docs/a.md b/docs/a.md\n--- a/docs/a.md\n+++ b/docs/a.md\n"
+        "@@ -1,3 +1,3 @@\n top\n--- rule\n+++ rule 2\n end\n"
+    )
+    edits, _, problems = fx.fix_from_diff(diff)
+    assert problems == []
+    assert edits[0]["old"] == "top\n-- rule\nend"
+    assert edits[0]["new"] == "top\n++ rule 2\nend"
+
+
+@pytest.mark.parametrize(
+    ("diff", "word"),
+    [
+        ("diff --git a/hub/x.py b/hub/x.py\ndeleted file mode 100644\n", "deleted or renamed"),
+        ("diff --git a/hub/x.py b/hub/y.py\nrename from hub/x.py\n", "renamed"),
+        (
+            "diff --git a/hub/x.py b/hub/x.py\nBinary files a/hub/x.py and b/hub/x.py differ\n",
+            "binary",
+        ),
+        (
+            "diff --git a/etc/x.py b/etc/x.py\n--- a/etc/x.py\n+++ b/etc/x.py\n"
+            "@@ -1,2 +1,2 @@\n a\n-b\n+c\n",
+            "not a file under",
+        ),
+        (
+            "diff --git a/hub/x.py b/hub/x.py\n--- a/hub/x.py\n+++ b/hub/x.py\n@@ -0,0 +1 @@\n+x\n",
+            "without context",
+        ),
+        ("nothing here", "changes nothing"),
+    ],
+)
+def test_a_diff_that_is_no_draft_is_refused(diff: str, word: str) -> None:
+    _, _, problems = fx.fix_from_diff(diff)
+    assert any(word in p for p in problems), problems
+
+
+@pytest.mark.asyncio
+async def test_a_hand_made_diff_is_a_draft_held_against_the_live_code(client: TestClient) -> None:
+    class Reading(FakeTools):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap != "repo.read":
+                return await super().invoke(caller, node, cap, data)
+            if data["path"] == "hub/src/topcoat_hub/x.py":
+                return {"ok": True, "output": {"text": "head\na = 1\ntail", "end_line": 3}}
+            return {"ok": False, "error": {"message": "not a file of this repository"}}
+
+    issue = await _issue(client)
+    service = _service(client, Reading())
+    fix = await service.create_from_diff(ADMIN, issue.id, "By hand", HAND)
+    assert fix.state == "draft" and fix.run_id is None
+    assert fix.edits[0]["new"] == "head\na = 2\ntail"
+    assert fix.files[0]["path"] == "hub/tests/test_x.py"
+    # a diff that does not fit the live code is refused with the reason, nothing is stored
+    stale = HAND.replace("-a = 1", "-a = 9")
+    with pytest.raises(fx.FixError) as bad:
+        await service.create_from_diff(ADMIN, issue.id, "", stale)
+    assert bad.value.code == "bad_diff" and "not in the file" in bad.value.message
+    # only an admin files one
+    with pytest.raises(fx.FixError) as nope:
+        await service.create_from_diff(Caller(USER, False, "api"), issue.id, "", HAND)
+    assert nope.value.status == 403
+
+
+@pytest.mark.asyncio
+async def test_a_followed_test_run_is_taken_up_when_the_dev_node_is_back(
+    client: TestClient,
+) -> None:
+    """Live 2026-12-10: the hub restarted during a test run; resume() ran before the dev node had
+    reconnected, found no workshop and the fix stayed "testing" for good."""
+
+    class Late(FakeTools):
+        back = False
+
+        async def proposable_tools(self, caller: Caller) -> list[dict[str, Any]]:
+            return await super().proposable_tools(caller) if self.back else []
+
+    issue = await _issue(client)
+    tools = Late()
+    service = _service(client, tools)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service._set(
+        fix.id, state="testing", decided_by=USER, tests={"job_id": "a" * 24, "state": "running"}
+    )
+    await service.resume()  # the hub's start: no dev node yet
+    assert (await service.get(USER, fix.id)).state == "testing"
+    assert not service._following
+    tools.back = True
+    await asyncio.gather(service.resume(), service.resume())  # two nodes connect at once
+    await asyncio.gather(*service._tasks)
+    assert (await service.get(USER, fix.id)).state == "passed"
+    assert sum(1 for c in tools.calls if c[1] == "repo.test_status") == 1
+
+
+@pytest.mark.asyncio
+async def test_verify_reads_the_draft_without_running_it(client: TestClient) -> None:
+    """A fault of the draft that the live code did not have is a problem before any workshop run
+    (draft_checks); one the live file already had is not the draft's."""
+
+    class Reading(FakeTools):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap != "repo.read":
+                return await super().invoke(caller, node, cap, data)
+            if data["path"] == "hub/src/topcoat_hub/x.py":
+                return {"ok": True, "output": {"text": "import os\n\nA = 1", "end_line": 3}}
+            return {"ok": False, "error": {"message": "not a file of this repository"}}
+
+    service = _service(client, Reading())
+    edit = [{"path": "hub/src/topcoat_hub/x.py", "old": "A = 1", "new": "import re\nA = 1"}]
+    _, problems = await service.verify(USER, edit)
+    assert problems == ["hub/src/topcoat_hub/x.py:3: re is imported but never used"]
+
+
+def _node_like_reader(lines: list[str], limit: int) -> type[FakeTools]:
+    """repo.read as the workshop node answers it (workshop/caps.go): 400 lines a part, cut at
+    ``limit`` bytes by headBytes, which adds a line "[… cut after N bytes]" that end_line counts."""
+
+    class Reading(FakeTools):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap != "repo.read":
+                return await super().invoke(caller, node, cap, data)
+            start = data.get("start_line", 1)
+            end = min(start + 399, len(lines))
+            chunk = "\n".join(lines[start - 1 : end])
+            cut = len(chunk) > limit
+            if cut:
+                chunk = chunk[:limit] + f"\n[… cut after {limit} bytes]"
+                end = start + chunk.count("\n")
+            out = {"text": chunk, "end_line": end, "truncated": cut}
+            return {"ok": True, "output": {**out, "more_after": end < len(lines)}}
+
+    return Reading
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("where", ["mid-line", "after a newline"])
+async def test_a_part_the_node_cut_is_read_on_from_the_first_line_not_read_whole(
+    client: TestClient, where: str
+) -> None:
+    """Live 2026-12-11: repo.read cuts a part at 24 KB and adds a marker line that its end_line
+    counts. Cut mid-line, half of de.json's line 1190 was kept (invalid JSON); cut right after a
+    newline, line 1191 was lost. The whole file is read as it is now in both cases."""
+    lines = [f'  "k{i}": "' + "x" * 50 + '",' for i in range(1, 41)]
+    first = len("\n".join(lines[:7]))  # the bytes of 7 whole lines, without the 7th newline
+    limit = first + 20 if where == "mid-line" else first + 1
+    service = _service(client, _node_like_reader(lines, limit)())
+    read = await service.read_live(USER, ["web/src/i18n/de.json"])
+    assert read["web/src/i18n/de.json"] == "\n".join(lines) + "\n"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [1, 2])
+async def test_a_later_part_that_fails_is_read_again_and_never_cut_short(
+    client: TestClient, fails: int
+) -> None:
+    """Live 2026-12-11, 2.34: a draft with ``self._gateway`` passed verify twice and only mypy in
+    the workshop found it. A part that failed after the first one returned the file cut short;
+    a cut file parses as broken before and after the draft, so the check passed over it. A failed
+    part is asked once more; failing again, the file is left unread (and that is logged)."""
+    lines = [f"line_{i} = {i}" for i in range(1, 901)]
+    calls: list[int] = []
+
+    class Flaky(_node_like_reader(lines, 100_000)):  # type: ignore[misc]
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap == "repo.read" and data.get("start_line") == 401:
+                calls.append(1)
+                if len(calls) <= fails:
+                    return {"ok": False, "error": {"message": "the node is busy"}}
+            return await super().invoke(caller, node, cap, data)
+
+    service = _service(client, Flaky())
+    read = await service.read_live(USER, ["hub/src/topcoat_hub/big.py"])
+    if fails == 1:
+        assert read["hub/src/topcoat_hub/big.py"] == "\n".join(lines) + "\n"
+    else:
+        assert read == {}  # unread: never the first 400 lines as if they were the file
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_line_longer_than_a_part_leaves_the_file_unread(client: TestClient) -> None:
+    lines = ["short", "y" * 900, "short"]
+    service = _service(client, _node_like_reader(lines, 500)())
+    assert await service.read_live(USER, ["web/dist/app.js"]) == {}
+
+
+def test_an_edit_on_a_masked_line_is_named_before_the_workshop() -> None:
+    # live 2026-12-11: the node masks secret-like lines; the masked text matched the hub's copy,
+    # failed in the workshop, and written back it would put the marker into the code
+    path = "hub/src/topcoat_hub/x.py"
+    text = "def f():\n    secret = «masked:password»\n    return secret\n"
+    anchored = [{"path": path, "old": "    secret = «masked:password»\n", "new": "    pass\n"}]
+    problems = fx.edit_problems(anchored, {path: text})
+    assert len(problems) == 1 and "masked" in problems[0] and "old text" in problems[0]
+    written = [{"path": path, "old": "def f():\n", "new": "def f():\n    k = «masked:password»\n"}]
+    problems = fx.edit_problems(written, {path: text})
+    assert len(problems) == 1 and "new text" in problems[0]
+    fine = [{"path": path, "old": "    return secret\n", "new": "    return None\n"}]
+    assert fx.edit_problems(fine, {path: text}) == []
+
+
+def test_spaces_at_line_ends_go_and_a_later_edit_still_fits_exactly() -> None:
+    """Live 2026-12-11 (2.48): the spaces were taken out of an edit's new text after the check, and
+    a later edit that quoted that line no longer occurred in the file the workshop edits."""
+    path = "hub/src/topcoat_hub/x.py"
+    live = {path: "def a():\n    return 1\n"}
+    edits = [
+        {"path": path, "old": "    return 1\n", "new": "    x = 1\n    \n    return x\n"},
+        {"path": path, "old": "    x = 1\n    \n", "new": "    x = 2\n    \n"},
+    ]
+    fitted, problems, after = fx.check_edits(edits, live)
+    assert problems == []
+    tidied, state = fx.tidy_edits(fitted, live, after)
+    assert all(" \n" not in e["new"] for e in tidied)
+    text = live[path] or ""
+    for e in tidied:  # as the workshop applies them: each old text exactly once, no fitting
+        assert text.count(e["old"]) == 1
+        text = text.replace(e["old"], e["new"], 1)
+    assert text == state[path] == "def a():\n    x = 2\n\n    return x\n"
+
+
+def test_the_quick_check_runs_the_tests_of_what_a_draft_edits() -> None:
+    own, maybe = fx.quick_tests(
+        [
+            {"path": "hub/src/topcoat_hub/issue_fixes.py"},
+            {"path": "hub/src/topcoat_hub/sheets/store.py"},
+            {"path": "hub/tests/test_other.py"},
+            {"path": "web/src/a.ts"},
+        ],
+        [{"path": "hub/tests/test_new.py"}, {"path": "hub/src/topcoat_hub/new.py"}],
+    )
+    assert own == ["hub/tests/test_new.py", "hub/tests/test_other.py"]
+    assert maybe == [
+        "hub/tests/test_issue_fixes.py",
+        "hub/tests/test_store.py",
+        "hub/tests/test_sheets_store.py",
+    ]
+
+
+async def test_the_self_test_scope_replaces_the_click_until_it_is_revoked(
+    client: TestClient,
+) -> None:
+    """D144: without the scope a run's draft waits; with it the hub applies it; a draft filed by
+    hand waits either way, and so does everything after the revocation."""
+    from topcoat_hub import fix_selftest
+    from topcoat_hub.models import Node
+
+    issue = await _issue(client)
+    tools = FakeTools()
+    service = _service(client, tools)
+    store = ProjectStore(client.app.state.sessionmaker)
+    async with client.app.state.sessionmaker() as db:
+        db.add(Node(id=tools.node, name=f"dev-{tools.node.hex[:6]}", os="linux", arch="amd64",
+                    config={}, config_hash="x",
+                    public_key=tools.node.hex, state="available"))  # fmt: skip
+        await db.commit()
+    by_run = await service.create(USER, issue.id, uuid.uuid4(), "x", GOOD["edits"], [])
+    assert await service.self_test() is None  # no scope yet
+    mandate = await store.create_mandate(
+        USER, issue.project_id, repo=fx.LIVE_REPO, push=False, days=fix_selftest.DAYS,
+        branch=fix_selftest.selftest_branch(issue.number), actions=[fix_selftest.ACTION],
+    )  # fmt: skip
+    applied = await service.self_test()
+    assert applied is not None and applied.id == by_run.id
+    await asyncio.gather(*service._tasks)
+    assert (await service.get(USER, by_run.id)).state == "passed"
+    by_hand = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    assert await service.self_test() is None
+    await service.discard(USER, by_hand.id)
+    await store.revoke_mandate(USER, mandate.id)
+    after = await service.create(USER, issue.id, uuid.uuid4(), "y", GOOD["edits"], [])
+    assert await service.self_test() is None
+    assert (await service.get(USER, after.id)).state == "draft"

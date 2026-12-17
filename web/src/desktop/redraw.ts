@@ -54,6 +54,7 @@ const READS: Record<string, readonly Field[]> = {
   "page.inventory": [],
   "page.repos": [],
   "page.care": [],
+  "page.kb": [],
   "page.access": [],
 };
 

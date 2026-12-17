@@ -43,7 +43,8 @@
     "sources": "Wissensquellen",
     "archive": "Archiv",
     "themeWorkshop": "Theme-Werkstatt",
-    "sheets": "Sheets"
+    "sheets": "Sheets",
+    "kb": "Wissensbasis"
   },
   "connection": {
     "connecting": "Verbinde …",
@@ -1665,7 +1666,8 @@
       "trace": "Wie eine Antwort bearbeitet wurde",
       "project": "Akten",
       "wiki": "Wiki",
-      "sheets": "Sheets"
+      "sheets": "Sheets",
+      "infra": "Wissensbasis (Infrastruktur)"
     }
   },
   "internet": {
@@ -2227,7 +2229,12 @@
         "pause": "Pause gesetzt",
         "resume": "Fortgesetzt",
         "run": "Von Hand gestartet",
-        "table": "Tabelle der Anwendungen geändert"
+        "table": "Tabelle der Anwendungen geändert",
+        "pools": "Pools geändert",
+        "house": "Hausmodelle geändert",
+        "max_loaded": "Grenzen geladener Modelle geändert",
+        "model_kinds": "Modellarten geändert",
+        "restore": "Policy wiederhergestellt"
       }
     },
     "embeddingLabel": "Embedding-Modell (Notizen und Wissenssuche)",
@@ -2284,6 +2291,30 @@
       "api": "Anfragen über das /v1-Gateway nennen ihr Modell selbst",
       "embed": "Einbettungen: zuerst die Maschinen dieser Zeile, sonst die Worker, dann der Rest",
       "unknown": "gerade nicht bekannt"
+    },
+    "policyHistory": {
+      "heading": "Policy-Historie",
+      "hint": "Jede Änderung der Node-Policy mit Person, Art, Grund und dem, was sich geändert hat (wie ein git log). Ein Wiederherstellen ist selbst eine Änderung; eine laufende Pause bleibt.",
+      "showPauses": "Pausen zeigen",
+      "reasonPlaceholder": "Grund fürs Wiederherstellen (optional)",
+      "empty": "Noch keine Änderung aufgezeichnet.",
+      "by": "von {{name}}",
+      "hub": "dem Hub",
+      "restore": "Diesen Stand wiederherstellen",
+      "confirmRestore": "Node-Policy auf den Stand nach Änderung #{{id}} zurücksetzen?",
+      "kind": {
+        "start": "Beginn der Historie",
+        "policy": "Regeln geändert",
+        "table": "Tabelle der Anwendungen geändert",
+        "pools": "Pools geändert",
+        "house": "Hausmodelle geändert",
+        "max_loaded": "Grenzen geladener Modelle geändert",
+        "model_kinds": "Modellarten geändert",
+        "reset": "Auf Standard zurückgesetzt",
+        "pause": "Pause",
+        "restore": "Wiederhergestellt",
+        "convert": "Ältere Listen umgewandelt"
+      }
     }
   },
   "talk": {
@@ -2304,6 +2335,7 @@
     "background": "Die Zusammenfassung dieses Chats wird im Hintergrund noch nachgeführt. Du kannst weiterschreiben.",
     "failed": "Das hat gerade nicht geklappt. Versuch es gleich noch einmal.",
     "wakeTimeoutAny": "Die Maschine für dieses Modell wurde geweckt, ist aber nicht rechtzeitig online gekommen. Versuch es gleich noch einmal.",
+    "nodeTaken": "{{node}} wurde belegt (Spiel oder Pause), bevor die Antwort begann. Schick die Nachricht noch einmal: eine andere Maschine antwortet.",
     "wakeTimeout": "Die Maschine für dieses Modell ({{nodes}}) wurde geweckt, ist aber nicht rechtzeitig online gekommen. Versuch es gleich noch einmal.",
     "wakeTimeoutMany": "Die Maschinen für dieses Modell ({{nodes}}) wurden geweckt, aber keine ist rechtzeitig online gekommen. Versuch es gleich noch einmal.",
     "jump": "Zum Neuesten springen",
@@ -2329,6 +2361,8 @@
     "sectionSummary": "Zusammenfassung des Abschnitts davor",
     "sectionPause": "nach {{minutes}} Min. Pause",
     "regenerate": "Neu antworten",
+    "unanswered": "Auf deine letzte Nachricht kam keine Antwort.",
+    "retryUnanswered": "Erneut versuchen",
     "continue": "Fortsetzen",
     "continueHint": "Die Antwort wurde abgebrochen: das Modell soll dort weitermachen, wo es aufgehört hat.",
     "light": {
@@ -2858,6 +2892,11 @@
       "rejected": "abgelehnt",
       "failed": "fehlgeschlagen",
       "stopped": "gestoppt"
+    },
+    "messageKinds": {
+      "request": "Anfrage",
+      "result": "Ergebnis",
+      "order": "Bauauftrag"
     },
     "confirm": "Bestätigen",
     "decline": "Ablehnen",
@@ -3457,7 +3496,8 @@
         "plan": "{{capability}} auf {{node}}: {{reason}}",
         "call": "{{capability}} auf {{node}}",
         "note": "{{text}}",
-        "moved": "von {{node}} (belegt, weg oder Antwort abgebrochen) auf eine andere Maschine gewechselt"
+        "moved": "von {{node}} (belegt, weg oder Antwort abgebrochen) auf eine andere Maschine gewechselt",
+        "parked": "wartet auf {{node}} ({{state}}): der Schritt geht weiter, sobald sie frei ist"
       }
     },
     "filed": "In der Bibliothek: {{ids}}",
@@ -3548,10 +3588,13 @@
       "probe_read": "Den Code finden, den der Test einer Untersuchung aufrufen muss",
       "probe_test": "Einen kleinen Test schreiben, der eine Vermutung einer Untersuchung ausprobiert",
       "issue_plan": "Den beschlossenen Plan eines Issues Schritt für Schritt ausführen",
+      "issue_repair": "Den roten Entwurf eines Issues mit seinem Fehler reparieren, Runde für Runde",
+      "fix_repair": "Einen Entwurf mit roten Tests aus seinem Code und seinem Fehler reparieren",
       "issue_review": "Einen Fix gegen seinen Brief und die Sicherheitsregeln prüfen (nur lesend)",
       "issue_mockup": "Ein Mockup eines Bildschirms als HTML und CSS aus dem Brief eines Issues zeichnen",
       "issue_brief": "Einen Brief für eine Claude-Code-Sitzung aus einem Issue schreiben",
       "decompose": "Eine große Aufgabe in geprüfte Teilaufgaben zerlegen",
+      "find_passages": "Die Stellen eines langen Texts zu einer Frage finden, wörtlich zitiert",
       "checklist_check": "Die Checkliste einer Aufgabe abarbeiten, ein Punkt pro neuem Lauf"
     }
   },
@@ -4489,6 +4532,11 @@
     "probesActive": "Erlaubt bis {{until}}, bisher {{uses}} Versuche.",
     "probesAllow": "Versuche erlauben",
     "probesRevoke": "Versuche widerrufen",
+    "selfTest": "Entwürfe testen sich selbst.",
+    "selfTestActive": "Erlaubt bis {{until}}, bisher {{uses}} Entwürfe.",
+    "selfTestScope": "Der Hub übernimmt und testet jeden Entwurf, den ein Lauf für dieses Issue schreibt, ohne Klick je Entwurf: Repository {{repo}}, Zweige {{branch}}-<Entwurf>, {{days}} Tage, jederzeit widerrufbar. Nur in einer Werkstatt ohne Netz. Ausrollen bleibt dein Klick; kein Push, kein Merge.",
+    "selfTestAllow": "Entwürfe selbst testen lassen",
+    "selfTestRevoke": "Selbsttest beenden",
     "running": "Ein Lauf arbeitet an diesem Issue.",
     "changes": "Änderungen ({{count}})",
     "newFile": "neue Datei",
@@ -4916,8 +4964,6 @@
       "stopped": "Gestoppt"
     },
     "reportWhenDone": "Ich sage dir hier Bescheid, wenn es fertig ist.",
-    "talkDirectly": "Direkt mit {{employee}} sprechen",
-    "openFailed": "Das Gespräch ließ sich nicht öffnen. Bitte versuch es noch einmal.",
     "retry": "Noch einmal versuchen",
     "retryFailed": "Die Aufgabe konnte nicht neu gestartet werden. Bitte versuche es später noch einmal."
   },
@@ -5157,5 +5203,52 @@
     "moreEntries": "Weitere Einträge",
     "readOn": "Weiterlesen",
     "unavailable": "gerade nicht erreichbar"
+  },
+  "kb": {
+    "title": "Wissensbasis",
+    "hint": "Die geprüfte Beschreibung der Server, Netze und Dienste: das, womit die Verwaltung arbeitet. Jede Änderung wird mit Grund aufgehoben und lässt sich zurückholen (wie ein git log). Geheimnisse gehören nie hierher.",
+    "filter": "Nach Name, Titel oder Alias filtern",
+    "newPage": "Neue Seite",
+    "allChanges": "Alle Änderungen",
+    "empty": "Noch keine Seiten.",
+    "pick": "Links eine Seite wählen.",
+    "stale": "ungeprüft",
+    "staleHint": "Ungeprüft übernommen oder vor mehr als 90 Tagen geprüft.",
+    "text": "Text der Seite (Markdown, Kopf zuerst)",
+    "reason": "Grund für diese Änderung (Pflicht)",
+    "reasonNeeded": "Sag, warum: Jede Änderung braucht einen Grund.",
+    "save": "Änderung speichern",
+    "cancel": "Abbrechen",
+    "delete": "Seite löschen",
+    "confirmDelete": "Seite {{name}} löschen? Sie bleibt in der Historie und lässt sich wiederherstellen.",
+    "edit": "Bearbeiten",
+    "history": "Historie",
+    "historyOf": "Änderungen an {{name}}",
+    "back": "Zurück",
+    "noChanges": "Noch keine Änderungen.",
+    "by": "von {{name}}",
+    "deleted": "gelöscht",
+    "created": "neu",
+    "restore": "Seiten so wiederherstellen, wie diese Änderung sie hinterließ",
+    "confirmRestore": "Die Seiten von Änderung #{{id}} so zurückschreiben, wie sie sie hinterließ? Das ist eine neue Änderung.",
+    "aliases": "auch",
+    "dependsOn": "Hängt ab von",
+    "dependents": "Gebraucht von",
+    "kind": {
+      "profile": "Steckbriefe",
+      "rule": "Regeln",
+      "procedure": "Abläufe",
+      "decision": "Entscheidungen"
+    },
+    "verified": {
+      "live": "live geprüft am {{day}}",
+      "confirmed": "bestätigt am {{day}}",
+      "doc": "ungeprüft (Doku)"
+    },
+    "changeKind": {
+      "edit": "Bearbeitet",
+      "import": "Importiert",
+      "restore": "Wiederhergestellt"
+    }
   }
 }

@@ -43,7 +43,8 @@
     "sources": "Knowledge sources",
     "archive": "Archive",
     "themeWorkshop": "Theme workshop",
-    "sheets": "Sheets"
+    "sheets": "Sheets",
+    "kb": "Knowledge base"
   },
   "connection": {
     "connecting": "Connecting …",
@@ -1665,7 +1666,8 @@
       "trace": "How an answer was handled",
       "project": "Cases",
       "wiki": "Wiki",
-      "sheets": "Sheets"
+      "sheets": "Sheets",
+      "infra": "Knowledge base (infrastructure)"
     }
   },
   "internet": {
@@ -2227,7 +2229,12 @@
         "pause": "Pause set",
         "resume": "Resumed",
         "run": "Started by hand",
-        "table": "Table of applications changed"
+        "table": "Table of applications changed",
+        "pools": "Pools changed",
+        "house": "House models changed",
+        "max_loaded": "Loaded-model limits changed",
+        "model_kinds": "Model kinds changed",
+        "restore": "Policy restored"
       }
     },
     "embeddingLabel": "Embedding model (notes and knowledge search)",
@@ -2284,6 +2291,30 @@
       "api": "requests of the /v1 gateway name their model",
       "embed": "embeddings: the nodes of this row first, else the workers, then the rest",
       "unknown": "not known now"
+    },
+    "policyHistory": {
+      "heading": "Policy history",
+      "hint": "Every change of the node policy with who made it, what kind, why, and what changed (like a git log). Restoring a state is a change of its own; a running pause stays.",
+      "showPauses": "Show pauses",
+      "reasonPlaceholder": "Reason for a restore (optional)",
+      "empty": "No changes recorded yet.",
+      "by": "by {{name}}",
+      "hub": "the hub",
+      "restore": "Restore this state",
+      "confirmRestore": "Put the node policy back to how it stood after change #{{id}}?",
+      "kind": {
+        "start": "History begins",
+        "policy": "Rules changed",
+        "table": "Table of applications changed",
+        "pools": "Pools changed",
+        "house": "House models changed",
+        "max_loaded": "Loaded-model limits changed",
+        "model_kinds": "Model kinds changed",
+        "reset": "Reset to defaults",
+        "pause": "Pause",
+        "restore": "Restored",
+        "convert": "Older lists converted"
+      }
     }
   },
   "talk": {
@@ -2304,6 +2335,7 @@
     "background": "The summary of this chat is still being brought up to date in the background. You can keep writing.",
     "failed": "That did not work just now. Try again in a moment.",
     "wakeTimeoutAny": "The machine for this model was woken but did not come online in time. Try again in a moment.",
+    "nodeTaken": "{{node}} was taken by its owner (a game, a pause) before the answer began. Send it again: another machine answers.",
     "wakeTimeout": "The machine for this model ({{nodes}}) was woken but did not come online in time. Try again in a moment.",
     "wakeTimeoutMany": "The machines for this model ({{nodes}}) were woken but none came online in time. Try again in a moment.",
     "jump": "Jump to the latest",
@@ -2329,6 +2361,8 @@
     "sectionSummary": "Summary of the section before",
     "sectionPause": "after a pause of {{minutes}} min",
     "regenerate": "Answer again",
+    "unanswered": "No answer came to your last message.",
+    "retryUnanswered": "Try again",
     "continue": "Continue",
     "continueHint": "The answer was cut off: ask the model to go on where it stopped.",
     "light": {
@@ -2858,6 +2892,11 @@
       "rejected": "declined",
       "failed": "failed",
       "stopped": "stopped"
+    },
+    "messageKinds": {
+      "request": "Request",
+      "result": "Result",
+      "order": "Project order"
     },
     "confirm": "Confirm",
     "decline": "Decline",
@@ -3457,7 +3496,8 @@
         "plan": "{{capability}} on {{node}}: {{reason}}",
         "call": "{{capability}} on {{node}}",
         "note": "{{text}}",
-        "moved": "moved off {{node}} (busy, gone or its answer broke off) to another machine"
+        "moved": "moved off {{node}} (busy, gone or its answer broke off) to another machine",
+        "parked": "waiting for {{node}} ({{state}}): the step goes on when it is free"
       }
     },
     "filed": "Filed in the library: {{ids}}",
@@ -3548,10 +3588,13 @@
       "probe_read": "Find the code an investigation's test must call",
       "probe_test": "Write one small test that tries a guess of an investigation",
       "issue_plan": "Carry out an issue's settled plan step by step",
+      "issue_repair": "Repair an issue's red draft with its error, round by round",
+      "fix_repair": "Repair a draft whose tests failed, from its code and its error",
       "issue_review": "Review a fix against its brief and the security baseline (read-only)",
       "issue_mockup": "Draw a mockup of a screen as HTML and CSS from an issue's brief",
       "issue_brief": "Write a brief for a Claude Code session from an issue",
       "decompose": "Cut a large task into checked sub-tasks",
+      "find_passages": "Find the passages of a long text that answer a question, quoted word for word",
       "checklist_check": "Work through a task's checklist, one item per fresh run"
     }
   },
@@ -4489,6 +4532,11 @@
     "probesActive": "Allowed until {{until}}, {{uses}} tries so far.",
     "probesAllow": "Allow tries",
     "probesRevoke": "Revoke tries",
+    "selfTest": "Drafts test themselves.",
+    "selfTestActive": "Allowed until {{until}}, {{uses}} drafts so far.",
+    "selfTestScope": "The hub applies and tests every draft a run writes for this issue, without a click per draft: repository {{repo}}, branches {{branch}}-<draft>, {{days}} days, revocable at any time. Only in a workshop without a network. Roll-out stays your click; no push, no merge.",
+    "selfTestAllow": "Test drafts automatically",
+    "selfTestRevoke": "Stop automatic tests",
     "running": "A run is working on this issue.",
     "changes": "Changes ({{count}})",
     "newFile": "new file",
@@ -4916,8 +4964,6 @@
       "stopped": "Stopped"
     },
     "reportWhenDone": "I'll tell you here when it is done.",
-    "talkDirectly": "Talk to {{employee}} directly",
-    "openFailed": "The conversation could not be opened. Please try again.",
     "retry": "Try again",
     "retryFailed": "It could not be started again. Please try once more later."
   },
@@ -5157,5 +5203,52 @@
     "moreEntries": "More entries",
     "readOn": "Read on",
     "unavailable": "not available now"
+  },
+  "kb": {
+    "title": "Knowledge base",
+    "hint": "The checked description of the servers, networks and services: what Administration works from. Every change is kept with a reason and can be put back (like a git log). Secrets never go here.",
+    "filter": "Filter by name, title or alias",
+    "newPage": "New page",
+    "allChanges": "All changes",
+    "empty": "No pages yet.",
+    "pick": "Pick a page on the left.",
+    "stale": "unchecked",
+    "staleHint": "Taken over unchecked, or checked longer than 90 days ago.",
+    "text": "Page text (Markdown, header first)",
+    "reason": "Reason for this change (required)",
+    "reasonNeeded": "Say why: every change needs a reason.",
+    "save": "Save change",
+    "cancel": "Cancel",
+    "delete": "Delete page",
+    "confirmDelete": "Delete the page {{name}}? It stays in the history and can be restored.",
+    "edit": "Edit",
+    "history": "History",
+    "historyOf": "Changes of {{name}}",
+    "back": "Back",
+    "noChanges": "No changes yet.",
+    "by": "by {{name}}",
+    "deleted": "deleted",
+    "created": "new",
+    "restore": "Restore the pages as this change left them",
+    "confirmRestore": "Write the pages of change #{{id}} back as it left them? That is a new change.",
+    "aliases": "also",
+    "dependsOn": "Depends on",
+    "dependents": "Needed by",
+    "kind": {
+      "profile": "Profiles",
+      "rule": "Rules",
+      "procedure": "Procedures",
+      "decision": "Decisions"
+    },
+    "verified": {
+      "live": "checked live on {{day}}",
+      "confirmed": "confirmed on {{day}}",
+      "doc": "unchecked (documentation)"
+    },
+    "changeKind": {
+      "edit": "Edited",
+      "import": "Imported",
+      "restore": "Restored"
+    }
   }
 }

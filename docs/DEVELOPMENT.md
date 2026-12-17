@@ -302,6 +302,14 @@ Known flaky tests (they pass alone, fail rarely under load): see the list below.
 fail. Fix new code instead of adding to the list; after fixing listed errors, shrink it with
 `uv run python scripts/mypy_baseline.py --update`.
 
+**Code rules** (`hub/src/topcoat_hub/code_rules.py`, after Holzmann's "Power of Ten"): a function has
+at most 60 lines (docstring not counted); `while True` says in a comment on its line what ends it; a
+broad `except Exception` re-raises, logs, or says in a comment on its line why swallowing is right.
+`hub/scripts/code_rules_baseline.py` (part of `make lint` and `remote-ci.sh lint`) fails only on
+findings beyond `hub/code-rules-baseline.txt`; a listed long function fails again when it grows by
+more than 20 lines. Shorten instead of listing; shrink the list with `--update`. The same check runs on
+the local fix pipeline's drafts (`fix_steps.settle_static`), where only what a draft added counts.
+
 CI (`.github/workflows/ci.yml`) runs the same: hub (ruff, mypy, migrations up/check/down, pytest
 against a `pgvector/pgvector:pg16` service), node (vet, `go test -race`, golangci-lint,
 cross-compile `linux/amd64` and `windows/amd64` with `CGO_ENABLED=0`), web (eslint, tsc,
@@ -325,6 +333,16 @@ and some `test_memory_*` tests. If one fails, run it alone before suspecting a c
 fails every time is a real failure; the handover of 2026-10-29 lists `test_release_script` (2 tests)
 and `test_steering_api::test_a_note_and_a_pause_reach_the_check_between_two_turns` as failing on
 `main`, which was not seen on Linux in the runs for SCH-01.
+
+**Slow mode** finds such races on purpose: `scripts/dev/remote-ci.sh slow [pytest args]` runs with
+`SLOW_MODE=1` (`hub/tests/slowmode.py`). Every message a fake node sends reaches the hub after a
+random delay (up to `SLOW_NODE_MS`, default 250, in order per connection), the fake node reads late,
+`eventually` waits `SLOW_WAIT_FACTOR` (2) times as long, and each test runs `SLOW_COUNT` (3) times on
+4 workers, without retries. A failing test prints its `SLOW_SEED`; the same seed replays the delays.
+`tests/test_slow_mode.py` proves the mode is on. Run it now and then and after a red CI run that
+was green locally, not on every change; fix the race (wait for what only the real answer shows),
+never with a fixed sleep. Only the node session is slowed: tests with their own fakes (a model
+`Asker`, a stub gateway) are not.
 
 Measuring a *running* hub between versions (facts, the second-look reviewer, memory behaviour,
 agent tasks) is a separate tool, not part of CI: `scripts/dev/topcoat_eval.py`, see

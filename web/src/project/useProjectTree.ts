@@ -349,35 +349,58 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
   };
 }
 
-/** The nodes in their order, with the ones under a collapsed node left out. */
+/** The nodes in their order, with the ones under a collapsed node left out. A message that
+ * answers another one (`message.in_reply_to`) stands right under it, one level deeper: the store
+ * keeps both side by side (a report has no children), so only the view moves it (issue 2.28). */
 export function visibleNodes(
   nodes: ProjectNode[],
   collapsed: Set<string>,
 ): TreeRow[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const depthOf = (n: ProjectNode): number => {
-    let depth = 0;
-    let parent = n.parent_id ? byId.get(n.parent_id) : undefined;
-    while (parent) {
-      depth += 1;
-      parent = parent.parent_id ? byId.get(parent.parent_id) : undefined;
-    }
-    return depth;
+  const replyTo = (n: ProjectNode): string | undefined => {
+    const to = n.message?.in_reply_to;
+    return to && to !== n.id && byId.has(to) ? to : undefined;
   };
-  const hidden = (n: ProjectNode): boolean => {
-    let parent = n.parent_id ? byId.get(n.parent_id) : undefined;
-    while (parent) {
-      if (collapsed.has(parent.id)) return true;
-      parent = parent.parent_id ? byId.get(parent.parent_id) : undefined;
+  const parentOf = (n: ProjectNode): string | undefined =>
+    replyTo(n) ?? n.parent_id ?? undefined;
+  // the ancestors of a node, nearest first; a loop of answers ends where it began
+  const ancestors = (n: ProjectNode): string[] => {
+    const out: string[] = [];
+    const seen = new Set([n.id]);
+    let id = parentOf(n);
+    while (id && byId.has(id) && !seen.has(id)) {
+      out.push(id);
+      seen.add(id);
+      const parent = byId.get(id);
+      id = parent ? parentOf(parent) : undefined;
     }
-    return false;
+    return out;
   };
-  return nodes
-    .filter((n) => !hidden(n))
-    .map((n) => ({
+  const replies = new Map<string, ProjectNode[]>();
+  const children = new Map<string, number>();
+  for (const n of nodes) {
+    const to = replyTo(n);
+    if (to) replies.set(to, [...(replies.get(to) ?? []), n]);
+    const parent = parentOf(n);
+    if (parent) children.set(parent, (children.get(parent) ?? 0) + 1);
+  }
+  const ordered: ProjectNode[] = [];
+  const placed = new Set<string>();
+  const place = (n: ProjectNode): void => {
+    if (placed.has(n.id)) return;
+    placed.add(n.id);
+    ordered.push(n);
+    for (const r of replies.get(n.id) ?? []) place(r);
+  };
+  for (const n of nodes) if (!replyTo(n)) place(n);
+  for (const n of nodes) place(n); // answers that only answer each other still show
+  return ordered
+    .map((n) => ({ n, up: ancestors(n) }))
+    .filter(({ up }) => !up.some((id) => collapsed.has(id)))
+    .map(({ n, up }) => ({
       node: n,
-      depth: depthOf(n),
-      hasChildren: nodes.some((c) => c.parent_id === n.id),
-      childCount: nodes.filter((c) => c.parent_id === n.id).length,
+      depth: up.length,
+      hasChildren: (children.get(n.id) ?? 0) > 0,
+      childCount: children.get(n.id) ?? 0,
     }));
 }

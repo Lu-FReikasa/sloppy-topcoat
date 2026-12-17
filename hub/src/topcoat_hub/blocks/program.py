@@ -36,6 +36,7 @@ COMPARE_MODES = ("pick", "merge", "flag")
 RULES = ("all", "majority")
 PLACES = "places"  # for_each max_parallel: the free places of the research row at the start
 MAX_ROUNDS_AT_ONCE = 8
+PIECE_SIZE = 12000  # pieces: characters per piece, about 3k tokens for a fast reader
 # checks without a model that a check block adds to its model's verdict (engine._lint):
 # theme = the hub's format check and css lint of a theme (ui/themes.lint_theme_answer)
 # persona = the manifest's schema and the building blocks of a persona (persona_draft.py, #57)
@@ -77,8 +78,10 @@ CATALOGUE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "tool": (("capability", "out"), ("input", "node", "app", "on_fail", "lines", "field", "ref")),
     "choose": (("in", "field", "cases", "out"), ("found",)),
     "ranges": (("in", "size", "out"), ("at",)),
+    "pieces": (("in", "out"), ("size",)),
+    "lines_in": (("in", "piece", "out"), ()),
 }
-# blocks a caller may give a model by its role (project_runs: "Modelle: judge=model@node")
+# blocks a caller may give a model by its role (a task's run.models: {"judge": "model@node"})
 ROLE_BLOCKS = ("ask", "agent")
 ASK_AS = ("text", "texts")  # what an ask block writes: its answer, or the JSON list it answers
 _CAPABILITY = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
@@ -295,6 +298,26 @@ class _Walker:
         if isinstance(size, bool) or not isinstance(size, int) or not 20 <= size <= 5000:
             raise ProgramError(f"{where}.size: a count of lines from 20 to 5000")
         env[_name(b["out"], where)] = "texts"
+        return env
+
+    def _check_pieces(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        # a long text in pieces of characters, no model (passages.split, 2.62)
+        self.want(env, b["in"], ("text",), f"{where}.in")
+        size = b.get("size", PIECE_SIZE)
+        if isinstance(size, bool) or not isinstance(size, int) or not 2000 <= size <= 40000:
+            raise ProgramError(f"{where}.size: a count of characters from 2000 to 40000")
+        env[_name(b["out"], where)] = "texts"
+        return env
+
+    def _check_lines_in(
+        self, b: dict[str, Any], env: dict[str, str], where: str, depth: int
+    ) -> dict[str, str]:
+        # the line ranges an answer names, cut out of its piece, no model (passages.ranges_found)
+        self.want(env, b["in"], ("text",), f"{where}.in")
+        self.want(env, b["piece"], ("text",), f"{where}.piece")
+        env[_name(b["out"], where)] = "text"
         return env
 
     def _check_agent(

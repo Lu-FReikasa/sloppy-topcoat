@@ -901,10 +901,15 @@ copy and run their tests. It never merges, signs or uploads anything.
        "type": "docker", "docker_host": "unix:///run/user/1500/docker.sock",
        "images": {"make-check": "topcoat-ws-build:1", "pytest": "python:3.12-slim"},
        "network": "workshop-net", "network_templates": ["pytest", "npm-test"],
-       "memory_mb": 2048, "cpu_milli": 2000, "timeout_seconds": 600
+       "memory_mb": 2048, "cpu_milli": 2000, "tmp_mb": 1024, "timeout_seconds": 600
      }
    }
    ```
+
+   `tmp_mb` sizes the run's `/tmp`, a tmpfs in RAM that counts against `memory_mb` (default 1024). The
+   hub's suite keeps its PostgreSQL and every pytest worker's databases there; the image's test script
+   takes one worker per CPU of `cpu_milli` less one, at most one per 450 MB of `/tmp`. For 7 workers:
+   `"cpu_milli": 8000, "memory_mb": 10240, "tmp_mb": 4096`.
 
    The `pytest` template for the hub's own repository needs an image with PostgreSQL and the hub's
    dependencies; it also holds Node and the packages of `web/`, so the same run ends with the web
@@ -1164,6 +1169,13 @@ wakes it again (Wake-on-LAN, see below); the house model loads again after the w
   `polkit.addRule(function(a, s) { if (s.user == "topcoat-node" && (a.id == "org.freedesktop.login1.suspend" || a.id == "org.freedesktop.login1.suspend-multiple-sessions")) { return polkit.Result.YES; } });`
   (`suspend-multiple-sessions` is what logind asks while anyone else is logged in, an ssh session
   included). Check: `sudo -u topcoat-node busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspend` answers `"yes"`.
+- Linux, a second node or test runs on the same machine (a dev node with the workshop, `remote-ci.sh`):
+  each workshop job and each remote test run holds a logind sleep lock (`systemd-inhibit --what=sleep
+  --mode=block`), and the idle sleep and `node.sleep` wait while any such lock is held. Those accounts
+  need the right to take it, e.g. `/etc/polkit-1/rules.d/51-topcoat-inhibit.rules`:
+  `polkit.addRule(function(a, s) { if (a.id == "org.freedesktop.login1.inhibit-block-sleep" && (s.user == "topcoat-dev" || s.user == "topcoat-node")) { return polkit.Result.YES; } });`
+  (add the SSH account of the test runs). Without it the lock is refused and the machine may sleep in
+  the middle of a test. Check: `sudo -u topcoat-dev systemd-inhibit --what=sleep --why=probe true`.
 - Windows: the service account needs `SeShutdownPrivilege`; otherwise the error is in the node log
   and an `error` event.
 A sleeping node is *offline* for the hub. **Aufwecken** on the node page wakes it, and so does a

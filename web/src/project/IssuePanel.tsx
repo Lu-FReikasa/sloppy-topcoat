@@ -39,6 +39,7 @@ export function IssuePanel({
   const [plan, setPlan] = useState<IssuePlan | null>(null);
   const [probes, setProbes] = useState<ProjectMandate | null>(null);
   const [probeScope, setProbeScope] = useState("");
+  const [selfTest, setSelfTest] = useState<Awaited<ReturnType<ApiClient["issueFixes"]>>["selftest"]>();
   const [hint, setHint] = useState("");
   const [busy, setBusy] = useState(false);
   const [notWorking, setNotWorking] = useState("");
@@ -52,6 +53,7 @@ export function IssuePanel({
       setPlan(out.plan ?? null);
       setProbes(out.probe_mandate ?? null);
       setProbeScope(out.probe_scope ?? "");
+      setSelfTest(out.selftest);
     } catch (err) {
       onError(err);
     }
@@ -62,7 +64,9 @@ export function IssuePanel({
     void load();
   }, [load, task.revision]);
 
-  const following = fixes.some((f) => BUSY.has(f.state));
+  // with the self-test scope a run's draft is applied by the hub: follow it from "draft" on
+  const following =
+    fixes.some((f) => BUSY.has(f.state)) || (!!selfTest?.mandate && fixes.some((f) => f.state === "draft"));
   usePoll(load, POLL_MS, following);
 
   const act = async (run: () => Promise<unknown>) => {
@@ -168,6 +172,40 @@ export function IssuePanel({
             ) : (
               <button type="button" disabled={busy} onClick={() => void act(() => api.allowProbes(task.id))}>
                 {t("issues.probesAllow")}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {selfTest && (
+        // the self-test scope of this issue (hub fix_selftest.py, D144): what it covers and what
+        // it never covers stands before the click, and the click is the only way it comes to be
+        <div className="project-form" data-testid="issue-selftest">
+          <p>
+            <strong>{t("issues.selfTest")}</strong>{" "}
+            {selfTest.mandate
+              ? t("issues.selfTestActive", {
+                  until: new Date(selfTest.mandate.expires_at).toLocaleString(),
+                  uses: selfTest.mandate.uses,
+                })
+              : ""}
+          </p>
+          <p className="small">
+            {t("issues.selfTestScope", { repo: selfTest.repo, branch: selfTest.branch, days: selfTest.days })}
+          </p>
+          <div className="project-actions">
+            {selfTest.mandate ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void act(() => api.revokeProjectMandate(selfTest.mandate!.id))}
+              >
+                {t("issues.selfTestRevoke")}
+              </button>
+            ) : (
+              <button type="button" disabled={busy} onClick={() => void act(() => api.allowSelfTests(task.id))}>
+                {t("issues.selfTestAllow")}
               </button>
             )}
           </div>

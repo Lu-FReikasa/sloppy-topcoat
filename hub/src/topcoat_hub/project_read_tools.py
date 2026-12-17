@@ -34,6 +34,13 @@ _UUID = {
 MAX_LIMIT = 25
 
 
+# a node text longer than this is read through the finder (find_passages, passages.py): a small
+# model loses the point in it, and the whole text costs a reader minutes (Qwen4 reads ~480 tok/s)
+LONG_TEXT = 6000
+FIND_TOOL = "project.node.find"
+NL = "\n"
+
+
 def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
     return {
         "type": "object",
@@ -73,6 +80,15 @@ READ_SPECS: dict[str, dict[str, Any]] = {
         "description": "One node in full: its text, dates, labels, relations (also to other "
         "projects), reminders and revision. Read a node before you change it.",
         "schema": _schema({"node_id": _UUID}, ["node_id"]),
+    },
+    "project.node.find": {
+        "description": "The passages of a node's long text (a report, a dossier, a log) about a "
+        "question, each with its lines; a short text comes whole. Read this instead of "
+        "project.node.get when you look for something in a long text.",
+        "schema": _schema(
+            {"node_id": _UUID, "question": {"type": "string", "minLength": 3, "maxLength": 500}},
+            ["node_id", "question"],
+        ),
     },
     "project.agenda": {
         "description": "What needs attention across all projects: overdue, due today and due in "
@@ -234,6 +250,16 @@ async def run_read(
             "relations": relations,
             "reminders": [reminder_view(r) for r in await store.reminders_of(user_id, node.id)],
         }
+        body = node.body or ""
+        if len(body) > LONG_TEXT:
+            # the finder is the way into it (2.62 part 3), said first: a reader sees a long
+            # output in parts, and a hint after the text came eight parts late (live 2026-12-16)
+            hint = (
+                f"The text has {len(body)} characters in {body.count(NL) + 1} lines. To find "
+                f"what it says about something, call {FIND_TOOL} with node_id and your question "
+                "instead of reading it in parts."
+            )
+            out = {"long_text": hint, **out}
         # why the status is what it is (live 2026-11-10: "why is 2.1 blocked?" had no answer,
         # the hub had blocked it after a run's result check, which only the timeline said)
         changes = await store.timeline(

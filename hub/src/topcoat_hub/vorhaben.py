@@ -431,17 +431,44 @@ class Coordinator:
 
     async def repo_map(self, text: str, outline: Outline | None) -> str:
         """The map ``decompose`` gets: the names and lines of the files the task text names."""
+        return (await self.repo_context(text, outline))[0]
+
+    async def repo_context(
+        self, text: str, outline: Outline | None, read: Read | None = None
+    ) -> tuple[str, set[str]]:
+        """``(map, files that exist)`` for ``decompose``: the files the task text names, the ones
+        its routes and decisions point at (:func:`decompose.hinted_files`; a decision page adds
+        the files it names), each with its names and lines. The existing files also let the check
+        see a new file that only repeats one of them."""
         from topcoat_hub import issue_investigation as ii
 
         if outline is None:
-            return ""
+            return "", set()
+        paths = ii.named_files(text, limit=8)
+        hinted = dc.hinted_files(text)
+        pages = [p for p in hinted if p.endswith(".md")]
+        if read is not None and pages:
+            try:
+                texts = await read(pages)
+            except Exception:  # the map is a help, never a reason to fail
+                log.info("vorhaben: decision pages not read", exc_info=True)
+                texts = {}
+            for body in texts.values():
+                paths += ii.named_files(body or "", limit=8)
+        paths += [p for p in hinted if not p.endswith(".md")]
         files: list[dict[str, Any]] = []
-        for path in ii.named_files(text, limit=8):
+        for path in list(dict.fromkeys(paths))[:16]:
             try:
                 files += [f for f in await outline(path) if isinstance(f, dict)]
             except Exception:  # the map is a help, never a reason to fail
                 log.info("vorhaben: no outline of %s", path, exc_info=True)
-        return ii.outline_text(files, limit=dc.MAP_CHARS)
+        existing = {str(f["path"]) for f in files if f.get("path")}
+        head = (
+            "These parts exist already; extend them instead of building them again:\n"
+            if existing
+            else ""
+        )
+        return head + ii.outline_text(files, limit=dc.MAP_CHARS), existing
 
     async def decompose(
         self,
@@ -462,7 +489,8 @@ class Coordinator:
             raise DecomposeError("has_children", "this task has sub-tasks already")
         level = project_scope.allowed(project.scope, "project", "decompose")
         task = f"{large.title}\n\n{large.body}"
-        out = await dc.decompose(ask, read, task, await self.repo_map(task, outline), self.contract)
+        repo_map, existing = await self.repo_context(task, outline, read)
+        out = await dc.decompose(ask, read, task, repo_map, self.contract, existing=existing)
         if out.decomposition is None:
             raise DecomposeError(
                 "refused", "the decomposition did not pass the hub's check", out.problems

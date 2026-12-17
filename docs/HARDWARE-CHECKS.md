@@ -35,6 +35,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `node/internal/providers/gpu/amd_sysfs_linux.go` | sysfs and fdinfo reads (tested with fixtures) | `system.info` during a load; compare with `amdgpu_top` or `radeontop` |
 | `node/internal/providers/sysinfo/topology_linux.go` | hybrid core layouts (tested with fixtures) | `system.info` on a hybrid CPU |
 | `node/internal/providers/activity/activity_linux.go` | the `loginctl` output of the distribution in use | log in and out at the console; watch the node's activity |
+| `node/internal/providers/power/inhibit_linux.go` | logind's inhibitor locks through `busctl`, `systemd-inhibit` for a workshop run | on an energy-policy node: a workshop test longer than the idle time runs through, the machine sleeps afterwards (`node_events` `sleeping`) |
 | `node/internal/providers/power/power_linux.go` | `systemctl suspend` from the service | sleep from the GUI, wake on LAN |
 | `node/internal/service/service_linux.go` | install, restart and program replacement of the systemd unit | install, update and uninstall a node |
 | `deploy/readshell/setup-readshell.sh` | the read-shell units on systemd 249+ | run the script, then a `shell.read` call |

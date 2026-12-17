@@ -390,6 +390,12 @@ class Settings(BaseSettings):
     # this long after the run's last request (a run the hub lost track of).
     gateway_lease_seconds: float = 1800.0
     block_room_wait_seconds: float = 600.0
+    # A block step whose node is taken by its owner (a game, a yield, a pause: Gateway
+    # BLOCKED_STATES) and has no other place for its model parks: it asks the node's state every
+    # ``block_park_poll_seconds`` and goes on when the node is free, up to this long; then the run
+    # fails as before. The GPU is the owner's at once; the work waits instead of failing.
+    block_park_seconds: float = 10800.0
+    block_park_poll_seconds: float = 30.0
     # The context a block program's planner step (``"role": "planner"``: the lead of an issue
     # investigation, the plan of a thorough research) asks a node to load its model with: it reads
     # everything found so far (#604). 0 = do not ask; every ask step is still cut to the context

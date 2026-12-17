@@ -24,6 +24,18 @@ from dataclasses import dataclass
 
 IMPORTS = "imports"
 NEAREST = 5
+# the workshop node masks the value of a secret-looking key in what repo.read gives (tools.Mask:
+# ``secret = «masked:password»``); the guillemets make the file unparsable, and every check and card
+# built on the parse passed over it without a word (live 2026-12-11: project_runs.py line 2727
+# ``secret = secret_problem(...)``; self._gateway went through three drafts, the planner saw none of
+# the file's names). For parsing only, a marker stands as a name.
+MASKED = re.compile("\u00abmasked:[^\u00bb\n]*\u00bb")
+
+
+def parse_python(text: str) -> ast.Module:
+    """``ast.parse`` of a file as the hub read it from the node: a masked value counts as a name.
+    Raises SyntaxError like ``ast.parse``."""
+    return ast.parse(MASKED.sub("__masked__", text))
 
 
 @dataclass(frozen=True)
@@ -57,7 +69,7 @@ def _kind_of(path: str) -> str:
 
 def _python(text: str) -> list[Symbol]:
     try:
-        tree = ast.parse(text)
+        tree = parse_python(text)
     except SyntaxError:
         return _python_lines(text)
     out: list[Symbol] = []
@@ -97,15 +109,22 @@ def _python(text: str) -> list[Symbol]:
 
 
 _PY_DEF = re.compile(r"^(\s*)(?:async\s+)?(def|class)\s+(\w+)")
+# a module-level name bound at the start of a line: NAME = …, NAME: type = …
+_PY_CONST = re.compile(r"^([A-Za-z_]\w*)\s*(?::[^=]+)?=(?!=)")
 
 
 def _python_lines(text: str) -> list[Symbol]:
-    """A Python file that does not parse (a draft half done): ``def``/``class`` lines by their
-    indentation."""
+    """A Python file that does not parse (a draft half done, or a live file whose masked secrets
+    break the parser): ``def``/``class`` lines by their indentation, and module-level names bound
+    at the start of a line (live 2026-12-17: a decomposition naming ``CORE_MAX_CHARS`` was refused
+    because this fallback knew only functions and classes)."""
     lines = text.splitlines()
     out: list[Symbol] = []
     stack: list[tuple[int, str]] = []
     for i, line in enumerate(lines):
+        if (c := _PY_CONST.match(line)) and c.group(1) not in ("if", "else", "elif"):
+            out.append(Symbol(c.group(1), "const", i, i + 1))
+            continue
         m = _PY_DEF.match(line)
         if not m:
             continue

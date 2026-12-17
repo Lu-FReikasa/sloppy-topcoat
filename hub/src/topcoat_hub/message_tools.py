@@ -20,7 +20,7 @@ import jsonschema
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import message_check, tool_groups, web_access
+from topcoat_hub import message_check, message_result, tool_groups, web_access
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.message_service import ANSWERING, MessageService, is_request
 from topcoat_hub.project_base import Invalid, NotFound
@@ -715,6 +715,18 @@ class MessageTools:
                 return out
             elif not tool_input.get("summary"):
                 raise ToolError(422, "invalid_input", "a result needs a summary")
+            elif app == "dev" and not tool_input.get("branch"):
+                node = await service.deliver_result(
+                    user_id,
+                    request,
+                    summary=_with_sections(tool_input["summary"], sections),
+                    claims=list(tool_input.get("claims") or [])
+                    + message_result.claims_from_findings(tool_input.get("findings") or []),
+                    task=task,
+                    evidence=evidence,
+                    open_points=tool_input.get("open_points"),
+                    coverage=tool_input.get("coverage"),
+                )
             elif app == "dev":
                 node = await service.deliver_dev_result(user_id, request, tool_input, task)
             else:

@@ -21,6 +21,7 @@ fi
 mkdir -p "$base/venv" "$base/uvcache"
 docker run --rm --network host -v "$base/src:/src" -v "$base/venv:/venv" -v "$base/uvcache:/uvcache" \
   -e UV_PROJECT_ENVIRONMENT=/venv -e UV_CACHE_DIR=/uvcache -e UV_LINK_MODE=copy \
+  -e WORKERS -e SLOW_MODE -e SLOW_NODE_MS -e SLOW_WAIT_FACTOR -e SLOW_SEED -e SLOW_COUNT \
   -e TOPCOAT_TEST_DATABASE_URL=postgresql+psycopg://topcoat:topcoat@127.0.0.1:55432/topcoat_test \
   -w /src/hub tc-ci-uv \
   bash -c 'uv sync --quiet --frozen 2>&1 | tail -3; uv run --frozen pytest -q -n "${WORKERS:-10}" -p no:cacheprovider "$@"' _ "$@"

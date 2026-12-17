@@ -1,0 +1,224 @@
+src/topcoat_hub/agent_contract.py: open-loop short
+src/topcoat_hub/agent_loop.py: long-function AgentLoop._sent_back (185)
+src/topcoat_hub/agent_loop.py: long-function AgentLoop._tool (644)
+src/topcoat_hub/agent_loop.py: long-function AgentLoop._wrap_up (86)
+src/topcoat_hub/agent_loop.py: long-function AgentLoop.run (395)
+src/topcoat_hub/agent_loop.py: open-loop AgentLoop._wait_for_tools
+src/topcoat_hub/agent_loop.py: open-loop AgentLoop.run
+src/topcoat_hub/agent_prompts.py: long-function check_findings (89)
+src/topcoat_hub/agent_prompts.py: long-function native_tools (97)
+src/topcoat_hub/agent_service.py: long-function AgentService.start (85)
+src/topcoat_hub/agent_service.py: long-function GatewayModel.complete (86)
+src/topcoat_hub/agent_service.py: long-function ToolsAdapter.invoke (67)
+src/topcoat_hub/akten.py: long-function _move_chain (73)
+src/topcoat_hub/akten.py: long-function desk (65)
+src/topcoat_hub/answer_gate.py: open-loop gate
+src/topcoat_hub/api/chat.py: long-function chat_tools_overview (71)
+src/topcoat_hub/api/chat.py: long-function start_research_in_chat (70)
+src/topcoat_hub/api/core.py: long-function overview (62)
+src/topcoat_hub/api/node.py: long-function _handle_message (63)
+src/topcoat_hub/api/node.py: long-function node_ws (101)
+src/topcoat_hub/api/node.py: open-loop node_ws
+src/topcoat_hub/api/theme_workshop.py: long-function workshop_turn (81)
+src/topcoat_hub/api/voice.py: long-function VoiceSession._run_live (61)
+src/topcoat_hub/api/voice.py: open-loop VoiceSession._guard
+src/topcoat_hub/api/voice.py: open-loop VoiceSession._serve
+src/topcoat_hub/api/voice.py: open-loop VoiceSession._speaker
+src/topcoat_hub/application_brief.py: broad-except brief
+src/topcoat_hub/application_brief.py: broad-except brief
+src/topcoat_hub/blocks/builtin.py: long-function _find_and_read (85)
+src/topcoat_hub/blocks/pick.py: long-function _evaluate (67)
+src/topcoat_hub/blocks/service.py: long-function HubBlockPorts.agent (90)
+src/topcoat_hub/blocks/service.py: long-function HubBlockPorts.ask (77)
+src/topcoat_hub/blocks/service.py: long-function HubBlockPorts.tool (65)
+src/topcoat_hub/blocks/service.py: open-loop HubBlockPorts._call
+src/topcoat_hub/blocks/service.py: open-loop HubBlockPorts.agent
+src/topcoat_hub/blocks/service.py: open-loop HubBlockPorts.tool
+src/topcoat_hub/chat.py: long-function describe_capabilities (68)
+src/topcoat_hub/chat_digest.py: long-function ChatDigester._check (78)
+src/topcoat_hub/chat_digest.py: long-function ChatDigester._summarise (96)
+src/topcoat_hub/chat_digest.py: open-loop ChatDigester._pump
+src/topcoat_hub/chat_engine/answer.py: broad-except _can_decide
+src/topcoat_hub/chat_engine/answer.py: broad-except _pick_checker
+src/topcoat_hub/chat_engine/answer.py: broad-except _remember
+src/topcoat_hub/chat_engine/answer.py: long-function _answer (409)
+src/topcoat_hub/chat_engine/answer.py: long-function _checked_answer (424)
+src/topcoat_hub/chat_engine/answer.py: long-function _finalize_held (71)
+src/topcoat_hub/chat_engine/answer.py: long-function _issue_events (74)
+src/topcoat_hub/chat_engine/answer.py: long-function _local_answer (66)
+src/topcoat_hub/chat_engine/answer.py: long-function _plan_check (146)
+src/topcoat_hub/chat_engine/answer.py: long-function _propose_handover (94)
+src/topcoat_hub/chat_engine/answer.py: long-function _research_watch (92)
+src/topcoat_hub/chat_engine/answer.py: long-function _secretary_events (62)
+src/topcoat_hub/chat_engine/answer.py: long-function _verify_answer (62)
+src/topcoat_hub/chat_engine/answer.py: long-function _write_events (97)
+src/topcoat_hub/chat_engine/answer.py: open-loop _research_watch
+src/topcoat_hub/chat_engine/pipeline.py: long-function pipeline_events (362)
+src/topcoat_hub/chat_engine/turn.py: long-function prepare (204)
+src/topcoat_hub/chat_images.py: open-loop reencode
+src/topcoat_hub/chat_review.py: long-function ChatReviewer.review (67)
+src/topcoat_hub/chat_review.py: open-loop ChatReviewer.scheduler
+src/topcoat_hub/chat_runs.py: open-loop AnswerRun.subscribe
+src/topcoat_hub/chat_tools.py: long-function ToolCheck.events (70)
+src/topcoat_hub/chat_tools.py: long-function check_block (86)
+src/topcoat_hub/chat_tools.py: long-function decider_tool (68)
+src/topcoat_hub/chat_tools.py: open-loop ToolCheck.events
+src/topcoat_hub/check_order.py: long-function resolve (72)
+src/topcoat_hub/coordinator.py: long-function Coordinator._merge (77)
+src/topcoat_hub/coordinator.py: long-function Coordinator.run (96)
+src/topcoat_hub/coordinator.py: open-loop Coordinator.run.check
+src/topcoat_hub/core_mirror.py: long-function Mirror.apply (101)
+src/topcoat_hub/core_mirror.py: long-function parse (62)
+src/topcoat_hub/core_rules.py: long-function build (104)
+src/topcoat_hub/decompose.py: long-function check (63)
+src/topcoat_hub/draft_checks.py: long-function attribute_problems (211)
+src/topcoat_hub/draft_checks.py: long-function import_problems (73)
+src/topcoat_hub/embedding.py: broad-except AutoEmbedder._follow_choice
+src/topcoat_hub/embedding.py: broad-except AutoEmbedder.refresh
+src/topcoat_hub/embedding.py: open-loop AutoEmbedder.watch
+src/topcoat_hub/fix_repair.py: long-function _apply (81)
+src/topcoat_hub/fix_repair.py: long-function run_repair (66)
+src/topcoat_hub/fix_steps.py: broad-except settle_static
+src/topcoat_hub/fix_steps.py: broad-except settle_static
+src/topcoat_hub/fix_steps.py: long-function parse_blocks (70)
+src/topcoat_hub/fix_steps.py: long-function parse_plan (69)
+src/topcoat_hub/fix_steps.py: long-function plan_problems (64)
+src/topcoat_hub/fix_steps.py: long-function run_steps (233)
+src/topcoat_hub/fix_steps.py: long-function settle_static (100)
+src/topcoat_hub/folder_releases.py: open-loop FolderReleases.scheduler
+src/topcoat_hub/gateway.py: long-function Gateway.__init__ (77)
+src/topcoat_hub/gateway.py: long-function Gateway._candidates (129)
+src/topcoat_hub/gateway.py: long-function Gateway._forward_once (131)
+src/topcoat_hub/gateway.py: long-function Gateway._make_room (81)
+src/topcoat_hub/gateway.py: long-function Gateway._nodes (80)
+src/topcoat_hub/gateway.py: long-function Gateway._start (176)
+src/topcoat_hub/gateway.py: long-function Gateway.call_streamed (68)
+src/topcoat_hub/gateway.py: long-function Gateway.ensure_loaded (71)
+src/topcoat_hub/gateway.py: long-function Gateway.upsize (66)
+src/topcoat_hub/gateway.py: open-loop Gateway._start.make_body.body_iter
+src/topcoat_hub/gateway.py: open-loop Gateway._wake_and_wait
+src/topcoat_hub/gateway.py: open-loop Gateway.forward
+src/topcoat_hub/github_access.py: long-function GitHubService._run (108)
+src/topcoat_hub/handover.py: long-function HandoverService.prepare (71)
+src/topcoat_hub/handover.py: open-loop HandoverService._run
+src/topcoat_hub/handover_file.py: long-function build (159)
+src/topcoat_hub/identity.py: long-function build (149)
+src/topcoat_hub/inbox.py: long-function sources (94)
+src/topcoat_hub/incognito.py: long-function IncognitoService.reply (93)
+src/topcoat_hub/interfaces.py: long-function sheet (62)
+src/topcoat_hub/inventory.py: long-function InventoryService.run_tool (73)
+src/topcoat_hub/inventory.py: open-loop InventoryService.scheduler
+src/topcoat_hub/issue_fixes.py: long-function FixService._apply_steps (110)
+src/topcoat_hub/issue_fixes.py: long-function FixService.next_draft (88)
+src/topcoat_hub/issue_fixes.py: long-function FixService.rollout (79)
+src/topcoat_hub/issue_fixes.py: long-function FixService.verify (61)
+src/topcoat_hub/issue_fixes.py: long-function check_edits (69)
+src/topcoat_hub/issue_fixes.py: long-function fix_from_diff (68)
+src/topcoat_hub/issue_fixes.py: open-loop FixService._wait_job
+src/topcoat_hub/issue_investigation.py: long-function investigate (297)
+src/topcoat_hub/issue_investigation.py: open-loop investigate
+src/topcoat_hub/job_queue.py: open-loop JobQueue._grant
+src/topcoat_hub/json_repair.py: long-function repair_json_object (69)
+src/topcoat_hub/knowledge.py: long-function KnowledgeService._run (65)
+src/topcoat_hub/knowledge.py: long-function KnowledgeService.lookup (107)
+src/topcoat_hub/knowledge.py: open-loop KnowledgeService.scheduler
+src/topcoat_hub/lab_digest.py: open-loop LabDigests.scheduler
+src/topcoat_hub/lab_rules.py: long-function seen (126)
+src/topcoat_hub/local_tools.py: long-function definitions (82)
+src/topcoat_hub/main.py: long-function create_app (221)
+src/topcoat_hub/main.py: long-function create_app.lifespan (163)
+src/topcoat_hub/main.py: long-function wire_agents (81)
+src/topcoat_hub/memory.py: long-function MemoryService._apply (142)
+src/topcoat_hub/memory.py: long-function MemoryService.apply_answer (94)
+src/topcoat_hub/memory.py: long-function MemoryService.apply_statement (113)
+src/topcoat_hub/memory.py: long-function MemoryService.extract_and_store (167)
+src/topcoat_hub/memory.py: long-function MemoryService.recall (115)
+src/topcoat_hub/memory.py: open-loop MemoryService.scheduler
+src/topcoat_hub/memory_care_service.py: open-loop MemoryCare.scheduler
+src/topcoat_hub/memory_check.py: long-function CrossCheck.apply (88)
+src/topcoat_hub/memory_store.py: long-function MemoryStore.accept_proposal (61)
+src/topcoat_hub/memory_store.py: long-function MemoryStore.add (92)
+src/topcoat_hub/memory_store.py: long-function MemoryStore.change (78)
+src/topcoat_hub/memory_store.py: long-function MemoryStore.propose (82)
+src/topcoat_hub/message_service.py: broad-except MessageService._start_task
+src/topcoat_hub/message_tools.py: long-function MessageTools._image (63)
+src/topcoat_hub/message_tools.py: long-function MessageTools.run_tool (122)
+src/topcoat_hub/messages.py: long-function body_of (76)
+src/topcoat_hub/model_fit.py: long-function estimate (81)
+src/topcoat_hub/model_fit.py: long-function read_header (70)
+src/topcoat_hub/model_fit_tool.py: long-function FitService.run_tool (83)
+src/topcoat_hub/model_resolver.py: long-function ModelResolver.resolve (62)
+src/topcoat_hub/model_switches.py: long-function summarize (66)
+src/topcoat_hub/model_transfers.py: long-function TransferCoordinator.create (112)
+src/topcoat_hub/pool_queue.py: open-loop PoolQueue._grant
+src/topcoat_hub/project_changesets.py: long-function ChangeSetStore.propose (65)
+src/topcoat_hub/project_changesets.py: long-function _one (76)
+src/topcoat_hub/project_check.py: long-function SecondLook.check (91)
+src/topcoat_hub/project_complete.py: long-function CompleteMixin._complete_repeating (87)
+src/topcoat_hub/project_digest.py: long-function project_digest (93)
+src/topcoat_hub/project_events.py: long-function EventLog.record (66)
+src/topcoat_hub/project_filter.py: open-loop Parser.value
+src/topcoat_hub/project_issues.py: long-function file_issue (67)
+src/topcoat_hub/project_iterations.py: long-function IterationStore.begin (62)
+src/topcoat_hub/project_mandates.py: long-function MandateMixin.create_mandate (64)
+src/topcoat_hub/project_messages.py: long-function MessageMixin.add_message (88)
+src/topcoat_hub/project_read_tools.py: long-function run_read (128)
+src/topcoat_hub/project_refs.py: long-function resolve (63)
+src/topcoat_hub/project_relations.py: long-function RelationMixin._open (61)
+src/topcoat_hub/project_reminders.py: long-function ReminderMixin.add_reminder (63)
+src/topcoat_hub/project_runs.py: long-function RunService._file_result (68)
+src/topcoat_hub/project_runs.py: long-function RunService._finish_checklist (104)
+src/topcoat_hub/project_runs.py: long-function RunService._finish_program (87)
+src/topcoat_hub/project_runs.py: long-function RunService._finish_report (116)
+src/topcoat_hub/project_runs.py: long-function RunService._investigate (63)
+src/topcoat_hub/project_runs.py: long-function RunService._review (65)
+src/topcoat_hub/project_runs.py: long-function RunService._start_program (128)
+src/topcoat_hub/project_runs.py: long-function RunService._verdict (76)
+src/topcoat_hub/project_runs.py: long-function RunService.given_plan (73)
+src/topcoat_hub/project_runs.py: long-function RunService.run_record (85)
+src/topcoat_hub/project_runs.py: long-function RunService.start_node (100)
+src/topcoat_hub/project_store.py: long-function ProjectStore._insert_node (82)
+src/topcoat_hub/project_store.py: long-function ProjectStore.update_node (132)
+src/topcoat_hub/project_store.py: long-function ProjectStore.update_project (66)
+src/topcoat_hub/project_templates.py: long-function build_content (71)
+src/topcoat_hub/project_tick.py: open-loop ReminderTick.scheduler
+src/topcoat_hub/project_tools.py: long-function ProjectTools._batch (62)
+src/topcoat_hub/project_tools.py: long-function ProjectTools.run_tool (74)
+src/topcoat_hub/project_tools.py: long-function _dispatch (126)
+src/topcoat_hub/project_write_tools.py: long-function run_write (86)
+src/topcoat_hub/proposals.py: long-function ProposalService._check (98)
+src/topcoat_hub/proposals.py: long-function ProposalService.create_from_finish (76)
+src/topcoat_hub/proposals.py: long-function ProposalService.create_manual (69)
+src/topcoat_hub/proposals.py: long-function ProposalService.create_push (114)
+src/topcoat_hub/proposals.py: long-function ProposalService.execute (90)
+src/topcoat_hub/queue_watch.py: open-loop QueueWatch.scheduler
+src/topcoat_hub/redaction.py: open-loop Redactor._alias
+src/topcoat_hub/releases.py: long-function ReleaseService.publish (72)
+src/topcoat_hub/report.py: long-function build (117)
+src/topcoat_hub/report_doc.py: long-function build_document (264)
+src/topcoat_hub/report_pool.py: long-function pool_parts (75)
+src/topcoat_hub/report_service.py: long-function file_for_task (102)
+src/topcoat_hub/resume_stuck.py: open-loop StuckTaskResumer._run
+src/topcoat_hub/retention.py: open-loop Retention._delete
+src/topcoat_hub/retention.py: open-loop Retention.scheduler
+src/topcoat_hub/secretary.py: long-function hand_on (62)
+src/topcoat_hub/sheets/chordpro.py: long-function parse (83)
+src/topcoat_hub/sheets/compare.py: long-function _compare_sections (65)
+src/topcoat_hub/sheets/plaintext.py: long-function to_chordpro (69)
+src/topcoat_hub/sheets/research.py: broad-except _judge
+src/topcoat_hub/sheets/research.py: broad-except _reference
+src/topcoat_hub/sheets/research.py: broad-except research
+src/topcoat_hub/sheets/research.py: broad-except research.read
+src/topcoat_hub/sheets/research.py: long-function report (70)
+src/topcoat_hub/sheets/research.py: long-function research (85)
+src/topcoat_hub/tools.py: long-function ToolService.execute_confirmed (155)
+src/topcoat_hub/tools.py: long-function ToolService.invoke (284)
+src/topcoat_hub/tools.py: long-function manage (85)
+src/topcoat_hub/topcoat_self.py: long-function TopcoatService._nodes (68)
+src/topcoat_hub/ui/theme_patch.py: long-function apply_patch (82)
+src/topcoat_hub/ui/themes.py: long-function _css_read (72)
+src/topcoat_hub/ui/themes.py: long-function theme_lint (63)
+src/topcoat_hub/views.py: long-function node_summary (79)
+src/topcoat_hub/voice.py: long-function VoiceService.start_live (143)
+src/topcoat_hub/voice_dialogue.py: long-function LiveDialogue._read (89)
+src/topcoat_hub/voice_dialogue.py: open-loop LiveDialogue._pump
