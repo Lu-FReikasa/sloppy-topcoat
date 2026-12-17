@@ -12,6 +12,7 @@ import type {
 } from "../types";
 import { askConfirm } from "../components/askConfirm";
 import { usePoll } from "../data/usePoll";
+import { PolicyHistoryPanel } from "./PolicyHistoryPanel";
 
 const POLL_MS = 5000;
 /** Pause lengths offered next to "resume", in minutes. */
@@ -516,6 +517,8 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
           )}
         </details>
       </div>
+
+      <PolicyHistoryPanel api={api} />
 
       <div className="row-actions">
         <button

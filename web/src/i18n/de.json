@@ -2227,7 +2227,12 @@
         "pause": "Pause gesetzt",
         "resume": "Fortgesetzt",
         "run": "Von Hand gestartet",
-        "table": "Tabelle der Anwendungen geändert"
+        "table": "Tabelle der Anwendungen geändert",
+        "pools": "Pools geändert",
+        "house": "Hausmodelle geändert",
+        "max_loaded": "Grenzen geladener Modelle geändert",
+        "model_kinds": "Modellarten geändert",
+        "restore": "Policy wiederhergestellt"
       }
     },
     "embeddingLabel": "Embedding-Modell (Notizen und Wissenssuche)",
@@ -2284,6 +2289,30 @@
       "api": "Anfragen über das /v1-Gateway nennen ihr Modell selbst",
       "embed": "Einbettungen: zuerst die Maschinen dieser Zeile, sonst die Worker, dann der Rest",
       "unknown": "gerade nicht bekannt"
+    },
+    "policyHistory": {
+      "heading": "Policy-Historie",
+      "hint": "Jede Änderung der Node-Policy mit Person, Art, Grund und dem, was sich geändert hat (wie ein git log). Ein Wiederherstellen ist selbst eine Änderung; eine laufende Pause bleibt.",
+      "showPauses": "Pausen zeigen",
+      "reasonPlaceholder": "Grund fürs Wiederherstellen (optional)",
+      "empty": "Noch keine Änderung aufgezeichnet.",
+      "by": "von {{name}}",
+      "hub": "dem Hub",
+      "restore": "Diesen Stand wiederherstellen",
+      "confirmRestore": "Node-Policy auf den Stand nach Änderung #{{id}} zurücksetzen?",
+      "kind": {
+        "start": "Beginn der Historie",
+        "policy": "Regeln geändert",
+        "table": "Tabelle der Anwendungen geändert",
+        "pools": "Pools geändert",
+        "house": "Hausmodelle geändert",
+        "max_loaded": "Grenzen geladener Modelle geändert",
+        "model_kinds": "Modellarten geändert",
+        "reset": "Auf Standard zurückgesetzt",
+        "pause": "Pause",
+        "restore": "Wiederhergestellt",
+        "convert": "Ältere Listen umgewandelt"
+      }
     }
   },
   "talk": {

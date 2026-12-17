@@ -25,7 +25,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import legacy_policy, model_profiles, node_rename
+from topcoat_hub import legacy_policy, model_profiles, node_rename, policy_history
 from topcoat_hub.config import Settings
 from topcoat_hub.job_log import NO_RECORD_WORK, JobLog, job_context, utcnow
 from topcoat_hub.job_queue import (
@@ -956,6 +956,14 @@ class Gateway:
                     db.add(HubSetting(key=POLICY_KEY, value=value))
                 else:
                     row.value = value
+                policy_history.record(
+                    db,
+                    stored,
+                    value,
+                    actor=None,
+                    kind="convert",
+                    reason="hub start: the older lists became the table of applications",
+                )
                 await db.commit()
         self.set_policy(policy)
         await self.load_proofs()

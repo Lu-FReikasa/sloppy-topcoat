@@ -445,7 +445,8 @@ class HubSetting(Base):
 
 class SettingChange(Base):
     """E7-03 (D58): one change of a live parameter — who, when, from what to what. A reset is a
-    change whose new value is null. Rows are never edited, so the history can be trusted."""
+    change whose new value is null. Rows are never edited, so the history can be trusted. The node
+    policy keeps its history here too (``policy_history``), with the kind of change and why."""
 
     __tablename__ = "setting_changes"
 
@@ -457,6 +458,8 @@ class SettingChange(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    kind: Mapped[str | None] = mapped_column(String(40))  # ph01: the page or call that changed it
+    reason: Mapped[str | None] = mapped_column(Text)  # ph01: why, in words
 
 
 class MemoryItem(Base):

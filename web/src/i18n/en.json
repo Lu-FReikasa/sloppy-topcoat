@@ -2227,7 +2227,12 @@
         "pause": "Pause set",
         "resume": "Resumed",
         "run": "Started by hand",
-        "table": "Table of applications changed"
+        "table": "Table of applications changed",
+        "pools": "Pools changed",
+        "house": "House models changed",
+        "max_loaded": "Loaded-model limits changed",
+        "model_kinds": "Model kinds changed",
+        "restore": "Policy restored"
       }
     },
     "embeddingLabel": "Embedding model (notes and knowledge search)",
@@ -2284,6 +2289,30 @@
       "api": "requests of the /v1 gateway name their model",
       "embed": "embeddings: the nodes of this row first, else the workers, then the rest",
       "unknown": "not known now"
+    },
+    "policyHistory": {
+      "heading": "Policy history",
+      "hint": "Every change of the node policy with who made it, what kind, why, and what changed (like a git log). Restoring a state is a change of its own; a running pause stays.",
+      "showPauses": "Show pauses",
+      "reasonPlaceholder": "Reason for a restore (optional)",
+      "empty": "No changes recorded yet.",
+      "by": "by {{name}}",
+      "hub": "the hub",
+      "restore": "Restore this state",
+      "confirmRestore": "Put the node policy back to how it stood after change #{{id}}?",
+      "kind": {
+        "start": "History begins",
+        "policy": "Rules changed",
+        "table": "Table of applications changed",
+        "pools": "Pools changed",
+        "house": "House models changed",
+        "max_loaded": "Loaded-model limits changed",
+        "model_kinds": "Model kinds changed",
+        "reset": "Reset to defaults",
+        "pause": "Pause",
+        "restore": "Restored",
+        "convert": "Older lists converted"
+      }
     }
   },
   "talk": {
