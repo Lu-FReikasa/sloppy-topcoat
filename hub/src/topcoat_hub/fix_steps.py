@@ -463,6 +463,21 @@ def settle_new(step: Step, text: str) -> None:
         step.symbol, step.where = "", "end"
 
 
+_NEW_WORD = re.compile(r"\b(?:neue[nrs]?|new)\b", re.IGNORECASE)
+
+
+def creates_symbol(step: Step, text: str) -> bool:
+    """A step whose symbol is not in the file yet and that says it creates it: it names a place
+    next to it (``near``) or calls it new (live 2026-12-17, 2.64: "after KbStore.dependents: new
+    method KbStore.suggest" was refused as "no symbol KbStore.suggest"). It is placed as a "new"
+    step. A step that only misnames an existing symbol keeps the refusal with the nearest names."""
+    if step.where not in ("in", "after", "before") or not step.symbol:
+        return False
+    if code_symbols.find(step.path, text, step.symbol)[0]:
+        return False
+    return bool(step.near) or _NEW_WORD.search(step.do or "") is not None
+
+
 def settle_symbol(step: Step, text: str) -> str:
     """Resolve a symbol step against the file: its name as the file has it, and its head line as
     the anchor (what the result and the second look show). The problem when it cannot be: no such
@@ -603,7 +618,7 @@ def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
         if text is None:
             problems.append(f"step {s.n}: {s.path} does not exist in the live code")
             continue
-        if s.where == "new":
+        if s.where == "new" or creates_symbol(s, text):
             settle_new(s, text)
         if s.symbol or s.where == "end":
             problem = settle_symbol(s, text)
