@@ -123,6 +123,7 @@ GroupKey = Literal[
     "project",
     "wiki",
     "sheets",
+    "infra",
     "screen",
 ]
 

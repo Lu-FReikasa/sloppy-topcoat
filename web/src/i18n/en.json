@@ -1666,7 +1666,8 @@
       "trace": "How an answer was handled",
       "project": "Cases",
       "wiki": "Wiki",
-      "sheets": "Sheets"
+      "sheets": "Sheets",
+      "infra": "Knowledge base (infrastructure)"
     }
   },
   "internet": {

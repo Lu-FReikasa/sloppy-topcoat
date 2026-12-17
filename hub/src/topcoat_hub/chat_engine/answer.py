@@ -91,6 +91,7 @@ from topcoat_hub.gateway import (
     spawn,
     split_model,
 )
+from topcoat_hub.kb_store import KbStore
 from topcoat_hub.knowledge_rules import keywords
 from topcoat_hub.lab_digest import LabDigestStore
 from topcoat_hub.memory import Recalled, explicit_request, is_personal
@@ -2440,6 +2441,33 @@ async def _create_card(
     return row.id, name
 
 
+KB_CORE_HEAD = (
+    "The infrastructure as the knowledge base describes it (checked pages; read a page with "
+    "kb.lookup <name> before you rely on a detail, and say how far it was verified):"
+)
+
+
+async def kb_core_text(sm: Any, user_id: uuid.UUID, application: str | None) -> str:
+    """Administration's standing context (D145 step 3): the core of the knowledge base, one line
+    per host and service, the dependencies and the system-wide rules. Empty for every other
+    application and while there are no pages; a failure to read it never stops an answer."""
+    if application != "admin":
+        return ""
+    try:
+        async with sm() as db:
+            core = await KbStore(db, user_id).core()
+    except Exception:  # the core helps; an answer without it is still an answer
+        log.exception("chat: could not read the knowledge base core")
+        return ""
+    return f"{KB_CORE_HEAD}\n{core}" if core else ""
+
+
+async def _kb_core_block(request: Request, user: CurrentUser, turn: Turn) -> str:
+    """The core for a direct answer of Administration (no check), before the notes."""
+    text = await kb_core_text(services(request).sessionmaker, user.uuid, turn.application)
+    return text + "\n\n" if text else ""
+
+
 async def _akten_block(request: Request, user: CurrentUser, turn: Turn) -> str:
     """Clipper's standing context of the Akten (D138 step 5): one line per open Akte, never its
     content. Only in the assistant's own conversation, while the secretary routes."""
@@ -2978,6 +3006,8 @@ async def _checked_answer(
             changes = ""
         if changes:
             task_text += "\n\n(" + changes + ")"
+    if core := await kb_core_text(state.sessionmaker, user.uuid, turn.application):
+        task_text += "\n\n" + core
     if turn.context:
         # the window Clipper is attached to: the check reads what is open there, not something
         # it finds by searching (live 2026-11-12: it searched the notes and read another document)
@@ -3014,7 +3044,9 @@ async def _checked_answer(
     )
     state.memory.activity.begin()
     run_scope = check_order.scope_for(order, turn.scope) if order is not None else turn.scope
-    run_app = turn.application if turn.application in ("project", "research") else None
+    # Administration runs as itself (D145 step 3): the knowledge base tools answer only an "admin"
+    # run, and its ceiling is its contract's server groups, so nothing of the machines is lost
+    run_app = turn.application if turn.application in ("project", "research", "admin") else None
     if (
         run_app is None
         and turn.application in wiki_tools.APPLICATIONS
