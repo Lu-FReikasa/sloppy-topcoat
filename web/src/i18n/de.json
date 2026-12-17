@@ -2330,6 +2330,8 @@
     "sectionSummary": "Zusammenfassung des Abschnitts davor",
     "sectionPause": "nach {{minutes}} Min. Pause",
     "regenerate": "Neu antworten",
+    "unanswered": "Auf deine letzte Nachricht kam keine Antwort.",
+    "retryUnanswered": "Erneut versuchen",
     "continue": "Fortsetzen",
     "continueHint": "Die Antwort wurde abgebrochen: das Modell soll dort weitermachen, wo es aufgehört hat.",
     "light": {

@@ -2330,6 +2330,8 @@
     "sectionSummary": "Summary of the section before",
     "sectionPause": "after a pause of {{minutes}} min",
     "regenerate": "Answer again",
+    "unanswered": "No answer came to your last message.",
+    "retryUnanswered": "Try again",
     "continue": "Continue",
     "continueHint": "The answer was cut off: ask the model to go on where it stopped.",
     "light": {
