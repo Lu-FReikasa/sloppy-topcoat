@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
     folder_releases,
+    kb_proposals,
     memory_filter,
     node_actions,
     screen_look,
@@ -404,6 +405,8 @@ class ToolService:
                         "input_schema": folder_releases.SCHEMA,
                     }
                 )
+        # a change of the infrastructure knowledge base, Administration only (D145 B3)
+        out.extend(kb_proposals.offered(caller.application))
         return out
 
     async def node_presence(self, caller: Caller) -> tuple[list[str], list[tuple[str, bool]]]:
