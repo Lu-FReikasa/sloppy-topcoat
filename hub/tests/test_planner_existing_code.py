@@ -110,3 +110,27 @@ def test_a_file_that_does_not_parse_still_shows_its_constants() -> None:
     assert names.get("f") == "function"
     found, _ = code_symbols.find(f"{PKG}/x.py", text, "LIMIT")
     assert [s.name for s in found] == ["LIMIT"]
+
+
+def test_a_step_that_adds_a_new_method_next_to_an_existing_one_is_placed_not_refused() -> None:
+    path = f"{PKG}/thing_store.py"
+    doc = {
+        "summary": "s",
+        "steps": [
+            {"path": path, "symbol": "ThingStore.suggest", "near": "ThingStore.get",
+             "do": "Neue Methode suggest", "after": []},
+            {"path": path, "symbol": "ThingStore.other", "do": "a new helper", "after": []},
+            {"path": path, "symbol": "ThingStore.gett", "do": "fix the check", "after": []},
+        ],
+        "test": {"path": "hub/tests/test_thing_new.py", "do": "it works"},
+    }  # fmt: skip
+    plan, refused = fs.parse_plan(json.dumps(doc))
+    assert plan is not None, refused
+    problems = fs.plan_problems(plan, {path: CODE[path], "hub/tests/test_thing_new.py": None})
+    first, second, _third = plan.steps
+    assert (first.where, first.symbol) == ("after", "ThingStore.get")
+    assert second.where == "end"
+    # a misnamed existing symbol is still refused, with the nearest names
+    assert (
+        len(problems) == 1 and "ThingStore.gett" in problems[0] and "ThingStore.get" in problems[0]
+    )
