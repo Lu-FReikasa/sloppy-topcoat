@@ -41,6 +41,7 @@ from topcoat_hub.api import identity as identity_api
 from topcoat_hub.api import inbox as inbox_api
 from topcoat_hub.api import incognito as incognito_api
 from topcoat_hub.api import inventory as inventory_api
+from topcoat_hub.api import kb as kb_api
 from topcoat_hub.api import knowledge as knowledge_api
 from topcoat_hub.api import lab_digest as lab_digest_api
 from topcoat_hub.api import machines as machines_api
@@ -609,6 +610,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(machines_api.router)
     app.include_router(gui.router)
     app.include_router(scheduling_api.router)
+    app.include_router(kb_api.router)
     app.include_router(params_api.router)
     app.include_router(blocks_api.router)
     app.include_router(bench_api.router)
