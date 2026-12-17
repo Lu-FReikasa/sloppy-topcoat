@@ -720,6 +720,7 @@ def test_blocker_results_keep_only_finished_tasks_with_a_result_and_cut_long_one
         # #262: an issue program says how it ended; the research report's "checked" says nothing
         ({"outcome": "plan_checked"}, "in_review", "a second look by another model confirmed"),
         ({"outcome": "plan_unreviewed"}, "in_review", "gave no clear yes"),
+        ({"outcome": "plan_disputed"}, "in_review", "read both views"),
         ({"outcome": "solved_confirmed"}, "in_review", "already solved"),
         ({"outcome": "plan_refused"}, "in_review", "its last plan was refused"),
         ({"outcome": "fix_drafted"}, "in_review", "fix draft written"),
