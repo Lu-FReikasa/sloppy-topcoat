@@ -81,6 +81,11 @@ import type {
   SchedulingUpdate,
   SchedulingView,
   PolicyHistory,
+  KbChangeResult,
+  KbHistory,
+  KbPageEdit,
+  KbPageList,
+  KbPageView,
   ApplicationRow,
   ApplicationsView,
   BlockCatalogue,
@@ -3216,6 +3221,42 @@ export class ApiClient {
     return this.request<PolicyHistory>(
       "POST",
       `/api/scheduling/policy-history/${changeId}/restore${query}`,
+    );
+  }
+
+  /** The pages of the infrastructure knowledge base (D145), without their text. */
+  listKbPages(): Promise<KbPageList> {
+    return this.request<KbPageList>("GET", "/api/kb/pages");
+  }
+
+  /** One page by its name or an alias, with its text and the pages that depend on it. */
+  getKbPage(name: string): Promise<KbPageView> {
+    return this.request<KbPageView>(
+      "GET",
+      `/api/kb/pages/${encodeURIComponent(name)}`,
+    );
+  }
+
+  /** The knowledge base's changes, newest first, with a diff per page (one page's only). */
+  getKbHistory(page?: string): Promise<KbHistory> {
+    const query = page ? `?page=${encodeURIComponent(page)}` : "";
+    return this.request<KbHistory>("GET", `/api/kb/history${query}`);
+  }
+
+  /** Write pages as one change with a reason; a refusal writes nothing. */
+  writeKbChange(reason: string, pages: KbPageEdit[]): Promise<KbChangeResult> {
+    return this.request<KbChangeResult>("POST", "/api/kb/changes", {
+      reason,
+      kind: "edit",
+      pages,
+    });
+  }
+
+  /** Write the pages of a change back as it left them (a new change). */
+  restoreKbChange(changeId: number): Promise<KbChangeResult> {
+    return this.request<KbChangeResult>(
+      "POST",
+      `/api/kb/changes/${changeId}/restore`,
     );
   }
 

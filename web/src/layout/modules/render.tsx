@@ -56,6 +56,7 @@ const Overview = lazyPage(async () => (await import("../../components/Overview")
 const IdentityPage = lazyPage(async () => (await import("../../identity/IdentityPage")).IdentityPage);
 const InstructionsPage = lazyPage(async () => (await import("../../instructions/InstructionsPage")).InstructionsPage);
 const InventoryPage = lazyPage(async () => (await import("../../inventory/InventoryPage")).InventoryPage);
+const KnowledgeBasePage = lazyPage(async () => (await import("../../kb/KnowledgeBasePage")).KnowledgeBasePage);
 const KnowledgePage = lazyPage(async () => (await import("../../knowledge/KnowledgePage")).KnowledgePage);
 const ProjectPage = lazyPage(async () => (await import("../../project/ProjectPage")).ProjectPage);
 const ResearchPage = lazyPage(async () => (await import("../../research/ResearchPage")).ResearchPage);
@@ -346,6 +347,11 @@ export function renderModule(
               module: "page.releases",
               render: () => <ReleasesPage api={api} />,
             },
+            {
+              key: "kb",
+              module: "page.kb",
+              render: () => <KnowledgeBasePage api={api} />,
+            },
           ])}
         />
       );
@@ -467,6 +473,8 @@ export function renderModule(
       return <AccessPage api={api} nodes={nodes} />;
     case "page.machine-files":
       return <MachineFiles api={api} nodes={nodes} />;
+    case "page.kb":
+      return <KnowledgeBasePage api={api} />;
     case "page.care":
       return <CarePage api={api} />;
     case "page.sources":

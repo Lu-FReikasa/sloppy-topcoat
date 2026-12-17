@@ -43,7 +43,8 @@
     "sources": "Wissensquellen",
     "archive": "Archiv",
     "themeWorkshop": "Theme-Werkstatt",
-    "sheets": "Sheets"
+    "sheets": "Sheets",
+    "kb": "Wissensbasis"
   },
   "connection": {
     "connecting": "Verbinde …",
@@ -5201,5 +5202,52 @@
     "moreEntries": "Weitere Einträge",
     "readOn": "Weiterlesen",
     "unavailable": "gerade nicht erreichbar"
+  },
+  "kb": {
+    "title": "Wissensbasis",
+    "hint": "Die geprüfte Beschreibung der Server, Netze und Dienste: das, womit die Verwaltung arbeitet. Jede Änderung wird mit Grund aufgehoben und lässt sich zurückholen (wie ein git log). Geheimnisse gehören nie hierher.",
+    "filter": "Nach Name, Titel oder Alias filtern",
+    "newPage": "Neue Seite",
+    "allChanges": "Alle Änderungen",
+    "empty": "Noch keine Seiten.",
+    "pick": "Links eine Seite wählen.",
+    "stale": "ungeprüft",
+    "staleHint": "Ungeprüft übernommen oder vor mehr als 90 Tagen geprüft.",
+    "text": "Text der Seite (Markdown, Kopf zuerst)",
+    "reason": "Grund für diese Änderung (Pflicht)",
+    "reasonNeeded": "Sag, warum: Jede Änderung braucht einen Grund.",
+    "save": "Änderung speichern",
+    "cancel": "Abbrechen",
+    "delete": "Seite löschen",
+    "confirmDelete": "Seite {{name}} löschen? Sie bleibt in der Historie und lässt sich wiederherstellen.",
+    "edit": "Bearbeiten",
+    "history": "Historie",
+    "historyOf": "Änderungen an {{name}}",
+    "back": "Zurück",
+    "noChanges": "Noch keine Änderungen.",
+    "by": "von {{name}}",
+    "deleted": "gelöscht",
+    "created": "neu",
+    "restore": "Seiten so wiederherstellen, wie diese Änderung sie hinterließ",
+    "confirmRestore": "Die Seiten von Änderung #{{id}} so zurückschreiben, wie sie sie hinterließ? Das ist eine neue Änderung.",
+    "aliases": "auch",
+    "dependsOn": "Hängt ab von",
+    "dependents": "Gebraucht von",
+    "kind": {
+      "profile": "Steckbriefe",
+      "rule": "Regeln",
+      "procedure": "Abläufe",
+      "decision": "Entscheidungen"
+    },
+    "verified": {
+      "live": "live geprüft am {{day}}",
+      "confirmed": "bestätigt am {{day}}",
+      "doc": "ungeprüft (Doku)"
+    },
+    "changeKind": {
+      "edit": "Bearbeitet",
+      "import": "Importiert",
+      "restore": "Wiederhergestellt"
+    }
   }
 }
