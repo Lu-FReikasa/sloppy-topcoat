@@ -41,6 +41,7 @@ from topcoat_hub.api import identity as identity_api
 from topcoat_hub.api import inbox as inbox_api
 from topcoat_hub.api import incognito as incognito_api
 from topcoat_hub.api import inventory as inventory_api
+from topcoat_hub.api import kb as kb_api
 from topcoat_hub.api import knowledge as knowledge_api
 from topcoat_hub.api import lab_digest as lab_digest_api
 from topcoat_hub.api import machines as machines_api
@@ -88,6 +89,7 @@ from topcoat_hub.incognito import IncognitoService
 from topcoat_hub.inventory import InventoryService
 from topcoat_hub.issue_fixes import FixService
 from topcoat_hub.job_log import JobLog
+from topcoat_hub.kb_tools import KbTools
 from topcoat_hub.knowledge import KnowledgeService
 from topcoat_hub.lab_digest import LabDigests
 from topcoat_hub.live import EventBus, NodeSessions
@@ -306,6 +308,7 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
             browser_shot=settings.browser_shot_allowed,
             wiki=WikiTools(s.sessionmaker),
             sheets=SheetTools(s.sessionmaker),
+            kb=KbTools(s.sessionmaker),
             downloads=s.downloads,
             fit=FitService(s.sessionmaker),  # will a model fit a node (#672)
         ),
@@ -609,6 +612,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(machines_api.router)
     app.include_router(gui.router)
     app.include_router(scheduling_api.router)
+    app.include_router(kb_api.router)
     app.include_router(params_api.router)
     app.include_router(blocks_api.router)
     app.include_router(bench_api.router)

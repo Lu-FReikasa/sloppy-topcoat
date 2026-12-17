@@ -120,6 +120,7 @@ export const TAB_OF: Record<string, { module: string; tab: string }> = {
   "page.inventory": { module: "page.overview", tab: "inventory" },
   "page.scheduling": { module: "page.models", tab: "scheduling" },
   "page.releases": { module: "page.overview", tab: "releases" },
+  "page.kb": { module: "page.overview", tab: "kb" },
   "page.access": { module: "layout.workspaces", tab: "keys" },
 };
 

@@ -21,7 +21,8 @@ jobs:
   hub:
     name: hub (ruff + pytest)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # ~6000 tests on 4 workers: 20 minutes reached 91 % on 2026-12-17
+    timeout-minutes: 35
     services:
       postgres:
         image: pgvector/pgvector:pg16

@@ -43,7 +43,8 @@
     "sources": "Knowledge sources",
     "archive": "Archive",
     "themeWorkshop": "Theme workshop",
-    "sheets": "Sheets"
+    "sheets": "Sheets",
+    "kb": "Knowledge base"
   },
   "connection": {
     "connecting": "Connecting …",
@@ -1665,7 +1666,8 @@
       "trace": "How an answer was handled",
       "project": "Cases",
       "wiki": "Wiki",
-      "sheets": "Sheets"
+      "sheets": "Sheets",
+      "infra": "Knowledge base (infrastructure)"
     }
   },
   "internet": {
@@ -5201,5 +5203,52 @@
     "moreEntries": "More entries",
     "readOn": "Read on",
     "unavailable": "not available now"
+  },
+  "kb": {
+    "title": "Knowledge base",
+    "hint": "The checked description of the servers, networks and services: what Administration works from. Every change is kept with a reason and can be put back (like a git log). Secrets never go here.",
+    "filter": "Filter by name, title or alias",
+    "newPage": "New page",
+    "allChanges": "All changes",
+    "empty": "No pages yet.",
+    "pick": "Pick a page on the left.",
+    "stale": "unchecked",
+    "staleHint": "Taken over unchecked, or checked longer than 90 days ago.",
+    "text": "Page text (Markdown, header first)",
+    "reason": "Reason for this change (required)",
+    "reasonNeeded": "Say why: every change needs a reason.",
+    "save": "Save change",
+    "cancel": "Cancel",
+    "delete": "Delete page",
+    "confirmDelete": "Delete the page {{name}}? It stays in the history and can be restored.",
+    "edit": "Edit",
+    "history": "History",
+    "historyOf": "Changes of {{name}}",
+    "back": "Back",
+    "noChanges": "No changes yet.",
+    "by": "by {{name}}",
+    "deleted": "deleted",
+    "created": "new",
+    "restore": "Restore the pages as this change left them",
+    "confirmRestore": "Write the pages of change #{{id}} back as it left them? That is a new change.",
+    "aliases": "also",
+    "dependsOn": "Depends on",
+    "dependents": "Needed by",
+    "kind": {
+      "profile": "Profiles",
+      "rule": "Rules",
+      "procedure": "Procedures",
+      "decision": "Decisions"
+    },
+    "verified": {
+      "live": "checked live on {{day}}",
+      "confirmed": "confirmed on {{day}}",
+      "doc": "unchecked (documentation)"
+    },
+    "changeKind": {
+      "edit": "Edited",
+      "import": "Imported",
+      "restore": "Restored"
+    }
   }
 }

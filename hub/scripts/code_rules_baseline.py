@@ -1,12 +1,12 @@
 """Check the hub's code against the three code rules of ``topcoat_hub.code_rules``, with a baseline.
 
 The rules came late (2026-12-16), so the findings that existed then are listed in
-``code-rules-baseline.txt`` as ``path: rule where`` (a long function also with ``(lines)``), without line
-numbers, so that moving code does not count as new. New findings fail; a listed long function fails
-again when it grew by more than ``GROWTH`` lines.
+``code-rules-baseline.txt`` as ``path: rule where`` (a long function also with ``(lines)``),
+without line numbers, so that moving code does not count as new. New findings fail; a listed long
+function fails again when it grew by more than ``GROWTH`` lines.
 
     uv run python scripts/code_rules_baseline.py            # check (CI, make lint)
-    uv run python scripts/code_rules_baseline.py --update   # rewrite the baseline after fixing findings
+    uv run python scripts/code_rules_baseline.py --update   # rewrite the baseline after fixes
 
 Fixing a listed finding never fails the check; the script says how many are gone so the baseline can
 shrink with ``--update``. Do not add findings to the baseline by hand: shorten the function, bound

@@ -2645,6 +2645,38 @@
     "title": "Challenge",
     "type": "object"
    },
+   "ChangeIn": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "default": "edit",
+      "pattern": "^(edit|import)$",
+      "title": "Kind",
+      "type": "string"
+     },
+     "pages": {
+      "items": {
+       "$ref": "#/components/schemas/PageEdit"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Pages",
+      "type": "array"
+     },
+     "reason": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason",
+     "pages"
+    ],
+    "title": "ChangeIn",
+    "type": "object"
+   },
    "ChangeSetList": {
     "additionalProperties": false,
     "properties": {
@@ -7866,6 +7898,380 @@
      "iterations"
     ],
     "title": "Iterations",
+    "type": "object"
+   },
+   "KbChangeEntry": {
+    "additionalProperties": false,
+    "description": "One change, like a commit: who, why, which kind, the pages with their diffs.",
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "author": {
+      "title": "Author",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "pages": {
+      "items": {
+       "$ref": "#/components/schemas/KbChangedPage"
+      },
+      "title": "Pages",
+      "type": "array"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "at",
+     "author",
+     "kind",
+     "reason",
+     "pages"
+    ],
+    "title": "KbChangeEntry",
+    "type": "object"
+   },
+   "KbChangeResult": {
+    "additionalProperties": false,
+    "description": "``POST /api/kb/changes`` and a restore: the change (null when nothing changed) and hints.",
+    "properties": {
+     "change": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/KbChangeEntry"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "warnings": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+     }
+    },
+    "required": [
+     "change",
+     "warnings"
+    ],
+    "title": "KbChangeResult",
+    "type": "object"
+   },
+   "KbChangedPage": {
+    "additionalProperties": false,
+    "description": "A page one change wrote, as a unified diff against the version before.",
+    "properties": {
+     "created": {
+      "title": "Created",
+      "type": "boolean"
+     },
+     "deleted": {
+      "title": "Deleted",
+      "type": "boolean"
+     },
+     "diff": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Diff",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "version",
+     "deleted",
+     "created",
+     "diff"
+    ],
+    "title": "KbChangedPage",
+    "type": "object"
+   },
+   "KbCore": {
+    "additionalProperties": false,
+    "description": "``GET /api/kb/core``: the standing context Administration works from.",
+    "properties": {
+     "pages": {
+      "title": "Pages",
+      "type": "integer"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "pages"
+    ],
+    "title": "KbCore",
+    "type": "object"
+   },
+   "KbExport": {
+    "additionalProperties": false,
+    "description": "``GET /api/kb/export``: every live page as ``<kind>/<name>.md``.",
+    "properties": {
+     "files": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Files",
+      "type": "object"
+     }
+    },
+    "required": [
+     "files"
+    ],
+    "title": "KbExport",
+    "type": "object"
+   },
+   "KbHistory": {
+    "additionalProperties": false,
+    "description": "``GET /api/kb/history``, newest first.",
+    "properties": {
+     "changes": {
+      "items": {
+       "$ref": "#/components/schemas/KbChangeEntry"
+      },
+      "title": "Changes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "changes"
+    ],
+    "title": "KbHistory",
+    "type": "object"
+   },
+   "KbPageList": {
+    "additionalProperties": false,
+    "description": "``GET /api/kb/pages``.",
+    "properties": {
+     "pages": {
+      "items": {
+       "$ref": "#/components/schemas/KbPageSummary"
+      },
+      "title": "Pages",
+      "type": "array"
+     }
+    },
+    "required": [
+     "pages"
+    ],
+    "title": "KbPageList",
+    "type": "object"
+   },
+   "KbPageSummary": {
+    "additionalProperties": false,
+    "description": "One page in the list: its header fields, no text.",
+    "properties": {
+     "aliases": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Aliases",
+      "type": "array"
+     },
+     "depends_on": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Depends On",
+      "type": "array"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "scope": {
+      "title": "Scope",
+      "type": "string"
+     },
+     "stale": {
+      "title": "Stale",
+      "type": "boolean"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "verified_how": {
+      "title": "Verified How",
+      "type": "string"
+     },
+     "verified_on": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verified On"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "kind",
+     "title",
+     "aliases",
+     "depends_on",
+     "verified_on",
+     "verified_how",
+     "scope",
+     "version",
+     "stale",
+     "updated_at"
+    ],
+    "title": "KbPageSummary",
+    "type": "object"
+   },
+   "KbPageView": {
+    "additionalProperties": false,
+    "description": "``GET /api/kb/pages/{name}``: the whole text, and the pages that depend on this one.",
+    "properties": {
+     "aliases": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Aliases",
+      "type": "array"
+     },
+     "dependents": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Dependents",
+      "type": "array"
+     },
+     "depends_on": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Depends On",
+      "type": "array"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "scope": {
+      "title": "Scope",
+      "type": "string"
+     },
+     "stale": {
+      "title": "Stale",
+      "type": "boolean"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "verified_how": {
+      "title": "Verified How",
+      "type": "string"
+     },
+     "verified_on": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verified On"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "kind",
+     "title",
+     "aliases",
+     "depends_on",
+     "verified_on",
+     "verified_how",
+     "scope",
+     "version",
+     "stale",
+     "updated_at",
+     "text",
+     "dependents"
+    ],
+    "title": "KbPageView",
     "type": "object"
    },
    "KeyCreated": {
@@ -13953,6 +14359,44 @@
      "versions"
     ],
     "title": "PageDetail",
+    "type": "object"
+   },
+   "PageEdit": {
+    "additionalProperties": false,
+    "properties": {
+     "delete": {
+      "default": false,
+      "title": "Delete",
+      "type": "boolean"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 80,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "checked against the header",
+      "title": "Name"
+     },
+     "text": {
+      "anyOf": [
+       {
+        "maxLength": 20000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "the whole page, header first",
+      "title": "Text"
+     }
+    },
+    "title": "PageEdit",
     "type": "object"
    },
    "PageOut": {
@@ -23468,6 +23912,7 @@
           "project",
           "wiki",
           "sheets",
+          "infra",
           "screen"
          ],
          "type": "string"
@@ -32203,6 +32648,271 @@
      }
     },
     "summary": "Refresh Node"
+   }
+  },
+  "/api/kb/changes": {
+   "post": {
+    "description": "Write pages as one change with a reason. All pages are checked first (header, size, secrets,\naliases); a refusal writes nothing and names the page and what is wrong.",
+    "operationId": "write_change_api_kb_changes_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KbChangeResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Write Change"
+   }
+  },
+  "/api/kb/changes/{change_id}/restore": {
+   "post": {
+    "description": "Write the pages of that change back as it left them; the restore is a change of its own.",
+    "operationId": "restore_change_api_kb_changes__change_id__restore_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "change_id",
+      "required": true,
+      "schema": {
+       "title": "Change Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KbChangeResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Restore Change"
+   }
+  },
+  "/api/kb/core": {
+   "get": {
+    "description": "The standing context Administration's agent gets: one line per host and service, the\ndependencies, the system-wide rules.",
+    "operationId": "core_api_kb_core_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KbCore"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Core"
+   }
+  },
+  "/api/kb/export": {
+   "get": {
+    "description": "Every live page as a Markdown file (the read path when the hub is down: D145).",
+    "operationId": "export_api_kb_export_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KbExport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Export"
+   }
+  },
+  "/api/kb/history": {
+   "get": {
+    "description": "The changes, newest first, with a diff per page (only those of ``page`` when given).",
+    "operationId": "history_api_kb_history_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Page"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KbHistory"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "History"
+   }
+  },
+  "/api/kb/pages": {
+   "get": {
+    "description": "The live pages, by kind and name, without their text.",
+    "operationId": "list_pages_api_kb_pages_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(profile|rule|procedure|decision)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KbPageList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Pages"
+   }
+  },
+  "/api/kb/pages/{name}": {
+   "get": {
+    "description": "One page by its name or one of its aliases, with the pages that depend on it.",
+    "operationId": "get_page_api_kb_pages__name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KbPageView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Page"
    }
   },
   "/api/keys": {

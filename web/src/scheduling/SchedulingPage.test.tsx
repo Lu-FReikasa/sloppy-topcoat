@@ -90,6 +90,9 @@ function api(
     putScheduling: vi.fn().mockResolvedValue({ ...view, customised: true }),
     resetScheduling: vi.fn().mockResolvedValue(view),
     runBackgroundTask: vi.fn().mockResolvedValue({ started: true }),
+    // the policy history panel on the page (f5aa1c87) reads its own list
+    getPolicyHistory: vi.fn().mockResolvedValue({ changes: [] }),
+    restorePolicy: vi.fn().mockResolvedValue({}),
     pauseBackground: vi
       .fn()
       .mockResolvedValue({ ...view, paused_until: "2026-10-08T12:00:00Z" }),

@@ -695,7 +695,7 @@ async def test_a_step_writes_a_new_module_whole_and_later_steps_see_it() -> None
     assert "def tools()" in asker.calls[2][1]["code"]  # the test step reads the new module
 
 
-def test_a_new_file_step_on_an_existing_file_is_refused_and_a_second_one_merged() -> None:
+def test_a_new_file_step_on_an_existing_file_appends_and_a_second_one_merged() -> None:
     plan_, problems = fs.parse_plan(
         json.dumps(
             {
@@ -713,7 +713,9 @@ def test_a_new_file_step_on_an_existing_file_is_refused_and_a_second_one_merged(
     # the second step on the new module is merged into its file step
     assert [(st.path, st.where) for st in plan_.steps] == [(PATH, "file"), (NEW_MODULE, "file")]
     found = fs.plan_problems(plan_, {PATH: CODE, NEW_MODULE: None})
-    assert len(found) == 1 and "exists already" in found[0]
+    # an existing file is not written new: its step appends at the end (2.56, 2026-12-17)
+    assert found == []
+    assert plan_.steps[0].where == "end"
 
 
 def test_new_file_steps_one_per_function_become_one_file_step() -> None:
