@@ -113,3 +113,18 @@ async def test_a_pick_of_the_person_that_is_busy_still_hands_over_to_the_row() -
     t = turn("mine@lu-pc", picked=True)
     assert await reserve(SimpleNamespace(gateway=gw), t) == "p"
     assert (t.requested, t.chain_from, t.chain_state) == ("big@geonosis", "lu-pc", "busy_gaming")
+
+
+@pytest.mark.asyncio
+async def test_the_default_model_without_a_node_hands_over_to_the_row_too() -> None:
+    """Live 2026-12-17: lu-pc was gaming, no node of the chat row was "able now", the default
+    model went out without a node and the chat got a 503."""
+    gw = Gateway(
+        {"small@laptop": "placed"},
+        {"geonosis": "busy_gaming", "lu-pc": "busy_gaming", "laptop": "available"},
+    )
+    t = turn("big")
+    assert await reserve(SimpleNamespace(gateway=gw), t) == "placed"
+    assert gw.asked == ["big", "small@laptop"]
+    # the answer says whom it stands in for: the row's first node its owner uses
+    assert (t.requested, t.chain_from, t.chain_state) == ("small@laptop", "geonosis", "busy_gaming")
