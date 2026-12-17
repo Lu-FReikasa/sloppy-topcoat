@@ -309,7 +309,8 @@ async def test_the_second_look_refuses_a_plan_at_the_wrong_place_and_the_lead_re
     no = json.dumps({"ok": False, "problems": ["step 1: parse is the wrong place"]})
     asker = Asker(
         {
-            "investigate_round": [report(), report()],
+            # the lead takes the objection and moves its step: a new plan gets a new look
+            "investigate_round": [report(), report("return text.strip()")],
             "review_plan": [no, json.dumps({"ok": True})],
         }
     )
@@ -321,7 +322,8 @@ async def test_the_second_look_refuses_a_plan_at_the_wrong_place_and_the_lead_re
         "the wrong place" in [c for c in asker.calls if c[0] == "investigate_round"][1][1]["hint"]
     )
     log = ii.with_log(inv)
-    assert "Zweitcheck (m-review_plan) lehnt den Plan ab" in log and "Plan passt" in log
+    assert "Zweitcheck (m-review_plan) hat Einwände, vom Hub nicht bestätigt" in log
+    assert "Plan passt" in log
     assert inv.outcome == "plan_checked"  # #262: the status line says the look confirmed it
 
 
@@ -332,7 +334,7 @@ async def test_an_unclear_second_look_does_not_block_and_reviews_are_limited() -
     assert inv.plan is not None and "keine klare Antwort" in ii.with_log(inv)
     assert inv.outcome == "plan_unreviewed"
     # two refusals, then a plan that fits the code is taken without a third look
-    no = json.dumps({"ok": False, "problems": ["falsch"]})
+    no = json.dumps({"ok": False, "problems": ["step 1 uses `check`, the code has no such name"]})
     asker = Asker({"investigate_round": [report()] * 3, "review_plan": [no, no]})
     inv = await ii.investigate(asker, read, "Frage", "", review=True)
     assert inv.plan is not None and inv.outcome == "plan_unreviewed"
@@ -340,6 +342,55 @@ async def test_an_unclear_second_look_does_not_block_and_reviews_are_limited() -
     # without a second look at all the plan is not "confirmed" either
     inv = await ii.investigate(Asker({"investigate_round": [report()]}), read, "Frage", "")
     assert inv.outcome == "plan_unreviewed"
+
+
+@pytest.mark.asyncio
+async def test_an_objection_the_hub_cannot_confirm_lets_the_lead_keep_its_plan() -> None:
+    """Live 2026-12-17 (issue 2.64): the second look refused a right plan twice with objections
+    the code did not bear out. Such an objection goes back to the lead once; the same plan again
+    is taken, and the person reads both views."""
+    no = json.dumps({"ok": False, "problems": ["step 1: a usable condition is missing"]})
+    asker = Asker({"investigate_round": [report(), report()], "review_plan": [no]})
+    inv = await ii.investigate(asker, read, "Frage", "", review=True)
+    assert inv.plan is not None and inv.outcome == "plan_disputed"
+    assert [c[0] for c in asker.calls].count("review_plan") == 1
+    hint = [c for c in asker.calls if c[0] == "investigate_round"][1][1]["hint"]
+    assert "COULD NOT CONFIRM" in hint and "usable condition" in hint
+    assert inv.plan["review_notes"] == ["step 1: a usable condition is missing"]
+    assert ii.DISPUTED_HEAD in inv.text and "usable condition" in inv.text
+    assert "Plan beibehalten" in ii.with_log(inv)
+
+
+def test_the_hub_confirms_only_objections_about_names_the_code_lacks() -> None:
+    raw = {
+        "steps": [
+            {"path": PATH, "anchor": "def parse(text):", "do": "return n.childCount if text"},
+            {"path": PATH, "symbol": "Store.suggest", "where": "new", "do": "suggest names"},
+            {"path": PATH, "anchor": "def parse(text):", "do": "add a helper trim_all, call it"},
+        ],
+        "test": {"path": "hub/tests/test_x.py", "do": "t"},
+    }
+    files = {PATH: LIVE[PATH]}
+    missing = "step 1 uses `n.childCount`, the type has no such field"
+    found = [
+        missing,
+        "step 2: `suggest` does not exist",  # the plan adds it
+        "step 3: `trim_all` is not defined",  # the plan adds it too
+        "step 1: `parse` is the wrong place",  # the name stands in the code: a view, not a fact
+        "a usable condition is missing",  # no name at all
+        "step 1 should edit `x.py`",  # a file, not a name
+    ]
+    assert ii.confirmed_objections(found, raw, files) == [missing]
+
+
+def test_the_same_places_are_the_same_plan_however_the_steps_are_worded() -> None:
+    a = json.loads(report())["report"]
+    b = json.loads(report())["report"]
+    b["steps"][0]["do"] = "in other words"
+    assert ii.plan_signature(a) == ii.plan_signature(b)
+    assert ii.plan_signature(a) != ii.plan_signature(
+        json.loads(report("return text.strip()"))["report"]
+    )
 
 
 @pytest.mark.asyncio

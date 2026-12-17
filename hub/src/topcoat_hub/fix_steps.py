@@ -463,6 +463,21 @@ def settle_new(step: Step, text: str) -> None:
         step.symbol, step.where = "", "end"
 
 
+_NEW_WORD = re.compile(r"\b(?:neue[nrs]?|new)\b", re.IGNORECASE)
+
+
+def creates_symbol(step: Step, text: str) -> bool:
+    """A step whose symbol is not in the file yet and that says it creates it: it names a place
+    next to it (``near``) or calls it new (live 2026-12-17, 2.64: "after KbStore.dependents: new
+    method KbStore.suggest" was refused as "no symbol KbStore.suggest"). It is placed as a "new"
+    step. A step that only misnames an existing symbol keeps the refusal with the nearest names."""
+    if step.where not in ("in", "after", "before") or not step.symbol:
+        return False
+    if code_symbols.find(step.path, text, step.symbol)[0]:
+        return False
+    return bool(step.near) or _NEW_WORD.search(step.do or "") is not None
+
+
 def settle_symbol(step: Step, text: str) -> str:
     """Resolve a symbol step against the file: its name as the file has it, and its head line as
     the anchor (what the result and the second look show). The problem when it cannot be: no such
@@ -582,10 +597,13 @@ def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
         plan.steps, _ = merge_new_files(plan.steps)
     created: set[str] = set()
     for s in plan.steps:
+        if s.where == "file" and files.get(s.path) is not None and s.path not in created:
+            # the plan writes a file new that exists (live 2026-12-16, 2.56: sheet_tools.py planned
+            # as a new module twice, refused twice): the new code goes to the end of the file, as
+            # the "new" place of a symbol does; the draft sees "end" and appends
+            s.where, s.symbol, s.anchor = "end", "", ""
         if s.where == "file":
-            if files.get(s.path) is not None:
-                problems.append(f"step {s.n}: {s.path} exists already; change it with in/after/end")
-            elif s.path in created:
+            if s.path in created:
                 problems.append(f"step {s.n}: {s.path} is written in one step (where: file)")
             created.add(s.path)
             continue
@@ -600,7 +618,7 @@ def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
         if text is None:
             problems.append(f"step {s.n}: {s.path} does not exist in the live code")
             continue
-        if s.where == "new":
+        if s.where == "new" or creates_symbol(s, text):
             settle_new(s, text)
         if s.symbol or s.where == "end":
             problem = settle_symbol(s, text)

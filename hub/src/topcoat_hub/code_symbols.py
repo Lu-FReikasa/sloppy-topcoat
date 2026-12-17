@@ -109,15 +109,22 @@ def _python(text: str) -> list[Symbol]:
 
 
 _PY_DEF = re.compile(r"^(\s*)(?:async\s+)?(def|class)\s+(\w+)")
+# a module-level name bound at the start of a line: NAME = …, NAME: type = …
+_PY_CONST = re.compile(r"^([A-Za-z_]\w*)\s*(?::[^=]+)?=(?!=)")
 
 
 def _python_lines(text: str) -> list[Symbol]:
-    """A Python file that does not parse (a draft half done): ``def``/``class`` lines by their
-    indentation."""
+    """A Python file that does not parse (a draft half done, or a live file whose masked secrets
+    break the parser): ``def``/``class`` lines by their indentation, and module-level names bound
+    at the start of a line (live 2026-12-17: a decomposition naming ``CORE_MAX_CHARS`` was refused
+    because this fallback knew only functions and classes)."""
     lines = text.splitlines()
     out: list[Symbol] = []
     stack: list[tuple[int, str]] = []
     for i, line in enumerate(lines):
+        if (c := _PY_CONST.match(line)) and c.group(1) not in ("if", "else", "elif"):
+            out.append(Symbol(c.group(1), "const", i, i + 1))
+            continue
         m = _PY_DEF.match(line)
         if not m:
             continue

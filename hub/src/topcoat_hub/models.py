@@ -2765,3 +2765,69 @@ class SetlistItemRow(Base):
     newest: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
     __table_args__ = (UniqueConstraint("setlist_id", "position", name="uq_setlist_items_position"),)
+
+
+class KbChange(Base):
+    """One change of the infrastructure knowledge base (D145), like a commit: who, why, which kind
+    and, in ``KbPageVersion``, the pages it wrote. Rows are never edited (a restore is a change of
+    its own), so the history can be trusted. Personal (D20): scoped by ``user_id``."""
+
+    __tablename__ = "kb_changes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    # who did it, in words: the person's name, "api:<key name>", "agent:<app>", "import"
+    author: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(20))  # edit, import, restore
+    reason: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class KbPage(Base):
+    """A page of the knowledge base as it stands now: a profile of a host or service, a rule, a
+    procedure or a decision (D145). Its ``content`` is the whole Markdown file (header and body);
+    the header's fields are kept in columns too, for listing and lookup. ``version`` counts its
+    ``KbPageVersion`` rows; a deleted page keeps its row and history (``deleted``)."""
+
+    __tablename__ = "kb_pages"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(20))
+    title: Mapped[str] = mapped_column(String(200))
+    aliases: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    depends_on: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    verified_on: Mapped[str | None] = mapped_column(String(10))  # YYYY-MM-DD
+    verified_how: Mapped[str] = mapped_column(String(12), default="doc", server_default="doc")
+    scope: Mapped[str] = mapped_column(String(12), default="open", server_default="open")
+    content: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_kb_pages_name"),)
+
+
+class KbPageVersion(Base):
+    """One version of a page, written by one change: the whole Markdown text then (empty and
+    ``deleted`` for a deletion). Immutable; the diff between two versions is computed."""
+
+    __tablename__ = "kb_page_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    page_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("kb_pages.id", ondelete="CASCADE"), index=True
+    )
+    change_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("kb_changes.id", ondelete="CASCADE"), index=True
+    )
+    number: Mapped[int] = mapped_column(Integer)
+    content: Mapped[str] = mapped_column(Text)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+
+    __table_args__ = (UniqueConstraint("page_id", "number", name="uq_kb_page_versions_number"),)

@@ -2525,3 +2525,62 @@ export interface ChatPolicyView {
   levels: Record<string, Record<string, unknown>>;
   numbers: Record<string, [number, number]>;
 }
+
+/** A page of the infrastructure knowledge base (D145, hub kb_store), without its text. */
+export interface KbPageSummary {
+  name: string;
+  kind: "profile" | "rule" | "procedure" | "decision" | string;
+  title: string;
+  aliases: string[];
+  depends_on: string[];
+  verified_on: string | null;
+  verified_how: "live" | "confirmed" | "doc" | string;
+  scope: string;
+  version: number;
+  /** unchecked (`doc`) or checked longer ago than the hub's limit */
+  stale: boolean;
+  updated_at: string | null;
+}
+
+export interface KbPageList {
+  pages: KbPageSummary[];
+}
+
+/** One page with its whole Markdown text and the pages that depend on it. */
+export interface KbPageView extends KbPageSummary {
+  text: string;
+  dependents: string[];
+}
+
+export interface KbChangedPage {
+  name: string;
+  version: number;
+  deleted: boolean;
+  created: boolean;
+  diff: string[];
+}
+
+/** One change of the knowledge base, like a commit. */
+export interface KbChangeEntry {
+  id: number;
+  at: string | null;
+  author: string;
+  kind: "edit" | "import" | "restore" | string;
+  reason: string;
+  pages: KbChangedPage[];
+}
+
+export interface KbHistory {
+  changes: KbChangeEntry[];
+}
+
+export interface KbChangeResult {
+  change: KbChangeEntry | null;
+  warnings: string[];
+}
+
+export interface KbPageEdit {
+  name?: string;
+  text?: string;
+  delete?: boolean;
+}

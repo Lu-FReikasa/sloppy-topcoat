@@ -145,6 +145,9 @@ OUTCOME_TEXT = {
     "another model confirmed it",
     "plan_unreviewed": "report and plan written; the plan fits the live code, but the second look "
     "gave no clear yes (the workshop test decides)",
+    "plan_disputed": "report and plan written; the plan fits the live code, the second look "
+    "objected and the hub could not confirm it, the lead kept the plan: read both views in the "
+    "report",
     "plan_refused": "report written; its last plan was refused (see the report): the next "
     "investigation starts from it",
     "fix_drafted": "fix draft written and held against the live code: test it with "
