@@ -22,7 +22,14 @@ interface Props {
  *  the roll-out click when it was made on the code that runs) and the change sets of the agents
  *  (their own card, with apply and refuse). Nothing else: what is only "done by an agent" stays on
  *  the board. */
-export function ApprovalsPage({ api, tick, onError, onDone, onOpen, onCount }: Props) {
+export function ApprovalsPage({
+  api,
+  tick,
+  onError,
+  onDone,
+  onOpen,
+  onCount,
+}: Props) {
   const { t } = useTranslation();
   const [data, setData] = useState<Approvals | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -31,7 +38,9 @@ export function ApprovalsPage({ api, tick, onError, onDone, onOpen, onCount }: P
     try {
       const got = await api.projectApprovals();
       setData(got);
-      onCount?.(got.fixes.filter((f) => f.current).length + got.change_sets.length);
+      onCount?.(
+        got.fixes.filter((f) => f.current).length + got.change_sets.length,
+      );
     } catch (err) {
       onError(err);
     }
@@ -55,14 +64,17 @@ export function ApprovalsPage({ api, tick, onError, onDone, onOpen, onCount }: P
     }
   };
 
-  if (!data) return <p className="project-muted">{t("project.approvals.loading")}</p>;
+  if (!data)
+    return <p className="project-muted">{t("project.approvals.loading")}</p>;
   const empty = !data.fixes.length && !data.change_sets.length;
 
   return (
     <section className="approvals" aria-labelledby="approvals-title">
       <h2 id="approvals-title">{t("project.approvals.title")}</h2>
       <p className="project-muted">{t("project.approvals.intro")}</p>
-      {empty && <p className="approvals-empty">{t("project.approvals.empty")}</p>}
+      {empty && (
+        <p className="approvals-empty">{t("project.approvals.empty")}</p>
+      )}
 
       {data.fixes.length > 0 && (
         <>
@@ -72,18 +84,30 @@ export function ApprovalsPage({ api, tick, onError, onDone, onOpen, onCount }: P
               const files = diffFiles(f.diff);
               const tests = testSummary(f.tests?.output);
               return (
-                <li key={f.id} className={`approval-card${f.current ? "" : " is-stale"}`}>
+                <li
+                  key={f.id}
+                  className={`approval-card${f.current ? "" : " is-stale"}`}
+                >
                   <div className="approval-head">
                     <button
                       type="button"
                       className="approval-title"
-                      onClick={() => f.issue?.project_id && f.issue.id && onOpen(f.issue.project_id, f.issue.id)}
+                      onClick={() =>
+                        f.issue?.project_id &&
+                        f.issue.id &&
+                        onOpen(f.issue.project_id, f.issue.id)
+                      }
                     >
-                      {f.issue ? `${f.issue.number} ${f.issue.title}` : f.summary}
+                      {f.issue
+                        ? `${f.issue.number} ${f.issue.title}`
+                        : f.summary}
                     </button>
                   </div>
                   <p className="approval-summary">{f.summary}</p>
-                  <ul className="approval-files" aria-label={t("project.approvals.files")}>
+                  <ul
+                    className="approval-files"
+                    aria-label={t("project.approvals.files")}
+                  >
                     {files.map((x) => (
                       <li key={x.path}>
                         <code>{x.path}</code>{" "}
@@ -93,7 +117,8 @@ export function ApprovalsPage({ api, tick, onError, onDone, onOpen, onCount }: P
                     ))}
                   </ul>
                   <p className="approval-tests">
-                    {t("project.approvals.tests")}: {tests ?? t("project.approvals.testsPassed")}
+                    {t("project.approvals.tests")}:{" "}
+                    {tests ?? t("project.approvals.testsPassed")}
                   </p>
                   <details>
                     <summary>{t("project.approvals.diff")}</summary>

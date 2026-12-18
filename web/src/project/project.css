@@ -136,9 +136,13 @@
   padding: 0.25rem;
   /* opaque in every look: the Schreibtisch's surface is a translucent wash over its paper */
   background-color: var(--paper, var(--surface, Canvas));
-  background-image: linear-gradient(var(--surface, transparent), var(--surface, transparent));
+  background-image: linear-gradient(
+    var(--surface, transparent),
+    var(--surface, transparent)
+  );
   color: inherit;
-  border: 1px solid var(--border, color-mix(in srgb, currentColor 25%, transparent));
+  border: 1px solid
+    var(--border, color-mix(in srgb, currentColor 25%, transparent));
   border-radius: 6px;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
 }

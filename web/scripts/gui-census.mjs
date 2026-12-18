@@ -23,7 +23,9 @@ import { snapshotInPage } from "./lib/snapshot-page.mjs";
 const base = (process.env.BASE ?? "").replace(/\/$/, "");
 const token = process.env.TC_TOKEN ?? "";
 if (!base || !token) {
-  console.error("BASE and TC_TOKEN are needed (scripts/dev/gui-census.sh sets both)");
+  console.error(
+    "BASE and TC_TOKEN are needed (scripts/dev/gui-census.sh sets both)",
+  );
   process.exit(2);
 }
 const out = process.env.OUT ?? "gui-census";
@@ -34,13 +36,26 @@ const maxTabs = Number(process.env.MAX_TABS ?? 8);
 const shots = process.env.SHOTS !== "0";
 const channel = process.env.CHANNEL ?? "msedge";
 // a tab whose name says it acts is not navigation
-const ACTING = /^(l[öo]sch|delete|start|run|send|senden|speichern|save|apply|anwenden|einspielen|roll)/i;
+const ACTING =
+  /^(l[öo]sch|delete|start|run|send|senden|speichern|save|apply|anwenden|einspielen|roll)/i;
 
 const LIMITS = { minTarget: 40, minFont: 12, minContrast: 4.5, maxPerCheck: 5 };
 const CHECKS = ["clipped_text", "overlap", "inner_scroll", "page_scroll"];
 
-const { chromium } = await import("playwright").catch(() => import("playwright-core"));
-const browser = await chromium.launch(channel === "chromium" ? {} : { channel });
+// playwright or playwright-core, whichever is there (not a dependency of the web package, like the
+// overlay checks)
+let chromium;
+for (const name of ["playwright", "playwright-core"]) {
+  chromium = (await import(name).catch(() => null))?.chromium;
+  if (chromium) break;
+}
+if (!chromium) {
+  console.error("gui-census needs `playwright` or `playwright-core`");
+  process.exit(2);
+}
+const browser = await chromium.launch(
+  channel === "chromium" ? {} : { channel },
+);
 const ctx = await browser.newContext({
   viewport: { width: w, height: h },
   ignoreHTTPSErrors: true, // the hub's own certificate, reached through a forwarded port
@@ -58,14 +73,18 @@ const page = await ctx.newPage();
 fs.mkdirSync(out, { recursive: true });
 
 const boot = await (
-  await fetch(`${base}/api/ui/bootstrap`, { headers: { Authorization: `Bearer ${token}` } }).catch(
-    (e) => {
-      console.error(`hub not reached: ${e.message} (self-signed? NODE_TLS_REJECT_UNAUTHORIZED=0)`);
-      process.exit(1);
-    },
-  )
+  await fetch(`${base}/api/ui/bootstrap`, {
+    headers: { Authorization: `Bearer ${token}` },
+  }).catch((e) => {
+    console.error(
+      `hub not reached: ${e.message} (self-signed? NODE_TLS_REJECT_UNAUTHORIZED=0)`,
+    );
+    process.exit(1);
+  })
 ).json();
-console.log(`workspaces: ${(boot.workspaces ?? []).map((ws) => ws.key).join(", ")}`);
+console.log(
+  `workspaces: ${(boot.workspaces ?? []).map((ws) => ws.key).join(", ")}`,
+);
 const apps = (boot.workspaces ?? [])
   .filter((ws) => !onlyApps.length || onlyApps.includes(ws.key))
   .sort((a, b) => a.position - b.position);
@@ -78,7 +97,9 @@ const slug = (s) =>
     .slice(0, 40) || "x";
 
 const settle = async () => {
-  await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => undefined);
+  await page
+    .waitForLoadState("networkidle", { timeout: 8000 })
+    .catch(() => undefined);
   await page.waitForTimeout(600);
 };
 
@@ -94,8 +115,17 @@ async function capture(app, view, tab) {
     window.__tcRefs.set("main", main);
     return true;
   });
-  const snap = await page.evaluate(snapshotInPage, { scope: scoped ? "main" : undefined, layout: false, maxNodes: 1500 });
-  const audit = (await page.evaluate(auditInPage, { checks: CHECKS, opts: LIMITS }).catch(() => null))?.violations ?? [];
+  const snap = await page.evaluate(snapshotInPage, {
+    scope: scoped ? "main" : undefined,
+    layout: false,
+    maxNodes: 1500,
+  });
+  const audit =
+    (
+      await page
+        .evaluate(auditInPage, { checks: CHECKS, opts: LIMITS })
+        .catch(() => null)
+    )?.violations ?? [];
   const count = (re) => snap.nodes.filter((n) => re.test(n.role)).length;
   const row = {
     name,
@@ -106,30 +136,47 @@ async function capture(app, view, tab) {
     fields: count(/^(textbox|searchbox|spinbutton|checkbox|radio|slider)$/),
     selects: count(/^(combobox|listbox)$/),
     links: count(/^link$/),
-    text: snap.nodes.filter((n) => n.role === "text").reduce((s, n) => s + n.name.length, 0),
+    text: snap.nodes
+      .filter((n) => n.role === "text")
+      .reduce((s, n) => s + n.name.length, 0),
     nodes: snap.shown + snap.omitted,
     findings: audit.length,
   };
   rows.push(row);
   const lines = snap.nodes.map(
-    (n) => `${"  ".repeat(Math.min(n.d ?? 0, 12))}${n.role} "${n.name}"${n.state ? ` ${JSON.stringify(n.state)}` : ""}`,
+    (n) =>
+      `${"  ".repeat(Math.min(n.d ?? 0, 12))}${n.role} "${n.name}"${n.state ? ` ${JSON.stringify(n.state)}` : ""}`,
   );
   const head = `# ${row.app} / ${row.view} / ${row.tab}\n# ${row.buttons} buttons, ${row.fields} fields, ${row.selects} selects, ${row.text} chars of text\n`;
-  const auditText = audit.length ? `\n# audit\n${audit.map((a) => `- ${JSON.stringify(a)}`).join("\n")}\n` : "";
-  fs.writeFileSync(path.join(out, `${name}.txt`), head + lines.join("\n") + "\n" + auditText);
+  const auditText = audit.length
+    ? `\n# audit\n${audit.map((a) => `- ${JSON.stringify(a)}`).join("\n")}\n`
+    : "";
+  fs.writeFileSync(
+    path.join(out, `${name}.txt`),
+    head + lines.join("\n") + "\n" + auditText,
+  );
   if (shots) await page.screenshot({ path: path.join(out, `${name}.png`) });
-  console.log(`${name}: ${row.buttons}b ${row.fields}f ${row.selects}s ${row.findings} findings`);
+  console.log(
+    `${name}: ${row.buttons}b ${row.fields}f ${row.selects}s ${row.findings} findings`,
+  );
 }
 
 async function tabsOf(app, view) {
   const tabs = page.locator(".ws-main [role='tab']");
   const n = Math.min(await tabs.count(), maxTabs);
   const names = [];
-  for (let i = 0; i < n; i++) names.push(((await tabs.nth(i).textContent()) ?? "").trim());
+  for (let i = 0; i < n; i++)
+    names.push(((await tabs.nth(i).textContent()) ?? "").trim());
   for (let i = 0; i < names.length; i++) {
     if (!names[i] || ACTING.test(names[i])) continue;
     if (i > 0) {
-      const clicked = await tabs.nth(i).click({ timeout: 2000 }).then(() => true, () => false);
+      const clicked = await tabs
+        .nth(i)
+        .click({ timeout: 2000 })
+        .then(
+          () => true,
+          () => false,
+        );
       if (!clicked) continue;
       await settle();
     }
@@ -144,15 +191,25 @@ const DEEP = Object.fromEntries(
   (process.env.DEEP ?? "project=Ablage: TopcoatAktiv>Board>2.66")
     .split(";")
     .filter(Boolean)
-    .map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1).split(">")]),
+    .map((e) => [
+      e.slice(0, e.indexOf("=")),
+      e.slice(e.indexOf("=") + 1).split(">"),
+    ]),
 );
 async function deeper(app) {
   for (const label of DEEP[app.key] ?? []) {
     // a control with exactly that name first, else any text that is exactly it
     const main = page.locator(".ws-main");
-    const byRole = main.getByRole("button", { name: label, exact: true }).first();
-    const target = (await byRole.count()) ? byRole : main.getByText(label, { exact: true }).first();
-    const clicked = await target.click({ timeout: 4000 }).then(() => true, () => false);
+    const byRole = main
+      .getByRole("button", { name: label, exact: true })
+      .first();
+    const target = (await byRole.count())
+      ? byRole
+      : main.getByText(label, { exact: true }).first();
+    const clicked = await target.click({ timeout: 4000 }).then(
+      () => true,
+      () => false,
+    );
     if (!clicked) {
       console.log(`${app.key}: "${label}" not found, deeper steps end`);
       return;
@@ -175,7 +232,13 @@ for (const app of apps) {
     continue;
   }
   for (let i = 0; i < views.length; i++) {
-    const clicked = await viewButtons.nth(i).click({ timeout: 3000 }).then(() => true, () => false);
+    const clicked = await viewButtons
+      .nth(i)
+      .click({ timeout: 3000 })
+      .then(
+        () => true,
+        () => false,
+      );
     if (!clicked) continue;
     await settle();
     if (!(await tabsOf(app, views[i]))) await capture(app, views[i], null);
@@ -183,7 +246,10 @@ for (const app of apps) {
 }
 await browser.close();
 
-const heavy = [...rows].sort((a, b) => b.buttons + b.fields + b.selects - (a.buttons + a.fields + a.selects));
+const heavy = [...rows].sort(
+  (a, b) =>
+    b.buttons + b.fields + b.selects - (a.buttons + a.fields + a.selects),
+);
 const table = (rs) =>
   [
     "| view | buttons | fields | selects | links | text chars | audit |",

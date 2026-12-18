@@ -64,7 +64,11 @@ export function ProjectPage({
   useEffect(() => {
     api
       .projectApprovals()
-      .then((a) => setWaiting(a.fixes.filter((f) => f.current).length + a.change_sets.length))
+      .then((a) =>
+        setWaiting(
+          a.fixes.filter((f) => f.current).length + a.change_sets.length,
+        ),
+      )
       .catch(() => undefined);
   }, [api]);
 

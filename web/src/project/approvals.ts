@@ -1,5 +1,7 @@
 /** The files a unified diff touches, with the lines it adds and removes in each. Pure. */
-export function diffFiles(diff: string): { path: string; added: number; removed: number }[] {
+export function diffFiles(
+  diff: string,
+): { path: string; added: number; removed: number }[] {
   const out: { path: string; added: number; removed: number }[] = [];
   let cur: { path: string; added: number; removed: number } | null = null;
   for (const line of diff.split("\n")) {
@@ -29,7 +31,12 @@ export function testSummary(output: string | undefined): string | null {
   if (!output) return null;
   // eslint-disable-next-line no-control-regex
   const plain = output.replace(/\u001b\[[0-9;]*m/g, "");
-  const lines = plain.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = plain
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
   const hits = lines.filter((l) => /\b\d+ (passed|failed)\b/.test(l));
-  return hits.length ? hits.map((l) => l.replace(/^=+\s*|\s*=+$/g, "")).join(" · ") : null;
+  return hits.length
+    ? hits.map((l) => l.replace(/^=+\s*|\s*=+$/g, "")).join(" · ")
+    : null;
 }
