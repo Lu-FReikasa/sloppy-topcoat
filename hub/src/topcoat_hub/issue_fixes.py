@@ -178,7 +178,8 @@ def tidy_edits(
     after: dict[str, str | None],
 ) -> tuple[list[dict[str, str]], dict[str, str | None]]:
     """The edits without spaces at the ends of the lines they write (ruff W291/W293; live
-    2026-12-11: a blank line with spaces in 2.48 cost a workshop run). A later edit of the same
+    2026-12-11: a blank line with spaces in 2.48 cost a workshop run) and without the characters
+    ruff calls ambiguous (draft_checks.mechanical_line). A later edit of the same
     file that quotes such a line in its old text quotes it as the earlier edit now writes it (live
     2026-12-11: the spaces were taken out after the check, and that edit no longer occurred in the
     workshop's file). ``(edits, files after them)``; unchanged when they would not fit exactly."""
@@ -193,16 +194,20 @@ def tidy_edits(
         old = e.get("old")
         if old is not None and dirty:
             old = "".join(
-                (ln.rstrip(" \t\n") + "\n" if ln.endswith("\n") else ln.rstrip(" \t"))
-                if ln.rstrip("\n") in dirty
-                else ln
+                draft_checks.mechanical(path, ln) if ln.rstrip("\n") in dirty else ln
                 for ln in old.splitlines(keepends=True)
             )
-        dirty.update(ln for ln in e["new"].splitlines() if ln != ln.rstrip(" \t"))
-        tidied.append(
-            {**e, **({"old": old} if old is not None else {}),
-             "new": draft_checks.without_trailing_spaces(e["new"])}
-        )  # fmt: skip
+        live_lines = set((live.get(path) or "").splitlines())
+        new = "".join(
+            ln if ln.rstrip("\n") in live_lines else draft_checks.mechanical(path, ln)
+            for ln in e["new"].splitlines(keepends=True)
+        )
+        dirty.update(
+            ln
+            for ln in e["new"].splitlines()
+            if ln not in live_lines and ln != draft_checks.mechanical_line(path, ln)
+        )
+        tidied.append({**e, **({"old": old} if old is not None else {}), "new": new})
     if tidied == edits:
         return edits, after
     state = dict(live)

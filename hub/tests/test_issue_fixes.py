@@ -577,7 +577,7 @@ async def test_a_new_file_of_a_draft_must_not_exist_yet(client: TestClient) -> N
 
     service = _service(client, Reading())
     # a test file that exists gets the next free name (1.15): no refusal, the draft is renamed
-    old = [{"path": "hub/tests/test_old.py", "content": "x"}]
+    old = [{"path": "hub/tests/test_old.py", "content": "X = 1\n"}]
     assert (await service.verify(USER, [], old))[1] == []
     assert old[0]["path"] == "hub/tests/test_old_2.py"
     # any other file that exists is still refused: the write would replace it
@@ -585,7 +585,7 @@ async def test_a_new_file_of_a_draft_must_not_exist_yet(client: TestClient) -> N
         USER, [], [{"path": "hub/src/topcoat_hub/x.py", "content": "x"}]
     )
     assert "exists already" in problem
-    new = [{"path": "hub/tests/test_new.py", "content": "x"}]
+    new = [{"path": "hub/tests/test_new.py", "content": "X = 1\n"}]
     assert (await service.verify(USER, [], new))[1] == []
 
 
@@ -1273,6 +1273,25 @@ def test_spaces_at_line_ends_go_and_a_later_edit_still_fits_exactly() -> None:
         assert text.count(e["old"]) == 1
         text = text.replace(e["old"], e["new"], 1)
     assert text == state[path] == "def a():\n    x = 2\n\n    return x\n"
+
+
+def test_an_en_dash_in_an_edit_goes_and_a_later_edit_still_fits() -> None:
+    """RUF002 (live 2026-12-15): the dash is replaced in the lines the edit writes, and a later edit
+    that quotes such a line quotes it as it now stands."""
+    path = "hub/src/topcoat_hub/x.py"
+    live = {path: "def a():\n    return 1\n"}
+    edits = [
+        {"path": path, "old": "    return 1\n", "new": "    # rows 1\u20133\n    return 1\n"},
+        {"path": path, "old": "    # rows 1\u20133\n", "new": "    # rows 1\u20134\n"},
+    ]
+    fitted, problems, after = fx.check_edits(edits, live)
+    assert problems == []
+    tidied, state = fx.tidy_edits(fitted, live, after)
+    text = live[path] or ""
+    for e in tidied:
+        assert text.count(e["old"]) == 1
+        text = text.replace(e["old"], e["new"], 1)
+    assert text == state[path] == "def a():\n    # rows 1-4\n    return 1\n"
 
 
 def test_the_quick_check_runs_the_tests_of_what_a_draft_edits() -> None:

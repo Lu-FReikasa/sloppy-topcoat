@@ -22,6 +22,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
+from topcoat_hub import draft_lint
 from topcoat_hub.code_symbols import parse_python
 
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
@@ -218,6 +219,46 @@ def without_trailing_spaces(text: str) -> str:
     return _TRAILING.sub("", text)
 
 
+# The characters ruff calls ambiguous (RUF001-003) that a model copies from German text, with what
+# ruff means (live 2026-12-15/16: an en dash in docstrings and test strings of the sheets and the
+# passages drafts, ten findings, each a failed workshop run). The quotes only in a comment line:
+# in a string one could end it ('it' U+2019 's' would become 'it's'). Checked against ruff 0.17:
+# the em dash and the German quotes are not reported.
+CONFUSABLES = {
+    "\u2013": "-",  # en dash
+    "\u2212": "-",  # minus sign
+    "\u2011": "-",  # non-breaking hyphen
+    "\u2010": "-",  # hyphen
+    "\u00d7": "x",  # multiplication sign
+    "\u00a0": " ",  # no-break space
+}
+COMMENT_CONFUSABLES = {"\u2018": "'", "\u2019": "'"}
+_CONFUSABLE = re.compile("[" + "".join(CONFUSABLES) + "]")
+_COMMENT_CONFUSABLE = re.compile("[" + "".join(COMMENT_CONFUSABLES) + "]")
+
+
+def mechanical_line(path: str, line: str) -> str:
+    """One line of a draft as the mechanical fixes leave it: no spaces at its end, and in Python no
+    character ruff calls ambiguous. A line with ``noqa`` is left as it was meant."""
+    line = line.rstrip(" \t")
+    if not path.endswith(".py") or "noqa" in line:
+        return line
+    line = _CONFUSABLE.sub(lambda m: CONFUSABLES[m.group(0)], line)
+    if line.lstrip().startswith("#"):
+        line = _COMMENT_CONFUSABLE.sub(lambda m: COMMENT_CONFUSABLES[m.group(0)], line)
+    return line
+
+
+def mechanical(path: str, text: str) -> str:
+    """:func:`mechanical_line` for every line of ``text``."""
+    return "".join(
+        mechanical_line(path, ln.rstrip("\n")) + "\n"
+        if ln.endswith("\n")
+        else mechanical_line(path, ln)
+        for ln in text.splitlines(keepends=True)
+    )
+
+
 def without_unused_unpacked(path: str, text: str) -> tuple[str, list[str]]:
     """``(text, names)``: in the functions of a Python file, a name bound by unpacking (``a, b =
     ...``, ``for a, b in ...``) and never read in that function gets a leading underscore (ruff
@@ -346,11 +387,24 @@ def _unbound_names(tree: ast.Module) -> set[str]:
     return read - bound
 
 
-def new_name_problems(path: str, text: str, before: str | None) -> list[str]:
-    """Names the draft reads and binds nowhere, and imports it never uses, that the file did not
-    have ``before`` (ruff F821 / F401 in the workshop's gate). Live 2026-12-16: 2.58 used
-    ``logger`` without defining it, 2.56 imported ``parse`` and ``write`` unused; the check after
-    the steps saw neither, so the whole draft failed for a line."""
+# Where a name a model often reads without importing comes from: said in the finding, so the mend
+# writes the import instead of guessing (live 2026-12-12: MagicMock twice; 2026-12-16: logger in
+# 2.58, GatewayError in three drafts of the reserve fallback).
+KNOWN_SOURCES = {
+    "MagicMock": "import it: from unittest.mock import MagicMock",
+    "AsyncMock": "import it: from unittest.mock import AsyncMock",
+    "patch": "import it: from unittest.mock import patch",
+    "SimpleNamespace": "import it: from types import SimpleNamespace",
+    "Any": "import it: from typing import Any",
+    "pytest": "import it: import pytest",
+    "GatewayError": "import it: from topcoat_hub.gateway import GatewayError",
+    "logger": "the hub's modules log with log = logging.getLogger(__name__), write log",
+}
+
+
+def new_undefined_names(path: str, text: str, before: str | None) -> list[str]:
+    """Names the draft reads and binds nowhere that the file did not have ``before`` (ruff F821):
+    certain to fail the workshop's gate."""
     if not path.endswith(".py"):
         return []
     try:
@@ -358,19 +412,32 @@ def new_name_problems(path: str, text: str, before: str | None) -> list[str]:
     except SyntaxError:
         return []
     old_unbound: set[str] = set()
-    old_unused: set[str] = set()
     if before:
         with contextlib.suppress(SyntaxError):
             old_unbound = _unbound_names(parse_python(before))
-        old_unused = {p.split(": ", 1)[1] for p in unused_imports(path, before)}
-    found: list[str] = []
     unbound = _unbound_names(tree) - old_unbound
     first: dict[str, int] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and node.id in unbound:
             first[node.id] = min(first.get(node.id, node.lineno), node.lineno)
+    found: list[str] = []
     for name, line in sorted(first.items(), key=lambda x: x[1]):
-        found.append(f"{path}:{line}: name {name} is not defined (no import or definition)")
+        hint = f": {KNOWN_SOURCES[name]}" if name in KNOWN_SOURCES else ""
+        found.append(f"{path}:{line}: name {name} is not defined (no import or definition){hint}")
+    return found
+
+
+def new_name_problems(path: str, text: str, before: str | None) -> list[str]:
+    """Names the draft reads and binds nowhere, and imports it never uses, that the file did not
+    have ``before`` (ruff F821 / F401 in the workshop's gate). Live 2026-12-16: 2.58 used
+    ``logger`` without defining it, 2.56 imported ``parse`` and ``write`` unused; the check after
+    the steps saw neither, so the whole draft failed for a line."""
+    if not path.endswith(".py"):
+        return []
+    old_unused: set[str] = set()
+    if before:
+        old_unused = {p.split(": ", 1)[1] for p in unused_imports(path, before)}
+    found = new_undefined_names(path, text, before)
     found += [p for p in unused_imports(path, text) if p.split(": ", 1)[1] not in old_unused]
     return found
 
@@ -518,9 +585,9 @@ def tidy(path: str, text: str) -> tuple[str, list[str]]:
     if not path.endswith((".py", ".ts", ".tsx")):
         return text, []
     notes: list[str] = []
-    clean = without_trailing_spaces(text)
+    clean = mechanical(path, text)
     if clean != text:
-        notes.append(f"{path}: spaces at line ends removed")
+        notes.append(f"{path}: spaces at line ends and ambiguous characters removed")
     clean, renamed = without_unused_unpacked(path, clean)
     if renamed:
         notes.append(f"{path}: unused unpacked names marked with _ ({', '.join(renamed)})")
@@ -1376,7 +1443,13 @@ async def draft_problems(
     of the modules they import."""
     problems: list[str] = []
     for path, text in files.items():
-        problems += file_problems(path, text, new=path in new, before=(before or {}).get(path))
+        was = (before or {}).get(path)
+        problems += file_problems(path, text, new=path in new, before=was)
+        # what the workshop's ruff refuses for certain, over the WHOLE draft: the checks after the
+        # steps see only this round's steps (live 2026-12-16: a draft built on an earlier one used
+        # GatewayError without importing it; its steps had nothing to do, nothing was checked)
+        problems += new_undefined_names(path, text, was)
+        problems += draft_lint.new_ruff_problems(path, text, was)
     problems += await import_problems(files, read)
     problems += await attribute_problems(files, read, before)
     problems += await catalogue_problems(files, read)
