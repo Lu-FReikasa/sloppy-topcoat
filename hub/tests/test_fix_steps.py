@@ -396,8 +396,10 @@ def test_a_plan_the_person_gave_may_have_finer_steps() -> None:
     """Live 2026-11-21: the plan of issue 2.10 needed ten small steps; six is the models' limit."""
     steps = [{"path": PATH, "symbol": f"f{n}", "do": "x"} for n in range(1, 11)]
     doc = {"summary": "s", "steps": steps, "test": {"path": "hub/tests/test_x.py", "do": "t"}}
-    _plan, problems = fs.parse_plan(json.dumps(doc))
-    assert problems == [f"at most {fs.MAX_FIX_STEPS} steps"]
+    _plan, [problem] = fs.parse_plan(json.dumps(doc))
+    # live 2026-12-18, 2.56: the bare limit was refused twice; the refusal says what to join
+    assert problem.startswith(f"at most {fs.MAX_FIX_STEPS} steps, the plan has 10: join steps")
+    assert f"{PATH} (steps 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)" in problem
     plan, problems = fs.parse_plan(json.dumps({**doc, "given": True}))
     assert problems == [] and plan is not None and len(plan.steps) == 10
 
