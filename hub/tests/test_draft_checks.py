@@ -641,6 +641,26 @@ def test_a_close_name_is_offered_before_the_whole_list() -> None:
     assert dc.offered_instead("x = (", "a") == ""
 
 
+def test_a_missing_function_is_answered_with_the_method_that_does_it() -> None:
+    """Live 2026-12-18 (2.56): ``transpose_chord`` from chords.py, which has ``Chord.transpose``
+    and ``parse_chord(text) -> Chord``; offered only parse_chord, the mend did not find it."""
+    chords = (
+        "class Key:\n    def transpose(self, semitones: int) -> 'Key':\n        return self\n\n\n"
+        "class Chord:\n"
+        "    def transpose(self, semitones: int) -> 'Chord':\n        return self\n\n"
+        "    def _spell(self) -> str:\n        return ''\n\n\n"
+        "def parse_chord(text: str, german: bool = False) -> Chord | None:\n    return None\n"
+    )
+    offered = dc.offered_instead(chords, "transpose_chord")
+    assert offered.startswith(
+        "; it has: Chord.transpose(self, semitones: int) -> 'Chord' (a Chord comes from "
+        "parse_chord(text: str, german: bool=False) -> Chord | None)"
+    )
+    assert "Key.transpose" not in offered  # one word fewer in common
+    assert "parse_chord(text: str, german: bool=False) -> Chord | None" in offered
+    assert dc.methods_for(dc.parse_python(chords), {}, "transpose_chord") == []
+
+
 def test_a_syntax_error_says_its_line() -> None:
     path = "hub/src/topcoat_hub/x.py"
     [problem] = dc.syntax_problems(path, "def f():\n    return (1,\n\nx = ]\n")

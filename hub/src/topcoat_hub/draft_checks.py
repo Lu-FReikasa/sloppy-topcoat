@@ -542,7 +542,49 @@ def offered_instead(source: str, wanted: str) -> str:
         _signature(d) if isinstance(d := defs[n], (ast.FunctionDef, ast.AsyncFunctionDef)) else n
         for n in picked
     ]
-    return f"; it has: {'; '.join(shown)}" if shown else ""
+    # always, and first: a close name may only look alike (parse_chord for transpose_chord)
+    methods = methods_for(tree, defs, wanted)
+    return f"; it has: {'; '.join(methods + shown)}" if methods or shown else ""
+
+
+def _words(name: str) -> set[str]:
+    return {w.lower() for w in re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", name)}
+
+
+def methods_for(tree: ast.Module, defs: Mapping[str, ast.stmt], wanted: str) -> list[str]:
+    """Methods whose class and name say what a missing module function's name says, with the
+    module functions that give an object of the class (live 2026-12-18, 2.56: the draft imported
+    ``transpose_chord`` from chords.py, which has ``Chord.transpose`` and ``parse_chord(text) ->
+    Chord``; offered only the module's functions, the mend did not find it)."""
+    want = _words(wanted)
+    ranked: list[tuple[int, str]] = []
+    for cname, cls in defs.items():
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        for m in cls.body:
+            if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)) and not m.name.startswith(
+                "_"
+            ):
+                hit = len(want & (_words(cname) | _words(m.name)))
+                if hit and want & _words(m.name):
+                    ranked.append((-hit, f"{cname}.{_signature(m)}{_maker(tree, cname)}"))
+    ranked.sort()
+    best = ranked[0][0] if ranked else 0
+    return [text for score, text in ranked if score == best][:3]
+
+
+def _maker(tree: ast.Module, cname: str) -> str:
+    """`` (a Chord comes from parse_chord(...))``: a module function that returns the class."""
+    word = re.compile(rf"\b{re.escape(cname)}\b")
+    for n in tree.body:
+        if (
+            isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and n.returns is not None
+            and not n.name.startswith("_")
+            and word.search(ast.unparse(n.returns))
+        ):
+            return f" (a {cname} comes from {_signature(n)})"
+    return ""
 
 
 def class_companions(tree: ast.Module, cname: str, attrs: set[str]) -> str:
