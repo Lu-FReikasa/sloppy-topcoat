@@ -2914,6 +2914,27 @@
     "viewBoard": "Board",
     "viewSwitch": "Ansicht",
     "today": "Heute",
+    "approvals": {
+      "title": "Wartet auf dich",
+      "nav": "Wartet auf dich",
+      "intro": "Nur was deinen Klick braucht: Fixe, die die Werkstatt bestanden haben, und Änderungen, die Agenten vorschlagen.",
+      "loading": "Lädt …",
+      "empty": "Gerade wartet nichts auf dich.",
+      "fixes": "Fixe zum Einspielen",
+      "changeSets": "Änderungen, die Agenten vorschlagen",
+      "files": "Dateien, die er ändert",
+      "tests": "Werkstatt",
+      "testsPassed": "bestanden",
+      "diff": "Diff zeigen",
+      "rollout": "Auf den Hub einspielen",
+      "queued": "{{number}} ist eingereiht, der Hub startet in ein paar Sekunden neu.",
+      "stale": "{{count}} ältere Vorschläge (über eine Woche) sind ausgeblendet.",
+      "why": {
+        "base_changed": "Auf einem älteren Stand des Hubs gebaut: wird erst neu gebaut, dann ist er einspielbar.",
+        "already_live": "Auf dem Hub läuft schon ein Fix zu dieser Meldung.",
+        "other": "Lässt sich hier nicht einspielen."
+      }
+    },
     "todayTitle": "Heute",
     "todayEmpty": "Nichts ist fällig. Schönen Tag.",
     "overdue": "Überfällig",

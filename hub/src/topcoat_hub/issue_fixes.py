@@ -1059,6 +1059,17 @@ class FixService:
             raise FixError(404, "not_found", "no such fix")
         return row
 
+    async def waiting(self, user_id: uuid.UUID) -> list[IssueFix]:
+        """The fixes that passed the workshop and wait for the person's roll-out click."""
+        async with self.sessionmaker() as db:
+            return list(
+                await db.scalars(
+                    select(IssueFix)
+                    .where(IssueFix.user_id == user_id, IssueFix.state == "passed")
+                    .order_by(IssueFix.updated_at.desc())
+                )
+            )
+
     async def live_fixes(self, user_id: uuid.UUID) -> list[IssueFix]:
         async with self.sessionmaker() as db:
             return list(
@@ -1982,6 +1993,8 @@ class FixService:
                 continue
             outcome = str(result.get("state") or "")
             state = {"live": "live", "rolled_back": "rolled_back"}.get(outcome, "refused")
+            if state == "live":
+                await self._issue_done(fix)
             await self._set(
                 fix.id,
                 state=state,
@@ -1992,6 +2005,23 @@ class FixService:
             )
             done += 1
         return done
+
+    async def _issue_done(self, fix: IssueFix) -> None:
+        """A fix that runs on the hub closes its issue: it no longer waits for anyone. An issue the
+        person closed or dropped meanwhile stays as it is."""
+        from topcoat_hub.project_errors import ProjectError
+        from topcoat_hub.project_events import SYSTEM
+        from topcoat_hub.project_store import ProjectStore
+
+        store = ProjectStore(self.sessionmaker).with_actor(SYSTEM)
+        try:
+            issue = await store.get_node(fix.user_id, fix.issue_id)
+            if issue.status in ("todo", "in_progress", "in_review", "blocked"):
+                await store.update_node(
+                    fix.user_id, issue.id, revision=issue.revision, status="done"
+                )
+        except ProjectError:
+            log.info("fix %s is live, its issue could not be closed", fix.id)
 
     async def _infra(self, fix_id: uuid.UUID, message: str) -> None:
         await self._set(fix_id, state="draft", error=f"infra: {message}"[:2000])

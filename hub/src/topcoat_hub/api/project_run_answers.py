@@ -248,6 +248,9 @@ class ChangeSetList(Answer):
 class FixIssue(Answer):
     number: str
     title: str
+    # the list of waiting approvals opens the issue
+    id: str | None = None
+    project_id: str | None = None
 
 
 class FixOut(Answer):
@@ -312,3 +315,20 @@ class IssueFixes(Answer):
 
 class LiveFixes(Answer):
     fixes: list[FixOut]
+
+
+class WaitingFix(FixOut):
+    """A fix that passed the workshop: ``current`` when it was made on the code that runs, so the
+    click can roll it out; else ``why`` says what stands in the way (made again first)."""
+
+    current: bool
+    why: str | None = None
+
+
+class Approvals(Answer):
+    """What waits for the person's click (Akten, "Wartet auf dich"): fixes to roll out and change
+    sets to apply. Change sets older than ``STALE_DAYS`` are counted, not listed."""
+
+    fixes: list[WaitingFix]
+    change_sets: list[ChangeSetOut]
+    stale_change_sets: int

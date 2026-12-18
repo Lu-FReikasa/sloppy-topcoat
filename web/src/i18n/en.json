@@ -2914,6 +2914,27 @@
     "viewBoard": "Board",
     "viewSwitch": "View",
     "today": "Today",
+    "approvals": {
+      "title": "Waiting for you",
+      "nav": "Waiting for you",
+      "intro": "Only what needs your click: fixes that passed the workshop and changes the agents propose.",
+      "loading": "Loading …",
+      "empty": "Nothing waits for you.",
+      "fixes": "Fixes to roll out",
+      "changeSets": "Changes the agents propose",
+      "files": "Files it changes",
+      "tests": "Workshop",
+      "testsPassed": "passed",
+      "diff": "Show the diff",
+      "rollout": "Roll out onto the hub",
+      "queued": "{{number}} is queued; the hub restarts in a few seconds.",
+      "stale": "{{count}} older proposals (more than a week) are not shown.",
+      "why": {
+        "base_changed": "Made on an older state of the hub: it is made again before it can be rolled out.",
+        "already_live": "The hub already runs a fix of this issue.",
+        "other": "Cannot be rolled out from here."
+      }
+    },
     "todayTitle": "Today",
     "todayEmpty": "Nothing is due. Enjoy the day.",
     "overdue": "Overdue",

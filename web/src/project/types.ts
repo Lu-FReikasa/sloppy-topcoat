@@ -220,6 +220,23 @@ export interface IssueFix {
   updated_at: string | null;
 }
 
+/** A fix that passed the workshop, on the approvals list (hub GET /api/project/approvals). */
+export interface WaitingFix extends IssueFix {
+  /** made on the code that runs: the click can roll it out */
+  current: boolean;
+  /** else why not (base_changed, already_live) */
+  why?: string | null;
+  issue?: { id?: string | null; project_id?: string | null; number: string; title: string } | null;
+}
+
+/** What waits for the person's click (Akten, "Waiting for you"). */
+export interface Approvals {
+  fixes: WaitingFix[];
+  change_sets: ProjectChangeSet[];
+  /** pending change sets older than a week, counted only */
+  stale_change_sets: number;
+}
+
 /** The settled plan of an issue's investigation (hub issue_investigation.py), carried out in steps. */
 export interface IssuePlan {
   summary: string;

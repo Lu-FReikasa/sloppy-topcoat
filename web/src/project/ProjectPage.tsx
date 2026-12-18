@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { ablagen, shelve } from "./ablagen";
+import { ApprovalsPage } from "./ApprovalsPage";
 import { NodeDetail, type SaveNotice } from "./NodeDetail";
 import { NewProject } from "./ProjectForms";
 import { ProjectSettings } from "./ProjectSettings";
@@ -16,6 +17,7 @@ import "./project.css";
 import { useScrollportHeight } from "./scrollport";
 import { useProjectDetail } from "./useProjectDetail";
 import {
+  APPROVALS,
   SETTINGS,
   TEMPLATES,
   TODAY,
@@ -57,6 +59,14 @@ export function ProjectPage({
   // the outcome of a save in the open node's panel, said beside its Save button: the page's own
   // line stands at the top of the tree, which is scrolled away or covered by the panel
   const [saveNotice, setSaveNotice] = useState<SaveNotice | null>(null);
+  // what waits for the person's click ("Waiting for you"), counted for its entry in the tree
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => {
+    api
+      .projectApprovals()
+      .then((a) => setWaiting(a.fixes.filter((f) => f.current).length + a.change_sets.length))
+      .catch(() => undefined);
+  }, [api]);
 
   // only a stale revision is "changed meanwhile"; every other 409 (a fix made on an older code,
   // one run of its kind going) says the hub's own reason
@@ -244,6 +254,16 @@ export function ProjectPage({
           <li>
             <button
               type="button"
+              className={`project-row project-row-approvals${selected === APPROVALS ? " is-selected" : ""}`}
+              onClick={() => select(APPROVALS)}
+            >
+              <span className="project-name">{t("project.approvals.nav")}</span>
+              {waiting > 0 && <span className="project-count">{waiting}</span>}
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
               className={`project-row${selected === TODAY ? " is-selected" : ""}`}
               onClick={() => select(TODAY)}
             >
@@ -401,6 +421,33 @@ export function ProjectPage({
                 setError(null);
                 setMessage(m);
                 void loadList();
+              }}
+            />
+          </>
+        ) : selected === APPROVALS ? (
+          <>
+            {error && (
+              <p role="alert" className="project-error">
+                {error}
+              </p>
+            )}
+            {message && (
+              <p role="status" className="project-ok">
+                {message}
+              </p>
+            )}
+            <ApprovalsPage
+              api={api}
+              tick={tick}
+              onError={fail}
+              onCount={setWaiting}
+              onDone={(m) => {
+                setError(null);
+                setMessage(m);
+              }}
+              onOpen={(projectId, id) => {
+                select(projectId);
+                setNodeId(id);
               }}
             />
           </>
