@@ -669,6 +669,37 @@
     "title": "ApplyBody",
     "type": "object"
    },
+   "Approvals": {
+    "additionalProperties": false,
+    "description": "What waits for the person's click (Akten, \"Wartet auf dich\"): fixes to roll out and change\nsets to apply. Change sets older than ``STALE_DAYS`` are counted, not listed.",
+    "properties": {
+     "change_sets": {
+      "items": {
+       "$ref": "#/components/schemas/ChangeSetOut"
+      },
+      "title": "Change Sets",
+      "type": "array"
+     },
+     "fixes": {
+      "items": {
+       "$ref": "#/components/schemas/WaitingFix"
+      },
+      "title": "Fixes",
+      "type": "array"
+     },
+     "stale_change_sets": {
+      "title": "Stale Change Sets",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "fixes",
+     "change_sets",
+     "stale_change_sets"
+    ],
+    "title": "Approvals",
+    "type": "object"
+   },
    "ArchiveRule": {
     "additionalProperties": false,
     "properties": {
@@ -5652,9 +5683,31 @@
    "FixIssue": {
     "additionalProperties": false,
     "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
      "number": {
       "title": "Number",
       "type": "string"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
      },
      "title": {
       "title": "Title",
@@ -25244,6 +25297,215 @@
     "title": "ViewPatch",
     "type": "object"
    },
+   "WaitingFix": {
+    "additionalProperties": false,
+    "description": "A fix that passed the workshop: ``current`` when it was made on the code that runs, so the\nclick can roll it out; else ``why`` says what stands in the way (made again first).",
+    "properties": {
+     "base_commit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Base Commit"
+     },
+     "branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Branch"
+     },
+     "commit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Commit"
+     },
+     "core_paths": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Core Paths",
+      "type": "array"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
+     "diff": {
+      "title": "Diff",
+      "type": "string"
+     },
+     "diff_sha256": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Diff Sha256"
+     },
+     "edits": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Edits",
+      "type": "array"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "failure_print": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Failure Print"
+     },
+     "files": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Files",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "issue": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FixIssue"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "issue_id": {
+      "title": "Issue Id",
+      "type": "string"
+     },
+     "rollout": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rollout"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "summary": {
+      "title": "Summary",
+      "type": "string"
+     },
+     "tests": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tests"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "why": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Why"
+     }
+    },
+    "required": [
+     "id",
+     "issue_id",
+     "summary",
+     "state",
+     "edits",
+     "files",
+     "branch",
+     "base_commit",
+     "commit",
+     "diff",
+     "diff_sha256",
+     "core_paths",
+     "tests",
+     "rollout",
+     "error",
+     "failure_print",
+     "created_at",
+     "updated_at",
+     "current"
+    ],
+    "title": "WaitingFix",
+    "type": "object"
+   },
    "WakeSent": {
     "additionalProperties": false,
     "properties": {
@@ -36912,6 +37174,25 @@
      }
     },
     "summary": "Akte Size"
+   }
+  },
+  "/api/project/approvals": {
+   "get": {
+    "description": "What waits for the person's click: fixes that passed the workshop and change sets of the\nagents. Read only; the clicks go to the routes that exist (roll-out, apply, refuse).",
+    "operationId": "approvals_api_project_approvals_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Approvals"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Approvals"
    }
   },
   "/api/project/batches/{batch_id}": {

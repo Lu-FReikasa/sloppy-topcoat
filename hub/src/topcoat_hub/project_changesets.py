@@ -1319,6 +1319,16 @@ class ChangeSetStore:
             )
             return list(rows)
 
+    async def pending(self, user_id: uuid.UUID) -> list[ProjectChangeSet]:
+        """Every change set of the person that waits for a decision, newest first."""
+        async with self.sm() as db:
+            rows = await db.scalars(
+                select(ProjectChangeSet)
+                .where(ProjectChangeSet.status == "pending", owned(ProjectChangeSet, user_id))
+                .order_by(ProjectChangeSet.created_at.desc())
+            )
+            return list(rows)
+
     async def _claim(self, user_id: uuid.UUID, row: ProjectChangeSet) -> None:
         if row.content_hash != content_hash(str(row.project_id), row.operations):
             raise ChangeSetError(409, "tampered", "the change set no longer matches its hash")

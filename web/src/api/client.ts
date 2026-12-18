@@ -2042,6 +2042,11 @@ export class ApiClient {
     );
   }
 
+  /** What waits for the person's click: fixes to roll out and change sets (Akten, "Waiting for you"). */
+  projectApprovals(): Promise<import("../project/types").Approvals> {
+    return this.request("GET", "/api/project/approvals");
+  }
+
   /** The roll-out click names the print of the diff the card showed (`diff_sha256`). */
   async rolloutFix(
     id: string,

@@ -1377,3 +1377,46 @@ async def test_the_self_test_scope_replaces_the_click_until_it_is_revoked(
     after = await service.create(USER, issue.id, uuid.uuid4(), "y", GOOD["edits"], [])
     assert await service.self_test() is None
     assert (await service.get(USER, after.id)).state == "draft"
+
+
+@pytest.mark.asyncio
+async def test_approvals_list_the_waiting_fix_and_its_issue_closes_once_live(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Akten "Wartet auf dich": a fix that passed is listed with its issue; ``current`` says whether
+    the click can roll it out on the code that runs. Once the host reports it live, its issue is
+    done and the list is empty (2.65/2.66 stayed in_review while live, 2026-12-18)."""
+    issue = await _issue(client)
+    (tmp_path / "request").mkdir()
+    service = _service(client, FakeTools(), spool=tmp_path)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    before = client.app.state.fixes
+    client.app.state.fixes = service
+    try:
+        monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
+        stale = client.get("/api/project/approvals", headers=AUTH).json()
+        [item] = [f for f in stale["fixes"] if f["id"] == str(fix.id)]
+        assert item["current"] is False and item["why"] == "base_changed"
+        assert item["issue"]["number"] == issue.number
+        assert item["issue"]["project_id"] == str(issue.project_id)
+
+        monkeypatch.setattr(fx.build_info, "BUILD", "643dde6-overlay")
+        [item] = [
+            f
+            for f in client.get("/api/project/approvals", headers=AUTH).json()["fixes"]
+            if f["id"] == str(fix.id)
+        ]
+        assert item["current"] is True and "why" not in item
+        await service.rollout(ADMIN, fix.id, item["diff_sha256"])
+        (tmp_path / "done").mkdir()
+        (tmp_path / "done" / f"{fix.id}.json").write_text(
+            json.dumps({"state": "live", "build": "643dde6-overlay+fix-1", "message": "ok"})
+        )
+        after = client.get("/api/project/approvals", headers=AUTH).json()
+        assert all(f["id"] != str(fix.id) for f in after["fixes"])
+    finally:
+        client.app.state.fixes = before
+    closed = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
+    assert closed.status == "done"
