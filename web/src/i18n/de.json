@@ -1353,7 +1353,10 @@
       "voice_background_after_seconds": "Sekunden, die die Live-Stimme auf den ersten Satz einer Antwort wartet; danach läuft die Antwort im Hintergrund weiter und wird angesagt, wenn sie fertig ist (0 = immer warten).",
       "voice_route_hold_ms": "Millisekunden, die die Live-Stimme die Antwort des Sprachmodells zurückhält, während sie entscheidet, ob der Agent die Äußerung übernimmt (0 = nicht zurückhalten: beide können antworten).",
       "voice_pause_ms": "Millisekunden Stille, nach denen eine Äußerung der Person in der Live-Stimme zu Ende ist."
-    }
+    },
+    "saveBar": "Ungespeicherte Änderungen",
+    "discard": "Verwerfen",
+    "changedCount": "Geänderte Werte: {{count}}"
   },
   "serverScope": {
     "hint": {

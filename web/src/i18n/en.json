@@ -1353,7 +1353,10 @@
       "voice_background_after_seconds": "Seconds the live voice waits for the first sentence of an answer; after that the answer goes on in the background and is announced when it is done (0 = always wait).",
       "voice_route_hold_ms": "Milliseconds the live voice holds the speech model's answer while it decides whether the agent takes the utterance (0 = no hold: both may answer).",
       "voice_pause_ms": "Milliseconds of quiet that end an utterance of the person in the live voice."
-    }
+    },
+    "saveBar": "Unsaved changes",
+    "discard": "Discard",
+    "changedCount": "Changed values: {{count}}"
   },
   "serverScope": {
     "hint": {
