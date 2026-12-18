@@ -1223,6 +1223,21 @@ class FixService:
                 log.warning("fix check: %s could not be read, it is not checked (%s)", path, exc)
         return files
 
+    async def search_live(self, user_id: uuid.UUID, pattern: str, path: str) -> list[str]:
+        """The files under ``path`` of the live code with a line that matches the extended regular
+        expression ``pattern`` (``repo.search``), in the order found; [] when no workshop is there
+        or the search fails (a caller reads on without)."""
+        caller = Caller(user_id, True, "agent", application="dev")
+        args = {"repo": LIVE_REPO, "query": pattern, "path": path, "regex": True}
+        try:
+            node = await self._live_node(caller)
+            out = await self._read(caller, node, "repo.search", args)
+        except Exception as exc:
+            log.warning("live search %r under %s: nothing found (%s)", pattern, path, exc)
+            return []
+        lines = str(out.get("text") or "").splitlines() if isinstance(out, dict) else []
+        return list(dict.fromkeys(ln.split(":", 1)[0] for ln in lines if ":" in ln))
+
     async def outline_live(self, user_id: uuid.UUID, path: str) -> list[dict[str, Any]]:
         """The workshop's map of ``path`` in the live code (``repo.outline``, plan step 1.11): its
         files with their named places and lines; [] when no workshop or a node without the

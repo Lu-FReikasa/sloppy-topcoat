@@ -26,7 +26,14 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from topcoat_hub import code_rules, code_symbols, draft_checks, draft_lint, interfaces
+from topcoat_hub import (
+    code_rules,
+    code_symbols,
+    draft_checks,
+    draft_lint,
+    fix_examples,
+    interfaces,
+)
 from topcoat_hub.blocks.builtin import MAX_FIX_STEPS
 from topcoat_hub.issue_fixes import (
     MAX_EDITS,
@@ -885,7 +892,12 @@ def nearest_tests(path: str) -> list[str]:
     return []
 
 
-async def test_context(plan: "Plan", state: dict[str, str | None], read: "Read") -> str:
+async def test_context(
+    plan: "Plan",
+    state: dict[str, str | None],
+    read: "Read",
+    search: fix_examples.Search | None = None,
+) -> str:
     """What the test step is shown besides the changes (live 2026-12-10: tests of 2.28, 2.31 and
     2.32 called a function with the wrong arguments, imported a fake from the module under test
     and built objects in the wrong type, because the step saw none of it): the signatures of the
@@ -928,10 +940,29 @@ async def test_context(plan: "Plan", state: dict[str, str | None], read: "Read")
                     f"module under test\n{head}"
                 )
                 break
+    steps = [(s.path, s.symbol, s.where) for s in plan.steps]
+    parts += await fix_examples.example_sections(
+        steps, state, read, search, nearest_tests, plan.test_path
+    )
     return "\n\n".join(parts)
 
 
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
+
+
+def test_step_text(plan: Plan, total: int) -> str:
+    """What the last step, the new test file, is told to do."""
+    how = (
+        'A vitest file of the GUI: import { describe, expect, it } from "vitest", '
+        "render with @testing-library/react, import the changed module by its relative "
+        "path; test what the steps changed. The workshop runs ESLint and the type check "
+        "first: never the type any, no import you do not use; build test data in the "
+        "real type (`{ ... } as unknown as WorkCard`, importing the type), never as "
+        "Record<string, unknown> where a typed prop is expected (live 2026-12-10: 2.31)."
+        if plan.test_path.startswith("web/")
+        else "Import from topcoat_hub, plain pytest functions; test what the steps changed."
+    )
+    return f"Step {total} of {total}: the NEW test file {plan.test_path}\n{plan.test_do}\n{how}"
 
 
 def check_step_answer(
@@ -1122,6 +1153,7 @@ async def run_steps(
     plan_answer: str,
     planner: str,
     base: tuple[list[dict[str, str]], list[dict[str, str]]] | None = None,
+    search: fix_examples.Search | None = None,
 ) -> Outcome:
     """The plan of ``issue_steps`` (``plan_answer``, written by ``planner``) carried out step by
     step. ``ask(program, inputs)`` runs ``issue_steps`` or ``fix_step`` and gives its answer and
@@ -1313,20 +1345,8 @@ async def run_steps(
     inputs = {
         "task": task,
         "plan": overview,
-        "step": (
-            f"Step {total} of {total}: the NEW test file {plan.test_path}\n{plan.test_do}\n"
-            + (
-                'A vitest file of the GUI: import { describe, expect, it } from "vitest", '
-                "render with @testing-library/react, import the changed module by its relative "
-                "path; test what the steps changed. The workshop runs ESLint and the type check "
-                "first: never the type any, no import you do not use; build test data in the "
-                "real type (`{ ... } as unknown as WorkCard`, importing the type), never as "
-                "Record<string, unknown> where a typed prop is expected (live 2026-12-10: 2.31)."
-                if plan.test_path.startswith("web/")
-                else "Import from topcoat_hub, plain pytest functions; test what the steps changed."
-            )
-        ),
-        "code": await test_context(plan, state, read),
+        "step": test_step_text(plan, total),
+        "code": await test_context(plan, state, read, search),
         "done": done_text(),
         "hint": "",
     }

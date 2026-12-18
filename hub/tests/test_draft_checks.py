@@ -145,6 +145,28 @@ def test_unused_python_imports_are_taken_out() -> None:
     compile(fixed, "x", "exec")
 
 
+def test_a_name_only_in_a_docstring_or_comment_is_unused() -> None:
+    """Live 2.56: ``chords`` stood only in a docstring; ruff F401 failed the gate."""
+    text = (
+        '"""Edits of a sheet."""\n\n'
+        "from topcoat_hub.sheets import chordpro, chords\n"
+        "from typing import TYPE_CHECKING\n"
+        "import json  # json is mentioned here only\n\n"
+        "if TYPE_CHECKING:\n    from x import Y\n\n"
+        "def f(s: 'Y') -> str:\n"
+        '    """Shift all chords of ``s``."""\n'
+        "    return chordpro.parse(s).chords\n"
+    )
+    assert dc.unused_imports("hub/src/topcoat_hub/x.py", text) == [
+        "hub/src/topcoat_hub/x.py:3: chords is imported but never used",
+        "hub/src/topcoat_hub/x.py:5: json is imported but never used",
+    ]
+    fixed, dropped = dc.without_unused_imports("hub/src/topcoat_hub/x.py", text)
+    assert sorted(dropped) == ["chords", "json"]
+    assert "from topcoat_hub.sheets import chordpro\n" in fixed
+    assert "from x import Y" in fixed  # a quoted annotation uses it
+
+
 def test_unused_ts_imports_are_taken_out() -> None:
     text = (
         'import { describe, expect, it, vi } from "vitest";\n'

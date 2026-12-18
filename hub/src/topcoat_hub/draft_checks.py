@@ -89,6 +89,31 @@ def _word_count(text: str, name: str) -> int:
     return len(re.findall(rf"(?<![\w$]){re.escape(name)}(?![\w$])", text))
 
 
+_DOC_OWNERS = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def _py_used_names(tree: ast.AST) -> set[str]:
+    """The names a module uses, as ruff counts them for F401: every name in the code, and to stay
+    safe every word of a string that is no docstring (a quoted annotation, ``__all__``). Docstrings
+    and comments do not count (live 2026-12-18, 2.56: ``chords`` stood in a docstring, the unused
+    import stayed, and ruff failed the workshop's gate)."""
+    docs: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, _DOC_OWNERS) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                docs.add(id(first.value))
+    used: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            used.add(node.id)
+        elif (
+            isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs
+        ):
+            used.update(re.findall(r"[A-Za-z_]\w*", node.value))
+    return used
+
+
 def _py_imports(tree: ast.AST) -> list[tuple[str, str, int, ast.stmt]]:
     """``(bound name, module, line, node)`` of every import (``module`` "" for ``import x``)."""
     out: list[tuple[str, str, int, ast.stmt]] = []
@@ -114,10 +139,11 @@ def unused_imports(path: str, text: str) -> list[str]:
             tree = parse_python(text)
         except SyntaxError:
             return []
+        used = _py_used_names(tree)
         for name, _, line, _ in _py_imports(tree):
             if "noqa" in (lines[line - 1] if line <= len(lines) else ""):
                 continue
-            if name != "annotations" and _word_count(text, name) <= 1:
+            if name != "annotations" and name not in used:
                 unused.append(f"{path}:{line}: {name} is imported but never used")
         return unused
     if path.endswith(TS_EXTENSIONS):
@@ -183,6 +209,7 @@ def _py_without_unused(text: str) -> tuple[str, list[str]]:
         return text, []
     lines = text.splitlines(keepends=True)
     dropped: list[str] = []
+    used = _py_used_names(tree)
     # from the bottom up, so the line numbers above stay right
     nodes = sorted(
         (n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))),
@@ -199,7 +226,7 @@ def _py_without_unused(text: str) -> tuple[str, list[str]]:
         gone: list[ast.alias] = []
         for alias in node.names:
             bound = alias.asname or alias.name.split(".")[0]
-            unused = alias.name != "*" and _word_count(text, bound) <= 1
+            unused = alias.name != "*" and bound not in used
             (gone if unused else keep).append(alias)
         if not gone:
             continue

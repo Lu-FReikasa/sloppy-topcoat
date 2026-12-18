@@ -1240,6 +1240,35 @@ async def test_a_line_longer_than_a_part_leaves_the_file_unread(client: TestClie
     assert await service.read_live(USER, ["web/dist/app.js"]) == {}
 
 
+@pytest.mark.asyncio
+async def test_a_live_search_names_each_matching_file_once(client: TestClient) -> None:
+    """The test step's examples (2.56) find the tests that import a module with repo.search."""
+    asked: list[Any] = []
+
+    class Searching(FakeTools):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap != "repo.search":
+                return await super().invoke(caller, node, cap, data)
+            asked.append(data)
+            text = (
+                "hub/tests/test_a.py:3:from x import y\nhub/tests/test_a.py:9:y\nhub/tests/b.py:1:z"
+            )
+            return {"ok": True, "output": {"text": text, "matches": 3}}
+
+    service = _service(client, Searching())
+    found = await service.search_live(USER, "x(\\.y| import .*y)", "hub/tests")
+    assert found == ["hub/tests/test_a.py", "hub/tests/b.py"]
+    assert asked[0]["regex"] is True and asked[0]["path"] == "hub/tests"
+
+    class Failing(FakeTools):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap == "repo.search":
+                return {"ok": False, "error": {"message": "busy"}}
+            return await super().invoke(caller, node, cap, data)
+
+    assert await _service(client, Failing()).search_live(USER, "x", "hub/tests") == []
+
+
 def test_an_edit_on_a_masked_line_is_named_before_the_workshop() -> None:
     # live 2026-12-11: the node masks secret-like lines; the masked text matched the hub's copy,
     # failed in the workshop, and written back it would put the marker into the code
