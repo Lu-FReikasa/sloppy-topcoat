@@ -206,6 +206,20 @@ async def test_a_plan_that_misses_the_code_is_planned_once_more_with_the_reason(
 
 
 @pytest.mark.asyncio
+async def test_a_refused_plan_is_kept_whole_in_the_log_and_short_in_the_error() -> None:
+    wrong = plan(steps=[{"path": PATH, "anchor": "def parse(raw_input):", "do": "x"}])
+    prose = "Ich kann das so nicht planen, weil " + "die Datei viel zu lang ist. " * 60
+    out = await fs.run_steps(Asker([prose]), read, "Frage", wrong, "p")
+    logged = [line for line in out.log if line.startswith(fs.REFUSED_ANSWER)]
+    # both refused answers: the first plan and the second answer, the second one whole
+    assert len(logged) == 2 and logged[0] == fs.REFUSED_ANSWER + wrong.strip()
+    assert logged[1] == fs.REFUSED_ANSWER + prose.strip()
+    assert prose.strip() not in out.failed and len(out.failed) < 1000
+    huge = "x" * (fs.MAX_REFUSED_ANSWER + 50)
+    assert fs._refused_answer(huge).endswith("(50 more characters)")
+
+
+@pytest.mark.asyncio
 async def test_a_repair_builds_on_the_red_draft() -> None:
     """Live 2026-11-19: issue 2.7's first draft had the right code and a wrong test; the repair,
     planned anew, threw the code away. A repair keeps the draft's edits and may be only a test."""

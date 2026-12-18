@@ -1163,6 +1163,19 @@ async def _one_step(
     return result, problems, model, 2
 
 
+REFUSED_ANSWER = "Planer-Antwort (abgelehnt): "
+MAX_REFUSED_ANSWER = 8000
+
+
+def _refused_answer(answer: str) -> str:
+    """A refused plan as the log keeps it: the whole answer, up to 8000 characters (issue 2.67:
+    the error line shows only its first 600)."""
+    text = answer.strip()
+    if len(text) > MAX_REFUSED_ANSWER:
+        text = text[:MAX_REFUSED_ANSWER] + f" … ({len(text) - MAX_REFUSED_ANSWER} more characters)"
+    return REFUSED_ANSWER + text
+
+
 async def run_steps(
     ask: Ask,
     read: Read,
@@ -1235,6 +1248,8 @@ async def run_steps(
         files = await read_state({s.path for s in plan.steps} | {plan.test_path})
         problems = plan_problems(plan, files)
     out.log.append(f"Plan ({planner or '?'}): " + ("ok" if not problems else "; ".join(problems)))
+    if problems:  # the whole refused answer in the run's log, the error line stays short (2.67)
+        out.log.append(_refused_answer(plan_answer))
     if problems:  # one new plan, told why
         again = (
             f"{question}\n\nDEIN LETZTER PLAN WURDE ABGELEHNT: {'; '.join(problems)}\n"
@@ -1251,6 +1266,8 @@ async def run_steps(
             f"Plan, 2. Versuch ({planner or '?'}): "
             + ("ok" if not problems else "; ".join(problems))
         )
+        if problems:
+            out.log.append(_refused_answer(answer))
     if plan is None or problems:
         out.failed = "der Plan passt nicht zum Code: " + "; ".join(problems)
         if plan is None:  # what it answered instead (live 2026-11-19: "the plan has no steps")
