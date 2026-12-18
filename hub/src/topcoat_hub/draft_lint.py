@@ -143,6 +143,39 @@ def nested_withs(path: str, tree: ast.Module) -> list[str]:
     return found
 
 
+def nested_ifs(path: str, tree: ast.Module) -> list[str]:
+    """An ``if`` whose whole body is another ``if`` without ``else`` (ruff SIM102): the gate
+    wants one ``if a and b:`` instead of nesting."""
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.If) or node.orelse or len(node.body) != 1:
+            continue
+        if _is_main_guard(node):
+            continue
+        inner = node.body[0]
+        if isinstance(inner, ast.If) and not inner.orelse:
+            found.append(
+                f"{path}:{node.lineno}: an if whose whole body is another if: "
+                "join the two conditions with and"
+            )
+    return found
+
+
+def _is_main_guard(node: ast.If) -> bool:
+    """True for ``if __name__ == "__main__":``."""
+    test = node.test
+    return (
+        isinstance(test, ast.Compare)
+        and isinstance(test.left, ast.Name)
+        and test.left.id == "__name__"
+        and len(test.ops) == 1
+        and isinstance(test.ops[0], ast.Eq)
+        and len(test.comparators) == 1
+        and isinstance(test.comparators[0], ast.Constant)
+        and test.comparators[0].value == "__main__"
+    )
+
+
 def _async_names(tree: ast.Module) -> set[str]:
     """Top-level ``async def`` names and ``Class.method`` of async methods."""
     names: set[str] = set()
@@ -318,6 +351,7 @@ def ruff_problems(path: str, text: str) -> list[str]:
         found
         + unused_loop_variables(path, tree)
         + nested_withs(path, tree)
+        + nested_ifs(path, tree)
         + unused_locals(path, tree)
     )
 
@@ -350,6 +384,7 @@ async def lint_problems(path: str, text: str, read: Read) -> list[str]:
         return []
     found = duplicate_excepts(path, tree) + percent_formats(path, tree)
     found += unused_loop_variables(path, tree) + nested_withs(path, tree)
+    found += nested_ifs(path, tree)
     found += unused_locals(path, tree)
     found += await shadowed_exceptions(path, tree, read)
     return found + await unawaited_calls(path, tree, read)
