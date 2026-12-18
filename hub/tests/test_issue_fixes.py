@@ -494,6 +494,8 @@ async def test_a_passed_fix_goes_to_the_spool_and_the_outcome_comes_back(
     manifest = json.loads((req / "manifest.json").read_text())
     assert manifest["label"] == f"fix-{issue.number}" and manifest["base_commit"] == "643dde6abcde"
     assert (req / "READY").exists() and "b/topcoat_hub/x.py" in (req / "fix.patch").read_text()
+    # the request appears whole by one rename: no staging directory is left beside it
+    assert [p.name for p in (tmp_path / "request").iterdir()] == [str(fix.id)]
     assert manifest["left_out"] == ["hub/tests/test_x.py"]
     (tmp_path / "done").mkdir()
     (tmp_path / "done" / f"{fix.id}.json").write_text(

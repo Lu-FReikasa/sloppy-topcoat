@@ -29,6 +29,7 @@ import hashlib
 import json
 import logging
 import re
+import shutil
 import time
 import uuid
 from collections.abc import Awaitable
@@ -1946,10 +1947,17 @@ class FixService:
         }
 
         def write() -> None:
-            request.mkdir(parents=True, exist_ok=True)
-            (request / "fix.patch").write_text(patch, encoding="utf-8")
-            (request / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-            (request / "READY").write_text("", encoding="utf-8")  # the host acts on this file
+            # the host's path unit watches request/ only (inotify on the glob's parent): a directory
+            # that appears empty and gets READY a moment later is never seen. So the request is
+            # written under a hidden name (the glob's `*` skips it) and appears whole by one rename.
+            staging = request.parent / f".{request.name}.tmp"
+            shutil.rmtree(staging, ignore_errors=True)
+            staging.mkdir(parents=True)
+            (staging / "fix.patch").write_text(patch, encoding="utf-8")
+            (staging / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            (staging / "READY").write_text("", encoding="utf-8")  # the host acts on this file
+            shutil.rmtree(request, ignore_errors=True)
+            staging.rename(request)
 
         await asyncio.to_thread(write)
         return await self._set(
