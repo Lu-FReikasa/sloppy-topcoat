@@ -253,6 +253,8 @@
     "no_capabilities": "Du darfst auf keinem verbundenen Tool-Node eine Fähigkeit ausführen. Ist ein Tool-Node verbunden, und hat ein Admin dir seine Fähigkeiten freigegeben?",
     "too_many_tasks": "Es laufen zu viele Aufgaben. Warte oder brich eine ab.",
     "busy": "Alle Plätze für deine Programme sind belegt. Warte, bis ein Lauf fertig ist, oder stoppe einen, dann versuch es noch einmal.",
+    "base_changed": "Dieser Fix wurde auf einem älteren Stand des Hubs gebaut. Lass ihn neu bauen, dann einspielen.",
+    "already_live": "Auf dem Hub läuft schon ein Fix zu dieser Meldung. Ein weiterer Fix derselben Meldung geht über den Maintainer.",
     "busyRunning": "Gerade läuft schon etwas dieser Art. Versuch es noch einmal, wenn es fertig ist.",
     "not_resumable": "Nur eine gestoppte, fehlgeschlagene oder abgebrochene Aufgabe kann weiterlaufen.",
     "agent_disabled": "Der Agent ist auf diesem Hub abgeschaltet.",
