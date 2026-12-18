@@ -191,6 +191,7 @@ class FakeTools:
         self.log = log
         self.edit_fails = edit_fails
         self.node = uuid.uuid4()
+        self.head = "643dde6abcde"  # the commit the workshop copy stands on
         self.sessions = MagicMock()
         self.sessions.is_connected.return_value = True
 
@@ -201,7 +202,7 @@ class FakeTools:
         self.calls.append(("invoke", cap, data))
         out: dict[str, Any] = {}
         if cap == "repo.status":
-            out = {"clean": True, "head": "643dde6abcde", "branch": "topcoat/live"}
+            out = {"clean": True, "head": self.head, "branch": "topcoat/live"}
         elif cap == "repo.diff":
             out = {"diff": DIFF, "truncated": False, "masked": 0}
         elif cap == "repo.test_start":
@@ -466,6 +467,60 @@ async def test_a_roll_out_onto_a_changed_base_is_refused_before_the_spool(
     assert refused.value.code == "base_changed"
     assert not any((tmp_path / "request").iterdir())  # nothing queued
     assert (await service.get(USER, fix.id)).state == "passed"  # it can be made again
+
+
+async def _no_sleep(_: float) -> None:
+    return None
+
+
+async def _passed(client: TestClient, service: fx.FixService) -> Any:
+    issue = await _issue(client)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    assert (await service.get(USER, fix.id)).state == "passed"
+    return issue, fix
+
+
+@pytest.mark.asyncio
+async def test_a_deploy_makes_a_passed_fix_on_the_old_build_again(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = FakeTools()
+    service = _service(client, tools)
+    service.sleep = _no_sleep
+    issue, fix = await _passed(client, service)
+    monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
+    tools.head = "9f00aa1bcdef"  # the deploy moved the workshop's live code too
+    assert await service.rebuild_stale(delay=0) == 1
+    await asyncio.gather(*service._tasks)
+    old = await service.get(USER, fix.id)
+    assert old.state == "discarded" and "made again on 9f00aa1-overlay" in (old.error or "")
+    [copy] = [f for f in await service.of_issue(USER, issue.id) if f.id != fix.id]
+    # the same content, tested again in the workshop; the roll-out is still the person's click
+    assert copy.content_hash == fix.content_hash and copy.state == "passed"
+    assert copy.decided_by == USER
+    # made once: the copy is the newest fix of its issue
+    assert await service.rebuild_stale(delay=0) == 0
+    # the hook on a node's connect looks once per hub process
+    assert await service.rebuild_once() == 0 and service._rebuilt
+
+
+@pytest.mark.asyncio
+async def test_a_current_or_settled_passed_fix_is_not_made_again(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = _service(client, FakeTools())
+    service.sleep = _no_sleep
+    issue, fix = await _passed(client, service)
+    monkeypatch.setattr(fx.build_info, "BUILD", "643dde6-overlay")  # the build it was made on
+    assert await service.rebuild_stale(delay=0) == 0
+    monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
+    store = ProjectStore(client.app.state.sessionmaker)
+    node = await store.get_node(USER, issue.id)
+    await store.update_node(USER, issue.id, revision=node.revision, status="done")
+    assert await service.rebuild_stale(delay=0) == 0
+    assert (await service.get(USER, fix.id)).state == "passed"
 
 
 @pytest.mark.asyncio
