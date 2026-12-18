@@ -59,3 +59,29 @@ async def test_without_a_way_to_wake_it_the_refusal_stands() -> None:
     with pytest.raises(fx.FixError) as refused:
         await service._workshop(MagicMock())
     assert refused.value.code == "no_workshop"
+
+
+async def test_reading_the_live_code_wakes_the_workshop_for_work_the_person_asked_for() -> None:
+    """Live 2026-12-17 (2.65): the fix check of a run Lu started read nothing while the dev node
+    slept, and checked nothing. Work the person asked for wakes it; a timer's work does not."""
+    from topcoat_hub.gateway import _IN_BACKGROUND_WORK, asked_by_person
+
+    node = uuid.uuid4()
+    service = _service(ASLEEP, node)
+    service._live_text = AsyncMock(return_value="x = 1\n")  # type: ignore[method-assign]
+    with asked_by_person():
+        token = _IN_BACKGROUND_WORK.set(True)
+        try:
+            assert await service.read_live(uuid.uuid4(), ["a.py"]) == {"a.py": "x = 1\n"}
+        finally:
+            _IN_BACKGROUND_WORK.reset(token)
+    service.waker.assert_awaited_once()
+
+    # a timer's background work reads what is there and wakes nothing
+    service = _service(ASLEEP)
+    token = _IN_BACKGROUND_WORK.set(True)
+    try:
+        assert await service.read_live(uuid.uuid4(), ["a.py"]) == {}
+    finally:
+        _IN_BACKGROUND_WORK.reset(token)
+    service.waker.assert_not_awaited()

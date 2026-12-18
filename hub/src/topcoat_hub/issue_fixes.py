@@ -41,6 +41,7 @@ from sqlalchemy import select
 from topcoat_hub import build_info, code_symbols, draft_checks, failure_print, fix_selftest
 from topcoat_hub.agent_tests import ENDED_WITHOUT_RESULT
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
+from topcoat_hub.gateway import may_wake
 from topcoat_hub.models import AgentTask, IssueFix, Node, ProjectNode, User
 from topcoat_hub.tools import Caller, ToolError
 
@@ -177,7 +178,8 @@ def tidy_edits(
     after: dict[str, str | None],
 ) -> tuple[list[dict[str, str]], dict[str, str | None]]:
     """The edits without spaces at the ends of the lines they write (ruff W291/W293; live
-    2026-12-11: a blank line with spaces in 2.48 cost a workshop run). A later edit of the same
+    2026-12-11: a blank line with spaces in 2.48 cost a workshop run) and without the characters
+    ruff calls ambiguous (draft_checks.mechanical_line). A later edit of the same
     file that quotes such a line in its old text quotes it as the earlier edit now writes it (live
     2026-12-11: the spaces were taken out after the check, and that edit no longer occurred in the
     workshop's file). ``(edits, files after them)``; unchanged when they would not fit exactly."""
@@ -192,16 +194,20 @@ def tidy_edits(
         old = e.get("old")
         if old is not None and dirty:
             old = "".join(
-                (ln.rstrip(" \t\n") + "\n" if ln.endswith("\n") else ln.rstrip(" \t"))
-                if ln.rstrip("\n") in dirty
-                else ln
+                draft_checks.mechanical(path, ln) if ln.rstrip("\n") in dirty else ln
                 for ln in old.splitlines(keepends=True)
             )
-        dirty.update(ln for ln in e["new"].splitlines() if ln != ln.rstrip(" \t"))
-        tidied.append(
-            {**e, **({"old": old} if old is not None else {}),
-             "new": draft_checks.without_trailing_spaces(e["new"])}
-        )  # fmt: skip
+        live_lines = set((live.get(path) or "").splitlines())
+        new = "".join(
+            ln if ln.rstrip("\n") in live_lines else draft_checks.mechanical(path, ln)
+            for ln in e["new"].splitlines(keepends=True)
+        )
+        dirty.update(
+            ln
+            for ln in e["new"].splitlines()
+            if ln not in live_lines and ln != draft_checks.mechanical_line(path, ln)
+        )
+        tidied.append({**e, **({"old": old} if old is not None else {}), "new": new})
     if tidied == edits:
         return edits, after
     state = dict(live)
@@ -1204,7 +1210,7 @@ class FixService:
         all of them when no workshop is there, is left out."""
         caller = Caller(user_id, True, "agent", application="dev")
         try:
-            node = await self._dev_node(caller)
+            node = await self._live_node(caller)
         except Exception as exc:
             log.warning("fix check: no workshop to read from, nothing is checked (%s)", exc)
             return {}
@@ -1223,7 +1229,7 @@ class FixService:
         capability is there (it needs a node release, D123) or the node does not switch it on."""
         caller = Caller(user_id, True, "agent", application="dev")
         try:
-            node = await self._dev_node(caller)
+            node = await self._live_node(caller)
             # #396: a dev node whose config does not switch repo.outline on (one paired before the
             # capability existed) is not asked: the call could only be refused, and every refusal
             # was an audit row (95 capability_disabled in three weeks)
@@ -1287,6 +1293,14 @@ class FixService:
         if not offers:
             raise FixError(409, "no_workshop", "no connected dev node offers the workshop")
         return uuid.UUID(str(offers[0]["node_id"]))
+
+    async def _live_node(self, caller: Caller) -> uuid.UUID:
+        """The workshop to read the live code from, woken when it sleeps and the work running now
+        may wake a node (live 2026-12-17, 2.65: a fix run the person started while the dev node
+        slept read nothing, so its fix check checked nothing). A timer's work does not wake it."""
+        if may_wake():
+            return await self._workshop(caller)
+        return await self._dev_node(caller)
 
     async def _workshop(self, caller: Caller) -> uuid.UUID:
         """The dev node with the workshop, woken when it sleeps: a sleeping node offers no tools,
