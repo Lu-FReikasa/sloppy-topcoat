@@ -1943,7 +1943,11 @@ class RunService:
             ):
                 base = (list(older.edits or []), list(older.files or []))
             break
-        out = await fix_steps.run_steps(ask, read, question, plan, planner, base)
+
+        async def search(pattern: str, path: str) -> list[str]:
+            return await self.fixes.search_live(user_id, pattern, path)
+
+        out = await fix_steps.run_steps(ask, read, question, plan, planner, base, search)
         steps = "**Schritte:**\n" + "\n".join(f"- {line}" for line in out.log)
         if out.failed:
             fix = await self.fixes.create(
