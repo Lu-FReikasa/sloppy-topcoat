@@ -314,7 +314,12 @@ def ruff_problems(path: str, text: str) -> list[str]:
     if tree is None:
         return []
     found = duplicate_excepts(path, tree) + percent_formats(path, tree)
-    return found + unused_loop_variables(path, tree) + nested_withs(path, tree) + unused_locals(path, tree)
+    return (
+        found
+        + unused_loop_variables(path, tree)
+        + nested_withs(path, tree)
+        + unused_locals(path, tree)
+    )
 
 
 def new_ruff_problems(path: str, text: str, before: str | None) -> list[str]:

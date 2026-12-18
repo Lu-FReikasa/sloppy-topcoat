@@ -35,13 +35,7 @@ def test_tuple_target_is_skipped() -> None:
 
 
 def test_read_in_nested_function_is_fine() -> None:
-    text = (
-        "def outer():\n"
-        "    x = 1\n"
-        "    def inner():\n"
-        "        return x\n"
-        "    return inner\n"
-    )
+    text = "def outer():\n    x = 1\n    def inner():\n        return x\n    return inner\n"
     assert dl.unused_locals("hub/src/topcoat_hub/a.py", dl._tree(text)) == []
 
 
