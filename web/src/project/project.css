@@ -743,16 +743,25 @@
   right: 0.15rem;
 }
 
+/* shown on hover and while the card holds the focus (Tab reaches it after the card's title):
+   ninety cards are not ninety buttons to the eye */
 .project-card > .project-menu > .project-menu-button {
   min-width: 1.6rem;
   padding: 0 0.25rem;
   font-size: 0.95rem;
-  opacity: 0.6;
+  visibility: hidden;
 }
 
 .project-card:hover > .project-menu > .project-menu-button,
+.project-card:focus-within > .project-menu > .project-menu-button,
 .project-card > .project-menu > .project-menu-button[aria-expanded="true"] {
-  opacity: 1;
+  visibility: visible;
+}
+
+@media (hover: none) {
+  .project-card > .project-menu > .project-menu-button {
+    visibility: visible;
+  }
 }
 
 .project-card > .project-open {

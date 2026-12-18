@@ -188,7 +188,8 @@ async function tabsOf(app, view) {
 // Deeper steps per application: texts of things to open one after the other (an Akte, a card), each
 // captured. DEEP=project=Akte: Topcoat>2.66;wiki=… replaces the default.
 const DEEP = Object.fromEntries(
-  (process.env.DEEP ?? "project=Ablage: TopcoatAktiv>Board>2.66")
+  // the board sits in the "View" menu since Akten A2; the second click closes the menu again
+  (process.env.DEEP ?? "project=Ablage: Topcoat>Ansicht ▾>Board>Ansicht ▾>2.66")
     .split(";")
     .filter(Boolean)
     .map((e) => [
