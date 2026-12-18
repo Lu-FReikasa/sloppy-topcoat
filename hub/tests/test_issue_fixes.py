@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 import uuid
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -519,6 +520,26 @@ async def test_a_current_or_settled_passed_fix_is_not_made_again(
     store = ProjectStore(client.app.state.sessionmaker)
     node = await store.get_node(USER, issue.id)
     await store.update_node(USER, issue.id, revision=node.revision, status="done")
+    assert await service.rebuild_stale(delay=0) == 0
+    assert (await service.get(USER, fix.id)).state == "passed"
+
+
+@pytest.mark.asyncio
+async def test_a_passed_fix_left_for_days_or_of_a_blocked_issue_is_not_made_again(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = _service(client, FakeTools())
+    service.sleep = _no_sleep
+    issue, fix = await _passed(client, service)
+    monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
+    later = fx._now() + fx.REBUILD_MAX_AGE + timedelta(hours=1)
+    monkeypatch.setattr(fx, "_now", lambda: later)
+    assert await service.rebuild_stale(delay=0) == 0
+    monkeypatch.undo()
+    monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
+    store = ProjectStore(client.app.state.sessionmaker)
+    node = await store.get_node(USER, issue.id)
+    await store.update_node(USER, issue.id, revision=node.revision, status="blocked")
     assert await service.rebuild_stale(delay=0) == 0
     assert (await service.get(USER, fix.id)).state == "passed"
 

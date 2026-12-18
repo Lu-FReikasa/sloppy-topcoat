@@ -33,7 +33,7 @@ import shutil
 import time
 import uuid
 from collections.abc import Awaitable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +53,7 @@ LIVE_TOPIC = "live"
 WAKE_WAITS = 40  # times 3 s: how long a woken dev node may take to offer the workshop
 REBUILD_DELAY = 30.0  # s after the first connect, so the other nodes are back too (A8)
 REBUILD_POLL = 30.0  # s between two tries while another fix holds the workshop
+REBUILD_MAX_AGE = timedelta(days=3)  # an older passed fix is not made again by itself
 REBUILD_WAITS = 240  # tries, two hours: a whole suite takes about fourteen minutes
 # web/src since 2026-11-20 (the maintainer: Topcoat fixes its own GUI too); the roll-out builds it
 # on the hub host (deploy/fix-overlay/hub-fix-overlay.sh), package files stay out of reach
@@ -1948,7 +1949,11 @@ class FixService:
             )
         if issue is None or user is None or user.role != "admin":
             return None
-        if issue.status in ("done", "dropped"):
+        # a blocked issue waits for the person; a fix nobody took for days is no longer the one
+        # (live 2026-12-18: two passed fixes of 12-10 no longer fitted the code at all)
+        if issue.status in ("done", "dropped", "blocked"):
+            return None
+        if fix.updated_at is not None and _now() - fix.updated_at > REBUILD_MAX_AGE:
             return None
         refusal = base_refusal(build_info.BUILD, fix.base_commit or "", f"fix-{issue.number}")
         if refusal is None or refusal[0] != "base_changed":
