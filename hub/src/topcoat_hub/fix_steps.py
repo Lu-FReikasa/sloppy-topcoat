@@ -1014,7 +1014,8 @@ async def settle_static(
         found = await draft_checks.attribute_problems(files, read_now, before=original)
         found += await draft_checks.import_problems(files, read_now)
         for path, text in files.items():
-            found += draft_checks.new_name_problems(path, text, original.get(path))
+            known = await draft_checks.importable_names(path, text, files, read_now)
+            found += draft_checks.new_name_problems(path, text, original.get(path), known)
             found += await draft_lint.new_lint_problems(path, text, original.get(path), read_now)
             if not draft_checks.is_test_file(path):
                 found += code_rules.new_problems(path, text, original.get(path))
