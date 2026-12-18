@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { askConfirm } from "../components/askConfirm";
 import { useTabList } from "../components/useTabList";
-import { BoardView } from "./BoardView";
+import { BoardView, WipLimits } from "./BoardView";
 import { CalendarView } from "./CalendarView";
 import { ChangeSets } from "./ChangeSets";
 import { Conversations } from "./Conversations";
@@ -473,37 +473,6 @@ export function ProjectView({
           <p className="project-description">
             {current.description || t("project.noDescription")}
           </p>
-          <QuickAdd
-            zone={zone}
-            parentId={null}
-            onCreate={(body, labels) => void quickCreate(current, body, labels)}
-          />
-          <NewNode
-            nodes={nodes}
-            onCreate={(body) =>
-              write(
-                () => api.createProjectNode(current.id, body),
-                t("project.created"),
-              )
-            }
-          />
-          <div
-            className="project-switch"
-            role="group"
-            aria-label={t("project.viewSwitch")}
-          >
-            {LAYOUTS.map((l) => (
-              <button
-                key={l}
-                type="button"
-                aria-pressed={layout === l}
-                className={layout === l ? "is-selected" : undefined}
-                onClick={() => setLayout(l)}
-              >
-                {t(`project.view${l[0]!.toUpperCase()}${l.slice(1)}`)}
-              </button>
-            ))}
-          </div>
           <FilterBar
             key={current.id}
             api={api}
@@ -515,6 +484,54 @@ export function ProjectView({
             onPickView={pickView}
             onSaveView={(title) => void saveView(title)}
             onDeleteView={(v) => void deleteView(v)}
+            leading={
+              // A2: the two ways to add (quick line, full form) behind one "+ New"
+              <details className="project-addmenu">
+                <summary>{t("project.addNew")}</summary>
+                <div className="project-addmenu-body">
+                  <QuickAdd
+                    zone={zone}
+                    parentId={null}
+                    onCreate={(body, labels) =>
+                      void quickCreate(current, body, labels)
+                    }
+                  />
+                  <NewNode
+                    nodes={nodes}
+                    onCreate={(body) =>
+                      write(
+                        () => api.createProjectNode(current.id, body),
+                        t("project.created"),
+                      )
+                    }
+                  />
+                </div>
+              </details>
+            }
+            menuTop={
+              <div
+                className="project-switch"
+                role="group"
+                aria-label={t("project.viewSwitch")}
+              >
+                {LAYOUTS.map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    aria-pressed={layout === l}
+                    className={layout === l ? "is-selected" : undefined}
+                    onClick={() => setLayout(l)}
+                  >
+                    {t(`project.view${l[0]!.toUpperCase()}${l.slice(1)}`)}
+                  </button>
+                ))}
+              </div>
+            }
+            menuBottom={
+              layout === "board" && (
+                <WipLimits limits={limits} onLimit={tree.setLimit} />
+              )
+            }
           />
           {hasReplaced && (
             <label className="project-bar">
@@ -598,7 +615,6 @@ export function ProjectView({
               zone={zone}
               onMove={moveTo}
               onOpen={setNodeId}
-              onLimit={tree.setLimit}
             />
           )}
           <AskAgent
