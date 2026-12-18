@@ -39,7 +39,8 @@ def ask(base: str, token: str, model: str, text: str) -> str:
         "model": model,
         "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}],
         "temperature": 0.2,
-        "max_tokens": 900,
+        # a thinking model spends most of it before the answer (Gemma 4: 900 gave empty answers)
+        "max_tokens": int(os.environ.get("MAX_TOKENS", "4000")),
     }
     req = urllib.request.Request(
         f"{base}/v1/chat/completions",
@@ -48,7 +49,9 @@ def ask(base: str, token: str, model: str, text: str) -> str:
     )
     ctx = ssl._create_unverified_context()  # the hub's own certificate through a forwarded port
     with urllib.request.urlopen(req, context=ctx, timeout=900) as r:
-        return json.load(r)["choices"][0]["message"]["content"].strip()
+        choice = json.load(r)["choices"][0]
+    content = (choice["message"].get("content") or "").strip()
+    return content or f"(leere Antwort, finish_reason={choice.get('finish_reason')})"
 
 
 def main() -> int:
