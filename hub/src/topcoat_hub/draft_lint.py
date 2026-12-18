@@ -93,6 +93,40 @@ def unused_loop_variables(path: str, tree: ast.Module) -> list[str]:
     return found
 
 
+def unused_locals(path: str, tree: ast.Module) -> list[str]:
+    """A local variable assigned but never read (ruff F841): the gate refuses it; ``_name`` is the
+    house form."""
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        assigned: dict[str, int] = {}
+        declared: set[str] = set()
+        for child in ast.walk(node):
+            if isinstance(child, ast.Assign):
+                for target in child.targets:
+                    if isinstance(target, ast.Name):
+                        assigned[target.id] = child.lineno
+            elif isinstance(child, ast.AnnAssign) and child.value is not None:
+                if isinstance(child.target, ast.Name):
+                    assigned[child.target.id] = child.lineno
+            elif isinstance(child, (ast.Global, ast.Nonlocal)):
+                declared.update(child.names)
+        read: set[str] = set()
+        for child in ast.walk(node):
+            if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
+                read.add(child.id)
+        for name, lineno in assigned.items():
+            if name.startswith("_") or name in declared:
+                continue
+            if name not in read:
+                found.append(
+                    f"{path}:{lineno}: local variable {name} is assigned but never used: "
+                    f"use it, drop the assignment or name it _{name}"
+                )
+    return found
+
+
 def nested_withs(path: str, tree: ast.Module) -> list[str]:
     """A ``with`` whose whole body is another ``with`` of the same kind (ruff SIM117): the gate
     wants one ``with a, b:`` (live 2026-12-16, 2.58: a test's nested ``with`` cost a round)."""
@@ -280,7 +314,7 @@ def ruff_problems(path: str, text: str) -> list[str]:
     if tree is None:
         return []
     found = duplicate_excepts(path, tree) + percent_formats(path, tree)
-    return found + unused_loop_variables(path, tree) + nested_withs(path, tree)
+    return found + unused_loop_variables(path, tree) + nested_withs(path, tree) + unused_locals(path, tree)
 
 
 def new_ruff_problems(path: str, text: str, before: str | None) -> list[str]:
@@ -311,6 +345,7 @@ async def lint_problems(path: str, text: str, read: Read) -> list[str]:
         return []
     found = duplicate_excepts(path, tree) + percent_formats(path, tree)
     found += unused_loop_variables(path, tree) + nested_withs(path, tree)
+    found += unused_locals(path, tree)
     found += await shadowed_exceptions(path, tree, read)
     return found + await unawaited_calls(path, tree, read)
 
