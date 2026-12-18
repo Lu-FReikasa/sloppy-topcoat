@@ -30,7 +30,14 @@ import jsonschema
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import desktop_guide, folder_releases, kb_proposals, node_actions, restart_target
+from topcoat_hub import (
+    desktop_guide,
+    folder_releases,
+    kb_proposals,
+    node_actions,
+    restart_target,
+    sheet_proposals,
+)
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.config import Settings
@@ -302,7 +309,12 @@ def content_hash(p: AgentProposal) -> str:
         body["preview"] = p.preview
     if p.target:  # a restart card's target as shown (D132 section 6); only when set, as preview
         body["target"] = p.target
-    if p.kind in (node_actions.NODE_ACTION, folder_releases.FOLDER_RELEASE, kb_proposals.KB_CHANGE):
+    if p.kind in (
+        node_actions.NODE_ACTION,
+        folder_releases.FOLDER_RELEASE,
+        kb_proposals.KB_CHANGE,
+        sheet_proposals.SHEET_EDIT,
+    ):
         body["kind"] = p.kind  # only then, so every earlier proposal keeps its hash
     raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -441,6 +453,7 @@ class ProposalService:
             items = raw[: self.settings.proposals_max_per_task]
             node_says = await self._release_refusals(caller, items, proposable)
             await self._kb_prepare(caller, items, proposable)
+            await self._sheet_prepare(caller, items, proposable)
             out: list[str] = []
             for i, item in enumerate(items):
                 _, why = self._check(caller, task_id, item, proposable, evidence, evidence_tags)
@@ -498,6 +511,7 @@ class ProposalService:
                 items = raw[: self.settings.proposals_max_per_task]
                 node_says = await self._release_refusals(caller, items, proposable)
                 await self._kb_prepare(caller, items, proposable)
+                await self._sheet_prepare(caller, items, proposable)
                 for i, item in enumerate(items):
                     p, why = self._check(
                         caller, task_id, item, proposable, evidence, evidence_tags, language
@@ -570,6 +584,8 @@ class ProposalService:
             return self._check_folder_release(caller, task_id, item, tool, tool_input, language)
         if tool.get("kind") == kb_proposals.KB_CHANGE:
             return self._check_kb_change(caller, task_id, item, tool, language)
+        if tool.get("kind") == sheet_proposals.SHEET_EDIT:
+            return self._check_sheet_edit(caller, task_id, item, tool, language)
         fields = {k: _text(item.get(k)) for k in ("reason", "effect", "who_notices", "way_back")}
         missing = [k for k, v in fields.items() if not v]
         if missing:
@@ -748,6 +764,60 @@ class ProposalService:
             expires_at=utcnow() + timedelta(seconds=self.settings.proposal_ttl_seconds),
             reason=reason[:MAX_TEXT],
             **kb_proposals.texts(prepared.name, prepared.version, language),
+        )
+        p.content_hash = content_hash(p)
+        return p, ""
+
+    async def _sheet_prepare(
+        self, caller: Caller, items: list[dict[str, Any]], proposable: list[dict[str, Any]]
+    ) -> None:
+        """Each sheet change among ``items`` made on the sheet as it is, with its diff
+        (sheet_proposals.prepare), put on the item for :meth:`_check`; as :meth:`_kb_prepare`, a
+        key the model wrote into the item is replaced, never read."""
+        offered = any(t.get("kind") == sheet_proposals.SHEET_EDIT for t in proposable)
+        for item in items:
+            item.pop("_sheet", None)
+            if not offered or _text(item.get("capability")) != sheet_proposals.CAPABILITY:
+                continue
+            given = item.get("input")
+            args: dict[str, Any] = given if isinstance(given, dict) else {}
+            item["_sheet"] = await sheet_proposals.prepare(self.sessionmaker, caller.user_id, args)
+
+    def _check_sheet_edit(
+        self,
+        caller: Caller,
+        task_id: uuid.UUID,
+        item: dict[str, Any],
+        tool: dict[str, Any],
+        language: str | None,
+    ) -> tuple[AgentProposal | None, str]:
+        """A change of one of the person's sheets (issue 2.56): the edits, the hash of the text
+        they were made on and the diff; the card's other texts are the hub's."""
+        cap = tool["capability"]
+        prepared = item.get("_sheet")
+        if not isinstance(prepared, sheet_proposals.Prepared):
+            return None, f"{cap}: not checked"
+        if prepared.why:
+            return None, prepared.why
+        reason = _text(item.get("reason"))
+        if not reason:
+            return None, f"{cap}: missing reason (what the person asked for)"
+        edits = list((item.get("input") or {}).get("edits") or [])
+        p = AgentProposal(
+            id=uuid.uuid4(),
+            task_id=task_id,
+            user_id=caller.user_id,
+            node_id=None,
+            node_name=sheet_proposals.NODE,
+            kind=sheet_proposals.SHEET_EDIT,
+            capability=cap,
+            input={"id": prepared.sheet_id, "edits": edits, "base": prepared.base},
+            evidence=[],
+            preview=prepared.preview,
+            status="pending",
+            expires_at=utcnow() + timedelta(seconds=self.settings.proposal_ttl_seconds),
+            reason=reason[:MAX_TEXT],
+            **sheet_proposals.texts(prepared.title, language),
         )
         p.content_hash = content_hash(p)
         return p, ""
@@ -1276,7 +1346,8 @@ class ProposalService:
             if p.kind == node_actions.NODE_ACTION and not caller.admin:
                 # model actions act on the whole node (D134 8.1); the card stays for an admin
                 raise ProposalError(403, "admin_only", "only an admin confirms a node action")
-            nodeless = p.kind == kb_proposals.KB_CHANGE  # the knowledge base, no node
+            # the knowledge base and the sheets live in the hub: no node
+            nodeless = p.kind in (kb_proposals.KB_CHANGE, sheet_proposals.SHEET_EDIT)
             if content_hash(p) != p.content_hash or (p.node_id is None and not nodeless):
                 await db.execute(
                     update(AgentProposal).where(AgentProposal.id == pid).values(status="refused")
@@ -1316,6 +1387,9 @@ class ProposalService:
         try:
             if kind == kb_proposals.KB_CHANGE:
                 run = await self._kb_change(caller, tool_input, reason)
+            elif kind == sheet_proposals.SHEET_EDIT:
+                # the sheet's text and the edits are checked again there (D83)
+                run = await sheet_proposals.apply(self.sessionmaker, caller.user_id, tool_input)
             elif node_id is None:  # refused before the claim; kept for the types
                 raise ToolError(409, "content_changed", "the proposal names no node: not run")
             elif kind == node_actions.NODE_ACTION:
