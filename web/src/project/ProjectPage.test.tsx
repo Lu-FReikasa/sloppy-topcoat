@@ -349,6 +349,18 @@ describe("ProjectPage", () => {
       "changed meanwhile",
     );
   });
+
+  it("says the hub's reason for another 409, not 'changed meanwhile'", async () => {
+    const api = fakeApi({ project: project(), nodes: TREE });
+    api.updateProject.mockRejectedValueOnce(
+      new ApiError(409, "base_changed", "base changed: the hub runs abc"),
+    );
+    await openProject(api);
+    chooseProjectAction("Archive");
+    const text = (await screen.findByRole("alert")).textContent ?? "";
+    expect(text).toContain(i18n.t("errors.base_changed"));
+    expect(text).not.toContain("changed meanwhile");
+  });
 });
 
 describe("visibleNodes", () => {

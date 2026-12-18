@@ -58,9 +58,11 @@ export function ProjectPage({
   // line stands at the top of the tree, which is scrolled away or covered by the panel
   const [saveNotice, setSaveNotice] = useState<SaveNotice | null>(null);
 
+  // only a stale revision is "changed meanwhile"; every other 409 (a fix made on an older code,
+  // one run of its kind going) says the hub's own reason
   const errorText = useCallback(
     (err: unknown) =>
-      err instanceof ApiError && err.status === 409
+      err instanceof ApiError && err.status === 409 && err.code === "conflict"
         ? t("project.conflict")
         : describeError(toActionError(err), t, i18n),
     [t, i18n],
