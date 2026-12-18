@@ -3354,7 +3354,12 @@
     "reportOrders": "Report finished orders of this Akte in the chat",
     "reportOrdersSaved": "The report setting is saved.",
     "confidential": "Confidential: Clipper and reports only point to this Akte",
-    "confidentialSaved": "The Akte's confidentiality is saved."
+    "confidentialSaved": "The Akte's confidentiality is saved.",
+    "addNew": "+ New",
+    "viewMenu": "View ▾",
+    "planningFold": "Planning",
+    "executionFold": "Execution",
+    "inReviewHint": "agent finished"
   },
   "incognito": {
     "title": "Incognito",

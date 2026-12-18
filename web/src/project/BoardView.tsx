@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { DueText, LabelChips, PriorityMark } from "./parts";
+import { ProjectMenu } from "./ProjectMenu";
 import type { ProjectNode, ProjectTaskStatus } from "./types";
 
 /** The columns of the board, in the order of the workflow. Dropped tasks are archived: no column. */
@@ -21,6 +22,38 @@ export function columnAt(x: number, y: number): ProjectTaskStatus | null {
   return COLUMNS.find((c) => c === id) ?? null;
 }
 
+/** The limits of the board's columns, one number field per column (A6: in the "View" menu, not in
+ *  every column head). An empty field means no limit. */
+export function WipLimits({
+  limits,
+  onLimit,
+}: {
+  limits: Partial<Record<ProjectTaskStatus, number>>;
+  onLimit: (status: ProjectTaskStatus, limit: number | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <fieldset className="project-wip">
+      <legend>{t("project.wipLimit")}</legend>
+      {COLUMNS.map((status) => (
+        <label key={status}>
+          <span>{t(`project.taskStatuses.${status}`)}</span>
+          <input
+            type="number"
+            min={1}
+            max={99}
+            aria-label={`${t(`project.taskStatuses.${status}`)}: ${t("project.wipLimit")}`}
+            value={limits[status] ?? ""}
+            onChange={(e) =>
+              onLimit(status, e.target.value ? Number(e.target.value) : null)
+            }
+          />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 /** The board: one column per status, a card per task. A card moves by drag (pointer events, so a
  *  finger works too) and by the menu on the card, which is the way for the keyboard. Both ask the
  *  same thing: `onMove(task, status)`. A column that holds more than its limit says so; it never
@@ -33,7 +66,6 @@ export function BoardView({
   zone,
   onMove,
   onOpen,
-  onLimit,
 }: {
   tasks: ProjectNode[];
   limits: Partial<Record<ProjectTaskStatus, number>>;
@@ -42,7 +74,6 @@ export function BoardView({
   zone: string;
   onMove: (task: ProjectNode, status: ProjectTaskStatus) => void;
   onOpen: (id: string) => void;
-  onLimit: (status: ProjectTaskStatus, limit: number | null) => void;
 }) {
   const { t } = useTranslation();
   const press = useRef<{
@@ -111,22 +142,12 @@ export function BoardView({
                   {t(`project.taskStatuses.${status}`)}{" "}
                   <span className="project-muted">({cards.length})</span>
                 </h3>
-                <label className="project-wip">
-                  <span className="project-muted">{t("project.wipLimit")}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={99}
-                    aria-label={`${t(`project.taskStatuses.${status}`)}: ${t("project.wipLimit")}`}
-                    value={limit ?? ""}
-                    onChange={(e) =>
-                      onLimit(
-                        status,
-                        e.target.value ? Number(e.target.value) : null,
-                      )
-                    }
-                  />
-                </label>
+                {/* A7: the column stays; it says who left the card there */}
+                {status === "in_review" && (
+                  <p className="project-muted project-column-hint">
+                    {t("project.inReviewHint")}
+                  </p>
+                )}
                 {full && (
                   <span role="status" className="project-error">
                     {t("project.wipOver")}
@@ -144,6 +165,15 @@ export function BoardView({
                     onPointerDown={(e) => down(task, e)}
                     onPointerMove={move}
                     onPointerUp={(e) => up(task, e)}
+                    onContextMenu={(e) => {
+                      const menu =
+                        e.currentTarget.querySelector<HTMLButtonElement>(
+                          ".project-menu-button",
+                        );
+                      if (!menu) return;
+                      e.preventDefault();
+                      menu.click();
+                    }}
                     onPointerCancel={() => {
                       press.current = null;
                       setDragId(null);
@@ -163,19 +193,18 @@ export function BoardView({
                       <DueText node={task} now={now} zone={zone} />
                       <LabelChips labels={task.labels} />
                     </div>
-                    <select
-                      aria-label={t("project.moveToColumn", { ref: task.ref })}
-                      value={task.status ?? ""}
-                      onChange={(e) =>
-                        onMove(task, e.target.value as ProjectTaskStatus)
-                      }
-                    >
-                      {COLUMNS.map((c) => (
-                        <option key={c} value={c}>
-                          {t(`project.taskStatuses.${c}`)}
-                        </option>
-                      ))}
-                    </select>
+                    {/* A1 (2026-12-18d): no select on the card; the status moves by drag, by this
+                        menu or by a right-click on the card, which opens the same menu */}
+                    <ProjectMenu
+                      label={t("project.moveToColumn", { ref: task.ref })}
+                      items={COLUMNS.filter((c) => c !== task.status).map(
+                        (c) => ({
+                          key: c,
+                          label: t(`project.taskStatuses.${c}`),
+                          onSelect: () => onMove(task, c),
+                        }),
+                      )}
+                    />
                   </li>
                 ))}
               </ul>

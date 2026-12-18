@@ -52,6 +52,7 @@ export function ProjectPage({
   const [ownZone, setOwnZone] = useState<string | null>(null);
   const [hubZone, setHubZone] = useState("UTC");
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // closing or reopening the open Akte asks for a reason first (D138)
   const [reasonFor, setReasonFor] = useState<ReasonFor | null>(null);
@@ -253,7 +254,36 @@ export function ProjectPage({
       data-place-node={nodeId ?? undefined}
     >
       <aside className="project-projects" aria-label={t("project.projects")}>
-        <h2>{t("project.projects")}</h2>
+        {/* A3 (2026-12-18d): a new Ablage or Akte only behind the "+" beside the heading */}
+        <div className="project-projects-head">
+          <h2>{t("project.projects")}</h2>
+          <button
+            type="button"
+            className="project-add"
+            aria-expanded={adding}
+            aria-label={t("project.newProject")}
+            title={t("project.newProject")}
+            onClick={() => setAdding((v) => !v)}
+          >
+            +
+          </button>
+        </div>
+        {adding && (
+          <NewProject
+            ablagen={ablagen(projects ?? [])}
+            onCreate={(title, description, parentId) =>
+              write(async () => {
+                const created = await api.createProject({
+                  title,
+                  description,
+                  parent_id: parentId,
+                });
+                setAdding(false);
+                select(created.id);
+              }, t("project.created"))
+            }
+          />
+        )}
         <ul className="project-list">
           <li>
             <button
@@ -329,27 +359,17 @@ export function ProjectPage({
                       {t("project.tooDeep")}
                     </span>
                   )}
-                  <span className="project-muted">
-                    {t(`project.statuses.${p.status}`)}
-                  </span>
+                  {/* A4: "active" is the normal case and says nothing; the others are badges */}
+                  {p.status !== "active" && (
+                    <span className="project-badge">
+                      {t(`project.statuses.${p.status}`)}
+                    </span>
+                  )}
                 </button>
               </li>
             ))}
           </ul>
         )}
-        <NewProject
-          ablagen={ablagen(projects ?? [])}
-          onCreate={(title, description, parentId) =>
-            write(async () => {
-              const created = await api.createProject({
-                title,
-                description,
-                parent_id: parentId,
-              });
-              select(created.id);
-            }, t("project.created"))
-          }
-        />
       </aside>
 
       <section

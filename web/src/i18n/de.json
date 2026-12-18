@@ -3354,7 +3354,12 @@
     "reportOrders": "Erledigte Aufträge dieser Akte im Chat melden",
     "reportOrdersSaved": "Die Meldeeinstellung ist gespeichert.",
     "confidential": "Vertraulich: Clipper und Meldungen verweisen nur auf diese Akte",
-    "confidentialSaved": "Die Vertraulichkeit der Akte ist gespeichert."
+    "confidentialSaved": "Die Vertraulichkeit der Akte ist gespeichert.",
+    "addNew": "+ Neu",
+    "viewMenu": "Ansicht ▾",
+    "planningFold": "Planung",
+    "executionFold": "Ausführung",
+    "inReviewHint": "Agent fertig"
   },
   "incognito": {
     "title": "Inkognito",
