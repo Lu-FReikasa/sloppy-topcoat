@@ -245,8 +245,9 @@ def parse_plan(text: str, *, repair: bool = False) -> tuple[Plan | None, list[st
     # models' (live 2026-11-21: the plan of issue 2.10 needed ten small steps)
     steps, merged = merge_new_files(steps)
     limit = MAX_GIVEN_STEPS if doc.get("given") is True else MAX_FIX_STEPS
-    if len(raw) - merged > limit:
-        problems.append(f"at most {limit} steps")
+    count = len(raw) - merged
+    if count > limit:
+        problems.append(too_many_steps(steps, limit, count))
     test = doc.get("test") if isinstance(doc.get("test"), dict) else {}
     test_path = str(test.get("path") or "").strip()
     test_do = " ".join(str(test.get("do") or "").split())
@@ -558,6 +559,22 @@ async def settle_test(plan: Plan, raw: dict[str, Any], read: "Read") -> str:
 
 
 _NEW_FILE = re.compile(r"\bnew\s+(?:file|module)\b|\bneue[sn]?\s+(?:datei|modul)\b", re.I)
+
+
+def too_many_steps(steps: list[Step], limit: int, count: int) -> str:
+    """The refusal of a plan over the limit, with what to join (live 2026-12-18, 2.56: "at most 6
+    steps" alone was refused twice in a row; the planner was not told which steps to fold)."""
+    per_file: dict[str, list[int]] = {}
+    for s in steps:
+        per_file.setdefault(s.path, []).append(s.n)
+    shared = [f"{p} (steps {', '.join(map(str, ns))})" for p, ns in per_file.items() if len(ns) > 1]
+    how = (
+        "join steps on one file whose places are near each other (one class, functions side by "
+        "side) into one step that names them all: " + "; ".join(shared)
+        if shared
+        else "join steps that belong together into one, or leave a part for a later issue"
+    )
+    return f"at most {limit} steps, the plan has {count}: {how}"
 
 
 def merge_new_files(steps: list[Step]) -> tuple[list[Step], int]:
