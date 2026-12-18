@@ -51,6 +51,9 @@ log = logging.getLogger(__name__)
 LIVE_REPO = "sloppy-topcoat-local"
 LIVE_TOPIC = "live"
 WAKE_WAITS = 40  # times 3 s: how long a woken dev node may take to offer the workshop
+REBUILD_DELAY = 30.0  # s after the first connect, so the other nodes are back too (A8)
+REBUILD_POLL = 30.0  # s between two tries while another fix holds the workshop
+REBUILD_WAITS = 240  # tries, two hours: a whole suite takes about fourteen minutes
 # web/src since 2026-11-20 (the maintainer: Topcoat fixes its own GUI too); the roll-out builds it
 # on the hub host (deploy/fix-overlay/hub-fix-overlay.sh), package files stay out of reach
 ALLOWED = ("hub/", "proto/", "docs/", "web/src/")
@@ -880,6 +883,7 @@ class FixService:
         self._following: set[uuid.UUID] = set()  # fixes whose test run is followed now
         self.waker: Any = None  # async (node_id, model) -> number of packets
         self.sleep: Any = asyncio.sleep  # replaceable in tests
+        self._rebuilt = False  # Akten A8: stale passed fixes are made again once per process
         self._selftest_lock = asyncio.Lock()
         self._suite = asyncio.Lock()  # one whole test suite at a time (see _apply)
 
@@ -1877,6 +1881,107 @@ class FixService:
             task = asyncio.ensure_future(self._follow(caller, fix.id, node, job))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
+
+    # -- made again after a deploy (Akten A8, 2026-12-18) --
+
+    async def rebuild_once(self) -> int:
+        """``rebuild_stale`` on the first node connect after the start; later connects do nothing
+        (a deploy restarts the hub, so each build looks once)."""
+        if self._rebuilt:
+            return 0
+        self._rebuilt = True
+        return await self.rebuild_stale()
+
+    async def rebuild_stale(self, *, delay: float = REBUILD_DELAY) -> int:
+        """After a deploy the fixes that passed on an older build can no longer be rolled out
+        (``base_changed``). Each is made again on the code that runs: the same edits and files as
+        a new draft, applied in the workshop as the person who applied the first one. The content
+        is the one that person already sent to the workshop, so no new decision is taken here; the
+        roll-out stays the person's click on the new, tested diff. A copy that does not fit or goes
+        red takes the usual way (the repair rounds). Waits ``delay`` seconds first, so the other
+        nodes are back after the restart; the workshop is woken when it sleeps (Lu, 2026-12-18)."""
+        async with self.sessionmaker() as db:
+            passed = list(
+                await db.scalars(
+                    select(IssueFix).where(IssueFix.state == "passed").order_by(IssueFix.updated_at)
+                )
+            )
+
+        # the label does not matter for "base_changed": a passed fix on the running build is no
+        # candidate, and no wait is taken without one (most connects find nothing)
+        def stale(f: IssueFix) -> bool:
+            refusal = base_refusal(build_info.BUILD, f.base_commit or "", "")
+            return refusal is not None and refusal[0] == "base_changed"
+
+        passed = [f for f in passed if stale(f)]
+        if not passed:
+            return 0
+        await self.sleep(delay)
+        made = 0
+        for fix in passed:
+            try:
+                copy = await self._remake(fix)
+            except Exception:  # one fix never stops the others
+                log.exception("fix %s: could not be made again", fix.id)
+                continue
+            if copy is None:
+                continue
+            made += 1
+            await self._apply_when_free(
+                Caller(copy.decided_by or copy.user_id, True, "gui"), copy.id
+            )
+        return made
+
+    async def _remake(self, fix: IssueFix) -> IssueFix | None:
+        """The new draft for a passed ``fix`` on an older build, or None when it is not one to make
+        again: the build is current or unknown, nobody applied it, its issue is settled, or the
+        issue already has a newer fix on its way."""
+        if fix.decided_by is None:
+            return None
+        async with self.sessionmaker() as db:
+            issue = await db.get(ProjectNode, fix.issue_id)
+            user = await db.get(User, fix.decided_by)
+            others = list(
+                await db.scalars(
+                    select(IssueFix).where(IssueFix.issue_id == fix.issue_id, IssueFix.id != fix.id)
+                )
+            )
+        if issue is None or user is None or user.role != "admin":
+            return None
+        if issue.status in ("done", "dropped"):
+            return None
+        refusal = base_refusal(build_info.BUILD, fix.base_commit or "", f"fix-{issue.number}")
+        if refusal is None or refusal[0] != "base_changed":
+            return None
+        busy = ("draft", "applying", "testing", "queued", "live")
+        if any(o.state in busy or (o.state == "passed" and o.created_at > fix.created_at)
+               for o in others):  # fmt: skip
+            return None
+        copy = await self.create(
+            fix.user_id, fix.issue_id, fix.run_id, fix.summary, list(fix.edits or []),
+            list(fix.files or []),
+        )  # fmt: skip
+        copy = await self._set(copy.id, decided_by=fix.decided_by)
+        await self._set(
+            fix.id,
+            state="discarded",
+            error=f"made again on {build_info.BUILD.split(' ', 1)[0]} as {copy.id}"[:2000],
+        )
+        log.info("fix %s: made again as %s on the running build", fix.id, copy.id)
+        return copy
+
+    async def _apply_when_free(self, caller: Caller, fix_id: uuid.UUID) -> None:
+        """Apply a draft as soon as the workshop takes it (one apply at a time)."""
+        for _ in range(REBUILD_WAITS):
+            try:
+                await self.apply(caller, fix_id)
+                return
+            except FixError as exc:
+                if exc.code != "busy":
+                    log.info("fix %s: not applied: %s", fix_id, exc)
+                    return
+            await self.sleep(REBUILD_POLL)
+        log.info("fix %s: the workshop stayed busy; the draft waits for a click", fix_id)
 
     # -- roll-out (D104) --
 
