@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# GUI census of the live hub (web/scripts/gui-census.mjs): forwards the hub's port to this machine
+# over ssh and reads the dev-admin token on the hub host into this process only (never to disk).
+#
+#   scripts/dev/gui-census.sh [OUT]                    default OUT: ../sloppy-topcoat-docs/gui-census/<date>
+#   scripts/dev/gui-census.sh review <OUT> [MODEL]     a local model reads every view (gui-census-review.py)
+#
+# Extra settings go through the environment (APPS, SIZE, LANG_GUI, SHOTS, CHANNEL, see the .mjs).
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC1091
+[ -f "$root/.dev/hosts.env" ] && . "$root/.dev/hosts.env"
+host="${TOPCOAT_OVERLAY_HOST:-hub.example.lan}"
+rdir="${TOPCOAT_OVERLAY_DIR:-topcoat}"
+port="${CENSUS_PORT:-18443}"
+mode=census
+if [ "${1:-}" = review ]; then mode=review; shift; fi
+out="${1:-$root/../sloppy-topcoat-docs/gui-census/$(date +%Y-%m-%d-%H%M)}"
+
+ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -N -L "$port:127.0.0.1:8443" "$host" &
+tunnel=$!
+trap 'kill $tunnel 2>/dev/null || true' EXIT
+sleep 2
+TC_TOKEN="$(ssh -o BatchMode=yes "$host" "sed -n 's/^TOPCOAT_DEV_ADMIN_TOKEN=//p' \$HOME/$rdir/deploy/hub.env" | tr -d '\r"'"'")"
+[ -n "$TC_TOKEN" ] || { echo "no dev-admin token on the hub host" >&2; exit 1; }
+export TC_TOKEN
+export BASE="https://127.0.0.1:$port"
+if [ "$mode" = review ]; then
+  python "$root/scripts/dev/gui-census-review.py" "$out" ${2:+"$2"}
+else
+  cd "$root/web"
+  OUT="$out" NODE_TLS_REJECT_UNAUTHORIZED=0 node scripts/gui-census.mjs
+fi
