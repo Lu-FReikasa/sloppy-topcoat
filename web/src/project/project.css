@@ -1277,9 +1277,10 @@
   margin-left: auto;
   padding: 0 0.45em;
   border-radius: 1em;
-  background: var(--accent);
-  color: var(--paper);
+  background: var(--ok);
+  color: var(--on-ok);
   font-size: 0.85em;
+  font-weight: 700;
 }
 .approvals {
   max-width: 60rem;

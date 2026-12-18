@@ -1420,3 +1420,25 @@ async def test_approvals_list_the_waiting_fix_and_its_issue_closes_once_live(
         client.app.state.fixes = before
     closed = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
     assert closed.status == "done"
+
+
+@pytest.mark.asyncio
+async def test_approvals_leave_out_a_passed_draft_whose_issue_has_a_live_fix(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An older draft that passed is no decision once another fix of the same issue runs."""
+    issue = await _issue(client)
+    service = _service(client, FakeTools(), spool=tmp_path)
+    older = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, older.id)
+    await asyncio.gather(*service._tasks)
+    live = await service.create(USER, issue.id, None, "y", GOOD["edits"], GOOD["files"])
+    await service._set(live.id, state="live")
+    monkeypatch.setattr(fx.build_info, "BUILD", "643dde6-overlay")
+    before = client.app.state.fixes
+    client.app.state.fixes = service
+    try:
+        listed = client.get("/api/project/approvals", headers=AUTH).json()["fixes"]
+    finally:
+        client.app.state.fixes = before
+    assert all(f["issue_id"] != str(issue.id) for f in listed)

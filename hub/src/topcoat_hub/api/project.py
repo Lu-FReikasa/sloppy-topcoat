@@ -2004,12 +2004,19 @@ async def approvals(request: Request, user: CurrentUser = Depends(api_user)) -> 
     await fixes.sync_rollouts()
     store = _store(request)
     waiting = []
+    # an older draft that passed is no decision once another fix of its issue runs, or the issue
+    # is closed (live 2026-12-18: 2.65, 2.66 and 2.48 showed beside their live fixes)
+    settled = {f.issue_id for f in await fixes.live_fixes(user.uuid)}
     for f in await fixes.waiting(user.uuid):
+        if f.issue_id in settled:
+            continue
         item = fix_view(f)
         try:
             issue = await store.get_node(user.uuid, f.issue_id)
         except ProjectError:
             continue  # its issue is gone: nothing to decide
+        if issue.status in ("done", "dropped"):
+            continue
         item["issue"] = {
             "id": str(issue.id),
             "project_id": str(issue.project_id),
