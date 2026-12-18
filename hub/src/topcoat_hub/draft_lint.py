@@ -269,6 +269,39 @@ async def shadowed_exceptions(path: str, tree: ast.Module, read: Read) -> list[s
     return found
 
 
+def ruff_problems(path: str, text: str) -> list[str]:
+    """The findings of this module that the workshop's ruff refuses as surely (B025, UP031, B007,
+    SIM117): a draft with one of them cannot pass the gate, so the hub's last check before the
+    workshop refuses it too (issue_fixes.verify). The other findings are heuristics: they only ask
+    for a mend (fix_steps.settle_static) and never stop a draft."""
+    if not path.endswith(".py"):
+        return []
+    tree = _tree(text)
+    if tree is None:
+        return []
+    found = duplicate_excepts(path, tree) + percent_formats(path, tree)
+    return found + unused_loop_variables(path, tree) + nested_withs(path, tree)
+
+
+def new_ruff_problems(path: str, text: str, before: str | None) -> list[str]:
+    """:func:`ruff_problems` the draft added (one the file had before, any line, is not its)."""
+    return _added(ruff_problems(path, text), ruff_problems(path, before) if before else [])
+
+
+def _added(now: list[str], old: list[str]) -> list[str]:
+    known: dict[str, int] = {}
+    for p in old:
+        known[_without_line(p)] = known.get(_without_line(p), 0) + 1
+    out: list[str] = []
+    for p in now:
+        key = _without_line(p)
+        if known.get(key, 0) > 0:
+            known[key] -= 1
+            continue
+        out.append(p)
+    return out
+
+
 async def lint_problems(path: str, text: str, read: Read) -> list[str]:
     """Every finding of this module in one Python file of a draft."""
     if not path.endswith(".py"):
@@ -289,14 +322,4 @@ def _without_line(problem: str) -> str:
 async def new_lint_problems(path: str, text: str, before: str | None, read: Read) -> list[str]:
     """The findings the draft added: one the file had before (same message, any line) is not its."""
     old = await lint_problems(path, before, read) if before else []
-    known: dict[str, int] = {}
-    for p in old:
-        known[_without_line(p)] = known.get(_without_line(p), 0) + 1
-    out: list[str] = []
-    for p in await lint_problems(path, text, read):
-        key = _without_line(p)
-        if known.get(key, 0) > 0:
-            known[key] -= 1
-            continue
-        out.append(p)
-    return out
+    return _added(await lint_problems(path, text, read), old)

@@ -461,7 +461,8 @@ def test_new_name_problems_names_what_the_draft_added_only() -> None:
     )
     found = dc.new_name_problems("hub/src/topcoat_hub/x.py", after, before)
     assert found == [
-        "hub/src/topcoat_hub/x.py:7: name logger is not defined (no import or definition)",
+        "hub/src/topcoat_hub/x.py:7: name logger is not defined (no import or definition): the "
+        "hub's modules log with log = logging.getLogger(__name__), write log",
         "hub/src/topcoat_hub/x.py:3: parse is imported but never used",
     ]
     assert dc.new_name_problems("hub/src/topcoat_hub/x.py", before, before) == []
@@ -522,3 +523,59 @@ def test_a_name_another_file_of_the_draft_imports_from_the_hub_is_imported_too()
     edits3 = [*edits, {"path": other, "old": "e", "new": "f"}]
     _, changed, _ = dc.add_missing_imports(edits3, [], two)
     assert chat not in changed
+
+
+async def test_the_last_check_names_what_ruff_refuses_across_the_whole_draft() -> None:
+    """Live 2026-12-16: a draft built on an earlier one used GatewayError without importing it;
+    its own steps had nothing to do, so the checks after the steps saw nothing, and the workshop's
+    ruff refused it seven minutes later. The last check reads the whole draft."""
+    path = "hub/src/topcoat_hub/api/x.py"
+    before = "def f(x):\n    return x\n"
+    text = (
+        "def f(x):\n"
+        "    try:\n"
+        "        return x\n"
+        "    except GatewayError:\n"
+        "        return None\n"
+        "\n\n"
+        "def g(items):\n"
+        "    for item in items:\n"
+        "        print('x')\n"
+    )
+    found = await dc.draft_problems({path: text}, _reader({}), before={path: before})
+    assert any(
+        "name GatewayError is not defined" in p and "from topcoat_hub.gateway import" in p
+        for p in found
+    )
+    assert any("loop variable item is not used" in p for p in found)
+
+
+async def test_a_fault_the_live_file_had_is_not_the_drafts() -> None:
+    path = "hub/src/topcoat_hub/x.py"
+    before = "def f():\n    return missing\n"
+    text = "def f():\n    return missing\n\n\ndef g():\n    return 1\n"
+    found = await dc.draft_problems({path: text}, _reader({}), before={path: before})
+    assert not any("missing" in p for p in found)
+
+
+def test_ambiguous_characters_go_where_they_cannot_change_the_code() -> None:
+    """Live 2026-12-15/16: en dashes copied from German text failed RUF001-003 ten times."""
+    path = "hub/src/topcoat_hub/x.py"
+    text = (
+        '"""Pages 5\u20139, 3\u00d7 a day."""\n'
+        "# it\u2019s the parent\u2019s row\n"
+        "NOTE = 'it\u2019s'\n"
+        "DASH = 'a \u2013 b'  # noqa: RUF001\n"
+        "EM = 'a \u2014 b \u201equote\u201c'\n"
+    )
+    assert dc.mechanical(path, text) == (
+        '"""Pages 5-9, 3x a day."""\n'
+        "# it's the parent's row\n"
+        "NOTE = 'it\u2019s'\n"  # a quote in a string could end it: left to the model
+        "DASH = 'a \u2013 b'  # noqa: RUF001\n"
+        "EM = 'a \u2014 b \u201equote\u201c'\n"  # not ambiguous for ruff
+    )
+    # other files keep their characters, only the line ends are cleaned
+    assert dc.mechanical("web/src/de.json", '"a": "5\u20139"  \n') == '"a": "5\u20139"\n'
+    tidied, notes = dc.tidy(path, '"""A \u2013 b."""\n')
+    assert tidied == '"""A - b."""\n' and notes
