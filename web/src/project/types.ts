@@ -10,12 +10,7 @@ export type { MessageState };
 export type ProjectStatus = "active" | "paused" | "done" | "dropped" | "closed";
 export type ProjectNodeKind = "topic" | "task" | "report";
 export type ProjectTaskStatus =
-  | "todo"
-  | "in_progress"
-  | "in_review"
-  | "blocked"
-  | "done"
-  | "dropped";
+  "todo" | "in_progress" | "in_review" | "blocked" | "done" | "dropped";
 export type ProjectReportKind =
   | "note"
   | "question"
@@ -108,7 +103,8 @@ export interface ProjectBatchState extends ProjectBatch {
     node_id: string;
     number: string;
     title: string;
-    status: "todo" | "in_progress" | "in_review" | "blocked" | "done" | "dropped";
+    status:
+      "todo" | "in_progress" | "in_review" | "blocked" | "done" | "dropped";
     /** why a blocked task stopped: the reason of its last status change */
     reason: string | null;
     /** the tasks it waits for that are not finished yet */
@@ -211,8 +207,19 @@ export interface IssueFix {
   diff_sha256?: string | null;
   /** files of the hub's security core the diff touches: such a fix is not rolled out from here */
   core_paths?: string[];
-  tests: { state?: string; output?: string; job_id?: string; notes?: string[] } | null;
-  rollout: { state?: string; build?: string; message?: string; label?: string; output?: string } | null;
+  tests: {
+    state?: string;
+    output?: string;
+    job_id?: string;
+    notes?: string[];
+  } | null;
+  rollout: {
+    state?: string;
+    build?: string;
+    message?: string;
+    label?: string;
+    output?: string;
+  } | null;
   error: string | null;
   /** of a failed fix (hub failure_print.py): equal prints in a row are the same failure */
   failure_print?: string | null;
@@ -226,7 +233,12 @@ export interface WaitingFix extends IssueFix {
   current: boolean;
   /** else why not (base_changed, already_live) */
   why?: string | null;
-  issue?: { id?: string | null; project_id?: string | null; number: string; title: string } | null;
+  issue?: {
+    id?: string | null;
+    project_id?: string | null;
+    number: string;
+    title: string;
+  } | null;
 }
 
 /** What waits for the person's click (Akten, "Waiting for you"). */
@@ -241,7 +253,13 @@ export interface Approvals {
 export interface IssuePlan {
   summary: string;
   /** a place is a symbol (Class.method, function, …) with where, or an anchor line (older plans) */
-  steps: { path: string; symbol?: string; where?: string; anchor?: string; do: string }[];
+  steps: {
+    path: string;
+    symbol?: string;
+    where?: string;
+    anchor?: string;
+    do: string;
+  }[];
   test: { path: string; do: string };
 }
 
@@ -258,7 +276,10 @@ export function isSubtask(node: Pick<ProjectNode, "kind" | "body">): boolean {
 }
 
 /** Whether a task is a large task with sub-tasks filed (D109): a child of it is a sub-task. */
-export function hasSubtasks(task: Pick<ProjectNode, "id">, nodes: readonly ProjectNode[]): boolean {
+export function hasSubtasks(
+  task: Pick<ProjectNode, "id">,
+  nodes: readonly ProjectNode[],
+): boolean {
   return nodes.some((n) => n.parent_id === task.id && isSubtask(n));
 }
 
@@ -514,7 +535,11 @@ export interface ProjectChangeSet {
     ref?: string | null;
     /** On an existing node: field (title, body, status) -> [before, after]; empty = no change. */
     change?: Record<string, [unknown, unknown]>;
-    lines: { kind: string; node: string | null; payload: Record<string, unknown> | null }[];
+    lines: {
+      kind: string;
+      node: string | null;
+      payload: Record<string, unknown> | null;
+    }[];
     /** A set of one `call` (a single change, X4): the tool and what its card shows. */
     capability?: string;
     call?: ProjectChange["preview"];
@@ -603,7 +628,8 @@ export interface OrderRelease {
 }
 
 /** The state of a sub-task of a large task, derived by the hub (D109, hub vorhaben.state_of). */
-export type SubtaskState = "waiting" | "running" | "failed" | "blocked" | "done";
+export type SubtaskState =
+  "waiting" | "running" | "failed" | "blocked" | "done";
 
 /** One sub-task of a large task as `GET /api/project/nodes/{id}/large-task` gives it (issue #32). */
 export interface Subtask {
@@ -621,7 +647,12 @@ export interface Subtask {
   state: SubtaskState;
   status: ProjectTaskStatus;
   /** The newest fix of its run (hub issue_fixes.py). */
-  result: { id: string; state: string; summary: string; error: string | null } | null;
+  result: {
+    id: string;
+    state: string;
+    summary: string;
+    error: string | null;
+  } | null;
   /** The next step, in the hub's words (German today, hub vorhaben.next_step). */
   next: string;
 }

@@ -26,8 +26,11 @@ describe("diffFiles", () => {
 
 describe("testSummary", () => {
   it("keeps the lines that say how the runs ended, without colours and rulers", () => {
-    const out = "....\n\u001b[32m===== 812 passed in 40.1s =====\u001b[0m\n Tests  2024 passed (2024)\n";
-    expect(testSummary(out)).toBe("812 passed in 40.1s · Tests  2024 passed (2024)");
+    const out =
+      "....\n\u001b[32m===== 812 passed in 40.1s =====\u001b[0m\n Tests  2024 passed (2024)\n";
+    expect(testSummary(out)).toBe(
+      "812 passed in 40.1s · Tests  2024 passed (2024)",
+    );
     expect(testSummary("no numbers")).toBeNull();
     expect(testSummary(undefined)).toBeNull();
   });

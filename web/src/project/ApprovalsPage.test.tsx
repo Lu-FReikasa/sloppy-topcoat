@@ -5,7 +5,8 @@ import i18n from "../i18n";
 import { ApprovalsPage } from "./ApprovalsPage";
 import type { WaitingFix } from "./types";
 
-const DIFF = "diff --git a/hub/x.py b/hub/x.py\n--- a/hub/x.py\n+++ b/hub/x.py\n@@\n-a\n+b\n+c\n";
+const DIFF =
+  "diff --git a/hub/x.py b/hub/x.py\n--- a/hub/x.py\n+++ b/hub/x.py\n@@\n-a\n+b\n+c\n";
 
 function fix(over: Partial<WaitingFix>): WaitingFix {
   return {
@@ -33,7 +34,9 @@ function fix(over: Partial<WaitingFix>): WaitingFix {
 
 function setup(fixes: WaitingFix[]) {
   const api = {
-    projectApprovals: vi.fn().mockResolvedValue({ fixes, change_sets: [], stale_change_sets: 3 }),
+    projectApprovals: vi
+      .fn()
+      .mockResolvedValue({ fixes, change_sets: [], stale_change_sets: 3 }),
     rolloutFix: vi.fn().mockResolvedValue({}),
   };
   const onOpen = vi.fn();
@@ -57,18 +60,30 @@ describe("ApprovalsPage", () => {
     expect(await screen.findByText("hub/x.py")).toBeTruthy();
     expect(screen.getByText("+2")).toBeTruthy();
     expect(screen.getByText(/12 passed in 3s/)).toBeTruthy();
-    expect(screen.getByText(i18n.t("project.approvals.stale", { count: 3 }))).toBeTruthy();
+    expect(
+      screen.getByText(i18n.t("project.approvals.stale", { count: 3 })),
+    ).toBeTruthy();
     await waitFor(() => expect(onCount).toHaveBeenCalledWith(1));
-    fireEvent.click(screen.getByRole("button", { name: i18n.t("project.approvals.rollout") }));
-    await waitFor(() => expect(api.rolloutFix).toHaveBeenCalledWith("f1", "d".repeat(64)));
+    fireEvent.click(
+      screen.getByRole("button", { name: i18n.t("project.approvals.rollout") }),
+    );
+    await waitFor(() =>
+      expect(api.rolloutFix).toHaveBeenCalledWith("f1", "d".repeat(64)),
+    );
     fireEvent.click(screen.getByRole("button", { name: "2.65 F841 lint" }));
     expect(onOpen).toHaveBeenCalledWith("p1", "n1");
   });
 
   it("offers no roll-out for a fix made on older code, and says why; it is not counted", async () => {
     const { onCount } = setup([fix({ current: false, why: "base_changed" })]);
-    expect(await screen.findByText(i18n.t("project.approvals.why.base_changed"))).toBeTruthy();
-    expect(screen.queryByRole("button", { name: i18n.t("project.approvals.rollout") })).toBeNull();
+    expect(
+      await screen.findByText(i18n.t("project.approvals.why.base_changed")),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: i18n.t("project.approvals.rollout"),
+      }),
+    ).toBeNull();
     await waitFor(() => expect(onCount).toHaveBeenCalledWith(0));
   });
 });
