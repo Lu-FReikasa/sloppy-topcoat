@@ -3673,7 +3673,10 @@
     "onDemand": "Load the house model only when work comes",
     "onDemandHint": "(not kept loaded; unloaded when idle, for a PC you also use)",
     "worker": "Worker for background work",
-    "tagFilter": "Filter by tags"
+    "tagFilter": "Filter by tags",
+    "search": "Search models",
+    "addTag": "Add tag …",
+    "removeTag": "Remove {{tag}}"
   },
   "bench": {
     "title": "Bench",
