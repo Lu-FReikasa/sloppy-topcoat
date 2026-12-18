@@ -44,13 +44,22 @@ def is_test_file(path: str) -> bool:
 # --- one file ------------------------------------------------------------------------------------
 
 
+SHOWN_LINE = 160  # characters of a broken line said with its syntax error
+
+
 def syntax_problems(path: str, text: str) -> list[str]:
     """A Python file that does not parse; a JSON file that does not parse or has a key twice."""
     if path.endswith(".py"):
         try:
             compile(text, path, "exec", dont_inherit=True)
         except SyntaxError as exc:
-            return [f"{path}:{exc.lineno}: syntax error: {exc.msg}"]
+            # the line itself goes with it: "line 49: invalid syntax" alone left the repair to
+            # guess, and it wrote the next broken line (live 2026-12-18, 2.56)
+            lines = text.splitlines()
+            shown = ""
+            if exc.lineno and 0 < exc.lineno <= len(lines):
+                shown = f" (the line: {lines[exc.lineno - 1].strip()[:SHOWN_LINE]!r})"
+            return [f"{path}:{exc.lineno}: syntax error: {exc.msg}{shown}"]
         return []
     if path.endswith(".json"):
         twice: list[str] = []
@@ -402,9 +411,12 @@ KNOWN_SOURCES = {
 }
 
 
-def new_undefined_names(path: str, text: str, before: str | None) -> list[str]:
+def new_undefined_names(
+    path: str, text: str, before: str | None, known: Mapping[str, str] | None = None
+) -> list[str]:
     """Names the draft reads and binds nowhere that the file did not have ``before`` (ruff F821):
-    certain to fail the workshop's gate."""
+    certain to fail the workshop's gate. ``known``: name -> the import that binds it, from the hub
+    modules the file already imports from (:func:`importable_names`)."""
     if not path.endswith(".py"):
         return []
     try:
@@ -422,12 +434,113 @@ def new_undefined_names(path: str, text: str, before: str | None) -> list[str]:
             first[node.id] = min(first.get(node.id, node.lineno), node.lineno)
     found: list[str] = []
     for name, line in sorted(first.items(), key=lambda x: x[1]):
-        hint = f": {KNOWN_SOURCES[name]}" if name in KNOWN_SOURCES else ""
+        if known and name in known:
+            hint = f": import it: {known[name]}"
+        else:
+            hint = f": {KNOWN_SOURCES[name]}" if name in KNOWN_SOURCES else ""
         found.append(f"{path}:{line}: name {name} is not defined (no import or definition){hint}")
     return found
 
 
-def new_name_problems(path: str, text: str, before: str | None) -> list[str]:
+async def importable_names(
+    path: str, text: str, files: Mapping[str, str], read: Read
+) -> dict[str, str]:
+    """The public top-level names of the hub modules ``path`` imports from, each with the import
+    that binds it: what the file most likely meant by a name it reads undefined (live 2026-12-18,
+    2.56: ``parse`` and ``render`` read without import; ``parse`` is in the
+    ``topcoat_hub.sheets.chordpro`` the file already used)."""
+    try:
+        tree = parse_python(text)
+    except SyntaxError:
+        return {}
+    modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            if node.module.startswith("topcoat_hub"):
+                modules.add(node.module)
+                # ``from topcoat_hub.sheets import chordpro``: the submodule too
+                modules.update(f"{node.module}.{a.name}" for a in node.names if a.name.islower())
+        elif isinstance(node, ast.Import):
+            modules.update(a.name for a in node.names if a.name.startswith("topcoat_hub."))
+    paths = {m: c[0] for m in modules if (c := _py_module_paths(m))}
+    need = sorted(p for p in paths.values() if p not in files and p != path)
+    texts: dict[str, str | None] = {**(await read(need) if need else {}), **files}
+    out: dict[str, str] = {}
+    for module, mpath in sorted(paths.items()):
+        if mpath == path or not (source := texts.get(mpath)):
+            continue
+        try:
+            mtree = parse_python(source)
+        except SyntaxError:
+            continue
+        for node in mtree.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            if not node.name.startswith("_"):
+                out.setdefault(node.name, f"from {module} import {node.name}")
+    return out
+
+
+MAX_OFFERED = 6  # names shown instead of one that does not exist
+_MODEL_INTERNALS = frozenset({"metadata", "registry"})  # SQLAlchemy's, not a row's columns
+
+
+def _signature(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    returns = f" -> {ast.unparse(fn.returns)}" if fn.returns else ""
+    return f"{fn.name}({ast.unparse(fn.args)}){returns}"
+
+
+def offered_instead(source: str, wanted: str) -> str:
+    """For a name a module does not have: the public names of the module closest to it, else its
+    public functions, with signatures; the mend then takes one that exists instead of guessing
+    again (live 2026-12-18, 2.56: transpose_chordpro after from_chordpro, both invented)."""
+    try:
+        tree = parse_python(source)
+    except SyntaxError:
+        return ""
+    defs = {
+        n.name: n
+        for n in tree.body
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and not n.name.startswith("_")
+    }
+    close = difflib.get_close_matches(wanted, sorted(defs), n=3, cutoff=0.6)
+    picked = (
+        close
+        or [n for n, d in defs.items() if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef))][
+            :MAX_OFFERED
+        ]
+    )
+    shown = [
+        _signature(d) if isinstance(d := defs[n], (ast.FunctionDef, ast.AsyncFunctionDef)) else n
+        for n in picked
+    ]
+    return f"; it has: {'; '.join(shown)}" if shown else ""
+
+
+def class_companions(tree: ast.Module, cname: str, attrs: set[str]) -> str:
+    """For an attribute a class does not have: its public attributes and the functions of its
+    module that give or take one (live 2026-12-18, 2.56: Sheet.from_chordpro and Sheet.to_str,
+    where chordpro.py has parse(text) -> Sheet and write(sheet) -> str)."""
+    word = re.compile(rf"\b{re.escape(cname)}\b")
+    funcs = [
+        _signature(n)
+        for n in tree.body
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and not n.name.startswith("_")
+        and word.search(ast.unparse(n.args) + " " + (ast.unparse(n.returns) if n.returns else ""))
+    ][:MAX_OFFERED]
+    public = sorted(a for a in attrs if not a.startswith("_") and a not in _MODEL_INTERNALS)
+    public = public[: MAX_OFFERED * 2]
+    out = f"; {cname} has: {', '.join(public)}" if public else ""
+    if funcs:
+        out += f"; functions of its module that give or take a {cname}: {'; '.join(funcs)}"
+    return out
+
+
+def new_name_problems(
+    path: str, text: str, before: str | None, known: Mapping[str, str] | None = None
+) -> list[str]:
     """Names the draft reads and binds nowhere, and imports it never uses, that the file did not
     have ``before`` (ruff F821 / F401 in the workshop's gate). Live 2026-12-16: 2.58 used
     ``logger`` without defining it, 2.56 imported ``parse`` and ``write`` unused; the check after
@@ -437,7 +550,7 @@ def new_name_problems(path: str, text: str, before: str | None) -> list[str]:
     old_unused: set[str] = set()
     if before:
         old_unused = {p.split(": ", 1)[1] for p in unused_imports(path, before)}
-    found = new_undefined_names(path, text, before)
+    found = new_undefined_names(path, text, before, known)
     found += [p for p in unused_imports(path, text) if p.split(": ", 1)[1] not in old_unused]
     return found
 
@@ -868,6 +981,7 @@ async def import_problems(files: Mapping[str, str], read: Read) -> list[str]:
                         continue  # not read: the workshop finds out
                 problems.append(
                     f"{path}:{line}: {module} has no {name}"
+                    + offered_instead(text, name)
                     + (
                         " (a fake or helper of the tests stands in a test file; write it in "
                         "your test or import it from tests.<file>)"
@@ -1197,7 +1311,10 @@ async def attribute_problems(
                             add(
                                 node.lineno,
                                 f"{found[1]} has no attribute {node.attr}"
-                                + _near(node.attr, attrs)
+                                + (
+                                    _near(node.attr, attrs)
+                                    or class_companions(found[0], found[1], attrs)
+                                )
                                 + defined_in(path, node.value.id),
                             )
             # keyword arguments of a known function
@@ -1448,7 +1565,8 @@ async def draft_problems(
         # what the workshop's ruff refuses for certain, over the WHOLE draft: the checks after the
         # steps see only this round's steps (live 2026-12-16: a draft built on an earlier one used
         # GatewayError without importing it; its steps had nothing to do, nothing was checked)
-        problems += new_undefined_names(path, text, was)
+        known = await importable_names(path, text, files, read) if path.endswith(".py") else {}
+        problems += new_undefined_names(path, text, was, known)
         problems += draft_lint.new_ruff_problems(path, text, was)
     problems += await import_problems(files, read)
     problems += await attribute_problems(files, read, before)

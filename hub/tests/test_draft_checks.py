@@ -244,7 +244,7 @@ async def test_a_column_and_a_keyword_the_hub_does_not_have_are_named_with_the_n
     # each names the file that defines it: the next plan reads that file's places (2.37 needed a
     # new parameter in views.py, which no plan had shown)
     assert found == [
-        f"{path}:4: NodeEvent has no attribute created_at"
+        f"{path}:4: NodeEvent has no attribute created_at; NodeEvent has: id, kind, node_id, ts"
         " (defined in hub/src/topcoat_hub/models.py)",
         f"{path}:6: node_summary() takes no keyword argument wakerable"
         " (it takes: connected, inv, latest_release, node)"
@@ -296,8 +296,8 @@ async def test_draft_problems_include_the_attribute_check() -> None:
     text = "from topcoat_hub.models import NodeEvent\nX = NodeEvent.type\n"
     found = await dc.draft_problems({path: text}, _reader(LIVE), before={path: None})
     assert (
-        f"{path}:2: NodeEvent has no attribute type (defined in hub/src/topcoat_hub/models.py)"
-        in found
+        f"{path}:2: NodeEvent has no attribute type; NodeEvent has: id, kind, node_id, ts"
+        " (defined in hub/src/topcoat_hub/models.py)" in found
     )
 
 
@@ -579,3 +579,48 @@ def test_ambiguous_characters_go_where_they_cannot_change_the_code() -> None:
     assert dc.mechanical("web/src/de.json", '"a": "5\u20139"  \n') == '"a": "5\u20139"\n'
     tidied, notes = dc.tidy(path, '"""A \u2013 b."""\n')
     assert tidied == '"""A - b."""\n' and notes
+
+
+CHORDPRO = (
+    "from dataclasses import dataclass, field\n\n\n"
+    "@dataclass\nclass Sheet:\n    title: str = ''\n    artist: str = ''\n\n\n"
+    "def parse(text: str) -> Sheet:\n    return Sheet()\n\n\n"
+    "def write(sheet: Sheet, view: str = 'sounding') -> str:\n    return ''\n\n\n"
+    "def kind_of(label: str) -> str | None:\n    return None\n"
+)
+SHEETS = {"hub/src/topcoat_hub/sheets/chordpro.py": CHORDPRO}
+
+
+async def test_a_name_that_does_not_exist_is_answered_with_what_does() -> None:
+    """Live 2026-12-18 (2.56): the draft guessed Sheet.from_chordpro, then
+    chords.transpose_chordpro, then read parse and render without import; each mend guessed again.
+    The findings now say what exists: the functions that give or take a Sheet, the module's
+    functions, and the import of a name the file meant."""
+    path = "hub/src/topcoat_hub/sheets/edits.py"
+    text = (
+        "from topcoat_hub.sheets.chordpro import Sheet, transpose_chordpro\n\n\n"
+        "def apply(source: str) -> str:\n"
+        "    sheet = Sheet.from_chordpro(source)\n"
+        "    sheet = parse(source)\n"
+        "    return transpose_chordpro(sheet)\n"
+    )
+    found = await dc.draft_problems({path: text}, _reader(SHEETS), before={path: None})
+    attr = next(p for p in found if "has no attribute from_chordpro" in p)
+    assert "parse(text: str) -> Sheet" in attr and "write(sheet: Sheet" in attr
+    assert "Sheet has: artist, title" in attr
+    missing = next(p for p in found if "has no transpose_chordpro" in p)
+    assert "it has: parse(text: str) -> Sheet" in missing and "kind_of(label: str)" in missing
+    undefined = next(p for p in found if "name parse is not defined" in p)
+    assert "from topcoat_hub.sheets.chordpro import parse" in undefined
+
+
+def test_a_close_name_is_offered_before_the_whole_list() -> None:
+    assert dc.offered_instead(CHORDPRO, "parse_text") == "; it has: parse(text: str) -> Sheet"
+    assert dc.offered_instead("x = (", "a") == ""
+
+
+def test_a_syntax_error_says_its_line() -> None:
+    path = "hub/src/topcoat_hub/x.py"
+    [problem] = dc.syntax_problems(path, "def f():\n    return (1,\n\nx = ]\n")
+    assert problem.startswith(f"{path}:")
+    assert "syntax error" in problem and "(the line: " in problem
