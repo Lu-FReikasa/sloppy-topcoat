@@ -10,6 +10,7 @@ model may know the name) and loads the group with it, so nothing is refused for 
 Pure functions; the agent loop keeps the loaded groups of a run (``_Run.loaded_groups``).
 """
 
+import json
 from collections.abc import Iterable
 from typing import Any
 
@@ -120,3 +121,48 @@ def note_call(capability: str, loaded: set[str] | None) -> None:
     group is loaded with it."""
     if loaded is not None and capability != LOAD_CAPABILITY:
         loaded.add(group_key(capability))
+
+
+def census(
+    tools: list[dict[str, Any]], prompt: str = "", application: str | None = None
+) -> dict[str, Any]:
+    """What a run's tool definitions cost in the context (the admin's tool census, 2026-12-19):
+    every tool with its group and the characters of its definition as the model gets it, the
+    totals per group, and what a run with ``prompt`` starts with under lazy loading."""
+    from topcoat_hub.agent_prompts import native_tools  # a late import: agent_prompts is large
+    from topcoat_hub.chat import CHARS_PER_TOKEN
+
+    defs, index = native_tools(tools)
+    rows: list[dict[str, Any]] = []
+    fixed = 0  # the definitions every run gets besides the capabilities (the answer's own tool)
+    for d in defs:
+        cap = index.get(d["function"]["name"])
+        if cap is None:
+            fixed += len(json.dumps(d))
+            continue
+        rows.append({"capability": cap, "group": group_key(cap), "chars": len(json.dumps(d))})
+    rows.sort(key=lambda r: -r["chars"])
+    groups: dict[str, dict[str, int]] = {}
+    for r in rows:
+        g = groups.setdefault(r["group"], {"tools": 0, "chars": 0})
+        g["tools"] += 1
+        g["chars"] += r["chars"]
+    loaded = initial(prompt, tools, application)
+    start = offer(tools, loaded)
+    start_defs, start_index = native_tools(start)
+    start_chars = len(json.dumps(start_defs))
+    total = sum(r["chars"] for r in rows)
+    return {
+        "tools": len(rows),
+        "chars": total,
+        "tokens": total // CHARS_PER_TOKEN,
+        "fixed_chars": fixed,
+        "groups": dict(sorted(groups.items(), key=lambda kv: -kv[1]["chars"])),
+        "start": {
+            "groups": sorted(loaded) if loaded is not None else None,
+            "tools": sum(1 for d in start_defs if d["function"]["name"] in start_index),
+            "chars": start_chars,
+            "tokens": start_chars // CHARS_PER_TOKEN,
+        },
+        "rows": rows,
+    }

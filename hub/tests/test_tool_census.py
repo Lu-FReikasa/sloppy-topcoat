@@ -1,0 +1,28 @@
+"""The admin's tool census (2026-12-19): what each tool definition costs in the context, per group,
+and what a run starts with under lazy loading (D147)."""
+
+from topcoat_hub import tool_loading
+
+
+def _tool(cap: str, node: str = "tools-a", desc: str = "x") -> dict:
+    schema = {"type": "object"}
+    return {"capability": cap, "node": node, "description": desc, "input_schema": schema}
+
+
+def test_the_census_counts_every_tool_by_group_and_the_start_of_a_lazy_run() -> None:
+    tools = [_tool(f"docker.c{i}", desc="d" * 200) for i in range(10)]
+    tools += [_tool(f"journal.j{i}") for i in range(8)]
+    tools.append(_tool("web.search", node="tools-w"))
+    out = tool_loading.census(tools, prompt="Welche Container laufen?")
+    assert out["tools"] == 19
+    assert out["groups"]["docker"]["tools"] == 10
+    assert next(iter(out["groups"])) == "docker"  # the largest group first
+    assert out["chars"] == sum(r["chars"] for r in out["rows"])
+    # more than 16 tools: the run starts with the named group and web, journal waits in tools.load
+    assert "docker" in out["start"]["groups"] and "journal" not in out["start"]["groups"]
+    assert out["start"]["chars"] < out["chars"]
+
+
+def test_few_tools_start_complete() -> None:
+    out = tool_loading.census([_tool("docker.ps"), _tool("web.search")])
+    assert out["start"]["groups"] is None and out["start"]["tools"] == 2
