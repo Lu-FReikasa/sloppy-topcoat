@@ -26,7 +26,8 @@ func TestUnraidArrayReadsTheStateAndNeverTheSecretsOfVarIni(t *testing.T) {
 		"csrf_token=\"ABCDEF0123\"\nregGUID=\"0781-5571\"\nregTo=\"owner@example.lan\"\n")
 	put("disks.ini", "[\"parity\"]\nname=\"parity\"\ndevice=\"sdb\"\nstatus=\"DISK_OK\"\ntemp=\"34\"\nnumErrors=\"0\"\n"+
 		"[\"disk1\"]\nname=\"disk1\"\ndevice=\"sdc\"\nstatus=\"DISK_OK\"\ntemp=\"41\"\nnumErrors=\"3\"\nfsFree=\"100\"\n"+
-		"[\"disk2\"]\nname=\"disk2\"\ndevice=\"\"\nstatus=\"DISK_NP\"\n")
+		"[\"disk2\"]\nname=\"disk2\"\ndevice=\"\"\nstatus=\"DISK_NP\"\n"+
+		"[\"parity2\"]\nname=\"parity2\"\ndevice=\"\"\nstatus=\"DISK_NP_DSBL\"\nspundown=\"0\"\n")
 	put("diskload.ini", "sdc=104857600 0 10 20\nsdb=0 0 1 2\n")
 	put("mover.ini", "")
 
@@ -52,8 +53,11 @@ func TestUnraidArrayReadsTheStateAndNeverTheSecretsOfVarIni(t *testing.T) {
 		t.Fatalf("resync: %v", rs)
 	}
 	disks := out["disks"].([]any)
-	if len(disks) != 2 { // the empty slot is left out
+	if len(disks) != 3 { // the empty data slot is left out, the unused parity slot is named
 		t.Fatalf("disks: %v", disks)
+	}
+	if p2 := disks[2].(map[string]any); !strings.Contains(p2["note"].(string), "not a failed disk") {
+		t.Fatalf("parity2: %v", p2)
 	}
 	d1 := disks[1].(map[string]any)
 	if d1["numErrors"] != float64(3) || d1["read_mb_s"] != float64(100) {
