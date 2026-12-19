@@ -46,6 +46,20 @@ def test_the_house_model_answers_and_background_goes_to_the_worker_first() -> No
     assert resolver(NodePolicy()).house_entries("answer", "chat") == []  # no house: the old table
 
 
+def test_a_worker_the_row_names_is_its_last_fallback() -> None:
+    """Issue 2.72 (live 2026-12-19): the chat row named node-amd and the laptop, the laptop is a
+    worker and was dropped, so a gaming node-amd left the chat with a 503."""
+    policy = NodePolicy(
+        house=HOUSE,
+        workers=("node-laptop",),
+        applications={"chat": AppRow(nodes=("node-laptop", "node-amd"))},
+    )
+    assert resolver(policy).house_entries("answer", "chat") == [
+        ("node-amd", "gemma-q2"),
+        ("node-laptop", "qwen-4b"),
+    ]
+
+
 def test_the_policy_keeps_house_and_workers() -> None:
     raw = {"house": {"node-amd": "gemma-q2"}, "workers": ["node-laptop"]}
     policy = parse_policy(raw)

@@ -178,7 +178,9 @@ class ModelResolver:
     def house_entries(self, role: str, application: str | None) -> list[Entry]:
         """``(node, house model)`` for the work, or empty without house models. Background work goes
         to the workers first, then to the other nodes; everything else only to the nodes that are
-        no worker. A row that names nodes keeps its order and leaves out the rest."""
+        no worker. A row that names nodes keeps its order and leaves out the rest; a worker it
+        names comes last, the fallback when its other nodes are busy or away (issue 2.72, Lu
+        2026-12-19: the laptop answers the chat when node-amd is gaming)."""
         policy = self.gateway.policy
         house = policy.house
         if not house:
@@ -188,7 +190,7 @@ class ModelResolver:
         key = role if role in ("check", "background") else (application or "chat")
         named = policy.row_nodes(key)
         if named:
-            main = [n for n in named if n in main]
+            main = [n for n in named if n in main] + [n for n in named if n in workers]
         nodes = [*workers, *main] if role == "background" else main
         return [(n, house[n]) for n in nodes]
 
