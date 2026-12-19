@@ -20,7 +20,7 @@ from topcoat_hub.models import KbPage
 from topcoat_hub.tools import Caller, ToolError
 from topcoat_hub.wiki_tools import matches, rarities
 
-KB_NODE_ID = uuid.UUID("00000000-0000-4000-8000-00000000a1c2")
+KB_NODE_ID = uuid.UUID("00000000-0000-4000-8000-00000000a1c3")  # not the Sheets id (a1c2)
 KB_NODE = "kb"
 LOOKUP_CAPABILITY = "kb.lookup"
 SEARCH_CAPABILITY = "kb.search"
