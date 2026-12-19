@@ -835,12 +835,15 @@ class ProjectTools:
         if mandate is None or project_id is None:
             return await self._stage(store, caller, capability, args)
         if not reason:
-            out = await self._stage(store, caller, capability, args)
-            out["note"] += (
-                " This Akte's Ablage has an Akten scope: give `reason` (one sentence why) with "
-                "such a change and it is applied at once, without the click."
+            # a refusal, not a note: live 2026-12-19 a 9B model read the note as "wait for the
+            # click" and never gave the reason; an error with the exact retry is acted on
+            raise ToolError(
+                422,
+                "reason_required",
+                "this Akte's Ablage has an Akten scope (D146): call the same tool again with the "
+                "same input plus `reason` (one sentence why, from what the person said); it is "
+                "then applied at once",
             )
-            return out
         agent_store = ProjectStore(
             self.sm, Actor("agent", agent_task_id=caller.task_id), self.hub_timezone
         )

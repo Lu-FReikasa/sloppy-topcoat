@@ -4,6 +4,7 @@ stays a card."""
 
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -12,7 +13,7 @@ from topcoat_hub.models import DEV_ADMIN_ID, ProjectChangeSet, ProjectEvent, Pro
 from topcoat_hub.project_changesets import call_of
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.project_tools import ProjectTools
-from topcoat_hub.tools import Caller
+from topcoat_hub.tools import Caller, ToolError
 
 
 def chat_run() -> Caller:
@@ -90,13 +91,14 @@ async def test_under_the_scope_a_write_with_a_reason_is_made_and_its_reason_kept
     assert listed["mandates"][0]["uses"] == 1
 
 
-async def test_under_the_scope_a_write_without_a_reason_waits_and_says_why(
+async def test_under_the_scope_a_write_without_a_reason_is_refused_with_the_retry(
     client: TestClient,
 ) -> None:
     ablage, akte = await _ablage_with_akte(client)
     _give_scope(client, ablage)
-    out = await _create_task(client, akte)
-    assert out["staged"] is True and "reason" in out["note"]
+    with pytest.raises(ToolError) as refused:
+        await _create_task(client, akte)
+    assert refused.value.code == "reason_required" and "`reason`" in refused.value.message
 
 
 async def test_structure_stays_a_card_and_keeps_its_own_reason(client: TestClient) -> None:
