@@ -65,8 +65,8 @@ describe("NodeHeader", () => {
     expect(h.getByTestId("glance-gpus").textContent).toBe("Fake GPU: 8,0 / 24,0 GB VRAM");
     expect(h.getByTestId("glance-loaded").textContent).toBe("llama-8b (5,9 GB VRAM)");
     // 0.2.18 stays 0.2.18 (it was once shown as 0.2.8)
-    expect(h.getByTestId("node-version").textContent).toBe("Agent 0.2.18 Update 0.2.19 verfügbar");
-    expect(h.getByTestId("node-update-hint").textContent).toBe("Update 0.2.19 verfügbar");
+    expect(h.getByTestId("node-version").textContent).toBe("Agent 0.2.18 Aktualisierung 0.2.19 verfügbar");
+    expect(h.getByTestId("node-update-hint").textContent).toBe("Aktualisierung 0.2.19 verfügbar");
   });
 
   it("gives no update hint while the node is current, and no CPU figure it did not report", async () => {

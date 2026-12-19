@@ -144,7 +144,7 @@ describe("the table of programs", () => {
     ).toBeNull();
     // the embeddings row (#944) orders machines only: its model is chosen under Rules
     within(screen.getByTestId("row-embed")).getByText("Einbettungen");
-    within(screen.getByTestId("row-embed")).getByText(/zuerst die Worker-Maschinen/);
+    within(screen.getByTestId("row-embed")).getByText(/zuerst die Worker-Nodes/);
     expect(
       within(screen.getByTestId("row-embed")).queryByText("Modelle, das beste zuerst"),
     ).toBeNull();
@@ -158,7 +158,7 @@ describe("the table of programs", () => {
       target: { value: "qwen-30b" },
     });
     fireEvent.click(row.getByRole("button", { name: /Modell zu .*Chat.* hinzufügen/ }));
-    fireEvent.change(row.getByLabelText(/^Zu .*Chat: Maschinen.* hinzufügen/), {
+    fireEvent.change(row.getByLabelText(/^Zu .*Chat: Node.* hinzufügen/), {
       target: { value: "node-laptop" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
@@ -179,7 +179,7 @@ describe("the table of programs", () => {
       row.getByRole("button", { name: /Eintrag 2 von .*Modelle nach oben/ }),
     );
     fireEvent.click(
-      row.getByRole("button", { name: /Eintrag 1 von .*Maschinen entfernen/ }),
+      row.getByRole("button", { name: /Eintrag 1 von .*Node.* entfernen/ }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(a.putApplications).toHaveBeenCalled());

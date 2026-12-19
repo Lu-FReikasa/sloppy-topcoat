@@ -144,7 +144,7 @@ describe("export", () => {
     const api = fakeApi({ project: project(), nodes: [] });
     render(<ProjectPage api={as(api)} />);
     fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
-    await screen.findByRole("button", { name: "Project actions" });
+    await screen.findByRole("button", { name: "Case actions" });
     chooseProjectAction("Export (JSON)");
     await waitFor(() =>
       expect(api.downloadProjectExport).toHaveBeenCalledWith("p1", "json"),
@@ -168,7 +168,7 @@ describe("export", () => {
     );
     render(<ProjectPage api={as(api)} />);
     fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
-    await screen.findByRole("button", { name: "Project actions" });
+    await screen.findByRole("button", { name: "Case actions" });
     chooseProjectAction("Export (JSON)");
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
@@ -188,7 +188,7 @@ describe("templates", () => {
     const api = fakeApi({ project: project(), nodes: [] });
     render(<ProjectPage api={as(api)} />);
     fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
-    await screen.findByRole("button", { name: "Project actions" });
+    await screen.findByRole("button", { name: "Case actions" });
     chooseProjectAction("Save as template");
     fireEvent.change(screen.getByLabelText("Name of the template"), {
       target: { value: "Release" },
@@ -210,16 +210,16 @@ describe("templates", () => {
     expect(await screen.findByText("12 entries · with dates")).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "New project from this template: Release",
+        name: "New case from this template: Release",
       }),
     );
-    fireEvent.change(screen.getByLabelText("Title of the new project"), {
+    fireEvent.change(screen.getByLabelText("Title of the new case"), {
       target: { value: "Release 2" },
     });
     fireEvent.change(screen.getByLabelText("The earliest date falls on"), {
       target: { value: "2026-11-02T09:00" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Create the project" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create the case" }));
     await waitFor(() =>
       expect(api.createProjectFromTemplate).toHaveBeenCalledWith("tpl1", {
         title: "Release 2",
@@ -237,13 +237,13 @@ describe("templates", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Templates" }));
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "New project from this template: Release",
+        name: "New case from this template: Release",
       }),
     );
-    fireEvent.change(screen.getByLabelText("Title of the new project"), {
+    fireEvent.change(screen.getByLabelText("Title of the new case"), {
       target: { value: "Bare" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Create the project" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create the case" }));
     await waitFor(() =>
       expect(api.createProjectFromTemplate).toHaveBeenCalledWith("tpl1", {
         title: "Bare",

@@ -23,7 +23,7 @@ describe("WaitingWork", () => {
       />,
     );
     const box = within(screen.getByTestId("activity-pool-waiting"));
-    expect(box.getByText("Warten auf eine freie Maschine: 2")).toBeTruthy();
+    expect(box.getByText("Warten auf einen freien Node: 2")).toBeTruthy();
     expect(box.getAllByRole("listitem")).toHaveLength(2);
     expect(box.getByText(/0 davor/)).toBeTruthy();
     expect(box.getByText(/1 davor/)).toBeTruthy();

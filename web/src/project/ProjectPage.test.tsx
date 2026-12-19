@@ -192,10 +192,10 @@ describe("ProjectPage", () => {
     chooseProjectAction("Grants for the agent");
     // the name a screen reader reads is the translated target and action, not raw keys (#597)
     const select = screen.getByRole("combobox", {
-      name: "This project: split large tasks into sub-tasks",
+      name: "This case: split large tasks into sub-tasks",
     });
     const row = select.closest("tr") as HTMLElement;
-    expect(within(row).getByText("This project")).toBeTruthy();
+    expect(within(row).getByText("This case")).toBeTruthy();
     expect(
       within(row).getByText("split large tasks into sub-tasks"),
     ).toBeTruthy();
@@ -222,7 +222,7 @@ describe("ProjectPage", () => {
     await openProject(api);
     chooseProjectAction("Grants for the agent");
     const select = screen.getByLabelText(
-      "This project: split large tasks into sub-tasks",
+      "This case: split large tasks into sub-tasks",
     ) as HTMLSelectElement;
     expect(select.value).toBe("confirm");
     fireEvent.change(select, { target: { value: "none" } });

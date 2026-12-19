@@ -264,7 +264,7 @@ export const TREE: ProjectNode[] = [
 
 /** Pick an entry of the project's "⋯" menu (#179), as a click on the old toolbar button did. */
 export function chooseProjectAction(name: string) {
-  fireEvent.click(screen.getByRole("button", { name: "Project actions" }));
+  fireEvent.click(screen.getByRole("button", { name: "Case actions" }));
   const entry =
     screen.queryByRole("menuitem", { name }) ??
     screen.getByRole("menuitemcheckbox", { name });
