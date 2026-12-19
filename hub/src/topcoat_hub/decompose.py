@@ -22,6 +22,7 @@ of the large task is the coordinator's (issue #32).
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
@@ -29,6 +30,8 @@ from typing import Any
 
 from topcoat_hub import code_symbols
 from topcoat_hub.blocks.builtin import LAYERS, MAX_SUBTASK_FILES, MAX_SUBTASKS
+
+log = logging.getLogger(__name__)
 
 PROGRAM = "decompose"
 TRIES = 2  # the first answer and one more with all its problems
@@ -390,6 +393,8 @@ async def decompose(
             return out
         out.problems = problems
         note = "\n\n".join(p for p in (hint, feedback(problems, answer)) if p)
+    if out.decomposition is None and out.problems:
+        log.warning("decomposition rejected: %s (task %s…)", out.problems[0], task[:8])
     return out
 
 
