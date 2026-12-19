@@ -50,6 +50,11 @@
       "say_en": "list and read your chord sheets"
     },
     {
+      "group": "project",
+      "say_de": "deine Akten lesen und Änderungen darin vorbereiten (eine Änderung wartet auf deinen Klick, außer die Ablage hat eine Akten-Freigabe)",
+      "say_en": "read your Akten and prepare changes in them (a change waits for your click unless the Ablage has an Akten scope)"
+    },
+    {
       "group": "internet",
       "say_de": "öffentliche Seiten im Web suchen und lesen (nie mit deinen Hostnamen oder Daten)",
       "say_en": "search and read public web pages (never with your host names or data)"

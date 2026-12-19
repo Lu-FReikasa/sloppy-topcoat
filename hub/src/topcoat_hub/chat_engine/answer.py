@@ -1838,9 +1838,9 @@ async def _handover_targets(
                 # research with sources and a report (2026-11-13: a hand-over "to Research" went
                 # to Projekte, because Research was never offered)
                 what.insert(0, "a thorough research with sources, filed as a report")
-            if what and (template.key in secretary.targets() or template.key == AKTEN_PROGRAM):
-                # D142: only Clipper's employees take orders; Akten is offered so a question about
-                # an Akte is pointed there instead of a check without project tools
+            if what and template.key in secretary.targets():
+                # D142: only Clipper's employees take orders. The Akten are no target any more: the
+                # chat's own check reads and works in them (project tools, 2026-12-19)
                 out.append((template.key, ", ".join(what)))
     return tuple(out)
 
@@ -2260,7 +2260,7 @@ async def _machines(state: Any, available: list[dict[str, Any]]) -> set[str]:
 # The most of the check's results put in front of the answer (about 1500 tokens).
 CHECK_BLOCK_CHARS = 6000
 # applications whose checks write text into a proposal, and the room one call gets for it
-WRITING_APPLICATIONS = frozenset({"project", "dev"})
+WRITING_APPLICATIONS = frozenset({"project", "dev", "chat"})
 WRITE_OUTPUT_TOKENS = 4096
 
 
@@ -3148,6 +3148,18 @@ async def _checked_answer(
             yield chat.sse("progress_done", {"message_id": progress_id})
             progress_id = None
         card = report.build(check.result.task, check.result.evidence, error=check.result.error)
+        if (
+            check.task_id is not None
+            and turn.application == "chat"
+            and turn.conversation_id is not None
+            and turn.message_id is not None
+        ):
+            # an Akte the check read keeps this turn out of the memory (D138 step 5)
+            async with state.sessionmaker() as db:
+                await akten.record_reads_of_task(
+                    db, user.uuid, check.task_id, turn.conversation_id, turn.message_id
+                )
+                await db.commit()
         pointer = None
         if research and check.task_id is not None:
             pointer = await _filed_pointer(
@@ -3163,7 +3175,11 @@ async def _checked_answer(
             yield chat.sse("bubble", {"message": message_view(row)})
         prepared: list[Any] = []
         waiting: list[Any] = []  # what waits for the person's click: single changes and sets
-        if card is not None and check.task_id is not None and turn.application == "project":
+        if (
+            card is not None
+            and check.task_id is not None
+            and turn.application in ("project", "chat")
+        ):
             prepared, waiting = await _prepared_changes(
                 state.sessionmaker, state.settings.hub_timezone, user.uuid, check.task_id
             )

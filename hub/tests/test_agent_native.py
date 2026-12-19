@@ -329,13 +329,13 @@ def test_the_parallel_calls_are_limited_by_the_run_and_by_the_call_budget(
 
 def test_the_prompt_asks_for_short_plans_and_together_calls() -> None:
     native = prompts.system_prompt_native(TOOLS)
-    assert "at most 8 words" in native and "together in one reply" in native
+    assert "at most 12 words" in native and "together in one reply" in native
     assert "at most 4 findings" in native and "compact" in native
     plain = prompts.system_prompt(TOOLS)
-    assert "at most 8 words" in plain and "at most 4 findings" in plain
+    assert "at most 12 words" in plain and "at most 4 findings" in plain
     defs, _ = prompts.native_tools(TOOLS)
     assert (
-        "at most 8 words"
+        "at most 12 words"
         in defs[0]["function"]["parameters"]["properties"]["reason"]["description"]
     )
 

@@ -80,9 +80,14 @@ def store(client: TestClient) -> ProjectStore:
     return ProjectStore(client.app.state.sessionmaker)
 
 
-async def test_only_the_project_application_is_offered_the_tools(tools: ProjectTools) -> None:
+async def test_only_the_project_application_and_the_chat_are_offered_the_tools(
+    tools: ProjectTools,
+) -> None:
     assert await tools.offer(Caller(DEV_ADMIN_ID, True, "gui")) == []
-    assert await tools.offer(Caller(DEV_ADMIN_ID, True, "agent", application="chat")) == []
+    assert await tools.offer(Caller(DEV_ADMIN_ID, True, "agent", application="research")) == []
+    # the one chat works in the Akten too (2026-12-19), as a group loaded on request (D147)
+    chat = await tools.offer(Caller(DEV_ADMIN_ID, True, "agent", application="chat"))
+    assert {t["capability"] for t in chat} == set(CORE) | set(META_SPECS)
     offered = await tools.offer(planner())
     # the core tier with its schemas and the two tools that reach the rest (04d, tiers)
     assert {t["capability"] for t in offered} == set(CORE) | set(META_SPECS)

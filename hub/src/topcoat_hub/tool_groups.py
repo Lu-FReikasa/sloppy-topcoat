@@ -58,7 +58,8 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     (
         "project",
-        "the user's projects (Projekte): projects, topics, tasks, reports and requests",
+        "the user's Akten (case files in Ablagen): their topics, tasks, reports and orders; a "
+        "change waits for the person's click unless the Ablage has an Akten scope",
         ("project.",),
     ),
     (
@@ -192,6 +193,12 @@ _TOPIC_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     ("identity", re.compile(r"\b(?:keycloak|sso|single sign[ -]?on|anmeldegruppe\w*)\b", re.I)),
     ("screen", re.compile(r"\b(?:bildschirm\w*|screens?|fenster)\b", re.I)),
+    (
+        "project",
+        re.compile(
+            r"\b(?:akten?|ablagen?|aufgaben?|projekte?|tasks?|case files?|to-?dos?)\b", re.I
+        ),
+    ),
     (
         "github",
         re.compile(

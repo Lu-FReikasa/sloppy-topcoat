@@ -113,6 +113,8 @@ def test_reading_work_goes_at_once_as_the_secretarys_order(
     use_native_model(client)
     fake = QueueFake(client.app.state.sessionmaker)
     monkeypatch.setattr(client.app.state.agents, "start", fake.start)
+    # this world has no notes: without the Akten tools (2026-12-19) the chat has none and hands on
+    monkeypatch.setattr(client.app.state.agents.tools, "project", None)
     node.tool_call_fn = lambda req: {
         "__name": "hand_over",
         "to": "admin",
@@ -161,12 +163,12 @@ def test_a_program_is_offered_for_what_it_adds_to_the_conversation(
     assert "the web" not in offered["hand_over"]["description"]
 
 
-def test_a_project_question_in_chat_becomes_a_hand_over_not_a_hopeless_check(
+def test_a_project_question_in_chat_is_checked_with_the_akten_tools(
     client: TestClient,
     world,  # noqa: F811
 ) -> None:
-    """Live 2026-11-14: Chat has no project tools; the model chose to look itself, the check read
-    notes and wiki for "the tasks of project X", repeated itself and said it did not know."""
+    """Live 2026-11-14 Chat had no project tools and was pointed to the Akten; since 2026-12-19 the
+    one chat's check has them (a group loaded on request, D147) and reads the Akte itself."""
     _, _, node = world
     use_native_model(client)
     quiet_dossier(client)
@@ -176,9 +178,9 @@ def test_a_project_question_in_chat_becomes_a_hand_over_not_a_hopeless_check(
     status, events, _ = ask_with(client, conv, question)
     kinds = [e for e, _ in events]
     assert status == 200 and kinds[-1] == "done" and "order" not in kinds
-    assert "tools_start" not in kinds  # no check without the tools it needs
+    assert "tools_done" in kinds  # the check ran, with the Akten tools
     done = next(d for e, d in events if e == "done")["message"]
-    assert "Akten" in done["content"]  # pointed to the Akten, no order (D142)
+    assert "Das steht in deinen Akten" not in done["content"]
 
 
 def test_only_a_project_question_without_project_tools_is_redirected() -> None:
@@ -211,13 +213,13 @@ def test_only_a_project_question_without_project_tools_is_redirected() -> None:
     assert project_owner(turn("Which tasks fail in CI?", dev)) is None
 
 
-def test_a_check_the_hub_would_start_for_a_project_question_becomes_a_hand_over(
+def test_a_check_the_hub_starts_for_a_project_question_runs_with_the_akten_tools(
     client: TestClient,
     world,  # noqa: F811
     monkeypatch,  # type: ignore[no-untyped-def]
 ) -> None:
-    """The second way into a check: the hub starts it itself (live: Chat has notes and wiki, so it
-    "detected" a check). Live 2026-11-14 the redirect of the model's own call did not cover it."""
+    """The second way into a check: the hub starts it itself. Since 2026-12-19 the check has the
+    Akten tools, so it runs instead of being pointed to the Akten."""
     from topcoat_hub.chat_engine import answer as chat_api
 
     use_native_model(client)
@@ -232,5 +234,6 @@ def test_a_check_the_hub_would_start_for_a_project_question_becomes_a_hand_over(
     status, events, _ = ask_with(client, conv, "Welche Aufgaben hat das Projekt X?")
     kinds = [e for e, _ in events]
     assert status == 200 and kinds[-1] == "done" and "order" not in kinds
-    assert "tools_start" not in kinds
-    assert "Akten" in next(d for e, d in events if e == "done")["message"]["content"]
+    assert "tools_done" in kinds
+    done = next(d for e, d in events if e == "done")["message"]["content"]
+    assert "Das steht in deinen Akten" not in done

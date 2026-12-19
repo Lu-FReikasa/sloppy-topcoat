@@ -59,6 +59,11 @@ from topcoat_hub.task_run import run_of
 from topcoat_hub.tools import Caller, ToolError
 
 APPLICATION = "project"
+# the one chat reads and works in the Akten too (2026-12-19, step 2 of D147): its runs get these
+# tools as a group loaded on request; its writes are prepared as cards (stage_writes) or made under
+# an Akten scope (D146), like the Projekte chat's
+CHAT_APPLICATION = "chat"
+TOOL_APPLICATIONS = frozenset({APPLICATION, CHAT_APPLICATION})
 
 # A run started from a project's page writes on its own inside the scope the person confirmed on
 # the start card (D83): that one project, no deletes (no tool deletes), until the run ends. These
@@ -557,8 +562,8 @@ class ProjectTools:
         }
 
     async def offer(self, caller: Caller) -> list[dict[str, Any]]:
-        """The tools, for the project agent only."""
-        return tool_entries() if caller.application == APPLICATION else []
+        """The tools, for the project agent and the one chat (``TOOL_APPLICATIONS``)."""
+        return tool_entries() if caller.application in TOOL_APPLICATIONS else []
 
     async def _resolve_refs(
         self, caller: Caller, capability: str, tool_input: dict[str, Any]
@@ -588,7 +593,7 @@ class ProjectTools:
     async def run_tool(
         self, caller: Caller, capability: str, tool_input: dict[str, Any]
     ) -> dict[str, Any]:
-        if caller.application != APPLICATION or capability not in SPECS_ALL:
+        if caller.application not in TOOL_APPLICATIONS or capability not in SPECS_ALL:
             raise ToolError(404, "unknown_capability", f"no such capability: {capability}")
         tool_input, reason = _take_reason(capability, tool_input)
         tool_input = await self._resolve_refs(caller, capability, tool_input)
