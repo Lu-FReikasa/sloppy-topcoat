@@ -12,7 +12,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterable
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -2036,6 +2036,12 @@ async def _waiting_sets(request: Request, user: CurrentUser, turn: Turn) -> list
         return [(s.title, project_changesets.summary_of(s)) for s in rows if not is_call(s)]
 
 
+def change_needs_check(keys: Iterable[str], text: str) -> bool:
+    """A message that asks to change something in the Akten starts a check when the chat has the
+    Akten tools (issue 2.74): only a check can make or prepare the change."""
+    return "project" in set(keys) and chat_tools.asks_for_change(text)
+
+
 async def _plan_check(
     request: Request, user: CurrentUser, turn: Turn, tools: str, routable: bool
 ) -> tuple[str | None, JSONResponse | None]:
@@ -2182,6 +2188,10 @@ async def _plan_check(
     if turn.release_asked:
         # "gib mir die Freigabekarte": only a check can propose a release, a plain answer can
         # only say it cannot make cards (live D137, attempt 3)
+        return "detected", None
+    if change_needs_check(keys, turn.last_user_text):
+        # "Füge in meiner Akte … hinzu": only a check holds the Akten tools; left to the model a
+        # 9B answered "I can only read" without one (issue 2.74)
         return "detected", None
     if await _can_decide(request, turn):
         turn.decide, turn.decide_groups = True, tool_groups.labels(keys)
