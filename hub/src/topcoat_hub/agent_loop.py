@@ -1265,7 +1265,11 @@ class AgentLoop:
         }
         state = _Run(task_id, user_id, caller, prompt, model, transcript, tags, seen, lim)
         if self.lazy_tools:  # many tools: the clear ones now, the others on request
-            state.loaded_groups = tool_loading.initial(prompt, tools, caller.application)
+            # the groups the person named, not the hub's long task text around the question
+            # (live 2026-12-19: an 8,000-character chat check named nearly every group, loaded
+            # 49 tools and crawled on the laptop's CPU)
+            named_by = person_text or prompt
+            state.loaded_groups = tool_loading.initial(named_by, tools, caller.application)
         state.row_model = model is None  # the row of its application picks the model and node
         state.branches.of_prompt(prompt)
         state.workshop.of_prompt(prompt)
