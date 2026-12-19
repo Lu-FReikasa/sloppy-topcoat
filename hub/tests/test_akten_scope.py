@@ -9,10 +9,17 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from tests.conftest import AUTH
-from topcoat_hub.models import DEV_ADMIN_ID, ProjectChangeSet, ProjectEvent, ProjectNode
+from topcoat_hub.models import (
+    DEV_ADMIN_ID,
+    AgentTask,
+    ProjectChangeSet,
+    ProjectEvent,
+    ProjectNode,
+)
 from topcoat_hub.project_changesets import call_of
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.project_tools import ProjectTools
+from topcoat_hub.scope_dates import names_a_date
 from topcoat_hub.tools import Caller, ToolError
 
 
@@ -190,3 +197,107 @@ def test_the_loop_hands_a_call_s_reason_to_the_project_tools_only() -> None:
     assert "reason" not in _with_reason(str(uuid.uuid4()), write)
     own = ToolAction("project", "project.close", {"reason": "erledigt"}, "Abschluss")
     assert _with_reason(str(PROJECT_NODE_ID), own)["reason"] == "erledigt"
+
+
+async def _run_said(client: TestClient, said: str) -> Caller:
+    """A chat run whose person wrote ``said`` (AgentTask.person_text, issue 2.73)."""
+    task_id = uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        db.add(AgentTask(id=task_id, user_id=DEV_ADMIN_ID, prompt=said, title="chat",
+                         person_text=said))  # fmt: skip
+        await db.commit()
+    return Caller(
+        DEV_ADMIN_ID, False, "agent", application="project", stage_writes=True, task_id=task_id
+    )
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "bis Freitag bitte",
+        "Frist 24.12.",
+        "am 2026-12-24 erledigen",
+        "morgen früh",
+        "nächste Woche reicht",
+        "in zwei Wochen",
+        "Ende Dezember",
+        "by May 3, deadline",
+        "um 14:30",
+    ],
+)
+def test_a_named_date_is_recognised(said: str) -> None:
+    assert names_a_date(said)
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["Füge die Aufgabe „Karten schreiben“ hinzu, weil Weihnachten naht.", "you may add it", ""],
+)
+def test_a_reason_or_a_verb_is_no_date(said: str) -> None:
+    assert not names_a_date(said)
+
+
+async def test_under_the_scope_a_due_date_nobody_named_is_left_out(client: TestClient) -> None:
+    ablage, akte = await _ablage_with_akte(client)
+    _give_scope(client, ablage)
+    said = "Füge die Aufgabe „Karten schreiben“ hinzu, weil Weihnachten naht."
+    run = await _run_said(client, said)
+    out = await ProjectTools(client.app.state.sessionmaker).run_tool(
+        run,
+        "project.node.create",
+        {"project_id": str(akte), "kind": "task", "title": "Karten schreiben",
+         "due_at": "2026-12-20T14:31:00Z", "reason": "Weihnachten naht"},
+    )  # fmt: skip
+    output = out["output"]
+    assert output["applied"] is True and output["left_out"]["fields"] == ["due_at"]
+    async with client.app.state.sessionmaker() as db:
+        made = await db.scalar(
+            select(ProjectNode).where(
+                ProjectNode.project_id == akte, ProjectNode.title == "Karten schreiben"
+            )
+        )
+    assert made is not None and made.due_at is None
+
+
+async def test_under_the_scope_a_named_deadline_is_kept(client: TestClient) -> None:
+    ablage, akte = await _ablage_with_akte(client)
+    _give_scope(client, ablage)
+    run = await _run_said(client, "Neue Aufgabe Karten schreiben, bis 22.12.")
+    out = await ProjectTools(client.app.state.sessionmaker).run_tool(
+        run,
+        "project.node.create",
+        {"project_id": str(akte), "kind": "task", "title": "Karten schreiben",
+         "due_at": "2026-12-22T17:00:00+01:00", "reason": "Lu will Karten bis 22.12."},
+    )  # fmt: skip
+    assert out["output"]["applied"] is True and "left_out" not in out["output"]
+    async with client.app.state.sessionmaker() as db:
+        made = await db.scalar(
+            select(ProjectNode).where(
+                ProjectNode.project_id == akte, ProjectNode.title == "Karten schreiben"
+            )
+        )
+    assert made is not None and made.due_at is not None
+
+
+async def test_under_the_scope_an_unnamed_reschedule_and_a_dated_set_wait(
+    client: TestClient,
+) -> None:
+    ablage, akte = await _ablage_with_akte(client)
+    _give_scope(client, ablage)
+    tools = ProjectTools(client.app.state.sessionmaker)
+    made = (await _create_task(client, akte, reason="anlegen"))["result"]
+    run = await _run_said(client, "Schieb die Aufgabe Kabel bestellen, sie eilt nicht.")
+    out = await tools.run_tool(
+        run,
+        "project.node.reschedule",
+        {"node_id": made["id"], "revision": 1, "shift_days": 7, "reason": "eilt nicht"},
+    )
+    assert out["output"]["staged"] is True
+    out = await tools.run_tool(
+        run,
+        "project.changeset.propose",
+        {"project_id": str(akte), "summary": "Aufgabe aus dem Gespräch",
+         "operations": [{"op": "create_node", "kind": "task", "title": "C",
+                         "due_at": "2026-12-20T12:00:00Z"}]},
+    )  # fmt: skip
+    assert out["output"]["proposed"] is True and out["output"]["applied"] is False

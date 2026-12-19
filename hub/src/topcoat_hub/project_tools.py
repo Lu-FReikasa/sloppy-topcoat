@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import project_refs, task_run
 from topcoat_hub.message_service import MessageService
-from topcoat_hub.models import ProjectNode, ProjectRelation, ProjectReminder, User
+from topcoat_hub.models import AgentTask, ProjectNode, ProjectRelation, ProjectReminder, User
 from topcoat_hub.project_base import user_zone
 from topcoat_hub.project_changes import READ_ONLY
 from topcoat_hub.project_changesets import (
@@ -55,6 +55,7 @@ from topcoat_hub.project_store import Conflict, Invalid, NotFound, ProjectError,
 from topcoat_hub.project_write_tools import WRITE_NAMES, WRITE_SPECS, run_write
 from topcoat_hub.project_write_tools import preview as write_preview
 from topcoat_hub.research_profile import DEPTH_GUIDE
+from topcoat_hub.scope_dates import names_a_date, op_sets_dates, set_dates
 from topcoat_hub.task_run import run_of
 from topcoat_hub.tools import Caller, ToolError
 
@@ -814,6 +815,10 @@ class ProjectTools:
         mandate = await store.akten_scope_for(caller.user_id, row.project_id)
         if mandate is None or not reason or any(op.get("op") == "archive" for op in row.operations):
             return None
+        if any(op_sets_dates(op) for op in row.operations) and not names_a_date(
+            await self._person_text(caller)
+        ):
+            return None  # 2.73: a date the person did not name is seen on the card first
         actor = Actor("agent", agent_task_id=caller.task_id, change_set_id=row.id)
         try:
             await sets.apply(caller.user_id, row.id, actor=actor)
@@ -859,6 +864,15 @@ class ProjectTools:
                 "same input plus `reason` (one sentence why, from what the person said); it is "
                 "then applied at once",
             )
+        invented = set_dates(capability, args)
+        left_out: list[str] = []
+        if invented and not names_a_date(await self._person_text(caller)):
+            # 2.73: nobody sees a card under a scope, so a date the person did not name is left
+            # out of a new task; a change that is about its date waits for the click
+            if capability != "project.node.create":
+                return await self._stage(store, caller, capability, args)
+            args = {k: v for k, v in args.items() if k not in invented}
+            left_out = invented
         agent_store = ProjectStore(
             self.sm, Actor("agent", agent_task_id=caller.task_id), self.hub_timezone
         )
@@ -870,13 +884,29 @@ class ProjectTools:
         await agent_store.use_akten_scope(
             caller.user_id, mandate.id, project_id, what=capability, reason=reason
         )
-        return {
+        out = {
             "applied": True,
             "under_scope": True,
             "result": done,
             "note": "Applied at once under the Akten scope of this Ablage (D146); the Verlauf "
             "keeps it with your reason. Say what you changed.",
         }
+        if left_out:
+            out["left_out"] = {
+                "fields": left_out,
+                "why": "the person named no date or deadline, so none was set. Do not name one "
+                "in your answer; ask whether the task needs a deadline.",
+            }
+        return out
+
+    async def _person_text(self, caller: Caller) -> str:
+        """What the person wrote themselves for this run (their chat messages, AgentTask
+        .person_text); empty when the run has none."""
+        if caller.task_id is None:
+            return ""
+        async with self.sm() as db:
+            task = await db.get(AgentTask, caller.task_id)
+        return (task.person_text or "") if task is not None else ""
 
     async def _plan_checked_single(self, capability: str, args: dict[str, Any]) -> dict[str, Any]:
         """``args`` of a single task create or rewrite after the checks of a plan, with the
