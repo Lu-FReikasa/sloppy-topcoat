@@ -92,6 +92,7 @@ WEB = "web"
 # tool away but the web)
 HUB_VIEWS = (
     "topcoat", "github", "knowledge", "trace", "messages", "wiki", "sheets", "models", "kb",
+    "project",  # the Akten (2026-12-19: the one chat works in them)
 )  # fmt: skip
 SELECTABLE = tuple(k for k in KEYS if k != WEB)
 
