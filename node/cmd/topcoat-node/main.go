@@ -741,6 +741,10 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider,
 		// a container node: the host's name and the host's /etc files it may read (os-release)
 		o.HostName = os.Getenv("TOPCOAT_HOST_NAME")
 		o.EtcRoot = os.Getenv("TOPCOAT_HOST_ETC")
+		// an Unraid host's /var/local/emhttp, mounted read-only (unraid.array), and the internet
+		// speed test (net.speed, D148): both switched on by the container's environment
+		o.UnraidEmhttp = os.Getenv("TOPCOAT_UNRAID_EMHTTP")
+		o.SpeedTest = os.Getenv("TOPCOAT_SPEEDTEST")
 		// sd_booted(3): a Linux host (or container) without /run/systemd/system has no journal and no
 		// units, so the journal and service capabilities are not offered there
 		if runtime.GOOS == "linux" {

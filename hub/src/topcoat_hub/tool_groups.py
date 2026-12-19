@@ -15,7 +15,17 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "host health, disks, load, what runs where (inventory), a log search over everything and, "
         "where the operator released them, the files of the host (read, search, media metadata) "
         "and the Windows read checks",
-        ("system.", "disk.", "health.", "logs.", "inventory.", "files.", "media.", "windows."),
+        (
+            "system.",
+            "disk.",
+            "health.",
+            "logs.",
+            "inventory.",
+            "files.",
+            "media.",
+            "windows.",
+            "unraid.",
+        ),
     ),
     ("network", "network devices, clients and alerts (Omada)", ("omada.",)),
     ("monitors", "monitors and certificates (Uptime Kuma)", ("kuma.",)),
@@ -190,7 +200,11 @@ _TOPIC_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("monitors", re.compile(r"\b(?:uptime[ -]?kuma|kuma|monitor\w*)\b", re.I)),
     (
         "reach",
-        re.compile(r"\b(?:dns|ping\w*|ports?|zertifikat\w*|certificates?|certs?|tls|ssl)\b", re.I),
+        re.compile(
+            r"\b(?:dns|ping\w*|ports?|zertifikat\w*|certificates?|certs?|tls|ssl|internet\w*|"
+            r"speed ?test\w*|bandbreite|bandwidth)\b",
+            re.I,
+        ),
     ),
     ("identity", re.compile(r"\b(?:keycloak|sso|single sign[ -]?on|anmeldegruppe\w*)\b", re.I)),
     ("screen", re.compile(r"\b(?:bildschirm\w*|screens?|fenster)\b", re.I)),

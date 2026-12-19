@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/url"
 	"sync"
 	"time"
@@ -37,6 +38,14 @@ type Options struct {
 	HostProc string
 	// HostName is the host's name for a container node (TOPCOAT_HOST_NAME); empty = os.Hostname.
 	HostName string
+	// UnraidEmhttp is the Unraid host's /var/local/emhttp mounted read-only into a container node
+	// (TOPCOAT_UNRAID_EMHTTP): unraid.array reads the array state there. Empty = not an Unraid host.
+	UnraidEmhttp string
+	// SpeedTest switches net.speed on (TOPCOAT_SPEEDTEST=cloudflare, D148); SpeedBase and SpeedClient
+	// replace the public endpoint in tests.
+	SpeedTest   string
+	SpeedBase   string
+	SpeedClient *http.Client
 	// ComposeRoots are the only directories compose and .env files are read from or listed. Empty
 	// means none: the default is deny.
 	ComposeRoots []string
@@ -238,6 +247,7 @@ func NewRegistry(o Options) *capability.Registry {
 		mustRegister(r, filesSearchCap(o))
 	}
 	if len(o.ReadRoots) > 0 {
+		mustRegister(r, diskThroughput(o)) // reads one released file to measure MB/s (2.75)
 		if o.Media != nil {
 			mustRegister(r, mediaProbeCap(o))
 		}
@@ -288,6 +298,14 @@ func NewRegistry(o Options) *capability.Registry {
 	}
 	if len(o.Checks.NetTargets) > 0 || len(o.Checks.DNSNames) > 0 {
 		mustRegister(r, netCheck(o))
+	}
+	// an Unraid host's array state, where its emhttp folder is mounted (2.75)
+	if o.UnraidEmhttp != "" {
+		mustRegister(r, unraidArray(o))
+	}
+	// the internet speed test, only where the node's environment switches it on (D148)
+	if o.SpeedTest == "cloudflare" {
+		mustRegister(r, netSpeed(o))
 	}
 	// Connector capabilities exist only where the connectors file has the section: a node that
 	// cannot reach Uptime Kuma must not offer the agent a tool that can only fail.
