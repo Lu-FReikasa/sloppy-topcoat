@@ -1096,6 +1096,21 @@ def view(row: ProjectChangeSet) -> dict[str, Any]:
     }
 
 
+async def _mark_applied(
+    db: AsyncSession, set_id: uuid.UUID, chosen: set[int], dropped: dict[int, Any], ops: int
+) -> None:
+    await db.execute(
+        update(ProjectChangeSet)
+        .where(ProjectChangeSet.id == set_id)
+        .values(
+            status=APPLIED,
+            applied=sorted(chosen),
+            decided_at=clock.hub_now(),
+            result={"operations": ops, "dropped": {str(k): v for k, v in dropped.items()}},
+        )
+    )
+
+
 class ChangeSetError(Exception):
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
@@ -1347,10 +1362,16 @@ class ChangeSetStore:
             raise ChangeSetError(409, "decided", "this change set was already decided")
 
     async def apply(
-        self, user_id: uuid.UUID, set_id: uuid.UUID, selection: list[int] | None = None
+        self,
+        user_id: uuid.UUID,
+        set_id: uuid.UUID,
+        selection: list[int] | None = None,
+        *,
+        actor: Actor | None = None,
     ) -> ProjectChangeSet:
         """Apply the ticked operations (all when ``selection`` is None) in one transaction, all or
-        nothing. An item that needs a name created by an unticked item is dropped and said so."""
+        nothing. An item that needs a name created by an unticked item is dropped and said so.
+        ``actor`` is the person's click unless an Akten scope applies it for the agent (D146)."""
         row = await self.get(user_id, set_id)
         if is_call(row):
             raise ChangeSetError(422, "single_change", "a single change is applied as a call")
@@ -1364,7 +1385,7 @@ class ChangeSetStore:
                 422, "invalid_selection", "nothing is left after the items it needs"
             )
         await self._claim(user_id, row)
-        actor = Actor("person", agent_task_id=row.task_id, change_set_id=row.id)
+        actor = actor or Actor("person", agent_task_id=row.task_id, change_set_id=row.id)
         group = uuid.uuid4()
         try:
             async with self.sm() as db:
@@ -1380,19 +1401,7 @@ class ChangeSetStore:
                         "dropped": {str(k): v for k, v in dropped.items()},
                     },
                 )  # fmt: skip
-                await db.execute(
-                    update(ProjectChangeSet)
-                    .where(ProjectChangeSet.id == row.id)
-                    .values(
-                        status=APPLIED,
-                        applied=sorted(chosen),
-                        decided_at=clock.hub_now(),
-                        result={
-                            "operations": len(results),
-                            "dropped": {str(k): v for k, v in dropped.items()},
-                        },
-                    )
-                )
+                await _mark_applied(db, row.id, chosen, dropped, len(results))
                 await db.commit()
         except (SetError, ProjectError) as exc:
             reason = getattr(exc, "reason", str(exc))

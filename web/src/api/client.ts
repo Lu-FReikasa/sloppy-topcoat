@@ -595,9 +595,7 @@ export class ApiClient {
 
   /** The traffic light of each answer: the verdict of its second look by message id, and the
    *  answers that still wait for it. */
-  reviewLights(
-    conversationId: string,
-  ): Promise<{
+  reviewLights(conversationId: string): Promise<{
     lights: Record<string, "ok" | "hint" | "error">;
     waiting: number[];
   }> {
@@ -1787,6 +1785,19 @@ export class ApiClient {
       `/api/project/nodes/${encodeURIComponent(issueId)}/selftest-mandate`,
       {},
       await this.card("selftest_scope", issueId),
+    );
+  }
+
+  /** The click on the Akten scope card of an Ablage (hub project_mandates AKTEN, D146). */
+  async giveAktenScope(
+    ablageId: string,
+    body: { days: number; text: string },
+  ): Promise<{ mandate: ProjectMandate }> {
+    return this.request(
+      "POST",
+      `/api/project/projects/${encodeURIComponent(ablageId)}/akten-scope`,
+      body,
+      await this.card("akten_scope", ablageId),
     );
   }
 
