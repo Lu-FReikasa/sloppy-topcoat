@@ -557,6 +557,7 @@ class AgentService:
         self.publish = publish
         self.loop = AgentLoop(sessionmaker, model, tools, publish, limits or Limits.of(settings))
         self.loop.auto_groups = settings.agent_auto_tool_groups
+        self.loop.lazy_tools = settings.agent_lazy_tool_groups
         self.loop.settings = settings
         self._running: dict[uuid.UUID, asyncio.Task[None]] = {}
         self._canceled: set[uuid.UUID] = set()

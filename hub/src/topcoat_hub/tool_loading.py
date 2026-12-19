@@ -1,0 +1,122 @@
+"""Tool groups loaded on request (2026-12-19): a run with many tools starts with only the groups it
+clearly needs, and a profile of the others in one hub tool, ``tools.load``. The model loads a group
+when it needs it; its tools are offered from the next step on.
+
+Why: the tool definitions are sent with every request and are most of a run's first prompt
+(Administration: 56 tools, about 16,700 tokens; the house models hold 32k, some 16k). A profile line
+per group costs a few dozen tokens. A call of a tool whose group is not loaded yet still runs (the
+model may know the name) and loads the group with it, so nothing is refused for this.
+
+Pure functions; the agent loop keeps the loaded groups of a run (``_Run.loaded_groups``).
+"""
+
+from collections.abc import Iterable
+from typing import Any
+
+from topcoat_hub import tool_groups
+
+LOAD_CAPABILITY = "tools.load"
+HUB_NODE = "hub"
+# a run with at most this many tools gets them all: the profile would save little
+LAZY_MIN_TOOLS = 16
+# groups every run keeps loaded: small and needed for almost any question
+KEEP_GROUPS = ("web",)
+# the hub's own tools of an application are the reason a run works for it: always loaded
+APPLICATION_GROUPS = {
+    "project": ("project",),
+    "sheets": ("sheets",),
+    "wiki": ("wiki",),
+    "dev": ("workshop",),
+    "admin": ("infra",),
+}
+UNGROUPED = "other"
+
+
+def group_key(capability: str) -> str:
+    return tool_groups.group_of(capability) or UNGROUPED
+
+
+def _capabilities(tools: Iterable[dict[str, Any]]) -> set[str]:
+    return {str(t.get("capability") or "") for t in tools} - {LOAD_CAPABILITY}
+
+
+def initial(
+    prompt: str, tools: list[dict[str, Any]], application: str | None = None
+) -> set[str] | None:
+    """The groups a run starts with, or ``None`` when it gets every tool (few tools). Loaded at
+    once: the groups the question names (as tool_groups narrows a chat check), the groups of the
+    run's application, ``KEEP_GROUPS`` and the tools in no group."""
+    if len(_capabilities(tools)) <= LAZY_MIN_TOOLS:
+        return None
+    named = set(tool_groups.topic_groups(prompt))
+    if tool_groups.windows_asked(prompt, tools):
+        named.add("host")
+    return {*named, *KEEP_GROUPS, *APPLICATION_GROUPS.get(application or "", ()), UNGROUPED}
+
+
+def _profile(tools: list[dict[str, Any]], loaded: set[str]) -> list[tuple[str, str, int]]:
+    """(key, label, number of tools) of each group the run has but has not loaded."""
+    counts: dict[str, set[str]] = {}
+    for cap in _capabilities(tools):
+        key = group_key(cap)
+        if key not in loaded:
+            counts.setdefault(key, set()).add(cap)
+    labels = {key: label for key, label, _ in tool_groups.GROUPS}
+    return [
+        (key, labels.get(key, key), len(counts[key]))
+        for key in [*tool_groups.KEYS, UNGROUPED]
+        if key in counts
+    ]
+
+
+def load_tool(tools: list[dict[str, Any]], loaded: set[str]) -> dict[str, Any] | None:
+    """The hub tool that loads a group, its description the profile of the groups not loaded yet;
+    ``None`` when every group is loaded."""
+    profile = _profile(tools, loaded)
+    if not profile:
+        return None
+    lines = "\n".join(f"- {key}: {label} ({n} tools)" for key, label, n in profile)
+    return {
+        "node": HUB_NODE,
+        "capability": LOAD_CAPABILITY,
+        "description": (
+            "Load a group of tools you need and do not have yet; its tools are offered from your "
+            "next step on. Groups you can load:\n" + lines
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"group": {"type": "string", "enum": [key for key, _, _ in profile]}},
+            "required": ["group"],
+        },
+    }
+
+
+def offer(tools: list[dict[str, Any]], loaded: set[str] | None) -> list[dict[str, Any]]:
+    """What the model is offered in this step: the tools of the loaded groups and the load tool
+    (all tools when ``loaded`` is ``None``)."""
+    if loaded is None:
+        return tools
+    out = [t for t in tools if group_key(str(t.get("capability") or "")) in loaded]
+    load = load_tool(tools, loaded)
+    return [*out, load] if load is not None else out
+
+
+def load(group: Any, tools: list[dict[str, Any]], loaded: set[str]) -> tuple[bool, str]:
+    """The answer to a ``tools.load`` call: whether the group was added, and the text the model
+    reads (the tools it now has, or why nothing changed)."""
+    key = str(group or "").strip().lower()
+    caps = sorted(c for c in _capabilities(tools) if group_key(c) == key)
+    if not caps:
+        known = ", ".join(k for k, _, _ in _profile(tools, loaded)) or "none"
+        return False, f"there is no tool group {key!r} in this run; groups you can load: {known}"
+    if key in loaded:
+        return False, f"the group {key} is loaded already: {', '.join(caps)}"
+    loaded.add(key)
+    return True, f"loaded the group {key}; from your next step on you have: {', '.join(caps)}"
+
+
+def note_call(capability: str, loaded: set[str] | None) -> None:
+    """A call of a tool whose group is not loaded (the model knew its name): it runs, and its
+    group is loaded with it."""
+    if loaded is not None and capability != LOAD_CAPABILITY:
+        loaded.add(group_key(capability))

@@ -358,6 +358,8 @@ class Settings(BaseSettings):
     agent_tools_wait_seconds: float = 60.0  # after a restart the tool nodes reconnect first
     # a chat check is offered only the tool groups its question names (shorter tool definitions)
     agent_auto_tool_groups: bool = True
+    # a run with many tools is offered the groups it clearly needs and loads others on request
+    agent_lazy_tool_groups: bool = True
     # Wake-on-LAN (E2-05 E): the broadcast address(es, comma-separated: the directed broadcast of
     # each LAN when the hub sits in another subnet) the magic packet goes to, and the port
     wol_broadcast: str = "255.255.255.255"

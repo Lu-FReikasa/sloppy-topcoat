@@ -426,6 +426,26 @@
     "title": "AktenBoard",
     "type": "object"
    },
+   "AktenScopeBody": {
+    "additionalProperties": false,
+    "properties": {
+     "days": {
+      "default": 30,
+      "maximum": 90.0,
+      "minimum": 1.0,
+      "title": "Days",
+      "type": "integer"
+     },
+     "text": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "title": "AktenScopeBody",
+    "type": "object"
+   },
    "AnswerSummary": {
     "additionalProperties": false,
     "description": "What answering a question did: the note that is right now, when there is one.",
@@ -37990,7 +38010,7 @@
   },
   "/api/project/mandates/{mandate_id}/revoke": {
    "post": {
-    "description": "Take a mandate back. Orders that have not left yet wait for a click again.",
+    "description": "Take a mandate back. Orders that have not left yet wait for a click again. Any signed-in\nperson may take back their own (an Akten scope is not an admin's, D146); never a key.",
     "operationId": "revoke_mandate_api_project_mandates__mandate_id__revoke_post",
     "parameters": [
      {
@@ -40092,6 +40112,57 @@
      }
     },
     "summary": "Create Project"
+   }
+  },
+  "/api/project/projects/{ablage_id}/akten-scope": {
+   "post": {
+    "description": "The person's click on the Akten scope card of an Ablage (D146, D83): agents then edit the\nentries of its open Akten and add reports without a card, each change with a reason. Only the\nsigned-in person, never a key or an agent; the kinds are the hub's, the body only says how\nlong and why.",
+    "operationId": "give_akten_scope_api_project_projects__ablage_id__akten_scope_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "ablage_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Ablage Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AktenScopeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MandateGiven"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Give Akten Scope"
    }
   },
   "/api/project/projects/{project_id}": {

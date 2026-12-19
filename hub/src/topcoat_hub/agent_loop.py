@@ -57,6 +57,7 @@ from topcoat_hub import (
     tool_groups,
     tool_hints,
     tool_inputs,
+    tool_loading,
     web_access,
 )
 from topcoat_hub import agent_prompts as prompts
@@ -1001,6 +1002,8 @@ class AgentLoop:
         self.precheck: Any = None
         # a chat check starts with the tool groups its question names (set from the settings)
         self.auto_groups = True
+        # a run with many tools starts with the clear groups, the rest on request (tool_loading)
+        self.lazy_tools = True
         # told when a task starts or ends (``started``, ``done``, ``failed``, ``canceled``), so a
         # request that waits for it can be answered (PPH-05); a failure here never fails the task
         self.lifecycle: Callable[[uuid.UUID, uuid.UUID, str], Awaitable[None]] | None = None
@@ -1261,6 +1264,8 @@ class AgentLoop:
             e.source.get("key", ""): e.ref for e in evidence if isinstance(e.source.get("key"), str)
         }
         state = _Run(task_id, user_id, caller, prompt, model, transcript, tags, seen, lim)
+        if self.lazy_tools:  # many tools: the clear ones now, the others on request
+            state.loaded_groups = tool_loading.initial(prompt, tools, caller.application)
         state.row_model = model is None  # the row of its application picks the model and node
         state.branches.of_prompt(prompt)
         state.workshop.of_prompt(prompt)
@@ -1400,6 +1405,7 @@ class AgentLoop:
                 # the short turn after a check: only the tools of its shape, a small prompt
                 offered = [t for t in state.check_offer if t in offered] or offered
                 state.check_offer = None
+            offered = tool_loading.offer(offered, state.loaded_groups)
             try:
                 completion = await self._ask(state, offered, deadline, extra=budget_note(state))
             except NativeUnsupported as exc:
@@ -2315,7 +2321,29 @@ class AgentLoop:
 
     # --- a tool call -----------------------------------------------------------------------
 
+    async def _load_group(
+        self, s: "_Run", a: prompts.ToolAction, tools: list[dict[str, Any]]
+    ) -> None:
+        """A ``tools.load`` call: the hub answers it itself (tool_loading.py); no machine, no
+        evidence, and it costs no call of the budget."""
+        loaded = s.loaded_groups if s.loaded_groups is not None else set()
+        added, text = tool_loading.load(
+            (a.input or {}).get("group") if isinstance(a.input, dict) else None, tools, loaded
+        )
+        label = f"{tool_loading.LOAD_CAPABILITY} {json.dumps(a.input, ensure_ascii=False)[:80]}"
+        await self._observe(
+            s,
+            "tool" if added else "error",
+            prompts.observation(None, label, text),
+            tool={"node": tool_loading.HUB_NODE, "capability": a.capability, "input": a.input,
+                  "ok": added},
+        )  # fmt: skip
+
     async def _tool(self, s: "_Run", a: prompts.ToolAction, tools: list[dict[str, Any]]) -> None:
+        if a.capability == tool_loading.LOAD_CAPABILITY:
+            await self._load_group(s, a, tools)
+            return
+        tool_loading.note_call(a.capability, s.loaded_groups)
         notes: list[str] = []
         a.input, said_search = prompts.search_input(a.capability, a.input)
         if said_search:
@@ -3497,6 +3525,8 @@ class _Run:
     write_nudged: bool = False
     can_write: bool = False  # a tool that prepares or makes a change is offered
     catalogue: str = ""  # Projekte: the applications a task can run in, and what they can use
+    # the tool groups offered so far (tool_loading.py); None = every tool, the run has few
+    loaded_groups: set[str] | None = None
     wrote: bool = False  # such a call went through in this run
     # the request of the run is answered (``<app>.message.send``); nothing more can be sent
     answered: bool = False
