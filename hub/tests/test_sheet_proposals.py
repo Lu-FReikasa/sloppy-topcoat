@@ -134,3 +134,12 @@ def test_a_sheet_changed_since_the_proposal_is_not_overwritten(
     assert r.json()["status"] == "failed"
     after = client.portal.call(_text, client, sheet)
     assert "Leute" in after and "[Am]Hallo" in after
+
+
+def test_a_check_of_the_main_chat_may_propose_a_sheet_edit() -> None:
+    """Live 2026-12-20: the main chat's checks name no application; without the proposal kind the
+    model answered it had no rights to change a sheet."""
+    from topcoat_hub import sheet_proposals
+
+    assert sheet_proposals.offered(None) and sheet_proposals.offered("chat")
+    assert sheet_proposals.offered("admin") == []

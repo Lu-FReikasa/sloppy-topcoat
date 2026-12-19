@@ -254,6 +254,8 @@ KINDS = {
     "research": ("result", "failure", "clarification", "changelog", "proposal"),
     "dev": ("result", "failure", "clarification", "request", "changelog", "proposal"),
     "admin": ("result", "failure", "clarification", "request", "changelog", "proposal"),
+    # Sheets answers an order of the main chat; its change is a sheet_edit card (2026-12-20)
+    "sheets": ("result", "failure", "clarification"),
 }
 ASKS = {"dev": ("research", "admin", "project"), "admin": ("research",)}
 EXTRA_DESCRIPTION = (
