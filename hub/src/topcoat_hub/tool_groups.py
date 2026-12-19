@@ -77,7 +77,11 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Topcoat's own wiki: its pages, checked against the code (read only)",
         ("wiki.",),
     ),
-    ("sheets", "the user's chord sheets (read only)", ("sheets.",)),
+    (
+        "sheets",
+        "the user's chord sheets (read; a change is a sheet_edit proposal for a click)",
+        ("sheets.",),
+    ),
     (
         "infra",
         "the infrastructure knowledge base: checked pages on hosts, services, rules and "
