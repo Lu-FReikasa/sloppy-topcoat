@@ -148,3 +148,30 @@ def test_a_choice_of_servers_keeps_the_akten_a_choice_of_groups_decides() -> Non
     assert tool_groups.apply_scope([akten, server], picked) == [akten]
     off = {"nodes": None, "groups": ["docker"], "internet": None}
     assert tool_groups.apply_scope([akten, server], off) == [server]
+
+
+def test_a_fifth_call_of_one_machine_tool_on_one_node_is_refused(client, vm) -> None:  # noqa: F811
+    """Issue 2.75 (live 2026-12-19): 13 files.list through download folders, health.check five
+    times. Four calls of one tool on one node, then the hub says to work with what is there."""
+    from tests.test_agent import finish, start, tool, use, wait_for
+
+    _, node = vm
+    # each container logs something else: the run gets news from every call
+    node.capability_answers["docker.logs"] = lambda inp: {
+        "container": inp.get("container"),
+        "lines": 1,
+        "log": f"2026-12-19T10:00:00Z {inp.get('container')} started\n",
+        "truncated": False,
+        "masked": 0,
+    }
+    names = ["web", "db", "cache", "proxy", "queue"]
+    use(
+        client,
+        *[tool("vm-docker", "docker.logs", container=n, lines=20) for n in names],
+        finish(findings=[], nxt=""),
+    )
+    t = wait_for(client, start(client).json()["id"], "done")
+    calls = [c for c in node.capability_calls if c["capability"] == "docker.logs"]
+    assert len(calls) == 4
+    refused = [s for s in t["steps"] if s["kind"] == "observation" and s["data"]["kind"] == "error"]
+    assert refused and "docker.logs on vm-docker 4 times" in refused[-1]["data"]["text"]

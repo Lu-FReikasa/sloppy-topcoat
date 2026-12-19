@@ -796,6 +796,11 @@ def range_hint(full: str, shown: str) -> str:
     return f"\n[lines 1-{last} of {total} shown; next range: {nxt}]"
 
 
+# machine tools with a rule of their own (file reads, the web budget, the workshop's steps): no
+# max_same_tool; the hub's own views (Akten, notes, wiki, messages ...) never count either
+SAME_TOOL_EXEMPT = ("files.read", "web.", "repo.")
+
+
 @dataclass(frozen=True)
 class Limits:
     """One run's limits (a later "Continue" starts a new run with fresh ones)."""
@@ -812,6 +817,9 @@ class Limits:
     max_repeats: int = 3
     # reads of one file (other ranges or ``find`` count) before the next one is refused as a repeat
     max_file_reads: int = 4
+    # calls of one machine tool on one node before the next is refused (live 2026-12-19, issue 2.75:
+    # 13 files.list through download folders, health.check and kuma.monitors five times each)
+    max_same_tool: int = 4
     # the most a reply may have. A finish carries the summary and every finding as JSON, so
     # this is not small: a cut-off finish was the commonest way a good run ended in bad_format
     max_output_tokens: int = 1536
@@ -2343,6 +2351,32 @@ class AgentLoop:
                   "ok": added},
         )  # fmt: skip
 
+    async def _same_tool_refused(
+        self, s: "_Run", a: prompts.ToolAction, info: dict[str, Any]
+    ) -> bool:
+        """Refuse a machine tool's call on a node it was called on ``max_same_tool`` times
+        (issue 2.75); True when it was refused and the step is told so."""
+        tool_key = json.dumps([a.node, a.capability])
+        if (
+            a.node in (*tool_groups.HUB_VIEWS, tool_loading.HUB_NODE)
+            or a.capability.startswith(SAME_TOOL_EXEMPT)
+            or len(s.tool_calls_of.get(tool_key, [])) < s.limits.max_same_tool
+        ):
+            return False
+        s.repeats += 1
+        refs = ", ".join(f"[{r}]" for r in s.tool_calls_of[tool_key])
+        s.same_results.append(f"another {a.capability} after {refs}")
+        await self._observe(
+            s,
+            "error",
+            f"You called {a.capability} on {a.node} {len(s.tool_calls_of[tool_key])} times "
+            f"already: see {refs}. Another call of it will not show much more. Work with what "
+            "you have, use another tool for what is still open (a measurement rather than a "
+            "listing), or finish and name what stays open.",
+            tool={**info, "ok": False, "code": "same_tool"},
+        )
+        return True
+
     async def _tool(self, s: "_Run", a: prompts.ToolAction, tools: list[dict[str, Any]]) -> None:
         if a.capability == tool_loading.LOAD_CAPABILITY:
             await self._load_group(s, a, tools)
@@ -2639,6 +2673,8 @@ class AgentLoop:
                 + _asked_before(s.seen, a.node, a.capability),
                 tool={**info, "ok": False, "code": "repeat"},
             )
+            return
+        if await self._same_tool_refused(s, a, info):
             return
         file_key = (
             file_read_key(a.node, a.capability, a.input) if isinstance(a.input, dict) else None
@@ -2964,6 +3000,7 @@ class AgentLoop:
         s.outputs[key] = KeptOutput.kept(full, shown, a.capability in LOG_CAPABILITIES)
         if file_key:
             s.file_reads.setdefault(file_key, []).append(ev.ref)
+        s.tool_calls_of.setdefault(json.dumps([a.node, a.capability]), []).append(ev.ref)
         s.web.note_result(a.capability, result.get("output"), ev.ref, a.input)
         s.hits.note(a.capability, result.get("output"), ev.ref)
         notes += self._describe(s, a.capability, tools)
@@ -3505,6 +3542,8 @@ class _Run:
     repeats: int = 0
     thought_out: int = 0  # turns whose thinking used the whole answer budget (no answer came)
     file_reads: dict[str, list[str]] = field(default_factory=dict)  # file key -> refs of its reads
+    # [node, capability] -> refs of its calls (Limits.max_same_tool)
+    tool_calls_of: dict[str, list[str]] = field(default_factory=dict)
     changed_shown: set[str] = field(default_factory=set)  # repeats made by a hub input change
     raw_calls: set[str] = field(default_factory=set)  # call keys of inputs as the model wrote
     file_next: dict[str, int | None] = field(default_factory=dict)  # file key -> next start line
