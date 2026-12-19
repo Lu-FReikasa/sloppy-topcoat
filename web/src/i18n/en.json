@@ -3290,6 +3290,15 @@
     },
     "chainRounds": "Rounds: {{count}}",
     "mandateUses": "Uses: {{count}}",
+    "aktenScope": {
+      "title": "Akten scope",
+      "covers": "Agents may change the entries of the open Akten in “{{ablage}}” and add reports without asking each time. Every change stands in the Akte's history with the agent's reason.",
+      "notCovered": "Not covered: deleting or archiving entries; creating, moving, closing, reopening or merging Akten; other Ablagen; closed Akten.",
+      "purpose": "Purpose (optional)",
+      "give": "Give the Akten scope",
+      "active": "Active until {{date}}, used {{count}} times.",
+      "branchless": "Akten scope"
+    },
     "setNoChange": "Changes nothing: the node already looks like this.",
     "setFields": {
       "title": "Title",

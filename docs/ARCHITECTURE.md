@@ -193,6 +193,7 @@ The programs (Chat, Research, Development, Administration, Projects), their righ
 | [D143](decisions/D143.md) | One work list for every kind of work; late binding by priority, model family and node tier | Accepted 2026-12-10 |
 | [D144](decisions/D144.md) | A self-test scope per issue replaces the click per fix draft | Current |
 | [D145](decisions/D145.md) | The infrastructure knowledge base lives in the hub: checked pages, history like git, read through Administration | Decided 2026-12-17; step 1 built |
+| [D146](decisions/D146.md) | A standing scope per Ablage lets agents edit its Akten without a click per change; a reason per change | Decided 2026-12-19 |
 | [D105](decisions/D105.md) | Applications as plug-ins: data in the hub, code only as a node of its own | Current |
 | [D59](decisions/D59.md) | Flows | Removed |
 | [D66](decisions/D66.md) | Effort is a variable of the run | Amended |

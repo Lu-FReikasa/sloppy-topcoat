@@ -117,7 +117,14 @@ export function Conversations({
       <ul className="project-list">
         {(mandates ?? []).map((m) => (
           <li key={m.id} data-mandate={m.id}>
-            <code>{m.branch}</code> ({m.repo}) · {m.actions.join(", ")} ·{" "}
+            {m.target === "akten" ? (
+              t("project.aktenScope.branchless")
+            ) : (
+              <>
+                <code>{m.branch}</code> ({m.repo})
+              </>
+            )}{" "}
+            · {m.actions.join(", ")} ·{" "}
             {m.push ? t("project.mandatePushOn") : t("project.mandatePushOff")}{" "}
             · {t(`project.mandateState.${m.state}`)} ·{" "}
             {t("project.mandateUses", { count: m.uses })}

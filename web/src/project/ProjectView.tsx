@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { AktenScopeCard } from "./AktenScopeCard";
 import type { ApiClient } from "../api/client";
 import { askConfirm } from "../components/askConfirm";
 import { useTabList } from "../components/useTabList";
@@ -414,6 +415,15 @@ export function ProjectView({
         />
       ) : showScope ? (
         <>
+          {!current.parent_id && (
+            // D146: the standing scope of an Ablage for its Akten
+            <AktenScopeCard
+              api={api}
+              ablageId={current.id}
+              ablageTitle={current.title}
+              onError={fail}
+            />
+          )}
           {current.parent_id && (
             // D138 step 5: an Akte reports its finished orders by default
             <label className="project-akte-switch">

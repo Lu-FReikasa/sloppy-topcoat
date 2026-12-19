@@ -3290,6 +3290,15 @@
     },
     "chainRounds": "Runden: {{count}}",
     "mandateUses": "Genutzt: {{count}}",
+    "aktenScope": {
+      "title": "Akten-Freigabe",
+      "covers": "Agenten dürfen die Einträge der offenen Akten in „{{ablage}}“ ändern und Berichte anhängen, ohne jedes Mal zu fragen. Jede Änderung steht mit der Begründung des Agenten im Verlauf der Akte.",
+      "notCovered": "Nicht abgedeckt: Einträge löschen oder archivieren; Akten anlegen, verschieben, schließen, wieder öffnen oder zusammenführen; andere Ablagen; geschlossene Akten.",
+      "purpose": "Zweck (optional)",
+      "give": "Akten-Freigabe erteilen",
+      "active": "Aktiv bis {{date}}, {{count}}-mal genutzt.",
+      "branchless": "Akten-Freigabe"
+    },
     "setNoChange": "Ändert nichts: der Eintrag sieht schon so aus.",
     "setFields": {
       "title": "Titel",
