@@ -67,3 +67,17 @@ def test_without_a_knowledge_service_a_project_run_keeps_its_project_tools() -> 
     caller = Caller(uuid.uuid4(), True, "agent", application=APPLICATION)
     names = [t["capability"] for t in run(svc.available(caller))]
     assert names == ["project.list"]
+
+
+def test_a_sheets_run_is_offered_the_sheet_tools_without_a_machine() -> None:
+    async def usable_tools(caller):
+        return []
+
+    svc = ToolsAdapter(
+        tools=SimpleNamespace(usable_tools=usable_tools),
+        messages=Offer([]),
+        sheets=Offer([{"capability": "sheets.read"}]),
+    )
+    caller = Caller(uuid.uuid4(), True, "agent", application="sheets")
+    names = [t["capability"] for t in run(svc.available(caller))]
+    assert names == ["sheets.read"]
