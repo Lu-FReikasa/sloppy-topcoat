@@ -2078,7 +2078,12 @@ async def _plan_check(
     loop = getattr(state.agents, "loop", None)
     if loop is not None:
         turn.actions = tuple(
-            tool_groups.apply_scope(await loop.chat_actions(Caller.of(user, "agent")), turn.scope)
+            tool_groups.apply_scope(
+                await loop.chat_actions(
+                    replace(Caller.of(user, "agent"), application=turn.application)
+                ),
+                turn.scope,
+            )
         )
     turn.internet_node = tool_groups.pick_web_node(available)
     # the user may search the web but switched the internet off here: say so, so the assistant
@@ -2247,7 +2252,10 @@ async def _offline_line(request: Request, user: CurrentUser, turn: Turn, tools: 
     if loop is not None and any(
         a.get("kind") == folder_releases.FOLDER_RELEASE
         for a in tool_groups.apply_scope(
-            await loop.chat_actions(Caller.of(user, "agent")), turn.scope
+            await loop.chat_actions(
+                replace(Caller.of(user, "agent"), application=turn.application)
+            ),
+            turn.scope,
         )
     ):
         return None  # a connected node makes the card: the check proposes it

@@ -20,7 +20,9 @@ from topcoat_hub.sheets.store import SheetError, SheetStore
 SHEET_EDIT = "sheet_edit"  # the proposal kind
 CAPABILITY = "sheets.edit"  # the name the card and the model use
 NODE = "sheets"  # the sheets' place in the list of proposable actions (no real node)
-APPLICATIONS = ("chat", "sheets")
+# the main chat's checks name no application (they prepare their writes for a click), as the sheet
+# tools allow (sheet_tools.APPLICATIONS); a sheet_edit always waits for the person's click
+APPLICATIONS = ("chat", "sheets", None)
 MAX_EDITS = 20
 PREVIEW_LINES = 120
 CONTEXT_LINES = 2

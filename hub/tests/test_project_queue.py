@@ -414,3 +414,15 @@ async def test_a_chat_check_of_the_verwaltung_gets_no_send_tool_a_background_run
     assert await messages.offer(admin_run(ids["chat"])) == []
     caps = [t["capability"] for t in await messages.offer(admin_run(ids["tasks"]))]
     assert caps == ["admin.message.send"]
+
+
+async def test_sheets_answers_an_order_with_its_own_send_tool(client: TestClient) -> None:
+    """Live 2026-12-20: the hand-over to Sheets failed with KeyError 'sheets' (no message kinds)."""
+    messages = MessageTools(client.app.state.sessionmaker)
+    run = Caller(DEV_ADMIN_ID, False, "agent", application="sheets")  # no task yet: offered
+    [send] = [t for t in await messages.offer(run) if t["capability"] == "sheets.message.send"]
+    assert send["input_schema"]["properties"]["kind"]["enum"] == [
+        "result",
+        "failure",
+        "clarification",
+    ]
