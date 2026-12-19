@@ -1,5 +1,5 @@
 {
-  "note": "German words of the GUI (2026-12-18d, finding 5). 'terms': the German word and the English words that must not stand in de.json instead; 'baseline' counts what stands there today (a test lowers nothing, it only refuses more). 'baseline' Maschine: 'virtuelle/physische Maschine' (a VM is a VM). 'kept': technical words Lu chose to keep (2026-12-19).",
+  "note": "German words of the GUI (2026-12-18d, finding 5). 'terms': the German word and the English words that must not stand in de.json instead; 'baseline' counts what stands there today (a test lowers nothing, it only refuses more). 'baseline' Maschine: 'virtuelle/physische Maschine' (a VM is a VM). 'kept': technical words Lu chose to keep (2026-12-19). 'Akte' (Lu 2026-12-19): the GUI says Akte where the planning app's projects are meant; 'baseline' Projekt: the compose project of the inventory (a Docker word). Dev's repository stays 'Repository'.",
   "terms": {
     "Entwurf": [
       "Draft",
@@ -33,10 +33,19 @@
     "Aktualisierung": [
       "Update",
       "Updates"
+    ],
+    "Akte": [
+      "Projekt",
+      "Projekte",
+      "Projekts",
+      "Projekten"
     ]
   },
   "baseline": {
-    "Maschine": 4
+    "Maschine": 4,
+    "Projekt": 2,
+    "Projekte": 3,
+    "Projekts": 2
   },
   "kept": {
     "note": "Lu 2026-12-19: these stay as technical words",
