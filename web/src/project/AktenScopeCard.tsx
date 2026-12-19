@@ -23,18 +23,36 @@ export function AktenScopeCard({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const fetchScopes = useCallback(
+    async () =>
+      (await api.projectMandates(ablageId)).mandates.filter(
+        (m) => m.target === "akten",
+      ),
+    [api, ablageId],
+  );
+
   const load = useCallback(async () => {
     try {
-      const { mandates } = await api.projectMandates(ablageId);
-      setScopes(mandates.filter((m) => m.target === "akten"));
+      setScopes(await fetchScopes());
     } catch (e) {
       onError(e instanceof Error ? e.message : String(e));
     }
-  }, [api, ablageId, onError]);
+  }, [fetchScopes, onError]);
 
+  // the first load sets state only in the promise's callback, never in the effect's body
+  // (react-hooks/set-state-in-effect failed the workshop's web gate)
   useEffect(() => {
-    void load();
-  }, [load]);
+    let live = true;
+    fetchScopes().then(
+      (found) => {
+        if (live) setScopes(found);
+      },
+      (e: unknown) => onError(e instanceof Error ? e.message : String(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [fetchScopes, onError]);
 
   const act = async (run: () => Promise<unknown>) => {
     setBusy(true);
