@@ -135,3 +135,15 @@ async def test_akten_a_chat_check_read_are_marked_as_read_by_the_turn(client) ->
     assert marked == [akte]
     async with sm() as db:  # the message id is stored hashed (D138): asked through the turn
         assert await akten.read_in_turn(db, DEV_ADMIN_ID, message) == akte
+
+
+def test_a_choice_of_servers_keeps_the_akten_a_choice_of_groups_decides() -> None:
+    """The Akten are the hub's own view (HUB_VIEWS), not a server: a node choice keeps them."""
+    from topcoat_hub import tool_groups
+
+    akten = {"node": "project", "capability": "project.get"}
+    server = {"node": "tools-x", "capability": "docker.ps"}
+    picked = {"nodes": ["tools-y"], "groups": None, "internet": None}
+    assert tool_groups.apply_scope([akten, server], picked) == [akten]
+    off = {"nodes": None, "groups": ["docker"], "internet": None}
+    assert tool_groups.apply_scope([akten, server], off) == [server]
