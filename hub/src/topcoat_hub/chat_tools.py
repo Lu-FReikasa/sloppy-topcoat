@@ -1199,6 +1199,19 @@ def dropped_line(result: "CheckResult") -> str:
     )
 
 
+_OWN_CARDS = ("project.batch.propose", "project.plan.propose")
+
+
+def _called(source: dict[str, Any]) -> str:
+    """The tool a piece of evidence came from; through project.more.run, the tool it ran (the
+    one chat reaches the planning tools that way, 2026-12-19)."""
+    cap = str(source.get("capability") or "")
+    inp = source.get("input")
+    if cap == "project.more.run" and isinstance(inp, dict):
+        return str(inp.get("name") or cap)
+    return cap
+
+
 def tried_to_write(result: "CheckResult", writing_application: bool) -> bool:
     """Should the closing answer be told that nothing was prepared? When the run tried to prepare
     something and failed, or the conversation belongs to a program that writes (Projekte,
@@ -1206,10 +1219,7 @@ def tried_to_write(result: "CheckResult", writing_application: bool) -> bool:
     cards, not in the change records)."""
     task = result.task
     d = (task.diagnosis if task is not None else None) or {}
-    if any(
-        (e.source or {}).get("capability") in ("project.batch.propose", "project.plan.propose")
-        for e in result.evidence
-    ):
+    if any(_called(e.source or {}) in _OWN_CARDS for e in result.evidence):
         return False  # a batch or plan the run called waits on its own card
     notes = [str(n) for n in d.get("notes") or []]
     if any(n.endswith("was prepared") for n in notes):
