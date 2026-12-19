@@ -16,6 +16,9 @@
     },
     "admin": {
       "contract": "../agents/admin.json"
+    },
+    "sheets": {
+      "contract": "../agents/sheets.json"
     }
   },
   "states": [
@@ -1583,7 +1586,8 @@
       "to": [
         "research",
         "dev",
-        "admin"
+        "admin",
+        "sheets"
       ],
       "trust": "own",
       "needs_review": false,
@@ -1690,6 +1694,166 @@
         },
         "required": [
           "topic"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "sheets.result",
+      "from": [
+        "sheets"
+      ],
+      "to": [
+        "assistant"
+      ],
+      "trust": "system",
+      "needs_review": false,
+      "effect": "none",
+      "schema_version": 1,
+      "label": {
+        "en": "Sheets result",
+        "de": "Ergebnis von Sheets"
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 6000
+          },
+          "brief": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "claim": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "quote": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "source": {
+                  "type": "string",
+                  "maxLength": 500
+                }
+              },
+              "required": [
+                "claim"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "open_points": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "maxItems": 50
+          },
+          "as_of": {
+            "type": "string",
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "sheets.failure",
+      "from": [
+        "sheets"
+      ],
+      "to": [
+        "assistant"
+      ],
+      "trust": "system",
+      "needs_review": false,
+      "effect": "none",
+      "schema_version": 1,
+      "label": {
+        "en": "Sheets failure",
+        "de": "Fehlschlag (Sheets)"
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "enum": [
+              "node_away",
+              "no_budget",
+              "no_sources",
+              "tool_errors",
+              "refused",
+              "other"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "sheets.clarification",
+      "from": [
+        "sheets"
+      ],
+      "to": [
+        "assistant"
+      ],
+      "trust": "system",
+      "needs_review": false,
+      "effect": "none",
+      "schema_version": 1,
+      "label": {
+        "en": "Sheets needs more information",
+        "de": "Rückfrage (Sheets)"
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "maxItems": 50
+          }
+        },
+        "required": [
+          "questions"
         ],
         "additionalProperties": false
       }

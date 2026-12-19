@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "properties": {
     "$schema": {"type": "string"},
-    "key": {"enum": ["assistant", "research", "dev", "admin", "project"]},
+    "key": {"enum": ["assistant", "research", "dev", "admin", "project", "sheets"]},
     "title_de": {"type": "string", "minLength": 1},
     "title_en": {"type": "string", "minLength": 1},
     "purpose": {
@@ -81,7 +81,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "to": {"enum": ["assistant", "research", "dev", "admin", "project"]},
+          "to": {"enum": ["assistant", "research", "dev", "admin", "project", "sheets"]},
           "for_de": {"type": "string", "minLength": 1},
           "for_en": {"type": "string", "minLength": 1}
         },
@@ -113,7 +113,7 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "to": {"enum": ["research", "dev", "admin", "project"]},
+              "to": {"enum": ["research", "dev", "admin", "project", "sheets"]},
               "type": {"type": "string", "pattern": "^assistant\\.[a-z_]+$"},
               "say_de": {"type": "string", "minLength": 1},
               "say_en": {"type": "string", "minLength": 1}

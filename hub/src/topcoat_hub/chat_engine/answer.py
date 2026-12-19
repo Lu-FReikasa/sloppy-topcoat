@@ -1838,6 +1838,12 @@ async def _handover_targets(
                 # research with sources and a report (2026-11-13: a hand-over "to Research" went
                 # to Projekte, because Research was never offered)
                 what.insert(0, "a thorough research with sources, filed as a report")
+            if template.key == "sheets":
+                # the chat reads sheets and changes one field itself; a larger rework is Sheets'
+                # own work in its own context (Lu, 2026-12-20: "beides nach Größe")
+                what.insert(
+                    0, "a larger rework of a chord sheet, prepared as one change for a click"
+                )
             if what and template.key in secretary.targets():
                 # D142: only Clipper's employees take orders. The Akten are no target any more: the
                 # chat's own check reads and works in them (project tools, 2026-12-19)
