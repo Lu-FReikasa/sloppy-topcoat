@@ -1,23 +1,52 @@
 {
-  "note": "German words of the GUI (2026-12-18d, finding 5). 'terms': the German word and the English words that must not stand in de.json instead; 'baseline' counts what stands there today (a test lowers nothing, it only refuses more). 'open': words Lu has still to choose.",
+  "note": "German words of the GUI (2026-12-18d, finding 5). 'terms': the German word and the English words that must not stand in de.json instead; 'baseline' counts what stands there today (a test lowers nothing, it only refuses more). 'baseline' Maschine: 'virtuelle/physische Maschine' (a VM is a VM). 'kept': technical words Lu chose to keep (2026-12-19).",
   "terms": {
-    "Entwurf": ["Draft", "Drafts"],
-    "Werkstatt": ["Workshop"],
-    "Lauf": ["Run", "Runs"],
-    "läuft": ["running"],
-    "aktiv": ["active"],
-    "Freigabe": ["Scope", "Approval"],
-    "Einstellungen": ["Settings"]
+    "Entwurf": [
+      "Draft",
+      "Drafts"
+    ],
+    "Werkstatt": [
+      "Workshop"
+    ],
+    "Lauf": [
+      "Run",
+      "Runs"
+    ],
+    "läuft": [
+      "running"
+    ],
+    "aktiv": [
+      "active"
+    ],
+    "Freigabe": [
+      "Scope",
+      "Approval"
+    ],
+    "Einstellungen": [
+      "Settings"
+    ],
+    "Node": [
+      "Maschine",
+      "Maschinen",
+      "Knoten"
+    ],
+    "Aktualisierung": [
+      "Update",
+      "Updates"
+    ]
   },
-  "baseline": {},
-  "open": {
-    "Node": "Node (173x), Maschine (41x) oder Knoten (1x)?",
-    "Repository": "Repository (23x) oder Ablage des Codes?",
-    "Token": "Token (18x) bleibt als Fachwort?",
-    "Prompt": "Prompt (6x) oder Anweisung?",
-    "Slot": "Slot (4x) oder Platz?",
-    "Thread": "Thread (3x) bei llama-bench: Fachwort?",
-    "Update": "Update (21x) oder Aktualisierung?",
-    "Worker": "Worker (5x) oder Helfer-Node / Hintergrund-Node?"
+  "baseline": {
+    "Maschine": 4
+  },
+  "kept": {
+    "note": "Lu 2026-12-19: these stay as technical words",
+    "words": [
+      "Repository",
+      "Token",
+      "Prompt",
+      "Slot",
+      "Thread",
+      "Worker"
+    ]
   }
 }
