@@ -32,9 +32,10 @@ def test_a_run_starts_with_the_named_and_kept_groups_and_a_profile_of_the_rest()
     offered = tl.offer(MANY, loaded)
     caps = {t["capability"] for t in offered}
     assert "docker.c0" in caps and "kb.k0" in caps and "odd.thing" in caps
-    assert "journal.j0" not in caps and "system.s0" not in caps
+    # the Verwaltung starts with its hosts (2026-12-19), the journal waits
+    assert "journal.j0" not in caps and "system.s0" in caps
     [load] = [t for t in offered if t["capability"] == tl.LOAD_CAPABILITY]
-    assert load["input_schema"]["properties"]["group"]["enum"] == ["journal", "host"]
+    assert load["input_schema"]["properties"]["group"]["enum"] == ["journal"]
     assert "journal: systemd services and the journal (4 tools)" in load["description"]
 
 
