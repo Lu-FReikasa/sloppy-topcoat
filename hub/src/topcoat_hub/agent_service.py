@@ -396,14 +396,14 @@ class ToolsAdapter:
             usable = [*usable, *await self.downloads.offer(caller)]
         if usable and self.fit is not None:  # admins: will a model fit (#672)
             usable = [*usable, *await self.fit.offer(caller)]
+        if usable and self.project is not None:  # the one chat's Akten (empty for the others)
+            usable = [*usable, *await self.project.offer(caller)]
         if self.topcoat is not None:  # Topcoat explains itself even with no node connected
             usable = [*usable, *await self.topcoat.offer(caller)]
         if self.github is not None and not github_plugins(usable):
             # read-only GitHub, admin and configured only; the fallback while no GitHub plug-in
             # node (D105 step 4, #21) is connected and switched on for this caller
             usable = [*usable, *await self.github.offer(caller)]
-        if self.project is not None:  # the project agent's own tools, only for its runs
-            usable = [*usable, *await self.project.offer(caller)]
         if self.messages is not None:  # the answer of an application to a request (PPH-05)
             usable = [*usable, *await self.messages.offer(caller)]
         if self.wiki is not None:  # the released wiki pages, for Verwaltung (and Projekte above)

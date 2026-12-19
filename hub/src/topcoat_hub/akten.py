@@ -26,6 +26,7 @@ from sqlalchemy.orm import aliased
 
 from topcoat_hub.clock import hub_now
 from topcoat_hub.models import (
+    AgentStep,
     Message,
     Order,
     Project,
@@ -324,6 +325,54 @@ async def record_read(
         },
         actor=actor,
     )
+
+
+async def record_reads_of_task(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    task_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    message_id: int,
+) -> list[uuid.UUID]:
+    """The Akten a check of the one chat read with the project tools, marked as read by this turn
+    (2026-12-19: the chat's check has the Akten tools). The mark keeps the turn's content out of the
+    memory, as for an Akte Clipper reads on request (D138 step 5). Returns the Akten marked."""
+    rows = await db.scalars(
+        select(AgentStep.data).where(
+            AgentStep.task_id == task_id,
+            AgentStep.user_id == user_id,
+            AgentStep.kind == "observation",
+        )
+    )
+    projects: set[uuid.UUID] = set()
+    nodes: set[uuid.UUID] = set()
+    for data in rows:
+        tool = (data or {}).get("tool") or {}
+        if not str(tool.get("capability") or "").startswith("project."):
+            continue
+        given = tool.get("input") or {}
+        if isinstance(given.get("args"), dict):  # project.more.run
+            given = given["args"]
+        for key, into in (("project_id", projects), ("node_id", nodes)):
+            try:
+                into.add(uuid.UUID(str(given.get(key))))
+            except (TypeError, ValueError):
+                continue
+    if nodes:
+        found = await db.scalars(
+            select(ProjectNode.project_id).where(
+                ProjectNode.id.in_(nodes), owned(ProjectNode, user_id)
+            )
+        )
+        projects |= set(found)
+    marked: list[uuid.UUID] = []
+    for project_id in sorted(projects, key=str):
+        try:
+            await record_read(db, user_id, project_id, conversation_id, message_id)
+        except (NotFound, ProjectError):
+            continue  # gone or not the person's: nothing to mark
+        marked.append(project_id)
+    return marked
 
 
 async def read_in_turn(db: AsyncSession, user_id: uuid.UUID, message_id: int) -> uuid.UUID | None:

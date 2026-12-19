@@ -218,13 +218,22 @@ def test_the_agent_defaults_of_a_workspace_are_narrowed_by_the_profile(
     k = client.get("/api/ui/workspaces/research/agent", headers=user_b["h"]).json()
     assert k["tool_scope"]["groups"] == ["wiki"] and k["tool_scope"]["internet"] is False
     assert k["denied"] == ["notes"]
-    # "chat" has the notes, the wiki and the web; the profile takes the notes and the web away
+    # "chat" has the notes, the wiki, the sheets, the Akten and the web; the profile takes the
+    # notes and the web away
     t = client.get("/api/ui/workspaces/chat/agent", headers=user_b["h"]).json()
-    assert t["tool_scope"]["internet"] is False and t["tool_scope"]["groups"] == ["wiki", "sheets"]
+    assert t["tool_scope"]["internet"] is False and t["tool_scope"]["groups"] == [
+        "project",
+        "wiki",
+        "sheets",
+    ]
     assert t["denied"] == ["notes"]
     # the admin is never narrowed by a profile, only by the application itself
     admin = client.get("/api/ui/workspaces/chat/agent", headers=AUTH).json()["tool_scope"]
-    assert admin == {"nodes": None, "groups": ["notes", "wiki", "sheets"], "internet": True}
+    assert admin == {
+        "nodes": None,
+        "groups": ["notes", "project", "wiki", "sheets"],
+        "internet": True,
+    }
 
 
 def test_planned_groups_are_kept_and_reported(client: TestClient) -> None:

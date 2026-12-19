@@ -38,7 +38,7 @@ read-only tools and write a diagnosis. You cannot change anything and you never 
 How you work
 - Every reply is exactly ONE JSON object and nothing else.
 - To look at something:
-  {{"action":"tool","node":"<node>","capability":"<capability>","input":{{...}},"reason":"<at most 8 words: why>"}}
+  {{"action":"tool","node":"<node>","capability":"<capability>","input":{{...}},"reason":"<at most 12 words: why; for a change, why it is made>"}}
 - When you know enough, or cannot find out more:
   {{"action":"finish","summary":"<2-4 sentences>","findings":[{{"claim":"<one statement>",\
 "tag":"live|doc|web|assumption","evidence":["E1"],"quote":"<a few words copied exactly from E1>",\
@@ -1066,7 +1066,7 @@ How you work
 - You look at things ONLY by calling the provided functions: one function per capability, the \
 argument "node" says which machine. Do not describe a call in text — make it. When you already \
 know you need several independent looks, make them together in one reply (at most 4): every reply \
-costs time. Keep the "reason" to at most 8 words.
+costs time. Keep the "reason" to at most 12 words; for a change, say why it is made.
 - When you know enough, or cannot find out more, call the function "finish" with a short summary, \
 your findings and advice.
 - Every tool result gets a reference (E1, E2 …). A finding tagged "live" must cite the references \
@@ -1271,7 +1271,11 @@ def native_tools(
                 "enum": sorted(set(e["nodes"])),
                 "description": "the machine",
             },
-            "reason": {"type": "string", "description": "at most 8 words: why you look at this"},
+            "reason": {
+                "type": "string",
+                "description": "at most 12 words: why you call this; for a change, why it is made "
+                "(it stands in the Akte's history)",
+            },
         }
         for name, spec in (e["schema"].get("properties") or {}).items():
             if name not in props:

@@ -87,3 +87,51 @@ def test_the_loop_offers_a_loaded_group_from_the_next_step_on(client, vm, monkey
     assert gained and all(tl.group_key(n.replace("_", ".", 1)) == picked["group"] for n in gained)
     obs = [s for s in t["steps"] if s["kind"] == "observation" and s["data"]["kind"] == "tool"]
     assert obs and "loaded the group" in obs[0]["data"]["text"]
+
+
+async def test_akten_a_chat_check_read_are_marked_as_read_by_the_turn(client) -> None:
+    """D138 step 5: an Akte read in a turn keeps the turn out of the memory; since the chat's check
+    has the project tools, the Akten it read are marked like an Akte Clipper reads on request."""
+    import uuid
+
+    from topcoat_hub import akten
+    from topcoat_hub.models import DEV_ADMIN_ID, AgentStep, AgentTask
+    from topcoat_hub.project_store import ProjectStore
+
+    sm = client.app.state.sessionmaker
+    store = ProjectStore(sm)
+    ablage = (await store.create_project(DEV_ADMIN_ID, title=f"A {uuid.uuid4().hex[:6]}")).id
+    akte = (
+        await store.create_project(
+            DEV_ADMIN_ID, title=f"K {uuid.uuid4().hex[:6]}", parent_id=ablage
+        )
+    ).id
+    node = (await store.create_node(DEV_ADMIN_ID, akte, kind="task", title="T")).id
+    from topcoat_hub.chat_store import ChatStore
+
+    async with sm() as db:  # the line keeps only a message that sits in the person's conversation
+        chats = ChatStore(db, DEV_ADMIN_ID)
+        conv = (await chats.create_conversation(application="chat")).id
+        message = (await chats.add_message(conv, "assistant", "…")).id
+        await db.commit()
+    task = uuid.uuid4()
+    calls = [
+        ("project.node.get", {"node_id": str(node)}),
+        ("project.more.run", {"name": "project.get", "args": {"project_id": str(akte)}}),
+        ("docker.logs", {"project_id": str(ablage)}),  # not a project tool
+    ]
+    async with sm() as db:
+        db.add(AgentTask(id=task, user_id=DEV_ADMIN_ID, prompt="p", title="t", status="done"))
+        await db.flush()
+        for i, (cap, given) in enumerate(calls):
+            data = {"kind": "tool", "tool": {"capability": cap, "input": given}}
+            db.add(
+                AgentStep(task_id=task, user_id=DEV_ADMIN_ID, seq=i, kind="observation", data=data)
+            )
+        await db.commit()
+    async with sm() as db:
+        marked = await akten.record_reads_of_task(db, DEV_ADMIN_ID, task, conv, message)
+        await db.commit()
+    assert marked == [akte]
+    async with sm() as db:  # the message id is stored hashed (D138): asked through the turn
+        assert await akten.read_in_turn(db, DEV_ADMIN_ID, message) == akte
