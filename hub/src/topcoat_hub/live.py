@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from fastapi import WebSocket
+from fastapi import WebSocket, WebSocketDisconnect
 
 from topcoat_hub.protocol import PROTOCOL_VERSION, envelope
 
@@ -94,7 +94,13 @@ class NodeSession:
         if message.get("v") != self.version:
             message = {**message, "v": self.version}
         async with self._send_lock:
-            await self.websocket.send_text(json.dumps(message))
+            try:
+                await self.websocket.send_text(json.dumps(message))
+            except (RuntimeError, WebSocketDisconnect) as exc:
+                # the socket closed while the session was still registered (live 2026-12-19,
+                # right after a hub restart while the nodes reconnected): the node is away for
+                # this message, as for a lost stream, and the caller tries another one
+                raise NodeOffline() from exc
 
     def resolve(self, message: dict[str, Any]) -> bool:
         future = self.pending.pop(message.get("re", ""), None)
