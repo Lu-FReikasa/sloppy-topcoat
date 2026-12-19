@@ -53,6 +53,7 @@ from topcoat_hub import (
     research_profile,
     screen_reads,
     search_gate,
+    sheet_proposals,
     step_check,
     tool_groups,
     tool_hints,
@@ -1985,7 +1986,14 @@ class AgentLoop:
                 t
                 for t in found
                 if t.get("capability") in agent_workshop.CHANGES
-                or t.get("kind") in (node_actions.NODE_ACTION, folder_releases.FOLDER_RELEASE)
+                or t.get("kind")
+                in (
+                    node_actions.NODE_ACTION,
+                    folder_releases.FOLDER_RELEASE,
+                    # a one-field change of a chord sheet (2.56; live 2026-12-20 it never reached
+                    # the chat's check, so the model said it could only read)
+                    sheet_proposals.SHEET_EDIT,
+                )
             ]
         return found
 
