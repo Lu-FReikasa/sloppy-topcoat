@@ -26,3 +26,27 @@ def test_the_census_counts_every_tool_by_group_and_the_start_of_a_lazy_run() -> 
 def test_few_tools_start_complete() -> None:
     out = tool_loading.census([_tool("docker.ps"), _tool("web.search")])
     assert out["start"]["groups"] is None and out["start"]["tools"] == 2
+
+
+def _host_and_windows() -> list[dict]:
+    tools = [_tool(c) for c in ("health.check", "system.info", "disk.usage", "files.list")]
+    tools += [_tool(f"windows.w{i}", node="win-a") for i in range(13)]
+    tools += [_tool("kuma.monitors"), _tool("kb.search", node="kb")]
+    return tools
+
+
+def test_windows_checks_wait_until_a_question_is_about_windows() -> None:
+    tools = _host_and_windows()
+    linux = tool_loading.initial("Wie geht es dem Nordstern?", tools, "admin")
+    assert linux is not None and "host" in linux and "windows" not in linux
+    offered = {t["capability"] for t in tool_loading.offer(tools, linux)}
+    assert "health.check" in offered and "windows.w0" not in offered
+    load = next(t for t in tool_loading.offer(tools, linux) if t["capability"] == "tools.load")
+    assert "windows" in load["input_schema"]["properties"]["group"]["enum"]
+    windows = tool_loading.initial("Warum startet mein Windows-PC so langsam?", tools, "admin")
+    assert windows is not None and "windows" in windows
+
+
+def test_the_verwaltung_starts_with_its_hosts_and_monitors() -> None:
+    loaded = tool_loading.initial("Gibt es etwas zu tun?", _host_and_windows(), "admin")
+    assert loaded is not None and {"host", "monitors", "infra"} <= loaded

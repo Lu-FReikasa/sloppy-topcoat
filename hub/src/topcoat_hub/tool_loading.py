@@ -28,12 +28,20 @@ APPLICATION_GROUPS = {
     "sheets": ("sheets",),
     "wiki": ("wiki",),
     "dev": ("workshop",),
-    "admin": ("infra",),
+    # nearly every question of the Verwaltung looks at a host or the monitors first (census
+    # 2026-12-19: it started with the knowledge base alone and had to load them in a step)
+    "admin": ("infra", "host", "monitors"),
 }
 UNGROUPED = "other"
+# the Windows read checks sit in the host group for the person's switches, but are loaded apart:
+# 13 tools, about 2,900 tokens, that a question about a Linux server never needs (census 2026-12-19)
+WINDOWS = "windows"
+WINDOWS_LABEL = "Windows read checks of a Windows machine (events, services, programs, storage ...)"
 
 
 def group_key(capability: str) -> str:
+    if capability.startswith(tool_groups.WINDOWS_PREFIX):
+        return WINDOWS
     return tool_groups.group_of(capability) or UNGROUPED
 
 
@@ -51,7 +59,7 @@ def initial(
         return None
     named = set(tool_groups.topic_groups(prompt))
     if tool_groups.windows_asked(prompt, tools):
-        named.add("host")
+        named.update(("host", WINDOWS))
     return {*named, *KEEP_GROUPS, *APPLICATION_GROUPS.get(application or "", ()), UNGROUPED}
 
 
@@ -63,9 +71,10 @@ def _profile(tools: list[dict[str, Any]], loaded: set[str]) -> list[tuple[str, s
         if key not in loaded:
             counts.setdefault(key, set()).add(cap)
     labels = {key: label for key, label, _ in tool_groups.GROUPS}
+    labels[WINDOWS] = WINDOWS_LABEL
     return [
         (key, labels.get(key, key), len(counts[key]))
-        for key in [*tool_groups.KEYS, UNGROUPED]
+        for key in [*tool_groups.KEYS, WINDOWS, UNGROUPED]
         if key in counts
     ]
 
