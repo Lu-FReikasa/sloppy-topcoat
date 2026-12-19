@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub import message_check, message_result, tool_groups, web_access
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.message_service import ANSWERING, MessageService, is_request
+from topcoat_hub.models import AgentTask
 from topcoat_hub.project_base import Invalid, NotFound
 from topcoat_hub.project_events import Actor
 from topcoat_hub.project_store import ProjectStore
@@ -575,6 +576,17 @@ class MessageTools:
             and request.target_app == caller.application
         )
 
+    async def _chat_check_without_request(self, caller: Caller) -> bool:
+        """A chat's check run that answers no request: its proposals are the chat's cards, so the
+        send tool (about 740 tokens in every step, census 2026-12-19) is not offered to it."""
+        if caller.task_id is None:
+            return False
+        async with self.sm() as db:
+            task = await db.get(AgentTask, caller.task_id)
+        if task is None or task.origin != "chat":
+            return False
+        return not await self._answers_a_request(caller)
+
     async def offer(self, caller: Caller) -> list[dict[str, Any]]:
         if caller.application == "project":  # only a reviewer run, which has an allow-list
             if caller.allowed_capabilities is None or REVIEW not in caller.allowed_capabilities:
@@ -594,7 +606,9 @@ class MessageTools:
         tools = []
         # a research run for the person's chat answers no request: the send tool would only be
         # refused ("no_request", live 2026-11-06, five times), so it is not offered to it
-        if caller.application != "research" or await self._answers_a_request(caller):
+        if (
+            caller.application != "research" or await self._answers_a_request(caller)
+        ) and not await self._chat_check_without_request(caller):
             tools.append(
                 {
                     "node_id": str(MESSAGES_NODE_ID),
