@@ -55,27 +55,41 @@ func diskThroughput(o Options) fn {
 			buf := make([]byte, 4<<20)
 			var n int64
 			start := time.Now()
-			for n < limit && time.Now().Before(deadline) {
+			// the first read waits for a spun-down disk to spin up (live 2026-12-19: every data
+			// disk of the array slept, and the wait counted into the 20 MB/s measured); it is timed
+			// apart and the speed is taken from what follows
+			first, err := f.Read(buf)
+			n += int64(first)
+			firstWait := time.Since(start)
+			if err != nil && err != io.EOF {
+				return nil, inputErr("reading stopped: %s", fsReason(err))
+			}
+			flowStart := time.Now()
+			for err != io.EOF && n < limit && time.Now().Before(deadline) {
 				if ctx.Err() != nil {
 					return nil, ctx.Err()
 				}
-				k, err := f.Read(buf[:min(int64(len(buf)), limit-n)])
+				var k int
+				k, err = f.Read(buf[:min(int64(len(buf)), limit-n)])
 				n += int64(k)
-				if err == io.EOF {
-					break
-				}
-				if err != nil {
+				if err != nil && err != io.EOF {
 					return nil, inputErr("reading stopped: %s", fsReason(err))
 				}
 			}
-			secs := time.Since(start).Seconds()
+			secs := time.Since(flowStart).Seconds()
 			if secs <= 0 {
 				secs = 0.001
 			}
-			mbs := float64(n) / 1048576 / secs
+			mbs := float64(n-int64(first)) / 1048576 / secs
 			out := map[string]any{
 				"path": in.Path, "file_mb": st.Size() >> 20, "read_mb": n >> 20,
-				"seconds": float64(int(secs*100)) / 100, "mb_per_s": float64(int(mbs*10)) / 10,
+				"seconds":       float64(int(time.Since(start).Seconds()*100)) / 100,
+				"mb_per_s":      float64(int(mbs*10)) / 10,
+				"first_read_ms": firstWait.Milliseconds(),
+			}
+			if firstWait > 2*time.Second {
+				out["spin_up_note"] = "the first read waited " + firstWait.Round(100*time.Millisecond).String() +
+					": most likely a spun-down disk starting; mb_per_s is measured after it"
 			}
 			if n < limit && n < st.Size() {
 				out["note"] = "stopped at the time limit"
