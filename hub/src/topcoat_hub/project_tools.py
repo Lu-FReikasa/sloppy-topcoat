@@ -457,6 +457,11 @@ CORE = (
     "project.report.add",
 )
 EXTENDED = tuple(name for name in SPECS if name not in CORE)
+# the planning tools of the Akten application: in the one chat they wait behind project.more.*
+# (census 2026-12-19: about 1,700 of the 6,600 tokens the Akten group cost there); the chat mostly
+# reads, adds a task or hands the work to an application
+CHAT_LATER = ("project.changeset.propose", "project.plan.propose", "project.batch.propose")
+MORE_NAMES = (*EXTENDED, *CHAT_LATER)
 MORE_HELP = "project.more.help"
 MORE_RUN = "project.more.run"
 META_SPECS: dict[str, dict[str, Any]] = {
@@ -464,14 +469,14 @@ META_SPECS: dict[str, dict[str, Any]] = {
         "description": "The less common project tools are not listed with their schema. Without "
         "a name this lists them (name and what it does); with a name it shows that tool's input "
         "schema. Use project.more.run to call one.",
-        "schema": _schema({"name": {"enum": list(EXTENDED)}}, []),
+        "schema": _schema({"name": {"enum": list(MORE_NAMES)}}, []),
     },
     MORE_RUN: {
         "description": "Call one of the less common project tools by name with its input (see "
         "project.more.help). It behaves exactly like calling that tool directly: in a chat the "
         "change is prepared, not made.",
         "schema": _schema(
-            {"name": {"enum": list(EXTENDED)}, "args": {"type": "object"}}, ["name", "args"]
+            {"name": {"enum": list(MORE_NAMES)}, "args": {"type": "object"}}, ["name", "args"]
         ),
     },
 }
@@ -498,10 +503,11 @@ def _entry(name: str, spec: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def tool_entries() -> list[dict[str, Any]]:
+def tool_entries(chat: bool = False) -> list[dict[str, Any]]:
     """The tools as the agent is offered them (the same shape as the other virtual tools): the core
-    tiers and the two that reach the rest."""
-    return [_entry(name, SPECS[name]) for name in CORE] + [
+    tiers and the two that reach the rest; the one chat gets the planning tools through them."""
+    core = [n for n in CORE if not (chat and n in CHAT_LATER)]
+    return [_entry(name, SPECS[name]) for name in core] + [
         _entry(name, spec) for name, spec in META_SPECS.items()
     ]
 
@@ -574,7 +580,9 @@ class ProjectTools:
 
     async def offer(self, caller: Caller) -> list[dict[str, Any]]:
         """The tools, for the project agent and the one chat (``TOOL_APPLICATIONS``)."""
-        return tool_entries() if may_use(caller) else []
+        if not may_use(caller):
+            return []
+        return tool_entries(chat=caller.application != APPLICATION)
 
     async def _resolve_refs(
         self, caller: Caller, capability: str, tool_input: dict[str, Any]
@@ -621,7 +629,9 @@ class ProjectTools:
         if capability == MORE_HELP:
             return {
                 "ok": True,
-                "output": _more_help(tool_input.get("name")),
+                "output": _more_help(
+                    tool_input.get("name"), chat=caller.application != APPLICATION
+                ),
                 "at": None,
                 "bytes": 0,
             }
@@ -1027,12 +1037,13 @@ class ProjectTools:
         }
 
 
-def _more_help(name: str | None) -> dict[str, Any]:
+def _more_help(name: str | None, chat: bool = False) -> dict[str, Any]:
     if name is not None:
         spec = SPECS[name]
         return {"name": name, "description": spec["description"], "input_schema": spec["schema"]}
+    listed = MORE_NAMES if chat else EXTENDED  # the Akten application has the planning tools
     return {
-        "tools": [{"name": n, "does": _first_line(SPECS[n]["description"])} for n in EXTENDED],
+        "tools": [{"name": n, "does": _first_line(SPECS[n]["description"])} for n in listed],
         "how": "Call project.more.run with name and args; project.more.help with a name shows "
         "the schema of that tool.",
     }

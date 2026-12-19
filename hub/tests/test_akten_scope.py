@@ -301,3 +301,19 @@ async def test_under_the_scope_an_unnamed_reschedule_and_a_dated_set_wait(
                          "due_at": "2026-12-20T12:00:00Z"}]},
     )  # fmt: skip
     assert out["output"]["proposed"] is True and out["output"]["applied"] is False
+
+
+async def test_the_one_chat_gets_the_planning_tools_through_more_the_akten_app_directly() -> None:
+    """Census 2026-12-19: the planning tools were about 1,700 of the 6,600 tokens of the Akten in
+    the one chat; there they wait behind project.more.*, the Akten application keeps them."""
+    from topcoat_hub import project_tools
+
+    chat = Caller(DEV_ADMIN_ID, False, "agent", application="chat", stage_writes=True)
+    akten = Caller(DEV_ADMIN_ID, False, "agent", application="project")
+    tools = ProjectTools(None)  # type: ignore[arg-type]
+    in_chat = {t["capability"] for t in await tools.offer(chat)}
+    in_app = {t["capability"] for t in await tools.offer(akten)}
+    assert "project.plan.propose" not in in_chat and "project.plan.propose" in in_app
+    assert "project.node.create" in in_chat and "project.more.run" in in_chat
+    more = project_tools.META_SPECS["project.more.run"]["schema"]["properties"]["name"]["enum"]
+    assert "project.plan.propose" in more

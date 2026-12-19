@@ -60,6 +60,19 @@ def test_the_closing_answer_is_told_when_nothing_was_prepared() -> None:
     assert not chat_tools.tried_to_write(
         _result(notes=["the project.plan.propose of the finish was prepared"]), True
     )
+    # the one chat reaches the planning tools through project.more.run (2026-12-19)
+    through_more = chat_tools.CheckResult(
+        task=SimpleNamespace(diagnosis={"notes": [], "failed_calls": []}),
+        evidence=[
+            SimpleNamespace(
+                source={
+                    "capability": "project.more.run",
+                    "input": {"name": "project.plan.propose", "args": {}},
+                }
+            )
+        ],
+    )
+    assert not chat_tools.tried_to_write(through_more, True)
     assert "Never say that something is ready" in chat_tools.NOTHING_PREPARED
 
 
