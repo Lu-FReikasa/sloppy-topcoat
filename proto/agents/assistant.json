@@ -8,7 +8,9 @@
     "de": "Die erste Ansprechperson: beantwortet, was sie aus ihrem Wissen kann, und gibt Arbeit an die Anwendung weiter, die die Werkzeuge dafür hat."
   },
   "intro": null,
-  "rules": [],
+  "rules": [
+    "A change to a chord sheet goes by its size: one field (capo, key, transposing, tempo, a single chord) you prepare yourself as one sheet_edit proposal; a larger rework (rearranging parts, chords for a whole song, rewriting a section) you hand to Sheets as an order that says exactly what to change and what the sheet should look like afterwards."
+  ],
   "drops": [],
   "tasks": [
     {
@@ -99,6 +101,11 @@
       "to": "project",
       "for_de": "Planung und Aufgaben",
       "for_en": "planning and tasks"
+    },
+    {
+      "to": "sheets",
+      "for_de": "größere Änderungen an Sheets",
+      "for_en": "larger changes to chord sheets"
     }
   ],
   "model_role": "general",
@@ -124,6 +131,12 @@
         "type": "assistant.request",
         "say_de": "Code lesen und erklären lassen",
         "say_en": "have code read and explained"
+      },
+      {
+        "to": "sheets",
+        "type": "assistant.request",
+        "say_de": "ein Sheet größer umbauen lassen (eine Änderung, die auf deinen Klick wartet)",
+        "say_en": "have a chord sheet reworked (a change that waits for your click)"
       }
     ],
     "never_knows_de": [

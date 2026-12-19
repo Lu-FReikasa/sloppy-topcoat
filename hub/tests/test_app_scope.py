@@ -55,6 +55,8 @@ def test_the_built_in_applications_keep_to_what_they_need(client: TestClient) ->
     assert dev["internet"] is False
     admin = ceiling(client, "admin")
     assert "docker" in admin["groups"] and "workshop" not in admin["groups"]
+    # a program keeps its own tools whatever its choice of groups (2.70: Sheets stood at [])
+    assert ceiling(client, "sheets")["groups"] == ["sheets"]
     # an application that does not exist allows nothing; no application: only the grants
     assert ceiling(client, "nowhere") == app_scope.NOTHING
     assert ceiling(client, None)["groups"] is None

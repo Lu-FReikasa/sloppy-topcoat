@@ -33,7 +33,7 @@ from topcoat_hub.project_store import ProjectStore
 # the grant that allows a request to each application
 ACTION_OF = {"research": "request_report", "dev": "request_report", "admin": "read_released"}
 # the applications whose agents answer through ``<app>.message.send``
-ANSWERING = ("research", "dev", "admin")
+ANSWERING = ("research", "dev", "admin", "sheets")  # sheets: larger reworks (2026-12-20)
 INBOX = {"en": "Inbox", "de": "Eingang"}  # the system project for what nobody asked for
 SECRETARY = "assistant"  # a request of the secretary (D112): its answer goes back to it, unreviewed
 

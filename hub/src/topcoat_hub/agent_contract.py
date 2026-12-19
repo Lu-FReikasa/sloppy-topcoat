@@ -34,7 +34,7 @@ import jsonschema
 
 from topcoat_hub.config import REPO_ROOT
 
-KEYS = ("assistant", "research", "dev", "admin", "project")
+KEYS = ("assistant", "research", "dev", "admin", "project", "sheets")
 SHORT_CHARS = 600
 # applications whose conversations the assistant answers (the general chat has no key of its own)
 _ALIASES = {"chat": "assistant", "": "assistant"}
