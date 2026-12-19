@@ -176,3 +176,17 @@ async def test_a_set_with_a_summary_is_applied_and_one_that_archives_waits(
         },
     )
     assert out["output"]["proposed"] is True and out["output"]["applied"] is False
+
+
+def test_the_loop_hands_a_call_s_reason_to_the_project_tools_only() -> None:
+    """The native protocol takes ``reason`` out of the arguments (parse_native); a project call gets
+    it back as input (live 2026-12-19: the model gave a reason and the scope never saw it)."""
+    from topcoat_hub.agent_loop import _with_reason
+    from topcoat_hub.agent_prompts import ToolAction
+    from topcoat_hub.project_tools import PROJECT_NODE_ID
+
+    write = ToolAction("project", "project.node.create", {"title": "A"}, "weil Lu es will")
+    assert _with_reason(str(PROJECT_NODE_ID), write)["reason"] == "weil Lu es will"
+    assert "reason" not in _with_reason(str(uuid.uuid4()), write)
+    own = ToolAction("project", "project.close", {"reason": "erledigt"}, "Abschluss")
+    assert _with_reason(str(PROJECT_NODE_ID), own)["reason"] == "erledigt"

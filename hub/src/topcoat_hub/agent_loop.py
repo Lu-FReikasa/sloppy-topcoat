@@ -2699,7 +2699,7 @@ class AgentLoop:
                 s.caller,
                 uuid.UUID(match["node_id"]),
                 a.capability,
-                a.input,
+                _with_reason(match["node_id"], a),
                 s.task_id,
                 **({"person_url": True} if vouched else {}),
                 **({"url_refusal": not_given} if not_given else {}),
@@ -3597,3 +3597,15 @@ def _not_confirmed_yet(s: "_Run", diagnosis: dict[str, Any]) -> None:
             "the person changed the setting a moment ago: no new event yet is not confirmed, "
             "not off"
         )
+
+
+def _with_reason(node_id: str, a: prompts.ToolAction) -> dict[str, Any]:
+    """The input of a call, with the call's reason for the project tools: the native protocol takes
+    ``reason`` out of the arguments as the call's own (parse_native), but a project write needs it
+    as the reason of its Verlauf line under an Akten scope (D146), and close/reopen/merge as their
+    own field. The project tools drop it again where the schema has no such field."""
+    if node_id != str(PROJECT_NODE_ID) or not a.reason or not isinstance(a.input, dict):
+        return a.input
+    if "reason" in a.input:
+        return a.input
+    return {**a.input, "reason": a.reason}
