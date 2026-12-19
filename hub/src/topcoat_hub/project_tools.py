@@ -65,6 +65,16 @@ APPLICATION = "project"
 CHAT_APPLICATION = "chat"
 TOOL_APPLICATIONS = frozenset({APPLICATION, CHAT_APPLICATION})
 
+
+def may_use(caller: Caller) -> bool:
+    """Whether the caller is offered the project tools: the project agent, the one chat, and a run
+    of the free chat, whose checks name no application but prepare their writes (stage_writes); a
+    run without an application that would write directly (a task from the API) never."""
+    if caller.application in TOOL_APPLICATIONS:
+        return True
+    return caller.application is None and caller.stage_writes
+
+
 # A run started from a project's page writes on its own inside the scope the person confirmed on
 # the start card (D83): that one project, no deletes (no tool deletes), until the run ends. These
 # tools act on projects as a whole, so such a run may not call them at all.
@@ -563,7 +573,7 @@ class ProjectTools:
 
     async def offer(self, caller: Caller) -> list[dict[str, Any]]:
         """The tools, for the project agent and the one chat (``TOOL_APPLICATIONS``)."""
-        return tool_entries() if caller.application in TOOL_APPLICATIONS else []
+        return tool_entries() if may_use(caller) else []
 
     async def _resolve_refs(
         self, caller: Caller, capability: str, tool_input: dict[str, Any]
@@ -593,7 +603,7 @@ class ProjectTools:
     async def run_tool(
         self, caller: Caller, capability: str, tool_input: dict[str, Any]
     ) -> dict[str, Any]:
-        if caller.application not in TOOL_APPLICATIONS or capability not in SPECS_ALL:
+        if not may_use(caller) or capability not in SPECS_ALL:
             raise ToolError(404, "unknown_capability", f"no such capability: {capability}")
         tool_input, reason = _take_reason(capability, tool_input)
         tool_input = await self._resolve_refs(caller, capability, tool_input)

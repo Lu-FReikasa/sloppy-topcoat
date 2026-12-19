@@ -88,6 +88,11 @@ async def test_only_the_project_application_and_the_chat_are_offered_the_tools(
     # the one chat works in the Akten too (2026-12-19), as a group loaded on request (D147)
     chat = await tools.offer(Caller(DEV_ADMIN_ID, True, "agent", application="chat"))
     assert {t["capability"] for t in chat} == set(CORE) | set(META_SPECS)
+    # a check of the free chat names no application but prepares its writes: it has them; a run
+    # without an application that would write directly (a task from the API) does not
+    free = Caller(DEV_ADMIN_ID, True, "agent", stage_writes=True)
+    assert {t["capability"] for t in await tools.offer(free)} == set(CORE) | set(META_SPECS)
+    assert await tools.offer(Caller(DEV_ADMIN_ID, True, "agent")) == []
     offered = await tools.offer(planner())
     # the core tier with its schemas and the two tools that reach the rest (04d, tiers)
     assert {t["capability"] for t in offered} == set(CORE) | set(META_SPECS)
