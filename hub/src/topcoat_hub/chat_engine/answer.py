@@ -2353,6 +2353,11 @@ async def _secretary_route(
         # "gib mir die Freigabekarte": the check of this chat proposes the card (#820); a task
         # handed on answered "I cannot create release cards" (live D137)
         return None
+    if chat_tools.asks_for_change(turn.last_user_text):
+        # "füge in meiner Akte ... hinzu", "setz den Kapo auf 2": the chat prepares the change as
+        # a card; the 9B routing model handed such messages to Administration, which only reads
+        # (live 2026-12-19, issue 2.69)
+        return None
     if await _waiting_releases(request, user, turn):
         # a folder released by a click waits for this conversation's next check, which is told
         # so and reads it (D137); a task handed on would not see the release
