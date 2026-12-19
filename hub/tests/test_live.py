@@ -4,7 +4,7 @@ import uuid
 import pytest
 
 from topcoat_hub.api.gui import sse_stream
-from topcoat_hub.live import EventBus, NodeSession, NodeSessions
+from topcoat_hub.live import EventBus, NodeOffline, NodeSession, NodeSessions
 
 
 async def test_bus_fans_out_and_drops_oldest_when_full() -> None:
@@ -112,3 +112,19 @@ async def test_a_replaced_session_does_not_count_as_leaving() -> None:
     sessions.add(_session(node))
     assert sessions.remove(old) is False  # the old one ends, the node stays connected
     assert sessions.left_ago(node) is None and sessions.is_connected(node)
+
+
+class _ClosedSocket:
+    async def send_text(self, text: str) -> None:
+        raise RuntimeError(
+            "Unexpected ASGI message 'websocket.send', after sending 'websocket.close'."
+        )
+
+
+async def test_a_send_on_a_closed_socket_is_a_node_that_is_away() -> None:
+    """Live 2026-12-19: right after a hub restart a check sent to a session whose socket had
+    closed; the RuntimeError ended three chat checks as "internal" instead of trying another
+    node."""
+    session = NodeSession(node_id=uuid.uuid4(), websocket=_ClosedSocket())  # type: ignore[arg-type]
+    with pytest.raises(NodeOffline):
+        await session.send({"type": "proxy_request", "v": 1})
