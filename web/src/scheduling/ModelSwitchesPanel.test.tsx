@@ -72,7 +72,7 @@ describe("ModelSwitchesPanel choice switch", () => {
     });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     render(<ModelSwitchesPanel api={api} />);
-    const select = (await screen.findByLabelText(/Choice of the first machine|Wahl der ersten Maschine/)) as HTMLSelectElement;
+    const select = (await screen.findByLabelText(/Choice of the first (machine|node)|Wahl des ersten Nodes/)) as HTMLSelectElement;
     expect(select.value).toBe("alt");
     fireEvent.change(select, { target: { value: "neu" } });
     await waitFor(() => expect(select.value).toBe("neu"));

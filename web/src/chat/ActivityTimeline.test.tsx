@@ -76,7 +76,7 @@ describe("ActivityTimeline", () => {
       true,
     );
     const alert = screen.getByRole("alert");
-    expect(alert.textContent).toContain("fehlgeschlagen: auf dieser Maschine nicht eingeschaltet");
+    expect(alert.textContent).toContain("fehlgeschlagen: auf diesem Node nicht eingeschaltet");
     expect(screen.getByText("bisher 1 fehlgeschlagen")).toBeTruthy();
   });
 

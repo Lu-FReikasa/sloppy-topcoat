@@ -42,7 +42,7 @@ describe("UpdateSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Auf 0.3.0 aktualisieren" }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(mock.calls[0]?.body).toEqual({ name: "node.update", args: {} });
-    expect(screen.getByRole("status").textContent).toMatch(/holt das Update/);
+    expect(screen.getByRole("status").textContent).toMatch(/holt die Aktualisierung/);
   });
 
   it("names the updater's version and warns when it is older than the node", () => {
@@ -89,7 +89,7 @@ describe("UpdateSection", () => {
   it("explains a build without key", () => {
     setup({ capable: false });
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.getByTestId("update-state").textContent).toMatch(/keinen Update-Schlüssel/);
+    expect(screen.getByTestId("update-state").textContent).toMatch(/keinen Aktualisierungs-Schlüssel/);
   });
 
   it("allows the action by adding it to the config", async () => {
@@ -98,7 +98,7 @@ describe("UpdateSection", () => {
       { "PUT /api/nodes/n1/config": { config: CONFIG, config_hash: "h" } },
     );
     expect(screen.queryByRole("button", { name: /aktualisieren/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Updates auf diesem Node erlauben" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aktualisierungen auf diesem Node erlauben" }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(mock.calls[0]?.body).toEqual({
       roles: ["gpu"],
