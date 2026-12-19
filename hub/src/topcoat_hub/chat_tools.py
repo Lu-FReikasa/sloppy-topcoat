@@ -531,6 +531,42 @@ def asks_for_release(text: str) -> bool:
     )
 
 
+# a request to change Topcoat's own data (2.69): an imperative change verb that opens the message
+# (after "bitte"/"please"), or a change infinitive after "kannst du"/"can you" and the like
+_POLITE = re.compile(r"^\s*(?:bitte|please|hey|hallo|hi)\b[\s,!:]*", re.I)
+_ASKING = re.compile(
+    r"^\s*(?:kannst|könntest|würdest|magst)\s+du\b|^\s*(?:can|could|would)\s+you\b", re.I
+)
+_CHANGE_IMPERATIVE = re.compile(
+    r"^(?:füg|leg|trag|setz|änder|benenn|lösch|entfern|verschieb|markier|hak|erstell)e?\b"
+    r"|^(?:add|set|change|rename|delete|remove|move|mark|create|put)\b",
+    re.I,
+)
+_CHANGE_INFINITIVE = re.compile(
+    r"\b(?:hinzufügen|anlegen|eintragen|setzen|ändern|umbenennen|löschen|entfernen|verschieben"
+    r"|markieren|abhaken|erstellen|add|set|change|rename|delete|remove|move|mark|create|put)\b",
+    re.I,
+)
+_CHANGE_OBJECT = re.compile(
+    r"\b(?:akte|ablage|aufgabe|sheet|notiz|erinnerung|termin|projekt|liste|kapo|eintrag"
+    r"|task|note|reminder|appointment|project|list|capo|entry)\w*",
+    re.I,
+)
+
+
+def asks_for_change(text: str) -> bool:
+    """Does the person ask for a change to Topcoat's own data (an Akte, a task, a sheet, a
+    reminder)? "Füge in meiner Akte X die Aufgabe Y hinzu", "Setz im Sheet X den Kapo auf 2",
+    "kannst du die Notiz löschen?". Such a message is prepared by the chat itself as a card;
+    handed on, it went to Administration, which only reads (live 2026-12-19, issue 2.69)."""
+    t = (text or "").strip()
+    if not 0 < len(t) <= 600 or not _CHANGE_OBJECT.search(t):
+        return False
+    if _ASKING.search(t):
+        return bool(_CHANGE_INFINITIVE.search(t))
+    return bool(_CHANGE_IMPERATIVE.search(_POLITE.sub("", t)))
+
+
 def fact_question(text: str) -> bool:
     """Is this a question about a fact of the world (people, dates, places, numbers) that the
     web answers better than a model's memory? The maintainer (2026-11-12): such a question is
