@@ -375,6 +375,15 @@ class ToolsAdapter:
             if self.sheets is not None:
                 tools = [*tools, *await self.sheets.offer(caller)]
             return tools
+        if caller.application == "sheets" and self.sheets is not None:
+            # a Sheets run has its sheet tools without a machine (2.70: next to no machine tool
+            # it had none, and the chat claimed a capo change it never made)
+            tools = await self.sheets.offer(caller)
+            if self.messages is not None:
+                tools = [*tools, *await self.messages.offer(caller)]
+            if self.knowledge is not None:
+                tools = [*tools, *await self.knowledge.offer(caller.user_id)]
+            return tools
         # D99: a file change is never a direct call of the agent; it comes back as a proposal the
         # user confirms one by one (ToolService.writable), so it is not in this list
         usable = without_blocking_test(await self.tools.usable_tools(caller))
