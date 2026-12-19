@@ -60,3 +60,22 @@ def test_the_infra_tools_of_2_75_sit_in_their_groups_and_a_slow_internet_names_r
     assert tool_groups.group_of("net.speed") == "reach"
     assert "reach" in tool_groups.topic_groups("Das Internet ist heute langsam")
     assert "reach" in tool_groups.topic_groups("Mach bitte einen Speedtest")
+
+
+def test_a_long_parameter_text_is_cut_to_its_first_sentence_and_limits_stay() -> None:
+    from topcoat_hub.agent_prompts import PARAMETER_DESCRIPTION_CHARS, native_tools
+
+    rest = "The marker may be [ERR], ERROR or level=error. " * 8
+    long = "Only lines of this level or worse. " + rest
+    tool = _tool("logs.search")
+    tool["input_schema"] = {
+        "type": "object",
+        "properties": {
+            "level": {"type": "string", "enum": ["error", "warning"], "description": long}
+        },
+    }
+    [d] = [x for x in native_tools([tool])[0] if x["function"]["name"] == "logs_search"]
+    level = d["function"]["parameters"]["properties"]["level"]
+    assert level["description"] == "Only lines of this level or worse."
+    assert level["enum"] == ["error", "warning"]
+    assert len(level["description"]) <= PARAMETER_DESCRIPTION_CHARS

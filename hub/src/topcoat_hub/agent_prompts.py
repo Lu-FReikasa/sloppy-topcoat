@@ -1158,10 +1158,28 @@ def function_name(capability: str) -> str:
     return "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in capability)
 
 
+# a parameter's description in a tool definition: its first sentence, at most this long (census
+# 2026-12-19: the parameter texts were most of the large definitions, files.search about 2,700
+# characters); types, enums and limits stay whole
+PARAMETER_DESCRIPTION_CHARS = 140
+
+
+def _short_parameter(text: str) -> str:
+    text = " ".join(text.split())
+    if len(text) <= PARAMETER_DESCRIPTION_CHARS:
+        return text
+    first = _SENTENCE_END.split(text, 1)[0]
+    if len(first) > PARAMETER_DESCRIPTION_CHARS:
+        first = first[: PARAMETER_DESCRIPTION_CHARS - 1].rstrip() + "…"
+    return first
+
+
 def _clean(spec: Any) -> Any:
     if not isinstance(spec, dict):
         return {"type": "string"}
     out = {k: v for k, v in spec.items() if k in _SCHEMA_KEYS}
+    if isinstance(out.get("description"), str):
+        out["description"] = _short_parameter(out["description"])
     if isinstance(out.get("items"), dict):
         out["items"] = _clean(out["items"])
     out.setdefault("type", "string")
