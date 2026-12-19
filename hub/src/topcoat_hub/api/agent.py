@@ -5,13 +5,14 @@ key may start and read tasks too, but never with the rights of an admin (see ``C
 """
 
 import uuid
+from dataclasses import replace
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import card_nonce, research_profile
+from topcoat_hub import app_scope, card_nonce, research_profile, tool_groups, tool_loading
 from topcoat_hub.agent_prompts import TOOL_MODES
 from topcoat_hub.agent_service import TOOL_MODES_KEY, AgentError, AgentService
 from topcoat_hub.agent_store import AgentStore
@@ -380,3 +381,21 @@ async def put_settings(
     await set_hub_setting(db, TOOL_MODES_KEY, body.tool_modes or None)
     await db.commit()
     return await _tool_modes(request, db)
+
+
+@router.get("/tool-census")
+async def tool_census(
+    request: Request,
+    application: str | None = Query(default=None, max_length=40),
+    prompt: str = Query(default="", max_length=2000),
+    db: AsyncSession = Depends(get_db),
+    admin: CurrentUser = Depends(require_admin),
+) -> dict[str, Any]:
+    """What the tool definitions of a run of ``application`` cost in the context (admin): every
+    tool the admin is offered there after the application's ceiling, its group and size, and what a
+    run with ``prompt`` starts with under lazy loading (D147). Reads only."""
+    caller = replace(Caller.of(admin, "agent"), application=application)
+    offered = await services(request).agents.tools.available(caller)
+    limit = await app_scope.ceiling(db, admin, application)
+    scoped = tool_groups.apply_scope(offered, limit)
+    return {"application": application, **tool_loading.census(scoped, prompt, application)}
