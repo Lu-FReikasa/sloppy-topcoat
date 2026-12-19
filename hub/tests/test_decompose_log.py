@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from topcoat_hub.decompose import decompose, TRIES
+from topcoat_hub.decompose import TRIES, decompose
 
 
 async def read(paths: list[str]) -> dict[str, str | None]:
