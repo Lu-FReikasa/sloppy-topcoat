@@ -28,7 +28,16 @@ var unraidVarFields = map[string]string{
 	"mdResyncDb": "resync_db", "sbSynced": "last_check_start", "sbSynced2": "last_check_end",
 	"sbSyncErrs": "last_check_errors", "sbSyncExit": "last_check_exit",
 	"shareMoverActive": "mover_active", "shareMoverSchedule": "mover_schedule",
-	"md_write_method": "write_method", "version": "unraid_version",
+	"md_write_method": "write_method", "version": "unraid_version", "spindownDelay": "spindown_delay",
+}
+
+// what a disk's status means, for the slots a model reads wrong (live 2026-12-19: an empty second
+// parity slot counts as "disabled" in var.ini and looked like a failed disk)
+var unraidStatusNotes = map[string]string{
+	"DISK_NP":      "no disk in this slot",
+	"DISK_NP_DSBL": "no disk in this slot (an unused slot, e.g. no second parity): not a failed disk",
+	"DISK_DSBL":    "disabled: the disk failed or was removed; its data is emulated from parity (slow reads)",
+	"DISK_INVALID": "contents invalid: being rebuilt or emulated",
 }
 
 var unraidDiskFields = []string{
@@ -157,6 +166,12 @@ func unraidArray(o Options) fn {
 						if v, ok := d[k]; ok && v != "" {
 							e[k] = unraidNumber(v)
 						}
+					}
+					if note, ok := unraidStatusNotes[d["status"]]; ok {
+						e["note"] = note
+					}
+					if d["spundown"] == "1" {
+						e["spun_down_note"] = "spun down: the first access waits a few seconds for it to spin up"
 					}
 					if l, ok := load[d["device"]]; ok {
 						e["read_mb_s"] = float64(l[0]*10/1048576) / 10
