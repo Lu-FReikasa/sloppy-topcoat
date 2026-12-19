@@ -1345,7 +1345,7 @@
       "knowledge_hit_chars": "Characters of one knowledge hit the model reads.",
       "agent_staged": "Plan a chat check in steps, each step with a fresh context.",
       "agent_stage_calls": "Tool calls of one working step of a check in steps.",
-      "issue_project": "The project (by title) that issues from the running system are filed in.",
+      "issue_project": "The case (by title) that issues from the running system are filed in.",
       "memory_halflife_dev_days": "Days after which a note of the Development application is half as reliable.",
       "programs_loop_ceiling": "The most rounds any loop of a block program runs, its own count included (0 = no ceiling).",
       "programs_time_budget_seconds": "Seconds one block program run may take, its investigation rounds included (0 = no limit).",
@@ -2804,7 +2804,7 @@
     "archive": "Archive",
     "archived": "This is archived.",
     "scope": "Grants for the agent",
-    "scopeHelp": "What the project agent may do in this project. Anything not set is not allowed.",
+    "scopeHelp": "What the case agent may do in this case. Anything not set is not allowed.",
     "scopeNever": "Never allowed: pushing, merging, applying updates, deploying, deleting.",
     "scopeSaved": "The grants are saved.",
     "saveScope": "Save grants",
@@ -2819,7 +2819,7 @@
       "research": "Research",
       "dev": "Development",
       "admin": "Administration",
-      "project": "This project"
+      "project": "This case"
     },
     "actions": {
       "request_report": "request a report",
@@ -2901,7 +2901,7 @@
     "messageKinds": {
       "request": "Request",
       "result": "Result",
-      "order": "Project order"
+      "order": "Build order"
     },
     "confirm": "Confirm",
     "decline": "Decline",
@@ -2942,7 +2942,7 @@
     "todayEmpty": "Nothing is due. Enjoy the day.",
     "overdue": "Overdue",
     "dueToday": "Due today",
-    "openInProject": "Open in its project",
+    "openInProject": "Open in its case",
     "filterLabel": "Filter",
     "filterPlaceholder": "for example: status = in_review && priority >= 3",
     "filterApply": "Apply",
@@ -3100,11 +3100,11 @@
     "timelineKind": "Kind",
     "timelineAllKinds": "Everything",
     "timelineNode": "Entry",
-    "timelineAllNodes": "The whole project",
+    "timelineAllNodes": "The whole case",
     "timelineActor": "Made by",
     "timelineAllActors": "Everybody",
     "kindGroups": {
-      "project": "The project",
+      "project": "The case",
       "node": "Entries and their status",
       "text": "Texts",
       "report": "Reports and questions",
@@ -3196,7 +3196,7 @@
     },
     "ganttHint": "Drag a bar to move the task, or focus it and use the arrow keys (with Shift: a week). An arrow leads from what a task waits for to the task.",
     "ganttNoDate": "no date",
-    "ganttOutside": "{{count}} tasks wait for something that is not on this chart (another project, or no date).",
+    "ganttOutside": "{{count}} tasks wait for something that is not on this chart (another case, or no date).",
     "settingsEntry": "Reminders and time",
     "settingsTitle": "Reminders and time",
     "tzLabel": "Time zone",
@@ -3216,17 +3216,17 @@
     "exportZip": "Export (Markdown, zip)",
     "exported": "The export was made.",
     "templates": "Templates",
-    "templatesEmpty": "No templates yet. Save a project as a template from its page.",
+    "templatesEmpty": "No templates yet. Save a case as a template from its page.",
     "saveTemplate": "Save as template",
     "templateName": "Name of the template",
     "templateSaved": "Template saved.",
     "templateNodes": "{{count}} entries",
     "templateDates": "with dates",
-    "fromTemplate": "New project from this template",
-    "newProjectTitle": "Title of the new project",
+    "fromTemplate": "New case from this template",
+    "newProjectTitle": "Title of the new case",
     "startAt": "The earliest date falls on",
-    "startHelp": "Leave it empty and the new project has no dates.",
-    "createFromTemplate": "Create the project",
+    "startHelp": "Leave it empty and the new case has no dates.",
+    "createFromTemplate": "Create the case",
     "deleteTemplate": "Delete template",
     "templateDeleted": "Template deleted.",
     "templateFrom": "From {{name}}",
@@ -3318,7 +3318,7 @@
     "setsShowDecided": "Show decided ones ({{count}})",
     "setsHideDecided": "Hide decided ones",
     "menu": {
-      "open": "Project actions"
+      "open": "Case actions"
     },
     "side": {
       "back": "← Back to the tree",
@@ -3455,7 +3455,7 @@
       "report": "Research report",
       "artifact": "Report of a task"
     },
-    "auto": "Also show what projects and flows made by themselves ({{count}})",
+    "auto": "Also show what cases and flows made by themselves ({{count}})",
     "empty": "No documents yet. A research or a task you hand over ends up here.",
     "noMatch": "Nothing matches.",
     "new": "new",
@@ -4002,15 +4002,15 @@
       "failed": "failed"
     },
     "cap": {
-      "projectUpdate": "Change a project",
+      "projectUpdate": "Change a case",
       "nodeCreate": "Create an entry",
       "nodeUpdate": "Change an entry",
       "nodeMove": "Move an entry",
       "reportAdd": "Add a report",
       "requestAdd": "Prepare a request",
-      "projectCreate": "Create a project",
-      "projectDuplicate": "Copy a project",
-      "projectMove": "Move a project",
+      "projectCreate": "Create a case",
+      "projectDuplicate": "Copy a case",
+      "projectMove": "Move a case",
       "nodeComplete": "Mark a task done",
       "nodeClaim": "Start working on a task",
       "nodeReschedule": "Move a task in time",
@@ -4278,7 +4278,7 @@
   },
   "wiki": {
     "title": "Wiki",
-    "empty": "The wiki has no pages yet. A project's document becomes a page with \"Take into the wiki\".",
+    "empty": "The wiki has no pages yet. A case's document becomes a page with \"Take into the wiki\".",
     "pick": "Pick a page on the left.",
     "tree": "Pages",
     "version": "Version {{n}}",
