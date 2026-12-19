@@ -18,6 +18,7 @@ async def test_decompose_logs_warning_when_all_attempts_exhausted(
 ) -> None:
     """When decompose exhausts all tries and returns None decomposition,
     it logs exactly one warning with the first problem code."""
+
     async def ask(program: str, inputs: dict[str, Any]) -> tuple[str, str]:
         # Always return invalid JSON to trigger problems
         return "{}", ""
