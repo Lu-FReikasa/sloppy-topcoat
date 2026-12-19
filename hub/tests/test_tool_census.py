@@ -50,3 +50,13 @@ def test_windows_checks_wait_until_a_question_is_about_windows() -> None:
 def test_the_verwaltung_starts_with_its_hosts_and_monitors() -> None:
     loaded = tool_loading.initial("Gibt es etwas zu tun?", _host_and_windows(), "admin")
     assert loaded is not None and {"host", "monitors", "infra"} <= loaded
+
+
+def test_the_infra_tools_of_2_75_sit_in_their_groups_and_a_slow_internet_names_reach() -> None:
+    from topcoat_hub import tool_groups
+
+    assert tool_groups.group_of("unraid.array") == "host"
+    assert tool_groups.group_of("disk.throughput") == "host"
+    assert tool_groups.group_of("net.speed") == "reach"
+    assert "reach" in tool_groups.topic_groups("Das Internet ist heute langsam")
+    assert "reach" in tool_groups.topic_groups("Mach bitte einen Speedtest")

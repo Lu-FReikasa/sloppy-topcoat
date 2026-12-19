@@ -95,6 +95,7 @@ privacy of the repo stay strict; everything else is a default you may bend when 
   a workshop test or build whose template is in the runner's `network_templates` runs code the model
   wrote with a network (and the Go module proxy fetches from any host); it counts as leaving the
   network (after a screen read it is refused, D131), and the node build fetches only the modules of
-  the default branch's `go.sum`.
+  the default branch's `go.sum`. A third path: `net.speed` measures the line against Cloudflare's
+  fixed speed test from a tool node that switched it on (D148).
 - The hub makes no calls to external LLM APIs (the escalation was removed, ARCHITECTURE D33).
   A new one needs a decision first and must go through the redaction layer (`hub/src/topcoat_hub/redaction.py`).
