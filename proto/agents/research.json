@@ -1,6 +1,11 @@
 {
   "$schema": "./contract.schema.json",
   "key": "research",
+  "brief": {
+    "required": ["goal", "scope", "acceptance"],
+    "hint_en": "The question to answer, the time frame and kind of sources, and what the answer must cover.",
+    "hint_de": "Die Frage, die beantwortet werden soll, der Zeitraum, die Art der Quellen und was die Antwort abdecken muss."
+  },
   "title_de": "Recherche",
   "title_en": "Research",
   "purpose": {

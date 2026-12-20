@@ -95,6 +95,15 @@ class Contract:
         message type it uses (``{"research": "assistant.request", ...}``); empty for the others."""
         return {h["to"]: h["type"] for h in (self.secretary or {}).get("hands_on", [])}
 
+    def brief_required(self) -> tuple[str, ...]:
+        """The fields the brief must contain for this contract, or () if none."""
+        return tuple(self.raw.get("brief", {}).get("required", ()))
+
+    def brief_hint(self, language: str = "en") -> str:
+        """The hint for the brief in the given language, falling back to English."""
+        brief = self.raw.get("brief", {})
+        return brief.get(f"hint_{language}", brief.get("hint_en", ""))
+
 
 def set_proto_root(root: Path) -> None:
     _PROTO[0] = Path(root)
