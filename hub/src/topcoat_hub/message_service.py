@@ -63,8 +63,13 @@ def may_ask(sender: str, target: str) -> bool:
     return (f"{sender}.request", sender, target) in messages.edges()
 
 
-RESULT_OF = {"research": "research.result", "dev": "dev.result", "admin": "admin.result"}
-FAILURE_OF = {"research": "research.failure", "dev": "dev.failure", "admin": "admin.failure"}
+# built from proto/messages/registry.json: every employee with a <app>.result / <app>.failure type
+RESULT_OF = {
+    name.split(".", 1)[0]: name for name in messages.load().types if name.endswith(".result")
+}
+FAILURE_OF = {
+    name.split(".", 1)[0]: name for name in messages.load().types if name.endswith(".failure")
+}
 # a reviewer run reads and judges; its one write is the verdict, and nothing reaches beyond it
 REVIEW_CAPABILITIES = ("project.node.get", "project.summary", "project.review.submit")
 FLAG_ROUND = 4  # a chain of this many rounds or more is flagged (a hint, never a limit)
