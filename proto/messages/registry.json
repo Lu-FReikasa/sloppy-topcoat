@@ -1690,6 +1690,66 @@
           },
           "report_when_done": {
             "type": "boolean"
+          },
+          "brief": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "goal": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "scope": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "instructions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "maxItems": 20
+              },
+              "keep": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "maxItems": 20
+              },
+              "examples": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "before": {
+                      "type": "string",
+                      "maxLength": 1000
+                    },
+                    "after": {
+                      "type": "string",
+                      "maxLength": 1000
+                    }
+                  },
+                  "required": [
+                    "before",
+                    "after"
+                  ]
+                },
+                "maxItems": 5
+              },
+              "acceptance": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "maxItems": 20
+              }
+            }
           }
         },
         "required": [
