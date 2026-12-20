@@ -7,6 +7,7 @@ issue command, the secretary, the hand-over, a research, the project writers). T
 
 import asyncio
 import contextlib
+import dataclasses
 import json
 import logging
 import re
@@ -43,6 +44,7 @@ from topcoat_hub import (
     handoff,
     local_tools,
     offer_guard,
+    order_brief,
     project_changesets,
     project_issues,
     project_iterations,
@@ -2528,6 +2530,9 @@ SECRETARY_SAY = {
         "ask": " Ask me “how far is it?” any time.",
         "held": " It is not in the queue yet ({reason}).",
         "failed": "I could not hand this on ({reason}). Please ask {who} directly.",
+        "brief_ask": "Before I hand this to {who}, I need to know:",
+        "goal": "Goal",
+        "scope": "Scope",
     },
     "de": {
         "handed": "Ich habe das an {who} weitergegeben: „{topic}“.",
@@ -2535,8 +2540,125 @@ SECRETARY_SAY = {
         "ask": " Frag mich jederzeit „wie weit ist es?“.",
         "held": " Es ist noch nicht in der Warteschlange ({reason}).",
         "failed": "Ich konnte das nicht weitergeben ({reason}). Frag bitte {who} direkt.",
+        "brief_ask": "Bevor ich das an {who} gebe, brauche ich noch:",
+        "goal": "Ziel",
+        "scope": "Umfang",
     },
 }
+
+
+# what an order still lacks, said to the person when the model asked nothing itself (D149)
+BRIEF_FIELD_SAY = {
+    "en": {
+        "goal": "what should come out of it",
+        "scope": "what exactly it is about",
+        "instructions": "what exactly should be done",
+        "keep": "what should stay as it is",
+        "examples": "an example",
+        "acceptance": "how we check the result",
+    },
+    "de": {
+        "goal": "was am Ende herauskommen soll",
+        "scope": "worum genau es geht",
+        "instructions": "was genau getan werden soll",
+        "keep": "was so bleiben soll",
+        "examples": "ein Beispiel",
+        "acceptance": "woran wir das Ergebnis prüfen",
+    },
+}
+
+
+class _AskFirst(Exception):
+    """The order needs the person's answer before it goes out (D149)."""
+
+    def __init__(self, asked: list[str]) -> None:
+        super().__init__("ask first")
+        self.asked = asked
+
+
+BRIEF_READ_SECONDS = 240.0  # the chat's reading run before it writes an order (D149)
+BRIEF_EVIDENCE_CHARS = 3000  # of one piece of evidence in the material
+
+
+async def _brief_material(
+    request: Request, user: CurrentUser, turn: Turn, decision: secretary.Route, contract: Any
+) -> str:
+    """What the order is about, read by a short run of the chat with the employee's tools (for
+    Sheets: the sheet), as its summary and the evidence it read; "" when nothing could be read."""
+    state = services(request)
+    prompt = (
+        "Read what this order is about and report its relevant content with quotes; change "
+        f"nothing.\nOrder: {decision.topic}\nThe person wrote: {turn.last_user_text}"
+    )
+    try:
+        task = await state.agents.start(
+            user,
+            prompt,
+            turn.pinned,
+            origin="chat",
+            scope={"groups": list(contract.groups)},
+            conversation_id=turn.conversation_id,
+            person_text=turn.person_text,
+        )
+    except AgentError:
+        return ""
+    done = await state.agents.wait(user.uuid, task.id, BRIEF_READ_SECONDS)
+    if done is None:
+        return ""
+    async with state.sessionmaker() as db:
+        evidence = list(await AgentStore(db, user.uuid).evidence(task.id))
+    summary = str((done.diagnosis or {}).get("summary") or done.summary or "").strip()
+    lines = [f"{e.ref}: {e.excerpt[:BRIEF_EVIDENCE_CHARS]}" for e in evidence if e.excerpt]
+    return "\n\n".join(p for p in (summary, "\n".join(lines)) if p)
+
+
+async def _brief_step(
+    request: Request, user: CurrentUser, turn: Turn, decision: secretary.Route, contract: Any
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """D149: the chat settles what an order needs before it hands it on. ``(brief, [])`` when the
+    order is concrete, ``(None, questions)`` when the person has to settle something first, and
+    ``(None, [])`` when no brief could be made (the order then goes out as before)."""
+    required = contract.brief_required()
+    if not required:
+        return None, []
+    try:
+        material = (
+            await _brief_material(request, user, turn, decision, contract)
+            if contract.brief_reads_first()
+            else ""
+        )
+    except Exception:  # what could not be read leaves the brief to the message alone
+        log.info("secretary: the order's material was not read", exc_info=True)
+        material = ""
+    earlier = [
+        f"{role}: {' '.join(text.split())[:SECRETARY_TURN_CHARS]}"
+        for role, text in turn.history[:-1][-SECRETARY_TURNS:]
+    ]
+    try:
+        prepared = await order_brief.prepare(
+            services(request).gateway, turn.requested, contract.title("en"),
+            contract.brief_hint("en"), required, turn.last_user_text, "\n".join(earlier),
+            decision.topic, decision.questions, material,
+        )  # fmt: skip
+    except Exception:  # no brief is no failure: the order goes out as before
+        log.info("secretary: no brief for the order", exc_info=True)
+        return None, []
+    if prepared is None:
+        return None, []
+    missing = order_brief.missing(prepared.brief, required)
+    if prepared.ask or missing:
+        fields = BRIEF_FIELD_SAY[hub_language(turn.language, turn.last_user_text)]
+        asked = list(prepared.ask) or [fields[f] for f in missing]
+        return None, asked
+    return prepared.brief, []
+
+
+def _brief_lines(say: dict[str, Any], brief: dict[str, Any] | None) -> str:
+    """Goal and scope of an order that went out, so the person sees what was handed on."""
+    if not brief:
+        return ""
+    lines = [f"{say[k]}: {brief[k]}" for k in ("goal", "scope") if brief.get(k)]
+    return "\n" + "\n".join(lines) if lines else ""
 
 
 async def _secretary_events(
@@ -2569,7 +2691,16 @@ async def _secretary_events(
             getattr(state, "proposals", None),
         )
         refused = state.gateway.pin_refusal(turn.pin, decision.to)
+        brief, asked = (
+            (None, [])
+            if refused or contract is None
+            else await _brief_step(request, user, turn, decision, contract)
+        )
+        if brief:  # the chat answered the router's questions itself
+            decision = dataclasses.replace(decision, questions=())
         try:
+            if asked:  # nothing goes out before the person settled it (D149)
+                raise _AskFirst(asked)
             if refused:  # the worker's row keeps the pinned node free: no run that fails later
                 raise ValueError(refused)
             filed = (
@@ -2582,7 +2713,10 @@ async def _secretary_events(
                 chat_message_id=turn.message_id,
                 model=turn.pinned,  # the worker's run keeps the pin (not a stand-in of the answer)
                 project_id=filed,  # D138 step 5: the order goes into the Akte the turn is filed in
+                brief=brief,
             )  # fmt: skip
+        except _AskFirst as ask:
+            text = say["brief_ask"].format(who=who) + "\n" + "\n".join(f"- {q}" for q in ask.asked)
         except (ValueError, ProjectError) as exc:
             text = say["failed"].format(reason=str(exc)[:200], who=who)
         else:
@@ -2590,6 +2724,7 @@ async def _secretary_events(
                 text = say["failed"].format(reason=handed.reason[:200], who=who)
             else:
                 text = say["handed"].format(who=who, topic=decision.topic)
+                text += _brief_lines(say, brief)
                 # an order of an Akte reports by default (D138 step 5): promise what happens
                 reports = decision.report_when_done or await secretary.reports_by_default(
                     state.sessionmaker, user.uuid, handed.order
