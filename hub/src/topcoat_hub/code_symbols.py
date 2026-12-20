@@ -259,19 +259,55 @@ def _ts(text: str) -> list[Symbol]:
 _JSON_KEY = re.compile(r'^(\s*)"((?:[^"\\]|\\.)*)"\s*:')
 
 
+_JSON_ITEM = re.compile(r"^(\s*)\{\s*$")
+# the field that names an object in a list (the message registry's types, the applications ...)
+_JSON_IDENTITY = ("type", "name", "key", "id")
+_JSON_VALUE = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"')
+
+
+def _json_path(stack: list[tuple[int, str, bool]], key: str) -> str:
+    out = ""
+    for part in [*(k for _, k, _ in stack), key]:
+        out += part if part.startswith("[") or not out else f".{part}"
+    return out
+
+
 def _json(text: str) -> list[Symbol]:
-    """Keys by their lines and indentation (the catalogues are written one key a line)."""
+    """Keys by their lines and indentation (the catalogues are written one key a line). An object
+    in a list is named by its identity field (``types[assistant.request].payload``), else by its
+    place (``types[3]``): live 2026-12-20, issue 2.80, ``types.payload.properties`` stood for 29
+    places of the message registry and the plan could name none of them."""
     lines = text.splitlines()
     out: list[Symbol] = []
-    stack: list[tuple[int, str]] = []
+    stack: list[tuple[int, str, bool]] = []  # (indent, name, opens a list)
+    items: dict[str, int] = {}  # the path of a list -> objects seen in it
     for i, line in enumerate(lines):
+        item = _JSON_ITEM.match(line)
         m = _JSON_KEY.match(line)
-        if not m:
+        if item is None and not m:
             continue
-        indent = len(m.group(1))
+        indent = len((item or m).group(1))  # type: ignore[union-attr]
         while stack and stack[-1][0] >= indent:
             stack.pop()
-        path = ".".join([*(k for _, k in stack), m.group(2)])
+        if item is not None and not (stack and stack[-1][2]):
+            continue  # the outer object, or an object that is no item of a list
+        if item is not None:
+            parent = _json_path(stack, "")
+            items[parent] = items.get(parent, 0) + 1
+            stack.append((indent, f"[{items[parent] - 1}]", False))
+            continue
+        if m is None:
+            continue
+        key = m.group(2)
+        if (
+            key in _JSON_IDENTITY
+            and stack
+            and stack[-1][1].startswith("[")
+            and stack[-1][1][1:-1].isdigit()
+            and (value := _JSON_VALUE.match(line[m.end() :]))
+        ):
+            stack[-1] = (stack[-1][0], f"[{value.group(1)}]", False)
+        path = _json_path(stack, key)
         end = i + 1
         if line.rstrip().endswith(("{", "[")):
             end = next(
@@ -282,7 +318,7 @@ def _json(text: str) -> list[Symbol]:
                 ),
                 len(lines),
             )
-            stack.append((indent, m.group(2)))
+            stack.append((indent, key, line.rstrip().endswith("[")))
         out.append(Symbol(path, "key", i, end))
     return out
 
