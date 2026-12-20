@@ -40,7 +40,7 @@ FINDINGS_SUMMARY = "Tool A is maintained, tool B is not."
 
 def test_the_form_names_only_the_employees_the_contract_hands_on_to() -> None:
     schema = secretary.routing_schema()
-    assert sorted(schema["properties"]["to"]["enum"]) == ["admin", "dev", "research"]
+    assert sorted(schema["properties"]["to"]["enum"]) == ["admin", "dev", "research", "sheets"]
     assert schema["properties"]["action"]["enum"] == ["answer", "hand_on", "status"]
     assert schema["additionalProperties"] is False
     prompt = secretary.routing_prompt()

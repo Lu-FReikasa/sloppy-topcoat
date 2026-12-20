@@ -2500,6 +2500,92 @@
     "title": "Catalogue",
     "type": "object"
    },
+   "CensusGroup": {
+    "properties": {
+     "chars": {
+      "title": "Chars",
+      "type": "integer"
+     },
+     "tools": {
+      "title": "Tools",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "tools",
+     "chars"
+    ],
+    "title": "CensusGroup",
+    "type": "object"
+   },
+   "CensusRow": {
+    "properties": {
+     "capability": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Capability"
+     },
+     "chars": {
+      "title": "Chars",
+      "type": "integer"
+     },
+     "group": {
+      "title": "Group",
+      "type": "string"
+     }
+    },
+    "required": [
+     "capability",
+     "group",
+     "chars"
+    ],
+    "title": "CensusRow",
+    "type": "object"
+   },
+   "CensusStart": {
+    "properties": {
+     "chars": {
+      "title": "Chars",
+      "type": "integer"
+     },
+     "groups": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Groups"
+     },
+     "tokens": {
+      "title": "Tokens",
+      "type": "integer"
+     },
+     "tools": {
+      "title": "Tools",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "groups",
+     "tools",
+     "chars",
+     "tokens"
+    ],
+    "title": "CensusStart",
+    "type": "object"
+   },
    "ChainCheck": {
     "additionalProperties": false,
     "properties": {
@@ -23845,6 +23931,67 @@
     "title": "ToolCallOut",
     "type": "object"
    },
+   "ToolCensus": {
+    "description": "The admin's tool census (2026-12-19): what a run's tool definitions cost in the context.",
+    "properties": {
+     "application": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
+     },
+     "chars": {
+      "title": "Chars",
+      "type": "integer"
+     },
+     "fixed_chars": {
+      "title": "Fixed Chars",
+      "type": "integer"
+     },
+     "groups": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/CensusGroup"
+      },
+      "title": "Groups",
+      "type": "object"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/CensusRow"
+      },
+      "title": "Rows",
+      "type": "array"
+     },
+     "start": {
+      "$ref": "#/components/schemas/CensusStart"
+     },
+     "tokens": {
+      "title": "Tokens",
+      "type": "integer"
+     },
+     "tools": {
+      "title": "Tools",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "application",
+     "tools",
+     "chars",
+     "tokens",
+     "fixed_chars",
+     "groups",
+     "start",
+     "rows"
+    ],
+    "title": "ToolCensus",
+    "type": "object"
+   },
    "ToolGroup": {
     "additionalProperties": false,
     "properties": {
@@ -28188,6 +28335,65 @@
      }
     },
     "summary": "Task Proposals"
+   }
+  },
+  "/api/agent/tool-census": {
+   "get": {
+    "description": "What the tool definitions of a run of ``application`` cost in the context (admin): every\ntool the admin is offered there after the application's ceiling, its group and size, and what a\nrun with ``prompt`` starts with under lazy loading (D147). Reads only.",
+    "operationId": "tool_census_api_agent_tool_census_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "application",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Application"
+      }
+     },
+     {
+      "in": "query",
+      "name": "prompt",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 2000,
+       "title": "Prompt",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ToolCensus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Tool Census"
    }
   },
   "/api/akten/board": {

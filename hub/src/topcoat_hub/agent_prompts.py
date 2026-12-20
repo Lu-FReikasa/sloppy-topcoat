@@ -1261,8 +1261,12 @@ def full_description(capability: str, tools: list[dict[str, Any]]) -> str:
 def description_limit(capability: str) -> int:
     """The answer tools of the applications (``dev.message.send`` with its kinds, the research
     report tools) are long for the same reason: what they name must reach the model."""
-    long = capability.startswith(("project.", "research.report.")) or capability.endswith(
-        ".message.send"
+    long = (
+        capability.startswith(("project.", "research.report."))
+        or capability.endswith(".message.send")
+        # the profile of the groups a run can load is the whole point of tools.load (D147): cut
+        # to its first sentence, the model never learnt which groups there are
+        or capability == "tools.load"
     )
     return PROJECT_DESCRIPTION_CHARS if long else DESCRIPTION_CHARS
 
