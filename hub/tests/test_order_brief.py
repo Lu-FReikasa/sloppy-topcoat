@@ -1,0 +1,87 @@
+import pytest
+
+from topcoat_hub.order_brief import Prepared, brief_schema, missing, prepare
+
+
+class FakeGateway:
+    def __init__(self, response: dict) -> None:
+        self._response = response
+        self.last_payload: dict | None = None
+
+    async def call(self, model: str, path: str, payload: dict, label: str | None = None) -> dict:
+        self.last_payload = payload
+        return self._response
+
+
+def _model_response(brief: dict, ask: list[str] | None = None) -> dict:
+    import json
+
+    content = json.dumps({"ask": ask or [], "brief": brief})
+    return {"choices": [{"message": {"content": content}}]}
+
+
+@pytest.mark.asyncio
+async def test_a_valid_answer_is_prepared_and_the_payload_holds_the_material() -> None:
+    brief = {
+        "goal": "Update the song",
+        "scope": "verse 1",
+        "instructions": ["Change the melody"],
+        "keep": ["chorus"],
+        "acceptance": ["melody matches"],
+        "examples": [{"before": "old text", "after": "new text"}],
+    }
+    gateway = FakeGateway(_model_response(brief))
+
+    result = await prepare(
+        gateway=gateway,
+        model="test-model",
+        employee="alice",
+        hint="focus on lyrics",
+        required=("goal", "scope"),
+        text="Please update the song",
+        history="User asked about changes",
+        topic="song-update",
+        questions=("which verse?",),
+        material="Some material about the song",
+    )
+
+    assert result is not None
+    assert isinstance(result, Prepared)
+    assert result.brief == brief
+    assert result.ask == ()
+
+    assert gateway.last_payload is not None
+    assert "response_format" in gateway.last_payload
+    user_msg = gateway.last_payload["messages"][-1]["content"]
+    assert "Some material about the song" in user_msg
+
+
+@pytest.mark.asyncio
+async def test_prepare_with_invalid_json_returns_none() -> None:
+    gateway = FakeGateway({"choices": [{"message": {"content": "not json at all"}}]})
+
+    result = await prepare(
+        gateway=gateway,
+        model="test-model",
+        employee="alice",
+        hint="",
+        required=("goal",),
+        text="do something",
+        history="",
+        topic="t",
+        questions=(),
+        material="",
+    )
+
+    assert result is None
+
+
+def test_missing_returns_empty_required_fields() -> None:
+    brief = {"goal": "g", "scope": "", "instructions": []}
+    result = missing(brief, ("goal", "scope", "instructions", "keep"))
+    assert result == ["scope", "instructions", "keep"]
+
+
+def test_brief_schema_sets_required_correctly() -> None:
+    schema = brief_schema(("goal",))
+    assert schema["properties"]["brief"]["required"] == ["goal"]
