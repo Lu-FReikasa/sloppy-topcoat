@@ -99,6 +99,11 @@ class Contract:
         """The fields the brief must contain for this contract, or () if none."""
         return tuple(self.raw.get("brief", {}).get("required", ()))
 
+    def brief_reads_first(self) -> bool:
+        """Whether the chat reads what an order is about with this employee's tools before it
+        writes the order (D149: Sheets; not Research, whose reading is the work itself)."""
+        return bool(self.raw.get("brief", {}).get("read_first"))
+
     def brief_hint(self, language: str = "en") -> str:
         """The hint for the brief in the given language, falling back to English."""
         brief = self.raw.get("brief", {})

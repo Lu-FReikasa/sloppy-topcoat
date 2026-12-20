@@ -15,3 +15,10 @@ def test_contract_without_brief_returns_empty() -> None:
     assert assistant.brief_required() == ()
     assert assistant.brief_hint() == ""
     assert assistant.brief_hint("de") == ""
+
+
+def test_only_sheets_reads_before_the_order_is_written() -> None:
+    """D149: the chat reads the sheet first; Research's reading is the work itself."""
+    sheets, research = agent_contract.get("sheets"), agent_contract.get("research")
+    assert sheets is not None and research is not None
+    assert sheets.brief_reads_first() and not research.brief_reads_first()

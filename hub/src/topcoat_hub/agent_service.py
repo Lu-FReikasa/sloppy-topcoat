@@ -730,6 +730,21 @@ class AgentService:
         await self.loop.tell(user_id, task_id, "canceled")
         return task
 
+    async def wait(
+        self, user_id: uuid.UUID, task_id: uuid.UUID, seconds: float
+    ) -> AgentTask | None:
+        """Wait up to ``seconds`` for a queued or running task to end, then the task as
+        stored (still running when the time ran out); ``None`` for no such task (D149: the chat
+        reads what an order is about before it writes the order)."""
+        running = self._running.get(task_id)
+        if running is not None:
+            with contextlib.suppress(TimeoutError, asyncio.CancelledError):
+                await asyncio.wait_for(asyncio.shield(running), seconds)
+        async with self.sessionmaker() as db:
+            task = await AgentStore(db, user_id).get(task_id)
+            db.expunge_all()
+            return task
+
     async def resume(self, user: CurrentUser, task_id: uuid.UUID) -> AgentTask | None:
         async with self.sessionmaker() as db:
             store = AgentStore(db, user.uuid)

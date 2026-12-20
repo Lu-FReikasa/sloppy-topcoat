@@ -137,7 +137,8 @@
       "properties": {
         "required": {"type": "array", "items": {"enum": ["goal", "scope", "instructions", "keep", "examples", "acceptance"]}, "uniqueItems": true},
         "hint_en": {"type": "string", "minLength": 1},
-        "hint_de": {"type": "string", "minLength": 1}
+        "hint_de": {"type": "string", "minLength": 1},
+        "read_first": {"description": "The chat reads what the order is about with this employee's tools before it writes the order (D149); off for employees whose reading is the work itself (Research, Administration)", "type": "boolean"}
       },
       "required": ["required", "hint_en", "hint_de"]
     }

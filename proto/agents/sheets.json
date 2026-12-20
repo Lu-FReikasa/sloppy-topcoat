@@ -3,6 +3,7 @@
   "key": "sheets",
   "brief": {
     "required": ["goal", "scope", "instructions", "keep"],
+    "read_first": true,
     "hint_en": "Name the sheet by its title, the parts or lines to change, the exact change, and what stays as it is; give a before → after example when the change is not obvious.",
     "hint_de": "Nenne das Sheet bei seinem Titel, die Teile oder Zeilen, die sich ändern, die genaue Änderung und was bleibt, wie es ist; gib ein Beispiel vorher → nachher, wenn die Änderung nicht offensichtlich ist."
   },
