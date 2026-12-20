@@ -489,3 +489,20 @@ class TestRoutes:
             f"/api/project/chains/{chain.id}",
         ):
             assert client.get(path, headers=other).status_code == 404, path
+
+
+def test_an_order_of_the_chat_carries_its_brief() -> None:
+    """D149: the chat writes what an order needs; the request's text shows it to the employee."""
+    payload = {
+        "topic": "x",
+        "brief": {
+            "goal": "g",
+            "scope": "s",
+            "instructions": ["i"],
+            "keep": ["k"],
+            "examples": [{"before": "a", "after": "b"}],
+        },
+    }
+    messages.validate("assistant.request", "assistant", "sheets", payload)
+    body = messages.body_of("assistant.request", payload)
+    assert "**Goal**" in body and "**Keep as it is**" in body and "a → b" in body
