@@ -153,8 +153,9 @@ def card(path: str, text: str) -> list[str]:
 
 def hub_uses(path: str, text: str) -> dict[str, list[str]]:
     """The hub names a Python file uses, by the module that defines them: ``from topcoat_hub.x
-    import a`` gives ``a`` (and ``from tests.x import a`` the helper of another test module); ``from topcoat_hub import x`` / ``import topcoat_hub.x as x`` give the
-    names read off ``x`` (``x.a``). Imports inside functions count too (the hub imports late to
+    import a`` gives ``a`` (``from tests.x import a``: the helper of another test module);
+    ``from topcoat_hub import x`` / ``import topcoat_hub.x as x`` give the names read off ``x``
+    (``x.a``). Imports inside functions count too (the hub imports late to
     avoid cycles)."""
     tree = _parse(path, text)
     if tree is None:
