@@ -15,6 +15,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from topcoat_hub import tool_groups
+from topcoat_hub.agent_prompts import service_question
 
 LOAD_CAPABILITY = "tools.load"
 HUB_NODE = "hub"
@@ -33,6 +34,8 @@ APPLICATION_GROUPS = {
     "admin": ("infra", "host", "monitors"),
 }
 UNGROUPED = "other"
+# a question whether or where a service runs starts with what knows every machine's services
+SERVICE_GROUPS = ("host", "monitors", "notes")
 # the Windows read checks sit in the host group for the person's switches, but are loaded apart:
 # 13 tools, about 2,900 tokens, that a question about a Linux server never needs (census 2026-12-19)
 WINDOWS = "windows"
@@ -60,6 +63,10 @@ def initial(
     named = set(tool_groups.topic_groups(prompt))
     if tool_groups.windows_asked(prompt, tools):
         named.update(("host", WINDOWS))
+    if service_question(prompt):
+        # "läuft Plex?": the service hint names the inventory, Uptime Kuma and the notes first
+        # (agent_prompts.service_hint); they must be offered from the first step, not loaded later
+        named.update(SERVICE_GROUPS)
     return {*named, *KEEP_GROUPS, *APPLICATION_GROUPS.get(application or "", ()), UNGROUPED}
 
 

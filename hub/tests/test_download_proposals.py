@@ -289,6 +289,8 @@ def test_a_check_of_a_chat_may_propose_the_cancel(client: TestClient, gpu) -> No
     """The report card under a chat answer carries it (the chat proposes no restart, #223)."""
     loop = client.app.state.agents.loop
     actions = client.portal.call(loop.chat_actions, Caller(DEV_ADMIN_ID, True, "agent"))
+    # and the one-field change of a chord sheet (e8179ad0, D142 addendum)
     assert [(a["node"], a["capability"]) for a in actions] == [
-        ("vm-docker", "models.cancel_download")
+        ("vm-docker", "models.cancel_download"),
+        ("sheets", "sheets.edit"),
     ]

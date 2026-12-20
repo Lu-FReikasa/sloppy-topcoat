@@ -383,7 +383,38 @@ async def put_settings(
     return await _tool_modes(request, db)
 
 
-@router.get("/tool-census")
+class CensusGroup(BaseModel):
+    tools: int
+    chars: int
+
+
+class CensusStart(BaseModel):
+    groups: list[str] | None
+    tools: int
+    chars: int
+    tokens: int
+
+
+class CensusRow(BaseModel):
+    capability: str | None
+    group: str
+    chars: int
+
+
+class ToolCensus(BaseModel):
+    """The admin's tool census (2026-12-19): what a run's tool definitions cost in the context."""
+
+    application: str | None
+    tools: int
+    chars: int
+    tokens: int
+    fixed_chars: int
+    groups: dict[str, CensusGroup]
+    start: CensusStart
+    rows: list[CensusRow]
+
+
+@router.get("/tool-census", response_model=ToolCensus)
 async def tool_census(
     request: Request,
     application: str | None = Query(default=None, max_length=40),

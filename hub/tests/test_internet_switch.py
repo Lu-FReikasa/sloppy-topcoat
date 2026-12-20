@@ -318,11 +318,17 @@ def test_conversations_that_excluded_the_web_keep_the_internet_off(clean_db: str
             last = conn.execute(text("SELECT tool_scope, internet FROM user_settings")).one()
     finally:
         engine.dispose()
-    assert got["no_web"] == {"nodes": None, "groups": ["docker", "host"], "internet": False}
-    assert got["with_web"] == {"nodes": ["vm-docker"], "groups": ["docker"]}  # internet: default
+    # migration ak02 (2026-12-19) adds the Akten group once to every stored chat choice
+    assert got["no_web"] == {
+        "nodes": None,
+        "groups": ["docker", "host", "project"],
+        "internet": False,
+    }
+    assert got["with_web"] == {"nodes": ["vm-docker"], "groups": ["docker", "project"]}
     assert got["nodes_only"] == {"nodes": ["vm-docker"], "groups": None}
     assert got["none"] is None
-    assert last.tool_scope == {"nodes": None, "groups": ["host"]} and last.internet is True
+    assert last.tool_scope == {"nodes": None, "groups": ["host", "project"]}
+    assert last.internet is True
 
 
 def test_a_question_in_research_is_researched_not_answered_from_memory(
