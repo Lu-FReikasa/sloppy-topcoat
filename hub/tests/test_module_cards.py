@@ -81,6 +81,23 @@ def test_the_hub_names_a_file_uses_are_found_by_their_module() -> None:
     assert mc.module_path("fastapi") is None
 
 
+def test_the_helpers_a_test_imports_from_another_test_module_are_found() -> None:
+    """Live 2026-12-20 (issue 2.77): the draft of a test invented its setup, because the helpers
+    its file imports from tests.test_secretary were never shown."""
+    test = (
+        "from tests.test_secretary import _hand_on, _service\n"
+        "from topcoat_hub.models import DEV_ADMIN_ID\n"
+        "async def test_x(client):\n"
+        "    handed, fake, conv = await _hand_on(client)\n"
+    )
+    assert mc.hub_uses("hub/tests/test_order_retry.py", test) == {
+        "tests.test_secretary": ["_hand_on", "_service"],
+        "topcoat_hub.models": ["DEV_ADMIN_ID"],
+    }
+    assert mc.module_path("tests.test_secretary") == "hub/tests/test_secretary.py"
+    assert mc.module_path("tests") is None
+
+
 def test_only_the_used_names_of_a_module_are_shown() -> None:
     shown = mc.lines_for("hub/src/topcoat_hub/views.py", VIEWS, ["node_summary", "gone"])
     assert shown == [
