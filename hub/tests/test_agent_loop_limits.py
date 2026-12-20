@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from tests.test_agent import finish, start, tool, use, vm, wait_for  # noqa: F401
 from topcoat_hub import agent_loop
-from topcoat_hub.agent_loop import file_read_key
+from topcoat_hub.agent_loop import ModelFailure, file_read_key
 from topcoat_hub.agent_service import GatewayModel
 from topcoat_hub.gateway import GatewayError
 from topcoat_hub.live_settings import BY_KEY
@@ -232,3 +232,47 @@ def test_a_long_file_can_be_read_on_past_the_budget_but_not_read_again(
     first = int(refused.split("Lines ")[1].split("-")[0])
     assert 50 < first < 200 and f'"start_line": {first}' in refused, refused
     assert "will not show more" not in refused
+
+
+# --- D149: a first node that does not wake gives the run to the next one of its row ---------
+
+
+class _WakeTimesOut(_Capture):
+    """The row's first node (node-amd) does not wake; the resolver then names node-laptop."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.asked: list[str] = []
+
+        class Resolver:
+            async def resolve(self, role: str, **kw: Any) -> Any:
+                avoid = kw.get("avoid") or frozenset()
+                name = "small@node-laptop" if "node-amd" in avoid else "big@node-amd"
+                return type("C", (), {"requested": name})()
+
+        self.resolver = Resolver()
+
+    async def call(self, model: str, path: str, payload: dict[str, Any], **_: Any) -> Any:
+        self.asked.append(model)
+        if model.endswith("@node-amd"):
+            raise GatewayError(503, "wake_timeout", "node-amd did not wake within 90 s")
+        return await super().call(model, path, payload)
+
+
+def test_a_first_node_that_does_not_wake_gives_the_turn_to_the_next_one() -> None:
+    base = {
+        "agent_tool_mode": "auto",
+        "default_chat_model": "m",
+        "agent_min_context": 0,
+        "agent_stream": False,
+    }
+    gw = _WakeTimesOut()
+    model = GatewayModel(gw, None, type("S", (), base)())  # type: ignore[arg-type]
+    done = asyncio.run(model.complete([{"role": "user", "content": "x"}], None, 50))
+    assert gw.asked == ["big@node-amd", "small@node-laptop"]
+    assert done.text == '{"action":"finish"}'
+    # a model the run chose itself is not swapped: the failure stands
+    gw = _WakeTimesOut()
+    model = GatewayModel(gw, None, type("S", (), base)())  # type: ignore[arg-type]
+    with pytest.raises(ModelFailure):
+        asyncio.run(model.complete([{"role": "user", "content": "x"}], "big@node-amd", 50))

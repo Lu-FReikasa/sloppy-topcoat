@@ -4,6 +4,8 @@ The first tests are the table of ``test_model_selection_baseline.py`` asked of t
 same table held before the roles existed, with the older routes and default models). The rest is
 what roles add."""
 
+from typing import Any
+
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
@@ -251,3 +253,50 @@ def test_the_switch_neu_prefers_the_best_rated_loaded_answer_model(
     finally:
         gateway.choice_mode = "alt"
         gateway.answer_quality = {}
+
+
+# --- D149: handed-on work wakes the first node of its row ------------------------------------
+
+
+def test_an_employee_without_a_row_of_its_own_works_on_the_project_row(
+    client: TestClient, world
+) -> None:
+    """Live 2026-12-20: the Sheets order ran on whatever was loaded, because Sheets has no row."""
+    put_rows(client, project={"models": ["big"], "nodes": ["node-amd"]})
+    choice = resolve(client, "agent", application="sheets")
+    assert choice.node == "node-amd" and "project" in choice.reason
+
+
+def _asleep(client: TestClient, monkeypatch, name: str) -> None:
+    """The gateway sees ``name`` as a sleeping node whose house model the work wants."""
+    from types import SimpleNamespace
+
+    async def sleeping(model: str, pin: str | None) -> list[Any]:
+        return [SimpleNamespace(name=name)] if pin in (None, name) else []
+
+    monkeypatch.setattr(client.app.state.gateway, "_sleeping_house_nodes", sleeping)
+
+
+def test_handed_on_work_wakes_the_first_node_of_its_row(
+    client: TestClient, world, monkeypatch
+) -> None:
+    put_rows(client, project={"models": ["big", "small"], "nodes": ["node-amd", "node-laptop"]})
+    _asleep(client, monkeypatch, "node-amd")
+    choice = resolve(client, "agent", application="project")
+    assert choice.node == "node-amd" and choice.why == "wake_first"
+    # the chat's own answer and a check of the chat never wake: they take what is awake
+    assert resolve(client, "agent", application="chat").why != "wake_first"
+    assert resolve(client, "answer", application="project").why != "wake_first"
+
+
+def test_background_work_never_wakes_the_first_node(client: TestClient, world, monkeypatch) -> None:
+    from topcoat_hub.gateway import background_work
+
+    put_rows(client, project={"models": ["big", "small"], "nodes": ["node-amd", "node-laptop"]})
+    _asleep(client, monkeypatch, "node-amd")
+
+    @background_work
+    async def timer() -> Choice:
+        return await client.app.state.gateway.resolver.resolve("agent", application="project")
+
+    assert client.portal.call(timer).why != "wake_first"
