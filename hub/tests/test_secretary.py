@@ -1052,3 +1052,26 @@ async def test_a_waiting_order_is_not_crowded_out_by_many_finished_ones(
         await db.commit()
     waiting = [i for i in _inbox(client) if i["kind"] == "order_waiting"]
     assert len(waiting) == 1 and waiting[0]["unresolved"]
+
+
+async def test_an_order_to_sheets_is_not_done_without_a_prepared_change(
+    client: TestClient,
+) -> None:
+    """Live 2026-12-20 (D149): the Sheets agent read the sheet, sent its result and the order was
+    done, but no card waited for the person. A result without a sheet_edit is refused."""
+    from topcoat_hub.message_tools import MessageTools
+    from topcoat_hub.tools import Caller, ToolError
+
+    fake = QueueFake(client.app.state.sessionmaker)
+    conv = await _conversation(client)
+    decision = secretary.Route("hand_on", "sheets", "Remove the extra text", (), False)
+    handed = await secretary.hand_on(_service(client, fake), DEV_ADMIN_ID, True, conv, decision)
+    request = await _service(client, fake).store.get_node(DEV_ADMIN_ID, handed.message.id)
+    run = Caller(DEV_ADMIN_ID, True, "agent", application="sheets", task_id=request.task_id)
+    tools = MessageTools(client.app.state.sessionmaker)
+    with pytest.raises(ToolError) as refused:
+        await tools.run_tool(
+            run, "sheets.message.send", {"kind": "result", "summary": "Removed the text."}
+        )
+    assert refused.value.code == "no_change_prepared"
+    assert "sheets.edit" in refused.value.message
