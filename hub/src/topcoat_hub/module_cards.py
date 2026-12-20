@@ -18,12 +18,19 @@ import ast
 from topcoat_hub.code_symbols import parse_python
 
 HUB_SRC = "hub/src/"
+HUB_ROOT = "hub/"
+# the test helpers another test module imports (``from tests.test_secretary import _hand_on``):
+# live 2026-12-20 (issue 2.77) the draft of a test knew none of them and invented its setup
+TESTS = "tests"
 MAX_ANNOTATION = 60  # an annotation longer than this is cut (a card is read, not type-checked)
 MAX_ATTRIBUTES = 40
 
 
 def module_path(module: str) -> str | None:
-    """``topcoat_hub.views`` -> ``hub/src/topcoat_hub/views.py``; None outside the hub."""
+    """``topcoat_hub.views`` -> ``hub/src/topcoat_hub/views.py``, ``tests.test_x`` ->
+    ``hub/tests/test_x.py``; None outside the hub and its tests."""
+    if module.startswith(f"{TESTS}."):
+        return HUB_ROOT + module.replace(".", "/") + ".py"
     if module != "topcoat_hub" and not module.startswith("topcoat_hub."):
         return None
     return HUB_SRC + module.replace(".", "/") + ".py"
@@ -146,7 +153,7 @@ def card(path: str, text: str) -> list[str]:
 
 def hub_uses(path: str, text: str) -> dict[str, list[str]]:
     """The hub names a Python file uses, by the module that defines them: ``from topcoat_hub.x
-    import a`` gives ``a``; ``from topcoat_hub import x`` / ``import topcoat_hub.x as x`` give the
+    import a`` gives ``a`` (and ``from tests.x import a`` the helper of another test module); ``from topcoat_hub import x`` / ``import topcoat_hub.x as x`` give the
     names read off ``x`` (``x.a``). Imports inside functions count too (the hub imports late to
     avoid cycles)."""
     tree = _parse(path, text)
@@ -159,7 +166,7 @@ def hub_uses(path: str, text: str) -> dict[str, list[str]]:
             if node.module == "topcoat_hub":
                 for a in node.names:
                     aliases[a.asname or a.name] = f"topcoat_hub.{a.name}"
-            elif node.module.startswith("topcoat_hub."):
+            elif node.module.startswith(("topcoat_hub.", f"{TESTS}.")):
                 for a in node.names:
                     if a.name != "*":
                         uses.setdefault(node.module, {})[a.name] = None
