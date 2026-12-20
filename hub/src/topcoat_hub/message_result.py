@@ -140,7 +140,7 @@ def shaped_for(app: str, payload: dict[str, Any], evidence: Sequence[Any]) -> di
     Administration and Development have their own finding and no coverage (live 2026-12-10, 2.30:
     a reading dev answer in the research shape would have been refused), and every app is cut to
     its entry's bounds. tests/test_result_contracts.py holds every app to its registry entry."""
-    if app == "admin":  # the registry's shape of an Administration finding
+    if app in ("admin", "sheets"):  # the registry's shape of an Administration finding
         payload["findings"] = [
             {"claim": f["claim"], "quote": f["quote"], "source": f["source_url"][:500]}
             for f in payload["findings"]
