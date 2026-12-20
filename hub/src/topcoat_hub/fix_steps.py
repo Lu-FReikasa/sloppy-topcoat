@@ -33,6 +33,7 @@ from topcoat_hub import (
     draft_lint,
     fix_examples,
     interfaces,
+    module_cards,
 )
 from topcoat_hub.blocks.builtin import MAX_FIX_STEPS
 from topcoat_hub.issue_fixes import (
@@ -899,6 +900,35 @@ def data_shapes(path: str, text: str) -> list[str]:
     return out
 
 
+_NAMED_TEST = re.compile(r"\bhub/tests/test_\w+\.py\b")
+
+
+def named_tests(question: str) -> list[str]:
+    """The existing test files the issue names (``Dateien: …, hub/tests/test_x.py``), in order."""
+    return list(dict.fromkeys(_NAMED_TEST.findall(question or "")))
+
+
+async def _helper_cards(path: str, text: str, read: "Read") -> str:
+    """The signatures of the helpers a test file imports from other test modules (``from
+    tests.test_secretary import _hand_on``): live 2026-12-20 (issue 2.77) the test step saw the
+    names in the head of the file but not what they take and give, and built its own setup."""
+    wanted = {
+        where: names
+        for module, names in module_cards.hub_uses(path, text).items()
+        if module.startswith(f"{module_cards.TESTS}.")
+        and (where := module_cards.module_path(module)) is not None
+    }
+    if not wanted:
+        return ""
+    found = await read(list(wanted))
+    lines = [
+        f"{where}: {line}"
+        for where, names in wanted.items()
+        for line in module_cards.lines_for(where, found.get(where) or "", names)
+    ]
+    return "\n".join(lines)
+
+
 def nearest_tests(path: str) -> list[str]:
     """The existing test files that belong to ``path`` by name."""
     if path.startswith("web/src/") and path.endswith((".ts", ".tsx")):
@@ -914,6 +944,7 @@ async def test_context(
     state: dict[str, str | None],
     read: "Read",
     search: fix_examples.Search | None = None,
+    question: str = "",
 ) -> str:
     """What the test step is shown besides the changes (live 2026-12-10: tests of 2.28, 2.31 and
     2.32 called a function with the wrong arguments, imported a fake from the module under test
@@ -944,7 +975,9 @@ async def test_context(
             if got:
                 outlined.append((step.path, cls))
                 parts.append(f"### Outline of {cls} in {step.path} (as the steps left it)\n{got}")
-    cands = [c for p in changed for c in nearest_tests(p) if c != plan.test_path]
+    # a test file the issue names comes first: its setup is the one the issue means (2.77)
+    near = [c for p in changed for c in nearest_tests(p)]
+    cands = [c for c in dict.fromkeys([*named_tests(question), *near]) if c != plan.test_path]
     if cands:
         found = await read(cands)
         for cand in cands:
@@ -956,6 +989,12 @@ async def test_context(
                     "helpers; import a helper from a test file (tests.<name>), never from the "
                     f"module under test\n{head}"
                 )
+                cards = await _helper_cards(cand, existing, read)
+                if cards:
+                    parts.append(
+                        f"### What the helpers {cand} imports from other test files take and "
+                        f"give (use them, do not build the setup yourself)\n{cards}"
+                    )
                 break
     steps = [(s.path, s.symbol, s.where) for s in plan.steps]
     parts += await fix_examples.example_sections(
@@ -1380,7 +1419,7 @@ async def run_steps(
         "task": task,
         "plan": overview,
         "step": test_step_text(plan, total),
-        "code": await test_context(plan, state, read, search),
+        "code": await test_context(plan, state, read, search, question),
         "done": done_text(),
         "hint": "",
     }

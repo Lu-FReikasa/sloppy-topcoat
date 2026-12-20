@@ -567,6 +567,32 @@ async def test_the_test_step_sees_the_signatures_and_the_nearest_test() -> None:
 
 
 @pytest.mark.asyncio
+async def test_the_test_step_sees_the_test_file_the_issue_names_and_its_helpers() -> None:
+    """Live 2026-12-20, issue 2.77: the issue put the test into test_order_retry.py, whose setup
+    comes from tests.test_secretary; the step saw only the test named after the module and wrote
+    its own setup twice. The named file comes first, with the signatures of its helpers."""
+    p, _ = fs.parse_plan(plan())
+    assert p is not None
+    named = "from tests.test_secretary import _hand_on\n\n\nasync def _end(client):\n    pass\n"
+    helpers = "async def _hand_on(client, report: bool = False) -> tuple:\n    return ()\n"
+    texts = {
+        "hub/tests/test_order_retry.py": named,
+        "hub/tests/test_secretary.py": helpers,
+        "hub/tests/test_x.py": "class FakeTools:\n    pass\n",
+    }
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {x: texts.get(x) for x in paths}
+
+    question = "Test in hub/tests/test_order_retry.py.\nDateien: hub/tests/test_order_retry.py"
+    shown = await fs.test_context(p, {PATH: CODE}, read, None, question)
+    assert "The head of the existing test hub/tests/test_order_retry.py" in shown
+    assert "async def _hand_on(client, report: bool = …) -> tuple" in shown
+    assert "class FakeTools:" not in shown  # one head only: the named file's
+    assert fs.named_tests(question) == ["hub/tests/test_order_retry.py"]
+
+
+@pytest.mark.asyncio
 async def test_the_planner_is_given_the_places_of_the_files_the_issue_names(
     client: TestClient,
 ) -> None:
