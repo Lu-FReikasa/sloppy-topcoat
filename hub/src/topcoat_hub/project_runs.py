@@ -41,6 +41,7 @@ from topcoat_hub import (
     mockup,
     model_facts,
     model_profiles,
+    module_cards,
     persona_draft,
     report_class,
     screen_reads,
@@ -442,6 +443,22 @@ def blocker_results(
 BRIEF_COPIED = "**Stand:** Brief für Claude, von der Person freigegeben"
 
 
+_MENTIONED = re.compile(r"\b([a-z][a-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)\(")
+
+
+def mentioned_names(text: str) -> dict[str, list[str]]:
+    """``module.name(`` in an issue's text, as module paths of the hub and the names: what the
+    issue asks the draft to call. A word that is no hub module is dropped later (no file)."""
+    out: dict[str, dict[str, None]] = {}
+    for module, name in _MENTIONED.findall(text):
+        if module in ("self", "cls"):
+            continue
+        where = module_cards.module_path(f"topcoat_hub.{module}")
+        if where is not None:
+            out.setdefault(where, {})[name] = None
+    return {where: list(names) for where, names in out.items()}
+
+
 class RunService:
     """Starts task nodes and batches, and moves them on when a run ends.
 
@@ -707,18 +724,27 @@ class RunService:
             "\n\n## Die Stellen der genannten Dateien (live, vom Hub gelesen; nenne jeden Schritt "
             'mit einem dieser Namen, oder where "new" für Neues)\n' + "\n".join(parts)
         )
-        return shown + await self._used_cards(user_id, paths, texts)
+        mentioned = mentioned_names(f"{node.title}\n{node.body}\n{also}")
+        return shown + await self._used_cards(user_id, paths, texts, mentioned)
 
     async def _used_cards(
-        self, user_id: uuid.UUID, paths: list[str], texts: dict[str, str | None]
+        self,
+        user_id: uuid.UUID,
+        paths: list[str],
+        texts: dict[str, str | None],
+        mentioned: dict[str, list[str]] | None = None,
     ) -> str:
         """The card lines (module_cards) of the hub names the named files use, from the modules
         that define them: what a function takes, what a class holds. Live 2026-12-11, 2.37: the
         drafts called ``node_summary(wakerable=...)`` and read ``NodeEvent.created_at``; neither
         definition stood in a named file."""
-        from topcoat_hub import module_cards
-
         wanted: dict[str, dict[str, None]] = {}  # module path -> names
+        # the names the issue itself calls by their module (``gateway.may_wake()``): live
+        # 2026-12-20, 2.78, the draft took gateway.background_work for the check, because only the
+        # names the files used already had a card
+        for said, names in (mentioned or {}).items():
+            if said not in paths:
+                wanted.setdefault(said, {}).update(dict.fromkeys(names))
         for path in paths:
             for module, names in module_cards.hub_uses(path, texts.get(path) or "").items():
                 where = module_cards.module_path(module)
