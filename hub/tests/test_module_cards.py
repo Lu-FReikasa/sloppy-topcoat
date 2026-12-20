@@ -154,3 +154,12 @@ async def test_the_planner_sees_what_the_named_files_use_from_other_modules(
     again = await runs._named_places(uuid.uuid4(), node, feedback)  # type: ignore[arg-type]
     places = again.split("## Was diese Dateien")[0]
     assert "hub/src/topcoat_hub/views.py:\n" in places and "function node_summary (lines" in places
+
+
+def test_the_names_an_issue_calls_by_their_module_are_found() -> None:
+    """Live 2026-12-20, 2.78: the issue said gateway.may_wake(); the draft used
+    gateway.background_work, because only names the files used already had a card."""
+    from topcoat_hub.project_runs import mentioned_names
+
+    text = "nur wenn gateway.may_wake() wahr ist; self.row_model(avoid=...); Path.read_text()"
+    assert mentioned_names(text) == {"hub/src/topcoat_hub/gateway.py": ["may_wake"]}
