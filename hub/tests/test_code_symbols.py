@@ -86,3 +86,29 @@ def test_a_python_file_that_does_not_parse_still_has_its_defs() -> None:
         "A.b",
         "c",
     ]
+
+
+def test_json_objects_in_a_list_are_named_by_their_identity() -> None:
+    """Live 2026-12-20, issue 2.80: types.payload.properties stood for 29 places of the message
+    registry; an object in a list is now named by its type/name/key/id, else by its place."""
+    text = (
+        "{\n"
+        '  "types": [\n'
+        "    {\n"
+        '      "type": "assistant.request",\n'
+        '      "payload": {\n'
+        '        "properties": {\n'
+        '          "topic": {"type": "string"}\n'
+        "        }\n"
+        "      }\n"
+        "    },\n"
+        "    {\n"
+        '      "payload": {}\n'
+        "    }\n"
+        "  ]\n"
+        "}\n"
+    )
+    names = [s.name for s in cs.symbols("proto/messages/registry.json", text)]
+    assert "types[assistant.request].payload.properties" in names
+    assert "types[assistant.request].payload.properties.topic" in names
+    assert "types[1].payload" in names
