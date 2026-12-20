@@ -125,6 +125,7 @@ def embedding_work() -> Iterator[None]:
         _EMBEDDING.reset(token)
 
 
+WAKE_FAILED_SECONDS = 600.0  # after a wake that timed out, work goes on without that node
 CLAIM_SECONDS = 120.0  # how long a part's claim on a node counts before its first turn runs
 _CONTEXT_KEYS = ("application", "conversation_id", "message_id", "task_id")
 
@@ -887,6 +888,9 @@ class Gateway:
         # sent. None = the hub never wakes a node on demand (tests, tools)
         self.waker: Callable[[uuid.UUID, str], Awaitable[int]] | None = None
         self._waking: dict[uuid.UUID, float] = {}  # node -> monotonic end of its wake wait
+        # node name -> monotonic time its last wake timed out: work does not wait for it again at
+        # once (D149: a run would otherwise wait the whole timeout in every step)
+        self._wake_failed: dict[str, float] = {}
         # newest current score of the "answer" suite per model, from the bench (refreshed with
         # the proofs, so a new rating is used after the next load_proofs)
         self.answer_quality: dict[str, float] = {}
@@ -1465,6 +1469,11 @@ class Gateway:
                 raise
             return await self._wake_and_wait(asleep, model, pin, exc)
 
+    def wake_failed_lately(self, name: str) -> bool:
+        """Whether a wake of ``name`` timed out within ``WAKE_FAILED_SECONDS``."""
+        at = self._wake_failed.get(name)
+        return at is not None and time.monotonic() - at < WAKE_FAILED_SECONDS
+
     async def _sleeping_house_nodes(self, model: str, pin: str | None) -> list[_NodeView]:
         """Offline nodes whose house model is ``model`` (and that the pin allows)."""
         wanted = set(pin.split(",")) if pin else None
@@ -1513,6 +1522,8 @@ class Gateway:
             for key in keys:
                 self._busy.pop(key, None)
         names = ", ".join(woken)
+        for name in woken:
+            self._wake_failed[name] = time.monotonic()
         raise GatewayError(
             503,
             "wake_timeout",

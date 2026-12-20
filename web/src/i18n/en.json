@@ -2292,6 +2292,8 @@
       "first_free_house": "the first house model that can take it now ({{node}})",
       "first_listed": "no node of row {{row}} can take it now: the first one",
       "first_listed_house": "no house model can take it now: the first one",
+      "wake_first": "the first of row {{row}}: {{node}} is asleep and is woken",
+      "wake_first_house": "the first house model: {{node}} is asleep and is woken",
       "default": "no row decides for {{role}}: the hub's default model",
       "api": "requests of the /v1 gateway name their model",
       "embed": "embeddings: the nodes of this row first, else the workers, then the rest",

@@ -199,14 +199,15 @@ class GatewayModel:
             data = await self._call(name, payload, tools is not None)
             context_length, node = await self._loaded_context(name)
         except GatewayError as exc:
-            # 503 (no node right now, context_full) and 504 are worth asking again later
-            raise ModelFailure(
-                exc.message,
-                retry=exc.status in (503, 504) and not exc.reason,
-                reason=exc.reason,
-                code=exc.code,
-                node=self._bound_node(name),
-            ) from exc
+            if exc.code != "wake_timeout" or model is not None:
+                raise self._failure(exc, name) from exc
+            # the first node of the row did not wake (D149): once more without it
+            name = await self.row_model(avoid=frozenset({self._bound_node(name)}))
+            try:
+                data = await self._call(name, payload, tools is not None)
+                context_length, node = await self._loaded_context(name)
+            except GatewayError as again:
+                raise self._failure(again, name) from again
         text, tokens, calls, finish_reason, prompt_tokens = "", 0, None, "", 0
         reasoning = 0
         choices = data.get("choices")
@@ -273,6 +274,16 @@ class GatewayModel:
             payload,
             min_context=self.settings.agent_min_context,
             label="agent",
+        )
+
+    def _failure(self, exc: GatewayError, name: str) -> "ModelFailure":
+        # 503 (no node right now, context_full) and 504 are worth asking again later
+        return ModelFailure(
+            exc.message,
+            retry=exc.status in (503, 504) and not exc.reason,
+            reason=exc.reason,
+            code=exc.code,
+            node=self._bound_node(name),
         )
 
     def _bound_node(self, name: str) -> str:

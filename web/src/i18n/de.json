@@ -2292,6 +2292,8 @@
       "first_free_house": "das erste Hausmodell, das jetzt frei ist ({{node}})",
       "first_listed": "kein Node der Zeile {{row}} ist jetzt frei: der erste",
       "first_listed_house": "kein Hausmodell ist jetzt frei: das erste",
+      "wake_first": "der erste Eintrag der Zeile {{row}}: {{node}} schläft und wird geweckt",
+      "wake_first_house": "das erste Hausmodell: {{node}} schläft und wird geweckt",
       "default": "keine Zeile entscheidet für {{role}}: das Standardmodell des Hubs",
       "api": "Anfragen über das /v1-Gateway nennen ihr Modell selbst",
       "embed": "Einbettungen: zuerst die Nodes dieser Zeile, sonst die Worker, dann der Rest",
