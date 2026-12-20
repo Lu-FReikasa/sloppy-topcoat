@@ -64,7 +64,7 @@ from topcoat_hub import (
 )
 from topcoat_hub import clock as hub_clock
 from topcoat_hub.activity import CheckTrace, ThinkingTrace
-from topcoat_hub.agent_loop import CHECKLESS_APPLICATIONS, admin_frame
+from topcoat_hub.agent_loop import CHECKLESS_APPLICATIONS, Limits, admin_frame
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
@@ -2577,6 +2577,7 @@ class _AskFirst(Exception):
 
 
 BRIEF_READ_SECONDS = 240.0  # the chat's reading run before it writes an order (D149)
+BRIEF_READ_TURNS = 4  # its model turns and tool calls: find the thing, read it, done
 BRIEF_EVIDENCE_CHARS = 3000  # of one piece of evidence in the material
 
 
@@ -2596,6 +2597,13 @@ async def _brief_material(
             prompt,
             turn.pinned,
             origin="chat",
+            # a look, not a task: find it and read it (live 2026-12-20 on the laptop the whole run
+            # took longer than the wait, and the brief was written without the sheet)
+            limits=Limits(
+                max_turns=BRIEF_READ_TURNS,
+                max_tool_calls=BRIEF_READ_TURNS,
+                time_budget_seconds=BRIEF_READ_SECONDS,
+            ),
             scope={"groups": list(contract.groups)},
             conversation_id=turn.conversation_id,
             person_text=turn.person_text,
@@ -2605,6 +2613,9 @@ async def _brief_material(
     done = await state.agents.wait(user.uuid, task.id, BRIEF_READ_SECONDS)
     if done is None:
         return ""
+    if done.status in ("queued", "running"):  # what it read so far is the material
+        with contextlib.suppress(Exception):
+            await state.agents.cancel(user.uuid, task.id)
     async with state.sessionmaker() as db:
         evidence = list(await AgentStore(db, user.uuid).evidence(task.id))
     summary = str((done.diagnosis or {}).get("summary") or done.summary or "").strip()
