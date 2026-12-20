@@ -1,6 +1,11 @@
 {
   "$schema": "./contract.schema.json",
   "key": "dev",
+  "brief": {
+    "required": ["goal", "scope", "acceptance"],
+    "hint_en": "The file or behaviour concerned, what should be true afterwards, and how to check it.",
+    "hint_de": "Die betroffene Datei oder das betroffene Verhalten, was danach gelten soll und wie man es prüft."
+  },
   "title_de": "Entwicklung",
   "title_en": "Development",
   "purpose": {

@@ -130,7 +130,17 @@
       },
       "required": ["routing", "hands_on", "never_knows_de", "never_knows_en", "reports"]
     },
-    "programs": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9_]+$"}}
+    "programs": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9_]+$"}},
+    "brief": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required": {"type": "array", "items": {"enum": ["goal", "scope", "instructions", "keep", "examples", "acceptance"]}, "uniqueItems": true},
+        "hint_en": {"type": "string", "minLength": 1},
+        "hint_de": {"type": "string", "minLength": 1}
+      },
+      "required": ["required", "hint_en", "hint_de"]
+    }
   },
   "required": [
     "key", "title_de", "title_en", "purpose", "intro", "rules", "drops", "tasks", "tools",
