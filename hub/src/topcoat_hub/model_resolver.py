@@ -343,7 +343,10 @@ class ModelResolver:
             # work the chat handed on, or a run the person started, wakes the first node of its
             # row instead of falling to the next one that is awake (D149); timers never do
             node, model = chain[0]
-            asleep = await self.gateway._sleeping_house_nodes(model, node)
+            sleeping = getattr(
+                self.gateway, "_sleeping_house_nodes", None
+            )  # a stand-in may lack it
+            asleep = await sleeping(model, node) if sleeping is not None else []
             if any(n.name == node for n in asleep) and not self.gateway.wake_failed_lately(node):
                 return Choice(
                     model,
