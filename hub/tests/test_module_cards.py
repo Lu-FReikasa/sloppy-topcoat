@@ -163,3 +163,21 @@ def test_the_names_an_issue_calls_by_their_module_are_found() -> None:
 
     text = "nur wenn gateway.may_wake() wahr ist; self.row_model(avoid=...); Path.read_text()"
     assert mentioned_names(text) == {"hub/src/topcoat_hub/gateway.py": ["may_wake"]}
+
+
+def test_a_place_the_issue_points_at_gives_the_planner_its_function() -> None:
+    """Live 2026-12-20, 2.81: "build it like secretary.route (secretary.py:221)"; the planner saw
+    the name only and read the gateway's answer as a string."""
+    from topcoat_hub.project_runs import pattern_places, pattern_source
+
+    text = "nach dem Muster von secretary.route (secretary.py:221) und chat_engine/answer.py:3"
+    assert pattern_places(text) == [
+        ("hub/src/topcoat_hub/secretary.py", 221),
+        ("hub/src/topcoat_hub/chat_engine/answer.py", 3),
+    ]
+    code = (
+        "import x\n\n\nasync def route(a):\n    data = await call(a)\n    return data['choices']\n"
+    )
+    shown = pattern_source("hub/src/topcoat_hub/secretary.py", code, 5)
+    assert shown.startswith("async def route(a):") and "data['choices']" in shown
+    assert pattern_source("hub/src/topcoat_hub/secretary.py", code, 1) == ""
