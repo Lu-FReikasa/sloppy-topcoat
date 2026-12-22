@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
@@ -18,7 +19,7 @@ from tests.conftest import AUTH, TEST_DB_URL
 from tests.test_chat_tools import ask_with, world  # noqa: F401 - the fixture
 from tests.test_project_queue import QueueFake
 from tests.users import make_user
-from topcoat_hub import secretary
+from topcoat_hub import message_result, secretary
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.gateway import GatewayError
@@ -332,6 +333,136 @@ async def test_a_stopped_chain_stops_the_order(client: TestClient) -> None:
     await service.stop_chain(DEV_ADMIN_ID, handed.message.chain_id)  # type: ignore[arg-type]
     assert (await _order(client, handed)).status == "stopped"
     assert fake.canceled == [handed.message.task_id]
+
+
+async def _end_unheard(client: TestClient, task_id: Any, status: str, **fields: Any) -> None:
+    """The task's end is stored, and the hub goes down before anyone hears of it."""
+    async with client.app.state.sessionmaker() as db:
+        await db.execute(
+            update(AgentTask).where(AgentTask.id == task_id).values(status=status, **fields)
+        )
+        await db.commit()
+
+
+@pytest.mark.parametrize(
+    ("status", "fields", "state", "ends"),
+    [
+        ("done", {"summary": FINDINGS_SUMMARY}, "accepted", "done"),
+        ("failed", {"error": "no model answered"}, "failed", "failed"),
+        ("canceled", {}, "stopped", "stopped"),
+    ],
+)
+async def test_an_end_nobody_heard_is_taken_in_at_the_next_start(
+    client: TestClient, status: str, fields: dict[str, Any], state: str, ends: str
+) -> None:
+    """Live 2026-12-22: three orders stood on "running" for days, their tasks had ended."""
+    handed, fake, conv = await _hand_on(client, report=True)
+    service = _service(client, fake)
+    task_id = handed.message.task_id
+    await service.on_task_event(DEV_ADMIN_ID, task_id, "started")  # type: ignore[arg-type]
+    await _end_unheard(client, task_id, status, **fields)
+    assert (await _order(client, handed)).status == "running"
+    assert await service.settle_unheard() == 1
+    request = await service.store.get_node(DEV_ADMIN_ID, handed.message.id)
+    assert request.msg_state == state and (await _order(client, handed)).status == ends
+    said = [m.content for m in await _messages(client, conv)]
+    assert len(said) == (0 if ends == "stopped" else 1)
+    assert len(fake.calls) == 1  # the task did not run again
+    assert await service.settle_unheard() == 0
+    assert len(await _messages(client, conv)) == len(said)
+
+
+def test_the_start_of_the_hub_takes_the_unheard_ends_in(app: FastAPI) -> None:
+    with TestClient(app) as before:
+        assert before.portal is not None
+        handed, _, _ = before.portal.call(_hand_on, before)
+        before.portal.call(_end_unheard, before, handed.message.task_id, "failed")
+    with TestClient(app) as after:
+        assert after.portal is not None
+        assert after.portal.call(_order, after, handed).status == "failed"
+
+
+async def test_a_running_task_is_left_alone_at_the_start(client: TestClient) -> None:
+    handed, fake, _ = await _hand_on(client)
+    service = _service(client, fake)
+    await service.on_task_event(DEV_ADMIN_ID, handed.message.task_id, "started")  # type: ignore[arg-type]
+    assert await service.settle_unheard() == 0
+    assert (await _order(client, handed)).status == "running"
+
+
+async def test_an_answer_that_was_filed_already_is_not_filed_twice(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The hub went down after the result was stored, before the request and its order followed."""
+    handed, fake, conv = await _hand_on(client, report=True)
+    service = _service(client, fake)
+    await service.on_task_event(DEV_ADMIN_ID, handed.message.task_id, "started")  # type: ignore[arg-type]
+    request = await service.store.get_node(DEV_ADMIN_ID, handed.message.id)
+    await _end_unheard(client, request.task_id, "done", summary=FINDINGS_SUMMARY)
+    payload, _ = message_result.result_payload(
+        summary=FINDINGS_SUMMARY, claims=[], evidence=[], open_points=[], coverage=None
+    )
+    await service._file(DEV_ADMIN_ID, request, "research.result", payload, "accepted", stats={})
+    assert await service.settle_unheard() == 1
+    filed = [
+        m
+        for m in await service.store.messages_of(DEV_ADMIN_ID, request.project_id)
+        if m.in_reply_to == request.id
+    ]
+    assert len(filed) == 1 and (await _order(client, handed)).status == "done"
+    assert FINDINGS_SUMMARY in (await _messages(client, conv))[0].content
+
+
+async def test_an_order_whose_request_has_ended_follows_it(client: TestClient) -> None:
+    """The request was settled, but its order was not told: "running" with nothing behind it."""
+    handed, fake, _ = await _hand_on(client)
+    await _answer(client, handed, fake)
+    async with client.app.state.sessionmaker() as db:
+        await db.execute(update(Order).where(Order.id == handed.order.id).values(status="running"))
+        await db.commit()
+    assert await _service(client, fake).settle_unheard() == 1
+    assert (await _order(client, handed)).status == "done"
+
+
+async def test_a_request_whose_task_is_gone_ends_as_failed(client: TestClient) -> None:
+    handed, fake, _ = await _hand_on(client)
+    async with client.app.state.sessionmaker() as db:
+        await db.execute(
+            update(ProjectNode)
+            .where(ProjectNode.id == handed.message.id)
+            .values(task_id=None, msg_state="running")
+        )
+        await db.commit()
+    assert await _service(client, fake).settle_unheard() == 1
+    assert (await _order(client, handed)).status == "failed"
+
+
+async def test_a_second_try_is_not_ended_by_the_failure_of_the_first(client: TestClient) -> None:
+    handed, fake, _ = await _hand_on(client)
+    service = _service(client, fake)
+    first = await _task(client, handed.message.task_id)
+    await _end_unheard(client, first.id, "failed", error="no model answered")
+    await service.settle_unheard()
+    assert await service.retry_failed(DEV_ADMIN_ID, True, handed.message.id) == ""
+    request = await service.store.get_node(DEV_ADMIN_ID, handed.message.id)
+    await _end_unheard(client, request.task_id, "done", summary=FINDINGS_SUMMARY)
+    assert await service.settle_unheard() == 1
+    assert (await _order(client, handed)).status == "done"
+
+
+async def test_a_task_that_crashes_ends_its_order(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The crash was stored on the task, but nobody was told: no restart needed to get stuck."""
+    agents = client.app.state.agents
+
+    async def crash(*_: Any, **__: Any) -> None:
+        raise RuntimeError("a bug of the loop")
+
+    handed, _, _ = await _hand_on(client)
+    monkeypatch.setattr(agents.loop, "run", crash)
+    await agents._run(handed.message.task_id, DEV_ADMIN_ID)
+    assert (await _order(client, handed)).status == "failed"
 
 
 async def test_the_list_is_the_persons_own(client: TestClient) -> None:

@@ -557,6 +557,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception:
             log.exception("akten: catching up failed")
         if settings.agent_enabled:
+            # before recover(): what it starts again files its own end
+            requests = MessageService(
+                ProjectStore(s.sessionmaker, SYSTEM, settings.hub_timezone), s.agents, s.proposals
+            )
+            if settled := await requests.settle_unheard():
+                log.warning("requests: %d end(s) nobody had filed were taken in", settled)
             resumed = await s.agents.recover()
             if resumed:
                 log.info("agent: continuing %d task(s) a restart interrupted", resumed)
