@@ -7,7 +7,7 @@
    node: a work branch ``topcoat/issue-<number>``, every edit, the diff, a commit, the tests started
    in the background on a copy of the worktree, and the workshop goes straight back to
    ``topcoat/live`` so other runs read the live code again. The hub follows the tests; a red test
-   or an edit that did not fit starts the next ``issue_fix`` iteration with what went wrong as its
+   or an edit that did not fit starts the next ``issue_steps`` iteration with what went wrong as its
    feedback and the last version at the place that failed (at most :data:`AUTO_RETRIES` times in
    a row, and never after the same failure twice, failure_print.py; then an inbox item asks the
    person). A next draft that writes the same as the failed one where it failed is refused.

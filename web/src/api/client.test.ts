@@ -74,6 +74,17 @@ describe("ApiClient", () => {
     [409, { detail: { code: "upgrade_required", message: "too old" } }, "upgrade_required", "too old"],
     [504, { detail: { code: "timeout", message: "no reply" } }, "timeout", "no reply"],
     [404, { detail: "Node not found" }, "not_found", "Node not found"],
+    [
+      422,
+      {
+        detail: [
+          { loc: ["body", "steps", 0], msg: "Value error, a step has no anchor any more: name its place in symbol" },
+          { loc: ["body", "test", "do"], msg: "Field required" },
+        ],
+      },
+      "http_422",
+      "steps.0: a step has no anchor any more: name its place in symbol; test.do: Field required",
+    ],
     [500, {}, "http_500", "Internal Server Error"],
   ])("maps HTTP %i action errors to {ok:false,error}", async (status, body, code, message) => {
     const { fetch } = mockFetch({
