@@ -231,7 +231,7 @@ def test_the_inbox_is_part_of_the_overview_and_no_page_of_its_own(
     r = client.get("/api/ui/bootstrap", headers=AUTH).json()
     programs = {ws["key"]: ws for ws in r["workspaces"]}
     assert "inbox" not in programs
-    assert programs["chat"]["modules"][:2] == ["page.home", "page.chat"]
+    assert programs["chat"]["modules"][:2] == ["page.home", "page.running"]
     for ws in r["workspaces"]:
         assert "page.inbox" not in ws["modules"]
         assert ws["open"] == ws["modules"][:1]  # each program starts with its first view

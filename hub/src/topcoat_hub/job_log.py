@@ -41,6 +41,8 @@ class JobContext:
     # a part of a research team (#354 step 5): its first turn goes to the node of the row that
     # runs the fewest agent runs, so the parts take one node each before a node's second slot
     part: bool | None = None
+    # the block program a request is a step of (blocks/service.py)
+    program_id: uuid.UUID | None = None
 
 
 _CONTEXT: contextvars.ContextVar[JobContext | None] = contextvars.ContextVar(

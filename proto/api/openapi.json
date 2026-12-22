@@ -21134,12 +21134,42 @@
       "title": "Application",
       "type": "string"
      },
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Detail"
+     },
+     "ended": {
+      "anyOf": [
+       {
+        "enum": [
+         "done",
+         "failed",
+         "stopped"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended"
+     },
      "kind": {
       "enum": [
+       "answer",
        "task",
        "program",
        "fix",
-       "digest"
+       "digest",
+       "chore",
+       "node"
       ],
       "title": "Kind",
       "type": "string"
@@ -21155,6 +21185,26 @@
       "additionalProperties": true,
       "title": "Open",
       "type": "object"
+     },
+     "origin": {
+      "enum": [
+       "chat",
+       "person",
+       "hub"
+      ],
+      "title": "Origin",
+      "type": "string"
+     },
+     "percent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Percent"
      },
      "reason": {
       "anyOf": [
@@ -21181,6 +21231,16 @@
       ],
       "title": "Since"
      },
+     "step": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunningStep"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "stop": {
       "anyOf": [
        {
@@ -21206,7 +21266,12 @@
      "reason",
      "akte",
      "open",
-     "stop"
+     "stop",
+     "step",
+     "origin",
+     "ended",
+     "percent",
+     "detail"
     ],
     "title": "RunningItem",
     "type": "object"
@@ -21225,6 +21290,17 @@
        }
       ],
       "title": "Ahead"
+     },
+     "before": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Before"
      },
      "code": {
       "enum": [
@@ -21267,8 +21343,41 @@
     "title": "RunningReason",
     "type": "object"
    },
+   "RunningStep": {
+    "additionalProperties": false,
+    "description": "What the machines do for it now; ``working`` without a node is a tool or the hub itself.",
+    "properties": {
+     "code": {
+      "enum": [
+       "working",
+       "loading",
+       "waking",
+       "queued"
+      ],
+      "title": "Code",
+      "type": "string"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     }
+    },
+    "required": [
+     "code"
+    ],
+    "title": "RunningStep",
+    "type": "object"
+   },
    "RunningStop": {
     "additionalProperties": false,
+    "description": "What ends it: POST /api/agent/tasks/{id}/cancel, /api/research/runs/{id}/stop or\n/api/chat/messages/{id}/stop.",
     "properties": {
      "id": {
       "title": "Id",
@@ -21277,7 +21386,8 @@
      "kind": {
       "enum": [
        "task",
-       "program"
+       "program",
+       "answer"
       ],
       "title": "Kind",
       "type": "string"
@@ -38791,7 +38901,7 @@
   },
   "/api/overview/running": {
    "get": {
-    "description": "What runs now for the person, and for an admin one line per compute node. An answer of its\nown: it is asked for every few seconds, the list of what waits is not.",
+    "description": "What runs now for the person; for an admin also what the hub and the nodes do by themselves,\nand one line per compute node. An answer of its own: it is asked for every few seconds, the\nlist of what waits is not.",
     "operationId": "read_running_api_overview_running_get",
     "parameters": [
      {
