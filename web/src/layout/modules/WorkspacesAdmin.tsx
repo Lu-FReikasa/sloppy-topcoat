@@ -118,6 +118,7 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
               <td>{w.modules.length}</td>
               <td>{w.rev}</td>
               <td className="ws-admin-actions">
+                {/* a built-in one can only be copied */}
                 {!w.builtin && (
                   <button type="button" disabled={busy} onClick={() => setEditing(w)}>
                     {t("layout.admin.edit")}
@@ -197,13 +198,15 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
             <button type="button" disabled={busy} onClick={() => setEditingProfile(p)}>
               {t("layout.admin.edit")}
             </button>{" "}
-            <button
-              type="button"
-              disabled={busy || p.builtin || p.default}
-              onClick={() => void run(() => api.deleteUiProfile(p.name), t("layout.admin.done"))}
-            >
-              {t("layout.admin.delete")}
-            </button>
+            {!p.builtin && (
+              <button
+                type="button"
+                disabled={busy || p.default}
+                onClick={() => void run(() => api.deleteUiProfile(p.name), t("layout.admin.done"))}
+              >
+                {t("layout.admin.delete")}
+              </button>
+            )}
           </li>
         ))}
       </ul>

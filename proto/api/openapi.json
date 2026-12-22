@@ -386,8 +386,15 @@
    },
    "AktenBoard": {
     "additionalProperties": false,
-    "description": "The Akten beside the conversation (D138): new, in progress, waiting for you, done.",
+    "description": "The Akten beside the conversation (D138): new, in progress, waiting for you, done; and the\nAblagen (``areas``), which a turn can be filed in as well.",
     "properties": {
+     "areas": {
+      "items": {
+       "$ref": "#/components/schemas/BoardCard"
+      },
+      "title": "Areas",
+      "type": "array"
+     },
      "done": {
       "items": {
        "$ref": "#/components/schemas/BoardCard"
@@ -418,6 +425,7 @@
      }
     },
     "required": [
+     "areas",
      "new",
      "working",
      "waiting",
@@ -16307,6 +16315,10 @@
     "additionalProperties": false,
     "description": "A person's choices (``ui/prefs.effective``).",
     "properties": {
+     "assistant_name": {
+      "title": "Assistant Name",
+      "type": "string"
+     },
      "colours": {
       "additionalProperties": {
        "additionalProperties": {
@@ -16342,7 +16354,8 @@
      "hue",
      "look",
      "colours",
-     "desktop"
+     "desktop",
+     "assistant_name"
     ],
     "title": "Prefs",
     "type": "object"
@@ -16350,6 +16363,17 @@
    "PrefsBody": {
     "additionalProperties": false,
     "properties": {
+     "assistant_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assistant Name"
+     },
      "colours": {
       "anyOf": [
        {

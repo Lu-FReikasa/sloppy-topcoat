@@ -14,6 +14,7 @@ from topcoat_hub.api.memory import question_view
 from topcoat_hub.api.overview_answers import OverviewCount, OverviewOut, OverviewRunning
 from topcoat_hub.api.project import _set_view as change_set_view
 from topcoat_hub.auth import CurrentUser, api_user
+from topcoat_hub.db import release
 from topcoat_hub.inbox import item_view
 from topcoat_hub.issue_fixes import fix_view
 from topcoat_hub.models import InboxItem, Project, User
@@ -96,6 +97,7 @@ async def read_overview(
         kept = await overview.kept_items(db, user.uuid)
         akten = await overview.item_akten(db, user.uuid, kept)
         entries = await _waiting(request, db, user, lang, kept, akten)
+        await release(db)  # a card reads the names it shows in a session of its own
         waiting = [
             {
                 "kind": e.kind,

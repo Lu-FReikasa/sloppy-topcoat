@@ -179,5 +179,39 @@ describe("DevWorkshop", () => {
           .hasAttribute("disabled"),
       ).toBe(true),
     );
+    expect(
+      screen
+        .getByRole("button", { name: "Prüfen und pushen …" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
+  it("keeps an open push panel when its node drops, but sends nothing until the node is back", async () => {
+    const mock = mockFetch({
+      "GET /api/dev/repos": { repos: [repo({})], modes: [], templates: [] },
+    });
+    const client = api(mock);
+    const view = render(<DevWorkshop api={client} nodes={[NODE]} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Prüfen und pushen …" }),
+    );
+    fireEvent.change(screen.getByLabelText("Commit-Nachricht"), {
+      target: { value: "Fix the list" },
+    });
+    const send = () =>
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Änderung zeigen",
+      });
+    expect(send().disabled).toBe(false);
+    view.rerender(
+      <DevWorkshop api={client} nodes={[{ ...NODE, connected: false }]} />,
+    );
+    expect(send().disabled).toBe(true);
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Commit-Nachricht").value,
+    ).toBe("Fix the list");
+    // the panel can still be closed
+    fireEvent.click(screen.getByRole("button", { name: "Prüfen und pushen …" }));
+    expect(screen.queryByLabelText("Commit-Nachricht")).toBeNull();
   });
 });

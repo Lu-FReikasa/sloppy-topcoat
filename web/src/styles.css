@@ -713,6 +713,7 @@ textarea {
 .checks label,
 label.check {
   display: flex;
+  flex-direction: row; /* also in a .form, whose labels stand above their field */
   align-items: center;
   gap: 0.5rem;
   padding: 0.15rem 0;
@@ -1932,6 +1933,11 @@ button.link {
   gap: 0.75rem;
 }
 
+/* on a narrow phone the note beside it wraps, never the button's word */
+.settings-save button {
+  flex: none;
+}
+
 .settings-save .unsaved {
   color: var(--warn);
 }
@@ -2588,6 +2594,15 @@ table.grants td.model-name {
   display: inline-flex;
   gap: 0.4rem;
   justify-content: flex-end;
+}
+
+/* a node that does not offer an inventory: one line below the cards */
+.inventory-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  overflow-wrap: anywhere;
 }
 
 .actions-cell {
@@ -3633,6 +3648,9 @@ pre.diff {
   position: absolute;
   width: 1px;
   height: 1px;
+  min-height: 0;
+  padding: 0; /* a hidden button keeps the room of a button else */
+  border: 0;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;

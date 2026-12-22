@@ -669,7 +669,9 @@ async def test_a_change_set_in_the_finish_is_proposed_not_dropped() -> None:
         return {"ok": True, "output": {"proposed": True}}
 
     loop = SimpleNamespace(tools=SimpleNamespace(invoke=invoke))
-    run = SimpleNamespace(caller="c", task_id=uuid.uuid4(), used={"project.batch.propose"})
+    run = SimpleNamespace(
+        caller="c", task_id=uuid.uuid4(), used={"project.batch.propose"}, scope=None
+    )
     diagnosis: dict[str, Any] = {"notes": []}
     others = await AgentLoop._propose_sets(
         loop,  # type: ignore[arg-type]
@@ -773,3 +775,28 @@ async def test_the_hub_lists_what_a_set_would_write_under_the_answer(
         ],
     )
     assert "… 8 more lines" in listing([long], "en")
+
+
+@pytest.mark.asyncio
+async def test_an_apply_whose_claim_was_taken_away_changes_nothing(
+    store: ProjectStore, sets: ChangeSetStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A second hub process that starts puts a running set back to pending (restart_sweep): a new
+    click may then apply it, so the first apply must not leave its changes too."""
+    from topcoat_hub import project_changesets
+
+    project = await store.create_project(DEV_ADMIN_ID, title=f"Swept {uuid.uuid4().hex[:6]}")
+    row = await sets.propose(DEV_ADMIN_ID, project.id, TREE)
+    real = project_changesets.run_operations
+
+    async def swept_meanwhile(*args: Any, **kwargs: Any) -> Any:
+        await project_changesets.sweep_interrupted(sets.sm)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(project_changesets, "run_operations", swept_meanwhile)
+    with pytest.raises(ChangeSetError) as refused:
+        await sets.apply(DEV_ADMIN_ID, row.id)
+    assert refused.value.code == "decided"
+    monkeypatch.undo()
+    assert await store.tree(DEV_ADMIN_ID, project.id) == []
+    assert (await sets.apply(DEV_ADMIN_ID, row.id)).status == "applied"

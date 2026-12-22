@@ -39,7 +39,7 @@ function show(b = boot(), artifacts: unknown[] = []) {
     nodes: [],
     nodesLoaded: true,
     nodesError: null,
-    refreshNodes: () => undefined,
+    refreshNodes: () => Promise.resolve(true),
     tick: 0,
     inboxTick: 0,
     dispatch: () => undefined,

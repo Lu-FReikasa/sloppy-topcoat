@@ -62,7 +62,7 @@ export function InventoryPage({ api, nodeId }: Props) {
         </p>
       )}
       {shown?.length === 0 && <p className="muted">{t(nodeId ? "inventory.noneHere" : "inventory.none")}</p>}
-      {shown?.map((n) => (
+      {shown && [...shown.filter(offers), ...shown.filter((n) => !offers(n))].map((n) => (
         <NodeInventory
           key={n.node.id}
           n={n}
@@ -78,8 +78,12 @@ export function InventoryPage({ api, nodeId }: Props) {
   );
 }
 
-function verdict(n: InventoryNode): "current" | "stale" | "offline" | "never" | "unavailable" {
-  if (n.status === "unavailable") return "unavailable";
+/** Whether the node offers an inventory at all. One that does not is a line below the others. */
+function offers(n: InventoryNode): boolean {
+  return n.status !== "unavailable";
+}
+
+function verdict(n: InventoryNode): "current" | "stale" | "offline" | "never" {
   if (n.collected_at === null) return "never";
   if (!n.online) return "offline";
   return n.current ? "current" : "stale";
@@ -100,6 +104,7 @@ function NodeInventory({
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
+  const [stillNone, setStillNone] = useState(false);
   const [logsFor, setLogsFor] = useState<Target | null>(null);
   const [changeFor, setChangeFor] = useState<Target | null>(null);
   const v = verdict(n);
@@ -107,8 +112,11 @@ function NodeInventory({
 
   async function refresh() {
     setBusy(true);
+    setStillNone(false);
     try {
-      onChanged(await api.refreshInventory(n.node.id));
+      const updated = await api.refreshInventory(n.node.id);
+      setStillNone(!offers(updated));
+      onChanged(updated);
     } catch (err) {
       fail(err);
     } finally {
@@ -144,6 +152,28 @@ function NodeInventory({
     );
   }
 
+  const refreshButton = (
+    <button
+      type="button"
+      className={offers(n) ? undefined : "small"}
+      disabled={busy || !n.online}
+      title={n.online ? undefined : t("inventory.offlineNoRefresh")}
+      onClick={() => void refresh()}
+    >
+      {t("inventory.refresh")}
+    </button>
+  );
+
+  if (!offers(n))
+    return (
+      <p className="inventory-none muted" data-testid="inventory-unavailable">
+        <span>{t("inventory.unavailable", { name: n.node.name })}</span>
+        {refreshButton}
+        {/* without this the click would change nothing a person can see */}
+        <span role="status">{stillNone ? t("inventory.stillUnavailable") : ""}</span>
+      </p>
+    );
+
   const failed = Object.entries(n.sections).filter(([, s]) => s.state === "failed");
   return (
     <article className="card" data-testid="inventory-node">
@@ -153,14 +183,7 @@ function NodeInventory({
           {t(`inventory.verdict.${v}`)}
         </span>
         <span className="spacer" />
-        <button
-          type="button"
-          disabled={busy || !n.online}
-          title={n.online ? undefined : t("inventory.offlineNoRefresh")}
-          onClick={() => void refresh()}
-        >
-          {t("inventory.refresh")}
-        </button>
+        {refreshButton}
       </div>
       <p className="muted small">
         {n.host?.os ? `${n.host.os} · ` : ""}
@@ -169,11 +192,6 @@ function NodeInventory({
           at: formatDateTime(n.collected_at, locale) ?? "–",
         })}
       </p>
-      {n.status === "unavailable" && n.error && (
-        <p className="notice" data-testid="inventory-unavailable">
-          {t("inventory.unavailable", { reason: n.error })}
-        </p>
-      )}
       {v === "offline" && <p className="notice">{t("inventory.offlineLastKnown")}</p>}
       {v === "stale" && n.online && <p className="notice">{t("inventory.staleNotice")}</p>}
       {failed.map(([name, s]) => (

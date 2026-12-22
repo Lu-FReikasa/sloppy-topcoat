@@ -134,7 +134,11 @@ def test_0085_gives_the_reports_their_type_and_turns_requests_into_messages(
             states = {
                 r.request_state
                 for r in conn.execute(
-                    text("SELECT request_state FROM project_nodes WHERE report_kind = 'request'")
+                    text(  # only its own: other tests of the worker leave requests too
+                        "SELECT request_state FROM project_nodes"
+                        " WHERE report_kind = 'request' AND project_id = :p"
+                    ),
+                    {"p": ids["project"]},
                 )
             }
             conn.execute(text("DELETE FROM projects WHERE id = :p"), {"p": ids["project"]})

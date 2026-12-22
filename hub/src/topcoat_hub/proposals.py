@@ -27,7 +27,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import jsonschema
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
@@ -64,6 +64,19 @@ STRUCTURAL = frozenset(
     {"docker.ps", "docker.inspect", "service.status", "service.failed", "compose.projects"}
 )
 FINAL = ("executed", "failed", "refused", "expired")
+# A card that changes something inside the hub waits until the person decides (Lu, 2026-12-22; live
+# every sheet card had expired after 30 minutes, unseen). The click still checks the version the
+# change was made on. An action on a machine keeps ``proposal_ttl_seconds``.
+HUB_KINDS = (kb_proposals.KB_CHANGE, sheet_proposals.SHEET_EDIT)
+STAYS_OPEN = timedelta(days=3650)
+# the result of a card whose action a restart of the hub cut off
+CUT_OFF: dict[str, Any] = {
+    "ok": False,
+    "error": {
+        "code": "unknown",
+        "message": "the hub restarted while this was running: the outcome is unknown, please check",
+    },
+}
 
 # What grounds a file edit of the workshop's scratch copy (D99). The structure rule above is for
 # actions on machines; an edit names a file and carries text of the model's own, so its ground is a
@@ -360,7 +373,9 @@ def view(p: AgentProposal) -> dict[str, Any]:
         "target": p.target,
         "hash": p.content_hash,
         "status": p.status,
-        "expires_at": p.expires_at.isoformat() if p.expires_at else None,
+        "expires_at": p.expires_at.isoformat()
+        if p.expires_at and p.kind not in HUB_KINDS
+        else None,
         "decided_at": p.decided_at.isoformat() if p.decided_at else None,
         "result": p.result,
         "created_at": p.created_at.isoformat() if p.created_at else None,
@@ -507,7 +522,7 @@ class ProposalService:
                     )
                     .values(status="expired")
                 )
-                made = 0
+                made: list[AgentProposal] = []
                 items = raw[: self.settings.proposals_max_per_task]
                 node_says = await self._release_refusals(caller, items, proposable)
                 await self._kb_prepare(caller, items, proposable)
@@ -528,12 +543,15 @@ class ProposalService:
                         if p.target is not None:  # the hash covers what the card shows
                             p.content_hash = content_hash(p)
                     db.add(p)
-                    made += 1
+                    made.append(p)
                 if len(raw) > self.settings.proposals_max_per_task:
                     notes.append(
                         f"only {self.settings.proposals_max_per_task} proposals are kept per task"
                     )
+                replaced = await self._replace_older(db, made)
                 await db.commit()
+                for p in replaced:  # their cards are open somewhere: the page asks again
+                    self._announce(p)
                 if made:
                     for p in await db.scalars(
                         select(AgentProposal).where(
@@ -569,6 +587,9 @@ class ProposalService:
         )
         if tool is None:
             return None, f"{cap or '?'} on {node_name or '?'} is not an action you may confirm"
+        # the name as the node offers it, not as the model wrote it ("docker_restart"): the click
+        # sends the stored name, and the node knows only its own
+        cap = tool["capability"]
         tool_input = item.get("input")
         if not isinstance(tool_input, dict):
             return None, f"{cap}: the input is not an object"
@@ -722,7 +743,9 @@ class ProposalService:
         offered = any(t.get("kind") == kb_proposals.KB_CHANGE for t in proposable)
         for item in items:
             item.pop("_kb", None)
-            if not offered or _text(item.get("capability")) != kb_proposals.CAPABILITY:
+            if not offered or not _same_action(
+                kb_proposals.CAPABILITY, _text(item.get("capability"))
+            ):
                 continue
             given = item.get("input")
             args: dict[str, Any] = given if isinstance(given, dict) else {}
@@ -761,7 +784,7 @@ class ProposalService:
             evidence=[],
             preview=prepared.preview,
             status="pending",
-            expires_at=utcnow() + timedelta(seconds=self.settings.proposal_ttl_seconds),
+            expires_at=utcnow() + STAYS_OPEN,
             reason=reason[:MAX_TEXT],
             **kb_proposals.texts(prepared.name, prepared.version, language),
         )
@@ -777,7 +800,9 @@ class ProposalService:
         offered = any(t.get("kind") == sheet_proposals.SHEET_EDIT for t in proposable)
         for item in items:
             item.pop("_sheet", None)
-            if not offered or _text(item.get("capability")) != sheet_proposals.CAPABILITY:
+            if not offered or not _same_action(
+                sheet_proposals.CAPABILITY, _text(item.get("capability"))
+            ):
                 continue
             given = item.get("input")
             args: dict[str, Any] = given if isinstance(given, dict) else {}
@@ -815,7 +840,7 @@ class ProposalService:
             evidence=[],
             preview=prepared.preview,
             status="pending",
-            expires_at=utcnow() + timedelta(seconds=self.settings.proposal_ttl_seconds),
+            expires_at=utcnow() + STAYS_OPEN,
             reason=reason[:MAX_TEXT],
             **sheet_proposals.texts(prepared.title, language),
         )
@@ -1273,22 +1298,72 @@ class ProposalService:
         manual one is not listed: the person has the card open in front of them."""
         async with self.sessionmaker() as db:
             await self._expire(db, user_id)
-            rows = await db.scalars(
-                select(AgentProposal)
-                .where(
-                    AgentProposal.user_id == user_id,
-                    AgentProposal.status == "pending",
-                    AgentProposal.origin == "agent",
-                )
-                .order_by(AgentProposal.created_at.desc(), AgentProposal.id)
+            return await self.pending_in(db, user_id)
+
+    async def pending_in(self, db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, Any]]:
+        """:meth:`pending` in the session of the caller: no second connection, and nothing is
+        saved (a caller may hold a lock that ends with its transaction). One that is past its time
+        is left out, whether or not that is written down yet."""
+        rows = await db.scalars(
+            select(AgentProposal)
+            .where(
+                AgentProposal.user_id == user_id,
+                AgentProposal.status == "pending",
+                AgentProposal.origin == "agent",
+                or_(AgentProposal.expires_at.is_(None), AgentProposal.expires_at > utcnow()),
             )
-            return [view(p) for p in rows]
+            .order_by(AgentProposal.created_at.desc(), AgentProposal.id)
+        )
+        return [view(p) for p in rows]
 
     async def get(self, user_id: uuid.UUID, pid: uuid.UUID) -> dict[str, Any]:
         """One proposal of this user, as it is now."""
         async with self.sessionmaker() as db:
             await self._expire(db, user_id)
             return view(await self._get(db, user_id, pid))
+
+    async def _replace_older(
+        self, db: AsyncSession, made: list[AgentProposal]
+    ) -> list[AgentProposal]:
+        """A newer card for the same sheet or page takes the place of the ones still waiting: these
+        cards do not run out by themselves, and two for one target contradict each other. Returns
+        the replaced ones, for the caller to announce after its commit. Called last before that
+        commit: a click on an old card waits for the rows this touches."""
+        keys = {sheet_proposals.SHEET_EDIT: "id", kb_proposals.KB_CHANGE: "name"}
+        targets = {(p.kind, p.input.get(keys[p.kind])) for p in made if p.kind in keys}
+        if not targets:
+            return []
+        user_id, task_id = made[0].user_id, made[0].task_id
+        # one run of a person at a time: two that finish together would not see each other's card
+        # (neither is committed), and both would stay open
+        await db.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(f"proposals:{user_id}", 0)))
+        )
+        waiting = await db.scalars(
+            select(AgentProposal).where(
+                AgentProposal.user_id == user_id,
+                AgentProposal.kind.in_(keys),
+                AgentProposal.status == "pending",
+                AgentProposal.task_id.is_distinct_from(task_id),
+            )
+        )
+        old = [p.id for p in waiting if (p.kind, p.input.get(keys[p.kind])) in targets]
+        if not old:
+            return []
+        # only what still waits: a click that was faster keeps its result
+        return list(
+            await db.scalars(
+                update(AgentProposal)
+                .where(
+                    AgentProposal.id.in_(old),
+                    AgentProposal.user_id == user_id,
+                    AgentProposal.status == "pending",
+                )
+                .values(status="expired")
+                .returning(AgentProposal)
+                .execution_options(populate_existing=True)
+            )
+        )
 
     async def _expire(self, db: AsyncSession, user_id: uuid.UUID) -> None:
         await db.execute(
@@ -1347,7 +1422,7 @@ class ProposalService:
                 # model actions act on the whole node (D134 8.1); the card stays for an admin
                 raise ProposalError(403, "admin_only", "only an admin confirms a node action")
             # the knowledge base and the sheets live in the hub: no node
-            nodeless = p.kind in (kb_proposals.KB_CHANGE, sheet_proposals.SHEET_EDIT)
+            nodeless = p.kind in HUB_KINDS
             if content_hash(p) != p.content_hash or (p.node_id is None and not nodeless):
                 await db.execute(
                     update(AgentProposal).where(AgentProposal.id == pid).values(status="refused")
@@ -1447,7 +1522,9 @@ class ProposalService:
         async with self.sessionmaker() as db:
             user = await db.get(User, caller.user_id)
         who = user.name if user is not None else str(caller.user_id)
-        author = f"agent:admin, bestätigt von {who}"
+        language = user.language if user is not None else None
+        confirmed = "bestätigt von" if language == "de" else "confirmed by"
+        author = f"agent:admin, {confirmed} {who}"
         return await kb_proposals.apply(
             self.sessionmaker, caller.user_id, args, reason=reason, author=author
         )
@@ -1675,7 +1752,8 @@ class ProposalService:
             )
         return {"ok": True, "output": output}
 
-    async def _note(self, db: AsyncSession, p: AgentProposal, text: str) -> None:
+    @staticmethod
+    async def _note(db: AsyncSession, p: AgentProposal, text: str) -> None:
         """The outcome becomes a line in the task's transcript (the steps of a finished task are
         still shown)."""
         if p.task_id is None:  # a manual proposal has no transcript; the audit log has the run
@@ -1687,6 +1765,29 @@ class ProposalService:
                 await store.add_step(task, "note", {"text": text, "proposal": str(p.id)})
         except Exception:
             log.exception("could not note the outcome of proposal %s", p.id)
+
+
+async def sweep_interrupted(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
+    """At startup: a card whose action was running when the hub died. The action may have happened
+    or not, so the card ends as failed with "the outcome is unknown"; nothing runs it again."""
+    async with sessionmaker() as db:
+        rows = list(
+            await db.scalars(
+                update(AgentProposal)
+                .where(AgentProposal.status == "running")
+                .values(status="failed", result=CUT_OFF)
+                .returning(AgentProposal)
+            )
+        )
+        await db.commit()
+        for p in rows:
+            await ProposalService._note(
+                db,
+                p,
+                f"Proposal cut off by a restart of the hub, outcome unknown: {p.capability} on "
+                f"{p.node_name}",
+            )
+    return len(rows)
 
 
 def _guide_id(cap: str, outcome: dict[str, Any]) -> str | None:

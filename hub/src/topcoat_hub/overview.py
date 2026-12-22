@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import build_info, kb_proposals, sheet_proposals
 from topcoat_hub import overview_titles as titles
+from topcoat_hub.db import release
 from topcoat_hub.inbox import (
     DECIDED_AT_SOURCE,
     ERROR_KINDS,
@@ -87,6 +88,7 @@ async def passed_fixes(db: AsyncSession, fixes: Any, user_id: uuid.UUID) -> list
     the issue is closed or gone."""
     from topcoat_hub.issue_fixes import base_refusal
 
+    await release(db)  # the fixes are read in sessions of their own
     rows = await fixes.waiting(user_id)
     if not rows:
         return []
@@ -157,7 +159,7 @@ async def _proposals(
 ) -> list[Waiting]:
     if proposals is None:
         return []
-    rows = await proposals.pending(user_id)
+    rows = await proposals.pending_in(db, user_id)
     akten = await _task_akten(db, user_id, {p["task_id"] for p in rows if p["task_id"]})
     out = []
     for p in rows:
