@@ -43,6 +43,7 @@ from topcoat_hub import (
     folder_releases,
     kb_proposals,
     order_steps,
+    place_proposals,
     result_forms,
     sheet_proposals,
 )
@@ -55,7 +56,12 @@ APPLICATION = "assistant"
 REQUEST = "assistant.request"
 # the cards an order may put on its work card in the chat; an action on a machine stays on the
 # task's page
-CARD_KINDS = (folder_releases.FOLDER_RELEASE, kb_proposals.KB_CHANGE, sheet_proposals.SHEET_EDIT)
+CARD_KINDS = (
+    folder_releases.FOLDER_RELEASE,
+    kb_proposals.KB_CHANGE,
+    sheet_proposals.SHEET_EDIT,
+    place_proposals.OPEN_PLACE,  # opens a place, changes nothing (D139 item 4)
+)
 PROJECT_TITLE = {"en": "Secretary", "de": "Sekretariat"}
 TOPIC_CHARS = 300
 QUESTION_CHARS = 500

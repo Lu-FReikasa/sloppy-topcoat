@@ -28,8 +28,13 @@ const STEP_EVENTS: ReadonlySet<string> = new Set([
 ]);
 const NONE: WorkCard[] = [];
 /** What an employee may put before the person right on the work card: a folder release (D137) and
- *  changes inside the hub. An action on a machine stays on the task's page. */
-const CARD_KINDS = ["folder_release", "sheet_edit", "kb_change"] as const;
+ *  changes inside the hub, and the place of a fix to open (D139). An action on a machine stays on the task's page. */
+const CARD_KINDS = [
+  "folder_release",
+  "sheet_edit",
+  "kb_change",
+  "open_place",
+] as const;
 
 function conversationOf(data: string): unknown {
   try {
