@@ -365,6 +365,14 @@ def test_the_task_of_a_check_names_the_language_of_the_question() -> None:
         assert chat.language_of_task(task) == language
 
 
+def test_a_message_in_another_language_is_named_right_before_it() -> None:
+    assert "answer in English" in chat.other_language_note("de", "Which key does the sheet have?")
+    assert "answer in German" in chat.other_language_note("en", "Welche Tonart hat das Sheet?")
+    # nothing to say in the person's own language, or when the words leave it open
+    assert chat.other_language_note("de", "Welche Tonart hat das Sheet?") == ""
+    assert chat.other_language_note("de", "docker ps") == ""
+
+
 # --- doubt, a slow stand-in machine ----------------------------------------------------------
 
 
