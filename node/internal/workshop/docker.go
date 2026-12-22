@@ -227,6 +227,9 @@ loop:
 		case w := <-waitDone:
 			switch {
 			case w.err != nil:
+				if ctx.Err() != nil { // the canceled call can end the wait before the case below is seen
+					kill()
+				}
 				return Result{}, w.err
 			case w.status != http.StatusOK:
 				return Result{}, dockerErr("wait", w.status, w.body)
