@@ -1,6 +1,7 @@
 """Issue 2.58: a chat answer whose place cannot be reserved hands over instead of ending in a 503
 without a word. Live 2026-12-13: the Akten chat's row chose node-amd, which had no room for the
-model, while node-nvidia (first in the row) slept; nothing was woken, nothing tried, nothing logged."""
+model, while node-nvidia (first in the row) slept; nothing was woken,
+tried or logged."""
 
 import logging
 from types import SimpleNamespace
@@ -58,7 +59,11 @@ def turn(requested: str, picked: bool = False) -> SimpleNamespace:
 @pytest.mark.asyncio
 async def test_the_rows_next_node_answers_and_a_sleeping_one_is_tried_last(caplog) -> None:  # type: ignore[no-untyped-def]
     gw = Gateway(
-        {"big@node-amd": no_room("node-amd"), "small@laptop": "placed-laptop", "big@node-nvidia": "woke"},
+        {
+            "big@node-amd": no_room("node-amd"),
+            "small@laptop": "placed-laptop",
+            "big@node-nvidia": "woke",
+        },
         {"node-nvidia": "offline", "node-amd": "available", "laptop": "available"},
     )
     t = turn("big@node-amd")
@@ -107,12 +112,19 @@ async def test_a_model_that_is_nowhere_stays_an_error_picked_or_not() -> None:
 @pytest.mark.asyncio
 async def test_a_pick_of_the_person_that_is_busy_still_hands_over_to_the_row() -> None:
     gw = Gateway(
-        {"mine@node-amd": GatewayError(503, "model_unavailable", "node-amd: busy"), "big@node-nvidia": "p"},
+        {
+            "mine@node-amd": GatewayError(503, "model_unavailable", "node-amd: busy"),
+            "big@node-nvidia": "p",
+        },
         {"node-nvidia": "available"},
     )
     t = turn("mine@node-amd", picked=True)
     assert await reserve(SimpleNamespace(gateway=gw), t) == "p"
-    assert (t.requested, t.chain_from, t.chain_state) == ("big@node-nvidia", "node-amd", "busy_gaming")
+    assert (t.requested, t.chain_from, t.chain_state) == (
+        "big@node-nvidia",
+        "node-amd",
+        "busy_gaming",
+    )
 
 
 @pytest.mark.asyncio
@@ -127,4 +139,8 @@ async def test_the_default_model_without_a_node_hands_over_to_the_row_too() -> N
     assert await reserve(SimpleNamespace(gateway=gw), t) == "placed"
     assert gw.asked == ["big", "small@laptop"]
     # the answer says whom it stands in for: the row's first node its owner uses
-    assert (t.requested, t.chain_from, t.chain_state) == ("small@laptop", "node-nvidia", "busy_gaming")
+    assert (t.requested, t.chain_from, t.chain_state) == (
+        "small@laptop",
+        "node-nvidia",
+        "busy_gaming",
+    )

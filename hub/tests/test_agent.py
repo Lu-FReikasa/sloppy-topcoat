@@ -695,7 +695,9 @@ def test_a_cut_answer_moves_the_run_off_its_node_and_the_row_avoids_it(
     model.row_model = row_model  # type: ignore[attr-defined]
     t = wait_for(client, start(client).json()["id"], "done")
     assert t["summary"] == "ok"
-    assert [s["data"]["moved_from"] for s in t["steps"] if s["data"].get("moved_from")] == ["node-amd"]
+    assert [s["data"]["moved_from"] for s in t["steps"] if s["data"].get("moved_from")] == [
+        "node-amd"
+    ]
     assert asked == [frozenset({"node-amd"})]
     assert model.models[1] == "big@node-nvidia"  # the next turn goes where the row now says
 

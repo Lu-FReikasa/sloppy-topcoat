@@ -47,7 +47,9 @@ def ask(base: str, token: str, model: str, text: str) -> str:
         data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
     )
-    ctx = ssl._create_unverified_context()  # the hub's own certificate through a forwarded port
+    ctx = ssl.create_default_context()  # the hub's own certificate through a forwarded port
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
     with urllib.request.urlopen(req, context=ctx, timeout=900) as r:
         choice = json.load(r)["choices"][0]
     content = (choice["message"].get("content") or "").strip()
@@ -80,7 +82,9 @@ def main() -> int:
             except Exception as e:  # one view that fails does not stop the others
                 answer = f"(Fehler: {e})"
             secs = time.monotonic() - t0
-            f.write(f"{head}\n_{v['buttons']} Knöpfe, {v['fields']} Felder, {v['selects']} Auswahlen, {secs:.0f} s_\n\n{answer}\n\n")
+            f.write(
+                f"{head}\n_{v['buttons']} Knöpfe, {v['fields']} Felder, {v['selects']} Auswahlen, {secs:.0f} s_\n\n{answer}\n\n"
+            )
             f.flush()
             print(f"{v['name']}: {secs:.0f} s", flush=True)
     return 0
