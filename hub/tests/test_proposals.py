@@ -456,3 +456,13 @@ def test_the_click_is_refused_while_proposals_are_switched_off(client: TestClien
     r = click(client, pid)
     assert r.status_code == 403 and r.json()["detail"]["code"] == "proposals_off"
     assert node.execute_calls == []
+
+
+def test_a_card_keeps_the_action_as_the_node_names_it(client: TestClient, vm) -> None:
+    """The check takes "docker_restart" for docker.restart, but the card kept the model's spelling,
+    and its click always ended in capability_disabled."""
+    _, t = diagnose(client, proposal(capability="docker_restart"))
+    p = only_proposal(t)
+    assert p["capability"] == "docker.restart"
+    done = click(client, p["id"]).json()
+    assert done["status"] == "executed", done
