@@ -283,19 +283,28 @@ _CLI_FLAG = re.compile(r"(?i)(--?(?:pass(?:word|wd)?|pwd|token|secret|api-?key)[
 
 
 _PATH_SEGMENT_MAX = 24
-_MIXED = re.compile(r"(?=.*[a-z])(?=.*[A-Z])(?=.*\d)")
+_WORD = re.compile(r"[A-Za-z0-9]+")
+_TURN = re.compile(r"(?<=[a-z])(?=[A-Z0-9])|(?<=[A-Z])(?=[a-z0-9])|(?<=[0-9])(?=[A-Za-z])")
+
+
+def _random(part: str) -> bool:
+    """Does a part of a path change between small letters, capitals and digits as often as a key
+    does (``9mN1pQ3sT``, a hash), not as a name does (``backup-2026``, ``Season01``)?"""
+    return any(len(w) >= 8 and 3 * len(_TURN.findall(w)) >= len(w) for w in _WORD.findall(part))
 
 
 def is_path(token: str) -> bool:
     """A long run of path characters that is an absolute path (``/mnt/disk4/admin/backup-x``) and
-    no key: it starts with ``/``, has several short parts and none of them looks random."""
+    no key: it starts with one ``/`` (``//host/…`` is the rest of a URL, where a key can stand), has
+    several short parts and none of them looks random."""
     parts = [p for p in token.split("/") if p]
     return (
         token.startswith("/")
+        and not token.startswith("//")
         and len(parts) > 1
         and not any(c in token for c in "+=")
         and all(len(p) <= _PATH_SEGMENT_MAX for p in parts)
-        and not any(len(p) >= 12 and _MIXED.match(p) for p in parts)
+        and not any(_random(p) for p in parts)
     )
 
 

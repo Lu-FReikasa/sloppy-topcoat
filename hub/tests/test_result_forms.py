@@ -140,7 +140,7 @@ def test_a_text_whose_secret_cannot_be_removed_is_a_pointer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(memory_filter, "scrub", lambda t, keep_paths=False: (t, []))
-    form = result_forms.for_secretary("admin.result", {"summary": f"The key is {SECRET}."})
+    form = result_forms.for_secretary("admin.result", {"summary": f"The key is {SECRET} today."})
     assert SECRET not in visible(form) and form.withheld == ["api_key"]
     assert (
         form.summary
@@ -148,7 +148,7 @@ def test_a_text_whose_secret_cannot_be_removed_is_a_pointer(
         == ("The result holds a secret; it stays in Administration. Open it there.")
     )
     de = result_forms.for_secretary(
-        "admin.result", {"summary": f"Der Schlüssel ist {SECRET}."}, language="de"
+        "admin.result", {"summary": f"Der Schlüssel {SECRET} fehlt."}, language="de"
     )
     assert de.summary.startswith("Das Ergebnis enthält ein Geheimnis; es bleibt in Verwaltung")
     assert SECRET not in result_forms.details_of("admin.result", {"summary": SECRET}, 2000)
@@ -187,3 +187,31 @@ def test_the_model_gets_the_findings_as_quoted_data() -> None:
 def test_only_results_of_employees_have_two_forms() -> None:
     with pytest.raises(ValueError):
         result_forms.for_secretary("project.note", {"statement": "x"})
+
+
+@pytest.mark.parametrize(
+    ("text", "left"),
+    [
+        ("The passphrase: correct horse battery staple", ["horse", "battery", "staple"]),
+        ("Das Passwort für den NAS lautet correct horse battery. Fertig", ["horse", "battery"]),
+        ('password: "one, two three", disk full', ["one", "two", "three"]),
+        ("Authorization: Bearer abc.def", ["abc", "def"]),
+        ("Authorization: Basic YTpi", ["YTpi"]),
+        ("the key is sk-abcdef", ["abcdef"]),  # cut short by the bounds of a message
+        ("see //localhost/api/webhook/abcdefghijklmnop1", ["abcdefghijklmnop1"]),
+        ("/aB3dE5gH7jK/9mN1pQ3sT/5vW7xY9zA/bC2dE4", ["9mN1pQ3sT", "bC2dE4"]),
+    ],
+)
+def test_nothing_of_a_secret_is_left_beside_its_mask(text: str, left: list[str]) -> None:
+    out, kinds = result_forms.masked(text)
+    assert out is not None and kinds
+    assert not [word for word in left if word in out]
+
+
+def test_the_text_around_a_masked_value_stays() -> None:
+    said = (
+        "pve1 is full. The password is correct horse; see /mnt/disk4/admin/backup-2026-12-01/log."
+    )
+    out, _ = result_forms.masked(said)
+    assert out is not None and out.startswith("pve1 is full. The [REDACTED:password]")
+    assert out.endswith("see /mnt/disk4/admin/backup-2026-12-01/log.")

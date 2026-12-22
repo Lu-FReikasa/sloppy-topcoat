@@ -11,13 +11,16 @@ the nodes and the users of the hub. This module adds what a result can name besi
   only a host stands (``nas7.lan``, ``root@pve1``, ``\\\\nas7\\share``, ``http://pve1:8006``).
 
 A name is found in whatever way it is written (:func:`named`): other separators, behind a dot or an
-underscore, percent-encoded. A word that is no name of its own (``laptop``, ``server``) or the name
+underscore, spelled out, encoded. A word that is no name of its own (``laptop``, ``server``) or the name
 of public software (``jellyfin.lan``, a container of the inventory) is left out: refusing it would
 end every search about that software and protect nothing.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
+import html
 import re
 import unicodedata
 import uuid
@@ -31,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import machines
 from topcoat_hub.chat_store import get_hub_setting
-from topcoat_hub.models import InventoryItem, Node, ProjectNode
+from topcoat_hub.models import InventoryItem, Message, Node, Order, ProjectNode
 from topcoat_hub.redaction import PRIVATE_TLDS
 from topcoat_hub.result_forms import RESULT_TYPES
 
@@ -43,7 +46,8 @@ _GENERIC = """amd arm intel nvidia apple linux windows win10 win11 macos android
     tools tool dev test prod main local lan wan home office router switch gateway firewall modem
     printer nas gpu cpu www mail smtp imap ftp ssh dns dhcp vpn proxy api app web admin root
     user users git status media backup storage cloud unknown none null true false sha256 latest
-    config fritz"""
+    config fritz default cluster svc pod service services metadata settings hosts jail
+    macbook iphone ipad raspberrypi alpha beta next canary stable edge nightly snapshot"""
 GENERIC = frozenset(_GENERIC.split())
 # self-hosted software that is often its own host name; public, so a search may name it
 _SOFTWARE = """adguard audiobookshelf authelia authentik bazarr bitwarden caddy calibre
@@ -53,8 +57,15 @@ _SOFTWARE = """adguard audiobookshelf authelia authentik bazarr bitwarden caddy 
     openwebui opnsense overseerr paperless paperlessngx pfsense photoprism pihole plex portainer
     postgres postgresql prometheus prowlarr qbittorrent qdrant radarr redis sabnzbd searxng
     sonarr syncthing tautulli topcoat traefik transmission uptimekuma vaultwarden vikunja
-    watchtower wireguard zigbee2mqtt"""
+    watchtower wireguard zigbee2mqtt google amazonaws azure compose dockercompose
+    octopi macbookpro macbookair"""
 SOFTWARE = frozenset(_SOFTWARE.split())
+# hardware and models a sentence puts behind "PC" or "machine" ("this PC i9-14900K runs hot")
+_PRODUCT = re.compile(
+    r"(?i)^(?:core)?i[3579](?:\d{3,5}[a-z]{0,2})?$|^(?:rtx|gtx|rx|ryzen|epyc|xeon|ddr|pcie?|usb|sata|"
+    r"nvme|cuda|rocm|x86|x64|amd64|arm64|aarch64|armv|qwen|llama|gemma|mistral|deepseek|phi|gpt|"
+    r"python|m[1-5](?:pro|max|ultra)?$)[a-z0-9]*$"
+)
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?"
 # where only a host stands, whatever it is called
 _HOST_PLACES = (
@@ -63,7 +74,7 @@ _HOST_PLACES = (
 )
 # where a container or a word of the sentence can stand too: only a name with a digit or a hyphen
 _LOOSE_PLACES = (
-    re.compile(rf"(?i)\b[a-z][a-z0-9+.\-]*://({_LABEL})(?=[:/\s]|$)"),
+    re.compile(rf"(?i)\b[a-z][a-z0-9+.\-]{{0,15}}://({_LABEL})(?=[:/\s]|$)"),
     re.compile(
         rf"(?i)\b(?:host(?:name)?|machine|computer|rechner|maschine|pc)\b[ \t]*[:=]?[ \t]*"
         rf"[\"'`„“”*]*({_LABEL})(?![\w\-]|\.\w)"
@@ -104,12 +115,16 @@ def hosts_in(text: str, domains: Iterable[str] = ()) -> set[str]:
     """The host names ``text`` writes in a place where only a host stands, in lower case."""
     zones = [*PRIVATE_TLDS, *(d.strip().lower().strip(".") for d in domains if d.strip())]
     ends = "|".join(re.escape(z) for z in sorted(set(zones), key=lambda z: (-len(z), z)))
-    own = re.compile(rf"(?i)(?<![\w.\-])((?:{_LABEL}\.)+)(?:{ends})(?![\w\-])")
+    own = re.compile(rf"(?i)(?<![\w.\-])((?:{_LABEL}\.)+)(?:{ends})(?![\w\-]|\.\w)")
     found = {label for m in own.finditer(text) for label in m.group(1).split(".") if label}
     for place in _HOST_PLACES:
         found |= {m.group(1) for m in place.finditer(text)}
     for place in _LOOSE_PLACES:
-        found |= {m.group(1) for m in place.finditer(text) if _distinct(m.group(1))}
+        found |= {
+            m.group(1)
+            for m in place.finditer(text)
+            if _distinct(m.group(1)) and not _PRODUCT.match(_flat(m.group(1)))
+        }
     return {f.lower() for f in found if is_name(f)}
 
 
@@ -122,22 +137,55 @@ def machine_names(raw: Any, nodes: Iterable[str]) -> set[str]:
     return {n for n in out if is_name(n)}
 
 
+_DOT_IN_BRACKETS = re.compile(r"[\[({]\s*\.\s*[\])}]")  # 10[.]0[.]0[.]7
+_SPELLED = re.compile(r"(?<![^\W_])[^\W_](?:[-_.+\s][^\W_]){2,}(?![^\W_])")  # p-v-e-1
+_ENCODED = re.compile(r"(?<![A-Za-z0-9+/_\-])[A-Za-z0-9+/_\-]{4,}={0,2}")
+MAX_DECODES = 20  # layers of percent-encoding or entities; each one shortens the text
+
+
+def _decoded(token: str) -> str:
+    """What a word says when it is hex or base64 of plain text, else nothing."""
+    raw = token.rstrip("=")
+    for read in (
+        bytes.fromhex,
+        lambda t: base64.b64decode(t + "=" * (-len(t) % 4), altchars=b"-_", validate=True),
+        lambda t: base64.b64decode(t + "=" * (-len(t) % 4), validate=True),
+    ):
+        try:
+            said = read(raw).decode()
+        except (ValueError, binascii.Error):
+            continue
+        if len(said) >= MIN_NAME and said.isprintable():
+            return said
+    return ""
+
+
 def plain(text: str) -> str:
     """``text`` without the ways to write a name so that a comparison misses it: percent-encoding,
-    look-alike characters, invisible ones."""
-    for _ in range(3):
-        decoded = unquote(text)
+    entities, look-alike characters, invisible ones; behind it what its spelled-out (``p-v-e-1``),
+    hex and base64 words say. It finds the usual ways to write a name, not a cipher."""
+    for _ in range(MAX_DECODES):
+        decoded = html.unescape(unquote(text))
         if decoded == text:
             break
         text = decoded
     text = unicodedata.normalize("NFKC", text)
-    return "".join(c for c in text if unicodedata.category(c) != "Cf")
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    text = _DOT_IN_BRACKETS.sub(".", text)
+    more = [re.sub(r"[-_.+\s]", "", m.group()) for m in _SPELLED.finditer(text)]
+    more += [said for m in _ENCODED.finditer(text) if (said := _decoded(m.group()))]
+    return " ".join([text, *more])
+
+
+# where a name may be written apart: at its own separators, and between letters and digits
+# ("pve 1", as a spoken question is written down)
+_APART = re.compile(r"[-_.\s]+|(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])")
 
 
 def named(text: str, hosts: Iterable[str]) -> bool:
     """Does ``text`` name one of ``hosts``, with whatever separators and next to whatever sign?"""
     for host in hosts:
-        parts = [re.escape(p) for p in _SEPARATORS.split(host) if p]
+        parts = [re.escape(p) for p in _APART.split(host) if p]
         if len(_flat(host)) < MIN_NAME or not parts:
             continue
         pattern = r"(?<![^\W_])" + r"[-_.+\s]*".join(parts) + r"(?![^\W_])"
@@ -163,7 +211,8 @@ def _strings(value: Any) -> Iterable[str]:
 
 class ResultHosts:
     """The hosts the results of one person name, kept per person and read on: a web call looks
-    only at the results filed since the last one."""
+    only at the results filed since the last one. The answers in the conversations that handed the
+    orders on count too: a report stays there when its result was deleted."""
 
     # rows become visible at their commit, later than their time: the newest ones are read again
     OVERLAP = timedelta(minutes=10)
@@ -174,17 +223,28 @@ class ResultHosts:
 
     async def of(self, db: AsyncSession, user_id: uuid.UUID) -> set[str]:
         since, known = self._known.get(user_id, (None, set()))
-        query = select(ProjectNode.created_at, ProjectNode.payload).where(
+        results = select(ProjectNode.created_at, ProjectNode.payload).where(
             ProjectNode.user_id == user_id, ProjectNode.message_type.in_(RESULT_TYPES)
         )
+        asked_from = select(Order.conversation_id).where(
+            Order.user_id == user_id, Order.conversation_id.is_not(None)
+        )
+        answers = select(Message.created_at, Message.content).where(
+            Message.user_id == user_id,
+            Message.role == "assistant",
+            Message.conversation_id.in_(asked_from),
+        )
         if since is not None:
-            query = query.where(ProjectNode.created_at > since - self.OVERLAP)
+            results = results.where(ProjectNode.created_at > since - self.OVERLAP)
+            answers = answers.where(Message.created_at > since - self.OVERLAP)
         found = set(known)
-        for created, payload in (await db.execute(query)).all():
-            for text in _strings(payload):
-                found |= hosts_in(text, self.domains)
-            since = created if since is None else max(since, created)
-        self._known[user_id] = (since, found)
+        newest = since
+        for query in (results, answers):
+            for created, said in (await db.execute(query)).all():
+                for text in _strings(said):
+                    found |= hosts_in(text, self.domains)
+                newest = created if newest is None else max(newest, created)
+        self._known[user_id] = (newest, found)
         return found
 
 

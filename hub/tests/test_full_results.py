@@ -4,21 +4,23 @@ confidential Akte stays a reference, a run that read the screen is no way around
 secrets are masked is in test_result_forms.py and test_secretary.py."""
 
 import base64
+import time
 import uuid
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.test_chat_tools import ask_with, world  # noqa: F401 - the fixture
 from tests.test_secretary import _akte, _chat, _hand_on, _hand_on_into, _service, _task
 from tests.test_web_access import web_node  # noqa: F401 - the fixture
 from tests.users import make_user
-from topcoat_hub import check_run, internal_names, machines, secretary
+from topcoat_hub import check_run, internal_names, machines, secretary, web_access
 from topcoat_hub.chat_store import ChatStore, set_hub_setting
-from topcoat_hub.models import DEV_ADMIN_ID, CheckRun, Order, ToolCall
+from topcoat_hub.models import DEV_ADMIN_ID, CheckRun, Order, ProjectNode, ToolCall
+from topcoat_hub.tools import ToolError
 
 SUMMARY = (
     "Two of three machines are fine. pve1 (root@pve1, 10.0.0.7) has a full disk, its backup goes "
@@ -215,3 +217,56 @@ async def test_the_card_of_a_check_shows_nothing_of_a_confidential_akte(
     assert r.status_code == 200, r.text
     part = (await card())["parts"][0]
     assert part["state"] == "done" and part["summary"] is None
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "pve 1 disk full",  # as a spoken question is written down
+        "PVE-1 disk full",
+        "p-v-e-1 disk full",
+        "p v e 1 disk full",
+        "%25252570ve1 disk full",
+        "pve&#49; disk full",
+        "cHZlMQ== disk full",  # base64
+        "70766531 disk full",  # hex
+        "10[.]0[.]0[.]7 refused",
+    ],
+)
+async def test_a_name_written_apart_or_encoded_is_still_a_name(query: str) -> None:
+    async def names(_: uuid.UUID | None) -> tuple[list[str], list[str], list[str]]:
+        return ["pve1"], [], []
+
+    with pytest.raises(ToolError) as refused:
+        await web_access.guard("web.search", {"query": query}, names)
+    assert refused.value.code == "private_data"
+
+
+def test_public_words_in_a_host_place_do_not_end_every_search_about_them() -> None:
+    public = (
+        "metadata.google.internal, kubernetes.default.svc.cluster.local, settings.local.json, "
+        "docker-compose.local.yml, /etc/fail2ban/jail.local, vite@beta, this PC i9-14900K runs "
+        "hot, host RTX4090, machine x86-64, computer qwen3-9b"
+    )
+    assert internal_names.hosts_in(public) == set()
+    # the same shapes with a name of the person
+    assert internal_names.hosts_in("node3.lan. and pc kino-07") == {"node3", "kino-07"}
+
+
+def test_reading_hosts_out_of_a_long_text_takes_no_time() -> None:
+    started = time.monotonic()
+    for piece in ("a.", "a-", "a@", "host ", "a"):
+        internal_names.hosts_in(piece * 30000, ["example.net"])
+    assert time.monotonic() - started < 3  # it was 6 s for the first piece alone
+
+
+async def test_a_deleted_result_is_still_known_from_its_report(client: TestClient) -> None:
+    """The report stays in the conversation, so the next turns still read the name."""
+    handed, fake, _ = await _hand_on(client, report=True)
+    await _deliver(client, handed, fake)
+    async with client.app.state.sessionmaker() as db:
+        await db.execute(delete(ProjectNode).where(ProjectNode.message_type == "research.result"))
+        await db.commit()
+        # a hub that starts afterwards has nothing kept from before
+        known = await internal_names.read(db, internal_names.ResultHosts(), DEV_ADMIN_ID)
+    assert {"pve1", "nas7"} <= known
