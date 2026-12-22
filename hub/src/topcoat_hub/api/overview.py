@@ -124,14 +124,15 @@ async def read_overview(
 
 @router.get("/count", response_model=OverviewCount)
 async def count(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, int]:
-    """The number beside "Overview" in the navigation: the length of the group that waits, never a
-    count of its own."""
+    """The marks beside "Overview" in the navigation: the number is the length of the group that
+    waits, the dot stands while ``notices`` is not 0. The groups' own lengths, never a count of
+    their own."""
     await _look(request, user)
     async with services(request).sessionmaker() as db:
         kept = await overview.kept_items(db, user.uuid)
         akten = await overview.item_akten(db, user.uuid, kept)
         groups = await _open_things(request, db, user, "en", kept, akten)
-        return {"waiting": len(groups[overview.WAITING])}
+        return {name: len(groups[name]) for name in (overview.WAITING, overview.NOTICE)}
 
 
 @router.get("/running", response_model=OverviewRunning, response_model_exclude_unset=True)

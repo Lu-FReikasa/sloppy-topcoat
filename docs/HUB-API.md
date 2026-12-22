@@ -498,7 +498,8 @@ each entry holds the thing itself under one field, in the shape its card reads.
 - **`done`**: what ended and was not looked at yet.
 - **`reports`**: the machines' findings, one entry per topic; they never count as waiting.
 
-`GET /api/overview/count` returns `{"waiting": n}`, the length of `waiting`; nothing else is counted.
+`GET /api/overview/count` returns `{"waiting": n, "notices": n}`, the lengths of these two groups. The navigation
+shows the first as a number and the second as a dot, never as a number.
 
 `GET /api/overview/running?language=` returns what runs now (`overview_running.py`, D153), asked for
 every few seconds by the open page and at once on the event `work` of `/api/stream` (a machine took up

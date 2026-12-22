@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { StreamStatus } from "../api/sse";
 import { LanguageSwitch } from "../components/LanguageSwitch";
+import { WaitingMarks } from "../home/WaitingBadge";
 import type { Language } from "../i18n";
 import type { Workspace } from "../layout/types";
 import { barItems, type BarItem, type ThemeManifest } from "./theme";
@@ -11,6 +12,8 @@ import type { DesktopState } from "./state";
 
 interface Props {
   programs: Workspace[];
+  /** How many failures and reminders were not seen yet: a dot on the Start button, no number. */
+  notices?: number;
   /** How many things wait for the person: the number on the Start button (#946). */
   waiting?: number;
   /** What the machines do now, in a few letters (WorkCounter). */
@@ -37,6 +40,7 @@ interface Props {
  *  the person's menu. There is no menu bar at the top. */
 export function Taskbar({
   programs,
+  notices = 0,
   waiting = 0,
   work,
   theme,
@@ -76,6 +80,14 @@ export function Taskbar({
   }, [menu]);
 
   const startName = start ? t("desktop.start") : t("desktop.palette");
+  // the button's name says what its marks show
+  const startLabel = [
+    startName,
+    start && waiting > 0 && t("home.waitingCount", { count: waiting }),
+    start && notices > 0 && t("home.noticesUnseen"),
+  ]
+    .filter(Boolean)
+    .join(", ");
   const part: Record<BarItem, ReactNode> = {
     start: (
       <button
@@ -84,10 +96,10 @@ export function Taskbar({
         aria-current={nav && start && state.focus === start.key ? "page" : undefined}
         onClick={start ? start.open : onPalette}
         title={start ? t("desktop.startHint") : t("desktop.paletteHint")}
-        aria-label={start && waiting > 0 ? `${startName}, ${t("home.waitingCount", { count: waiting })}` : startName}
+        aria-label={startLabel}
       >
         <span aria-hidden="true">tc</span> <span className="dt-label">{startName}</span>
-        {start && waiting > 0 && <span className="nav-badge">{waiting}</span>}
+        {start && <WaitingMarks waiting={waiting} notices={notices} />}
       </button>
     ),
     programs: (

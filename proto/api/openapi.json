@@ -14754,13 +14754,18 @@
    "OverviewCount": {
     "additionalProperties": false,
     "properties": {
+     "notices": {
+      "title": "Notices",
+      "type": "integer"
+     },
      "waiting": {
       "title": "Waiting",
       "type": "integer"
      }
     },
     "required": [
-     "waiting"
+     "waiting",
+     "notices"
     ],
     "title": "OverviewCount",
     "type": "object"
@@ -38399,7 +38404,7 @@
   },
   "/api/overview/count": {
    "get": {
-    "description": "The number beside \"Overview\" in the navigation: the length of the group that waits, never a\ncount of its own.",
+    "description": "The marks beside \"Overview\" in the navigation: the number is the length of the group that\nwaits, the dot stands while ``notices`` is not 0. The groups' own lengths, never a count of\ntheir own.",
     "operationId": "count_api_overview_count_get",
     "responses": {
      "200": {

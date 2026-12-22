@@ -180,7 +180,7 @@ try {
             if (path === "/api/me") body = { ...body, language: lang };
             if (scene.overview && path === "/api/overview") body = overviewData(lang);
             if (scene.overview && path === "/api/overview/running") body = runningData(lang);
-            if (scene.overview && path === "/api/overview/count") body = { waiting: overviewData(lang).waiting.length };
+            if (scene.overview && path === "/api/overview/count") body = { waiting: overviewData(lang).waiting.length, notices: overviewData(lang).notices.length };
             if (path === "/api/ui/bootstrap")
               body = {
                 ...body,

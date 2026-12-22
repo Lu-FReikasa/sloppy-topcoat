@@ -32,7 +32,7 @@ function hub(first: RunningItem[], waiting = 0) {
   const now = { items: first };
   const api = {
     overviewRunning: vi.fn(async () => ({ running: now.items, machines: [] })),
-    overviewCount: vi.fn(async () => ({ waiting })),
+    overviewCount: vi.fn(async () => ({ waiting, notices: 0 })),
     stopAnswer: vi.fn(async () => {
       now.items = [];
     }),

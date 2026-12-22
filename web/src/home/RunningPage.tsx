@@ -20,7 +20,7 @@ function groupOf({ ended, origin, reason }: RunningItem): Group {
 export function RunningPage({ api, tick }: { api: ApiClient; tick: number }) {
   const { t } = useTranslation();
   const { data, failed, load } = useRunning(api, tick);
-  const waiting = useWaitingCount(api, tick);
+  const { waiting } = useWaitingCount(api, tick);
   const { stopping, stop, problem } = useStop(api, load);
   const items = data?.running ?? [];
   return (
