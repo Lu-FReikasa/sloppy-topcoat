@@ -11,6 +11,7 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
@@ -246,7 +247,7 @@ class VoiceSession:
         if len(self.transcribing) >= MAX_TRANSCRIBING:
             u.pcm.clear()
             return await self.error(rid, "busy", "earlier recordings are still being read")
-        task = asyncio.create_task(self._transcribe(u))
+        task = asyncio.create_task(self._answered(u.id, partial(self._transcribe, u)))
         self.transcribing[u.id] = task
 
         def forget(_task: asyncio.Task[None], key: str = u.id) -> None:
@@ -254,12 +255,24 @@ class VoiceSession:
 
         task.add_done_callback(forget)
 
+    async def _answered(self, rid: str, work: Callable[[], Awaitable[None]]) -> None:
+        """One item of a client's, done or refused in words: an unexpected error (the database, a
+        node's odd answer) ends this item only, and the client hears of it."""
+        try:
+            await work()
+        except WebSocketDisconnect:
+            pass  # nobody is left to hear it
+        except VoiceError as exc:
+            with contextlib.suppress(Exception):
+                await self.error(rid, exc.code, exc.message)
+        except Exception:
+            log.exception("voice socket: %s of user %s failed", rid, self.user.id)
+            with contextlib.suppress(Exception):
+                await self.error(rid, "error", "this did not work, please try again")
+
     async def _transcribe(self, u: _Utterance) -> None:
         try:
             out = await self.service.transcribe(self.caller, bytes(u.pcm), u.rate, u.language)
-        except VoiceError as exc:
-            await self.error(u.id, exc.code, exc.message)
-            return
         finally:
             u.pcm.clear()  # the recording is gone once it is read
         await self.send({"type": "transcript", "id": u.id, **out})
@@ -385,6 +398,11 @@ class VoiceSession:
             error = exc
         except VoiceError as exc:
             error = DialogueError(exc.code, exc.message)
+        except WebSocketDisconnect:
+            pass  # nobody is left to hear it
+        except Exception:
+            log.exception("voice socket: the live dialogue of user %s failed", self.user.id)
+            error = DialogueError("error", "the live dialogue failed")
         finally:
             self.dialogue, self.live_id = None, None
         ended: dict[str, Any] = {"type": "live_ended", "id": rid, "frames": frames}
@@ -434,7 +452,9 @@ class VoiceSession:
             while self.queue:
                 speech = self.queue.pop(0)
                 self.current = speech
-                self.current_task = asyncio.create_task(self._say(speech))
+                self.current_task = asyncio.create_task(
+                    self._answered(speech.id, partial(self._say, speech))
+                )
                 with contextlib.suppress(asyncio.CancelledError):
                     await self.current_task
                 self.current, self.current_task = None, None
@@ -445,23 +465,19 @@ class VoiceSession:
         # speaks from the next answer on, without a reconnect (#619); one small query per answer
         voice = await self.service.voice_of(self.caller.user_id, speech.conversation_id)
         parts = pieces(speech.text)
-        try:
-            for seq, part in enumerate(parts):
-                audio = await self.service.speak(self.caller, part, voice)
-                await self.send(
-                    {
-                        "type": "audio",
-                        "id": speech.id,
-                        "seq": seq,
-                        "format": "wav",
-                        "text": part,
-                        "bytes": len(audio),
-                    },
-                    audio,
-                )
-        except VoiceError as exc:
-            await self.error(speech.id, exc.code, exc.message)
-            return
+        for seq, part in enumerate(parts):
+            audio = await self.service.speak(self.caller, part, voice)
+            await self.send(
+                {
+                    "type": "audio",
+                    "id": speech.id,
+                    "seq": seq,
+                    "format": "wav",
+                    "text": part,
+                    "bytes": len(audio),
+                },
+                audio,
+            )
         await self.send({"type": "spoken", "id": speech.id, "pieces": len(parts)})
 
 

@@ -714,7 +714,7 @@ capability call). Then, in any order, each request with an `id` of the client's 
 | `{"type": "speak", "id", "text" (1–8000 characters), "conversation_id"?, "incognito"?: bool}` | per piece `{"type": "audio", "id", "seq", "format": "wav", "text", "bytes"}` and right behind it one **binary frame** with that WAV; at the end `{"type": "spoken", "id", "pieces"}` |
 | `{"type": "cancel", "id"?}` (no `id`: everything; barge-in) | `{"type": "cancelled", "id"}` per request it stopped |
 | `{"type": "ping"}` | `{"type": "pong"}` |
-| | `{"type": "error", "id", "code", "message"}`: `no_voice_node`, `too_long`, `not_listening`, `invalid_input`, `busy`, or the code of the capability call (`not_granted`, `node_offline`, `timeout`, …). The socket stays open. |
+| | `{"type": "error", "id", "code", "message"}`: `no_voice_node`, `too_long`, `not_listening`, `invalid_input`, `busy`, `error` (an unexpected failure of this one recording or answer; the next is served), or the code of the capability call (`not_granted`, `node_offline`, `timeout`, …). The socket stays open. |
 
 A recording holds at most 2.5 MB of WAV (about 78 s at 16 kHz); more is refused with `too_long`
 and nothing is sent to the node. Speech requests are spoken **one after the other in the order

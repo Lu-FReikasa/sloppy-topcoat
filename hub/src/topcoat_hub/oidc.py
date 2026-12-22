@@ -28,6 +28,8 @@ from typing import Any
 
 import jwt
 
+from topcoat_hub.auth import same_secret
+
 log = logging.getLogger(__name__)
 
 # what the hub keeps of a login between the redirect to the issuer and the way back
@@ -239,7 +241,7 @@ class Issuer:
         login = self._logins.pop(_digest(handle), None) if handle else None
         if login is None or self.clock() - login.started >= LOGIN_SECONDS:
             raise OidcError("login_expired", "this sign-in is unknown or too old, start again")
-        if not state or not secrets.compare_digest(state, login.state):
+        if not state or not same_secret(state, login.state):
             raise OidcError("bad_state", "the sign-in came back with another state")
         if not code:
             raise OidcError("no_code", "the sign-in service sent no code")
@@ -283,9 +285,7 @@ class Issuer:
             )
         except jwt.PyJWTError as exc:
             raise OidcError("bad_token", f"the ID token is not valid: {exc}") from exc
-        if not isinstance(claims.get("nonce"), str) or not secrets.compare_digest(
-            claims["nonce"], nonce
-        ):
+        if not isinstance(claims.get("nonce"), str) or not same_secret(claims["nonce"], nonce):
             raise OidcError("bad_token", "the ID token belongs to another sign-in (nonce)")
         aud = claims.get("aud")
         azp = claims.get("azp")
