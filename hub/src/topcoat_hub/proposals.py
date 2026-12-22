@@ -69,6 +69,14 @@ FINAL = ("executed", "failed", "refused", "expired")
 # change was made on. An action on a machine keeps ``proposal_ttl_seconds``.
 HUB_KINDS = (kb_proposals.KB_CHANGE, sheet_proposals.SHEET_EDIT)
 STAYS_OPEN = timedelta(days=3650)
+# the result of a card whose action a restart of the hub cut off
+CUT_OFF: dict[str, Any] = {
+    "ok": False,
+    "error": {
+        "code": "unknown",
+        "message": "the hub restarted while this was running: the outcome is unknown, please check",
+    },
+}
 
 # What grounds a file edit of the workshop's scratch copy (D99). The structure rule above is for
 # actions on machines; an edit names a file and carries text of the model's own, so its ground is a
@@ -579,6 +587,9 @@ class ProposalService:
         )
         if tool is None:
             return None, f"{cap or '?'} on {node_name or '?'} is not an action you may confirm"
+        # the name as the node offers it, not as the model wrote it ("docker_restart"): the click
+        # sends the stored name, and the node knows only its own
+        cap = tool["capability"]
         tool_input = item.get("input")
         if not isinstance(tool_input, dict):
             return None, f"{cap}: the input is not an object"
@@ -1511,7 +1522,9 @@ class ProposalService:
         async with self.sessionmaker() as db:
             user = await db.get(User, caller.user_id)
         who = user.name if user is not None else str(caller.user_id)
-        author = f"agent:admin, bestätigt von {who}"
+        language = user.language if user is not None else None
+        confirmed = "bestätigt von" if language == "de" else "confirmed by"
+        author = f"agent:admin, {confirmed} {who}"
         return await kb_proposals.apply(
             self.sessionmaker, caller.user_id, args, reason=reason, author=author
         )
@@ -1739,7 +1752,8 @@ class ProposalService:
             )
         return {"ok": True, "output": output}
 
-    async def _note(self, db: AsyncSession, p: AgentProposal, text: str) -> None:
+    @staticmethod
+    async def _note(db: AsyncSession, p: AgentProposal, text: str) -> None:
         """The outcome becomes a line in the task's transcript (the steps of a finished task are
         still shown)."""
         if p.task_id is None:  # a manual proposal has no transcript; the audit log has the run
@@ -1751,6 +1765,29 @@ class ProposalService:
                 await store.add_step(task, "note", {"text": text, "proposal": str(p.id)})
         except Exception:
             log.exception("could not note the outcome of proposal %s", p.id)
+
+
+async def sweep_interrupted(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
+    """At startup: a card whose action was running when the hub died. The action may have happened
+    or not, so the card ends as failed with "the outcome is unknown"; nothing runs it again."""
+    async with sessionmaker() as db:
+        rows = list(
+            await db.scalars(
+                update(AgentProposal)
+                .where(AgentProposal.status == "running")
+                .values(status="failed", result=CUT_OFF)
+                .returning(AgentProposal)
+            )
+        )
+        await db.commit()
+        for p in rows:
+            await ProposalService._note(
+                db,
+                p,
+                f"Proposal cut off by a restart of the hub, outcome unknown: {p.capability} on "
+                f"{p.node_name}",
+            )
+    return len(rows)
 
 
 def _guide_id(cap: str, outcome: dict[str, Any]) -> str | None:
