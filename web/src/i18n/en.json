@@ -4419,6 +4419,8 @@
     "nothingOpen": "Nothing open.",
     "nothingWaits": "Nothing waits for you.",
     "waiting": "Waiting for you",
+    "notices": "Failures and reminders",
+    "suggestions": "Suggestions",
     "done": "Done",
     "reports": "Reports of the machines",
     "allRead": "Mark all as read",

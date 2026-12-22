@@ -1,8 +1,8 @@
-"""The Overview's read model (#946): one list of everything that waits for the person.
+"""The Overview's read model (#946): everything that is open for the person, in three groups.
 
-One test per kind, always the same story: the thing is made without a chat, it stands in the list
+One test per kind, always the same story: the thing is made without a chat, it stands in its group
 under a title a person understands, it is decided at the route of its card, and it is gone. Every
-look also checks that the number in the navigation is the length of the list."""
+look also checks that the number in the navigation is the length of the group that waits."""
 
 import asyncio
 import json
@@ -29,7 +29,7 @@ from topcoat_hub import clock, inbox, issue_fixes, overview, overview_titles
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.message_service import MessageService
-from topcoat_hub.models import DEV_ADMIN_ID, AgentProposal, InboxItem, IssueFix, ProjectNode
+from topcoat_hub.models import DEV_ADMIN_ID, AgentProposal, InboxItem, IssueFix, Order, ProjectNode
 from topcoat_hub.project_changesets import ChangeSetStore
 from topcoat_hub.project_events import SYSTEM, Actor
 from topcoat_hub.project_store import ProjectStore
@@ -38,6 +38,7 @@ from topcoat_hub.proposals import MANUAL_CAPABILITIES
 
 SONG = "{title: Hold the Line}\n[Am]one\ntwo\nthree\nfour\n"
 # an internal name in a title: "sheets.edit", "docker.restart @ vm", "confirm", "[request from …"
+GROUP = {"memory_question": "suggestions", "memory_proposal": "suggestions", "notice": "notices"}
 INTERNAL = re.compile(r"\b[a-z]+\.[a-z_]+\b ?(?:@|$)|\bconfirm\b|^\[|awaiting_click")
 
 
@@ -47,20 +48,28 @@ def look(client: TestClient, language: str = "en", who: dict[str, str] = AUTH) -
     data = r.json()
     n = client.get("/api/overview/count", headers=who).json()
     assert n == {"waiting": len(data["waiting"])}
-    for entry in data["waiting"]:
+    for entry in every(data):
         assert not INTERNAL.search(entry["title"]), entry["title"]
     return data
 
 
-def waits(client: TestClient, kind: str, ref_id: Any, language: str = "en") -> dict[str, Any]:
-    """The one entry of this thing."""
-    found = [e for e in look(client, language)["waiting"] if e["ref_id"] == str(ref_id)]
+def every(data: dict[str, Any]) -> list[dict[str, Any]]:
+    return [*data["waiting"], *data["notices"], *data["suggestions"]]
+
+
+def waits(
+    client: TestClient, kind: str, ref_id: Any, language: str = "en", group: str | None = None
+) -> dict[str, Any]:
+    """The one entry of this thing; it stands in its kind's group and in no other."""
+    data = look(client, language)
+    found = [e for e in every(data) if e["ref_id"] == str(ref_id)]
     assert [e["kind"] for e in found] == [kind]
+    assert found[0] in data[group or GROUP.get(kind, "waiting")]
     return found[0]
 
 
 def gone(client: TestClient, ref_id: Any) -> bool:
-    return all(e["ref_id"] != str(ref_id) for e in look(client)["waiting"])
+    return all(e["ref_id"] != str(ref_id) for e in every(look(client)))
 
 
 def post(client: TestClient, path: str, body: Any = None) -> Any:
@@ -179,6 +188,27 @@ async def test_a_change_set_waits_and_is_applied_from_here(
     assert gone(client, row.id)
 
 
+async def test_the_offer_of_a_new_akte_is_a_suggestion(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    sets = ChangeSetStore(client.app.state.sessionmaker)
+
+    async def card(capability: str, args: dict[str, Any], akte_id: uuid.UUID | None) -> uuid.UUID:
+        shown = {"target": None, "fields": args}
+        row = await sets.stage_call(DEV_ADMIN_ID, None, akte_id, capability, args, shown)
+        return row.id
+
+    offer = await card("project.create", {"title": "Tariffs"}, None)
+    close = await card("project.close", {"project_id": str(project.id)}, project.id)
+    entry = waits(client, "change_set", offer, group="suggestions")
+    assert entry["title"] == "New case “Tariffs”" and entry["change_set"]["id"] == str(offer)
+    waits(client, "change_set", close)  # any other prepared change is a card that waits
+    post(client, f"/api/project/changesets/{offer}/apply", {"selection": None})
+    assert gone(client, offer)
+    assert "Tariffs" in {p.title for p in await store.list_projects(DEV_ADMIN_ID)}
+
+
 async def test_a_passed_fix_waits_for_the_roll_out(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -205,7 +235,7 @@ async def test_a_passed_fix_waits_for_the_roll_out(
         row.diff = whole
         await db.commit()
     _, member = make_user(TEST_DB_URL, f"m{uuid.uuid4().hex[:6]}")
-    assert look(client, who=member)["waiting"] == []  # only an admin rolls out
+    assert every(look(client, who=member)) == []  # only an admin rolls out
     post(
         client,
         f"/api/project/fixes/{fix.id}/rollout",
@@ -281,7 +311,7 @@ async def _failed_task(client: TestClient, prompt: str) -> uuid.UUID:
 
 async def test_a_failure_waits_until_it_was_seen_and_stays_away(client: TestClient) -> None:
     await _failed_task(client, "[request from assistant to research] Compare two heat pumps")
-    [entry] = [e for e in look(client)["waiting"] if e["kind"] == "notice"]
+    [entry] = look(client)["notices"]
     assert entry["title"] == "Failed: Compare two heat pumps"
     post(client, f"/api/inbox/{entry['ref_id']}/resolve")
     assert gone(client, entry["ref_id"])
@@ -314,18 +344,29 @@ async def test_two_looks_at_once_make_one_item(client: TestClient) -> None:
 # --- the list as a whole --------------------------------------------------------------------------
 
 
-async def test_decisions_come_first_and_reports_of_machines_never_wait(
-    client: TestClient, store: ProjectStore
-) -> None:
+async def test_only_what_holds_work_up_is_counted(client: TestClient, store: ProjectStore) -> None:
     project = await akte(store)
-    asked = await store.with_actor(SYSTEM).create_node(
+    await store.with_actor(SYSTEM).create_node(
         DEV_ADMIN_ID, project.id, kind="report", report_kind="question", title="Which one?"
     )
     failed = add_item(kind="order_failed", title="Look at the disk", urgent=True)
     ready = add_item(kind="order_done", title="Tariffs compared")
     lab = add_item(kind="lab_finding", title="disk 91% full", urgent=True)
+    async with client.app.state.sessionmaker() as db:
+        db.add(
+            Order(
+                user_id=DEV_ADMIN_ID, target="research", topic="Tariffs",
+                status="waiting", project_id=project.id,
+            )
+        )  # fmt: skip
+        await db.commit()
     data = look(client)
-    assert [e["ref_id"] for e in data["waiting"]] == [str(asked.id), failed]
+    # an order's question back waits like an employee's; a failure is told, not counted
+    assert [e["title"] for e in data["waiting"]] == [
+        "An order has a question back: Tariffs",
+        "Which one?",
+    ]
+    assert [e["ref_id"] for e in data["notices"]] == [failed]
     assert [i["id"] for i in data["done"]] == [ready]
     [topic] = data["reports"]
     assert topic["items"] == [lab]
@@ -339,7 +380,9 @@ async def test_everything_is_the_persons_own(client: TestClient, store: ProjectS
     await ChangeSetStore(client.app.state.sessionmaker).propose(DEV_ADMIN_ID, project.id, TREE)
     add_item(kind="order_failed", title="Look at the disk", urgent=True)
     _, other = make_user(TEST_DB_URL, f"o{uuid.uuid4().hex[:6]}", role="admin")
-    assert look(client, who=other) == {"waiting": [], "done": [], "reports": []}
+    assert look(client, who=other) == {
+        "waiting": [], "notices": [], "suggestions": [], "done": [], "reports": [],
+    }  # fmt: skip
     assert client.get("/api/overview").status_code == 401
 
 
