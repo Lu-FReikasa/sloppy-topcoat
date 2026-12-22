@@ -912,6 +912,7 @@ def _true_to_record(turn: Turn, text: str, own_cards: int, language: str) -> tup
         max(own_cards, len(cards.waiting)),
         own=own_cards > 0,
         only=cards.inside and not cards.made and not turn.saved,
+        asked=turn.last_user_text,
     )
     if turn.cause_sources is not None and causes.applies(turn.application):
         cited = answer_guard.citing(turn.written)

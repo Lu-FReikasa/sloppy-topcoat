@@ -16,6 +16,20 @@ SENTENCE_END = re.compile(
 )
 
 
+# the bars of a table row; "\\|" is a character of its cell
+_BAR = re.compile(r"(?<!\\)\|")
+
+
+def _table_row(line: str, change: Callable[[str], str | None]) -> str:
+    """A row cell by cell: words put before its first bar would end the table."""
+    out = []
+    for cell in _BAR.split(line):
+        words = cell.strip()
+        changed = (change(words) or "") if words else words
+        out.append(cell if changed == words else f" {changed} ")
+    return "|".join(out)
+
+
 def rewrite(text: str, change: Callable[[str], str | None]) -> str:
     """``text`` with each sentence as ``change`` returns it; ``None`` takes the sentence out, and
     its line with it when nothing else stands there."""
@@ -25,6 +39,9 @@ def rewrite(text: str, change: Callable[[str], str | None]) -> str:
         if _FENCE.match(line):
             in_fence = not in_fence
         elif not in_fence and line.strip() and not _QUOTE.match(line):
+            if line.lstrip().startswith("|"):
+                out.append(_table_row(line, change))
+                continue
             lead = _LEAD.match(line)
             start = lead.end() if lead else 0
             parts = SENTENCE_END.split(line[start:])
@@ -33,6 +50,9 @@ def rewrite(text: str, change: Callable[[str], str | None]) -> str:
                 kept = [p for p in changed if p]
                 if not kept:
                     continue
+                bold = line.count("**") % 2
                 line = line[:start] + " ".join(kept)
+                if line.count("**") % 2 != bold:  # the sentence took one end of the bold with it
+                    line = line.replace("**", "")
         out.append(line)
     return "\n".join(out)

@@ -32,11 +32,35 @@ _LINKS: list[tuple[re.Pattern[str], str]] = [
         re.compile(r",?\s*\b(?:because(?: of)?|due to|owing to|caused by|triggered by)\b", re.I),
         "after",
     ),
-    (re.compile(r",?\s*\b(?:weil|aufgrund|wegen|infolge)\b|,\s+da\b|^Da\b", re.I), "after"),
-    (re.compile(r"\b(?:lag|liegt|lagen|liegen) (?:\w+ ){0,3}?(?:an|am|daran)\b", re.I), "after"),
+    (
+        re.compile(r",?\s*\b(?:weil|aufgrund|wegen|infolge)\b|,\s+(?:da|denn)\b|^Da\b", re.I),
+        "after",
+    ),
+    (
+        # "liegt am selben Ort", "am Montag", "an drei Orten" say where and when
+        re.compile(
+            r"\b(?:lag|liegt|lagen|liegen) (?:\w+ ){0,3}?(?:an|am|daran)\b"
+            r"(?! (?:\w+ )?(?:ort|orten|stellen?|platz)\b| \w*tag\b| \d)",
+            re.I,
+        ),
+        "after",
+    ),
     (
         re.compile(
-            r"\b(?:ursache|grund|auslöser|schuld)\b[^.!?:]{0,60}?(?:\b(?:ist|war|sind|waren)\b|:)"
+            r"\b(?:durch|von|vom)\b(?=[^.!?]{0,120}\b(?:verursacht|ausgelöst|hervorgerufen)\b)"
+            r"|\b(?:ist|sind|war|waren|geht|gehen|ging) auf\b"
+            r"(?=[^.!?]{0,120}\b(?:zurückzuführen|zurück)\b)"
+            r"|\b(?:das|dies|es|that|this|it) (?:kommt|kam|comes|came) (?:vom|von|from)\b"
+            r"|\b(?:stems?|stemmed) from\b|\bthe result of\b"
+            r"|\b(?:dafür|daran) (?:schuld|verantwortlich) (?:ist|war|sind|waren)\b"
+            r"|\b(?:schuld|verantwortlich) (?:dafür|daran) (?:ist|war|sind|waren)\b",
+            re.I,
+        ),
+        "after",
+    ),
+    (
+        re.compile(
+            r"\b(?:(?:haupt)?(?:ursache|grund)|auslöser|schuld)\b[^.!?:]{0,60}?(?:\b(?:ist|war|sind|waren)\b|:)"
             r"|\b(?:cause|reason|culprit)\b[^.!?:]{0,60}?(?:\b(?:is|was|were|are)\b|:)",
             re.I,
         ),
@@ -46,24 +70,41 @@ _LINKS: list[tuple[re.Pattern[str], str]] = [
         re.compile(
             r"\b(?:caused|triggered|led to|resulted in|deshalb|deswegen|dadurch|daher|"
             r"that is why|that's why|therefore|as a result|führten? (?:dazu|zu[mr]?))\b"
-            r"|\bhat(?:te)?\b(?=[^.!?]{0,120}\b(?:verursacht|ausgelöst)\b)",
+            r"|\bhat(?:te)?\b(?=[^.!?]{0,120}\b(?:verursacht|ausgelöst)\b)"
+            r"|\bverursachten?\b|\blösten?\b(?=[^.!?]{0,120}\baus\b)"
+            r"|\b(?:ist|war|sind|waren) (?:daran |dafür )?(?:schuld|verantwortlich)\b(?=\W*$)"
+            r"|\b(?:is|was|are|were) (?:to blame|responsible for (?:this|that|the (?:\w+ )?"
+            r"(?:noise|heat|crash|freeze|slowdown|outage|failure|problem|error|restart)))\b",
             re.I,
         ),
         "before",
     ),
 ]  # fmt: skip
-_NOUN = re.compile(r"ursache|grund\b|auslöser|schuld|cause\b|reason|culprit", re.I)
+_NOUN = re.compile(r"ursache|(?<!auf)grund\b|auslöser|schuld|(?<!be)cause\b|reason|culprit", re.I)
 # the sentence says itself that it is no finding, or is advice, an offer or about the answer itself
 _NOT_STATED = re.compile(
     r"\b(?:vermut\w*|wahrscheinlich\w*|möglicherweise|eventuell|vielleicht|womöglich|wohl|"
-    r"könnten?|dürften?|kann|können|müssten?|annahme|unklar|unbekannt|falls|wenn|ob|"
-    r"sollte\w*|empfehl\w*|nicht (?:geprüft|belegt|bekannt|sicher|eindeutig|klar|zu sehen)|"
+    r"könnten?|dürften?|müssten?|annahme|unklar|unbekannt|falls|wenn|ob|"
+    r"sollte\w*|empfehl\w*|nicht (?:\w+ )?(?:ersichtlich|erkennbar|feststell\w*|herausfind\w*|"
+    r"geprüft|belegt|bekannt|sicher|eindeutig|klar|zu sehen)|"
+    r"zeig\w* (?:[^,.:;]{0,60} )?(?:nicht|keine?)|"
+    r"cannot|can't|(?:do|does|did)(?: not|n't) (?:show|say|tell|reveal|explain|name)|"
     r"keine? (?:hinweis|beleg|ursache|grund)\w*|"
-    r"probabl[ey]|likely|possibl[ey]|perhaps|maybe|might|may|could|can|would|should|assum\w*|"
+    r"probabl[ey]|likely|possibl[ey]|perhaps|maybe|might|may|could|would|should|sonst|ansonsten|otherwise|assum\w*|"
     r"presumabl[ey]|suspect\w*|unclear|unknown|if|whether|recommend\w*|guess\w*|"
-    r"not (?:checked|verified|clear|known|shown|proven)|no (?:cause|evidence|sign|reason)|"
-    r"ich|i|i'm|i've)\b",
+    r"not (?:visible|determined|found|identified|recorded|"
+    r"checked|verified|clear|known|shown|proven)|no (?:cause|evidence|sign|reason))\b",
     re.I,
+)
+# "I could not check that because …", "Restart it, because …": about the answer, not the thing. The
+# words before a colon or "that" are another clause: "I checked: it was loud because …"
+_ABOUT_ME = re.compile(r"\b(?:ich|i|i'm|i've|kann|können|can)\b", re.I)
+_CLAUSE = re.compile(r"[:;]|,?\s\b(?:dass|that)\b")
+_ASIDE = re.compile(r",\s*(?:wie|as|ich|i)\b[^,]*$", re.I)
+# that something is absent stands in no result by its name: there only the symptom is held against
+# what was read
+_ABSENT = re.compile(
+    r"\b(?:kein\w*|ohne|fehl(?:t|te|en|ten|ende\w*)|no|without|missing|lacks?)\b", re.I
 )
 _STOP_WORDS = """
 aber alle auch auf aus bei beim damit dann dass dein deine deinem deinen deiner denn der des dem
@@ -87,7 +128,7 @@ _TOPICS = [
         r"speicher|\bram\b|memory|\boom|\bheap\b|\bswap",
         r"festplatte|platte\b|datenträger|\bdis[kc]s?\b|\bdrive|\bssd|\bhdd|nvme|filesystem|"
         r"dateisystem|speicherplatz|no space|\bvoll\b|\bfull\b",
-        r"netzwerk|\bnetz\b|network|verbindung|connection|\blan\b|wlan|wi-?fi|unreachable",
+        r"netzwerk|\bnetz\b|network|verbindung|connection|erreichbar|refused|\blan\b|wlan|wi-?fi|unreachable",
         r"treiber|driver|nvlddmkm|\.sys\b",
         r"grafik|\bgpu|graphics|nvidia|\bcuda|\bvram|display|bildschirm|monitor",
         r"\baudio|\bsound|\bton\b|soundkarte|speaker|mikrofon|microphone",
@@ -102,7 +143,8 @@ _TOPICS = [
         r"lüfter|\bfans?\b|\brpm\b|kühlung|cooling",
         r"temperatur|hitze|heiß|überhitz|temp\b|temperature|thermal|overheat|°c",
         r"zeitüberschreitung|time-?out|timed out|deadline exceeded",
-        r"neustart|neu gestartet|\brestart|\breboot",
+        r"neustart|neu gestartet|\brestart|\breboot|heruntergefahren|shut ?down|abgeschaltet|"
+        r"ausgeschaltet|power(?:ed)?[ -]?off",
         r"namensauflösung|\bdns\b|resolve|no such host",
         r"zeitplan|geplant|aufgabenplan|schedul|\bcron|\btimer",
         r"last\b|auslastung|\bload|\bcpu\b|prozessor|utili[sz]ation|usage",
@@ -155,6 +197,13 @@ _SYMPTOMS = [
         ),
     )
 ]
+_MACHINE = re.compile(
+    r"\b(?:pcs?|servern?|servers|rechner\w*|computer\w*|laptop\w*|notebook\w*|nas|router\w*|container\w*|"
+    r"heimserver\w*|homeserver\w*|drucker\w*|printers?|vms?|nodes?|docker|plex|windows|linux|unraid|"
+    r"dienste?|services?|backups?|updates?|festplatten?|platten?|dis[ck]s?|drives?|gpus?|cpus?|"
+    r"grafikkarten?|lüfter|fans?|netzwerk|network|wlan|wi-?fi|internet|vpn|\w+-(?:pc|server|nas))\b",
+    re.I,
+)
 # the person asks why, about a thing of their own
 _WHY = re.compile(
     r"\b(?:warum|wieso|weshalb|weswegen|woran|wodurch|ursache|grund|why|how come|"
@@ -218,6 +267,14 @@ def known(
     )
 
 
+def _of_the_thing(effect: str, cause: str) -> tuple[str, str] | None:
+    """Both sides, None when the sentence is about the assistant or the person's next step."""
+    cause = _ASIDE.sub("", cause)
+    if _ABOUT_ME.search(_CLAUSE.split(effect)[-1]) or _ABOUT_ME.search(cause):
+        return None
+    return effect, cause
+
+
 def sides(sentence: str) -> tuple[str, str] | None:
     """(what is explained, the cause it names) of a sentence that states a cause, else None."""
     if len(sentence) > MAX_SENTENCE or sentence.rstrip().endswith("?"):
@@ -230,14 +287,14 @@ def sides(sentence: str) -> tuple[str, str] | None:
             continue
         before, after = sentence[: m.start()], sentence[m.end() :]
         if side == "before":
-            return after, before
+            return _of_the_thing(after, before)
         # "the cause of the noise was …": what is explained stands in the link itself
         if _NOUN.search(m[0]):
-            return sentence[: m.end()], after
+            return _of_the_thing(sentence[: m.end()], after)
         if not re.search(r"\w", before):  # "Because the disk was full, the backup failed."
             cause, _, effect = after.partition(",")
-            return effect, cause
-        return before, after
+            return _of_the_thing(effect, cause)
+        return _of_the_thing(before, after)
     return None
 
 
@@ -278,7 +335,11 @@ def guessed(sentence: str, sources: Sources, cites: bool = False) -> bool:
     about = effect if _terms(effect) else f"{effect} {sources.asked}"
     if any(symptom.search(about) for symptom in sources.unseen):
         return True
-    return not cites and not _in(cause, f"{sources.read}\n{sources.told}", sources.topics)
+    return (
+        not cites
+        and not _ABSENT.search(cause)
+        and not _in(cause, f"{sources.read}\n{sources.told}", sources.topics)
+    )
 
 
 def mark(
@@ -307,12 +368,17 @@ def applies(application: str | None) -> bool:
 
 def asks_why(question: str, earlier: Sequence[str] = ()) -> str:
     """The question about the cause of something that happened to a thing of the person's, "" when
-    it is none. "And what was the cause?" asks on about one of their ``earlier`` messages."""
+    it is none. Without a look only their machines count: "why does my cat purr" has an answer in
+    general knowledge. "And what was the cause?" asks on about one of their ``earlier`` messages."""
     if not _WHY.search(question):
         return ""
-    if _OWN.search(question):
+
+    def own(text: str) -> bool:
+        return bool(_OWN.search(text) and _MACHINE.search(text))
+
+    if own(question):
         return question
-    before = next((e for e in reversed(earlier) if _WHY.search(e) and _OWN.search(e)), "")
+    before = next((e for e in reversed(earlier) if _WHY.search(e) and own(e)), "")
     return f"{before}\n{question}" if before else ""
 
 
