@@ -689,37 +689,6 @@
     "title": "ApplyBody",
     "type": "object"
    },
-   "Approvals": {
-    "additionalProperties": false,
-    "description": "What waits for the person's click (Akten, \"Wartet auf dich\"): fixes to roll out and change\nsets to apply. Change sets older than ``STALE_DAYS`` are counted, not listed.",
-    "properties": {
-     "change_sets": {
-      "items": {
-       "$ref": "#/components/schemas/ChangeSetOut"
-      },
-      "title": "Change Sets",
-      "type": "array"
-     },
-     "fixes": {
-      "items": {
-       "$ref": "#/components/schemas/WaitingFix"
-      },
-      "title": "Fixes",
-      "type": "array"
-     },
-     "stale_change_sets": {
-      "title": "Stale Change Sets",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "fixes",
-     "change_sets",
-     "stale_change_sets"
-    ],
-    "title": "Approvals",
-    "type": "object"
-   },
    "ArchiveRule": {
     "additionalProperties": false,
     "properties": {
@@ -37775,25 +37744,6 @@
      }
     },
     "summary": "Akte Size"
-   }
-  },
-  "/api/project/approvals": {
-   "get": {
-    "description": "What waits for the person's click: fixes that passed the workshop and change sets of the\nagents. Read only; the clicks go to the routes that exist (roll-out, apply, refuse).",
-    "operationId": "approvals_api_project_approvals_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Approvals"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Approvals"
    }
   },
   "/api/project/batches/{batch_id}": {

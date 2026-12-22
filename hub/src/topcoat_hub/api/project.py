@@ -8,7 +8,7 @@ is set only here, by the person (``PUT /projects/{id}/scope``), never by the pro
 
 import contextlib
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -43,7 +43,6 @@ from topcoat_hub.api.project_answers import (
 )
 from topcoat_hub.api.project_run_answers import (
     AkteSize,
-    Approvals,
     BatchDetail,
     BatchList,
     BatchOut,
@@ -1988,41 +1987,6 @@ async def live_fixes(request: Request, user: CurrentUser = Depends(api_user)) ->
             item["issue"] = {"number": issue.number, "title": issue.title}
         out.append(item)
     return {"fixes": out}
-
-
-STALE_DAYS = 7  # a change set older than that is counted on the approvals list, not shown
-
-
-@router.get("/approvals", response_model=Approvals, response_model_exclude_unset=True)
-async def approvals(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
-    """What waits for the person's click: fixes that passed the workshop and change sets of the
-    agents. Read only; the clicks go to the routes that exist (roll-out, apply, refuse)."""
-    from topcoat_hub.issue_fixes import fix_view
-    from topcoat_hub.overview import passed_fixes
-
-    async with services(request).sessionmaker() as db:
-        found = await passed_fixes(db, services(request).fixes, user.uuid)
-    waiting = []
-    for f in found:
-        item = fix_view(f.row)
-        item["issue"] = {
-            "id": str(f.issue.id),
-            "project_id": str(f.issue.project_id),
-            "number": f.issue.number,
-            "title": f.issue.title,
-        }
-        item["current"] = f.refusal is None
-        if f.refusal is not None:
-            item["why"] = f.refusal[0]
-        waiting.append(item)
-    cutoff = datetime.now(UTC) - timedelta(days=STALE_DAYS)
-    sets = await _sets(request).pending(user.uuid)
-    fresh = [r for r in sets if r.created_at is None or r.created_at >= cutoff]
-    return {
-        "fixes": waiting,
-        "change_sets": [await _set_view(request, user.uuid, r) for r in fresh],
-        "stale_change_sets": len(sets) - len(fresh),
-    }
 
 
 class FixDiff(BaseModel):
