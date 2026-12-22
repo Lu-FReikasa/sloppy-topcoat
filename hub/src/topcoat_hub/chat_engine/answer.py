@@ -169,6 +169,7 @@ async def _store_answer(
             content,
             checked=turn.checked,
             language=chat.hub_language(turn.language, turn.last_user_text),
+            written=turn.written,
         )
         content = verdict.text
     async with services(request).sessionmaker() as db:
@@ -450,6 +451,7 @@ async def _answer(
             parts.append(tail)
             yield chat.sse("delta", {"text": tail})
         text = "".join(parts)
+        turn.written = markers.written if agent_task_id else ""
         if (
             not finished
             and not error
@@ -601,6 +603,8 @@ async def _answer(
                 # shown and stored here, the stream above has held its text back until then
                 async for ev in _finalize_held(request, user, turn, held, text, meta(status)):
                     yield ev
+                if held.text != text:
+                    turn.written = held.text  # revised: this is what the person reads
                 text = held.text
                 message = held.message
             else:
@@ -669,6 +673,7 @@ async def _answer(
                     message["id"],
                     turn.model,
                     upstream.node,
+                    cited=turn.written,
                 )
     except (asyncio.CancelledError, GeneratorExit):
         # The run was stopped (the user's "stop" call) or the hub goes down: keep what was said.
@@ -2449,7 +2454,24 @@ def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Ro
     if decision is not None and decision.asks_status:
         return decision
     text = turn.last_user_text
+    titles = {
+        key: [contract.title(lang) for lang in SECRETARY_SAY]
+        for key in secretary.targets()
+        if (contract := agent_contract.get(key)) is not None
+    }
+    named = chat_tools.delegated_to(text, titles)
     open_ = _open_order(turn)
+    if open_ is not None:
+        # "finde es selbst heraus" to the hub's questions tells the employee to go on
+        stays = chat_tools.not_handed_on(text)
+    else:
+        # "look yourself" is never told from memory either; a change is prepared, not looked at
+        told = decision is not None and (decision.action == "hand_on" or not decision.changes)
+        stays = told and chat_tools.keeps_it_here(text)
+    if stays and named is None:
+        # "Schau selbst nach, gib es nicht weiter": the chat looks with what it has (live
+        # 2026-12-20: an order went to Sheets, then one to Administration)
+        return replace(decision or secretary.Route("answer"), action="look")
     if open_ is not None:
         same = decision is not None and decision.hands_on and decision.to == open_.to
         topic = decision.topic if decision is not None and same else ""
@@ -2462,16 +2484,6 @@ def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Ro
         )
     if decision is not None and decision.action == "hand_on" and not decision.topic:
         decision = replace(decision, topic=project_issues.title_of(text))
-    if decision is not None and chat_tools.keeps_it_here(text):
-        # "Schau selbst nach, gib es nicht weiter": the chat looks with what it has (live
-        # 2026-12-20: an order went to Sheets, then one to Administration)
-        return replace(decision, action="look")
-    titles = {
-        key: [contract.title(lang) for lang in SECRETARY_SAY]
-        for key in secretary.targets()
-        if (contract := agent_contract.get(key)) is not None
-    }
-    named = chat_tools.delegated_to(text, titles)
     if named is None and gui_question.asks_gui(text):
         # "Wie benenne ich einen Node um?" asks for the way, it is no order to Administration
         return replace(decision or secretary.Route("answer"), action="look")

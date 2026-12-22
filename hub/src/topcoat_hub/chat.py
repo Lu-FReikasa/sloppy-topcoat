@@ -181,7 +181,7 @@ _REFS = re.compile(
     re.I,
 )
 # Text this short after "[" or "(" may still grow into a marker: it is held back.
-_MARKER_MAX = 40
+_MARKER_MAX = 80  # "[live E1, E2, … E14]"
 
 
 def strip_markers(text: str) -> str:
@@ -807,9 +807,18 @@ def check_context(block: str) -> str:
 
 class CheckedFilter(MarkerFilter):
     """A :class:`MarkerFilter` that keeps the tags: in an answer based on a server check
-    ``[live]`` / ``[doc]`` / ``[assumption]`` are the point. Only the references go."""
+    ``[live]`` / ``[doc]`` / ``[assumption]`` are the point. Only the references go. ``written``
+    keeps the answer with them: the hub checks its citations by it (citation_check.py)."""
 
     strip = staticmethod(strip_references)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.written = ""
+
+    def feed(self, chunk: str) -> str:
+        self.written += chunk
+        return super().feed(chunk)
 
 
 # Characters per token used for budgeting: 4 is typical for English, 3 is safer for German and

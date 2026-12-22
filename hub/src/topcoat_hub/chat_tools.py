@@ -594,43 +594,80 @@ def asks_to_wake(text: str) -> bool:
 # like; "I have research to do" and "ich gebe viel an die Verwaltung" tell nobody anything
 _COMMAND = (
     r"(?:^|[.!?,;:\n]|\b(?:und|dann|bitte|and|then|please|clipper|hey|hallo|hi"
-    r"|(?:can|could|would)\s+you)\b)\s*"
+    # bounded: a pasted run of blank lines would make every start read all the rest
+    r"|(?:can|could|would)\s+you)\b)\s{0,5}"
 )
 
 
-# "schau selbst nach", "gib es nicht weiter", "do not hand it on": the person keeps it in the chat
-_KEEP_HERE = re.compile(
-    r"\b(?:gib|gebe|leite|reich\w*|schick\w*)\b[^.?!\n]{0,40}\b(?:nicht|nichts)\b[^.?!\n]{0,20}"
-    r"\b(?:weiter|ab)\b"
-    r"|\bohne\b[^.?!\n]{0,40}\b(?:weiterzugeben|abzugeben|weiterzuleiten)\b"
-    r"|\b(?:nicht|nichts)\s+(?:weitergeben|abgeben|weiterleiten|delegieren)\b"
-    r"|(?:\bdo not|\bdon\Wt|\bwithout)\s+(?:hand|pass|giv|delegat|forward)\w*\b"
-    r"|(?:^|[.!?,;:\n]|\b(?:und|dann|bitte|and|then|please)\b)\s*"
-    r"(?:schaue?|sieh|guck\w*|lies|prüfe?|mach\w*|look|read|check|do)\b"
-    r"(?:(?!\b(?:ob|if|whether|warum|wieso|why|wie|how|dass|that)\b)[^.?!,;\n]){0,30}"
-    r"\b(?:selbst|selber|yourself)\b",
+# "gib es nicht weiter", "do not hand it on": what is not handed on is the question itself ("es",
+# "it", "the question"). "Don't give me a long report" and "why do the proxies not forward the
+# header" say nothing about who answers
+_IT_DE = r"(?:es|das|dies(?:e[ns]?)?|sie|ihn|(?:die|meine|diese)\s+(?:frage|aufgabe))"
+_IT_EN = r"(?:it|this|that|these|them|anything|(?:the|my|this)\s+(?:question|task))"
+_NOT_ON = re.compile(
+    rf"{_COMMAND}(?:aber\s+)?(?:gib|gebe|leite?|reiche?|schicke?)\s+(?:{_IT_DE}\s+)?"
+    r"(?:(?:bitte|aber|jetzt|mal|auch)\s+)*(?:nicht|nichts)\s+(?:\w+\s+)?(?:weiter|ab|an)\b"
+    rf"|\bohne\s+(?:{_IT_DE}\s+)?(?:an\s+[^.?!,;:\n]{{1,30}}\s)?"
+    r"(?:weiterzugeben|abzugeben|weiterzuleiten|zu\s+delegieren)\b"
+    rf"|{_COMMAND}(?:aber\s+)?(?:{_IT_DE}\s+)?(?:(?:bitte|aber)\s+)*(?:nicht|nichts)\s+"
+    r"(?:weiter\s?geben|abgeben|weiterleiten|delegieren)\b"
+    rf"|(?:{_COMMAND}(?:but\s+)?(?:do\s+not|don\Wt|never)\s+(?:hand|pass|give|send|forward|delegate)"
+    rf"|\bwithout\s+(?:handing|passing|giving|sending|forwarding|delegating))\s+{_IT_EN}"
+    r"(?=\s+(?:on|over|off|along|away|to|please|and|but)\b|\s*(?:[.!?,;:\n]|$))"
+    rf"|{_COMMAND}(?:but\s+)?(?:do\s+not|don\Wt|never)\s+delegate\b",
     re.I,
 )
+# "schau selbst nach", "look into it yourself", "kannst du das selbst prüfen": told to do it, with
+# no "not" and no question word in between, and "selbst" stands for the assistant ("zu selbst
+# gebauten NAS-Systemen", "do-it-yourself builds" are a subject)
+_BETWEEN = (
+    r"(?:(?!\b(?:ob|if|whether|warum|wieso|weshalb|why|wie|how|wo|where|was|what|dass|that|ich|i"
+    r"|nicht|nie|not|never)\b)[^.?!,;:\n]){0,40}"
+)
+_SELF_ASK = re.compile(
+    rf"{_COMMAND}(?:schaue?|sieh|guck\w*|lies|prüfe?|mach\w*|such\w*|finde?|erledige?|kümmer\w*"
+    rf"|look|read|check|do|find|search|answer)\b{_BETWEEN}(?<!-)\b(?:selbst|selber|yourself)\b"
+    r"(?=\s*(?:[.!?,;:\n]|$)|\s+(?:nach|an|durch|rein|hinein|heraus|raus|mal|einmal|darum|drum"
+    r"|und|bitte|zuerst|erst|statt|anstatt|ohne|ob|warum|wieso|weshalb|wie|wo|was|welche\w*"
+    r"|and|then|please|first|instead|without|if|whether|why|how|where|what|which|for|in|at|on)\b)"
+    rf"|(?:{_COMMAND}(?:kannst|könntest|würdest|magst)\s+du|\bbitte)\b{_BETWEEN}"
+    r"\b(?:selbst|selber)\s+(?:(?:mal|einmal)\s+)?(?:nach|an|durch|herein)?"
+    r"(?:sehen|schauen|gucken|prüfen|lesen|suchen|machen|erledigen|beantworten|herausfinden)\b",
+    re.I,
+)
+# "nicht an die Recherche, sondern an die Verwaltung": it is handed on, only to someone else
+_BUT_TO = re.compile(r"\bsondern\s+(?:an|die|der|lass\w*|frag\w*)\b|\bbut\s+(?:to|ask|let)\b", re.I)
+
+
+def not_handed_on(text: str) -> bool:
+    """Does the person say that the question is not to be handed on ("gib es nicht weiter")?"""
+    t = text or ""
+    return bool(_NOT_ON.search(t)) and not _BUT_TO.search(t)
 
 
 def keeps_it_here(text: str) -> bool:
-    """Does the person say that the assistant itself does it, and hands nothing on?"""
-    return bool(_KEEP_HERE.search(text or ""))
+    """Does the person say that the assistant itself does it, or that it hands nothing on?"""
+    t = text or ""
+    return not_handed_on(t) or (bool(_SELF_ASK.search(t)) and not _BUT_TO.search(t))
 
 
 def delegated_to(text: str, titles: Mapping[str, Sequence[str]]) -> str | None:
     """The one employee the person tells to do something, by name ("lasse die Verwaltung …
     machen", "die Entwicklung soll …", "gib das an die Recherche", "have Research look"), or
-    ``None``: none, or more than one. ``titles``: per employee what it is called."""
+    ``None``: none, or more than one. An employee it is not to go to ("gib das nicht an die
+    Verwaltung") is not told. ``titles``: per employee what it is called."""
     found = set()
     for key, names in titles.items():
         name = "|".join(re.escape(n) for n in names if n)
         if name and re.search(
             rf"{_COMMAND}(?:lass|lasse|lasst|frag|frage|beauftrag|beauftrage|let|have|ask|tell)\s+"
             rf"(?:(?:bitte|mal|einmal|doch|please|the|die|den)\s+)*(?:{name})\b"
-            rf"|{_COMMAND}(?:gib|gebe|schick|schicke|leite|übergib|pass|hand|give)\b[^.?!\n]{{0,60}}"
+            rf"(?!\s+(?:bitte\s+)?(?:nicht|not)\b)"
+            rf"|{_COMMAND}(?:gib|gebe|schick|schicke|leite|übergib|pass|hand|give)\b"
+            rf"(?:(?!\b(?:nicht|nichts|not)\s+(?:\w+\s+)?(?:an|to)\b)[^.?!\n]){{0,60}}"
             rf"\b(?:an|to)\s+(?:(?:die|the)\s+)?(?:{name})\b"
-            rf"|(?:^|[.!?\n,]\s*)(?:(?:die|the)\s+)?(?:{name})\s+(?:soll|sollte|should)\b"
+            rf"|(?:^|[.!?\n,]\s{{0,5}})(?:(?:die|the)\s+)?(?:{name})\s+(?:soll|sollte|should)\b"
+            rf"(?!\s+(?:(?:es|das|dies|bitte)\s+)*(?:nicht|not)\b)"
             rf"(?!\s+be\b|[^.!?\n]*\bsein\b)",
             text or "",
             re.I,
