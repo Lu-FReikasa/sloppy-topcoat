@@ -248,7 +248,7 @@ class ChangeSetList(Answer):
 class FixIssue(Answer):
     number: str
     title: str
-    # the list of waiting approvals opens the issue
+    # the Overview opens the issue
     id: str | None = None
     project_id: str | None = None
 
@@ -323,12 +323,3 @@ class WaitingFix(FixOut):
 
     current: bool
     why: str | None = None
-
-
-class Approvals(Answer):
-    """What waits for the person's click (Akten, "Wartet auf dich"): fixes to roll out and change
-    sets to apply. Change sets older than ``STALE_DAYS`` are counted, not listed."""
-
-    fixes: list[WaitingFix]
-    change_sets: list[ChangeSetOut]
-    stale_change_sets: int

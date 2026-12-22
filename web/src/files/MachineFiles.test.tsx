@@ -253,6 +253,35 @@ describe("MachineFiles", () => {
       "gerade nicht erreichbar",
     );
   });
+
+  it("does not go on loading when the hub refused the request", async () => {
+    const mock = mockFetch({
+      [LIST]: jsonResponse({ detail: "no answer" }, 503),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<MachineFiles api={api} nodes={nodes} />);
+    expect((await screen.findByRole("alert")).textContent).toContain("no answer");
+    expect(screen.queryByText("Lade …")).toBeNull();
+  });
+
+  it("drops the error when the node is back and names its folders", async () => {
+    let up = false;
+    const mock = mockFetch({
+      [LIST]: () =>
+        up
+          ? ok({ roots: [{ path: "/srv/logs", available: true }] })
+          : jsonResponse({ detail: "no answer" }, 503),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const page = render(<MachineFiles api={api} nodes={nodes} />);
+    await screen.findByRole("alert");
+    const away = nodes.map((n) => ({ ...n, connected: false }));
+    page.rerender(<MachineFiles api={api} nodes={away} />);
+    up = true;
+    page.rerender(<MachineFiles api={api} nodes={nodes} />);
+    await button("/srv/logs");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
 
 describe("a place a card opened (D139)", () => {

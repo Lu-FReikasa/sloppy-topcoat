@@ -26,7 +26,12 @@ import { arrange } from "../chat/layout";
 import { Markdown } from "../chat/Markdown";
 import { RememberedNotes } from "../chat/MemoryNotes";
 import { DoneSteps, ProgressLine } from "../chat/MessageView";
-import { AkteProposal, TurnChip, useTurnFilings } from "../akten/TurnAkte";
+import {
+  AkteProposal,
+  chipsToShow,
+  TurnChip,
+  useTurnFilings,
+} from "../akten/TurnAkte";
 import { PreparedChanges } from "../chat/PreparedChanges";
 import { TaskProposals } from "../chat/TaskProposals";
 import { ResearchOffer } from "../chat/ResearchOffer";
@@ -495,6 +500,10 @@ export function TalkPage({
     id,
     `${lastShown?.id ?? ""}:${lastShown?.status ?? ""}:${running ? 1 : 0}`,
   );
+  const chips = chipsToShow(
+    arranged.map((item) => item.message.id),
+    akten.filings,
+  );
   // the chain of what the hub does for the answer that is made now (E7-01)
   const chain = stream?.activity ?? [];
   useEffect(() => {
@@ -879,7 +888,7 @@ export function TalkPage({
                   )}
                 </div>
               )}
-              {api && id && akten.filings.get(m.id) && (
+              {api && id && chips.has(m.id) && (
                 <TurnChip
                   api={api}
                   conversationId={id}

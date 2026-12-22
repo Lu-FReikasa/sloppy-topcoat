@@ -172,13 +172,30 @@ def note_hint(evidence: str, status: str, count: int, stage: str = "sure") -> st
 
 # The internal markings a model may still copy from an older prompt or its own habit.
 _MARKER = re.compile(r"[ \t]?(?:\[(?:doc|live|web|assumption)\]|\((?:confirmed \d+x|disputed)\))")
+# The references of a check ("[live E1, E2]", "[Basis: E1]", "[E1, E3]") lead nowhere for the
+# person. One alone may be a chord of a sheet ("[E7]") and stays.
+_REF = r"E\d{1,2}"
+_REFS = re.compile(
+    rf"[ \t]?\[(?:(doc|live|web|assumption)|basis|quellen?|sources?|evidenz|evidence):?\s+{_REF}"
+    rf"(?:\s*[,;]\s*{_REF})*\]|[ \t]?\[{_REF}(?:\s*[,;]\s*{_REF})+\]",
+    re.I,
+)
 # Text this short after "[" or "(" may still grow into a marker: it is held back.
-_MARKER_MAX = 24
+_MARKER_MAX = 80  # "[live E1, E2, … E14]"
 
 
 def strip_markers(text: str) -> str:
     """Remove ``[doc]``, ``[live]``, ``[assumption]``, ``(confirmed 5x)`` and ``(disputed)``."""
-    return _MARKER.sub("", text)
+    return _MARKER.sub("", strip_references(text))
+
+
+def strip_references(text: str) -> str:
+    """Remove a check's references; the tag they stand with stays ("[live E1, E2]": "[live]")."""
+
+    def tag(m: re.Match[str]) -> str:
+        return f"{' ' if m[0][0] in ' \t' else ''}[{m[1].lower()}]" if m[1] else ""
+
+    return _REFS.sub(tag, text)
 
 
 class MarkerFilter:
@@ -186,11 +203,13 @@ class MarkerFilter:
     ("[d", "(confirmed 5") is held back until it is clear, so no marker is split over two
     chunks and none reaches the browser or the stored answer."""
 
+    strip = staticmethod(strip_markers)
+
     def __init__(self) -> None:
         self._held = ""
 
     def feed(self, chunk: str) -> str:
-        text = strip_markers(self._held + chunk)
+        text = self.strip(self._held + chunk)
         cut = max(text.rfind("["), text.rfind("("))
         if cut < 0 or len(text) - cut > _MARKER_MAX or re.search(r"[\])]", text[cut:]):
             cut = len(text)
@@ -200,7 +219,7 @@ class MarkerFilter:
         return text[:cut]
 
     def flush(self) -> str:
-        text, self._held = strip_markers(self._held), ""
+        text, self._held = self.strip(self._held), ""
         return text
 
 
@@ -350,6 +369,16 @@ def hub_language(language: str, text: str) -> str:
     is), else the setting of the user (a user without one follows the browser, which the hub
     cannot see)."""
     return question_language(text) or (language if language in ("de", "en") else "en")
+
+
+def language_of_task(prompt: str) -> str:
+    """The language a task is answered in: the one its note names, else that of its first part."""
+    named = re.search(
+        r"\(Write the summary, the claims and the advice in (German|English),", prompt
+    )
+    if named:
+        return "de" if named[1] == "German" else "en"
+    return hub_language("", prompt.split("\n\n(", 1)[0])
 
 
 # --- a finding holds for the node that gave it (E3-07 D4) -----------------------------------------
@@ -760,20 +789,74 @@ def review_context(findings: Sequence[dict[str, Any]]) -> str:
 CHECK_HEADER = "Server check for this message:"
 
 
+# The line below overrules the setting, so a word both languages use ("Status vom NAS", "When was
+# Plex updated?") decides nothing here, unlike in question_language. The second list of a language
+# holds words that are too weak to name it, but speak against the other one (a song title in a
+# German question).
+_SURELY_GERMAN = re.compile(
+    r"[äöüß]|\b(ist|sind|laufen|wie|wer|wann|wo|warum|der|das|und|nicht|kein\w*|ich|mein\w*|auf|"
+    r"bitte|zeig\w*|gib|gibt|kannst|welche\w*|alle[nmrs]?|lese\w*|schau\w*|sieh\w*|nenn\w*|"
+    r"kommen|macht|wird|wurde\w*|vom|zum|zur|eine\w*)\b",
+    re.IGNORECASE,
+)
+_SURELY_ENGLISH = re.compile(
+    r"\b(is|are|the|what|why|how|who|when|my|please|does|did|has|have|you|any|which|where|"
+    r"there)\b",
+    re.IGNORECASE,
+)
+_RATHER_GERMAN = re.compile(
+    r"\b(ein|von|hat|im|den|dem|des|es|er|sie|wir|mal|mir|uns|noch|oder|spiel\w*|lied\w*|such\w*|"
+    r"fehler\w*|antwort\w*)\b",
+    re.IGNORECASE,
+)
+_RATHER_ENGLISH = re.compile(
+    r"\b(i|it|a|of|to|for|and|from|with|by|this|that|can)\b", re.IGNORECASE
+)
+# "answer in German", "auf Englisch bitte", "translate it into French": the person names a language
+_NAMES_A_LANGUAGE = re.compile(
+    r"\b(?:auf|in|ins|into|to)\s+(?:german|english|french|spanish|italian|deutsch|englisch|"
+    r"französisch|spanisch|italienisch)\w*",
+    re.IGNORECASE,
+)
+
+
+def other_language_note(setting: str, text: str, wishes: Sequence[str] = ()) -> str:
+    """One line right before a message that is not in the person's own language. The rule stands
+    at the top of the prompt, but persona, rules and notes are in their language, and a small
+    model follows the mass of the text (live 2026-12-22). Empty when nothing is to be said: the
+    language is not beyond doubt, or the person named one, in the message or in ``wishes`` (their
+    instructions and earlier messages)."""
+    if any(_NAMES_A_LANGUAGE.search(t) for t in (text, *wishes)):
+        return ""
+    german, english = bool(_SURELY_GERMAN.search(text)), bool(_SURELY_ENGLISH.search(text))
+    if german and not english and not _RATHER_ENGLISH.search(text):
+        language, name = "de", "German"
+    elif english and not german and not _RATHER_GERMAN.search(text):
+        language, name = "en", "English"
+    else:
+        return ""
+    return "" if language == setting else f"(The next message is in {name}: answer in {name}.)\n"
+
+
 def check_context(block: str) -> str:
     """The server check's results as the block that precedes the user's message in its turn."""
     return f"{CHECK_HEADER}\n{block}\n\n{NOTES_FOOTER}\n"
 
 
-class PassthroughFilter:
-    """A :class:`MarkerFilter` that keeps everything: in an answer based on a server check the
-    ``[live]`` / ``[doc]`` / ``[assumption]`` tags are the point."""
+class CheckedFilter(MarkerFilter):
+    """A :class:`MarkerFilter` that keeps the tags: in an answer based on a server check
+    ``[live]`` / ``[doc]`` / ``[assumption]`` are the point. Only the references go. ``written``
+    keeps the answer with them: the hub checks its citations by it (citation_check.py)."""
+
+    strip = staticmethod(strip_references)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.written = ""
 
     def feed(self, chunk: str) -> str:
-        return chunk
-
-    def flush(self) -> str:
-        return ""
+        self.written += chunk
+        return super().feed(chunk)
 
 
 # Characters per token used for budgeting: 4 is typical for English, 3 is safer for German and

@@ -30,6 +30,7 @@ from topcoat_hub.api.memory_answers import (
 )
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.chat_store import ChatStore
+from topcoat_hub.db import release
 from topcoat_hub.gateway import spawn
 from topcoat_hub.memory import MemoryService
 from topcoat_hub.memory_store import (
@@ -451,6 +452,7 @@ async def crosscheck_now(request: Request, db: Db, user: CurrentUser = Depends(a
     settings = await ChatStore(db, user.uuid).get_settings()
     if settings is not None and not settings.memory_enabled:
         raise _http(409, "memory_disabled", "memory is switched off in the settings")
+    await release(db)  # the gateway reads the nodes in a session of its own
     if not await services(request).gateway.any_node_available():
         raise _http(409, "no_node_available", "no node is available to run the model on")
     spawn(services(request).memory_care.crosscheck.run(user.uuid, {}))
@@ -916,6 +918,7 @@ async def care_now(request: Request, db: Db, user: CurrentUser = Depends(api_use
     care = services(request).memory_care
     if care.is_running(user.uuid) or await MemoryStore(db, user.uuid).running_run("care"):
         raise _http(409, "already_running", "a care run is already in progress")
+    await release(db)  # the gateway reads the nodes in a session of its own
     if not await services(request).gateway.any_node_available():
         raise _http(409, "no_node_available", "no node is available to run the model on")
     spawn(care.run(user.uuid, "manual"))
@@ -933,6 +936,7 @@ async def digest_now(request: Request, db: Db, user: CurrentUser = Depends(api_u
     digester = services(request).digester
     if not services(request).settings.chat_digest_enabled:
         raise _http(409, "digest_disabled", "the chat digest is switched off")
+    await release(db)  # the gateway reads the nodes in a session of its own
     if not await services(request).gateway.any_node_available():
         raise _http(409, "no_node_available", "no node is available to run the model on")
     return {"started": await digester.run_now(user.uuid)}
@@ -964,6 +968,7 @@ async def consolidate_now(request: Request, db: Db, user: CurrentUser = Depends(
         raise _http(409, "memory_disabled", "memory is switched off in the settings")
     if memory.is_running(user.uuid) or await MemoryStore(db, user.uuid).running_run():
         raise _http(409, "already_running", "a consolidation run is already in progress")
+    await release(db)  # the gateway reads the nodes in a session of its own
     if not await services(request).gateway.any_node_available():
         raise _http(409, "no_node_available", "no node is available to run the model on")
     spawn(memory.consolidate(user.uuid, "manual"))

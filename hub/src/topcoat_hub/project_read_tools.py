@@ -77,8 +77,9 @@ READ_SPECS: dict[str, dict[str, Any]] = {
         ),
     },
     "project.node.get": {
-        "description": "One node in full: its text, dates, labels, relations (also to other "
-        "projects), reminders and revision. Read a node before you change it.",
+        "description": "One node in full: its text, the entries directly under it, dates, labels, "
+        "relations (also to other projects), reminders and revision. Read a node before you change "
+        "it.",
         "schema": _schema({"node_id": _UUID}, ["node_id"]),
     },
     "project.node.find": {
@@ -176,6 +177,15 @@ def compact_row(
     }
 
 
+def _entries(nodes: list[Any]) -> dict[str, Any]:
+    """The nodes directly under one, by number: enough to say what is in it."""
+    shown = [
+        {"number": n.number, "kind": n.kind, "title": n.title, "status": n.status}
+        for n in nodes[:MAX_LIMIT]
+    ]
+    return {"total": len(nodes), "entries": shown}
+
+
 async def _search(
     store: ProjectStore,
     user_id: uuid.UUID,
@@ -250,6 +260,11 @@ async def run_read(
             "relations": relations,
             "reminders": [reminder_view(r) for r in await store.reminders_of(user_id, node.id)],
         }
+        # what hangs under it, said next to its own text: a topic with an empty "body" and three
+        # entries was reported as empty (live 2026-12-22)
+        under = [n for n in siblings if n.parent_id == node.id]
+        if under:
+            out = {"entries_under_it": _entries(under), **out}
         body = node.body or ""
         if len(body) > LONG_TEXT:
             # the finder is the way into it (2.62 part 3), said first: a reader sees a long
