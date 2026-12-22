@@ -271,12 +271,15 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           python-version: "3.12"
+      # Ignored: CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9), a crash in Pillow's ImageMath division. The hub
+      # never uses ImageMath, and the fix comes with Pillow 13.1.0, which is not released yet. Remove it
+      # here and in the Makefile's `audit` when hub/uv.lock moves to 13.1.0 or newer.
       - name: hub lock (pip-audit)
         if: ${{ !cancelled() }}
         working-directory: hub
         run: |
           uv export --frozen --no-hashes --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/hub-req.txt"
-          uvx pip-audit@2.10.1 --strict --disable-pip --no-deps -r "$RUNNER_TEMP/hub-req.txt"
+          uvx pip-audit@2.10.1 --strict --disable-pip --no-deps --ignore-vuln CVE-2026-137940 -r "$RUNNER_TEMP/hub-req.txt"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: ${{ !cancelled() }}
         with:

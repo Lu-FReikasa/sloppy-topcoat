@@ -50,6 +50,7 @@ describe("the module registry and the hub's list of modules agree", () => {
 // which is the point: a new page needs a module (or an explicit "none").
 const SAMPLE: Record<Route["view"], Route> = {
   start: { view: "start" },
+  view: { view: "view", name: "chat" },
   talk: { view: "talk" },
   more: { view: "more" },
   archive: { view: "archive" },
