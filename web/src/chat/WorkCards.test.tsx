@@ -293,6 +293,38 @@ describe("useWorkCards", () => {
     }
   });
 
+  it("shows the card of a proposal that is stored after the order was answered", async () => {
+    vi.useFakeTimers();
+    try {
+      // an employee may answer with its message first and propose in its finish, a turn later
+      let release_for: string | null = null;
+      const mock = mockFetch({
+        "GET /api/conversations/c1/orders?language=de": () =>
+          jsonResponse([card({ status: "done", release_for })]),
+      });
+      const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+      const bus = createHubEvents();
+      const { result } = renderHook(() =>
+        useWorkCards(api, "c1", true, 0, 0, bus),
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current[0]?.release_for).toBeNull();
+      release_for = "t1";
+      await act(async () => {
+        bus.publish({
+          event: "agent_proposal",
+          data: JSON.stringify({ id: "p1", task_id: "t1", status: "pending" }),
+        });
+        await vi.advanceTimersByTimeAsync(CARD_EVENT_GAP_MS);
+      });
+      expect(result.current[0]?.release_for).toBe("t1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("follows the steps of a run, but at most once a second, and only while one is open", async () => {
     vi.useFakeTimers();
     try {

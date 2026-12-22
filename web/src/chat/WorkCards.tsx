@@ -71,13 +71,9 @@ export function useWorkCards(
       : NONE;
   const open = cards.some((c) => OPEN.has(c.status));
   const isOpen = useRef(open);
-  // a finished order whose change stands on its card: the click on it changes the card's state
-  const hasClick = useRef(false);
-  const carded = cards.some((c) => c.release_for);
   useEffect(() => {
     isOpen.current = open;
-    hasClick.current = carded;
-  }, [open, carded]);
+  }, [open]);
   const lookNow = useRef<() => void>(() => undefined);
 
   useEffect(() => {
@@ -119,8 +115,13 @@ export function useWorkCards(
     const offEvents = events.subscribe((ev) => {
       if (ev.event === "order_changed") {
         if (conversationOf(ev.data) === conversationId) void look();
-      } else if (isOpen.current && STEP_EVENTS.has(ev.event)) soon();
-      else if (hasClick.current && ev.event === "agent_proposal") soon();
+      } else if (
+        // an employee may answer first and propose in its finish, a turn later: the order is over
+        // by then, and its card still has to show the proposal; the click on it changes its state
+        ev.event === "agent_proposal" ||
+        (isOpen.current && STEP_EVENTS.has(ev.event))
+      )
+        soon();
     });
     // what the hub sent while the stream was down is lost
     const offConnect = events.onConnect(() => void look());

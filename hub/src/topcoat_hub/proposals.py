@@ -1619,9 +1619,7 @@ class ProposalService:
             await db.commit()
             if claimed.rowcount == 0:
                 raise ProposalError(409, "not_pending", "this proposal was already decided")
-            node_id, cap, tool_input = p.node_id, p.capability, dict(p.input)
-            node_name = p.node_name
-            task_id, digest, kind, reason = p.task_id, p.content_hash, p.kind, p.reason
+            node_id, cap, task_id = p.node_id, p.capability, p.task_id
         self.publish(
             "agent_proposal",
             {
@@ -1635,33 +1633,7 @@ class ProposalService:
         status = "executed"
         call_id: int | None = None
         try:
-            if kind == kb_proposals.KB_CHANGE:
-                run = await self._kb_change(caller, tool_input, reason)
-            elif kind == sheet_proposals.SHEET_EDIT:
-                # the sheet's text and the edits are checked again there (D83)
-                run = await sheet_proposals.apply(
-                    self.sessionmaker,
-                    caller.user_id,
-                    tool_input,
-                    reason=reason,
-                    proposal_id=pid,
-                    task_id=task_id,
-                )
-            elif kind == sheet_scope.SHEET_SCOPE:
-                scope = await sheet_scope.give(self.sessionmaker, caller.user_id, pid)
-                run = {"ok": True, "output": scope}
-            elif node_id is None:  # refused before the claim; kept for the types
-                raise ToolError(409, "content_changed", "the proposal names no node: not run")
-            elif kind == place_proposals.OPEN_PLACE:  # no machine is asked: the page goes there
-                run = place_proposals.opened(node_id, node_name, tool_input)
-            elif kind == node_actions.NODE_ACTION:
-                run = await self._node_action(caller, node_id, cap, tool_input)
-            elif kind == folder_releases.FOLDER_RELEASE:
-                run = await self._folder_release(caller, pid, node_id, tool_input, task_id, reason)
-            else:
-                run = await self.tools.execute_confirmed(
-                    caller, node_id, cap, tool_input, pid, digest, task_id
-                )
+            run = await self._carry_out(caller, p)
             call_id = run.get("call_id")
             if run.get("ok"):
                 outcome = {"ok": True, "output": run.get("output"), "at": run.get("at")}
@@ -1694,6 +1666,37 @@ class ProposalService:
         if guide and node_id is not None:
             self._follow(caller, pid, node_id, guide)
         return out
+
+    async def _carry_out(self, caller: Caller, p: AgentProposal) -> dict[str, Any]:
+        """Do what the claimed proposal ``p`` says, by its kind; every kind checks its own
+        conditions again there."""
+        node_id, given = p.node_id, dict(p.input)
+        if p.kind == kb_proposals.KB_CHANGE:
+            return await self._kb_change(caller, given, p.reason)
+        if p.kind == sheet_proposals.SHEET_EDIT:
+            # the sheet's text and the edits are checked again there (D83)
+            return await sheet_proposals.apply(
+                self.sessionmaker,
+                caller.user_id,
+                given,
+                reason=p.reason,
+                proposal_id=p.id,
+                task_id=p.task_id,
+            )
+        if p.kind == sheet_scope.SHEET_SCOPE:
+            scope = await sheet_scope.give(self.sessionmaker, caller.user_id, p.id)
+            return {"ok": True, "output": scope}
+        if node_id is None:  # refused before the claim; kept for the types
+            raise ToolError(409, "content_changed", "the proposal names no node: not run")
+        if p.kind == place_proposals.OPEN_PLACE:  # no machine is asked: the page goes there
+            return place_proposals.opened(node_id, p.node_name, given)
+        if p.kind == node_actions.NODE_ACTION:
+            return await self._node_action(caller, node_id, p.capability, given)
+        if p.kind == folder_releases.FOLDER_RELEASE:
+            return await self._folder_release(caller, p.id, node_id, given, p.task_id, p.reason)
+        return await self.tools.execute_confirmed(
+            caller, node_id, p.capability, given, p.id, p.content_hash, p.task_id
+        )
 
     async def _kb_change(self, caller: Caller, args: dict[str, Any], reason: str) -> dict[str, Any]:
         """Write ONE confirmed change of the knowledge base, after :meth:`execute` checked owner,
