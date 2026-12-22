@@ -36,6 +36,8 @@ class ProjectOut(Answer):
     updated_at: str | None
     # D138: sits deeper than Ablage/Akte (made before the rule); left where it is, shown flagged
     too_deep: bool = False
+    # the system project for messages nobody asked for; the GUI calls it "Not assigned"
+    inbox: bool = False
 
 
 class ProjectList(Answer):
