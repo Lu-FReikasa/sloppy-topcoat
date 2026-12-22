@@ -150,6 +150,57 @@ def test_a_cable_to_a_device_the_controller_does_not_list_is_shown() -> None:
     assert m["warnings"][0]["code"] == "uplink_unknown"
 
 
+def test_a_second_tool_node_takes_no_client_off_its_switch() -> None:
+    read = {
+        "topology": TOPOLOGY,
+        "clients": {"items": [client_row("11-22-33-44-55-66", 5, name="printer")]},
+    }
+    view = machines.view(machines.parse(None), [])
+    alone = infra_map.build([read], view, [])
+    assert [x["port"] for x in alone["entries"][-1]["links"]] == [5]
+    # one that was never read, and one that reads the same controller
+    assert infra_map.build([read, {}], view, [])["entries"] == alone["entries"]
+    assert infra_map.build([read, read], view, [])["entries"] == alone["entries"]
+    # another controller whose switch has the same name: each client hangs on its own
+    other = {
+        "topology": {"devices": [{"mac": "AA-BB-CC-DD-EE-11", "name": "Core", "type": "switch"}]},
+        "clients": {"items": [client_row("11-22-33-44-55-77", 5)]},
+    }
+    by = {e["id"]: e for e in infra_map.build([read, other], view, [])["entries"]}
+    assert by["c:11:22:33:44:55:66"]["links"][0]["to"] == "d:aa:bb:cc:dd:ee:01"
+    assert by["c:11:22:33:44:55:77"]["links"][0]["to"] == "d:aa:bb:cc:dd:ee:11"
+
+
+def test_a_device_that_calls_itself_like_a_machine_seen_by_its_card_stays_a_client() -> None:
+    node = NodeFacts("tools-alpha", True, ["11:22:33:44:55:66"])
+    rows = [client_row("11-22-33-44-55-66", 5), client_row("11-22-33-44-55-77", 9, name="alpha")]
+    m = build(rows, nodes=[node])
+    assert m["by"]["m:alpha"]["macs"] == ["11:22:33:44:55:66"]
+    assert m["by"]["c:11:22:33:44:55:77"]["links"][0]["port"] == 9
+
+
+def test_a_laptop_on_wifi_is_its_node() -> None:
+    wired, wifi = "11:22:33:44:55:66", "11:22:33:44:55:77"
+    network = [{"mac": wired, "kind": "ethernet"}, {"mac": wifi, "kind": "wifi"}, {"kind": "wifi"}]
+    macs = infra_map.cards({"hardware": {"network": network}})
+    assert macs == [wired, wifi] and infra_map.cards(None) == []
+    m = build([client_row(wifi, name="phone")], nodes=[NodeFacts("node-alpha", True, macs)])
+    assert m["by"]["m:alpha"]["links"][0]["wireless"] is True
+    # a node that names only the idle card: the name still finds the machine
+    m = build([client_row(wifi, name="alpha")], nodes=[NodeFacts("node-alpha", True, [wired])])
+    assert m["by"]["m:alpha"]["macs"] == [wired, wifi]
+
+
+def test_a_controller_that_runs_on_a_machine_leaves_it_its_place() -> None:
+    mac = "11-22-33-44-55-66"
+    ctl = {"mac": mac, "name": "Controller", "type": "Omada Controller"}
+    node = NodeFacts("tools-alpha", True, [mac])
+    topology = {"devices": [*TOPOLOGY["devices"], ctl]}
+    m = build([client_row(mac, 5, ip="10.0.0.5")], nodes=[node], topology=topology)
+    assert m["by"]["m:alpha"]["links"][0]["port"] == 5
+    assert m["by"]["d:11:22:33:44:55:66"]["host"] == "m:alpha"
+
+
 @pytest.mark.parametrize("junk", [None, {}, {"devices": "x", "ports": [1]}, {"devices": [{}]}])
 def test_an_answer_of_another_shape_never_breaks_the_map(junk: Any) -> None:
     assert build([{"mac": 5}, {"mac": "11-22-33-44-55-66", "vid": "x"}], topology=junk)["entries"]

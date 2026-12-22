@@ -78,6 +78,12 @@ class Entry:
         return {(x["to"], x["port"]) for x in self.links if x["port"] and not x["wireless"]}
 
 
+def cards(inventory: Any) -> list[str]:
+    """The MAC addresses of every network card a node reported, the wireless ones too."""
+    hardware = inventory.get("hardware") if isinstance(inventory, dict) else None
+    return [mac for i in _rows(hardware, "network") if (mac := mac_of(i.get("mac")))]
+
+
 @dataclass(frozen=True)
 class NodeFacts:
     name: str
@@ -91,7 +97,8 @@ class _Build:
     networks: dict[int, dict[str, Any]] = field(default_factory=dict)
     warnings: list[dict[str, Any]] = field(default_factory=list)
     by_mac: dict[str, Entry] = field(default_factory=dict)
-    # a device's name -> its entry; None when two devices share the name
+    # a device's name -> its entry; None when two devices share the name. One controller's names: a
+    # client says only the name of its switch, so each tool node's read has its own
     device_names: dict[str, Entry | None] = field(default_factory=dict)
     ports: dict[Port, dict[str, Any]] = field(default_factory=dict)  # what the port carries
 
@@ -144,9 +151,17 @@ def _devices(b: _Build, topology: Any, devices: Any) -> None:
             entry.online = status != 0
         elif entry.online is None:
             entry.online = True  # the topology lists what is connected
-    for entry in b.entries.values():
-        key = entry.name.casefold()
-        b.device_names[key] = None if key in b.device_names else entry
+
+
+def _device_names(b: _Build, topology: Any, devices: Any) -> None:
+    """The names this read's clients call its devices by."""
+    b.device_names = {}
+    for row in (*_rows(topology, "devices"), *_rows(devices, "items")):
+        entry, name = b.by_mac.get(mac_of(row.get("mac")) or ""), _text(row.get("name"))
+        if entry is None or name is None:
+            continue
+        key = name.casefold()
+        b.device_names[key] = entry if b.device_names.get(key, entry) is entry else None
 
 
 def _vlans(b: _Build, topology: Any) -> None:
@@ -170,6 +185,12 @@ def _vlans(b: _Build, topology: Any) -> None:
         }
 
 
+def _connect(entry: Entry, link: dict[str, Any]) -> None:
+    """Add a link once: two tool nodes may read the same controller."""
+    if link not in entry.links:
+        entry.links.append(link)
+
+
 def _uplinks(b: _Build, topology: Any) -> None:
     for row in _rows(topology, "devices"):
         entry, up = b.by_mac.get(mac_of(row.get("mac")) or ""), row.get("uplink")
@@ -183,11 +204,14 @@ def _uplinks(b: _Build, topology: Any) -> None:
             to = b.add(Entry(f"d:{mac}", "switch", mac, online=False, inferred=True, macs=[mac]))
             b.warn("uplink_unknown", entry, mac)
         speed = _int(up.get("speed_mbit"))
-        entry.links.append(b.link(to, _int(up.get("port")), speed_mbit=speed))
+        _connect(entry, b.link(to, _int(up.get("port")), speed_mbit=speed))
 
 
-def _machines(b: _Build, view: dict[str, Any], nodes: dict[str, NodeFacts]) -> dict[str, Entry]:
-    """The arranged machines with the network cards of the nodes on them, by name (casefolded)."""
+def _machines(
+    b: _Build, view: dict[str, Any], nodes: dict[str, NodeFacts], seen: set[str]
+) -> dict[str, Entry]:
+    """The arranged machines with the network cards of the nodes on them. Returns those with no
+    card among the clients (``seen``: their MACs), by name (casefolded)."""
     names: dict[str, Entry] = {}
     for m in view["machines"]:
         on = [nodes[n] for n in m["nodes"] if n in nodes]
@@ -201,8 +225,15 @@ def _machines(b: _Build, view: dict[str, Any], nodes: dict[str, NodeFacts]) -> d
             nodes=[n.name for n in on],
             machine=m["key"],
         )
+        for mac in entry.macs:
+            device = b.by_mac.get(mac)
+            if device is not None and device.kind == "controller":
+                # the controller is a program on this machine: the network card is the machine's
+                device.host, device.inferred = entry.id, True
+                b.by_mac[mac] = entry
         b.add(entry)
-        names[m["name"].casefold()] = names[m["key"]] = entry
+        if not seen.intersection(entry.macs):  # one seen by its card is never found by a name too
+            names[m["name"].casefold()] = names[m["key"]] = entry
     return names
 
 
@@ -220,7 +251,8 @@ def _clients(b: _Build, clients: Any, machines: dict[str, Entry]) -> None:
         name = _text(row.get("name")) or _text(row.get("hostName")) or mac
         entry = b.by_mac.get(mac)
         if entry is None:
-            # a machine without a node, or whose node sees no card (a container on a NAS): by name
+            # a machine without a node, or whose node does not report the card in use (a container
+            # on a NAS, a card without Wake-on-LAN): by name
             called = [str(row.get(k) or "").casefold() for k in ("name", "hostName")]
             entry = next((machines[c] for c in called if c in machines), None)
             if entry is not None:
@@ -237,10 +269,11 @@ def _clients(b: _Build, clients: Any, machines: dict[str, Entry]) -> None:
             entry.vlans.add(vlan)
             b.network(vlan, _text(row.get("networkName")))
         wireless = row.get("wireless") is True
-        to = b.device_names.get(str(row.get("apName" if wireless else "switchName")).casefold())
+        at = _text(row.get("apName" if wireless else "switchName"))
+        to = b.device_names.get(at.casefold()) if at else None
         if to is not None and to is not entry:
             port = None if wireless else _int(row.get("port"))
-            entry.links.append(b.link(to, port, wireless=wireless, ssid=_text(row.get("ssid"))))
+            _connect(entry, b.link(to, port, wireless=wireless, ssid=_text(row.get("ssid"))))
 
 
 def _hosts_by_port(b: _Build) -> None:
@@ -328,8 +361,10 @@ def build(
         _devices(b, read.get("topology"), read.get("devices"))
         _vlans(b, read.get("topology"))
         _uplinks(b, read.get("topology"))
-    known = _machines(b, machines, {n.name: n for n in nodes})
+    macs = (mac_of(r.get("mac")) for read in reads for r in _rows(read.get("clients"), "items"))
+    known = _machines(b, machines, {n.name: n for n in nodes}, {m for m in macs if m})
     for read in reads:
+        _device_names(b, read.get("topology"), read.get("devices"))
         _clients(b, read.get("clients"), known)
     _hosts_by_port(b)
     _subnets(b)
