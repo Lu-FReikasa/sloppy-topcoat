@@ -167,7 +167,7 @@ async def run_named(
     try:
         node = await fixes._live_node(caller)
         for _ in range(wanted):
-            state, output, commit = await _one_run(fixes, caller, node, paths, offline)
+            state, output, commit = await live_run(fixes, caller, node, paths, offline)
             if out.commit and commit != out.commit:
                 out.state = ""  # the live code moved between the runs
                 return out
@@ -182,7 +182,7 @@ async def run_named(
     return out
 
 
-async def _one_run(
+async def live_run(
     fixes: Any, caller: Caller, node: uuid.UUID, paths: list[str], offline: bool
 ) -> tuple[str, str, str]:
     """``(state, output, commit)`` of one run of ``paths``. The lock of the fixes is held only

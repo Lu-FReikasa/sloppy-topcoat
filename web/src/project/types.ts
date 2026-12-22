@@ -212,6 +212,8 @@ export interface IssueFix {
     output?: string;
     job_id?: string;
     notes?: string[];
+    /** red tests of the run that are red on the live code too: they do not fail the fix */
+    known_red?: string[];
   } | null;
   rollout: {
     state?: string;
