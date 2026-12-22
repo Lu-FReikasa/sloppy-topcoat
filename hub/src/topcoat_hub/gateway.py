@@ -141,7 +141,7 @@ WAKE_FAILED_SECONDS = 600.0  # after a wake that timed out, work goes on without
 # how long a model loaded for a request stays for that request before its first use (_kept_for)
 PLACED_SECONDS = 30.0
 CLAIM_SECONDS = 120.0  # how long a part's claim on a node counts before its first turn runs
-_CONTEXT_KEYS = ("application", "conversation_id", "message_id", "task_id")
+_CONTEXT_KEYS = ("application", "conversation_id", "message_id", "task_id", "program_id")
 
 
 def _context_facts() -> dict[str, Any]:
@@ -833,6 +833,10 @@ def split_model(requested: str) -> tuple[str, str | None]:
 
 
 class Gateway:
+    # told when a machine takes up or ends work, for the open pages (work_signal.py); nobody
+    # listens until the app sets it
+    on_work: Callable[[], None] = staticmethod(lambda: None)
+
     def __init__(
         self,
         sessionmaker: async_sessionmaker[AsyncSession],
@@ -1070,18 +1074,23 @@ class Gateway:
     def _track(self, node: str, model: str, kind: str | None = None) -> int:
         """Note that ``node`` works for the hub (a request, or a model load as ``load``)."""
         self._busy_seq += 1
-        label = kind or _WORK_LABEL.get() or ("background" if _IN_BACKGROUND_WORK.get() else "chat")
+        named = _WORK_LABEL.get()
+        label = kind or named or ("background" if _IN_BACKGROUND_WORK.get() else "chat")
         self._busy[self._busy_seq] = {
             "node": node,
             "model": model,
             "kind": label,
             "since": time.time(),
+            # what a load or a wake is for
+            **({"work": named} if kind and named else {}),
             **_context_facts(),
         }
+        self.on_work()
         return self._busy_seq
 
     def _untrack(self, key: int) -> None:
         entry = self._busy.pop(key, None)
+        self.on_work()
         if entry is not None and entry.get("kind") != "load":
             now = time.monotonic()
             self._last_used[(entry["node"], entry["model"])] = now
@@ -1290,7 +1299,8 @@ class Gateway:
         }
 
     def activity(self) -> list[dict[str, Any]]:
-        """The requests and loads running now, oldest first: node, model, kind, seconds."""
+        """The requests and loads running now, oldest first: node, model, kind, seconds, and for a
+        load or a wake the ``work`` it is for, when that has a name."""
         now = time.time()
         return [
             {
@@ -1298,7 +1308,7 @@ class Gateway:
                 "model": b["model"],
                 "kind": b["kind"],
                 "seconds": max(0, int(now - b["since"])),
-                **{k: b[k] for k in _CONTEXT_KEYS if k in b},
+                **{k: b[k] for k in ("work", *_CONTEXT_KEYS) if k in b},
             }
             for b in sorted(self._busy.values(), key=lambda b: b["since"])
         ]
@@ -1593,6 +1603,7 @@ class Gateway:
         finally:
             for key in keys:
                 self._busy.pop(key, None)
+            self.on_work()
         names = ", ".join(woken)
         for name in woken:
             self._wake_failed[name] = time.monotonic()
@@ -2285,10 +2296,12 @@ class Gateway:
 
     def _slot_freed(self) -> None:
         """A place of a node was given back: the queue serves the next request, then the free
-        listeners run (the chat digester starts the chats it had waiting)."""
+        listeners run (the chat digester starts the chats it had waiting). Each runs in an empty
+        context: what it starts is not the work of whoever gave the place back, so it must not
+        inherit their person, program, label or place in the queue."""
         self._pool.poke()
         for listener in list(self.free_listeners):
-            listener()
+            contextvars.Context().run(listener)
 
     def _slot(self, node_id: uuid.UUID, capacity: int | None = None) -> JobQueue:
         """The queue of a node. Its size is what the node reports (``n_parallel`` of its loaded

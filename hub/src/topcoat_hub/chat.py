@@ -579,6 +579,14 @@ REPORT_SHOWN_RULES = (
     '"not checked:" or is left out; never fill such a gap from general knowledge as if it had '
     "been seen."
 )
+# a small model joins what was asked about with whatever a tool returned ("the PC was loud because
+# the audio interface …", live 2026-12-22); causes.py marks what gets through
+CAUSE_RULE = (
+    "Name a cause only if a result, a note or the user says it. That something was there, or "
+    "happened at the same time, is no cause. If nothing shows why, say that the cause is not "
+    'known and what would show it; a guess starts with "probably" ("vermutlich").'
+)
+CAUSE_RULE_COMPACT = "State a cause only if a result shows it; else say it is not known."
 # the model must not write the hub's report card itself or announce a search that did not start
 NO_FAKE_ACTION_RULES = (
     "In this reply you cannot run anything. Never write a report card or a heading like "
@@ -641,6 +649,16 @@ def only_tool_call_text(text: str) -> bool:
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+(?=\S)")
 
 
+def _server_rules(tools: bool, check: bool, compact: bool) -> str:
+    """Only where servers are in play; the small-context prompt stays small."""
+    rules = ""
+    if tools:
+        rules += " " + (COMMAND_RULES_COMPACT if compact else COMMAND_RULES)
+    if tools or check:
+        rules += " " + (CAUSE_RULE_COMPACT if compact else CAUSE_RULE)
+    return rules
+
+
 def system_prompt(
     user_prompt: str | None = None,
     address: str | None = None,
@@ -689,8 +707,7 @@ def system_prompt(
             f"fences only for real code, never around ordinary text or the whole answer. Never "
             f"repeat passwords, keys or account numbers the user shares."
         )
-    if capabilities.tools:  # only where servers are in play; the small-context prompt stays small
-        rules += " " + (COMMAND_RULES_COMPACT if compact else COMMAND_RULES)
+    rules += _server_rules(bool(capabilities.tools), check, compact)
     if capabilities.memory:
         rules += " " + (NOTES_RULES_COMPACT if compact else NOTES_RULES)
     if check and report_shown:

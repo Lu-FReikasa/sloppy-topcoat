@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
+from topcoat_hub import waiting_cards
 from topcoat_hub.models import DEV_ADMIN_ID, AgentTask
 from topcoat_hub.report_store import ReportStore
 
@@ -64,6 +65,9 @@ def test_the_chats_thorough_research_starts_through_the_one_starter(
         continues=None,
         checked=False,
         written="",
+        saved=False,
+        cause_sources=None,
+        cards=waiting_cards.NONE,
         sources={},
         message_id=None,
         research_job=False,

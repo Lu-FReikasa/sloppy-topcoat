@@ -2,7 +2,6 @@
 reported. Read only: a decision goes to the route of its own card. Every read is scoped to the
 caller (D20)."""
 
-from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -142,15 +141,14 @@ async def read_running(
     language: str | None = Query(None, max_length=8),
     user: CurrentUser = Depends(api_user),
 ) -> dict[str, Any]:
-    """What runs now for the person, and for an admin one line per compute node. An answer of its
-    own: it is asked for every few seconds, the list of what waits is not."""
+    """What runs now for the person; for an admin also what the hub and the nodes do by themselves,
+    and one line per compute node. An answer of its own: it is asked for every few seconds, the
+    list of what waits is not."""
     state = services(request)
     async with state.sessionmaker() as db:
         lang = await _language(db, user, language)
-        found = await overview_running.running(db, state, user.uuid, lang)
+        found = await overview_running.running(db, state, user.uuid, lang, everything=user.is_admin)
         return {
-            "running": [
-                {**asdict(r), "since": r.since.isoformat() if r.since else None} for r in found
-            ],
+            "running": [r.told() for r in found],
             "machines": await overview_running.machines(db, state) if user.is_admin else [],
         }

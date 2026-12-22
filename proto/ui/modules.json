@@ -8,6 +8,11 @@
       "admin": false
     },
     {
+      "id": "page.running",
+      "kind": "page",
+      "admin": false
+    },
+    {
       "id": "page.voice",
       "kind": "page",
       "admin": false
