@@ -3230,6 +3230,8 @@ class AgentLoop:
         as "not an action you may confirm", because the finish takes only actions of real nodes.
         The same for a batch or a plan of the project. Returns the other proposals, for the usual
         path."""
+        if (s.scope or {}).get("read_only"):  # a look before an order prepares nothing
+            return proposals
         others: list[dict[str, Any]] = []
         for item in proposals:
             cap = str(item.get("capability") or "").replace("_", ".")
