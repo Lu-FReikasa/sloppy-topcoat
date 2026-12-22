@@ -149,7 +149,13 @@ AmbientCapabilities=
 PrivateTmp=yes
 PrivateDevices=yes
 PrivateNetwork=no
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
+# the command opens netlink sockets only (ss, ip read the kernel's tables through one), no internet
+# and no Unix socket; the connection to the node is handed over open, so it needs none. The two
+# lines below keep that true for 32-bit system calls and for io_uring.
+RestrictAddressFamilies=AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
 RestrictNamespaces=yes
 RestrictRealtime=yes
 LockPersonality=yes
@@ -232,21 +238,30 @@ do_audit() {
 	runuser -u "$RO_USER" -- bash -c '
 		timeout 180 grep -rIlsE "(password|passwd|secret|token|api[_-]?key)[[:space:]]*[=:]" /etc /opt /srv /var/www /var/lib /var/log 2>/dev/null | head -200' || true
 	echo
-	echo "== local sockets it may connect to (a program behind a socket acts for whoever connects)"
-	writable_sockets "$RO_USER"
-	echo
-	echo "== abstract sockets (no file permissions: every local process may connect)"
-	abstract_sockets
+	echo "== local sockets"
+	if unit_opens_unix_sockets "$UNITDIR/topcoat-readshell@.service"; then
+		echo "  The installed unit lets the shell open Unix sockets. Run: sudo bash $0"
+		echo "  Until then it may connect to (a program behind a socket acts for whoever connects):"
+		writable_sockets "$RO_USER"
+		echo "  and to these abstract sockets (no file permissions):"
+		abstract_sockets
+	else
+		echo "  none: the unit does not let the shell open Unix sockets"
+	fi
 	echo
 	echo "== what to do with the list"
 	echo "  chmod o-r FILE              (when nothing else needs it world-readable)"
 	echo "  HIDE_PATHS=\"/dir /dir2\" bash $0   (makes whole directories invisible to the shell)"
 	echo "  The Topcoat secret filter masks most credentials in the output as well, but it is a"
 	echo "  second line of defence, not the first."
-	echo "  A socket in the list: check that the service behind it only answers questions (or checks"
-	echo "  who asks); if not, remove the write permission for others (chmod o-w, or the service's own"
-	echo "  socket settings) or put the socket in HIDE_PATHS. Sockets the read user may not connect to"
-	echo "  are not listed."
+}
+
+# unit_opens_unix_sockets FILE: does the unit in FILE let its command open Unix sockets (its
+# RestrictAddressFamilies names AF_UNIX, or there is none)?
+unit_opens_unix_sockets() {
+	local line
+	line=$(grep '^RestrictAddressFamilies=' "$1" 2>/dev/null) || return 0
+	case $line in *AF_UNIX*) return 0 ;; *) return 1 ;; esac
 }
 
 # socket_paths: the paths of the Unix sockets on this machine, one per line, each once. The
