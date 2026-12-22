@@ -146,6 +146,131 @@ def _password_adjacent(text: str) -> bool:
     return False
 
 
+# Values that stand where a command, a table or a short label puts a password, without the word
+# "password" and a verb in front
+_LABEL_WORD = r"(?:passwort|password|passwd|kennwort|passphrase|secret|\bpwd|\bpsk)"
+_KEY_WORD = r"(?:(?:api|access|secret)[ _\-]?(?:key|token|schlüssel)|\btoken)"
+_WHO = r"(?:login|zugang|zugangsdaten|credentials?|anmeldung|user(?:[ ]?name)?|benutzer(?:name)?)"
+_NOT_WHO = r"(?!(?:page|form|story|stories|space|agent|file|group|interface|seite|gruppe)\b)"
+_CELL = r"[ \t*`]{0,8}"
+# the first cell of a row: a few words may stand before the label ("Admin password", "WLAN-…")
+_ROW = rf"\|{_CELL}(?:[\w\-./]{{1,30}}[ \t]+){{0,3}}[\w\-./]{{0,30}}?"
+_ROW_END = rf"(?:[ \t]+\([^()|\n]{{1,40}}\))?[ \t*`:]{{0,8}}\|{_CELL}"
+_BLANK = r"[ \t]"
+_QUOTED = r"\"[^\"\n]{3,200}\"|'[^'\n]{3,200}'"
+_ARGUMENT = rf"(?P<value>{_QUOTED}|[^\s]{{3,}})"  # one argument of a command, quoted or not
+
+
+def _gap(length: int, but: str = "|;&") -> str:
+    """Other arguments of the same command, which a backslash carries on to the next line."""
+    return rf"(?:[^\n{but}]|\\\r?\n){{0,{length}}}?"
+
+
+# What a value is worth: ``COMMAND`` any that is no placeholder, ``PLAIN`` also not the name of a
+# method ("WPA2-PSK: AES"), ``LOOK`` only one that looks like a password (a digit, a capital inside)
+_COMMAND, _PLAIN, _LOOK = range(3)
+
+# (pattern, what counts as a value, what stands before it stays)
+_SHOWN: tuple[tuple[re.Pattern[str], int, bool], ...] = tuple(
+    (re.compile("(?i)" + pattern), counts, keep)
+    for pattern, counts, keep in (
+        (  # mysql -u root -pVALUE; a published port, "-print" and the "-P" of the port are none
+            rf"\b(?:mysql|mariadb)[\w\-]*[ \t]{_gap(200)}(?<=[ \t])(?-i:-p)"
+            r"(?![\d.]*:\d|(?:r|rint0?|ath|rune|erm|ort)\b)" + _ARGUMENT,
+            _COMMAND,
+            True,
+        ),
+        (  # curl -u user:VALUE, also behind other short flags (-sku)
+            rf"\bcurl\b{_gap(300, '|;')}[ \t](?:-[a-z]{{0,8}}u|--(?:proxy-)?user(?![\w\-]))[ \t=]*"
+            r"(?P<quote>[\"'])?[^\s:\"']{1,64}:(?!//)"
+            r"(?P<value>(?(quote)(?:(?!(?P=quote))[^\n]){1,200}|[^\s\"']+))",
+            _COMMAND,
+            True,
+        ),
+        (rf"\bredis-cli\b{_gap(200)}[ \t](?-i:-a)[ \t]+{_ARGUMENT}", _COMMAND, False),
+        (  # smbclient -U user%VALUE
+            rf"\b(?:smbclient|rpcclient)\b{_gap(200)}[ \t](?-i:-U)[ \t]*[\"']?[^\s%\"']{{1,64}}%"
+            r"(?P<value>[^\s\"']{3,})",
+            _COMMAND,
+            True,
+        ),
+        (rf"\bsshpass\b{_gap(60)}[ \t](?-i:-p)[ \t]*{_ARGUMENT}", _COMMAND, False),
+        (
+            rf"\bnmcli\b{_gap(200)}[ \t](?:password|[\w\-.]{{0,30}}psk)[ \t]+{_ARGUMENT}",
+            _COMMAND,
+            False,
+        ),
+        (  # | password | VALUE |, one word: a sentence in the cell explains the field
+            rf"{_ROW}{_LABEL_WORD}{_ROW_END}(?P<value>[^\s|`*][^\s|]{{2,80}}?)(?={_CELL}\|)",
+            _LOOK,
+            True,
+        ),
+        (  # | API key | VALUE |: longer, a count of tokens is none
+            rf"{_ROW}{_KEY_WORD}{_ROW_END}"
+            rf"(?P<value>(?=[^\s|]*[a-z])[^\s|`*][^\s|]{{7,200}}?)(?={_CELL}\|)",
+            _LOOK,
+            True,
+        ),
+        # | PIN | 4711 |: digits only, a table of an electronics project names its pins too
+        (rf"{_ROW}\bpin{_ROW_END}(?P<value>\d{{4,12}})(?={_CELL}\|)", _LOOK, True),
+        (  # psk = VALUE; after a colon a short plain word only where the line ends
+            r"(?<![\w\-])(?:[\w\-]{0,20}[_\-])?(?:psk|pre-?shared[ _\-]?key)[\"']?"
+            rf"(?:{_BLANK}*=|{_BLANK}*:(?={_BLANK}*(?:[\"']|[^\s]{{8}}|[^\s]*\d|[^\s]+{_BLANK}*(?:\n|$))))"
+            rf"{_BLANK}*{_ARGUMENT}",
+            _PLAIN,
+            False,
+        ),
+        (  # WPA2 key: VALUE, a plain word only where the line ends
+            r"\b(?:wpa\d?|wlan|wi-?fi)[ \-]?(?:key|schlüssel)"
+            rf"{_BLANK}*[=:]{_BLANK}*(?P<value>{_QUOTED}|[^\s]{{8,}}(?={_BLANK}*(?:\n|$)))",
+            _PLAIN,
+            False,
+        ),
+        (  # WPA2 key VALUE
+            r"\b(?:wpa\d?|wlan|wi-?fi)[ \-]?(?:key|schlüssel)"
+            rf"(?:{_BLANK}*[=:]{_BLANK}*|{_BLANK}+(?:(?:is|ist|lautet){_BLANK}+)?)"
+            r"(?P<value>[^\s]{4,})",
+            _LOOK,
+            False,
+        ),
+        (  # login admin / VALUE
+            rf"\b{_WHO}(?:{_BLANK}{{0,8}}:)?{_BLANK}{{1,8}}{_NOT_WHO}[^\s/]{{1,64}}{_BLANK}{{1,8}}/{_BLANK}+"
+            r"(?P<value>[^\s]{4,})",
+            _LOOK,
+            False,
+        ),
+        (  # the api key is VALUE; "api_key: VALUE" is a line of a configuration (_KEY_VALUE)
+            r"\b(?:api|access|secret)(?:[ _\-]?(?:key|token|schlüssel)"
+            rf"{_BLANK}+(?:is|ist|lautet){_BLANK}*:?"
+            rf"|(?:[ ](?:key|token)|[ _\-]?schlüssel){_BLANK}*[=:])"
+            rf"{_BLANK}*(?P<value>[^\s]{{4,}})",
+            _LOOK,
+            False,
+        ),
+    )
+)
+# what a guide writes where the reader puts the password: $DB_PASS, ${PASS}, <password>, {{ pw }}
+_PLACEHOLDER = re.compile(
+    r"\$\{?[A-Z_][A-Z0-9_]*\}?|\$\{\w+\}|\$(?:\w*_)?(?:pass(?:word|wd)?|pwd?|secret|key|token)"
+    r"|\$\(.*|<[^<>]*>?|\{\{.*|%\w+%"
+)
+# a method, a type, a version, a date, an address or the name of a variable: no password
+_METHOD = re.compile(
+    r"(?i:wpa\d?(?:[/\-]\w+)*|aes[\-\d]*(?:-\w+)?|tkip|ccmp|sha-?\d+|md5|bcrypt\d?|argon2\w*|oauth\d?"
+    r"|oidc|jwt|http/?\d?|base64|(?:var)?char\(\d+\)?|v?\d+(?:\.\d+)+|\d{4}-\d\d-\d\d|#\d+)"
+    r"|[A-Z]+(?:_[A-Z]+)+"
+)
+
+
+def _is_shown(m: re.Match[str], counts: int) -> bool:
+    bare = m.group("value").strip(".,;:!?)(\"'`*_ \t")
+    if len(bare) < 3 or bare.lower() in _NOT_A_VALUE or _PLACEHOLDER.fullmatch(bare):
+        return False
+    if counts != _COMMAND and _METHOD.fullmatch(bare):
+        return False
+    return counts != _LOOK or any(c.isdigit() for c in bare) or any(c.isupper() for c in bare[1:])
+
+
 # A hash-like word: seven or more hex characters with both letters and digits (a commit).
 _COMMIT = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b")
 # The assistant's own acts and words are not what the user said or confirmed.
@@ -249,6 +374,8 @@ def check(text: str, prose: bool = False) -> str | None:
             return name
     if not prose and _password_adjacent(text):
         return "password"
+    if any(_is_shown(m, counts) for p, counts, _ in _SHOWN for m in p.finditer(text)):
+        return "password"
     for m in _IBAN.finditer(text):
         if _iban_ok(m.group()):
             return "iban"
@@ -275,7 +402,7 @@ _NAME_HINTS = (
     r"auth(?:orization)?|access[_-]?key|session[_-]?id|cookie"
 )
 _KEY_VALUE = re.compile(
-    r"(?i)(?P<key>[A-Za-z0-9_.\-]*(?:" + _NAME_HINTS + r")[A-Za-z0-9_.\-]*)"
+    r"(?i)(?<![A-Za-z0-9_.\-])(?P<key>[A-Za-z0-9_.\-]*(?:" + _NAME_HINTS + r")[A-Za-z0-9_.\-]*)"
     r"(?P<sep>[\"']?[ \t]*[=:][ \t]*)"
     r"(?P<value>\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s,;}\]]+)"
 )
@@ -313,6 +440,23 @@ def without_paths(text: str) -> str:
     return _LONG_TOKEN.sub(lambda m: " " if is_path(m.group()) else m.group(), text)
 
 
+def _without_shown(text: str) -> tuple[str, int]:
+    """``text`` without the values of :data:`_SHOWN`, and how many there were."""
+    count = 0
+    for pattern, counts, keep in _SHOWN:
+
+        def shown(m: re.Match[str], counts: int = counts, keep: bool = keep) -> str:
+            nonlocal count
+            if "[REDACTED" in m.group("value") or not _is_shown(m, counts):
+                return m.group()
+            count += 1
+            before = m.group()[: m.start("value") - m.start()] if keep else ""
+            return f"{before}[REDACTED:password]"
+
+        text = pattern.sub(shown, text)
+    return text, count
+
+
 def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
     """``text`` with everything that looks like a secret **removed** (not pseudonymised), and
     the names of the rules that fired (never the values). Used by the redaction layer and the
@@ -342,6 +486,9 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
         hit("secret_value")
         return f"{m.group('key')}{m.group('sep')}{REDACTED}"
 
+    text, shown = _without_shown(text)
+    if shown:
+        hit("password")
     text = _KEY_VALUE.sub(key_value, text)
     sub(_CLI_FLAG, "secret_value", rf"\1{REDACTED}")
 

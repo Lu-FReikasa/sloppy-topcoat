@@ -94,6 +94,14 @@ const HISTORY = [
 const DIFF = ["@@ -4,5 +4,5 @@", " [C]Walking down the [G]road tonight", "-[D]Walking down the [C]road tonight and on and on until the morning comes", "+[F]Walking down the [C]road tonight and on and on until the morning comes", " {end_of_verse}"];
 // a proposed change as the hub words it (sheets/changes.py): one line changed, one part gone, one new
 const CHANGE = {"before": {"title": "A Long Song About The Road And The River At Night", "artist": "Example Band A", "key": "C", "capo": 0, "sections": [{"index": 0, "kind": "verse", "label": "Verse 1", "repeat_of": null, "lines": [{"segments": [{"chord": "C", "text": "Walking down the "}, {"chord": "G", "text": "road tonight"}]}, {"segments": [{"chord": "D", "text": "Counting all the "}, {"chord": "C", "text": "lamps until the morning comes"}]}]}, {"index": 1, "kind": "chorus", "label": "Chorus", "repeat_of": null, "lines": [{"segments": [{"chord": "F", "text": "Over the "}, {"chord": "C", "text": "river and home"}]}, {"segments": [{"chord": "Am", "text": "Nobody "}, {"chord": "G", "text": "waits there"}]}]}, {"index": 2, "kind": "other", "label": "Other", "repeat_of": null, "lines": [{"comment": "quiet"}]}]}, "after": {"title": "A Long Song About The Road And The River At Night", "artist": "Example Band A", "key": "C", "capo": 0, "sections": [{"index": 0, "kind": "verse", "label": "Verse 1", "repeat_of": null, "lines": [{"segments": [{"chord": "C", "text": "Walking down the "}, {"chord": "G", "text": "road tonight"}]}, {"segments": [{"chord": "F", "text": "Counting all the "}, {"chord": "C", "text": "lights until the morning comes"}]}]}, {"index": 1, "kind": "chorus", "label": "Chorus", "repeat_of": null, "lines": [{"segments": [{"chord": "F", "text": "Over the "}, {"chord": "C", "text": "river and home"}]}, {"segments": [{"chord": "Am", "text": "Nobody "}, {"chord": "G", "text": "waits there"}]}]}, {"index": 2, "kind": "bridge", "label": "Bridge", "repeat_of": null, "lines": [{"segments": [{"chord": "Am", "text": "Hold the "}, {"chord": "F", "text": "line "}, {"chord": "G", "text": "here"}]}]}]}, "sounding": false, "shift": 0, "parts": [{"state": "changed", "old": 0, "new": 0, "lines": [{"state": "same", "old": 0, "new": 0}, {"state": "changed", "old": 1, "new": 1}]}, {"state": "same", "old": 1, "new": 1, "lines": []}, {"state": "removed", "old": 2, "new": null, "lines": [{"state": "removed", "old": 0, "new": null}]}, {"state": "added", "old": null, "new": 2, "lines": [{"state": "added", "old": null, "new": 0}]}], "notes": [{"op": "changed", "what": "both", "old": "Counting all the lamps until the morning comes", "new": "Counting all the lights until the morning comes", "old_chords": "D C", "new_chords": "F C", "part": "Verse 1", "kind": "verse", "line": 2}, {"op": "removed", "what": "part", "part": "Other", "kind": "other", "side": "after", "near": "Chorus", "near_kind": "chorus", "count": 1, "chords": false}, {"op": "added", "what": "part", "part": "Bridge", "kind": "bridge", "side": "after", "near": "Chorus", "near_kind": "chorus", "count": 1, "chords": true}], "same_fields": ["title", "artist", "key", "capo"], "same_parts": 1, "complete": true};
+// the content of the new and the deleted part, folded on the card: a long line, one without a break, a note
+CHANGE.notes[1].lines = CHANGE.before.sections[2].lines;
+CHANGE.notes[2].lines = [
+  ...CHANGE.after.sections[2].lines,
+  { segments: [{ chord: "Am", text: "Hold the line until the very last lamp goes out " }, { chord: "F", text: "and the road is dark again" }] },
+  { segments: [{ chord: "C#m7b5/G#", text: "o".repeat(90) }] },
+];
+CHANGE.notes[2].count = CHANGE.notes[2].lines.length;
 const PROPOSAL = "22222222-2222-4222-8222-222222222222"; // the address takes a real id only
 const PROPOSED = {
   sheet_id: "s1", title: SHEETS[0].title, state: "open", version: null, change: CHANGE,
@@ -171,6 +179,9 @@ function measureCard() {
   const host = document.querySelector("[data-testid=sheet-proposed] [data-trusted-surface]");
   const root = host?.shadowRoot;
   if (!root || root.querySelectorAll("button").length < 2) return null;
+  const folds = [...root.querySelectorAll(".change-notes details")];
+  if (folds.length !== 2) return [`card: ${folds.length} folded contents for 2 parts`];
+  for (const d of folds) d.open = true;
   const right = Math.min(host.getBoundingClientRect().right, window.innerWidth) + 0.5;
   return [...root.querySelectorAll("button, a, p, li, h3, summary")]
     .filter((el) => el.getClientRects().length && el.getBoundingClientRect().right > right)
@@ -301,6 +312,8 @@ try {
       await shot("proposal-card");
       const offered = await page.evaluate(measureWide, "[data-testid=sheet-proposed]");
       const buttons = await page.evaluate(measureCard);
+      await page.evaluate(() => document.querySelector("[data-trusted-surface]")?.scrollIntoView({ block: "end" }));
+      await shot("proposal-card-open");
       runs++;
       if (!offered || !buttons) fail(`${where} proposal`, "no proposed change with its card");
       else for (const o of [...offered.out, ...buttons]) fail(`${where} proposal`, o);

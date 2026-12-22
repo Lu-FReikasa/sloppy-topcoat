@@ -291,7 +291,8 @@ async def wire_knowledge(app: FastAPI, settings: Settings) -> asyncio.Task[None]
     s.tools.worktrees = s.devrepos
     # the person's own steps on local repositories run through the tool service (D76)
     s.devrepos.tools = s.tools
-    s.github = GitHubService(settings, s.devrepos)
+    # its search text passes the same private-data check as a web query
+    s.github = GitHubService(settings, s.devrepos, s.tools.input_guard)
     return embedder_watch
 
 
@@ -398,6 +399,7 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
     s.voice.background_after = lambda: s.settings.voice_background_after_seconds
     s.voice.hold_ms = lambda: s.settings.voice_route_hold_ms
     s.voice.pause_ms = lambda: s.settings.voice_pause_ms
+    s.voice.pronunciation = lambda: s.settings.voice_pronunciation
     s.voice.bus = s.bus
     # no fill reload of a model while someone talks (D127, speed and residency)
     s.gateway.voice_talking = s.voice.talking
@@ -447,6 +449,14 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
         settings,
         idle=lambda: s.memory.activity.idle_for(settings.lab_digest_quiet_seconds),
     )
+
+
+async def _settle_unheard(state: Any, settings: Settings) -> None:
+    """Take in the ends of requests that nobody heard, for example because the hub went down."""
+    store = ProjectStore(state.sessionmaker, SYSTEM, settings.hub_timezone)
+    requests = MessageService(store, state.agents, state.proposals)
+    if settled := await requests.settle_unheard():
+        log.warning("requests: %d end(s) nobody had filed were taken in", settled)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -565,6 +575,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception:
             log.exception("akten: catching up failed")
         if settings.agent_enabled:
+            await _settle_unheard(s, settings)  # before recover(): that files its own ends
             resumed = await s.agents.recover()
             if resumed:
                 log.info("agent: continuing %d task(s) a restart interrupted", resumed)

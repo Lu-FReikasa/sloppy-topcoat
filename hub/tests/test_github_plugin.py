@@ -6,6 +6,7 @@ hub's own tool is a stand-in that records what reached it."""
 import uuid
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH, TEST_DB_URL
@@ -173,3 +174,22 @@ def test_another_user_needs_a_grant_that_names_it(client: TestClient, connect: A
     assert offered(client, adapter, user) == [("github-plugin", node_id)]
     assert call(client, adapter, user, uuid.UUID(node_id))["output"]["prs"] == [{"number": 7}]
     node.close()
+
+
+def test_a_search_text_with_private_data_reaches_neither_way(
+    client: TestClient, connect: Any
+) -> None:
+    """The plug-in's calls go through the tool service, the hub's own tool has the same check."""
+    admin = Caller(make_user(TEST_DB_URL, "gh-admin3")[0], True, "agent")
+    adapter, _, node_id, _, node = setup(client, connect)
+
+    async def search(query: str) -> dict[str, Any]:
+        asked = {"what": "search_code", "query": query}
+        return await adapter.invoke(admin, uuid.UUID(node_id), gh.CAPABILITY, asked)
+
+    with pytest.raises(ToolError) as e:  # the plug-in node's own name
+        client.portal.call(search, "github-plugin timeout")
+    assert e.value.code == "private_data" and node.capability_calls == []
+    client.portal.call(search, "def run_tool")
+    assert len(node.capability_calls) == 1
+    assert client.app.state.github.input_guard is client.app.state.tools.input_guard  # type: ignore[attr-defined]

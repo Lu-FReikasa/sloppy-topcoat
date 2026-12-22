@@ -290,6 +290,20 @@ async def carded(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID | None
     return found is not None
 
 
+async def saved_at_once(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) -> bool:
+    """Whether the sheet change of this run is saved already (under the person's scope, D150)."""
+    results = list(
+        await db.scalars(
+            select(AgentProposal.result).where(
+                AgentProposal.user_id == user_id,
+                AgentProposal.task_id == task_id,
+                AgentProposal.kind == SHEET_EDIT,
+            )
+        )
+    )
+    return bool(results) and all((r or {}).get("scope") for r in results)
+
+
 async def apply(
     sm: async_sessionmaker[AsyncSession],
     user_id: uuid.UUID,
