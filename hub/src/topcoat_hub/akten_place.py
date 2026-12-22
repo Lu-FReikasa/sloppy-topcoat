@@ -172,7 +172,8 @@ def named_place(text: str, d: akten.Desk) -> str:
     for key, p in sorted(d.keys.items(), key=lambda kp: -len(kp[1].title)):
         title = re.escape(p.title)
         near = (
-            rf"\b{_PLACE_WORD}\s+{_QUOTE}{title}(?!\w)",
+            # "in case backup fails" names no case
+            rf"(?<!\bin )\b{_PLACE_WORD}\s+{_QUOTE}{title}(?!\w)",
             rf"(?<!\w){title}{_QUOTE}[\s-]{_PLACE_WORD}\b",
         )
         if any(re.search(n, text, re.I) for n in near):

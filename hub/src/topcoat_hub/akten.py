@@ -911,24 +911,20 @@ class TurnFilings:
         by: str,
     ) -> None:
         """The turn leaves its place: its orders go back to Secretary, where orders without a
-        place wait."""
-        from topcoat_hub.secretary import PROJECT_TITLE
+        place wait. It is made when every order so far was filed at once and none waited there."""
+        from topcoat_hub.project_store import ProjectStore
+        from topcoat_hub.secretary import waiting_room
 
         if before is None:
             return
-        waiting = await db.scalar(
-            select(Project)
-            .where(
-                owned(Project, user_id),
-                Project.title.in_(PROJECT_TITLE.values()),
-                Project.trashed_at.is_(None),
-            )
-            .limit(1)
-        )
+        orders = await _orders_of(db, user_id, conversation_id, message_id, before)
+        if not orders:
+            return
+        waiting = await db.get(Project, await waiting_room(ProjectStore(self.sm), user_id))
         if waiting is None:
             return
         actor = _actor(by, conversation_id, message_id)
-        for order in await _orders_of(db, user_id, conversation_id, message_id, before):
+        for order in orders:
             await _move_chain(db, user_id, order, waiting, actor)
             order.project_id = None
 

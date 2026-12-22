@@ -369,7 +369,7 @@
   },
   "hostRead": {
     "heading": "Dateien auf diesem Rechner lesen",
-    "intro": "Die Ordner, aus denen der Assistent auf diesem Rechner Dateien lesen darf. Er kann sie auflisten und Textdateien lesen, Passwörter und Schlüssel sind verdeckt, und er schreibt nie. Nichts ist lesbar, bevor du hier einen Ordner speicherst. Dateien, die nach Geheimnissen aussehen (Schlüssel, .env-Dateien, Zugangsdaten, Browserprofile), bleiben auch innerhalb eines Ordners gesperrt. Der Node liest mit den Rechten seines eigenen Dienstkontos: Was dieses Konto nicht lesen darf, bleibt unlesbar, bis Sie das Recht auf dem Rechner vergeben (siehe Node-Installationsanleitung, Abschnitt 10a).",
+    "intro": "Die Ordner, aus denen der Assistent auf diesem Rechner Dateien lesen darf. Er kann sie auflisten und Textdateien lesen, Passwörter und Schlüssel sind verdeckt, und er schreibt nie. Nichts ist lesbar, bevor du hier einen Ordner speicherst. Dateien, die nach Geheimnissen aussehen (Schlüssel, .env-Dateien, Zugangsdaten, Browserprofile), bleiben auch innerhalb eines Ordners gesperrt. Der Node liest mit den Rechten seines eigenen Dienstkontos: Was dieses Konto nicht lesen darf, bleibt unlesbar, bis du das Recht auf dem Rechner vergibst (siehe Node-Installationsanleitung, Abschnitt 10a).",
     "none": "Kein Ordner ist freigegeben: Der Assistent kann auf diesem Rechner keine Datei lesen.",
     "remove": "{{path}} entfernen",
     "removeShort": "Entfernen",
