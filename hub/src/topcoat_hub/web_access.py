@@ -28,7 +28,11 @@ WEB_CAPABILITIES = (SEARCH, FETCH)
 # go into a model's context)
 IMAGES = "web.images"
 IMAGE = "web.image"
-GUARDED = (SEARCH, FETCH, IMAGES, IMAGE)  # every input of these is checked for private data
+# the code search of github.read goes to GitHub: its query is checked like a web query (the hub's
+# own tool, github_access, and the plug-in of a node both come through here)
+GITHUB = "github.read"
+GUARDED = (SEARCH, FETCH, IMAGES, IMAGE, GITHUB)  # what these send out is checked for private data
+QUERIES = (SEARCH, IMAGES, GITHUB)  # these send a search text, the others a URL
 HUB_ONLY = frozenset({IMAGE})
 MAX_IMAGE_SEARCHES = 3  # per run
 # the hub tool that has the hub fetch a picture for a report (message_tools.IMAGE): its URL leaves
@@ -69,7 +73,7 @@ def is_web(capability: str) -> bool:
 
 def outgoing_text(capability: str, tool_input: dict[str, Any]) -> str:
     """The part of an input that leaves the network: the query, or the URL."""
-    key = "query" if capability in (SEARCH, IMAGES) else "url"
+    key = "query" if capability in QUERIES else "url"
     return str(tool_input.get(key) or "")
 
 
@@ -104,7 +108,7 @@ async def guard(
         raise ToolError(
             422,
             "private_data",
-            f"the {'query' if capability in (SEARCH, IMAGES) else 'URL'} contains private data "
+            f"the {'query' if capability in QUERIES else 'URL'} contains private data "
             f"({', '.join(kinds)}) and would leave the network: ask again about the public thing "
             "only, without host names, addresses, user names or secrets",
         )
@@ -114,7 +118,8 @@ def make_guard(
     names: PrivateNames | None,
 ) -> Callable[[str, dict[str, Any], uuid.UUID], Awaitable[None]]:
     """The guard as ``ToolService`` runs it for every call, whoever makes it (the agent, the chat
-    check, the REST API): a web capability's input is checked, any other passes."""
+    check, the REST API): the input of a web capability and the query of ``github.read`` are
+    checked, any other passes."""
 
     async def check(capability: str, tool_input: dict[str, Any], user_id: uuid.UUID) -> None:
         if capability in GUARDED:

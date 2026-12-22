@@ -441,6 +441,10 @@ def state_tool() -> dict[str, Any]:
     }
 
 
+# of a loaded model; ram_used_mb is its part of the machine's RAM in use
+_MODEL_FIELDS = ("name", "vram_used_mb", "ram_used_mb", "context_length", "n_parallel")
+
+
 def _machine_row(node: Any, view: dict[str, Any], tools: int, *, full: bool) -> dict[str, Any]:
     """One machine as the agent sees it. The short form (all machines at once) is a few readable
     values per machine, so ten machines stay inside the tool's excerpt (an excerpt that is cut made
@@ -467,12 +471,7 @@ def _machine_row(node: Any, view: dict[str, Any], tools: int, *, full: bool) -> 
                 for g in view["gpus"]
             ],
             "loaded_models": [
-                {
-                    k: m.get(k)
-                    for k in ("name", "vram_used_mb", "context_length", "n_parallel")
-                    if m.get(k) is not None
-                }
-                for m in view["loaded"]
+                {k: m.get(k) for k in _MODEL_FIELDS if m.get(k) is not None} for m in view["loaded"]
             ],
             "loading": [m if isinstance(m, str) else m.get("name") for m in view["loading"]],
             "models": [m.get("name") for m in view.get("models") or []],
@@ -827,7 +826,13 @@ class TopcoatService:
             )
         if wanted and not machines:
             raise ToolError(404, "not_found", f"no machine named {wanted!r}")
-        out["all_machines"] = machines
+        servers = out.pop("connected_servers_with_tools_you_may_run")
+        # the machines first: the lists of tools are long, and what is asked for stood behind them
+        # (live F8 u-v1222); for one machine only its own tools
+        out = {"all_machines": machines, **out}
+        out["connected_servers_with_tools_you_may_run"] = [
+            row for row in servers if not wanted or row["node"] == wanted
+        ]
         out["note"] = (
             "all_machines describes every node of the hub from what the hub itself knows: state "
             "('available' means connected and working), memory, load, GPUs and the loaded models. "

@@ -32,6 +32,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from topcoat_hub.config import Settings
@@ -255,7 +256,8 @@ SCHEMA: dict[str, Any] = {
         "query": {
             "type": "string",
             "maxLength": 200,
-            "description": "what=search_code: the search text",
+            "description": "what=search_code: the search text (it goes to GitHub: no host names, "
+            "addresses, user names or secrets)",
         },
         "find": {
             "type": "string",
@@ -426,8 +428,15 @@ class GitHubService:
     """The tool. The repositories are the ones registered on the Repositories page (E6-01): one
     way in, one place for the token (encrypted, per person)."""
 
-    def __init__(self, settings: Settings, repos: Any = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        repos: Any = None,
+        input_guard: Callable[[str, dict[str, Any], uuid.UUID], Awaitable[None]] | None = None,
+    ) -> None:
         self.settings = settings
+        # the private-data check of what goes out (web_access.make_guard), as in ToolService
+        self.input_guard = input_guard
         # the registered repositories (devrepos.DevRepoStore); None = none
         self.repos = repos
 
@@ -492,6 +501,8 @@ class GitHubService:
         if what not in WHATS:
             raise ToolError(422, "invalid_input", f"what must be one of: {', '.join(WHATS)}")
         args = self._check(tool_input)
+        if self.input_guard is not None:
+            await self.input_guard(capability, tool_input, caller.user_id)
         reader = await self._pick(caller, str(tool_input.get("repo") or "").strip())
         try:
             out = await self._run(reader, str(what), args)
