@@ -186,10 +186,12 @@ function Notice({
 }: CardProps & { item: WaitingItem; onOpen: (target: Target) => void }) {
   const { t } = useTranslation();
   const { module, props = {} } = item.open;
+  // the line of a confidential Akte names only the Akte; what it is about is read on this click
+  const told = [item.item?.title, item.item?.summary].filter(Boolean).join("\n");
   const seen = () => api.resolveInboxItem(item.ref_id).then(() => onDecided(t("home.wasSeen")), onError);
   return (
     <>
-      <p className="home-text">{item.summary || item.title}</p>
+      <p className="home-text">{item.summary || told || item.title}</p>
       <div className="home-actions">
         {module && (
           <button type="button" className="primary" onClick={() => onOpen({ module, props })}>
