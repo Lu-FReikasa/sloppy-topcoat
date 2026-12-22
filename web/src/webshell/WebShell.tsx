@@ -7,6 +7,7 @@ import { LanguageSwitch } from "../components/LanguageSwitch";
 import { CommandPalette, type PaletteEntry } from "../desktop/CommandPalette";
 import { useWaitingCount } from "../home/useOverview";
 import { DOC_MODULE } from "../desktop/docs";
+import { WorkCounter } from "../home/WorkCounter";
 import { navViews, programInfo, programTitle, viewTitle } from "../desktop/programs";
 import { placeOf, startKey, type ProgramView } from "../desktop/state";
 import { allThemes, resolveTheme, safeCss } from "../desktop/theme";
@@ -386,6 +387,7 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
                 <WaitingMarks {...marks} />
               </button>
             )}
+            <WorkCounter api={api} tick={ctx.inboxTick} />
             <ul className="ws-nav-list">{programs.map(programLink)}</ul>
           </nav>
           <main className="ws-main">

@@ -103,6 +103,9 @@ the machine they run on. A node belongs to the machine its name points at (`tool
 CPU figure is the heartbeat field `cpu_util` (all logical processors together; a node that cannot
 measure it, or an older one, sends none and the page says so).
 
+The same page has the **infrastructure map** (D154): switches, access points, hosts, virtual machines, clients and
+VLANs in one picture (`hub/src/topcoat_hub/infra_map.py`, `web/src/infra/`).
+
 ## Hand-overs and their Akte
 
 Every hand-over from one application to another keeps a file (an *Akte*, `handover_file.py`): the

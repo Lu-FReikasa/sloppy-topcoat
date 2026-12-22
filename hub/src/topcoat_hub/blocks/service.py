@@ -8,7 +8,7 @@ import asyncio
 import json
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -53,7 +53,7 @@ from topcoat_hub.gateway import (
     GatewayError,
     Placement,
 )
-from topcoat_hub.job_log import job_context
+from topcoat_hub.job_log import job_context, set_job_context
 from topcoat_hub.report_doc import ReportInput, build_document
 from topcoat_hub.report_store import ReportError, ReportStore, utcnow
 from topcoat_hub.tools import Caller, ToolError
@@ -118,6 +118,18 @@ def _tell_into(ports: "HubBlockPorts", engine: BlockEngine) -> None:
     ports.on_event = lambda what, data: engine._event(
         "activity", {"path": engine._at, "what": what, "data": data}
     )
+
+
+# programs another part of the hub starts for a moment inside its own work: they are part of it
+HELPERS = frozenset({"find_passages"})
+
+
+async def _own_work(run: "LiveBlockRun", work: Coroutine[Any, Any, None]) -> None:
+    """Drive a run under its own name. It keeps the context it was started in, but its requests
+    are its own work, not that of the chat that started it ("Running now", D153)."""
+    if run.function not in HELPERS:
+        set_job_context(program_id=run.run_id)
+    await work
 
 
 class HubBlockPorts:
@@ -927,6 +939,10 @@ class BlockService:
         ]
         return list(reversed(mine))
 
+    def owners(self) -> dict[str, uuid.UUID]:
+        """Whose the runs are that the hub still holds, by run."""
+        return {str(r.run_id): r.user_id for r in self._runs.values()}
+
     def get(self, user_id: uuid.UUID, run_id: uuid.UUID) -> LiveBlockRun | None:
         run = self._runs.get(run_id)
         return run if run is not None and run.user_id == user_id else None
@@ -1000,7 +1016,7 @@ class BlockService:
                     KEEP_FINISHED_SECONDS, self._runs.pop, run.run_id, None
                 )
 
-        run.task = asyncio.ensure_future(drive())
+        run.task = asyncio.ensure_future(_own_work(run, drive()))
         return run
 
     def _release_hold(self, ports: HubBlockPorts) -> None:

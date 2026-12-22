@@ -21,7 +21,7 @@ The navigation has seven areas (#182, #183). Every view has one entry:
 
 | area (key) | for | views |
 |---|---|---|
-| Start (`chat`) | everyone | Overview, Chat, Archive, Incognito, Voice |
+| Start (`chat`) | everyone | Overview, Running now, Chat, Archive, Incognito, Voice |
 | Cases (`project`) | everyone | Cases, Results (every report and document, unread first), New research |
 | Sheets (`sheets`) | everyone | Sheets |
 | Knowledge (`wiki`) | everyone | Handbook, Infrastructure (admins), Notes |

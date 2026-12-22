@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from topcoat_hub import (
     chat,
     chat_tools,
+    origin_marks,
     quality,
 )
 from topcoat_hub.chat_store import (
@@ -54,11 +55,19 @@ def _iso(value: Any) -> str | None:
 
 
 def message_view(m: Message, images: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """A stored message for the browser; ``images`` are the pictures sent with it (D125)."""
+    """A stored message for the browser; ``images`` are the pictures sent with it (D125). An
+    answer stored before its marks were taken out (origin_marks.py) is shown like a new one."""
+    content, report = m.content, m.report
+    if m.role == "assistant" and m.kind == "say" and m.agent_task_id and "[" in m.content:
+        sources = origin_marks.of_activity(m.activity)
+        content = origin_marks.strip(m.content, sources)
+        if content != m.content and "origins" not in (report or {}):
+            found = origin_marks.origins(m.content, content, sources)
+            report = {**(report or {}), "origins": found}
     return {
         "id": m.id,
         "role": m.role,
-        "content": m.content,
+        "content": content,
         "model": m.model,
         "node": m.node,
         "fallback_from": m.fallback_from,
@@ -77,7 +86,7 @@ def message_view(m: Message, images: list[dict[str, Any]] | None = None) -> dict
         "kind": m.kind,
         "screen_read": m.screen_read,
         "origin": m.origin,
-        "report": m.report,
+        "report": report,
         "activity": m.activity or [],
         "feedback": {1: "helped", -1: "unfit"}.get(m.feedback or 0),
         "created_at": _iso(m.created_at),

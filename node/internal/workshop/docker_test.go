@@ -235,10 +235,10 @@ func TestDockerRunnerEndsAQuietRunButNotOneThatKeepsTalking(t *testing.T) {
 }
 
 func TestDockerRunnerStopsWhenTheCallerCancels(t *testing.T) {
-	f := &fakeDocker{wait: func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }}
-	rn := runnerFor(t, f)
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() { time.Sleep(100 * time.Millisecond); cancel() }()
+	defer cancel()
+	f := &fakeDocker{wait: func(w http.ResponseWriter, r *http.Request) { cancel(); <-r.Context().Done() }}
+	rn := runnerFor(t, f)
 	_, err := rn.Run(ctx, job(t))
 	if err == nil {
 		t.Fatal("a canceled run reported no error")

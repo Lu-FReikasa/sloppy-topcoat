@@ -796,7 +796,16 @@ func ghRunGitHub(ctx context.Context, r *githubReader, a githubArgs) (ghObj, err
 	}
 	hits := []ghObj{}
 	for _, h := range items {
+		// the answer holds the one repository too, whatever GitHub reads into the words of a query
+		if name := ghAsStr(ghAsObj(h["repository"])["full_name"]); name != "" && !strings.EqualFold(name, r.repo) {
+			continue
+		}
 		hits = append(hits, ghObj{"path": h["path"], "name": h["name"]})
 	}
-	return ghObj{"total": found["total_count"], "hits": hits}, nil
+	out := ghObj{"total": found["total_count"], "hits": hits}
+	if n := len(items) - len(hits); n > 0 {
+		out["total"] = len(hits)
+		out["left_out"] = fmt.Sprintf("hits outside %s: %d", r.repo, n)
+	}
+	return out, nil
 }

@@ -170,7 +170,15 @@ BUILTIN_TEMPLATES: list[dict[str, Any]] = [
         # The archive, incognito and voice become parts of the chat itself later (the archive as
         # its search, incognito as an option of a new chat, voice as its microphone); until then
         # each is a view here. The hand-overs have no entry: a link still opens them.
-        ["page.home", "page.chat", "page.archive", "page.incognito", "page.voice"],
+        [
+            "page.home",
+            # 2026-12-22 (D153): what the machines do now
+            "page.running",
+            "page.chat",
+            "page.archive",
+            "page.incognito",
+            "page.voice",
+        ],
         _contract_agent(frame=FRAMES["chat"]),  # the contract of the assistant
         title_key="workspace.start",
     ),

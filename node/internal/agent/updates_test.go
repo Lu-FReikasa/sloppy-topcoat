@@ -90,6 +90,17 @@ func updaterAliveAs(t *testing.T, dir string, at time.Time, version string) {
 	}
 }
 
+// waitUpdate waits for an inventory whose update section matches. updaterAliveAs rewrites the status
+// file in place while the node polls it, so the node may first read it empty and report the updater
+// as missing; its next look corrects that (ledger #586).
+func (hc *hubConn) waitUpdate(t *testing.T, what string, pred func(protocol.UpdateInfo) bool) {
+	t.Helper()
+	hc.waitFor(t, what, func(e protocol.Envelope) bool {
+		var inv protocol.Inventory
+		return e.Type == protocol.TypeInventory && e.DecodeBody(&inv) == nil && inv.Update != nil && pred(*inv.Update)
+	})
+}
+
 func updateHarness(t *testing.T, b updateBundle, src *fakeUpdateSource, cfg string, mods ...func(*Options)) (*harness, *hubConn, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -355,14 +366,9 @@ func TestANewUpdaterVersionIsReportedWithoutAReconnect(t *testing.T) {
 	hc := hub.accept(t)
 	hc.handshake(t, updateConfig(""))
 	updaterAliveAs(t, dir, time.Now(), "0.2.6")
-	inv := hc.waitType(t, protocol.TypeInventory)
-	var body protocol.Inventory
-	if err := inv.DecodeBody(&body); err != nil || body.Update == nil {
-		t.Fatalf("%v %+v", err, body.Update)
-	}
-	if body.Update.UpdaterVersion != "0.2.6" {
-		t.Fatalf("updater version = %q, want the new one", body.Update.UpdaterVersion)
-	}
+	hc.waitUpdate(t, "an inventory with the new updater version", func(u protocol.UpdateInfo) bool {
+		return u.UpdaterVersion == "0.2.6"
+	})
 }
 
 func TestAnUpdaterThatStoppedIsReportedWithoutAReconnect(t *testing.T) {
@@ -378,14 +384,9 @@ func TestAnUpdaterThatStoppedIsReportedWithoutAReconnect(t *testing.T) {
 	hc := hub.accept(t)
 	hc.handshake(t, updateConfig(""))
 	updaterAliveAs(t, dir, time.Now().Add(-10*time.Minute), "0.2.7") // the heartbeat stops
-	inv := hc.waitType(t, protocol.TypeInventory)
-	var body protocol.Inventory
-	if err := inv.DecodeBody(&body); err != nil || body.Update == nil {
-		t.Fatalf("%v %+v", err, body.Update)
-	}
-	if body.Update.Updater != protocol.UpdaterStale {
-		t.Fatalf("updater = %q, want stale", body.Update.Updater)
-	}
+	hc.waitUpdate(t, "an inventory with a stale updater", func(u protocol.UpdateInfo) bool {
+		return u.Updater == protocol.UpdaterStale
+	})
 }
 
 // --- HubSource ----------------------------------------------------------------

@@ -33,6 +33,7 @@ const page = (
 
 export const MODULES: readonly ModuleMeta[] = [
   page("page.home", "home.title", "start"),
+  page("page.running", "running.title", "start"),
   page("page.chat", "header.chat", "chat", { props: ["id"] }),
   page("page.chat.research", "workspace.research", "chat"),
   page("page.chat.dev", "workspace.dev", "chat"),
