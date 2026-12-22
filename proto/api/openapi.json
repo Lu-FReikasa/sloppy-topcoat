@@ -386,8 +386,15 @@
    },
    "AktenBoard": {
     "additionalProperties": false,
-    "description": "The Akten beside the conversation (D138): new, in progress, waiting for you, done.",
+    "description": "The Akten beside the conversation (D138): new, in progress, waiting for you, done; and the\nAblagen (``areas``), which a turn can be filed in as well.",
     "properties": {
+     "areas": {
+      "items": {
+       "$ref": "#/components/schemas/BoardCard"
+      },
+      "title": "Areas",
+      "type": "array"
+     },
      "done": {
       "items": {
        "$ref": "#/components/schemas/BoardCard"
@@ -418,6 +425,7 @@
      }
     },
     "required": [
+     "areas",
      "new",
      "working",
      "waiting",

@@ -40,6 +40,30 @@ def test_an_issue_asked_for_in_words_is_filed_with_the_rest():
     assert pi.asked_text("Please file a bug. The export is empty.") == "The export is empty."
     # an ask without the problem, a question about issues, a task without the word: not filed
     assert pi.asked_text("Bitte füge einen neuen Issue hinzu.") is None
+    # more words between "lege" and "an", and the ask as the last sentence (live 2026-12-20)
+    assert (
+        pi.asked_text(
+            "Bitte lege dazu einmal einen Issue in der Topcoat Akte an.\n"
+            "Haben Sheets eine Historie?"
+        )
+        == "Haben Sheets eine Historie?"
+    )
+    assert (
+        pi.asked_text(
+            'Das soll die Entwicklung klären.\nLege dazu einen Issue unter "2 Issues" in der Akte '
+            '"Topcoat" an.'
+        )
+        == "Das soll die Entwicklung klären."
+    )
+    # the last sentence names an issue but asks for none
+    for text in (
+        "Das Backup hängt. Mach den Bug weg.",
+        "The app crashes. Create a fix for the bug.",
+        "The login fails. Open the ticket page and look.",
+    ):
+        assert pi.asked_text(text) is None, text
+    assert pi.asked_text("The export is empty. File an issue.") == "The export is empty."
+    assert pi.asked_text("Der Export ist leer. Ich mache dazu später ein Issue auf.") is None
     assert pi.asked_text("Wie viele Issues sind offen? Und welche davon alt?") is None
     assert pi.asked_text("Lege eine Aufgabe an. Sie heißt Rollout.") is None
     assert not pi.sounds_like_problem("Wie lege ich ein Projekt an?")
@@ -177,3 +201,29 @@ def test_the_investigation_names_the_issue_and_writes_its_checks():
     # a title the person gave stays
     kept, _b = pi.apply_brief("Mein eigener Titel", BODY, "Neu", ["A"])
     assert kept is None
+
+
+def test_an_issue_that_points_back_carries_what_was_said_before() -> None:
+    ask = "Bitte lege dazu ein Issue an. Die Entwicklung soll das klären."
+    history = [("user", "Haben Sheets eine Historie?"), ("assistant", "Nein."), ("user", ask)]
+    filed = pi.asked_text(ask) or ""
+    text = pi.with_context(ask, filed, history)
+    assert text.startswith("Die Entwicklung soll das klären.")
+    assert "> Haben Sheets eine Historie?" in text
+    alone = "Leg bitte ein Issue an: Clipper hängt"
+    assert pi.with_context(alone, "Clipper hängt", history) == "Clipper hängt"
+
+
+def test_an_issue_for_another_akte_is_not_filed_in_the_issue_project() -> None:
+    assert pi.names_another_place("Leg in der Akte „Garten“ ein Ticket an. Zaun kaputt.", "Topcoat")
+    assert pi.names_another_place("Leg ein Ticket in der Garten Akte an. Zaun kaputt.", "Topcoat")
+    assert pi.names_another_place("Zaun kaputt. Leg ein Ticket im Projekt Garten an.", "Topcoat")
+    for text in (
+        "Lege einen Issue in der Topcoat Akte an. Der Export ist leer.",
+        'Der Export ist leer. Lege dazu ein Issue in der Akte "Topcoat" an.',
+        "Leg bitte ein Issue an: die Akte Garten öffnet nicht",
+        "Der Export ist leer. Trag das in die Akte Topcoat als Issue ein.",
+        "Der Export ist leer. Leg ein Issue in das Projekt Topcoat an.",
+        "Der Export ist leer. Leg ein Issue im Projekt an.",
+    ):
+        assert not pi.names_another_place(text, "Topcoat"), text

@@ -26,6 +26,7 @@ from sqlalchemy import select, update
 from topcoat_hub import (
     agent_contract,
     akten,
+    akten_place,
     answer_gate,
     answer_guard,
     app_scope,
@@ -41,6 +42,7 @@ from topcoat_hub import (
     conversation_context,
     effort_stages,
     folder_releases,
+    gui_question,
     handoff,
     local_tools,
     offer_guard,
@@ -167,6 +169,7 @@ async def _store_answer(
             content,
             checked=turn.checked,
             language=chat.hub_language(turn.language, turn.last_user_text),
+            written=turn.written,
         )
         content = verdict.text
     async with services(request).sessionmaker() as db:
@@ -294,7 +297,7 @@ async def _answer(
     # visible token
     first_generated: float | None = None
     parts: list[str] = []
-    markers: Any = chat.PassthroughFilter() if agent_task_id else chat.MarkerFilter()
+    markers: Any = chat.CheckedFilter() if agent_task_id else chat.MarkerFilter()
     reader = chat.SseReader()
     usage: dict[str, int | None] = {"prompt": None, "completion": None}
     finished = False
@@ -448,6 +451,7 @@ async def _answer(
             parts.append(tail)
             yield chat.sse("delta", {"text": tail})
         text = "".join(parts)
+        turn.written = markers.written if agent_task_id else ""
         if (
             not finished
             and not error
@@ -599,6 +603,8 @@ async def _answer(
                 # shown and stored here, the stream above has held its text back until then
                 async for ev in _finalize_held(request, user, turn, held, text, meta(status)):
                     yield ev
+                if held.text != text:
+                    turn.written = held.text  # revised: this is what the person reads
                 text = held.text
                 message = held.message
             else:
@@ -667,6 +673,7 @@ async def _answer(
                     message["id"],
                     turn.model,
                     upstream.node,
+                    cited=turn.written,
                 )
     except (asyncio.CancelledError, GeneratorExit):
         # The run was stopped (the user's "stop" call) or the hub goes down: keep what was said.
@@ -1037,7 +1044,7 @@ async def _write_target(
     return project, nodes, wanted
 
 
-def _issue_request(turn: Turn) -> tuple[str, bool] | None:
+def _issue_request(turn: Turn, issue_project: str) -> tuple[str, bool] | None:
     """``(text, file_now)`` when the message files an issue (its prefix, or a first sentence
     that asks for one in words) or, in Projekte, reads
     like a complaint about the system without naming a task (a card offers to file it)."""
@@ -1048,7 +1055,9 @@ def _issue_request(turn: Turn) -> tuple[str, bool] | None:
     if filed is None:
         filed = project_issues.asked_text(text)
     if filed is not None:
-        return filed, True
+        if project_issues.names_another_place(text, issue_project):
+            return None  # "leg in der Akte Garten ein Ticket an": an entry there, by a card
+        return project_issues.with_context(text, filed, turn.history), True
     if (
         turn.application == "project"
         and project_issues.sounds_like_problem(text)
@@ -1683,7 +1692,7 @@ async def _launch(
         run,
         body,
         save=lambda r, text: _save_partial(request, user, turn, text),
-        finalize=lambda r: _settle(request, user, turn, r),
+        finalize=lambda r: _end_run(request, user, turn, r),
     )
     return run
 
@@ -1708,6 +1717,21 @@ async def _save_partial(request: Request, user: CurrentUser, turn: Turn, text: s
             .values(content=prefix + text)
         )
         await db.commit()
+
+
+async def _end_run(
+    request: Request, user: CurrentUser, turn: Turn, run: AnswerRun
+) -> dict[str, Any] | None:
+    """The last message in its final state, and the turn waits for its place (D138 step 5): a
+    measured model files it when it is free. The turn is known by its first message
+    (``run_key``); an answer that looks something up ends with another one."""
+    message = await _settle(request, user, turn, run)
+    state = services(request)
+    failed = message is not None and message.get("status") == "error"
+    own = turn.application == "chat" and turn.continues is None and not turn.from_hub
+    if turn.run_key and own and not failed and state.settings.secretary_routing:
+        state.akten_sorter.after_turn(user.uuid, turn.conversation_id, turn.run_key)
+    return message
 
 
 async def _settle(
@@ -1979,9 +2003,9 @@ async def _reading_order(
             chat_message_id=turn.message_id, model=turn.pinned, project_id=akte,
         )  # fmt: skip
     except (ValueError, ProjectError) as exc:
-        return say["failed"].format(reason=str(exc)[:200], who=name)
+        return not_handed_on("de" if de else "en", str(exc), name)
     if handed.order.status == "failed":
-        return say["failed"].format(reason=handed.reason[:200], who=name)
+        return not_handed_on("de" if de else "en", handed.reason, name)
     text = say["handed"].format(who=name, topic=decision.topic) + say["report"]
     if handed.reason:
         text += say["held"].format(reason=handed.reason)
@@ -2129,6 +2153,11 @@ async def _plan_check(
     turn.released = await _waiting_releases(request, user, turn)
     if tools == "on":
         return "forced", None
+    accepted = chat_tools.accepted_offer(turn.history)
+    if turn.looks and turn.application == "chat" and accepted is None:
+        # the routing decision: it needs something stored here. A "ja bitte" is no question of its
+        # own: below, the offer it accepts says what is looked at, or that nothing is
+        return "detected", None
     if turn.released:
         # never answered from the history (live D137: "the listing does not contain it")
         return "detected", None
@@ -2174,7 +2203,6 @@ async def _plan_check(
     ):
         # a fact of the world is looked up at once (the maintainer, 2026-11-12)
         return "detected", None
-    accepted = chat_tools.accepted_offer(turn.history)
     if accepted is not None and accepted.kind == "explain":
         # "ja bitte" to "soll ich dir erklären, wie …?": answered, not checked again (live
         # 2026-11-17: the same diagnosis ran again and ended with the same offer)
@@ -2393,54 +2421,132 @@ async def _secretary_route(
         for role, text in turn.history[:-1][-SECRETARY_TURNS:]
     ]
     async with state.sessionmaker() as db:
-        desk = await akten.desk(db, user.uuid)
-    decision = await secretary.route(
-        state.gateway, turn.requested, turn.last_user_text, "\n".join(earlier), desk=desk
-    )
-    if decision is not None and turn.message_id is not None:
-        await _file_turn(request, user, turn, decision, desk)
+        desk = await akten.desk(db, user.uuid, turn.conversation_id)
+    said = (state.gateway, turn.requested, turn.last_user_text, "\n".join(earlier))
+    # two short questions side by side: what to do with the message, and where it belongs (D138)
+    decision, place = await asyncio.gather(secretary.route(*said), akten_place.ask(*said, desk))
+    decision = _settled_route(turn, decision)
+    turn.looks = decision is not None and decision.looks
+    if place is not None and turn.message_id is not None:
+        await _file_turn(request, user, turn, decision, place, desk)
     if decision is None or not (decision.hands_on or decision.asks_status):
         return None  # the secretary answers it itself, as before
     return decision
+
+
+def _open_order(turn: Turn) -> order_brief.OpenOrder | None:
+    """The order this conversation's last answer asked about, when this message goes on with it."""
+    leads = {
+        key: [
+            SECRETARY_SAY[lang]["brief_ask"].format(who=contract.title(lang))
+            for lang in SECRETARY_SAY
+        ]
+        for key in secretary.targets()
+        if (contract := agent_contract.get(key)) is not None
+    }
+    return order_brief.open_order(turn.history, leads)
+
+
+def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Route | None:
+    """The routing decision with what the conversation settles by itself: a message that answers
+    the hub's questions about an order goes on with that order, and an employee the person names
+    ("lasse die Verwaltung …") gets the task. The model decides everything else."""
+    if decision is not None and decision.asks_status:
+        return decision
+    text = turn.last_user_text
+    titles = {
+        key: [contract.title(lang) for lang in SECRETARY_SAY]
+        for key in secretary.targets()
+        if (contract := agent_contract.get(key)) is not None
+    }
+    named = chat_tools.delegated_to(text, titles)
+    open_ = _open_order(turn)
+    if open_ is not None:
+        # "finde es selbst heraus" to the hub's questions tells the employee to go on
+        stays = chat_tools.not_handed_on(text)
+    else:
+        # "look yourself" is never told from memory either; a change is prepared, not looked at
+        told = decision is not None and (decision.action == "hand_on" or not decision.changes)
+        stays = told and chat_tools.keeps_it_here(text)
+    if stays and named is None:
+        # "Schau selbst nach, gib es nicht weiter": the chat looks with what it has (live
+        # 2026-12-20: an order went to Sheets, then one to Administration)
+        return replace(decision or secretary.Route("answer"), action="look")
+    if open_ is not None:
+        same = decision is not None and decision.hands_on and decision.to == open_.to
+        topic = decision.topic if decision is not None and same else ""
+        return replace(
+            decision or secretary.Route("answer"),
+            action="hand_on",
+            to=open_.to,
+            topic=topic or project_issues.title_of(open_.said),
+            questions=(),
+        )
+    if decision is not None and decision.action == "hand_on" and not decision.topic:
+        decision = replace(decision, topic=project_issues.title_of(text))
+    if named is None and gui_question.asks_gui(text):
+        # "Wie benenne ich einen Node um?" asks for the way, it is no order to Administration
+        return replace(decision or secretary.Route("answer"), action="look")
+    if named is None:
+        plain = decision is not None and decision.action == "answer" and not decision.changes
+        if decision is not None and plain and chat_tools.names_own_store(text):
+            return replace(decision, action="look")
+        return decision
+    if decision is not None and decision.hands_on:
+        return decision
+    if decision is not None and named in secretary.CHANGES_ONLY and not decision.changes:
+        # "frag Sheets, welcher Kapo …": an order there is a change or a failure, so the chat
+        # looks itself
+        return replace(decision, action="look")
+    topic = decision.topic if decision is not None else ""
+    return replace(
+        decision or secretary.Route("answer"),
+        action="hand_on",
+        to=named,
+        topic=topic or project_issues.title_of(text),
+    )
 
 
 async def _file_turn(
     request: Request,
     user: CurrentUser,
     turn: Turn,
-    decision: secretary.Route,
+    decision: secretary.Route | None,
+    said: akten_place.Said,
     desk: akten.Desk,
 ) -> None:
-    """D138 step 5: which Akte this turn belongs to, as the routing said. An open Akte is filed
-    into (or only suggested, under the measured bar); "neu" becomes a create card the person
-    clicks (D83: nothing is created without it); "keine" files it into none. A filing that cannot
-    be written does not stop the answer."""
+    """D138 step 5: where this turn belongs (:func:`akten_place.settled`): an Ablage or an open
+    Akte is filed into (or only suggested, under the measured bar), and an order that starts a
+    case of its own offers a new Akte on a card the person clicks (D83: nothing is created
+    without it). A filing that cannot be written does not stop the answer."""
     state = services(request)
     filings = akten.TurnFilings(state.sessionmaker)
     conversation, message = turn.conversation_id, turn.message_id or 0
     try:
-        akte = desk.akte(decision.akte)
-        if akte is not None:
-            await filings.file(
-                user.uuid, conversation, message, akte.id,
-                by="routing",
-                # the bar is the routing model's own: the one that answered, never the one asked for
-                suggest=not akten.files_turns(state.settings, decision.model),
+        place = desk.place(akten_place.settled(turn.last_user_text, said, desk))
+        title = said.new_title
+        hands_on = decision is not None and decision.hands_on
+        opens = hands_on and title and place is not None and place.ablage_id is None
+        if await filings.is_settled(user.uuid, message):
+            return  # the person filed it while the answer was written
+        if opens and place is not None and not await filings.waits_on_card(user.uuid, conversation):
+            # an order that starts a case of its own offers an Akte for it; a question never does
+            card, name = await _create_card(request, user, place.id, title)
+            await filings.propose(user.uuid, conversation, message, place.id, name, card)
+        elif place is not None:
+            await filings.file_undecided(
+                user.uuid, conversation, message, place.id,
+                # the bar is per model: the one that answered, never the one asked for
+                suggest=not akten.files_turns(state.settings, said.model),
             )  # fmt: skip
-            if decision.read_akte:
+            if said.read and place.ablage_id is not None:
                 # the person asked what is in it: read for this answer, the turn is marked
                 async with state.sessionmaker() as db:
-                    await akten.record_read(db, user.uuid, akte.id, conversation, message)
+                    await akten.record_read(db, user.uuid, place.id, conversation, message)
                     await db.commit()
-        elif decision.akte == akten.NEW_WORD and decision.akte_title.strip():
-            ablage = desk.ablage(decision.ablage)
-            if ablage is None:
-                return
-            card, name = await _create_card(request, user, ablage, decision.akte_title.strip())
-            await filings.propose(user.uuid, conversation, message, ablage, name, card)
-        elif decision.akte == akten.NONE_WORD:
-            await filings.file(user.uuid, conversation, message, None, by="routing")
-            if decision.read_akte:
+        else:
+            await filings.file_undecided(user.uuid, conversation, message, None)
+            if said.read:
                 # "how do my Akten stand?": the Kurzlage of each for this answer, the turn marked
                 async with state.sessionmaker() as db:
                     await akten.record_kurzlage(db, user.uuid, desk, conversation, message)
@@ -2530,6 +2636,8 @@ SECRETARY_SAY = {
         "ask": " Ask me “how far is it?” any time.",
         "held": " It is not in the queue yet ({reason}).",
         "failed": "I could not hand this on ({reason}). Please ask {who} directly.",
+        "busy": "I could not hand this to {who} just now: as many tasks are running as can run at "
+        "once. Ask me again in a few minutes.",
         "brief_ask": "Before I hand this to {who}, I need to know:",
         "goal": "Goal",
         "scope": "Scope",
@@ -2540,6 +2648,8 @@ SECRETARY_SAY = {
         "ask": " Frag mich jederzeit „wie weit ist es?“.",
         "held": " Es ist noch nicht in der Warteschlange ({reason}).",
         "failed": "Ich konnte das nicht weitergeben ({reason}). Frag bitte {who} direkt.",
+        "busy": "Ich konnte das gerade nicht an {who} geben: Es laufen schon so viele Aufgaben, "
+        "wie gleichzeitig gehen. Frag mich in ein paar Minuten noch einmal.",
         "brief_ask": "Bevor ich das an {who} gebe, brauche ich noch:",
         "goal": "Ziel",
         "scope": "Umfang",
@@ -2547,25 +2657,13 @@ SECRETARY_SAY = {
 }
 
 
-# what an order still lacks, said to the person when the model asked nothing itself (D149)
-BRIEF_FIELD_SAY = {
-    "en": {
-        "goal": "what should come out of it",
-        "scope": "what exactly it is about",
-        "instructions": "what exactly should be done",
-        "keep": "what should stay as it is",
-        "examples": "an example",
-        "acceptance": "how we check the result",
-    },
-    "de": {
-        "goal": "was am Ende herauskommen soll",
-        "scope": "worum genau es geht",
-        "instructions": "was genau getan werden soll",
-        "keep": "was so bleiben soll",
-        "examples": "ein Beispiel",
-        "acceptance": "woran wir das Ergebnis prüfen",
-    },
-}
+def not_handed_on(language: str, reason: str, who: str) -> str:
+    """What the person reads when an order could not start. A full queue is no fault, and its
+    English reason says nothing to them (live 2026-12-22)."""
+    say = SECRETARY_SAY[language]
+    if "too many tasks" in reason:
+        return say["busy"].format(who=who)
+    return say["failed"].format(reason=reason[:200], who=who)
 
 
 class _AskFirst(Exception):
@@ -2628,7 +2726,8 @@ async def _brief_step(
 ) -> tuple[dict[str, Any] | None, list[str]]:
     """D149: the chat settles what an order needs before it hands it on. ``(brief, [])`` when the
     order is concrete, ``(None, questions)`` when the person has to settle something first, and
-    ``(None, [])`` when no brief could be made (the order then goes out as before)."""
+    ``(None, [])`` when no brief could be made (the order then goes out as before). The person is
+    asked once: after that the order goes out, and what is open is the employee's to settle."""
     required = contract.brief_required()
     if not required:
         return None, []
@@ -2645,22 +2744,35 @@ async def _brief_step(
         f"{role}: {' '.join(text.split())[:SECRETARY_TURN_CHARS]}"
         for role, text in turn.history[:-1][-SECRETARY_TURNS:]
     ]
+    open_ = _open_order(turn)
+    text = turn.last_user_text
+    if open_ is not None:  # the wish itself stands one message further up
+        text = f"{open_.said}\n\n{text}"
     try:
         prepared = await order_brief.prepare(
             services(request).gateway, turn.requested, contract.title("en"),
-            contract.brief_hint("en"), required, turn.last_user_text, "\n".join(earlier),
+            contract.brief_hint("en"), required, text, "\n".join(earlier),
             decision.topic, decision.questions, material,
         )  # fmt: skip
     except Exception:  # no brief is no failure: the order goes out as before
         log.info("secretary: no brief for the order", exc_info=True)
-        return None, []
+        prepared = None
+    lang = hub_language(turn.language, turn.last_user_text)
+    if open_ is not None:
+        ask = (*prepared.ask, *prepared.open) if prepared is not None else open_.questions
+        brief = prepared.brief if prepared is not None else None
+        return order_brief.completed(brief, ask, required, decision.topic, text, lang), []
     if prepared is None:
         return None, []
-    missing = order_brief.missing(prepared.brief, required)
-    if prepared.ask or missing:
-        fields = BRIEF_FIELD_SAY[hub_language(turn.language, turn.last_user_text)]
-        asked = list(prepared.ask) or [fields[f] for f in missing]
-        return None, asked
+    if prepared.ask:
+        return None, list(prepared.ask)
+    if prepared.open or order_brief.missing(prepared.brief, required):
+        # what can be looked up is the employee's work, never a question to the person (live
+        # 2026-12-22: "which services run in the homelab?" was asked back)
+        brief = order_brief.completed(
+            prepared.brief, prepared.open, required, decision.topic, text, lang
+        )
+        return brief, []
     return prepared.brief, []
 
 
@@ -2729,10 +2841,10 @@ async def _secretary_events(
         except _AskFirst as ask:
             text = say["brief_ask"].format(who=who) + "\n" + "\n".join(f"- {q}" for q in ask.asked)
         except (ValueError, ProjectError) as exc:
-            text = say["failed"].format(reason=str(exc)[:200], who=who)
+            text = not_handed_on(lang, str(exc), who)
         else:
             if handed.order.status == "failed":
-                text = say["failed"].format(reason=handed.reason[:200], who=who)
+                text = not_handed_on(lang, handed.reason, who)
             else:
                 text = say["handed"].format(who=who, topic=decision.topic)
                 text += _brief_lines(say, brief)
@@ -3023,6 +3135,15 @@ async def _local_result(
         return f"not retrieved: {exc.message}"
 
 
+def _language_line(turn: Turn) -> str:
+    """The language of the question, named right before it when it is not the person's own; a
+    language the person asked for, in their instructions or earlier in the chat, stands."""
+    said = [text for role, text in turn.history if role == "user"]
+    return chat.other_language_note(
+        turn.language, turn.last_user_text, [turn.user_prompt or "", *said]
+    )
+
+
 async def _local_answer(
     request: Request,
     user: CurrentUser,
@@ -3059,7 +3180,8 @@ async def _local_answer(
     notes = await _brief_block(request, user, turn) + chat.notes_context(
         [n.prompt_line() for n in recalled]
     )
-    prompt = chat.build_prompt(system, turn.history, budget, notes + chat.check_context(block))
+    notes += chat.check_context(block) + _language_line(turn)
+    prompt = chat.build_prompt(system, turn.history, budget, notes)
     payload: dict[str, Any] = {
         "model": turn.requested,
         "messages": prompt.messages,
@@ -3100,6 +3222,21 @@ def same_results_stop(application: str | None, workshop: bool, settings: Any) ->
     if application in CHECKLESS_APPLICATIONS or workshop:
         return 0
     return int(getattr(settings, "agent_same_results_stop", 0))
+
+
+def _focus_notes(turn: Turn) -> str:
+    """What the check of this turn is told besides the question, each in brackets."""
+    notes = [chat_tools.LOOK_FOCUS] if turn.looks else []
+    groups = (turn.scope or {}).get("groups")
+    if (groups is None or "topcoat" in groups) and gui_question.asks_gui(turn.last_user_text):
+        # not in Development, whose "where is the button" is about code and which has no guide
+        notes = [gui_question.FOCUS]
+    if turn.release_asked:
+        # also a check the hub starts with a fixed order (the question names one machine)
+        notes.append(chat_tools.RELEASE_FOCUS)
+    if turn.released:
+        notes.append(chat_tools.released_line(turn.released))
+    return "".join(f"\n\n({n})" for n in notes)
 
 
 async def _checked_answer(
@@ -3154,11 +3291,7 @@ async def _checked_answer(
         )
     else:
         task_text = chat_tools.task_prompt(turn.last_user_text, for_task, focus)
-    if turn.release_asked:
-        # also a check the hub starts with a fixed order (the question names one machine)
-        task_text += f"\n\n({chat_tools.RELEASE_FOCUS})"
-    if turn.released:
-        task_text += f"\n\n({chat_tools.released_line(turn.released)})"
+    task_text += _focus_notes(turn)
     if turn.segment_block:
         # the summary of the closed part of the chat: a check that follows up on it needs it too
         task_text += "\n\n(" + turn.segment_block[: chat_tools.TASK_ANSWER_CHARS].strip() + ")"
@@ -3415,7 +3548,8 @@ async def _checked_answer(
             cap = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
             notes = turn.segment_block[:cap] + notes
         notes = review + notes
-        prompt = chat.build_prompt(system, turn.history, budget, notes + chat.check_context(block))
+        notes += chat.check_context(block) + _language_line(turn)
+        prompt = chat.build_prompt(system, turn.history, budget, notes)
         payload: dict[str, Any] = {
             "model": turn.requested,
             "messages": prompt.messages,

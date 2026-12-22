@@ -227,6 +227,7 @@ def test_the_agent_defaults_of_a_workspace_are_narrowed_by_the_profile(
     # notes and the web away
     t = client.get("/api/ui/workspaces/chat/agent", headers=user_b["h"]).json()
     assert t["tool_scope"]["internet"] is False and t["tool_scope"]["groups"] == [
+        "topcoat",
         "project",
         "wiki",
         "sheets",
@@ -236,7 +237,7 @@ def test_the_agent_defaults_of_a_workspace_are_narrowed_by_the_profile(
     admin = client.get("/api/ui/workspaces/chat/agent", headers=AUTH).json()["tool_scope"]
     assert admin == {
         "nodes": None,
-        "groups": ["notes", "project", "wiki", "sheets"],
+        "groups": ["notes", "topcoat", "project", "wiki", "sheets"],
         "internet": True,
     }
 

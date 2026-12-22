@@ -3648,7 +3648,18 @@
     "setting": "Setting",
     "useFor": "Use for {{function}}",
     "giveBack": "Plain model for {{function}}",
-    "inUse": "in use for {{function}}"
+    "inUse": "in use for {{function}}",
+    "suite": {
+      "answer": "Short answers",
+      "json": "Structured output (JSON)",
+      "review": "Spotting a wrong statement",
+      "instruct": "Following instructions",
+      "reason": "Reasoning with numbers",
+      "context": "Facts in a long text",
+      "tools": "Choosing and filling a tool call",
+      "german": "German",
+      "review2": "Spotting subtle errors"
+    }
   },
   "measurements": {
     "title": "Everyday measurements",
@@ -5201,18 +5212,21 @@
     "refile": "File elsewhere",
     "suggested": "Belongs in {{place}}?",
     "fileHere": "File here",
-    "otherAkte": "Other Akte…",
+    "otherAkte": "Somewhere else…",
     "notFiled": "Not filed",
     "file": "File…",
-    "choose": "Choose an Akte",
-    "noAkte": "No Akte",
+    "choose": "Choose a place",
+    "noAkte": "Nowhere",
     "cancel": "Cancel",
     "newAkte": "New Akte?",
     "title": "Title",
     "ablage": "Ablage",
     "create": "Create",
     "notNow": "Not now",
-    "failed": "That did not work. Try again."
+    "failed": "That did not work. Try again.",
+    "undo": "Undo",
+    "areas": "Ablagen",
+    "cases": "Open Akten"
   },
   "fileAccess": {
     "title": "Access",
