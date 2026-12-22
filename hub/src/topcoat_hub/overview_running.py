@@ -93,6 +93,7 @@ async def _project_nodes(
         select(ProjectNode, Project)
         .join(Project, Project.id == ProjectNode.project_id)
         .where(owned(Project, user_id), ProjectNode.task_id.in_(list(tasks)))
+        .order_by(Project.confidential)  # a run in two Akten: the confidential one counts
     )
     return {node.task_id: (node, project) for node, project in rows.all() if node.task_id}
 

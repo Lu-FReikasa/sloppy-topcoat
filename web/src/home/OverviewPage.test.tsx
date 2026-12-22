@@ -160,6 +160,16 @@ describe("the Overview", () => {
     expect((await screen.findByRole("status")).textContent).toBe("Deine Antwort ist gespeichert.");
   });
 
+  it("says what a thing of a confidential case is about only once it is opened", async () => {
+    const title = "Doctor: something waits for you in this confidential case";
+    const item = result("w1", { kind: "project_reminder", title: "Blood test", summary: "Ask for the values" });
+    page(hub({ ...EMPTY, waiting: [waits({ title, summary: "", item })] }));
+    const line = await screen.findByRole("button", { name: new RegExp(title) });
+    expect(document.body.innerHTML).not.toContain("Blood test");
+    fireEvent.click(line);
+    expect(screen.getByText(/Blood test\s+Ask for the values/)).toBeTruthy();
+  });
+
   it("keeps the card and says why when a click fails", async () => {
     const h = hub({ ...EMPTY, waiting: [waits({})] });
     h.api.resolveInboxItem.mockRejectedValueOnce(new Error("offline"));

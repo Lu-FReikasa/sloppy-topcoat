@@ -58,6 +58,8 @@ AUTO_RESOLVED = (
 ORDER_KINDS = ("order_waiting", "order_done", "order_failed")
 
 
+# kinds that stand for something with a click of its own (an answer, a card): only that decides them
+DECIDED_AT_SOURCE = frozenset({"memory_question", "proposal", "instruction_proposal"})
 # in an item's ``ref``: the person settled it, its source did not
 SEEN = "seen_by_person"
 
@@ -191,16 +193,15 @@ class InboxStore:
         return list(rows.all())
 
     async def open_items(self) -> list[InboxItem]:
-        """Every item that is unread or waits for the person, the newest first; not cut to a page
-        (the Overview counts what it lists, #946)."""
+        """Every item that is unread or waits for the person and is not settled, the newest first;
+        not cut to a page (the Overview counts what it lists, #946)."""
         rows = await self.db.scalars(
             select(InboxItem)
             .where(
                 self._mine(),
-                or_(
-                    InboxItem.read_at.is_(None),
-                    and_(InboxItem.urgent.is_(True), InboxItem.resolved_at.is_(None)),
-                ),
+                # one settled before "settled means read" (see ``resolve``) is still unread
+                InboxItem.resolved_at.is_(None),
+                or_(InboxItem.read_at.is_(None), InboxItem.urgent.is_(True)),
             )
             .order_by(InboxItem.created_at.desc(), InboxItem.id)
         )
@@ -235,9 +236,11 @@ class InboxStore:
             return None
         self._resolve(item)
         # settled means read; and "seen" is said once: a failure whose source still stands (the
-        # failed task stays a failed task) must not come back with the next look (#946)
+        # failed task stays a failed task) must not come back with the next look (#946). A question
+        # or a proposal does come back: it still waits for its own click
         item.read_at = item.read_at or item.resolved_at
-        item.ref = {**(item.ref or {}), SEEN: True}
+        if item.kind not in DECIDED_AT_SOURCE:
+            item.ref = {**(item.ref or {}), SEEN: True}
         return item
 
     @staticmethod
@@ -527,6 +530,11 @@ async def sync(
     changed = False
     async with sessionmaker() as db:
         store = InboxStore(db, user_id)
+        # one look of a person at a time: a page asks for the list and the number together, and two
+        # looks that both find a new thing would insert its item twice (uq_inbox_source)
+        await db.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(f"inbox:{user_id}", 0)))
+        )
         found = await sources(db, user_id, proposals)
         for candidates in found.values():
             for c in candidates:

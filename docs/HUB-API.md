@@ -466,11 +466,12 @@ decision goes to the route of the thing's own card, with that route's checks (D1
 
 - **`waiting`**: everything that waits for the person, read from where it lives (`overview.py`):
   `proposal` (an agent's change), `release` (an order, a request or an unasked suggestion between the
-  applications), `change_set`, `fix` (passed, can be rolled out on the code that runs; admins only),
-  `question` (one an employee filed in an Akte), `memory_question`, `memory_proposal`, then `notice`
-  (a failure or a reminder the inbox's table keeps until the person says "seen"). Decisions come
-  first, the newest first in each part. The list is never cut. Each entry holds the thing itself
-  under one field, in the shape its card reads.
+  applications), `change_set`, `fix` (passed, and the click can roll it out: made on the code that
+  runs, not a change of the security core; admins only), `question` (one an employee filed in an
+  Akte), `memory_question`, `memory_proposal`, then `notice` (a failure or a reminder the inbox's
+  table keeps until the person says "seen"). Decisions come first, the newest first in each part.
+  The list is never cut. Each entry holds the thing itself under one field, in the shape its card
+  reads.
 - **`done`**: what ended and was not looked at yet.
 - **`reports`**: the machines' findings, one entry per topic; they never count as waiting.
 
@@ -489,8 +490,10 @@ few seconds by the open page:
 
 Titles come from `overview_titles.py` in the person's language (their setting, else `language`): what
 a click does ("Hold the Line: remove 3 lines"), never an internal name. An entry of a confidential
-Akte says only the Akte's name (D65, D138). A new kind of waiting thing gets an entry in `overview.py`,
-a title, and a test in `tests/test_overview.py` that makes it, finds it and decides it.
+Akte says only the Akte's name (D65, D138), also for an action whose run works in that Akte and for
+a result; nothing the inbox kept of a deleted Akte is listed. A new kind of waiting thing gets an
+entry in `overview.py`, a title, and a test in `tests/test_overview.py` that makes it, finds it and
+decides it.
 
 ### The lab digest (ARCHITECTURE D133 stage 2)
 

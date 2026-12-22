@@ -141,6 +141,14 @@ async def test_a_task_of_an_akte_names_its_node_and_a_confidential_one_only_the_
     await store.set_confidential(DEV_ADMIN_ID, project.id, revision=project.revision, on=True)
     [entry] = look(client, "de")["running"]
     assert entry["title"] == "Arbeit in der vertraulichen Akte Heat pump"
+    # the same run also works for an open Akte: the confidential one decides what is told
+    other = await store.create_project(DEV_ADMIN_ID, title="Garden")
+    again = await store.create_node(DEV_ADMIN_ID, other.id, title="The same pumps", kind="task")
+    await RunStore(sm, Actor("person")).set_run(
+        DEV_ADMIN_ID, again.id, status="in_progress", task_id=row.id
+    )
+    [entry] = look(client, "de")["running"]
+    assert entry["title"] == "Arbeit in der vertraulichen Akte Heat pump"
 
 
 def program_run(going: Any, step: uuid.UUID, works_for: uuid.UUID | None = None) -> LiveBlockRun:
