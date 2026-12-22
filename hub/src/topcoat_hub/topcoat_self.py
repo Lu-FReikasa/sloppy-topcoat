@@ -125,8 +125,8 @@ FEATURES: dict[str, dict[str, Any]] = {
         "text": (
             "Everything that needs the person's click or answer stands first (proposals, orders to "
             "release, prepared changes in the cases, fixes to roll out, questions, failures); a "
-            "click on a line opens its card right there. Below it what runs now, on which machine or "
-            "for what it waits, with a stop button; then results nobody has read yet, and "
+            "click on a line opens its card right there. Below it what runs now, on which machine "
+            "or for what it waits, with a stop button; then results nobody has read yet, and "
             "what the machines reported, one line per topic. The number in the navigation counts "
             "the first block. Reading a result takes it out of the list; the thing it is about "
             "stays in its program."
