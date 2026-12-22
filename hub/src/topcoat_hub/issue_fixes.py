@@ -188,9 +188,8 @@ def repairable(fix: Any) -> bool:
 
 
 def tested(fix: Any) -> bool:
-    """Whether the workshop tested the draft: ``tests`` of a measuring case's draft names its
-    repository from the start (:meth:`FixService.create`), and that alone is no test."""
-    return bool(set(fix.tests or {}) - {"repo"})
+    """Whether the workshop tested the draft (:func:`work_repo.tested`)."""
+    return work_repo.tested(fix.tests)
 
 
 # how the feedback the hub writes itself after a red draft begins

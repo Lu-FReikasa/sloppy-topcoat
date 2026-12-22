@@ -56,6 +56,12 @@ def named(name: Any) -> str:
     return str(name) if is_eval(name) else LIVE_REPO
 
 
+def tested(tests: Mapping[str, Any] | None) -> bool:
+    """Whether the ``tests`` of a fix (``IssueFix.tests``) say anything of a test: a measuring
+    case's draft names its repository there from the start, and that alone is none."""
+    return bool(set(tests or {}) - {"repo"})
+
+
 def kept(before: Any, given: Any, run: dict[str, Any] | None) -> dict[str, Any] | None:
     """The checked ``run`` of a task whose settings are written anew. They are written whole, and
     neither the form nor a model knows ``repo``: a measuring issue keeps it, or its next run would
