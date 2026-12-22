@@ -497,6 +497,50 @@ func TestAPortIsHandedOutToOneStartOnly(t *testing.T) {
 	want("server gone", 40001, 40001)
 }
 
+// A start that fails gives its port back, and a search that finds no port ends with an error, keeps
+// nothing open and does not block the next one.
+func TestAPortComesBackAfterAFailedStartOrSearch(t *testing.T) {
+	f := setup(t)
+	open, left := 0, 0 // listeners not closed yet; how many more the system gives
+	f.srv.listen = func() (net.Listener, error) {
+		if left == 0 {
+			return nil, errors.New("no port left")
+		}
+		left--
+		open++
+		return countedListener{fakeListener{port: 40001}, &open}, nil
+	}
+	f.srv.opts.Start = func(context.Context, string, []string, string, io.Writer) (proc.Process, error) {
+		return nil, errors.New("does not run")
+	}
+	key := nodeKey(t)
+	for _, when := range []string{"the first", "after a failed start"} {
+		left = 1
+		if got, err := f.client.FreePort(); err != nil || got != 40001 {
+			t.Fatalf("%s: got port %d (%v)", when, got, err)
+		}
+		left = 3 // the system has only the port that is handed out
+		if got, err := f.client.FreePort(); err == nil || !strings.Contains(err.Error(), "no port left") {
+			t.Fatalf("%s: got port %d (%v) with none left", when, got, err)
+		}
+		if open != 0 {
+			t.Fatalf("%s: %d listeners stay open", when, open)
+		}
+		if _, err := f.client.Starter()(context.Background(), f.bin, f.args(40001, key), "", io.Discard); err == nil ||
+			!strings.Contains(err.Error(), "does not run") {
+			t.Fatalf("%s: the start: %v", when, err)
+		}
+	}
+}
+
+// countedListener counts down when it is closed.
+type countedListener struct {
+	fakeListener
+	open *int
+}
+
+func (l countedListener) Close() error { *l.open--; return nil }
+
 // skipOffLinux: the part runs only in a Linux container and runner.part is a unix:///path socket;
 // a Windows node never drives one (its temp paths are no such URL, and bind fails on long ones).
 func skipOffLinux(t *testing.T) {
