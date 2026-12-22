@@ -487,6 +487,21 @@ async def _noted(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) -> bo
     return note is not None
 
 
+async def _others_reported(db: AsyncSession, order: Order) -> bool:
+    """Whether the results the chat's model sees of its finished orders (secretary.results_block)
+    hold one of another employee than Sheets: what that one read may stand in ``order``'s text."""
+    from topcoat_hub import secretary
+    from topcoat_hub.sheet_follow_up import SHEETS
+
+    if order.conversation_id is None:
+        return False
+    listed = await secretary.OrderStore(db, order.user_id).listed(
+        order.conversation_id, limit=secretary.CARDS, checks=False
+    )
+    done = [o for o in listed if o.status == "done" and o.id != order.id]
+    return any(o.target != SHEETS for o in done[: secretary.RESULTS])
+
+
 async def _read_only_this(
     db: AsyncSession, task: AgentTask, sheet_id: uuid.UUID, asked: Asked
 ) -> None:
@@ -507,6 +522,8 @@ async def _read_only_this(
         # everything the chat ran since the person's message went into the order
         before = asked.message.created_at
         runs += await db.scalars(in_chat.where(AgentTask.created_at > before))
+        if await _others_reported(db, asked.order):
+            raise NotCovered("the chat had another employee's result before it when it handed on")
     for run in runs:
         for source in await _sources(db, task.user_id, run):
             capability, given = source.get("capability"), source.get("input")

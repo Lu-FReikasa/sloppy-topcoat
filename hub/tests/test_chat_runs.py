@@ -299,6 +299,48 @@ def test_stop_before_the_first_word_leaves_no_empty_answer(
     assert client.post(f"/api/conversations/{conv}/stop", headers=AUTH).status_code == 409
 
 
+def test_stop_names_the_answer_being_written_not_one_that_is_told_and_still_takes_notes(
+    client: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run of an answer goes on after its ``done`` (a note, the check of the text). The person
+    writes again meanwhile and presses stop: the new answer ends, the older run finishes."""
+    noted: list[int] = []
+    release = asyncio.Event()
+
+    async def slow_note(_request: Any, _user: Any, _turn: Any, message_id: int, *_: Any) -> None:
+        await release.wait()
+        noted.append(message_id)
+
+    monkeypatch.setattr("topcoat_hub.chat_engine.answer._remember", slow_note)
+    node = slow_node(client, connect, delay=0.0)
+    conv = new_conv(client)
+    path = f"/api/conversations/{conv}/messages"
+    first = client.portal.start_task_soon(lambda: drive(client.app, path, {"content": "Hallo"}))
+    runs = client.app.state.runs
+
+    def told() -> None:
+        run = runs.running(uuid.UUID(conv))
+        assert run is not None and any(e.startswith("event: done") for e in run.events)
+
+    eventually(told, timeout=10)
+    # nothing is being written: "stop" does not end the run that only takes its note
+    assert client.post(f"/api/conversations/{conv}/stop", headers=AUTH).status_code == 409
+    node.first_chunk_delay = 30.0
+    second = client.portal.start_task_soon(lambda: drive(client.app, path, {"content": "Und?"}))
+
+    def stopped() -> None:
+        r = client.post(f"/api/conversations/{conv}/stop", headers=AUTH)
+        assert r.status_code == 200
+
+    eventually(stopped, timeout=10)
+    assert [e for e, _ in events_of(second.result(timeout=15))] == ["stopped"]
+    client.portal.call(release.set)
+    first.result(timeout=15)
+    assert len(noted) == 1
+    roles = [m["role"] for m in conversation(client, conv)["messages"]]
+    assert roles == ["user", "assistant", "user"]
+
+
 # --- extraction and checks keep running -----------------------------------------------------------
 
 

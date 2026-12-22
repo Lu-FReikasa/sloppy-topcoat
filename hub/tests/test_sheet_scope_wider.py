@@ -434,6 +434,28 @@ def test_a_web_check_before_the_order_ends_the_coverage(client: TestClient) -> N
     assert waits(client, task, sheet) and "check before it" in NOTES[0]
 
 
+@pytest.mark.parametrize(("employee", "stays"), [("research", True), ("sheets", False)])
+def test_another_employees_result_before_the_order_ends_the_coverage(
+    client: TestClient, employee: str, stays: bool
+) -> None:
+    sheet = run(client, _sheet, client)
+    allow_wide(client)
+    chat = run(client, _chat, client, "Was gibt es Neues?")
+    run(client, _order, client, chat, None, [], target=employee)
+
+    async def done() -> None:
+        async with client.app.state.sessionmaker() as db:
+            await db.execute(update(Order).values(status="done"))
+            await db.commit()
+
+    client.portal.call(done)
+    asked = run(client, _say, client, chat, ASK)
+    task = run(client, _order, client, chat, asked, reads(sheet))
+    finish(client, task, (sheet, CAPO))
+    assert saved(client, task) is not stays
+    assert not stays or "another employee" in NOTES[0]
+
+
 def test_a_run_of_no_order_waits(client: TestClient) -> None:
     sheet = run(client, _sheet, client)
     allow_wide(client)

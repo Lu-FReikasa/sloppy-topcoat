@@ -9,7 +9,7 @@ import { Block } from "./Block";
 import { Entry } from "./Entry";
 import { lineOf } from "./labFinding";
 import { MachineLines, RunningBlock } from "./RunningBlock";
-import type { OverviewData, ReportTopic, Target } from "./types";
+import type { OverviewData, ReportTopic, Target, WaitingItem } from "./types";
 import { announceOverviewChange, useOverview, useRunning } from "./useOverview";
 import { WaitingList } from "./WaitingList";
 
@@ -28,19 +28,51 @@ export function OverviewPage(props: Props) {
   return <Look {...props}>{(data) => <Blocks {...props} data={data} />}</Look>;
 }
 
-/** Akten › Waiting for you: the same list with the same number. `onOpen`: the page is the one most
+/** Akten › Waiting for you: the same blocks with the same number. `onOpen`: the page is the one most
  *  things here belong to, so it shows them itself. */
 export function WaitingPage({ onOpen, ...props }: Props & { onOpen: (target: Target) => void }) {
   const { t } = useTranslation();
   return (
     <Look {...props}>
-      {({ waiting }) => (
-        <Block title={t("home.waiting")} count={waiting.length}>
-          {waiting.length === 0 && <p className="muted">{t("home.nothingWaits")}</p>}
-          <WaitingList api={props.api} items={waiting} onOpen={onOpen} />
-        </Block>
+      {(data) => (
+        <>
+          <Block title={t("home.waiting")} count={data.waiting.length}>
+            {data.waiting.length === 0 && <p className="muted">{t("home.nothingWaits")}</p>}
+            <WaitingList api={props.api} items={data.waiting} onOpen={onOpen} />
+          </Block>
+          <Uncounted api={props.api} data={data} onOpen={onOpen} />
+        </>
       )}
     </Look>
+  );
+}
+
+interface ListProps {
+  api: ApiClient;
+  onOpen?: (target: Target) => void;
+}
+
+/** A block of open things. Once it held something it stays: its last entry still says what the
+ *  click did. */
+function OpenBlock({ title, items, counted, ...on }: ListProps & { title: string; items: WaitingItem[]; counted?: boolean }) {
+  const [held, setHeld] = useState(false);
+  if (items.length > 0 && !held) setHeld(true);
+  if (!held) return null;
+  return (
+    <Block title={items.length > 0 ? title : null} count={counted ? items.length : undefined}>
+      <WaitingList items={items} {...on} />
+    </Block>
+  );
+}
+
+/** What is open and holds nothing up, below what waits and without a number. */
+function Uncounted({ data, ...on }: ListProps & { data: OverviewData }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <OpenBlock title={t("home.notices")} items={data.notices} {...on} />
+      <OpenBlock title={t("home.suggestions")} items={data.suggestions} {...on} />
+    </>
   );
 }
 
@@ -64,21 +96,15 @@ function Look({ api, tick, children }: Props & { children: (data: OverviewData) 
 
 function Blocks({ api, tick, data }: Props & { data: OverviewData }) {
   const { t } = useTranslation();
-  const { waiting, done, reports } = data;
+  const { waiting, notices, suggestions, done, reports } = data;
   const now = useRunning(api, tick);
   const running = now.data?.running ?? [];
-  const empty = ![waiting, running, done, reports].some((x) => x.length > 0);
-  // once something waited, its block stays: the last entry still says what the click did
-  const [waited, setWaited] = useState(false);
-  if (waiting.length > 0 && !waited) setWaited(true);
+  const empty = ![waiting, notices, suggestions, running, done, reports].some((x) => x.length > 0);
   return (
     <>
       {empty && !now.failed && <p className="muted">{t("home.nothingOpen")}</p>}
-      {waited && (
-        <Block title={waiting.length > 0 ? t("home.waiting") : null} count={waiting.length}>
-          <WaitingList api={api} items={waiting} />
-        </Block>
-      )}
+      <OpenBlock title={t("home.waiting")} items={waiting} counted api={api} />
+      <Uncounted api={api} data={data} />
       {now.failed && (
         <p className="bad" role="alert">
           {t("home.runningFailed")}
