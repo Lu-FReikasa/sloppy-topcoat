@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.agent_store import ACTIVE
 from topcoat_hub.models import AgentStep, AgentTask, Node, Order, ProjectNode
 from topcoat_hub.work_queues import Queues
 
@@ -19,7 +20,8 @@ SHEET_READ = "sheets.read"
 async def _runs(
     db: AsyncSession, user_id: uuid.UUID, orders: Sequence[Order]
 ) -> dict[uuid.UUID, AgentTask]:
-    """The run of each order that is at work."""
+    """The run of each order that is at work. An order can stay "running" when its run ended without
+    telling it (live 2026-12-22, three of them for days): nothing works on it, so it has none."""
     asked = {o.message_id: o.id for o in orders if o.status in AT_WORK and o.message_id}
     if not asked:
         return {}
@@ -30,6 +32,7 @@ async def _runs(
             ProjectNode.id.in_(list(asked)),
             ProjectNode.user_id == user_id,
             AgentTask.user_id == user_id,
+            AgentTask.status.in_(ACTIVE),
         )
     )
     return {asked[message]: task for message, task in rows.all()}
@@ -46,7 +49,8 @@ async def _parts(
         )
     )
     for parent, task in rows.all():
-        out.setdefault(parent, set()).add(str(task))
+        if parent is not None:
+            out.setdefault(parent, set()).add(str(task))
     return out
 
 
