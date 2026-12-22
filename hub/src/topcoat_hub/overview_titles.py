@@ -418,7 +418,9 @@ def memory_proposal(p: Any, lang: str) -> str:
 
 
 # the producers' English or German prefixes of an item's title (the kind says the same)
-_PREFIX = re.compile(r"^(?:Fix blocked|Teilaufgabe blockiert|Hand-over failed|Answer):\s*")
+_PREFIX = re.compile(
+    r"^(?:Fix blocked|Sub-task blocked|Teilaufgabe blockiert|Hand-over failed|Answer):\s*"
+)
 
 
 def inbox_item(kind: str, title: str, application: str, lang: str) -> str:

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The tools of issue 2.75 (2026-12-19): the Unraid array, the read speed of a released file and the
@@ -100,6 +101,9 @@ func TestNetSpeedMeasuresAgainstItsFixedEndpointOnly(t *testing.T) {
 			_, _ = w.Write(make([]byte, n))
 		case "/__up":
 			ups++
+			// an upload over loopback can take less than one tick of the Windows clock (about 0.5 ms):
+			// it would count as 0 ms, and nothing measured is no speed
+			time.Sleep(5 * time.Millisecond)
 			w.WriteHeader(http.StatusOK)
 		default:
 			w.WriteHeader(http.StatusNotFound)

@@ -245,7 +245,7 @@ class ToolService:
         sessionmaker: async_sessionmaker[AsyncSession],
         sessions: NodeSessions,
         settings: Settings,
-        input_guard: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
+        input_guard: Callable[[str, dict[str, Any], uuid.UUID], Awaitable[None]] | None = None,
         repo_spec: Callable[[uuid.UUID, str, Any], Awaitable[dict[str, str]]] | None = None,
     ) -> None:
         self.sessionmaker = sessionmaker
@@ -686,7 +686,7 @@ class ToolService:
 
         if self.input_guard is not None:
             try:
-                await self.input_guard(capability, tool_input)
+                await self.input_guard(capability, tool_input, caller.user_id)
             except ToolError as exc:
                 if exc.code == "private_data":  # the audit keeps that it happened, not the secret
                     audited_input = {"withheld": "the input held private data and is not kept"}
