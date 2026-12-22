@@ -11,9 +11,9 @@ the nodes and the users of the hub. This module adds what a result can name besi
   only a host stands (``nas7.lan``, ``root@pve1``, ``\\\\nas7\\share``, ``http://pve1:8006``).
 
 A name is found in whatever way it is written (:func:`named`): other separators, behind a dot or an
-underscore, spelled out, encoded. A word that is no name of its own (``laptop``, ``server``) or the name
-of public software (``jellyfin.lan``, a container of the inventory) is left out: refusing it would
-end every search about that software and protect nothing.
+underscore, spelled out, encoded. A word that is no name of its own (``laptop``, ``server``) or the
+name of public software (``jellyfin.lan``, a container of the inventory) is left out: refusing it
+would end every search about that software and protect nothing.
 """
 
 from __future__ import annotations
