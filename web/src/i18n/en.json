@@ -1877,7 +1877,7 @@
   },
   "report": {
     "proposalsHeading": "Proposed changes",
-    "proposalsIntro": "A change that waits is written only when you click Run on its card. Each one is decided on its own and can be refused.",
+    "proposalsIntro": "A change that waits is written only when you confirm it on its card. Each one is decided on its own and can be refused.",
     "releaseHeading": "Folder release",
     "releaseIntro": "Nothing is read until you click “Release folder” on the card; you can also refuse it.",
     "title": "Report",

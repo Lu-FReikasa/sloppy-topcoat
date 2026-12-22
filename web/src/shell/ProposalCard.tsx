@@ -154,22 +154,31 @@ export function ProposalCard({
         )}
         {pending && (
           <div className="dialog-actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() => void decide("execute")}
-            >
-              {busy
-                ? t("proposal.running")
-                : isGuide
-                  ? t("guide.showMe")
-                  : isRelease
-                    ? t("folderRelease.release")
-                    : isScope
-                      ? t("sheetScope.give", { count: Number(p.input.days) })
-                    : t("proposal.run")}
-            </button>
+            {isScope ? (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() => void decide("execute")}
+              >
+                {t("sheetScope.give", { count: Number(p.input.days) })}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() => void decide("execute")}
+              >
+                {busy
+                  ? t("proposal.running")
+                  : isGuide
+                    ? t("guide.showMe")
+                    : isRelease
+                      ? t("folderRelease.release")
+                      : t("proposal.run")}
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}
