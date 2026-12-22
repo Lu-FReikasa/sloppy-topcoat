@@ -263,8 +263,14 @@ as usual. `reason` is the node's refusal (`insufficient_memory`) if the model co
 The **answer** is written from the check's findings and evidence excerpts (in a `<<<DATA>>>` fence,
 declared data) placed before the user's message; the system prompt says how to tag: `[live]` with
 the evidence (E1) for what a result shows, `[doc]`, `[assumption]`; general knowledge gets no tag
-and is never `[live]`. Unlike notes from the memory,
-these tags stay in the answer. If the check could not be made the block says so and the model is
+and is never `[live]`. The tags are for the hub: they are taken out while the answer streams, so
+neither the text nor a voice carries them, and what they said is stored with the answer as
+`report.origins`: `[{"from": "live" | "doc" | "web" | "assumption", "items": [text], "more": n}]`
+(at most 8 items per origin, `more` counts the rest). `live` names the tool and the machine, `doc` and
+`web` the page, address or search words, `assumption` the sentences the model marked as not verified;
+where a cited result came from is the hub's record, not the model's tag. Marks inside code stay (a
+page of the knowledge base shown as it is). An answer stored before this with its tags is returned
+the same way. If the check could not be made the block says so and the model is
 told not to guess. A check that **failed after it had collected evidence** (a cut-off diagnosis, a
 time-out) is *incomplete*, not absent: the block says so, lists what was seen, and the answer
 starts by saying the check is incomplete and then uses the evidence (the panel reads "Check

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
@@ -39,6 +39,21 @@ export function PersonaEditor({ api, persona, template, onSaved, onCancel }: Pro
   const [voice, setVoice] = useState(
     typeof persona?.defaults.voice === "string" ? persona.defaults.voice : "",
   );
+  // the voices the nodes have right now, to pick from; any other name can still be typed
+  const [voices, setVoices] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    api
+      .listNodes()
+      .then((nodes) => {
+        const names = nodes.flatMap((n) => n.voice?.speak?.voices ?? []);
+        if (live) setVoices([...new Set(names)]);
+      })
+      .catch(() => undefined); // without the list the name is typed
+    return () => {
+      live = false;
+    };
+  }, [api]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -203,11 +218,17 @@ export function PersonaEditor({ api, persona, template, onSaved, onCancel }: Pro
         <span className="fact-label">{t("persona.editor.voice")}</span>
         <input
           value={voice}
+          list="persona-voices"
           maxLength={128}
           pattern="[A-Za-z0-9][A-Za-z0-9._\-]*"
           spellCheck={false}
           onChange={(e) => setVoice(e.target.value)}
         />
+        <datalist id="persona-voices">
+          {voices.map((v) => (
+            <option key={v} value={v} />
+          ))}
+        </datalist>
         <span className="muted small">{t("persona.editor.voiceHint")}</span>
       </label>
       {error && (

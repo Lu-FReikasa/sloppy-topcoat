@@ -99,6 +99,7 @@ def _turn(conv_id: uuid.UUID, text: str) -> Any:
         saved=False,
         cause_sources=None,
         cards=waiting_cards.NONE,
+        sources={},
         message_id=None,
         research_job=False,
     )

@@ -328,30 +328,6 @@ def test_the_steps_of_a_stored_check_belong_to_its_owner_only(client: TestClient
     assert status == 409 and r.json()["detail"]["code"] == "no_capabilities"
 
 
-def test_a_model_that_writes_json_in_the_answer_still_gets_the_tags_through() -> None:
-    f = chat.CheckedFilter()
-    assert (
-        f.feed("a [live] b [assumption") + f.feed("] c") + f.flush() == "a [live] b [assumption] c"
-    )
-    assert json.dumps(chat.strip_markers("a [live] b")) == '"a b"'  # the normal filter strips them
-
-
-@pytest.mark.parametrize(
-    ("written", "shown"),
-    [
-        ("Drei Aufgaben [live E1, E2, E3].", "Drei Aufgaben [live]."),
-        (f"Alles läuft [live {', '.join(f'E{i}' for i in range(1, 15))}].", "Alles läuft [live]."),
-        ("Die Tonart ist Am.\n\n[Basis: E1, E2]", "Die Tonart ist Am.\n\n"),
-        ("Das steht im Code [E7, E11].", "Das steht im Code."),
-        ("[E7]Dust in the [Am]wind", "[E7]Dust in the [Am]wind"),  # chords of a sheet
-        ("siehe [E1](https://hub.example.lan)", "siehe [E1](https://hub.example.lan)"),
-    ],
-)
-def test_the_references_of_a_check_never_reach_the_person(written: str, shown: str) -> None:
-    f = chat.CheckedFilter()  # as it streams: one character after the other
-    assert "".join(f.feed(c) for c in written) + f.flush() == shown
-
-
 def test_the_hub_checks_the_citations_the_person_no_longer_sees(client: TestClient, world) -> None:
     """The references go from the answer, not from the hub's check of it (citation_check.py)."""
     _, _, model = world
@@ -360,7 +336,13 @@ def test_the_hub_checks_the_citations_the_person_no_longer_sees(client: TestClie
     model.stream_text_fn = lambda _req: f"The limit is under 'Settings > Me' [live E1, E2]. {more}"
     conv = new_conv(client)
     _, events, _ = ask_with(client, conv, "Was ist mit web los?", "on")
-    assert "'Settings > Me' [live]." in events[-1][1]["message"]["content"]
+    message = events[-1][1]["message"]
+    assert "'Settings > Me'. The rest" in message["content"]
+    assert message["report"]["origins"] == [
+        {"from": "live", "items": ["docker.logs @ vm-docker"], "more": 0}
+    ]
+    streamed = "".join(d["text"] for e, d in events if e == "delta")
+    assert "[live" not in streamed and "E1" not in streamed  # what a voice speaks from
 
     def reviews() -> list[dict[str, Any]]:
         return client.get(f"/api/conversations/{conv}/reviews", headers=AUTH).json()
