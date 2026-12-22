@@ -100,6 +100,12 @@ workshop, too many test runs at once, or a run whose database did not start leav
 (`infra: ...`); no model is asked and nothing is counted. A workshop that a restart left in the middle of a draft or a
 try goes back to the live code at the next connect or draft, unless it holds changes that are not that draft's.
 
+**A test that is red without the draft too is not its failure** (`known_red.py`). When the whole suite of a draft of
+the hub alone is red only in test files the draft does not write (at most four), those files run once on the live code
+the draft was made from. Tests that fail there with the same words are listed on the draft (`tests.known_red`, shown in
+the issue panel); when there are no others, the draft passes, otherwise the repair is told to leave them alone. A test
+that the issue, its plan or the draft's summary names is never excused, and an unclear run excuses nothing.
+
 A repair may also extend an existing test file that the failure names (a fake that must learn what the change asks of
 it), as long as no assertion goes. A new service class that nothing outside the tests builds is refused before any run
 and planned anew with the step that wires it in: green tests with mocks do not show that code ever runs.

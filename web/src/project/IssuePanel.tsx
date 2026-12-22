@@ -386,7 +386,13 @@ function FixHistoryRow({
             ))}
           </ul>
         )}
-        {f.tests?.output && <TestRun state={f.tests.state} output={f.tests.output} />}
+        {f.tests?.output && (
+          <TestRun
+            state={f.tests.state}
+            output={f.tests.output}
+            knownRed={f.tests.known_red ?? []}
+          />
+        )}
         {f.rollout?.message && (
           <p className="small">
             {t("issues.rollout")}: {f.rollout.message}
@@ -474,7 +480,15 @@ export function CheckOpenIssues({
 }
 
 /** A fix's test run: the counts and the first failing test first, the whole log one click away. */
-function TestRun({ state, output }: { state: string | undefined; output: string }) {
+function TestRun({
+  state,
+  output,
+  knownRed,
+}: {
+  state: string | undefined;
+  output: string;
+  knownRed: string[];
+}) {
   const { t, i18n } = useTranslation();
   const { counts, firstFailure } = summarizeTestOutput(output);
   const n = (count: number) => formatInt(count, i18n.language);
@@ -509,6 +523,11 @@ function TestRun({ state, output }: { state: string | undefined; output: string 
               <span className="error">{firstFailure.error}</span>
             </>
           )}
+        </p>
+      )}
+      {knownRed.length > 0 && (
+        <p className="small" data-testid="known-red">
+          {t("issues.knownRed", { count: knownRed.length })} <code>{knownRed.join(", ")}</code>
         </p>
       )}
       {unexplained && <p className="small">{t("issues.testsNoFailure")}</p>}

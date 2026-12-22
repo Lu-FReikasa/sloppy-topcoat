@@ -32,7 +32,7 @@ import re
 import shutil
 import time
 import uuid
-from collections.abc import Awaitable, Mapping
+from collections.abc import Awaitable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -1550,10 +1550,9 @@ class FixService:
             return
         node, job = started
         self.schedule_self_test()  # the workshop is free for the next waiting draft
-        try:
-            await self._guarded(caller, fix.id, self._follow(caller, fix.id, node, job))
-        finally:
-            self._suite.release()
+        await self._guarded(
+            caller, fix.id, self._follow(caller, fix.id, node, job, holds_suite=True)
+        )
 
     async def _guarded(self, caller: Caller, fix_id: uuid.UUID, work: Awaitable[Any]) -> Any:
         """``work``'s result; a failure is told on the fix (``None`` then)."""
@@ -1751,10 +1750,26 @@ class FixService:
             raise
         return node, job
 
-    async def _follow(self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str) -> None:
+    async def _follow(
+        self,
+        caller: Caller,
+        fix_id: uuid.UUID,
+        node: uuid.UUID,
+        job: str,
+        *,
+        holds_suite: bool = False,
+    ) -> None:
         self._following.add(fix_id)
         try:
-            await self._follow_run(caller, fix_id, node, job)
+            try:
+                red = await self._follow_run(caller, fix_id, node, job)
+            finally:
+                if holds_suite:
+                    self._suite.release()
+            if red is not None:
+                # only after the suite is free: this waits for the workshop, and whoever has the
+                # workshop may wait for the suite
+                await self._judge_red(caller, fix_id, node, red)
         finally:
             self._following.discard(fix_id)
 
@@ -1789,7 +1804,9 @@ class FixService:
 
     async def _follow_run(
         self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str
-    ) -> None:
+    ) -> dict[str, Any] | None:
+        """Follow a test run to its end and tell it on the fix. A red whole suite of a draft of the
+        hub alone is returned instead: :meth:`_judge_red` looks whether the draft caused it."""
         fix = await self.get(caller.user_id, fix_id)
         stop_at = WEB_GATE_FAILED if touches_web(_draft_paths(fix)) else ""
         out = await self._wait_job(caller, node, job, stop_at=stop_at)
@@ -1808,11 +1825,69 @@ class FixService:
                     ),
                 },
             )
-            return
+            return None
+        if (
+            out.get("state") == "failed"
+            and (fix.tests or {}).get("phase") != "quick"
+            and not touches_web(_draft_paths(fix))
+        ):
+            return out
         await self._ended(caller, fix_id, out)
+        return None
 
-    async def _ended(self, caller: Caller, fix_id: uuid.UUID, out: dict[str, Any]) -> None:
-        """A test run of the fix ended with ``out`` (``repo.test_status``): passed or failed."""
+    async def _judge_red(
+        self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, out: dict[str, Any]
+    ) -> None:
+        """The end of a red whole suite: tests that are red without the draft too are not its
+        failure (known_red.py)."""
+        from topcoat_hub import known_red  # it runs tests through this module
+
+        fix = await self.get(caller.user_id, fix_id)
+        known, all_known = await known_red.without_the_draft(
+            self,
+            caller,
+            node,
+            output=without_web(str(out.get("log") or "")),
+            base=str(fix.base_commit or ""),
+            written=_draft_paths(fix),
+            about=await self._asked_for(fix),
+        )
+        await self._ended(caller, fix_id, out, known_red=known, excused=all_known)
+
+    async def _asked_for(self, fix: IssueFix) -> str:
+        """What the draft was asked for: the issue, its investigations with their plans, and the
+        draft's own summary."""
+        from topcoat_hub.project_programs import INVESTIGATE_PROGRAM
+
+        async with self.sessionmaker() as db:
+            issue = await db.get(ProjectNode, fix.issue_id)
+            looked = await db.scalars(
+                select(AgentTask.diagnosis["report"])
+                .where(
+                    AgentTask.user_id == fix.user_id,
+                    AgentTask.diagnosis["node"].astext == str(fix.issue_id),
+                    AgentTask.diagnosis["program"].astext == INVESTIGATE_PROGRAM,
+                )
+                .order_by(AgentTask.created_at.desc())
+                .limit(5)
+            )
+            parts = [str(r) for r in looked if r]
+        if issue is not None:
+            parts += [issue.title, issue.body or ""]
+        return "\n".join([*parts, fix.summary or ""])
+
+    async def _ended(
+        self,
+        caller: Caller,
+        fix_id: uuid.UUID,
+        out: dict[str, Any],
+        *,
+        known_red: Sequence[str] = (),
+        excused: bool = False,
+    ) -> None:
+        """A test run of the fix ended with ``out`` (``repo.test_status``): passed or failed.
+        ``known_red``: its red tests that are red on the live code too; ``excused``: there are no
+        others."""
         fix = await self.get(caller.user_id, fix_id)
         state = str(out.get("state") or "unknown")
         tests = {
@@ -1839,8 +1914,16 @@ class FixService:
                 await self._set(fix_id, state="passed", tests=tests)
                 return
             tests["output"] = without_web(str(out.get("log") or ""))[-6000:]
+        if known_red:
+            tests["known_red"] = list(known_red)
+            if excused:
+                await self._set(fix_id, state="passed", tests=tests)
+                return
         await self._set(fix_id, tests=tests)
-        await self._failed(caller, fix_id, f"the tests ended {state}", retry=True)
+        why = f"the tests ended {state}"
+        if known_red:
+            why += f" (red without this draft too, not to be repaired: {', '.join(known_red)})"
+        await self._failed(caller, fix_id, why, retry=True)
 
     async def _failed(self, caller: Caller, fix_id: uuid.UUID, why: str, *, retry: bool) -> None:
         fix = await self._set(fix_id, state="failed", error=why[:2000])
