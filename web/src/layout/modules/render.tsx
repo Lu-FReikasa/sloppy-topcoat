@@ -305,7 +305,14 @@ export function renderModule(
     case "page.knowledge":
       return <KnowledgePage api={api} me={me} />;
     case "page.project":
-      return <ProjectPage api={api} project={str(props.project) ?? undefined} node={str(props.node) ?? undefined} />;
+      return (
+        <ProjectPage
+          api={api}
+          project={str(props.project) ?? undefined}
+          node={str(props.node) ?? undefined}
+          planning={win.boot?.prefs.planning === true}
+        />
+      );
     case "page.instructions":
       return <InstructionsPage api={api} />;
     case "page.settings":

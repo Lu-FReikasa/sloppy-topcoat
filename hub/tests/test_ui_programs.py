@@ -62,6 +62,7 @@ def test_prefs_have_one_shape_whatever_was_stored() -> None:
         "look": "terminal",
         "colours": {},
         "desktop": prefs.DEFAULT_DESKTOP,
+        "planning": False,
     }
     messy = {
         "hue": 999,
@@ -96,6 +97,7 @@ def test_a_change_must_be_valid() -> None:
         "hue": 10,
         "look": "terminal",
         "colours": {},
+        "planning": False,
         "desktop": {
             "open": ["settings"],
             "minimised": [],
@@ -153,3 +155,14 @@ def test_tuned_colours_are_kept_per_theme_and_only_as_colours() -> None:
     ):
         with pytest.raises(prefs.PrefsError):
             prefs.apply_patch(None, {"colours": bad})
+
+
+def test_the_planning_functions_are_off_until_the_person_switches_them_on() -> None:
+    assert prefs.effective({"planning": "yes"})["planning"] is False
+    on = prefs.apply_patch({"hue": 30}, {"planning": True})
+    assert on["planning"] is True and on["hue"] == 30
+    # another choice leaves it as it is
+    assert prefs.apply_patch(on, {"hue": 40})["planning"] is True
+    assert prefs.apply_patch(on, {"planning": False})["planning"] is False
+    with pytest.raises(prefs.PrefsError):
+        prefs.apply_patch(on, {"planning": "yes"})

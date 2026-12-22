@@ -37,7 +37,7 @@ const TASKS: ProjectNode[] = [
 ];
 
 async function open(api: ReturnType<typeof fakeApi>) {
-  render(<ProjectPage api={api as unknown as ApiClient} />);
+  render(<ProjectPage api={api as unknown as ApiClient} planning />);
   fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
   await screen.findByRole("heading", { name: "Topcoat", level: 2 });
 }
@@ -149,6 +149,7 @@ describe("ProjectPage views", () => {
       next_after: null,
     });
     await open(api);
+    fireEvent.click(screen.getByRole("button", { name: /^View/ }));
     fireEvent.change(screen.getByLabelText("Saved views"), {
       target: { value: "v1" },
     });

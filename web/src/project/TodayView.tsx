@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { DoneBox, LabelChips, PriorityMark, DueText } from "./parts";
-import type { ProjectFound, ProjectNode } from "./types";
+import { nodeRef } from "./ablagen";
+import type { Project, ProjectFound, ProjectNode } from "./types";
 
 /** The filter of the built-in view "Today" (hub: project_view_defs.BUILTIN). */
 export const TODAY_FILTER = "done = false && dueDate < now/d+1d";
@@ -11,6 +12,7 @@ const TODAY_SORT = "dueDate,priority:desc";
 /** What is due, across all projects: the late tasks first, then today's. */
 export function TodayView({
   api,
+  projects,
   now,
   zone,
   tick,
@@ -19,6 +21,7 @@ export function TodayView({
   onError,
 }: {
   api: ApiClient;
+  projects: Project[] | null;
   now: Date;
   zone: string;
   /** Changes when something was written elsewhere on the page: the list is read again. */
@@ -77,7 +80,7 @@ export function TodayView({
                 onClick={() => onOpen(n)}
               >
                 <span className="project-name">{n.title}</span>
-                <span className="project-muted">{n.ref}</span>
+                <span className="project-muted">{nodeRef(n, projects, t)}</span>
               </button>
               <PriorityMark priority={n.priority} />
               <DueText node={n} now={now} zone={zone} />

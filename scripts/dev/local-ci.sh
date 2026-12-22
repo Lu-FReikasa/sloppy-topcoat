@@ -124,10 +124,11 @@ for part in "${PARTS[@]}"; do
       run "web: build" web npm run build
       # the layout checks need a Chromium (npx playwright install chromium; CHROMIUM=<path> for another)
       if [ $FAST -eq 1 ]; then
-        SUMMARY+=("skip  -     web: shell-layout/sheets-layout/overlay-layout (--fast)")
+        SUMMARY+=("skip  -     web: shell-layout/sheets-layout/akten-layout/overlay-layout (--fast)")
       else
         run "web: shell-layout" web npm run shell-layout
         run "web: sheets-layout" web npm run sheets-layout
+        run "web: akten-layout" web npm run akten-layout
         run "web: overlay-layout" web npm run overlay-layout
       fi
       ;;

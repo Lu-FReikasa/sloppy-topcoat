@@ -20,6 +20,8 @@ function zoneNames(): string[] {
  *  follow it, and so do the dates this page shows. */
 export function ProjectSettings({
   api,
+  planning,
+  onPlanning,
   zone,
   ownZone,
   hubZone,
@@ -27,6 +29,9 @@ export function ProjectSettings({
   onError,
 }: {
   api: ApiClient;
+  /** The person's switch for the planning functions of the page. */
+  planning: boolean;
+  onPlanning: (on: boolean) => void;
   /** The zone in force. */
   zone: string;
   /** The zone the person chose, or null to follow the hub. */
@@ -104,12 +109,24 @@ export function ProjectSettings({
   };
 
   const names = zoneNames();
+  const digestOn = prefs?.digest_hour != null;
   return (
     <section
       className="project-settings"
-      aria-label={t("project.settingsTitle")}
+      aria-label={t("project.pageSettings")}
     >
-      <h2>{t("project.settingsTitle")}</h2>
+      <h2>{t("project.pageSettings")}</h2>
+      <div className="project-form">
+        <label className="project-switchline">
+          <input
+            type="checkbox"
+            checked={planning}
+            onChange={(e) => onPlanning(e.target.checked)}
+          />
+          {t("project.planningSwitch")}
+        </label>
+        <p className="project-muted">{t("project.planningHelp")}</p>
+      </div>
       <form className="project-form" onSubmit={saveZone}>
         <label>
           {t("project.tzLabel")}
@@ -156,26 +173,29 @@ export function ProjectSettings({
             </label>
           </div>
           <p className="project-muted">{t("project.quietHelp")}</p>
-          <label>
-            {t("project.digestHour")}
-            <select
-              value={prefs.digest_hour ?? ""}
-              onChange={(e) =>
-                setPrefs({
-                  ...prefs,
-                  digest_hour:
-                    e.target.value === "" ? null : Number(e.target.value),
-                })
-              }
-            >
-              <option value="">{t("project.digestNone")}</option>
-              {Array.from({ length: 24 }, (_, h) => (
-                <option key={h} value={h}>
-                  {t("project.digestHourOption", { hour: h })}
-                </option>
-              ))}
-            </select>
-          </label>
+          {/* a daily list that is on can be switched off without the planning functions */}
+          {(planning || digestOn) && (
+            <label>
+              {t("project.digestHour")}
+              <select
+                value={prefs.digest_hour ?? ""}
+                onChange={(e) =>
+                  setPrefs({
+                    ...prefs,
+                    digest_hour:
+                      e.target.value === "" ? null : Number(e.target.value),
+                  })
+                }
+              >
+                <option value="">{t("project.digestNone")}</option>
+                {Array.from({ length: 24 }, (_, h) => (
+                  <option key={h} value={h}>
+                    {t("project.digestHourOption", { hour: h })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button type="submit">{t("project.save")}</button>
           {problem && (
             <p role="alert" className="project-error">

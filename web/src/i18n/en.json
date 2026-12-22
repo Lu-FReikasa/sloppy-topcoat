@@ -2791,6 +2791,11 @@
     }
   },
   "project": {
+    "notAssigned": "Not assigned",
+    "pageSettings": "Settings",
+    "planningSwitch": "Planning",
+    "planningHelp": "Shows the calendar, Gantt, templates, reminders, estimates, start and end dates and column limits. Switched off, everything you entered is kept, and reminders already set still arrive.",
+    "dueFold": "Due date and priority",
     "title": "Cases",
     "loading": "Loading the areas and cases …",
     "projects": "Areas and cases",
@@ -3204,8 +3209,6 @@
     "ganttHint": "Drag a bar to move the task, or focus it and use the arrow keys (with Shift: a week). An arrow leads from what a task waits for to the task.",
     "ganttNoDate": "no date",
     "ganttOutside": "{{count}} tasks wait for something that is not on this chart (another case, or no date).",
-    "settingsEntry": "Reminders and time",
-    "settingsTitle": "Reminders and time",
     "tzLabel": "Time zone",
     "tzHub": "Follow the hub ({{zone}})",
     "tzHelp": "Your today, your reminders and your quiet hours follow this zone.",
