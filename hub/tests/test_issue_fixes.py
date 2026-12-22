@@ -264,8 +264,9 @@ async def settled(service: fx.FixService) -> None:
     leaves in the middle of its query (#586)."""
     async with asyncio.timeout(60):
         while service._tasks:
+            # no pause after it: a next task that fails at once is still in the set here, and the
+            # next gather raises its error; one pass of the loop later nobody would see it
             await asyncio.gather(*service._tasks)
-            await asyncio.sleep(0)  # their done callbacks: out of the set, the next one in
 
 
 ADMIN = Caller(USER, True, "gui")
