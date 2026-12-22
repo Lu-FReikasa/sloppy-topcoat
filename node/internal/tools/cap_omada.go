@@ -112,6 +112,11 @@ func cut(s string, n int) string {
 // get is a GET of an /openapi/v1/{omadacId}/… path; it logs in when there is no valid token and
 // once more if the controller says the token is gone.
 func (c *omadaClient) get(ctx context.Context, path string, q url.Values) (json.RawMessage, error) {
+	return c.getVersion(ctx, "v1", path, q)
+}
+
+// getVersion is get for a path of another version of the Open API (the topology is a v2 path).
+func (c *omadaClient) getVersion(ctx context.Context, version, path string, q url.Values) (json.RawMessage, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for attempt := 0; attempt < 2; attempt++ {
@@ -124,7 +129,7 @@ func (c *omadaClient) get(ctx context.Context, path string, q url.Values) (json.
 		if err != nil {
 			return nil, err
 		}
-		u := c.base() + "/openapi/v1/" + url.PathEscape(c.cfg.OmadaID) + path
+		u := c.base() + "/openapi/" + version + "/" + url.PathEscape(c.cfg.OmadaID) + path
 		if len(q) > 0 {
 			u += "?" + q.Encode()
 		}
@@ -711,5 +716,6 @@ func omadaCaps(o Options) []capability.Capability {
 				}
 				return map[string]any{"site": site.Name, "device_mac": mac, "firmware": scalars(m)}, nil
 			}),
+		omadaTopologyCap(o),
 	}
 }

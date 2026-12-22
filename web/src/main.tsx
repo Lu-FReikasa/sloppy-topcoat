@@ -7,6 +7,7 @@ import "./chat-layout.css";
 import "./talk.css";
 import "./inbox/inbox.css";
 import "./files/files.css";
+import "./infra/infra.css";
 import "./desktop/desktop.css";
 import "./desktop/leitstand.css";
 import "./desktop/schreibtisch.css";

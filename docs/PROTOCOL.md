@@ -1394,6 +1394,7 @@ starts or its config changes: restart the node after editing it. The new names a
 | `omada.events` / `omada.audit_logs` / `omada.alerts` | `site?`, `limit?`, `match?`, `since?` (default 1d), `until?` | as above plus `since`, `until`; the window goes to the controller as `filters.timeStart/timeEnd` |
 | `match` (every list) | text, alternatives with `\|`, any case; a MAC with colons is also looked for with dashes | the list is read page by page (at most 3000 rows); only rows with a string field containing the text: `matched`, `scanned`, a `note` when nothing matched |
 | `omada.firmware` | `site?`, `device_mac` | the latest firmware the controller knows for that device |
+| `omada.topology` | `site?` | `devices[]` (mac, name, type, model, clients, `uplink {mac, port?, speed_mbit?}`; an uplink whose other end the controller does not list keeps its mac), `networks[]` (name, vlan), `profiles[]` (name, `native_vlan?`, `tagged_vlans[]`), `ports[]` (switch, port, name, profile), `notes[]`: the parts that could not be read. Subnets are left out: the controller only knows them when it is also the router. `GET /openapi/v2/{omadacId}/sites/{siteId}/topology`, `lan-networks`, `lan-profiles`, `switches/{mac}` (5.15) |
 | `github.read` | the hub's own GitHub tool's input, unchanged: `what` (prs/pr/pr_files/pr_comments/pr_checks/issues/issue/file/commits/branches/search_code), `repo?`, `number?`, `state?`, `path?`, `ref?`, `query?`, `find?`, `page?`, `start_line?`, `end_line?` | the hub tool's answer, unchanged (`repo`, `note`: texts are data; the shaped PRs, issues, file text, commits, branches or hits); secret-looking text and every configured token masked |
 
 Uptime Kuma: `GET /metrics`, HTTP basic auth with any user name and the API key as the password,
@@ -1648,6 +1649,10 @@ Hub API (read-only): `GET /api/inventory`, `GET /api/inventory/nodes/{id}`,
 `read_at`, and the rows (`containers`, `services`, derived `compose`) with `state`, `since`, `gone`.
 The chat's tool `inventory.list {query?, kind?, node?, state?, include_gone?, limit?}` reads the same
 store and never asks a node; its answer lists `caveats` for nodes that are offline, stale or not read.
+
+The infrastructure map (D154, admin only): `GET /api/infra-map` answers from the last good reads,
+`POST /api/infra-map/refresh` reads `omada.topology`, `omada.devices` and `omada.clients` first (at most once per 20 s).
+`sources[]` says per part `ok|stale|failed|offline|never|switched_off|not_offered` and how old it is.
 
 ### Signed updates (E2-06, ARCHITECTURE D50)
 Only the maintainer's signing key makes a build installable; the hub distributes, the node and the
