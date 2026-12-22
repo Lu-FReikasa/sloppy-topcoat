@@ -349,6 +349,8 @@ async def _end_unheard(client: TestClient, task_id: Any, status: str, **fields: 
     [
         ("done", {"summary": FINDINGS_SUMMARY}, "accepted", "done"),
         ("failed", {"error": "no model answered"}, "failed", "failed"),
+        ("failed", {"stop_reason": "time_budget", "error": "timed out"}, "failed", "failed"),
+        ("failed", {"stop_reason": "internal", "error": "KeyError: 'x'"}, "failed", "failed"),
         ("canceled", {}, "stopped", "stopped"),
     ],
 )
