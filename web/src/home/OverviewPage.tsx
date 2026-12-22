@@ -7,7 +7,7 @@ import type { InboxItem } from "../types";
 import { age } from "./age";
 import { Entry } from "./Entry";
 import { lineOf } from "./labFinding";
-import type { OverviewData, ReportTopic } from "./types";
+import type { OverviewData, ReportTopic, Target } from "./types";
 import { announceOverviewChange, useOverview } from "./useOverview";
 import { WaitingList } from "./WaitingList";
 
@@ -26,15 +26,16 @@ export function OverviewPage(props: Props) {
   return <Look {...props}>{(data) => <Blocks api={props.api} data={data} />}</Look>;
 }
 
-/** Akten › Waiting for you: the same list with the same number. */
-export function WaitingPage(props: Props) {
+/** Akten › Waiting for you: the same list with the same number. `onOpen`: the page is the one most
+ *  things here belong to, so it shows them itself. */
+export function WaitingPage({ onOpen, ...props }: Props & { onOpen: (target: Target) => void }) {
   const { t } = useTranslation();
   return (
     <Look {...props}>
       {({ waiting }) => (
         <Block title={t("home.waiting")} count={waiting.length}>
           {waiting.length === 0 && <p className="muted">{t("home.nothingWaits")}</p>}
-          <WaitingList api={props.api} items={waiting} />
+          <WaitingList api={props.api} items={waiting} onOpen={onOpen} />
         </Block>
       )}
     </Look>

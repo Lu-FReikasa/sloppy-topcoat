@@ -255,12 +255,6 @@
   box-shadow: 0 0 14px rgba(255, 182, 43, 0.4);
 }
 
-@keyframes dt-caution {
-  50% {
-    filter: brightness(0.45);
-  }
-}
-
 .dt-look-leitstand .dt-clock {
   flex: 0 0 auto;
   padding: 0.3rem 0.6rem;

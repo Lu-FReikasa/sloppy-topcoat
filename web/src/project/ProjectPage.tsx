@@ -4,6 +4,7 @@ import { ApiError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { WaitingPage } from "../home/OverviewPage";
 import { useWaitingCount } from "../home/useOverview";
+import { requestOpen } from "../layout/intent";
 import { ablagen, shelve } from "./ablagen";
 import { NodeDetail, type SaveNotice } from "./NodeDetail";
 import { NewProject } from "./ProjectForms";
@@ -440,7 +441,21 @@ export function ProjectPage({
             />
           </>
         ) : selected === WAITING ? (
-          <WaitingPage api={api} tick={0} />
+          <WaitingPage
+            api={api}
+            tick={0}
+            // an Akte opens right here: asked for over the workspace, the one this page was opened
+            // with would not open a second time (its props would not change)
+            onOpen={({ module, props }) => {
+              if (module !== "page.project") {
+                requestOpen({ module, props });
+                return;
+              }
+              // no Akte named: the list of overdue tasks, which is Today
+              select(props.project ?? TODAY);
+              if (props.project) open(props.node ?? null);
+            }}
+          />
         ) : selected === TODAY ? (
           <>
             {error && (
