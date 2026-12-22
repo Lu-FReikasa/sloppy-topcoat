@@ -95,7 +95,7 @@ export function fakeApi(detail: ProjectDetail) {
   return {
     projectProjects: vi.fn(async () => ({ projects: [detail.project] })),
     overview: vi.fn(async () => ({ waiting: [], notices: [], suggestions: [], done: [], reports: [] })),
-    overviewCount: vi.fn(async () => ({ waiting: 0 })),
+    overviewCount: vi.fn(async () => ({ waiting: 0, notices: 0 })),
     projectProject: vi.fn(async () => detail),
     createProject: vi.fn(async () => detail.project),
     updateProject: vi.fn(async () => detail.project),

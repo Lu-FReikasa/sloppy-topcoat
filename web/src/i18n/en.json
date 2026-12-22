@@ -4443,6 +4443,7 @@
     "nothingWaits": "Nothing waits for you.",
     "waiting": "Waiting for you",
     "notices": "Failures and reminders",
+    "noticesUnseen": "Failures or reminders you have not seen yet",
     "suggestions": "Suggestions",
     "done": "Done",
     "reports": "Reports of the machines",

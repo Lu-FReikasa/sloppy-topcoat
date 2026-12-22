@@ -205,7 +205,8 @@ not shown, and when all are empty one line says that nothing is open.
   the Line: remove 3 lines"), not which capability does it. A click opens the card below the line,
   with the same button and the same checks as everywhere (D15, D83). Only this block has a number
   that calls for the person.
-- **Failures and reminders**: until the person says "seen"; without a number.
+- **Failures and reminders**: until the person says "seen"; without a number. While something stands
+  here, "Overview" and the start button have a small dot.
 - **Suggestions**: the offer of a new Akte, and the questions and proposals of the memory. Nothing
   waits for an answer, so there is no number. They open and are decided like the cards above.
 - **Running now**: the work itself (agent tasks, researches and other programs, a fix in the

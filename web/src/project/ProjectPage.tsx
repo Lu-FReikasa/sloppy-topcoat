@@ -66,7 +66,7 @@ export function ProjectPage({
   // line stands at the top of the tree, which is scrolled away or covered by the panel
   const [saveNotice, setSaveNotice] = useState<SaveNotice | null>(null);
   // what waits for the person: the Overview's list and number (#946)
-  const waiting = useWaitingCount(api, inboxTick);
+  const { waiting } = useWaitingCount(api, inboxTick);
 
   // only a stale revision is "changed meanwhile"; every other 409 (a fix made on an older code,
   // one run of its kind going) says the hub's own reason

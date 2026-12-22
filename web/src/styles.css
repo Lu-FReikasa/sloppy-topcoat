@@ -1962,6 +1962,25 @@ button.link {
   text-align: center;
 }
 
+.nav-marks {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+/* a failure or a reminder nobody has seen: no number. The ring has the label's colour, so the dot
+   stands out on every fill a button can have */
+.nav-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  margin-left: 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: var(--bad);
+}
+
 .question-cards {
   display: grid;
   gap: 0.75rem;
