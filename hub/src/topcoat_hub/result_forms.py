@@ -137,10 +137,40 @@ def pointer(message_type: str, language: str = "en") -> str:
     return f"The result holds a secret; it stays in {title}. Open it there."
 
 
+# a value the text itself gives after "password:", "Passwort ist" or "Authorization:". The secret
+# filter removes one word of it, enough where the whole text is then refused; here the rest of the
+# text stays, so the whole value goes: what is quoted, else up to the end of the clause
+_SAID = re.compile(
+    rf"(?i)\b(?:{memory_filter._CREDENTIAL_WORD}\b{memory_filter._QUALIFIER}\W{{0,3}}"
+    rf"(?P<verb>{memory_filter._IS})|(?:proxy-)?authorization[\"']?[ \t]*:)[ \t]*\n?[ \t]*"
+    r"(?P<value>\"[^\"\n]*\"|'[^'\n]*'|`[^`\n]*`|[„“][^“”\n]*[“”]|«[^»\n]*»"
+    r"|[^\n]*?(?:[,;.!?]+(?=\s|$)|(?=\n|$)))"
+)
+# a key that an earlier cut to the bounds of a message left without its end: too short for the
+# filter's own rules, still the beginning of a secret
+_CUT_KEY = re.compile(
+    r"(?:\b(?:(?:sk|pk|rk)-|gh[pousr]_|github_pat_|AKIA|AIza|xox[baprs]-|tc_|eyJ)"
+    r"|(?i:\bbearer\s))[A-Za-z0-9._~+/\-]{3,}$"
+)
+
+
+def _whole_values(text: str) -> str:
+    def said(m: re.Match[str]) -> str:
+        value = m.group("value")
+        if not value or (m.group("verb") == "=" and value[0] not in "\"'`„“«"):
+            return m.group()  # "password=x --flag": the filter takes the one word
+        return "[REDACTED:password]"
+
+    return _SAID.sub(said, text)
+
+
 def masked(text: str) -> tuple[str | None, list[str]]:
     """``text`` with every secret removed and the kinds that were; ``None`` in place of a text in
     which a secret survives. A long file path is no secret: a result about a machine names many."""
-    out, fired = memory_filter.scrub(text, keep_paths=True)
+    whole = _whole_values(text)
+    out, fired = memory_filter.scrub(whole, keep_paths=True)
+    out, cut = _CUT_KEY.subn("[REDACTED:api_key]", out)
+    fired = [*dict.fromkeys([*["password"] * (whole != text), *fired, *["api_key"] * cut])]
     rule = memory_filter.check_scrubbed(memory_filter.without_paths(out))
     return (None, [*fired, rule]) if rule else (out, fired)
 
