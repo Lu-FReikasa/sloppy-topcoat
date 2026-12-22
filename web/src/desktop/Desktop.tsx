@@ -57,6 +57,7 @@ import { clientCommand, clientConfig, installClientHandlers, installEscape, inst
 import { countRender } from "./frames";
 import { ProgramWindow, type TileInfo, type WindowHandlers } from "./ProgramWindow";
 import { useWaitingCount } from "../home/useOverview";
+import { WorkCounter } from "../home/WorkCounter";
 import { programHue, programInfo, programTitle, viewTitle } from "./programs";
 import {
   closeProgram,
@@ -1012,6 +1013,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
           theme={theme}
           notices={notices}
           waiting={waiting}
+          work={<WorkCounter api={api} tick={ctx.inboxTick} />}
           nav={single}
           onProgram={(key) => {
             // the single engine's navigation shows the program; nothing is minimised there
