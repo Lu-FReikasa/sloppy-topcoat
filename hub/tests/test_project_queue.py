@@ -13,8 +13,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 
 from tests.conftest import AUTH
+from topcoat_hub import message_result
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.message_service import MessageService
@@ -425,3 +427,37 @@ async def test_sheets_answers_an_order_with_its_own_send_tool(client: TestClient
     assert send["input_schema"]["properties"]["kind"]["enum"] == ["failure", "clarification"]
     assert "summary" not in send["input_schema"]["properties"]
     assert "kind=result" not in send["description"]
+
+
+@pytest.mark.parametrize("filed", [False, True])
+async def test_an_unheard_answer_to_a_project_is_reviewed_after_the_restart(
+    client: TestClient, store: ProjectStore, filed: bool
+) -> None:
+    """The hub went down after the task's end was stored, or right after its answer was filed. A
+    project's answer needs its review in both cases: nothing else would ever start one."""
+    pid, out, fake = await _send(client, store)
+    service = _service(client, fake)
+    task_id = uuid.UUID(out["message"]["task_id"])
+    request = await store.message_for_task(DEV_ADMIN_ID, task_id)
+    assert request is not None
+    await service.on_task_event(DEV_ADMIN_ID, task_id, "started")
+    async with client.app.state.sessionmaker() as db:
+        await db.execute(
+            update(AgentTask)
+            .where(AgentTask.id == task_id)
+            .values(status="done", summary="A is faster.")
+        )
+        await db.commit()
+    if filed:
+        payload, _ = message_result.result_payload(
+            summary="A is faster.", claims=[], evidence=[], open_points=[], coverage=None
+        )
+        await service._file(
+            DEV_ADMIN_ID, request, "research.result", payload, "delivered", stats={}
+        )
+    assert await service.settle_unheard() == 1
+    (result,) = await store.messages_of(DEV_ADMIN_ID, pid, type="research.result")
+    request = await store.get_node(DEV_ADMIN_ID, request.id)
+    assert (request.msg_state, result.msg_state) == ("reviewing", "reviewing")
+    assert [c["application"] for c in fake.calls] == ["research", "project"]  # one reviewer run
+    assert await service.settle_unheard() == 0

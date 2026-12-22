@@ -929,6 +929,7 @@ class AgentService:
             raise
         except Exception as exc:  # the loop's own bug must not leave a task "running" forever
             log.exception("agent task %s crashed", task_id)
+            ended = False
             with contextlib.suppress(Exception):
                 async with self.sessionmaker() as db:
                     store = AgentStore(db, user_id)
@@ -940,7 +941,10 @@ class AgentService:
                             stop_reason="internal",
                             error=f"{type(exc).__name__}: {exc}",
                         )
+                        ended = True
                         self._announce(task)
+            if ended:  # who waits for it hears of this end too (a request, its order, a batch)
+                await self.loop.tell(user_id, task_id, "failed")
         finally:
             self._running.pop(task_id, None)
             self._limits.pop(task_id, None)

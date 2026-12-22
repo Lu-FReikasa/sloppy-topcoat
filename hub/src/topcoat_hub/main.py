@@ -448,6 +448,14 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
     )
 
 
+async def _settle_unheard(state: Any, settings: Settings) -> None:
+    """Take in the ends of requests that nobody heard, for example because the hub went down."""
+    store = ProjectStore(state.sessionmaker, SYSTEM, settings.hub_timezone)
+    requests = MessageService(store, state.agents, state.proposals)
+    if settled := await requests.settle_unheard():
+        log.warning("requests: %d end(s) nobody had filed were taken in", settled)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
@@ -564,6 +572,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception:
             log.exception("akten: catching up failed")
         if settings.agent_enabled:
+            await _settle_unheard(s, settings)  # before recover(): that files its own ends
             resumed = await s.agents.recover()
             if resumed:
                 log.info("agent: continuing %d task(s) a restart interrupted", resumed)
