@@ -513,6 +513,7 @@
 
 .sheet-history-change {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.6rem;
   margin-top: 0.5rem;
 }
@@ -527,7 +528,13 @@
    helps */
 .sheet-change {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.6rem;
+}
+
+.sheet-change .sheet-switch,
+.sheet-history-change .sheet-switch {
+  flex-wrap: wrap;
 }
 
 .sheet-change-row {
@@ -582,6 +589,7 @@
 
 .sheet-proposed {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
 
