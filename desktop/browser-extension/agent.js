@@ -58,6 +58,10 @@ export function createAgent(api, { readFile = "read.js", retryMinutes = 1 } = {}
     last = run.catch(() => {});
     return run;
   }
+  /** The stored list once every change asked for so far is stored. */
+  function settled() {
+    return last.then(load);
+  }
   /** Ends a tab's allowance; with `origin` only the one given for that origin. */
   function end(tabId, origin) {
     const key = String(tabId);
@@ -86,14 +90,15 @@ export function createAgent(api, { readFile = "read.js", retryMinutes = 1 } = {}
     const origin = webOrigin(tab.url);
     let state = "refused";
     await change((allowed) => {
-      if (allowed[key]) {
-        delete allowed[key];
-        state = "off";
-      } else if (origin) {
+      const before = allowed[key];
+      delete allowed[key];
+      if (origin && before === origin) state = "off";
+      else if (origin) {
+        // new, or allowed on the site the tab has left: the click is for the site it shows
         allowed[key] = origin;
         state = "on";
       }
-      return state !== "refused";
+      return before !== allowed[key];
     });
     await badge(tab.id, state);
     return state === "on";
@@ -103,17 +108,19 @@ export function createAgent(api, { readFile = "read.js", retryMinutes = 1 } = {}
     await end(tabId);
   }
 
-  /** A tab that goes to another site loses its allowance. */
+  /**
+   * A tab that goes to another site loses its allowance; on the same site it keeps it, and the badge,
+   * which the browser clears with every new page, is set again. `activeTab` ends with the site, so
+   * the event for another site carries no url: the tab is looked up.
+   */
   async function onUpdated(tabId, info) {
-    if (!info || info.url === undefined) return;
+    if (!info || (info.url === undefined && info.status !== "loading")) return;
     const key = String(tabId);
-    const origin = webOrigin(info.url);
-    const ended = await change((allowed) => {
-      if (!allowed[key] || allowed[key] === origin) return false;
-      delete allowed[key];
-      return true;
-    });
-    if (ended) await badge(tabId, "off");
+    const origin = (await settled())[key];
+    if (!origin) return;
+    if (info.url !== undefined && webOrigin(info.url) !== origin) await end(tabId, origin);
+    else await allowedTab(tabId, origin);
+    await badge(tabId, (await settled())[key] ? "on" : "off");
   }
 
   /** The allowed tab, still on its origin and not private; null otherwise (and forgotten). */
@@ -134,17 +141,17 @@ export function createAgent(api, { readFile = "read.js", retryMinutes = 1 } = {}
 
   async function tabs() {
     const out = [];
-    for (const [id, origin] of Object.entries(await load())) {
+    for (const [id, origin] of Object.entries(await settled())) {
       const tab = await allowedTab(id, origin);
       if (tab) out.push({ origin, tab: { tab: tab.id, url: tab.url, title: tab.title || "" } });
     }
     // only what is still allowed now that every tab was looked up
-    const now = await load();
+    const now = await settled();
     return out.filter((o) => now[String(o.tab.tab)] === o.origin).map((o) => o.tab);
   }
 
   async function page(tabId) {
-    const origin = (await load())[String(tabId)];
+    const origin = (await settled())[String(tabId)];
     const tab = await allowedTab(tabId, origin);
     if (!tab) return { withheld: true };
     let result;
@@ -162,7 +169,7 @@ export function createAgent(api, { readFile = "read.js", retryMinutes = 1 } = {}
     }
     if (!result) return { error: "the page could not be read" };
     // the page counts only while its tab is allowed: the reading takes a moment
-    const now = (await load())[String(tab.id)];
+    const now = (await settled())[String(tab.id)];
     if (result.topcoat || now !== origin || webOrigin(result.url) !== origin) return { withheld: true };
     return { page: { ...result, tab: tab.id } };
   }
@@ -211,7 +218,10 @@ export function createAgent(api, { readFile = "read.js", retryMinutes = 1 } = {}
   }
 
   async function connectIfAllowed() {
-    if (Object.keys(await load()).length > 0) connect();
+    await change((allowed) => {
+      if (Object.keys(allowed).length > 0) connect();
+      return false;
+    });
   }
 
   function start() {
