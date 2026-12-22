@@ -47,6 +47,7 @@ def fake_gateway() -> tuple[Gateway, list[tuple[str, dict[str, Any]]]]:
     gw.sessions = SimpleNamespace(dispatch=dispatch)
     gw._busy, gw._busy_seq, gw._last_used, gw._leases, gw._load_done = {}, 0, {}, {}, {}
     gw._loads, gw._pinned_waits, gw.residents = {}, {}, None
+    gw._room_left = {}
     return gw, sent
 
 
