@@ -11,7 +11,7 @@ import { shellChoice, wantsNav } from "./shell";
 
 function boot(): UiBootstrap {
   const b = bootstrap([
-    workspace("chat", ["page.inbox", "page.library"], { icon: ">_", title: "Chat", position: 10 }),
+    workspace("chat", ["page.home", "page.library"], { icon: ">_", title: "Chat", position: 10 }),
     workspace("research", ["page.library", "page.access"], { icon: "~", title: "Research", position: 20 }),
     workspace("settings", ["page.access"], { icon: "::", title: "Settings", position: 95 }),
   ]);
@@ -21,8 +21,8 @@ function boot(): UiBootstrap {
 function show() {
   const mock = mockFetch({
     "GET /api/ui/bootstrap": () => jsonResponse(boot()),
-    "GET /api/inbox/counts": { unread: 3, urgent: 0, applications: {} },
-    "GET /api/inbox?view=inbox": { items: [] },
+    "GET /api/overview/count": { waiting: 3 },
+    "GET /api/overview?language=de": { waiting: [], done: [], reports: [] },
     "GET /api/keys": [],
     "GET /api/artifacts": { artifacts: [] },
   });
@@ -61,9 +61,9 @@ describe("the web shell", () => {
   it("lists the applications and the system apart, shows the views of the open one and moves between them", async () => {
     show();
     const side = await screen.findByRole("navigation", { name: "Navigation" });
-    expect(within(side).getByRole("button", { name: /Posteingang/ }).textContent).toContain("3");
-    // the inbox is on top, not again under Chat; Research opened lists its two views under it
-    expect(within(side).getAllByRole("button", { name: /Posteingang/ })).toHaveLength(1);
+    await waitFor(() => expect(within(side).getByRole("button", { name: /Übersicht/ }).textContent).toContain("3"));
+    // the Overview is on top, not again under Chat; Research opened lists its two views under it
+    expect(within(side).getAllByRole("button", { name: /Übersicht/ })).toHaveLength(1);
     expect(within(side).queryByRole("button", { name: "Bibliothek" })).toBeNull();
     fireEvent.click(within(side).getByRole("button", { name: /Research/ }));
     await waitFor(() => expect(window.location.hash).toBe("#/w/research"));
