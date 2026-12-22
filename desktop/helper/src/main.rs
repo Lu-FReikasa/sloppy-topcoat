@@ -10,6 +10,8 @@ mod browser_win;
 mod capture;
 #[cfg(windows)]
 mod capture_win;
+#[cfg(any(windows, test))]
+mod focus_read;
 mod guide;
 #[cfg(windows)]
 mod guide_win;
@@ -18,6 +20,8 @@ mod private_walk;
 mod protocol;
 mod registry;
 mod rules;
+#[cfg(any(windows, test))]
+mod tree_read;
 #[cfg(windows)]
 mod win;
 

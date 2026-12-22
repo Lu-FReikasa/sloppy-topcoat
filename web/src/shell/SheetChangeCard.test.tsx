@@ -2,10 +2,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import i18n from "../i18n";
-import type { ChangeNote, ProposedSheet, SheetChange } from "../sheets/types";
+import type { ChangeNote, ProposedSheet, SheetChange, SheetLine } from "../sheets/types";
 import { mockFetch } from "../test/mockFetch";
 import type { AgentProposal } from "../types";
-import { changeWords } from "./changeWords";
+import { changeWords, partLine } from "./changeWords";
 import { ProposalCard } from "./ProposalCard";
 
 const SHEET = "11111111-1111-4111-8111-111111111111";
@@ -88,6 +88,22 @@ describe("the approval card of a sheet's change", () => {
     expect(await screen.findByText(/Nicht alles lässt sich in Worte fassen/)).toBeTruthy();
   });
 
+  it("shows every line of a new or deleted part, folded under its note", async () => {
+    const lines: SheetLine[] = Array.from({ length: 300 }, (_, i) => ({ segments: [{ chord: "G", text: `Zeile ${i}` }] }));
+    const notes = NOTES.map((n) => (n.what === "part" ? { ...n, count: 300, lines } : n));
+    show(seen({ change: change({ notes }) }));
+    const folds = await screen.findAllByText("Inhalt zeigen");
+    expect(folds).toHaveLength(2); // none for the changed line
+    for (const fold of folds) {
+      const box = fold.closest("details")!;
+      expect(box.open).toBe(false);
+      const said = [...box.querySelectorAll("li")].map((li) => li.textContent);
+      expect(said).toHaveLength(300);
+      expect(said[299]).toBe("„[G]Zeile 299“");
+    }
+    expect(screen.queryByText(/Nicht alles lässt sich in Worte fassen/)).toBeNull();
+  });
+
   it("does not call the parts of a transposed song the same", async () => {
     show(seen({ change: change({ shift: 2, notes: [{ op: "changed", what: "shift", count: 2 }], same_fields: ["title"] }) }));
     expect(await screen.findByText("Titel. 4 Teile des Lieds, bis auf die Tonlage.")).toBeTruthy();
@@ -96,6 +112,20 @@ describe("the approval card of a sheet's change", () => {
   it("cannot be applied before it says what it does", () => {
     show(() => new Promise(() => undefined));
     expect(screen.getByRole("button", { name: "Übernehmen" })).toHaveProperty("disabled", true);
+  });
+});
+
+describe("a line of a new or deleted part", () => {
+  it.each<[SheetLine, string]>([
+    [{ segments: [{ chord: "Am", text: "eins " }, { chord: null, text: "zwei" }, { chord: "", text: "" }] }, "„[Am]eins zwei[]“"],
+    [{ segments: [{ chord: "Am", text: " " }, { chord: "F", text: "" }] }, "„[Am] [F]“"],
+    [{ segments: [{ chord: null, text: "  a   b " }] }, "„  a   b “"],
+    [{ segments: [{ chord: "C\u200b", text: "a\u202eb" }] }, "„[C[U+200B]]a[U+202E]b“"],
+    [{ comment: "lei\u00adse" }, "Hinweis „lei[U+00AD]se“"],
+    [{ segments: [] }, "leere Zeile"],
+  ])("%o", (line, words) => {
+    expect(partLine(line, i18n.t)).toBe(words);
+    expect(partLine(line, i18n.getFixedT("en"))).not.toMatch(/sheetChange|\{\{/);
   });
 });
 
