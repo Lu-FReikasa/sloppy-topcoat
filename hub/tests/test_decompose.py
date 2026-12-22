@@ -115,6 +115,60 @@ async def test_limits_ids_and_form_of_an_answer() -> None:
     assert problems == ["sub-task s1: it depends on itself"]
 
 
+async def test_an_answer_that_could_not_run_as_planned_is_refused_with_every_reason() -> None:
+    """#985: the first large task (#980) passed with a test a later sub-task writes, a code
+    sub-task only a person accepts, and a sub-task that only runs a test that exists."""
+    code = {**CODE, "hub/tests/test_old.py": "def test_x():\n    pass\n"}
+
+    async def live(paths: list[str]) -> dict[str, str | None]:
+        return {p: code.get(p) for p in paths}
+
+    late = "test:hub/tests/test_late.py::test_it"
+    answer = {
+        "summary": "x",
+        "subtasks": [
+            sub("s1", new_files=[], accept=["person: the constants are there"]),
+            sub("s2", new_files=[], accept=[late], depends_on=["s1"]),
+            sub("s6", new_files=["hub/tests/test_late.py"], accept=[late], depends_on=["s2"]),
+            sub("s7", files=["hub/tests/test_old.py"], symbols=[], new_files=[],
+                accept=["test:hub/tests/test_old.py"], depends_on=["s6"]),
+        ],
+    }  # fmt: skip
+    dec, problems = await decompose.check(json.dumps(answer), live)
+    assert dec is None and len(problems) == 3
+    text = "\n".join(problems)
+    assert "s1: only a person can accept it" in text
+    assert "s2: its test hub/tests/test_late.py does not exist when it runs (s6 writes it" in text
+    assert "s7: it changes nothing" in text
+
+
+async def test_an_acceptance_test_may_exist_or_come_from_a_sub_task_before() -> None:
+    code = {**CODE, "hub/tests/test_old.py": "def test_x():\n    pass\n"}
+
+    async def live(paths: list[str]) -> dict[str, str | None]:
+        return {p: code.get(p) for p in paths}
+
+    first = "test:hub/tests/test_s1.py::test_it"
+    subs = [
+        sub("s1"),
+        sub("s2", new_files=[], accept=["test:hub/tests/test_old.py"], depends_on=["s1"]),
+        sub("s3", new_files=[], accept=[first], depends_on=["s2"]),  # through s2
+        sub("s4", files=["hub/tests/test_old.py"], symbols=["test_x"], new_files=[],
+            accept=["test:hub/tests/test_old.py"]),
+        sub("s5", layer="docs", files=[], symbols=[], new_files=["docs/x.md"],
+            accept=["person: it reads well"]),
+    ]  # fmt: skip
+    dec, problems = await decompose.check(json.dumps({"summary": "x", "subtasks": subs}), live)
+    assert problems == [] and dec is not None
+    # a replan: the test comes from a sub-task that stays, and only with the dependency on it
+    stays = {s.id: s for s in dec.subtasks}
+    new = sub("n1", new_files=[], accept=[first], depends_on=["s3"])
+    again = {"summary": "x", "subtasks": [new]}
+    assert (await decompose.check(json.dumps(again), live, outside=stays))[1] == []
+    new["depends_on"] = []
+    assert len((await decompose.check(json.dumps(again), live, outside=stays))[1]) == 1
+
+
 async def test_a_path_the_workshop_could_not_read_is_named_not_passed() -> None:
     async def nothing(paths: list[str]) -> dict[str, str | None]:
         return {}
