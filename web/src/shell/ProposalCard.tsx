@@ -6,6 +6,7 @@ import { formatDateTime } from "../format";
 import { tasksHref } from "../route";
 import type { AgentProposal, FolderRelease, RestartTarget } from "../types";
 import { GuideSteps } from "./GuideSteps";
+import { SheetChangeCard } from "./SheetChangeCard";
 import { TrustedSurface } from "./TrustedSurface";
 
 /** A guide (D131): steps the person does themselves, framed on their screen. */
@@ -20,9 +21,12 @@ export function ProposalCard({
   api,
   question,
   proposal: p,
+  inSheet,
   onChanged,
 }: {
   api: ApiClient;
+  /** A sheet's change, decided in the sheet that shows it. */
+  inSheet?: boolean;
   /** Without a question (a proposal from the inventory) there is no follow-up check. */
   question?: string;
   proposal: AgentProposal;
@@ -88,6 +92,28 @@ export function ProposalCard({
   }
 
   const pending = p.status === "pending";
+  if (p.kind === "sheet_edit")
+    return (
+      <TrustedSurface>
+        <article
+          className={`proposal proposal-${p.status}`}
+          data-testid="proposal"
+        >
+          <SheetChangeCard
+            api={api}
+            proposal={p}
+            busy={busy}
+            inSheet={inSheet}
+            onDecide={(kind) => void decide(kind)}
+          />
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+        </article>
+      </TrustedSurface>
+    );
   return (
     <TrustedSurface>
       <article className={`proposal proposal-${p.status}`} data-testid="proposal">

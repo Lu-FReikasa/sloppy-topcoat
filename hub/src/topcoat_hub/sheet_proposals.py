@@ -9,6 +9,7 @@ approval for future changes (CLAUDE.md, D83)."""
 import difflib
 import hashlib
 import uuid
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,7 +17,8 @@ import jsonschema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub.models import AgentProposal, AgentTask, Message
+from topcoat_hub.models import AgentProposal, AgentTask, Message, SheetRow, SheetVersionRow
+from topcoat_hub.sheets import changes
 from topcoat_hub.sheets.edits import apply_edit
 from topcoat_hub.sheets.store import By, SheetError, SheetStore, stored_text
 
@@ -184,6 +186,69 @@ async def prepare(
     if new == old:
         return Prepared(why=f"{CAPABILITY}: the sheet would stay as it is, nothing would change")
     return Prepared(str(sheet_id), title, digest(old), diff(old, new, title))
+
+
+async def look(
+    db: AsyncSession, user_id: uuid.UUID, proposal_id: uuid.UUID
+) -> tuple[AgentProposal, dict[str, Any]]:
+    """The proposal and what its change does to the sheet (``sheets.changes``), made here from
+    the text it was built on and its edits, as the click makes it. That text is the sheet as it
+    is or, once the sheet moved on, the entry of its history with the proposal's hash."""
+    p = await db.scalar(
+        select(AgentProposal).where(
+            AgentProposal.id == proposal_id,
+            AgentProposal.user_id == user_id,
+            AgentProposal.kind == SHEET_EDIT,
+        )
+    )
+    if p is None:
+        raise SheetError(404, "not_found", "there is no such proposal")
+    sheet_id = uuid.UUID(str(p.input["id"]))
+    row = await db.scalar(
+        select(SheetRow).where(SheetRow.id == sheet_id, SheetRow.user_id == user_id)
+    )
+    seen: dict[str, Any] = {
+        "sheet_id": str(sheet_id),
+        "title": row.title if row is not None else "",
+        "state": "gone",
+        "version": None,
+        "change": None,
+    }
+    if row is None:
+        return p, seen
+    versions = await db.scalars(
+        select(SheetVersionRow)
+        .where(SheetVersionRow.sheet_id == sheet_id, SheetVersionRow.user_id == user_id)
+        .order_by(SheetVersionRow.number.desc())
+    )
+    history, base = versions.all(), p.input.get("base")
+    saved = next((v for v in history if v.proposal_id == p.id), None)
+    now = digest(row.chordpro) == base
+    old = row.chordpro if now else next((t for t in _texts(history) if digest(t) == base), None)
+    if old is not None:
+        new = saved.chordpro if saved else _made(old, p, row.title)
+        view = changes.View(row.instrument, row.capo_view, row.view_transpose)
+        seen["change"] = changes.compare(old, new, view) if new else None
+    seen["version"] = saved.number if saved else None
+    if saved is not None or p.status == "executed":
+        seen["state"] = "saved"
+    elif p.status not in ("pending", "running"):
+        seen["state"] = "closed"
+    elif row.deleted_at is None:
+        seen["state"] = "open" if now else "changed"
+    return p, seen
+
+
+def _texts(history: Sequence[SheetVersionRow]) -> Iterator[str]:
+    return (v.chordpro for v in history)
+
+
+def _made(old: str, p: AgentProposal, title: str) -> str | None:
+    """The text the click would save; none when the edits no longer fit (the rules changed)."""
+    try:
+        return stored_text(edited(old, list(p.input.get("edits") or [])), title)
+    except ValueError:
+        return None
 
 
 async def carded(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID | None) -> bool:

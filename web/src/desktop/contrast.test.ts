@@ -4,6 +4,7 @@
 // shipped style sheets, so a change of a token is measured here.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { paletteOf } from "../shell/trustedLook";
 import { resolveTheme } from "./theme";
 
 const MIN = 4.5;
@@ -203,6 +204,22 @@ describe.each(["terminal", "leitstand", "schreibtisch"] as const)("the %s look o
       }));
     });
     expect(worst(pairs)).toEqual([]);
+  });
+
+  it("gives the approval card its own colours at every hue, not the shell's (D113)", () => {
+    const desk = look === "schreibtisch" ? decls("desktop/schreibtisch.css", ".dt-look-schreibtisch .dt-program") : {};
+    const refused = HUES.filter((hue) => {
+      const vars = { ...looksVars(look, hue), ...desk };
+      const read = (name: string) => {
+        try {
+          return colour(vars[name] ?? "", vars);
+        } catch {
+          return null; // a see-through colour: the shell does not take it either
+        }
+      };
+      return paletteOf(read, read("--surface") ?? read("--paper")) === null;
+    });
+    expect(refused).toEqual([]);
   });
 
   it("puts readable text on a task's filled application badge", () => {

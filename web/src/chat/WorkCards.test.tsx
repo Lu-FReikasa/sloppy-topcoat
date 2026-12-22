@@ -471,6 +471,16 @@ describe("WorkCardView with a folder release (D137)", () => {
     expect(mock.calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 
+  it("says it waits for the person while the change on it is open, and done after the click", () => {
+    const open = card({ status: "done", awaits_click: true });
+    const { rerender } = render(<WorkCardView card={open} />);
+    expect(screen.getByTestId("work-card-state").textContent).toBe(
+      "Wartet auf dich",
+    );
+    rerender(<WorkCardView card={{ ...open, awaits_click: false }} />);
+    expect(screen.getByTestId("work-card-state").textContent).toBe("Fertig");
+  });
+
   it("asks for no proposals when the task proposed no release", async () => {
     const mock = mockFetch({});
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });

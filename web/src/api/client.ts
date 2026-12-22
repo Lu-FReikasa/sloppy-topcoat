@@ -1,5 +1,6 @@
 import { authHeaders, SESSION } from "../auth";
 import type {
+  ProposedSheet,
   Instrument,
   Setlist,
   SetlistItem,
@@ -791,6 +792,14 @@ export class ApiClient {
     return this.request<SheetVersionDetail>(
       "GET",
       `/api/sheets/${encodeURIComponent(id)}/history/${number}${qs}`,
+    );
+  }
+
+  /** What a proposed change of a sheet does, part by part, and whether a click still saves it. */
+  proposedSheet(proposalId: string): Promise<ProposedSheet> {
+    return this.request<ProposedSheet>(
+      "GET",
+      `/api/sheets/proposed/${encodeURIComponent(proposalId)}`,
     );
   }
 

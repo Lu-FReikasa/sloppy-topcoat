@@ -120,6 +120,8 @@ class WorkCard(Answer):
     direct_conversation_id: str | None
     # the task whose folder release card stands on the work card (D137), or none
     release_for: str | None = None
+    # one of that task's cards still waits for the person's click
+    awaits_click: bool = False
     # the step of an order at work, or none
     step: WorkStep | None = None
 
