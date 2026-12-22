@@ -66,7 +66,7 @@ from topcoat_hub import clock as hub_clock
 from topcoat_hub.agent_events import task_event
 from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.artifact_store import ArtifactStore
-from topcoat_hub.chat import CHARS_PER_TOKEN, hub_language
+from topcoat_hub.chat import CHARS_PER_TOKEN, language_of_task
 from topcoat_hub.config import Settings
 from topcoat_hub.gateway import CUT, set_context_need
 from topcoat_hub.github_access import GITHUB_NODE
@@ -1160,8 +1160,7 @@ class AgentLoop:
                 lim = agent_hooks.apply(
                     lim, hooks, getattr(self.settings, "step_check_model", "") or ""
                 )
-            async with self.sessionmaker() as db:
-                user = await db.get(User, user_id)
+            user = await store.db.get(User, user_id)
             # an API key never runs with admin rights, and neither does a task it started (D29)
             admin = bool(user and user.role == "admin" and task.via == "gui")
             await store.set_status(
@@ -1790,6 +1789,18 @@ class AgentLoop:
                 "write a card yourself.",
             )
             return True
+        if (
+            s.caller.application == "sheets"
+            and s.prompt.startswith("[request from ")
+            and not s.order_nudged
+            and not s.answered  # it asked back or said it cannot (a refused result is no answer)
+            and any(t.get("kind") == sheet_proposals.SHEET_EDIT for t in s.proposable)
+            and not any("edit" in str(p.get("capability")) for p in _plain_proposals(f.proposals))
+        ):
+            s.order_nudged = True
+            why = f"Nothing is prepared yet. {sheet_proposals.SHEET_CHANGE}"
+            await self._observe(s, "error", why)
+            return True
         if f.proposals and not s.proposal_nudged and self.proposals is not None:
             # a proposal the hub would drop is told now, once, with the reason (live D137: a
             # release with a doubled backslash was dropped in silence and the answer named a card)
@@ -1970,6 +1981,7 @@ class AgentLoop:
             or not self.proposals.enabled
             or port is None
             or origin not in ("tasks", "chat")
+            or (scope or {}).get("read_only")  # a look before an order: its card would be lost
         ):
             return []
         try:
@@ -2549,7 +2561,7 @@ class AgentLoop:
             # for up to 15 s, and the hub asks again (see _wait_for_test)
             a.input = {
                 **a.input,
-                "wait_seconds": max(10, min(int(a.input.get("wait_seconds") or 15), 15)),
+                "wait_seconds": agent_tests.wait_seconds(a.input.get("wait_seconds")),
             }
         key = call_key(a.node, a.capability, a.input)
         if key in s.failed_keys and not polling:
@@ -3229,6 +3241,8 @@ class AgentLoop:
         as "not an action you may confirm", because the finish takes only actions of real nodes.
         The same for a batch or a plan of the project. Returns the other proposals, for the usual
         path."""
+        if (s.scope or {}).get("read_only"):  # a look before an order prepares nothing
+            return proposals
         others: list[dict[str, Any]] = []
         for item in proposals:
             cap = str(item.get("capability") or "").replace("_", ".")
@@ -3269,7 +3283,7 @@ class AgentLoop:
             log.exception("agent: could not work out which machines were asked")
             return
         asked, not_asked = coverage(tools, [(e.tag, e.source or {}) for e in evidence])
-        language = hub_language("", s.prompt.split("\n\n(", 1)[0])  # the question, not our notes
+        language = language_of_task(s.prompt)
         prompts.scope_findings(diagnosis, asked, not_asked, language)
 
     @staticmethod
@@ -3619,6 +3633,7 @@ class _Run:
     fleet_nudged: bool = False  # an "all my machines" draft from some of them was sent back once
     announce_nudged: bool = False
     blanket_nudged: bool = False  # a draft citing everything it read was sent back once
+    order_nudged: bool = False  # an order to Sheets without its change was sent back once
     proposal_nudged: bool = False  # a draft whose proposal the hub would drop was sent back once
     release_nudged: bool = False  # a finish after a read refused as not released was sent back once
     prechecked: bool = False
@@ -3662,7 +3677,7 @@ def _not_confirmed_yet(s: "_Run", diagnosis: dict[str, Any]) -> None:
     nothing that soon), and the notes say why."""
     if recent_change.EVENTS_LOG not in s.used or not recent_change.just_changed_in_task(s.prompt):
         return
-    language = hub_language("", s.prompt.split("\n\n(", 1)[0])
+    language = language_of_task(s.prompt)
     changed = False
     for f in diagnosis.get("findings") or []:
         claim = str(f.get("claim") or "")

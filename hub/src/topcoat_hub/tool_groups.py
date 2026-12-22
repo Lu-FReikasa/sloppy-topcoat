@@ -167,10 +167,13 @@ def clean_scope(value: Any) -> dict[str, Any] | None:
         "groups": [k for k in SELECTABLE if k in set(groups)] if isinstance(groups, list) else None,
         "internet": internet if isinstance(internet, bool) else None,
     }
-    if all(v is None for v in out.values()) and not isinstance(memory, bool):
+    read_only = value.get("read_only") is True  # the run may propose no change (D149: a look)
+    if all(v is None for v in out.values()) and not isinstance(memory, bool) and not read_only:
         return None
     if isinstance(memory, bool):  # only when set: the key is absent while the user's default holds
         out["memory"] = memory
+    if read_only:
+        out["read_only"] = True
     return out
 
 

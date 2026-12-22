@@ -289,8 +289,13 @@ def test_the_periodic_read_skips_a_node_that_has_not_switched_it_on(
     assert client.portal.call(svc.collect_due) == 0  # not asked, so no refusal is written either
     assert node.capability_calls == []
     assert [c for c in audit_calls(node_id) if c[0] == "inventory.snapshot"] == []
+    # nobody asks it, so the list itself says that there is no inventory, not "not read yet"
+    seen = client.get("/api/inventory", headers=AUTH).json()["nodes"]
+    assert [n["status"] for n in seen] == ["unavailable"]
     cfg["capabilities"].append("inventory.snapshot")
     assert client.put(f"/api/nodes/{node_id}/config", headers=AUTH, json=cfg).status_code == 200
+    seen = client.get("/api/inventory", headers=AUTH).json()["nodes"]
+    assert [n["status"] for n in seen] == ["never"]
     assert client.portal.call(svc.collect_due) == 1  # switched on again: read again
 
 

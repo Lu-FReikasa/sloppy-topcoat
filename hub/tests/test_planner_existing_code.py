@@ -45,7 +45,7 @@ async def test_a_hub_file_outside_the_package_is_refused_with_the_path_it_meant(
     assert any(f"did you mean {PKG}/api/thing_read.py" in p for p in problems), problems
     # inside the package, the tests and the migrations it passes
     ok = sub(new_files=[f"{PKG}/other.py", "hub/migrations/versions/x1_y.py"])
-    ok["accept"] = ["person: fine"]
+    ok["accept"] = ["endpoint:GET /api/thing"]
     found, problems = await dc.check(answer(ok), read)
     assert found is not None, problems
 

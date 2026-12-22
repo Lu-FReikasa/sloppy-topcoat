@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { hubUnreachable } from "../errors";
+import { setAssistantName } from "../i18n/assistantName";
 import type { UiBootstrap, UiPrefs, Workspace } from "./types";
 
 type UiStatus = "loading" | "ready" | "error";
@@ -68,6 +69,10 @@ export function useUi(api: ApiClient, tick = 0): UiHandle {
     setUnreachable(hubUnreachable(err));
     setStatus((s) => (s === "ready" ? "ready" : "error"));
   }, []);
+
+  // the texts name the assistant as the person does (before the first paint of the shell)
+  const assistantName = boot?.prefs.assistant_name;
+  useLayoutEffect(() => setAssistantName(assistantName), [assistantName]);
 
   const load = useCallback(() => api.uiBootstrap().then(accept, fail), [api, accept, fail]);
 

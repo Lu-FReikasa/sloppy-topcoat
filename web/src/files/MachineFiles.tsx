@@ -175,6 +175,7 @@ export function MachineFiles({
         setError(a.message);
         return;
       }
+      setError(null); // the node came back: what an earlier try said is over
       const listed = Array.isArray(a.out.roots)
         ? (a.out.roots as { path?: unknown; available?: unknown }[])
         : [];
@@ -352,7 +353,7 @@ export function MachineFiles({
             </form>
           )}
           <div className="files-tree" data-testid="machine-list">
-            {folder === null && shownRoots === null && id && (
+            {folder === null && shownRoots === null && id && !error && (
               <p className="muted">{t("files.loading")}</p>
             )}
             {folder === null && shownRoots?.length === 0 && (

@@ -94,6 +94,11 @@ error.
 }
 ```
 
+`assistant_name` beside them is what the person calls the assistant (*Settings › Assistant › Name of the
+assistant*); empty means "Assistant" / "Assistent". A text of the catalogues names the assistant with
+`{{assistantName}}` (`web/src/i18n/assistantName.ts`), never with the name of a persona or figure; on the hub
+`topcoat_hub.ui.prefs.assistant_name(user.ui_prefs, language)` gives the same name.
+
 `open` is the order on the taskbar and in the tiling. `views` holds the view each program shows.
 There is no separate schema file: the hub clamps what comes in to this shape (`sanitize_desktop` in
 `hub/src/topcoat_hub/ui/prefs.py`).

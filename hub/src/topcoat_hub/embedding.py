@@ -16,6 +16,7 @@ import hashlib
 import logging
 import math
 import re
+import time
 import unicodedata
 from collections.abc import Awaitable, Callable
 from typing import Protocol
@@ -213,13 +214,17 @@ class AutoEmbedder:
                 return name
         return None
 
-    async def watch(self, interval: float = 120.0) -> None:
-        """Look for the preferred model now and then (an asyncio task of the hub)."""
+    async def watch(self, interval: float = 120.0, first: float = 3.0) -> None:
+        """Look for the preferred model now and then (an asyncio task of the hub). Right after a
+        start no node is connected yet, so it looks every ``first`` seconds until it has switched
+        or one ``interval`` is over: until then the notes are found by shared words only."""
+        started = time.monotonic()
         while True:
             await self.refresh()
             if self.switched_to is not None and not self._wanted():
                 return  # the first served bge-m3 is in use and nothing is chosen
-            await asyncio.sleep(interval)
+            starting = self.switched_to is None and time.monotonic() - started < interval
+            await asyncio.sleep(min(first, interval) if starting else interval)
 
 
 def make_embedder(gateway: Gateway, embedding_model: str, auto: bool = True) -> Embedder:

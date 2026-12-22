@@ -701,9 +701,9 @@ def test_the_hub_checks_the_citations_of_a_person_with_memory_off_too(
     asked: list[int] = []
     after_answer = rv.after_answer
 
-    def counted(user_id, conversation_id, message_id, model, node) -> None:
+    def counted(user_id, conversation_id, message_id, model, node, cited="") -> None:
         asked.append(message_id)
-        after_answer(user_id, conversation_id, message_id, model, node)
+        after_answer(user_id, conversation_id, message_id, model, node, cited)
 
     monkeypatch.setattr(rv, "after_answer", counted)
     conv = new_conv(client)

@@ -18,7 +18,7 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub.db import get_db
+from topcoat_hub.db import get_db, release
 from topcoat_hub.models import DEV_ADMIN_ID, ApiKey, SignInSession, User
 from topcoat_hub.ratelimit import AddressLimiter
 from topcoat_hub.services import services
@@ -106,10 +106,20 @@ def _unauthorized() -> HTTPException:
 
 
 async def api_user(request: Request, db: AsyncSession = Depends(get_db)) -> CurrentUser:
-    """Who is calling: the dev admin token (the seeded dev admin) or an API key (``tc_…``) of
-    any user; revoked keys are rejected. Everything that needs "who is calling" depends on
-    this, so OIDC can replace it later without touching the endpoints (stage 5). Until then
-    other users exist for isolation (D20) and authenticate with API keys."""
+    """Who is calling (:func:`_caller`). The connection goes back to the pool before the endpoint
+    runs: most of them open a session of their own, and requests that each hold one connection and
+    wait for a second stop the whole hub (live 2026-12-22). ``db`` stays usable, it takes a
+    connection again when it is asked."""
+    user = await _caller(request, db)
+    await release(db)
+    return user
+
+
+async def _caller(request: Request, db: AsyncSession) -> CurrentUser:
+    """The person behind a request: the dev admin token (the seeded dev admin) or an API key
+    (``tc_…``) of any user; revoked keys are rejected. Everything that needs "who is calling"
+    depends on this, so OIDC can replace it later without touching the endpoints (stage 5). Until
+    then other users exist for isolation (D20) and authenticate with API keys."""
     settings = services(request).settings
     cookie = request.cookies.get(SESSION_COOKIE)
     if cookie and settings.oidc_issuer:
@@ -167,7 +177,7 @@ async def user_of_token(
         key.last_used_at = func.now()
         await db.commit()
         return CurrentUser(id=str(user.id), name=user.name, role=user.role, via_key=True)
-    if not expected or not hmac.compare_digest(token, expected):
+    if not expected or not same_secret(token, expected):
         return None
     user = (await db.execute(select(User).where(User.id == DEV_ADMIN_ID))).scalar_one_or_none()
     if user is None:
@@ -295,9 +305,20 @@ async def person_user(user: CurrentUser = Depends(api_user)) -> CurrentUser:
     return user
 
 
+def _secret_bytes(value: str) -> bytes:
+    """A client may send any text as its secret, half a surrogate pair (JSON's ``\\ud800``) too: it
+    matches nothing, but it must not raise."""
+    return value.encode("utf-8", "surrogatepass")
+
+
+def same_secret(given: str, expected: str) -> bool:
+    """Compared in constant time, as bytes: ``compare_digest`` refuses text that is not ASCII."""
+    return hmac.compare_digest(_secret_bytes(given), _secret_bytes(expected))
+
+
 def hash_secret(value: str) -> str:
     """SHA-256 is fine here: pairing codes are high-entropy random values."""
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+    return hashlib.sha256(_secret_bytes(value)).hexdigest()
 
 
 def bearer_token(headers: Mapping[str, str]) -> str | None:

@@ -160,6 +160,17 @@ def test_without_a_token_the_socket_closes(client: TestClient) -> None:
     assert closed.value.code == 4401
 
 
+@pytest.mark.parametrize("token", ["töken", "\ud800", "tc_\ud800"])
+def test_a_token_of_odd_text_closes_the_socket_as_a_wrong_one(
+    client: TestClient, token: str
+) -> None:
+    with client.websocket_connect("/api/voice/ws") as ws:
+        ws.send_text(json.dumps({"type": "auth", "token": token}))
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_text()
+    assert closed.value.code == 4401
+
+
 def _auth_frame(size: int) -> str:
     """A sign-in frame with the right token, padded to ``size`` characters."""
     frame = json.dumps({"type": "auth", "token": DEV_TOKEN, "pad": ""})
@@ -1332,3 +1343,129 @@ def test_the_voice_page_warms_the_dialogue_node_once_a_while(
 
 def _one(items: list[Any]) -> None:
     assert len(items) == 1
+
+
+def _fails_once(real: Any) -> Any:
+    """What a full database pool does to one call; the next one works."""
+    calls = 0
+
+    async def call(*args: Any, **more: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise TimeoutError("QueuePool limit reached")
+        return await real(*args, **more)
+
+    return call
+
+
+def test_an_unexpected_error_costs_one_answer_not_the_voice_of_the_socket(
+    client: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    voice_node(client, connect)
+    service = client.app.state.voice  # type: ignore[attr-defined]
+    monkeypatch.setattr(service, "voice_of", _fails_once(service.voice_of))
+    monkeypatch.setattr(service, "transcribe", _fails_once(service.transcribe))
+    with opened(client) as ws:
+        assert ws.receive_json()["type"] == "ready"
+        ws.send_text(json.dumps({"type": "speak", "id": "a1", "text": "Eins."}))
+        failed = ws.receive_json()
+        assert (failed["type"], failed["id"], failed["code"]) == ("error", "a1", "error")
+        assert "QueuePool" not in failed["message"]
+        ws.send_text(json.dumps({"type": "speak", "id": "a2", "text": "Zwei."}))
+        assert (ws.receive_json()["type"], ws.receive_bytes()) == ("audio", WAV_OUT)
+        assert ws.receive_json() == {"type": "spoken", "id": "a2", "pieces": 1}
+        for rid, answer in (("r1", "error"), ("r2", "transcript")):
+            ws.send_text(json.dumps({"type": "listen", "id": rid, "rate": 16000}))
+            ws.send_bytes(b"\x00\x01" * 800)
+            ws.send_text(json.dumps({"type": "end", "id": rid}))
+            heard = ws.receive_json()
+            assert (heard["type"], heard["id"]) == (answer, rid)
+
+
+def test_a_live_dialogue_that_fails_unexpectedly_says_it_is_over(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def start_live(*_: Any, **__: Any) -> None:
+        raise TimeoutError("QueuePool limit reached")
+
+    monkeypatch.setattr(client.app.state.voice, "start_live", start_live)  # type: ignore[attr-defined]
+    with opened(client) as ws:
+        assert ws.receive_json()["type"] == "ready"
+        ws.send_text(json.dumps({"type": "live", "id": "l1", "rate": 16000}))
+        ended = ws.receive_json()
+    assert (ended["type"], ended["id"], ended["error"]["code"]) == ("live_ended", "l1", "error")
+
+
+def test_a_dialogue_that_fails_before_it_began_is_stopped_and_frees_its_conversation(
+    client: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The client hears live_ended, so it must be over on the node too, and the next one starts."""
+    from topcoat_hub.voice_dialogue import LiveDialogue
+
+    node = voice_node(client, connect, dialogue=True)
+    monkeypatch.setattr(LiveDialogue, "begin", _fails_once_method(LiveDialogue.begin))
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    live = {"type": "live", "rate": 16000, "conversation_id": conv["id"]}
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({**live, "id": "l1"}))
+        assert live_messages(ws, "live_ended")[-1]["error"]["code"] == "error"
+
+        def stopped_on_node() -> None:
+            assert node.cancels == [node.dialogues[0]["stream_id"]]
+
+        eventually(stopped_on_node)
+        ws.send_text(json.dumps({**live, "id": "l2"}))
+        assert live_messages(ws, "live_audio")[-1]["id"] == "l2"
+
+
+def _fails_once_method(real: Any) -> Any:
+    once = _fails_once(real)
+
+    async def method(self: Any, *args: Any) -> Any:
+        return await once(self, *args)
+
+    return method
+
+
+def test_nothing_more_is_spoken_once_the_client_left() -> None:
+    """The speaker ends with the socket: what still waits must not cost the node a synthesis."""
+    from types import SimpleNamespace
+
+    from topcoat_hub.api import voice as voice_api
+
+    spoken: list[str] = []
+    speaking = asyncio.Event()
+
+    class Service:
+        async def voice_of(self, *_: Any) -> None:
+            return None
+
+        async def speak(self, _caller: Any, part: str, _voice: Any) -> bytes:
+            spoken.append(part)
+            speaking.set()
+            await asyncio.sleep(0.01)
+            return WAV_OUT
+
+    class Gone:
+        async def send_text(self, _text: str) -> None:
+            raise WebSocketDisconnect(1006)
+
+    async def scenario() -> bool:
+        session = voice_api.VoiceSession(
+            Gone(),  # type: ignore[arg-type]
+            Service(),  # type: ignore[arg-type]
+            SimpleNamespace(user_id=uuid.uuid4()),  # type: ignore[arg-type]
+            SimpleNamespace(id="u"),  # type: ignore[arg-type]
+        )
+        speaker = asyncio.create_task(session._speaker())
+        for text_ in ("Eins.", "Zwei.", "Drei."):
+            await session._speak(text_, {"text": text_})
+        await asyncio.wait_for(speaking.wait(), 2)
+        speaker.cancel()
+        await asyncio.wait({speaker}, timeout=1)
+        return speaker.cancelled()
+
+    assert asyncio.run(scenario())
+    assert spoken == ["Eins."]

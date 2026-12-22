@@ -70,7 +70,9 @@ def main() -> int:
         if not done:
             f.write(f"# Befunde je Ansicht ({model})\n\n")
         for v in views:
-            head = f"## {' / '.join(x for x in (v['app'], v['view'], v['tab']) if x)}"
+            if v["variant"] != views[0]["variant"]:
+                continue  # one reading per view: the other sizes and languages show the same controls
+            head = f"## {v['key']}"
             if head + "\n" in done:
                 continue  # a rerun goes on where the last one stopped
             tree = (census / f"{v['name']}.txt").read_text(encoding="utf-8")

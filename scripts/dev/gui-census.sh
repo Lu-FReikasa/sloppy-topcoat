@@ -5,7 +5,8 @@
 #   scripts/dev/gui-census.sh [OUT]                    default OUT: ../sloppy-topcoat-docs/gui-census/<date>
 #   scripts/dev/gui-census.sh review <OUT> [MODEL]     a local model reads every view (gui-census-review.py)
 #
-# Extra settings go through the environment (APPS, SIZE, LANG_GUI, SHOTS, CHANNEL, see the .mjs).
+# Extra settings go through the environment (VIEWS, SIZES, LANGS, SHELLS, OPEN, SHOTS, CHANNEL, see the
+# .mjs). Without a hub: `cd web && npm run gui-census` (the faked hub).
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck disable=SC1091
@@ -29,5 +30,8 @@ if [ "$mode" = review ]; then
   python "$root/scripts/dev/gui-census-review.py" "$out" ${2:+"$2"}
 else
   cd "$root/web"
-  OUT="$out" NODE_TLS_REJECT_UNAUTHORIZED=0 node scripts/gui-census.mjs
+  export CHANNEL="${CHANNEL-msedge}"
+  # an open entry on the board; it sits in the "View" menu since Akten A2
+  export DEEP="${DEEP-project=Ablage: Topcoat>Board>2.66}"
+  OUT="$out" node scripts/gui-census.mjs
 fi

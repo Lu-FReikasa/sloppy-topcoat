@@ -183,9 +183,9 @@ export function BenchPanel({ api }: { api: ApiClient }) {
                   type="checkbox"
                   checked={chosen.has(s.key)}
                   onChange={() => toggle(s.key)}
-                  aria-label={s.title}
+                  aria-label={t(`bench.suite.${s.key}`, s.title)}
                 />{" "}
-                {s.title} <span className="muted">({t("bench.cases", { count: s.cases })})</span>{" "}
+                {t(`bench.suite.${s.key}`, s.title)} <span className="muted">({t("bench.cases", { count: s.cases })})</span>{" "}
               </label>
             ))}
           </p>
@@ -248,7 +248,7 @@ export function BenchPanel({ api }: { api: ApiClient }) {
             <tr>
               <th />
               {suites.map((s) => (
-                <th key={s.key}>{s.title}</th>
+                <th key={s.key}>{t(`bench.suite.${s.key}`, s.title)}</th>
               ))}
               <th>{t("bench.setting")}</th>
             </tr>

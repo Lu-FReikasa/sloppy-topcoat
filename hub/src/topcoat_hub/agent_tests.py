@@ -58,6 +58,15 @@ class TestRuns:
         return [r for r in self.last.values() if r["state"] == "passed"]
 
 
+def wait_seconds(asked: Any) -> int:
+    """How long one ``repo.test_status`` call waits: 10 to 15 s, and 15 for anything a model writes
+    that is no number ("15s", a list, "nan")."""
+    try:
+        return max(10, min(int(float(asked or 15)), 15))
+    except (TypeError, ValueError, OverflowError):
+        return 15
+
+
 def state_of(output: Any) -> str:
     return str(output.get("state") or "") if isinstance(output, dict) else ""
 

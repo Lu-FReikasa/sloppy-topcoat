@@ -51,6 +51,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: "client-keys", section: "client", words: "taste tasten hotkey tastenkürzel key shortcut altgr clipper overlay" },
   { id: "client-look", section: "client", words: "blur unschärfe abgedunkelt bildschirm bildschirme screen screens backdrop" },
   { id: "client-tile", section: "client", words: "kacheln tiling snapping fenster window windows" },
+  { id: "assistant-name", section: "assistant", words: "name nennen heißen heißt rufen umbenennen call called rename clipper butler" },
   { id: "assistant-address", section: "assistant", words: "anrede du sie address formal informal" },
   { id: "assistant-quality", section: "assistant", words: "qualität schnell ausgewogen gründlich quality fast balanced thorough tempo" },
   { id: "assistant-internet", section: "assistant", words: "internet web suche search online" },
