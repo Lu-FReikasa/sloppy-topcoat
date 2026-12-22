@@ -36,6 +36,7 @@ from topcoat_hub import (
     screen_reads,
     search_gate,
     sheet_proposals,
+    sheet_scope,
 )
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.auth import CurrentUser
@@ -243,7 +244,7 @@ class ToolService:
         sessionmaker: async_sessionmaker[AsyncSession],
         sessions: NodeSessions,
         settings: Settings,
-        input_guard: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
+        input_guard: Callable[[str, dict[str, Any], uuid.UUID], Awaitable[None]] | None = None,
         repo_spec: Callable[[uuid.UUID, str, Any], Awaitable[dict[str, str]]] | None = None,
     ) -> None:
         self.sessionmaker = sessionmaker
@@ -410,6 +411,8 @@ class ToolService:
         out.extend(kb_proposals.offered(caller.application))
         # a change of one of the person's chord sheets, in the chat and in Sheets (issue 2.56)
         out.extend(sheet_proposals.offered(caller.application))
+        # the standing scope for those changes (D150): proposed here, given only by the click
+        out.extend(sheet_scope.offered(caller.application))
         return out
 
     async def node_presence(self, caller: Caller) -> tuple[list[str], list[tuple[str, bool]]]:
@@ -663,7 +666,7 @@ class ToolService:
 
         if self.input_guard is not None:
             try:
-                await self.input_guard(capability, tool_input)
+                await self.input_guard(capability, tool_input, caller.user_id)
             except ToolError as exc:
                 if exc.code == "private_data":  # the audit keeps that it happened, not the secret
                     audited_input = {"withheld": "the input held private data and is not kept"}
