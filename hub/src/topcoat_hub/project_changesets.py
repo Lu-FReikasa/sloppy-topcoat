@@ -30,7 +30,7 @@ import hashlib
 import json
 import re
 import uuid
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -48,6 +48,11 @@ from topcoat_hub.project_store import ProjectStore
 
 MAX_OPERATIONS = 100
 PENDING, APPLIED, REFUSED, FAILED = "pending", "applied", "refused", "failed"
+# the result of a single change that a restart of the hub cut off
+CUT_OFF = {
+    "error": "unknown",
+    "message": "the hub restarted while this was running: the outcome is unknown, please check",
+}
 LOCAL = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 UUID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -752,6 +757,15 @@ class _SharedMaker:
             yield self.shared
 
         return cm()
+
+
+@asynccontextmanager
+async def one_transaction(store: ProjectStore) -> AsyncIterator[ProjectStore]:
+    """``store`` with every change made inside the block in one transaction: committed at its end,
+    rolled back when anything in it raises."""
+    async with store._sessionmaker() as db:
+        yield ProjectStore(_SharedMaker(_Shared(db)), store.actor, store.default_zone)  # type: ignore[arg-type]
+        await db.commit()
 
 
 @dataclass
@@ -1493,3 +1507,26 @@ class ChangeSetStore:
                 .values(**values, decided_at=clock.hub_now())
             )
             await db.commit()
+
+
+async def sweep_interrupted(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
+    """At startup: a set that was being applied when the hub died. A set of operations is applied
+    and marked in one transaction, so one that still says "running" changed nothing: it waits for
+    the click again. A single change runs through its tool, which may have written already: it ends
+    as failed with "the outcome is unknown", and nothing runs it again."""
+    async with sessionmaker() as db:
+        rows = list(
+            await db.scalars(
+                select(ProjectChangeSet)
+                .where(ProjectChangeSet.status == "running")
+                .with_for_update()
+            )
+        )
+        for row in rows:
+            if is_call(row):
+                row.status, row.decided_at = FAILED, clock.hub_now()
+                row.result = dict(CUT_OFF)
+            else:
+                row.status = PENDING
+        await db.commit()
+    return len(rows)
