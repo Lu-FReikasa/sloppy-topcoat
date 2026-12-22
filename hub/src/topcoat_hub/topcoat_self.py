@@ -435,6 +435,10 @@ def state_tool() -> dict[str, Any]:
     }
 
 
+# of a loaded model; ram_used_mb is its part of the machine's RAM in use
+_MODEL_FIELDS = ("name", "vram_used_mb", "ram_used_mb", "context_length", "n_parallel")
+
+
 def _machine_row(node: Any, view: dict[str, Any], tools: int, *, full: bool) -> dict[str, Any]:
     """One machine as the agent sees it. The short form (all machines at once) is a few readable
     values per machine, so ten machines stay inside the tool's excerpt (an excerpt that is cut made
@@ -463,13 +467,7 @@ def _machine_row(node: Any, view: dict[str, Any], tools: int, *, full: bool) -> 
             "loaded_models": [
                 {
                     k: m.get(k)
-                    for k in (
-                        "name",
-                        "vram_used_mb",
-                        "ram_used_mb",
-                        "context_length",
-                        "n_parallel",
-                    )
+                    for k in _MODEL_FIELDS
                     if m.get(k) is not None
                 }
                 for m in view["loaded"]
