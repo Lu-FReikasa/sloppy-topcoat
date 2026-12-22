@@ -213,8 +213,8 @@ not shown, and when all are empty one line says that nothing is open.
 
 The hub joins the kinds in one read model (`overview.py`, `GET /api/overview`); nothing is copied,
 so a thing decided elsewhere is gone here. The number beside "Overview" and on the start button is
-the length of the first block, from the same code. The Akten program shows the same list, limited
-to its own ("Waiting for you"). The entry of a confidential Akte names only the Akte (D65).
+the length of the first block, from the same code. The Akten program shows the same list
+("Waiting for you"). The entry of a confidential Akte names only the Akte (D65).
 
 Results, failures and reports are stored as inbox items. A **read item leaves the list**. Nothing is
 filed, pinned or marked (D111): the thing the item is about (the task, the hand-over, the report)

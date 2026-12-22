@@ -126,8 +126,13 @@ export const TAB_OF: Record<string, { module: string; tab: string }> = {
   "page.access": { module: "layout.workspaces", tab: "keys" },
 };
 
-/** The view a request for `module` is shown in: itself, or the view it is a tab of. */
+/** Pages that are a section of Settings: what waits in the memory is asked about there (#946). */
+const SECTION_OF: Record<string, string> = { "page.memory": "memory", "page.instructions": "assistant" };
+
+/** The view a request for `module` is shown in: itself, or the view it is a part of. */
 export function viewFor(module: string, props: ProgramView["props"]): ProgramView {
+  const section = SECTION_OF[module];
+  if (section) return { module: "page.settings", props: { section } };
   const home = TAB_OF[module];
   return home ? { module: home.module, props: { ...props, tab: home.tab } } : { module: currentModule(module), props };
 }

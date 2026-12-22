@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { ApiClient } from "../api/client";
+import { ApiError, type ApiClient } from "../api/client";
+import i18n from "../i18n";
 import { INTENT_EVENT, takeIntent } from "../layout/intent";
 import { node } from "../test/projectFixtures";
 import type { InboxItem } from "../types";
@@ -170,6 +171,60 @@ describe("the Overview", () => {
     await waitFor(() => expect(h.api.resolveInboxItem).toHaveBeenCalledTimes(2));
   });
 
+  it("says a slow outcome at the entry it belongs to, not at the one opened meanwhile", async () => {
+    const h = hub({ ...EMPTY, waiting: [waits({}), waits({ ref_id: "w2", title: "Second failure", summary: "Disk full" })] });
+    let fail: (err: Error) => void = () => undefined;
+    h.api.resolveInboxItem.mockReturnValueOnce(new Promise<void>((_ok, no) => (fail = no)));
+    page(h);
+    fireEvent.click(await screen.findByRole("button", { name: /Zwei Tarife/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Gesehen" }));
+    fireEvent.click(screen.getByRole("button", { name: /Second failure/ }));
+    fail(new Error("offline"));
+    await waitFor(() => expect(h.api.overview).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Disk full")).toBeTruthy();
+    // why it failed stands at its own line once that is opened again
+    fireEvent.click(screen.getByRole("button", { name: /Zwei Tarife/ }));
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
+
+  it("offers no second click on a change the hub could not apply, and says why", async () => {
+    const set = {
+      id: "s1", project_id: "p1", task_id: null, title: "", summary: "", dependants: {}, status: "pending", result: null,
+      operations: [{ op: "call", capability: "project.node.create", input: {} }],
+      preview: [{ index: 0, op: "call", target: null, lines: [], call: { target: "Heat pump", fields: { title: "Call", body: "Ask" } } }],
+    };
+    const h = hub({ ...EMPTY, waiting: [waits({ kind: "change_set", ref_id: "s1", title: "One entry", change_set: set as never })] });
+    const applyProjectChangeSet = vi.fn(async () => {
+      h.drop("s1");
+      return { ...set, status: "failed", result: { error: "invalid", message: "the parent is gone" } };
+    });
+    Object.assign(h.api, { applyProjectChangeSet });
+    page(h);
+    fireEvent.click(await screen.findByRole("button", { name: /One entry/ }));
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("changes.apply") }));
+    expect(await screen.findByText("the parent is gone")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: i18n.t("changes.apply") })).toBeNull();
+    expect(screen.getByTestId("change-status").textContent).toBe(i18n.t("changes.status.failed"));
+  });
+
+  it("offers no second click on a set of changes that was not applied", async () => {
+    const set = {
+      id: "s2", project_id: "p1", task_id: null, title: "Two entries", summary: "", dependants: {}, status: "pending", result: null,
+      operations: [{ op: "create_node", title: "Plan" }],
+      preview: [{ index: 0, op: "create_node", target: null, lines: [] }],
+    };
+    const h = hub({ ...EMPTY, waiting: [waits({ kind: "change_set", ref_id: "s2", title: "A plan", change_set: set as never })] });
+    // the hub's answer to a set that did not fit any more: it is failed there
+    const refused = new ApiError(422, "http_422", "nothing was applied: x", undefined, { error: "not_applied" });
+    Object.assign(h.api, { applyProjectChangeSet: vi.fn(async () => Promise.reject(refused)) });
+    page(h);
+    fireEvent.click(await screen.findByRole("button", { name: /A plan/ }));
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("project.applySelected") }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: i18n.t("project.applySelected") })).toBeNull();
+  });
+
   it("opens a result, which marks it read, and marks all of them with one click", async () => {
     const h = hub({ ...EMPTY, done: ["a", "b", "c"].map((id) => result(id)) });
     page(h);
@@ -275,7 +330,7 @@ describe("Akten, waiting for you", () => {
         }),
       ],
     });
-    render(<WaitingPage api={h.client} tick={0} />);
+    render(<WaitingPage api={h.client} tick={0} onOpen={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: /F841 lint ausrollen/ }));
     const files = screen.getByRole("list", { name: "Dateien, die er ändert" });
     expect(within(files).getByRole("listitem").textContent).toBe("hub/x.py +2 −1");
