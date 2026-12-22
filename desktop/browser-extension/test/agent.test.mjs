@@ -149,6 +149,144 @@ test("a tab that turned private or lost the permission is forgotten", async () =
   assert.deepEqual(await agent.page(7), { withheld: true });
 });
 
+test("a click while the host lists the tabs counts", async () => {
+  const tabs = { 7: { ...A }, 8: { ...A } };
+  const api = fakeChrome(tabs);
+  const agent = createAgent(api);
+  await agent.toggle({ id: 7, ...A });
+  await agent.toggle({ id: 8, ...A });
+  const get = api.tabs.get;
+  let clicked = false;
+  api.tabs.get = async (id) => {
+    if (!clicked) {
+      clicked = true;
+      assert.equal(await agent.toggle({ id: 7, ...A }), false);
+    }
+    return get(id);
+  };
+  assert.deepEqual((await agent.tabs()).map((t) => t.tab), [8]);
+  assert.deepEqual((await agent.tabs()).map((t) => t.tab), [8]);
+  assert.equal(api.badges[7], "");
+});
+
+test("a click while the page is read counts", async () => {
+  const pages = { 7: { url: A.url, title: "A", text: "# A", links: [] } };
+  const api = fakeChrome({ 7: { ...A } }, pages);
+  const agent = createAgent(api);
+  await agent.toggle({ id: 7, ...A });
+  const run = api.scripting.executeScript;
+  api.scripting.executeScript = async (o) => {
+    if (o.files) await agent.toggle({ id: 7, ...A });
+    return run(o);
+  };
+  assert.deepEqual(await agent.page(7), { withheld: true });
+  assert.deepEqual(await agent.tabs(), []);
+  assert.equal(agent.connected(), false);
+});
+
+test("clicks on two tabs at once both count", async () => {
+  const api = fakeChrome({ 7: { ...A }, 8: { ...A } });
+  const agent = createAgent(api);
+  await Promise.all([agent.toggle({ id: 7, ...A }), agent.toggle({ id: 8, ...A })]);
+  assert.equal((await agent.tabs()).length, 2);
+  await Promise.all([agent.toggle({ id: 7, ...A }), agent.forget(8)]);
+  assert.deepEqual(await agent.tabs(), []);
+  assert.equal(agent.connected(), false);
+});
+
+test("a click that is still being stored counts for a page and a list", async () => {
+  const api = fakeChrome({ 7: { ...A } }, { 7: { url: A.url, title: "A", text: "# A", links: [] } });
+  const agent = createAgent(api);
+  const set = api.storage.session.set;
+  for (const ask of [() => agent.page(7), () => agent.tabs()]) {
+    api.storage.session.set = set;
+    await agent.toggle({ id: 7, ...A });
+    let store;
+    api.storage.session.set = (o) => new Promise((done) => (store = () => done(set(o))));
+    const click = agent.toggle({ id: 7, ...A });
+    const answer = ask();
+    await new Promise((r) => setTimeout(r, 5));
+    store();
+    assert.equal(await click, false);
+    assert.deepEqual(await answer, ask.toString().includes("page") ? { withheld: true } : []);
+  }
+});
+
+test("another site ends the allowance when the event has no url", async () => {
+  // what the browser sends once activeTab has ended: a status only, and a tab without its url
+  const tabs = { 7: { ...A } };
+  const api = fakeChrome(tabs);
+  const agent = createAgent(api);
+  await agent.toggle({ id: 7, ...A });
+  tabs[7] = {};
+  await agent.onUpdated(7, { status: "loading" });
+  assert.equal(agent.connected(), false);
+  assert.equal(api.badges[7], "");
+  tabs[7] = { ...A };
+  assert.deepEqual(await agent.tabs(), []);
+});
+
+test("a new page on the same site keeps the allowance and shows the badge", async () => {
+  const tabs = { 7: { ...A }, 8: { ...A } };
+  const api = fakeChrome(tabs);
+  const agent = createAgent(api);
+  await agent.toggle({ id: 7, ...A });
+  api.badges[7] = ""; // the browser clears it with the page
+  tabs[7].url = "https://example.org/b";
+  await agent.onUpdated(7, { status: "loading", url: tabs[7].url });
+  assert.equal(api.badges[7], "ON");
+  await agent.onUpdated(8, { status: "loading", url: A.url });
+  assert.equal(api.badges[8], undefined, "a tab nobody allowed");
+  // a click while the tab is looked up decides the badge
+  const get = api.tabs.get;
+  api.tabs.get = async (id) => {
+    api.tabs.get = get;
+    await agent.toggle({ id: 7, ...tabs[7] });
+    return get(id);
+  };
+  await agent.onUpdated(7, { status: "loading", url: tabs[7].url });
+  assert.equal(api.badges[7], "");
+  assert.deepEqual(await agent.tabs(), []);
+});
+
+test("a click is for the site the tab shows", async () => {
+  const B = { url: "https://other.example.net/", title: "B" };
+  const tabs = { 7: { ...A } };
+  const api = fakeChrome(tabs);
+  const agent = createAgent(api);
+  await agent.toggle({ id: 7, ...A });
+  tabs[7] = { ...B };
+  assert.equal(await agent.toggle({ id: 7, ...B }), true);
+  assert.deepEqual(await agent.tabs(), [{ tab: 7, url: B.url, title: "B" }]);
+  assert.equal(await agent.toggle({ id: 7, url: "chrome://settings/" }), false);
+  assert.equal(agent.connected(), false);
+});
+
+test("a restarted service worker keeps the list and connects only while a tab is allowed", async () => {
+  const api = fakeChrome({ 7: { ...A } });
+  await createAgent(api).toggle({ id: 7, ...A });
+  const second = createAgent(api);
+  second.start();
+  assert.equal((await second.tabs()).length, 1);
+  assert.equal(second.connected(), true);
+  const third = createAgent(api);
+  third.start();
+  assert.equal(await third.toggle({ id: 7, ...A }), false);
+  assert.equal(third.connected(), false);
+});
+
+test("a change after a failed one still counts", async () => {
+  const api = fakeChrome({ 7: { ...A } });
+  const agent = createAgent(api);
+  const set = api.storage.session.set;
+  api.storage.session.set = async () => {
+    throw new Error("storage");
+  };
+  await assert.rejects(agent.toggle({ id: 7, ...A }));
+  api.storage.session.set = set;
+  assert.equal(await agent.toggle({ id: 7, ...A }), true);
+});
+
 test("a lost host is tried again later while a tab is allowed", async () => {
   const api = fakeChrome({ 7: A });
   const agent = createAgent(api);

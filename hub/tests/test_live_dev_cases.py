@@ -8,12 +8,14 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import ModuleType
 
 import pytest
 
-from topcoat_hub import project_issues
+from topcoat_hub import issue_fixes, project_issues, work_repo
 
 DEV = Path(__file__).resolve().parents[2] / "scripts" / "dev"
 
@@ -246,30 +248,36 @@ def test_a_bundle_that_holds_the_fix_is_refused(
         eval_repo.bundle(_case(fix, fix), fix, tmp_path / "late.bundle", repo)
 
 
-# --- the dev node's swap: the live origin and clone go aside and come back as they were ------
+# --- the dev node: a case gets a repository of its own, the live one is not touched ------------
+
+posix = pytest.mark.skipif(
+    shutil.which("sh") is None or sys.platform == "win32", reason="a POSIX shell"
+)
+NAME = "topcoat-eval-df1-1"
 
 
-@pytest.mark.skipif(shutil.which("sh") is None or sys.platform == "win32", reason="a POSIX shell")
-def test_load_and_restore_keep_the_live_repository(
-    history: tuple[Path, str, str], tmp_path: Path
-) -> None:
-    repo, base, fix = history
-    ws = tmp_path / "ws"
-    origin = ws / ".origin" / "sloppy-topcoat-local.git"
-    origin.parent.mkdir(parents=True)
-    _git("clone", "--quiet", "--bare", str(repo), str(origin), cwd=tmp_path)
-    _git("clone", "--quiet", str(origin), str(ws / "sloppy-topcoat-local"), cwd=tmp_path)
-    bundle = eval_repo.bundle(_case(base, fix), base, tmp_path / "df.bundle", repo)
-    env = {
-        **os.environ,
-        "TOPCOAT_EVAL_WORKSHOP": str(ws),
-        "TOPCOAT_EVAL_BUNDLE": str(bundle),
-        "TOPCOAT_EVAL_USER": subprocess.run(
-            ["id", "-un"], capture_output=True, text=True
-        ).stdout.strip(),
-    }
+class Workshop:
+    """A workshop directory with the live origin and clone, and the script run on it."""
 
-    def swap(*args: str) -> subprocess.CompletedProcess[str]:
+    def __init__(self, tmp_path: Path, repo: Path) -> None:
+        self.dir = tmp_path / "ws"
+        self.bundles = tmp_path / "bundles"
+        self.bundles.mkdir()
+        self.live = self.dir / ".origin" / "sloppy-topcoat-local.git"
+        self.live.parent.mkdir(parents=True)
+        _git("clone", "--quiet", "--bare", str(repo), str(self.live), cwd=tmp_path)
+        _git(
+            "clone", "--quiet", str(self.live), str(self.dir / "sloppy-topcoat-local"), cwd=tmp_path
+        )
+
+    def swap(self, *args: str) -> subprocess.CompletedProcess[str]:
+        me = subprocess.run(["id", "-un"], capture_output=True, text=True).stdout.strip()
+        env = {
+            **os.environ,
+            "TOPCOAT_EVAL_WORKSHOP": str(self.dir),
+            "TOPCOAT_EVAL_BUNDLES": str(self.bundles),
+            "TOPCOAT_EVAL_USER": me,
+        }
         return subprocess.run(
             ["sh", str(DEV / "devnode-eval-swap.sh"), *args],
             env=env,
@@ -277,49 +285,136 @@ def test_load_and_restore_keep_the_live_repository(
             text=True,
         )
 
-    assert swap("load").returncode == 0
-    assert (
-        _git("for-each-ref", "--format=%(refname) %(objectname)", cwd=origin)
-        == f"refs/heads/main {base}"
-    )
-    assert not (ws / "sloppy-topcoat-local").exists()  # repo.sync clones the base afresh
-    assert swap("load").returncode == 0  # a second load replaces only the eval origin
-    assert "loaded: main=" + base in swap("status").stdout
-    assert swap("restore").returncode == 0
-    assert _git("rev-parse", "main", cwd=origin) == fix
-    assert _git("rev-parse", "HEAD", cwd=ws / "sloppy-topcoat-local") == fix
-    assert not (ws / ".eval-keep").exists()
-    assert swap("restore").returncode == 3  # nothing loaded
+    def refs(self, name: str) -> str:
+        origin = self.dir / ".origin" / f"{name}.git"
+        return _git("for-each-ref", "--format=%(refname) %(objectname)", cwd=origin)
 
 
-@pytest.mark.skipif(shutil.which("sh") is None or sys.platform == "win32", reason="a POSIX shell")
-def test_a_half_load_never_deletes_the_live_origin(
+@posix
+def test_cases_stand_beside_the_live_repository(
     history: tuple[Path, str, str], tmp_path: Path
 ) -> None:
     repo, base, fix = history
-    ws = tmp_path / "ws"
-    origin = ws / ".origin" / "sloppy-topcoat-local.git"
-    origin.parent.mkdir(parents=True)
-    _git("clone", "--quiet", "--bare", str(repo), str(origin), cwd=tmp_path)
-    (ws / ".eval-keep").mkdir()  # a load that stopped after setting the clone aside
-    bundle = eval_repo.bundle(_case(base, fix), base, tmp_path / "df.bundle", repo)
-    env = {
-        **os.environ,
-        "TOPCOAT_EVAL_WORKSHOP": str(ws),
-        "TOPCOAT_EVAL_BUNDLE": str(bundle),
-        "TOPCOAT_EVAL_USER": subprocess.run(
-            ["id", "-un"], capture_output=True, text=True
-        ).stdout.strip(),
-    }
-    for args in (("load",), ("restore",)):
-        done = subprocess.run(
-            ["sh", str(DEV / "devnode-eval-swap.sh"), *args],
-            env=env,
-            capture_output=True,
-            text=True,
-        )
-        assert done.returncode == 5, done.stderr
-    assert _git("rev-parse", "main", cwd=origin) == fix
+    ws = Workshop(tmp_path, repo)
+    other = "topcoat-eval-df1-2"
+    for name in (NAME, other):
+        eval_repo.bundle(_case(base, fix), base, ws.bundles / f"{name}.bundle", repo)
+        assert ws.swap("load", name).returncode == 0
+        assert ws.refs(name) == f"refs/heads/main {base}"
+    # what an earlier round left in one of them goes, the other one stays as it is
+    origin = ws.dir / ".origin" / f"{NAME}.git"
+    _git("update-ref", "refs/heads/topcoat/fix", base, cwd=origin)
+    _git("update-ref", "refs/heads/topcoat/fix", base, cwd=origin.with_name(f"{other}.git"))
+    (ws.dir / NAME).mkdir()
+    assert ws.swap("load", NAME).returncode == 0
+    assert ws.refs(NAME) == f"refs/heads/main {base}" and "topcoat/fix" in ws.refs(other)
+    assert not (ws.dir / NAME).exists()  # repo.sync clones the base afresh
+    assert ws.swap("status").stdout.splitlines() == [f"{n}: main={base}" for n in (NAME, other)]
+    # the live origin and clone were never moved
+    assert ws.swap("restore").returncode == 0
+    assert _git("rev-parse", "main", cwd=ws.live) == fix
+    assert _git("rev-parse", "HEAD", cwd=ws.dir / "sloppy-topcoat-local") == fix
+
+
+@posix
+@pytest.mark.parametrize(
+    "name",
+    [
+        *(
+            "",
+            "sloppy-topcoat-local",
+            "topcoat-eval-",
+            "topcoat-eval-../x",
+            "topcoat-eval-A",
+            "x/y",
+        ),
+        *("topcoat-eval-a-", "topcoat-eval--a", "topcoat-eval-a b", "topcoat-eval-*", "*", ".."),
+        *("topcoat-eval-a\nb", "topcoat-eval-" + "a" * 41),
+    ],
+)
+def test_only_a_measuring_repository_is_loaded(
+    history: tuple[Path, str, str], tmp_path: Path, name: str
+) -> None:
+    repo, base, fix = history
+    ws = Workshop(tmp_path, repo)
+    eval_repo.bundle(_case(base, fix), base, ws.bundles / "sloppy-topcoat-local.bundle", repo)
+    assert ws.swap("load", name).returncode == 2
+    assert not work_repo.is_eval(name) and not cases.is_repo_name(name)  # one rule everywhere
+    assert _git("rev-parse", "main", cwd=ws.live) == fix
+
+
+@posix
+def test_a_link_in_a_repositorys_place_is_removed_not_followed(
+    history: tuple[Path, str, str], tmp_path: Path
+) -> None:
+    repo, base, fix = history
+    ws = Workshop(tmp_path, repo)
+    eval_repo.bundle(_case(base, fix), base, ws.bundles / f"{NAME}.bundle", repo)
+    clone = ws.dir / "sloppy-topcoat-local"
+    (ws.dir / NAME).symlink_to(clone)
+    (ws.live.parent / f"{NAME}.git").symlink_to(ws.live)
+    (ws.dir / f".eval-new-{NAME}.git").symlink_to(ws.live)
+    assert ws.swap("load", NAME).returncode == 0
+    assert ws.refs(NAME) == f"refs/heads/main {base}"
+    assert _git("rev-parse", "main", cwd=ws.live) == fix
+    assert _git("rev-parse", "HEAD", cwd=clone) == fix
+
+
+@posix
+@pytest.mark.skipif(shutil.which("flock") is None, reason="flock (util-linux)")
+def test_a_load_waits_for_the_one_before_it(history: tuple[Path, str, str], tmp_path: Path) -> None:
+    repo, base, fix = history
+    ws = Workshop(tmp_path, repo)
+    eval_repo.bundle(_case(base, fix), base, ws.bundles / f"{NAME}.bundle", repo)
+    holder = subprocess.Popen(
+        ["flock", str(ws.dir / ".eval-lock"), "sh", "-c", "echo held; read _"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )
+    assert holder.stdout is not None and holder.stdout.readline() == b"held\n"
+    with ThreadPoolExecutor(1) as pool:
+        second = pool.submit(ws.swap, "load", NAME)
+        with pytest.raises(TimeoutError):
+            second.result(timeout=1)
+        assert not (ws.live.parent / f"{NAME}.git").exists()
+        holder.communicate(b"\n")
+        assert second.result(timeout=60).returncode == 0
+    assert ws.refs(NAME) == f"refs/heads/main {base}"
+
+
+@posix
+def test_a_refused_bundle_leaves_the_repository_as_it_was(
+    history: tuple[Path, str, str], tmp_path: Path
+) -> None:
+    repo, base, fix = history
+    ws = Workshop(tmp_path, repo)
+    assert ws.swap("load", NAME).returncode == 3  # no bundle
+    bundle = ws.bundles / f"{NAME}.bundle"
+    eval_repo.bundle(_case(base, fix), base, bundle, repo)
+    assert ws.swap("load", NAME).returncode == 0
+    _git("bundle", "create", "--quiet", str(bundle), "--all", cwd=repo)  # tags, other branches
+    assert ws.swap("load", NAME).returncode == 4
+    assert ws.refs(NAME) == f"refs/heads/main {base}"
+
+
+@posix
+def test_a_case_an_older_round_left_in_the_live_place_is_taken_out(
+    history: tuple[Path, str, str], tmp_path: Path
+) -> None:
+    repo, base, fix = history
+    ws = Workshop(tmp_path, repo)
+    keep = ws.dir / ".eval-keep"
+    keep.mkdir()
+    assert ws.swap("restore").returncode == 5  # the live origin was never set aside
+    assert _git("rev-parse", "main", cwd=ws.live) == fix
+    ws.live.rename(keep / "origin.git")
+    (ws.dir / "sloppy-topcoat-local").rename(keep / "clone")
+    _git("init", "--quiet", "--bare", str(ws.live), cwd=tmp_path)
+    assert ws.swap("restore").returncode == 5  # no mark: nothing the script made
+    (ws.live / "topcoat-eval-base").write_text(base)
+    assert ws.swap("restore").returncode == 0
+    assert _git("rev-parse", "main", cwd=ws.live) == fix and not keep.exists()
+    assert (ws.dir / "sloppy-topcoat-local").is_dir()
 
 
 # --- run: the steps a person takes, against a fake hub ------------------------------------------
@@ -336,6 +431,9 @@ class FakeHub:
         self.runs = {"inv": "done", "plan": "done"}
         self.more_branches: list[dict[str, str]] = []
         self.deploy_during_run = False
+        self.repos = [f"topcoat-eval-df{n}-1" for n in range(1, 9)]
+        self.used: set[str] = set()  # the repositories the workshop steps and the issue named
+        self.waits = 0  # so often the workshop keeps the first draft waiting
 
     def __call__(
         self, method: str, path: str, body: object | None = None, timeout: int = 0
@@ -346,16 +444,20 @@ class FakeHub:
                 {"id": "n1", "name": "node-dev", "connected": True, "capabilities": ["repo.start"]}
             ]
         if path.startswith("/api/nodes/n1/capabilities/"):
+            assert isinstance(body, dict)
+            self.used.add(body["input"]["repo"])
             return {"ok": True, "output": {"head": self.base[:12]}}
         if path.endswith("/branches"):
             return {"branches": [{"name": "main", "commit": self.base[:12]}, *self.more_branches]}
         if path == "/api/dev/repos":
-            return {"repos": [{"kind": "local"}]}
+            return {"repos": [{"kind": "local", "name": n} for n in self.repos]}
         if path == "/api/wiki/pages":
             return {"sections": []}
         if path.startswith("/api/memory"):
             return {"items": []}
         if path.endswith("/nodes") and method == "POST":
+            assert isinstance(body, dict)
+            self.used.add(body["run"]["repo"])
             return {"id": "t1"}
         if path.endswith("/iterate"):
             assert isinstance(body, dict)
@@ -373,6 +475,10 @@ class FakeHub:
             }
         if path.endswith("/apply"):
             fid = path.split("/")[-2]
+            if self.waits:
+                self.waits -= 1
+                self.fixes[0]["error"] = "infra: the node runs 3 test runs"
+                return {}
             if fid == "f2" and self.deploy_during_run:  # an overlay deploy imports the live code
                 self.more_branches.append({"name": "live", "commit": "f1x0000000000"})
             for f in self.fixes:
@@ -401,6 +507,152 @@ def test_run_applies_every_draft_and_keeps_the_last(tmp_path: Path, monkeypatch)
     assert [d["state"] for d in result["drafts"]] == ["failed", "passed"]
     assert result["found"] is True and result["leaked"] == []
     assert result["metrics"]["prompt_total"] == 300
+    assert hub.used == {"topcoat-eval-df5-1"} and result["repo"] == "topcoat-eval-df5-1"
+    assert all("sloppy-topcoat-local" not in p for _, p in hub.calls)
+
+
+def test_a_draft_the_workshop_kept_waiting_is_applied_again(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    df5 = cases.CASES["DF5"]
+    hub = FakeHub(df5.base)
+    hub.waits = 2
+    monkeypatch.setattr(runner, "api", hub)
+    monkeypatch.setattr(runner, "POLL", 0)
+    monkeypatch.setattr(runner, "OUT", tmp_path)
+    monkeypatch.setattr(runner, "psql", lambda sql: [["0", "0", "0", "0"]])
+    runner.run(df5, "m@node-nvidia", "p1", df5.base, 1, set())
+    applied = [p.split("/")[-2] for _, p in hub.calls if p.endswith("/apply")]
+    assert applied == ["f1", "f1", "f1", "f2"]
+
+
+def test_a_repository_the_hub_does_not_know_stops_the_lane(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    df1 = cases.CASES["DF1"]
+    monkeypatch.setattr(runner, "api", FakeHub(df1.base))
+    with pytest.raises(SystemExit, match="does not know topcoat-eval-df1-7"):
+        runner.run(df1, "m@node-nvidia", "p1", df1.base, 1, set(), "topcoat-eval-df1-7")
+
+
+def test_new_repositories_get_the_live_ones_template(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    made = []
+    rows = [
+        {"name": "sloppy-topcoat-local", "node_id": "n1", "test_template": "pytest"},
+        {"name": "topcoat-eval-df1-1"},
+    ]
+
+    def api(method: str, path: str, body: object | None = None) -> object:
+        if method == "POST":
+            made.append((path, body))
+        return {"repos": rows}
+
+    monkeypatch.setattr(runner, "api", api)
+    runner.add_repos(["topcoat-eval-df1-1", "topcoat-eval-df1-2"])
+    [(path, body)] = made
+    assert path == "/api/dev/repos/local"
+    assert (body["name"], body["node_id"], body["test_template"]) == (
+        "topcoat-eval-df1-2",
+        "n1",
+        "pytest",
+    )
+    for bad in ("sloppy-topcoat-local", "topcoat-eval-DF1_1"):  # the hub runs no issue on it
+        with pytest.raises(SystemExit):
+            runner.add_repos([bad])
+
+
+def test_run_takes_no_other_repository(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    hub = FakeHub(cases.CASES["DF1"].base)
+    monkeypatch.setattr(runner, "api", hub)
+    with pytest.raises(SystemExit, match="measuring repository"):
+        runner.main(["run", "DF1", "m@n", "--project", "p", "--repo", "sloppy-topcoat-local"])
+    assert hub.calls == []  # no workshop step in the live repository
+
+
+def test_a_draft_whose_test_runs_keep_breaking_off_is_not_applied_for_ever() -> None:
+    fix = {"id": "f1", "error": "infra: the tests ended lost", "tests": {"broken": 2}}
+    assert runner.may_apply(fix, {"f1": 2})
+    fix["tests"] = {"broken": 3}
+    assert not runner.may_apply(fix, {"f1": 3})
+    assert runner.BROKEN_RUNS == issue_fixes.AUTO_RETRIES
+
+
+# --- a round: several lanes at once ---------------------------------------------------------------
+
+
+def test_the_lanes_of_a_round_have_a_repository_each() -> None:
+    lanes = runner.lanes_of(["DF1=a@node-amd", "DF2=a@node-amd", "DF1=b@node-nvidia"])
+    assert [lane.repo for lane in lanes] == [
+        "topcoat-eval-df1-1",
+        "topcoat-eval-df2-1",
+        "topcoat-eval-df1-2",
+    ]
+    assert all(work_repo.is_eval(lane.repo) for lane in lanes)
+    for bad in ("DF1", "DF1=model", "DF1=a@b'; drop"):
+        with pytest.raises(SystemExit):
+            runner.lanes_of([bad])
+
+
+def test_nodes_run_side_by_side_and_a_failed_lane_stops_no_other() -> None:
+    both = threading.Barrier(2, timeout=10)  # passes only when two lanes run at the same time
+    seen = []
+
+    def one(lane, beside):  # type: ignore[no-untyped-def]
+        seen.append((lane.case.key, beside))
+        if lane.case.key != "DF3":
+            both.wait()
+        if lane.case.key == "DF1":
+            raise SystemExit("not run: the workshop is not at the base")
+        return Path()
+
+    lanes = runner.lanes_of(["DF1=a@node-amd", "DF3=a@node-amd", "DF2=b@node-nvidia"])
+    failed = runner.run_round(lanes, one)
+    assert failed == ["DF1 on a@node-amd: not run: the workshop is not at the base"]
+    assert sorted(seen) == [
+        ("DF1", ["b@node-nvidia"]),
+        ("DF2", ["a@node-amd", "a@node-amd"]),
+        ("DF3", ["b@node-nvidia"]),
+    ]
+
+
+def test_no_lane_starts_on_a_node_that_still_works_for_the_one_before(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    states = ["testing", "failed"]
+    monkeypatch.setattr(runner, "POLL", 0)
+    monkeypatch.setattr(runner, "run_busy", lambda run_id: False)
+    monkeypatch.setattr(runner, "api", lambda *a: {"fixes": [{"state": states.pop(0)}]})
+    result = {"task": "t1", "runs": [{"id": "r1"}]}
+    runner.wait_until_idle(result, 1)
+    assert states == []  # it looked until the test run had ended
+    monkeypatch.setattr(runner, "run_busy", lambda run_id: True)
+    monkeypatch.setattr(runner, "api", lambda *a: {"fixes": []})
+    started = []
+
+    def one(lane, beside):  # type: ignore[no-untyped-def]
+        started.append(lane.case.key)
+        if lane.case.key == "DF1":
+            runner.wait_until_idle(result, -1)
+        return Path()
+
+    lanes = runner.lanes_of(["DF1=a@node-amd", "DF2=a@node-amd", "DF3=b@node-nvidia"])
+    failed = runner.run_round(lanes, one)
+    assert sorted(started) == ["DF1", "DF3"]
+    assert failed == [
+        "DF2 on a@node-amd: not started, task t1 ran out of time and is still at work"
+    ]
+
+
+def test_a_lane_counts_no_task_of_a_lane_beside_it(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    asked: list[str] = []
+
+    def psql(sql: str) -> list[list[str]]:
+        asked.append(sql)
+        return [["0", "0", "0", "0"]] if "assistant" in sql else []
+
+    monkeypatch.setattr(runner, "psql", psql)
+    runner.metrics("a", "b")
+    assert not any("model" in sql for sql in asked)
+    asked.clear()
+    runner.metrics("a", "b", ["m@node-amd", "m@node-amd"])
+    # a task without a model stays in: a leak must not get lost
+    assert asked and all("coalesce(model, '') not in ('m@node-amd')" in sql for sql in asked)
+    with pytest.raises(SystemExit):
+        runner.metrics("a", "b", ["m'@node"])
 
 
 def test_run_refuses_a_workshop_that_is_not_at_the_base(monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -435,51 +687,6 @@ def test_the_origin_check_allows_work_branches_only() -> None:
     )
     moved = runner.origin_problems([{"name": "main", "commit": "805930b4d5fd"}], base)
     assert moved and "not at the base" in moved[0]
-
-
-@pytest.mark.skipif(shutil.which("sh") is None or sys.platform == "win32", reason="a POSIX shell")
-def test_a_load_that_stopped_while_building_the_eval_origin_can_be_loaded_and_restored(
-    history: tuple[Path, str, str], tmp_path: Path
-) -> None:
-    repo, base, fix = history
-    ws = tmp_path / "ws"
-    keep = ws / ".eval-keep"
-    origin = ws / ".origin" / "sloppy-topcoat-local.git"
-    origin.parent.mkdir(parents=True)
-    keep.mkdir(parents=True)
-    # the live origin is already aside, the eval origin was half built and never moved in
-    _git("clone", "--quiet", "--bare", str(repo), str(keep / "origin.git"), cwd=tmp_path)
-    _git("init", "--quiet", "--bare", str(keep / "eval-new.git"), cwd=tmp_path)
-    bundle = eval_repo.bundle(_case(base, fix), base, tmp_path / "df.bundle", repo)
-    env = {
-        **os.environ,
-        "TOPCOAT_EVAL_WORKSHOP": str(ws),
-        "TOPCOAT_EVAL_BUNDLE": str(bundle),
-        "TOPCOAT_EVAL_USER": subprocess.run(
-            ["id", "-un"], capture_output=True, text=True
-        ).stdout.strip(),
-    }
-
-    def swap(*args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ["sh", str(DEV / "devnode-eval-swap.sh"), *args],
-            env=env,
-            capture_output=True,
-            text=True,
-        )
-
-    assert swap("restore").returncode == 0, swap("status").stdout
-    assert _git("rev-parse", "main", cwd=origin) == fix and not keep.exists()
-    # and the same state again, this time loaded once more instead
-    origin.rename(tmp_path / "live.git")
-    keep.mkdir()
-    (tmp_path / "live.git").rename(keep / "origin.git")
-    _git("init", "--quiet", "--bare", str(keep / "eval-new.git"), cwd=tmp_path)
-    assert swap("load").returncode == 0
-    assert _git("for-each-ref", "--format=%(objectname)", cwd=origin) == base
-    assert not (keep / "eval-new.git").exists()
-    assert swap("restore").returncode == 0
-    assert _git("rev-parse", "main", cwd=origin) == fix
 
 
 def test_every_hub_path_the_runner_calls_exists(settings) -> None:  # type: ignore[no-untyped-def]
