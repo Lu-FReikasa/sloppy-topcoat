@@ -185,6 +185,7 @@ async def _view(request: Request, db: AsyncSession) -> dict[str, Any]:
             }
         )
     stored = await get_hub_setting(db, POLICY_KEY)
+    await release(db)  # after a change the caller goes on with work that opens its own sessions
     return {
         "embedding_model": policy.embedding_model,
         "embedding_choices": _embedding_choices(nodes, policy.embedding_model),
@@ -528,6 +529,7 @@ async def _sync_house_residents(
         return
     rows = await db.execute(select(Node.name, Node.id).where(Node.name.in_(changed)))
     ids = {name: node_id for name, node_id in rows.all()}
+    await release(db)  # the node service reads and writes in sessions of its own
     state = services(request)
     for name in sorted(changed):
         node_id = ids.get(name)

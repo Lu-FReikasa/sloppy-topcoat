@@ -108,6 +108,8 @@ async def _chain_ids(store: ChatStore, conv: Conversation) -> list[uuid.UUID]:
 
 
 async def _defaults(db: AsyncSession, request: Request, store: ChatStore) -> dict[str, Any]:
+    """The person's chat settings and the model a conversation without a pick uses. It ends the
+    transaction of ``db`` (:func:`~topcoat_hub.db.release`): call it before the first change."""
     settings = await store.get_settings()
     user = {
         "system_prompt": settings.system_prompt if settings else None,

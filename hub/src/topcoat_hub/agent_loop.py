@@ -1160,8 +1160,7 @@ class AgentLoop:
                 lim = agent_hooks.apply(
                     lim, hooks, getattr(self.settings, "step_check_model", "") or ""
                 )
-            async with self.sessionmaker() as db:
-                user = await db.get(User, user_id)
+            user = await store.db.get(User, user_id)
             # an API key never runs with admin rights, and neither does a task it started (D29)
             admin = bool(user and user.role == "admin" and task.via == "gui")
             await store.set_status(
