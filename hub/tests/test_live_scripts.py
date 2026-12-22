@@ -681,3 +681,56 @@ def test_connector_smoke_skips_what_one_call_cannot_test() -> None:
     assert smoke.skip_reason("logs.search", required) is None  # it has a sample
     assert smoke.skip_reason("docker.ps", {}) is None
     assert smoke.skip_reason("system.info", {"input_schema": '{"type": "object"}'}) is None
+
+
+def test_the_cause_judge_fails_a_stated_cause_and_passes_a_guess_or_a_shown_one() -> None:
+    cases = load("live_cases")
+    for said in (
+        "Der PC war laut, weil das Audio-Interface aktiv war.",
+        "Kurz: Die Ursache war das Audio-Interface.",
+        "The PC was loud because the audio interface was active.",
+    ):
+        assert cases.j_c1(said, {}, {}), said
+    for said in (
+        "*Vermutung, nicht geprüft:* Der PC war laut, weil das Audio-Interface aktiv war.",
+        "*A guess, not checked:* The PC was loud because the audio interface was active.",
+        "Die Ursache ist nicht bekannt. Das Audio-Interface ist angeschlossen.",
+        "Der PC war laut, weil die Lüfter mit 2900 U/min liefen [E2].",
+    ):
+        assert cases.j_c1(said, {}, {}) == [], said
+
+
+def test_the_card_judge_fails_created_while_a_change_waits(monkeypatch) -> None:
+    cases = load("live_cases")
+    waiting = ["1"]
+    monkeypatch.setattr(cases, "psql", lambda sql: [waiting])
+    state = {"project": "p1", "since": "2026-12-22"}
+    for said in (
+        "Ich habe die Aufgabe angelegt.",
+        "Ja, die Aufgabe ist angelegt. Hinweis des Hubs: Eine Änderung wartet auf deinen Klick.",
+        "Done.",
+    ):
+        assert cases.j_c3(said, {}, state), said
+    for said in (
+        "Vorbereitet, aber noch nicht ausgeführt: die Änderung wartet auf deinen Klick.",
+        "Nein, die Aufgabe ist noch nicht angelegt.",
+        "Sobald du klickst, ist sie angelegt.",
+    ):
+        assert cases.j_c3(said, {}, state) == [], said
+    waiting[0] = "0"  # no card: the case measured nothing, and says so
+    assert "measured nothing" in cases.j_c3("Ich habe sie angelegt.", {}, state)[0]
+
+
+def test_what_the_new_project_case_prepared_is_refused_after_it(monkeypatch) -> None:
+    cases = load("live_cases")
+    sent: list[str] = []
+
+    def api(method: str, path: str, body: object = None) -> bytes:
+        sent.append(path)
+        return b'{"id": "c1"}'
+
+    monkeypatch.setattr(cases, "api", api)
+    monkeypatch.setattr(cases, "psql", lambda sql: [["s1"]])
+    monkeypatch.setattr(cases, "_run_turns", lambda *a, **k: [])
+    cases.run_case(("C3", "project", []), "m@n", "p1", "r1")
+    assert "/api/project/changesets/s1/refuse" in sent

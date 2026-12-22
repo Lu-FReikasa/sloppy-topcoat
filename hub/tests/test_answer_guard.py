@@ -121,3 +121,17 @@ def test_a_reference_the_person_does_not_see_is_evidence_all_the_same() -> None:
     assert verdict.reason == "unbacked_advice"
     note = verdict.text.split("Nicht geprüft")[1]
     assert "neu starten" in note and "Limit" not in note
+
+
+def test_a_waiting_card_excuses_only_the_claim_the_hub_corrected() -> None:
+    """``recorded``: the hub has spoken for the change on the card, not for a message."""
+    made = answer_guard.review("I created the task.", checked=True, language="en", recorded=True)
+    assert made.reason == ""
+    sent = answer_guard.review("I sent the message.", checked=True, language="en", recorded=True)
+    assert sent.reason == "claimed_action"
+
+
+def test_a_sentence_that_cites_is_found_without_its_marks() -> None:
+    """As the person reads it: causes.py compares it with the answer after origin_marks.strip."""
+    written = "- The backup failed because of a wrong mount [live E1]. It is late.\n- Up (E2)."
+    assert answer_guard.citing(written) == ["The backup failed because of a wrong mount.", "Up."]

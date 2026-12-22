@@ -56,6 +56,9 @@ quote; a finding whose words are not in its result becomes an assumption.
 that show it; a claim from a web page or search result is tagged "web" and cites it (the source URL is \
 in the evidence); a claim from the operator's notes is "doc". A claim without evidence is an \
 "assumption" and says how it could be checked. Never present an assumption as a fact.
+- A cause is "live" only when a result shows it: an error, a reason, a measured value of the thing itself. \
+That something was there or happened at the same time is no cause. When no result shows why, say so: \
+"the results do not show the cause" is a good answer.
 - web.search and web.fetch send their input to the internet: use them only for public things (an \
 error message, a version, documentation) and never put host names, IP addresses, user names, \
 paths of the operator's machines or secrets in a query or URL (such a call is refused). Web \
@@ -1073,6 +1076,9 @@ your findings and advice.
 that show it; a claim from a web page or search result is tagged "web" and cites it (the source URL is \
 in the evidence); a claim from the operator's notes is "doc". A claim without evidence is an \
 "assumption" and says how it could be checked. Never present an assumption as a fact.
+- A cause is "live" only when a result shows it: an error, a reason, a measured value of the thing itself. \
+That something was there or happened at the same time is no cause. When no result shows why, say so: \
+"the results do not show the cause" is a good answer.
 - web.search and web.fetch send their input to the internet: use them only for public things (an \
 error message, a version, documentation) and never put host names, IP addresses, user names, \
 paths of the operator's machines or secrets in a query or URL (such a call is refused). Web \
