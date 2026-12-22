@@ -230,6 +230,10 @@ describe("a solo window (the desktop client)", () => {
     expect(settled.views).toEqual({ chat: { module: "page.home", props: {} } });
     expect(viewFor("page.inbox", {})).toEqual({ module: "page.home", props: {} });
   });
+  it("leads to the section of Settings for the memory and the instructions, which no program lists", () => {
+    expect(viewFor("page.memory", {})).toEqual({ module: "page.settings", props: { section: "memory" } });
+    expect(viewFor("page.instructions", {})).toEqual({ module: "page.settings", props: { section: "assistant" } });
+  });
   it("changes its own view without opening anything", () => {
     const before = soloState("chat", {});
     const step = soloStep("chat", before, setView(before, "chat", { module: "page.home", props: {} }));

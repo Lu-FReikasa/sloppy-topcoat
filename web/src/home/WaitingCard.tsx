@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ApiClient } from "../api/client";
+import { ApiError, type ApiClient } from "../api/client";
 import { ProposalQueue } from "../instructions/ProposalQueue";
-import { requestOpen } from "../layout/intent";
 import { QuestionCards } from "../memory/QuestionCard";
 import { ChangeSetCard } from "../project/ChangeSets";
 import { MessageBlock } from "../project/MessageBlock";
@@ -12,7 +11,7 @@ import type { ProjectChangeSet, ProjectNode } from "../project/types";
 import { ProposalCard } from "../shell/ProposalCard";
 import type { AgentProposal } from "../types";
 import { diffFiles, testSummary } from "./fixDiff";
-import type { WaitingFix, WaitingItem } from "./types";
+import type { Target, WaitingFix, WaitingItem } from "./types";
 
 interface CardProps {
   api: ApiClient;
@@ -24,7 +23,7 @@ interface CardProps {
 
 /** The thing that waits, drawn by the card that always drew it, with that card's click and checks
  *  (D15, D83). Nothing here decides anything. */
-export function WaitingCard({ item, ...on }: CardProps & { item: WaitingItem }) {
+export function WaitingCard({ item, onOpen, ...on }: CardProps & { item: WaitingItem; onOpen: (target: Target) => void }) {
   const { t } = useTranslation();
   const { api, onError } = on;
   const decided = () => on.onDecided(t("home.decided"));
@@ -40,7 +39,7 @@ export function WaitingCard({ item, ...on }: CardProps & { item: WaitingItem }) 
     ) : (
       <MessageBlock api={api} node={item.node} onChanged={decided} onError={onError} />
     );
-  return <Notice item={item} {...on} />;
+  return <Notice item={item} onOpen={onOpen} {...on} />;
 }
 
 /** An action's card stays after the click and shows its result (the output, or why it failed). */
@@ -58,21 +57,34 @@ function Proposal({ api, first, onDecided, onError }: CardProps & { first: Agent
   );
 }
 
-/** Prepared changes in the Akten: one call as its compact card, a set with a box per change. */
-function Changes({ api, set, onDecided, onError }: CardProps & { set: ProjectChangeSet }) {
+/** Prepared changes in the Akten: one call as its compact card, a set with a box per change. One
+ *  the hub could not apply is used up: its card says so and offers no second click. */
+function Changes({ api, set: first, onDecided, onError }: CardProps & { set: ProjectChangeSet }) {
   const { t } = useTranslation();
-  const failed = (why?: unknown) =>
-    onError(new Error(typeof why === "string" ? why : t("changes.decideFailed")));
+  const [set, setNow] = useState(first);
   if (!isCallSet(set))
-    return <ChangeSetCard api={api} set={set} onDecided={(_set, said) => onDecided(said)} onError={onError} />;
+    return (
+      <ChangeSetCard
+        key={set.status}
+        api={api}
+        set={set}
+        onDecided={(_set, said) => onDecided(said)}
+        onError={(err) => {
+          if (err instanceof ApiError && err.detail?.error === "not_applied") setNow({ ...set, status: "failed" });
+          onError(err);
+        }}
+      />
+    );
   return (
     <SingleChanges
       api={api}
       changes={[changeOfSet(set)]}
-      onDecided={(done) =>
-        done.status === "failed" ? failed(done.result?.message) : onDecided(t(`changes.status.${done.status}`))
-      }
-      onError={() => failed()}
+      onDecided={(done) => {
+        if (done.status !== "failed") return onDecided(t(`changes.status.${done.status}`));
+        setNow({ ...set, status: done.status, result: done.result });
+        onDecided();
+      }}
+      onError={() => onError(new Error(t("changes.decideFailed")))}
     />
   );
 }
@@ -165,7 +177,13 @@ function Answer({ api, node, onDecided, onError }: CardProps & { node: ProjectNo
 }
 
 /** A failure or a reminder: read it, look at the thing, say "seen". */
-function Notice({ api, item, onDecided, onError }: CardProps & { item: WaitingItem }) {
+function Notice({
+  api,
+  item,
+  onOpen,
+  onDecided,
+  onError,
+}: CardProps & { item: WaitingItem; onOpen: (target: Target) => void }) {
   const { t } = useTranslation();
   const { module, props = {} } = item.open;
   const seen = () => api.resolveInboxItem(item.ref_id).then(() => onDecided(t("home.wasSeen")), onError);
@@ -174,7 +192,7 @@ function Notice({ api, item, onDecided, onError }: CardProps & { item: WaitingIt
       <p className="home-text">{item.summary || item.title}</p>
       <div className="home-actions">
         {module && (
-          <button type="button" className="primary" onClick={() => requestOpen({ module, props })}>
+          <button type="button" className="primary" onClick={() => onOpen({ module, props })}>
             {t("home.show")}
           </button>
         )}
