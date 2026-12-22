@@ -722,7 +722,9 @@ class ProposalService:
         offered = any(t.get("kind") == kb_proposals.KB_CHANGE for t in proposable)
         for item in items:
             item.pop("_kb", None)
-            if not offered or _text(item.get("capability")) != kb_proposals.CAPABILITY:
+            if not offered or not _same_action(
+                kb_proposals.CAPABILITY, _text(item.get("capability"))
+            ):
                 continue
             given = item.get("input")
             args: dict[str, Any] = given if isinstance(given, dict) else {}
@@ -777,7 +779,9 @@ class ProposalService:
         offered = any(t.get("kind") == sheet_proposals.SHEET_EDIT for t in proposable)
         for item in items:
             item.pop("_sheet", None)
-            if not offered or _text(item.get("capability")) != sheet_proposals.CAPABILITY:
+            if not offered or not _same_action(
+                sheet_proposals.CAPABILITY, _text(item.get("capability"))
+            ):
                 continue
             given = item.get("input")
             args: dict[str, Any] = given if isinstance(given, dict) else {}

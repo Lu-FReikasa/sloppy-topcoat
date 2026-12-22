@@ -722,9 +722,10 @@ class MessageTools:
                 raise ToolError(
                     409,
                     "no_change_prepared",
-                    "an order to Sheets is answered with a change: propose it first with "
-                    "sheets.edit (the sheet's id and the edits, each old text exactly as in the "
-                    "sheet), then send the result; if the change cannot be made, send kind "
+                    "an order to Sheets is answered with a change, and a change is part of your "
+                    "finish: do not send a result, finish now with a sheets.edit proposal (the "
+                    "sheet's id and the edits, each old text exactly as in the sheet); the hub "
+                    "files your summary as the answer. If the change cannot be made, send kind "
                     "failure or ask back with kind clarification",
                 )
             async with self.sm() as db:
