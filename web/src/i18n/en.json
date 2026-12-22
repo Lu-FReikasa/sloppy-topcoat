@@ -2498,6 +2498,10 @@
     "later": "More lines",
     "copyPath": "Copy path",
     "offline": "offline",
+    "nodeOffline": "The node {{name}} is offline. The files show again once it is connected.",
+    "retry": "Try again",
+    "checking": "Checking …",
+    "checkedAt": "Last checked at {{time}}.",
     "notFound": "{{path}} is not in this repository.",
     "failed": "That did not work."
   },
