@@ -11,10 +11,13 @@
 #   1. the image exists locally (after --load);
 #   2. the image contains the migration the database is at (a database that is ahead of an
 #      image makes the hub refuse to start - this is the check that would have caught it);
-#   3. a database dump is written to the backup directory;
+#   3. a database dump is written to the backup directory (one file per run, mode 600) and read back;
 #   4. TOPCOAT_IMAGE in the env file is switched and only the hub is recreated;
 #   5. the hub must answer its health URL within TOPCOAT_HEALTH_WAIT seconds - if not, the previous
-#      image is put back and checked the same way (exit 1);
+#      image is put back and checked the same way (exit 1). If the new image had migrated the database
+#      by then, the previous one would refuse to start: the hub stays stopped, and the script prints
+#      the commands that restore the dump and start it. If the env file names a tag that has moved
+#      (":test" pulled again), the image that ran gets a tag of its own as the way back;
 #   6. only then are older hub images removed: the new and the previous one always stay, compared
 #      by image id with all their tags. Pruned are TOPCOAT_IMAGE_REPO (local builds) and the
 #      repository of the new image (a CI image from a registry, e.g. ghcr.io/<owner>/sloppy-topcoat-hub).
@@ -39,13 +42,17 @@ while [ $# -gt 0 ]; do
     --dry-run) dry=1; shift ;;
     --db-revision) fake_rev="${2:?--db-revision needs a value}"; shift 2 ;;
     --skip-revision-check) skip_check=1; shift ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^[^#]/{/^#/p;}' "$0"; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 64 ;;
     *) new_image="$1"; shift ;;
   esac
 done
 [ -n "$new_image" ] || { echo "usage: $0 [options] <image>   (see --help)" >&2; exit 64; }
 [ -f "$env_file" ] || { echo "env file not found: $env_file" >&2; exit 66; }
+
+# the dumps and the copy of the env file hold secrets
+umask 077
+stamp="$(date +%Y%m%d-%H%M%S)"
 
 say() { printf '== %s\n' "$*"; }
 current_image() { grep -E '^TOPCOAT_IMAGE=' "$env_file" | head -1 | cut -d= -f2-; }
@@ -63,21 +70,48 @@ image_knows_revision() { # <image> <revision>
   docker run --rm --entrypoint sh "$1" -c 'grep -rlE "^revision *(: *str *)?= *[\"'\'']'"$2"'[\"'\'']" /app/hub/migrations/versions' >/dev/null 2>&1
 }
 
+# the database's migration revision; empty when it has none or cannot be asked
+database_revision() {
+  "${compose[@]}" exec -T db psql -U topcoat topcoat -tAc 'select version_num from alembic_version' 2>/dev/null | tr -d '[:space:]' || true
+}
+
+id_of() { docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || true; }
+
+# the id of the image the hub's container was made from: the env file's tag may name another one by now
+running_id() {
+  local container
+  container="$("${compose[@]}" ps -a -q hub 2>/dev/null | head -1 || true)"
+  [ -z "$container" ] || docker inspect --format '{{.Image}}' "$container" 2>/dev/null || true
+}
+
+# The commands that bring the database back to the dump and start the image in the env file. The
+# restore drops and recreates the database: --clean alone leaves the newer schema's tables behind,
+# which breaks the restore (their foreign keys) and the next update (they exist already).
+print_restore() {
+  local c
+  c="$(printf '%q ' "${compose[@]}")"
+  {
+    echo "To go back, restore the dump from before the update (what was written since then is lost):"
+    printf '  %sexec -T db pg_restore -U topcoat -d postgres --clean --if-exists --create --exit-on-error < %q\n' "$c" "$dump"
+    printf '  %sup -d hub\n' "$c"
+  } >&2
+}
+
+prev_image="$(current_image)"
+[ -n "$prev_image" ] || { echo "TOPCOAT_IMAGE is not set in $env_file" >&2; exit 66; }
+prev_id="$(running_id)"
+[ -n "$prev_id" ] || prev_id="$(id_of "$prev_image")"  # before --load, which may move the tag
+
 if [ -n "$load" ]; then
   say "loading the image"
   if [ "$load" = "-" ]; then gunzip | docker load; else gunzip -c "$load" | docker load; fi
 fi
 docker image inspect "$new_image" >/dev/null 2>&1 || { echo "image not found locally: $new_image" >&2; exit 66; }
 
-prev_image="$(current_image)"
-[ -n "$prev_image" ] || { echo "TOPCOAT_IMAGE is not set in $env_file" >&2; exit 66; }
 say "running: $prev_image  ->  new: $new_image"
 
-if [ -n "$fake_rev" ]; then
-  db_rev="$fake_rev"
-else
-  db_rev="$("${compose[@]}" exec -T db psql -U topcoat topcoat -tAc 'select version_num from alembic_version' 2>/dev/null | tr -d '[:space:]' || true)"
-fi
+rev_before="$(database_revision)"
+db_rev="${fake_rev:-$rev_before}"
 if [ -z "$db_rev" ]; then
   say "the database has no migration revision yet (a fresh database): revision check skipped"
 elif [ "$skip_check" -eq 1 ]; then
@@ -94,30 +128,66 @@ if [ "$dry" -eq 1 ]; then say "dry run: nothing was changed"; exit 0; fi
 
 mkdir -p "$backup_dir"
 tag="$(printf '%s' "$new_image" | tr -c 'A-Za-z0-9._-' '_')"
-dump="$backup_dir/topcoat-before-$tag.dump"
+dump="$backup_dir/topcoat-before-$tag-$stamp.dump"
 say "database dump -> $dump"
-"${compose[@]}" exec -T db pg_dump -U topcoat -Fc topcoat > "$dump"
-[ -s "$dump" ] || { echo "the dump is empty - not switching" >&2; exit 3; }
+trap 'rm -f "$dump.part"' EXIT
+"${compose[@]}" exec -T db pg_dump -U topcoat -Fc topcoat > "$dump.part" || { echo "the database dump failed - not switching" >&2; exit 3; }
+[ -s "$dump.part" ] || { echo "the dump is empty - not switching" >&2; exit 3; }
+# the way back may depend on it: a dump that cannot be listed cannot be restored
+"${compose[@]}" exec -T db pg_restore --list < "$dump.part" >/dev/null || { echo "the dump cannot be read back - not switching" >&2; exit 3; }
+mv "$dump.part" "$dump"
 
-switch_to() { # <image>
+# the env file's tag names another image than the one that runs: give that one a name of its own
+if [ -n "$prev_id" ] && [ "$(id_of "$prev_image")" != "$prev_id" ]; then
+  if docker tag "$prev_id" "$image_repo:before-$stamp"; then
+    say "$prev_image names another image by now; the one that ran is $image_repo:before-$stamp"
+    prev_image="$image_repo:before-$stamp"
+  else
+    echo "warning: the image that runs ($prev_id) could not be tagged; the way back is $prev_image" >&2
+  fi
+fi
+
+set_image() { # <image>
   cp "$env_file" "$env_file.before-update"
   if grep -qE '^TOPCOAT_IMAGE=' "$env_file"; then
     sed -i "s|^TOPCOAT_IMAGE=.*|TOPCOAT_IMAGE=$1|" "$env_file"
   else
     printf 'TOPCOAT_IMAGE=%s\n' "$1" >> "$env_file"
   fi
-  "${compose[@]}" up -d hub >/dev/null
+}
+switch_to() { # <image>
+  set_image "$1" && "${compose[@]}" up -d hub >/dev/null
 }
 
 say "switching the hub"
-switch_to "$new_image"
-if wait_healthy; then
+# a hub that cannot even be created (up fails) takes the way back too
+if switch_to "$new_image" && wait_healthy; then
   say "the hub answers: update done"
 else
-  echo "the new hub did not answer within ${health_wait}s - going back to $prev_image" >&2
+  echo "the new hub did not start or did not answer within ${health_wait}s - going back" >&2
   "${compose[@]}" logs --tail 25 hub >&2 || true
-  switch_to "$prev_image"
-  if wait_healthy; then echo "rolled back to $prev_image, the hub answers again" >&2; else echo "ROLLBACK ALSO FAILED - check: ${compose[*]} logs hub" >&2; fi
+  # stop it before asking: it may be in the middle of its migrations
+  "${compose[@]}" stop hub >/dev/null 2>&1 || true
+  rev_after="$(database_revision)"
+  if [ -n "$rev_after" ] && [ "$rev_after" != "$rev_before" ] && ! image_knows_revision "$prev_image" "$rev_after"; then
+    set_image "$prev_image"
+    echo "THE HUB IS STOPPED: $new_image moved the database from ${rev_before:-no revision} to $rev_after, which $prev_image refuses to start on." >&2
+    echo "$env_file names $prev_image again." >&2
+    print_restore
+    echo "Or keep the database and fix the start of $new_image: its log is above, its name goes back into $env_file." >&2
+    exit 1
+  fi
+  if switch_to "$prev_image" && wait_healthy; then
+    echo "rolled back to $prev_image (now in $env_file), the hub answers again" >&2
+  else
+    echo "ROLLBACK ALSO FAILED - check: ${compose[*]} logs hub" >&2
+    if [ -n "$rev_after" ]; then
+      echo "The database is at $rev_after; the dump from before the update is $dump" >&2
+    else
+      echo "The database could not be asked for its revision. If the log says that it is at a revision this build does not know:" >&2
+      print_restore
+    fi
+  fi
   exit 1
 fi
 
@@ -128,7 +198,6 @@ repo_of() { local r="${1%%@*}"; case "${r##*/}" in *:*) r="${r%:*}" ;; esac; pri
 # registry, D123), each only once. The new and the previous image always stay: they are compared
 # by image id, so no tag of theirs goes, also when hub.env names one without a tag (":latest") or
 # by digest. If either id cannot be read, nothing is removed.
-id_of() { docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || true; }
 new_id="$(id_of "$new_image")" prev_id="$(id_of "$prev_image")"
 if [ -z "$new_id" ] || [ -z "$prev_id" ]; then
   say "could not read the image id of $new_image or $prev_image: no old images removed"
