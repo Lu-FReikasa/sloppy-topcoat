@@ -443,6 +443,45 @@ def test_the_periodic_run_indexes_every_source(client: TestClient, world: dict[s
     assert search(client, "cooling of the server rack")[0]["path"] == "new.md"
 
 
+def test_after_a_switch_of_the_embedder_a_source_whose_node_is_away_keeps_its_state(
+    client: TestClient, world: dict[str, Any]
+) -> None:
+    source = indexed(client, world)
+    app = client.app
+    embedder = FlakyEmbedder()  # another model than the one that made the vectors
+    embedder.up = True
+    app.state.knowledge = KnowledgeService(
+        app.state.sessionmaker, app.state.tools, embedder, app.state.settings
+    )
+    app.state.embedder = embedder
+
+    def state() -> dict[str, Any]:
+        return dict(client.get("/api/knowledge/sources", headers=AUTH).json()[0])
+
+    assert state()["embedded"] == 0
+    world["node"].close()
+    node_id = uuid.UUID(world["node_id"])
+
+    def gone() -> None:
+        assert not app.state.tools.sessions.is_connected(node_id)
+
+    eventually(gone)
+    client.portal.call(app.state.knowledge.embedder_switched)
+    client.portal.call(app.state.knowledge.wait, uuid.UUID(source["id"]))
+    after = state()
+    assert (after["status"], after["error"]) == ("ready", None)
+    assert after["embedded"] == source["chunks"]
+
+
+def test_after_a_switch_of_the_embedder_a_connected_source_is_indexed_again(
+    client: TestClient, world: dict[str, Any]
+) -> None:
+    source = indexed(client, world)
+    world["docs"].files["new.md"] = "# New\n\nA note about the cooling of the server rack."
+    client.portal.call(client.app.state.knowledge.embedder_switched)
+    eventually(lambda: _has_files(client, source["id"], 4))
+
+
 def _has_files(client: TestClient, source_id: str, n: int) -> None:
     s = client.get(f"/api/knowledge/sources/{source_id}", headers=AUTH).json()
     assert s["status"] == "ready" and s["files"] == n, s
@@ -536,3 +575,86 @@ def test_reindex_answers_with_the_source_already_indexing(
         "ready",
     }
     ready(client, source["id"])
+
+
+@pytest.mark.parametrize("marked_by", ["the node refuses it", "its size", "the node's mark"])
+def test_one_file_that_cannot_be_read_does_not_stop_the_others(
+    client: TestClient, world, marked_by: str
+) -> None:
+    """The first refusal ended the whole run, every night again: 0 of 3 files were indexed."""
+    docs, node = world["docs"], world["node"]
+    bad = sorted(NOTES)[0]
+
+    def listing(inp: dict[str, Any]) -> dict[str, Any]:
+        out = docs.list(inp)
+        for f in out.get("files", []):
+            if f["path"] == bad and marked_by == "its size":  # a node before the mark
+                f["size"] = (1 << 20) + 1
+            if f["path"] == bad and marked_by == "the node's mark":
+                f["too_large"] = True
+        return out
+
+    def read(inp: dict[str, Any]) -> dict[str, Any]:
+        if inp["path"] == bad:
+            docs.reads.append(bad)
+            return {"error": {"code": "capability_failed", "message": "that file is not available"}}
+        return docs.read(inp)
+
+    node.capability_answers["docs.list"] = listing
+    node.capability_answers["docs.read"] = read
+    s = indexed(client, world)
+    assert s["files"] == len(NOTES) - 1
+    assert s["error"].startswith("1 file(s) could not be read") and bad in s["error"]
+    assert (bad in docs.reads) == (marked_by == "the node refuses it")
+    # readable again: the next run takes it and the note goes away
+    node.capability_answers["docs.list"] = docs.list
+    node.capability_answers["docs.read"] = docs.read
+    client.post(f"/api/knowledge/sources/{s['id']}/reindex", headers=AUTH)
+    s = ready(client, s["id"])
+    assert s["files"] == len(NOTES) and s["error"] is None
+
+
+@pytest.mark.parametrize("code", ["busy", "timeout"])
+def test_a_node_that_cannot_answer_now_ends_the_run_instead_of_blaming_the_file(
+    client: TestClient, world, code: str
+) -> None:
+    """A busy node says nothing about the file: skipped like an unreadable one, the source would be
+    "ready" with readable files missing."""
+    world["node"].capability_answers["docs.read"] = lambda inp: {
+        "error": {"code": code, "message": f"the node says {code}"}
+    }
+    sid = add_source(client).json()["id"]
+    assert ready(client, sid, status="error")["error"] == f"the node says {code}"
+
+
+def test_a_file_that_becomes_unreadable_keeps_what_was_indexed(client: TestClient, world) -> None:
+    docs, node = world["docs"], world["node"]
+    s = indexed(client, world)
+    docs.mtime += 60  # every file is read again
+
+    def read(inp: dict[str, Any]) -> dict[str, Any]:
+        if inp["path"] == "servers/web.md":
+            return {"error": {"code": "capability_failed", "message": "that file is not available"}}
+        return docs.read(inp)
+
+    node.capability_answers["docs.read"] = read
+    client.post(f"/api/knowledge/sources/{s['id']}/reindex", headers=AUTH)
+    s = ready(client, s["id"])
+    assert s["files"] == len(NOTES) and "servers/web.md" in s["error"]
+    assert search(client, "certificate reverse proxy")
+
+
+def test_a_database_error_while_indexing_leaves_no_source_indexing(
+    client: TestClient, world, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The failed session took no further statement, so the source stayed "indexing"."""
+    from sqlalchemy import text
+
+    from topcoat_hub.knowledge_store import KnowledgeStore
+
+    async def broken(self: KnowledgeStore, *a: Any, **kw: Any) -> None:
+        await self.db.execute(text("SELECT 1/0"))
+
+    monkeypatch.setattr(KnowledgeStore, "replace_file", broken)
+    sid = add_source(client).json()["id"]
+    assert "unexpected error" in ready(client, sid, status="error")["error"]

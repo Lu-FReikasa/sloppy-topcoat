@@ -12,14 +12,31 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+import jsonschema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub.models import AgentTask, Message, SheetRow
+from topcoat_hub.models import AgentProposal, AgentTask, Message, SheetRow
 from topcoat_hub.sheets.edits import apply_edit
-from topcoat_hub.sheets.store import By, SheetError, SheetStore
+from topcoat_hub.sheets.store import By, SheetError, SheetStore, stored_text
 
 SHEET_EDIT = "sheet_edit"  # the proposal kind
+# how a run hands in its change: the cards are made from the finish, never before it (live
+# 2026-12-22: "propose it first, then send the result" could not be followed, two orders ended
+# with "removed" and no card)
+_HAND_IN = (
+    'put the change into its "proposals": {"node": "sheets", "capability": '
+    '"sheets.edit", "input": {"id": "<the sheet\'s id>", "edits": [{"kind": "replace", "old": '
+    '"<text exactly as in the sheet>", "new": "<the text instead, empty to remove it>"}]}, '
+    '"reason": "<why>"}. The summary says what the card would change, not that it is done. If '
+    "the change cannot be made, send kind failure; if something is unclear, kind clarification."
+)
+SHEET_CHANGE = "Call finish now and " + _HAND_IN  # to a run that sent or finished without it
+# what the order itself says at the start of the run
+SHEET_ORDER = (
+    "Read the sheet first. This order is answered with the change itself, not with a message that "
+    "says it is made. When the edits are clear, call finish and " + _HAND_IN
+)
 CAPABILITY = "sheets.edit"  # the name the card and the model use
 NODE = "sheets"  # the sheets' place in the list of proposable actions (no real node)
 # the main chat's checks name no application (they prepare their writes for a click), as the sheet
@@ -27,7 +44,6 @@ NODE = "sheets"  # the sheets' place in the list of proposable actions (no real 
 # scope covers it (D150)
 APPLICATIONS = ("chat", "sheets", None)
 MAX_EDITS = 20
-PREVIEW_LINES = 120
 CONTEXT_LINES = 2
 DESCRIPTION = (
     "Propose changes to one chord sheet (read it with sheets.read first). Each edit is one of: "
@@ -125,12 +141,13 @@ def edited(content: str, edits: list[dict[str, Any]]) -> str:
         try:
             content = apply_edit(content, edit)
         except ValueError as exc:
-            raise ValueError(f"Änderung {i}: {exc}") from exc
+            raise ValueError(f"edit {i}: {exc}") from exc
     return content
 
 
 def diff(old: str, new: str, title: str) -> str:
-    lines = list(
+    """The whole diff: the click saves every line of it, so none is left out."""
+    return "\n".join(
         difflib.unified_diff(
             old.splitlines(),
             new.splitlines(),
@@ -140,15 +157,18 @@ def diff(old: str, new: str, title: str) -> str:
             lineterm="",
         )
     )
-    if len(lines) > PREVIEW_LINES:
-        lines = [*lines[:PREVIEW_LINES], f"… {len(lines) - PREVIEW_LINES} more lines"]
-    return "\n".join(lines)
 
 
 async def prepare(
     sm: async_sessionmaker[AsyncSession], user_id: uuid.UUID, args: dict[str, Any]
 ) -> Prepared:
-    """Make the proposed changes on the person's sheet as it is (nothing is saved); the diff."""
+    """Make the proposed changes on the person's sheet as it is (nothing is saved); the diff.
+    ``args`` is what the model wrote: it is checked here, before the caller's own schema check. The
+    diff is made against the text as the store will write it (its rules may move or drop lines)."""
+    try:
+        jsonschema.Draft202012Validator(SCHEMA).validate(args)
+    except jsonschema.ValidationError as exc:
+        return Prepared(why=f"{CAPABILITY}: the input does not fit ({exc.message[:120]})")
     try:
         sheet_id = uuid.UUID(str(args.get("id") or ""))
     except ValueError:
@@ -160,8 +180,8 @@ async def prepare(
             return Prepared(why=f"{CAPABILITY}: {exc.message}")
         old, title = row.chordpro, row.title
     try:
-        new = edited(old, list(args.get("edits") or []))
-    except ValueError as exc:
+        new = stored_text(edited(old, args["edits"]), title)
+    except ValueError as exc:  # a SheetError too: the click would be refused for it
         return Prepared(why=f"{CAPABILITY}: {exc}")
     if new == old:
         return Prepared(why=f"{CAPABILITY}: the sheet would stay as it is, nothing would change")
@@ -190,6 +210,21 @@ async def _origin(
     return task.conversation_id, None
 
 
+async def carded(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID | None) -> bool:
+    """Whether this run put a sheet change on a card (also one that a newer card replaced: a card
+    of a sheet has no deadline of its own)."""
+    found = await db.scalar(
+        select(AgentProposal.id)
+        .where(
+            AgentProposal.user_id == user_id,
+            AgentProposal.task_id == task_id,
+            AgentProposal.kind == SHEET_EDIT,
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
 async def apply(
     sm: async_sessionmaker[AsyncSession],
     user_id: uuid.UUID,
@@ -205,6 +240,7 @@ async def apply(
     async with sm() as db:
         store = SheetStore(db, user_id)
         try:
+            # locked: a save by hand cannot slip in between the check of the text and the write
             row = await store.get(uuid.UUID(str(args.get("id") or "")), lock=True)
         except (SheetError, ValueError):
             return _refused("not_found", "the sheet is gone: nothing saved")

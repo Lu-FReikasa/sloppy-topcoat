@@ -32,7 +32,7 @@ from topcoat_hub.api.scheduling_answers import (
 )
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.chat_store import get_hub_setting, set_hub_setting
-from topcoat_hub.db import get_db
+from topcoat_hub.db import get_db, release
 from topcoat_hub.gateway import PRIORITY_IDLE, GatewayError, interactive_work, spawn
 from topcoat_hub.house_residents import keep_house_resident
 from topcoat_hub.model_facts import PROOF_KEY
@@ -132,6 +132,7 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 
 async def standing_roles(state: Any, db: AsyncSession) -> dict[str, str | None]:
     """The model each standing task of the hub uses (a ``model@node`` pin is kept)."""
+    await release(db)  # each of these reads in a session of its own
     chat_model = await state.gateway.resolver.default_model()
     routed = {task: await state.memory.routed_model(task) for task in ("chat", "checker", "care")}
     return {
@@ -184,6 +185,7 @@ async def _view(request: Request, db: AsyncSession) -> dict[str, Any]:
             }
         )
     stored = await get_hub_setting(db, POLICY_KEY)
+    await release(db)  # after a change the caller goes on with work that opens its own sessions
     return {
         "embedding_model": policy.embedding_model,
         "embedding_choices": _embedding_choices(nodes, policy.embedding_model),
@@ -527,6 +529,7 @@ async def _sync_house_residents(
         return
     rows = await db.execute(select(Node.name, Node.id).where(Node.name.in_(changed)))
     ids = {name: node_id for name, node_id in rows.all()}
+    await release(db)  # the node service reads and writes in sessions of its own
     state = services(request)
     for name in sorted(changed):
         node_id = ids.get(name)

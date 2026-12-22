@@ -26,7 +26,7 @@ from topcoat_hub.api.proposal_answers import (
 )
 from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.chat_store import get_hub_setting, set_hub_setting
-from topcoat_hub.db import get_db
+from topcoat_hub.db import get_db, release
 from topcoat_hub.models import AgentEvidence, AgentStep, AgentTask
 from topcoat_hub.proposals import ProposalError, ProposalService
 from topcoat_hub.services import services
@@ -185,12 +185,16 @@ async def get_task(
     task = await store.get(task_id)
     if task is None:
         raise _error(404, "not_found", "unknown task")
+    steps = [step_view(s) for s in await store.steps(task_id)]
+    evidence = [evidence_view(e) for e in await store.evidence(task_id)]
+    children = [child_view(c) for c in await store.children(task_id)]
+    await release(db)  # the proposals are read in a session of their own
     return {
         **task_view(task),
-        "steps": [step_view(s) for s in await store.steps(task_id)],
-        "evidence": [evidence_view(e) for e in await store.evidence(task_id)],
+        "steps": steps,
+        "evidence": evidence,
         "proposals": await _proposals(request).for_task(user.uuid, task_id),
-        "children": [child_view(c) for c in await store.children(task_id)],
+        "children": children,
     }
 
 
