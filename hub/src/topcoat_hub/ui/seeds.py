@@ -160,7 +160,7 @@ BUILTIN_TEMPLATES: list[dict[str, Any]] = [
         # its inbox items) and is called Start; the taskbar's start button opens it, on the
         # overview of all applications.
         "chat",
-        17,
+        18,
         "Start",
         "tc",
         10,
@@ -175,6 +175,8 @@ BUILTIN_TEMPLATES: list[dict[str, Any]] = [
             # 2026-11-12 (phase 4): the memory and the frame of an application are in Settings >
             # Applications; the ⚙ in the title bar leads there
             "page.home",
+            # 2026-12-22 (D153): what the machines do now
+            "page.running",
             "page.chat",
             "page.handovers",
             # 2026-11-13 (the maintainer): the Ablage holds the documents, the archive the old

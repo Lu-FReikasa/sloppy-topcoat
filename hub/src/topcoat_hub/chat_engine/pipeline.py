@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.responses import Response
 
-from topcoat_hub import chat, chat_images, chat_tools, local_tools, secretary
+from topcoat_hub import chat, chat_images, chat_tools, local_tools, secretary, waiting_cards
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.chat_engine import answer as steps
 from topcoat_hub.chat_engine import wake
@@ -364,6 +364,8 @@ async def pipeline_events(
             )
             + notes
         )
+        # "is it in there now?": what was prepared and waits is not done (waiting_cards.py)
+        notes = waiting_cards.line(await steps._cards(request, user, turn)) + notes
         core_text = await steps._core_text(request, user, turn, context_length)
         upstream: Upstream | None = None
         for attempt in (0, 1):
