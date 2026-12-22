@@ -134,6 +134,10 @@ def routing_prompt(desk: Any = None) -> str:
         lines.append(f"- {key}: {c.purpose('en')} Typical tasks: {tasks}.")
     lines += [
         "",
+        'You read yourself, so this is always "answer" and never handed on: whether you can see or '
+        "read something, what stands in a sheet, an Akte, a task, a note, the wiki or this "
+        "conversation.",
+        "",
         'Answer with one JSON object. "action": "answer" when you can answer from what you know, '
         "or when the task would change something (the conversation then prepares it as an order "
         "that waits for the person's click, D142); "
@@ -537,6 +541,12 @@ async def _private_names(db: AsyncSession) -> tuple[list[str], list[str], list[s
     return hosts, users, domains
 
 
+_WAITS = {
+    "en": "Nothing is changed yet: the card of this order waits for your click.",
+    "de": "Geändert ist noch nichts: Die Karte dieses Auftrags wartet auf deinen Klick.",
+}
+
+
 async def answered(
     sessionmaker: async_sessionmaker[AsyncSession],
     user_id: uuid.UUID,
@@ -557,7 +567,11 @@ async def answered(
         report = ""
         akte = await _akte_of(db, user_id, order)
         if (
-            (order.report_when_done or (akte is not None and akte.report_orders is not False))
+            (
+                order.report_when_done
+                or order.status == "failed"  # never left for the person to find out
+                or (akte is not None and akte.report_orders is not False)
+            )
             and order.reported_at is None
             and order.status in ("done", "failed")
             and order.conversation_id is not None
@@ -572,6 +586,8 @@ async def answered(
                 )
             else:
                 report = await _report_text(db, order, result, language)
+            if order.status == "done" and (await store.release_tasks([order])).get(order.id):
+                report += "\n\n" + _WAITS[language if language in _WAITS else "en"]
             order.reported_at = datetime.now(UTC)
         await db.commit()
         await db.refresh(order)

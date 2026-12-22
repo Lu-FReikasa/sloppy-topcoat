@@ -14,6 +14,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
+
 from topcoat_hub import (
     message_check,
     message_result,
@@ -26,10 +28,11 @@ from topcoat_hub import (
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.gateway import is_context_full_error
-from topcoat_hub.models import ProjectMandate, ProjectNode, User
+from topcoat_hub.models import AgentProposal, ProjectMandate, ProjectNode, User
 from topcoat_hub.project_base import Invalid, ProjectError
 from topcoat_hub.project_events import SYSTEM, Actor
 from topcoat_hub.project_store import ProjectStore
+from topcoat_hub.sheet_proposals import SHEET_EDIT
 
 # the grant that allows a request to each application
 ACTION_OF = {"research": "request_report", "dev": "request_report", "admin": "read_released"}
@@ -473,6 +476,11 @@ class MessageService:
                 },
                 task,
             )
+        elif event == "done" and request.target_app == "sheets" and not await self._has_card(task):
+            # the run said "removed" and prepared nothing (live 2026-12-22): never a result
+            detail = f"The run ended without preparing a change. It said: {summary}"
+            payload = {"reason": "other", "retryable": False, "detail": detail[:4000]}
+            await self.deliver_failure(user_id, request, payload, task)
         elif event == "done" and summary:
             await self.deliver_result(
                 user_id,
@@ -486,6 +494,20 @@ class MessageService:
             return
         else:
             await self.deliver_failure(user_id, request, message_result.failure_payload(task), task)
+
+    async def _has_card(self, task: Any) -> bool:
+        """Did this run propose a change of a sheet (a card that waits for the click)?"""
+        async with self.store._sessionmaker() as db:
+            found = await db.scalar(
+                select(AgentProposal.id)
+                .where(
+                    AgentProposal.user_id == task.user_id,
+                    AgentProposal.task_id == task.id,
+                    AgentProposal.kind == SHEET_EDIT,
+                )
+                .limit(1)
+            )
+        return found is not None
 
     async def deliver_result(
         self,

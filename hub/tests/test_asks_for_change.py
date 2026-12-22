@@ -15,6 +15,9 @@ from topcoat_hub.chat_tools import asks_for_change
         "Kannst du die Notiz zum Router löschen?",
         "Please add a task to the project Garden",
         "Trag den Termin beim Zahnarzt in die Liste ein",
+        # a long wish says what to do first, then why (live 2026-12-20, 630 characters)
+        'Bitte lege in der Akte "Garten" unter 1 "Themes" einen neuen Punkt 1.9 dafür an.\n'
+        + "Die Entwicklung soll das später an passenden Stellen erweitern. " * 12,
     ],
 )
 def test_a_change_of_topcoat_data_is_recognised(text: str) -> None:
@@ -29,7 +32,8 @@ def test_a_change_of_topcoat_data_is_recognised(text: str) -> None:
         "Fasse die Akte Garten zusammen",
         "Setz dich mit dem Problem auseinander",  # a change verb, but nothing of Topcoat's
         "Kannst du mir die Aufgaben der Akte Garten zeigen?",
-        "Bitte ändere die Aufgabe. " * 30,  # over 600 characters
+        # over 600 characters, and the first sentence asks for no change
+        "Ich denke über den Garten nach. " + "Setz die Liste fort. " * 40,
         "",
     ],
 )

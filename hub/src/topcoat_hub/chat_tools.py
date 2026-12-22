@@ -548,10 +548,50 @@ _CHANGE_INFINITIVE = re.compile(
     re.I,
 )
 _CHANGE_OBJECT = re.compile(
-    r"\b(?:akte|ablage|aufgabe|sheet|notiz|erinnerung|termin|projekt|liste|kapo|eintrag"
+    r"\b(?:akte|ablage|aufgabe|unterpunkt|punkt|sheet|notiz|erinnerung|termin|projekt|liste|kapo|eintrag"
     r"|task|note|reminder|appointment|project|list|capo|entry)\w*",
     re.I,
 )
+
+
+_FIRST_SENTENCE = re.compile(r"[.!?:](?=\s|$)|\n")
+
+
+_WAKE_ASK = re.compile(
+    r"^\s*(?:(?:bitte|please|hey|hallo|hi|clipper|und|dann)\b[\s,!:]*)*"
+    r"(?:weck(?:e|t)?\b|wake\b"
+    r"|(?:kannst|könntest|würdest|magst|can|could|would)\s+(?:du|you)\b[^.?!]*"
+    r"\b(?:(?:auf)?wecken|wake)\b)",
+    re.I,
+)
+WAKE_CHARS = 160  # a longer message wants more than a machine woken
+
+
+def asks_to_wake(text: str) -> bool:
+    """Is the message the command to wake something ("Weck node-b", "kannst du node-b für mich
+    wecken?")? Not a question about waking ("wann wurde node-b geweckt?")."""
+    t = (text or "").strip()
+    return 0 < len(t) <= WAKE_CHARS and bool(_WAKE_ASK.search(t))
+
+
+def delegated_to(text: str, titles: Mapping[str, Sequence[str]]) -> str | None:
+    """The one employee the person tells to do something, by name ("lasse die Verwaltung …
+    machen", "die Entwicklung soll …", "gib das an die Recherche", "have Research look"), or
+    ``None``: none, or more than one. ``titles``: per employee what it is called."""
+    found = set()
+    for key, names in titles.items():
+        name = "|".join(re.escape(n) for n in names if n)
+        if name and re.search(
+            rf"\b(?:lass|lasse|lasst|frag|frage|beauftrag|beauftrage|let|have|ask|tell)\s+"
+            rf"(?:(?:bitte|mal|einmal|doch|please|the|die|den)\s+)*(?:{name})\b"
+            rf"|\b(?:gib|gebe|schick|schicke|leite|übergib|pass|hand|give)\b[^.?!\n]{{0,60}}"
+            rf"\b(?:an|to)\s+(?:(?:die|the)\s+)?(?:{name})\b"
+            rf"|(?:^|[.!?\n,]\s*)(?:(?:die|the)\s+)?(?:{name})\s+(?:soll|sollte|should)\b",
+            text or "",
+            re.I,
+        ):
+            found.add(key)
+    return found.pop() if len(found) == 1 else None
 
 
 def asks_for_change(text: str) -> bool:
@@ -560,7 +600,11 @@ def asks_for_change(text: str) -> bool:
     "kannst du die Notiz löschen?". Such a message is prepared by the chat itself as a card;
     handed on, it went to Administration, which only reads (live 2026-12-19, issue 2.69)."""
     t = (text or "").strip()
-    if not 0 < len(t) <= 600 or not _CHANGE_OBJECT.search(t):
+    if (
+        len(t) > 600
+    ):  # a long wish says in its first sentence what to do, then why (live 2026-12-20)
+        t = _FIRST_SENTENCE.split(t, maxsplit=1)[0][:600]
+    if not t or not _CHANGE_OBJECT.search(t):
         return False
     if _ASKING.search(t):
         return bool(_CHANGE_INFINITIVE.search(t))

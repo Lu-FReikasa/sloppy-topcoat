@@ -18,6 +18,16 @@ from topcoat_hub.sheets.edits import apply_edit
 from topcoat_hub.sheets.store import SheetError, SheetStore
 
 SHEET_EDIT = "sheet_edit"  # the proposal kind
+# how a run hands in its change: the cards are made from the finish, never before it (live
+# 2026-12-22: "propose it first, then send the result" could not be followed, two orders ended
+# with "removed" and no card)
+SHEET_CHANGE = (
+    'Call finish now and put the change into its "proposals": {"node": "sheets", "capability": '
+    '"sheets.edit", "input": {"id": "<the sheet\'s id>", "edits": [{"kind": "replace", "old": '
+    '"<text exactly as in the sheet>", "new": "<the text instead, empty to remove it>"}]}, '
+    '"reason": "<why>"}. The summary says what the card would change, not that it is done. If '
+    "the change cannot be made, send kind failure; if something is unclear, kind clarification."
+)
 CAPABILITY = "sheets.edit"  # the name the card and the model use
 NODE = "sheets"  # the sheets' place in the list of proposable actions (no real node)
 # the main chat's checks name no application (they prepare their writes for a click), as the sheet

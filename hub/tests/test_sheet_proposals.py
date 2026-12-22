@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
 from topcoat_hub import sheet_proposals as sp
+from topcoat_hub.auth import CurrentUser
 from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.sheets.store import SheetStore
 from topcoat_hub.tools import Caller
@@ -192,3 +193,38 @@ def test_a_look_before_an_order_proposes_nothing() -> None:
     scope = {"groups": ["sheets"], "read_only": True}
     assert (tool_groups.clean_scope(scope) or {})["read_only"] is True
     assert "read_only" not in (tool_groups.clean_scope({"groups": ["sheets"]}) or {})
+
+
+def test_an_order_to_sheets_without_its_change_is_sent_back_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Live 2026-12-22: the run read the sheet, finished with "removed" and prepared nothing."""
+    import json
+
+    from tests.test_agent import tool, use, wait_for
+
+    monkeypatch.setattr(client.app.state.settings, "proposals_enabled", True)
+    sheet = client.portal.call(_sheet, client)
+    said = {"action": "finish", "summary": "The text is removed.", "findings": []}
+    change = {
+        "node": "sheets",
+        "capability": sp.CAPABILITY,
+        "input": {"id": str(sheet), "edits": REPLACE},
+        "reason": "the person asked for Em",
+    }
+    model = use(
+        client,
+        tool("sheets", "sheets.read", id=str(sheet)),
+        json.dumps(said),
+        json.dumps({**said, "proposals": [change]}),
+    )
+    prompt = "[request from assistant in the project Secretary] Replace Am by Em"
+    admin = CurrentUser(id=str(DEV_ADMIN_ID), name="admin", role="admin")
+
+    async def go() -> str:
+        agents = client.app.state.agents
+        return str((await agents.start(admin, prompt, None, application="sheets")).id)
+
+    task = wait_for(client, client.portal.call(go), "done")
+    assert "Nothing is prepared yet" in str(model.calls[2][-1]["content"])
+    assert [p["kind"] for p in task["proposals"]] == [sp.SHEET_EDIT]

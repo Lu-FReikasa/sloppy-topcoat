@@ -21,7 +21,7 @@ from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.gateway import GatewayError
 from topcoat_hub.message_service import MessageService
-from topcoat_hub.models import DEV_ADMIN_ID, Message, Node, Order, ProjectNode
+from topcoat_hub.models import DEV_ADMIN_ID, AgentTask, Message, Node, Order, ProjectNode
 from topcoat_hub.project_events import SYSTEM
 from topcoat_hub.project_store import ProjectStore
 
@@ -430,6 +430,47 @@ def test_in_chat_an_open_point_is_asked_before_anything_is_handed_on(
     assert "Before I hand this to Sheets" in done and "- Which lines go?" in done
     assert fake.calls == []  # nothing went out
     assert "Transcribed by someone" in seen[0][-1]  # the brief saw what the run read
+
+
+def test_in_chat_the_person_is_asked_once_and_then_the_order_goes_out(
+    client: TestClient,
+    world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live 2026-12-20: the same questions came twice; the answer to them is no new wish, even
+    when the routing model would answer it itself."""
+    from topcoat_hub.order_brief import Prepared
+
+    fake, seen = _brief_world(client, monkeypatch, Prepared(None, ("Which lines go?",)))
+    conv = _chat(client)
+    ask_with(client, conv, "Remove the extra text from Hold the Line")
+
+    async def route(*_: Any, **__: Any) -> Any:
+        return secretary.Route("answer")
+
+    monkeypatch.setattr(secretary, "route", route)
+    _, events, _ = ask_with(client, conv, "You have enough information.")
+    done = events[-1][1]["message"]["content"]
+    assert "I handed this to Sheets" in done and "I need to know" not in done
+    assert "Which lines go?" in fake.calls[0]["prompt"]  # open, and Sheets' to settle
+    assert "Remove the extra text from Hold the Line" in seen[1][5]  # the wish itself
+
+
+def test_in_chat_an_employee_named_by_the_person_gets_the_task(
+    client: TestClient,
+    world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from topcoat_hub.order_brief import Prepared
+
+    fake, _ = _brief_world(client, monkeypatch, Prepared({"goal": "g", "scope": "s"}, ()))
+
+    async def route(*_: Any, **__: Any) -> Any:
+        return secretary.Route("answer")
+
+    monkeypatch.setattr(secretary, "route", route)
+    ask_with(client, _chat(client), "Bitte lasse die Verwaltung einmal einen Status Check machen.")
+    assert fake.calls[0]["application"] == "admin"
 
 
 def test_in_chat_a_settled_order_goes_out_with_its_brief(
@@ -1100,4 +1141,18 @@ async def test_an_order_to_sheets_is_not_done_without_a_prepared_change(
             run, "sheets.message.send", {"kind": "result", "summary": "Removed the text."}
         )
     assert refused.value.code == "no_change_prepared"
-    assert "sheets.edit" in refused.value.message
+    # the way that exists: the card is made from the finish (live 2026-12-22)
+    assert "sheets.edit" in refused.value.message and "finish" in refused.value.message
+    # and a run that ends without the change is a failure, told in the conversation, whatever it
+    # says of itself
+    async with client.app.state.sessionmaker() as db:
+        await db.execute(
+            update(AgentTask)
+            .where(AgentTask.id == request.task_id)
+            .values(status="done", summary="Removed the text.")
+        )
+        await db.commit()
+    await _service(client, fake).on_task_event(DEV_ADMIN_ID, request.task_id, "done")
+    assert (await _order(client, handed)).status == "failed"
+    said = [m.content for m in await _messages(client, conv)]
+    assert len(said) == 1 and "could not finish" in said[0]
