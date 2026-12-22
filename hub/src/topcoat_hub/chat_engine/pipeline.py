@@ -36,9 +36,11 @@ log = logging.getLogger(__name__)
 
 RECALL_MAX_TOKENS = 400  # at most this much of the prompt goes to memory notes
 
-# the events that show something of the new answer: a regenerate's old answer goes with the first
-# one (an answer that ends without them, such as a stored error, is settled in ``_end_run``)
-SAYS_SOMETHING = ("event: delta\n", "event: bubble\n", "event: report\n", "event: done\n")
+# the events with a stored message of the new answer: a regenerate's old answer goes with the first
+# one. Not with a ``delta``: text can be taken back (``discard``: a lead-in before a tool call, a
+# made-up card), and a stop after that would leave neither answer. A run that ends without these
+# events (a stop in the middle of the text, a stored error) is settled in ``_end_run``
+KEPT_EVENTS = ("event: bubble\n", "event: report\n", "event: done\n")
 
 
 async def pipeline(
@@ -57,7 +59,7 @@ async def pipeline(
             pipeline_events(request, user, turn, tools, outcome)
         ) as events:
             async for chunk in events:
-                if chunk.startswith(SAYS_SOMETHING):
+                if chunk.startswith(KEPT_EVENTS):
                     await replace_old_answer(services(request), user, turn)
                 yield chunk
     except asyncio.CancelledError:

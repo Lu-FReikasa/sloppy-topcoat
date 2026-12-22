@@ -137,9 +137,9 @@ class Turn:
     # a thorough research started as a job: its watcher writes the progress and the end, so the
     # run must not settle the message (it would show "error" in between)
     research_job: bool = False
-    # a regenerate: the answer rows it replaces; they are deleted only once the new answer says
-    # something (replace_old_answer), so a refusal (no node, queue full) or a stop before the first
-    # word leaves the old answer (C1, #1051). Until then the conversation hides them
+    # a regenerate: the answer rows it replaces; they are deleted only once a message of the new
+    # answer is stored (replace_old_answer), so a refusal (no node, queue full) or a stop before the
+    # first word leaves the old answer (C1, #1051). Until then the conversation hides them
     # (AnswerRuns.hidden) and what this turn reads of it ends before them (``before``)
     replaces: list[int] = field(default_factory=list)
     replaced: bool = False  # they are deleted
@@ -410,7 +410,7 @@ def capabilities(_request: Request, memory_enabled: bool) -> chat.Capabilities:
 
 
 async def replace_old_answer(state: Any, user: CurrentUser, turn: Turn) -> None:
-    """A regenerate's new answer says something: now the old one goes, not before (C1, #1051)."""
+    """A message of a regenerate's new answer is stored: now the old one goes (C1, #1051)."""
     if turn.replaced or not turn.replaces:
         return
     async with state.sessionmaker() as db:

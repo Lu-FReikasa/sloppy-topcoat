@@ -1743,7 +1743,7 @@ async def _end_run(
     (``run_key``); an answer that looks something up ends with another one."""
     message = await _settle(request, user, turn, run)
     state = services(request)
-    if turn.replaces and not turn.replaced and await _left_something(state, user, turn):
+    if turn.replaces and not turn.replaced and await _left_something(state, user, turn, run):
         await replace_old_answer(state, user, turn)
     failed = message is not None and message.get("status") == "error"
     own = turn.application == "chat" and turn.continues is None and not turn.from_hub
@@ -1752,10 +1752,12 @@ async def _end_run(
     return message
 
 
-async def _left_something(state: Any, user: CurrentUser, turn: Turn) -> bool:
+async def _left_something(state: Any, user: CurrentUser, turn: Turn, run: AnswerRun) -> bool:
     """Did this run leave a message of its own? A regenerate that did replaces the old answer, also
     when its text never went out (a stop while it waited for its check, a stored error); one that
-    left nothing keeps it (#1051)."""
+    left nothing keeps it (#1051). Only the messages of this run count: another tab may have asked
+    for an answer meanwhile."""
+    own = {*run.aliases, *([turn.message_id] if turn.message_id is not None else [])}
     async with state.sessionmaker() as db:
         found = await db.scalar(
             select(Message.id)
@@ -1763,7 +1765,7 @@ async def _left_something(state: Any, user: CurrentUser, turn: Turn) -> bool:
                 Message.user_id == user.uuid,
                 Message.conversation_id == turn.conversation_id,
                 Message.role == "assistant",
-                Message.id >= (turn.run_key or 0),
+                Message.id.in_(own),
             )
             .limit(1)
         )
