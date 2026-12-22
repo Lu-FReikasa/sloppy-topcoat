@@ -180,6 +180,8 @@ def test_the_place_of_a_button_is_read_in_the_guide(
 ) -> None:
     client.app.state.settings.self_tool_enabled = True
     routing_says(client, world[2], action="answer", needs="nothing")
+    # the model wants to look, so the mark ends as soon as the guide is among the chat's tools
+    world[2].tool_call_fn = lambda req: {"what": "where the button is"}
     use_native_model(client, tool("topcoat", "topcoat.guide", topic="all"), finish("Under Nodes."))
     itself = client.app.state.topcoat_self
     real, read = itself.run_tool, []
