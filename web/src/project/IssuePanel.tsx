@@ -526,7 +526,7 @@ function TestRun({
         </p>
       )}
       {knownRed.length > 0 && (
-        <p className="small" data-testid="known-red">
+        <p className="small test-first-failure" data-testid="known-red">
           {t("issues.knownRed", { count: knownRed.length })} <code>{knownRed.join(", ")}</code>
         </p>
       )}

@@ -106,8 +106,10 @@ a try goes back to the live code at the next connect or draft, unless it holds c
 **A test that is red without the draft too is not its failure** (`known_red.py`). When the whole suite of a draft of
 the hub alone is red only in test files the draft does not write (at most four), those files run once on the live code
 the draft was made from. Tests that fail there with the same words are listed on the draft (`tests.known_red`, shown in
-the issue panel); when there are no others, the draft passes, otherwise the repair is told to leave them alone. A test
-that the issue, its plan or the draft's summary names is never excused, and an unclear run excuses nothing.
+the issue panel and on the card with the roll-out); when there are no others and the draft's run shows no error the live
+code's run does not show, the draft passes, otherwise the repair is told to leave them alone. A test that the issue
+(or what it is a part of), its plan, the person's feedback or the draft's summary names is never excused, and an unclear
+run excuses nothing. It needs the list of errors `run-tests.sh` writes: with an older workshop image nothing is excused.
 
 A repair may also extend an existing test file that the failure names (a fake that must learn what the change asks of
 it), as long as no assertion goes. A new service class that nothing outside the tests builds is refused before any run
