@@ -67,10 +67,10 @@ overlay_knows_revision() { # <revision>
 
 # The commands that bring the database back to <dump> and start the hub as <build>. The restore
 # drops and recreates the database: --clean alone leaves the newer schema's tables behind, which
-# breaks the restore and the next migration.
+# breaks the restore and the next migration. The hub starts only after a complete restore.
 restore_commands() { # restore_commands <dump> <build>
-  printf '  cd %q\n' "$dir/deploy"
-  printf '  %s exec -T db pg_restore -U topcoat -d postgres --clean --if-exists --create --exit-on-error < %q\n' "${compose[*]}" "$1"
+  printf '  cd %q &&\n' "$dir/deploy"
+  printf '  %s exec -T db pg_restore -U topcoat -d postgres --clean --if-exists --create --exit-on-error < %q &&\n' "${compose[*]}" "$1"
   printf '  TOPCOAT_OVERLAY_BUILD=%q %s up -d --force-recreate hub\n' "$2" "${compose[*]}"
 }
 
@@ -258,9 +258,11 @@ one() { # one <request dir>
     owner="$(stat -c %U:%G "$dir/overlay")"
     [ -d "$dir/backup" ] || { mkdir -m 0700 "$dir/backup"; chown "$owner" "$dir/backup"; }
     dump="$dir/backup/topcoat-before-$new_build-$(date +%Y%m%d-%H%M%S).dump"
+    # read back to its end: --list would accept a dump that was cut off, and the restore drops the
+    # database before it reads the data
     if ! (umask 077; cd "$dir/deploy" && "${compose[@]}" exec -T db pg_dump -U topcoat -Fc topcoat >"$dump.part") 2>>"$log_file" \
         || [ ! -s "$dump.part" ] \
-        || ! (cd "$dir/deploy" && "${compose[@]}" exec -T db pg_restore --list) <"$dump.part" >/dev/null 2>>"$log_file"; then
+        || ! (cd "$dir/deploy" && "${compose[@]}" exec -T db pg_restore -f /dev/null) <"$dump.part" >/dev/null 2>>"$log_file"; then
       rm -rf "$dump.part" "$dir/overlay.new"
       finish "$id" refused "$cur" "the database could not be dumped before its migration: nothing was changed (see the output)"
       rm -rf "$req"; return
@@ -304,7 +306,13 @@ one() { # one <request dir>
 
 exec 9>"$spool/.lock"
 flock -n 9 || exit 0
-for req in "$spool"/request/*/; do
-  [ -f "$req/READY" ] || continue
-  one "${req%/}"
-done
+queued() {
+  local req
+  for req in "$spool"/request/*/; do
+    [ -f "$req/READY" ] || continue
+    one "${req%/}"
+  done
+}
+queued
+# what the hub queued while this ran would start this script again, which would start the hub
+if [ -n "$stopped" ]; then queued; fi

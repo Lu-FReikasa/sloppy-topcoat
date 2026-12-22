@@ -45,7 +45,7 @@ stopping at the first problem:
 2. the image contains the migration the database is at (a database that is ahead of an image makes
    the hub refuse to start);
 3. a database dump (`topcoat-before-<image>-<time>.dump`, `pg_dump -Fc`, one per run, mode 600) is
-   written to the backup directory and read back;
+   written to the backup directory and read back to its end;
 4. `TOPCOAT_IMAGE` in `hub.env` is switched and only the hub is recreated;
 5. the hub must answer its health URL within `TOPCOAT_HEALTH_WAIT` seconds; if not, the previous image
    is put back (exit 1), see [Rollback](#rollback);
@@ -108,10 +108,15 @@ what was written since the dump is lost. By hand, with the hub stopped:
 
 ```bash
 docker compose -f deploy/docker-compose.yml --env-file deploy/hub.env stop hub
+docker exec -i topcoat-db-1 pg_restore -f /dev/null < topcoat-before-<image>-<time>.dump &&
 docker exec -i topcoat-db-1 pg_restore -U topcoat -d postgres --clean --if-exists --create \
-  --exit-on-error < topcoat-before-<image>-<time>.dump
+  --exit-on-error < topcoat-before-<image>-<time>.dump &&
 docker compose -f deploy/docker-compose.yml --env-file deploy/hub.env up -d hub
 ```
+
+The first `pg_restore` only reads the dump to its end: a dump that was cut off would fail after the
+database is gone. The hub starts only when the restore went through; if it did not, repeat the restore
+(the dump is still there) before starting the hub.
 
 `--create` drops the database and makes it again (it refuses while something is still connected).
 Without it the tables of the newer schema stay, the restore ends with errors and missing keys, and

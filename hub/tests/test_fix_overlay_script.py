@@ -17,6 +17,10 @@ FAKE_DOCKER = """#!/usr/bin/env bash
 echo "docker $*" >> "$FAKE_LOG"
 case "$*" in
   *pg_dump*) [ -n "${FAKE_DUMP_FAIL:-}" ] && exit 1; echo DUMP ;;
+  # like the real one: --list reads only the start of a dump, so it does not notice a cut
+  *pg_restore*--list*) ;;
+  *pg_restore*) [ -z "${FAKE_DUMP_CUT:-}" ] || exit 1 ;;
+  *" stop hub") [ -z "${FAKE_LATE:-}" ] || mv "$FAKE_LATE" "$FAKE_SPOOL/request/" ;;
   # the database is where the newest migration of an overlay that was started left it
   *psql*) cat "$FAKE_LOG.rev" 2>/dev/null || echo r1 ;;
   *" up -d "*)
@@ -293,7 +297,7 @@ def test_a_failed_fix_that_migrated_leaves_the_hub_stopped_with_the_restore_comm
     [dump] = (box["top"] / "backup").iterdir()
     assert out["state"] == "rolled_back" and str(dump) in out["message"]
     assert "from r1 to r2" in out["output"]
-    assert f"--create --exit-on-error < {dump}" in out["output"]
+    assert f"--create --exit-on-error < {dump} &&\n" in out["output"]
     assert "TOPCOAT_OVERLAY_BUILD=643dde6-overlay docker compose" in out["output"]
     assert not (box["top"] / "overlay" / "migrations" / "versions" / "r2.py").exists()
     assert starts(box) == 1 and " stop hub" in box["log"].read_text()
@@ -327,9 +331,30 @@ def test_the_dump_before_a_fix_is_private_and_kept_per_run(migrated: dict[str, P
     assert new.stat().st_mode & 0o004
 
 
-def test_a_fix_with_a_migration_is_refused_when_the_dump_fails(migrated: dict[str, Path]) -> None:
+def test_a_request_queued_meanwhile_does_not_start_the_stopped_hub(
+    migrated: dict[str, Path], tmp_path: Path
+) -> None:
+    """The path unit starts the script again as long as a request waits: none may be left."""
+    late = queue(migrated, MIGRATION)
+    requests = migrated["spool"] / "request"
+    (requests / late).rename(tmp_path / late)
+    queue(migrated, MIGRATION)
+    run(
+        migrated,
+        FAKE_DOWN="643dde6-overlay+fix-1.9.3",
+        FAKE_LATE=str(tmp_path / late),
+        FAKE_SPOOL=str(migrated["spool"]),
+    )
+    assert outcome(migrated, late)["state"] == "refused"
+    assert list(requests.iterdir()) == [] and starts(migrated) == 1
+
+
+@pytest.mark.parametrize("fault", ["FAKE_DUMP_FAIL", "FAKE_DUMP_CUT"])
+def test_a_fix_with_a_migration_is_refused_without_a_usable_dump(
+    migrated: dict[str, Path], fault: str
+) -> None:
     rid = queue(migrated, MIGRATION)
-    run(migrated, FAKE_DUMP_FAIL="1")
+    run(migrated, **{fault: "1"})
     out = outcome(migrated, rid)
     assert out["state"] == "refused" and "could not be dumped" in out["message"]
     assert starts(migrated) == 0 and list((migrated["top"] / "backup").iterdir()) == []

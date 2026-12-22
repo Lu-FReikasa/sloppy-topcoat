@@ -169,13 +169,16 @@ case "$1" in
   compose)
     case "$*" in
       *pg_dump*) [ -e "$s/dump-fails" ] && exit 1; echo dump ;;
-      *pg_restore*) cat > /dev/null; [ ! -e "$s/dump-unreadable" ] ;;
+      # like the real one: --list reads only the start of a dump, so it does not notice a cut
+      *pg_restore*--list*) cat > /dev/null ;;
+      *pg_restore*) cat > /dev/null; [ ! -e "$s/dump-cut-off" ] ;;
       *psql*) [ -e "$s/db-down" ] && exit 1; cat "$s/rev" ;;
-      *" ps "*) [ -e "$s/running" ] && echo container-1 ;;
-      *" stop hub") rm -f "$s/up" ;;
+      *" ps -a "*) [ -e "$s/running" ] && echo container-1 ;;
+      *" ps "*) [ -e "$s/running" ] && [ ! -e "$s/stopped" ] && echo container-1 ;;
+      *" stop hub") rm -f "$s/up"; touch "$s/stopped" ;;
       *" up -d hub")
         id="$(id_of "$(sed -n 's/^TOPCOAT_IMAGE=//p' "$FAKE_ENV")")"
-        rm -f "$s/up"
+        rm -f "$s/up" "$s/stopped"
         grep -qx "$id" "$s/cannot-be-created" 2>/dev/null && exit 1
         echo "$id" > "$s/running"
         knows="$(cat "$s/knows-${id#sha256:}")"
@@ -276,13 +279,18 @@ def test_a_failed_update_that_migrated_names_the_dump_and_the_restore_command(
     commands = [ln.strip() for ln in r.stderr.splitlines() if ln.startswith("  docker compose ")]
     assert len(commands) == 2
     [dump] = host.dumps
-    assert "pg_restore" in commands[0] and commands[0].endswith(f"< {dump}")
+    assert "pg_restore" in commands[0] and commands[0].endswith(f"< {dump} &&")
     host.put("rev", "r1")  # what the restore does to the database
     env = os.environ | {
         "PATH": f"{host.bin}{os.pathsep}{os.environ['PATH']}",
         "FAKE_STATE": str(host.state),
         "FAKE_ENV": str(host.env_file),
     }
+    # a restore that fails does not start the hub on what is left of the database
+    host.put("dump-cut-off")
+    subprocess.run(["bash", "-c", "\n".join(commands)], env=env, check=False, timeout=60)
+    assert not host.answers and host.running == NEW_ID
+    (host.state / "dump-cut-off").unlink()
     subprocess.run(["bash", "-ec", "\n".join(commands)], env=env, check=True, timeout=60)
     assert host.answers and host.running == OLD_ID
 
@@ -306,6 +314,23 @@ def test_the_way_back_from_a_moving_tag_is_the_image_that_ran(tmp_path: Path) ->
     assert host.image != tag and host.image in r.stderr  # it says that hub.env names another tag
 
 
+def test_a_second_try_does_not_take_the_failed_image_for_the_way_back(tmp_path: Path) -> None:
+    """After a failed update that migrated, the stopped container is the failed image's. The next
+    try goes back to (and keeps) the image hub.env names, and offers no dump that cannot help."""
+    third_id, third = f"sha256:{'3' * 64}", f"{CI}:sha-3333333"
+    host = Host(tmp_path, PREV, [*TWO, f"{third} {third_id}"], new_knows="r0 r1 r2")
+    host.put(f"knows-{'3' * 64}", "r0 r1 r2")
+    assert host.update(NEW).returncode == 1
+    host.put("broken", NEW_ID, third_id)
+    r = host.update(third)
+    assert r.returncode == 1 and host.image == PREV
+    assert "was at r2 before this update already" in r.stderr and "pg_restore" not in r.stderr
+    host.update(PREV)  # refused: the database is ahead of it
+    host.put("broken", NEW_ID)
+    r = host.update(third)
+    assert r.returncode == 0 and f"kept for the way back: {PREV}" in r.stdout
+
+
 def test_a_hub_that_cannot_even_be_created_takes_the_way_back(tmp_path: Path) -> None:
     host = Host(tmp_path, PREV, TWO, new_knows="r0 r1")
     host.put("cannot-be-created", NEW_ID)
@@ -326,7 +351,7 @@ def test_every_run_keeps_its_own_dump_that_only_its_owner_can_read(tmp_path: Pat
     assert dump.stat().st_mode & 0o077 == 0
 
 
-@pytest.mark.parametrize("fault", ["dump-fails", "dump-unreadable"])
+@pytest.mark.parametrize("fault", ["dump-fails", "dump-cut-off"])
 def test_without_a_usable_dump_nothing_is_switched(tmp_path: Path, fault: str) -> None:
     host = Host(tmp_path, PREV, TWO, new_knows="r0 r1 r2")
     host.put(fault)

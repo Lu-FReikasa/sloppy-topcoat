@@ -77,22 +77,24 @@ database_revision() {
 
 id_of() { docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || true; }
 
-# the id of the image the hub's container was made from: the env file's tag may name another one by now
+# the id of the image the hub runs: the env file's tag may name another one by now. Only a running
+# hub counts: a stopped one may be what a failed update left behind, which is no way back
 running_id() {
   local container
-  container="$("${compose[@]}" ps -a -q hub 2>/dev/null | head -1 || true)"
+  container="$("${compose[@]}" ps -q hub 2>/dev/null | head -1 || true)"
   [ -z "$container" ] || docker inspect --format '{{.Image}}' "$container" 2>/dev/null || true
 }
 
 # The commands that bring the database back to the dump and start the image in the env file. The
 # restore drops and recreates the database: --clean alone leaves the newer schema's tables behind,
-# which breaks the restore (their foreign keys) and the next update (they exist already).
+# which breaks the restore (their foreign keys) and the next update (they exist already). The hub
+# starts only after a complete restore: on a half restored database it would migrate what is there.
 print_restore() {
   local c
   c="$(printf '%q ' "${compose[@]}")"
   {
     echo "To go back, restore the dump from before the update (what was written since then is lost):"
-    printf '  %sexec -T db pg_restore -U topcoat -d postgres --clean --if-exists --create --exit-on-error < %q\n' "$c" "$dump"
+    printf '  %sexec -T db pg_restore -U topcoat -d postgres --clean --if-exists --create --exit-on-error < %q &&\n' "$c" "$dump"
     printf '  %sup -d hub\n' "$c"
   } >&2
 }
@@ -133,8 +135,9 @@ say "database dump -> $dump"
 trap 'rm -f "$dump.part"' EXIT
 "${compose[@]}" exec -T db pg_dump -U topcoat -Fc topcoat > "$dump.part" || { echo "the database dump failed - not switching" >&2; exit 3; }
 [ -s "$dump.part" ] || { echo "the dump is empty - not switching" >&2; exit 3; }
-# the way back may depend on it: a dump that cannot be listed cannot be restored
-"${compose[@]}" exec -T db pg_restore --list < "$dump.part" >/dev/null || { echo "the dump cannot be read back - not switching" >&2; exit 3; }
+# the way back may depend on it, and the restore drops the database first: read the dump to its end
+# (--list reads only the table of contents at its start, so it accepts one that was cut off)
+"${compose[@]}" exec -T db pg_restore -f /dev/null < "$dump.part" >/dev/null || { echo "the dump cannot be read back - not switching" >&2; exit 3; }
 mv "$dump.part" "$dump"
 
 # the env file's tag names another image than the one that runs: give that one a name of its own
@@ -181,7 +184,9 @@ else
     echo "rolled back to $prev_image (now in $env_file), the hub answers again" >&2
   else
     echo "ROLLBACK ALSO FAILED - check: ${compose[*]} logs hub" >&2
-    if [ -n "$rev_after" ]; then
+    if [ -n "$rev_after" ] && [ "$rev_after" = "$rev_before" ] && ! image_knows_revision "$prev_image" "$rev_after"; then
+      echo "The database was at $rev_after before this update already, which $prev_image does not know: deploy an image that does, or restore an earlier dump from $backup_dir." >&2
+    elif [ -n "$rev_after" ]; then
       echo "The database is at $rev_after; the dump from before the update is $dump" >&2
     else
       echo "The database could not be asked for its revision. If the log says that it is at a revision this build does not know:" >&2
