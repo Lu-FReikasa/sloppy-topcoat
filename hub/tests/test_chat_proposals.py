@@ -60,6 +60,23 @@ def test_other_origins_and_a_hub_without_proposals_propose_nothing() -> None:
     assert asyncio.run(loop(enabled=False)._proposable(object(), "chat")) == []
 
 
+def test_a_look_before_an_order_proposes_nothing() -> None:
+    """D149: its card would be lost; the order's own run proposes the change."""
+    look = {"groups": ["workshop"], "read_only": True}
+    assert names(asyncio.run(loop()._proposable(object(), "chat", {"groups": ["workshop"]})))
+    assert asyncio.run(loop()._proposable(object(), "chat", look)) == []
+
+    # nor a change set of an Akte named in its finish: that way does not go through the list above
+    async def invoke(*_args: Any) -> dict[str, Any]:
+        raise AssertionError("a look prepared a change set")
+
+    out = loop()
+    out.tools = SimpleNamespace(invoke=invoke)
+    given = [{"capability": "project.changeset.propose", "input": {"project_id": "p"}}]
+    run: Any = SimpleNamespace(scope=look, used=set())
+    assert asyncio.run(out._propose_sets(run, given, {"notes": []})) == given
+
+
 def test_a_run_proposes_only_within_its_scope() -> None:
     # live r6: a Verwaltung run (no workshop among its groups) proposed a workshop edit
     admin = {"nodes": None, "groups": ["docker", "host", "journal"], "internet": None}

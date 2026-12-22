@@ -30,11 +30,13 @@ from topcoat_hub.project_changesets import (
     ChangeSetError,
     ChangeSetStore,
     SetError,
+    _Shared,
+    _SharedMaker,
     operation_item_schema,
     plan_checked,
 )
 from topcoat_hub.project_events import Actor
-from topcoat_hub.project_mandates import clean_reason
+from topcoat_hub.project_mandates import ScopeRefused, clean_reason
 from topcoat_hub.project_plan import (
     PLAN_DESCRIPTION,
     PLAN_SCHEMA,
@@ -119,6 +121,9 @@ SCOPED_WRITES = frozenset(
         "project.report.add",
     }
 )
+# operations of a set that stay a card under an Akten scope: archiving (also by status, _drops) and
+# relations, as project.relation.add and .end do
+CARD_OPS = frozenset({"archive", "relate", "unrelate"})
 REASON_HINT = (
     " Optional `reason`: one sentence why. When the Akte's Ablage has an Akten scope (D146), a "
     "change with a reason is applied at once instead of waiting for a click."
@@ -658,7 +663,7 @@ class ProjectTools:
             elif capability in READ_SPECS:
                 zone = await user_zone(self.sm, caller.user_id, self.hub_timezone)
                 output = await run_read(store, caller.user_id, capability, tool_input, zone=zone)
-            elif structure or (caller.stage_writes and capability not in READ_ONLY):
+            elif structure or (_stages(caller) and capability not in READ_ONLY):
                 output = await self._scoped_or_staged(
                     store, caller, capability, tool_input, reason, structure
                 )
@@ -809,24 +814,33 @@ class ProjectTools:
         self, store: ProjectStore, caller: Caller, sets: ChangeSetStore, row: Any, reason: str
     ) -> dict[str, Any] | None:
         """Apply a just proposed set when the Akte's Ablage has an Akten scope (D146): every
-        operation stays inside the Akte and none archives a node, and the agent gave a reason.
+        operation stays inside the Akte, none archives a node or relates two, and the agent gave
+        a reason. The write, the check of the scope and its use are one transaction.
         None leaves the set waiting for the click, as without a scope."""
         mandate = await store.akten_scope_for(caller.user_id, row.project_id)
-        if mandate is None or not reason or any(op.get("op") == "archive" for op in row.operations):
+        if mandate is None or not reason:
+            return None
+        if any(op.get("op") in CARD_OPS or _drops(op) for op in row.operations):
             return None
         if any(op_sets_dates(op) for op in row.operations) and not names_a_date(
             await self._person_text(caller)
         ):
             return None  # 2.73: a date the person did not name is seen on the card first
         actor = Actor("agent", agent_task_id=caller.task_id, change_set_id=row.id)
+
+        async def use(inside: ProjectStore, wrote_to: set[uuid.UUID]) -> None:
+            _only_in(row.project_id, wrote_to)
+            await inside.use_akten_scope(
+                caller.user_id, mandate.id, row.project_id, what="change_set", reason=reason,
+                payload={"change_set": str(row.id), "operations": len(row.operations)},
+            )  # fmt: skip
+
         try:
-            await sets.apply(caller.user_id, row.id, actor=actor)
+            await sets.apply(caller.user_id, row.id, actor=actor, scope=use)
+        except ScopeRefused:
+            return None
         except ChangeSetError as exc:
             raise ToolError(exc.status, exc.code, exc.message) from exc
-        await store.use_akten_scope(
-            caller.user_id, mandate.id, row.project_id, what="change_set", reason=reason,
-            payload={"change_set": str(row.id), "operations": len(row.operations)},
-        )  # fmt: skip
         return {
             "applied": True,
             "change_set_id": str(row.id),
@@ -847,7 +861,7 @@ class ProjectTools:
         """A writing call of a chat run: made at once under an Akten scope of the Ablage (D146)
         when it stays inside one open Akte and carries a reason; otherwise prepared for the click.
         The tool's own checks run either way; STRUCTURE always waits for the click (D138)."""
-        if structure or capability not in SCOPED_WRITES:
+        if structure or capability not in SCOPED_WRITES or _drops(args):
             return await self._stage(store, caller, capability, args)
         project_id = await _project_of(store, caller.user_id, args)
         mandate = await store.akten_scope_for(caller.user_id, project_id)
@@ -863,6 +877,8 @@ class ProjectTools:
                 "same input plus `reason` (one sentence why, from what the person said); it is "
                 "then applied at once",
             )
+        given = args
+        args = await self._plan_checked_single(capability, args)
         invented = set_dates(capability, args)
         left_out: list[str] = []
         if invented and not names_a_date(await self._person_text(caller)):
@@ -872,17 +888,12 @@ class ProjectTools:
                 return await self._stage(store, caller, capability, args)
             args = {k: v for k, v in args.items() if k not in invented}
             left_out = invented
-        agent_store = ProjectStore(
-            self.sm, Actor("agent", agent_task_id=caller.task_id), self.hub_timezone
-        )
-        if capability in WRITE_NAMES:
-            zone = await user_zone(self.sm, caller.user_id, self.hub_timezone)
-            done = await run_write(agent_store, caller.user_id, capability, args, zone=zone)
-        else:
-            done = await _dispatch(agent_store, caller, capability, args, self.agents)
-        await agent_store.use_akten_scope(
-            caller.user_id, mandate.id, project_id, what=capability, reason=reason
-        )
+        try:
+            done = await self._write_in_scope(
+                caller, capability, args, project_id, mandate.id, reason
+            )
+        except ScopeRefused:
+            return await self._stage(store, caller, capability, given)
         out = {
             "applied": True,
             "under_scope": True,
@@ -897,6 +908,28 @@ class ProjectTools:
                 "in your answer; ask whether the task needs a deadline.",
             }
         return out
+
+    async def _write_in_scope(
+        self, caller: Caller, capability: str, args: dict[str, Any], akte_id: uuid.UUID,
+        mandate_id: uuid.UUID, reason: str,
+    ) -> Any:  # fmt: skip
+        """The write, the check of what it touched and the use of the scope in one transaction: all
+        or nothing (:class:`ScopeRefused`)."""
+        zone = await user_zone(self.sm, caller.user_id, self.hub_timezone)
+        actor = Actor("agent", agent_task_id=caller.task_id)
+        async with self.sm() as db:
+            shared = _Shared(db)
+            inside = ProjectStore(_SharedMaker(shared), actor, self.hub_timezone)  # type: ignore[arg-type]
+            if capability in WRITE_NAMES:
+                done = await run_write(inside, caller.user_id, capability, args, zone=zone)
+            else:
+                done = await _dispatch(inside, caller, capability, args, self.agents)
+            _only_in(akte_id, {e.project_id for e in shared.added})
+            await inside.use_akten_scope(
+                caller.user_id, mandate_id, akte_id, what=capability, reason=reason
+            )
+            await db.commit()
+        return done
 
     async def _person_text(self, caller: Caller) -> str:
         """What the person wrote themselves for this run (their chat messages, AgentTask
@@ -1024,6 +1057,24 @@ class ProjectTools:
             "card in the chat. Say which tasks it runs and that it waits for the click.",
             "preview": preview,
         }
+
+
+def _stages(caller: Caller) -> bool:
+    """Whether this caller's writes wait for a click (or an Akten scope). A run of the one chat
+    always does, also when whoever started it forgot ``stage_writes``."""
+    return caller.stage_writes or (caller.via == "agent" and caller.application == "chat")
+
+
+def _drops(call: dict[str, Any]) -> bool:
+    """A single call's input or a set's operation that archives a task by its status."""
+    return call.get("status") == "dropped"
+
+
+def _only_in(akte_id: uuid.UUID, wrote_to: set[uuid.UUID]) -> None:
+    """An Akten scope covers one Akte: every change writes a line into the Verlauf of each project
+    it touches, so a line elsewhere (a blocker or a node of another Akte) is outside of it."""
+    if wrote_to - {akte_id}:
+        raise ScopeRefused("the change also writes into another Akte")
 
 
 def _more_help(name: str | None, chat: bool = False) -> dict[str, Any]:

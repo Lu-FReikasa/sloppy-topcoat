@@ -44,7 +44,7 @@ from topcoat_hub.stopping import stopping
 from topcoat_hub.tools import ACTION as CAPABILITY_INVOKE
 from topcoat_hub.tools import BUILD_MANAGE, HUB_MANAGE, MANAGE
 from topcoat_hub.tools import EXECUTE as CAPABILITY_EXECUTE
-from topcoat_hub.views import node_summary
+from topcoat_hub.views import is_compute, node_summary
 from topcoat_hub.wake import send_to, wake_addresses
 
 router = APIRouter(prefix="/api")
@@ -181,15 +181,6 @@ def _role(key: str, requested: str | None) -> dict[str, str | None]:
 
 # the newest capability calls the overview shows per tools node (#831)
 LAST_TOOL_CALLS = 5
-
-
-def is_compute(summary: dict[str, Any]) -> bool:
-    """A compute node serves models (role gpu); without roles, one that may load models. The web
-    groups the overview the same way (ModelCatalogue.isComputeNode)."""
-    roles = summary.get("roles") or []
-    if roles:
-        return "gpu" in roles
-    return "models.load" in (summary.get("allowed_actions") or [])
 
 
 def _node_work(

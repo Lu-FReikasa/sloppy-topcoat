@@ -669,7 +669,9 @@ async def test_a_change_set_in_the_finish_is_proposed_not_dropped() -> None:
         return {"ok": True, "output": {"proposed": True}}
 
     loop = SimpleNamespace(tools=SimpleNamespace(invoke=invoke))
-    run = SimpleNamespace(caller="c", task_id=uuid.uuid4(), used={"project.batch.propose"})
+    run = SimpleNamespace(
+        caller="c", task_id=uuid.uuid4(), used={"project.batch.propose"}, scope=None
+    )
     diagnosis: dict[str, Any] = {"notes": []}
     others = await AgentLoop._propose_sets(
         loop,  # type: ignore[arg-type]

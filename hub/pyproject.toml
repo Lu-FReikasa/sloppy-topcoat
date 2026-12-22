@@ -15,6 +15,7 @@ dependencies = [
     "cryptography>=44",
     "PyJWT[crypto]>=2.9",  # OIDC: ID-token and JWKS checks (D-record S1)
     "pillow>=11",
+    "ruff>=0.6",  # mends the lint faults of a fix draft (ruff_fix.py, #983)
 ]
 
 [dependency-groups]
@@ -25,7 +26,6 @@ dev = [
     "pytest-timeout>=2.3",
     "httpx2>=2.13",
     "httpx>=0.27",  # e2e test client
-    "ruff>=0.6",
     "mypy>=2.4",
 ]
 

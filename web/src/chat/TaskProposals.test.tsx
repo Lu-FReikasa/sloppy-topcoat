@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
+import { createHubEvents } from "../data/hubEvents";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import type { AgentProposal } from "../types";
 import { TaskProposals } from "./TaskProposals";
@@ -66,5 +67,25 @@ describe("TaskProposals", () => {
   it("shows nothing when the check made no proposal or the list cannot be read", async () => {
     setup([]);
     await waitFor(() => expect(screen.queryByTestId("task-proposals")).toBeNull());
+  });
+
+  it("shows at once that a newer card replaced this one (the hub says so on its stream)", async () => {
+    let status: AgentProposal["status"] = "pending";
+    const mock = mockFetch({
+      [`GET /api/agent/tasks/${TASK}/proposals`]: () => jsonResponse([edit({ status, expires_at: null })]),
+    });
+    const events = createHubEvents();
+    render(
+      <TaskProposals api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} taskId={TASK} events={events} />,
+    );
+    expect(await screen.findByRole("button", { name: "Ausführen" })).toBeTruthy();
+    status = "expired";
+    const says = (task: string) =>
+      act(() => events.publish({ event: "agent_proposal", data: JSON.stringify({ id: "p1", task_id: task }) }));
+    says("another-task");
+    expect(mock.calls).toHaveLength(1); // not about this card
+    says(TASK);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Ausführen" })).toBeNull());
+    expect(screen.getByTestId("proposal")).toBeTruthy();
   });
 });
