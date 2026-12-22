@@ -94,16 +94,30 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError }
     rememberSetlist(id);
   };
 
+  // changes go to the hub one after the other: each one sends the whole order, so two quick moves
+  // must not overtake each other on the way
+  const sending = useRef<Promise<void>>(Promise.resolve());
+
+  // read again with the sheets: deleting, taking back or adding one moves setlist items on the hub.
+  // Only once the changes on their way have landed, or the answer would show an order that a later
+  // change is still about to replace
   useEffect(() => {
+    let live = true;
     const load = async () => {
-      try {
-        setSetlists((await api.setlists()).setlists);
-      } catch {
-        setSetlists([]);
-      }
+      let last: Promise<void>;
+      let got: Setlist[];
+      do {
+        last = sending.current;
+        await last;
+        got = await api.setlists().then((r) => r.setlists, () => []);
+      } while (live && last !== sending.current);
+      if (live) setSetlists(got);
     };
     void load();
-  }, [api, loads]);
+    return () => {
+      live = false;
+    };
+  }, [api, loads, list]);
 
   const current = setlists?.find((s) => s.id === selected) ?? null;
   const replace = (s: Setlist) => setSetlists((all) => (all ?? []).map((x) => (x.id === s.id ? s : x)));
@@ -112,9 +126,6 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError }
     reload();
   };
 
-  // changes go to the hub one after the other: each one sends the whole order, so two quick moves
-  // must not overtake each other on the way
-  const sending = useRef<Promise<void>>(Promise.resolve());
   const change = (s: Setlist, patch: { name?: string; items?: SetlistItem[] }) => {
     replace({ ...s, ...patch });
     const before = sending.current;
@@ -123,21 +134,11 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError }
       try {
         await api.setlistUpdate(s.id, patch);
       } catch (e) {
-        onError(e);
-        void reloadWhenSent();
+        failed(e);
       }
     };
     sending.current = send();
   };
-  // after a refused change, reload once the changes queued behind it have landed, or the hub's
-  // answer would show an order that a later change is still about to replace
-  const reloadWhenSent = async (): Promise<void> => {
-    const last = sending.current;
-    await last;
-    if (last === sending.current) reload();
-    else await reloadWhenSent();
-  };
-
   const remove = async (s: Setlist) => {
     if (!window.confirm(t("sheets.setlists.deleteConfirm", { name: s.name }))) return;
     try {

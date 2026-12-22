@@ -937,14 +937,24 @@ caller (D20): another person's sheet, setlist or research job is a 404. The hub'
 no title); a body that breaks the field limits is FastAPI's plain 422.
 
 - **Sheets.** `GET /api/sheets` → `{sheets: [summary]}` (summary: `id, title, artist, instrument, key, capo,
-  capo_view, view_transpose, version_note, sources` (a count), `report_id, created_at, updated_at`).
+  capo_view, view_transpose, version_note, version, sources` (a count), `report_id, created_at, updated_at`).
   `POST /api/sheets {text (≤ 100 000), format? chordpro|plain, instrument? guitar|piano, title?, artist?,
   version_note?}` → `201` the sheet. `GET /api/sheets/{id}?instrument=&capo_view=&transpose=-11..11` → the
   summary plus `view` (the rendered sheet for that view; the query changes only this view) and
   `source_list [{url, title, version, note}]`. `PATCH /api/sheets/{id}` with any of `text, format,
   instrument, capo_view, capo (0..12), transpose (-11..11, rewrites the chords), view_transpose (-11..11),
-  title, artist, version_note` → the sheet. `DELETE /api/sheets/{id}` → `204`; setlist items that name it move to the newest other version of the
-  same song (same title and artist), and only the last version of a song leaves the setlists.
+  title, artist, version_note, base_version, reason (≤ 500)` → the sheet. `base_version` is the `version` the
+  change was made on: `409 sheet_changed` when the sheet has moved on; `text` without it is `422 base_required`.
+  `DELETE /api/sheets/{id}` → `204`: the sheet is in the trash; setlist items that name it move to the newest
+  other version of the same song (same title and artist), if there is one.
+- **History.** `GET /api/sheets/{id}/history` → `{versions: [{number, title, artist, key, capo, version_note,
+  author person|agent|research|restore|hub, reason, restored_from, conversation_id, message_id, proposal_id,
+  at}]}`, newest first. `GET /api/sheets/{id}/history/{number}?against=n` → that version plus `chordpro`,
+  `against` and `diff` (unified diff lines from version `against`, by default the one before; the first
+  version has `against: null`). `POST /api/sheets/{id}/history/{number}/restore {base_version}` → the sheet, as a
+  new version (`409 sheet_changed` on an outdated base).
+- **Trash.** `GET /api/sheets/trash` → `{sheets: [summary + deleted_at]}`; `POST /api/sheets/trash/{id}/restore` →
+  the sheet, back with its history; `DELETE /api/sheets/trash/{id}` → `204`, gone for good with its history.
 - **Compare.** `GET /api/sheets/{id}/compare?source=n` (index into `source_list`) or `?other={sheet id}`
   (exactly one of them, else `422`; an unknown source is `404`) → `{against, key_a, key_b, shift, capo_a,
   capo_b, lyrics_similarity, chords_similarity, differences [{kind, where, a, b, note}], counts}`, compared

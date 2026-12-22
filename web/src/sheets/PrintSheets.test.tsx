@@ -18,6 +18,7 @@ function summary(id: string, title: string): SheetSummary {
     capo_view: false,
     view_transpose: 0,
     version_note: "",
+    version: 1,
     sources: 0,
     report_id: null,
     updated_at: null,

@@ -1464,7 +1464,14 @@ class ProposalService:
                 run = await self._kb_change(caller, tool_input, reason)
             elif kind == sheet_proposals.SHEET_EDIT:
                 # the sheet's text and the edits are checked again there (D83)
-                run = await sheet_proposals.apply(self.sessionmaker, caller.user_id, tool_input)
+                run = await sheet_proposals.apply(
+                    self.sessionmaker,
+                    caller.user_id,
+                    tool_input,
+                    reason=reason,
+                    proposal_id=pid,
+                    task_id=task_id,
+                )
             elif node_id is None:  # refused before the claim; kept for the types
                 raise ToolError(409, "content_changed", "the proposal names no node: not run")
             elif kind == node_actions.NODE_ACTION:
