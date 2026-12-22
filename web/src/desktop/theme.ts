@@ -212,7 +212,7 @@ export const BUILTIN_THEMES: readonly ThemeManifest[] = [
     },
     views: {
       "*": {
-        inbox: ["chat:page.inbox"],
+        inbox: ["chat:page.home"],
         chat: ["chat:page.chat"],
         work: ["project:page.project", "chat:page.handovers"],
         machines: ["admin:page.overview", "research:page.research"],

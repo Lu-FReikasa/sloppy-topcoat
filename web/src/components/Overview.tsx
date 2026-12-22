@@ -69,19 +69,21 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
     <section>
       <div className="overview-head">
         <h1>{t("overview.heading")}</h1>
-        {canAdd && api && machines && (
-          <button type="button" onClick={() => setArranging(true)}>
-            {t("machines.arrange")}
-          </button>
-        )}
         {canAdd && api && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setAdding(true)}
-          >
-            {t("header.addNode")}
-          </button>
+          <div className="overview-actions">
+            {machines && (
+              <button type="button" onClick={() => setArranging(true)}>
+                {t("machines.arrange")}
+              </button>
+            )}
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setAdding(true)}
+            >
+              {t("header.addNode")}
+            </button>
+          </div>
         )}
       </div>
       {error && (

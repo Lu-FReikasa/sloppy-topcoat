@@ -21,7 +21,7 @@ const SEARCH_LIMIT = 200;
 const UNPROCESSABLE = 422;
 
 export const TODAY = "today";
-export const APPROVALS = "approvals";
+export const WAITING = "waiting";
 export const TRASH = "trash";
 export const TEMPLATES = "templates";
 export const SETTINGS = "settings";
@@ -83,7 +83,7 @@ export function useProjectTree(
 
   const isProject =
     selected !== null &&
-    !([TODAY, TRASH, TEMPLATES, SETTINGS, APPROVALS] as string[]).includes(selected);
+    !([TODAY, TRASH, TEMPLATES, SETTINGS, WAITING] as string[]).includes(selected);
 
   const loadDetail = useCallback(
     async (id: string) => {

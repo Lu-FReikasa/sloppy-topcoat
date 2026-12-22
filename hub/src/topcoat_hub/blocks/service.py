@@ -724,7 +724,7 @@ class HubBlockPorts:
         keeps it from 1 to 8."""
         places = await self.gateway.resolver.free_places("agent", research_profile.APPLICATION)
         async with self.sessionmaker() as db:
-            active = await AgentStore(db, self.user.uuid).count_active()
+            active = await self.agents.active(AgentStore(db, self.user.uuid), self.user.uuid)
         runs = int(getattr(self.settings, "agent_max_active_per_user", 3)) - active
         log.info("blocks: free places for parts %s, free agent runs %s", places, runs)
         return min(sum(places.values()), runs)
@@ -844,6 +844,8 @@ class LiveBlockRun:
     # taken off the person's list by hand (#622); still found by id until its time is up, so a
     # chat that watches it still writes its report line
     hidden: bool = False
+    # ended by :meth:`BlockService.stop`, not by the hub going down (which leaves the same status)
+    stopped: bool = False
 
     @property
     def result(self) -> RunResult:
@@ -1027,6 +1029,7 @@ class BlockService:
         run = self.get(user_id, run_id)
         if run is None or run.finished or run.task is None:
             return False
+        run.stopped = True
         run.task.cancel()
         await asyncio.wait({run.task}, timeout=wait)
         return True

@@ -1,13 +1,15 @@
-"""Turns filed into Akten (D138 step 5): the routing form names only the person's open Akten,
-Clipper's standing lines hold no Akte content, the routing files or only suggests, "new Akte" is a
-create card the person clicks, the person's click files and re-files with a line in the Verlauf,
-and an order of a filed turn goes into its Akte.
+"""Turns filed into places (D138 step 5): the question names only the person's Ablagen and open
+Akten, Clipper's standing lines hold no Akte content, the hub files or only suggests, "new Akte" is
+a create card the person clicks, the person's click files, re-files and undoes with a line in the
+Verlauf, and the order of a turn goes where the turn goes.
 
-The routing call is played by a fake (``secretary.route``), the agent queue by test_project_queue's
-QueueFake; the rest is the real hub on the test database."""
+The two model calls are played by fakes (``secretary.route``, ``akten_place.ask``), the agent
+queue by test_project_queue's QueueFake; the rest is the real hub on the test database."""
 
+import asyncio
 import uuid
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -15,12 +17,12 @@ import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH, TEST_DB_URL
-from tests.test_chat_tools import ask_with, world  # noqa: F401 - the fixture
+from tests.test_chat_tools import ask_with, script_check, world  # noqa: F401 - the fixture
 from tests.test_project_queue import QueueFake
 from tests.users import make_user
-from topcoat_hub import akten, secretary
+from topcoat_hub import akten, akten_place, secretary
 from topcoat_hub.digest_store import DigestStore
-from topcoat_hub.models import DEV_ADMIN_ID, ProjectNode
+from topcoat_hub.models import DEV_ADMIN_ID, Message, Order, ProjectNode
 from topcoat_hub.project_store import ProjectStore
 
 
@@ -34,6 +36,10 @@ async def _desk(client: TestClient, user_id: uuid.UUID = DEV_ADMIN_ID) -> akten.
         return await akten.desk(db, user_id)
 
 
+def _key(d: akten.Desk, title: str) -> str:
+    return next((k for k, p in d.keys.items() if p.title == title), title)
+
+
 async def _shelf(store: ProjectStore) -> tuple[Any, Any, Any]:
     ablage = await store.create_project(DEV_ADMIN_ID, title="Homelab F")
     backup = await store.create_project(DEV_ADMIN_ID, title="Backup F", parent_id=ablage.id)
@@ -44,7 +50,7 @@ async def _shelf(store: ProjectStore) -> tuple[Any, Any, Any]:
 # --- the desk and the form ----------------------------------------------------------------------
 
 
-async def test_the_form_names_only_open_akten_of_the_person(
+async def test_the_question_names_only_open_places_of_the_person(
     client: TestClient, store: ProjectStore
 ) -> None:
     ablage, backup, _ = await _shelf(store)
@@ -58,37 +64,65 @@ async def test_the_form_names_only_open_akten_of_the_person(
 
     d = await _desk(client)
     assert [a.title for a in d.akten] == ["Backup F"]
-    assert {t for _, t in d.ablagen} >= {"Homelab F", "Media F"}
-    form = secretary.routing_schema(d)
-    assert form["properties"]["akte"]["enum"] == [str(backup.id), "neu", "keine"]
-    assert {"akte", "ablage", "akte_title", "read_akte"} <= set(form["required"])
-    good = {
-        "action": "answer", "to": "research", "topic": "", "questions": [],
-        "report_when_done": False, "akte": str(backup.id), "ablage": "keine", "akte_title": "",
-        "read_akte": False,
-    }  # fmt: skip
-    assert secretary.parse_route(good, d) is not None
-    read = secretary.parse_route({**good, "read_akte": True}, d)
-    assert read is not None and read.read_akte
-    # an Akte that is closed, in the trash or another person's is outside the form: the
-    # decision stands without an Akte (a hand-on is not lost over its Akte fields)
-    for wrong in (closed.id, trashed.id, uuid.uuid4()):
-        hand_on = {**good, "action": "hand_on", "topic": "Check the backups"}
-        route = secretary.parse_route({**hand_on, "akte": str(wrong)}, d)
-        assert route is not None and route.hands_on and route.akte == ""
-    bare = {k: v for k, v in good.items() if k not in ("akte", "ablage", "akte_title", "read_akte")}
-    route = secretary.parse_route(bare, d)  # a model asked without the grammar left them out
-    assert route is not None and route.akte == ""
-    # a model that left out only "read_akte" keeps its filing and reads nothing
-    no_read = {k: v for k, v in good.items() if k != "read_akte"}
-    route = secretary.parse_route(no_read, d)
-    assert route is not None and route.akte == good["akte"] and not route.read_akte
-    # a "read_akte" that is not a boolean is not taken as a yes
-    route = secretary.parse_route({**good, "read_akte": "yes"}, d)
-    assert route is not None and route.akte == good["akte"] and not route.read_akte
-    assert secretary.parse_route({**good, "action": "fly"}, d) is None
-    # without a desk the form is the one of D112, unchanged
-    assert "akte" not in secretary.routing_schema()["properties"]
+    assert {a.title for a in d.ablagen} >= {"Homelab F", "Media F"}
+    places = akten_place.form(d)["properties"]["place"]["enum"]
+    assert places == [*d.keys, "keine"] and _key(d, "Backup F") == "akte-backup-f"
+    assert not {"Old router", "Gone", "Theirs", "Their Akte"} & {p.title for p in d.keys.values()}
+    good = {"subject": "backup", "kind": "case", "place": "akte-backup-f", "new_title": "",
+            "read": True}  # fmt: skip
+    said = akten_place.parse(good, d)
+    assert said is not None and said.read and d.place(said.place).id == backup.id  # type: ignore[union-attr]
+    # what is not on the desk is no answer; a "read" that is not a boolean is no yes
+    assert akten_place.parse({**good, "place": str(closed.id)}, d) is None
+    assert akten_place.parse("keine", d) is None
+    loose = akten_place.parse({"place": "keine", "read": "yes"}, d)
+    assert loose is not None and not loose.read and loose.new_title == ""
+
+
+async def test_the_orders_waiting_room_is_no_place(client: TestClient, store: ProjectStore) -> None:
+    await _shelf(store)
+    await store.create_project(DEV_ADMIN_ID, title=secretary.PROJECT_TITLE["en"])
+    assert secretary.PROJECT_TITLE["en"] not in {a.title for a in (await _desk(client)).ablagen}
+
+
+async def test_a_place_the_message_names_goes_before_the_models_pick(
+    client: TestClient, store: ProjectStore
+) -> None:
+    await _shelf(store)
+    d = await _desk(client)
+    said = akten_place.Said(place="keine")
+    for text in ("Was steht in der Akte Backup F?", "in my Backup F case"):
+        assert akten_place.settled(text, said, d) == "akte-backup-f"
+    assert akten_place.settled("Schau in die Ablage „Media F“", said, d) == "ablage-media-f"
+    # the title alone is an ordinary word and names nothing
+    assert akten_place.settled("Is there a backup f of the disk?", said, d) == "keine"
+    assert akten_place.settled("In case backup f fails, what then?", said, d) == "keine"
+
+
+async def test_the_question_is_asked_again_without_the_form_when_a_server_refuses_it(
+    client: TestClient, store: ProjectStore
+) -> None:
+    from topcoat_hub.gateway import GatewayError
+
+    await _shelf(store)
+    d = await _desk(client)
+    sent: list[dict[str, Any]] = []
+
+    class Gateway:
+        async def call(self, model: str, path: str, body: dict[str, Any], label: str) -> Any:
+            sent.append(dict(body))
+            if "response_format" in body:
+                raise GatewayError(400, "bad_request", "no grammar here")
+            content = '{"place": "akte-backup-f", "kind": "case"}'
+            return {"model": "m-1", "choices": [{"message": {"content": content}}]}
+
+    said = await akten_place.ask(Gateway(), "old-server", "And the backup?", "user: hi", d)
+    assert said is not None and said.place == "akte-backup-f" and said.model == "m-1"
+    assert ["response_format" in b for b in sent] == [True, False]
+    assert "Conversation so far:\nuser: hi" in sent[0]["messages"][1]["content"]
+    # nothing to choose from: nothing is asked
+    assert await akten_place.ask(Gateway(), "m", "x", "", akten.Desk((), (), None)) is None
+    assert len(sent) == 2
 
 
 async def test_the_standing_lines_hold_no_content_of_an_akte(
@@ -101,7 +135,7 @@ async def test_the_standing_lines_hold_no_content_of_an_akte(
     d = await _desk(client)
     lines = akten.standing_lines(d, "en")
     assert "Backup F (Ablage Homelab F; open)" in lines
-    assert "SECRET" not in lines and "SECRET" not in akten.form_prompt(d)
+    assert "SECRET" not in lines and "SECRET" not in akten_place.question(d, "", "")
     assert "offen" in akten.standing_lines(d, "de")
 
 
@@ -114,25 +148,41 @@ def _chat(client: TestClient) -> str:
 
 
 def _routing(monkeypatch: pytest.MonkeyPatch, pick: Any) -> list[Any]:
-    """The routing call answers ``pick(desk)``: a Route with the Akte fields."""
+    """The model answers ``pick(desk)``: where the turn belongs, or that and a Route."""
     seen: list[Any] = []
+    routes: asyncio.Queue[secretary.Route] = asyncio.Queue()
 
-    async def route(
-        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
-    ) -> Any:
+    async def ask(gateway: Any, requested: str, text: str, history: str, desk: Any) -> Any:
         seen.append(desk)
-        return pick(desk)
+        picked = pick(desk)
+        said, route = picked if isinstance(picked, tuple) else (picked, secretary.Route("answer"))
+        routes.put_nowait(route)
+        return said
 
+    async def route(gateway: Any, requested: str, text: str, history: str = "") -> Any:
+        return await routes.get()  # the two are asked side by side
+
+    monkeypatch.setattr(akten_place, "ask", ask)
     monkeypatch.setattr(secretary, "route", route)
     return seen
 
 
+WHY = secretary.Route("hand_on", "research", "Why does the backup fail", (), False)
+
+
 def _answer(
-    akte: str, ablage: str = "keine", title: str = "", model: str = "", read: bool = False
-) -> secretary.Route:
-    return secretary.Route(
-        "answer", akte=akte, ablage=ablage, akte_title=title, model=model, read_akte=read
-    )
+    d: akten.Desk, title: str = "keine", new: str = "", model: str = "", read: bool = False
+) -> akten_place.Said:
+    """``title``: the place by its title."""
+    return akten_place.Said(place=_key(d, title), new_title=new, model=model, read=read)
+
+
+async def _orders(client: TestClient, conv: str) -> list[Order]:
+    async with client.app.state.sessionmaker() as db:
+        rows = await db.scalars(
+            sa.select(Order).where(Order.conversation_id == conv).order_by(Order.created_at)
+        )
+        return list(rows)
 
 
 def _filings(client: TestClient, conv: str) -> list[dict[str, Any]]:
@@ -149,9 +199,9 @@ async def test_under_the_bar_the_routing_only_suggests_and_the_click_files(
 ) -> None:
     client.app.state.settings.secretary_routing = True
     client.app.state.settings.akten_file_turns = False
-    # a model under the bar (measured 55 %): it suggests, the default bar names gemma only
+    # a model under the bar (measured 55 %): it suggests
     _, backup, _ = await _shelf(store)
-    seen = _routing(monkeypatch, lambda d: _answer(str(d.akten[0].id), model="gpt-oss-20b"))
+    seen = _routing(monkeypatch, lambda d: _answer(d, d.akten[0].title, model="gpt-oss-20b"))
     conv = _chat(client)
     status, events, _ = ask_with(client, conv, "The backup failed again")
     assert status == 200 and events[-1][0] == "done"
@@ -188,22 +238,13 @@ async def test_above_the_bar_the_turn_is_filed_and_its_order_goes_into_the_akte(
 ) -> None:
     client.app.state.settings.secretary_routing = True
     client.app.state.settings.akten_file_turns = False  # the per-model bar decides
+    client.app.state.settings.akten_file_models = "gemma"
     _, backup, _ = await _shelf(store)
     fake = QueueFake(client.app.state.sessionmaker)
     monkeypatch.setattr(client.app.state.agents, "start", fake.start)
     _routing(
         monkeypatch,
-        lambda d: secretary.Route(
-            "hand_on",
-            "research",
-            "Why does the backup fail",
-            (),
-            False,
-            akte=str(d.akten[0].id),
-            ablage="keine",
-            akte_title="",
-            model="gemma-3-12b@node-amd",
-        ),
+        lambda d: (_answer(d, "Backup F", model="gemma-3-12b@node-amd"), WHY),
     )
     conv = _chat(client)
     status, events, _ = ask_with(client, conv, "Have research find out why the backup fails")
@@ -232,11 +273,22 @@ async def test_a_new_akte_is_only_a_card_until_the_person_clicks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client.app.state.settings.secretary_routing = True
+    client.app.state.settings.akten_file_turns = True
+    fake = QueueFake(client.app.state.sessionmaker)
+    monkeypatch.setattr(client.app.state.agents, "start", fake.start)
     ablage, backup, _ = await _shelf(store)
-    _routing(monkeypatch, lambda d: _answer("neu", "Homelab F", "Backup F"))  # a taken title
+    new = lambda d: _answer(d, "Homelab F", "Backup F")  # noqa: E731 - a taken title
+    picks = iter([new, lambda d: (new(d), WHY), lambda d: (new(d), WHY)])
+    _routing(monkeypatch, lambda d: next(picks)(d))
     conv = _chat(client)
-    ask_with(client, conv, "Jellyfin keeps buffering")
-    [filing] = _filings(client, conv)
+    ask_with(client, conv, "Why does Jellyfin buffer?")  # a question opens no Akte
+    ask_with(client, conv, "Have research find out why Jellyfin buffers")
+    ask_with(client, conv, "And for the TV as well")  # one card at a time in a conversation
+    question, filing, third = _filings(client, conv)
+    assert question["state"] == third["state"] == "filed"
+    assert question["project_id"] == third["project_id"] == str(ablage.id)
+    orders = await _orders(client, conv)
+    assert [o.project_id for o in orders] == [ablage.id, ablage.id]  # meanwhile in the Ablage
     assert filing["state"] == "proposed" and filing["ablage"] == "Homelab F"
     assert filing["title"] == "Backup F (2)" and filing["change_set_id"]
     # nothing was created; the board shows the waiting card as new
@@ -252,41 +304,114 @@ async def test_a_new_akte_is_only_a_card_until_the_person_clicks(
         f"/api/project/changesets/{filing['change_set_id']}/apply", headers=AUTH, json={}
     )
     assert applied.status_code == 200 and applied.json()["status"] == "applied", applied.text
-    [filing] = _filings(client, conv)
-    new = await store.get_project(DEV_ADMIN_ID, uuid.UUID(filing["project_id"]))
-    assert filing["state"] == "filed" and new.parent_id == ablage.id
-    assert new.title == "Backup F (2)" and new.id != backup.id
-    assert "turn.filed" in [e.kind for e in await store.timeline(DEV_ADMIN_ID, new.id)]
+    filing = _filings(client, conv)[1]
+    made = await store.get_project(DEV_ADMIN_ID, uuid.UUID(filing["project_id"]))
+    assert filing["state"] == "filed" and made.parent_id == ablage.id
+    assert made.title == "Backup F (2)" and made.id != backup.id
+    # the order of that turn went along into the new Akte, the other one stayed
+    assert [o.project_id for o in await _orders(client, conv)] == [made.id, ablage.id]
+    assert "turn.filed" in [e.kind for e in await store.timeline(DEV_ADMIN_ID, made.id)]
     assert client.get("/api/akten/board", headers=AUTH).json()["new"] == []
     # read again: settled once, one line in the Verlauf
-    assert _filings(client, conv)[0]["state"] == "filed"
-    kinds = [e.kind for e in await store.timeline(DEV_ADMIN_ID, new.id)]
+    assert _filings(client, conv)[1]["state"] == "filed"
+    kinds = [e.kind for e in await store.timeline(DEV_ADMIN_ID, made.id)]
     assert kinds.count("turn.filed") == 1
 
 
-async def test_no_akte_and_a_refused_card_file_the_turn_into_none(
+async def test_a_refused_card_leaves_the_turn_and_its_order_in_the_ablage(
     client: TestClient,
     world,  # noqa: F811
     store: ProjectStore,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client.app.state.settings.secretary_routing = True
-    await _shelf(store)
-    answers = iter([_answer("keine"), _answer("neu", "Media F", "Jellyfin")])
-    _routing(monkeypatch, lambda d: next(answers))
+    fake = QueueFake(client.app.state.sessionmaker)
+    monkeypatch.setattr(client.app.state.agents, "start", fake.start)
+    _, _, media = await _shelf(store)
+    picks = iter([lambda d: _answer(d), lambda d: (_answer(d, "Media F", "Jellyfin"), WHY)])
+    _routing(monkeypatch, lambda d: next(picks)(d))
     conv = _chat(client)
     ask_with(client, conv, "thanks!")
-    ask_with(client, conv, "Jellyfin keeps buffering")
+    ask_with(client, conv, "Have research find out why Jellyfin buffers")
     first, second = _filings(client, conv)
     assert first["state"] == "none" and second["state"] == "proposed"
     refused = client.post(
         f"/api/project/changesets/{second['change_set_id']}/refuse", headers=AUTH, json={}
     )
     assert refused.status_code == 200, refused.text
-    assert _filings(client, conv)[1]["state"] == "none"
+    second = _filings(client, conv)[1]
+    assert (second["state"], second["by"]) == ("filed", "routing")
+    assert second["project_id"] == str(media.id)
+    assert [o.project_id for o in await _orders(client, conv)] == [media.id]
 
 
-async def test_the_click_files_only_into_an_open_akte_of_the_person(
+async def test_undo_takes_the_order_back_and_a_new_place_takes_it_along(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.app.state.settings.secretary_routing = True
+    client.app.state.settings.akten_file_turns = True
+    fake = QueueFake(client.app.state.sessionmaker)
+    monkeypatch.setattr(client.app.state.agents, "start", fake.start)
+    ablage, backup, media = await _shelf(store)
+    picks = iter([lambda d: _answer(d), lambda d: _answer(d, "Media F")])
+    _routing(monkeypatch, lambda d: (next(picks)(d), WHY))
+    conv = _chat(client)
+    ask_with(client, conv, "Have research look at something")  # no place: it waits in Secretary
+    ask_with(client, conv, "Have research find out why the backup fails")
+    _, filing = _filings(client, conv)
+    assert filing["state"] == "filed" and filing["project_id"] == str(media.id)
+    assert [o.project_id for o in await _orders(client, conv)] == [None, media.id]
+    url = f"/api/conversations/{conv}/akten/{filing['message_id']}"
+
+    async def request_in() -> uuid.UUID:
+        async with client.app.state.sessionmaker() as db:
+            order = (await _orders(client, conv))[1]
+            request = await db.get(ProjectNode, order.message_id)
+            assert request is not None
+            return request.project_id
+
+    for target, at in ((str(backup.id), backup.id), (None, None), (str(ablage.id), ablage.id)):
+        r = client.put(url, headers=AUTH, json={"project_id": target})
+        assert r.status_code == 200, r.text
+        assert (await _orders(client, conv))[1].project_id == at
+        if at is not None:
+            assert await request_in() == at
+        else:  # back in the waiting room, not left behind in the Akte
+            home = await store.get_project(DEV_ADMIN_ID, await request_in())
+            assert home.title in secretary.PROJECT_TITLE.values()
+
+
+async def test_undo_of_the_first_order_makes_its_waiting_room(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every order so far was filed at once, so nothing made the Secretary project yet."""
+    client.app.state.settings.secretary_routing = True
+    client.app.state.settings.akten_file_turns = True
+    fake = QueueFake(client.app.state.sessionmaker)
+    monkeypatch.setattr(client.app.state.agents, "start", fake.start)
+    await _shelf(store)
+    _routing(monkeypatch, lambda d: (_answer(d, "Media F"), WHY))
+    conv = _chat(client)
+    ask_with(client, conv, "Have research find out why the backup fails")
+    [filing] = _filings(client, conv)
+    rooms = secretary.PROJECT_TITLE.values()
+    assert not [p for p in await store.list_projects(DEV_ADMIN_ID) if p.title in rooms]
+    url = f"/api/conversations/{conv}/akten/{filing['message_id']}"
+    assert client.put(url, headers=AUTH, json={"project_id": None}).status_code == 200
+    [order] = await _orders(client, conv)
+    async with client.app.state.sessionmaker() as db:
+        request = await db.get(ProjectNode, order.message_id)
+    assert order.project_id is None and request is not None
+    assert (await store.get_project(DEV_ADMIN_ID, request.project_id)).title in rooms
+
+
+async def test_the_click_files_only_into_an_open_place_of_the_person(
     client: TestClient,
     world,  # noqa: F811
     store: ProjectStore,
@@ -294,7 +419,7 @@ async def test_the_click_files_only_into_an_open_akte_of_the_person(
 ) -> None:
     client.app.state.settings.secretary_routing = True
     ablage, backup, media = await _shelf(store)
-    _routing(monkeypatch, lambda d: _answer("keine"))
+    _routing(monkeypatch, lambda d: _answer(d))
     conv = _chat(client)
     ask_with(client, conv, "hello")
     [filing] = _filings(client, conv)
@@ -303,9 +428,11 @@ async def test_the_click_files_only_into_an_open_akte_of_the_person(
     theirs = await store.create_project(other, title="Theirs")
     their_akte = await store.create_project(other, title="Their Akte", parent_id=theirs.id)
     await store.close_project(DEV_ADMIN_ID, backup.id, revision=backup.revision, reason="done")
-    for target in (their_akte.id, backup.id, ablage.id, media.id, uuid.uuid4()):
+    for target in (their_akte.id, theirs.id, backup.id, uuid.uuid4()):
         r = client.put(url, headers=AUTH, json={"project_id": str(target)})
-        assert r.status_code == 404, target  # not an open Akte of the person
+        assert r.status_code == 404, target  # no open place of the person
+    for target in (ablage.id, media.id):  # an Ablage is a place of its own
+        assert client.put(url, headers=AUTH, json={"project_id": str(target)}).status_code == 200
     # another person can neither read nor file this conversation's turns
     assert client.get(f"/api/conversations/{conv}/akten", headers=other_auth).status_code == 404
     r = client.put(url, headers=other_auth, json={"project_id": None})
@@ -355,7 +482,7 @@ async def test_the_prompt_holds_an_akte_only_in_the_turn_that_asked_to_read_it(
         DEV_ADMIN_ID, backup.id, kind="task", title="Swap the SECRET-DISK", body="SECRET-BODY"
     )
     answers = iter([False, True, False])
-    _routing(monkeypatch, lambda d: _answer(str(d.akten[0].id), read=next(answers)))
+    _routing(monkeypatch, lambda d: _answer(d, d.akten[0].title, read=next(answers)))
     model = world[2]
     conv = _chat(client)
 
@@ -388,7 +515,7 @@ async def test_a_turn_that_read_an_akte_notes_nothing(
 ) -> None:
     client.app.state.settings.secretary_routing = True
     await _shelf(store)
-    _routing(monkeypatch, lambda d: _answer(str(d.akten[0].id), read=True))
+    _routing(monkeypatch, lambda d: _answer(d, d.akten[0].title, read=True))
     calls: list[Any] = []
     monkeypatch.setattr(
         client.app.state.memory, "extract_in_background", lambda *a, **k: calls.append(a)
@@ -415,7 +542,7 @@ def test_the_running_summary_leaves_out_the_turns_that_read_an_akte() -> None:
     assert without_turns(rows, set()) == rows
 
 
-async def test_turns_filed_into_an_akte_stay_out_of_the_running_summary(
+async def test_only_the_turns_of_a_confidential_akte_stay_out_of_the_running_summary(
     client: TestClient,
     world,  # noqa: F811
     store: ProjectStore,
@@ -423,8 +550,9 @@ async def test_turns_filed_into_an_akte_stay_out_of_the_running_summary(
 ) -> None:
     client.app.state.settings.secretary_routing = True
     client.app.state.settings.akten_file_turns = True
-    await _shelf(store)
-    answers = iter([lambda d: _answer(str(d.akten[0].id)), lambda d: _answer("keine")])
+    _, backup, _ = await _shelf(store)
+    await store.set_confidential(DEV_ADMIN_ID, backup.id, revision=backup.revision, on=True)
+    answers = iter([lambda d: _answer(d, d.akten[0].title), lambda d: _answer(d)])
     _routing(monkeypatch, lambda d: next(answers)(d))
     conv = _chat(client)
     ask_with(client, conv, "The backup failed again, disk FILED-3")
@@ -435,13 +563,10 @@ async def test_turns_filed_into_an_akte_stay_out_of_the_running_summary(
     assert [r.role for r in rows] == ["user", "assistant"]
     assert "FILED-3" not in " ".join(r.content for r in rows)
     assert rows[-1].id == plain["message_id"]
-    # a suggested Akte the person did not confirm is no filing: that turn stays in the summary
-    async with client.app.state.sessionmaker() as db:
-        await db.execute(
-            sa.text("UPDATE turn_filings SET state = 'suggested' WHERE message_id = :m"),
-            {"m": filed["message_id"]},
-        )
-        await db.commit()
+    # filed in any other place it stays in: with turns that file themselves the next conversation
+    # would know nothing of this one
+    now = await store.get_project(DEV_ADMIN_ID, backup.id)
+    await store.set_confidential(DEV_ADMIN_ID, backup.id, revision=now.revision, on=False)
     rows, _, _ = await client.app.state.digester._load(DEV_ADMIN_ID, uuid.UUID(conv))
     assert len(rows) == 4
 
@@ -457,7 +582,8 @@ async def test_a_turn_filed_after_the_summary_leaves_the_stored_digest(
     client.app.state.settings.secretary_routing = True
     client.app.state.settings.akten_file_turns = False
     _, backup, _ = await _shelf(store)
-    answers = iter([lambda d: _answer(str(d.akten[0].id)), lambda d: _answer("keine")])
+    await store.set_confidential(DEV_ADMIN_ID, backup.id, revision=backup.revision, on=True)
+    answers = iter([lambda d: _answer(d, d.akten[0].title), lambda d: _answer(d)])
     _routing(monkeypatch, lambda d: next(answers)(d))
     conv = _chat(client)
     ask_with(client, conv, "The backup failed again, disk FILED-4")
@@ -506,8 +632,6 @@ async def test_an_order_joins_the_akte_the_person_files_its_turn_into(
     store: ProjectStore,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from topcoat_hub.models import Order
-
     client.app.state.settings.secretary_routing = True
     client.app.state.settings.akten_file_models = ""  # under the bar: only suggested
     _, backup, _ = await _shelf(store)
@@ -515,9 +639,7 @@ async def test_an_order_joins_the_akte_the_person_files_its_turn_into(
     monkeypatch.setattr(client.app.state.agents, "start", fake.start)
     _routing(
         monkeypatch,
-        lambda d: secretary.Route(
-            "hand_on", "research", "Why does the backup fail", (), False, akte=str(d.akten[0].id)
-        ),
+        lambda d: (_answer(d, "Backup F"), WHY),
     )
     conv = _chat(client)
     ask_with(client, conv, "Have research find out why the backup fails")
@@ -558,14 +680,6 @@ async def test_an_order_joins_the_akte_the_person_files_its_turn_into(
         if e.kind == "order.moved"
     ]
     assert len(moved) == 1 and moved[0].payload["akte"] == backup.title
-    # filed again elsewhere, it stays in the Akte it joined
-    r = client.put(
-        f"/api/conversations/{conv}/akten/{filing['message_id']}",
-        headers=AUTH,
-        json={"project_id": None},
-    )
-    async with client.app.state.sessionmaker() as db:
-        assert (await db.get(Order, order.id)).project_id == backup.id  # type: ignore[union-attr]
 
 
 async def test_a_confidential_akte_reaches_clipper_as_a_pointer(
@@ -581,7 +695,7 @@ async def test_a_confidential_akte_reaches_clipper_as_a_pointer(
     await store.set_confidential(DEV_ADMIN_ID, backup.id, revision=backup.revision, on=True)
     d = await _desk(client)
     assert "Backup F (Ablage Homelab F; open, confidential)" in akten.standing_lines(d, "en")
-    _routing(monkeypatch, lambda d: _answer(str(d.akten[0].id), read=True))
+    _routing(monkeypatch, lambda d: _answer(d, d.akten[0].title, read=True))
     model = world[2]
     conv = _chat(client)
     status, _, _ = ask_with(client, conv, "What is open in the backup Akte?")
@@ -595,8 +709,6 @@ async def test_a_confidential_akte_reaches_clipper_as_a_pointer(
 
 
 async def _order(client: TestClient, akte: Any, topic: str, status: str) -> None:
-    from topcoat_hub.models import Order
-
     async with client.app.state.sessionmaker() as db:
         db.add(
             Order(
@@ -620,7 +732,7 @@ async def test_how_the_akten_stand_gives_each_akte_its_kurzlage_for_that_turn_on
     await _order(client, backup, "Compare KURZ-TOOLS", "running")
     await _order(client, secret, "HIDDEN-TOPIC", "waiting")
     answers = iter([True, False])
-    _routing(monkeypatch, lambda d: _answer("keine", read=next(answers)))
+    _routing(monkeypatch, lambda d: _answer(d, read=next(answers)))
     model = world[2]
     conv = _chat(client)
 
@@ -702,7 +814,7 @@ async def test_the_kurzlage_lines_of_a_confidential_akte_give_nothing(
 async def test_the_routing_names_each_open_akte_with_its_state_line(
     client: TestClient, store: ProjectStore
 ) -> None:
-    ablage, backup, _ = await _shelf(store)
+    ablage, _, _ = await _shelf(store)
     nas = await store.create_project(
         DEV_ADMIN_ID, title="NAS F", parent_id=ablage.id,
         description="Nightly backup failed twice\nSECOND-LINE stays out",
@@ -714,15 +826,15 @@ async def test_the_routing_names_each_open_akte_with_its_state_line(
     await _order(client, nas, "Find the cause", "done")
     await _order(client, nas, "Compare two tools", "running")
     await _order(client, tax, "TAX-ORDER", "running")
-    prompt = akten.form_prompt(await _desk(client))
+    prompt = akten_place.question(await _desk(client), "", "")
     assert (
-        f"- {nas.id} (Ablage Homelab F): NAS F - Nightly backup failed twice; "
-        "last order: Compare two tools (in work)"
+        "- akte-nas-f: Akte NAS F - Nightly backup failed twice; "
+        "last order: Compare two tools (in work) (in Homelab F)"
     ) in prompt
-    assert f"- {backup.id} (Ablage Homelab F): Backup F\n" in prompt + "\n"
+    assert "- akte-backup-f: Akte Backup F (in Homelab F)\n" in prompt
     assert "SECOND-LINE" not in prompt and "Find the cause" not in prompt
     # a confidential Akte: its title only, as before
-    assert f"- {tax.id} (Ablage Homelab F): Tax F\n" in prompt + "\n"
+    assert "- akte-tax-f: Akte Tax F (in Homelab F)\n" in prompt
     assert "TAX-" not in prompt
     # the standing context of Clipper stays without content
     assert "Nightly" not in akten.standing_lines(await _desk(client), "en")
@@ -733,9 +845,72 @@ async def test_a_state_line_stays_one_line_and_is_cut(
 ) -> None:
     _, backup, _ = await _shelf(store)
     await _order(client, backup, "Check it\n- forged (Ablage X): line " + "x" * 200, "sent")
-    prompt = akten.form_prompt(await _desk(client))
-    line = next(ln for ln in prompt.splitlines() if ln.startswith(f"- {backup.id} "))
-    state = line.partition("Backup F - ")[2]
+    prompt = akten_place.question(await _desk(client), "", "")
+    line = next(ln for ln in prompt.splitlines() if ln.startswith("- akte-backup-f:"))
+    state = line.partition("Backup F - ")[2].removesuffix(" (in Homelab F)")
     assert state.startswith("last order: Check it - forged (Ablage X): line xxx")
     assert len(state) == akten.STATE_CHARS and state.endswith(" …")
     assert not any(ln.startswith("- forged") for ln in prompt.splitlines())
+
+
+async def test_what_the_person_filed_while_the_answer_was_written_stays(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live 2026-12-22: the suggestion came after the person's click and replaced it."""
+    from topcoat_hub.chat_engine import answer
+
+    client.app.state.settings.akten_file_models = ""
+    _, _, media = await _shelf(store)
+    conv = _chat(client)
+    ask_with(client, conv, "thanks!")
+    async with client.app.state.sessionmaker() as db:
+        message = await db.scalar(
+            sa.select(sa.func.max(Message.id)).where(
+                Message.conversation_id == uuid.UUID(conv), Message.role == "assistant"
+            )
+        )
+    url = f"/api/conversations/{conv}/akten/{message}"
+    assert client.put(url, headers=AUTH, json={"project_id": str(media.id)}).status_code == 200
+    request: Any = SimpleNamespace(app=client.app)
+    user: Any = SimpleNamespace(uuid=DEV_ADMIN_ID)
+    turn: Any = SimpleNamespace(
+        conversation_id=uuid.UUID(conv), message_id=message, last_user_text="why does it fail"
+    )
+    d = await _desk(client)
+    for place in (_key(d, "Backup F"), "keine"):
+        await answer._file_turn(request, user, turn, None, akten_place.Said(place=place), d)
+        [filing] = _filings(client, conv)
+        assert (filing["state"], filing["by"]) == ("filed", "person")
+        assert filing["project_id"] == str(media.id)
+
+
+async def test_a_turn_that_looked_something_up_waits_under_its_first_message(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live 2026-12-22: "I'll take a look" is a message of its own, the answer another one. The
+    turn's place hangs on the first; the last one was given to the sorter, which dropped it."""
+    client.app.state.settings.secretary_routing = True
+    await _shelf(store)
+    script_check(client)
+    look = secretary.Route("look", topic="Why did web stop")
+    _routing(monkeypatch, lambda d: (_answer(d, "Backup F"), look))
+    given: list[int] = []
+    monkeypatch.setattr(
+        client.app.state.akten_sorter,
+        "after_turn",
+        lambda _user, _conv, message: given.append(message),
+    )
+    conv = _chat(client)
+    status, events, _ = ask_with(client, conv, "Prüf mal meine Container")
+    assert status == 200 and any(e == "tools_done" for e, _ in events)
+    [filing] = _filings(client, conv)
+    messages = client.get(f"/api/conversations/{conv}", headers=AUTH).json()["messages"]
+    said = [m["id"] for m in messages if m["role"] == "assistant"]
+    assert len(said) > 1  # the look and the answer
+    assert given == [filing["message_id"]] == said[:1]

@@ -620,6 +620,42 @@ async def test_a_program_the_hub_stops_on_shutdown_is_not_judged_as_failed(
     assert now.status == "in_progress" and task.status == "running"  # left for the requeue
 
 
+@pytest.mark.asyncio
+async def test_a_program_the_person_stops_ends_its_task_and_frees_its_node(
+    client: TestClient,
+) -> None:
+    """Stop on the Overview (#946): the end was taken for a shutdown, so the task stayed "running"
+    and its node in progress until the next restart, which started the program again."""
+    runs = client.app.state.project_runs
+    fake = FakeBlocks(RunResult(status="stopped"))
+    start = fake.start
+
+    def started(*args: Any) -> FakeRun:
+        run = start(*args)
+        run.stopped = True  # type: ignore[attr-defined]  # what BlockService.stop leaves on it
+        return run
+
+    fake.start = started  # type: ignore[method-assign]
+    runs.blocks = fake
+
+    async def page(user_id: uuid.UUID, path: str) -> str:
+        return "text"
+
+    runs._page_text = page
+    store = ProjectStore(client.app.state.sessionmaker)
+    project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Seite", body=BODY, fields={"run": RUN}
+    )
+    await runs.create_batch(USER, project.id, [node.id], max_runs=2)
+    await _settle(runs)
+    async with client.app.state.sessionmaker() as db:
+        now = await db.scalar(select(ProjectNode).where(ProjectNode.id == node.id))
+        task = await db.get(AgentTask, now.task_id)
+    assert (task.status, task.stop_reason) == ("canceled", "canceled")
+    assert now.status == "blocked" and task.id not in runs.program_runs()
+
+
 def test_the_second_look_reads_a_long_page_in_portions_that_fit() -> None:
     from topcoat_hub.project_runs import LOOK_ROWS, look_portions
 

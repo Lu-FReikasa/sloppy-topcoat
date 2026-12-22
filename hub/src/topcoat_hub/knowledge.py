@@ -339,6 +339,23 @@ class KnowledgeService:
             self.start(owner, source_id)
         return len(pairs)
 
+    async def embedder_switched(self) -> None:
+        """After the hub took another embedding model. Right after a start that comes before every
+        node is back: a source whose node is away gets its missing vectors only (they need no node)
+        and keeps its state, instead of an error that would stand until the next periodic run."""
+        async with self._sm() as db:
+            rows = (await db.scalars(select(KnowledgeSource))).all()
+            todo = [(s.user_id, s.id, s.node_id) for s in rows if s.status != "indexing"]
+        away: list[tuple[uuid.UUID, uuid.UUID]] = []
+        for owner, source_id, node_id in todo:
+            if node_id is None or self._tools.sessions.is_connected(node_id):
+                self.start(owner, source_id)
+            else:
+                away.append((owner, source_id))
+        for owner, source_id in away:
+            async with self._sm() as db:
+                await self._reembed(KnowledgeStore(db, owner), source_id)
+
     async def scheduler(self) -> None:
         interval = self._settings.knowledge_reindex_seconds
         while True:
