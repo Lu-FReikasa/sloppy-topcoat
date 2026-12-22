@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from tests.test_issue_fixes import ADMIN, GOOD, USER, FakeTools, _issue, _service, settled
 from topcoat_hub import issue_fixes as fx
-from topcoat_hub.models import AgentTask
+from topcoat_hub.models import AgentTask, Node
 from topcoat_hub.tools import Caller, ToolError
 
 FIX_PATH = GOOD["edits"][0]["path"]
@@ -25,11 +25,15 @@ class Workshop(FakeTools):
         super().__init__(**kw)
         self.branch, self.changed = "topcoat/live", list[str]()
         self.breaks: dict[str, Any] = {}
+        self.kept: set[str] = set()  # branches with a commit in the workshop's own repository
+        self.folders: dict[str, list[str]] = {}  # what repo.list finds in a new folder
 
     async def _maybe_break(self, cap: str) -> dict[str, Any] | None:
         fault = self.breaks.pop(cap, None)
         if isinstance(fault, Exception):
             raise fault
+        if isinstance(fault, dict):
+            return {"ok": False, "error": fault}
         return {"ok": False, "error": {"message": fault}} if fault else None
 
     async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: dict[str, Any]) -> Any:
@@ -40,7 +44,13 @@ class Workshop(FakeTools):
                 return {"ok": False, "error": {"message": "the worktree has changes"}}
             self.branch, self.changed = f"topcoat/{data['topic']}", []
         if cap == "repo.commit":
+            if self.branch in self.kept:
+                message = "git push: rejected (non-fast-forward)"
+                return {"ok": False, "error": {"code": "capability_failed", "message": message}}
+            self.kept.add(self.branch)
             self.changed = []
+        if cap == "repo.list":
+            return {"ok": True, "output": {"files": self.folders.get(data["path"], [])}}
         out = await super().invoke(caller, node, cap, data)
         if cap == "repo.status":
             out["output"] |= {
@@ -72,6 +82,7 @@ class Workshop(FakeTools):
         ("repo.test_start", "this node already runs 3 test runs: wait for one to end"),
         ("repo.test_status", 'no test run "a" of repository "x" on this node'),
         ("repo.start", "git checkout did not finish in 1m0s"),
+        ("repo.commit", {"code": "capability_failed", "message": "git commit: no space left"}),
     ],
 )
 async def test_a_workshop_that_is_away_or_busy_leaves_the_draft_waiting(
@@ -186,13 +197,36 @@ async def test_a_node_that_is_back_gets_its_workshop_on_the_live_code(client: Te
     await settled(service)
     tools.branch = str((await service.get(USER, fix.id)).branch)  # the hub stopped in the middle
     tools.changed = [f"M {FIX_PATH}"]
+    await service._set(fix.id, commit=None)  # ... before the commit
     await service.resume()
     await settled(service)
     assert tools.branch == "topcoat/live" and tools.changed == []
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("where", ["somebody-else", "the-fix"])
+@pytest.mark.parametrize("extra", [[], ["hub/src/topcoat_hub/fresh/by_hand.py"]])
+async def test_a_new_folder_of_a_cut_off_draft_is_looked_into(
+    client: TestClient, extra: list[str]
+) -> None:
+    """git names a folder that is new as a whole, not the draft's file in it."""
+    issue = await _issue(client)
+    tools = Workshop()
+    service = _service(client, tools)
+    new = "hub/src/topcoat_hub/fresh/a.py"
+    fix = await service.create(USER, issue.id, None, "x", [], [{"path": new, "content": "a = 1\n"}])
+    tools.branch, tools.changed = (
+        f"topcoat/issue-x-{fix.id.hex[:6]}",
+        ["? hub/src/topcoat_hub/fresh/"],
+    )
+    tools.folders = {"hub/src/topcoat_hub/fresh": [new, *extra]}
+    await service._set(fix.id, branch=tools.branch, state="failed", decided_by=USER)
+    await service.resume()
+    await settled(service)
+    assert tools.branch.startswith("topcoat/issue-x") if extra else tools.branch == "topcoat/live"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("where", ["somebody-else", "the-fix", "after-its-commit"])
 async def test_changes_that_are_not_the_drafts_stay_and_the_draft_waits(
     client: TestClient, where: str
 ) -> None:
@@ -203,15 +237,91 @@ async def test_changes_that_are_not_the_drafts_stay_and_the_draft_waits(
     await service.apply(ADMIN, old.id)
     await settled(service)
     branch = str((await service.get(USER, old.id)).branch)
-    tools.branch = branch if where == "the-fix" else "topcoat/work-1"
-    tools.changed = ["M hub/src/topcoat_hub/by_hand.py"]
+    tools.branch = "topcoat/work-1" if where == "somebody-else" else branch
+    theirs = f"M {FIX_PATH if where == 'after-its-commit' else 'hub/src/topcoat_hub/by_hand.py'}"
+    if where == "the-fix":
+        await service._set(old.id, commit=None)
+    tools.changed = [theirs]
     fix = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
     await service.apply(ADMIN, fix.id)
     await settled(service)
-    assert tools.changed == ["M hub/src/topcoat_hub/by_hand.py"]
+    assert tools.changed == [theirs]
     waiting = await service.get(USER, fix.id)
     assert waiting.state == "draft" and "unsaved changes" in str(waiting.error)
     assert service.runs.started == []
+
+
+# --- a waiting draft that a scope applies (D144) -----------------------------------------------
+
+
+async def _scoped(client: TestClient, service: fx.FixService, name: str) -> Any:
+    from topcoat_hub import fix_selftest
+    from topcoat_hub.project_store import ProjectStore
+
+    issue = await _issue(client)
+    async with client.app.state.sessionmaker() as db:
+        if await db.get(Node, service.tools.node) is None:
+            db.add(Node(id=service.tools.node, name=f"dev-{service.tools.node.hex[:6]}",
+                        os="linux", arch="amd64", config={}, config_hash="x",
+                        public_key=service.tools.node.hex, state="available"))  # fmt: skip
+            await db.commit()
+    await ProjectStore(client.app.state.sessionmaker).create_mandate(
+        USER, issue.project_id, repo=fx.LIVE_REPO, push=False, days=fix_selftest.DAYS,
+        branch=fix_selftest.selftest_branch(issue.number), actions=[fix_selftest.ACTION],
+    )  # fmt: skip
+    return await service.create(
+        USER, issue.id, await _run_of(client, "issue_fix"), name, GOOD["edits"], []
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_draft_whose_runs_keep_breaking_off_is_not_started_for_ever(
+    client: TestClient,
+) -> None:
+    """A test that hangs, or that takes the node down, looks like the workshop's fault each time."""
+    tools = Workshop(test_state="timed_out_idle")
+    service = _service(client, tools)
+    fix = await _scoped(client, service, "hangs")
+    for _ in range(fx.AUTO_RETRIES + 3):  # a node connects, over and over
+        await service.resume()
+        await settled(service)
+    assert sum(1 for c in tools.calls if c[1] == "repo.test_start") == fx.AUTO_RETRIES + 1
+    waiting = await service.get(USER, fix.id)
+    assert waiting.state == "draft" and "waits for a click" in str(waiting.error)
+    assert waiting.tests["state"] == "timed_out_idle" and waiting.tests["output"]
+    assert service.runs.started == []
+    tools.test_state = "passed"
+    await service.apply(ADMIN, fix.id)
+    await settled(service)
+    assert (await service.get(USER, fix.id)).state == "passed"
+
+
+@pytest.mark.asyncio
+async def test_every_draft_that_waited_for_the_node_gets_its_turn(client: TestClient) -> None:
+    service = _service(client, Workshop())
+    waiting = [await _scoped(client, service, n) for n in ("first", "second", "third")]
+    for fix in waiting:
+        await service._infra(fix.id, "the node is not connected")
+    await service.resume()  # one connect
+    await settled(service)
+    assert [(await service.get(USER, f.id)).state for f in waiting] == ["passed"] * 3
+
+
+@pytest.mark.asyncio
+async def test_an_older_node_that_takes_one_file_runs_them_one_by_one(client: TestClient) -> None:
+    class Older(Workshop):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap == "repo.test_start" and "paths" in data:
+                raise ToolError(422, "invalid_input", "('paths' was unexpected)")
+            return await super().invoke(caller, node, cap, data)
+
+    issue = await _issue(client)
+    tools = Older()
+    service = _service(client, tools)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    repo = {"repo": fx.LIVE_REPO}
+    # None: the caller runs them one by one
+    assert await service._start_quick(ADMIN, tools.node, fix, repo, ["a.py", "b.py"]) is None
 
 
 # --- a draft that does not fit the live code ---------------------------------------------------
