@@ -643,7 +643,7 @@ user that can only read. Off until you switch it on, per node. Docker state stay
 short (the assistant cannot look) or too long (`find -exec`, `awk system()` … run anything). So the
 node does not filter commands. It hands the command line to a systemd *socket unit* that runs it as
 `topcoat-ro`: no sudo, no `docker`/`sudo`/`shadow` group, no write permission anywhere
-(`ProtectSystem=strict`), no network (`RestrictAddressFamilies=AF_UNIX AF_NETLINK`: nothing can be
+(`ProtectSystem=strict`), no network (`RestrictAddressFamilies=AF_NETLINK`: nothing can be
 sent out, which also stops a log line that talks the assistant into "curl this"), no `/home`,
 `/root`, node data or SSH host keys, 256 MB / 64 tasks, killed after 70 s. A command that tries to
 change something fails at the operating system. The node (with `NoNewPrivileges`) stays
@@ -669,12 +669,11 @@ backups. Fix each: `chmod o-r FILE` or put the directory in `HIDE_PATHS`. The no
 masks most credentials in the output as well, but it is the second line of defence. Processes
 and their command lines are visible (`ps`), the journal too (group `systemd-journal`).
 
-**Local sockets.** The unit allows Unix sockets (the shell talks to the node through one, and tools
-like `systemctl status` need D-Bus), so the read user can connect to every socket file it may write
-and to every abstract socket (`@name`, no file permissions). A program behind such a socket acts for
-whoever connects. The `audit` run lists both: check that each listed service only answers questions
-or checks who asks. Otherwise remove the write permission for others (`chmod o-w`, or the service's
-own socket settings) or put the socket in `HIDE_PATHS`.
+**Local sockets.** The unit lets the command open netlink sockets only (`ss`, `ip`), no Unix socket: the
+connection to the node is handed to it open. Programs that ask a service over D-Bus (`systemctl status`,
+`loginctl`) therefore say that they cannot connect; `journalctl` reads the files itself and works, and
+`service.*` answers for services. After an update of the script run it once more on each server; `audit` says
+whether the installed unit is the current one.
 
 **Switch it on (GUI, node page → config; or `PUT /api/nodes/{id}/config`):** in `tools` add
 `"shell_socket": "/run/topcoat-readshell.sock"`, and add `"shell.read"` to the node's

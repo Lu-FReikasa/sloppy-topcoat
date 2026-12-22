@@ -30,6 +30,42 @@ def test_unit_paths_are_optional_and_have_no_globs() -> None:
             assert not re.search(r"[*?\[]", path), f"{path}: systemd does not expand globs here"
 
 
+def _unit() -> dict[str, str]:
+    """The [Service] settings the script writes for one command."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    body = text.split('topcoat-readshell@.service" 0644 <<EOF', 1)[1]
+    lines = re.split(r"\r?\n", re.split(r"\r?\nEOF\r?\n", body, maxsplit=1)[0])
+    return dict(ln.split("=", 1) for ln in lines if "=" in ln and not ln.startswith("#"))
+
+
+def test_the_command_opens_netlink_sockets_only() -> None:
+    unit = _unit()
+    assert unit["RestrictAddressFamilies"].split() == ["AF_NETLINK"]
+    # the same for 32-bit system calls and for sockets opened through io_uring
+    assert unit["SystemCallArchitectures"] == "native"
+    assert unit["SystemCallFilter"].startswith("~") and "io_uring_setup" in unit["SystemCallFilter"]
+    assert unit["SystemCallErrorNumber"] == "EPERM"  # an error for the command, not its end
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash")
+@pytest.mark.parametrize(
+    ("line", "opens"),
+    [
+        ("RestrictAddressFamilies=AF_NETLINK", False),
+        ("RestrictAddressFamilies=AF_UNIX AF_NETLINK", True),
+        ("", True),
+    ],
+)
+def test_audit_knows_whether_the_installed_unit_is_the_current_one(
+    tmp_path: Path, line: str, opens: bool
+) -> None:
+    unit = tmp_path / "unit.service"
+    unit.write_text(f"[Service]\n{line}\n")
+    script = f"source {shlex.quote(str(SCRIPT))}\nunit_opens_unix_sockets {shlex.quote(str(unit))}"
+    done = subprocess.run(["bash", "-c", script], check=False)
+    assert (done.returncode == 0) is opens
+
+
 def test_hide_paths_get_the_optional_prefix() -> None:
     text = SCRIPT.read_text()
     assert 'case $p in -*) ;; *) p="-$p" ;; esac' in text
