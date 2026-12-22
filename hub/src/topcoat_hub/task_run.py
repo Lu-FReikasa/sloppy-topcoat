@@ -12,12 +12,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from topcoat_hub import applications
+from topcoat_hub import applications, work_repo
 
 APPLICATIONS = applications.task_targets()
 MODES = ("read", "write")
 FREE = "free"  # program "free": a free agent run whatever the task looks like
-KEYS = ("application", "mode", "result", "program", "models", "area", "files", "page")
+KEYS = ("application", "mode", "result", "program", "models", "area", "files", "page", "repo")
 
 _PROGRAM = re.compile(r"^[a-z][a-z0-9_]{0,60}$")
 _ROLE = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
@@ -29,7 +29,8 @@ MAX_TEXT = 200
 
 
 # the JSON schema of ``run`` for tools that write a task (project_tools, project_changesets);
-# ``check`` holds the same rules and names the key it refuses
+# ``check`` holds the same rules and names the key it refuses. ``repo`` is left out: only the
+# measuring scripts set it, no model does
 SCHEMA: dict[str, Any] = {
     "type": ["object", "null"],
     "description": "How the task is run: application (where it is done), mode (write: it may "
@@ -75,6 +76,7 @@ class TaskRun:
     area: str | None = None
     files: list[str] = field(default_factory=list)
     page: str | None = None
+    repo: str | None = None  # a measuring repository instead of the live code (work_repo.py)
 
     @property
     def writes(self) -> bool:
@@ -146,6 +148,12 @@ def check(run: Any) -> dict[str, Any] | None:
             out[key] = [f.strip("`") for f in _texts(key, value, MAX_FILES)]
         elif key == "page":
             out[key] = _text(key, value)
+        elif key == "repo":
+            if not work_repo.is_eval(value):
+                raise RunError(
+                    f"run.repo must be a measuring repository ({work_repo.EVAL_PREFIX}…)"
+                )
+            out[key] = value
     return out or None
 
 
