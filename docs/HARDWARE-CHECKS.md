@@ -105,6 +105,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `node/internal/tools/cap_kuma.go` | a running Uptime Kuma | `kuma.monitors` |
 | `node/internal/tools/cap_unraid.go` | the columns of Unraid's `var.ini`, `disks.ini` and `diskload.ini` on a real array (parity check, mover, spun-down disks) | `unraid.array` on tools-server |
 | `node/internal/tools/cap_omada.go` | the Omada firmware's logs and events | `omada.events`, `omada.alerts`, `omada.audit_logs` |
+| `node/internal/tools/cap_omada_topology.go` | the node reading it (the four paths and their shapes were read by hand from a 5.15 controller on 2026-12-22) | `omada.topology` |
 | `node/internal/tools/cap_digest_test.go` | the Plex, Jellyfin, Docker and journal line formats of `logs.digest` (placeholder fixtures, D133 §9) | `logs.digest` on a node with each source; live case U7 |
 | `node/internal/workshop/docker.go` | reading a watched run's log (needs a readable log driver) | `repo.test` with an idle timeout on the dev node |
 | `node/internal/workshop/browser.go` | starting the browser session container | a `browser.audit` run |
