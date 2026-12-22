@@ -23,7 +23,9 @@ Since node build 0.2.23, docker.logs failed on ``lines: 1000`` (the node takes a
   unless ``regex`` is true (live U5 u-v1222: four logs.search calls with ``.*`` read 2000 lines of a
   log full of errors, matched none, and the answer said there were none). No log line holds those
   characters by themselves, so the call is made with ``regex: true``, which the model may set
-  itself. An explicit ``regex: false`` and a pattern that is no regular expression stay.
+  itself. An explicit ``regex: false`` and a pattern that is no regular expression stay, and so
+  does a files.search with ``all``: ``regex`` counts for those terms too, so "film (1080p)" would
+  match nothing (the node reads a ``.*`` in the pattern as a regular expression there anyway).
 * ``until_fix`` (#754): a tool that takes ``since`` but not ``until`` (windows.events and
   media.history on nodes before 0.2.29) refused a call with ``until`` although its intent is
   clear. ``until`` is left out and the note says the read runs from since to now, so later
@@ -304,6 +306,8 @@ def wildcard_fix(
         return call_input, []
     pattern = call_input.get("pattern")
     if "regex" not in properties or call_input.get("regex") is not None:
+        return call_input, []
+    if call_input.get("all"):  # further terms, written as plain text: regex would change them too
         return call_input, []
     if not isinstance(pattern, str) or not _WILDCARD.search(pattern):
         return call_input, []

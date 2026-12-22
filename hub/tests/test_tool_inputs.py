@@ -1,6 +1,10 @@
 """Inputs a model gets slightly wrong are put right before the call (live Verwaltung data
 2026-12-06: docker.logs with lines 1000 and with a pattern)."""
 
+from fastapi.testclient import TestClient
+
+from tests.test_agent import finish, start, tool, use, wait_for
+from tests.test_tools import tools_node
 from topcoat_hub.tool_inputs import (
     blank_text,
     events_fix,
@@ -213,8 +217,23 @@ def test_a_plain_or_deliberate_pattern_stays() -> None:
         {"pattern": "a\\.*"},
         {"pattern": "(.*"},  # no regular expression
         {"level": "error"},
+        # regex would also change how files.search reads the terms in all
+        {"pattern": "error.*", "all": ["film (1080p)"]},
     ):
         assert wildcard_fix("logs.search", call, SEARCH) == (call, [])
     call = {"pattern": ".*"}  # a tool without regex
     assert wildcard_fix("files.list", call, {"properties": {"pattern": {}}}) == (call, [])
     assert wildcard_fix("files.list", call, None) == (call, [])
+
+
+def test_the_node_gets_a_wildcard_search_as_a_regular_expression(
+    client: TestClient, connect
+) -> None:
+    _, node = tools_node(client, connect, "tools-a", files=True)
+    node.capability_answers["logs.search"] = {"matches": [], "total_matches": 0}
+    use(client, tool("tools-a", "logs.search", pattern=".*"), finish())
+    t = wait_for(client, start(client).json()["id"], "done")
+    calls = [c["input"] for c in node.capability_calls if c["capability"] == "logs.search"]
+    assert calls == [{"pattern": ".*", "regex": True}]
+    obs = next(s["data"] for s in t["steps"] if s["kind"] == "observation")
+    assert "set regex=true for .*" in obs["text"]
