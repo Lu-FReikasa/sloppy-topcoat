@@ -1306,7 +1306,7 @@
         {"key":"pools.probing","kind":"button","en":"Testing…","de":"Prüfe…","tab":"distribution","section":"pools.disconnected","help":{"en":"Short test of a tool call and of an embedding on this node","de":"Kurzer Test mit einem Werkzeugaufruf und einer Einbettung auf diesem Node"}},
         {"key":"pools.probe","kind":"button","en":"Prove","de":"Prüfen","tab":"distribution","section":"pools.disconnected","help":{"en":"Short test of a tool call and of an embedding on this node","de":"Kurzer Test mit einem Werkzeugaufruf und einer Einbettung auf diesem Node"}},
         {"key":"pools.save","kind":"button","en":"Save pools","de":"Pools speichern","tab":"distribution","section":"pools.disconnected"},
-        {"key":"scheduling.heading","kind":"section","en":"Who does what","de":"Wer macht was","tab":"distribution"},
+        {"key":"scheduling.heading","kind":"section","en":"Distribution","de":"Verteilung","tab":"distribution"},
         {"key":"scheduling.appsHeading","kind":"section","en":"Applications","de":"Anwendungen","tab":"distribution"},
         {"key":"scheduling.priorityOf","kind":"choice","en":"Priority of {{name}}","de":"Priorität von {{name}}","tab":"distribution","section":"scheduling.appsHeading"},
         {"key":"scheduling.modelsOf","kind":"section","en":"Models, best first","de":"Modelle, das beste zuerst","tab":"distribution"},

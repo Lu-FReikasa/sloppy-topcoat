@@ -2192,7 +2192,7 @@
     "deleteFrom": "Delete {{model}} on {{node}}"
   },
   "scheduling": {
-    "heading": "Who does what",
+    "heading": "Distribution",
     "intro": "Which model and which machine each application uses. One row per application; a row that names models or machines decides for its application, an empty row leaves the choice to the hub.",
     "pauseHeading": "Background work",
     "notPaused": "Running: summaries, memory care and the second look work when a node is free.",

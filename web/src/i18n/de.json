@@ -2192,7 +2192,7 @@
     "deleteFrom": "{{model}} auf {{node}} löschen"
   },
   "scheduling": {
-    "heading": "Wer macht was",
+    "heading": "Verteilung",
     "intro": "Welches Modell und welchen Node jede Anwendung nutzt. Eine Zeile pro Anwendung; eine Zeile mit Modellen oder Nodes entscheidet für ihre Anwendung, eine leere Zeile überlässt die Wahl dem Hub.",
     "pauseHeading": "Hintergrundarbeit",
     "notPaused": "Läuft: Zusammenfassungen, Gedächtnispflege und Zweitprüfung arbeiten, wenn ein Node frei ist.",
