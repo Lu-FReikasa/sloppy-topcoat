@@ -456,7 +456,12 @@ async def projects_marked(
         return True
     writers = select(ProjectEvent.agent_task_id).where(
         ProjectEvent.user_id == user_id,
-        ProjectEvent.project_id.in_(ids),
+        # by node as well: an order that joins an Akte brings its nodes along, their lines stay
+        # in the project they were written in
+        or_(
+            ProjectEvent.project_id.in_(ids),
+            ProjectEvent.node_id.in_(nodes.with_only_columns(ProjectNode.id)),
+        ),
         ProjectEvent.agent_task_id.is_not(None),
     )
     tasks = select(AgentTask.id).where(
