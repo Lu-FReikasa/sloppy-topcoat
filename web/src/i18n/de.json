@@ -5252,7 +5252,27 @@
     "fromHit": "ab dem Suchtreffer",
     "moreEntries": "Weitere Einträge",
     "readOn": "Weiterlesen",
-    "unavailable": "gerade nicht erreichbar"
+    "unavailable": "gerade nicht erreichbar",
+    "placeAway": "{{path}} lässt sich nicht zeigen: Der Rechner ist nicht verbunden oder liest gerade keine Dateien.",
+    "suggestion": "Vorgeschlagene Änderung",
+    "suggestionOld": "Die Zeilen jetzt",
+    "suggestionNew": "Die Zeilen stattdessen",
+    "suggestionRemove": "Nichts: Die Zeilen entfernen.",
+    "suggestionNote": "Dateien liest nur. Die Änderung machst du in deinem eigenen Editor auf dem Rechner.",
+    "suggestionCopy": "Neue Zeilen kopieren",
+    "suggestionClose": "Vorschlag ausblenden",
+    "placeMoved": "Diese Zeilen (sie standen in {{from}} bis {{to}}) sind nicht mehr in der Datei: Sie hat sich seit dem Vorschlag geändert."
+  },
+  "openPlace": {
+    "suggestion": "Die vorgeschlagene Änderung: Du machst sie selbst",
+    "line": "Zeile {{from}}",
+    "lines": "Zeile {{from}} bis {{to}}",
+    "settings": "Die Einstellungsseite von {{node}}",
+    "open": "Stelle öffnen",
+    "openSettings": "Einstellungsseite öffnen",
+    "again": "Noch einmal öffnen",
+    "againSettings": "Einstellungsseite noch einmal öffnen",
+    "opened": "Geöffnet"
   },
   "kb": {
     "title": "Wissensbasis",

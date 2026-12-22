@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
+import { openPlace } from "../files/place";
 import { formatDateTime } from "../format";
 import { tasksHref } from "../route";
 import type { AgentProposal, FolderRelease, RestartTarget } from "../types";
@@ -34,13 +35,18 @@ export function ProposalCard({
   const [checking, setChecking] = useState(false);
   const isGuide = p.capability === GUIDE;
   const isRelease = p.kind === "folder_release";
+  // a way to a place, not an action (D139 item 4)
+  const isPlace = p.kind === "open_place";
+  const toSettings = p.input.place === "node_settings";
 
   async function decide(kind: "execute" | "refuse") {
     setBusy(true);
     setError(null);
     try {
-      if (kind === "execute") await api.executeProposal(p.id);
-      else await api.refuseProposal(p.id);
+      if (kind === "execute") {
+        const done = await api.executeProposal(p.id);
+        if (isPlace) openPlace(done.result?.output);
+      } else await api.refuseProposal(p.id);
       onChanged();
     } catch (err) {
       if (!(err instanceof UnauthorizedError))
@@ -96,7 +102,11 @@ export function ProposalCard({
             <code>{p.capability}</code> {t("proposal.on", { node: p.node })}
           </h3>
           <span className={`badge badge-proposal-${p.status}`}>
-            {t(`proposal.status.${p.status}`)}
+            {t(
+              isPlace && p.status === "executed"
+                ? "openPlace.opened"
+                : `proposal.status.${p.status}`,
+            )}
           </span>
         </div>
         {p.kind === "node_action" && (
@@ -113,18 +123,21 @@ export function ProposalCard({
             <code>{String(p.input.path ?? "")}</code>
           </p>
         )}
+        {isPlace && <PlaceLine proposal={p} />}
         {isGuide ? (
           <>
             <p className="muted small">{t("guide.intro")}</p>
             <GuideSteps proposal={p} />
           </>
-        ) : isRelease ? null : (
+        ) : isRelease || isPlace ? null : (
           <code className="event-data">{JSON.stringify(p.input)}</code>
         )}
         {p.target && <TargetNow target={p.target} />}
         {p.preview && !isGuide && (
           <details open className="proposal-preview">
-            <summary>{t("proposal.preview")}</summary>
+            <summary>
+              {t(isPlace ? "openPlace.suggestion" : "proposal.preview")}
+            </summary>
             <pre className="diff">{p.preview}</pre>
           </details>
         )}
@@ -147,20 +160,31 @@ export function ProposalCard({
         )}
         {pending && (
           <div className="dialog-actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() => void decide("execute")}
-            >
-              {busy
-                ? t("proposal.running")
-                : isGuide
-                  ? t("guide.showMe")
-                  : isRelease
-                    ? t("folderRelease.release")
-                    : t("proposal.run")}
-            </button>
+            {isPlace ? (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() => void decide("execute")}
+              >
+                {t(toSettings ? "openPlace.openSettings" : "openPlace.open")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() => void decide("execute")}
+              >
+                {busy
+                  ? t("proposal.running")
+                  : isGuide
+                    ? t("guide.showMe")
+                    : isRelease
+                      ? t("folderRelease.release")
+                      : t("proposal.run")}
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}
@@ -185,7 +209,16 @@ export function ProposalCard({
         {p.status === "executed" && isRelease && (
           <ReleaseDone api={api} proposal={p} onChanged={onChanged} />
         )}
-        {p.status === "executed" && !isGuide && !isRelease && (
+        {p.status === "executed" && isPlace && (
+          <div className="dialog-actions">
+            <button type="button" onClick={() => openPlace(p.result?.output)}>
+              {t(
+                toSettings ? "openPlace.againSettings" : "openPlace.again",
+              )}
+            </button>
+          </div>
+        )}
+        {p.status === "executed" && !isGuide && !isRelease && !isPlace && (
           <>
             <p className="notice">{t("proposal.done")}</p>
             <pre>{JSON.stringify(p.result?.output ?? {}, null, 2)}</pre>
@@ -212,6 +245,26 @@ export function ProposalCard({
         )}
       </article>
     </TrustedSurface>
+  );
+}
+
+/** Where the card goes: the file and its lines, or the settings page of the node. */
+function PlaceLine({ proposal: p }: { proposal: AgentProposal }) {
+  const { t } = useTranslation();
+  const { place, path, from, to } = p.input;
+  if (place === "node_settings")
+    return (
+      <p data-testid="proposal-place">
+        {t("openPlace.settings", { node: p.node })}
+      </p>
+    );
+  return (
+    <p className="folder-release-path" data-testid="proposal-place">
+      <code>{String(path ?? "")}</code>{" "}
+      {from === to
+        ? t("openPlace.line", { from: String(from) })
+        : t("openPlace.lines", { from: String(from), to: String(to) })}
+    </p>
   );
 }
 
