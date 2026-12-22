@@ -22,6 +22,7 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -48,6 +49,7 @@ class AnswerRun:
         self.message_id = message_id
         self.aliases: set[int] = set()
         self.turn = turn
+        self.since = datetime.now(UTC)
         self.events: list[str] = []
         self.finished = False
         # the reader has the whole answer (``done``); the run may go on: a note, a check of the text
@@ -125,6 +127,13 @@ class AnswerRuns:
         if run is not None:
             self._by_message[message_id] = run
             run.aliases.add(message_id)
+
+    def of_person(self, user_id: uuid.UUID) -> list[AnswerRun]:
+        """This person's answers that are being generated, each once (a run has several ids)."""
+        going = {
+            id(r): r for r in self._by_message.values() if r.user_id == user_id and not r.finished
+        }
+        return list(going.values())
 
     def running(self, conversation_id: uuid.UUID) -> AnswerRun | None:
         return next(

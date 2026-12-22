@@ -4418,7 +4418,7 @@
     }
   },
   "home": {
-    "running": "Läuft gerade",
+    "running": "Gerade läuft",
     "runningFailed": "Was gerade läuft, konnte nicht geladen werden.",
     "stop": "Stopp",
     "stopNamed": "Stoppen: {{title}}",
@@ -4433,7 +4433,8 @@
       "pool_zero": "wartet auf einen freien Rechner",
       "pool_one": "wartet auf einen freien Rechner, 1 davor",
       "pool": "wartet auf einen freien Rechner, {{count}} davor",
-      "machine": "wartet auf einen Rechner"
+      "machine": "wartet auf einen Rechner",
+      "nodeAfter": "wartet auf {{node}}, davor: {{before}}"
     },
     "title": "Übersicht",
     "loading": "Lädt …",
@@ -4483,7 +4484,11 @@
       "other": "Weitere Befunde"
     },
     "waitingCount_one": "{{count}} Sache wartet auf dich",
-    "waitingCount": "{{count}} Sachen warten auf dich"
+    "waitingCount": "{{count}} Sachen warten auf dich",
+    "step": {
+      "loading": "lädt das Modell",
+      "waking": "weckt den Rechner"
+    }
   },
   "researchOffer": {
     "start": "Als Recherche starten",
@@ -5501,6 +5506,25 @@
       "edit": "Bearbeitet",
       "import": "Importiert",
       "restore": "Wiederhergestellt"
+    }
+  },
+  "running": {
+    "title": "Gerade läuft",
+    "working": "Wird bearbeitet",
+    "queued": "In der Warteschlange",
+    "background": "Im Hintergrund",
+    "ended": "Gerade beendet",
+    "nothing": "Gerade läuft nichts.",
+    "loading": "Lädt …",
+    "failed": "Was gerade läuft, konnte nicht geladen werden.",
+    "waits_one": "{{count}} Sache wartet auf dich",
+    "waits": "{{count}} Sachen warten auf dich",
+    "percent": "{{count}} %",
+    "counter": "Gerade läuft: {{running}} in Arbeit, {{waiting}} in der Warteschlange",
+    "end": {
+      "done": "fertig",
+      "failed": "gescheitert",
+      "stopped": "gestoppt"
     }
   }
 }

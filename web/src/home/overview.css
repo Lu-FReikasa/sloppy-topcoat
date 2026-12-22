@@ -120,6 +120,12 @@
 .home-why {
   color: var(--warn);
 }
+.work-counter {
+  display: inline-flex;
+  flex: none;
+  gap: 0.6rem;
+  white-space: nowrap;
+}
 .home-stop {
   flex: none;
   margin-right: 0.4rem;

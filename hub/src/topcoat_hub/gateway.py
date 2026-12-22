@@ -897,6 +897,8 @@ class Gateway:
         self.job_log: JobLog | None = None
         self._busy: dict[int, dict[str, Any]] = {}  # what the nodes do for the hub right now
         self._busy_seq = 0
+        # told when a machine takes up or ends work, for the open pages (work_signal.py)
+        self.on_work: Callable[[], None] = lambda: None
         # what an admin set in the GUI (hub_settings) replaces the environment values
         self._policy = NodePolicy()
         self._apply_policy()
@@ -1078,10 +1080,12 @@ class Gateway:
             "since": time.time(),
             **_context_facts(),
         }
+        self.on_work()
         return self._busy_seq
 
     def _untrack(self, key: int) -> None:
         entry = self._busy.pop(key, None)
+        self.on_work()
         if entry is not None and entry.get("kind") != "load":
             now = time.monotonic()
             self._last_used[(entry["node"], entry["model"])] = now
@@ -1593,6 +1597,7 @@ class Gateway:
         finally:
             for key in keys:
                 self._busy.pop(key, None)
+            self.on_work()
         names = ", ".join(woken)
         for name in woken:
             self._wake_failed[name] = time.monotonic()
