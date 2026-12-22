@@ -428,6 +428,75 @@ func TestConcurrentStartsStayWithinMaxProcesses(t *testing.T) {
 	}
 }
 
+// fakeListener is a listener on a port the test names; nothing is bound.
+type fakeListener struct {
+	net.Listener
+	port int
+}
+
+func (l fakeListener) Addr() net.Addr { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: l.port} }
+func (l fakeListener) Close() error   { return nil }
+
+// The system names a port again as soon as nothing listens on it: the part must not hand out one
+// that another start still has, from the hand-out until its server is gone (#586).
+func TestAPortIsHandedOutToOneStartOnly(t *testing.T) {
+	f := setup(t)
+	var named []int // what the system names next
+	f.srv.listen = func() (net.Listener, error) {
+		if len(named) == 0 {
+			return nil, errors.New("no port left")
+		}
+		p := named[0]
+		named = named[1:]
+		return fakeListener{port: p}, nil
+	}
+	want := func(when string, port int, names ...int) {
+		t.Helper()
+		named = names
+		if got, err := f.client.FreePort(); err != nil || got != port {
+			t.Fatalf("%s: got port %d (%v), want %d", when, got, err, port)
+		}
+	}
+	entered, gate := make(chan struct{}), make(chan struct{})
+	f.srv.opts.Start = func(context.Context, string, []string, string, io.Writer) (proc.Process, error) {
+		close(entered)
+		<-gate
+		return &fakeServer{srv: &http.Server{}, done: make(chan struct{})}, nil // has not bound its port
+	}
+
+	want("the first", 40001, 40001)
+	want("handed out, not started", 40002, 40001, 40001, 40002)
+
+	type result struct {
+		p   proc.Process
+		err error
+	}
+	started := make(chan result, 1)
+	key := nodeKey(t)
+	go func() {
+		p, err := f.client.Starter()(context.Background(), f.bin, f.args(40001, key), "", io.Discard)
+		started <- result{p, err}
+	}()
+	select {
+	case <-entered:
+	case r := <-started:
+		t.Fatalf("the start ended early: %v", r.err)
+	}
+	want("start in flight", 40003, 40001, 40003)
+	close(gate)
+	r := <-started
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	want("server running, port not bound yet", 40004, 40001, 40004)
+
+	if err := r.p.Stop(time.Second); err != nil {
+		t.Fatal(err)
+	}
+	<-r.p.Done() // the node has seen the end
+	want("server gone", 40001, 40001)
+}
+
 // skipOffLinux: the part runs only in a Linux container and runner.part is a unix:///path socket;
 // a Windows node never drives one (its temp paths are no such URL, and bind fails on long ones).
 func skipOffLinux(t *testing.T) {
