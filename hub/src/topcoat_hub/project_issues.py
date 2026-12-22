@@ -67,12 +67,19 @@ _ASK_LAST = re.compile(
     re.I,
 )
 _SENTENCE = re.compile(r"[.!?](?=\s|$)|\n")
+# the sentence asks for a new issue, not about one ("mach den Bug weg", "open the ticket page")
+_ASK_NEW = re.compile(
+    r"(?:^\S+|\b(?:eine?[nms]?|an?|als|as))\s+(?:(?:neue\w*|new|eigene\w*|separate)\s+)?"
+    r"(?:issue|bug|bugreport|ticket|fehlerbericht)\b(?![\s-]+(?:fix|page)\b)",
+    re.I,
+)
 # "in der Akte „Garten“", "in der Topcoat Akte": the place the command names
 _PLACE = re.compile(
     r"\b(?:akte|ablage|projekt|project)\s+[\"„“»']([^\"“”«']{1,80})[\"“”«']"
-    r"|\b(?:in|im|unter|into|under)\s+(?:(?:der|dem|the|my|meiner)\s+)?[\"„“»']?"
-    r"(?!(?:der|dem|the|my|meiner|einer|dieser)\b)([\w-]{2,40})[\"“”«']?[\s-]+"
+    r"|\b(?:in|im|unter|into|under)\s+(?:(?:der|dem|die|das|den|the|my|meiner?|meinem?)\s+)?[\"„“»']?"
+    r"(?!(?:der|dem|die|das|den|the|my|meiner?|meinem?|einer?|einem?|dieser?|diesem?)\b)([\w-]{2,40})[\"“”«']?[\s-]+"
     r"(?:akte|ablage|projekt|project)\b"
+    r"|\b(?:projekt|project)\s+((?-i:[A-ZÄÖÜ])[\w-]{1,39})"
     r"|\b(?:akte|ablage)\s+(?!an\b|auf\b|hinzu\b|ein\b)([\w-]{2,40})",
     re.I,
 )
@@ -93,7 +100,7 @@ def asked_text(text: str) -> str | None:
     if rest and _ASK_NOUN.search(first) and _ASK_VERB.search(first):
         return rest
     before, last = _last_sentence(text)
-    if before and _ASK_LAST.match(last) and _ASK_NOUN.search(last) and _ASK_VERB.search(last):
+    if before and _ASK_LAST.match(last) and _ASK_NEW.search(last) and _ASK_VERB.search(last):
         return before
     return None
 

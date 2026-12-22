@@ -569,13 +569,32 @@ _WAKE_ASK = re.compile(
     re.I,
 )
 WAKE_CHARS = 160  # a longer message wants more than a machine woken
+# the wake words without the wish to wake now: a question how or whether, a "not", a later time,
+# Wake-on-LAN as a subject. The packet goes out without a click, so in doubt nothing is sent
+_WAKE_NOT_NOW = re.compile(
+    r"\bwake[\s-]?on[\s-]?lan\b|\bwol\b"
+    r"|\b(?:nicht|nie|niemals|kein\w*|not|never)\b|n\Wt\b"
+    r"|\b(?:wie|warum|wieso|weshalb|wann|ob|wenn|falls|sobald|bevor|how|why|when|whether|if|once"
+    r"|before|sagen|erklär\w*|zeig\w*|prüf\w*|tell|explain|show|check|see)\b"
+    r"|\b(?:morgen|später|nachher|heute abend|nachts|tomorrow|later|tonight)\b"
+    r"|\b(?:um|at)\s+\d|\bin\s+(?:\d+|eine[rm]?|an?|half)\s+(?:sek|min|stund|sec|hour|half|halb)",
+    re.I,
+)
 
 
 def asks_to_wake(text: str) -> bool:
     """Is the message the command to wake something ("Weck node-b", "kannst du node-b für mich
     wecken?")? Not a question about waking ("wann wurde node-b geweckt?")."""
     t = (text or "").strip()
-    return 0 < len(t) <= WAKE_CHARS and bool(_WAKE_ASK.search(t))
+    return 0 < len(t) <= WAKE_CHARS and bool(_WAKE_ASK.search(t)) and not _WAKE_NOT_NOW.search(t)
+
+
+# where a command starts: the message, a new clause, or after "und", "bitte", "can you" and the
+# like; "I have research to do" and "ich gebe viel an die Verwaltung" tell nobody anything
+_COMMAND = (
+    r"(?:^|[.!?,;:\n]|\b(?:und|dann|bitte|and|then|please|clipper|hey|hallo|hi"
+    r"|(?:can|could|would)\s+you)\b)\s*"
+)
 
 
 def delegated_to(text: str, titles: Mapping[str, Sequence[str]]) -> str | None:
@@ -586,11 +605,12 @@ def delegated_to(text: str, titles: Mapping[str, Sequence[str]]) -> str | None:
     for key, names in titles.items():
         name = "|".join(re.escape(n) for n in names if n)
         if name and re.search(
-            rf"\b(?:lass|lasse|lasst|frag|frage|beauftrag|beauftrage|let|have|ask|tell)\s+"
+            rf"{_COMMAND}(?:lass|lasse|lasst|frag|frage|beauftrag|beauftrage|let|have|ask|tell)\s+"
             rf"(?:(?:bitte|mal|einmal|doch|please|the|die|den)\s+)*(?:{name})\b"
-            rf"|\b(?:gib|gebe|schick|schicke|leite|übergib|pass|hand|give)\b[^.?!\n]{{0,60}}"
+            rf"|{_COMMAND}(?:gib|gebe|schick|schicke|leite|übergib|pass|hand|give)\b[^.?!\n]{{0,60}}"
             rf"\b(?:an|to)\s+(?:(?:die|the)\s+)?(?:{name})\b"
-            rf"|(?:^|[.!?\n,]\s*)(?:(?:die|the)\s+)?(?:{name})\s+(?:soll|sollte|should)\b",
+            rf"|(?:^|[.!?\n,]\s*)(?:(?:die|the)\s+)?(?:{name})\s+(?:soll|sollte|should)\b"
+            rf"(?!\s+be\b|[^.!?\n]*\bsein\b)",
             text or "",
             re.I,
         ):
@@ -600,13 +620,22 @@ def delegated_to(text: str, titles: Mapping[str, Sequence[str]]) -> str | None:
 
 # "in meinen Notizen", "in der Akte Optane", "das Sheet zu …": the person names the place itself
 _OWN_STORE = re.compile(
-    r"\b(?:akten?|ablagen?|notiz(?:en)?|wiki|wissensbasis|sheets?|songs?|cases?|areas?|notes?"
-    r"|knowledge base)\b",
+    r"\b(?:akten?|ablagen?|notiz(?:en)?|wiki|wissensbasis|sheets?|knowledge base)\b"
+    # words of everyday English (and "Song"): the person's own only when they say so
+    r"|\b(?:my|meine?[nrms]?)\s+(?:[\w-]+\s+){0,2}(?:songs?|cases?|areas?|notes?)\b"
+    r"|\b(?:songs?|cases?|areas?|notes?)\b[^.?!]{0,30}\b(?:do|have) i\b|\bnotes? (?:about|on)\b",
     re.I,
 )
 _SEE = re.compile(
     r"\b(?:steh(?:t|en)|such\w*|find\w*|les\w*|lies|zeig\w*|sieh\w*|schau\w*|fass\w*|welche[rsmn]?"
     r"|was|gibt es|hab\w*|what|which|find|search|read|show|see|look|summari[sz]e|list|do i have)\b",
+    re.I,
+)
+# a word that wants the thing different, anywhere in the message ("such … und ersetze es")
+_CHANGE_WORD = re.compile(
+    r"\b(?:ersetz|schreib|mach|füg|änder|lösch|entfern|setz|verschieb|benenn|trag|leg|erstell"
+    r"|korrigier|ergänz|streich|transponier)(?:e|en)?\b|\bsoll(?:en|te|ten)?\b"
+    r"|\b(?:replace|write|make|add|delete|remove|move|rename|create|change|correct|transpose)\b",
     re.I,
 )
 
@@ -617,7 +646,9 @@ def names_own_store(text: str) -> bool:
     t = (text or "").strip()
     if not t or len(t) > 300 or _HOWTO.search(t):
         return False
-    return bool(_OWN_STORE.search(t) and _SEE.search(t)) and not asks_for_change(t)
+    if _CHANGE_WORD.search(t):
+        return False  # no plain look: the routing decision stands
+    return bool(_OWN_STORE.search(t) and _SEE.search(t))
 
 
 def asks_for_change(text: str) -> bool:

@@ -291,3 +291,19 @@ def test_an_order_to_sheets_without_its_change_is_sent_back_once(
     task = wait_for(client, client.portal.call(go), "done")
     assert "Nothing is prepared yet" in str(model.calls[2][-1]["content"])
     assert [p["kind"] for p in task["proposals"]] == [sp.SHEET_EDIT]
+
+
+def test_an_order_to_sheets_says_from_the_start_how_the_change_is_handed_in() -> None:
+    """The prompt told the run to answer with a message, which the hub then refused."""
+    from types import SimpleNamespace
+    from typing import Any
+
+    from topcoat_hub.message_service import request_prompt
+
+    node: Any = SimpleNamespace(
+        id="r", message_type="assistant.request", source_app="assistant", target_app="sheets",
+        chain_id="c", body="Remove the extra text", payload={},
+    )  # fmt: skip
+    prompt = request_prompt("Secretary", node)
+    assert prompt.startswith("[request from ")  # what the loop knows an order by
+    assert "sheets.edit" in prompt and "answer with sheets.message.send" not in prompt
