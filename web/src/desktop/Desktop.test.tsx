@@ -17,7 +17,7 @@ import { viewFor, type ProgramView } from "./state";
 import type { ThemeManifest } from "./theme";
 
 /** A hub that keeps the person's preferences like the real one (no clamping needed here). */
-function hub(boot: UiBootstrap, count = { waiting: 0 }, extra: Record<string, unknown> = {}) {
+function hub(boot: UiBootstrap, count = { waiting: 0, notices: 0 }, extra: Record<string, unknown> = {}) {
   let prefs = boot.prefs;
   const mock = mockFetch({
     "GET /api/overview/count": () => jsonResponse(count),
@@ -68,7 +68,7 @@ function desk(open: string[], extra: Partial<DesktopPrefs> = {}): UiBootstrap {
   };
 }
 
-function show(boot: UiBootstrap, admin = true, count?: { waiting: number }) {
+function show(boot: UiBootstrap, admin = true, count?: { waiting: number; notices: number }) {
   const h = hub(boot, count);
   render(
     <Desktop
@@ -460,16 +460,23 @@ describe("Desktop", () => {
     });
   });
 
-  it("says on the Start button how much waits for the person", async () => {
+  it.each([
+    [2, 0, "Start, 2 Sachen warten auf dich", "2"],
+    [0, 3, "Start, Fehler oder Erinnerungen, die du noch nicht gesehen hast", ""],
+    [2, 3, "Start, 2 Sachen warten auf dich, Fehler oder Erinnerungen, die du noch nicht gesehen hast", "2"],
+  ])("says on the Start button what waits (%i) and, without a number, that something failed (%i)", async (waiting, notices, name, number) => {
     const programs = bootstrap([
       workspace("chat", ["page.home", "page.library"], { icon: "tc", title: "Start" }),
       ...PROGRAMS,
     ]);
     show({ ...programs, prefs: { hue: 140, look: "terminal", desktop: { open: ["settings"], minimised: [], focus: "settings", maximised: null, views: {} } } }, true, {
-      waiting: 2,
+      waiting,
+      notices,
     });
-    const button = await screen.findByRole("button", { name: "Start, 2 Sachen warten auf dich" });
-    expect(button.textContent).toContain("2");
+    const button = await screen.findByRole("button", { name });
+    expect(button.querySelector(".nav-badge")?.textContent ?? "").toBe(number);
+    expect(button.textContent).not.toContain("3");
+    expect(button.querySelectorAll(".nav-dot")).toHaveLength(notices > 0 ? 1 : 0);
   });
 
   it("shows one program at a time on a narrow screen", async () => {
