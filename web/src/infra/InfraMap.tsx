@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { usePoll } from "../data/usePoll";
 import { cabling, CARD_W, type Card } from "./layout";
+import type { MachinesView } from "../types";
 import type { InfraEntry, InfraLink, InfraMapView, InfraNetwork, InfraSource } from "./types";
 
 const POLL_MS = 60_000;
@@ -29,7 +30,7 @@ function linkText(l: InfraLink, t: TFunction): string {
 /** The infrastructure map (D154): what hangs on which switch port, which virtual machine runs on
  *  which host and who is in which VLAN. Opening it reads the sources; while it is shown it reads
  *  them once a minute. What the map concluded itself and what could not be read is marked. */
-export function InfraMap({ api }: { api: ApiClient }) {
+export function InfraMap({ api, machines }: { api: ApiClient; machines?: MachinesView | null }) {
   const { t } = useTranslation();
   const [map, setMap] = useState<InfraMapView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +54,8 @@ export function InfraMap({ api }: { api: ApiClient }) {
     // the stored map at once, the fresh one when the sources have answered
     api.infraMap().then((m) => setMap((now) => now ?? m)).catch(() => undefined);
     read();
-  }, [api, read]);
+    // and again once the machines were arranged anew
+  }, [api, read, machines]);
   usePoll(read, POLL_MS);
 
   const byId = useMemo(() => new Map((map?.entries ?? []).map((e) => [e.id, e])), [map]);

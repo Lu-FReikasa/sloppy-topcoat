@@ -1346,6 +1346,7 @@
         {"key":"machines.name","kind":"field","en":"Name of {{key}}","de":"Name von {{key}}","tab":"machines","section":"machines.machines"},
         {"key":"machines.kind","kind":"choice","en":"Kind of {{key}}","de":"Art von {{key}}","tab":"machines","section":"machines.machines"},
         {"key":"machines.host","kind":"choice","en":"Host of {{key}}","de":"Host von {{key}}","tab":"machines","section":"machines.machines"},
+        {"key":"machines.remove","kind":"button","en":"Remove","de":"Entfernen","tab":"machines","section":"machines.machines","help":{"en":"A node can be removed here once no service runs on it and no virtual machine names it as its host.","de":"Entfernen lässt sich ein Node, auf dem kein Dienst läuft und den keine virtuelle Maschine als Host nennt."}},
         {"key":"machines.nodes","kind":"section","en":"Services","de":"Dienste","tab":"machines"},
         {"key":"machines.nodeOn","kind":"choice","en":"Node of {{node}}","de":"Node von {{node}}","tab":"machines","section":"machines.nodes"},
         {"key":"machines.save","kind":"button","en":"Save","de":"Speichern","tab":"machines","section":"machines.nodes"},

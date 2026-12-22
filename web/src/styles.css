@@ -833,6 +833,7 @@ label.check input[type="checkbox"] {
 .dialog-backdrop {
   position: fixed;
   inset: 0;
+  z-index: 30; /* over everything positioned in the page: badges, sticky bars, menus (up to 20) */
   background: rgb(0 0 0 / 45%);
   display: flex;
   align-items: center;
