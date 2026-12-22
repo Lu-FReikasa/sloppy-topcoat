@@ -1997,36 +1997,23 @@ STALE_DAYS = 7  # a change set older than that is counted on the approvals list,
 async def approvals(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
     """What waits for the person's click: fixes that passed the workshop and change sets of the
     agents. Read only; the clicks go to the routes that exist (roll-out, apply, refuse)."""
-    from topcoat_hub import build_info
-    from topcoat_hub.issue_fixes import base_refusal, fix_view
+    from topcoat_hub.issue_fixes import fix_view
+    from topcoat_hub.overview import passed_fixes
 
-    fixes = services(request).fixes
-    await fixes.sync_rollouts()
-    store = _store(request)
+    async with services(request).sessionmaker() as db:
+        found = await passed_fixes(db, services(request).fixes, user.uuid)
     waiting = []
-    # an older draft that passed is no decision once another fix of its issue runs, or the issue
-    # is closed (live 2026-12-18: 2.65, 2.66 and 2.48 showed beside their live fixes)
-    settled = {f.issue_id for f in await fixes.live_fixes(user.uuid)}
-    for f in await fixes.waiting(user.uuid):
-        if f.issue_id in settled:
-            continue
-        item = fix_view(f)
-        try:
-            issue = await store.get_node(user.uuid, f.issue_id)
-        except ProjectError:
-            continue  # its issue is gone: nothing to decide
-        if issue.status in ("done", "dropped"):
-            continue
+    for f in found:
+        item = fix_view(f.row)
         item["issue"] = {
-            "id": str(issue.id),
-            "project_id": str(issue.project_id),
-            "number": issue.number,
-            "title": issue.title,
+            "id": str(f.issue.id),
+            "project_id": str(f.issue.project_id),
+            "number": f.issue.number,
+            "title": f.issue.title,
         }
-        refusal = base_refusal(build_info.BUILD, f.base_commit or "", f"fix-{issue.number}")
-        item["current"] = refusal is None
-        if refusal is not None:
-            item["why"] = refusal[0]
+        item["current"] = f.refusal is None
+        if f.refusal is not None:
+            item["why"] = f.refusal[0]
         waiting.append(item)
     cutoff = datetime.now(UTC) - timedelta(days=STALE_DAYS)
     sets = await _sets(request).pending(user.uuid)
