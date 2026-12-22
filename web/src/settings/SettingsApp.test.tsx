@@ -65,6 +65,23 @@ describe("SettingsApp", () => {
     expect(await screen.findByText("flows here")).toBeTruthy();
   });
 
+  it("shows the approvals to everyone: the scope for sheets, and the folders to who may open them", async () => {
+    const search = () => fireEvent.change(screen.getByRole("searchbox"), { target: { value: "freigabe" } });
+    const hits = () => within(screen.getByRole("list", { name: /Gefundene/ })).getAllByRole("button").map((b) => b.textContent);
+    const { unmount } = render(<SettingsApp api={api()} workspaces={[]} section="approvals" />);
+    expect(screen.getByRole("heading", { level: 1, name: "Freigaben" })).toBeTruthy();
+    expect(screen.getByTestId("sheet-scope")).toBeTruthy();
+    search();
+    expect(hits()).toHaveLength(1);
+    unmount();
+    const pages = [{ key: "approvals" as const, module: "page.file-access", render: () => <p>releases here</p> }];
+    render(<SettingsApp api={api()} workspaces={[]} pages={pages} section="approvals" />);
+    expect(screen.getByTestId("sheet-scope")).toBeTruthy();
+    expect(screen.getByText("releases here")).toBeTruthy();
+    search();
+    expect(hits()).toHaveLength(2);
+  });
+
   it("shows no System to someone who has none of its pages, also when asked for one", () => {
     render(<SettingsApp api={api()} workspaces={[]} section="flows" />);
     expect(screen.queryByText("System")).toBeNull();

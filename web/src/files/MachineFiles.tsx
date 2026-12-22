@@ -330,7 +330,7 @@ export function MachineFiles({
           className="link"
           onClick={() => requestOpen({ module: "page.file-access", props: {} })}
         >
-          {t("fileAccess.title")}
+          {t("settingsApp.section.approvals")}
         </button>
       </header>
       {error && (

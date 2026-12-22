@@ -25,6 +25,8 @@ interface SettingEntry {
   /** A section that is one page: the entry stands for the section, and who may open this module
    *  has it. */
   module?: string;
+  /** One part of a section that everyone has: only who may open this module has it. */
+  needs?: string;
 }
 
 /** The catalogue key of an entry's name. */
@@ -34,7 +36,8 @@ export function settingLabel(e: SettingEntry): string {
 
 /** Is an entry there for this person? */
 export function settingOffered(e: SettingEntry, modules: ReadonlyMap<string, { allowed: boolean }>): boolean {
-  return !e.module || (modules.get(e.module)?.allowed ?? false);
+  const module = e.module ?? e.needs;
+  return !module || (modules.get(module)?.allowed ?? false);
 }
 
 /** The props of page.settings that lead to an entry. */
@@ -60,11 +63,12 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: "assistant-rules", section: "assistant", words: "regeln stile rules styles style" },
   { id: "assistant-advanced", section: "assistant", words: "erweitert advanced system-prompt systemprompt prompt temperatur temperature" },
   { id: "assistant-core", section: "assistant", words: "kern core vorschau preview zuletzt besprochen recent so sieht die ki" },
+  { id: "approvals-sheets", section: "approvals", words: "freigabe freigaben erlauben zurücknehmen widerrufen klick bestätigen sheets noten akkorde approval allow revoke take back click confirm songs chords" },
+  { id: "approvals-folders", section: "approvals", needs: "page.file-access", words: "freigabe freigaben ordner lesen zugriff releases folders read access deny" },
   { id: "apps", section: "apps", words: "anwendungen applications rahmen frame werkzeuge tools heikel sensitive gedächtnis memory" },
   { id: "memory-switch", section: "memory", words: "gedächtnis memory an aus on off notizen notes" },
   { id: "memory-notes", section: "memory", words: "gedächtnis memory notizen notes kern core profil profile tags archiv archive rückfragen" },
   { id: "household", section: "household", words: "haushalt household grundlagen basics feste regeln fixed rules" },
-  { id: "approvals", section: "approvals", module: "page.file-access", words: "freigabe freigaben ordner lesen zugriff releases folders read access deny" },
   { id: "distribution", section: "distribution", module: "page.scheduling", words: "zuständigkeiten pools wer macht was modelle responsibilities scheduling who does what models" },
   { id: "measurements", section: "measurements", module: "page.scheduling", words: "messung bench benchmark tempo qualität speed quality second look zweiter blick modellwechsel switches" },
   { id: "parameters", section: "parameters", module: "page.params", words: "werte tuning grenzen limits werkzeuge tools" },

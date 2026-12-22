@@ -149,7 +149,7 @@ def test_what_people_and_admins_stored_moves_along(migrated_db: str) -> None:
     tag = person.hex[:8]
     prefs = {"hue": 20, "desktop": desk(["research"], {"research": "page.library"})}
     try:
-        command.downgrade(cfg, "sh04_sheet_history")
+        command.downgrade(cfg, "sh05_sheet_scopes")
         with engine.begin() as db:
             db.execute(
                 text(
@@ -221,7 +221,7 @@ def test_what_people_and_admins_stored_moves_along(migrated_db: str) -> None:
             assert grants(readers) == dict.fromkeys(("research", "project", "wiki"), "allow")
             assert grants(closed) == {"research": "allow", "project": "deny", "wiki": "allow"}
         # an older hub writes its own programs again
-        command.downgrade(cfg, "sh04_sheet_history")
+        command.downgrade(cfg, "sh05_sheet_scopes")
         with engine.begin() as db:
             assert not db.scalar(
                 text("SELECT count(*) FROM ui_templates WHERE builtin AND rev > 0")

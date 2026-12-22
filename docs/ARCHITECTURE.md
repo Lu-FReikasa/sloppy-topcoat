@@ -195,6 +195,7 @@ The programs (Chat, Research, Development, Administration, Projects), their righ
 | [D145](decisions/D145.md) | The infrastructure knowledge base lives in the hub: checked pages, history like git, read through Administration | Decided 2026-12-17; step 1 built |
 | [D146](decisions/D146.md) | A standing scope per Ablage lets agents edit its Akten without a click per change; a reason per change | Decided 2026-12-19 |
 | [D147](decisions/D147.md) | Tool groups are loaded on request: a profile line per group in `tools.load` instead of every definition | Decided 2026-12-19 |
+| [D150](decisions/D150.md) | One click allows the sheet changes a person asks for in their own message, for 30 days, revocable; diff and undo in the chat | Decided 2026-12-22 |
 | [D151](decisions/D151.md) | Seven areas in the navigation, one entry per view; `proto/ui/moved.json` lands old names | Decided 2026-12-22; chat parts open |
 | [D105](decisions/D105.md) | Applications as plug-ins: data in the hub, code only as a node of its own | Current |
 | [D59](decisions/D59.md) | Flows | Removed |

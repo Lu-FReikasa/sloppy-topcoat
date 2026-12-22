@@ -323,7 +323,7 @@ FEATURES: dict[str, dict[str, Any]] = {
     },
     "security": {
         "title": "Safety rules",
-        "places": ["page.chat#proposal.run", "page.settings#tab:approvals"],
+        "places": ["page.chat#proposal.run", "page.settings#settingsApp.item.approvals-sheets"],
         "words": "security safe safety sicherheit sicher",
         "text": (
             "Nodes run only named, schema-checked actions from a list the hub assigns; no remote "
