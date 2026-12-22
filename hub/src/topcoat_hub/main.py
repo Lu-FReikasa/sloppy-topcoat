@@ -49,6 +49,7 @@ from topcoat_hub.api import mandates as mandates_api
 from topcoat_hub.api import messages as messages_api
 from topcoat_hub.api import metrics as metrics_api
 from topcoat_hub.api import model_transfers as model_transfers_api
+from topcoat_hub.api import overview as overview_api
 from topcoat_hub.api import params as params_api
 from topcoat_hub.api import personas as personas_api
 from topcoat_hub.api import plugins as plugins_api
@@ -402,8 +403,7 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
     s.sessions.on_connect.append(lambda: s.digester.kick())
     # batch runs: a node that joins, or a place that frees, takes the next task of the queue
     s.sessions.on_connect.append(lambda: spawn(s.project_runs.kick_all()))
-    # after a roll-out restarted the hub: the outcome waits in the spool, tests are followed on
-    s.sessions.on_connect.append(lambda: spawn(s.fixes.sync_rollouts()))
+    # after a restart: the tests that were followed are followed on
     spawn(s.fixes.resume())
     # Akten A8: fixes that passed on the old build are made again once the nodes are back
     s.sessions.on_connect.append(lambda: spawn(s.fixes.rebuild_once()))
@@ -462,6 +462,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.inventory_interval_seconds > 0:
             inventory_scheduler = asyncio.create_task(s.inventory.scheduler())
         release_sweeper = asyncio.create_task(s.folder_releases.scheduler())  # D137
+        # the outcomes of roll-outs, from the host's spool (issue_fixes.py, D104)
+        rollout_follower = asyncio.create_task(s.fixes.follow_rollouts())
         retention_scheduler = None
         if settings.retention_tick_seconds > 0:
             s.retention = Retention(s.sessionmaker, settings)
@@ -562,6 +564,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await asyncio.gather(inventory_scheduler, return_exceptions=True)
             release_sweeper.cancel()
             await asyncio.gather(release_sweeper, return_exceptions=True)
+            rollout_follower.cancel()
+            await asyncio.gather(rollout_follower, return_exceptions=True)
             if lab_digest_scheduler is not None:
                 lab_digest_scheduler.cancel()
                 await asyncio.gather(lab_digest_scheduler, return_exceptions=True)
@@ -619,6 +623,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(blocks_api.router)
     app.include_router(bench_api.router)
     app.include_router(inbox_api.router)
+    app.include_router(overview_api.router)
     app.include_router(lab_digest_api.router)
     app.include_router(project_api.router)
     app.include_router(messages_api.router)

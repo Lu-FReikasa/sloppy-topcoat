@@ -14,14 +14,14 @@ import { useTranslation } from "react-i18next";
 import { applicationAccent } from "../../chat/applications";
 import { aktenMockOn } from "../../mock/aktenMockOn";
 import "../../akten/akten.css";
+import "../../home/overview.css";
 
 // D138 step 4: the layout mock, loaded only when the page is opened with ?mock=akten
 const AktenMock = lazy(() =>
   import("../../mock/AktenMock").then((m) => ({ default: m.AktenMock })),
 );
 import type { ApiClient } from "../../api/client";
-import { HomePage } from "../../home/HomePage";
-import { InboxPage } from "../../inbox/InboxPage";
+import { OverviewPage } from "../../home/OverviewPage";
 import type { Action } from "../../state/store";
 import { TalkPage } from "../../talk/TalkPage";
 import type { Me, NodeSummary, ToolScope } from "../../types";
@@ -196,9 +196,7 @@ export function renderModule(
   const { api, me, nodes } = ctx;
   switch (id) {
     case "page.home":
-      return <HomePage workspaces={win.boot?.workspaces ?? []} modules={win.boot?.modules ?? []} self={win.workspace} />;
-    case "page.inbox":
-      return <InboxPage api={api} tick={ctx.inboxTick} />;
+      return <OverviewPage api={api} tick={ctx.inboxTick} />;
     case "page.incognito":
       return <IncognitoPage api={api} />;
     case "page.voice":
