@@ -185,14 +185,6 @@ function badges(fills: string[]): Badge[] {
 }
 const SIGNAL_BADGES = badges(SIGNAL_FILLS);
 const BADGES = [...SIGNAL_BADGES, ...badges([ACCENT_FILL])];
-/** The unread count on the navigation, urgent: the count's text on the red of `.ws-badge-urgent`. */
-function urgentCount(): Badge {
-  return {
-    name: ".nav-badge.ws-badge-urgent",
-    fill: decls("styles.css", ".ws-badge-urgent").background!,
-    text: decls("styles.css", ".nav-badge").color!,
-  };
-}
 
 function worst(pairs: { what: string; fg: RGB; bg: RGB }[]) {
   return pairs
@@ -204,7 +196,7 @@ describe.each(["terminal", "leitstand", "schreibtisch"] as const)("the %s look o
   it("puts readable text on every status badge", () => {
     const pairs = HUES.flatMap((hue) => {
       const vars = looksVars(look, hue);
-      return [...BADGES, urgentCount()].map((b) => ({
+      return BADGES.map((b) => ({
         what: `${b.name} hue ${hue}`,
         fg: colour(b.text, vars),
         bg: colour(b.fill, vars),
@@ -218,7 +210,7 @@ describe.each(["terminal", "leitstand", "schreibtisch"] as const)("the %s look o
   });
 
   it("writes the names and signs in a program's hue readable on the dark grounds, whatever the hue", () => {
-    const inks = [".chat-origin-app", ".open-chats-app", ".home-icon"].map((sel) => [sel, decls("styles.css", sel).color!] as const);
+    const inks = [".chat-origin-app", ".open-chats-app"].map((sel) => [sel, decls("styles.css", sel).color!] as const);
     const pairs = ALL_HUES.flatMap((hue) => {
       const vars = { ...looksVars(look, ANY_HUE), "--pg-hue": String(hue) };
       return inks.flatMap(([sel, ink]) =>
@@ -323,7 +315,7 @@ describe("the desk's paper", () => {
   });
 
   it("puts readable text on every status badge", () => {
-    const pairs = [...BADGES, urgentCount()].map((b) => ({ what: b.name, fg: colour(b.text, vars), bg: colour(b.fill, vars) }));
+    const pairs = BADGES.map((b) => ({ what: b.name, fg: colour(b.text, vars), bg: colour(b.fill, vars) }));
     expect(worst(pairs)).toEqual([]);
   });
 
@@ -352,7 +344,7 @@ describe("the desk's paper", () => {
   it("writes an application's name in its hue as an ink readable on every paper, whatever the hue", () => {
     const name = decls(
       sheet,
-      ".dt-look-schreibtisch .dt-program .open-chats-app, .dt-look-schreibtisch .dt-program .chat-origin-app, .dt-look-schreibtisch .dt-program .home-icon",
+      ".dt-look-schreibtisch .dt-program .open-chats-app, .dt-look-schreibtisch .dt-program .chat-origin-app",
     );
     const pairs = ALL_HUES.flatMap((hue) =>
       papers.map(([paper, bg]) => ({

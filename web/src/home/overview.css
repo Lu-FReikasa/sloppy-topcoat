@@ -1,0 +1,178 @@
+/* Start › Overview and Akten › Waiting for you (#946): blocks of one-line entries; an entry's card
+   opens below its line. */
+.home {
+  container-type: inline-size;
+  container-name: home;
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  max-width: 64rem;
+  padding: 0.6rem;
+}
+.home > p {
+  margin: 0;
+}
+.home-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 0.4rem;
+}
+.home-block > :not(button) {
+  justify-self: stretch;
+  margin: 0;
+}
+.home-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.home-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.home-count {
+  margin-left: 0.3rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+.home-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.2rem;
+  padding: 0;
+  list-style: none;
+}
+.home-entry {
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.home-entry.is-open {
+  border-color: var(--accent);
+}
+.home-line {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 2.4rem;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.home-mark {
+  flex: none;
+  width: 1rem;
+  color: var(--accent);
+}
+.home-ok,
+.home-said,
+.home-plus {
+  color: var(--ok);
+}
+.home-minus {
+  color: var(--warn);
+}
+/* a title says what the click does: it wraps, it is never cut */
+.home-title {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.home-meta {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  min-width: 0;
+  max-width: 50%;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.home-akte {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-age {
+  flex: none;
+  white-space: nowrap;
+}
+.home-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+/* the buttons keep their size, not the cards: a trusted card's host resets its own `justify-self`,
+   so anything but the default here would shrink it to one letter's width */
+.home-card > button {
+  justify-self: start;
+}
+.home-card > * {
+  margin: 0;
+}
+.home-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.home-answer,
+.home-fix {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.home-answer p,
+.home-fix p {
+  margin: 0;
+}
+.home-fix-files,
+.home-findings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.home-fix-diff {
+  max-height: 24rem;
+  overflow: auto;
+  font-size: 0.85em;
+}
+.home-findings li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.15rem 0;
+}
+.home-findings button {
+  flex: none;
+}
+
+/* a narrow window: the title keeps the whole line, the rest goes under it */
+@container home (max-width: 34rem) {
+  .home-line {
+    flex-wrap: wrap;
+  }
+  .home-title {
+    flex-basis: calc(100% - 2rem);
+  }
+  .home-meta {
+    justify-content: flex-start;
+    max-width: 100%;
+    padding-left: 1.6rem;
+  }
+}

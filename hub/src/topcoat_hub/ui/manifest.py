@@ -8,6 +8,10 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+# views that went into another one: a stored workspace, theme or window that names the old id means
+# the new one (the web's `MOVED` in layout/modules/meta.ts says the same)
+MOVED = {"page.inbox": "page.home"}  # the inbox page is part of the Overview (#946)
+
 
 @dataclass(frozen=True)
 class ModuleInfo:
@@ -26,6 +30,11 @@ class Manifest:
 
     def get(self, module_id: str) -> ModuleInfo | None:
         return self.modules.get(module_id)
+
+    @staticmethod
+    def current(module_ids: list[str]) -> list[str]:
+        """The list with every moved module under the id it has now, each once, in order."""
+        return list(dict.fromkeys(MOVED.get(m, m) for m in module_ids))
 
     def __contains__(self, module_id: object) -> bool:
         return module_id in self.modules

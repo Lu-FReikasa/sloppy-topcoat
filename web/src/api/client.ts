@@ -64,9 +64,7 @@ import type {
   MachinesView,
   ActivityItem,
   ActivityView,
-  InboxCounts,
   InboxItem,
-  InboxListing,
   Handover,
   IncognitoMessage,
   VisionOutcome,
@@ -2053,11 +2051,6 @@ export class ApiClient {
     );
   }
 
-  /** What waits for the person's click: fixes to roll out and change sets (Akten, "Waiting for you"). */
-  projectApprovals(): Promise<import("../project/types").Approvals> {
-    return this.request("GET", "/api/project/approvals");
-  }
-
   /** The roll-out click names the print of the diff the card showed (`diff_sha256`). */
   async rolloutFix(
     id: string,
@@ -2578,21 +2571,20 @@ export class ApiClient {
     );
   }
 
-  // --- the inbox (docs/PLATFORM.md, 3.7) -----------------------------------------------------------
+  // --- the Overview (docs/PLATFORM.md, 3.7) -----------------------------------------------------------
 
-  /** Unread items and urgent ones that are not settled, in their groups (D111). */
-  inbox(application?: string): Promise<InboxListing> {
-    const q = application
-      ? `?application=${encodeURIComponent(application)}`
-      : "";
-    return this.request<InboxListing>("GET", `/api/inbox${q}`);
+  /** What waits, what is done, what the machines reported (#946). `language`: the browser's; the
+   *  person's own setting wins. */
+  overview(language: string): Promise<import("../home/types").OverviewData> {
+    return this.request("GET", `/api/overview?language=${encodeURIComponent(language)}`);
   }
 
-  inboxCounts(): Promise<InboxCounts> {
-    return this.request<InboxCounts>("GET", "/api/inbox/counts");
+  /** The length of the overview's waiting list. */
+  overviewCount(): Promise<{ waiting: number }> {
+    return this.request("GET", "/api/overview/count");
   }
 
-  /** Read it: marked read and, unless pinned or still urgent, filed. */
+  /** Marked read; an urgent one still waits until it is resolved. */
   openInboxItem(id: string): Promise<InboxItem> {
     return this.request<InboxItem>(
       "POST",
@@ -2643,14 +2635,6 @@ export class ApiClient {
     );
   }
 
-  /** Everything read (of one application, if named); what waits for an action stays. */
-  readAllInbox(application?: string): Promise<{ read: number }> {
-    const q = application
-      ? `?application=${encodeURIComponent(application)}`
-      : "";
-    return this.request<{ read: number }>("POST", `/api/inbox/read-all${q}`);
-  }
-
   resolveInboxItem(id: string): Promise<InboxItem> {
     return this.request<InboxItem>(
       "POST",
@@ -2682,10 +2666,6 @@ export class ApiClient {
       "/api/lab-digest/settings",
       { on },
     );
-  }
-
-  deleteInboxItem(id: string): Promise<void> {
-    return this.request<void>("DELETE", `/api/inbox/${encodeURIComponent(id)}`);
   }
 
   /** Replace the last answer (or answer a message that got none). */
