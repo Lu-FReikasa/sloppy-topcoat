@@ -9,12 +9,12 @@ the inbox's table (``inbox.py``) and wait until the person says "seen".
 
 Only what holds work up waits for the person: a card to decide, a question back, a finished change.
 A failure or a reminder is told, a new Akte or a memory is suggested; both stand in groups of their
-own, and nobody counts them.
+own without a number; for a failure or a reminder the navigation has a dot.
 
 :func:`open_things` is the only list: the Overview, the Akten page and the number in the navigation
-(the length of its group ``waiting``) all read it, so they cannot disagree. It decides nothing. Each
-entry carries the thing as its own card shows it, and the click goes to the route that always took
-it, with that route's checks (D15, D83).
+(the length of its group ``waiting``) with its dot (``notices``) all read it, so they cannot
+disagree. It decides nothing. Each entry carries the thing as its own card shows it, and the click
+goes to the route that always took it, with that route's checks (D15, D83).
 Everything is the person's own (D20).
 
 An entry of a confidential Akte is told by the Akte's title only (D65 as D138 amends it): the title

@@ -14,6 +14,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import or_, select
+
 from topcoat_hub import (
     message_check,
     message_result,
@@ -27,7 +29,7 @@ from topcoat_hub import (
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.gateway import is_context_full_error
-from topcoat_hub.models import ProjectMandate, ProjectNode, User
+from topcoat_hub.models import AgentTask, Order, ProjectMandate, ProjectNode, User
 from topcoat_hub.project_base import INBOX_TITLES, Invalid, ProjectError, is_inbox
 from topcoat_hub.project_events import SYSTEM, Actor
 from topcoat_hub.project_store import ProjectStore
@@ -41,6 +43,9 @@ SECRETARY = "assistant"  # a request of the secretary (D112): its answer goes ba
 
 log = logging.getLogger(__name__)
 
+TASK_ENDED = ("done", "failed", "canceled")
+# the states of a request in which its employee no longer works on it: its order must not be open
+REQUEST_LEFT = ("waiting", "delivered", "accepted", "rejected", "failed", "stopped")
 
 # the request's stats key that remembers its retries: ``auto`` the task that failed on a full
 # context (once per request), ``manual`` the tasks the person tried again
@@ -455,6 +460,109 @@ class MessageService:
                     reason=f"filing the answer failed: {type(exc).__name__}",
                 )
                 await self._tell_secretary(user_id, request, "failed")
+
+    async def settle_unheard(self) -> int:
+        """At startup, before any task runs again: the requests whose task has ended, but whose end
+        nobody filed (the hub went down between the two), and the orders of the secretary that did
+        not follow their request's end. Both stayed "running" for ever. The stored end is taken in
+        now, as it would have been then; no ended task is run again for it (only a full context
+        still gets its one retry, as on time). Returns how many."""
+        from topcoat_hub.secretary import OrderStore
+
+        sessionmaker = self.store._sessionmaker
+        async with sessionmaker() as db:
+            unheard = (
+                await db.execute(
+                    select(ProjectNode.id, ProjectNode.user_id, AgentTask.id, AgentTask.status)
+                    .outerjoin(AgentTask, AgentTask.id == ProjectNode.task_id)
+                    .where(
+                        ProjectNode.msg_state.in_(("queued", "running")),
+                        or_(
+                            ProjectNode.message_type.endswith(".request"),
+                            ProjectNode.message_type == "project.order",
+                        ),
+                        or_(AgentTask.id.is_(None), AgentTask.status.in_(TASK_ENDED)),
+                    )
+                )
+            ).all()
+        settled = 0
+        for node_id, user_id, task_id, status in unheard:
+            try:
+                await self._settle_request(user_id, node_id, task_id, status)
+                settled += 1
+            except Exception:  # one request never stops the others, nor the start of the hub
+                log.exception("request %s: its unheard end could not be filed", node_id)
+        async with sessionmaker() as db:
+            behind = (
+                await db.execute(
+                    select(ProjectNode.id, ProjectNode.user_id, Order.id)
+                    .join(Order, Order.message_id == ProjectNode.id)
+                    .where(
+                        Order.user_id == ProjectNode.user_id,
+                        Order.status.in_(("sent", "queued", "running")),
+                        ProjectNode.source_app == SECRETARY,
+                        ProjectNode.msg_state.in_(REQUEST_LEFT),
+                    )
+                )
+            ).all()
+        for node_id, user_id, order_id in behind:
+            try:
+                request = await self.store.get_node(user_id, node_id)
+                async with sessionmaker() as db:
+                    order = await db.get(Order, order_id)
+                    result = await OrderStore(db, user_id).result_of(order) if order else None
+                    db.expunge_all()
+                await self._tell_secretary(user_id, request, str(request.msg_state), result)
+                settled += 1
+            except Exception:
+                log.exception("order %s could not follow its request", order_id)
+        return settled
+
+    async def _settle_request(
+        self, user_id: uuid.UUID, node_id: uuid.UUID, task_id: uuid.UUID | None, status: str | None
+    ) -> None:
+        request = await self.store.get_node(user_id, node_id)
+        reply = await self._reply_to(user_id, request)
+        if reply is None and task_id is not None:
+            await self.on_task_event(user_id, task_id, str(status))
+            return
+        # the answer was filed and only the request's state is behind, or its task is gone
+        if reply is None or (reply.message_type or "").endswith(".failure"):
+            states, reason = ["failed"], "its task is gone" if reply is None else "it failed"
+        elif from_secretary(request):
+            states, reason = ["delivered", "accepted"], "the answer is in"
+        else:  # a project's request: its answer still needs the review
+            states, reason = ["delivered"], "the answer is in"
+        for state in states:
+            await self._as(SYSTEM).set_message_state(user_id, request.id, state, reason=reason)
+        if reply is not None and states == ["delivered"]:
+            await self.start_review(user_id, request, reply)  # nothing else would ever start it
+            await self._watch(user_id, request)
+            return
+        if request.chain_id:
+            await self.store.finish_chain(user_id, request.chain_id)
+        await self._tell_secretary(user_id, request, states[-1], reply)
+
+    async def _reply_to(self, user_id: uuid.UUID, request: ProjectNode) -> ProjectNode | None:
+        """The newest answer (a result or a failure) to the request's present task: one from before
+        it belongs to a try the person started again."""
+        async with self.store._sessionmaker() as db:
+            task = await db.get(AgentTask, request.task_id) if request.task_id else None
+            reply: ProjectNode | None = await db.scalar(
+                select(ProjectNode)
+                .where(
+                    ProjectNode.user_id == user_id,
+                    ProjectNode.in_reply_to == request.id,
+                    or_(
+                        ProjectNode.message_type.endswith(".result"),
+                        ProjectNode.message_type.endswith(".failure"),
+                    ),
+                    *([ProjectNode.created_at >= task.created_at] if task is not None else []),
+                )
+                .order_by(ProjectNode.created_at.desc())
+                .limit(1)
+            )
+            return reply
 
     async def _file_end(
         self,

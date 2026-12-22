@@ -822,13 +822,13 @@ export class ApiClient {
     return this.request<SheetScopeState>("GET", "/api/sheet-scope");
   }
 
-  /** The click that gives it. */
+  /** The click that gives it, with the cases the clicked card names (SheetScopeCard). */
   async giveSheetScope(): Promise<SheetScopeState> {
     return this.request<SheetScopeState>(
       "POST",
       "/api/sheet-scope",
-      undefined,
-      await this.card("sheet_scope", "sheets"),
+      { covers: 2 },
+      await this.card("sheet_scope", "sheets:2"),
     );
   }
 
@@ -2680,8 +2680,8 @@ export class ApiClient {
     return this.request("GET", `/api/overview/running?language=${encodeURIComponent(language)}`);
   }
 
-  /** The length of the overview's waiting list. */
-  overviewCount(): Promise<{ waiting: number }> {
+  /** How many things wait, and how many failures and reminders were not seen yet. */
+  overviewCount(): Promise<import("../home/types").OverviewCount> {
     return this.request("GET", "/api/overview/count");
   }
 

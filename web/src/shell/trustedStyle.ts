@@ -317,7 +317,7 @@ export const TRUSTED_CSS = `
   padding: 0;
   list-style: none;
 }
-.trusted .change-notes li {
+.trusted .change-notes > li {
   display: flex;
   align-items: baseline;
   gap: 0.6rem;
@@ -335,9 +335,20 @@ export const TRUSTED_CSS = `
   min-width: 0;
   white-space: pre-wrap;
 }
+.trusted .change-text summary {
+  padding: 0.3rem 0;
+}
+.trusted .change-lines {
+  margin: 0;
+  padding: 0 0 0 0.8rem;
+  list-style: none;
+}
+.trusted .change-lines li {
+  margin: 0.2rem 0;
+}
 /* a narrow card: the words under their mark, over the whole width (behind the rules it changes) */
 @container (max-width: 30rem) {
-  .trusted .change-notes li {
+  .trusted .change-notes > li {
     display: grid;
     justify-items: start;
     gap: 0.15rem;
