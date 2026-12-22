@@ -94,11 +94,8 @@ export function node(
 export function fakeApi(detail: ProjectDetail) {
   return {
     projectProjects: vi.fn(async () => ({ projects: [detail.project] })),
-    projectApprovals: vi.fn(async () => ({
-      fixes: [],
-      change_sets: [],
-      stale_change_sets: 0,
-    })),
+    overview: vi.fn(async () => ({ waiting: [], done: [], reports: [] })),
+    overviewCount: vi.fn(async () => ({ waiting: 0 })),
     projectProject: vi.fn(async () => detail),
     createProject: vi.fn(async () => detail.project),
     updateProject: vi.fn(async () => detail.project),

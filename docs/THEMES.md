@@ -52,12 +52,12 @@ are refused); every version 2 theme names its engine. All other fields stay as a
   "version": 2,
   "engine": "dashboard",
   "regions": {
-    "areas": ["inbox main", "inbox side"],
+    "areas": ["start main", "start side"],
     "columns": "minmax(16rem, 1fr) 2fr",
     "rows": "repeat(2, 1fr)"
   },
   "views": {
-    "*": { "inbox": ["chat:page.inbox"], "main": ["research:page.research"] },
+    "*": { "start": ["chat:page.home"], "main": ["research:page.research"] },
     "dev": { "main": ["dev:page.workshop"] }
   },
   "assets": ["asset:bg-1"],
@@ -78,7 +78,7 @@ are refused); every version 2 theme names its engine. All other fields stay as a
 | `assets` | `asset:<id>`, up to 64 | the theme's images as hub files (D114); never a URL or inline data |
 
 A view is written `<plug-in>:<view id>`: a view of a registered plug-in (D105, *Administration ›
-Applications › Plug-ins*), for example `chat:page.inbox`. When the theme is saved, the hub refuses a
+Applications › Plug-ins*), for example `chat:page.home`. When the theme is saved, the hub refuses a
 view or a program that is not registered (`POST /api/ui/themes/check` says so too); a view stands in a
 region its grid names.
 
@@ -178,7 +178,7 @@ What feels like a fault (the hub's lint names each one; live 2026-11-16, Wirefra
 
 * `infinite` on a window, its title bar, the taskbar or an entry: a selected window that wobbles
   all the time. Animate a change once (opening, closing, focus) and let it rest; only a lamp or a
-  busy mark (`.dt-lamp`, `.dt-signal`) may go on.
+  busy mark (`.dt-lamp`) may go on.
 * a fill mode (`forwards`, `both`) on `.dt-program` itself: the window keeps the last frame and with
   it `transform` and `opacity` for good. Only `.dt-program.dt-closing` and the overlay classes end
   with `forwards`.
@@ -272,7 +272,7 @@ the pages too (a light theme sets `--bg`, `--surface` and `--text` light and dar
 | `--track` | the track of bars and meters |
 | `--ok`, `--warn`, `--bad` | a good state, a warning, an error |
 | `--on-ok`, `--on-warn`, `--on-off` | text on a badge filled with `--ok`, `--warn` or the grey of "offline" (light fills want dark text) |
-| `--app-chat`, `--app-research`, `--app-dev`, `--app-admin`, `--app-project` | the colour of each application: its inbox tag, its rule, a task's badge |
+| `--app-chat`, `--app-research`, `--app-dev`, `--app-admin`, `--app-project` | the colour of each application: its tag in the overview, its rule, a task's badge |
 | `--on-app` | text on an application colour used as a fill |
 | `--radius` | the corner radius of the pages' controls |
 
@@ -316,7 +316,7 @@ for it matches nothing (`proto/ui/theme-surface.json` holds the full list):
 | `.dt-program-body` | the content of a window |
 | `.dt-taskbar` | the taskbar; inside it `.dt-start` (the start button, with `.dt-label`), `.dt-tasks` (the entries), `.dt-clock`, `.dt-me` (the person menu, opens `.dt-me-menu`) |
 | `.dt-task` | one program's entry on the taskbar (with `.dt-icon` and `.dt-label`); `.dt-task.dt-open` its program is open, `.dt-task.dt-min` minimised, `.dt-task.dt-front` in front; `.dt-start.dt-front` the start program is in front |
-| `.dt-signal`, `.dt-lamp` | the status dot of an entry (`.dt-signal-red`, `-amber`, `-green` on the entry); the lamp in a title bar |
+| `.dt-signal-amber`, `.dt-lamp` | the taskbar's start button while something waits for the person; the lamp in a title bar |
 | `.dt-palette`, `.dt-palette-backdrop`, `.dt-pal-current` | the command palette (Ctrl+K) |
 | `.dt-dashboard` | the grid of the `dashboard` engine (on a root with `.dt-engine-dashboard`); `.dt-dashboard-stacked` when its regions make no grid. Each region is a `.dt-program.dt-pane` (title bar, `.dt-nav` for several views, `.dt-view`), with `.dt-pane-program` the program's name in its title and `.dt-pane-open` the ↗ that opens it |
 | `.dt-single`, `.dt-single-nav`, `.dt-single-find` | the `single` engine: the navigation with the program (`.dt-single-sidebar`, `-tabs`, `-palette` on it), the bar as its navigation, the search line |

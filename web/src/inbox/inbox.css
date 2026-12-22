@@ -1,4 +1,4 @@
-/* The inbox and the tag of an application (docs/PLATFORM.md, 3.7).
+/* The tag of an application, tab rows and the quiet chat windows (docs/PLATFORM.md, 3.7).
    One colour per application, the same everywhere: the tag, a left rule on an item, the chip of a
    count. Square edges and a plain frame: a label, not a pill. */
 
@@ -42,109 +42,12 @@
   --app-color: currentColor;
 }
 
-.inbox {
-  display: grid;
-  align-content: start;
-  gap: 0.6rem;
-  padding: 0.4rem;
-}
+/* a row of tabs (a node's page, a report) */
 .inbox-tabs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;
-}
-.inbox-heading {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-weight: 600;
-}
-.inbox-group {
-  display: grid;
-  /* one column no wider than the window: an auto track grows to the rows' nowrap text (the
-     Akte label's max-width in percent does not count there), and the window scrolls sideways */
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.25rem;
-}
-.inbox-group-title {
-  margin: 0.2rem 0 0;
-  font-size: 0.8rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.inbox-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.2rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.inbox-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  min-height: 2.2rem;
-  padding: 0.2rem 0.5rem;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  text-align: left;
-}
-.inbox-item.is-read {
-  color: var(--muted);
-}
-.inbox-item.is-urgent {
-  border-left-color: var(--bad);
-}
-.inbox-dot {
-  width: 1rem;
-  color: var(--accent);
-}
-.inbox-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.inbox-akte {
-  flex: 0 1 auto;
-  max-width: 40%;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 0.85em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.inbox-reading-akte {
-  display: block;
-  overflow-wrap: anywhere;
-}
-.chip.urgent {
-  border-color: var(--bad);
-  color: var(--bad);
-}
-.inbox-reading {
-  display: grid;
-  gap: 0.35rem;
-  padding: 0.6rem;
-  border: 1px solid var(--accent);
-  background: var(--surface);
-}
-.inbox-reading h2 {
-  margin: 0;
-  font-size: 1.05rem;
-}
-.inbox-summary {
-  margin: 0;
-  white-space: pre-wrap;
-  /* a lab digest item quotes log text: a long path must not widen the window (#691) */
-  overflow-wrap: anywhere;
 }
 .linklike {
   padding: 0;
