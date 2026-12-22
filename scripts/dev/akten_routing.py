@@ -250,7 +250,7 @@ def desk_of(akten: list[Akte], ablagen: list[str], here: tuple[str, str] = (NONE
                 "active",
                 False,
                 line=" ".join(a.line.split())[: hub_akten.STATE_CHARS],
-            )  # fmt: skip
+            )
             for a in akten
         ),
         ablagen=tuple(place(_id("ablage", n), n, None, "", "active", False) for n in ablagen),
