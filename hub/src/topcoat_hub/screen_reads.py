@@ -33,6 +33,7 @@ from topcoat_hub.models import (
     AgentTask,
     Conversation,
     Message,
+    Order,
     Project,
     ProjectEvent,
     ProjectNode,
@@ -549,3 +550,96 @@ async def titles_marked(
     )
     tasks = select(AgentTask.id).where(AgentTask.user_id == user_id, AgentTask.id.in_(writers))
     return await _tree_read(db, user_id, tasks)
+
+
+async def tasks_marked(
+    db: AsyncSession, user_id: uuid.UUID, task_ids: set[uuid.UUID]
+) -> set[uuid.UUID]:
+    """Those of the tasks that ran marked, as :func:`task_marked` says for one, in two queries."""
+    if not task_ids:
+        return set()
+    root = func.coalesce(AgentTask.parent_id, AgentTask.id)
+    rows = await db.execute(
+        select(AgentTask.id, root).where(AgentTask.user_id == user_id, AgentTask.id.in_(task_ids))
+    )
+    roots = {task: top for task, top in rows}
+    marked = set(
+        await db.scalars(
+            select(root)
+            .where(
+                AgentTask.user_id == user_id,
+                root.in_(set(roots.values())),
+                or_(
+                    AgentTask.scope[SCOPE_KEY].as_boolean().is_(True),
+                    AgentTask.id.in_(
+                        select(ToolCall.task_id).where(
+                            ToolCall.user_id == user_id,
+                            ToolCall.ok.is_(True),
+                            ToolCall.task_id.is_not(None),
+                            ToolCall.capability.startswith(PREFIX, autoescape=True),
+                        )
+                    ),
+                ),
+            )
+            .distinct()
+        )
+    )
+    return {task for task, top in roots.items() if top in marked}
+
+
+async def nodes_marked(
+    db: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID
+) -> set[uuid.UUID] | None:
+    """The nodes of a project whose text may come from the screen: a marked run worked on the node
+    or wrote it (its line in the Akte names the task), its request came from a marked
+    conversation, or it answers such a node. None: the project is a copy of a marked one, or was
+    made from a marked template, so every node counts."""
+    found = await with_sources(db, user_id, {project_id})
+    if found is None or await from_marked_template(db, user_id, found):
+        return None
+    if await projects_marked(db, user_id, found - {project_id}):
+        return None
+    rows = (
+        await db.execute(
+            select(
+                ProjectNode.id,
+                ProjectNode.task_id,
+                ProjectNode.run_id,
+                ProjectNode.in_reply_to,
+                ProjectNode.stats[SCOPE_KEY].as_boolean(),
+            ).where(ProjectNode.user_id == user_id, ProjectNode.project_id == project_id)
+        )
+    ).all()
+    writers = (
+        await db.execute(
+            select(ProjectEvent.node_id, ProjectEvent.agent_task_id)
+            .where(
+                ProjectEvent.user_id == user_id,
+                ProjectEvent.project_id == project_id,
+                ProjectEvent.node_id.is_not(None),
+                ProjectEvent.agent_task_id.is_not(None),
+            )
+            .distinct()
+        )
+    ).all()
+    tasks = await tasks_marked(
+        db, user_id, {t for r in rows for t in (r[1], r[2]) if t} | {t for _, t in writers if t}
+    )
+    marked = {r[0] for r in rows if r[4] or r[1] in tasks or r[2] in tasks}
+    marked |= {node for node, task in writers if node is not None and task in tasks}
+    handed = (
+        await db.execute(
+            select(Order.message_id, Order.conversation_id).where(
+                Order.user_id == user_id,
+                Order.project_id == project_id,
+                Order.message_id.is_not(None),
+                Order.conversation_id.is_not(None),
+            )
+        )
+    ).all()
+    for conversation in {c for _, c in handed if c is not None}:
+        if await conversation_marked(db, user_id, conversation):
+            marked |= {m for m, c in handed if c == conversation and m is not None}
+    while more := {r[0] for r in rows if r[3] in marked} - marked:
+        marked |= more
+    return marked
