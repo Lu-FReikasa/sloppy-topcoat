@@ -3,8 +3,8 @@ passage, a transposition, a capo. The assistant reads sheets (``sheet_tools.py``
 them. A change is a proposal of the kind ``sheet_edit``: the hub makes the changes on the sheet as
 it is (``sheets/edits.py``) and shows the result on the card as a diff. Only the person's click
 saves it. At the click the sheet must still be the text the proposal was made from (its hash), and
-the changes are made again on it: a sheet changed in between is not overwritten. There is no
-approval for future changes (CLAUDE.md, D83)."""
+the changes are made again on it: a sheet changed in between is not overwritten. The one thing that
+saves a change without its own click is the person's standing scope (D150, ``sheet_scope.py``)."""
 
 import difflib
 import hashlib
@@ -42,7 +42,8 @@ SHEET_ORDER = (
 CAPABILITY = "sheets.edit"  # the name the card and the model use
 NODE = "sheets"  # the sheets' place in the list of proposable actions (no real node)
 # the main chat's checks name no application (they prepare their writes for a click), as the sheet
-# tools allow (sheet_tools.APPLICATIONS); a sheet_edit always waits for the person's click
+# tools allow (sheet_tools.APPLICATIONS); a sheet_edit waits for the person's click, unless their
+# scope covers it (D150)
 APPLICATIONS = ("chat", "sheets", None)
 MAX_EDITS = 20
 CONTEXT_LINES = 2
@@ -51,7 +52,8 @@ DESCRIPTION = (
     '{"kind": "replace", "old": "<text exactly as in the sheet, once>", "new": "<new text>"}, '
     '{"kind": "transpose", "semitones": <int>} (moves the sound), '
     '{"kind": "capo", "capo": <0..12>} (the sound stays, the shapes change). '
-    "Nothing is saved until the person clicks: the card shows the diff. "
+    "The hub shows the diff on a card and saves it when the person clicks, or at once when they "
+    "allowed the sheet changes they ask for; it tells you which. One proposal per sheet. "
     "Say in the proposal's reason what the person asked for."
 )
 SCHEMA: dict[str, Any] = {
@@ -307,19 +309,34 @@ async def apply(
             row = await store.get(uuid.UUID(str(args.get("id") or "")), lock=True)
         except (SheetError, ValueError):
             return _refused("not_found", "the sheet is gone: nothing saved")
-        if digest(row.chordpro) != args.get("base"):
-            return _refused("stale", "the sheet changed since the proposal: not saved; ask again")
         try:
-            new = edited(row.chordpro, list(args.get("edits") or []))
             chat, message = await _origin(db, user_id, task_id)
             by = By("agent", reason, chat, message, proposal_id)
-            await store.update(row.id, text=new, by=by)
+            output = await write(store, row, args, by)
         except SheetError as exc:  # a ValueError too: first
             return _refused(exc.code, exc.message)
         except ValueError as exc:
             return _refused("invalid", str(exc))
         await db.commit()
-        return {"ok": True, "output": {"sheet": str(row.id), "title": row.title}}
+        return {"ok": True, "output": output}
+
+
+async def write(store: SheetStore, row: SheetRow, args: dict[str, Any], by: By) -> dict[str, Any]:
+    """Make a proposal's changes on the locked sheet ``row`` and write them as a version, when the
+    sheet is still the text the proposal was made from; the caller commits. Returns what the card
+    shows and its undo needs: the number of the new version and of the one before."""
+    if digest(row.chordpro) != args.get("base"):
+        raise SheetError(409, "stale", "the sheet changed since the proposal: not saved; ask again")
+    new = edited(row.chordpro, list(args.get("edits") or []))
+    before, title = row.version, row.title
+    await store.update(row.id, text=new, base_version=before, by=by)
+    return {
+        "sheet": str(row.id),
+        "title": row.title,
+        "title_before": title,
+        "version": row.version,
+        "before": before,
+    }
 
 
 def _refused(code: str, message: str) -> dict[str, Any]:

@@ -251,3 +251,19 @@ export interface Setlist {
   updated_at: string | null;
   created_at: string | null;
 }
+
+/** The person's scope for sheet changes (hub sheet_scope.py, D150). */
+export interface SheetScope {
+  id: string;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  uses: number;
+  last_used_at: string | null;
+}
+
+/** The scope in force, if any, and how many days a new one runs. */
+export interface SheetScopeState {
+  scope: SheetScope | null;
+  days: number;
+}

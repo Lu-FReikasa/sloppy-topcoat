@@ -147,7 +147,10 @@ only after the signed-in user's click on that one proposal. Off by default
   proposal. Only tasks started on the tasks page get proposals (not chat checks). A new diagnosis of
   the same task expires its older pending proposals. A change inside the hub (`sheet_edit`, `kb_change`)
   waits until the person decides (`expires_at` is `null`); a newer one for the same sheet or page
-  expires the older. Everything else expires after `TOPCOAT_PROPOSAL_TTL_SECONDS`.
+  expires the older. Everything else expires after `TOPCOAT_PROPOSAL_TTL_SECONDS`. A `sheet_edit` that the
+  person's sheet scope covers ([D150](decisions/D150.md)) is stored as `executed` at once: `result.scope {id,
+  message}` names the scope and the message that asked, `result.output {sheet, title, title_before, version, before}` the
+  versions for the undo. `sheet_scope` is the proposal of such a scope; its click creates it.
 - **REST** (owner only; another user's proposal is `404`): `GET /api/agent/tasks/{id}/proposals`
   (and `proposals` in `GET /api/agent/tasks/{id}`); `POST /api/agent/proposals/{id}/execute` and
   `…/refuse` — **an API key is refused (`403 gui_only`), an admin's too.** Execute answers
@@ -961,6 +964,9 @@ no title); a body that breaks the field limits is FastAPI's plain 422.
   proposal}` for a `sheet_edit` of the person (else `404`). `state`: `open`, `changed` (the sheet moved on, the click
   would be refused), `gone`, `saved` (`version` is the entry it made) or `closed`. It reads only; the click stays
   `POST /api/agent/proposals/{id}/execute`, with its own checks.
+- **Scope for changes** ([D150](decisions/D150.md)). `GET /api/sheet-scope` → `{scope: {id, created_at, expires_at,
+  revoked_at, uses, last_used_at} | null, days}`. `POST /api/sheet-scope` → the same with a new scope that replaces the
+  old one (the signed-in person only, card nonce `sheet_scope` for `sheets`); `POST /api/sheet-scope/revoke` → `scope: null`.
 - **Trash.** `GET /api/sheets/trash` → `{sheets: [summary + deleted_at]}`; `POST /api/sheets/trash/{id}/restore` →
   the sheet, back with its history; `DELETE /api/sheets/trash/{id}` → `204`, gone for good with its history.
 - **Compare.** `GET /api/sheets/{id}/compare?source=n` (index into `source_list`) or `?other={sheet id}`

@@ -103,6 +103,8 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/ui/access.py",
     "hub/src/topcoat_hub/app_scope.py",
     "hub/src/topcoat_hub/project_scope.py",
+    # what is saved without a click per change, and who asked for it (D150)
+    "hub/src/topcoat_hub/sheet_scope.py",
     # what nothing of a run may do after it read the screen (D131)
     "hub/src/topcoat_hub/screen_reads.py",
     # the provenance rule: which text is the person's (person_text)
@@ -123,6 +125,7 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/api/messages.py",
     "hub/src/topcoat_hub/api/project.py",
     "hub/src/topcoat_hub/api/releases.py",
+    "hub/src/topcoat_hub/api/sheet_scope.py",
     "hub/src/topcoat_hub/api/voice.py",
     "hub/src/topcoat_hub/api/vorhaben.py",
     "hub/migrations/",
