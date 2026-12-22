@@ -1848,7 +1848,7 @@
       "exampleEn": "Example sentence (English)",
       "humorNote": "Humor is always off for errors, outages and risk.",
       "voice": "Voice",
-      "voiceHint": "For push to talk: the name of a voice on the node's text to speech (for example de_DE-thorsten-medium). Empty: the node's own voice."
+      "voiceHint": "For push to talk: the name of a voice on the node's text to speech (for example de_DE-thorsten-medium or pokka-de); the field suggests the voices your nodes have. Empty: the node's own voice."
     },
     "verdict": {
       "helped": "Helped",

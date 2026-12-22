@@ -55,10 +55,16 @@ _WORD = re.compile(
 # the locale a Piper voice's name starts with ("de_DE-thorsten-medium")
 _LOCALE = re.compile(r"^([a-z]{2,3})_[A-Z]{2}(?=-)")
 
+# the extra engines' voices (node config tools.voice.extra_voices)
+_OWN_READING = ("pokka-", "tinyvoca-")
+
 
 def respell(text: str, voice: str | None = None) -> str:
     """``text`` for the voice named ``voice`` (``None`` = the node's own). A voice whose name says
-    another language than German gets the text unchanged."""
+    another language than German gets the text unchanged, and so does one of the extra engines,
+    which read these words well themselves."""
+    if (voice or "").startswith(_OWN_READING):
+        return text
     locale = _LOCALE.match(voice or "")
     if locale is not None and locale[1] != "de":
         return text
