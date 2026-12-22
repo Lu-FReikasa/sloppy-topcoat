@@ -46,6 +46,13 @@ export LC_ALL
 
 loaded() { [ -d "$KEEP" ]; }
 
+alone() {
+  # one load or restore at a time, whatever it is about: two loads of one name would delete each
+  # other's half-built origin. The lock ends with the script; the next one waits for it.
+  exec 9>"$WORKSHOP/.eval-lock"
+  flock -w 300 9 || { echo "another load or restore is still at work: try again" >&2; exit 6; }
+}
+
 drop_eval() {
   # only what load made: the origin carries the mark, a live origin never does
   if [ -d "$ORIGIN" ]; then
@@ -60,7 +67,7 @@ load)
   name=${2:-}
   # the whole name is checked here, before it becomes part of a path
   case "$name" in
-    *[!a-z0-9-]*) name= ;;
+    *[!a-z0-9-]* | topcoat-eval--* | *-) name= ;;   # the hub takes no such name either
     topcoat-eval-?*) [ "${#name}" -le 53 ] || name= ;;
     *) name= ;;
   esac
@@ -74,11 +81,14 @@ load)
   [ "$(printf '%s\n' "$heads" | wc -l)" -eq 1 ] || { echo "the bundle must hold one ref, it holds: $heads" >&2; exit 4; }
   base=$(printf '%s\n' "$heads" | awk '$2 == "refs/heads/main" { print $1 }')
   [ -n "$base" ] || { echo "the bundle's only ref must be refs/heads/main, it is: $heads" >&2; exit 4; }
+  alone
   # built aside and moved in whole: a load that stops half way leaves no origin at all, and the
   # next load starts afresh
   rm -rf "$new"
   git init --quiet --bare --initial-branch=main "$new"
   git --git-dir="$new" fetch --quiet --no-tags "$bundle" refs/heads/main:refs/heads/main
+  # the bundle may have been replaced since it was looked at
+  [ "$(git --git-dir="$new" rev-parse refs/heads/main)" = "$base" ] || { echo "the bundle at $bundle changed meanwhile: load it again" >&2; exit 4; }
   printf '%s\n' "$base" >"$new/$MARK"
   mkdir -p "$WORKSHOP/.origin"
   rm -rf "$origin" "${WORKSHOP:?}/$name"
@@ -86,6 +96,7 @@ load)
   echo "loaded: $name main=$base (run repo.sync next)"
   ;;
 restore)
+  alone
   loaded || { echo "the live repository is in its place: nothing to restore"; exit 0; }
   [ -d "$KEEP/origin.git" ] || { echo "$KEEP holds no origin: restore by hand" >&2; exit 5; }
   drop_eval
