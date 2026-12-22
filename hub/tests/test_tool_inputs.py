@@ -1,7 +1,14 @@
 """Inputs a model gets slightly wrong are put right before the call (live Verwaltung data
 2026-12-06: docker.logs with lines 1000 and with a pattern)."""
 
-from topcoat_hub.tool_inputs import blank_text, events_fix, fit_numbers, logs_reroute, until_fix
+from topcoat_hub.tool_inputs import (
+    blank_text,
+    events_fix,
+    fit_numbers,
+    logs_reroute,
+    until_fix,
+    wildcard_fix,
+)
 
 LOGS_SCHEMA = {
     "type": "object",
@@ -187,3 +194,27 @@ def test_an_until_the_tool_does_not_take_is_left_out_with_a_note() -> None:
     assert out == {} and "x" * 41 not in notes[0]
     out, notes = until_fix("media.history", {"until": ["2026-12-07"]}, old)
     assert out == {} and "not a time" in notes[0]
+
+
+SEARCH = {"properties": {"pattern": {"type": "string"}, "regex": {"type": "boolean"}}}
+
+
+def test_a_wildcard_pattern_is_read_as_the_regular_expression_it_is() -> None:
+    out, notes = wildcard_fix("logs.search", {"pattern": ".*", "level": "error"}, SEARCH)
+    assert out == {"pattern": ".*", "level": "error", "regex": True}
+    assert "regex=true" in notes[0]
+    assert wildcard_fix("logs.search", {"pattern": "MDE:.+mkv"}, SEARCH)[0]["regex"] is True
+
+
+def test_a_plain_or_deliberate_pattern_stays() -> None:
+    for call in (
+        {"pattern": "error 5.0"},
+        {"pattern": ".*", "regex": False},
+        {"pattern": "a\\.*"},
+        {"pattern": "(.*"},  # no regular expression
+        {"level": "error"},
+    ):
+        assert wildcard_fix("logs.search", call, SEARCH) == (call, [])
+    call = {"pattern": ".*"}  # a tool without regex
+    assert wildcard_fix("files.list", call, {"properties": {"pattern": {}}}) == (call, [])
+    assert wildcard_fix("files.list", call, None) == (call, [])
