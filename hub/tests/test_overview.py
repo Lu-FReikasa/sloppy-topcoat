@@ -1,0 +1,463 @@
+"""The Overview's read model (#946): one list of everything that waits for the person.
+
+One test per kind, always the same story: the thing is made without a chat, it stands in the list
+under a title a person understands, it is decided at the route of its card, and it is gone. Every
+look also checks that the number in the navigation is the length of the list."""
+
+import asyncio
+import json
+import re
+import uuid
+from datetime import timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+
+from tests.conftest import AUTH, TEST_DB_URL
+from tests.test_inbox import add_item
+from tests.test_issue_fixes import ADMIN, GOOD, FakeTools, _issue, _service
+from tests.test_project_changesets import TREE
+from tests.test_project_mandates import order_args, planner
+from tests.test_project_review import Queue
+from tests.test_sheet_proposals import _add, _sheet, _text, propose
+from tests.users import make_user
+from topcoat_hub import clock, inbox, issue_fixes, overview, overview_titles
+from topcoat_hub.agent_store import AgentStore
+from topcoat_hub.memory_store import MemoryStore
+from topcoat_hub.message_service import MessageService
+from topcoat_hub.models import DEV_ADMIN_ID, AgentProposal, InboxItem, IssueFix, ProjectNode
+from topcoat_hub.project_changesets import ChangeSetStore
+from topcoat_hub.project_events import SYSTEM, Actor
+from topcoat_hub.project_store import ProjectStore
+from topcoat_hub.project_tools import PROPOSE, READ_ONLY, SPECS, ProjectTools
+from topcoat_hub.proposals import MANUAL_CAPABILITIES
+
+SONG = "{title: Hold the Line}\n[Am]one\ntwo\nthree\nfour\n"
+# an internal name in a title: "sheets.edit", "docker.restart @ vm", "confirm", "[request from …"
+INTERNAL = re.compile(r"\b[a-z]+\.[a-z_]+\b ?(?:@|$)|\bconfirm\b|^\[|awaiting_click")
+
+
+def look(client: TestClient, language: str = "en", who: dict[str, str] = AUTH) -> dict[str, Any]:
+    r = client.get("/api/overview", params={"language": language}, headers=who)
+    assert r.status_code == 200, r.text
+    data = r.json()
+    n = client.get("/api/overview/count", headers=who).json()
+    assert n == {"waiting": len(data["waiting"])}
+    for entry in data["waiting"]:
+        assert not INTERNAL.search(entry["title"]), entry["title"]
+    return data
+
+
+def waits(client: TestClient, kind: str, ref_id: Any, language: str = "en") -> dict[str, Any]:
+    """The one entry of this thing."""
+    found = [e for e in look(client, language)["waiting"] if e["ref_id"] == str(ref_id)]
+    assert [e["kind"] for e in found] == [kind]
+    return found[0]
+
+
+def gone(client: TestClient, ref_id: Any) -> bool:
+    return all(e["ref_id"] != str(ref_id) for e in look(client)["waiting"])
+
+
+def post(client: TestClient, path: str, body: Any = None) -> Any:
+    r = client.post(path, json=body, headers=AUTH)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+@pytest.fixture
+def store(client: TestClient) -> ProjectStore:
+    return ProjectStore(client.app.state.sessionmaker)
+
+
+async def akte(store: ProjectStore, title: str = "Heat pump") -> Any:
+    return await store.create_project(DEV_ADMIN_ID, title=title)
+
+
+# --- one test per kind ---------------------------------------------------------------------------
+
+
+def test_a_sheet_change_waits_and_is_saved_from_here(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(client.app.state.settings, "proposals_enabled", True)
+    sheet = client.portal.call(_sheet, client, SONG)
+    p, why = propose(client, sheet, [{"kind": "replace", "old": "two\nthree\nfour\n", "new": ""}])
+    assert p is not None, why
+    client.portal.call(_add, client, p)
+    entry = waits(client, "proposal", p.id)
+    assert entry["title"] == "Hold the Line: remove 3 lines"
+    assert entry["application"] == "sheets" and entry["proposal"]["id"] == str(p.id)
+    assert waits(client, "proposal", p.id, "de")["title"] == "Hold the Line: 3 Zeilen entfernen"
+    post(client, f"/api/agent/proposals/{p.id}/execute")
+    assert "three" not in client.portal.call(_text, client, sheet)
+    assert gone(client, p.id)
+
+
+async def _restart(client: TestClient, task_id: uuid.UUID | None = None) -> uuid.UUID:
+    now = clock.hub_now()
+    async with client.app.state.sessionmaker() as db:
+        row = AgentProposal(
+            id=uuid.uuid4(), user_id=DEV_ADMIN_ID, kind="capability", node_name="vm-docker",
+            capability="docker.restart", input={"container": "web"}, content_hash="h",
+            reason="web ran out of memory", effect="restarts web", who_notices="", way_back="",
+            evidence=[], status="pending", created_at=now, task_id=task_id,
+            expires_at=now + timedelta(minutes=30),
+        )  # fmt: skip
+        db.add(row)
+        await db.commit()
+        return row.id
+
+
+def test_an_action_on_a_machine_waits_and_can_be_refused(client: TestClient) -> None:
+    pid = client.portal.call(_restart, client)
+    entry = waits(client, "proposal", pid)
+    assert entry["title"] == "vm-docker: restart the container web"
+    assert entry["expires_at"] and entry["summary"] == "web ran out of memory"
+    post(client, f"/api/agent/proposals/{pid}/refuse")
+    assert gone(client, pid)
+
+
+async def test_an_order_waits_for_its_release(client: TestClient, store: ProjectStore) -> None:
+    project = await akte(store)
+    tools = ProjectTools(client.app.state.sessionmaker)
+    tools.agents = Queue(client.app.state.sessionmaker)
+    out = await tools.run_tool(planner(), "project.order.draft", order_args(project.id))
+    order = out["output"]["id"]
+    entry = waits(client, "release", order)
+    assert entry["title"] == "Release the order “A paging prototype” for app"
+    assert entry["akte"]["title"] == "Heat pump" and entry["node"]["id"] == order
+    post(client, f"/api/project/nodes/{order}/mandate", {"text": "go"})
+    assert gone(client, order)
+
+
+async def test_a_request_waits_for_its_release(client: TestClient, store: ProjectStore) -> None:
+    project = await akte(store)
+    await store.set_scope(
+        DEV_ADMIN_ID, project.id, revision=1, scope={"dev": {"request_report": "confirm"}}
+    )
+    request, _ = await MessageService(store, None).send_request(
+        DEV_ADMIN_ID, True, project.id, target="dev", payload={"topic": "Branch for the trace"}
+    )
+    entry = waits(client, "release", request.id)
+    assert entry["title"] == "Let Development work on “Branch for the trace”"
+    post(client, f"/api/project/nodes/{request.id}/decide", {"confirm": False})
+    assert gone(client, request.id)
+
+
+async def test_a_suggestion_nobody_asked_for_waits(client: TestClient, store: ProjectStore) -> None:
+    node = await MessageService(store, None).receive_unsolicited(
+        DEV_ADMIN_ID, sender="research", kind="proposal",
+        payload={"title": "Compare the tariffs", "why": "They changed", "steps": ["Read them"]},
+    )  # fmt: skip
+    entry = waits(client, "release", node.id)
+    assert entry["title"] == "New task from Research: “Compare the tariffs”"
+    assert entry["summary"] == "They changed"
+    post(client, f"/api/project/nodes/{node.id}/proposal", {"accept": True})
+    assert gone(client, node.id)
+
+
+async def test_a_change_set_waits_and_is_applied_from_here(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    row = await ChangeSetStore(client.app.state.sessionmaker).propose(
+        DEV_ADMIN_ID, project.id, TREE, title="A tree"
+    )
+    entry = waits(client, "change_set", row.id)
+    assert entry["title"] == "Heat pump: 3 new entries, 1 change"
+    assert entry["change_set"]["id"] == str(row.id)
+    post(
+        client,
+        f"/api/project/changesets/{row.id}/apply",
+        {"selection": None},
+    )
+    assert gone(client, row.id)
+
+
+async def test_a_passed_fix_waits_for_the_roll_out(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issue = await _issue(client)
+    (tmp_path / "request").mkdir()
+    service = _service(client, FakeTools(), spool=tmp_path)
+    fix = await service.create(DEV_ADMIN_ID, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    monkeypatch.setattr(client.app.state, "fixes", service)
+    monkeypatch.setattr(issue_fixes.build_info, "BUILD", "9f00aa1-overlay")
+    assert gone(client, fix.id)  # made on other code: the click could not roll it out
+    monkeypatch.setattr(issue_fixes.build_info, "BUILD", "643dde6-overlay")
+    entry = waits(client, "fix", fix.id)
+    assert entry["title"] == f"Roll out the fix for {issue.number} Fenster springt"
+    async with client.app.state.sessionmaker() as db:  # the roll-out refuses the security core
+        row = await db.get(IssueFix, fix.id)
+        whole = row.diff
+        core = "hub/src/topcoat_hub/auth.py"
+        assert issue_fixes.core_paths(f"--- a/{core}\n")
+        row.diff = whole + f"\ndiff --git a/{core} b/{core}\n--- a/{core}\n+++ b/{core}\n"
+        await db.commit()
+        assert gone(client, fix.id)
+        row.diff = whole
+        await db.commit()
+    _, member = make_user(TEST_DB_URL, f"m{uuid.uuid4().hex[:6]}")
+    assert look(client, who=member)["waiting"] == []  # only an admin rolls out
+    post(
+        client,
+        f"/api/project/fixes/{fix.id}/rollout",
+        {"diff_sha256": entry["fix"]["diff_sha256"]},
+    )
+    assert gone(client, fix.id)
+
+
+async def test_a_question_of_an_employee_waits_for_its_answer(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    asked = await store.with_actor(Actor("app", app="research")).create_node(
+        DEV_ADMIN_ID, project.id, kind="report", report_kind="question", title="Which two tools?"
+    )
+    own = await store.with_actor(Actor("person")).create_node(
+        DEV_ADMIN_ID, project.id, kind="report", report_kind="question", title="My own note?"
+    )
+    entry = waits(client, "question", asked.id)
+    assert entry["title"] == "Which two tools?" and entry["akte"]["id"] == str(project.id)
+    assert gone(client, own.id)  # the person wrote it down, nobody waits
+    post(client, f"/api/project/nodes/{asked.id}/answer", {"answer": "The first two"})
+    assert gone(client, asked.id)
+
+
+def test_a_doubt_of_the_memory_waits_for_its_answer(client: TestClient) -> None:
+    async def make() -> uuid.UUID:
+        async with client.app.state.sessionmaker() as db:
+            q = await MemoryStore(db, DEV_ADMIN_ID).add_question(
+                [uuid.uuid4()],
+                "car",
+                "unconfirmed",
+                {"candidates": [{"id": str(uuid.uuid4()), "text": "The car is red"}]},
+            )
+            await db.commit()
+            return q.id
+
+    qid = client.portal.call(make)
+    assert waits(client, "memory_question", qid)["title"] == "Is this still true: “The car is red”"
+    post(client, f"/api/memory/questions/{qid}/dismiss")
+    assert gone(client, qid)
+
+
+def test_a_proposed_instruction_waits(client: TestClient) -> None:
+    async def make() -> uuid.UUID:
+        async with client.app.state.sessionmaker() as db:
+            p, why = await MemoryStore(db, DEV_ADMIN_ID).propose(
+                action="add", kind="style", text_="Answer in short sentences",
+                reason="You shortened three answers", evidence={}, origin="chat",
+                source_type="user",
+            )  # fmt: skip
+            assert p is not None, why
+            await db.commit()
+            return p.id
+
+    pid = client.portal.call(make)
+    entry = waits(client, "memory_proposal", pid)
+    assert entry["title"] == "Remember this: “Answer in short sentences”"
+    post(client, f"/api/core/proposals/{pid}/reject", {})
+    assert gone(client, pid)
+
+
+async def _failed_task(client: TestClient, prompt: str) -> uuid.UUID:
+    async with client.app.state.sessionmaker() as db:
+        task = await AgentStore(db, DEV_ADMIN_ID).create_task(
+            prompt, None, "gui", application="research"
+        )
+        task.deadline_at = task.finished_at = clock.hub_now()
+        task.status = "failed"
+        await db.commit()
+        return task.id
+
+
+async def test_a_failure_waits_until_it_was_seen_and_stays_away(client: TestClient) -> None:
+    await _failed_task(client, "[request from assistant to research] Compare two heat pumps")
+    [entry] = [e for e in look(client)["waiting"] if e["kind"] == "notice"]
+    assert entry["title"] == "Failed: Compare two heat pumps"
+    post(client, f"/api/inbox/{entry['ref_id']}/resolve")
+    assert gone(client, entry["ref_id"])
+    assert gone(client, entry["ref_id"])  # the failed task still stands; it was seen
+
+
+def test_what_was_settled_before_settled_meant_read_does_not_wait(client: TestClient) -> None:
+    item = add_item(kind="handover_failed", title="Hand-over failed: tariffs", urgent=True)
+    assert not gone(client, item)
+    with create_engine(TEST_DB_URL).begin() as conn:
+        conn.execute(text("UPDATE inbox_items SET resolved_at = now() WHERE id = :i"), {"i": item})
+    assert gone(client, item)
+
+
+def test_the_inbox_cannot_put_an_undecided_proposal_away(client: TestClient) -> None:
+    client.portal.call(_restart, client)
+    [item] = client.get("/api/inbox", headers=AUTH).json()["items"]
+    post(client, f"/api/inbox/{item['id']}/resolve")
+    [again] = client.get("/api/inbox", headers=AUTH).json()["items"]
+    assert again["id"] == item["id"] and again["unresolved"]
+
+
+async def test_two_looks_at_once_make_one_item(client: TestClient) -> None:
+    await _failed_task(client, "Compare two heat pumps")
+    sm = client.app.state.sessionmaker
+    changed = await asyncio.gather(*(inbox.sync(sm, DEV_ADMIN_ID) for _ in range(6)))
+    assert sorted(changed) == [False] * 5 + [True]
+
+
+# --- the list as a whole --------------------------------------------------------------------------
+
+
+async def test_decisions_come_first_and_reports_of_machines_never_wait(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    asked = await store.with_actor(SYSTEM).create_node(
+        DEV_ADMIN_ID, project.id, kind="report", report_kind="question", title="Which one?"
+    )
+    failed = add_item(kind="order_failed", title="Look at the disk", urgent=True)
+    ready = add_item(kind="order_done", title="Tariffs compared")
+    lab = add_item(kind="lab_finding", title="disk 91% full", urgent=True)
+    data = look(client)
+    assert [e["ref_id"] for e in data["waiting"]] == [str(asked.id), failed]
+    assert [i["id"] for i in data["done"]] == [ready]
+    [topic] = data["reports"]
+    assert topic["items"] == [lab]
+
+
+async def test_everything_is_the_persons_own(client: TestClient, store: ProjectStore) -> None:
+    project = await akte(store)
+    await store.with_actor(SYSTEM).create_node(
+        DEV_ADMIN_ID, project.id, kind="report", report_kind="question", title="Which one?"
+    )
+    await ChangeSetStore(client.app.state.sessionmaker).propose(DEV_ADMIN_ID, project.id, TREE)
+    add_item(kind="order_failed", title="Look at the disk", urgent=True)
+    _, other = make_user(TEST_DB_URL, f"o{uuid.uuid4().hex[:6]}", role="admin")
+    assert look(client, who=other) == {"waiting": [], "done": [], "reports": []}
+    assert client.get("/api/overview").status_code == 401
+
+
+async def test_a_confidential_akte_is_named_and_nothing_of_it(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store, "Doctor")
+    asked = await store.with_actor(SYSTEM).create_node(
+        DEV_ADMIN_ID, project.id, kind="report", report_kind="question", title="Which blood test?"
+    )
+    with create_engine(TEST_DB_URL).begin() as conn:
+        conn.execute(
+            text("UPDATE projects SET confidential = true WHERE id = :i"), {"i": project.id}
+        )
+    entry = waits(client, "question", asked.id)
+    assert entry["title"] == "Doctor: something waits for you in this confidential case"
+    assert entry["summary"] == ""
+
+
+def _in_akte(project: Any, **kw: Any) -> str:
+    """An item of the inbox's table that leads into an Akte."""
+    item = add_item(**kw)
+    ref = json.dumps({"module": "page.project", "props": {"project": str(project.id)}})
+    with create_engine(TEST_DB_URL).begin() as conn:
+        conn.execute(
+            text("UPDATE inbox_items SET ref = CAST(:r AS jsonb) WHERE id = :i"),
+            {"r": ref, "i": item},
+        )
+    return item
+
+
+async def test_reminders_results_and_actions_of_a_confidential_akte_say_nothing_of_it(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store, "Doctor")
+    reminder = _in_akte(project, kind="project_reminder", title="Blood test", summary="Doctor 1")
+    result = _in_akte(project, kind="task_done", title="Blood test compared", summary="All fine")
+    order = _in_akte(project, kind="order_failed", title="Doctor")
+    task = await _failed_task(client, "Blood test")
+    node = await store.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Blood test")
+    async with client.app.state.sessionmaker() as db:
+        (await db.get(ProjectNode, node.id)).task_id = task
+        await db.commit()
+    action = await _restart(client, task)
+    assert waits(client, "notice", reminder)["title"] == "Reminder: Blood test"
+    assert waits(client, "proposal", action)["akte"]["title"] == "Doctor"
+    with create_engine(TEST_DB_URL).begin() as conn:
+        conn.execute(
+            text("UPDATE projects SET confidential = true WHERE id = :i"), {"i": project.id}
+        )
+    for kind, ref in (("notice", reminder), ("proposal", action)):
+        entry = waits(client, kind, ref)
+        assert entry["title"] == "Doctor: something waits for you in this confidential case"
+        assert entry["summary"] == ""
+    assert waits(client, "notice", order)["title"] == "An order failed: Doctor"
+    [told] = [i for i in look(client)["done"] if i["id"] == result]
+    assert (told["title"], told["summary"]) == ("Doctor", "")
+
+
+async def test_nothing_of_a_deleted_akte_waits(client: TestClient, store: ProjectStore) -> None:
+    project = await akte(store)
+    reminder = _in_akte(project, kind="project_reminder", title="Call the installer")
+    assert not gone(client, reminder)
+    asked = await store.with_actor(SYSTEM).create_node(
+        DEV_ADMIN_ID, project.id, kind="report", report_kind="question", title="Which one?"
+    )
+    row = await ChangeSetStore(client.app.state.sessionmaker).propose(
+        DEV_ADMIN_ID, project.id, TREE
+    )
+    with create_engine(TEST_DB_URL).begin() as conn:
+        conn.execute(
+            text("UPDATE projects SET trashed_at = now() WHERE id = :i"), {"i": project.id}
+        )
+    assert gone(client, asked.id) and gone(client, row.id) and gone(client, reminder)
+
+
+def _lab(*findings: dict[str, Any]) -> InboxItem:
+    return InboxItem(id=uuid.uuid4(), kind="lab_finding", title="t", ref={"findings": [*findings]})
+
+
+def test_reports_are_one_entry_per_topic_and_count_repeats() -> None:
+    disk = {"kind": "disk", "node": "node-amd", "text": "91% full", "fingerprint": "a"}
+    other = {"kind": "disk", "node": "node-nvidia", "text": "95% full", "fingerprint": "b"}
+    unit = {"kind": "unit", "node": "node-amd", "text": "cron failed", "fingerprint": "c"}
+    first, second = _lab(disk, unit), _lab(disk, other)
+    topics = {t["topic"]: t for t in overview.reports([first, second])}
+    assert set(topics) == {"disk", "unit"}
+    assert topics["disk"]["nodes"] == ["node-amd", "node-nvidia"]
+    assert [f["times"] for f in topics["disk"]["findings"]] == [2, 1]
+    assert topics["disk"]["items"] == [str(first.id), str(second.id)]
+
+
+# --- titles ---------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("lang", ["en", "de"])
+def test_every_change_that_can_be_prepared_has_a_sentence(lang: str) -> None:
+    writes = {n for n in SPECS if n not in READ_ONLY and n not in PROPOSE}
+    assert writes <= overview_titles.CALLS, writes - overview_titles.CALLS
+    for name in writes:
+        row = SimpleNamespace(operations=[{"op": "call", "capability": name}], preview=[{}])
+        title = overview_titles.change_set(row, "Heat pump", lang)
+        assert title and not INTERNAL.search(title) and "{" not in title
+
+
+@pytest.mark.parametrize("lang", ["en", "de"])
+def test_no_proposal_is_called_by_its_internal_name(lang: str) -> None:
+    for cap in [*MANUAL_CAPABILITIES, *overview_titles._PROPOSAL[lang], "some.new_action"]:
+        for effect in ("does a thing", f"runs {cap}", ""):
+            given = {"kind": "x", "capability": cap, "node": "node-amd", "input": {}}
+            title = overview_titles.proposal({**given, "effect": effect}, lang)
+            assert title.startswith("node-amd: ") and cap not in title
+
+
+def test_a_prompt_of_the_hub_is_never_a_title() -> None:
+    clean = overview_titles.without_prompt
+    assert clean("[request from assistant to dev]\nFix  the bug") == "Fix the bug"
+    assert clean("Ziel: [Message from the hub] Weiter") == "Weiter"
+    assert clean("[request from assistant to dev, cut off befo") == ""
+    title = overview_titles.inbox_item("task_failed", "[request from ass", "research", "en")
+    assert title == "A task of Research failed"
