@@ -34,7 +34,8 @@ type ghRequest struct{ method, path, query, auth string }
 type fakeGitHub struct {
 	mu       sync.Mutex
 	requests []ghRequest
-	status   int // answer every request with this status when set
+	status   int   // answer every request with this status when set
+	search   []any // the items a code search answers with, when set
 }
 
 func (f *fakeGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -102,6 +103,9 @@ func (f *fakeGitHub) route(path string) (int, any) {
 	case base + "/branches":
 		return 200, []any{map[string]any{"name": "main", "commit": map[string]any{"sha": ghTestSHA}}}
 	case "/search/code":
+		if f.search != nil {
+			return 200, map[string]any{"total_count": 70, "items": f.search}
+		}
 		return 200, map[string]any{"total_count": 1, "items": []any{map[string]any{"path": "a.py", "name": "a.py"}}}
 	}
 	return 404, map[string]any{"message": "Not Found"}
@@ -321,6 +325,26 @@ func TestGitHubReadBadInputIsRefusedBeforeAnythingIsSent(t *testing.T) {
 	_, err := invoke(t, ghOptions(&fakeGitHub{}), githubCapability, `{"what":"search_code","path":"hub/config.py"}`)
 	if err == nil || !strings.Contains(err.Error(), "`query`") || !strings.Contains(err.Error(), "find=") {
 		t.Errorf("search without query must say where the text goes: %v", err)
+	}
+}
+
+func TestGitHubSearchAnswersWithHitsOfTheOneRepository(t *testing.T) {
+	hit := func(path, repo string) any {
+		return map[string]any{"path": path, "name": path, "repository": map[string]any{"full_name": repo}}
+	}
+	own := hit("a.py", strings.ToUpper(ghTestRepo))
+	f := &fakeGitHub{search: []any{own, hit("b.py", "other/one")}}
+	out := ghRun(t, ghOptions(f), `{"what":"search_code","query":"x OR y"}`)
+	if h := mustJSON(out["hits"]); h != `[{"name":"a.py","path":"a.py"}]` {
+		t.Errorf("hits: %s", h)
+	}
+	if mustJSON(out["total"]) != "1" || out["left_out"] != "hits outside "+ghTestRepo+": 1" {
+		t.Errorf("total %v, left_out %v", out["total"], out["left_out"])
+	}
+	f.search = []any{own}
+	out = ghRun(t, ghOptions(f), `{"what":"search_code","query":"x"}`)
+	if _, there := out["left_out"]; there || mustJSON(out["total"]) != "70" {
+		t.Errorf("nothing is left out: %v", out)
 	}
 }
 
