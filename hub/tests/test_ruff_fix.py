@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_issue_fixes import FakeTools, _service
-from topcoat_hub import ruff_fix
+from topcoat_hub import issue_fixes, ruff_fix
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 
 HUB = Path(__file__).resolve().parents[1]
@@ -41,19 +41,27 @@ async def test_whitespace_import_order_and_format_are_mended_and_nothing_unsafe(
     # a finding without a safe fix stays for the gate to name
     left = "def f():\n    unused = g()\n"
     assert await ruff_fix.fixed("hub/src/topcoat_hub/x.py", left) == left
-    for path, text in (("web/src/a.ts", "let a  = 1"), (TEST, "def broken(:\n"), (TEST, "")):
+    for path, text in (
+        ("web/src/a.ts", "let a  = 1"),
+        ("scripts/dev/new.py", MESSY),  # other rules there (/ruff.toml)
+        (TEST, "def broken(:\n"),
+        (TEST, ""),
+    ):
         assert await ruff_fix.fixed(path, text) == text
 
 
 @pytest.mark.asyncio
-async def test_without_ruff_or_with_a_ruff_that_hangs_the_text_stays(
+async def test_without_a_ruff_that_answers_the_text_stays(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     slow = tmp_path / "ruff"
     slow.write_text("#!/bin/sh\nexec sleep 30\n", encoding="utf-8")
     slow.chmod(0o755)
     monkeypatch.setattr(ruff_fix, "TIMEOUT", 0.2)
-    for binary in (None, str(slow)):
+    broken = tmp_path / "broken"
+    broken.write_bytes(b"\x7fELF of another machine")
+    broken.chmod(0o755)
+    for binary in (None, str(slow), str(broken), str(tmp_path / "gone")):
         monkeypatch.setattr(ruff_fix, "_binary", lambda b=binary: b)
         assert await ruff_fix.fixed(TEST, MESSY) == MESSY
 
@@ -98,3 +106,31 @@ async def test_a_draft_is_mended_before_its_edits_are_shown(client: TestClient) 
         assert text.count(e["old"]) == 1
         text = text.replace(e["old"], e["new"])
     assert text == live[good].replace("    return 2\n", '    a = {"b": 2}\n    return a\n')
+
+
+@pytest.mark.asyncio
+async def test_a_mended_draft_checked_again_stays_the_same(client: TestClient) -> None:
+    """A new run builds on the edits of the red draft before it, so they are checked again."""
+    path = "hub/src/topcoat_hub/good.py"
+    words = "a text long enough that the call keeps one argument on each of its lines"
+    live = {
+        path: '"""Good."""\n\n\n'
+        f'def one(g):\n    return g(\n        "{words}",\n        2,\n    )\n'
+    }
+    service = _service(client, Live(live))
+    edits = [{"path": path, "old": f'        "{words}"', "new": f'        f"{words} indeed"'}]
+    first, problems = await service.verify(USER, edits)
+    assert problems == [] and len(first) == 2
+    again, problems = await service.verify(USER, first)
+    assert problems == [] and again == first
+    (one,) = issue_fixes.compact_edits(first, dict(live)) or []
+    assert one["new"] == f'        "{words} indeed",\n'
+
+
+def test_a_kept_line_gets_its_lost_characters_back_but_not_an_idle_prefix() -> None:
+    for old, new, want in (
+        ('    f"{a} b",\n', '    "{a} b",\n', '    f"{a} b",\n'),
+        ('    f"a b",\n', '    "a b",\n', '    "a b",\n'),
+        ("/** The nodes\n", "** The nodes\n", "/** The nodes\n"),
+    ):
+        assert issue_fixes.mended(old, new) == want
