@@ -4,7 +4,7 @@ import type { ApiClient } from "../api/client";
 import { Dialog } from "../components/Dialog";
 import { describeError, toActionError } from "../errors";
 import { sheetsHref } from "../route";
-import type { Setlist, SheetResearchJob, SheetSummary } from "./types";
+import type { Setlist, SheetResearchJob, SheetSummary, TrashedSheet } from "./types";
 import { SORT_MODES, type SortMode, visibleGroups } from "./fit";
 import { groupSheets, inUse, type SheetGroup, songOf } from "./group";
 import { PrintDialog, type PrintSong } from "./PrintSheets";
@@ -17,6 +17,7 @@ import { SheetTable } from "./SheetTable";
 import { Jobs, PasteForm, ResearchForm } from "./NewSheet";
 import { OpenSheet } from "./OpenSheet";
 import { Stage } from "./Stage";
+import { type Deleted, lastDeleted, setLastDeleted, TrashDialog } from "./Trash";
 import "./sheets.css";
 
 export { artistsOf, groupSheets } from "./group";
@@ -40,6 +41,14 @@ export function SheetsPage({ api, id }: Props) {
   const [list, setList] = useState<SheetSummary[] | null>(null);
   const [jobs, setJobs] = useState<SheetResearchJob[]>([]);
   const [error, setError] = useState("");
+  const [trash, setTrash] = useState<TrashedSheet[]>([]);
+  const [showTrash, setShowTrash] = useState(false);
+  // the sheet just deleted, with its undo in the library
+  const [deleted, setDeletedState] = useState(lastDeleted);
+  const setDeleted = (d: Deleted | null) => {
+    setLastDeleted(d);
+    setDeletedState(d);
+  };
   const [loads, setLoads] = useState(0);
   const reload = useCallback(() => setLoads((n) => n + 1), []);
   const fail = useCallback((e: unknown) => setError(describeError(toActionError(e), t, i18n)), [t, i18n]);
@@ -93,6 +102,7 @@ export function SheetsPage({ api, id }: Props) {
 
   useEffect(() => {
     api.sheets().then((r) => setList(r.sheets), fail);
+    api.sheetTrash().then((r) => setTrash(r.sheets), () => setTrash([]));
     api.sheetResearchJobs().then((r) => setJobs(r.jobs), () => setJobs([]));
   }, [api, fail, loads]);
 
@@ -144,6 +154,15 @@ export function SheetsPage({ api, id }: Props) {
       />
     );
   if (stage && id) return <Stage api={api} id={id} groups={groups} onExit={exitStage} />;
+  const undo = (d: Deleted) => {
+    setError("");
+    api.sheetUndelete(d.id).then(() => {
+      setDeleted(null);
+      reload();
+    }, fail);
+  };
+  // taken back or deleted for good in the trash dialog: there is nothing left to undo
+  const undoable = deleted && trash.some((s) => s.id === deleted.id) ? deleted : null;
   const setlists = list && list.length > 0 && (
     <Setlists
       api={api}
@@ -180,7 +199,7 @@ export function SheetsPage({ api, id }: Props) {
                 {setlists}
               </aside>
             )}
-            <OpenSheet key={id} api={api} id={id} versions={versions} onChanged={reload} onStage={() => setStage(true)} />
+            <OpenSheet key={id} api={api} id={id} versions={versions} onChanged={reload} onDeleted={(title) => setDeleted({ id, title })} onStage={() => setStage(true)} />
           </div>
         </div>
       ) : (
@@ -201,6 +220,14 @@ export function SheetsPage({ api, id }: Props) {
           {error && !adding && (
             <p className="error" role="alert">
               {error}
+            </p>
+          )}
+          {undoable && (
+            <p className="sheets-undo" role="status" data-testid="sheets-undo">
+              <span>{t("sheets.trash.moved", { title: undoable.title })}</span>
+              <button type="button" onClick={() => undo(undoable)}>
+                {t("sheets.trash.undo")}
+              </button>
             </p>
           )}
           {/* a finished research shows as its sheet in the list; only running and failed ones here */}
@@ -226,8 +253,14 @@ export function SheetsPage({ api, id }: Props) {
               <aside className="sheets-library-side">{setlists}</aside>
             </div>
           )}
+          {trash.length > 0 && (
+            <button type="button" className="link-button small sheets-trash-open" onClick={() => setShowTrash(true)} data-testid="sheets-trash-open">
+              {t("sheets.trash.open", { n: trash.length })}
+            </button>
+          )}
         </div>
       )}
+      {showTrash && <TrashDialog api={api} sheets={trash} onChanged={reload} onClose={() => setShowTrash(false)} />}
       {printSongs && (
         <PrintDialog
           api={api}

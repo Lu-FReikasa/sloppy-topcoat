@@ -103,6 +103,9 @@ class Turn:
     run_key: int | None = None
     empty_answer: bool = False  # the model finished without a word: nothing was stored (B-A)
     language: str = "en"
+    # the language the person chose, None when they never did: "en" above is then no wish of theirs
+    # (their page follows the browser, which the hub cannot see)
+    chosen_language: str | None = None
     # hand-over of the last closed segment and recalled older ones (continuous conversation)
     segment_block: str = ""
     # the answer list put another node first than usual (model_resolver.py): who it replaces
@@ -241,7 +244,8 @@ async def prepare(
         )
         chain_ids = await _chain_ids(store, conv)
         account = await db.get(User, user.uuid)
-        language = (account.language if account else None) or "en"
+        chosen_language = account.language if account else None
+        language = chosen_language or "en"
         # the application's tools are the most this conversation may use (app_scope.py)
         limit = await app_scope.ceiling(db, user, conv.application)
         await db.commit()
@@ -362,6 +366,7 @@ async def prepare(
         scope=scope,
         internet=scope["internet"],
         language=language,
+        chosen_language=chosen_language,
         segment_block=segment_block,
         chain_from=chain_from,
         chain_state=chain_state,

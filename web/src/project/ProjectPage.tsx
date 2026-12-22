@@ -37,6 +37,8 @@ interface Props {
   node?: string;
   /** The person's switch for the planning functions (UiPrefs.planning); off when it is left out. */
   planning?: boolean;
+  /** Bumped when something new may wait: the number here moves with the one in the navigation. */
+  inboxTick?: number;
 }
 
 /** The Projekte page. Projects (and "Today", across all of them) on the left; the selected project
@@ -51,6 +53,7 @@ export function ProjectPage({
   project: openProject,
   node: openNode,
   planning: storedPlanning = false,
+  inboxTick = 0,
 }: Props) {
   const { t, i18n } = useTranslation();
   const [zone, setZone] = useState(() => browserZone());
@@ -66,7 +69,7 @@ export function ProjectPage({
   // line stands at the top of the tree, which is scrolled away or covered by the panel
   const [saveNotice, setSaveNotice] = useState<SaveNotice | null>(null);
   // what waits for the person: the Overview's list and number (#946)
-  const waiting = useWaitingCount(api, 0);
+  const waiting = useWaitingCount(api, inboxTick);
 
   // only a stale revision is "changed meanwhile"; every other 409 (a fix made on an older code,
   // one run of its kind going) says the hub's own reason
@@ -472,7 +475,7 @@ export function ProjectPage({
         ) : selected === WAITING ? (
           <WaitingPage
             api={api}
-            tick={0}
+            tick={inboxTick}
             // an Akte opens right here: asked for over the workspace, the one this page was opened
             // with would not open a second time (its props would not change)
             onOpen={({ module, props }) => {

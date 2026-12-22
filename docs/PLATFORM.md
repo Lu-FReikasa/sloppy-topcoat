@@ -199,10 +199,15 @@ the chat shows a button "check this carefully?", the same mechanism as the exist
 **Start › Overview** is where a session starts (#946). It is one page in blocks; an empty block is
 not shown, and when all are empty one line says that nothing is open.
 
-- **Waits for you**: everything that needs the person's click or answer: proposals of every kind, orders waiting for their release, prepared changes in the Akten, fixes that passed,
-  questions of the memory and of an employee, newest first, and below them failures. A line says what happens ("Hold the Line:
-  remove 3 lines"), not which capability does it. A click opens the card below the line, with the
-  same button and the same checks as everywhere (D15, D83).
+- **Waiting for you**: what holds work up until the person clicks or answers: cards (an agent's
+  proposal, an order or a request before its release, prepared changes in the Akten), questions back
+  (from an employee or an order) and fixes that passed, newest first. A line says what happens ("Hold
+  the Line: remove 3 lines"), not which capability does it. A click opens the card below the line,
+  with the same button and the same checks as everywhere (D15, D83). Only this block has a number
+  that calls for the person.
+- **Failures and reminders**: until the person says "seen"; without a number.
+- **Suggestions**: the offer of a new Akte, and the questions and proposals of the memory. Nothing
+  waits for an answer, so there is no number. They open and are decided like the cards above.
 - **Running now**: the work itself (agent tasks, researches and other programs, a fix in the
   workshop, the notes taken from chats), with its machine and since when; what waits says for what
   ("waits for node-amd, 1 before it"). "Stop" ends it where that is possible. A status somebody set
@@ -213,8 +218,8 @@ not shown, and when all are empty one line says that nothing is open.
 
 The hub joins the kinds in one read model (`overview.py`, `GET /api/overview`); nothing is copied,
 so a thing decided elsewhere is gone here. The number beside "Overview" and on the start button is
-the length of the first block, from the same code. The Akten program shows the same list
-("Waiting for you"). The entry of a confidential Akte names only the Akte (D65).
+the length of the block "Waiting for you", from the same code. The Akten program shows the same three
+blocks and the same number. The entry of a confidential Akte names only the Akte (D65).
 
 Results, failures and reports are stored as inbox items. A **read item leaves the list**. Nothing is
 filed, pinned or marked (D111): the thing the item is about (the task, the hand-over, the report)
@@ -233,7 +238,7 @@ application for the rest.
 
 - Clicking a result **opens** it and marks it **read**; it leaves the list at once.
 - An item is **urgent** when it needs an action or attention: a failure, a stuck task. It stands
-  under "Waits for you" until the matter is **resolved**: the failure seen ("Seen" on its card) or
+  under "Failures and reminders" until the matter is **resolved**: the failure seen ("Seen" on its card) or
   fixed, the task running again.
 - "Mark all as read" reads everything except what still waits for an action.
 - There are **no marks** (comments, Post-Its, stickers, highlights), **no board** and **no regular

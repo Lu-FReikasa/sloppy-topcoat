@@ -369,7 +369,7 @@ export interface CheckPart {
   question: string;
   state: "running" | "done" | "failed";
   reason: string | null;
-  /** An order's result through the private-data filter (D65). */
+  /** An order's whole result, secrets masked (D112). */
   summary: string | null;
   withheld: string[];
   /** The second look's verdict and findings. */
@@ -1106,7 +1106,13 @@ export interface AgentProposal {
   origin?: "agent" | "manual";
   /** what `capability` names: a capability of a tool node, or one of the node's own
    *  whitelisted actions (D134 S2: `models.cancel_download`, admins only) */
-  kind?: "capability" | "node_action" | "folder_release";
+  kind?:
+    | "capability"
+    | "node_action"
+    | "folder_release"
+    | "sheet_edit"
+    | "sheet_scope"
+    | "kb_change";
   node: string;
   capability: string;
   input: Record<string, unknown>;
@@ -1127,6 +1133,8 @@ export interface AgentProposal {
     ok: boolean;
     output?: unknown;
     error?: { code?: string; message?: string };
+    /** saved without a click, under the person's scope for sheet changes (D150) */
+    scope?: { id: string; message: number };
     /** a started guide (desktop.guide, D131): its step events as the hub follows them */
     guide?: GuideProgress;
   } | null;

@@ -7,6 +7,7 @@ import type { Instrument, SheetComparison, SheetDetail, SheetSummary } from "./t
 import { PrintDialog } from "./PrintSheets";
 import { asWritten, collapseRepeats } from "./collapse";
 import { useTabList } from "../components/useTabList";
+import { History } from "./History";
 import { Body, Flow } from "./SheetBody";
 import { TransposeControl, TransposedFrom, transposeSaved, useRememberedTranspose } from "./transpose";
 
@@ -17,12 +18,14 @@ export function OpenSheet({
   id,
   versions,
   onChanged,
+  onDeleted,
   onStage,
 }: {
   api: ApiClient;
   id: string;
   versions: SheetSummary[];
   onChanged: () => void;
+  onDeleted: (title: string) => void;
   onStage: () => void;
 }) {
   const tabList = useTabList();
@@ -32,7 +35,7 @@ export function OpenSheet({
   // null: the sheet's remembered transposition, as the hub names it in the view
   const [transpose, setTranspose] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"sheet" | "sources" | "versions" | "chordpro">("sheet");
+  const [tab, setTab] = useState<"sheet" | "sources" | "versions" | "history" | "chordpro">("sheet");
   const [printing, setPrinting] = useState(false);
   const [collapse, setCollapse] = useState(false);
   const fail = useCallback((e: unknown) => setError(describeError(toActionError(e), t, i18n)), [t, i18n]);
@@ -57,7 +60,7 @@ export function OpenSheet({
   // the version in use of the song; an older one is still opened by an old link (a research's)
   const current = versions[versions.length - 1];
   const older = versions.length > 1 && !!current && current.id !== id;
-  const tabs = versions.length > 1 ? (["sheet", "sources", "versions", "chordpro"] as const) : (["sheet", "sources", "chordpro"] as const);
+  const tabs = versions.length > 1 ? (["sheet", "sources", "versions", "history", "chordpro"] as const) : (["sheet", "sources", "history", "chordpro"] as const);
   const shownInstrument = instrument ?? sheet.instrument;
   const toggleCapo = () =>
     api.sheetUpdate(id, { capo_view: !sheet.capo_view }).then(() => {
@@ -70,8 +73,9 @@ export function OpenSheet({
     saveTranspose(id, n);
   };
   const remove = () => {
-    if (!window.confirm(t("sheets.deleteConfirm", { title: sheet.title }))) return;
+    // no question first: the sheet goes to the trash and the library offers the undo
     api.sheetDelete(id).then(() => {
+      onDeleted(sheet.title);
       window.location.hash = sheetsHref();
       onChanged();
     }, fail);
@@ -137,7 +141,7 @@ export function OpenSheet({
         <div className="sheet-tabs" role="tablist" aria-label={t("sheets.tabs")} {...tabList}>
           {tabs.map((k) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
-              {t(`sheets.tab.${k}`, { n: k === "versions" ? versions.length : sheet.sources })}
+              {t(`sheets.tab.${k}`, { n: k === "versions" ? versions.length : k === "history" ? sheet.version : sheet.sources })}
             </button>
           ))}
         </div>
@@ -155,6 +159,17 @@ export function OpenSheet({
       {tab === "sheet" && <Body items={collapse ? collapseRepeats(v.sections) : asWritten(v.sections)} />}
       {tab === "sources" && <Sources api={api} sheet={sheet} />}
       {tab === "versions" && <Versions api={api} id={id} versions={versions} />}
+      {tab === "history" && (
+        <History
+          api={api}
+          id={id}
+          version={sheet.version}
+          onRestored={() => {
+            api.sheet(id, { instrument: instrument ?? undefined, transpose: transpose ?? undefined }).then(setSheet, fail);
+            onChanged();
+          }}
+        />
+      )}
       {tab === "chordpro" && <pre className="sheet-chordpro">{v.chordpro}</pre>}
     </article>
   );

@@ -62,6 +62,7 @@ from topcoat_hub.api import reports as reports_api
 from topcoat_hub.api import research as research_api
 from topcoat_hub.api import reviews as reviews_api
 from topcoat_hub.api import scheduling as scheduling_api
+from topcoat_hub.api import sheet_scope as sheet_scope_api
 from topcoat_hub.api import sheets as sheets_api
 from topcoat_hub.api import signin as signin_api
 from topcoat_hub.api import theme_workshop as theme_workshop_api
@@ -669,6 +670,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reports_api.router)
     app.include_router(research_api.router)
     app.include_router(sheets_api.router)
+    app.include_router(sheet_scope_api.router)
     app.include_router(wiki_api.router)
     app.include_router(wiki_api.project_router)
     app.include_router(reviews_api.router)

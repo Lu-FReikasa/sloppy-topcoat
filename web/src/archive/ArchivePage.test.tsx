@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
-import { mockFetch } from "../test/mockFetch";
+import { jsonResponse, mockFetch } from "../test/mockFetch";
 import "../i18n";
 import { ArchivePage } from "./ArchivePage";
 
@@ -44,6 +44,26 @@ describe("ArchivePage", () => {
     expect(
       mock.calls.some((c) => c.url === "/api/conversations?q=backup"),
     ).toBe(true);
+  });
+
+  it("keeps the newer list when the answer to an older search comes late", async () => {
+    let late: (r: Response) => void = () => undefined;
+    const mock = mockFetch({
+      "GET /api/conversations": [],
+      "GET /api/conversations?q=pro": () => new Promise<Response>((resolve) => (late = resolve)),
+      "GET /api/conversations?q=proxmox": [chat("c1", "Proxmox backup", "2020-01-02T10:00:00Z")],
+    });
+    render(<ArchivePage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    const asked = (q: string) => mock.calls.some((c) => c.url === `/api/conversations?q=${q}`);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "pro" } });
+    await waitFor(() => expect(asked("pro")).toBe(true));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "proxmox" } });
+    await screen.findByRole("link", { name: "Proxmox backup" });
+    await act(async () => {
+      late(jsonResponse([chat("c2", "Protocol", "2020-01-01T10:00:00Z")]));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Proxmox backup"]);
   });
 
   it("shows the conversations of every application and filters by one", async () => {

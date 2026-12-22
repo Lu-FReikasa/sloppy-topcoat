@@ -185,7 +185,7 @@ The programs (Chat, Research, Development, Administration, Projects), their righ
 | [D69](decisions/D69.md) | The tools of an application are a ceiling | Amended |
 | [D116](decisions/D116.md) | One application profile: run, prompt and rights of a program in one place | Current |
 | [D118](decisions/D118.md) | Each application has a contract | Current |
-| [D112](decisions/D112.md) | A secretary is the first contact; reading tasks go out without a click | Built (issues #34–#37); amended by D138 |
+| [D112](decisions/D112.md) | A secretary is the first contact; reading tasks go out without a click | Built (issues #34–#37); amended by D138; results in full since 2026-12-22 |
 | [D138](decisions/D138.md) | One conversation with Clipper; Ablagen hold Akten; nothing is filed or created silently | Accepted; being built (step 1) |
 | [D140](decisions/D140.md) | One "Check" per answer: the check plans itself and hands each part to the application that can check it | Accepted; being built |
 | [D141](decisions/D141.md) | The answer path is one ordered route table; the chat engine takes the hub's services | Accepted; built after D140, D138 step 5 and M1 (#612) |
@@ -195,6 +195,7 @@ The programs (Chat, Research, Development, Administration, Projects), their righ
 | [D145](decisions/D145.md) | The infrastructure knowledge base lives in the hub: checked pages, history like git, read through Administration | Decided 2026-12-17; step 1 built |
 | [D146](decisions/D146.md) | A standing scope per Ablage lets agents edit its Akten without a click per change; a reason per change | Decided 2026-12-19 |
 | [D147](decisions/D147.md) | Tool groups are loaded on request: a profile line per group in `tools.load` instead of every definition | Decided 2026-12-19 |
+| [D150](decisions/D150.md) | One click allows the sheet changes a person asks for in their own message, for 30 days, revocable; diff and undo in the chat | Decided 2026-12-22 |
 | [D105](decisions/D105.md) | Applications as plug-ins: data in the hub, code only as a node of its own | Current |
 | [D59](decisions/D59.md) | Flows | Removed |
 | [D66](decisions/D66.md) | Effort is a variable of the run | Amended |
