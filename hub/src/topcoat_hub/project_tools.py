@@ -663,7 +663,7 @@ class ProjectTools:
             elif capability in READ_SPECS:
                 zone = await user_zone(self.sm, caller.user_id, self.hub_timezone)
                 output = await run_read(store, caller.user_id, capability, tool_input, zone=zone)
-            elif structure or (caller.stage_writes and capability not in READ_ONLY):
+            elif structure or (_stages(caller) and capability not in READ_ONLY):
                 output = await self._scoped_or_staged(
                     store, caller, capability, tool_input, reason, structure
                 )
@@ -1047,6 +1047,12 @@ class ProjectTools:
             "card in the chat. Say which tasks it runs and that it waits for the click.",
             "preview": preview,
         }
+
+
+def _stages(caller: Caller) -> bool:
+    """Whether this caller's writes wait for a click (or an Akten scope). A run of the one chat
+    always does, also when whoever started it forgot ``stage_writes``."""
+    return caller.stage_writes or (caller.via == "agent" and caller.application == "chat")
 
 
 def _drops(call: dict[str, Any]) -> bool:
