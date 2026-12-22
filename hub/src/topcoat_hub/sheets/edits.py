@@ -13,7 +13,7 @@ MAX_CAPO = 12
 
 
 def apply_edit(content: str, edit: dict[str, Any]) -> str:
-    """``content`` with ``edit`` made. Raises ValueError (German text, it reaches the person) when
+    """``content`` with ``edit`` made. Raises ValueError (English, as every refusal of the hub) when
     the edit is unknown or does not fit: a replaced passage must occur exactly once."""
     kind = edit.get("kind")
     if kind == "replace":
@@ -23,25 +23,25 @@ def apply_edit(content: str, edit: dict[str, Any]) -> str:
     if kind == "capo":
         capo = _int(edit.get("capo"), "capo")
         if not 0 <= capo <= MAX_CAPO:
-            raise ValueError(f"Kapodaster {capo}: erlaubt sind 0 bis {MAX_CAPO}")
+            raise ValueError(f"capo {capo}: 0 to {MAX_CAPO} is allowed")
         sheet = parse(content)
         sheet.capo = capo
         return write(sheet)
-    raise ValueError(f"unbekannte Änderung {kind!r}; möglich: {', '.join(KINDS)}")
+    raise ValueError(f"unknown edit {kind!r}; possible: {', '.join(KINDS)}")
 
 
 def _replace(content: str, old: str, new: str) -> str:
     if not old:
-        raise ValueError("die Stelle, die ersetzt werden soll, ist leer")
+        raise ValueError("the text to replace is empty")
     found = content.count(old)
     if found == 0:
-        raise ValueError(f"{old!r} kommt im Sheet nicht vor")
+        raise ValueError(f"{old!r} is not in the sheet")
     if found > 1:
-        raise ValueError(f"{old!r} kommt mehrmals vor ({found} Mal); nimm mehr vom Text dazu")
+        raise ValueError(f"{old!r} is in the sheet {found} times; quote more of the text")
     return content.replace(old, new, 1)
 
 
 def _int(value: Any, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(f"{name} muss eine ganze Zahl sein")
+        raise ValueError(f"{name} must be a whole number")
     return value

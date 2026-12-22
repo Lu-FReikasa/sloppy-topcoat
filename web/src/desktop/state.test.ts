@@ -20,6 +20,7 @@ import {
   startKey,
   taskbarClick,
   toggleMaximise,
+  viewFor,
   viewOf,
   visible,
   withStart,
@@ -29,7 +30,7 @@ import {
 import { fits, inTiles, tile } from "./tiling";
 
 const PROGRAMS: ProgramInfo[] = [
-  { key: "inbox", modules: ["page.inbox", "page.board"], first: "page.inbox" },
+  { key: "inbox", modules: ["page.home", "page.board"], first: "page.home" },
   { key: "chat", modules: ["page.chat", "page.library"], first: "page.chat" },
   { key: "admin", modules: ["page.chat", "page.overview", "page.models"], first: "page.chat" },
 ];
@@ -222,11 +223,22 @@ describe("a solo window (the desktop client)", () => {
     // a program opened without a view opens as the person left it
     expect(soloStep("chat", before, openProgram(before, "dev")).handoff).toEqual({ key: "dev" });
   });
+  it("shows the Overview where a saved desktop still names the inbox (#946)", () => {
+    const saved = openProgram(EMPTY, "chat", { module: "page.inbox", props: { x: "1" } });
+    const infos = [{ key: "chat", modules: ["page.home", "page.chat"], first: "page.home" }];
+    const settled = settle(saved, infos, (m) => m !== "page.inbox");
+    expect(settled.views).toEqual({ chat: { module: "page.home", props: {} } });
+    expect(viewFor("page.inbox", {})).toEqual({ module: "page.home", props: {} });
+  });
+  it("leads to the section of Settings for the memory and the instructions, which no program lists", () => {
+    expect(viewFor("page.memory", {})).toEqual({ module: "page.settings", props: { section: "memory" } });
+    expect(viewFor("page.instructions", {})).toEqual({ module: "page.settings", props: { section: "assistant" } });
+  });
   it("changes its own view without opening anything", () => {
     const before = soloState("chat", {});
-    const step = soloStep("chat", before, setView(before, "chat", { module: "page.inbox", props: {} }));
+    const step = soloStep("chat", before, setView(before, "chat", { module: "page.home", props: {} }));
     expect(step.handoff).toBeNull();
-    expect(step.state.views).toEqual({ chat: { module: "page.inbox", props: {} } });
+    expect(step.state.views).toEqual({ chat: { module: "page.home", props: {} } });
     // closing its own program leaves the window as it was
     expect(soloStep("chat", step.state, closeProgram(step.state, "chat"))).toEqual({ state: step.state, handoff: null });
   });

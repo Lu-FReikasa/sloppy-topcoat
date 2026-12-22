@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.test_issue_fixes import settled
 from topcoat_hub import fix_steps as fs
 from topcoat_hub import issue_fixes as fx
 from topcoat_hub.blocks.engine import RunResult
@@ -334,6 +335,7 @@ async def test_a_run_of_issue_steps_becomes_one_draft(client: TestClient) -> Non
     assert (
         fix.state == "draft" and len(fix.edits) == 2 and fix.files[0]["path"].endswith("empty.py")
     )
+    await settled(service)
 
 
 def test_a_test_file_among_the_steps_becomes_the_plans_test() -> None:

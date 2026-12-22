@@ -148,7 +148,7 @@ BOARD = {
         "columns": "minmax(16rem, 1fr) 2fr",
         "rows": "repeat(2, 1fr)",
     },
-    "views": {"*": {"inbox": ["chat:page.inbox"], "main": ["research:page.research"]}},
+    "views": {"*": {"inbox": ["chat:page.home"], "main": ["research:page.research"]}},
     "assets": ["asset:bg-1"],
 }
 
@@ -185,12 +185,12 @@ def test_the_grid_of_a_v2_theme_is_checked() -> None:
 
 
 def test_a_view_stands_in_a_region_of_the_grid() -> None:
-    doc = {**BOARD, "views": {"*": {"nowhere": ["chat:page.inbox"]}}}
+    doc = {**BOARD, "views": {"*": {"nowhere": ["chat:page.home"]}}}
     assert any("no region 'nowhere'" in p for p in themes.theme_problems(doc))
     bare = {k: v for k, v in doc.items() if k != "regions"}
     assert any("no region 'nowhere'" in p for p in themes.theme_problems(bare))
     # a view is "<plug-in>:<view id>", an asset a reference to a hub file, never a URL
-    shape = {**BOARD, "views": {"*": {"main": ["page.inbox"]}}}
+    shape = {**BOARD, "views": {"*": {"main": ["page.home"]}}}
     assert any("views" in p for p in themes.theme_problems(shape))
     remote = {**BOARD, "assets": ["https://example.invalid/bg.png"]}
     assert any("assets" in p for p in themes.theme_problems(remote))
@@ -204,11 +204,14 @@ def test_a_v2_theme_is_saved_only_with_registered_views(client: TestClient) -> N
         assert stored[field] == BOARD[field], field
     boot = client.get("/api/ui/bootstrap", headers=AUTH).json()
     assert [t["engine"] for t in boot["themes"]] == ["dashboard"]
+    # a stored theme that places the old inbox page can still be saved (it means the Overview, #946)
+    old = {**BOARD, "views": {"*": {"main": ["chat:page.inbox"]}}}
+    assert client.put("/api/ui/themes/board", headers=AUTH, json=old).status_code == 200
     # a view no plug-in has, a view of another program, a program that does not exist
     for views, wrong in (
         ({"*": {"main": ["chat:page.nothing"]}}, "'chat:page.nothing' is not a registered view"),
-        ({"*": {"main": ["research:page.inbox"]}}, "'research:page.inbox' is not a registered"),
-        ({"ghost": {"main": ["chat:page.inbox"]}}, "no registered program 'ghost'"),
+        ({"*": {"main": ["research:page.home"]}}, "'research:page.home' is not a registered"),
+        ({"ghost": {"main": ["chat:page.home"]}}, "no registered program 'ghost'"),
     ):
         r = client.put("/api/ui/themes/board", headers=AUTH, json={**BOARD, "views": views})
         assert r.status_code == 400

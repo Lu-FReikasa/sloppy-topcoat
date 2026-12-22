@@ -117,7 +117,9 @@ func netSpeed(o Options) fn {
 					break // a slow line: the larger download would only take the time
 				}
 			}
-			out["download_mbit_s"] = best
+			if best > 0 { // nothing measured is no speed of 0
+				out["download_mbit_s"] = best
+			}
 			body := make([]byte, speedUploadBytes)
 			_, _ = rand.Read(body)
 			req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/__up", bytes.NewReader(body))
@@ -127,7 +129,11 @@ func netSpeed(o Options) fn {
 				if err == nil {
 					_, _ = io.Copy(io.Discard, resp.Body)
 					_ = resp.Body.Close()
-					out["upload_mbit_s"] = speedMbit(speedUploadBytes, time.Since(start))
+					if resp.StatusCode == http.StatusOK {
+						out["upload_mbit_s"] = speedMbit(speedUploadBytes, time.Since(start))
+					} else { // a refused upload ends early and would look like a fast line
+						out["upload_error"] = fmt.Sprintf("the speed test answered %d", resp.StatusCode)
+					}
 				} else {
 					out["upload_error"] = err.Error()
 				}
