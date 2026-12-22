@@ -58,6 +58,16 @@ describe("ProjectPage", () => {
     }
   });
 
+  it("counts again when the hub says that something new waits, like the navigation", async () => {
+    const api = fakeApi({ project: project(), nodes: TREE });
+    const page = (inboxTick: number) => <ProjectPage api={api as unknown as ApiClient} inboxTick={inboxTick} />;
+    const { rerender } = render(page(0));
+    await screen.findByRole("button", { name: "Waiting for you" });
+    api.overviewCount.mockResolvedValue({ waiting: 2 });
+    rerender(page(1));
+    expect(await screen.findByRole("button", { name: /^Waiting for you ?2$/ })).toBeTruthy();
+  });
+
   it("says how a save ended beside the Save button, also a refused one", async () => {
     const api = fakeApi({ project: project(), nodes: TREE });
     await openProject(api);
