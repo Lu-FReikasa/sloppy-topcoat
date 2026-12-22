@@ -278,6 +278,34 @@ async def test_a_failure_twice_replans_its_branch_once_then_blocks(client: TestC
 
 
 @pytest.mark.asyncio
+async def test_a_replan_that_fails_half_way_leaves_the_branch_as_it_was(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The old sub-tasks were closed one by one before the new ones were stored: a failure in
+    between left the branch empty."""
+    _, large, coord, pipe = await _setup(client)
+    await coord.decompose(USER, large.id, asker(ANSWER), read)
+    items = {i.spec.id: i for i in await coord.items(USER, large)}
+    pipe.by_node[str(items["s1"].node.id)] = [failed_fix(), failed_fix()]
+    new = json.dumps({"summary": "neu", "subtasks": [sub("s4"), sub("s5", depends_on=["s4"])]})
+    create, made = ProjectStore.create_node, []
+
+    async def second_fails(self: ProjectStore, *a: Any, **kw: Any) -> Any:
+        made.append(kw["title"])
+        if len(made) == 2:
+            raise RuntimeError("connection lost")
+        return await create(self, *a, **kw)
+
+    monkeypatch.setattr(ProjectStore, "create_node", second_fails)
+    with pytest.raises(RuntimeError):
+        await coord.tick(USER, large.id, asker(new), read)
+    monkeypatch.undo()
+    assert {i.spec.id for i in await coord.items(USER, large)} == set(items)
+    assert (await coord.tick(USER, large.id, asker(new), read)).replanned == ["s1"]
+    assert {i.spec.id for i in await coord.items(USER, large)} == {"s4", "s5", "r1"}
+
+
+@pytest.mark.asyncio
 async def test_a_replan_may_not_reuse_an_id(client: TestClient) -> None:
     _, large, coord, pipe = await _setup(client)
     await coord.decompose(USER, large.id, asker(ANSWER), read)
