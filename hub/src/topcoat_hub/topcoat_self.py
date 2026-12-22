@@ -820,7 +820,13 @@ class TopcoatService:
             )
         if wanted and not machines:
             raise ToolError(404, "not_found", f"no machine named {wanted!r}")
-        out["all_machines"] = machines
+        servers = out.pop("connected_servers_with_tools_you_may_run")
+        # the machines first: the lists of tools are long, and what is asked for stood behind them
+        # (live F8 u-v1222); for one machine only its own tools
+        out = {"all_machines": machines, **out}
+        out["connected_servers_with_tools_you_may_run"] = [
+            row for row in servers if not wanted or row["node"] == wanted
+        ]
         out["note"] = (
             "all_machines describes every node of the hub from what the hub itself knows: state "
             "('available' means connected and working), memory, load, GPUs and the loaded models. "

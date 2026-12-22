@@ -337,6 +337,27 @@ def test_an_admin_sees_a_model_node_without_tools_and_is_told_it_works(
     assert "all_machines" not in state(client, Caller(bob_id, False, "agent"), what="nodes")
 
 
+def test_the_machines_come_first_and_one_machine_brings_only_its_own_tools(
+    client: TestClient, connect, monkeypatch
+) -> None:
+    """Live F8 u-v1222: the machine asked for stood behind the tool lists of all the others."""
+    from tests.fakenode import online_node
+
+    for name in ("node-a", "node-b"):
+        online_node(client, connect, name)
+
+    async def usable(_caller: Any) -> list[dict[str, Any]]:
+        return [{"node": n, "capability": "docker.ps"} for n in ("node-a", "node-b")]
+
+    monkeypatch.setattr(client.app.state.topcoat_self.tools, "usable_tools", usable)
+    everything = state(client, admin(), what="nodes")
+    assert next(iter(everything)) == "all_machines"
+    servers = "connected_servers_with_tools_you_may_run"
+    assert [r["node"] for r in everything[servers]] == ["node-a", "node-b"]
+    one = state(client, admin(), what="nodes", id="node-b")
+    assert [r["node"] for r in one[servers]] == ["node-b"]
+
+
 def test_a_model_node_that_is_gone_shows_as_offline_not_as_working(
     client: TestClient, connect, migrated_db: str
 ) -> None:
