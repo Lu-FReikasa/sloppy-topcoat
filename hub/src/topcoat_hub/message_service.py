@@ -536,6 +536,10 @@ class MessageService:
             states, reason = ["delivered"], "the answer is in"
         for state in states:
             await self._as(SYSTEM).set_message_state(user_id, request.id, state, reason=reason)
+        if reply is not None and states == ["delivered"]:
+            await self.start_review(user_id, request, reply)  # nothing else would ever start it
+            await self._watch(user_id, request)
+            return
         if request.chain_id:
             await self.store.finish_chain(user_id, request.chain_id)
         await self._tell_secretary(user_id, request, states[-1], reply)
