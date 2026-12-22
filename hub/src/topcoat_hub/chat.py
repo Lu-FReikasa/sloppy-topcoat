@@ -789,15 +789,53 @@ def review_context(findings: Sequence[dict[str, Any]]) -> str:
 CHECK_HEADER = "Server check for this message:"
 
 
-def other_language_note(setting: str, text: str) -> str:
+# The line below overrules the setting, so a word both languages use ("Status vom NAS", "When was
+# Plex updated?") decides nothing here, unlike in question_language. The second list of a language
+# holds words that are too weak to name it, but speak against the other one (a song title in a
+# German question).
+_SURELY_GERMAN = re.compile(
+    r"[äöüß]|\b(ist|sind|laufen|wie|wer|wann|wo|warum|der|das|und|nicht|kein\w*|ich|mein\w*|auf|"
+    r"bitte|zeig\w*|gib|gibt|kannst|welche\w*|alle[nmrs]?|lese\w*|schau\w*|sieh\w*|nenn\w*|"
+    r"kommen|macht|wird|wurde\w*|vom|zum|zur|eine\w*)\b",
+    re.IGNORECASE,
+)
+_SURELY_ENGLISH = re.compile(
+    r"\b(is|are|the|what|why|how|who|when|my|please|does|did|has|have|you|any|which|where|"
+    r"there)\b",
+    re.IGNORECASE,
+)
+_RATHER_GERMAN = re.compile(
+    r"\b(ein|von|hat|im|den|dem|des|es|er|sie|wir|mal|mir|uns|noch|oder|spiel\w*|lied\w*|such\w*|"
+    r"fehler\w*|antwort\w*)\b",
+    re.IGNORECASE,
+)
+_RATHER_ENGLISH = re.compile(
+    r"\b(i|it|a|of|to|for|and|from|with|by|this|that|can)\b", re.IGNORECASE
+)
+# "answer in German", "auf Englisch bitte", "translate it into French": the person names a language
+_NAMES_A_LANGUAGE = re.compile(
+    r"\b(?:auf|in|ins|into|to)\s+(?:german|english|french|spanish|italian|deutsch|englisch|"
+    r"französisch|spanisch|italienisch)\w*",
+    re.IGNORECASE,
+)
+
+
+def other_language_note(setting: str, text: str, wishes: Sequence[str] = ()) -> str:
     """One line right before a message that is not in the person's own language. The rule stands
     at the top of the prompt, but persona, rules and notes are in their language, and a small
-    model follows the mass of the text (live 2026-12-22). Empty when nothing is to be said."""
-    language = question_language(text)
-    if language is None or language == setting:
+    model follows the mass of the text (live 2026-12-22). Empty when nothing is to be said: the
+    language is not beyond doubt, or the person named one, in the message or in ``wishes`` (their
+    instructions and earlier messages)."""
+    if any(_NAMES_A_LANGUAGE.search(t) for t in (text, *wishes)):
         return ""
-    name = "German" if language == "de" else "English"
-    return f"(The next message is in {name}: answer in {name}.)\n"
+    german, english = bool(_SURELY_GERMAN.search(text)), bool(_SURELY_ENGLISH.search(text))
+    if german and not english and not _RATHER_ENGLISH.search(text):
+        language, name = "de", "German"
+    elif english and not german and not _RATHER_GERMAN.search(text):
+        language, name = "en", "English"
+    else:
+        return ""
+    return "" if language == setting else f"(The next message is in {name}: answer in {name}.)\n"
 
 
 def check_context(block: str) -> str:
