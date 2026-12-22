@@ -11,6 +11,7 @@ type Field = keyof ModuleCtx;
 const READS: Record<string, readonly Field[]> = {
   "page.home": ["inboxTick"],
   "page.handovers": ["inboxTick"],
+  "page.project": ["inboxTick"],
   "page.tasks": ["tick"],
   "page.library": ["tick"],
   "page.overview": ["nodes", "nodesLoaded", "nodesError", "isAdmin"],
@@ -42,7 +43,6 @@ const READS: Record<string, readonly Field[]> = {
   "page.program": [],
   "page.memory": [],
   "page.knowledge": [],
-  "page.project": [],
   "page.instructions": [],
   // its sections include the approvals (the nodes) and the identities
   "page.settings": ["nodes", "isAdmin"],

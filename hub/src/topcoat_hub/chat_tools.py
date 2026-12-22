@@ -22,7 +22,7 @@ from topcoat_hub.agent_loop import Limits
 from topcoat_hub.agent_service import AgentError, AgentService
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
-from topcoat_hub.chat import question_language
+from topcoat_hub.chat import names_a_language, question_language, sure_language
 from topcoat_hub.check_order import (
     BRIEF_MAX,
     GOAL_MAX,
@@ -950,7 +950,7 @@ def order_prompt(
     question: str,
     history: list[tuple[str, str]],
     application: str | None = None,
-    language: str = "de",
+    language: str | None = "de",
 ) -> str:
     """The check's task written from a resolved ``check_order.Order`` (pruefauftrag T3.3): fixed
     lines for the goal, the question, the period and the form of the result, then the rule that
@@ -958,8 +958,11 @@ def order_prompt(
 
     Projekte gets no diagnosis frame (live 2026-11-18: "Zeitraum: 24h, Ergebnis: Diagnose" under
     "split task 3.1.1" - the run looked for facts for 6 minutes and prepared nothing): its result
-    is the change the message asks for, or an answer from the projects."""
+    is the change the message asks for, or an answer from the projects. ``language`` is the
+    person's setting: it decides where the words of the question do not (``None``: they never
+    chose one, the likelier language does)."""
     if application == "project":
+        language = sure_language(question) or language or question_language(question) or "en"
         text = "\n".join(
             [
                 f"Ziel: {order.goal or question}",
@@ -986,7 +989,7 @@ def order_prompt(
         "\n\nPrüfe nur, was der Auftrag nennt. Nenne in der Zusammenfassung nur Maschinen, "
         "die in deiner Evidenz vorkommen."
     )
-    return text + _language_note(question) + _conversation_note(history)
+    return text + _language_note(question, language) + _conversation_note(history)
 
 
 def handover_tool(targets: dict[str, str]) -> dict[str, Any]:
@@ -1055,9 +1058,12 @@ def person_text(history: list[tuple[str, str]]) -> str:
     return "\n\n".join(c for r, c in history if r == "user")
 
 
-def task_prompt(question: str, history: list[tuple[str, str]], focus: str = "") -> str:
+def task_prompt(
+    question: str, history: list[tuple[str, str]], focus: str = "", language: str | None = None
+) -> str:
     """The check's task: the question, with the conversation before it for follow-ups
-    ("und der andere Container?")."""
+    ("und der andere Container?"). ``language``: the person's setting, ``None`` when
+    they never chose one."""
     text = question
     if _WEB.search(question) and not _TOPIC.search(question):
         text += (
@@ -1066,14 +1072,18 @@ def task_prompt(question: str, history: list[tuple[str, str]], focus: str = "") 
         )
     if focus:
         text += f"\n\n(The assistant's note on what to find out: {focus})"
-    return text + _language_note(question) + _conversation_note(history)
+    return text + _language_note(question, language) + _conversation_note(history)
 
 
-def _language_note(question: str) -> str:
+def _language_note(question: str, setting: str | None) -> str:
     """The frame of a task and the notes in it are fixed text: the report is written in the
-    language of the question."""
-    language = question_language(question)
-    if not language:
+    language of the question. Words both languages use ("Status vom NAS", "When was Plex
+    updated?") do not name it: the person's setting does then, or the likelier
+    language when they never chose one. Nothing is said when the words
+    give no hint at all, or the person asks for a language."""
+    guess = question_language(question)
+    language = sure_language(question) or (guess and (setting or guess))
+    if not language or names_a_language(question):
         return ""
     name = "German" if language == "de" else "English"
     return (
