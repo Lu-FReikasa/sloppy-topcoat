@@ -2131,6 +2131,8 @@ async def _plan_check(
     turn.released = await _waiting_releases(request, user, turn)
     if tools == "on":
         return "forced", None
+    if turn.looks and turn.application == "chat":
+        return "detected", None  # the routing decision: it needs something stored here
     if turn.released:
         # never answered from the history (live D137: "the listing does not contain it")
         return "detected", None
@@ -2400,6 +2402,7 @@ async def _secretary_route(
         state.gateway, turn.requested, turn.last_user_text, "\n".join(earlier), desk=desk
     )
     decision = _settled_route(turn, decision)
+    turn.looks = decision is not None and decision.looks
     if decision is not None and turn.message_id is not None:
         await _file_turn(request, user, turn, decision, desk)
     if decision is None or not (decision.hands_on or decision.asks_status):
@@ -2598,27 +2601,6 @@ SECRETARY_SAY = {
 }
 
 
-# what an order still lacks, said to the person when the model asked nothing itself (D149)
-BRIEF_FIELD_SAY = {
-    "en": {
-        "goal": "what should come out of it",
-        "scope": "what exactly it is about",
-        "instructions": "what exactly should be done",
-        "keep": "what should stay as it is",
-        "examples": "an example",
-        "acceptance": "how we check the result",
-    },
-    "de": {
-        "goal": "was am Ende herauskommen soll",
-        "scope": "worum genau es geht",
-        "instructions": "was genau getan werden soll",
-        "keep": "was so bleiben soll",
-        "examples": "ein Beispiel",
-        "acceptance": "woran wir das Ergebnis prüfen",
-    },
-}
-
-
 class _AskFirst(Exception):
     """The order needs the person's answer before it goes out (D149)."""
 
@@ -2710,18 +2692,22 @@ async def _brief_step(
     except Exception:  # no brief is no failure: the order goes out as before
         log.info("secretary: no brief for the order", exc_info=True)
         prepared = None
+    lang = hub_language(turn.language, turn.last_user_text)
     if open_ is not None:
-        lang = hub_language(turn.language, turn.last_user_text)
-        ask = prepared.ask if prepared is not None else open_.questions
+        ask = (*prepared.ask, *prepared.open) if prepared is not None else open_.questions
         brief = prepared.brief if prepared is not None else None
         return order_brief.completed(brief, ask, required, decision.topic, text, lang), []
     if prepared is None:
         return None, []
-    missing = order_brief.missing(prepared.brief, required)
-    if prepared.ask or missing:
-        fields = BRIEF_FIELD_SAY[hub_language(turn.language, turn.last_user_text)]
-        asked = list(prepared.ask) or [fields[f] for f in missing]
-        return None, asked
+    if prepared.ask:
+        return None, list(prepared.ask)
+    if prepared.open or order_brief.missing(prepared.brief, required):
+        # what can be looked up is the employee's work, never a question to the person (live
+        # 2026-12-22: "which services run in the homelab?" was asked back)
+        brief = order_brief.completed(
+            prepared.brief, prepared.open, required, decision.topic, text, lang
+        )
+        return brief, []
     return prepared.brief, []
 
 

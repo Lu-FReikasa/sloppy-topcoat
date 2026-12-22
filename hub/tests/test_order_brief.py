@@ -1,3 +1,5 @@
+from typing import Any
+
 import jsonschema
 import pytest
 
@@ -14,7 +16,7 @@ class FakeGateway:
         return self._response
 
 
-def _model_response(brief: dict, ask: list[str] | None = None) -> dict:
+def _model_response(brief: dict, ask: list[Any] | None = None) -> dict:
     import json
 
     content = json.dumps({"ask": ask or [], "brief": brief})
@@ -77,8 +79,24 @@ async def test_prepare_with_invalid_json_returns_none() -> None:
     assert result is None
 
 
+@pytest.mark.asyncio
+async def test_what_can_be_looked_up_is_never_a_question_for_the_person() -> None:
+    """Live 2026-12-22: "check the homelab" was answered with "which services run there?"."""
+    ask = [
+        {"settled_by": "looking", "question": "Which services run?"},
+        {"settled_by": "person", "question": "Blue or green?"},
+    ]
+    result = await prepare(
+        gateway=FakeGateway(_model_response({"goal": "g"}, ask)),
+        model="test-model", employee="alice", hint="", required=("goal",), text="check it",
+        history="", topic="t", questions=(), material="",
+    )  # fmt: skip
+    assert result is not None
+    assert result.ask == ("Blue or green?",) and result.open == ("Which services run?",)
+
+
 def test_missing_returns_empty_required_fields() -> None:
-    brief = {"goal": "g", "scope": "", "instructions": []}
+    brief = {"goal": "g", "scope": "  ", "instructions": []}
     result = missing(brief, ("goal", "scope", "instructions", "keep"))
     assert result == ["scope", "instructions", "keep"]
 

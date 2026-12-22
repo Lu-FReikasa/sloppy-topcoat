@@ -41,7 +41,7 @@ FINDINGS_SUMMARY = "Tool A is maintained, tool B is not."
 def test_the_form_names_only_the_employees_the_contract_hands_on_to() -> None:
     schema = secretary.routing_schema()
     assert sorted(schema["properties"]["to"]["enum"]) == ["admin", "dev", "research", "sheets"]
-    assert schema["properties"]["action"]["enum"] == ["answer", "hand_on", "status"]
+    assert schema["properties"]["action"]["enum"] == ["answer", "look", "hand_on", "status"]
     assert schema["additionalProperties"] is False
     prompt = secretary.routing_prompt()
     # the employees are described by their contracts, not by words to look for
@@ -512,6 +512,28 @@ def test_in_chat_the_secretary_answering_itself_keeps_the_answer(
     assert status == 200 and events[-1][0] == "done"
     meta = next(d for e, d in events if e == "meta")
     assert meta.get("node") != "hub"  # the model wrote the answer, nothing was handed on
+
+
+@pytest.mark.parametrize(("action", "checking"), [("look", "detected"), ("answer", None)])
+def test_a_question_about_something_stored_is_looked_up_first(
+    client: TestClient,
+    world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    action: str,
+    checking: str | None,
+) -> None:
+    """Live 2026-12-22: "Can you see the sheet X?" was answered from memory with four of 54 sheets,
+    and X "did not exist"."""
+    client.app.state.settings.secretary_routing = True
+
+    async def route(
+        gateway: Any, requested: str, text: str, history: str = "", desk: Any = None
+    ) -> Any:
+        return secretary.Route(action)
+
+    monkeypatch.setattr(secretary, "route", route)
+    _, events, _ = ask_with(client, _chat(client), "Can you see the sheet Night Song?")
+    assert events[0][1].get("checking") == checking
 
 
 def test_in_chat_an_ask_for_a_release_card_is_not_handed_on(

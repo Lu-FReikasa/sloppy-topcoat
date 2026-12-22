@@ -18,6 +18,8 @@ FIELDS = ("goal", "scope", "instructions", "keep", "examples", "acceptance")
 MATERIAL_CHARS = 12000
 BRIEF_TOKENS = 1200
 MAX_ASK = 3
+# who settles an open question: the employee by looking or trying, or the person, whose wish it is
+LOOKING, PERSON = "looking", "person"
 
 
 def _registry_brief() -> dict[str, Any]:
@@ -25,13 +27,22 @@ def _registry_brief() -> dict[str, Any]:
 
 
 def brief_schema(required: tuple[str, ...]) -> dict:
-    """Outer schema with ask (a few questions) and brief (the order itself)."""
+    """Outer schema with ask (a few questions, each with who can settle it) and brief (the order
+    itself). ``settled_by`` stands before the question, so the model decides it first."""
     return {
         "type": "object",
         "properties": {
             "ask": {
                 "type": "array",
-                "items": {"type": "string", "maxLength": 300},
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "settled_by": {"enum": [LOOKING, PERSON]},
+                        "question": {"type": "string", "maxLength": 300},
+                    },
+                    "required": ["settled_by", "question"],
+                    "additionalProperties": False,
+                },
                 "maxItems": MAX_ASK,
             },
             # the brief exactly as assistant.request carries it (proto/messages/registry.json)
@@ -54,8 +65,10 @@ def brief_prompt(employee: str, hint: str) -> str:
         "The questions listed with the topic are for you: answer each from the material "
         "and write the answer into the order. Leave ask empty whenever the material shows "
         "what is meant; never ask the person for something the material names. Put a question "
-        "into ask only for what neither the material nor the conversation settles; those "
-        "questions go to the person, never to the employee. "
+        "into ask only for what neither the material nor the conversation settles, and say who "
+        f'settles it: "{LOOKING}" when it can be found out by looking, reading or trying '
+        "(what runs, what is there, what is slow, what is possible), which is the employee's work; "
+        f'"{PERSON}" only when it is the person\'s own wish or choice, which nobody can look up. '
         "How something is built, where in the program it belongs, how it works today and how the "
         "result is checked is the employee's own work: write it into the order as a point to find "
         "out or decide, never into ask. A change always waits for the person's click on a card: "
@@ -71,7 +84,8 @@ class Prepared:
     """Result of a successful brief preparation."""
 
     brief: dict | None
-    ask: tuple[str, ...]
+    ask: tuple[str, ...]  # for the person: a wish or a choice nobody can look up
+    open: tuple[str, ...] = ()  # for the employee: to find out by looking or trying
 
 
 async def _ask(gateway: Any, model: str, payload: dict[str, Any]) -> Any:
@@ -149,7 +163,12 @@ async def prepare(
         log.warning("brief: response does not match schema: %s", exc.message)
         return None
 
-    return Prepared(brief=parsed["brief"], ask=tuple(parsed["ask"]))
+    asked = [(q["settled_by"], q["question"].strip()) for q in parsed["ask"]]
+    return Prepared(
+        brief=parsed["brief"],
+        ask=tuple(q for who, q in asked if q and who == PERSON),
+        open=tuple(q for who, q in asked if q and who == LOOKING),
+    )
 
 
 @dataclass(frozen=True)
@@ -221,8 +240,8 @@ def completed(
     text: str,
     lang: str,
 ) -> dict[str, Any]:
-    """The order as it goes out after one round of questions: what is still open is the
-    employee's to settle, and a required field the model left empty says what the person said."""
+    """The order as it goes out: what is still open (``ask``) is the employee's to settle, and a
+    required field the model left empty says what the person said."""
     out = {k: v for k, v in (brief or {}).items() if v}
     points = [OPEN_POINT[lang].format(q=q)[:500] for q in ask]
     if points:
@@ -247,6 +266,8 @@ def missing(brief: dict | None, required: tuple[str, ...]) -> list[str]:
     result = []
     for field in required:
         value = brief.get(field)
-        if value is None or value == "" or value == []:
+        if isinstance(value, str):
+            value = value.strip()
+        if not value:
             result.append(field)
     return result
