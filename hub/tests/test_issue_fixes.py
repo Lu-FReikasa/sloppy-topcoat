@@ -250,6 +250,10 @@ def test_every_module_that_reads_a_release_or_a_deny_list_is_core() -> None:
         "proto/ui/theme.schema.json",
         "web/src/shell/TrustedSurface.tsx",
         "web/src/shell/trustedStyle.ts",
+        "web/src/shell/ProposalCard.tsx",
+        "web/src/shell/SheetScopeCard.tsx",
+        "web/src/shell/SheetChangeCard.tsx",
+        "web/src/shell/changeWords.ts",
         "web/src/releases/ReleasesPage.tsx",
         "web/src/releases/sign.ts",
     ],
@@ -272,6 +276,7 @@ def test_rules_without_a_check_call_are_core_too(path: str) -> None:
         "web/src/i18n/en.json",
         "web/src/releases/releases.css",
         "web/src/shell/GuideSteps.tsx",
+        "web/src/project/IssuePanel.tsx",
     ],
 )
 def test_ordinary_modules_stay_open_to_a_roll_out(path: str) -> None:
