@@ -70,3 +70,39 @@ def test_another_person_cannot_take_a_document_into_their_wiki(client: TestClien
     assert client.get(f"/api/wiki/ablage/report/{one}", headers=other).status_code == 404
     assert client.post(f"/api/wiki/ablage/artifact/{art}", headers=other).status_code == 404
     assert client.post(f"/api/wiki/ablage/thing/{one}", headers=AUTH).status_code == 404
+
+
+def test_an_older_result_named_after_the_hubs_prompt_becomes_a_page_named_after_the_question(
+    client: TestClient,
+) -> None:
+    header = "[request from assistant in the project Shop]"
+
+    async def go() -> tuple[str, str]:
+        async with client.app.state.sessionmaker() as db:
+            task = AgentTask(
+                id=uuid.uuid4(),
+                user_id=DEV_ADMIN_ID,
+                prompt=f"{header}\nreply_to: n1\n\nHow does paging work?",
+                title=header,
+                application="dev",
+                status="done",
+            )
+            db.add(task)
+            await db.flush()
+            art = await ArtifactStore(db, DEV_ADMIN_ID).put_report(task.id, header, "Text")
+            report = await ReportStore(db, DEV_ADMIN_ID).create(
+                title="Ziel: Backups",
+                question="Ziel: Backups im Heimnetz",
+                language="de",
+                depth="thorough",
+                body="b",
+                meta={},
+            )
+            await db.commit()
+            return str(art.id), str(report.id)
+
+    art, report = client.portal.call(go)
+    page = client.get(f"/api/wiki/ablage/artifact/{art}?lang=de", headers=AUTH).json()
+    assert page["path"] == "Entwicklung/How does paging work?"
+    page = client.get(f"/api/wiki/ablage/report/{report}?lang=de", headers=AUTH).json()
+    assert page["path"] == "Recherche/Backups im Heimnetz"

@@ -498,6 +498,20 @@ def test_no_proposal_is_called_by_its_internal_name(lang: str) -> None:
             assert title.startswith("node-amd: ") and cap not in title
 
 
+def test_a_place_to_open_is_called_a_suggestion() -> None:
+    """D139 item 4: the click opens a place, so the line never says that a file is changed."""
+    card = {"kind": "open_place", "capability": "files.show", "node": "node-amd", "effect": "x"}
+    at = {**card, "input": {"place": "file", "path": "/srv/web/config.yml", "old": "a", "new": "b"}}
+    setting = {**card, "input": {"place": "node_settings", "new": "b"}}
+    said = [overview_titles.proposal(p, lang) for p in (at, setting) for lang in ("en", "de")]
+    assert said == [
+        "node-amd: open /srv/web/config.yml at a suggested change",
+        "node-amd: /srv/web/config.yml an der Stelle einer vorgeschlagenen Änderung öffnen",
+        "node-amd: open its settings page for a suggested change",
+        "node-amd: die Einstellungsseite für eine vorgeschlagene Änderung öffnen",
+    ]
+
+
 def test_a_prompt_of_the_hub_is_never_a_title() -> None:
     clean = overview_titles.without_prompt
     assert clean("[request from assistant to dev]\nFix  the bug") == "Fix the bug"

@@ -31,6 +31,9 @@ describe("testSummary", () => {
     expect(testSummary(out)).toBe(
       "812 passed in 40.1s · Tests  2024 passed (2024)",
     );
+    const again =
+      "1 failed, 40 passed in 6s\nFAILED tests/a.py::b\n1 failed, 40 passed in 6s";
+    expect(testSummary(again)).toBe("1 failed, 40 passed in 6s");
     expect(testSummary("no numbers")).toBeNull();
     expect(testSummary(undefined)).toBeNull();
   });

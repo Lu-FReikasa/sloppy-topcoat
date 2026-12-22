@@ -50,7 +50,7 @@ export const MODULES: readonly ModuleMeta[] = [
   // a document of the Ablage in a window of its own (desktop/docs.ts): opened only from the list
   { id: "page.document", titleKey: "shelf.document", kind: "page", admin: false, props: ["kind", "id", "title"], needsProps: true },
   page("page.wiki", "header.wiki", "wiki", { props: ["id"] }),
-  page("page.sheets", "header.sheets", "sheets", { props: ["id"] }),
+  page("page.sheets", "header.sheets", "sheets", { props: ["id", "tab", "proposal"] }),
   { id: "page.program", titleKey: "program.title", kind: "page", admin: false },
   page("page.memory", "header.memory", "memory"),
   page("page.knowledge", "header.knowledge", "knowledge", { needs: "notes" }),
@@ -182,9 +182,17 @@ export function routeToModule(route: Route): { module: string; props: Props; mov
     case "chat":
     case "tasks":
     case "wiki":
-    case "sheets":
     case "handovers":
       return { module: `page.${route.view}`, props: route.id ? { id: route.id } : {} };
+    case "sheets":
+      return {
+        module: "page.sheets",
+        props: {
+          ...(route.id ? { id: route.id } : {}),
+          ...(route.tab ? { tab: route.tab } : {}),
+          ...(route.proposal ? { proposal: route.proposal } : {}),
+        },
+      };
     case "node":
       return { module: "page.node", props: { id: route.id } };
     case "project":

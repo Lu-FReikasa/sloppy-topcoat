@@ -21,6 +21,7 @@ from topcoat_hub.inbox import _applications
 from topcoat_hub.models import AgentTask, IssueFix, Node, NodeInventory, Project, ProjectNode
 from topcoat_hub.project_base import owned
 from topcoat_hub.views import is_compute, node_summary
+from topcoat_hub.work_queues import Queues
 
 # programs another part of the hub starts for a moment inside its own work
 HELPERS = frozenset({"find_passages"})
@@ -42,32 +43,6 @@ class Running:
     akte: dict[str, str] | None = None
     open: dict[str, Any] = field(default_factory=dict)
     stop: dict[str, str] | None = None
-
-
-class Queues:
-    """The gateway's live view by task: on which nodes it works, and for what it waits."""
-
-    def __init__(self, gateway: Any, nodes: Iterable[Node]) -> None:
-        self._busy = gateway.activity()
-        self._pool = gateway.pool_waiting_jobs()
-        self._slots = {n.name: gateway.waiting_jobs(n.id) for n in nodes}
-
-    def nodes(self, tasks: set[str]) -> list[str]:
-        return sorted({b["node"] for b in self._busy if b.get("task_id") in tasks})
-
-    def reason(self, tasks: set[str]) -> dict[str, Any] | None:
-        """Why nothing of these tasks runs on a machine now; None when something does, or when
-        they wait for no machine (a tool call, the hub's own work)."""
-        if self.nodes(tasks):
-            return None
-        for node, jobs in self._slots.items():
-            for ahead, job in enumerate(jobs):
-                if job.get("task_id") in tasks:
-                    return {"code": "node", "node": node, "ahead": ahead}
-        for job in self._pool:
-            if job.get("task_id") in tasks:
-                return {"code": "pool", "nodes": list(job["nodes"]), "ahead": job["ahead"]}
-        return None
 
 
 def _works_for(run: Any) -> str | None:

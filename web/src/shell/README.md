@@ -7,8 +7,10 @@ only what is drawn outside that root is out of a theme's reach. Where each part 
 - Sign-in is drawn before the desktop exists: out of reach.
 - `askConfirm` is the browser's own `confirm`, or in the desktop client a dialog appended to
   `document.body`: out of reach.
-- The approval cards (`ProposalCard`) and `Dialog` are drawn inside the views, under `.dt-root`: a
-  theme's CSS reaches them. Moving them here, drawn outside that root, is where D113's promise gets built.
+- The approval cards (`ProposalCard`, `SheetChangeCard`) stand inside the views, but in a shadow root of
+  their own (`TrustedSurface`): a theme's rules cannot match them. They wear a few of the theme's values,
+  which the shell reads, checks for contrast and writes out itself (`trustedLook.ts`, D113's amendment).
+- `Dialog` is drawn inside the views, under `.dt-root`: a theme's CSS reaches it.
 
 **What goes here**
 

@@ -643,7 +643,7 @@ user that can only read. Off until you switch it on, per node. Docker state stay
 short (the assistant cannot look) or too long (`find -exec`, `awk system()` … run anything). So the
 node does not filter commands. It hands the command line to a systemd *socket unit* that runs it as
 `topcoat-ro`: no sudo, no `docker`/`sudo`/`shadow` group, no write permission anywhere
-(`ProtectSystem=strict`), no network (`RestrictAddressFamilies=AF_UNIX AF_NETLINK`: nothing can be
+(`ProtectSystem=strict`), no network (`RestrictAddressFamilies=AF_NETLINK`: nothing can be
 sent out, which also stops a log line that talks the assistant into "curl this"), no `/home`,
 `/root`, node data or SSH host keys, 256 MB / 64 tasks, killed after 70 s. A command that tries to
 change something fails at the operating system. The node (with `NoNewPrivileges`) stays
@@ -669,12 +669,23 @@ backups. Fix each: `chmod o-r FILE` or put the directory in `HIDE_PATHS`. The no
 masks most credentials in the output as well, but it is the second line of defence. Processes
 and their command lines are visible (`ps`), the journal too (group `systemd-journal`).
 
-**Local sockets.** The unit allows Unix sockets (the shell talks to the node through one, and tools
-like `systemctl status` need D-Bus), so the read user can connect to every socket file it may write
-and to every abstract socket (`@name`, no file permissions). A program behind such a socket acts for
-whoever connects. The `audit` run lists both: check that each listed service only answers questions
-or checks who asks. Otherwise remove the write permission for others (`chmod o-w`, or the service's
-own socket settings) or put the socket in `HIDE_PATHS`.
+**Local sockets.** The unit lets the command open netlink sockets only (`ss`, `ip`), no Unix socket (nor a
+`socketpair`): the connection to the node is handed to it open. What asks a service over D-Bus therefore says
+that it cannot connect. `journalctl` reads the files itself and works. Instead of:
+
+| Command | Use |
+|---|---|
+| `systemctl status`, `show`, `is-active`, `--failed` | `service.status`, `service.failed` |
+| `systemctl cat`, `list-unit-files`, `is-enabled` | `cat /etc/systemd/system/…`, `systemctl --root=/ list-unit-files` (or `is-enabled`) |
+| `systemctl list-units`, `list-timers`, `loginctl`, `busctl`, `networkctl`, `localectl`, `systemd-analyze blame` | no replacement in the shell; `ps`, `ip` and `journalctl` show part of it |
+| `hostnamectl`, `timedatectl`, `resolvectl` | `cat /etc/os-release`, `date`, `cat /run/systemd/resolve/resolv.conf` |
+| `ifconfig` | `ip addr` |
+| `systemd-analyze verify`, a Python script that uses `asyncio` | not in this shell |
+
+**After an update of the script** run it once more on each server, with the same `NODE_GROUP`, `READ_GROUPS` and
+`HIDE_PATHS` as before: a run without them goes back to the defaults, and the directories of an earlier
+`HIDE_PATHS` are visible again. `audit` says whether the installed unit is the current one and, if not, prints the
+command with the settings that are installed.
 
 **Switch it on (GUI, node page → config; or `PUT /api/nodes/{id}/config`):** in `tools` add
 `"shell_socket": "/run/topcoat-readshell.sock"`, and add `"shell.read"` to the node's
@@ -684,8 +695,8 @@ logs the command in its journal.
 
 **Way back:** remove `"shell.read"` from the capabilities (nothing can run it any more), then
 `sudo bash setup-readshell.sh uninstall` (removes units and wrapper; `userdel topcoat-ro` removes
-the user). UNVERIFIED on real hardware: the units were written for systemd 249+ and tested in the
-cloud only against the protocol (manual check).
+the user). UNVERIFIED on real hardware: the units were written for systemd 249+ and tested in containers
+(Ubuntu 22.04 with systemd 249, 24.04 with systemd 255), not yet on a server.
 
 ### 10. Windows read capabilities (`windows.*`)
 

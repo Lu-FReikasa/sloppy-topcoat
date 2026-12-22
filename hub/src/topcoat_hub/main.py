@@ -17,6 +17,7 @@ from topcoat_hub import (
     hub_log,
     node_rename,
     oidc,
+    order_events,
     output_schemas,
     persona_plugins,
     plugin_registry,
@@ -165,6 +166,8 @@ async def wire_base(app: FastAPI, settings: Settings) -> None:
     project_events.on_change = lambda user, project: bus.publish(
         "project_changed", {"project_id": project, "_user": user}
     )
+    # an order that was made or moved on: its work card in the chat (order_events.py)
+    order_events.on_change = lambda order: bus.publish("order_changed", order)
     s.sessions = NodeSessions()
     s.challenges = ChallengeStore()
     # per-address limits before the caller is known (ratelimit.py)
@@ -505,7 +508,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             s.project_tick = ReminderTick(s.sessionmaker, settings)
             project_tick_scheduler = asyncio.create_task(s.project_tick.scheduler())
         # the place of a person's waiting tasks in the queue, on the stream (queue_watch.py)
-        s.queue_watch = QueueWatch(s.gateway.pool_waiting_jobs, s.sessionmaker, s.bus.publish)
+        s.queue_watch = QueueWatch(
+            s.gateway.pool_waiting_jobs, s.sessionmaker, s.bus.publish, working=s.gateway.activity
+        )
         queue_watch_task = asyncio.create_task(s.queue_watch.scheduler())
         project_index = ProjectReportIndex(s.sessionmaker, s.knowledge)
         s.report_index = ReportIndex(s.sessionmaker, s.knowledge)

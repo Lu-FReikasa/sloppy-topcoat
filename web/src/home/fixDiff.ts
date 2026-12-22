@@ -37,6 +37,7 @@ export function testSummary(output: string | undefined): string | null {
     .filter(Boolean);
   const hits = lines.filter((l) => /\b\d+ (passed|failed)\b/.test(l));
   return hits.length
-    ? hits.map((l) => l.replace(/^=+\s*|\s*=+$/g, "")).join(" · ")
+    ? // a red run says its counts again at its end
+      [...new Set(hits.map((l) => l.replace(/^=+\s*|\s*=+$/g, "")))].join(" · ")
     : null;
 }

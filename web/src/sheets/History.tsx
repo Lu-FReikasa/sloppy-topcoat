@@ -4,6 +4,7 @@ import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { chatHref } from "../route";
 import { lineClass } from "../scheduling/PolicyHistoryPanel";
+import { ChangeView } from "./ChangeView";
 import type { SheetVersion, SheetVersionDetail } from "./types";
 
 /** What one entry shows: what it changed, or what restoring it would change now. */
@@ -155,9 +156,22 @@ function Change({ data }: { data: SheetVersionDetail }) {
   const { t } = useTranslation();
   if (data.against === null) return <pre className="sheet-chordpro">{data.chordpro}</pre>;
   if (data.diff.length === 0) return <p className="muted">{t("sheets.history.sameText")}</p>;
+  if (!data.change) return <TextDiff diff={data.diff} />;
+  return (
+    <>
+      <ChangeView change={data.change} />
+      <details>
+        <summary className="small">{t("sheetChange.view.diff")}</summary>
+        <TextDiff diff={data.diff} />
+      </details>
+    </>
+  );
+}
+
+function TextDiff({ diff }: { diff: readonly string[] }) {
   return (
     <pre className="report-diff" data-testid="sheet-history-diff">
-      {data.diff.map((line, i) =>
+      {diff.map((line, i) =>
         // a hunk's line numbers say nothing here: a gap between two places does
         line.startsWith("@@") ? (
           i > 0 && <div key={i}>…</div>
