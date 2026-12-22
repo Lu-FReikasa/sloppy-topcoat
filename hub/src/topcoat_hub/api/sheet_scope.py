@@ -48,7 +48,7 @@ async def read_scope(request: Request, user: CurrentUser = Depends(api_user)) ->
 async def give_scope(request: Request, user: CurrentUser = Depends(person_user)) -> dict[str, Any]:
     """The person's click on the card that shows the scope. The request names nothing: what the
     scope covers and how long it runs is the hub's."""
-    await card_nonce.require(request, user, sheet_scope.NONCE, sheet_scope.NONCE_TARGET)
+    await card_nonce.require(request, user, "sheet_scope", "sheets")
     await sheet_scope.give(services(request).sessionmaker, user.uuid)
     return await _state(request, user)
 
