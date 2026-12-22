@@ -465,12 +465,7 @@ def _machine_row(node: Any, view: dict[str, Any], tools: int, *, full: bool) -> 
                 for g in view["gpus"]
             ],
             "loaded_models": [
-                {
-                    k: m.get(k)
-                    for k in _MODEL_FIELDS
-                    if m.get(k) is not None
-                }
-                for m in view["loaded"]
+                {k: m.get(k) for k in _MODEL_FIELDS if m.get(k) is not None} for m in view["loaded"]
             ],
             "loading": [m if isinstance(m, str) else m.get("name") for m in view["loading"]],
             "models": [m.get("name") for m in view.get("models") or []],
