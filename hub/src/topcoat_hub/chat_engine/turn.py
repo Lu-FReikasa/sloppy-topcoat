@@ -198,6 +198,9 @@ async def prepare(
         conv = await store.get_conversation(conversation_id)
         if conv is None:
             raise _http(404, "not_found", "unknown conversation")
+        # before anything is written: it ends the transaction, and the message below is stored
+        # only together with the rest of this block
+        d = await _defaults(db, request, store)
         messages = await store.messages(conversation_id)
         new_user_message = None
         continues: Message | None = None
@@ -237,7 +240,6 @@ async def prepare(
             [m.id for m in messages if m.role == "user"]
         )
         chain_ids = await _chain_ids(store, conv)
-        d = await _defaults(db, request, store)
         account = await db.get(User, user.uuid)
         language = (account.language if account else None) or "en"
         # the application's tools are the most this conversation may use (app_scope.py)

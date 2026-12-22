@@ -251,7 +251,7 @@ async def wire_knowledge(app: FastAPI, settings: Settings) -> asyncio.Task[None]
             "becomes %s by itself once a node serves it, or set TOPCOAT_EMBEDDING_MODEL",
             s.embedder.preferred,
         )
-        s.embedder.on_switch = lambda _name: s.knowledge.reindex_all()
+        s.embedder.on_switch = lambda _name: s.knowledge.embedder_switched()
         if settings.embedding_watch_seconds > 0:
             embedder_watch = asyncio.create_task(s.embedder.watch(settings.embedding_watch_seconds))
     elif s.embedder.id.startswith("hashing"):
