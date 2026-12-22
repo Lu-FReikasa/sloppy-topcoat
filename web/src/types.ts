@@ -407,6 +407,8 @@ export interface WorkCard {
   direct_conversation_id: string | null;
   /** The task whose card (folder release, change of a sheet or page) stands on this work card. */
   release_for?: string | null;
+  /** One of its cards still waits for the person's click: the order is not done yet. */
+  awaits_click?: boolean;
   /** What an order at work is doing right now, and on which node (null when it is not at work). */
   step?: {
     code: "queued" | "waking" | "loading" | "reading" | "writing" | "working";
@@ -1111,7 +1113,8 @@ export interface AgentProposal {
   origin?: "agent" | "manual";
   /** what `capability` names: a capability of a tool node, or one of the node's own
    *  whitelisted actions (D134 S2: `models.cancel_download`, admins only) */
-  kind?: "capability" | "node_action" | "folder_release";
+  kind?:
+    "capability" | "node_action" | "folder_release" | "sheet_edit" | "kb_change";
   node: string;
   capability: string;
   input: Record<string, unknown>;

@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import jsonschema
-from sqlalchemy import select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
@@ -394,10 +394,10 @@ class OrderStore:
             .limit(1)
         )
 
-    async def release_tasks(self, orders: list[Order]) -> dict[uuid.UUID, uuid.UUID | None]:
+    async def release_tasks(self, orders: list[Order]) -> dict[uuid.UUID, tuple[uuid.UUID, bool]]:
         """Per order, the task of its request when it proposed a folder release (D137) or a change
         inside the hub (a sheet, a page of the knowledge base; live 2026-12-20 the card of a sheet
-        was nowhere in the conversation): its card
+        was nowhere in the conversation), and whether that still waits for the person: its card
         is shown on the work card in the conversation, where the person asked (live D137: the
         employee found the folder not released and the card never reached the chat). One query
         for all the cards of a conversation, which the GUI asks for every few seconds."""
@@ -409,7 +409,16 @@ class OrderStore:
         if not by_message:
             return {}
         rows = await self.db.execute(
-            select(ProjectNode.id, AgentProposal.task_id)
+            select(
+                ProjectNode.id,
+                ProjectNode.task_id,
+                func.bool_or(
+                    and_(
+                        AgentProposal.status == "pending",
+                        AgentProposal.expires_at > datetime.now(UTC),
+                    )
+                ),
+            )
             .join(AgentProposal, AgentProposal.task_id == ProjectNode.task_id)
             .where(
                 ProjectNode.id.in_(list(by_message)),
@@ -417,8 +426,9 @@ class OrderStore:
                 AgentProposal.user_id == self.user_id,
                 AgentProposal.kind.in_(CARD_KINDS),
             )
+            .group_by(ProjectNode.id, ProjectNode.task_id)
         )
-        return {by_message[message]: task for message, task in rows.all()}
+        return {by_message[message]: (task, bool(open_)) for message, task, open_ in rows.all()}
 
     async def replies_to(self, order: Order) -> list[ProjectNode]:
         """Every message filed in reply to the order's request (results, questions back),
@@ -865,7 +875,7 @@ def _card(
     order: Order,
     language: str,
     form: result_forms.ForSecretary | None,
-    release_for: uuid.UUID | None = None,
+    carded: tuple[uuid.UUID, bool] | None = None,
     step: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """One work card: the employee, the task, the state and, for a finished task, the result
@@ -887,7 +897,9 @@ def _card(
         ),
         # the task whose folder release card the work card shows (D137); the person's click on it
         # releases the folder for the next question of this conversation
-        "release_for": str(release_for) if release_for else None,
+        "release_for": str(carded[0]) if carded else None,
+        # the run is over, but its change waits for the person's click: not done yet
+        "awaits_click": carded is not None and carded[1],
         # what an order at work is doing right now (order_steps.py), None when it is not
         "step": step,
     }

@@ -12,7 +12,7 @@ from topcoat_hub import sheet_proposals as sp
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.models import DEV_ADMIN_ID
-from topcoat_hub.sheets.store import SheetStore
+from topcoat_hub.sheets.store import SheetError, SheetStore
 from topcoat_hub.tools import Caller
 
 SONG = "{title: Probe}\n[Am]Hallo [G]Welt\n"
@@ -390,3 +390,81 @@ def test_a_save_by_hand_at_the_moment_of_the_click_is_not_overwritten(client: Te
     out = client.portal.call(both)
     assert out["ok"] is False and out["error"]["code"] == "stale"
     assert "Leute" in client.portal.call(_text, client, sheet)
+
+
+# --- the change as a person reads it (sheets/changes.py) -----------------------------------------
+
+
+def _look(client: TestClient, p: Any) -> dict[str, Any]:
+    r = client.get(f"/api/sheets/proposed/{p.id}", headers=AUTH)
+    assert r.status_code == 200, r.text
+    return dict(r.json())
+
+
+def _by_hand(client: TestClient, sheet: uuid.UUID, text: str) -> None:
+    async def save() -> None:
+        async with client.app.state.sessionmaker() as db:
+            await SheetStore(db, DEV_ADMIN_ID).update(sheet, text=text)
+            await db.commit()
+
+    client.portal.call(save)
+
+
+def test_a_card_says_what_the_click_will_save_and_then_where_it_is(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(client.app.state.settings, "proposals_enabled", True)
+    sheet = client.portal.call(_sheet, client)
+    p, _ = propose(client, sheet, REPLACE)
+    client.portal.call(_add, client, p)
+    seen = _look(client, p)
+    assert (seen["state"], seen["title"], seen["sheet_id"]) == ("open", "Probe", str(sheet))
+    assert seen["proposal"]["id"] == str(p.id)
+    note = seen["change"]["notes"][0]
+    assert (note["old_chords"], note["new_chords"], note["line"]) == ("Am", "Em", 1)
+    client.post(f"/api/agent/proposals/{p.id}/execute", headers=AUTH)
+    _by_hand(client, sheet, SONG.replace("Welt", "Leute"))  # what came later is not its doing
+    saved = _look(client, p)
+    assert (saved["state"], saved["version"]) == ("saved", 2)
+    assert saved["change"]["notes"] == seen["change"]["notes"]
+
+
+def test_a_card_of_a_sheet_that_moved_on_says_so_and_still_shows_its_change(
+    client: TestClient,
+) -> None:
+    sheet = client.portal.call(_sheet, client)
+    p, _ = propose(client, sheet, REPLACE)
+    client.portal.call(_add, client, p)
+    _by_hand(client, sheet, SONG.replace("Welt", "Leute"))
+    seen = _look(client, p)
+    assert seen["state"] == "changed"
+    assert [n["what"] for n in seen["change"]["notes"]] == ["chords"]
+    assert client.delete(f"/api/sheets/{sheet}", headers=AUTH).status_code == 204
+    assert _look(client, p)["state"] == "gone"
+
+
+def test_a_refused_card_is_closed_and_another_persons_is_not_there(client: TestClient) -> None:
+    sheet = client.portal.call(_sheet, client)
+    p, _ = propose(client, sheet, REPLACE)
+    client.portal.call(_add, client, p)
+
+    async def of_another() -> int:
+        async with client.app.state.sessionmaker() as db:
+            try:
+                await sp.look(db, uuid.uuid4(), p.id)
+            except SheetError as exc:
+                return exc.status
+            return 0
+
+    assert client.portal.call(of_another) == 404
+    client.post(f"/api/agent/proposals/{p.id}/refuse", headers=AUTH)
+    assert _look(client, p)["state"] == "closed"
+    assert client.get(f"/api/sheets/proposed/{uuid.uuid4()}", headers=AUTH).status_code == 404
+
+
+def test_an_entry_of_the_history_says_its_change_too(client: TestClient) -> None:
+    sheet = client.portal.call(_sheet, client)
+    _by_hand(client, sheet, SONG.replace("Welt", "Leute"))
+    second = client.get(f"/api/sheets/{sheet}/history/2", headers=AUTH).json()
+    assert [n["what"] for n in second["change"]["notes"]] == ["text"]
+    assert client.get(f"/api/sheets/{sheet}/history/1", headers=AUTH).json()["change"] is None

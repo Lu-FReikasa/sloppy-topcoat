@@ -1,6 +1,8 @@
 // The program Sheets (hub: api/sheets.py). A sheet is stored as it sounds; the view the hub returns
 // is what one instrument shows (guitar with or without capo shapes, piano without capo).
 
+import type { AgentProposal } from "../types";
+
 export type Instrument = "guitar" | "piano";
 
 export interface SheetSummary {
@@ -143,7 +145,86 @@ export interface SheetVersion {
   at: string;
 }
 
+/** A line before (`old`) and after (`new`), by its index in its part; null: not there. */
+export interface ChangedLine {
+  state: "same" | "changed" | "added" | "removed";
+  old: number | null;
+  new: number | null;
+}
+
+/** A part before and after, by its index in the sheet. One that stayed the same names no lines. */
+export interface ChangedPart extends ChangedLine {
+  lines: ChangedLine[];
+}
+
+/** One thing that changed, as the hub found it (hub: sheets/changes.py); which fields it has
+ *  depends on `what`. `shell/changeWords.ts` says it in words. */
+export interface ChangeNote {
+  op: "changed" | "added" | "removed";
+  what:
+    | "field"
+    | "shift"
+    | "part"
+    | "repeat"
+    | "label"
+    | "line"
+    | "comment"
+    | "chords"
+    | "place"
+    | "text"
+    | "spacing"
+    | "both";
+  field?: string;
+  old?: string;
+  new?: string;
+  old_kind?: string;
+  old_chords?: string;
+  new_chords?: string;
+  part?: string;
+  kind?: string;
+  line?: number;
+  /** Which chord of its line, when the line has that chord more than once. */
+  nth?: number;
+  count?: number;
+  chords?: boolean;
+  side?: "after" | "before";
+  near?: string;
+  near_kind?: string;
+}
+
+/** The sheet on one side of a change, as the person sees it. */
+export type ChangedSide = Pick<SheetView, "title" | "artist" | "key" | "capo" | "sections">;
+
+/** What changed between two texts of a sheet, for the approval card, the sheet and its history. */
+export interface SheetChange {
+  before: ChangedSide;
+  after: ChangedSide;
+  /** The chords are named as they sound: another capo gives other shapes. */
+  sounding: boolean;
+  /** The semitones the whole song was moved by; the notes on lines say what changed besides. */
+  shift: number;
+  parts: ChangedPart[];
+  notes: ChangeNote[];
+  same_fields: ("title" | "artist" | "key" | "capo")[];
+  same_parts: number;
+  /** false: the notes cannot say all of it. */
+  complete: boolean;
+}
+
+/** A proposed change of a sheet. `open`: a click saves it; `changed` and `gone`: the hub would
+ *  refuse the click; `saved`: as the entry `version` of the history; `closed`: refused or failed. */
+export interface ProposedSheet {
+  sheet_id: string;
+  title: string;
+  state: "open" | "changed" | "gone" | "saved" | "closed";
+  version: number | null;
+  change: SheetChange | null;
+  proposal: AgentProposal;
+}
+
 export interface SheetVersionDetail extends SheetVersion {
+  /** What changed to it from `against`; null for the first one. */
+  change?: SheetChange | null;
   chordpro: string;
   /** The version `diff` starts from; null: the first one, compared with nothing. */
   against: number | null;

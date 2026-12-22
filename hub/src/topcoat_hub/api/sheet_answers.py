@@ -7,6 +7,7 @@ instrument) and stays a loose map, like the ``against`` of a comparison (a sheet
 from typing import Any, Literal
 
 from topcoat_hub.api.answers import Answer
+from topcoat_hub.api.proposal_answers import Proposal
 
 
 class SheetSummary(Answer):
@@ -61,13 +62,85 @@ class SheetHistory(Answer):
     versions: list[SheetVersion]
 
 
+class ChangedLine(Answer):
+    """A line before (``old``) and after (``new``), by its index in the part; none: not there."""
+
+    state: Literal["same", "changed", "added", "removed"]
+    old: int | None
+    new: int | None
+
+
+class ChangedPart(ChangedLine):
+    """A part of the song before and after, by its index in the sheet. The lines of one that
+    stayed the same are left out."""
+
+    lines: list[ChangedLine]
+
+
+class ChangeNote(Answer):
+    """One thing that changed (``sheets.changes``); which fields it has depends on ``what``. The
+    web build words it."""
+
+    op: Literal["changed", "added", "removed"]
+    what: Literal[
+        "field", "shift", "part", "repeat", "label", "line", "comment", "chords", "place", "text",
+        "spacing", "both",
+    ]  # fmt: skip
+    field: str | None = None
+    old: str | None = None
+    new: str | None = None
+    old_kind: str | None = None
+    old_chords: str | None = None
+    new_chords: str | None = None
+    part: str | None = None
+    kind: str | None = None
+    line: int | None = None
+    nth: int | None = None
+    count: int | None = None
+    chords: bool | None = None
+    side: Literal["after", "before"] | None = None
+    near: str | None = None
+    near_kind: str | None = None
+
+
+class SheetChange(Answer):
+    """What changed between two texts of a sheet (``sheets.changes.compare``). ``before`` and
+    ``after`` are the sheet as the person sees it; ``sounding``: with the chords as they sound,
+    as another capo gives other shapes. ``complete`` is false when ``notes`` cannot say it all."""
+
+    before: dict[str, Any]
+    after: dict[str, Any]
+    sounding: bool
+    shift: int
+    parts: list[ChangedPart]
+    notes: list[ChangeNote]
+    same_fields: list[str]
+    same_parts: int
+    complete: bool
+
+
 class SheetVersionOut(SheetVersion):
-    """A version with its text and the lines that differ from the version ``against`` (a unified
-    diff; the first version is compared with nothing)."""
+    """A version with its text and what differs from the version ``against``: as a unified diff,
+    and as ``change`` (the first version is compared with nothing)."""
 
     chordpro: str
     against: int | None
     diff: list[str]
+    change: SheetChange | None
+
+
+class ProposedSheet(Answer):
+    """A proposed change of a sheet as a person reads it. ``state``: ``open`` (a click saves it),
+    ``changed`` (the sheet is no longer the text it was made from) and ``gone`` (deleted), where a
+    click would be refused; ``saved`` as the entry ``version`` of the history; ``closed``
+    (refused, replaced, failed). ``change`` is none when the text it was made from is lost."""
+
+    sheet_id: str
+    title: str
+    state: Literal["open", "changed", "gone", "saved", "closed"]
+    version: int | None
+    change: SheetChange | None
+    proposal: Proposal
 
 
 class SheetSource(Answer):

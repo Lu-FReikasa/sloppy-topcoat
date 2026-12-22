@@ -1032,6 +1032,7 @@ async def test_the_employees_release_card_reaches_the_chat_and_its_release_the_c
         await db.commit()
     cards = await secretary.cards(sm, DEV_ADMIN_ID, conv)
     assert cards[0]["release_for"] == str(employee_task)
+    assert cards[0]["awaits_click"] is True  # not "done": it is the person's turn
     listed = client.get(f"/api/conversations/{conv}/orders", headers=AUTH).json()
     assert listed[0]["release_for"] == str(employee_task)
     # a change of a sheet waits on the work card too (live 2026-12-20), an action on a machine not
@@ -1044,6 +1045,15 @@ async def test_the_employees_release_card_reaches_the_chat_and_its_release_the_c
             )
             await db.commit()
         assert (await secretary.cards(sm, DEV_ADMIN_ID, conv))[0]["release_for"] == shown
+    async with sm() as db:
+        await db.execute(
+            update(AgentProposal)
+            .where(AgentProposal.task_id == employee_task)
+            .values(kind="sheet_edit", status="executed")
+        )
+        await db.commit()
+    decided = (await secretary.cards(sm, DEV_ADMIN_ID, conv))[0]
+    assert (decided["release_for"], decided["awaits_click"]) == (str(employee_task), False)
     async with sm() as db:
         await db.execute(
             update(AgentProposal)

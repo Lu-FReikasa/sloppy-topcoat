@@ -1,5 +1,7 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useLook } from "../settings/lookContext";
+import { lookCss, readLook } from "./trustedLook";
 import { TRUSTED_CSS } from "./trustedStyle";
 
 /**
@@ -9,6 +11,9 @@ import { TRUSTED_CSS } from "./trustedStyle";
  * shadow root's own stylesheet resets everything the host could inherit or be given
  * (`trustedStyle.ts`). React renders the content through a portal, so events, context and state
  * work as anywhere else.
+ *
+ * The card still looks like the theme around it: the shell reads a few of the theme's values,
+ * checks them and writes them out as its own (`trustedLook.ts`).
  *
  * What a theme can still reach: the boxes around the host (a window it hides, clips or makes
  * transparent hides the card with it, as it hides the whole view) and other elements drawn on top
@@ -35,11 +40,36 @@ function surfaceRoot(host: HTMLDivElement): ShadowRoot | HTMLDivElement {
   return shadow;
 }
 
+/** The card in the theme's colours, or in the shell's own when they do not pass. */
+function wearLook(host: HTMLElement, shadow: ShadowRoot): void {
+  const look = readLook(host);
+  let style = shadow.querySelector<HTMLStyleElement>("style[data-trusted-look]");
+  if (!look) {
+    style?.remove();
+    return;
+  }
+  if (!style) {
+    style = document.createElement("style");
+    style.dataset.trustedLook = "";
+    shadow.querySelector("style[data-trusted]")?.after(style);
+  }
+  const css = lookCss(look);
+  if (style.textContent !== css) style.textContent = css;
+}
+
 export function TrustedSurface({ children }: { children: ReactNode }) {
   const [root, setRoot] = useState<ShadowRoot | HTMLDivElement | null>(null);
   const attach = useCallback((host: HTMLDivElement | null) => {
     if (host) setRoot(surfaceRoot(host));
   }, []);
+
+  // read once the theme's own style sheet is drawn, and again when the person changes the theme,
+  // its hue or its colours
+  const look = useLook();
+  const [theme, hue, tuned] = [look?.theme, look?.hue, look?.tuned];
+  useLayoutEffect(() => {
+    if (root instanceof ShadowRoot) wearLook(root.host as HTMLElement, root);
+  }, [root, theme, hue, tuned]);
 
   return (
     <div ref={attach} className="trusted-surface" data-trusted-surface="">

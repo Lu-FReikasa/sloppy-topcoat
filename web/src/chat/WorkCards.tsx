@@ -66,9 +66,13 @@ export function useWorkCards(
       : NONE;
   const open = cards.some((c) => OPEN.has(c.status));
   const isOpen = useRef(open);
+  // a finished order whose change stands on its card: the click on it changes the card's state
+  const hasClick = useRef(false);
+  const carded = cards.some((c) => c.release_for);
   useEffect(() => {
     isOpen.current = open;
-  }, [open]);
+    hasClick.current = carded;
+  }, [open, carded]);
   const lookNow = useRef<() => void>(() => undefined);
 
   useEffect(() => {
@@ -111,6 +115,7 @@ export function useWorkCards(
       if (ev.event === "order_changed") {
         if (conversationOf(ev.data) === conversationId) void look();
       } else if (isOpen.current && STEP_EVENTS.has(ev.event)) soon();
+      else if (hasClick.current && ev.event === "agent_proposal") soon();
     });
     // what the hub sent while the stream was down is lost
     const offConnect = events.onConnect(() => void look());
@@ -153,8 +158,14 @@ export function placeCards(
   }, new Map<number, WorkCard[]>());
 }
 
+/** The run is over, but what it prepared waits for the person's click on the card. */
+function awaitsClick(card: WorkCard): boolean {
+  return card.status === "done" && card.awaits_click === true;
+}
+
 /** The state of a card in words: what an order at work is doing right now, else its state. */
 function stateOf(card: WorkCard, t: TFunction): string {
+  if (awaitsClick(card)) return t("workCard.status.click");
   const step = card.step;
   if (!step || (step.code === "queued" && !step.node))
     return t(`workCard.status.${card.status}`);
@@ -185,6 +196,7 @@ export function WorkCardView({
   } | null>(null);
   const card = retried && retried.from === given ? retried.card : given;
   const language = i18n.language?.startsWith("de") ? "de" : "en";
+  const look = awaitsClick(card) ? "waiting" : card.status;
   const retry = async () => {
     if (!api) return;
     setBusy(true);
@@ -203,7 +215,7 @@ export function WorkCardView({
   };
   return (
     <article
-      className={`work-card work-card-${card.status}`}
+      className={`work-card work-card-${look}`}
       data-testid="work-card"
       aria-label={t("workCard.label", { employee: card.employee_title })}
       style={{ ["--pg-hue" as string]: String(programHue(card.employee)) }}
@@ -211,7 +223,7 @@ export function WorkCardView({
       <header className="work-card-head">
         <span className="work-card-who">{card.employee_title}</span>
         <span
-          className={`work-card-state work-card-state-${card.status}`}
+          className={`work-card-state work-card-state-${look}`}
           data-testid="work-card-state"
         >
           {stateOf(card, t)}

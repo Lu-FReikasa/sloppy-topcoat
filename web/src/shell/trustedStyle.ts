@@ -10,12 +10,13 @@
  *   has no `::first-line` or `::first-letter` a theme could shrink or hide.
  * - No custom property at all, the card's own included: a page-wide `@property` can register a
  *   name with another syntax and turn every `var()` of it into nothing. The colours are written
- *   out, light or dark after the system setting.
+ *   out, light or dark after the system setting, or as the shell took them from the theme and
+ *   checked them (`trustedLook.ts`: a second sheet of literals behind this one).
  * - Only generic font families: a page-wide `@font-face` can take any family name ("Segoe UI",
  *   "Consolas") and draw other letters, but not `system-ui`, `sans-serif` or `monospace`.
  */
 
-interface Palette {
+export interface Palette {
   bg: string;
   text: string;
   muted: string;
@@ -29,7 +30,7 @@ interface Palette {
   scheme: "light" | "dark";
 }
 
-const LIGHT: Palette = {
+export const LIGHT: Palette = {
   bg: "#ffffff",
   text: "#1b1f24",
   muted: "#4a5260",
@@ -43,7 +44,7 @@ const LIGHT: Palette = {
   scheme: "light",
 };
 
-const DARK: Palette = {
+export const DARK: Palette = {
   bg: "#1e2127",
   text: "#e6e8eb",
   muted: "#a3aab5",
@@ -58,7 +59,7 @@ const DARK: Palette = {
 };
 
 /** Every rule that carries a colour, for one palette. */
-function colours(c: Palette): string {
+export function colours(c: Palette): string {
   return `
 .trusted {
   color-scheme: ${c.scheme};
@@ -74,8 +75,18 @@ function colours(c: Palette): string {
 .trusted .event-data {
   color: ${c.muted};
 }
-.trusted .notice {
+.trusted .notice,
+.trusted a {
   color: ${c.accent};
+}
+.trusted .change-op-removed {
+  color: ${c.bad};
+}
+.trusted .change-op-changed {
+  color: ${c.warn};
+}
+.trusted .change-op-added {
+  color: ${c.ok};
 }
 .trusted .error {
   color: ${c.bad};
@@ -95,7 +106,8 @@ function colours(c: Palette): string {
 .trusted .guide-step[aria-current="step"] {
   border-left: 3px solid ${c.accent};
 }
-.trusted button {
+.trusted button,
+.trusted a.button {
   border: 1px solid ${c.border};
   background: ${c.bg};
   color: ${c.text};
@@ -105,6 +117,7 @@ function colours(c: Palette): string {
   border-color: ${c.accent};
   color: ${c.onAccent};
 }
+.trusted a:focus-visible,
 .trusted button:focus-visible,
 .trusted summary:focus-visible {
   outline: 2px solid ${c.accent};
@@ -237,6 +250,9 @@ export const TRUSTED_CSS = `
   .trusted dl.proposal-facts dd {
     margin: 0 0 0.35rem 0.8rem;
   }
+  .trusted .change-notes li {
+    display: block;
+  }
 }
 .trusted .proposal-target {
   margin: 0.5rem 0;
@@ -278,12 +294,45 @@ export const TRUSTED_CSS = `
   gap: 0.5rem;
   margin-top: 0.6rem;
 }
-.trusted button {
+.trusted button,
+.trusted a.button {
   font: inherit;
   min-height: 40px;
   padding: 0.35rem 0.8rem;
   border-radius: 8px;
   cursor: pointer;
+}
+.trusted a.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.trusted h4 {
+  margin: 0.6rem 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.trusted .change-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trusted .change-notes li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: 0.3rem 0;
+}
+.trusted .change-op {
+  flex: 0 0 6.5rem;
+  border: 1px solid currentColor;
+  padding: 0 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.trusted .change-text {
+  min-width: 0;
 }
 .trusted button.primary {
   font-weight: 600;
@@ -292,6 +341,7 @@ export const TRUSTED_CSS = `
   opacity: 0.6;
   cursor: not-allowed;
 }
+.trusted a:focus-visible,
 .trusted button:focus-visible,
 .trusted summary:focus-visible {
   outline-offset: 2px;
