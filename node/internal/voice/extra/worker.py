@@ -25,11 +25,15 @@ SHORT_TEXT = 90  # characters: longer sentences are left as they are
 KEPT_PAUSE = 0.35
 TAIL = 0.1
 SENTENCE_PAUSE = 0.22
+_SENTENCE_END = re.compile(
+    r"(?<=[^\W\d_]{2}[.!?])(?<!\bDr\.)(?<!\bNr\.)(?<!\bSt\.)(?<!\bca\.)(?<!\bMr\.)(?<!\bMrs\.)"
+    r"(?<!\bProf\.)(?<!\bbzw\.)(?<!\binkl\.)\s+(?=[A-ZÄÖÜ\d])"
+)
 
 
 def sentences(text):
     """The sentences of a text; "z. B. Backups", "Dr. Muster" and "18. Dezember" stay whole."""
-    return [s for s in re.split(r"(?<=[^\W\d_]{3}[.!?])\s+(?=[A-ZÄÖÜ\d])", text) if s.strip()]
+    return [s for s in _SENTENCE_END.split(text) if s.strip()]
 
 
 def one_saying(loudness, chars):
