@@ -616,16 +616,7 @@ class ProjectTools:
             raise ToolError(404, "unknown_capability", f"no such capability: {capability}")
         tool_input, reason = _take_reason(capability, tool_input)
         tool_input = await self._resolve_refs(caller, capability, tool_input)
-        if capability == PLAN_TOOL:  # every problem of a plan at once, not the first one
-            tool_input = repair_plan(tool_input)
-            problems = schema_problems(tool_input)
-            if problems:
-                raise ToolError(422, "invalid_input", "; ".join(problems))
-        else:
-            try:
-                jsonschema.validate(tool_input, SPECS_ALL[capability]["schema"])
-            except jsonschema.ValidationError as exc:
-                raise ToolError(422, "invalid_input", exc.message) from exc
+        tool_input = _checked_input(capability, tool_input)
         if capability == MORE_HELP:
             return {
                 "ok": True,
@@ -639,10 +630,7 @@ class ProjectTools:
             capability, tool_input = tool_input["name"], tool_input["args"]
             tool_input, inner = _take_reason(capability, tool_input)
             reason = reason or inner
-            try:
-                jsonschema.validate(tool_input, SPECS[capability]["schema"])
-            except jsonschema.ValidationError as exc:
-                raise ToolError(422, "invalid_input", f"{capability}: {exc.message}") from exc
+            tool_input = _checked_input(capability, tool_input, f"{capability}: ")
         # only the person's click makes or closes an Ablage or Akte (D138): anyone else prepares
         structure = caller.via != "gui" and capability in STRUCTURE
         if (
@@ -660,7 +648,7 @@ class ProjectTools:
         store = ProjectStore(self.sm, actor, self.hub_timezone)
         try:
             if capability == PLAN_TOOL:
-                output = await self._propose_plan(store, caller, tool_input)
+                output = await self._propose_plan(store, caller, tool_input, reason)
             elif capability == BATCH_TOOL:
                 output = await self._batch(store, caller, tool_input)
             elif capability in PROPOSE:
@@ -742,7 +730,7 @@ class ProjectTools:
         return bool(projects - {scope})
 
     async def _propose_plan(
-        self, store: ProjectStore, caller: Caller, args: dict[str, Any]
+        self, store: ProjectStore, caller: Caller, args: dict[str, Any], reason: str = ""
     ) -> dict[str, Any]:
         """A plan: its topic and tasks become the operations, then the same check as any set."""
         async with self.sm() as db:
@@ -764,6 +752,7 @@ class ProjectTools:
                 "title": args["title"],
                 "summary": args.get("summary", ""),
             },
+            reason,
         )
 
     async def _propose(
@@ -1080,6 +1069,22 @@ async def _preview(
         return {"target": node_view(node, project.title)["ref"], "fields": fields}
     project = await store.get_project(user_id, uuid.UUID(args["project_id"]))
     return {"target": project.title, "fields": fields}
+
+
+def _checked_input(capability: str, tool_input: Any, prefix: str = "") -> dict[str, Any]:
+    """The input after the tool's schema; refused with what does not fit. A plan is repaired first
+    and refused with every problem at once, also when it comes through project.more.run."""
+    if capability == PLAN_TOOL:
+        plan = repair_plan(tool_input)
+        problems = schema_problems(plan)
+        if problems:
+            raise ToolError(422, "invalid_input", prefix + "; ".join(problems))
+        return plan
+    try:
+        jsonschema.validate(tool_input, SPECS_ALL[capability]["schema"])
+    except jsonschema.ValidationError as exc:
+        raise ToolError(422, "invalid_input", prefix + exc.message) from exc
+    return dict(tool_input)
 
 
 def _take_reason(capability: str, tool_input: Any) -> tuple[Any, str]:
