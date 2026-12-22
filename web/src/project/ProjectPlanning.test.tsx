@@ -6,6 +6,7 @@ import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { fakeApi, node, project } from "../test/projectFixtures";
 import { ablagen, nodeRef, projectName } from "./ablagen";
+import { searchFilter } from "./FilterBar";
 import { ProjectPage } from "./ProjectPage";
 
 const as = (api: ReturnType<typeof fakeApi>) => api as unknown as ApiClient;
@@ -97,7 +98,7 @@ describe("the planning switch", () => {
     pickView();
     expect(screen.getByRole("region", { name: "To do" })).toBeTruthy();
     expect(screen.queryByText("over the limit")).toBeNull();
-    expect(screen.queryByLabelText("To do: WIP limit")).toBeNull();
+    expect(screen.queryByLabelText("To do: Column limit")).toBeNull();
     fireEvent.change(screen.getByLabelText("Name of the view"), {
       target: { value: "Again" },
     });
@@ -146,6 +147,15 @@ describe("the planning switch", () => {
     expect(
       await screen.findByLabelText("Daily list of overdue tasks at"),
     ).toBeTruthy();
+  });
+});
+
+describe("the search box", () => {
+  it("looks for plain words and leaves a filter as it is", () => {
+    expect(searchFilter(' paging "now" ')).toBe('q like "*paging now*"');
+    expect(searchFilter("2.1")).toBe('q = "2.1"');
+    for (const filter of ["status = todo", "q like *login*", "labels in (urgent)", ""])
+      expect(searchFilter(filter)).toBe(filter);
   });
 });
 

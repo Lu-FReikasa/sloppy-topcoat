@@ -3899,6 +3899,11 @@ pre.diff {
   background: var(--track);
   font-weight: 600;
 }
+/* the colour dot stands where a bullet would */
+.archive-list {
+  list-style: none;
+  padding: 0;
+}
 .archive-app {
   display: inline-block;
   width: 0.55rem;

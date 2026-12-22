@@ -16,6 +16,16 @@ export const SORTS = [
   "percent:desc",
 ] as const;
 
+/** What the search box sends: a filter goes to the hub as it is, plain words look for an entry with
+ *  them in its title or text (a number like 2.1 for that entry). Pure. */
+export function searchFilter(text: string): string {
+  const typed = text.trim();
+  if (!typed || /[=<>!&|()]|\slike\s/.test(typed)) return typed;
+  const words = typed.replace(/["\\*\s]+/g, " ").trim();
+  if (!words) return "";
+  return /^\d+(\.\d+)+$/.test(words) ? `q = "${words}"` : `q like "*${words}*"`;
+}
+
 /** The name a saved view is shown under: the built-in ones in the person's language. */
 function viewName(view: ProjectSavedView, t: TFunction): string {
   if (!view.builtin) return view.title;
@@ -67,7 +77,7 @@ export function FilterBar({
   const chosen = views.find((v) => v.id === picked);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onApply(text.trim(), sort);
+    onApply(searchFilter(text), sort);
   };
   const showHelp = async () => {
     if (help !== null) return setHelp(null);
