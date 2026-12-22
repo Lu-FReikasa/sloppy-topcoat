@@ -250,9 +250,6 @@ export const TRUSTED_CSS = `
   .trusted dl.proposal-facts dd {
     margin: 0 0 0.35rem 0.8rem;
   }
-  .trusted .change-notes li {
-    display: block;
-  }
 }
 .trusted .proposal-target {
   margin: 0.5rem 0;
@@ -336,6 +333,15 @@ export const TRUSTED_CSS = `
 }
 .trusted .change-text {
   min-width: 0;
+}
+/* a narrow card: the words under their mark, over the whole width (behind the rules it changes) */
+@container (max-width: 30rem) {
+  .trusted .change-notes li {
+    display: grid;
+    justify-items: start;
+    gap: 0.15rem;
+    margin: 0.5rem 0;
+  }
 }
 .trusted button.primary {
   font-weight: 600;

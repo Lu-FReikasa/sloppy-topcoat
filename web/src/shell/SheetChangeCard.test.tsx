@@ -88,6 +88,11 @@ describe("the approval card of a sheet's change", () => {
     expect(await screen.findByText(/Nicht alles lässt sich in Worte fassen/)).toBeTruthy();
   });
 
+  it("does not call the parts of a transposed song the same", async () => {
+    show(seen({ change: change({ shift: 2, notes: [{ op: "changed", what: "shift", count: 2 }], same_fields: ["title"] }) }));
+    expect(await screen.findByText("Titel. 4 Teile des Lieds, bis auf die Tonlage.")).toBeTruthy();
+  });
+
   it("cannot be applied before it says what it does", () => {
     show(() => new Promise(() => undefined));
     expect(screen.getByRole("button", { name: "Übernehmen" })).toHaveProperty("disabled", true);
@@ -99,11 +104,12 @@ describe("a change in words", () => {
   const cases: [ChangeNote, string][] = [
     [{ op: "changed", what: "shift", count: 2, old: "C", new: "D" }, "Alle Akkorde 2 Halbtöne höher (Tonart C wird zu D)"],
     [{ op: "changed", what: "shift", count: -1 }, "Alle Akkorde 1 Halbton tiefer"],
-    [{ op: "changed", what: "field", field: "capo", old: "", new: "3" }, "Kapo: ohne wird zu Bund 3. Es klingt gleich, nur die Griffe ändern sich."],
+    [{ op: "changed", what: "field", field: "capo", old: "", new: "3" }, "Kapo: ohne wird zu Bund 3. Das allein ändert die Griffe, nicht den Klang."],
     [{ op: "changed", what: "field", field: "title", old: "A", new: "B" }, "Titel: A wird zu B"],
     [{ op: "added", what: "field", field: "tempo", old: "", new: "90" }, "tempo: 90"],
     [{ op: "changed", what: "label", part: "Vers 2", kind: "verse", old: "Strophe 2", old_kind: "verse", new: "Vers 2" }, "Der Teil „Strophe 2“ heißt jetzt „Vers 2“"],
     [{ op: "changed", what: "label", part: "A", kind: "chorus", old: "A", old_kind: "verse", new: "A" }, "A: ist jetzt Refrain statt Strophe"],
+    [{ op: "changed", what: "label", part: "B", kind: "chorus", old: "A", old_kind: "verse", new: "B" }, "Der Teil „A“ heißt jetzt „B“ und ist Refrain statt Strophe"],
     [{ op: "changed", what: "repeat", part: "Refrain", kind: "chorus" }, "Refrain: wiederholt jetzt einen anderen Teil als bisher"],
     [{ op: "added", what: "repeat", part: "Refrain", kind: "chorus", count: 0, chords: false }, "Refrain: noch einmal"],
     [{ op: "changed", what: "chords", ...at, old_chords: "G", new_chords: "D", count: 1, nth: 3 }, "Strophe 1, Zeile 2: Akkord Nr. 3 (G) wird zu D"],

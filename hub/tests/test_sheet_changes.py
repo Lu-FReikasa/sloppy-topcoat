@@ -133,6 +133,31 @@ def test_what_the_reader_cannot_tell_apart_is_not_called_the_same() -> None:
     assert c["notes"] == [] and c["complete"] is False
 
 
+def test_another_order_of_the_head_is_not_passed_over_beside_another_change() -> None:
+    old = SONG.replace("{key: C}", "{key: C}\n{tempo: 90}\n{time: 4/4}")
+    new = old.replace("{tempo: 90}\n{time: 4/4}", "{time: 4/4}\n{tempo: 90}")
+    c = change(old, new.replace("acht", "8"))
+    assert [n["what"] for n in c["notes"]] == ["text"] and c["complete"] is False
+
+
+def test_the_capo_is_named_on_the_piano_too_whose_view_has_none() -> None:
+    c = change(SONG, SONG.replace("{key: C}", "{key: C}\n{x_capo: 3}"), changes.View("piano"))
+    assert [(n["field"], n["old"], n["new"]) for n in c["notes"]] == [("capo", "", "3")]
+
+
+def test_a_long_run_of_changes_pairs_no_line_with_a_comment_and_no_part_with_a_repeat(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(changes, "MAX_CELLS", 0)
+    c = replaced("[C]vier fünf [G]sechs", "{comment: vier fünf sechs}")
+    gone, new = c["notes"]
+    assert (gone["op"], gone["what"], gone["old_chords"]) == ("removed", "line", "C G")
+    assert (new["op"], new["what"], new["new"]) == ("added", "comment", "vier fünf sechs")
+    part = "{start_of_verse: Strophe 2}\n[Am]neun [F]zehn\n{end_of_verse}\n"
+    c = change(SONG, SONG.replace(part, "{chorus: Noch einmal}\n"))
+    assert ("added", "repeat") in [(n["op"], n["what"]) for n in c["notes"]]
+
+
 def test_every_line_of_both_texts_is_in_the_pairs() -> None:
     new = SONG.replace("[C]vier fünf [G]sechs", "[D]ganz\n[E]neue\n[C]Zeilen").replace("acht", "8")
     c = change(SONG, new)

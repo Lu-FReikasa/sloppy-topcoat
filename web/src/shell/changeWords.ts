@@ -63,10 +63,12 @@ function fieldWords(n: ChangeNote, t: TFunction): string {
 
 function partWords(n: ChangeNote, t: TFunction): string {
   const part = partName(n.part, n.kind, t);
-  if (n.what === "label")
-    return n.old === n.new
-      ? t("sheetChange.words.kind", { part, old: kindName(n.old_kind, t), new: kindName(n.kind, t) })
-      : t("sheetChange.words.renamed", { old: partName(n.old, n.old_kind, t), new: part });
+  if (n.what === "label") {
+    const [oldKind, newKind] = [kindName(n.old_kind, t), kindName(n.kind, t)];
+    if (n.old === n.new) return t("sheetChange.words.kind", { part, old: oldKind, new: newKind });
+    const key = n.old_kind === n.kind ? "renamed" : "renamedKind";
+    return t(`sheetChange.words.${key}`, { old: partName(n.old, n.old_kind, t), new: part, oldKind, newKind });
+  }
   if (n.op === "changed") return t("sheetChange.words.repeat", { part });
   const what =
     n.what === "repeat"
@@ -110,9 +112,10 @@ function chordWords(n: ChangeNote, t: TFunction): string {
   return t(`sheetChange.words.${key}`, chords);
 }
 
-/** What the change leaves alone, in words: the facts of the head, and how many parts. */
+/** What the change leaves alone, in words: the facts of the head, and how many parts (of a song that
+ *  moved as a whole: those that are the same after the move). */
 export function sameWords(c: SheetChange, t: TFunction, language: string): string[] {
   const fields = c.same_fields.map((f) => fieldName(f, t));
   const list = new Intl.ListFormat(language, { type: "conjunction" }).format(fields);
-  return [fields.length > 0 ? `${list}.` : "", c.same_parts > 0 ? t("sheetChange.sameParts", { count: c.same_parts }) : ""].filter(Boolean);
+  return [fields.length > 0 ? `${list}.` : "", c.same_parts > 0 ? t(`sheetChange.${c.shift ? "movedParts" : "sameParts"}`, { count: c.same_parts }) : ""].filter(Boolean);
 }
