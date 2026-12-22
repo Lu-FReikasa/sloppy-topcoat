@@ -812,15 +812,21 @@ async def status_lines(
     person) with its employee, its task and its state, newest first. Words only, no ids."""
     lang = "de" if language == "de" else "en"
     say = _SAY[lang]
+    from topcoat_hub import screen_reads
+
     async with sessionmaker() as db:
         store = OrderStore(db, user_id)
         orders = await store.listed(conversation_id)
         briefs: dict[uuid.UUID, str] = {}
         closed = await _confidential(db, user_id, orders)
+        marked = conversation_id is not None and await screen_reads.conversation_marked(
+            db, user_id, conversation_id
+        )
         for o in orders:
             done = o.status == "done" and o.id not in closed
             result = await store.result_of(o) if done else None
-            if result is not None:
+            # its state only: the line is an answer without the mark (D131), the card has the rest
+            if result is not None and (marked or not await _order_marked(db, user_id, o)):
                 briefs[o.id] = result_forms.for_secretary(
                     result.message_type or "", result.payload or {}, lang
                 ).brief
@@ -870,7 +876,8 @@ async def kurzlage_lines(db: AsyncSession, user_id: uuid.UUID, akte_id: uuid.UUI
         topic = _cut(" ".join(o.topic.split()), KURZLAGE_TOPIC_CHARS)
         line = f"- {_title(o.target, 'en')}: {topic} — {say.get(o.status, o.status)}"
         result = await store.result_of(o) if o.status == "done" else None
-        if result is not None:
+        # like status_lines: a run that read the screen gives its state only (D131)
+        if result is not None and not await _order_marked(db, user_id, o):
             form = result_forms.for_secretary(result.message_type or "", result.payload or {})
             if form.brief:
                 line += "\n  " + _cut(" ".join(form.brief.split()), KURZLAGE_BRIEF_CHARS)
