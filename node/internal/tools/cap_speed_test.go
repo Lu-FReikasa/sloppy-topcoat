@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"topcoat/node/internal/protocol"
 )
 
 // speedLine answers like the speed test behind a line of down/up Mbit/s
@@ -67,6 +69,14 @@ func TestNetSpeedMeasuresBothDirectionsOfASlowLine(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A node ends a capability call after its tool time limit: the default plan must be through before.
+func TestNetSpeedEndsWithinTheDefaultToolTimeLimit(t *testing.T) {
+	limit := protocol.DefaultToolTimeoutSeconds * time.Second
+	if p := speedDefault; p.total >= limit || p.downloadFor+p.uploadFor*3/2 >= p.total-time.Second {
+		t.Fatalf("the plan %+v does not fit into %v", p, limit)
 	}
 }
 

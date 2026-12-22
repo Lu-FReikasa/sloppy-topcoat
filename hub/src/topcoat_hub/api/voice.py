@@ -404,6 +404,8 @@ class VoiceSession:
             log.exception("voice socket: the live dialogue of user %s failed", self.user.id)
             error = DialogueError("error", "the live dialogue failed")
         finally:
+            if self.dialogue is not None:
+                await self.dialogue.abandon()
             self.dialogue, self.live_id = None, None
         ended: dict[str, Any] = {"type": "live_ended", "id": rid, "frames": frames}
         if error is not None:
@@ -455,8 +457,12 @@ class VoiceSession:
                 self.current_task = asyncio.create_task(
                     self._answered(speech.id, partial(self._say, speech))
                 )
-                with contextlib.suppress(asyncio.CancelledError):
+                try:
                     await self.current_task
+                except asyncio.CancelledError:
+                    me = asyncio.current_task()
+                    if me is not None and me.cancelling():
+                        raise  # the client left: what still waits is not spoken to nobody
                 self.current, self.current_task = None, None
             self.wake.clear()
 

@@ -37,6 +37,9 @@ def test_wrong_token(client: TestClient) -> None:
 def test_a_token_that_is_not_ascii_is_a_wrong_token(client: TestClient, token: str) -> None:
     headers = [(b"authorization", f"Bearer {token}".encode("latin-1"))]
     assert client.get("/api/nodes", headers=headers).status_code == 401
+    limiter = client.app.state.sign_ins  # type: ignore[attr-defined]
+    limiter.limit = 1  # it counted as a failed sign-in
+    assert client.get("/api/nodes", headers=headers).status_code == 429
 
 
 def test_me_returns_seeded_dev_admin(client: TestClient) -> None:

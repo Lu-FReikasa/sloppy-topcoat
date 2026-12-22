@@ -18,7 +18,7 @@ import (
 // endpoints, no program to install, no license to accept). The caller chooses no host and sends no
 // data of the person: download and upload carry random bytes. It exists only where the node's
 // environment switches it on (TOPCOAT_SPEEDTEST=cloudflare); one run moves about 60 MB and takes
-// at most about 30 seconds.
+// at most about 20 seconds.
 
 const speedCloudflare = "https://speed.cloudflare.com"
 
@@ -26,23 +26,25 @@ const speedCloudflare = "https://speed.cloudflare.com"
 // measurement to the clock: a download that is not through in its time is measured over what came, and
 // the large upload is only as large as the first small one says the line can carry.
 type speedPlan struct {
-	pings       int   // answers counted; one more is sent first and dropped (it sets the connection up)
-	downloads   []int // in order; a fast line gets the larger one too
-	downloadFor time.Duration
+	pings       int           // answers counted; one more is sent first and dropped (it sets the connection up)
+	downloads   []int         // in order; a fast line gets the larger one too
+	downloadFor time.Duration // for all downloads together
 	uploadProbe int
 	uploadMax   int
 	uploadFor   time.Duration
 	total       time.Duration
 }
 
+// speedDefault ends before the 20 s a node gives one call by default (DefaultToolTimeoutSeconds): pings,
+// 8 s of downloads, the small upload (at most 2.5 s when a large one follows) and 5 s for the large one.
 var speedDefault = speedPlan{
 	pings:       6,
 	downloads:   []int{10 << 20, 50 << 20},
 	downloadFor: 8 * time.Second,
 	uploadProbe: 512 << 10,
 	uploadMax:   10 << 20,
-	uploadFor:   6 * time.Second,
-	total:       30 * time.Second,
+	uploadFor:   5 * time.Second,
+	total:       19 * time.Second,
 }
 
 func (o Options) speedBase() string {
@@ -85,7 +87,7 @@ func netSpeed(o Options) fn { return netSpeedPlan(o, speedDefault) }
 func netSpeedPlan(o Options, plan speedPlan) fn {
 	return fn{
 		name:   "net.speed",
-		desc:   "Measure the internet speed of this host's line against Cloudflare's public speed test: latency and jitter (ms), download and upload (Mbit/s). About 60 MB of traffic and up to 30 seconds; run it once per question, not in a loop.",
+		desc:   "Measure the internet speed of this host's line against Cloudflare's public speed test: latency and jitter (ms), download and upload (Mbit/s). About 60 MB of traffic and up to 20 seconds; run it once per question, not in a loop.",
 		schema: `{"type":"object","additionalProperties":false,"properties":{}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct{}
@@ -131,20 +133,20 @@ func netSpeedPlan(o Options, plan speedPlan) fn {
 				"jitter_ms": float64(int(jitter*10)) / 10,
 			}
 			best := 0.0
+			dctx, stop := context.WithTimeout(ctx, plan.downloadFor)
+			defer stop()
 			for _, n := range plan.downloads {
-				dctx, stop := context.WithTimeout(ctx, plan.downloadFor)
 				got, _, took, err := get(dctx, n)
 				cut := err != nil && dctx.Err() != nil && ctx.Err() == nil // our own time was up, not the line
-				stop()
 				m := speedMbit(got, took)
 				if err == nil || cut {
 					best = max(best, m)
 				}
-				if err != nil && (!cut || m == 0) {
+				if err != nil && (!cut || best == 0) {
 					out["download_error"] = err.Error()
 				}
 				if err != nil {
-					break // a slow line: the larger download would only take the time
+					break // no time left, or a line that fails
 				}
 			}
 			if best > 0 { // nothing measured is no speed of 0

@@ -496,6 +496,14 @@ class LiveDialogue:
         with contextlib.suppress(Exception):
             await self.session.send(envelope("proxy_cancel", {"stream_id": self.stream_id}))
 
+    async def abandon(self) -> None:
+        """End a dialogue that failed before :meth:`begin` was through: no pump reads its stream, so
+        nobody else would stop the model or free the conversation for the next dialogue."""
+        if self.pump is None and not self.ended.is_set():
+            await self.cancel()
+            self.session.close_stream(self.stream_id)
+            self.ended.set()
+
     # --- the hold (V2) ---------------------------------------------------------------------------
 
     def _holds(self) -> bool:
