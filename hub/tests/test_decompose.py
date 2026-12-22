@@ -166,7 +166,19 @@ async def test_an_acceptance_test_may_exist_or_come_from_a_sub_task_before() -> 
     again = {"summary": "x", "subtasks": [new]}
     assert (await decompose.check(json.dumps(again), live, outside=stays))[1] == []
     new["depends_on"] = []
-    assert len((await decompose.check(json.dumps(again), live, outside=stays))[1]) == 1
+    problems = (await decompose.check(json.dumps(again), live, outside=stays))[1]
+    assert len(problems) == 1 and "(s1 writes it, and n1 does not depend on s1)" in problems[0]
+
+
+async def test_a_criterion_written_with_a_space_is_checked_the_same() -> None:
+    subs = [
+        sub("s1", new_files=[], accept=["Person : it works"]),
+        sub("s2", new_files=[], accept=["Test : hub/tests/test_none.py"]),
+    ]
+    _, problems = await decompose.check(json.dumps({"summary": "x", "subtasks": subs}), read)
+    assert len(problems) == 2, problems
+    assert "s1: only a person can accept it" in problems[0]
+    assert "s2: its test hub/tests/test_none.py does not exist when it runs" in problems[1]
 
 
 async def test_a_path_the_workshop_could_not_read_is_named_not_passed() -> None:
