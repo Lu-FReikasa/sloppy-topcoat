@@ -1068,12 +1068,16 @@
     "grantsSave": "Save",
     "grantsSaved": "Saved",
     "cap": {
+      "unraid": {
+        "array": "State of the Unraid array: parity check or rebuild with its progress, mover, and each disk with temperature, errors and fill level."
+      },
       "system": {
         "info": "Host name, OS, kernel, uptime, load, CPUs, RAM and swap of this machine.",
         "memory": "What the RAM is spent on: programs, cache, kernel, swap, ZFS ARC and the processes that hold the most."
       },
       "disk": {
-        "usage": "Usage of every mounted data file system (size, used, free, inodes), fullest first."
+        "usage": "Usage of every mounted data file system (size, used, free, inodes), fullest first.",
+        "throughput": "How fast this machine reads one file of a released folder (MB/s), with the wait until a sleeping disk has spun up."
       },
       "docker": {
         "ps": "Containers of this Docker host with state, health, restarts and start time.",
@@ -1107,7 +1111,8 @@
         "expiry": "TLS certificates of the configured services: issuer, expiry date, days left and whether the chain is valid."
       },
       "net": {
-        "check": "Reachability of the configured hosts from this node: DNS, ping and ports."
+        "check": "Reachability of the configured hosts from this node: DNS, ping and ports.",
+        "speed": "Internet speed of this machine: latency, download and upload, measured against Cloudflare's speed test (about 60 MB of traffic)."
       },
       "inventory": {
         "snapshot": "What runs on this machine, for the hub's inventory: host facts, Docker containers and systemd services."

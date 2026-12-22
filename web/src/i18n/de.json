@@ -1068,12 +1068,16 @@
     "grantsSave": "Speichern",
     "grantsSaved": "Gespeichert",
     "cap": {
+      "unraid": {
+        "array": "Zustand des Unraid-Arrays: Paritätsprüfung oder Wiederaufbau mit Fortschritt, Mover und jede Platte mit Temperatur, Fehlern und Füllstand."
+      },
       "system": {
         "info": "Hostname, Betriebssystem, Kernel, Laufzeit, Last, CPUs, RAM und Swap dieses Rechners.",
         "memory": "Wofür der RAM verbraucht wird: Programme, Cache, Kernel, Swap, ZFS-ARC und die Prozesse, die am meisten belegen."
       },
       "disk": {
-        "usage": "Belegung jedes eingehängten Dateisystems mit Daten (Größe, belegt, frei, Inodes), das vollste zuerst."
+        "usage": "Belegung jedes eingehängten Dateisystems mit Daten (Größe, belegt, frei, Inodes), das vollste zuerst.",
+        "throughput": "Wie schnell dieser Rechner eine Datei aus einem freigegebenen Ordner liest (MB/s), mit der Wartezeit, bis eine schlafende Platte angelaufen ist."
       },
       "docker": {
         "ps": "Container dieses Docker-Hosts mit Zustand, Health-Status, Neustarts und Startzeit.",
@@ -1107,7 +1111,8 @@
         "expiry": "TLS-Zertifikate der eingerichteten Dienste: Aussteller, Ablaufdatum, verbleibende Tage und ob die Kette gültig ist."
       },
       "net": {
-        "check": "Erreichbarkeit der eingerichteten Hosts von diesem Node aus: DNS, Ping und Ports."
+        "check": "Erreichbarkeit der eingerichteten Hosts von diesem Node aus: DNS, Ping und Ports.",
+        "speed": "Internetgeschwindigkeit dieses Rechners: Latenz, Download und Upload, gemessen mit dem Speedtest von Cloudflare (etwa 60 MB Datenverkehr)."
       },
       "inventory": {
         "snapshot": "Was auf diesem Rechner läuft, für das Inventar des Hubs: Host-Daten, Docker-Container und systemd-Dienste."
