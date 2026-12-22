@@ -1,5 +1,6 @@
 """sheets.edit (issue 2.56): the assistant proposes a change to a sheet; only the click saves it."""
 
+import asyncio
 import uuid
 from typing import Any
 
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
 from topcoat_hub import sheet_proposals as sp
+from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.sheets.store import SheetStore
@@ -162,27 +164,88 @@ def test_a_sheet_card_waits_until_the_person_decides(
     )
 
 
+async def _task(client: TestClient) -> uuid.UUID:
+    async with client.app.state.sessionmaker() as db:
+        return (await AgentStore(db, DEV_ADMIN_ID).create_task("change it", None, "gui")).id
+
+
+def finish(sheet_id: uuid.UUID, edits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            "node": "sheets",
+            "capability": sp.CAPABILITY,
+            "input": {"id": str(sheet_id), "edits": edits},
+            "reason": "asked for",
+        }
+    ]
+
+
 def test_a_newer_card_for_the_same_sheet_replaces_the_older_one(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(client.app.state.settings, "proposals_enabled", True)
     proposals = client.app.state.proposals
     sheet, other = (client.portal.call(_sheet, client) for _ in range(2))
-    old, _ = propose(client, sheet, REPLACE)
-    elsewhere, _ = propose(client, other, REPLACE)
-    new, _ = propose(client, sheet, [{"kind": "capo", "capo": 2}])
-    for p in (old, elsewhere):
-        client.portal.call(_add, client, p)
+    old, elsewhere, new = (client.portal.call(_task, client) for _ in range(3))
+    store = proposals.create_from_finish
+    assert call(client, store, caller("chat"), old, finish(sheet, REPLACE), {}) == []
+    assert call(client, store, caller("chat"), elsewhere, finish(other, REPLACE), {}) == []
+    told: list[tuple[str, str]] = []
+    monkeypatch.setattr(proposals, "publish", lambda _, d: told.append((d["task_id"], d["status"])))
+    assert (
+        call(client, store, caller("sheets"), new, finish(sheet, [{"kind": "capo", "capo": 2}]), {})
+        == []
+    )
+    states = [
+        [p["status"] for p in call(client, proposals.for_task, DEV_ADMIN_ID, t)]
+        for t in (old, elsewhere, new)
+    ]
+    assert states == [["expired"], ["pending"], ["pending"]]
+    # the older card stands open in the chat: its page is told, not only the new card's
+    assert told == [(str(old), "expired"), (str(new), "pending")]
 
-    async def store() -> None:
-        async with client.app.state.sessionmaker() as db:
-            new.task_id = uuid.uuid4()  # another run
-            await proposals._replace_older(db, new)
-            await db.commit()
 
-    client.portal.call(store)
-    states = [call(client, proposals.get, DEV_ADMIN_ID, p.id)["status"] for p in (old, elsewhere)]
-    assert states == ["expired", "pending"]
+def test_two_runs_that_finish_together_leave_one_card_for_the_sheet(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(client.app.state.settings, "proposals_enabled", True)
+    proposals = client.app.state.proposals
+    sheet = client.portal.call(_sheet, client)
+    tasks = [client.portal.call(_task, client) for _ in range(2)]
+    replace = proposals._replace_older
+
+    async def slow(*args: Any) -> Any:
+        found = await replace(*args)
+        await asyncio.sleep(0.3)  # not committed yet: the other run cannot see this card
+        return found
+
+    monkeypatch.setattr(proposals, "_replace_older", slow)
+
+    async def both() -> None:
+        await asyncio.gather(
+            *(
+                proposals.create_from_finish(caller("chat"), t, finish(sheet, REPLACE), {})
+                for t in tasks
+            )
+        )
+
+    client.portal.call(both)
+    states = [p["status"] for t in tasks for p in call(client, proposals.for_task, DEV_ADMIN_ID, t)]
+    assert sorted(states) == ["expired", "pending"]
+
+
+def test_a_card_that_stays_open_cannot_become_an_action_on_a_machine(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a card of a sheet or page has no deadline; its kind is part of what the hash covers."""
+    monkeypatch.setattr(client.app.state.settings, "proposals_enabled", True)
+    sheet = client.portal.call(_sheet, client)
+    p, _ = propose(client, sheet, REPLACE)
+    p.kind = "capability"  # the row changed after it was made
+    client.portal.call(_add, client, p)
+    r = client.post(f"/api/agent/proposals/{p.id}/execute", headers=AUTH)
+    assert r.status_code == 409 and "content_changed" in r.text
+    assert "[Am]Hallo" in client.portal.call(_text, client, sheet)
 
 
 def test_a_look_before_an_order_proposes_nothing() -> None:
