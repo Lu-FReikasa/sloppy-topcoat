@@ -183,6 +183,19 @@ only after the signed-in user's click on that one proposal. Off by default
   signed-in person. A sweep every 30 s ends expired releases and those whose task ended. Event
   `folder_release` (owner only).
 
+### The "open this place" card (ARCHITECTURE D139 item 4)
+- **Card.** Administration may propose the kind `open_place` (capability name `files.show`) to an admin, on a
+  node where they read files (`files.list` and `files.read`). The model gives `{path, old, new}`: the lines as they
+  are and the lines instead. The hub reads the file itself with the person's rights and without a task, so below the
+  saved folders and never under a D137 release, and stores `{place: "file", path, from, to, old, new}` with the
+  lines where it found them. Lines that are not in the file exactly once, or a file the person could not open, make
+  no card. Neither does a suggestion that holds a masked secret (it would overwrite the real one) or characters the
+  card cannot show. `{place: "node_settings", new}` stands for a setting of the node itself.
+- **Click.** `POST /api/agent/proposals/{id}/execute` asks no machine and changes nothing: `result.output` is the
+  place with `node_id`, and the page opens the file at those lines (or the node's settings page). The card has no
+  deadline; a newer one for the same file replaces it. Only an admin's click counts (`403 admin_only`). The card
+  also stands on the work card in the chat; its lines are shown as suggested, never as changed.
+
 ### The coordinator (E3-08, ARCHITECTURE D44)
 `POST /api/agent/tasks {prompt, model?, coordinator: true}` starts a task of `kind: "coordinator"`
 (`503 coordinator_disabled` when `TOPCOAT_COORDINATOR_ENABLED=false`; the other refusals are those

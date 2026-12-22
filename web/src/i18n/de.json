@@ -1880,6 +1880,8 @@
     "proposalsIntro": "Eine wartende Änderung wird erst geschrieben, wenn du sie auf ihrer Karte bestätigst. Jede wird einzeln entschieden und kann abgelehnt werden.",
     "releaseHeading": "Ordnerfreigabe",
     "releaseIntro": "Es wird nichts gelesen, bevor du auf der Karte „Ordner freigeben“ klickst; du kannst sie auch ablehnen.",
+    "placeHeading": "Vorgeschlagene Änderung",
+    "placeIntro": "Nur ein Vorschlag: Es wurde nichts geändert. Der Knopf öffnet die Stelle, die Änderung machst du selbst.",
     "title": "Bericht",
     "summary": "Kurzfazit",
     "findings": "Befunde",
@@ -5425,7 +5427,28 @@
     "fromHit": "ab dem Suchtreffer",
     "moreEntries": "Weitere Einträge",
     "readOn": "Weiterlesen",
-    "unavailable": "gerade nicht erreichbar"
+    "unavailable": "gerade nicht erreichbar",
+    "placeAway": "{{path}} lässt sich nicht zeigen: Der Rechner ist nicht verbunden oder liest gerade keine Dateien.",
+    "suggestion": "Vorgeschlagene Änderung",
+    "suggestionOld": "Die Zeilen jetzt",
+    "suggestionOldGone": "Die Zeilen vorher",
+    "suggestionNew": "Vorgeschlagene Zeilen",
+    "suggestionRemove": "Nichts: Die Zeilen entfernen.",
+    "suggestionNote": "Nur ein Vorschlag: Es wurde nichts geändert. Dateien liest nur, die Änderung machst du in deinem eigenen Editor auf dem Rechner.",
+    "suggestionCopy": "Vorgeschlagene Zeilen kopieren",
+    "suggestionClose": "Vorschlag ausblenden",
+    "placeMoved": "Die Stelle (vorher {{where}}) ist nicht mehr in der Datei: Sie hat sich seit dem Vorschlag geändert."
+  },
+  "openPlace": {
+    "suggestion": "Die vorgeschlagene Änderung: Du machst sie selbst",
+    "line": "Zeile {{from}}",
+    "lines": "Zeile {{from}} bis {{to}}",
+    "settings": "Die Einstellungsseite von {{node}}",
+    "open": "Stelle öffnen",
+    "openSettings": "Einstellungsseite öffnen",
+    "again": "Noch einmal öffnen",
+    "againSettings": "Einstellungsseite noch einmal öffnen",
+    "opened": "Geöffnet"
   },
   "kb": {
     "title": "Wissensbasis",

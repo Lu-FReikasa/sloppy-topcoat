@@ -1117,6 +1117,7 @@ export interface AgentProposal {
     | "capability"
     | "node_action"
     | "folder_release"
+    | "open_place"
     | "sheet_edit"
     | "sheet_scope"
     | "kb_change";
