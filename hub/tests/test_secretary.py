@@ -548,11 +548,12 @@ def test_reading_a_sheet_is_no_order_to_sheets() -> None:
         got = secretary.parse_route(said)
         assert got is not None and got.looks is looks, (needs, action)
     # a state is never told from memory: who has the tools for the machines reads it
-    state = {**raw, "needs": "machines", "changes": False, "action": "answer", "to": "none"}
+    state = {**raw, "needs": "machines", "changes": False, "action": "answer", "to": "dev"}
     got = secretary.parse_route({**state, "topic": "What is the status of vm-docker?"})
     assert got is not None and got.hands_on and got.to == "admin"
-    got = secretary.parse_route({**state, "topic": "any"})
-    assert got is not None and got.looks
+    for no_task in ("", "any"):
+        got = secretary.parse_route({**state, "topic": no_task})
+        assert got is not None and got.looks
 
 
 @pytest.mark.parametrize(
