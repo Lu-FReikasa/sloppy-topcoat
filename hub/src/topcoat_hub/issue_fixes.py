@@ -511,7 +511,25 @@ def core_paths(diff: str) -> list[str]:
 
 
 def _is_core(path: str) -> bool:
-    return any(path == c or (c.endswith("/") and path.startswith(c)) for c in SECURITY_CORE)
+    return any(
+        path.startswith(c) if c.endswith("/") else path == c or _same_module(path, c)
+        for c in SECURITY_CORE
+    )
+
+
+# the endings Vite tries for an import without one
+_WEB_ENDINGS = (".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json")
+
+
+def _same_module(path: str, core: str) -> bool:
+    """Another file an import of the core module would find: a package of its name, or for the web
+    the same name with another ending."""
+    stem, dot, ending = core.rpartition(".")
+    if ending == "py":
+        return path.startswith(stem + "/")
+    if dot + ending in (".ts", ".tsx"):
+        return path.startswith(stem + "/") or path in {stem + e for e in _WEB_ENDINGS}
+    return False
 
 
 def overlay_patch(diff: str) -> tuple[str, list[str], list[str]]:
