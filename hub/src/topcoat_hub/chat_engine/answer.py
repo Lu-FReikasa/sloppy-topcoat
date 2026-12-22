@@ -2003,9 +2003,9 @@ async def _reading_order(
             chat_message_id=turn.message_id, model=turn.pinned, project_id=akte,
         )  # fmt: skip
     except (ValueError, ProjectError) as exc:
-        return say["failed"].format(reason=str(exc)[:200], who=name)
+        return not_handed_on("de" if de else "en", str(exc), name)
     if handed.order.status == "failed":
-        return say["failed"].format(reason=handed.reason[:200], who=name)
+        return not_handed_on("de" if de else "en", handed.reason, name)
     text = say["handed"].format(who=name, topic=decision.topic) + say["report"]
     if handed.reason:
         text += say["held"].format(reason=handed.reason)
@@ -2636,6 +2636,8 @@ SECRETARY_SAY = {
         "ask": " Ask me “how far is it?” any time.",
         "held": " It is not in the queue yet ({reason}).",
         "failed": "I could not hand this on ({reason}). Please ask {who} directly.",
+        "busy": "I could not hand this to {who} just now: as many tasks are running as can run at "
+        "once. Ask me again in a few minutes.",
         "brief_ask": "Before I hand this to {who}, I need to know:",
         "goal": "Goal",
         "scope": "Scope",
@@ -2646,11 +2648,22 @@ SECRETARY_SAY = {
         "ask": " Frag mich jederzeit „wie weit ist es?“.",
         "held": " Es ist noch nicht in der Warteschlange ({reason}).",
         "failed": "Ich konnte das nicht weitergeben ({reason}). Frag bitte {who} direkt.",
+        "busy": "Ich konnte das gerade nicht an {who} geben: Es laufen schon so viele Aufgaben, "
+        "wie gleichzeitig gehen. Frag mich in ein paar Minuten noch einmal.",
         "brief_ask": "Bevor ich das an {who} gebe, brauche ich noch:",
         "goal": "Ziel",
         "scope": "Umfang",
     },
 }
+
+
+def not_handed_on(language: str, reason: str, who: str) -> str:
+    """What the person reads when an order could not start. A full queue is no fault, and its
+    English reason says nothing to them (live 2026-12-22)."""
+    say = SECRETARY_SAY[language]
+    if "too many tasks" in reason:
+        return say["busy"].format(who=who)
+    return say["failed"].format(reason=reason[:200], who=who)
 
 
 class _AskFirst(Exception):
@@ -2828,10 +2841,10 @@ async def _secretary_events(
         except _AskFirst as ask:
             text = say["brief_ask"].format(who=who) + "\n" + "\n".join(f"- {q}" for q in ask.asked)
         except (ValueError, ProjectError) as exc:
-            text = say["failed"].format(reason=str(exc)[:200], who=who)
+            text = not_handed_on(lang, str(exc), who)
         else:
             if handed.order.status == "failed":
-                text = say["failed"].format(reason=handed.reason[:200], who=who)
+                text = not_handed_on(lang, handed.reason, who)
             else:
                 text = say["handed"].format(who=who, topic=decision.topic)
                 text += _brief_lines(say, brief)

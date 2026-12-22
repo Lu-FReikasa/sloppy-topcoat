@@ -143,7 +143,8 @@ def routing_prompt() -> str:
         "with their topics and tasks, notes, the wiki, whatever title they carry; "
         '"machines" for servers, services, containers, disks and logs; "code" only when the source '
         'code of a program is to be read or built; "web" for something to research; "nothing" for '
-        'talk and what everybody knows. "changes": true when the person wants something stored or '
+        'talk, also when it only tells how a machine does, and what everybody knows. "changes": '
+        "true when the person wants something stored or "
         "running to be different afterwards, false when they want to see or know something. "
         '"action": "answer" when you can answer from what you know or from this '
         "conversation, "
@@ -186,8 +187,29 @@ class Route:
         return self.action == "status"
 
 
-def parse_route(raw: Any) -> Route | None:
-    """A routing answer that holds the form, else ``None`` (the secretary then answers itself)."""
+# a sentence that asks or wants something: a question word in front, or a word that sends someone
+_ASKS = re.compile(
+    r"\?|(?:^|[.!;:\n]\s*)(?:(?:und|aber|also|hey|hi|hallo|moin|okay|ok|so|and|but|hello)\W+)*"
+    r"(?:wie|was(?!\s+für\s+ein)|wer|wo|wann|warum|wieso|weshalb|welche\w*|wie\s*viele?|kannst|"
+    r"könntest|how|what(?!\s+a\b)|who|where|when|why|which|is|are|does|do|did|can|could)\b|"
+    r"\b(?:schaue?|gucke?|siehe?|prüfe?|überprüfe?|checke?|kontrolliere?|zeige?|sage?|nenne?|gib|"
+    r"liste|finde?|suche?|untersuche?|lies|miss|frage?|analysiere?|ermittle?|lass|mach|kümmere?|"
+    r"bitte(?!\s*schön)|ob|wissen|interessier\w*|soll(?:te|ten|st|t|en)?|"
+    r"look|check|show|tell|list|find|search|examine|investigate|please|whether|want|need|let)\b",
+    re.I,
+)
+TELLS_FROM_WORDS = 5  # shorter is a headword ("disk space on the NAS"), and that is a question
+
+
+def only_tells(text: str) -> bool:
+    """The person tells something and asks for nothing ("my servers run quietly today, nice").
+    Live 2026-12-22: such talk went to Administration as an order to document the noise."""
+    return len(text.split()) >= TELLS_FROM_WORDS and not _ASKS.search(text)
+
+
+def parse_route(raw: Any, said: str = "") -> Route | None:
+    """A routing answer that holds the form, else ``None`` (the secretary then answers itself).
+    ``said``: the person's message."""
     if not isinstance(raw, dict):
         return None
     # a model asked without the grammar may leave "changes" out: the decision stands as it is
@@ -200,7 +222,8 @@ def parse_route(raw: Any) -> Route | None:
     if topic.casefold().strip(".") in ("any", "none", "keine"):
         topic = ""  # no task named: the caller takes the message's own words
     action, to = _action(raw), raw["to"]
-    if action == "answer" and raw["needs"] == "machines" and not raw["changes"]:
+    asks_machines = raw["needs"] == "machines" and not raw["changes"] and not only_tells(said)
+    if action == "answer" and asks_machines:
         # the state of a machine is never answered from memory. The chat has no tools for the
         # machines (review of #999), so it goes to the employee whose contract covers them
         action, to = ("hand_on", MACHINES) if MACHINES in targets() else ("look", to)
@@ -240,7 +263,7 @@ async def route(gateway: Any, requested: str, text: str, history: str = "") -> R
     from topcoat_hub.gateway import GatewayError
     from topcoat_hub.memory import parse_json_object
 
-    text = text.strip()
+    said = text = text.strip()
     if len(text) > ROUTE_TEXT_CHARS:
         half = ROUTE_TEXT_CHARS // 2
         text = f"{text[:half]}\n[…]\n{text[-half:]}"
@@ -275,7 +298,8 @@ async def route(gateway: Any, requested: str, text: str, history: str = "") -> R
     choices = data.get("choices") if isinstance(data, dict) else None
     message = choices[0].get("message") if isinstance(choices, list) and choices else None
     content = message.get("content") if isinstance(message, dict) else None
-    decision = parse_route(parse_json_object(content or "") if isinstance(content, str) else None)
+    raw = parse_json_object(content or "") if isinstance(content, str) else None
+    decision = parse_route(raw, said)
     if decision is None:
         return None
     answered = data.get("model") if isinstance(data, dict) else None
