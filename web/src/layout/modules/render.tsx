@@ -100,7 +100,8 @@ export interface ModuleCtx {
   nodes: NodeSummary[];
   nodesLoaded: boolean;
   nodesError: string | null;
-  refreshNodes: () => void;
+  /** Loads the nodes again; false when the hub did not answer. */
+  refreshNodes: () => Promise<boolean>;
   /** Bumped when the agent made progress. */
   tick: number;
   /** Bumped when the hub says the inbox changed. */
@@ -468,7 +469,7 @@ export function renderModule(
     case "page.workshop":
       return <DevWorkshop api={api} nodes={nodes} />;
     case "page.files":
-      return <FilesPage api={api} nodes={nodes} />;
+      return <FilesPage api={api} nodes={nodes} refreshNodes={ctx.refreshNodes} />;
     case "page.file-access":
       return <AccessPage api={api} nodes={nodes} />;
     case "page.machine-files":
