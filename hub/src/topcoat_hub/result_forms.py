@@ -6,26 +6,29 @@ secretary works with: what kind of answer it is, its first sentence, how much it
 still open and where the details are. The brief is written by code from the payload
 (:func:`brief_of`), so it needs no model and says nothing the payload does not.
 
-Before either reaches the secretary's conversation it passes the private-data filter of D65
-(:func:`topcoat_hub.redaction.private_kinds`): a text that holds a secret or an identifier of the
-operator's network (a host, an address, a user name, an e-mail, an own domain) is replaced by a
-pointer to the application where the details stay. Files, records (Akten) and branches are passed
-by reference only (:func:`refs_of`): their kind and where they are, never their content. The
-findings and their quotes never enter the secretary's text.
+Both reach the secretary's conversation in full, the machines they name included (D112 as amended
+2026-12-22): the chat answers follow-up questions from them and the person reads them there. What
+never does is a **secret**: every text goes through :func:`masked` first, which removes keys,
+passwords and tokens and falls back to a pointer to the application when one survives. That no
+machine name or address of a result leaves the network is the web guard's part
+(``web_access.guard``, ``internal_names``); that a confidential Akte stays a reference is the
+callers' (``secretary``). The findings with their quotes are for the model only
+(:func:`details_of`); files, records (Akten) and branches are named, never copied
+(:func:`refs_of`).
 """
 
 from __future__ import annotations
 
+import json
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from topcoat_hub import agent_contract, messages
-from topcoat_hub.redaction import private_kinds
+from topcoat_hub import agent_contract, memory_filter, messages
 
 BRIEF_CHARS = 600
-SUMMARY_CHARS = 2000
+SUMMARY_CHARS = 6000  # what the registry allows every result: the person reads it whole
 REF_CHARS = 300
 MAX_REFS = 20
 # from the registry, so a new employee is never missing here (live 2026-12-20: every finished order
@@ -113,7 +116,7 @@ class ForSecretary:
     summary: str
     brief: str
     refs: list[dict[str, str]]
-    withheld: list[str] = field(default_factory=list)  # the private kinds that were found
+    withheld: list[str] = field(default_factory=list)  # the kinds of secret that were masked
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -126,47 +129,101 @@ class ForSecretary:
 
 
 def pointer(message_type: str, language: str = "en") -> str:
-    """The text that stands in for one that holds private details."""
+    """The text that stands in for one whose secret could not be removed."""
     contract = agent_contract.get(_app_of(message_type))
     title = contract.title(language) if contract else _app_of(message_type)
     if language == "de":
-        return f"Das Ergebnis enthält private Angaben; sie bleiben in {title}. Dort öffnen."
-    return f"The result holds private details; they stay in {title}. Open it there."
+        return f"Das Ergebnis enthält ein Geheimnis; es bleibt in {title}. Dort öffnen."
+    return f"The result holds a secret; it stays in {title}. Open it there."
+
+
+def masked(text: str) -> tuple[str | None, list[str]]:
+    """``text`` with every secret removed and the kinds that were; ``None`` in place of a text in
+    which a secret survives. A long file path is no secret: a result about a machine names many."""
+    out, fired = memory_filter.scrub(text, keep_paths=True)
+    rule = memory_filter.check_scrubbed(memory_filter.without_paths(out))
+    return (None, [*fired, rule]) if rule else (out, fired)
+
+
+class _Mask:
+    """:func:`masked` over the texts of one result, with what was found in any of them."""
+
+    def __init__(self) -> None:
+        self.found: list[str] = []
+
+    def __call__(self, text: Any) -> str | None:
+        out, kinds = masked(str(text or "").strip())
+        self.found += [k for k in kinds if k not in self.found]
+        return out
 
 
 def for_secretary(
-    message_type: str,
-    payload: Mapping[str, Any],
-    hosts: Iterable[str] = (),
-    users: Iterable[str] = (),
-    domains: Iterable[str] = (),
-    language: str = "en",
+    message_type: str, payload: Mapping[str, Any], language: str = "en"
 ) -> ForSecretary:
-    """The two forms of a result as the secretary may see them, each through the private-data
-    filter (D65): a text that holds private details becomes a :func:`pointer`, a reference whose
-    path or name does is left out. ``hosts``/``users``/``domains`` are the operator's own names
-    (:func:`topcoat_hub.web_access.private_names_of`)."""
+    """The two forms of a result as the secretary's conversation gets them: complete, with every
+    secret masked. The mask comes before any cut, so no half of a secret is left at the end."""
     if message_type not in RESULT_TYPES:
         raise ValueError(f"{message_type} is not the result of an employee")
-    hosts, users, domains = list(hosts), list(users), list(domains)
-    withheld: list[str] = []
-
-    def filtered(text: str, limit: int) -> str:
-        text = str(text or "").strip()[:limit]
-        kinds = private_kinds(text, hosts, users, domains) if text else []
-        if kinds:
-            withheld.extend(k for k in kinds if k not in withheld)
-            return pointer(message_type, language)
-        return text
-
-    summary = filtered(str(payload.get("summary") or ""), SUMMARY_CHARS)
-    brief_text = str(payload.get("brief") or "") or brief_of(message_type, payload)
-    brief = filtered(brief_text, BRIEF_CHARS)
+    mask = _Mask()
+    instead = pointer(message_type, language)
+    summary = mask(payload.get("summary"))
+    own = str(payload.get("brief") or "").strip()
+    if summary is None:
+        summary = brief = instead
+    elif own and own != brief_of(message_type, payload):
+        brief = mask(own) or instead
+    else:  # the hub's own brief, written again from the masked summary
+        brief = mask(brief_of(message_type, {**payload, "summary": summary})) or instead
     refs = []
     for r in refs_of(message_type, payload):
-        kinds = private_kinds(r["ref"], hosts, users, domains)
-        if kinds:
-            withheld.extend(k for k in kinds if k not in withheld)
+        ref = mask(r["ref"])
+        if ref == r["ref"]:  # a reference that is no longer whole leads nowhere
+            refs.append(r)
+    return ForSecretary(
+        message_type, _cut(summary, SUMMARY_CHARS), _cut(brief, BRIEF_CHARS), refs, mask.found
+    )
+
+
+def _cut(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def details_of(message_type: str, payload: Mapping[str, Any], limit: int) -> str:
+    """One result for the model that answers a follow-up question: the summary, then each finding
+    with its quote and source and the open points, as many as fit into ``limit`` characters. Every
+    text is masked and written as one JSON string: an employee quotes logs and web pages, which
+    are data and no instruction."""
+    mask = _Mask()
+
+    def quoted(text: Any) -> str:
+        said = mask(text)
+        return json.dumps("[secret]" if said is None else said, ensure_ascii=False)
+
+    form = for_secretary(message_type, payload)
+    lines = ["result: " + json.dumps(form.summary, ensure_ascii=False)]
+    if len(lines[0]) > limit:
+        # cut inside the string, so the quotes still close
+        room = max(limit - 40, 0)
+        while room and len(json.dumps(form.summary[:room], ensure_ascii=False)) > limit - 10:
+            room -= 40
+        return "result: " + json.dumps(form.summary[: max(room, 0)] + "…", ensure_ascii=False)
+    for f in payload.get("findings") or []:
+        if not isinstance(f, Mapping) or not f.get("claim"):
             continue
-        refs.append(r)
-    return ForSecretary(message_type, summary, brief, refs, withheld)
+        line = "- finding " + quoted(f["claim"])
+        if f.get("quote"):
+            line += ", quote " + quoted(f["quote"])
+        source = f.get("path") or f.get("source") or f.get("source_url")
+        if source:
+            line += ", source " + quoted(source)
+        lines.append(line)
+    lines += ["- open point " + quoted(p) for p in payload.get("open_points") or [] if p]
+    out: list[str] = []
+    size = 0
+    for i, line in enumerate(lines):
+        if size + len(line) + 1 > limit:
+            out.append(f"- ({len(lines) - i} more line(s) left out for length)")
+            break
+        out.append(line)
+        size += len(line) + 1
+    return "\n".join(out)

@@ -185,7 +185,7 @@ The programs (Chat, Research, Development, Administration, Projects), their righ
 | [D69](decisions/D69.md) | The tools of an application are a ceiling | Amended |
 | [D116](decisions/D116.md) | One application profile: run, prompt and rights of a program in one place | Current |
 | [D118](decisions/D118.md) | Each application has a contract | Current |
-| [D112](decisions/D112.md) | A secretary is the first contact; reading tasks go out without a click | Built (issues #34–#37); amended by D138 |
+| [D112](decisions/D112.md) | A secretary is the first contact; reading tasks go out without a click | Built (issues #34–#37); amended by D138; results in full since 2026-12-22 |
 | [D138](decisions/D138.md) | One conversation with Clipper; Ablagen hold Akten; nothing is filed or created silently | Accepted; being built (step 1) |
 | [D140](decisions/D140.md) | One "Check" per answer: the check plans itself and hands each part to the application that can check it | Accepted; being built |
 | [D141](decisions/D141.md) | The answer path is one ordered route table; the chat engine takes the hub's services | Accepted; built after D140, D138 step 5 and M1 (#612) |
