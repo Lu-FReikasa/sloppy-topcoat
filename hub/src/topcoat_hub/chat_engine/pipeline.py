@@ -350,9 +350,7 @@ async def pipeline_events(
             notes = turn.segment_block[:cap] + notes
         notes = await steps._second_look_block(request, user, turn) + notes
         notes += turn.accepted_hint  # last, next to the person's "ja": what it agreed to
-        earlier = await chat_tools.earlier_check(
-            services(request).sessionmaker, user.uuid, turn.conversation_id, before=turn.before
-        )
+        earlier = await steps._earlier_check(request, user, turn)
         if earlier is not None:  # a follow-up without a check still sees what was read (1.3)
             room = min(max(budget // 3, 0) * chat.CHARS_PER_TOKEN, chat_tools.EARLIER_CHARS)
             notes = chat_tools.earlier_block(earlier, room) + notes
