@@ -25,7 +25,7 @@ from typing import Any
 from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import build_info, kb_proposals, sheet_proposals
+from topcoat_hub import build_info, kb_proposals, sheet_proposals, sheet_scope
 from topcoat_hub import overview_titles as titles
 from topcoat_hub.db import release
 from topcoat_hub.inbox import (
@@ -128,7 +128,7 @@ def _in_akte(entry: Waiting, project: Project | None, lang: str) -> Waiting:
 
 
 def _proposal_app(p: dict[str, Any]) -> str:
-    if p["kind"] == sheet_proposals.SHEET_EDIT:
+    if p["kind"] in (sheet_proposals.SHEET_EDIT, sheet_scope.SHEET_SCOPE):
         return "sheets"
     if p["kind"] == kb_proposals.KB_CHANGE:
         return "admin"

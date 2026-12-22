@@ -6,6 +6,7 @@ import { formatDateTime } from "../format";
 import { tasksHref } from "../route";
 import type { AgentProposal, FolderRelease, RestartTarget } from "../types";
 import { GuideSteps } from "./GuideSteps";
+import { SheetSaved, sheetWrite } from "./SheetSaved";
 import { TrustedSurface } from "./TrustedSurface";
 
 /** A guide (D131): steps the person does themselves, framed on their screen. */
@@ -34,6 +35,8 @@ export function ProposalCard({
   const [checking, setChecking] = useState(false);
   const isGuide = p.capability === GUIDE;
   const isRelease = p.kind === "folder_release";
+  const isScope = p.kind === "sheet_scope";
+  const saved = p.kind === "sheet_edit" ? sheetWrite(p) : null;
 
   async function decide(kind: "execute" | "refuse") {
     setBusy(true);
@@ -96,7 +99,11 @@ export function ProposalCard({
             <code>{p.capability}</code> {t("proposal.on", { node: p.node })}
           </h3>
           <span className={`badge badge-proposal-${p.status}`}>
-            {t(`proposal.status.${p.status}`)}
+            {t(
+              p.status === "executed" && p.result?.scope
+                ? "sheetScope.savedBadge"
+                : `proposal.status.${p.status}`,
+            )}
           </span>
         </div>
         {p.kind === "node_action" && (
@@ -118,7 +125,7 @@ export function ProposalCard({
             <p className="muted small">{t("guide.intro")}</p>
             <GuideSteps proposal={p} />
           </>
-        ) : isRelease ? null : (
+        ) : isRelease || isScope ? null : (
           <code className="event-data">{JSON.stringify(p.input)}</code>
         )}
         {p.target && <TargetNow target={p.target} />}
@@ -147,20 +154,31 @@ export function ProposalCard({
         )}
         {pending && (
           <div className="dialog-actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() => void decide("execute")}
-            >
-              {busy
-                ? t("proposal.running")
-                : isGuide
-                  ? t("guide.showMe")
-                  : isRelease
-                    ? t("folderRelease.release")
-                    : t("proposal.run")}
-            </button>
+            {isScope ? (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() => void decide("execute")}
+              >
+                {t("sheetScope.give", { count: Number(p.input.days) })}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() => void decide("execute")}
+              >
+                {busy
+                  ? t("proposal.running")
+                  : isGuide
+                    ? t("guide.showMe")
+                    : isRelease
+                      ? t("folderRelease.release")
+                      : t("proposal.run")}
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}
@@ -185,7 +203,19 @@ export function ProposalCard({
         {p.status === "executed" && isRelease && (
           <ReleaseDone api={api} proposal={p} onChanged={onChanged} />
         )}
-        {p.status === "executed" && !isGuide && !isRelease && (
+        {p.status === "executed" && isScope && (
+          <p className="notice" role="status">
+            {t("sheetScope.given")}
+          </p>
+        )}
+        {p.status === "executed" && saved && (
+          <SheetSaved
+            api={api}
+            saved={saved}
+            underScope={Boolean(p.result?.scope)}
+          />
+        )}
+        {p.status === "executed" && !isGuide && !isRelease && !isScope && !saved && (
           <>
             <p className="notice">{t("proposal.done")}</p>
             <pre>{JSON.stringify(p.result?.output ?? {}, null, 2)}</pre>
