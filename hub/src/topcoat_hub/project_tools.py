@@ -1119,10 +1119,10 @@ async def _dispatch(
     if capability == "project.list":
         # names and places only: with every column the list took two calls and 6000 tokens before
         # the model found an Akte (live 2026-12-22); ``project.get`` has the rest
-        keep = ("id", "title", "description", "parent_id", "status", "revision")
+        shown = ("id", "title", "description", "parent_id", "status", "revision")
         return {
             "projects": [
-                {k: v for k, v in project_view(p).items() if k in keep and v}
+                {k: v for k, v in project_view(p).items() if k in shown and v}
                 for p in await store.list_projects(user_id)
             ]
         }

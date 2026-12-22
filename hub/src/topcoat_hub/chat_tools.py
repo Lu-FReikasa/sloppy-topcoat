@@ -598,6 +598,28 @@ def delegated_to(text: str, titles: Mapping[str, Sequence[str]]) -> str | None:
     return found.pop() if len(found) == 1 else None
 
 
+# "in meinen Notizen", "in der Akte Optane", "das Sheet zu …": the person names the place itself
+_OWN_STORE = re.compile(
+    r"\b(?:akten?|ablagen?|notiz(?:en)?|wiki|wissensbasis|sheets?|songs?|cases?|areas?|notes?"
+    r"|knowledge base)\b",
+    re.I,
+)
+_SEE = re.compile(
+    r"\b(?:steh(?:t|en)|such\w*|find\w*|les\w*|lies|zeig\w*|sieh\w*|schau\w*|fass\w*|welche[rsmn]?"
+    r"|was|gibt es|hab\w*|what|which|find|search|read|show|see|look|summari[sz]e|list|do i have)\b",
+    re.I,
+)
+
+
+def names_own_store(text: str) -> bool:
+    """Does the person want to see something in a place of Topcoat they name (their notes, an
+    Akte, the wiki, a sheet)? Then it is looked up, whatever the routing model said."""
+    t = (text or "").strip()
+    if not t or len(t) > 300 or _HOWTO.search(t):
+        return False
+    return bool(_OWN_STORE.search(t) and _SEE.search(t)) and not asks_for_change(t)
+
+
 def asks_for_change(text: str) -> bool:
     """Does the person ask for a change to Topcoat's own data (an Akte, a task, a sheet, a
     reminder)? "Füge in meiner Akte X die Aufgabe Y hinzu", "Setz im Sheet X den Kapo auf 2",

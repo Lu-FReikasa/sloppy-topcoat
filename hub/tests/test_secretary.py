@@ -41,7 +41,7 @@ FINDINGS_SUMMARY = "Tool A is maintained, tool B is not."
 def test_the_form_names_only_the_employees_the_contract_hands_on_to() -> None:
     schema = secretary.routing_schema()
     assert sorted(schema["properties"]["to"]["enum"]) == ["admin", "dev", "research", "sheets"]
-    assert schema["properties"]["action"]["enum"] == ["answer", "look", "hand_on", "status"]
+    assert schema["properties"]["action"]["enum"] == ["answer", "hand_on", "status"]
     assert schema["additionalProperties"] is False
     prompt = secretary.routing_prompt()
     # the employees are described by their contracts, not by words to look for
@@ -525,6 +525,34 @@ def test_reading_a_sheet_is_no_order_to_sheets() -> None:
     assert change is not None and change.hands_on
     research = secretary.parse_route({"changes": False, **raw, "to": "research"})
     assert research is not None and research.hands_on  # reading is what the others are for
+    for needs, action, looks in [
+        ("stored", "hand_on", True),  # "read the sheet" went to Administration as well
+        ("machines", "answer", True),  # a state is never told from memory
+        ("machines", "hand_on", False),
+        ("nothing", "answer", False),
+        ("stored", "status", False),
+    ]:
+        said = {**raw, "needs": needs, "changes": False, "action": action, "to": "admin"}
+        got = secretary.parse_route(said)
+        assert got is not None and got.looks is looks, (needs, action)
+
+
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ("Was steht in meiner Akte Optane?", True),
+        ("Such mal in meinen Notizen nach dem WLAN-Kabel", True),
+        ("Was steht im Wiki zum Thema Backup?", True),
+        ("Which sheets do I have by Queen?", True),
+        ("Wie lege ich eine Notiz an?", False),
+        ("Lösche die Notiz zum WLAN-Kabel", False),
+        ("Was ist der Unterschied zwischen RAID 5 und RAID 6?", False),
+    ],
+)
+def test_a_place_the_person_names_is_looked_at(text: str, names: bool) -> None:
+    from topcoat_hub import chat_tools
+
+    assert chat_tools.names_own_store(text) is names
 
 
 @pytest.mark.parametrize(("action", "checking"), [("look", "detected"), ("answer", None)])
@@ -545,7 +573,7 @@ def test_a_question_about_something_stored_is_looked_up_first(
         return secretary.Route(action)
 
     monkeypatch.setattr(secretary, "route", route)
-    _, events, _ = ask_with(client, _chat(client), "Can you see the sheet Night Song?")
+    _, events, _ = ask_with(client, _chat(client), "Do you know Night Song by the Test Band?")
     assert events[0][1].get("checking") == checking
 
 

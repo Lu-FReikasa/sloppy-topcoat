@@ -51,6 +51,7 @@ class FakeGateway:
         ]
         akte, ablage = self.pick(text, open_ids)
         answer = {
+            "needs": "nothing",
             "changes": False,
             "action": "answer",
             "to": "research",
