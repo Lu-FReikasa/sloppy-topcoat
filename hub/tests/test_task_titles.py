@@ -37,6 +37,7 @@ NOTE_EN = SUMMARY_NOTE["en"].format(title='The "best" backup', body="Text")
         ("[project task: Seite [neu]]\nWork through the checklist", "Seite [neu]"),
         (f"[project {uuid.UUID(int=1)}: Haushalt]\nDigest\n\nPlan it", "Haushalt"),
         ("[request from assistant in the project Shop]\nreply_to: n", "Shop"),
+        ("[planner run for the project Shop]\nPlan the frame\nReason: accepted", "Shop"),
         # what a person wrote stays, also with a bracket in front
         ("[Bug] The list loads twice", "[Bug] The list loads twice"),
         ("Check the disks", "Check the disks"),

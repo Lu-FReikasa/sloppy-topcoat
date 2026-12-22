@@ -4,7 +4,7 @@ import { AktenScopeCard } from "./AktenScopeCard";
 import type { ApiClient } from "../api/client";
 import { askConfirm } from "../components/askConfirm";
 import { useTabList } from "../components/useTabList";
-import { projectName } from "./ablagen";
+import { nodeRef, projectName } from "./ablagen";
 import { BoardView, WipLimits } from "./BoardView";
 import { CalendarView } from "./CalendarView";
 import { ChangeSets } from "./ChangeSets";
@@ -196,7 +196,7 @@ export function ProjectView({
     if (!selected) return;
     const open = nodes.filter((n) => n.kind === "task" && n.status === "todo");
     if (open.length === 0) return;
-    const titles = open.map((n) => `${n.ref} ${n.title}`).join("\n");
+    const titles = open.map((n) => `${nodeRef(n, [current], t)} ${n.title}`).join("\n");
     if (
       !(await askConfirm(
         t("project.runBatchConfirm", { count: open.length, titles }),
@@ -429,7 +429,7 @@ export function ProjectView({
             <AktenScopeCard
               api={api}
               ablageId={current.id}
-              ablageTitle={current.title}
+              ablageTitle={projectName(current, t)}
               onError={fail}
             />
           )}

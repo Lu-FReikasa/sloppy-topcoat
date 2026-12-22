@@ -1,4 +1,4 @@
-import type { Project, ProjectNode } from "./types";
+import type { Project } from "./types";
 
 /** One row of the side list: an Ablage (a top-level project) or an Akte below it (D138). */
 export interface ShelfRow {
@@ -52,10 +52,12 @@ export function projectName(project: Project, t: Words): string {
 
 /** How an entry is named across projects ("Topcoat 1.3"), with the shown name of its project. */
 export function nodeRef(
-  node: ProjectNode,
+  node: { ref: string; project_id: string },
   projects: Project[] | null,
   t: Words,
 ): string {
   const home = projects?.find((p) => p.id === node.project_id);
-  return home?.inbox ? `${projectName(home, t)} ${node.number}` : node.ref;
+  return home?.inbox && node.ref.startsWith(home.title)
+    ? projectName(home, t) + node.ref.slice(home.title.length)
+    : node.ref;
 }

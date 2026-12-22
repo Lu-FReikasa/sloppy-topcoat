@@ -159,6 +159,15 @@ describe("the views of an Akte", () => {
     expect(screen.getByRole("list", { name: "Tree" })).toBeTruthy();
   });
 
+  it("opens as a list when a link leads to another Akte while a board shows", async () => {
+    const api = fakeApi({ project: project(), nodes: [TASK] });
+    const { rerender } = render(<ProjectPage api={as(api)} project="p1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Board" }));
+    expect(screen.getByRole("region", { name: "To do" })).toBeTruthy();
+    rerender(<ProjectPage api={as(api)} project="p1" node="t1" />);
+    expect(await screen.findByRole("list", { name: "Tree" })).toBeTruthy();
+  });
+
   it("brings the clicked card into sight and gives it the focus back when its panel closes", async () => {
     await openProject(false);
     const seen = vi.fn();
@@ -188,6 +197,31 @@ describe("the project for what nobody assigned", () => {
     fireEvent.click(await screen.findByRole("button", { name: /A message/ }));
     const side = await screen.findByRole("complementary", { name: "Details" });
     expect(within(side).getByText("Not assigned 1")).toBeTruthy();
+    expect(screen.queryByText(/Eingang/)).toBeNull();
+  });
+
+  it("reads Not assigned in a relation and in the trash too", async () => {
+    const api = fakeApi({
+      project: project(),
+      nodes: [node({ id: "n1", title: "Write plan" })],
+    });
+    const message = node({ id: "n9", title: "A message", project_id: "p9", ref: "Eingang 1" });
+    api.projectProjects.mockResolvedValue({ projects: [project(), inbox] });
+    api.projectRelations.mockResolvedValue({
+      relations: [
+        { id: "r1", kind: "blocked_by", direction: "out", other: message, valid_from: null, valid_to: null },
+      ],
+    } as never);
+    api.projectTrash.mockResolvedValue({
+      projects: [],
+      nodes: [{ ...message, project_title: "Eingang" }],
+    } as never);
+    render(<ProjectPage api={as(api)} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Write plan/ }));
+    expect(await screen.findByText("Not assigned 1 A message")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Trash" }));
+    expect(await screen.findByText("Not assigned 1 A message")).toBeTruthy();
     expect(screen.queryByText(/Eingang/)).toBeNull();
   });
 
