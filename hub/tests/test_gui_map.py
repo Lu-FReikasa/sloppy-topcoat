@@ -96,6 +96,44 @@ def test_a_name_is_found_in_both_languages_and_with_its_count_filled_in() -> Non
     assert chat["places"][0]["kind"] == "view" and "Tools / Werkzeuge" in chat["controls"]
 
 
+@pytest.mark.parametrize(
+    "asked", ["the Run button", 'button "Run"', "Knopf Ausführen", "Start > Chat > Run"]
+)
+def test_a_name_is_found_with_its_kind_or_the_way_to_it(asked: str) -> None:
+    answer = check(asked)
+    assert answer["found"] and set(labels(answer)) == {"Run"}
+
+
+def test_the_way_to_a_name_has_to_lead_there() -> None:
+    assert check("Settings > Memory")["found"] is True
+    assert check("Wiki > Memory")["found"] is False
+
+
+@pytest.mark.parametrize(
+    ("name", "link"),
+    [("Administration", "#/w/admin"), ("Entwicklung", "#/w/dev"), ("Start", "#/w/chat")],
+)
+def test_an_area_is_a_place(name: str, link: str) -> None:
+    place = check(name)["places"][0]
+    assert place["kind"] == "area" and place["link"] == link
+
+
+@pytest.mark.parametrize(
+    ("question", "topic"),
+    [
+        ("where can I turn off memory", "Memory"),
+        ("how do I start a new chat", "Conversations"),
+        ("wo ändere ich das Farbschema", "The desktop and its programs"),
+    ],
+)
+def test_a_question_is_about_the_topic_it_names(question: str, topic: str) -> None:
+    assert ask(question)["about"].startswith(topic + ":")
+
+
+def test_a_common_verb_does_not_choose_the_place() -> None:
+    assert "Restore the pages as this change left them" not in labels(ask("change the theme"))
+
+
 def test_every_view_a_program_offers_is_in_the_map() -> None:
     offered = {m for p in BUILTIN_TEMPLATES for m in p["modules"]}
     assert offered <= set(GUI.views)

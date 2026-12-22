@@ -29,7 +29,9 @@ module registry and the two language catalogues; `docs/DEVELOPMENT.md` says how 
 
 `topcoat.guide` takes one of:
 - `question`: a question in the person's words; the answer names view, label and link.
-- `label`: the name of a button, field or tab; where it stands, or `not found` when nothing carries it.
+- `label`: the name of a button, field or tab; where it stands, or `not found` when nothing carries it (also with its
+  kind or the way to it: "the Run button", "Settings > Memory"). Names that come from the data (a look, a persona,
+  a flow, a machine) are not in the map, and the answer says so.
 - `topic`: one concept, or `all`.
 
 Nobody writes a place by hand. A topic in `FEATURES` explains a concept and refers to views and controls by

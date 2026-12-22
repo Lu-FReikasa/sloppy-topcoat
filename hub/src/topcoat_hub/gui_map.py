@@ -33,13 +33,20 @@ _PLACEHOLDER = re.compile(r"{{.*?}}")
 _WORD = re.compile(r"\w+", re.UNICODE)
 # words that say nothing about the place
 _STOP_WORDS = """
-    a an and are be button can click do does find for from get go how i in into is it me menu my
-    of on or page see set show tab that the there this to topcoat want what when where which with
-    you
-    aber auf aus bei bin das dem den der die ein eine einen einer es finde für geht gibt ich im in
-    ist kann klicke knopf man mein meine meinen mich mir mit muss oder schalter seite sich sie und
-    stelle stellen von was wie wo zeig zu zum zur um über"""
+    a an and are be button can change click do does find for from get go how i in into is it me menu
+    my of off on or page see set show tab that the there this to topcoat turn use want what when
+    where which with you
+    aber ändere ändern auf aus bei bin das dem den der die ein eine einen einer es finde für geht
+    gibt ich im in ist kann klicke knopf man mein meine meinen mich mir mit muss oder schalter sehe
+    sehen seite sich sie und stelle stellen von was wie wo zeig zu zum zur um über"""
 _STOP = frozenset(_STOP_WORDS.split())
+
+# what a person calls the thing beside its name: "the Run button", "Knopf Ausführen"
+_KIND = """
+    the a der die das den button field tab view page menu link switch option setting section
+    knopf schaltfläche feld reiter ansicht seite menü schalter einstellung abschnitt"""
+_KIND_WORDS = frozenset(_KIND.split())
+_STEP = re.compile(r"\s*[>\u203a\u2192]\s*")
 
 _ENDINGS = frozenset(
     ("s", "es", "e", "n", "en", "er", "ern", "ed", "ing", "d", "t", "te", "st", "ung", "ungen")
@@ -65,6 +72,16 @@ def _same(asked: str, name: str) -> bool:
         pattern = r"\s*".join([re.escape(parts[0]), *(r".*?\s*" + re.escape(p) for p in parts[1:])])
         return re.fullmatch(pattern, asked) is not None
     return asked == _plain(name)
+
+
+def _bare(asked: str) -> str:
+    """A plain name without the words for its kind at its ends."""
+    found = asked.split()
+    while found and found[0] in _KIND_WORDS:
+        found.pop(0)
+    while found and found[-1] in _KIND_WORDS:
+        found.pop()
+    return " ".join(found)
 
 
 def alike(a: str, b: str) -> bool:
@@ -122,17 +139,47 @@ class GuiMap:
         self.views: dict[str, dict[str, Any]] = {v["id"]: v for v in raw["views"]}
         self.areas: list[tuple[dict[str, str], list[str]]] = []
         self._area_of: dict[str, tuple[dict[str, str], bool]] = {}
+        areas: list[Place] = []
         for p in sorted(programs, key=lambda p: p["position"]):
             name = raw["areas"].get(p["title_key"]) or {"en": p["title"], "de": p["title"]}
             views = [m for m in p["modules"] if m in self.views]
             self.areas.append((name, views))
             for m in views:
                 self._area_of.setdefault(m, (name, p["requires_role"] == "admin"))
+            shown = [self.views[m] for m in views]
+            # an area named like its view is that view; of the others the name is a place too
+            if shown and all(name["en"] != v["en"] for v in shown):
+                only_admin = p["requires_role"] == "admin"
+                areas.append(
+                    Place(
+                        shown[0]["id"],
+                        f"area:{p['key']}",
+                        "area",
+                        name["en"],
+                        name["de"],
+                        f"#/w/{p['key']}",
+                        name["en"],
+                        name["de"],
+                        only_admin,
+                    )
+                )
         self.places: list[Place] = []
         for view in self.views.values():
             self.places += self._places(view)
+        self.places += areas
         self._by_ref = {(p.view, p.key): p for p in reversed(self.places)}
-        self._seen_in = Counter(w for p in self.places for w in set(self.own_words(p)))
+        # the words of each place, once: its name, what it does, the way to it
+        self._words = [
+            (
+                frozenset(self.own_words(p)),
+                frozenset(words(" ".join((p.help, *p.texts)))),
+                frozenset(words(f"{p.path_en} {p.path_de}")),
+                len(words(f"{p.en} {p.de}")),
+            )
+            for p in self.places
+        ]
+        self._seen_in = Counter(w for own, *_ in self._words for w in own)
+        self._vocabulary = frozenset(w for a, b, c, _ in self._words for w in a | b | c)
 
     def _home(self, view: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...], bool] | None:
         """The steps to a view in both languages (Start, Chat) and whether only admins have it;
@@ -207,17 +254,33 @@ class GuiMap:
         view, _, key = ref.partition("#")
         return self._by_ref[(view, key)]
 
-    def label(self, name: str) -> list[Place]:
-        """The places that carry this name in one of the two languages."""
-        asked = _plain(name)
+    def _named(self, asked: str) -> list[Place]:
         if not asked:
             return []
         exact = [p for p in self.places if asked in (_plain(p.en), _plain(p.de))]
-        found = exact or [p for p in self.places if _same(asked, p.en) or _same(asked, p.de)]
+        return exact or [p for p in self.places if _same(asked, p.en) or _same(asked, p.de)]
+
+    def _on_the_way(self, name: str) -> list[Place]:
+        """``Settings > Memory``: what the last step names, where the steps before lead to it."""
+        *before, last = (_bare(_plain(step)) for step in _STEP.split(name))
+        if not before:
+            return []
+        out = []
+        for p in self._named(last):
+            steps = {_plain(s) for way in (p.path_en, p.path_de) for s in way.split(" > ")}
+            if steps.issuperset(before):
+                out.append(p)
+        return out
+
+    def label(self, name: str) -> list[Place]:
+        """The places that carry this name in one of the two languages; the name may come with
+        the word for its kind (the Run button) or with the way to it (Settings > Memory)."""
+        asked = _plain(name)
+        found = self._named(asked) or self._on_the_way(name) or self._named(_bare(asked))
         # a view before its controls; the same name in the same place once
         seen: set[tuple[str, str]] = set()
         out = []
-        for p in sorted(found, key=lambda p: (p.kind != "view", p.kind == "section")):
+        for p in sorted(found, key=lambda p: (p.kind not in ("view", "area"), p.kind == "section")):
             if (p.path_en, p.en) not in seen:
                 seen.add((p.path_en, p.en))
                 out.append(p)
@@ -233,25 +296,29 @@ class GuiMap:
         if not asked:
             return []
         total = len(self.places)
+        forms = [
+            (
+                math.log(1 + total / (1 + self._seen_in.get(word, 0))),
+                {w for w in self._vocabulary if alike(word, w)},
+            )
+            for word in asked
+        ]
         scored: list[tuple[float, int, Place]] = []
-        for i, p in enumerate(self.places):
-            own = self.own_words(p)
-            says = words(" ".join((p.help, *p.texts)))
-            around = words(f"{p.path_en} {p.path_de}")
+        for i, (p, (own, says, around, length)) in enumerate(
+            zip(self.places, self._words, strict=True)
+        ):
             score = 0.0
             hit = 0.0
-            for word in asked:
-                rare = math.log(1 + total / (1 + self._seen_in.get(word, 0)))
-                if any(alike(word, w) for w in own):
+            for rare, meant in forms:
+                if not meant.isdisjoint(own):
                     hit += rare * 3
-                elif any(alike(word, w) for w in says):
+                elif not meant.isdisjoint(says):
                     hit += rare
-                if any(alike(word, w) for w in around):
+                if not meant.isdisjoint(around):
                     score += rare
             if hit:
                 # a long name that holds the word by the way is a weaker hit than a short one
-                name = words(f"{p.en} {p.de}")
-                scored.append((hit * (1 + 1 / (1 + len(name))) + score, -i, p))
+                scored.append((hit * (1 + 1 / (1 + length)) + score, -i, p))
         scored.sort(key=lambda s: (s[0], s[1]), reverse=True)
         best = [p for s, _, p in scored if s >= scored[0][0] / 2]
         out: list[Place] = []
@@ -263,8 +330,8 @@ class GuiMap:
     def way(self, ref: str) -> str:
         """The place of a reference in one line: the way to it, its German name, its address."""
         p = self.place(ref)
-        whole = p.path_en if p.kind in ("view", "tab") else f"{p.path_en} > {p.en}"
-        german = p.path_de if p.kind in ("view", "tab") else f"{p.path_de} > {p.de}"
+        whole = p.path_en if p.kind in ("view", "tab", "area") else f"{p.path_en} > {p.en}"
+        german = p.path_de if p.kind in ("view", "tab", "area") else f"{p.path_de} > {p.de}"
         out = whole if whole == german else f"{whole} (German: {german})"
         return f"{out} [{p.link}]" if p.link else out
 
@@ -274,7 +341,7 @@ class GuiMap:
         names = [
             p.en if p.en == p.de else f"{p.en} / {p.de}"
             for p in self.places
-            if p.view == view and p.kind not in ("view", "section", "parameter")
+            if p.view == view and p.kind not in ("view", "area", "section", "parameter")
         ]
         return list(dict.fromkeys(names))[:MAX_CONTROLS]
 

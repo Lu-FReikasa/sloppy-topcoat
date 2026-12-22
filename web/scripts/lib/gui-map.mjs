@@ -101,6 +101,17 @@ function propsKnown(fn, open) {
   return lits;
 }
 
+/** The names a function's parameters bind. */
+function paramNames(fn) {
+  const out = [];
+  const visit = (name) => {
+    if (ts.isIdentifier(name)) out.push(name.text);
+    else for (const e of name.elements) if (ts.isBindingElement(e)) visit(e.name);
+  };
+  for (const p of fn.parameters) visit(p.name);
+  return out;
+}
+
 const leaves = (s) => {
   const last = ts.isBlock(s) ? s.statements[s.statements.length - 1] : s;
   return Boolean(last) && ts.isReturnStatement(last);
@@ -317,21 +328,39 @@ class Reader {
       });
     };
 
+    // what a helper is called with: `row(t("…"))` names what `row` draws from its parameter
+    const bound = (fn, args, file, env, outer) => {
+      const inner = new Map(outer);
+      for (const name of paramNames(fn)) inner.delete(name);
+      fn.parameters.forEach((p, i) => {
+        const keys = args[i] && ts.isIdentifier(p.name) && !ts.isFunctionLike(args[i]) ? this.shown(args[i], file, env) : [];
+        if (keys.length) inner.set(p.name.text, keys);
+      });
+      return inner;
+    };
+
     const enter = (target, env, open = null) => {
       if (!target || NOT_ENTERED.has(target.name)) return;
       const lits = propsKnown(target.node, open);
       const sig = `${target.file.name}#${target.name}|${JSON.stringify([[...env], [...lits]])}`;
       if (entered.has(sig)) return;
       entered.add(sig);
-      walk(target.node, target.file, env, { section: null, label: [], help: [], lits, htmlFor: this.labelsFor(target.node, target.file, env) });
+      walk(target.node, target.file, env, { section: null, label: [], help: [], lits, htmlFor: this.labelsFor(target.node, target.file, env), entered: target.node, helpers: new Map() });
     };
 
     const walk = (n, file, env, ctx) => {
+      // a parameter hides a text of the same name outside: (label) => <select aria-label={label}/>
+      if (ts.isFunctionLike(n) && n !== ctx.entered && paramNames(n).some((p) => env.has(p))) {
+        const inner = bound(n, [], file, env, env);
+        ts.forEachChild(n, (c) => walk(c, file, inner, ctx));
+        return;
+      }
       if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
         // const label = t("…"), used further down
         const init = n.initializer;
         const value = known(init, ctx.lits);
         if (value.known) ctx.lits.set(n.name.text, value.value);
+        if (ts.isArrowFunction(init) && this.hasJsx(init.body)) ctx.helpers.set(n.name.text, init);
         if (ts.isArrowFunction(init) && !ts.isBlock(init.body)) {
           // const copyLabel = (x) => t(…)
           const keys = this.shown(init.body, file, env);
@@ -383,9 +412,14 @@ class Reader {
       }
       // a helper of the file that draws a part: {row(x)}
       if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
-        const target = this.lookup(file, n.expression.text);
+        const helper = ctx.helpers.get(n.expression.text);
+        const target = helper ? null : this.lookup(file, n.expression.text);
         const draws = target && ts.isFunctionLike(target.node);
-        if (draws && (target.file.name.endsWith(".tsx") || /^use[A-Z]/.test(target.name))) enter(target, new Map());
+        if (draws && (target.file.name.endsWith(".tsx") || /^use[A-Z]/.test(target.name)))
+          enter(target, bound(target.node, n.arguments, file, env, new Map()));
+        // one declared in the component sees the texts around it too
+        if (helper && !ctx.calling?.includes(helper))
+          ts.forEachChild(helper, (c) => walk(c, file, bound(helper, n.arguments, file, env, env), { ...ctx, calling: [...(ctx.calling ?? []), helper] }));
       }
       if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) {
         element(n, file, env, ctx);
@@ -465,7 +499,7 @@ class Reader {
       for (const c of children) walk(c, file, env, scoped);
     };
 
-    walk(node, f, new Map(), { section: null, label: [], help: [], lits: new Map(), htmlFor: this.labelsFor(node, f, new Map()) });
+    walk(node, f, new Map(), { section: null, label: [], help: [], lits: new Map(), htmlFor: this.labelsFor(node, f, new Map()), helpers: new Map() });
     return out;
   }
 

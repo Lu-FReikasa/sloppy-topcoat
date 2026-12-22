@@ -106,7 +106,10 @@ FEATURES: dict[str, dict[str, Any]] = {
             "page.settings#settingsApp.item.look",
             "page.settings#settingsApp.item.shell",
         ],
-        "words": "programs applications windows taskbar programme anwendungen fenster",
+        "words": (
+            "programs applications windows taskbar theme look appearance colour color programme "
+            "anwendungen fenster aussehen farbe farben farbschema"
+        ),
         "text": (
             "Topcoat is one desktop with programs. In the desktop client they are windows: a "
             "program opens, is minimised to the taskbar, maximised or closed, and open programs "
@@ -354,8 +357,8 @@ GUIDE_DESCRIPTION = (
     "What Topcoat itself can do and where each function is in the GUI. For 'where is' and 'how do "
     "I' give the question: it returns the places that fit, each with the name of the button or "
     "field in English and German, the way to it and a link. Give a label to check that a button "
-    "or view of that name exists: the names come from the GUI itself, so what is not found does "
-    "not exist; never name another one. A topic explains a concept. Without input it lists the "
+    "or view of that name exists: the names come from the GUI itself; name no button that is not "
+    "found. A topic explains a concept. Without input it lists the "
     "topics and the views. It is the documentation that ships with this hub version, so for what "
     "is set up right now use topcoat.state. It changes nothing."
 )
@@ -563,7 +566,10 @@ def guide_label(label: str, gui: GuiMap) -> dict[str, Any]:
             "version": __version__,
             "found": False,
             "label": label,
-            "note": "not found: the GUI has no view, tab, button or field of this name",
+            "note": (
+                "not found: no view, tab, button or field has this fixed name; a name that comes "
+                "from the data (a look, a persona, a flow, a machine) is not listed here"
+            ),
             "similar": [p.shown() for p in gui.search(label, limit=3)],
         }
     out: dict[str, Any] = {
@@ -583,7 +589,7 @@ def guide_question(question: str, gui: GuiMap) -> dict[str, Any]:
     the GUI fits, in turn (either alone misses questions the other one answers)."""
     asked = set(gui_map.words(question))
     hits = {
-        k: sum(any(gui_map.alike(a, w) for w in gui_map.words(v["words"])) for a in asked)
+        k: sum(any(gui_map.alike(a, w) for w in gui_map.words(f"{k} {v['words']}")) for a in asked)
         for k, v in FEATURES.items()
     }
     best = max(hits, key=lambda k: hits[k])

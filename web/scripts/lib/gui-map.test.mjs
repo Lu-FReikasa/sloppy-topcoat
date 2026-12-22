@@ -69,4 +69,9 @@ describe("the GUI map", () => {
   it("takes the names of generated tabs from the type of their key, and nothing beside them", () => {
     expect(names("page.node", "tab").sort()).toEqual(["history", "maintenance", "models", "rights"].map((k) => `nodeTabs.${k}`));
   });
+
+  it("names what a helper draws by the text it is called with, not by a text of the same name outside", () => {
+    // triSelect(value, onChange, t("…")) in the chat policy, beside a `label` of the levels
+    expect(names("page.models", "choice")).toEqual(expect.arrayContaining(["chatPolicy.field.second_look", "chatPolicy.field.recall"]));
+  });
 });
