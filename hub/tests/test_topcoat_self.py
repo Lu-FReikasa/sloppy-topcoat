@@ -309,7 +309,10 @@ def test_an_admin_sees_a_model_node_without_tools_and_is_told_it_works(
 ) -> None:
     from tests.fakenode import online_node
 
-    online_node(client, connect, "node-laptop", loaded=["small-model"])
+    node = online_node(client, connect, "node-laptop", loaded=["small-model"])
+    node.loaded[0]["ram_used_mb"] = 3000
+    node.heartbeat()
+    client.portal.call(asyncio.sleep, 0.2)
     out = state(client, admin(), what="nodes")
     assert out["connected_servers_with_tools_you_may_run"] == []  # it offers no tools
     machine = next(m for m in out["all_machines"] if m["node"] == "node-laptop")
@@ -321,6 +324,8 @@ def test_an_admin_sees_a_model_node_without_tools_and_is_told_it_works(
     full = state(client, admin(), what="nodes", id="node-laptop")["all_machines"]
     assert [m["node"] for m in full] == ["node-laptop"]  # one machine, in full
     assert [m["name"] for m in full[0]["loaded_models"]] == ["small-model"]
+    # the part of the machine's RAM in use that is the model itself: not a machine at its limit
+    assert full[0]["loaded_models"][0]["ram_used_mb"] == 3000
     assert full[0]["tools_you_may_run"] == 0
     assert {"cpu", "cpu_util_percent", "ram_total_mb", "ram_used_mb", "gpus", "loading"} <= set(
         full[0]

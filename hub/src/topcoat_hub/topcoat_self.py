@@ -463,7 +463,13 @@ def _machine_row(node: Any, view: dict[str, Any], tools: int, *, full: bool) -> 
             "loaded_models": [
                 {
                     k: m.get(k)
-                    for k in ("name", "vram_used_mb", "context_length", "n_parallel")
+                    for k in (
+                        "name",
+                        "vram_used_mb",
+                        "ram_used_mb",
+                        "context_length",
+                        "n_parallel",
+                    )
                     if m.get(k) is not None
                 }
                 for m in view["loaded"]
