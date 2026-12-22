@@ -1143,7 +1143,8 @@
         "events": "Omada controller: the site's event log in a time window.",
         "audit_logs": "Omada controller: who changed what in the controller, in a time window.",
         "alerts": "Omada controller: the site's alerts in a time window.",
-        "firmware": "Omada controller: the latest firmware known for one device."
+        "firmware": "Omada controller: the latest firmware known for one device.",
+        "topology": "Omada controller: how switches and access points are cabled, the VLANs and the port profiles."
       },
       "keycloak": {
         "snapshot": "Keycloak: users, groups and clients with their role mappings, in one call.",
@@ -1848,7 +1849,7 @@
       "exampleEn": "Example sentence (English)",
       "humorNote": "Humor is always off for errors, outages and risk.",
       "voice": "Voice",
-      "voiceHint": "For push to talk: the name of a voice on the node's text to speech (for example de_DE-thorsten-medium). Empty: the node's own voice."
+      "voiceHint": "For push to talk: the name of a voice on the node's text to speech (for example de_DE-thorsten-medium or pokka-de); the field suggests the voices your nodes have. Empty: the node's own voice."
     },
     "verdict": {
       "helped": "Helped",
@@ -1919,6 +1920,87 @@
     "pushChange": "Review and push the change in {{name}}",
     "pushReadOnly": "{{name}} is read only: set its mode to test-branch under Repositories to push."
   },
+  "infra": {
+    "backToList": "Node list",
+    "title": "Infrastructure map",
+    "view": "View",
+    "views": {
+      "cabling": "Cabling",
+      "hosts": "Hosts and VMs",
+      "networks": "Networks"
+    },
+    "refresh": "Read now",
+    "filter": "Highlight a VLAN",
+    "loadError": "The map could not be loaded: {{message}}",
+    "empty": "Nothing has been read yet.",
+    "noSource": "No connected node offers the Omada connector, so cabling and clients are missing.",
+    "part": {
+      "topology": "Cabling and VLANs",
+      "devices": "Switches and access points",
+      "clients": "Clients"
+    },
+    "source": {
+      "not_offered": "{{part}}: the build of node {{node}} does not know {{capability}} yet. A node update brings it.",
+      "switched_off": "{{part}}: {{capability}} is not switched on for node {{node}}. You can switch it on on the page of the node.",
+      "offline": "{{part}}: node {{node}} is not connected.",
+      "failed": "{{part}}: could not be read ({{reason}}).",
+      "stale": "{{part}}: the last read is old."
+    },
+    "lastKnown": "{{part}}: shown as last read {{minutes}} minutes ago.",
+    "truncated": "{{part}}: the list is longer than one answer, so entries are missing.",
+    "note": "Omada: {{note}}",
+    "kind": {
+      "switch": "Switch",
+      "ap": "Access point",
+      "gateway": "Router",
+      "controller": "Network controller",
+      "host": "Machine",
+      "vm": "VM",
+      "container": "Container",
+      "client": "Client"
+    },
+    "state": {
+      "online": "Online",
+      "offline": "Offline",
+      "unknown": "Not known whether it runs"
+    },
+    "port": "Port {{port}}",
+    "wifi": "Wi-Fi",
+    "unknownHost": "Host at port {{port}}",
+    "clients": "Clients: {{count}}",
+    "overWifi": "over Wi-Fi",
+    "overCable": "over cable",
+    "unplaced": "Connection not known",
+    "unplacedHint": "Switched off, or not seen by the controller.",
+    "noHosts": "No machines are known yet.",
+    "noAddress": "No address known",
+    "noGuests": "No VMs known",
+    "guests": "Guests: {{count}}",
+    "subnet": "about {{subnet}}",
+    "subnetUnknown": "Subnet not known",
+    "subnetHint": "Estimated from the addresses seen in this VLAN",
+    "members": "Members: {{count}}",
+    "details": "Details",
+    "close": "Close",
+    "show": "Show",
+    "fact": {
+      "kind": "Kind",
+      "host": "Runs on",
+      "ip": "IP address",
+      "mac": "MAC address",
+      "services": "Topcoat services",
+      "vlans": "VLANs",
+      "link": "Connected to"
+    },
+    "profile": "port profile {{name}}",
+    "inferred": "Topcoat concluded this from the MAC address and the switch port; nobody entered it.",
+    "warnings": "Worth a look",
+    "warning": {
+      "uplink_unknown": "{{name}} hangs on a device the controller does not list ({{other}}).",
+      "vm_elsewhere": "{{name}} is entered as a VM on {{other}}, but hangs on another switch port.",
+      "address_elsewhere": "{{name}} has the address {{other}} from another VLAN than the controller says. That is normal for a router."
+    }
+  },
   "inventory": {
     "heading": "Inventory",
     "intro": "What runs on your nodes: Docker containers, compose projects and systemd services. The hub reads every node on a timer; each block says how old its look is. Reading logs changes nothing; a restart only runs after you confirm it on a card that says exactly what it does.",
@@ -1977,6 +2059,14 @@
       "preparing": "Preparing …",
       "close": "Close"
     }
+  },
+  "origins": {
+    "live": "Checked just now",
+    "doc": "From the knowledge base",
+    "notes": "From your notes",
+    "web": "From the web",
+    "assumption": "Assumed, not checked",
+    "more": "+{{n}} more"
   },
   "export": {
     "copy": "Copy as Markdown",
@@ -4029,6 +4119,9 @@
     "physical": "physical machine",
     "vm": "virtual machine",
     "vmOn": "VM on {{host}}",
+    "remove": "Remove",
+    "removeNamed": "Remove {{name}}",
+    "removeHint": "A node can be removed here once no service runs on it and no virtual machine names it as its host.",
     "nodeOn": "Node of {{node}}",
     "save": "Save",
     "cancel": "Cancel",
@@ -4450,7 +4543,8 @@
       "pool_zero": "waits for a free machine",
       "pool_one": "waits for a free machine, 1 before it",
       "pool": "waits for a free machine, {{count}} before it",
-      "machine": "waits for a machine"
+      "machine": "waits for a machine",
+      "nodeAfter": "waiting for {{node}}, after: {{before}}"
     },
     "title": "Overview",
     "loading": "Loading …",
@@ -4501,7 +4595,11 @@
       "other": "Other findings"
     },
     "waitingCount_one": "{{count}} thing waits for you",
-    "waitingCount": "{{count}} things wait for you"
+    "waitingCount": "{{count}} things wait for you",
+    "step": {
+      "loading": "loading the model",
+      "waking": "waking the machine"
+    }
   },
   "researchOffer": {
     "start": "Start as research",
@@ -5522,6 +5620,25 @@
       "edit": "Edited",
       "import": "Imported",
       "restore": "Restored"
+    }
+  },
+  "running": {
+    "title": "Running now",
+    "working": "In progress",
+    "queued": "In the queue",
+    "background": "In the background",
+    "ended": "Just finished",
+    "nothing": "Nothing is running.",
+    "loading": "Loading …",
+    "failed": "What is running could not be loaded.",
+    "waits_one": "{{count}} thing waits for you",
+    "waits": "{{count}} things wait for you",
+    "percent": "{{count}} %",
+    "counter": "Running now: {{running}} in progress, {{waiting}} in the queue",
+    "end": {
+      "done": "done",
+      "failed": "failed",
+      "stopped": "stopped"
     }
   }
 }

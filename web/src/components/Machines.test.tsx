@@ -360,6 +360,23 @@ describe("Overview by machine", () => {
     expect(body.machines.find((m) => m.key === "host")?.kind).toBe("physical");
     expect(body.assign).toEqual({}); // the names already say where the nodes are
   });
+
+  it("removes a node left over from an earlier name, and offers it for no other", async () => {
+    const old = { key: "old", name: "old", kind: "physical" as const, host: null, configured: true, nodes: [] };
+    const { api, mock } = hub({ ...VIEW, machines: [...VIEW.machines, old] });
+    render(<Overview nodes={[host, tool]} loaded error={null} api={api} canAdd />);
+    fireEvent.click(await screen.findByRole("button", { name: "Nodes ordnen" }));
+    const list = await screen.findByTestId("machines-list");
+    // host carries a service and a VM, guest a service: only the unused one can go
+    const remove = within(list).getAllByRole("button");
+    expect(remove.map((b) => b.getAttribute("aria-label"))).toEqual(["old entfernen"]);
+    fireEvent.click(remove[0]!);
+    expect(within(list).queryByDisplayValue("old")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "PUT")).toBe(true));
+    const body = mock.calls.find((c) => c.method === "PUT")!.body as { machines: { key: string }[] };
+    expect(body.machines.map((m) => m.key)).toEqual(["host", "guest"]);
+  });
 });
 
 describe("what each node is doing now (#831)", () => {

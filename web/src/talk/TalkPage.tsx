@@ -23,6 +23,7 @@ import { InternetSwitch, internetOn } from "../chat/InternetSwitch";
 import { ScopeHint } from "../chat/ScopeHint";
 import { ChatOrigin } from "../chat/ChatOrigin";
 import { arrange } from "../chat/layout";
+import { OriginList, originsOf } from "../chat/OriginList";
 import { Markdown } from "../chat/Markdown";
 import { RememberedNotes } from "../chat/MemoryNotes";
 import { DoneSteps, ProgressLine } from "../chat/MessageView";
@@ -854,6 +855,7 @@ export function TalkPage({
                       <ThemeCardContext.Provider value={api}>
                         <Markdown text={m.content} />
                       </ThemeCardContext.Provider>
+                      <OriginList origins={originsOf(m)} />
                       {m.report?.research_offer && api && id && (
                         <ResearchOffer
                           api={api}

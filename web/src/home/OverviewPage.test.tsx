@@ -55,6 +55,11 @@ function runs(over: Partial<RunningItem>): RunningItem {
     akte: null,
     open: { module: "page.tasks", props: { id: "t1" } },
     stop: { kind: "task", id: "t1" },
+    step: { code: "working", node: "node-amd" },
+    origin: "person",
+    ended: null,
+    percent: null,
+    detail: null,
     ...over,
   };
 }
@@ -262,7 +267,7 @@ describe("Running now", () => {
     const research = runs({ kind: "program", ref_id: "r1", title: "Wärmepumpen", stop: { kind: "program", id: "r1" } });
     const h = hub(EMPTY, { ...IDLE, running: [runs({}), research] });
     page(h);
-    const block = await screen.findByRole("region", { name: "Läuft gerade 2" });
+    const block = await screen.findByRole("region", { name: "Gerade läuft 2" });
     expect(within(block).getAllByText("node-amd")).toHaveLength(2);
     expect(screen.queryByText("Nichts offen.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stoppen: Zwei Tarife vergleichen" }));
