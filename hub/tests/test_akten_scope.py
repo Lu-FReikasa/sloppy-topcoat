@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
+from sqlalchemy.exc import OperationalError
 
 from tests.conftest import AUTH
 from topcoat_hub.models import (
@@ -19,10 +20,10 @@ from topcoat_hub.models import (
     ProjectMandate,
     ProjectNode,
 )
-from topcoat_hub.project_changesets import ChangeSetStore, call_of
+from topcoat_hub.project_changesets import SCHEMAS, ChangeSetStore, call_of
 from topcoat_hub.project_mandates import ScopeRefused
 from topcoat_hub.project_store import ProjectStore
-from topcoat_hub.project_tools import ProjectTools
+from topcoat_hub.project_tools import CARD_OPS, ProjectTools
 from topcoat_hub.scope_dates import names_a_date
 from topcoat_hub.tools import Caller, ToolError
 
@@ -512,4 +513,64 @@ async def test_a_chat_run_without_the_stage_mark_still_only_prepares(client: Tes
         {"project_id": str(akte), "kind": "task", "title": "Kabel bestellen"},
     )
     assert out["output"]["staged"] is True
+    assert not await _events(client, akte, "node.created")
+
+
+async def test_no_operation_of_a_set_reaches_a_node_of_another_akte(client: TestClient) -> None:
+    """The scope sees a foreign write by the line it adds to the other Verlauf. An operation that
+    wrote without a line would pass unseen, so every one that the scope covers is tried here; a
+    new operation needs its own entry."""
+    ablage, akte = await _ablage_with_akte(client)
+    _, foreign_akte = await _ablage_with_akte(client)
+    _give_scope(client, ablage)
+    store = ProjectStore(client.app.state.sessionmaker)
+    topic = await store.create_node(DEV_ADMIN_ID, foreign_akte, kind="topic", title="Thema")
+    old, new = [
+        await store.create_node(
+            DEV_ADMIN_ID, foreign_akte, kind="report", report_kind="note", title=title
+        )
+        for title in ("Alt", "Neu")
+    ]
+    task = await _task(client, foreign_akte, "Dort", fields={"due_at": "2027-01-01T00:00:00Z"})
+    label = await store.create_label(DEV_ADMIN_ID, title=f"L{uuid.uuid4().hex[:6]}")
+    await store.set_node_labels(DEV_ADMIN_ID, task.id, add=[label.id])
+    node = str(task.id)
+    foreign: dict[str, dict[str, Any]] = {
+        "create_node": {"kind": "task", "title": "Neu", "depends_on": [node]},
+        "update_node": {"node": node, "body": "Anders"},
+        "move_node": {"node": node, "parent": str(topic.id)},
+        "set_status": {"node": node, "status": "done"},
+        "schedule": {"node": node, "due_at": None},
+        "label": {"node": node, "labels": ["dringend"]},
+        "unlabel": {"node": node, "labels": [label.title]},
+        "reminder": {"node": node, "relative_to": "due", "offset_seconds": -60},
+        "supersede_report": {"old": str(old.id), "by": str(new.id)},
+    }
+    assert set(foreign) == set(SCHEMAS) - CARD_OPS
+    for name, args in foreign.items():
+        out = await _propose(client, akte, {"op": name, **args})
+        assert out["proposed"] is True and out["applied"] is False, name
+    assert not await _events(client, akte, "mandate.used")
+    assert (await store.get_node(DEV_ADMIN_ID, task.id)).revision == task.revision
+
+
+async def test_a_database_error_under_the_scope_leaves_the_set_waiting(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ablage, akte = await _ablage_with_akte(client)
+    _give_scope(client, ablage)
+
+    async def deadlock(*_: Any, **__: Any) -> None:
+        raise OperationalError("select 1", {}, Exception("deadlock detected"))
+
+    monkeypatch.setattr(ProjectStore, "use_akten_scope", deadlock)
+    with pytest.raises(OperationalError):
+        await _propose(client, akte, {"op": "create_node", "kind": "task", "title": "S"})
+    async with client.app.state.sessionmaker() as db:
+        states = list(
+            await db.scalars(
+                select(ProjectChangeSet.status).where(ProjectChangeSet.project_id == akte)
+            )
+        )
+    assert states == ["pending"]
     assert not await _events(client, akte, "node.created")

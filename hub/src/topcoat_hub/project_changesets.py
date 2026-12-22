@@ -1114,6 +1114,20 @@ async def _mark_applied(
     )
 
 
+# the check and the count of an Akten scope's use, given the store of the set's transaction and the
+# projects the set wrote to
+ScopeUse = Callable[[ProjectStore, set[uuid.UUID]], Awaitable[None]]
+
+
+async def _use_scope(
+    scope: ScopeUse | None, db: AsyncSession, actor: Actor, zone: str, results: list[OpResult]
+) -> None:
+    """Let the scope a set is applied under check and count it, before the commit (D146)."""
+    if scope is not None:
+        inside = ProjectStore(_SharedMaker(_Shared(db)), actor, zone)  # type: ignore[arg-type]
+        await scope(inside, set().union(*(r.projects for r in results)))
+
+
 class ChangeSetError(Exception):
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
@@ -1385,7 +1399,7 @@ class ChangeSetStore:
         selection: list[int] | None = None,
         *,
         actor: Actor | None = None,
-        scope: Callable[[ProjectStore, set[uuid.UUID]], Awaitable[None]] | None = None,
+        scope: ScopeUse | None = None,
     ) -> ProjectChangeSet:
         """Apply the ticked operations (all when ``selection`` is None) in one transaction, all or
         nothing. An item that needs a name created by an unticked item is dropped and said so.
@@ -1422,9 +1436,7 @@ class ChangeSetStore:
                     },
                 )  # fmt: skip
                 await _mark_applied(db, row.id, chosen, dropped, len(results))
-                if scope is not None:
-                    inside = ProjectStore(_SharedMaker(_Shared(db)), actor, self.default_zone)  # type: ignore[arg-type]
-                    await scope(inside, set().union(*(r.projects for r in results)))
+                await _use_scope(scope, db, actor, self.default_zone, results)
                 await db.commit()
         except ScopeRefused:
             await self._unclaim(user_id, row)
@@ -1440,6 +1452,10 @@ class ChangeSetStore:
                 409 if "revision" in str(exc) else 422, "not_applied",
                 f"nothing was applied: {exc}",
             ) from exc  # fmt: skip
+        except Exception:
+            # a database error rolled everything back: the set must not stay "running" for ever
+            await self._unclaim(user_id, row)
+            raise
         return await self.get(user_id, set_id)
 
     async def refuse(self, user_id: uuid.UUID, set_id: uuid.UUID) -> ProjectChangeSet:
