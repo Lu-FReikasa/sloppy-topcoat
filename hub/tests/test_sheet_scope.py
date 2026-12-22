@@ -16,6 +16,7 @@ from topcoat_hub import sheet_proposals as sp
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.models import (
     DEV_ADMIN_ID,
+    AgentProposal,
     AgentTask,
     Conversation,
     Message,
@@ -286,6 +287,32 @@ def test_a_text_that_is_no_chordpro_waits(client: TestClient) -> None:
     task = run(client, _task, client, chat)
     [note] = finish(client, task, (sheet, broken))
     assert "not valid ChordPro" in note and waits(client, task, sheet)
+
+
+@pytest.mark.parametrize(
+    ("changed", "why"),
+    [({}, None), ({"reason": " "}, "no reason"), ({"preview": "-a\n+b"}, "differ from the diff")],
+)
+def test_the_reason_and_the_shown_diff_are_checked_at_the_write(
+    client: TestClient, changed: dict, why: str | None
+) -> None:
+    sheet = run(client, _sheet, client)
+    task = ask(client, sheet)  # without a scope yet: the card waits
+    allow(client)
+
+    async def save() -> str | None:
+        async with client.app.state.sessionmaker() as db:
+            p = await db.scalar(select(AgentProposal).where(AgentProposal.task_id == task))
+            for name, value in changed.items():
+                setattr(p, name, value)
+            try:
+                await sheet_scope.save(db, p)
+            except sheet_scope.NotCovered as exc:
+                return str(exc)
+        return None
+
+    said = client.portal.call(save)
+    assert (said is None) if why is None else (why in str(said))
 
 
 def test_taking_it_back_waits_for_a_write_and_stops_the_next(client: TestClient) -> None:
