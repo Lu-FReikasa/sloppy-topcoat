@@ -158,6 +158,8 @@ export function MachineFiles({
   const latest = useRef(0);
   // the place a card of Administration opened (D139 item 4), with its suggestion
   const [place, setPlace] = useState<MachinePlace | null>(null);
+  // why the place could not be read: apart from `error`, which the answer of files.list clears
+  const [placeError, setPlaceError] = useState<string | null>(null);
   const markRef = useRef<HTMLDivElement | null>(null);
   // the place that was read: a machine that comes back must not take the person there again
   const placeRead = useRef<MachinePlace | null>(null);
@@ -221,6 +223,7 @@ export function MachineFiles({
       setReader(null);
       setHits(null);
       setError(null);
+      setPlaceError(null);
       setPlace(next);
     };
     take();
@@ -235,7 +238,7 @@ export function MachineFiles({
     const ticket = ++latest.current;
     async function load(): Promise<void> {
       setBusy(true);
-      setError(null);
+      setPlaceError(null);
       let text = "";
       let next: number | null = 0;
       for (let page = 0; page < PLACE_PAGES && next !== null; page++) {
@@ -247,7 +250,7 @@ export function MachineFiles({
         if (ticket !== latest.current) return;
         if (!a.ok) {
           setBusy(false);
-          setError(a.message);
+          setPlaceError(a.message);
           return;
         }
         if (typeof a.out.content === "string") text += a.out.content;
@@ -308,6 +311,7 @@ export function MachineFiles({
     const ticket = ++latest.current;
     setBusy(true);
     setError(null);
+    setPlaceError(null);
     const a = await run("files.read", offset > 0 ? { path, offset } : { path });
     if (ticket !== latest.current) return;
     setBusy(false);
@@ -389,6 +393,7 @@ export function MachineFiles({
               setBusy(false);
               setNodeId(e.target.value);
               setPlace(null);
+              setPlaceError(null);
               setFolder(null);
               setReader(null);
               setHits(null);
@@ -420,6 +425,11 @@ export function MachineFiles({
       {error && (
         <p className="error" role="alert">
           {error}
+        </p>
+      )}
+      {placeError && !placeAway && (
+        <p className="error" role="alert">
+          {placeError}
         </p>
       )}
       {placeAway && (
