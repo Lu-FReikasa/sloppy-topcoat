@@ -641,20 +641,10 @@ class MessageTools:
 
     async def _sheet_edit_of(self, caller: Caller) -> bool:
         """Whether this run proposed a change to a chord sheet (a card that waits for the click)."""
-        from topcoat_hub.models import AgentProposal
-        from topcoat_hub.sheet_proposals import SHEET_EDIT
+        from topcoat_hub import sheet_proposals
 
         async with self.sm() as db:
-            found = await db.scalar(
-                select(func.count())
-                .select_from(AgentProposal)
-                .where(
-                    AgentProposal.user_id == caller.user_id,
-                    AgentProposal.task_id == caller.task_id,
-                    AgentProposal.kind == SHEET_EDIT,
-                )
-            )
-        return bool(found)
+            return await sheet_proposals.carded(db, caller.user_id, caller.task_id)
 
     async def run_tool(
         self, caller: Caller, capability: str, tool_input: dict[str, Any]
@@ -722,9 +712,10 @@ class MessageTools:
                 raise ToolError(
                     409,
                     "no_change_prepared",
-                    "an order to Sheets is answered with a change: propose it first with "
-                    "sheets.edit (the sheet's id and the edits, each old text exactly as in the "
-                    "sheet), then send the result; if the change cannot be made, send kind "
+                    "an order to Sheets is answered with a change, and a change is part of your "
+                    "finish: do not send a result, finish now with a sheets.edit proposal (the "
+                    "sheet's id and the edits, each old text exactly as in the sheet); the hub "
+                    "files your summary as the answer. If the change cannot be made, send kind "
                     "failure or ask back with kind clarification",
                 )
             async with self.sm() as db:

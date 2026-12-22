@@ -35,9 +35,11 @@ const MODULES = new Map(
 
 describe("the dashboard's regions", () => {
   it("reads <plug-in>:<view id>", () => {
-    expect(parseView("chat:page.inbox")).toEqual({ program: "chat", module: "page.inbox" });
-    expect(parseView("page.inbox")).toBeNull();
-    expect(parseView(":page.inbox")).toBeNull();
+    expect(parseView("chat:page.home")).toEqual({ program: "chat", module: "page.home" });
+    // a theme saved before the inbox became a part of the Overview (#946)
+    expect(parseView("chat:page.inbox")).toEqual({ program: "chat", module: "page.home" });
+    expect(parseView("page.home")).toBeNull();
+    expect(parseView(":page.home")).toBeNull();
     expect(parseView("chat:")).toBeNull();
   });
 
@@ -85,12 +87,12 @@ describe("the built-in Dashboard theme", () => {
 
   it("shows an admin the machines and anyone else the research in their place", () => {
     const programs = [
-      workspace("chat", ["page.home", "page.inbox", "page.chat", "page.handovers"]),
+      workspace("chat", ["page.home", "page.chat", "page.handovers"]),
       workspace("project", ["page.project"]),
       workspace("research", ["page.research"]),
       workspace("admin", ["page.overview"]),
     ];
-    const ids = ["page.home", "page.inbox", "page.chat", "page.handovers", "page.project", "page.research", "page.overview"];
+    const ids = ["page.home", "page.chat", "page.handovers", "page.project", "page.research", "page.overview"];
     const admin = new Map(ids.map((id) => [id, moduleInfo(id)] as const));
     const machines = (m: Map<string, ReturnType<typeof moduleInfo>>, p = programs) =>
       boardRegions(theme, p, m).find((r) => r.name === "machines")?.views.map((v) => v.module);

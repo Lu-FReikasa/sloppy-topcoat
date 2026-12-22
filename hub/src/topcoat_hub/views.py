@@ -178,3 +178,12 @@ def node_benchmark(row: NodeBenchmark) -> dict[str, Any]:
         "tg_tps": row.tg_tps,
         "ts": _iso(row.ts),
     }
+
+
+def is_compute(summary: dict[str, Any]) -> bool:
+    """A compute node serves models (role gpu); without roles, one that may load models. The web
+    groups the overview the same way (ModelCatalogue.isComputeNode)."""
+    roles = summary.get("roles") or []
+    if roles:
+        return "gpu" in roles
+    return "models.load" in (summary.get("allowed_actions") or [])

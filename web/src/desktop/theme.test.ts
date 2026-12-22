@@ -331,7 +331,7 @@ describe("Theme v2 (D113)", () => {
     version: 2 as const,
     engine: "dashboard" as const,
     regions: { areas: ["inbox main", "inbox side"], columns: "minmax(16rem, 1fr) 2fr" },
-    views: { "*": { inbox: ["chat:page.inbox"], main: ["research:page.research"] }, dev: { main: ["dev:page.workshop"] } },
+    views: { "*": { inbox: ["chat:page.home"], main: ["research:page.research"] }, dev: { main: ["dev:page.workshop"] } },
     assets: ["asset:bg-1"],
   };
 
@@ -377,10 +377,10 @@ describe("Theme v2 (D113)", () => {
     expect(themeProblems({ ...board, regions: { ...board.regions, rows: "1fr; color: red" } }).join()).toContain(
       "regions.rows",
     );
-    expect(themeProblems({ ...board, views: { "*": { nowhere: ["chat:page.inbox"] } } }).join()).toContain(
+    expect(themeProblems({ ...board, views: { "*": { nowhere: ["chat:page.home"] } } }).join()).toContain(
       "no region 'nowhere'",
     );
-    expect(themeProblems({ ...board, views: { "*": { main: ["page.inbox"] } } }).join()).toContain("<plug-in>:<view id>");
+    expect(themeProblems({ ...board, views: { "*": { main: ["page.home"] } } }).join()).toContain("<plug-in>:<view id>");
     expect(themeProblems({ ...board, assets: ["https://example.invalid/a.png"] }).join()).toContain("assets");
   });
 });

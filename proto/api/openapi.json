@@ -689,37 +689,6 @@
     "title": "ApplyBody",
     "type": "object"
    },
-   "Approvals": {
-    "additionalProperties": false,
-    "description": "What waits for the person's click (Akten, \"Wartet auf dich\"): fixes to roll out and change\nsets to apply. Change sets older than ``STALE_DAYS`` are counted, not listed.",
-    "properties": {
-     "change_sets": {
-      "items": {
-       "$ref": "#/components/schemas/ChangeSetOut"
-      },
-      "title": "Change Sets",
-      "type": "array"
-     },
-     "fixes": {
-      "items": {
-       "$ref": "#/components/schemas/WaitingFix"
-      },
-      "title": "Fixes",
-      "type": "array"
-     },
-     "stale_change_sets": {
-      "title": "Stale Change Sets",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "fixes",
-     "change_sets",
-     "stale_change_sets"
-    ],
-    "title": "Approvals",
-    "type": "object"
-   },
    "ArchiveRule": {
     "additionalProperties": false,
     "properties": {
@@ -9481,6 +9450,38 @@
     "title": "LookStarted",
     "type": "object"
    },
+   "MachineLine": {
+    "additionalProperties": false,
+    "properties": {
+     "busy": {
+      "title": "Busy",
+      "type": "boolean"
+     },
+     "models": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "state",
+     "models",
+     "busy"
+    ],
+    "title": "MachineLine",
+    "type": "object"
+   },
    "MachineMap": {
     "additionalProperties": false,
     "description": "Every machine with its nodes, and for every node its machine (``machines.view``).",
@@ -14425,6 +14426,78 @@
     "title": "OrderReleased",
     "type": "object"
    },
+   "OverviewCount": {
+    "additionalProperties": false,
+    "properties": {
+     "waiting": {
+      "title": "Waiting",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "waiting"
+    ],
+    "title": "OverviewCount",
+    "type": "object"
+   },
+   "OverviewOut": {
+    "additionalProperties": false,
+    "properties": {
+     "done": {
+      "items": {
+       "$ref": "#/components/schemas/InboxItemOut"
+      },
+      "title": "Done",
+      "type": "array"
+     },
+     "reports": {
+      "items": {
+       "$ref": "#/components/schemas/ReportTopic"
+      },
+      "title": "Reports",
+      "type": "array"
+     },
+     "waiting": {
+      "items": {
+       "$ref": "#/components/schemas/WaitingItem"
+      },
+      "title": "Waiting",
+      "type": "array"
+     }
+    },
+    "required": [
+     "waiting",
+     "done",
+     "reports"
+    ],
+    "title": "OverviewOut",
+    "type": "object"
+   },
+   "OverviewRunning": {
+    "additionalProperties": false,
+    "properties": {
+     "machines": {
+      "items": {
+       "$ref": "#/components/schemas/MachineLine"
+      },
+      "title": "Machines",
+      "type": "array"
+     },
+     "running": {
+      "items": {
+       "$ref": "#/components/schemas/RunningItem"
+      },
+      "title": "Running",
+      "type": "array"
+     }
+    },
+    "required": [
+     "running",
+     "machines"
+    ],
+    "title": "OverviewRunning",
+    "type": "object"
+   },
    "PageDetail": {
     "additionalProperties": false,
     "properties": {
@@ -16234,6 +16307,10 @@
     "additionalProperties": false,
     "description": "A person's choices (``ui/prefs.effective``).",
     "properties": {
+     "assistant_name": {
+      "title": "Assistant Name",
+      "type": "string"
+     },
      "colours": {
       "additionalProperties": {
        "additionalProperties": {
@@ -16269,7 +16346,8 @@
      "hue",
      "look",
      "colours",
-     "desktop"
+     "desktop",
+     "assistant_name"
     ],
     "title": "Prefs",
     "type": "object"
@@ -16277,6 +16355,17 @@
    "PrefsBody": {
     "additionalProperties": false,
     "properties": {
+     "assistant_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assistant Name"
+     },
      "colours": {
       "anyOf": [
        {
@@ -18706,6 +18795,54 @@
     "title": "ReportDiff",
     "type": "object"
    },
+   "ReportLine": {
+    "additionalProperties": false,
+    "description": "A finding of a machine's digest; ``times``: in how many of the unread digests it stands.",
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "item": {
+      "title": "Item",
+      "type": "string"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "params": {
+      "additionalProperties": true,
+      "title": "Params",
+      "type": "object"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "times": {
+      "title": "Times",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "node",
+     "text",
+     "params",
+     "times",
+     "item",
+     "at"
+    ],
+    "title": "ReportLine",
+    "type": "object"
+   },
    "ReportList": {
     "additionalProperties": false,
     "properties": {
@@ -18908,6 +19045,44 @@
      "status"
     ],
     "title": "ReportSeen",
+    "type": "object"
+   },
+   "ReportTopic": {
+    "additionalProperties": false,
+    "properties": {
+     "findings": {
+      "items": {
+       "$ref": "#/components/schemas/ReportLine"
+      },
+      "title": "Findings",
+      "type": "array"
+     },
+     "items": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "nodes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Nodes",
+      "type": "array"
+     },
+     "topic": {
+      "title": "Topic",
+      "type": "string"
+     }
+    },
+    "required": [
+     "topic",
+     "nodes",
+     "items",
+     "findings"
+    ],
+    "title": "ReportTopic",
     "type": "object"
    },
    "RequirementsBody": {
@@ -20101,6 +20276,179 @@
      "requests"
     ],
     "title": "RunUse",
+    "type": "object"
+   },
+   "RunningItem": {
+    "additionalProperties": false,
+    "properties": {
+     "akte": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaitingAkte"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "application": {
+      "title": "Application",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "task",
+       "program",
+       "fix",
+       "digest"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "nodes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Nodes",
+      "type": "array"
+     },
+     "open": {
+      "additionalProperties": true,
+      "title": "Open",
+      "type": "object"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunningReason"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "ref_id": {
+      "title": "Ref Id",
+      "type": "string"
+     },
+     "since": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Since"
+     },
+     "stop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunningStop"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "ref_id",
+     "title",
+     "application",
+     "since",
+     "nodes",
+     "reason",
+     "akte",
+     "open",
+     "stop"
+    ],
+    "title": "RunningItem",
+    "type": "object"
+   },
+   "RunningReason": {
+    "additionalProperties": false,
+    "description": "For what a piece of work waits: ``node`` (its place on one machine, ``ahead`` before it),\n``pool`` (the first free one of ``nodes``) or ``machine`` (one that can take it).",
+    "properties": {
+     "ahead": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ahead"
+     },
+     "code": {
+      "enum": [
+       "node",
+       "pool",
+       "machine"
+      ],
+      "title": "Code",
+      "type": "string"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     },
+     "nodes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nodes"
+     }
+    },
+    "required": [
+     "code"
+    ],
+    "title": "RunningReason",
+    "type": "object"
+   },
+   "RunningStop": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "task",
+       "program"
+      ],
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "id"
+    ],
+    "title": "RunningStop",
     "type": "object"
    },
    "RunningToolCall": {
@@ -25464,6 +25812,25 @@
     "title": "ViewPatch",
     "type": "object"
    },
+   "WaitingAkte": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title"
+    ],
+    "title": "WaitingAkte",
+    "type": "object"
+   },
    "WaitingFix": {
     "additionalProperties": false,
     "description": "A fix that passed the workshop: ``current`` when it was made on the code that runs, so the\nclick can roll it out; else ``why`` says what stands in the way (made again first).",
@@ -25671,6 +26038,162 @@
      "current"
     ],
     "title": "WaitingFix",
+    "type": "object"
+   },
+   "WaitingItem": {
+    "additionalProperties": false,
+    "description": "One thing that waits for the person. ``title`` says what a click does; the thing itself\nstands under one of the last fields, by ``kind``.",
+    "properties": {
+     "akte": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaitingAkte"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "application": {
+      "title": "Application",
+      "type": "string"
+     },
+     "change_set": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ChangeSetOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "fix": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaitingFix"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "item": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/InboxItemOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "kind": {
+      "enum": [
+       "proposal",
+       "release",
+       "change_set",
+       "fix",
+       "question",
+       "memory_question",
+       "memory_proposal",
+       "notice"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "memory_proposal": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ProposalOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "node": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NodeOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "open": {
+      "additionalProperties": true,
+      "title": "Open",
+      "type": "object"
+     },
+     "proposal": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Proposal"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "question": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MemoryQuestionOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "ref_id": {
+      "title": "Ref Id",
+      "type": "string"
+     },
+     "summary": {
+      "title": "Summary",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "ref_id",
+     "title",
+     "summary",
+     "application",
+     "created_at",
+     "expires_at",
+     "akte",
+     "open"
+    ],
+    "title": "WaitingItem",
     "type": "object"
    },
    "WakeSent": {
@@ -36640,6 +37163,121 @@
     "summary": "Retry Order"
    }
   },
+  "/api/overview": {
+   "get": {
+    "description": "``language`` is the browser's; the person's own setting wins.",
+    "operationId": "read_overview_api_overview_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 8,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OverviewOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Overview"
+   }
+  },
+  "/api/overview/count": {
+   "get": {
+    "description": "The number beside \"Overview\" in the navigation: the length of the list, never a count of\nits own.",
+    "operationId": "count_api_overview_count_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OverviewCount"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Count"
+   }
+  },
+  "/api/overview/running": {
+   "get": {
+    "description": "What runs now for the person, and for an admin one line per compute node. An answer of its\nown: it is asked for every few seconds, the list of what waits is not.",
+    "operationId": "read_running_api_overview_running_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 8,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OverviewRunning"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Running"
+   }
+  },
   "/api/pairing-codes": {
    "post": {
     "operationId": "new_pairing_code_api_pairing_codes_post",
@@ -37400,25 +38038,6 @@
      }
     },
     "summary": "Akte Size"
-   }
-  },
-  "/api/project/approvals": {
-   "get": {
-    "description": "What waits for the person's click: fixes that passed the workshop and change sets of the\nagents. Read only; the clicks go to the routes that exist (roll-out, apply, refuse).",
-    "operationId": "approvals_api_project_approvals_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Approvals"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Approvals"
    }
   },
   "/api/project/batches/{batch_id}": {

@@ -7,24 +7,41 @@ if [ ! -f /work/hub/pyproject.toml ] || [ ! -d /work/hub/src/topcoat_hub ]; then
     exec "$PY" -m pytest -p no:cacheprovider "$@"
 fi
 
+# One test file (the quick check: the template's `pytest -q` plus a path) is a check of the hub
+# alone: no web gate, no workers. The whole run has no .py argument.
+QUICK=""
+for arg in "$@"; do
+  case "$arg" in *.py) QUICK=1 ;; esac
+done
+
 # Web gate first (live 2026-12-10: two of four drafts ran the 14 minute hub suite and then failed on one
-# tsc or eslint line that takes seconds to find). Lint and typecheck of web/ run before the hub tests and
-# a failure ends the run at once. Its header is not WEB_MARK and no hub summary follows, so the hub
-# counts it as the draft's own failure, not as the image's. The web tests stay at the end.
+# tsc or eslint line that takes seconds to find). Lint and typecheck of web/ run before the hub tests.
+# A failure does not end the run (#981): the packages are the image's, so on a checkout with another
+# web/ the typecheck fails whatever was changed, and a change of the hub alone must still be judged by
+# the hub's checks. This script cannot see what was changed; the hub can: it stops the run at
+# "=== web gate failed" (issue_fixes.WEB_GATE_FAILED) when the draft touches web/ or proto/. A run that
+# goes on repeats the failure below WEB_MARK and stays red.
 web_links() {
   ( cd "$1/web" && mkdir -p node_modules \
     && for pkg in /opt/web/node_modules/* /opt/web/node_modules/.[!.]*; do \
          ln -sfn "$pkg" "node_modules/$(basename "$pkg")"; done )
 }
 GATE=/work
-if [ -f /work/web/package.json ] && [ -d /opt/web/node_modules ] && [ -d /work/hub/src/topcoat_hub ]; then
+web_gate=0
+if [ -z "$QUICK" ] && [ -f /work/web/package.json ] && [ -d /opt/web/node_modules ] && [ -d /work/hub/src/topcoat_hub ]; then
   if [ ! -e /work/.git ]; then   # /work may not be writable for this user (see below)
     GATE=/tmp/gate; mkdir -p "$GATE" && cp -R --no-preserve=ownership /work/web /work/proto "$GATE"/ || GATE=""
   fi
   if [ -n "$GATE" ]; then
     echo "=== web gate: lint, typecheck"
     export HOME=/tmp
-    ( web_links "$GATE" && cd "$GATE/web" && npm run --silent lint && npm run --silent typecheck ) || exit 65
+    ( web_links "$GATE" && cd "$GATE/web" && npm run --silent lint && npm run --silent typecheck ) \
+      > /tmp/web-gate.log 2>&1 || web_gate=$?
+    head -c 8000 /tmp/web-gate.log
+    if [ "$web_gate" -ne 0 ]; then
+      echo
+      echo "=== web gate failed: the hub's checks go on"
+    fi
   fi
 fi
 
@@ -35,7 +52,7 @@ fi
 # one run names all faults. Caches go to /tmp: the copy may not be writable for this user.
 if [ -f /work/hub/scripts/mypy_baseline.py ]; then
   echo "=== hub gate: ruff, mypy"
-  export MYPY_CACHE_DIR=/tmp/mypy-cache RUFF_CACHE_DIR=/tmp/ruff-cache
+  export HOME=/tmp MYPY_CACHE_DIR=/tmp/mypy-cache RUFF_CACHE_DIR=/tmp/ruff-cache
   HUBGATE=/work/hub
   if [ ! -w /work/hub ]; then
     mkdir -p /tmp/hubgate && cp -R --no-preserve=ownership /work/hub /tmp/hubgate/ && HUBGATE=/tmp/hubgate/hub
@@ -85,12 +102,7 @@ cd "$WORK/hub" || exit 73
 # /tmp, where the suite keeps its database and every worker's throw-away databases (live
 # 2026-12-11: four workers filled a 1 GB /tmp, PostgreSQL stopped and hundreds of tests failed);
 # WORKSHOP_PYTEST_WORKERS, when set, wins.
-# One test file (the quick check: the template's `pytest -q` plus a path) runs without workers:
-# starting them costs more than the file. The whole run has no .py argument.
-QUICK=""
-for arg in "$@"; do
-  case "$arg" in *.py) QUICK=1 ;; esac
-done
+# A quick check runs without workers: starting them costs more than the file.
 if [ -z "${WORKSHOP_PYTEST_WORKERS:-}" ] && [ -n "$QUICK" ]; then
   WORKSHOP_PYTEST_WORKERS=0
 fi
@@ -136,7 +148,12 @@ fi
 if [ -f "$WORK/web/package.json" ] && [ -d /opt/web/node_modules ]; then
   echo "=== web: lint, typecheck, tests"
   web=0
-  if [ -n "${GATE:-}" ]; then
+  if [ "$web_gate" -ne 0 ]; then
+    # again, below the hub's summary: the hub reads the end of the output
+    grep -v '^[[:space:]]*$' /tmp/web-gate.log | head -n 12 | cut -c1-200
+    echo "(lint or typecheck failed before the hub's checks; the web tests were not run)"
+    web=$web_gate
+  elif [ -n "${GATE:-}" ]; then
     ( web_links "$WORK" && cd "$WORK/web" && npm test ) || web=$?
   else
     ( web_links "$WORK" && cd "$WORK/web" && npm run --silent lint && npm run --silent typecheck && npm test ) || web=$?

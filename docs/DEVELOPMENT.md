@@ -231,6 +231,22 @@ answer has no typed body yet (`{}`, a bare title, `dict[str, Any]`). A new route
 is typed, drop it with `cd hub && uv run python -m topcoat_hub.openapi_contract --shrink`, which
 never adds a line.
 
+### The GUI map: `proto/ui/gui-map.json`
+
+Every view, tab and control of the web GUI with its label in both languages and its address, read from
+the source. `topcoat.guide` answers from it. After a change to a component, a label or a page,
+regenerate it and commit the result:
+
+    cd web && npm run gui-map
+
+`npm run gui-map -- --check` only compares, and so does `web/scripts/lib/gui-map.test.mjs`, so a renamed
+button turns `npm test` red until the map is renewed. On a merge conflict in the file take either side
+and run the command again; never merge it by hand.
+
+A page is added by registering its module (`web/src/layout/modules/`); it then has the address
+`#/v/<name>`, with `/<tab>` or `/<section>` behind it. When a view goes, the hub test names the topics in
+`topcoat_self.py` that still refer to it.
+
 ## Overlay deploy (a short loop to a running hub)
 
 Building an image, moving it and recreating the hub takes the better part of an hour. For a hobby hub
@@ -617,6 +633,37 @@ cd web; $env:SHOW = "1"; npm run overlay-capture        # screenshots in web/ove
 Both need `playwright` or `playwright-core` (`npm i -g playwright-core`; with `NODE_PATH` set to
 `npm root -g`). Neither is a CI job.
 
+
+## GUI census: every view as a picture, a list and findings
+
+The layout checks look at a few pages closely; `web/scripts/gui-census.mjs` looks at all of them once. It
+walks the GUI map (`proto/ui/gui-map.json`), so a new page is in it without a change here, opens each view
+and each of its tabs in the overlay and in the navigation shell, at two window sizes and in both languages
+(about 480 captures in two minutes), and writes to `gui-census/`:
+
+- `<view>--<shell>-<size>-<language>.png` and `.txt`: the picture; the findings and the tree of the controls;
+- `summary.md`: findings by kind and by view, each once with the variants that have it, and the views that
+  could not be opened; `views.json` holds all of it as data.
+
+Findings are: a view that fails or stays at "Loading …", sideways scrolling and nested scroll areas, cut text,
+controls on top of each other, a view that is three quarters empty, text that is not in the GUI's language
+(the other language, a bare key, a text in no catalogue). They are hints for a reader, not a gate: the
+script does not fail on them and CI does not run it.
+
+```
+cd web && npm run build && npm run gui-census
+VIEWS=project,models SIZES=1366x768 LANGS=de SHELLS=overlay OUT=/tmp/census npm run gui-census
+```
+
+The faked hub answers from `web/scripts/lib/census-data.mjs`: hand-written data where size matters (an Akte
+with 84 entries, long titles, an offline node), for everything else a sample in the shape of the hub's
+contract (`proto/api/openapi.json`). When a page needs more than the shape (an object the contract leaves open),
+it shows up as failed: add the missing part to `DETAILS` there. A view without an address needs an item in `ITEMS`;
+`census.test.mjs` fails until it has one.
+
+`scripts/dev/gui-census.sh` runs the same census against the maintainer's hub, reading only: a gate
+between the browser and the hub (`web/scripts/lib/live-hub.mjs`) forwards GET and nothing else, and the page
+never has the hub's token. That output holds real data: `OUT` inside a checkout is refused.
 
 ## Your own checks
 

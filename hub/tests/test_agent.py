@@ -23,6 +23,7 @@ from topcoat_hub import agent_loop
 from topcoat_hub.agent_loop import Completion, ModelFailure
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.gateway import GatewayError
+from topcoat_hub.models import DEV_ADMIN_ID
 
 BLOCK = object()
 LOGS = {
@@ -1320,3 +1321,25 @@ def test_what_counts_as_saying_a_change_is_made() -> None:
     # a sentence that says it was NOT done is no claim (live: "No change set can be prepared")
     assert not claims_change(["No change set can be prepared."])
     assert not claims_change(["Der Änderungssatz wurde noch nicht angelegt."])
+
+
+async def test_waiting_for_a_task_passes_a_cancellation_of_the_caller_on(
+    client: TestClient,
+) -> None:
+    """The chat waits for its reading run (D149): a closed chat request must end there, and the
+    run itself goes on."""
+    service = client.app.state.agents
+    task_id = uuid.uuid4()
+    run = asyncio.create_task(asyncio.sleep(30))
+    service._running[task_id] = run
+    try:
+        waiter = asyncio.create_task(service.wait(DEV_ADMIN_ID, task_id, 20))
+        await asyncio.sleep(0.05)
+        waiter.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiter
+        assert not run.done()
+        assert await service.wait(DEV_ADMIN_ID, task_id, 0.05) is None
+    finally:
+        service._running.pop(task_id, None)
+        run.cancel()

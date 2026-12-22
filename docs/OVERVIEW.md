@@ -114,7 +114,7 @@ knowledge source "Akten", so a later question finds it.
 ## The desktop
 
 Programs (Chat, Research, Development, Administration, Projects, Incognito, Settings) are built-in
-workspace templates (`hub/.../ui/seeds.py`); each lists its views. Chat's rail: inbox, the chats of
+workspace templates (`hub/.../ui/seeds.py`); each lists its views. Start's rail: the Overview, the chats of
 every application, incognito, hand-overs, settings, shelf, memory. A chat window is one calm view
 (`talk/TalkPage`): stop, answer again, continue, effort, internet, export. Details of the look are
 data plus CSS (`docs/DESKTOP.md`, and the theme plan in `docs/THEMES.md`).

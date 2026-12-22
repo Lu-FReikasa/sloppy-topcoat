@@ -2,6 +2,7 @@
 (D145 step 3, B3; D15, D83): the card shows the diff, every check runs again at the click, and a
 page changed in between is not overwritten."""
 
+import asyncio
 import uuid
 from typing import Any
 
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 from tests.conftest import AUTH
 from tests.test_kb_tools import page, seed
 from topcoat_hub import kb_proposals as kp
+from topcoat_hub.kb_store import Edit, KbStore
 from topcoat_hub.models import DEV_ADMIN_ID, AgentProposal
 from topcoat_hub.tools import Caller
 
@@ -156,3 +158,40 @@ def test_a_new_page_is_proposed_from_version_0(client: TestClient) -> None:
     assert why == "" and p is not None and p.input["base_version"] == 0
     assert "is created" in p.effect
     assert isinstance(p, AgentProposal) and p.id != uuid.UUID(int=0)
+
+
+def test_the_card_shows_every_line_of_a_long_page(client: TestClient) -> None:
+    seed(client)
+    text = CLOUD + "\n" + "\n".join(f"- port {8000 + i}" for i in range(200)) + "\n"
+    p, why = propose(client, text)
+    assert why == "" and p is not None and "+- port 8199" in p.preview
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_a_save_by_hand_at_the_moment_of_the_click_is_not_overwritten(
+    client: TestClient, exists: bool
+) -> None:
+    """Also for a new page, which has no row to lock yet: the click is stale, not "unknown"."""
+    if exists:
+        seed(client)
+    text = CLOUD if exists else page("node-cloud", "Runs the file cloud on port 8082.")
+    p, why = propose(client, text)
+    assert why == "" and p is not None
+    by_hand = text.replace("8082", "9000")
+    sm = client.app.state.sessionmaker
+
+    async def both() -> dict:
+        async with sm() as db:  # the save by hand is written, not committed yet
+            await KbStore(db, DEV_ADMIN_ID).apply(
+                [Edit(name="node-cloud", text=by_hand)], reason="by hand", author="p"
+            )
+            click = asyncio.create_task(
+                kp.apply(sm, DEV_ADMIN_ID, dict(p.input), reason="r", author="a")
+            )
+            await asyncio.sleep(0.3)
+            await db.commit()
+        return await click
+
+    out = client.portal.call(both)
+    assert out["ok"] is False and out["error"]["code"] == "stale"
+    assert "9000" in str(kb_page(client, "node-cloud"))

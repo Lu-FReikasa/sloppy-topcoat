@@ -258,6 +258,17 @@ def _service(client: TestClient, tools: FakeTools, spool: Path | None = None) ->
     return service
 
 
+async def settled(service: fx.FixService) -> None:
+    """Wait until the service has no background task left. One ``gather`` is not enough: the end of
+    a run looks for the next waiting draft in a task of its own, which a test that ends meanwhile
+    leaves in the middle of its query (#586)."""
+    async with asyncio.timeout(60):
+        while service._tasks:
+            # no pause after it: a next task that fails at once is still in the set here, and the
+            # next gather raises its error; one pass of the loop later nobody would see it
+            await asyncio.gather(*service._tasks)
+
+
 ADMIN = Caller(USER, True, "gui")
 
 
@@ -270,7 +281,7 @@ async def test_apply_runs_the_workshop_steps_and_goes_back_to_live(client: TestC
     with pytest.raises(fx.FixError):  # an API key, or no admin: refused
         await service.apply(Caller(USER, True, "api"), fix.id)
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     done = await service.get(USER, fix.id)
     assert done.state == "passed" and done.base_commit == "643dde6abcde"
     want = f"topcoat/issue-{issue.number.replace('.', '-')}-{fix.id.hex[:6]}"
@@ -292,7 +303,7 @@ async def test_a_red_test_starts_the_next_draft_with_the_output(client: TestClie
     service = _service(client, FakeTools(test_state="failed"))
     fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert (await service.get(USER, fix.id)).state == "failed"
     [started] = service.runs.started
     # a whole draft is repaired from its code and its error, not written anew (2026-12-11); the
@@ -318,7 +329,7 @@ async def test_a_red_fix_in_steps_is_repaired_on_the_same_model(client: TestClie
     service = _service(client, FakeTools(test_state="failed"))
     fix = await service.create(USER, issue.id, run, "x", GOOD["edits"], [])
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     [started] = service.runs.started
     assert started["program"] == "issue_repair"
     # a pinned run's repair runs on the same model and node (#262: a measuring run measured
@@ -348,7 +359,7 @@ async def test_a_red_quick_check_spares_the_whole_suite(client: TestClient) -> N
     service = _service(client, tools)
     fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     starts = [c[2] for c in tools.calls if c[1] == "repo.test_start"]
     assert starts == [{"repo": fx.LIVE_REPO, "path": "tests/test_x.py"}]
     assert tools.calls[-1][1] == "repo.start" and tools.calls[-1][2]["topic"] == "live"
@@ -368,7 +379,7 @@ async def test_the_repair_goes_on_through_more_failures_than_a_new_plan(client: 
         tools.log = f"E   KeyError: 'k{n}x'\nFAILED hub/tests/test_x.py::test_{'abc'[n]}\n"
         fix = await service.create(USER, issue.id, None, f"r{n}", GOOD["edits"], [])
         await service.apply(ADMIN, fix.id)
-        await asyncio.gather(*service._tasks)
+        await settled(service)
     assert [s["program"] for s in service.runs.started] == ["issue_repair"] * 3
 
 
@@ -385,7 +396,7 @@ async def test_plans_that_never_became_a_draft_leave_the_repair_its_rounds(
         await service.refuse_draft(old.id, f"der Plan passt nicht zum Code: {'abcdefg'[n]}")
     fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert [s["program"] for s in service.runs.started] == ["issue_repair"]
 
 
@@ -403,7 +414,7 @@ async def test_a_repair_round_that_did_not_fit_is_a_round_not_a_plan(client: Tes
         tools.log = f"E   KeyError: 'k{n}x'\nFAILED hub/tests/test_x.py::test_{'ab'[n]}\n"
         fix = await service.create(USER, issue.id, None, f"r{n}", GOOD["edits"], [])
         await service.apply(ADMIN, fix.id)
-        await asyncio.gather(*service._tasks)
+        await settled(service)
     first, run = uuid.uuid4(), uuid.uuid4()
     async with client.app.state.sessionmaker() as db:
         # the round follows the run before it (#264): it is no new start
@@ -430,7 +441,7 @@ async def test_an_edit_that_does_not_fit_leaves_the_workshop_on_live(client: Tes
     service = _service(client, tools)
     fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert (await service.get(USER, fix.id)).state == "failed"
     last = tools.calls[-1]
     assert last[1] == "repo.start" and last[2]["topic"] == "live" and last[2]["discard"] is True
@@ -460,7 +471,7 @@ async def test_a_roll_out_onto_a_changed_base_is_refused_before_the_spool(
     service = _service(client, FakeTools(), spool=tmp_path)
     fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     digest = fx.fix_view(await service.get(USER, fix.id))["diff_sha256"]
     monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
     with pytest.raises(fx.FixError, match="base changed") as refused:
@@ -478,7 +489,7 @@ async def _passed(client: TestClient, service: fx.FixService) -> Any:
     issue = await _issue(client)
     fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert (await service.get(USER, fix.id)).state == "passed"
     return issue, fix
 
@@ -494,7 +505,7 @@ async def test_a_deploy_makes_a_passed_fix_on_the_old_build_again(
     monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
     tools.head = "9f00aa1bcdef"  # the deploy moved the workshop's live code too
     assert await service.rebuild_stale(delay=0) == 1
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     old = await service.get(USER, fix.id)
     assert old.state == "discarded" and "made again on 9f00aa1-overlay" in (old.error or "")
     [copy] = [f for f in await service.of_issue(USER, issue.id) if f.id != fix.id]
@@ -555,7 +566,7 @@ async def test_a_passed_fix_goes_to_the_spool_and_the_outcome_comes_back(
     with pytest.raises(fx.FixError, match="only a fix whose tests passed"):
         await service.rollout(ADMIN, fix.id)
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     with pytest.raises(fx.FixError):
         await service.rollout(Caller(USER, False, "gui"), fix.id)
     passed = await service.get(USER, fix.id)
@@ -735,13 +746,67 @@ async def test_a_red_web_part_fails_a_fix_of_the_gui_but_not_one_of_the_hub(
     service = _service(client, FakeTools(test_state="failed", log=WEB_RED))
     hub_fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
     await service.apply(ADMIN, hub_fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert (await service.get(USER, hub_fix.id)).state == "passed"
     gui = [{"path": "web/src/project/ListView.tsx", "old": "a", "new": "b"}]
     web_fix = await service.create(USER, issue.id, None, "y", gui, [])
     await service.apply(ADMIN, web_fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert (await service.get(USER, web_fix.id)).state == "failed"
+
+
+GATE_RED = "=== web gate: lint, typecheck\nsrc/i18n.ts(3,1): error TS2769: x\n" + fx.WEB_GATE_FAILED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["web/src/project/ListView.tsx", "proto/v1/inventory.schema.json"])
+async def test_a_red_web_gate_stops_the_run_of_a_draft_that_touches_the_web(
+    client: TestClient, path: str
+) -> None:
+    """The workshop's script goes on after a red web gate (#981); a draft it judges does not wait
+    for the hub's suite."""
+
+    class Running(FakeTools):
+        async def invoke(self, caller: Any, node: Any, cap: str, data: dict[str, Any]) -> Any:
+            res = await super().invoke(caller, node, cap, data)
+            if cap == "repo.test_status":
+                res["output"] = {"running": True, "state": "running", "log": GATE_RED}
+            return res
+
+    issue = await _issue(client)
+    tools = Running()
+    service = _service(client, tools)
+    fix = await service.create(
+        USER, issue.id, None, "x", [{"path": path, "old": "a", "new": "b"}], []
+    )
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    done = await service.get(USER, fix.id)
+    assert done.state == "failed" and "TS2769" in done.tests["output"]
+    assert [c[1] for c in tools.calls].count("repo.test_cancel") == 1
+
+
+@pytest.mark.asyncio
+async def test_a_red_draft_of_the_hub_is_repaired_without_the_webs_faults(
+    client: TestClient,
+) -> None:
+    issue = await _issue(client)
+    log = f"{GATE_RED}\n=== hub gate: ruff, mypy\nsrc/topcoat_hub/x.py:1:1: F821 undefined name\n"
+    tools = FakeTools(test_state="failed", log=log)
+    service = _service(client, tools)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    done = await service.get(USER, fix.id)
+    assert done.state == "failed" and "F821" in done.tests["output"]
+    assert "TS2769" not in done.tests["output"]
+    assert "repo.test_cancel" not in [c[1] for c in tools.calls]
+
+
+def test_a_run_that_ended_at_its_web_gate_keeps_its_reason() -> None:
+    """An image from before #981 stops there: a failed draft must not lose the only output."""
+    log = "=== web gate: lint, typecheck\nsrc/i18n.ts(3,1): error TS2769: x\n"
+    assert fx.without_web(log) == log
 
 
 def test_a_plan_may_change_the_gui_with_a_vitest_file() -> None:
@@ -875,16 +940,16 @@ async def test_a_repeated_failure_stops_the_drafts_and_tells_the_inbox(
     before = len(await _blocked_items(client))
     first = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, first.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert len(service.runs.started) == 1  # a first failure gets its repair
     assert service.runs.started[0]["program"] == "issue_repair"
     second = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
     await service.apply(ADMIN, second.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert len(service.runs.started) == 2  # a repair gets one more look at the same print
     third = await service.create(USER, issue.id, None, "z", GOOD["edits"], [])
     await service.apply(ADMIN, third.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert len(service.runs.started) == 2  # the same failure a third time: no further draft
     items = await _blocked_items(client)
     assert len(items) == before + 1
@@ -905,12 +970,12 @@ async def test_a_failed_draft_the_person_discards_starts_the_count_again(
     service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
     first = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
     await service.apply(ADMIN, first.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert len(service.runs.started) == 1
     await service.discard(USER, first.id)
     second = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
     await service.apply(ADMIN, second.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert len(service.runs.started) == 2  # the same failure, but a new start: one repair again
 
 
@@ -934,11 +999,11 @@ async def test_a_run_started_anew_starts_the_count_again(client: TestClient) -> 
     for run_id, summary in zip(ids[:3], ("x", "y", "w"), strict=True):
         fix = await service.create(USER, issue.id, run_id, summary, GOOD["edits"], [])
         await service.apply(ADMIN, fix.id)
-        await asyncio.gather(*service._tasks)
+        await settled(service)
     assert len(service.runs.started) == 2  # the same failure 3 times in one row: stopped
     anew = await service.create(USER, issue.id, ids[3], "z", GOOD["edits"], [])
     await service.apply(ADMIN, anew.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert len(service.runs.started) == 3  # a new start: one repair again
 
 
@@ -962,7 +1027,7 @@ async def test_a_blocked_sub_task_of_a_large_task_still_tells_the_inbox(
     for summary in ("x", "y", "z"):
         fix = await service.create(USER, issue.id, None, summary, GOOD["edits"], [])
         await service.apply(ADMIN, fix.id)
-        await asyncio.gather(*service._tasks)
+        await settled(service)
     assert len(service.runs.started) == 2  # the drafts stopped as for any issue
     assert len(await _blocked_items(client)) == before + 1
 
@@ -974,11 +1039,11 @@ async def test_another_failure_gets_its_next_draft(client: TestClient) -> None:
     service = _service(client, tools)
     first = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
     await service.apply(ADMIN, first.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     tools.log = "E   KeyError: 'family'\nFAILED hub/tests/test_x.py::test_x - KeyError: 'family'\n"
     second = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
     await service.apply(ADMIN, second.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert len(service.runs.started) == 2
 
 
@@ -989,7 +1054,7 @@ async def test_a_draft_that_stays_the_same_where_it_failed_is_refused(client: Te
     assert await service.unchanged_at_failure(USER, issue.id, GOOD["edits"], GOOD["files"]) is None
     first = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, first.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     why = await service.unchanged_at_failure(USER, issue.id, GOOD["edits"], GOOD["files"])
     assert why and "same as the failed one" in why
     # the failure names test_x.py, the repair fixes the code it calls: not refused
@@ -1008,7 +1073,7 @@ async def test_a_passed_fix_into_the_security_core_is_not_rolled_out(
     service = _service(client, FakeTools(), spool=tmp_path)
     fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     core = (
         "diff --git a/hub/src/topcoat_hub/auth.py b/hub/src/topcoat_hub/auth.py\n"
         "--- a/hub/src/topcoat_hub/auth.py\n+++ b/hub/src/topcoat_hub/auth.py\n"
@@ -1035,7 +1100,7 @@ async def test_the_rollout_endpoint_needs_the_print_of_the_diff(
     service = _service(client, FakeTools(), spool=tmp_path)
     fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     digest = fx.fix_view(await service.get(USER, fix.id))["diff_sha256"]
     before = client.app.state.fixes
     client.app.state.fixes = service
@@ -1065,7 +1130,7 @@ async def test_the_follow_of_a_test_run_counts_wall_clock_time_not_calls(
     service = _service(client, tools)
     fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert (await service.get(USER, fix.id)).state == "passed"
     # 300 running answers, the end of the quick check (test_x.py, of the edited module) and
     # the end of the whole run
@@ -1078,7 +1143,7 @@ async def test_the_follow_of_a_test_run_counts_wall_clock_time_not_calls(
     service = _service(client, tools)
     fix = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
     await service.apply(ADMIN, fix.id)
-    await asyncio.wait_for(asyncio.gather(*service._tasks), 10)
+    await asyncio.wait_for(settled(service), 10)
     polls = sum(1 for c in tools.calls if c[1] == "repo.test_status")
     assert 2 <= polls <= 10  # paused between quick answers, stopped after the limit
     assert (await service.get(USER, fix.id)).state == "failed"
@@ -1221,7 +1286,7 @@ async def test_a_followed_test_run_is_taken_up_when_the_dev_node_is_back(
     assert not service._following
     tools.back = True
     await asyncio.gather(service.resume(), service.resume())  # two nodes connect at once
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert (await service.get(USER, fix.id)).state == "passed"
     assert sum(1 for c in tools.calls if c[1] == "repo.test_status") == 1
 
@@ -1444,7 +1509,7 @@ async def test_the_self_test_scope_replaces_the_click_until_it_is_revoked(
     )  # fmt: skip
     applied = await service.self_test()
     assert applied is not None and applied.id == by_run.id
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     assert (await service.get(USER, by_run.id)).state == "passed"
     by_hand = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
     assert await service.self_test() is None
@@ -1455,43 +1520,42 @@ async def test_the_self_test_scope_replaces_the_click_until_it_is_revoked(
     assert (await service.get(USER, after.id)).state == "draft"
 
 
+def _waiting_fixes(client: TestClient) -> list[dict]:
+    waiting = client.get("/api/overview", headers=AUTH).json()["waiting"]
+    return [w["fix"] for w in waiting if w["kind"] == "fix"]
+
+
 @pytest.mark.asyncio
-async def test_approvals_list_the_waiting_fix_and_its_issue_closes_once_live(
+async def test_the_overview_lists_the_waiting_fix_and_its_issue_closes_once_live(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Akten "Wartet auf dich": a fix that passed is listed with its issue; ``current`` says whether
-    the click can roll it out on the code that runs. Once the host reports it live, its issue is
+    """The Overview's "Waits for you": a fix that passed is listed with its issue when the click can
+    roll it out on the code that runs. Once the host reports it live, its issue is
     done and the list is empty (2.65/2.66 stayed in_review while live, 2026-12-18)."""
     issue = await _issue(client)
     (tmp_path / "request").mkdir()
     service = _service(client, FakeTools(), spool=tmp_path)
     fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     before = client.app.state.fixes
     client.app.state.fixes = service
     try:
         monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
-        stale = client.get("/api/project/approvals", headers=AUTH).json()
-        [item] = [f for f in stale["fixes"] if f["id"] == str(fix.id)]
-        assert item["current"] is False and item["why"] == "base_changed"
-        assert item["issue"]["number"] == issue.number
-        assert item["issue"]["project_id"] == str(issue.project_id)
+        assert _waiting_fixes(client) == []
 
         monkeypatch.setattr(fx.build_info, "BUILD", "643dde6-overlay")
-        [item] = [
-            f
-            for f in client.get("/api/project/approvals", headers=AUTH).json()["fixes"]
-            if f["id"] == str(fix.id)
-        ]
-        assert item["current"] is True and "why" not in item
+        [item] = _waiting_fixes(client)
+        assert item["id"] == str(fix.id) and item["current"] is True
+        assert item["issue"]["number"] == issue.number
+        assert item["issue"]["project_id"] == str(issue.project_id)
         await service.rollout(ADMIN, fix.id, item["diff_sha256"])
         (tmp_path / "done").mkdir()
         (tmp_path / "done" / f"{fix.id}.json").write_text(
             json.dumps({"state": "live", "build": "643dde6-overlay+fix-1", "message": "ok"})
         )
-        after = client.get("/api/project/approvals", headers=AUTH).json()
-        assert all(f["id"] != str(fix.id) for f in after["fixes"])
+        assert await service.sync_rollouts() == 1
+        assert _waiting_fixes(client) == []
     finally:
         client.app.state.fixes = before
     closed = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
@@ -1499,7 +1563,64 @@ async def test_approvals_list_the_waiting_fix_and_its_issue_closes_once_live(
 
 
 @pytest.mark.asyncio
-async def test_approvals_leave_out_a_passed_draft_whose_issue_has_a_live_fix(
+async def test_reads_leave_a_roll_out_outcome_alone_and_the_loop_takes_it_in(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A live outcome closes the issue, so loading a page must not take it in; the hub's own loop
+    does, also after a look that failed."""
+    issue = await _issue(client)
+    service = _service(client, FakeTools(), spool=tmp_path)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service._set(fix.id, state="queued", rollout={"state": "queued"})
+    (tmp_path / "done").mkdir()
+    (tmp_path / "done" / f"{fix.id}.json").write_text(json.dumps({"state": "live"}))
+    store = ProjectStore(client.app.state.sessionmaker)
+    status = (await store.get_node(USER, issue.id)).status
+    before = client.app.state.fixes
+    client.app.state.fixes = service
+    try:
+        fixes = ("project/fixes", f"project/nodes/{issue.id}/fixes")
+        for path in (*fixes, "overview", "overview/count"):
+            assert client.get(f"/api/{path}", headers=AUTH).status_code == 200
+    finally:
+        client.app.state.fixes = before
+    assert (await service.get(USER, fix.id)).state == "queued"
+    assert (await store.get_node(USER, issue.id)).status == status != "done"
+
+    looked = service.sync_rollouts
+    calls = 0
+
+    async def fails_once() -> int:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OSError("the spool is away")
+        return await looked()
+
+    monkeypatch.setattr(fx, "ROLLOUT_POLL_PAUSE", 0.01)
+    monkeypatch.setattr(service, "sync_rollouts", fails_once)
+    loop = asyncio.create_task(service.follow_rollouts())
+    try:
+        for _ in range(1000):
+            if (await service.get(USER, fix.id)).state == "live":
+                break
+            await asyncio.sleep(0.01)
+    finally:
+        loop.cancel()
+        await asyncio.gather(loop, return_exceptions=True)
+    assert calls >= 2
+    assert (await store.get_node(USER, issue.id)).status == "done"
+
+
+def test_the_hub_runs_the_loop_over_the_outcomes(client: TestClient) -> None:
+    async def running() -> set[str]:
+        return {getattr(t.get_coro(), "__qualname__", "") for t in asyncio.all_tasks()}
+
+    assert "FixService.follow_rollouts" in client.portal.call(running)
+
+
+@pytest.mark.asyncio
+async def test_the_overview_leaves_out_a_passed_draft_whose_issue_has_a_live_fix(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An older draft that passed is no decision once another fix of the same issue runs."""
@@ -1507,14 +1628,14 @@ async def test_approvals_leave_out_a_passed_draft_whose_issue_has_a_live_fix(
     service = _service(client, FakeTools(), spool=tmp_path)
     older = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, older.id)
-    await asyncio.gather(*service._tasks)
+    await settled(service)
     live = await service.create(USER, issue.id, None, "y", GOOD["edits"], GOOD["files"])
     await service._set(live.id, state="live")
     monkeypatch.setattr(fx.build_info, "BUILD", "643dde6-overlay")
     before = client.app.state.fixes
     client.app.state.fixes = service
     try:
-        listed = client.get("/api/project/approvals", headers=AUTH).json()["fixes"]
+        listed = _waiting_fixes(client)
     finally:
         client.app.state.fixes = before
     assert all(f["issue_id"] != str(issue.id) for f in listed)

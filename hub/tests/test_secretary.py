@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.test_chat_tools import ask_with, world  # noqa: F401 - the fixture
@@ -21,7 +21,7 @@ from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.gateway import GatewayError
 from topcoat_hub.message_service import MessageService
-from topcoat_hub.models import DEV_ADMIN_ID, Message, Node, Order
+from topcoat_hub.models import DEV_ADMIN_ID, Message, Node, Order, ProjectNode
 from topcoat_hub.project_events import SYSTEM
 from topcoat_hub.project_store import ProjectStore
 
@@ -287,6 +287,15 @@ async def test_the_answer_comes_back_unreviewed_and_is_reported_when_asked(
     assert order.status == "done" and order.reported_at is not None
     said = [m.content for m in await _messages(client, conv)]
     assert len(said) == 1 and FINDINGS_SUMMARY in said[0] and "is done with" in said[0]
+
+
+async def test_a_finished_order_of_sheets_is_not_told_as_a_failure(client: TestClient) -> None:
+    """Live 2026-12-20: Sheets had prepared the change, the chat said it could not finish."""
+    order = Order(target="sheets", topic="Remove the extra text")
+    result = ProjectNode(message_type="sheets.result", payload={"summary": "Three lines removed."})
+    async with client.app.state.sessionmaker() as db:
+        said = await secretary._report_text(db, order, result, "en")
+    assert "is done with" in said and "Three lines removed." in said
 
 
 async def test_without_being_asked_it_reports_nothing_by_itself(client: TestClient) -> None:
@@ -826,6 +835,23 @@ async def test_the_employees_release_card_reaches_the_chat_and_its_release_the_c
     assert cards[0]["release_for"] == str(employee_task)
     listed = client.get(f"/api/conversations/{conv}/orders", headers=AUTH).json()
     assert listed[0]["release_for"] == str(employee_task)
+    # a change of a sheet waits on the work card too (live 2026-12-20), an action on a machine not
+    for kind, shown in (("sheet_edit", str(employee_task)), ("node_action", None)):
+        async with sm() as db:
+            await db.execute(
+                update(AgentProposal)
+                .where(AgentProposal.task_id == employee_task)
+                .values(kind=kind)
+            )
+            await db.commit()
+        assert (await secretary.cards(sm, DEV_ADMIN_ID, conv))[0]["release_for"] == shown
+    async with sm() as db:
+        await db.execute(
+            update(AgentProposal)
+            .where(AgentProposal.task_id == employee_task)
+            .values(kind=fr.FOLDER_RELEASE)
+        )
+        await db.commit()
     # another person sees no card at all
     other, _ = make_user(TEST_DB_URL, "release-stranger")
     assert await secretary.cards(sm, other, conv) == []
@@ -1075,3 +1101,5 @@ async def test_an_order_to_sheets_is_not_done_without_a_prepared_change(
         )
     assert refused.value.code == "no_change_prepared"
     assert "sheets.edit" in refused.value.message
+    # a sheet_edit is stored when the run finishes, never before: the model is told to finish
+    assert "finish now" in refused.value.message
