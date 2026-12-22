@@ -5,10 +5,12 @@ import { AppTag } from "../inbox/AppTag";
 import { requestOpen } from "../layout/intent";
 import type { InboxItem } from "../types";
 import { age } from "./age";
+import { Block } from "./Block";
 import { Entry } from "./Entry";
 import { lineOf } from "./labFinding";
+import { MachineLines, RunningBlock } from "./RunningBlock";
 import type { OverviewData, ReportTopic, Target } from "./types";
-import { announceOverviewChange, useOverview } from "./useOverview";
+import { announceOverviewChange, useOverview, useRunning } from "./useOverview";
 import { WaitingList } from "./WaitingList";
 
 interface Props {
@@ -20,10 +22,10 @@ interface Props {
 /** Results listed before "show all". */
 const DONE_SHOWN = 8;
 
-/** Start › Overview (#946): what waits for the person, what is done and was not looked at yet, what
- *  the machines reported. A block with nothing in it is not shown. */
+/** Start › Overview (#946): what waits for the person, what runs now, what is done and was not looked
+ *  at yet, what the machines reported. A block with nothing in it is not shown. */
 export function OverviewPage(props: Props) {
-  return <Look {...props}>{(data) => <Blocks api={props.api} data={data} />}</Look>;
+  return <Look {...props}>{(data) => <Blocks {...props} data={data} />}</Look>;
 }
 
 /** Akten › Waiting for you: the same list with the same number. `onOpen`: the page is the one most
@@ -60,50 +62,33 @@ function Look({ api, tick, children }: Props & { children: (data: OverviewData) 
   );
 }
 
-function Blocks({ api, data }: { api: ApiClient; data: OverviewData }) {
+function Blocks({ api, tick, data }: Props & { data: OverviewData }) {
   const { t } = useTranslation();
   const { waiting, done, reports } = data;
+  const now = useRunning(api, tick);
+  const running = now.data?.running ?? [];
+  const empty = ![waiting, running, done, reports].some((x) => x.length > 0);
   // once something waited, its block stays: the last entry still says what the click did
   const [waited, setWaited] = useState(false);
   if (waiting.length > 0 && !waited) setWaited(true);
   return (
     <>
-      {!waiting.length && !done.length && !reports.length && <p className="muted">{t("home.nothingOpen")}</p>}
+      {empty && !now.failed && <p className="muted">{t("home.nothingOpen")}</p>}
       {waited && (
         <Block title={waiting.length > 0 ? t("home.waiting") : null} count={waiting.length}>
           <WaitingList api={api} items={waiting} />
         </Block>
       )}
+      {now.failed && (
+        <p className="bad" role="alert">
+          {t("home.runningFailed")}
+        </p>
+      )}
+      {running.length > 0 && <RunningBlock api={api} items={running} onChanged={now.load} />}
+      <MachineLines machines={now.data?.machines ?? []} />
       {done.length > 0 && <Done api={api} items={done} />}
       {reports.length > 0 && <Reports api={api} topics={reports} />}
     </>
-  );
-}
-
-function Block({
-  title,
-  count,
-  action,
-  children,
-}: {
-  title: string | null;
-  count: number;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <section className="home-block" aria-labelledby={title ? id : undefined}>
-      {title && (
-        <header className="home-head">
-          <h2 id={id}>
-            {title} <span className="home-count">{count}</span>
-          </h2>
-          {action}
-        </header>
-      )}
-      {children}
-    </section>
   );
 }
 

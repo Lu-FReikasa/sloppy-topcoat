@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { usePoll } from "../data/usePoll";
-import type { OverviewData } from "./types";
+import type { OverviewData, RunningData } from "./types";
 
 const POLL_MS = 30_000;
+const RUNNING_MS = 5_000;
 
 /** Something was decided or looked at: every list and the number in the navigation look again. */
 const OVERVIEW_CHANGED = "topcoat:overview-changed";
@@ -14,8 +15,8 @@ export function announceOverviewChange(): void {
 }
 
 /** Calls `load` at once, when the hub says something changed (`tick`), after a decision anywhere in
- *  this tab, and every half minute for what a reconnect of the stream lost. */
-function useLook(load: () => void, tick: number): void {
+ *  this tab, and every `ms` for what the stream does not tell or lost in a reconnect. */
+function useLook(load: () => void, tick: number, ms: number): void {
   useEffect(() => {
     load();
   }, [load, tick]);
@@ -23,26 +24,24 @@ function useLook(load: () => void, tick: number): void {
     window.addEventListener(OVERVIEW_CHANGED, load);
     return () => window.removeEventListener(OVERVIEW_CHANGED, load);
   }, [load]);
-  usePoll(load, POLL_MS);
+  usePoll(load, ms);
 }
 
-interface Overview {
-  data: OverviewData | null;
+interface Look<T> {
+  data: T | null;
   failed: boolean;
   load: () => void;
 }
 
-/** What waits, what is done and what the machines reported. The newest look wins: an answer that
- *  arrives late does not bring a decided thing back. */
-export function useOverview(api: ApiClient, tick: number): Overview {
-  const { i18n } = useTranslation();
-  const language = i18n.language;
-  const [data, setData] = useState<OverviewData | null>(null);
+/** Reads one answer of the hub again and again. The newest look wins: an answer that arrives late
+ *  does not bring a decided thing back. */
+function useAnswer<T>(ask: () => Promise<T>, tick: number, ms: number): Look<T> {
+  const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState(false);
   const newest = useRef(0);
   const load = useCallback(() => {
     const mine = ++newest.current;
-    api.overview(language).then(
+    ask().then(
       (d) => {
         if (mine !== newest.current) return;
         setData(d);
@@ -52,24 +51,27 @@ export function useOverview(api: ApiClient, tick: number): Overview {
         if (mine === newest.current) setFailed(true);
       },
     );
-  }, [api, language]);
-  useLook(load, tick);
+  }, [ask]);
+  useLook(load, tick, ms);
   return { data, failed, load };
+}
+
+/** What waits, what is done and what the machines reported. */
+export function useOverview(api: ApiClient, tick: number): Look<OverviewData> {
+  const { language } = useTranslation().i18n;
+  const ask = useCallback(() => api.overview(language), [api, language]);
+  return useAnswer(ask, tick, POLL_MS);
+}
+
+/** What runs now; asked for more often, since a task or a machine tells nobody how far it is. */
+export function useRunning(api: ApiClient, tick: number): Look<RunningData> {
+  const { language } = useTranslation().i18n;
+  const ask = useCallback(() => api.overviewRunning(language), [api, language]);
+  return useAnswer(ask, tick, RUNNING_MS);
 }
 
 /** The number beside "Overview": the length of the list the page shows (the hub counts it). */
 export function useWaitingCount(api: ApiClient, tick: number): number {
-  const [count, setCount] = useState(0);
-  const newest = useRef(0);
-  const load = useCallback(() => {
-    const mine = ++newest.current;
-    api.overviewCount().then(
-      (c) => {
-        if (mine === newest.current) setCount(c.waiting ?? 0);
-      },
-      () => undefined,
-    );
-  }, [api]);
-  useLook(load, tick);
-  return count;
+  const ask = useCallback(() => api.overviewCount(), [api]);
+  return useAnswer(ask, tick, POLL_MS).data?.waiting ?? 0;
 }

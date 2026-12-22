@@ -230,6 +230,7 @@ export const JSON_ROUTES = {
   "/api/ui/workspaces/memory/agent": AGENT,
   "/api/overview": { waiting: [], done: [], reports: [] },
   "/api/overview/count": { waiting: 0 },
+  "/api/overview/running": { running: [], machines: [] },
   "/api/me": { id: "u", name: "Alex", role: "admin", language: "de" },
   "/api/nodes": [],
   "/api/memory/questions": [],

@@ -2755,7 +2755,7 @@
     "noDescription": "No description yet. Write here what this case is about.",
     "create": "Create",
     "statuses": {
-      "active": "Active",
+      "active": "Open",
       "paused": "Paused",
       "done": "Done",
       "dropped": "Archived",
@@ -4384,6 +4384,23 @@
     }
   },
   "home": {
+    "running": "Running now",
+    "runningFailed": "What runs now could not be loaded.",
+    "stop": "Stop",
+    "stopNamed": "Stop: {{title}}",
+    "stopFailed": "It could not be stopped. Try again.",
+    "machines": "Machines",
+    "machineBusy": "Working",
+    "noModel": "no model loaded",
+    "why": {
+      "node_one": "waits for {{node}}, 1 before it",
+      "node_zero": "waits for {{node}}",
+      "node": "waits for {{node}}, {{count}} before it",
+      "pool_zero": "waits for a free machine",
+      "pool_one": "waits for a free machine, 1 before it",
+      "pool": "waits for a free machine, {{count}} before it",
+      "machine": "waits for a machine"
+    },
     "title": "Overview",
     "loading": "Loading …",
     "loadFailed": "The overview could not be loaded.",
@@ -5174,7 +5191,7 @@
     "board": "Akten",
     "col": {
       "new": "New",
-      "working": "In progress",
+      "working": "Open",
       "waiting": "Waiting for you",
       "done": "Done"
     }

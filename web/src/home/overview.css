@@ -53,11 +53,16 @@
 .home-entry.is-open {
   border-color: var(--accent);
 }
-.home-line {
+.home-row {
   display: flex;
   align-items: center;
+}
+.home-line {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
   gap: 0.6rem;
-  width: 100%;
+  min-width: 0;
   min-height: 2.4rem;
   padding: 0.35rem 0.6rem;
   border: 0;
@@ -104,6 +109,30 @@
 .home-age {
   flex: none;
   white-space: nowrap;
+}
+.home-live {
+  color: var(--ok);
+}
+.home-why {
+  color: var(--warn);
+}
+.home-stop {
+  flex: none;
+  margin-right: 0.4rem;
+}
+/* what stands on the machines: one quiet line each */
+.home-machines {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.85em;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.home-age:empty {
+  display: none;
 }
 .home-card {
   display: grid;
@@ -171,6 +200,7 @@
     flex-basis: calc(100% - 2rem);
   }
   .home-meta {
+    flex-wrap: wrap;
     justify-content: flex-start;
     max-width: 100%;
     padding-left: 1.6rem;

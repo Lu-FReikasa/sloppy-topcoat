@@ -321,6 +321,11 @@ _LINE: dict[str, dict[str, Any]] = {
         "project_digest": ("1 task is overdue", "{n} tasks are overdue"),
         "task_done_blank": "A task of {app} is done",
         "tasks_resumed": "Work continues: {title}",
+        "run_blank": "A task of {app}",
+        "run_confidential": "Work in the confidential case {akte}",
+        "run_test": "Test the fix for {number} {title}",
+        "run_rollout": "Roll out the fix for {number} {title}",
+        "run_digest": ("Take notes from 1 chat", "Take notes from {n} chats"),
     },
     "de": {
         "order": "Den Auftrag {goal} für {repo} freigeben",
@@ -347,6 +352,11 @@ _LINE: dict[str, dict[str, Any]] = {
         "project_digest": ("1 Aufgabe ist überfällig", "{n} Aufgaben sind überfällig"),
         "task_done_blank": "Eine Aufgabe ist fertig ({app})",
         "tasks_resumed": "Es geht weiter: {title}",
+        "run_blank": "Eine Aufgabe ({app})",
+        "run_confidential": "Arbeit in der vertraulichen Akte {akte}",
+        "run_test": "Den Fix für {number} {title} testen",
+        "run_rollout": "Den Fix für {number} {title} ausrollen",
+        "run_digest": ("Notizen aus 1 Chat ziehen", "Notizen aus {n} Chats ziehen"),
     },
 }
 
@@ -409,3 +419,26 @@ def inbox_item(kind: str, title: str, application: str, lang: str) -> str:
     if kind == "tasks_resumed":
         said = re.sub(r"^\d+ task\(s\) continue(?:: )?", "", said) or said
     return clip(str(line[kind]).format(title=said)) if kind in line else said
+
+
+# --- what runs (overview_running.py) ------------------------------------------------------------
+
+
+def run(title: Any, application: str, lang: str) -> str:
+    """What a task or a program works on, in the person's part of its title."""
+    said = clip(without_prompt(title))
+    return said or _LINE[lang]["run_blank"].format(app=app_name(application, lang))
+
+
+def confidential_run(akte: str, lang: str) -> str:
+    return clip(_LINE[lang]["run_confidential"].format(akte=akte))
+
+
+def fix_run(rolling_out: bool, number: str, title: str, lang: str) -> str:
+    line = _LINE[lang]["run_rollout" if rolling_out else "run_test"]
+    return clip(line.format(number=number, title=title))
+
+
+def digest_run(chats: int, lang: str) -> str:
+    one, many = _LINE[lang]["run_digest"]
+    return str(one if chats == 1 else many.format(n=chats))

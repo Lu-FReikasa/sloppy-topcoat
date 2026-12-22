@@ -72,5 +72,47 @@ class OverviewOut(Answer):
     reports: list[ReportTopic]
 
 
+class RunningReason(Answer):
+    """For what a piece of work waits: ``node`` (its place on one machine, ``ahead`` before it),
+    ``pool`` (the first free one of ``nodes``) or ``machine`` (one that can take it)."""
+
+    code: Literal["node", "pool", "machine"]
+    node: str | None = None
+    nodes: list[str] | None = None
+    ahead: int | None = None
+
+
+class RunningStop(Answer):
+    kind: Literal[
+        "task", "program"
+    ]  # POST /api/agent/tasks/{id}/cancel | /api/research/runs/{id}/stop
+    id: str
+
+
+class RunningItem(Answer):
+    kind: Literal["task", "program", "fix", "digest"]
+    ref_id: str
+    title: str
+    application: str
+    since: str | None
+    nodes: list[str]  # the machines it works on now
+    reason: RunningReason | None
+    akte: WaitingAkte | None
+    open: dict[str, Any]
+    stop: RunningStop | None  # None: it cannot be stopped from here
+
+
+class MachineLine(Answer):
+    name: str
+    state: str
+    models: list[str]  # loaded now
+    busy: bool
+
+
+class OverviewRunning(Answer):
+    running: list[RunningItem]
+    machines: list[MachineLine]  # an admin's view; empty for everybody else
+
+
 class OverviewCount(Answer):
     waiting: int
