@@ -551,7 +551,7 @@ def test_reading_a_sheet_is_no_order_to_sheets() -> None:
     state = {**raw, "needs": "machines", "changes": False, "action": "answer", "to": "none"}
     got = secretary.parse_route({**state, "topic": "What is the status of vm-docker?"})
     assert got is not None and got.hands_on and got.to == "admin"
-    got = secretary.parse_route({**state, "topic": ""})
+    got = secretary.parse_route({**state, "topic": "any"})
     assert got is not None and got.looks
 
 
