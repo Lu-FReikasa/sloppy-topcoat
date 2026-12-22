@@ -158,22 +158,83 @@ def test_every_module_that_checks_a_click_or_a_sign_in_is_core() -> None:
     assert [p for p in checking if not fx.core_paths(f"diff --git a/{p} b/{p}\n")] == []
 
 
+# where a release of the person is still valid, a mandate is looked up, or a deny list is read
+_LIMITS = re.compile(r"\.revoked_at\b|\.find_mandate\(|deny\.json|\bdeny\(")
+
+
+def test_every_module_that_reads_a_release_or_a_deny_list_is_core() -> None:
+    root = Path(__file__).resolve().parents[2]
+    package = root / "hub" / "src" / "topcoat_hub"
+    reading = sorted(
+        str(p.relative_to(root)).replace("\\", "/")
+        for p in package.rglob("*.py")
+        if _LIMITS.search(p.read_text(encoding="utf-8"))
+    )
+    for name in ("project_mandates", "folder_releases", "desktop_guide", "issue_probes"):
+        assert f"hub/src/topcoat_hub/{name}.py" in reading  # the pattern still finds them
+    assert [p for p in reading if not fx.core_paths(f"diff --git a/{p} b/{p}\n")] == []
+
+
 @pytest.mark.parametrize(
     "path",
     [
         "hub/src/topcoat_hub/screen_reads.py",
+        "hub/src/topcoat_hub/memory_filter.py",
+        "hub/src/topcoat_hub/internal_names.py",
+        "hub/src/topcoat_hub/api/folder_releases.py",
+        "proto/desktop/deny.json",
+        "proto/desktop/settings-pages.json",
+        "proto/files/release-deny.json",
         "hub/src/topcoat_hub/sheet_scope.py",
         "hub/src/topcoat_hub/chat_tools.py",
         "hub/src/topcoat_hub/blocks/bindings.py",
         "hub/src/topcoat_hub/ui/assets.py",
         "hub/src/topcoat_hub/api/assets.py",
         "web/src/api/client.ts",
+        "hub/src/topcoat_hub/report_class.py",
+        "hub/src/topcoat_hub/serve.py",
+        "hub/src/topcoat_hub/protocol.py",
+        "hub/src/topcoat_hub/stack_parts.py",
+        "hub/src/topcoat_hub/node_actions.py",
+        "hub/src/topcoat_hub/fix_selftest.py",
+        "hub/src/topcoat_hub/devrepos.py",
+        "hub/src/topcoat_hub/releases.py",
+        "hub/src/topcoat_hub/updates.py",
+        "hub/src/topcoat_hub/api/updates.py",
+        "proto/v1/action.schema.json",
+        "proto/capabilities.json",
+        "proto/ui/applications.json",
+        "proto/ui/theme.schema.json",
+        "web/src/shell/TrustedSurface.tsx",
+        "web/src/shell/trustedStyle.ts",
+        "web/src/releases/ReleasesPage.tsx",
+        "web/src/releases/sign.ts",
     ],
 )
 def test_rules_without_a_check_call_are_core_too(path: str) -> None:
     # these hold a rule rather than a check the pattern above finds: a removal from the list must
     # be a decision, not an accident
     assert fx.core_paths(f"diff --git a/{path} b/{path}\n") == [path]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "hub/src/topcoat_hub/agent_loop.py",
+        "hub/src/topcoat_hub/project_results.py",
+        "hub/src/topcoat_hub/api/chat.py",
+        "proto/ui/gui-map.json",
+        "proto/ui/theme-guide.md",
+        "proto/agents/research.json",
+        "web/src/i18n/en.json",
+        "web/src/releases/releases.css",
+        "web/src/shell/GuideSteps.tsx",
+    ],
+)
+def test_ordinary_modules_stay_open_to_a_roll_out(path: str) -> None:
+    root = Path(__file__).resolve().parents[2]
+    assert (root / path).exists()
+    assert fx.core_paths(f"diff --git a/{path} b/{path}\n") == []
 
 
 # --- the service with a workshop that only answers ------------------------------------------------
