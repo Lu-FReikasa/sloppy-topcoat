@@ -321,7 +321,7 @@ async def test_a_confidential_akte_is_named_and_nothing_of_it(
             text("UPDATE projects SET confidential = true WHERE id = :i"), {"i": project.id}
         )
     entry = waits(client, "question", asked.id)
-    assert entry["title"] == "Doctor: something waits for you in this confidential Akte"
+    assert entry["title"] == "Doctor: something waits for you in this confidential case"
     assert entry["summary"] == ""
 
 
