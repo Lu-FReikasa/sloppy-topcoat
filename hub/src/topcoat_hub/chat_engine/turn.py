@@ -61,6 +61,9 @@ class Turn:
     # The question mentions the machine world without clearly asking about the user's own: it is
     # answered plainly and the browser offers a check (``meta.check_offer``).
     check_offer: bool = False
+    # the answer of a check as the model wrote it, with the references ("[live E1, E2]") the person
+    # does not see: the hub's own checks of the answer read them (answer_guard, citation_check)
+    written: str = ""
     # a server check ran in this turn: its findings back what the answer says (answer_guard)
     checked: bool = False
     # The model is offered ``look_at_my_systems`` in this turn and decides itself (E3-04); the

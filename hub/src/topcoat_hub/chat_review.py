@@ -456,13 +456,15 @@ class ChatReviewer:
         message_id: int,
         model: str | None,
         node: str | None,
+        cited: str = "",
     ) -> None:
         """An answer was just given: the hub checks its citations at once, without a model
-        (citation_check.py)."""
+        (citation_check.py). ``cited``: the answer as the model wrote it, with its references;
+        the stored one no longer holds them."""
         if not self._step().on:
             return
         row = SimpleNamespace(
-            id=message_id, cid=conversation_id, uid=user_id, model=model, node=node
+            id=message_id, cid=conversation_id, uid=user_id, model=model, node=node, cited=cited
         )
         spawn(self._check_citations(row))
 
@@ -485,7 +487,8 @@ class ChatReviewer:
             results = await self.evidence(row.uid, found.agent_task_id)
             if not results:
                 return  # nothing was checked: no light that would look like "checked and fine"
-            findings = citation_check.unbacked(found.content or "", results)
+            written = getattr(row, "cited", "") or found.content or ""
+            findings = citation_check.unbacked(written, results)
             loop = await self._repeated_result(row)
             if loop is not None:
                 findings.append(loop)
