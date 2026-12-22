@@ -8,10 +8,11 @@ import {
 } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
+import { createHubEvents } from "../data/hubEvents";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import type { ChatMessage, WorkCard } from "../types";
 import {
-  CARD_REFRESH_MAX_MS,
+  CARD_EVENT_GAP_MS,
   CARD_REFRESH_MS,
   placeCards,
   useWorkCards,
@@ -83,6 +84,27 @@ describe("WorkCardView", () => {
     );
     expect(screen.getByText(/Bescheid, wenn es fertig ist/)).toBeTruthy();
     expect(screen.queryByTestId("work-card-result")).toBeNull();
+  });
+
+  it("says what an order at work is doing, and on which machine", () => {
+    const { rerender } = render(
+      <WorkCardView
+        card={card({ step: { code: "waking", node: "node-nvidia" } })}
+      />,
+    );
+    const state = () => screen.getByTestId("work-card-state").textContent;
+    expect(state()).toBe("Weckt node-nvidia");
+    rerender(
+      <WorkCardView
+        card={card({ status: "running", step: { code: "writing", node: null } })}
+      />,
+    );
+    expect(state()).toBe("Schreibt die Änderung");
+    // waits for a free place, not for a machine: the state says it
+    rerender(
+      <WorkCardView card={card({ step: { code: "queued", node: null } })} />,
+    );
+    expect(state()).toBe("Wartet in der Warteschlange");
   });
 
   it("shows a finished task's summary and no promise to report", () => {
@@ -168,7 +190,7 @@ describe("WorkCardView", () => {
 });
 
 describe("useWorkCards", () => {
-  it("asks again while a task is open, ever less often, and stops once all are closed", async () => {
+  it("asks again every ten seconds while a task is open, and stops once all are closed", async () => {
     vi.useFakeTimers();
     try {
       let status: WorkCard["status"] = "running";
@@ -186,23 +208,150 @@ describe("useWorkCards", () => {
       expect(looks()).toBe(1);
       expect(result.current[0]?.status).toBe("running");
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(CARD_REFRESH_MS);
+        await vi.advanceTimersByTimeAsync(CARD_REFRESH_MS * 5);
       });
-      expect(looks()).toBe(2);
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(CARD_REFRESH_MS); // the next wait is twice as long
-      });
-      expect(looks()).toBe(2);
+      expect(looks()).toBe(6); // a long task is asked about as often as a short one
       status = "done";
       await act(async () => {
         await vi.advanceTimersByTimeAsync(CARD_REFRESH_MS);
       });
-      expect(looks()).toBe(3);
       expect(result.current[0]?.status).toBe("done");
+      const closed = looks();
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(CARD_REFRESH_MAX_MS * 2);
+        await vi.advanceTimersByTimeAsync(CARD_REFRESH_MS * 20);
       });
-      expect(looks()).toBe(3); // nothing open: no more looks
+      expect(looks()).toBe(closed); // nothing open: no more looks
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the end at once when the hub says the order changed", async () => {
+    vi.useFakeTimers();
+    try {
+      let status: WorkCard["status"] = "running";
+      const mock = mockFetch({
+        "GET /api/conversations/c1/orders?language=de": () =>
+          jsonResponse([card({ status })]),
+      });
+      const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+      const bus = createHubEvents();
+      const { result } = renderHook(() =>
+        useWorkCards(api, "c1", true, 0, 0, bus),
+      );
+      const looks = () =>
+        mock.calls.filter((c) => c.url.includes("/orders")).length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      const tell = (conversation_id: string) =>
+        act(async () => {
+          bus.publish({
+            event: "order_changed",
+            data: JSON.stringify({ id: "o1", conversation_id }),
+          });
+          await vi.advanceTimersByTimeAsync(0);
+        });
+      await tell("another");
+      expect(looks()).toBe(1);
+      status = "done";
+      await tell("c1");
+      expect(result.current[0]?.status).toBe("done");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks again when the order changed while an answer was on its way", async () => {
+    vi.useFakeTimers();
+    try {
+      const answers: ((cards: WorkCard[]) => void)[] = [];
+      const api = {
+        conversationOrders: () =>
+          new Promise<WorkCard[]>((resolve) => answers.push(resolve)),
+      } as unknown as ApiClient;
+      const bus = createHubEvents();
+      const { result } = renderHook(() =>
+        useWorkCards(api, "c1", true, 0, 0, bus),
+      );
+      await act(async () => {
+        bus.publish({
+          event: "order_changed",
+          data: JSON.stringify({ conversation_id: "c1" }),
+        });
+        answers[0]!([card({ status: "running" })]); // read before the change
+        await vi.advanceTimersByTimeAsync(CARD_EVENT_GAP_MS);
+      });
+      expect(answers).toHaveLength(2);
+      await act(async () => {
+        answers[1]!([card({ status: "done" })]);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current[0]?.status).toBe("done");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the card of a proposal that is stored after the order was answered", async () => {
+    vi.useFakeTimers();
+    try {
+      // an employee may answer with its message first and propose in its finish, a turn later
+      let release_for: string | null = null;
+      const mock = mockFetch({
+        "GET /api/conversations/c1/orders?language=de": () =>
+          jsonResponse([card({ status: "done", release_for })]),
+      });
+      const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+      const bus = createHubEvents();
+      const { result } = renderHook(() =>
+        useWorkCards(api, "c1", true, 0, 0, bus),
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current[0]?.release_for).toBeNull();
+      release_for = "t1";
+      await act(async () => {
+        bus.publish({
+          event: "agent_proposal",
+          data: JSON.stringify({ id: "p1", task_id: "t1", status: "pending" }),
+        });
+        await vi.advanceTimersByTimeAsync(CARD_EVENT_GAP_MS);
+      });
+      expect(result.current[0]?.release_for).toBe("t1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("follows the steps of a run, but at most once a second, and only while one is open", async () => {
+    vi.useFakeTimers();
+    try {
+      let status: WorkCard["status"] = "running";
+      const mock = mockFetch({
+        "GET /api/conversations/c1/orders?language=de": () =>
+          jsonResponse([card({ status })]),
+      });
+      const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+      const bus = createHubEvents();
+      renderHook(() => useWorkCards(api, "c1", true, 0, 0, bus));
+      const looks = () =>
+        mock.calls.filter((c) => c.url.includes("/orders")).length;
+      const steps = () =>
+        act(async () => {
+          for (let i = 0; i < 20; i++)
+            bus.publish({ event: "agent_step", data: "{}" });
+          await vi.advanceTimersByTimeAsync(CARD_EVENT_GAP_MS);
+        });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      status = "done";
+      await steps();
+      expect(looks()).toBe(2);
+      await steps();
+      expect(looks()).toBe(2); // the task is over
     } finally {
       vi.useRealTimers();
     }
@@ -232,7 +381,7 @@ describe("useWorkCards", () => {
       expect(looks()).toBe(2); // this one failed
       down = false;
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(CARD_REFRESH_MS * 2);
+        await vi.advanceTimersByTimeAsync(CARD_REFRESH_MS);
       });
       expect(looks()).toBe(3); // asked again all the same
     } finally {
@@ -257,7 +406,7 @@ describe("useWorkCards", () => {
       const looks = () =>
         mock.calls.filter((c) => c.url.includes("/orders")).length;
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(CARD_REFRESH_MAX_MS);
+        await vi.advanceTimersByTimeAsync(CARD_REFRESH_MS * 12);
       });
       expect(looks()).toBe(1); // nothing open: no more looks
       rerender({ kick: 1 });
@@ -325,6 +474,39 @@ describe("WorkCardView with a folder release (D137)", () => {
     expect(await screen.findAllByTestId("proposal")).toHaveLength(1);
   });
 
+  it("shows a place to open as a suggestion, never as a change that was made", async () => {
+    const mock = mockFetch({
+      [`GET /api/agent/tasks/${TASK}/proposals`]: [
+        proposal({
+          kind: "open_place",
+          capability: "files.show",
+          input: {
+            place: "file",
+            path: "/srv/web/config.yml",
+            from: 5,
+            to: 5,
+            old: "  size: 10",
+            new: "  size: 20",
+          },
+          preview: "-  size: 10\n+  size: 20",
+          expires_at: null,
+        }),
+      ],
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(
+      <WorkCardView
+        api={api}
+        card={card({ status: "done", release_for: TASK })}
+      />,
+    );
+    expect(await screen.findAllByTestId("proposal")).toHaveLength(1);
+    const said = screen.getByTestId("task-proposals").textContent ?? "";
+    expect(said).toContain("Nur ein Vorschlag: Es wurde nichts geändert.");
+    expect(said).toContain("Die vorgeschlagene Änderung: Du machst sie selbst");
+    expect(said).not.toContain("Ausführen");
+  });
+
   it("shows the employee's release card on the work card, and only that card", async () => {
     const mock = mockFetch({
       [`GET /api/agent/tasks/${TASK}/proposals`]: [
@@ -352,6 +534,16 @@ describe("WorkCardView with a folder release (D137)", () => {
       "Es wird nichts gelesen",
     );
     expect(mock.calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+
+  it("says it waits for the person while the change on it is open, and done after the click", () => {
+    const open = card({ status: "done", awaits_click: true });
+    const { rerender } = render(<WorkCardView card={open} />);
+    expect(screen.getByTestId("work-card-state").textContent).toBe(
+      "Wartet auf dich",
+    );
+    rerender(<WorkCardView card={{ ...open, awaits_click: false }} />);
+    expect(screen.getByTestId("work-card-state").textContent).toBe("Fertig");
   });
 
   it("asks for no proposals when the task proposed no release", async () => {

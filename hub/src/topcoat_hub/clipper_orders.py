@@ -108,12 +108,16 @@ def payload_from(drafted: dict[str, Any], fallback_goal: str, repos: list[str]) 
     }
 
 
-async def _quotes(state: Any, user: CurrentUser, conversation_id: uuid.UUID) -> str:
+async def _quotes(
+    state: Any, user: CurrentUser, conversation_id: uuid.UUID, before: int | None = None
+) -> str:
     async with state.sessionmaker() as db:
         shown = [
             m
             for m in await ChatStore(db, user.uuid).messages(conversation_id)
-            if m.role in ("user", "assistant") and m.content.strip()
+            if m.role in ("user", "assistant")
+            and m.content.strip()
+            and (before is None or m.id < before)
         ][-CONTEXT_MESSAGES:]
     return "\n".join(f"{m.role}: {m.content[:QUOTE_CHARS]}" for m in shown) or "(no conversation)"
 
@@ -148,9 +152,11 @@ async def draft(
     request: str,
     akte_id: uuid.UUID | None,
     chat_message_id: int | None,
+    before: int | None = None,
 ) -> Drafted:
     """Draft the order of the person's request in ``akte_id`` (Secretary when ``None``) and
-    remember it. ``model`` writes the draft (the model of this conversation)."""
+    remember it. ``model`` writes the draft (the model of this conversation) from the messages
+    before ``before`` (an answer that is being replaced is not quoted)."""
     from topcoat_hub.message_service import MessageService
 
     repos = await writable_repos(state, user)
@@ -158,7 +164,7 @@ async def draft(
         raise OrderDraftError(
             "no_repository", "there is no repository the workshop may build a branch in"
         )
-    shown = await _quotes(state, user, conversation_id)
+    shown = await _quotes(state, user, conversation_id, before)
     asked = (
         f"The request: {request or '(see the conversation)'}\n"
         f"Repositories the workshop may build in: {', '.join(repos)}\n\n"

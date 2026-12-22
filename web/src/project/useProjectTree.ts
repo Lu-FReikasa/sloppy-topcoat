@@ -27,13 +27,9 @@ export const TEMPLATES = "templates";
 export const SETTINGS = "settings";
 
 type Layout = "list" | "table" | "board" | "calendar" | "gantt";
-export const LAYOUTS: readonly Layout[] = [
-  "list",
-  "table",
-  "board",
-  "calendar",
-  "gantt",
-];
+const LAYOUTS: readonly Layout[] = ["list", "table", "board"];
+/** The layouts of the planning functions, behind the person's switch. */
+const PLANNING_LAYOUTS: readonly Layout[] = ["calendar", "gantt"];
 
 type WipLimits = Partial<Record<ProjectTaskStatus, number>>;
 
@@ -47,15 +43,22 @@ interface TreeRow {
 /** The left column and the selected project's tree: the project list, which entry is selected
  *  (a project, or Today/Templates/Trash/Settings), the loaded project with its nodes, which nodes
  *  are folded, the layout, the filter and sort rule with the hub's answer, saved views and WIP
- *  limits. Keeps the loaded project current (live changes, a running task, pending change sets).
- *  `fail` shows an error on the page. */
-export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
+ *  limits. Without `planning` the calendar and Gantt are not offered (a saved view of one opens as
+ *  a list) and the limits are kept but not used. Keeps the loaded project current (live changes, a
+ *  running task, pending change sets). `fail` shows an error on the page. */
+export function useProjectTree(
+  api: ApiClient,
+  fail: (err: unknown) => void,
+  planning: boolean,
+) {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [closed, setClosed] = useState<Set<string>>(new Set());
-  const [layout, setLayout] = useState<Layout>("list");
+  const [chosenLayout, setLayout] = useState<Layout>("list");
+  const layouts = planning ? [...LAYOUTS, ...PLANNING_LAYOUTS] : LAYOUTS;
+  const layout = layouts.includes(chosenLayout) ? chosenLayout : "list";
   const [showReplaced, setShowReplaced] = useState(false);
   const [pendingSets, setPendingSets] = useState(0);
   const [filter, setFilter] = useState("");
@@ -216,9 +219,11 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
     setClosed((prev) => new Set(prev).add(id));
   };
 
-  /** Select an entry of the left column; the tree's folds, filter and limits start afresh. */
+  /** Select an entry of the left column; the tree starts afresh: a list, its folds, no filter,
+   *  no limits. */
   const select = (id: string) => {
     setSelected(id);
+    setLayout("list");
     setOpened(new Set());
     setClosed(new Set());
     setFilter("");
@@ -242,8 +247,8 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
   };
 
   const pickView = (view: ProjectSavedView) => {
-    if ((LAYOUTS as readonly string[]).includes(view.type))
-      setLayout(view.type as Layout);
+    const known: readonly string[] = [...LAYOUTS, ...PLANNING_LAYOUTS];
+    if (known.includes(view.type)) setLayout(view.type as Layout);
     const wip = (view.config?.wip ?? {}) as WipLimits;
     setLimits(wip);
     applyFilter(view.filter, view.sort);
@@ -329,6 +334,7 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
     now,
     collapsed,
     toggleNode,
+    layouts,
     layout,
     setLayout,
     showReplaced,

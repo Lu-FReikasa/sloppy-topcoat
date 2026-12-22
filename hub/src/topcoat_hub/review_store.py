@@ -57,8 +57,11 @@ class ReviewStore:
             )
         ) is not None
 
-    async def pending_for_agent(self, conversation_id: uuid.UUID) -> Sequence[ChatReview]:
-        """Findings of this chat the agent has not been given yet, oldest first."""
+    async def pending_for_agent(
+        self, conversation_id: uuid.UUID, before: int | None = None
+    ) -> Sequence[ChatReview]:
+        """Findings of this chat (on answers before the message ``before``) the agent has not been
+        given yet, oldest first."""
         rows = await self.db.scalars(
             select(ChatReview)
             .where(
@@ -66,6 +69,7 @@ class ReviewStore:
                 ChatReview.conversation_id == conversation_id,
                 ChatReview.verdict != "ok",
                 ChatReview.told_agent.is_(False),
+                *([ChatReview.message_id < before] if before is not None else []),
             )
             .order_by(ChatReview.message_id)
         )
