@@ -32,6 +32,14 @@ export function formatDateTime(iso: string | null, locale: string): string | nul
   return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "medium" }).format(d);
 }
 
+/** The same without the seconds, for lists a person reads. */
+export function formatDateMinute(iso: string | null, locale: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(d);
+}
+
 /** Byte count as "850 MB" or "1,2 GB" (decimal units, like model sizes). */
 export function formatBytes(bytes: number, locale: string): string {
   if (bytes < 1e9) return `${formatInt(bytes / 1e6, locale)} MB`;

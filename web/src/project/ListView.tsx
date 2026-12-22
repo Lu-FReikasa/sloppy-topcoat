@@ -67,7 +67,7 @@ export function ListView({
                 }
                 onClick={() => onToggle(n.id)}
               >
-                {collapsed.has(n.id) ? `▸ ${childCount}` : "▾"}
+                {collapsed.has(n.id) ? `▸\u00a0${childCount}` : "▾"}
               </button>
             ) : (
               <span className="project-toggle" aria-hidden="true" />

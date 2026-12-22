@@ -89,6 +89,9 @@ export interface UiPrefs {
    *  with its own. Older hubs leave it out. */
   colours?: Record<string, TunedValues | null>;
   desktop: DesktopPrefs;
+  /** The planning functions of the Akten page (calendar, Gantt, templates, reminders, estimates,
+   *  start date, column limits) show. Older hubs leave it out: they do not. */
+  planning?: boolean;
   /** What the person calls the assistant; empty = the default. Older hubs leave it out. */
   assistant_name?: string;
 }
