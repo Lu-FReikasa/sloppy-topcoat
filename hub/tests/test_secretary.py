@@ -553,7 +553,8 @@ def test_reading_a_sheet_is_no_order_to_sheets() -> None:
     assert got is not None and got.hands_on and got.to == "admin"
     for no_task in ("", "any"):
         got = secretary.parse_route({**state, "topic": no_task})
-        assert got is not None and got.looks
+        # no order yet: the chat fills in the message's own words (answer._settled_route)
+        assert got is not None and (got.action, got.to, got.topic) == ("hand_on", "admin", "")
 
 
 @pytest.mark.parametrize(

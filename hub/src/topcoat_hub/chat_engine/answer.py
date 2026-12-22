@@ -2460,6 +2460,8 @@ def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Ro
             topic=topic or project_issues.title_of(open_.said),
             questions=(),
         )
+    if decision is not None and decision.action == "hand_on" and not decision.topic:
+        decision = replace(decision, topic=project_issues.title_of(text))
     if gui_question.asks_gui(text):
         # "Wie benenne ich einen Node um?" asks for the way, it is no order to Administration
         return replace(decision or secretary.Route("answer"), action="look")
