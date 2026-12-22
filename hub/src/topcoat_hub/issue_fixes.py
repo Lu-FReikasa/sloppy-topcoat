@@ -89,8 +89,17 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/redaction.py",
     # the secret patterns redaction and the audit rely on
     "hub/src/topcoat_hub/memory_filter.py",
+    # the class of a report: what passes on only with an approval
+    "hub/src/topcoat_hub/report_class.py",
     "hub/src/topcoat_hub/nodeauth.py",
     "hub/src/topcoat_hub/tls.py",
+    # the start of the hub: TLS, the limits before a sign-in
+    "hub/src/topcoat_hub/serve.py",
+    # what a message must look like, and what a new node may do
+    "hub/src/topcoat_hub/protocol.py",
+    "hub/src/topcoat_hub/stack_parts.py",
+    # the actions of a node a card may name (D134)
+    "hub/src/topcoat_hub/node_actions.py",
     "hub/src/topcoat_hub/proposals.py",
     "hub/src/topcoat_hub/card_nonce.py",
     "hub/src/topcoat_hub/issue_fixes.py",
@@ -117,6 +126,17 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/project_mandates.py",
     "hub/src/topcoat_hub/folder_releases.py",
     "hub/src/topcoat_hub/api/folder_releases.py",
+    # what runs inside a mandate without a click each time (the guard test finds new ones)
+    "hub/src/topcoat_hub/fix_selftest.py",
+    "hub/src/topcoat_hub/issue_probes.py",
+    "hub/src/topcoat_hub/message_service.py",
+    "hub/src/topcoat_hub/vorhaben.py",
+    # which repositories the workshop may change, and with which test commands (D52)
+    "hub/src/topcoat_hub/devrepos.py",
+    # releases and their signatures (D50, D80)
+    "hub/src/topcoat_hub/releases.py",
+    "hub/src/topcoat_hub/updates.py",
+    "hub/src/topcoat_hub/api/updates.py",
     # what a guide may open and point at (D131)
     "hub/src/topcoat_hub/desktop_guide.py",
     # uploads are decoded and re-encoded, and served in a sandbox
@@ -140,11 +160,23 @@ SECURITY_CORE = (
     # the deny lists and the pages a guide may open
     "proto/desktop/",
     "proto/files/",
+    # what the modules above check against: messages, capabilities per role, applications for
+    # admins only, themes
+    "proto/v1/",
+    "proto/capabilities.json",
+    "proto/ui/applications.json",
+    "proto/ui/theme.schema.json",
     "web/src/auth.ts",
     # sends the card nonce with every confirming request
     "web/src/api/client.ts",
     "web/src/desktop/theme.ts",
     "web/src/desktop/themeAssets.ts",
+    # the approval cards' own surface, out of a theme's reach (D113)
+    "web/src/shell/TrustedSurface.tsx",
+    "web/src/shell/trustedStyle.ts",
+    # a release is signed in the browser (D80)
+    "web/src/releases/ReleasesPage.tsx",
+    "web/src/releases/sign.ts",
 )
 MAX_EDITS = 30
 MAX_BYTES = 300_000
