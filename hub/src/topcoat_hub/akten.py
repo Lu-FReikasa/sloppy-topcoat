@@ -449,7 +449,7 @@ async def read_in_turn(db: AsyncSession, user_id: uuid.UUID, message_id: int) ->
 SCREEN_TEXT = "(from the screen: the person reads it on the Akte's own page)"
 
 
-def _said(text: str) -> str:
+def said(text: str) -> str:
     """A text of an Akte for the model: one line, secrets masked."""
     from topcoat_hub import result_forms
 
@@ -489,7 +489,7 @@ async def _verlauf_lines(
             and e.agent_task_id not in tasks
             and (e.node_id is None or (e.node_id in known and e.node_id not in screen))
         )
-        title = f": {_said(e.node_title)}" if e.node_title and shown else ""
+        title = f": {said(e.node_title)}" if e.node_title and shown else ""
         out.append(f"- {e.at:%Y-%m-%d %H:%M} {e.kind}{title}")
     return out
 
@@ -530,7 +530,7 @@ async def read_block(
 
     if project.description.strip():
         closed = not marked and await screen_reads.titles_marked(db, user_id, {project_id})
-        description = SCREEN_TEXT if closed else _said(project.description)
+        description = SCREEN_TEXT if closed else said(project.description)
         out.append("Description: " + description[:READ_BODY_CHARS])
     out.append("Kurzlage (its orders, newest first):")
     out += await kurzlage_lines(db, user_id, project_id)
@@ -544,9 +544,9 @@ async def read_block(
         if screen is None or n.id in screen:
             entries.append(line + SCREEN_TEXT + state)
             continue
-        line += _said(n.title) + state
+        line += said(n.title) + state
         if n.kind == "report" and n.body.strip():
-            line += " — " + _said(n.body)[:READ_BODY_CHARS]
+            line += " — " + said(n.body)[:READ_BODY_CHARS]
         entries.append(line)
     out.append("Entries:" if entries else "Entries: none yet")
     out += entries
