@@ -1256,13 +1256,13 @@ describe("pointing at code (E8-01)", () => {
     await waitFor(() => expect(input.value).toBe("Wie wurde das beantwortet?"));
   });
 
-  it("shows the number of a message and ⋯ under it, the two ways to point at it behind ⋯ (D140)", async () => {
+  it("shows ⋯ under a message and no number, the two ways to point at it behind ⋯ (D140)", async () => {
     setup({
       ...CONV,
       messages: [msg(1, "user", "Hallo"), msg(2, "assistant", "Hi")],
     });
-    expect(await screen.findByText("#2")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Mehr zu dieser Nachricht" })).toHaveLength(2);
+    expect(await screen.findAllByRole("button", { name: "Mehr zu dieser Nachricht" })).toHaveLength(2);
+    expect(screen.queryByText("#2")).toBeNull();
     expect(screen.queryByRole("button", { name: "In Entwicklung untersuchen" })).toBeNull();
   });
 
@@ -1284,7 +1284,7 @@ describe("pointing at code (E8-01)", () => {
     // one per answer, in the line with the answer's time and number, none under the question
     expect(screen.getAllByRole("button", { name: "Prüfen" })).toHaveLength(1);
     const footer = ask.closest(".message-line");
-    expect(footer?.textContent).toContain("#2");
+    expect(footer?.textContent).not.toContain("#2");
     fireEvent.click(ask);
     await waitFor(() =>
       expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/messages/2/check?language=de")).toBe(true),
