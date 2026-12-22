@@ -199,11 +199,10 @@ def test_a_login_is_used_once(hub: TestClient, fake: FakeIssuer) -> None:
     assert error_of(again) == "login_expired"
 
 
-def test_another_state_is_refused(hub: TestClient, fake: FakeIssuer) -> None:
+@pytest.mark.parametrize("state", ["forged", "gefälscht"])
+def test_another_state_is_refused(hub: TestClient, fake: FakeIssuer, state: str) -> None:
     hub.get("/api/auth/login", follow_redirects=False)
-    r = hub.get(
-        "/api/auth/callback", params={"state": "forged", "code": "c"}, follow_redirects=False
-    )
+    r = hub.get("/api/auth/callback", params={"state": state, "code": "c"}, follow_redirects=False)
     assert error_of(r) == "bad_state"
 
 

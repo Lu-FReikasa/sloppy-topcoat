@@ -177,7 +177,7 @@ async def user_of_token(
         key.last_used_at = func.now()
         await db.commit()
         return CurrentUser(id=str(user.id), name=user.name, role=user.role, via_key=True)
-    if not expected or not hmac.compare_digest(token, expected):
+    if not expected or not same_secret(token, expected):
         return None
     user = (await db.execute(select(User).where(User.id == DEV_ADMIN_ID))).scalar_one_or_none()
     if user is None:
@@ -305,9 +305,20 @@ async def person_user(user: CurrentUser = Depends(api_user)) -> CurrentUser:
     return user
 
 
+def _secret_bytes(value: str) -> bytes:
+    """A client may send any text as its secret, half a surrogate pair (JSON's ``\\ud800``) too: it
+    matches nothing, but it must not raise."""
+    return value.encode("utf-8", "surrogatepass")
+
+
+def same_secret(given: str, expected: str) -> bool:
+    """Compared in constant time, as bytes: ``compare_digest`` refuses text that is not ASCII."""
+    return hmac.compare_digest(_secret_bytes(given), _secret_bytes(expected))
+
+
 def hash_secret(value: str) -> str:
     """SHA-256 is fine here: pairing codes are high-entropy random values."""
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+    return hashlib.sha256(_secret_bytes(value)).hexdigest()
 
 
 def bearer_token(headers: Mapping[str, str]) -> str | None:

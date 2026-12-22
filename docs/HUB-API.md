@@ -326,7 +326,7 @@ globs to the fixed exclude list):
 
 | capability | input | output |
 |---|---|---|
-| `docs.list` | `root?` (one of `docs_roots`, optional with a single root), `limit?` (≤ 1500, default 500), `after?` (path cursor) | `files[]` (`path` relative with `/`, `size`, `mtime`), `total`, `excluded` (a count, never names), `truncated`, `next_after`, `walk_limited` |
+| `docs.list` | `root?` (one of `docs_roots`, optional with a single root), `limit?` (≤ 1500, default 500), `after?` (path cursor) | `files[]` (`path` relative with `/`, `size`, `mtime`, `too_large` only on a file over 1 MiB, which `docs.read` refuses), `total`, `excluded` (a count, never names), `truncated`, `next_after`, `walk_limited` |
 | `docs.read` | `root?`, `path`, `offset?` | one page (≤ 24 KiB, cut at a line and at a character): `path`, `offset`, `size`, `mtime`, `content` (secrets masked), `masked`, `next_offset` (null at the end) |
 
 Only `.md`, `.markdown`, `.txt`; links are never followed and nothing outside the root is read;
@@ -348,7 +348,7 @@ while `TOPCOAT_EMBEDDING_MODEL` is unset the word-hashing stand-in is used (the 
 
 | route | |
 |---|---|
-| `GET /api/knowledge/sources` | the sources the caller may search (own and shared); `root`/`error` only for the owner |
+| `GET /api/knowledge/sources` | the sources the caller may search (own and shared); `root`/`error` only for the owner. `error` on a `ready` source names the files that could not be read and were skipped |
 | `POST /api/knowledge/sources` | admin (dev token): `{name, node, root?, visibility}`; asks the node once (`docs.list`), 404 `unknown_node`, 422 `root_refused`; indexing starts in the background |
 | `GET /api/knowledge/sources/{id}` | one source; the owner also gets `blocked_files` (`path`, `rules`, `chunks`: what the secret filter held back) |
 | `POST /api/knowledge/sources/{id}/reindex`, `DELETE …` | admin, owner only |
@@ -727,7 +727,7 @@ capability call). Then, in any order, each request with an `id` of the client's 
 | `{"type": "speak", "id", "text" (1–8000 characters), "conversation_id"?, "incognito"?: bool}` | per piece `{"type": "audio", "id", "seq", "format": "wav", "text", "bytes"}` and right behind it one **binary frame** with that WAV; at the end `{"type": "spoken", "id", "pieces"}` |
 | `{"type": "cancel", "id"?}` (no `id`: everything; barge-in) | `{"type": "cancelled", "id"}` per request it stopped |
 | `{"type": "ping"}` | `{"type": "pong"}` |
-| | `{"type": "error", "id", "code", "message"}`: `no_voice_node`, `too_long`, `not_listening`, `invalid_input`, `busy`, or the code of the capability call (`not_granted`, `node_offline`, `timeout`, …). The socket stays open. |
+| | `{"type": "error", "id", "code", "message"}`: `no_voice_node`, `too_long`, `not_listening`, `invalid_input`, `busy`, `error` (an unexpected failure of this one recording or answer; the next is served), or the code of the capability call (`not_granted`, `node_offline`, `timeout`, …). The socket stays open. |
 
 A recording holds at most 2.5 MB of WAV (about 78 s at 16 kHz); more is refused with `too_long`
 and nothing is sent to the node. Speech requests are spoken **one after the other in the order

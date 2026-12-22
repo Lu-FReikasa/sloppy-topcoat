@@ -25,6 +25,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `node/internal/protocol/config.go` | `no_host`, `n_cpu_moe` and `kv_cache_type` model options | `n_cpu_moe`: covered by the llama-server loads above; `no_host` is an iGPU experiment: one load with it on the iGPU node of section 2 |
 | `node/internal/agent/pressure.go` | the reload question to the hub in hub mode (D129) | free memory on the node and watch the resident come back |
 | `hub/tests/test_gateway_leases.py` | run leases on a node with real slots (fakes only) | two runs on a two-slot node |
+| `hub/tests/test_gateway_load_races.py` | two loads that meet on one node: its limits hold (fakes only) | two large models asked for at once on a node with `max_loaded` 1 |
 | `hub/tests/test_resident_keeper.py` | a pinned run waiting for room, `auto_reload` (fakes only) | a pinned run while the resident holds the GPU |
 | `hub/src/topcoat_hub/agent_service.py` | places per node from the reported slots instead of a lock per model | two agent runs on a one-slot and a two-slot node |
 
