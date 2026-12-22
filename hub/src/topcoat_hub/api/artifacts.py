@@ -49,12 +49,9 @@ async def list_artifacts(
     user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
     store = ArtifactStore(db, user.uuid)
-    rows = await store.list()
-    titles = await store.titles([a for a, _, _ in rows])
     return {
         "artifacts": [
-            artifact_view(a, False, app, origin) | {"title": titles[a.id]}
-            for a, app, origin in rows
+            artifact_view(a, False, app, origin) for a, app, origin in await store.list()
         ],
         "unread": await store.unread_count(),
     }
@@ -66,11 +63,10 @@ async def get_artifact(
     user: CurrentUser = Depends(api_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    store = ArtifactStore(db, user.uuid)
-    art = await store.get(artifact_id)
+    art = await ArtifactStore(db, user.uuid).get(artifact_id)
     if art is None:
         raise _not_found()
-    return artifact_view(art, body=True) | {"title": (await store.titles([art]))[art.id]}
+    return artifact_view(art, body=True)
 
 
 @router.post("/{artifact_id}/read", status_code=204)

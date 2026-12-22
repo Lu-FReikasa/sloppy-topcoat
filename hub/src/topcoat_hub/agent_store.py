@@ -6,7 +6,6 @@ whatever the caller knows about its id. The one cross-user query, :func:`unfinis
 ids and is for the runner that resumes tasks after a restart.
 """
 
-import re
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -34,19 +33,11 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-# where a handed-over task comes from ("[request from assistant in the project Homelab]") and the
-# ids of its answer: written for the agent (message_service.request_prompt), no title for a person
-_TASK_HEAD = re.compile(
-    r"\[(?:request|order) from [^\]]*\]|\[(?:review of|planning)\b[^\]]*\]"
-    r"|(?:reply_to|chain|branch|depth|revise): .*"
-)
-
-
 def title_of(prompt: str) -> str:
-    """The first line that says something: the head of a handed-over task, the lines of the frame
-    (``depth: ``) and of a revision (``revise: ``) are headers, not a title."""
+    """The first line that says something: the lines of the frame (``depth: ``) and of a
+    revision (``revise: ``) are headers, not a title."""
     lines = [ln for ln in prompt.strip().splitlines() if ln.strip()]
-    body = [ln for ln in lines if not _TASK_HEAD.fullmatch(ln.strip())]
+    body = [ln for ln in lines if not ln.startswith(("depth: ", "revise: "))]
     line = " ".join((body or lines or [""])[0].split())
     return line[:TITLE_MAX] + ("…" if len(line) > TITLE_MAX else "")
 

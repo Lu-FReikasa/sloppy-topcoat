@@ -11,9 +11,7 @@ from tests.fakenode import eventually
 from tests.test_agent import finish, start, tool, use, vm, wait_for  # noqa: F401
 from tests.test_core_background import A_ID
 from tests.users import make_user
-from topcoat_hub.agent_store import title_of
 from topcoat_hub.artifact_store import ArtifactStore
-from topcoat_hub.models import AgentTask, Artifact
 
 
 def _library(client: TestClient, who=AUTH) -> dict[str, Any]:
@@ -137,38 +135,3 @@ def test_the_lists_say_the_application_and_whether_the_hubs_own_work_made_an_ent
     assert seen == {"person": ("dev", False), "block": ("dev", True)}
     listed = client.get("/api/reports", headers=AUTH).json()["reports"]
     assert {r["title"]: r["auto"] for r in listed} == {"by batch": True, "by a program": True}
-
-
-HANDED_OVER = """[request from assistant in the project Homelab]
-reply_to: 8c9ed471-0320-48ae-97cb-042a9c103476
-chain: 010f3a3b-f871-481f-b236-3252797efaf8
-depth: default
-
-Check the servers for anything unusual
-
-**Goal**"""
-
-
-def test_a_handed_over_task_is_named_by_what_is_asked_not_by_its_head() -> None:
-    assert title_of(HANDED_OVER) == "Check the servers for anything unusual"
-    assert title_of("[order from project in the project X]\nbranch: topcoat/a\nFix it") == "Fix it"
-    # brackets a person writes are words like any other
-    assert title_of("[retry] the table again") == "[retry] the table again"
-    assert title_of("[request from assistant in the project X]") != ""  # nothing else to say
-
-
-async def test_a_document_filed_under_the_head_of_its_task_shows_the_task(
-    client: TestClient,
-    vm,  # noqa: F811
-) -> None:
-    use(client, finish("All servers are fine."))
-    t = wait_for(client, start(client).json()["id"], "done")
-    [item] = eventually(lambda: _nonempty(_library(client)))["artifacts"]
-    async with client.app.state.sessionmaker() as db:
-        task = await db.get(AgentTask, uuid.UUID(t["id"]))
-        art = await db.get(Artifact, uuid.UUID(item["id"]))
-        task.prompt, art.title = HANDED_OVER, HANDED_OVER.splitlines()[0]
-        await db.commit()
-    shown = "Check the servers for anything unusual"
-    assert _library(client)["artifacts"][0]["title"] == shown
-    assert client.get(f"/api/artifacts/{item['id']}", headers=AUTH).json()["title"] == shown
