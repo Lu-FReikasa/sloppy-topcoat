@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
@@ -111,6 +111,52 @@ describe("MemoryPage", () => {
     fireEvent.change(screen.getByLabelText("Beleg"), { target: { value: "assumption" } });
     await waitFor(() =>
       expect(mock.calls.some((c) => c.url === "/api/memory?evidence=assumption&application=core")).toBe(true),
+    );
+  });
+
+  it("keeps the newer list when the answer to an older search comes late", async () => {
+    let late: (r: Response) => void = () => undefined;
+    const mock = setup({
+      "GET /api/memory?application=core": overview([]),
+      "GET /api/memory?q=ham&application=core": () =>
+        new Promise<Response>((resolve) => (late = resolve)),
+      "GET /api/memory?q=hamburg&application=core": overview([HAMBURG]),
+    });
+    const box = await screen.findByLabelText("Notizen durchsuchen");
+    fireEvent.change(box, { target: { value: "ham" } });
+    await waitFor(() =>
+      expect(mock.calls.some((c) => c.url === "/api/memory?q=ham&application=core")).toBe(true),
+    );
+    fireEvent.change(box, { target: { value: "hamburg" } });
+    await screen.findByText("Wohnt in Hamburg");
+    await act(async () => {
+      late(jsonResponse(overview([item({ id: "b", text: "Mag Hamster" })])));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.getByText("Wohnt in Hamburg")).toBeTruthy();
+    expect(screen.queryByText("Mag Hamster")).toBeNull();
+  });
+
+  it("asks with the filters of now when an action ends after they changed", async () => {
+    let deleted: (r: Response) => void = () => undefined;
+    const mock = setup({
+      "GET /api/memory?application=core": overview([HAMBURG]),
+      "GET /api/memory?q=altona&application=core": overview([
+        item({ id: "b", text: "Arbeitet in Altona" }),
+      ]),
+      "DELETE /api/memory/a": () => new Promise<Response>((resolve) => (deleted = resolve)),
+    });
+    const card = await screen.findByTestId("memory-item");
+    fireEvent.click(within(card).getByRole("button", { name: "Löschen" }));
+    fireEvent.change(screen.getByLabelText("Notizen durchsuchen"), { target: { value: "altona" } });
+    await screen.findByText("Arbeitet in Altona");
+    const before = mock.calls.filter((c) => c.url.startsWith("/api/memory?")).length;
+    deleted(jsonResponse(item({ id: "a", text: "x", status: "deleted" })));
+    await waitFor(() =>
+      expect(mock.calls.filter((c) => c.url.startsWith("/api/memory?")).length).toBe(before + 1),
+    );
+    expect(mock.calls.filter((c) => c.url.startsWith("/api/memory?")).at(-1)?.url).toBe(
+      "/api/memory?q=altona&application=core",
     );
   });
 

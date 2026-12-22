@@ -223,6 +223,12 @@ def writer_messages(
     ]
 
 
+def set_title(language: str, plan: Plan) -> str:
+    """The title of the change set that holds the rewritten tasks."""
+    lead = "Aufgaben neu geschrieben" if language == "de" else "Tasks rewritten"
+    return f"{lead}: {', '.join(plan.touched)}"[:200]
+
+
 def answer_text(language: str, plan: Plan, project: str) -> str:
     """The hub's own answer: what was written and that it waits; no claim the set does not hold."""
     de = language == "de"

@@ -282,10 +282,42 @@ _KEY_VALUE = re.compile(
 _CLI_FLAG = re.compile(r"(?i)(--?(?:pass(?:word|wd)?|pwd|token|secret|api-?key)[ \t]+)(?!-)(\S+)")
 
 
-def scrub(text: str) -> tuple[str, list[str]]:
+_PATH_SEGMENT_MAX = 24
+_WORD = re.compile(r"[A-Za-z0-9]+")
+_TURN = re.compile(r"(?<=[a-z])(?=[A-Z0-9])|(?<=[A-Z])(?=[a-z0-9])|(?<=[0-9])(?=[A-Za-z])")
+
+
+def _random(part: str) -> bool:
+    """Does a part of a path change between small letters, capitals and digits as often as a key
+    does (``9mN1pQ3sT``, a hash), not as a name does (``backup-2026``, ``Season01``)?"""
+    return any(len(w) >= 8 and 3 * len(_TURN.findall(w)) >= len(w) for w in _WORD.findall(part))
+
+
+def is_path(token: str) -> bool:
+    """A long run of path characters that is an absolute path (``/mnt/disk4/admin/backup-x``) and
+    no key: it starts with one ``/`` (``//host/…`` is the rest of a URL, where a key can stand), has
+    several short parts and none of them looks random."""
+    parts = [p for p in token.split("/") if p]
+    return (
+        token.startswith("/")
+        and not token.startswith("//")
+        and len(parts) > 1
+        and not any(c in token for c in "+=")
+        and all(len(p) <= _PATH_SEGMENT_MAX for p in parts)
+        and not any(_random(p) for p in parts)
+    )
+
+
+def without_paths(text: str) -> str:
+    """``text`` for :func:`check_scrubbed` after a :func:`scrub` that kept its paths."""
+    return _LONG_TOKEN.sub(lambda m: " " if is_path(m.group()) else m.group(), text)
+
+
+def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
     """``text`` with everything that looks like a secret **removed** (not pseudonymised), and
     the names of the rules that fired (never the values). Used by the redaction layer and the
-    knowledge rules, where text leaves its source; it over-blocks on purpose, like :func:`check`."""
+    knowledge rules, where text leaves its source; it over-blocks on purpose, like :func:`check`.
+    ``keep_paths``: a long absolute path stays (:func:`is_path`), for text a person reads."""
     fired: list[str] = []
 
     def hit(name: str) -> None:
@@ -327,7 +359,10 @@ def scrub(text: str) -> tuple[str, list[str]]:
     text = _LONG_TOKEN.sub(
         only_if(
             lambda t: bool(
-                re.search(r"[A-Za-z]", t) and re.search(r"\d", t) and not _UUID.match(t)
+                re.search(r"[A-Za-z]", t)
+                and re.search(r"\d", t)
+                and not _UUID.match(t)
+                and not (keep_paths and is_path(t))
             ),
             "long_token",
         ),

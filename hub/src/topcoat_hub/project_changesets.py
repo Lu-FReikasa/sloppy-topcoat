@@ -1191,10 +1191,10 @@ class ChangeSetStore:
         one."""
         async with self.sm() as db:
             project = await get_project(db, user_id, project_id)  # the person's own
-            title = project.title
+            project_title = project.title  # `title` is the set's own
         nodes = await ProjectStore(self.sm).tree(user_id, project_id)
         ops = check_operations(
-            resolve_numbers(normalize_operations(operations, project_id), nodes, title)
+            resolve_numbers(normalize_operations(operations, project_id), nodes, project_title)
         )
         if agent_plan:
             ops = await plan_checked(self.sm, ops)
