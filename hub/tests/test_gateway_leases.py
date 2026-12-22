@@ -44,7 +44,7 @@ def gateway(lease_seconds: float = 1800) -> tuple[Gateway, list[str]]:
     )  # fmt: skip
     gw.sessions = SimpleNamespace(dispatch=dispatch)
     gw._busy, gw._busy_seq, gw._last_used, gw._leases, gw._load_done = {}, 0, {}, {}, {}
-    gw._loads, gw._room_left = {}, {}
+    gw._loads, gw._room_left, gw._placed = {}, {}, {}
     return gw, unloaded
 
 

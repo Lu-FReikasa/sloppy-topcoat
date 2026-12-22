@@ -126,6 +126,8 @@ def embedding_work() -> Iterator[None]:
 
 
 WAKE_FAILED_SECONDS = 600.0  # after a wake that timed out, work goes on without that node
+# how long a model loaded for a request stays for that request before its first use (_kept_for)
+PLACED_SECONDS = 30.0
 CLAIM_SECONDS = 120.0  # how long a part's claim on a node counts before its first turn runs
 _CONTEXT_KEYS = ("application", "conversation_id", "message_id", "task_id")
 
@@ -835,6 +837,9 @@ class Gateway:
         # (node, model) -> the memory (MB) its last load was expected to leave free. Counts while
         # that load runs and until the node's heartbeat shows it (``_make_room``)
         self._room_left: dict[tuple[uuid.UUID, str], float] = {}
+        # (node, model) -> when a request got it loaded, and whose request (conversation, run):
+        # until its first use it does not make room for another one's model (``_kept_for``)
+        self._placed: dict[tuple[str, str], tuple[float, tuple[Any, Any]]] = {}
         # (node, model) -> monotonic end of the last load this hub saw succeed. The node's
         # heartbeat that shows the model loaded comes a moment after the action's answer: a
         # request that waited for its place meanwhile must not load it a second time.
@@ -1982,12 +1987,15 @@ class Gateway:
                 return False
             if self.held(cand.name, m):  # a running block run's work model, between its steps
                 return False
+            if self._kept_for(cand.name, m):  # just loaded for a request that is about to use it
+                return False
             return now - self._last_used.get((cand.name, m), -1e9) >= keep_for
 
         victims: list[str] = []
         need = view.sizes_mb.get(model)
         left: float | None = None
-        if view.memory_free_mb is not None:
+        memory_free = view.memory_free_mb
+        if memory_free is not None:
             # the memory rule: the model and its buffer must fit, and a node below the RAM floor
             # loads nothing; idle models go, least recently used first, and when they would not
             # make room the load waits (nothing is loaded into memory that is not there)
@@ -1997,7 +2005,7 @@ class Gateway:
                 for m in (running | fresh) - {model}
                 if (view.id, m) in self._room_left
             ]
-            memory_free = min([view.memory_free_mb, *promised])
+            memory_free = min([memory_free, *promised])
             by_age = sorted(
                 (m for m in others if idle(m)),
                 key=lambda m: self._last_used.get((cand.name, m), -1e9),
@@ -2019,8 +2027,6 @@ class Gateway:
                     retry_after=self.settings.gateway_retry_after_seconds,
                 )
             victims.extend(plan)
-            if need is not None:
-                left = memory_free + sum(view.sizes_mb.get(m, 0.0) for m in plan) - need
         if limit:  # the count limit of the node, where the policy sets one
             remaining = [m for m in others if m not in victims]
             while len(remaining) + 1 > limit:
@@ -2035,6 +2041,13 @@ class Gateway:
                     )
                 victims.append(free[0])
                 remaining.remove(free[0])
+        if memory_free is not None and need is not None:
+            left = memory_free + sum(view.sizes_mb.get(m, 0.0) for m in victims) - need
+        await self._unload_for(cand, model, victims)
+        return left
+
+    async def _unload_for(self, cand: Candidate, model: str, victims: list[str]) -> None:
+        """Unload ``victims`` to make room for ``model`` (:meth:`_make_room`)."""
         for victim in victims:
             log.info("gateway: unloading %s on %s to make room for %s", victim, cand.name, model)
             self._load_done.pop((cand.node_id, victim), None)
@@ -2056,7 +2069,6 @@ class Gateway:
                     raise GatewayError(
                         503, "unload_failed", f"could not unload {victim!r}: {reason or 'refused'}"
                     )
-        return left
 
     async def ensure_loaded(
         self, cand: Candidate, model: str, min_context: int = 0, fill: bool = False
@@ -2072,6 +2084,22 @@ class Gateway:
         if pending is not None:
             # shielded: a request that is given up leaves the load to the others that wait for it
             await asyncio.shield(pending)
+        self._placed[(cand.name, model)] = (time.monotonic(), self._asker())
+
+    @staticmethod
+    def _asker() -> tuple[Any, Any]:
+        ctx = job_context()
+        return ctx.conversation_id, ctx.task_id
+
+    def _kept_for(self, node: str, model: str) -> bool:
+        """Was ``model`` just loaded on ``node`` for another request that has not used it yet? A
+        chat loads its model first and builds its prompt then (:meth:`reserve`): without this the
+        next request would unload it in between, and the chat would find its place taken. The
+        same conversation or run may let its own go (its memory search needs a model too)."""
+        at, asker = self._placed.get((node, model), (-1e9, (None, None)))
+        if time.monotonic() - at >= PLACED_SECONDS:
+            return False
+        return asker == (None, None) or asker != self._asker()
 
     async def _begin_load(
         self, cand: Candidate, model: str, min_context: int, fill: bool
@@ -2278,6 +2306,7 @@ class Gateway:
         stream_id = str(uuid.uuid4())
         queue = session.open_stream(stream_id)
         tracked = self._track(cand.name, model)
+        self._placed.pop((cand.name, model), None)  # used: from here on it is in flight
         early: list[StreamStatus] = []  # proxy_status seen before the first data
         pause_limit = self.settings.gateway_pause_timeout_seconds
         closed = False
