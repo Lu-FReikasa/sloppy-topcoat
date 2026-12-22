@@ -39,7 +39,7 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `node/internal/providers/power/inhibit_linux.go` | logind's inhibitor locks through `busctl`, `systemd-inhibit` for a workshop run | on an energy-policy node: a workshop test longer than the idle time runs through, the machine sleeps afterwards (`node_events` `sleeping`) |
 | `node/internal/providers/power/power_linux.go` | `systemctl suspend` from the service | sleep from the GUI, wake on LAN |
 | `node/internal/service/service_linux.go` | install, restart and program replacement of the systemd unit | install, update and uninstall a node |
-| `deploy/readshell/setup-readshell.sh` | the read-shell units on systemd 249+ | run the script, then a `shell.read` call |
+| `deploy/readshell/setup-readshell.sh` | the read-shell units on systemd 249+; that `ss`, `ip` and `journalctl` answer without Unix sockets | run the script, then `shell.read` with `ss -tln`, `ip addr` and `journalctl -n 5`; `systemctl status` says that it cannot connect; `audit` says "none" under "local sockets" |
 | `deploy/build-service/topcoat-build.service` | the build service as its own user with rootless Docker | `build.node_release` on the build node |
 | `node/internal/buildsvc/exec.go` | the real git, docker and bash steps | same build |
 | `node/internal/buildsvc/buildsvc.go` | the build arguments of the CPU node image | `build.node_container_image` |
