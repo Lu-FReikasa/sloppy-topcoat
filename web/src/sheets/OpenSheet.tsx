@@ -16,6 +16,7 @@ import { TransposeControl, TransposedFrom, transposeSaved, useRememberedTranspos
 export function OpenSheet({
   api,
   id,
+  at = "sheet",
   versions,
   onChanged,
   onDeleted,
@@ -23,6 +24,8 @@ export function OpenSheet({
 }: {
   api: ApiClient;
   id: string;
+  /** The tab it opens at. */
+  at?: "sheet" | "history";
   versions: SheetSummary[];
   onChanged: () => void;
   onDeleted: (title: string) => void;
@@ -35,7 +38,7 @@ export function OpenSheet({
   // null: the sheet's remembered transposition, as the hub names it in the view
   const [transpose, setTranspose] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"sheet" | "sources" | "versions" | "history" | "chordpro">("sheet");
+  const [tab, setTab] = useState<"sheet" | "sources" | "versions" | "history" | "chordpro">(at);
   const [printing, setPrinting] = useState(false);
   const [collapse, setCollapse] = useState(false);
   const fail = useCallback((e: unknown) => setError(describeError(toActionError(e), t, i18n)), [t, i18n]);
