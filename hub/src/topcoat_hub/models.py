@@ -2698,7 +2698,8 @@ class SheetRow(Base):
     written through :class:`topcoat_hub.sheets.store.SheetStore`. ``chordpro`` is the stored form:
     the chords as they sound, the capo as ``{x_capo}``; ``key`` and ``capo`` repeat what it says so
     the list needs no parsing. ``sources`` are the pages a research found, each as ChordPro of its
-    own, so the sheet can be compared with every one of them later."""
+    own, so the sheet can be compared with every one of them later. ``version`` is the number of the
+    :class:`SheetVersionRow` that holds this text; a sheet with ``deleted_at`` is in the trash."""
 
     __tablename__ = "sheets"
 
@@ -2717,6 +2718,8 @@ class SheetRow(Base):
     view_transpose: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
     version_note: Mapped[str] = mapped_column(String(300), default="", server_default="")
     chordpro: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # [{url, title, version, chordpro, note}]: what a research found, as it was found
     sources: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
     report_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -2728,6 +2731,52 @@ class SheetRow(Base):
     __table_args__ = (
         CheckConstraint("instrument IN ('guitar', 'piano')", name="ck_sheets_instrument"),
         CheckConstraint("capo >= 0 AND capo <= 12", name="ck_sheets_capo"),
+    )
+
+
+class SheetVersionRow(Base):
+    """One version of a sheet: the whole text then, who wrote it (``person``, ``agent``: a proposal
+    the person confirmed, ``research``, ``restore``, ``hub``: a migration or a maintenance script),
+    why, and the chat, message and proposal it came from. Immutable: a restore is a new version
+    (``restored_from``). Personal (D20): written in the transaction that writes the sheet, only by
+    :class:`topcoat_hub.sheets.store.SheetStore`."""
+
+    __tablename__ = "sheet_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sheet_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sheets.id", ondelete="CASCADE")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    number: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(200))
+    artist: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    key: Mapped[str | None] = mapped_column(String(8))
+    capo: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    version_note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    chordpro: Mapped[str] = mapped_column(Text)
+    author: Mapped[str] = mapped_column(String(10))
+    reason: Mapped[str] = mapped_column(Text, default="", server_default="")
+    restored_from: Mapped[int | None] = mapped_column(Integer)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL")
+    )
+    message_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("messages.id", ondelete="SET NULL")
+    )
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("agent_proposals.id", ondelete="SET NULL")
+    )
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("sheet_id", "number", name="uq_sheet_versions_number"),
+        CheckConstraint(
+            "author IN ('person', 'agent', 'research', 'restore', 'hub')",
+            name="ck_sheet_versions_author",
+        ),
     )
 
 

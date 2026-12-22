@@ -20,7 +20,7 @@ from topcoat_hub.config import Settings
 from topcoat_hub.db import make_engine, make_sessionmaker
 from topcoat_hub.models import SheetRow
 from topcoat_hub.sheets import chordpro, rules
-from topcoat_hub.sheets.store import SheetError, SheetStore
+from topcoat_hub.sheets.store import By, SheetError, SheetStore
 
 NOTE = (
     "tidy rules (#145): chords as text, tab blocks, header"  # kept: the written versions carry it
@@ -41,7 +41,9 @@ def _shape(sheet: chordpro.Sheet) -> tuple[int, int, int]:
 async def retidy(db, user_id, apply: bool, out: defaultdict) -> None:
     rows = (
         await db.scalars(
-            select(SheetRow).where(SheetRow.user_id == user_id).order_by(SheetRow.created_at)
+            select(SheetRow)
+            .where(SheetRow.user_id == user_id, SheetRow.deleted_at.is_(None))
+            .order_by(SheetRow.created_at)
         )
     ).all()
     newest: dict[str, SheetRow] = {}
@@ -70,7 +72,9 @@ async def retidy(db, user_id, apply: bool, out: defaultdict) -> None:
             continue
         try:
             if row.version_note == NOTE:  # a version this script wrote: cleaned again in place
-                await store.update(row.id, text=text, title=row.title, artist=row.artist)
+                await store.update(
+                    row.id, text=text, title=row.title, artist=row.artist, by=By("hub", NOTE)
+                )
                 out["updated"] += 1
                 continue
             new = await store.create(
@@ -81,6 +85,7 @@ async def retidy(db, user_id, apply: bool, out: defaultdict) -> None:
                 version_note=NOTE,
                 sources=list(row.sources or []),
                 report_id=row.report_id,
+                by=By("hub", NOTE),
             )
             new.capo_view = row.capo_view
             out["written"] += 1
