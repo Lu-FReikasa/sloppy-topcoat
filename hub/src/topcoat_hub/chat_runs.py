@@ -50,6 +50,8 @@ class AnswerRun:
         self.turn = turn
         self.events: list[str] = []
         self.finished = False
+        # the reader has the whole answer (``done``); the run may go on: a note, a check of the text
+        self.answered = False
         self.stop_requested = False
         self.cancelled = False
         # _drive has run its first line: from here on its finally settles the message (#590)
@@ -160,6 +162,7 @@ class AnswerRuns:
         run.started = True
         try:
             async for chunk in body:
+                run.answered = run.answered or chunk.startswith("event: done\n")
                 run.publish(chunk)
                 kind, piece = _delta_of(chunk)
                 if kind == "delta":
@@ -231,8 +234,16 @@ class AnswerRuns:
     ) -> bool:
         """Stop the answer being generated in one of the user's conversations (the reader that has
         not seen the message id yet — the model is still reading the prompt — can name only
-        this)."""
-        run = self.running(conversation_id)
+        this). A run whose answer is told and that still takes its notes is not meant: the person
+        may have written again already, so the newest answer that is still being made is stopped."""
+        run = next(
+            (
+                r
+                for r in reversed(self._by_message.values())
+                if r.conversation_id == conversation_id and not r.finished and not r.answered
+            ),
+            None,
+        )
         if run is None or run.user_id != user_id:
             return False
         return await self.stop(user_id, run.message_id, wait)
