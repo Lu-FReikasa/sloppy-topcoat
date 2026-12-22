@@ -353,7 +353,11 @@ describe("Akten, waiting for you", () => {
             commit: null,
             diff: "diff --git a/hub/x.py b/hub/x.py\n--- a/hub/x.py\n+++ b/hub/x.py\n@@\n-a\n+b\n+c\n",
             diff_sha256: "d".repeat(64),
-            tests: { state: "passed", output: "== 12 passed in 3s ==" },
+            tests: {
+              state: "failed",
+              output: "== 1 failed, 12 passed in 3s ==",
+              known_red: ["tests/test_clock.py::test_the_year_ends"],
+            },
             rollout: null,
             error: null,
             created_at: null,
@@ -369,6 +373,10 @@ describe("Akten, waiting for you", () => {
     const files = screen.getByRole("list", { name: "Dateien, die er ändert" });
     expect(within(files).getByRole("listitem").textContent).toBe("hub/x.py +2 −1");
     expect(screen.getByText(/12 passed in 3s/)).toBeTruthy();
+    // the click has to know why a red run did not fail the fix
+    expect(screen.getByTestId("known-red").textContent).toBe(
+      "Auch ohne diesen Fix rot, also nicht seine Schuld: tests/test_clock.py::test_the_year_ends",
+    );
     expect(screen.queryByText("Result a")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Auf den Hub einspielen" }));
     await waitFor(() => expect(h.api.rolloutFix).toHaveBeenCalledWith("f1", "d".repeat(64)));

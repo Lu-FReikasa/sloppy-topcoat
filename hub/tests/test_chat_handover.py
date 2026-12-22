@@ -70,7 +70,10 @@ async def test_a_change_of_code_becomes_an_order_that_waits_for_the_click(
         "repo": "somewhere-else",
     }
 
+    quoted: list[str] = []
+
     async def ask(state: Any, model: str, system: str, text: str) -> str:
+        quoted.append(text)
         assert "sloppy-topcoat-local" in text and "Kopier" in text
         return json.dumps(drafted)
 
@@ -102,6 +105,10 @@ async def test_a_change_of_code_becomes_an_order_that_waits_for_the_click(
         assert payload["acceptance"] == drafted["acceptance"]
         [row] = (await db.scalars(sa.select(Order).where(Order.conversation_id == conv))).all()
         assert row.message_id == order.id and row.target == "dev" and row.report_when_done
+    # asked again, the order is drafted from the question, not from the answer it replaces (#1051)
+    r = client.post(f"/api/conversations/{conv}/regenerate", headers=AUTH)
+    assert r.status_code == 200 and len(quoted) == 2
+    assert "user: Bau bitte" in quoted[1] and "assistant:" not in quoted[1]
 
 
 def test_reading_work_goes_at_once_as_the_secretarys_order(
