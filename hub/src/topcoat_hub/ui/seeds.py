@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import agent_contract
 from topcoat_hub.models import SYSTEM_ID, UiGrant, UiProfile, UiTemplate, User
+from topcoat_hub.ui.manifest import Manifest
 
 log = logging.getLogger(__name__)
 
@@ -148,7 +149,8 @@ def _program(
     }
 
 
-# built-in templates that are no longer offered: removed on start (the inbox lives in Chat now)
+# built-in templates that are no longer offered: removed on start (the inbox is the Overview of
+# Start now)
 RETIRED_BUILTINS = ("inbox",)
 
 BUILTIN_TEMPLATES: list[dict[str, Any]] = [
@@ -162,9 +164,10 @@ BUILTIN_TEMPLATES: list[dict[str, Any]] = [
         "Start",
         "tc",
         10,
-        # the side rail of Chat, top to bottom: inbox, chat, handovers, the shelf (with the archive
-        # of every conversation), the memory and the settings. (A task opens from the inbox or a
-        # check in a chat, a view without a place in the rail.)
+        # the side rail of Chat, top to bottom: the overview (with everything that waits), chat,
+        # handovers, the shelf (with the archive of every conversation), the memory and the
+        # settings. (A task opens from the overview or a check in a chat, a view without a place in
+        # the rail.)
         [
             # 2026-11-12 (the desktop plan, phase 6): one chat per application is gone from the
             # rail; a new talk starts at the application's window (Clipper, AltGr+C), and every
@@ -172,7 +175,6 @@ BUILTIN_TEMPLATES: list[dict[str, Any]] = [
             # 2026-11-12 (phase 4): the memory and the frame of an application are in Settings >
             # Applications; the ⚙ in the title bar leads there
             "page.home",
-            "page.inbox",
             "page.chat",
             "page.handovers",
             # 2026-11-13 (the maintainer): the Ablage holds the documents, the archive the old
@@ -341,6 +343,18 @@ BUILTIN_PROFILES: list[dict[str, Any]] = [
 ]
 
 
+async def _move_views(db: AsyncSession) -> int:
+    """The workspaces of an admin that list a view under its old id name the new one."""
+    moved = 0
+    for own in await db.scalars(select(UiTemplate).where(UiTemplate.builtin.is_(False))):
+        modules = Manifest.current(own.modules)
+        if modules != own.modules:
+            own.modules = modules
+            own.open = Manifest.current(own.open) if own.open is not None else None
+            moved += 1
+    return moved
+
+
 async def ensure_builtin(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
     """Write what is missing. Returns how many templates and profiles were written."""
     written = 0
@@ -356,6 +370,7 @@ async def ensure_builtin(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
                 "ui: the contracts cannot be read (%s), built-in workspaces are not written", exc
             )
             templates = []
+        written += await _move_views(db)
         for key in RETIRED_BUILTINS:
             retired = await db.get(UiTemplate, key)
             if retired is not None and retired.builtin:

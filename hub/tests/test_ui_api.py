@@ -58,8 +58,8 @@ def test_the_admin_is_offered_everything_the_hub_ships(client: TestClient) -> No
     modules = {m["id"]: m for m in b["modules"]}
     assert modules["page.chat"]["allowed"] and modules["page.access"]["allowed"]
     chat = by_key(b)["chat"]
-    # Start (key chat, 2026-11-13): the overview of the applications first, then the inbox
-    assert chat["modules"][:3] == ["page.home", "page.inbox", "page.chat"]
+    # Start (key chat): the Overview first, which holds the inbox too (#946)
+    assert chat["modules"][:2] == ["page.home", "page.chat"]
     assert chat["open"] == ["page.home"] and chat["title"] == "Start"
     assert "layouts" not in chat and "locked" not in chat and chat["builtin"] is True
 

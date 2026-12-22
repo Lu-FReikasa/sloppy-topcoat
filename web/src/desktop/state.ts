@@ -1,6 +1,7 @@
 // The desktop as data (docs/DESKTOP.md): which programs are open, minimised, focused or maximised
 // and which view each shows. Pure functions, so the rules are tested without a browser; the hub
 // stores the same shape in the person's preferences and clamps it.
+import { currentModule, partOf } from "../layout/modules/meta";
 import type { PropValue } from "../layout/types";
 
 export interface ProgramView {
@@ -55,7 +56,8 @@ export function settle(s: DesktopState, programs: ProgramInfo[], known: (module:
   const views: Record<string, ProgramView> = {};
   for (const k of open) {
     const v = s.views[k];
-    if (v && known(v.module)) views[k] = v;
+    const module = v && currentModule(v.module);
+    if (module && known(module)) views[k] = module === v.module ? v : { module, props: {} };
   }
   const minimised = s.minimised.filter((k) => open.includes(k));
   const shown = open.filter((k) => !minimised.includes(k));
@@ -124,10 +126,12 @@ export const TAB_OF: Record<string, { module: string; tab: string }> = {
   "page.access": { module: "layout.workspaces", tab: "keys" },
 };
 
-/** The view a request for `module` is shown in: itself, or the view it is a tab of. */
+/** The view a request for `module` is shown in: itself, or the view it is a part of. */
 export function viewFor(module: string, props: ProgramView["props"]): ProgramView {
+  const part = partOf(module);
+  if (part) return { module: part.module, props: { ...props, ...part.props } };
   const home = TAB_OF[module];
-  return home ? { module: home.module, props: { ...props, tab: home.tab } } : { module, props };
+  return home ? { module: home.module, props: { ...props, tab: home.tab } } : { module: currentModule(module), props };
 }
 
 /** Which program a view belongs in: the one in front if it holds it, else the first that does.
@@ -136,7 +140,7 @@ export function viewFor(module: string, props: ProgramView["props"]): ProgramVie
 export const HOME_OF: Record<string, string> = {
   "page.node": "page.overview",
   "page.model": "page.models",
-  "page.tasks": "page.inbox",
+  "page.tasks": "page.home",
   "page.theme-workshop": "page.themes",
 };
 

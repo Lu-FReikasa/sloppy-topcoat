@@ -8,7 +8,7 @@ is set only here, by the person (``PUT /projects/{id}/scope``), never by the pro
 
 import contextlib
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -43,7 +43,6 @@ from topcoat_hub.api.project_answers import (
 )
 from topcoat_hub.api.project_run_answers import (
     AkteSize,
-    Approvals,
     BatchDetail,
     BatchList,
     BatchOut,
@@ -1931,7 +1930,6 @@ async def list_fixes(
     from topcoat_hub.issue_fixes import fix_view
 
     fixes = services(request).fixes
-    await fixes.sync_rollouts()  # an outcome the host wrote while the hub restarted
     # the settled plan of the investigation, which "Plan umsetzen" carries out in steps
     plan = await services(request).project_runs.issue_plan(user.uuid, node_id)
     # the person's probe mandate: whether the investigation may try (issue_probes.py, D83)
@@ -1978,7 +1976,6 @@ async def live_fixes(request: Request, user: CurrentUser = Depends(api_user)) ->
     from topcoat_hub.issue_fixes import fix_view
 
     fixes = services(request).fixes
-    await fixes.sync_rollouts()
     out = []
     store = _store(request)
     for f in await fixes.live_fixes(user.uuid):
@@ -1988,54 +1985,6 @@ async def live_fixes(request: Request, user: CurrentUser = Depends(api_user)) ->
             item["issue"] = {"number": issue.number, "title": issue.title}
         out.append(item)
     return {"fixes": out}
-
-
-STALE_DAYS = 7  # a change set older than that is counted on the approvals list, not shown
-
-
-@router.get("/approvals", response_model=Approvals, response_model_exclude_unset=True)
-async def approvals(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
-    """What waits for the person's click: fixes that passed the workshop and change sets of the
-    agents. Read only; the clicks go to the routes that exist (roll-out, apply, refuse)."""
-    from topcoat_hub import build_info
-    from topcoat_hub.issue_fixes import base_refusal, fix_view
-
-    fixes = services(request).fixes
-    await fixes.sync_rollouts()
-    store = _store(request)
-    waiting = []
-    # an older draft that passed is no decision once another fix of its issue runs, or the issue
-    # is closed (live 2026-12-18: 2.65, 2.66 and 2.48 showed beside their live fixes)
-    settled = {f.issue_id for f in await fixes.live_fixes(user.uuid)}
-    for f in await fixes.waiting(user.uuid):
-        if f.issue_id in settled:
-            continue
-        item = fix_view(f)
-        try:
-            issue = await store.get_node(user.uuid, f.issue_id)
-        except ProjectError:
-            continue  # its issue is gone: nothing to decide
-        if issue.status in ("done", "dropped"):
-            continue
-        item["issue"] = {
-            "id": str(issue.id),
-            "project_id": str(issue.project_id),
-            "number": issue.number,
-            "title": issue.title,
-        }
-        refusal = base_refusal(build_info.BUILD, f.base_commit or "", f"fix-{issue.number}")
-        item["current"] = refusal is None
-        if refusal is not None:
-            item["why"] = refusal[0]
-        waiting.append(item)
-    cutoff = datetime.now(UTC) - timedelta(days=STALE_DAYS)
-    sets = await _sets(request).pending(user.uuid)
-    fresh = [r for r in sets if r.created_at is None or r.created_at >= cutoff]
-    return {
-        "fixes": waiting,
-        "change_sets": [await _set_view(request, user.uuid, r) for r in fresh],
-        "stale_change_sets": len(sets) - len(fresh),
-    }
 
 
 class FixDiff(BaseModel):

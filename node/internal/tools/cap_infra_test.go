@@ -121,3 +121,20 @@ func TestNetSpeedMeasuresAgainstItsFixedEndpointOnly(t *testing.T) {
 		t.Fatalf("speed: %v (uploads %d)", out, ups)
 	}
 }
+
+func TestNetSpeedReportsARefusedTransferAsAnErrorNotASpeed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/__down" && r.URL.Query().Get("bytes") == "0" {
+			return // the pings pass, the transfers do not
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	out, err := invoke(t, Options{SpeedTest: "cloudflare", SpeedBase: srv.URL, SpeedClient: srv.Client()}, "net.speed", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out["upload_mbit_s"] != nil || out["download_mbit_s"] != nil || out["upload_error"] == nil || out["download_error"] == nil {
+		t.Fatalf("speed: %v", out)
+	}
+}
