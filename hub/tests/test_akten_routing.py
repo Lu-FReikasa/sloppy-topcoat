@@ -1,8 +1,9 @@
-"""The Akten routing hit-rate script (scripts/dev/akten_routing.py, issue #838): its cases, the
-routing call it sends and its scoring, against a fake gateway (the live run is on a real hub)."""
+"""The filing hit-rate script (scripts/dev/akten_routing.py, issue #838): its cases, the question
+it sends (the hub's own) and its scoring, against a fake gateway (the live run is on a real hub)."""
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -10,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from topcoat_hub import secretary
+from topcoat_hub import akten_place
 from topcoat_hub.chat_engine.answer import SECRETARY_TURN_CHARS, SECRETARY_TURNS
 
 DEV = Path(__file__).resolve().parents[2] / "scripts" / "dev"
@@ -28,6 +29,15 @@ def _load() -> ModuleType:
 ar = _load()
 
 
+# the question names the Akten by readable keys; the cases by their ids
+TITLES = {
+    a.title: a.id
+    for case in ar.load_cases([ar.CASES])[1]
+    for step in (*case.open_at, [t.opens for t in case.turns if t.opens is not None])
+    for a in step
+}
+
+
 class FakeGateway:
     """Answers each routing call by ``pick(message, open ids)`` -> (akte, ablage); records the
     bodies. ``refuse_schema``: a server that rejects ``response_format`` with 400."""
@@ -43,24 +53,23 @@ class FakeGateway:
         if self.refuse_schema and "response_format" in body:
             raise ar.HubError(400, "response_format not supported")
         text = body["messages"][1]["content"].split("Message:\n", 1)[1]
-        system = body["messages"][0]["content"]
-        open_ids = [
-            line[2:].split(" (Ablage ", 1)[0]
-            for line in system.split("Open Akten:", 1)[1].splitlines()
-            if line.startswith("- ")
-        ]
-        akte, ablage = self.pick(text, open_ids)
+        places = {}  # key -> (what it is, its title, its Ablage), as the question lists them
+        for line in body["messages"][1]["content"].split("\n\n", 1)[0].splitlines()[1:]:
+            key, _, rest = line[2:].partition(": ")
+            what, _, title = rest.partition(" ")
+            places[key] = (what, title)
+        by_id = {}
+        for key, (what, title) in places.items():
+            if what == "Akte":
+                by_id[TITLES[re.split(r" - | \(in ", title)[0]]] = key
+        akte, ablage = self.pick(text, list(by_id))
+        shelf = next((k for k, (w, t) in places.items() if w == "Ablage" and t == ablage), ar.NONE)
         answer = {
-            "needs": "nothing",
-            "changes": False,
-            "action": "answer",
-            "to": "research",
-            "topic": "x",
-            "questions": [],
-            "report_when_done": False,
-            "akte": akte,
-            "ablage": ablage,
-            "akte_title": "Titel" if akte == ar.NEW else "",
+            "subject": "x",
+            "kind": "talk" if akte == ar.NONE else "case",
+            "place": shelf if akte == ar.NEW else by_id.get(akte, ar.NONE),
+            "new_title": "Titel" if akte == ar.NEW else "",
+            "read": False,
         }
         content = self.content if self.content is not None else "ok " + json.dumps(answer)
         return {
@@ -87,7 +96,7 @@ def test_the_shipped_cases_hold_twenty_conversations_with_switches_returns_and_s
     assert golds.count(ar.NEW) >= 10 and golds.count(ar.NONE) >= 20
     assert len({c.lang for c in cases}) == 2  # German and English
     gw = FakeGateway(lambda text, ids: _oracle(cases)[text])
-    outcomes = [o for c in cases for o in ar.run_case(gw, "m", c, ablagen, False, set())]
+    outcomes = [o for c in cases for o in ar.run_case(gw, "m", c, ablagen, set())]
     for case in cases:
         mine = [o for o in outcomes if o.case == case.id]
         assert any(o.switch for o in mine), case.id
@@ -95,34 +104,28 @@ def test_the_shipped_cases_hold_twenty_conversations_with_switches_returns_and_s
     assert all(o.hit for o in outcomes)  # every gold label is a legal answer of its turn
 
 
-def test_the_routing_call_is_the_secretarys_with_three_akte_fields(
-    shipped: tuple[list[str], list[Any]],
-) -> None:
+def test_the_question_is_the_hubs_own(shipped: tuple[list[str], list[Any]]) -> None:
     ablagen, cases = shipped
     akten = list(cases[0].open_at[0])
-    form = ar.schema(akten, ablagen)
-    base = secretary.routing_schema()
-    assert form["properties"]["action"] == base["properties"]["action"]
-    assert form["properties"]["akte"]["enum"] == [a.id for a in akten] + ["neu", "keine"]
-    assert form["properties"]["ablage"]["enum"] == [*ablagen, "keine"]
-    assert set(form["required"]) == set(base["required"]) | {"akte", "ablage", "akte_title"}
-    assert "akte" not in secretary.routing_schema()["properties"]  # the hub's own form untouched
-    text = ar.prompt(akten, ablagen)
-    assert text.startswith(secretary.routing_prompt())
-    assert f"- {akten[0].id} (Ablage {akten[0].ablage}): {akten[0].title}" in text
-    assert akten[0].line not in text and akten[0].line in ar.prompt(akten, ablagen, lines=True)
+    desk = ar.desk_of(akten, ablagen, (akten[0].id, ""))
+    assert [p.title for p in desk.akten] == [a.title for a in akten]
+    assert desk.place(desk.key_of(desk.here)).title == akten[0].title
 
     gw = FakeGateway(lambda text, ids: (ar.NONE, ar.NONE))
-    ar.run_case(gw, "m@node-amd", cases[0], ablagen, False, set())
+    ar.run_case(gw, "m@node-amd", cases[0], ablagen, set())
     body = gw.bodies[1]
     assert body["model"] == "m@node-amd" and body["temperature"] == 0
-    assert body["max_tokens"] == secretary.ROUTE_TOKENS
-    assert body["chat_template_kwargs"] == {"enable_thinking": False}
-    assert body["response_format"]["json_schema"]["schema"]["required"][-1] == "akte_title"
+    assert body["max_tokens"] == akten_place.PLACE_TOKENS
+    assert body["messages"][0]["content"] == akten_place.PLACE_PROMPT
     user = body["messages"][1]["content"]
-    assert user.startswith("Conversation so far:\nuser: ")
+    assert "Conversation so far:\nuser: " in user
     assert user.endswith("Message:\n" + cases[0].turns[1].user)
     assert "Conversation so far" not in gw.bodies[0]["messages"][1]["content"]
+
+
+def test_thanks_that_stay_where_the_conversation_is_are_right() -> None:
+    at = dict(case="c", turn=2, gold=ar.NONE, got="a0")
+    assert not ar.Outcome(**at).hit and ar.Outcome(**at, stay=True).hit
 
 
 def test_history_is_cut_as_the_chat_cuts_it_for_the_routing_call() -> None:
@@ -160,7 +163,7 @@ def test_scoring_counts_hits_per_class_and_names_the_confusions(
         "akte->keine": per["akte"]["turns"],
         "neu->keine": per["neu"]["turns"],
     }
-    assert s["verdict"].startswith("< 75%") and s["small_talk_filed"] == 0
+    assert s["verdict"].startswith("< 90%") and s["small_talk_filed"] == 0
 
     def nearest(text: str, ids: list[str]) -> tuple[str, str]:
         gold, ablage = oracle[text]
@@ -171,8 +174,10 @@ def test_scoring_counts_hits_per_class_and_names_the_confusions(
         return gold, ablage
 
     s = ar.run(FakeGateway(nearest), ["eager"], cases, ablagen)["models"]["eager"]["summary"]
-    assert s["small_talk_filed"] == s["per_gold"]["keine"]["turns"]
-    assert s["per_gold"]["neu"]["rate"] == 1.0 and 0 < s["ablage"]["rate"] < 1
+    keine = s["per_gold"]["keine"]  # right only where the conversation was in that Akte already
+    assert s["small_talk_filed"] == keine["turns"] - keine["hits"] > 30
+    # the Ablage is a place: the wrong one is a miss
+    assert s["per_gold"]["neu"]["rate"] < 1 and 0 < s["ablage"]["rate"] < 1
     assert s["prompt_tokens_mean"] == 900 and s["completion_tokens_mean"] == 40
 
     def swapped(text: str, ids: list[str]) -> tuple[str, str]:
@@ -183,7 +188,7 @@ def test_scoring_counts_hits_per_class_and_names_the_confusions(
 
     s = ar.run(FakeGateway(swapped), ["mix"], cases, ablagen)["models"]["mix"]["summary"]
     assert s["confusion"] == {"akte->wrong akte": s["wrong_akte"]} and s["wrong_akte"] > 0
-    assert s["verdict"].startswith(">= 75%")
+    assert s["verdict"].startswith(">= 90%")
     report = ar.report(
         "mix",
         s,
@@ -192,7 +197,7 @@ def test_scoring_counts_hits_per_class_and_names_the_confusions(
             for o in ar.run(FakeGateway(swapped), ["mix"], cases, ablagen)["models"]["mix"]["turns"]
         ],
     )
-    assert "gold backup-nas, got backup-pc" in report
+    assert "gold backup-nas , got backup-pc " in report
 
 
 def test_a_server_that_refuses_the_form_is_asked_without_it_and_remembered(
@@ -214,17 +219,14 @@ def test_a_server_that_refuses_the_form_is_asked_without_it_and_remembered(
         (
             json.dumps(
                 {
-                    "action": "answer",
-                    "to": "admin",
-                    "topic": "",
-                    "questions": [],
-                    "report_when_done": False,
-                    "akte": "closed-akte",
-                    "ablage": "keine",
-                    "akte_title": "",
+                    "place": "akte-closed",
+                    "kind": "case",
+                    "subject": "x",
+                    "new_title": "",
+                    "read": False,
                 }
             ),
-            "off the form",
+            "no place of the desk",
         ),
     ],
 )
@@ -233,7 +235,7 @@ def test_an_answer_off_the_form_is_a_miss_with_its_reason(
 ) -> None:
     ablagen, cases = shipped
     gw = FakeGateway(lambda text, ids: (ar.NONE, ar.NONE), content=content)
-    outcomes = ar.run_case(gw, "m", cases[0], ablagen, False, set())
+    outcomes = ar.run_case(gw, "m", cases[0], ablagen, set())
     assert all(o.got is None and not o.hit and o.error.startswith(error) for o in outcomes)
     assert ar.score(outcomes)["unusable"] == len(outcomes)
 
@@ -295,7 +297,7 @@ def test_main_dry_run_prints_prompt_and_form_without_a_call(
 ) -> None:
     assert ar.main(["--dry-run", "--only", "c01-hub-dann-urlaub"]) == 0
     out = capsys.readouterr()
-    assert "Open Akten:" in out.out and '"akte_title"' in out.out
+    assert "Places:" in out.out and '"new_title"' in out.out
     assert "1 cases" in out.err
 
 
@@ -324,7 +326,7 @@ def test_switch_and_return_turns_follow_an_akte_opened_on_a_neu_turn(tmp_path: P
     (tmp_path / "c.json").write_text(json.dumps(data), encoding="utf-8")
     ablagen, (case,) = ar.load_cases([tmp_path])
     gw = FakeGateway(lambda text, ids: (ar.NONE, ar.NONE))
-    out = ar.run_case(gw, "m", case, ablagen, False, set())
+    out = ar.run_case(gw, "m", case, ablagen, set())
     assert [o.switch for o in out] == [False, False, True, True, True, True]
     assert [o.back for o in out] == [False, False, False, True, False, False]
 
@@ -344,4 +346,4 @@ def test_a_refused_token_ends_the_run_instead_of_scoring_misses(
     gw = Refusing()
     with pytest.raises(ar.HubError):
         ar.run(gw, ["m"], cases, ablagen)
-    assert gw.calls == 1
+    assert gw.calls < len(cases)  # the cases that had not started are never asked

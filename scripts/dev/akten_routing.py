@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Akten routing hit rate (issue #838): would the secretary's routing call (D112,
-``secretary.route``) file each turn of one running conversation into the right **Akte** (a
-sub-project under an **Ablage**, a top-level project), recognise that a new Akte should be
-proposed (``neu``), or that the turn needs none (``keine``)?
+"""Filing hit rate (issue #838, D138): does each turn of one running conversation end in the right
+place? A place is an open **Akte** (a sub-project under an **Ablage**, a top-level project), the
+Ablage itself when no open Akte covers the message (``neu`` in the cases, with the Ablage), or
+none (``keine``).
 
-Nothing in the hub uses an ``akte`` field yet: this script measures it first. It sends only the
-routing call, built as ``secretary.route`` builds it (same system prompt, same last turns, same
-payload), with the routing form of ``secretary.routing_schema()`` extended by three fields:
-
-* ``akte``: one of the open Akten's ids, ``"neu"`` or ``"keine"``;
-* ``ablage``: for ``neu``, the Ablage the new Akte would go into (else ``"keine"``);
-* ``akte_title``: for ``neu``, a short title for the proposal card.
+It measures what the hub does, not a copy of it: the question of ``akten_place`` for a desk made
+of the case, the same last turns, the same payload, and ``akten_place.settled`` on the answer. The
+conversation's own place is the gold one of the turn before, as if a wrong filing had been put
+right. "Danke" and the like that stay where the conversation is count as right (``stay``): nothing
+is in a wrong place then, and nobody has to undo anything.
 
 The cases are scripted conversations (``akten-cases/*.json``) with topic switches, returns to an
 earlier topic, small talk and near-identical topics; each turn carries its gold label. A gold
@@ -30,21 +28,18 @@ the hub container (like second_look_probe.py)::
 or on a host with the repo: ``cd hub && uv run python ../scripts/dev/akten_routing.py MODEL``
 (token from TOPCOAT_DEV_ADMIN_TOKEN, else from the env file as hubapi.py reads it).
 
-Options: ``--lines`` also gives each open Akte its one-line state (to measure whether it helps;
-off by default, since the secretary knows only that an Akte exists and where, D112/D65),
-``--only CASE`` (repeatable), ``--out FILE`` (JSON with the summary and every turn),
+Options: ``--only CASE`` (repeatable), ``--out FILE`` (JSON with the summary and every turn),
 ``--dry-run`` (print prompt and form of the first turn, no call), ``--url``.
 
 Report per model: hit rate overall and per gold class, the confusions (a wrong existing Akte is
 the worst: it mixes contexts silently), switch and return turns, small talk filed into an Akte,
-the Ablage of proposed Akten, seconds and tokens per call, and what the bar says (>= 75 %: file the
-turn, the chip allows a one-click re-file; below: the chip only suggests).
+the Ablage of proposed Akten, seconds and tokens per call, and what the bar says (>= 90 %: file
+the turn, one click undoes it; below: the chip only suggests).
 """
 
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import os
 import ssl
@@ -53,39 +48,26 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-import jsonschema
-from topcoat_hub import secretary
+from topcoat_hub import akten as hub_akten
+from topcoat_hub import akten_place
 from topcoat_hub.chat_engine.answer import SECRETARY_TURN_CHARS, SECRETARY_TURNS
 from topcoat_hub.memory import parse_json_object
 
 NEW = "neu"
 NONE = "keine"
 CASES = Path(__file__).resolve().parent / "akten-cases"
-MAX_OPEN = 12  # open Akten one routing call may name (most recently active, plan step 1)
-TITLE_CHARS = 80
-LINE_CHARS = 120
+MAX_OPEN = 12  # open Akten one question may name (most recently active, plan step 1)
 # a scripted turn without a reply: the chat always answers, so the history keeps one assistant
 # line per turn and the routing call sees as few turns as it would in the chat
 STAND_IN_REPLY = "Ok."
-BAR = 0.75  # at or above: filed, one-click re-file; below: the chip only suggests
-
-AKTE_PROMPT = """\
-Every message also belongs to at most one Akte. An Akte is one running case of the person (a \
-problem, a task, a plan) and lies in an Ablage (a subject area). "akte": the id of the open Akte \
-the message continues: a follow-up, an answer to your question, "this one"/"that", a status \
-question about it, or a return to it after other topics. "neu" when the message starts a new case \
-that is worth an Akte: a task for an employee, or something the person wants to follow up over \
-time, and none of the open Akten covers it. "keine" for small talk, thanks, a greeting, a quick \
-question you answer at once, or a general "how far is everything?". Two Akten can sound alike: \
-pick by what the message is about, not by single words; when no open Akte fits, it is "neu" or \
-"keine", never the nearest one. "ablage": with "neu" the Ablage the new Akte belongs in, else \
-"keine". "akte_title": with "neu" a short title for the new Akte, in the person's language, else \
-"".\
-"""
+BAR = 0.9  # at or above: filed, one click undoes it; below: the chip only suggests
+PARALLEL = 2  # cases at a time: a chat model of the hub serves two requests at once
 
 
 class CaseError(ValueError):
@@ -249,25 +231,42 @@ def _case(fname: str, raw: Any, desk: dict[str, Akte], ablagen: set[str]) -> Cas
 # --- the routing call ----------------------------------------------------------------------------
 
 
-def schema(akten: list[Akte], ablagen: list[str]) -> dict[str, Any]:
-    """The routing form of the hub with the three Akte fields; the Akte enum holds only the
-    open Akten, so a grammar cannot name another one."""
-    form = copy.deepcopy(secretary.routing_schema())
-    form["properties"]["akte"] = {"enum": [a.id for a in akten] + [NEW, NONE]}
-    form["properties"]["ablage"] = {"enum": [*ablagen, NONE]}
-    form["properties"]["akte_title"] = {"type": "string", "maxLength": TITLE_CHARS}
-    form["required"] = [*form["required"], "akte", "ablage", "akte_title"]
-    return form
+def _id(kind_: str, name: str) -> uuid.UUID:
+    return uuid.uuid5(uuid.NAMESPACE_OID, f"{kind_}:{name}")
 
 
-def prompt(akten: list[Akte], ablagen: list[str], lines: bool = False) -> str:
-    """The secretary's routing prompt, the Akte rules and the open Akten, one line each."""
-    out = [secretary.routing_prompt(), "", AKTE_PROMPT, "", "Ablagen: " + ", ".join(ablagen)]
-    out.append("Open Akten:" if akten else "Open Akten: none")
-    for a in akten:
-        extra = f" - {' '.join(a.line.split())[:LINE_CHARS]}" if lines and a.line else ""
-        out.append(f"- {a.id} (Ablage {a.ablage}): {a.title}{extra}")
-    return "\n".join(out)
+def desk_of(akten: list[Akte], ablagen: list[str], here: tuple[str, str] = (NONE, "")):
+    """The hub's desk with the case's places; ``here`` is the (label, Ablage) of the turn before."""
+    place = hub_akten.OpenAkte
+    label, ablage = here
+    at = None if label == NONE else _id("ablage", ablage) if label == NEW else _id("akte", label)
+    return hub_akten.Desk(
+        akten=tuple(
+            place(
+                _id("akte", a.id),
+                a.title,
+                _id("ablage", a.ablage),
+                a.ablage,
+                "active",
+                False,
+                line=" ".join(a.line.split())[: hub_akten.STATE_CHARS],
+            )  # fmt: skip
+            for a in akten
+        ),
+        ablagen=tuple(place(_id("ablage", n), n, None, "", "active", False) for n in ablagen),
+        here=at,
+    )
+
+
+def placed(raw: dict[str, Any], text: str, akten: list[Akte], desk: Any) -> tuple[str, str]:
+    """Where the hub files the turn: (an Akte's id, "") or (NEW, the Ablage) or (NONE, "")."""
+    said = akten_place.parse(raw, desk)
+    found = desk.place(akten_place.settled(text, said, desk)) if said is not None else None
+    if found is None:
+        return NONE, ""
+    if found.ablage_id is None:
+        return NEW, found.title
+    return next(a.id for a in akten if _id("akte", a.id) == found.id), ""
 
 
 def history(turns: tuple[Turn, ...], upto: int) -> str:
@@ -282,26 +281,6 @@ def history(turns: tuple[Turn, ...], upto: int) -> str:
         f"{role}: {' '.join(text.split())[:SECRETARY_TURN_CHARS]}"
         for role, text in rows[-SECRETARY_TURNS:]
     )
-
-
-def payload(model: str, system: str, text: str, earlier: str, form: dict[str, Any] | None):
-    """The request ``secretary.route`` sends, with this form (``None``: without
-    ``response_format``, for a server that refused it)."""
-    user = (f"Conversation so far:\n{earlier}\n\n" if earlier else "") + f"Message:\n{text}"
-    body: dict[str, Any] = {
-        "model": model,
-        "stream": False,
-        "temperature": 0,
-        "max_tokens": secretary.ROUTE_TOKENS,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-        "chat_template_kwargs": {"enable_thinking": False},
-    }
-    if form is not None:
-        body["response_format"] = {
-            "type": "json_schema",
-            "json_schema": {"name": "route", "schema": form},
-        }
-    return body
 
 
 class HubError(Exception):
@@ -354,9 +333,16 @@ class Outcome:
     schema: bool = True
     error: str = ""
     user: str = ""
+    said: dict[str, Any] | None = None  # the model's answer, to try other fixed rules on it
+
+    stay: bool = False  # a "keine" turn left where the conversation is
 
     @property
     def hit(self) -> bool:
+        if self.stay:
+            return True
+        if self.got == NEW and self.gold_ablage and self.got_ablage != self.gold_ablage:
+            return False
         return self.got == self.gold
 
 
@@ -367,28 +353,24 @@ def kind(label: str | None) -> str:
 
 
 def ask(
-    gw: Gateway,
-    model: str,
-    system: str,
-    text: str,
-    earlier: str,
-    form: dict[str, Any],
-    no_schema: set[str],
+    gw: Gateway, model: str, desk: Any, text: str, earlier: str, no_schema: set[str]
 ) -> tuple[dict[str, Any] | None, float, dict[str, Any], bool, str]:
-    """One routing call: the parsed answer (``None`` when unusable), seconds, usage, whether the
-    form went as ``response_format``, and an error text. A server that refuses the form (400/422)
-    is asked again without it, as ``secretary.route`` does, and remembered."""
+    """One question: the parsed answer (``None`` when unusable), seconds, usage, whether the form
+    went as ``response_format``, and an error text. A server that refuses the form (400/422) is
+    asked again without it, as ``akten_place.ask`` does, and remembered."""
+    body = {"model": model, **akten_place.payload(desk, text, earlier)}
+    bare = {k: v for k, v in body.items() if k != "response_format"}
     use = model not in no_schema
     started = time.monotonic()
     try:
         try:
-            data = gw.chat(payload(model, system, text, earlier, form if use else None))
+            data = gw.chat(body if use else bare)
         except HubError as exc:
             if not use or exc.status not in (400, 422):
                 raise
             no_schema.add(model)
             use = False
-            data = gw.chat(payload(model, system, text, earlier, None))
+            data = gw.chat(bare)
     except HubError as exc:
         if exc.status in (401, 403):
             raise  # a wrong token fails every call: end the run instead of scoring misses
@@ -403,10 +385,8 @@ def ask(
     raw = parse_json_object(content) if isinstance(content, str) else None
     if raw is None:
         return None, seconds, usage or {}, use, "no JSON object"
-    try:
-        jsonschema.validate(raw, form, cls=jsonschema.Draft202012Validator)
-    except jsonschema.ValidationError as exc:
-        return None, seconds, usage or {}, use, f"off the form: {exc.message[:200]}"
+    if akten_place.parse(raw, desk) is None:
+        return None, seconds, usage or {}, use, f"no place of the desk: {raw.get('place')!r}"
     return raw, seconds, usage or {}, use, ""
 
 
@@ -419,33 +399,29 @@ def topic(t: Turn, n: int) -> str:
 
 
 def run_case(
-    gw: Gateway, model: str, case: Case, ablagen: list[str], lines: bool, no_schema: set[str]
+    gw: Gateway, model: str, case: Case, ablagen: list[str], no_schema: set[str]
 ) -> list[Outcome]:
     out: list[Outcome] = []
     golds: list[str] = []  # each earlier turn's topic()
+    here = (NONE, "")
     for n, t in enumerate(case.turns):
         akten = list(case.open_at[n])
-        form = schema(akten, ablagen)
+        desk = desk_of(akten, ablagen, here)
         raw, seconds, usage, used, error = ask(
-            gw,
-            model,
-            prompt(akten, ablagen, lines),
-            t.user,
-            history(case.turns, n),
-            form,
-            no_schema,
+            gw, model, desk, t.user, history(case.turns, n), no_schema
         )
         prev = golds[-1] if golds else None
         now = topic(t, n)
+        got, got_ablage = placed(raw, t.user, akten, desk) if raw else (None, "")
         out.append(
             Outcome(
                 case=case.id,
                 turn=n + 1,
                 gold=t.gold,
-                got=raw["akte"] if raw else None,
+                got=got,
                 gold_ablage=t.ablage,
-                got_ablage=raw["ablage"] if raw else "",
-                title=raw["akte_title"] if raw else "",
+                got_ablage=got_ablage,
+                title=str(raw.get("new_title", "")) if raw else "",
                 switch=prev is not None and now != prev,
                 back=kind(t.gold) == "akte" and now != prev and now in golds,
                 seconds=round(seconds, 2),
@@ -454,8 +430,14 @@ def run_case(
                 schema=used,
                 error=error,
                 user=t.user,
+                said=raw,
+                stay=t.gold == NONE and here[0] != NONE and (got, got_ablage) == here,
             )
         )
+        if t.opens is not None:
+            here = (t.opens.id, "")
+        elif t.gold != NONE:
+            here = (t.gold, t.ablage)
         golds.append(now)  # a turn's ``opens`` is open from the next turn: card accepted
     return out
 
@@ -524,7 +506,7 @@ def verdict(rate: float | None) -> str:
     if rate is None:
         return "no turns"
     if rate >= BAR:
-        return f">= {BAR:.0%}: file the turn, chip allows a one-click re-file"
+        return f">= {BAR:.0%}: file the turn, one click undoes it"
     return f"< {BAR:.0%}: chip only suggests, the person confirms"
 
 
@@ -554,7 +536,8 @@ def report(model: str, s: dict[str, Any], outcomes: list[Outcome]) -> str:
         if not o.hit:
             why = f" ({o.error})" if o.error else ""
             rows.append(
-                f"   x {o.case} #{o.turn}: gold {o.gold}, got {o.got}{why} - "
+                f"   x {o.case} #{o.turn}: gold {o.gold} {o.gold_ablage}, "
+                f"got {o.got} {o.got_ablage}{why} - "
                 f"{' '.join(o.user.split())[:80]}"
             )
     return "\n".join(rows)
@@ -565,23 +548,28 @@ def run(
     models: list[str],
     cases: list[Case],
     ablagen: list[str],
-    lines: bool = False,
     log: Any = None,
 ) -> dict[str, Any]:
     """Every case for every model; the summary and every turn, per model."""
-    result: dict[str, Any] = {"lines": lines, "cases": [c.id for c in cases], "models": {}}
+    result: dict[str, Any] = {"cases": [c.id for c in cases], "models": {}}
     for model in models:
         no_schema: set[str] = set()
         outcomes: list[Outcome] = []
-        for case in cases:
-            outcomes += run_case(gw, model, case, ablagen, lines, no_schema)
-            if log is not None:
-                done = [o for o in outcomes if o.case == case.id]
-                print(
-                    f"{model} {case.id}: {sum(o.hit for o in done)}/{len(done)}",
-                    file=log,
-                    flush=True,
-                )
+        with ThreadPoolExecutor(PARALLEL) as pool:
+            n = len(cases)
+            done_cases = pool.map(
+                run_case, [gw] * n, [model] * n, cases, [ablagen] * n, [no_schema] * n
+            )
+            try:
+                results = list(done_cases)
+            except HubError:  # the token: no other case is asked
+                pool.shutdown(cancel_futures=True)
+                raise
+            for case, done in zip(cases, results, strict=True):
+                outcomes += done
+                if log is not None:
+                    right = sum(o.hit for o in done)
+                    print(f"{model} {case.id}: {right}/{len(done)}", file=log, flush=True)
         result["models"][model] = {
             "summary": score(outcomes),
             "turns": [asdict(o) for o in outcomes],
@@ -604,7 +592,6 @@ def main(argv: list[str]) -> int:
     ap.add_argument("models", nargs="*", help="MODEL[@NODE] as the hub's /v1 takes it")
     ap.add_argument("--cases", action="append", type=Path, help="case dir or file (repeatable)")
     ap.add_argument("--only", action="append", default=[], help="case id (repeatable)")
-    ap.add_argument("--lines", action="store_true", help="give each open Akte its state line")
     ap.add_argument("--out", type=Path, help="write the summary and every turn as JSON")
     ap.add_argument("--dry-run", action="store_true", help="print prompt and form, no call")
     ap.add_argument("--url", default=os.environ.get("TOPCOAT_HUB_URL", "https://127.0.0.1:8443"))
@@ -621,16 +608,17 @@ def main(argv: list[str]) -> int:
         return 2
     turns = sum(len(c.turns) for c in cases)
     if args.dry_run:
-        first = list(cases[0].open_at[0])
-        print(prompt(first, ablagen, args.lines))
-        print(json.dumps(schema(first, ablagen), indent=1, ensure_ascii=False))
+        desk = desk_of(list(cases[0].open_at[0]), ablagen)
+        print(akten_place.PLACE_PROMPT)
+        print(akten_place.question(desk, cases[0].turns[0].user, ""))
+        print(json.dumps(akten_place.form(desk), indent=1, ensure_ascii=False))
         print(f"{len(cases)} cases, {turns} turns", file=sys.stderr)
         return 0
     if not args.models:
         ap.error("name at least one model")
     print(f"{len(cases)} cases, {turns} turns per model", file=sys.stderr)
     try:
-        result = run(Hub(args.url, _token()), args.models, cases, ablagen, args.lines, sys.stderr)
+        result = run(Hub(args.url, _token()), args.models, cases, ablagen, sys.stderr)
     except HubError as exc:
         print(f"hub refused the token: {exc}", file=sys.stderr)
         return 1

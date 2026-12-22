@@ -26,6 +26,7 @@ from sqlalchemy import select, update
 from topcoat_hub import (
     agent_contract,
     akten,
+    akten_place,
     answer_gate,
     answer_guard,
     app_scope,
@@ -2397,14 +2398,14 @@ async def _secretary_route(
         for role, text in turn.history[:-1][-SECRETARY_TURNS:]
     ]
     async with state.sessionmaker() as db:
-        desk = await akten.desk(db, user.uuid)
-    decision = await secretary.route(
-        state.gateway, turn.requested, turn.last_user_text, "\n".join(earlier), desk=desk
-    )
+        desk = await akten.desk(db, user.uuid, turn.conversation_id)
+    said = (state.gateway, turn.requested, turn.last_user_text, "\n".join(earlier))
+    # two short questions side by side: what to do with the message, and where it belongs (D138)
+    decision, place = await asyncio.gather(secretary.route(*said), akten_place.ask(*said, desk))
     decision = _settled_route(turn, decision)
     turn.looks = decision is not None and decision.looks
-    if decision is not None and turn.message_id is not None:
-        await _file_turn(request, user, turn, decision, desk)
+    if place is not None and turn.message_id is not None:
+        await _file_turn(request, user, turn, decision, place, desk)
     if decision is None or not (decision.hands_on or decision.asks_status):
         return None  # the secretary answers it itself, as before
     return decision
@@ -2467,39 +2468,41 @@ async def _file_turn(
     request: Request,
     user: CurrentUser,
     turn: Turn,
-    decision: secretary.Route,
+    decision: secretary.Route | None,
+    said: akten_place.Said,
     desk: akten.Desk,
 ) -> None:
-    """D138 step 5: which Akte this turn belongs to, as the routing said. An open Akte is filed
-    into (or only suggested, under the measured bar); "neu" becomes a create card the person
-    clicks (D83: nothing is created without it); "keine" files it into none. A filing that cannot
-    be written does not stop the answer."""
+    """D138 step 5: where this turn belongs (:func:`akten_place.settled`): an Ablage or an open
+    Akte is filed into (or only suggested, under the measured bar), and an order that starts a
+    case of its own offers a new Akte on a card the person clicks (D83: nothing is created
+    without it). A filing that cannot be written does not stop the answer."""
     state = services(request)
     filings = akten.TurnFilings(state.sessionmaker)
     conversation, message = turn.conversation_id, turn.message_id or 0
     try:
-        akte = desk.akte(decision.akte)
-        if akte is not None:
+        place = desk.place(akten_place.settled(turn.last_user_text, said, desk))
+        title = said.new_title
+        hands_on = decision is not None and decision.hands_on
+        opens = hands_on and title and place is not None and place.ablage_id is None
+        if opens and place is not None and not await filings.waits_on_card(user.uuid, conversation):
+            # an order that starts a case of its own offers an Akte for it; a question never does
+            card, name = await _create_card(request, user, place.id, title)
+            await filings.propose(user.uuid, conversation, message, place.id, name, card)
+        elif place is not None:
             await filings.file(
-                user.uuid, conversation, message, akte.id,
+                user.uuid, conversation, message, place.id,
                 by="routing",
-                # the bar is the routing model's own: the one that answered, never the one asked for
-                suggest=not akten.files_turns(state.settings, decision.model),
+                # the bar is per model: the one that answered, never the one asked for
+                suggest=not akten.files_turns(state.settings, said.model),
             )  # fmt: skip
-            if decision.read_akte:
+            if said.read and place.ablage_id is not None:
                 # the person asked what is in it: read for this answer, the turn is marked
                 async with state.sessionmaker() as db:
-                    await akten.record_read(db, user.uuid, akte.id, conversation, message)
+                    await akten.record_read(db, user.uuid, place.id, conversation, message)
                     await db.commit()
-        elif decision.akte == akten.NEW_WORD and decision.akte_title.strip():
-            ablage = desk.ablage(decision.ablage)
-            if ablage is None:
-                return
-            card, name = await _create_card(request, user, ablage, decision.akte_title.strip())
-            await filings.propose(user.uuid, conversation, message, ablage, name, card)
-        elif decision.akte == akten.NONE_WORD:
+        else:
             await filings.file(user.uuid, conversation, message, None, by="routing")
-            if decision.read_akte:
+            if said.read:
                 # "how do my Akten stand?": the Kurzlage of each for this answer, the turn marked
                 async with state.sessionmaker() as db:
                     await akten.record_kurzlage(db, user.uuid, desk, conversation, message)
