@@ -3,7 +3,6 @@
 **Your home lab, your models, one desktop.** Topcoat is a self-hosted control plane that turns the machines you
 already own into one local AI system, and lets that system help you look after them.
 
-[![CI](https://github.com/Lu-FReikasa/sloppy-topcoat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Lu-FReikasa/sloppy-topcoat/actions/workflows/ci.yml)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE)
 
 ![The Topcoat desktop: a chat that explains why a container restarted, the machines with their load, and a board of tasks](docs/images/desktop.png)
