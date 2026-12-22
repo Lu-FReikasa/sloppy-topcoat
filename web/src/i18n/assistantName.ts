@@ -7,8 +7,9 @@ import i18n from "i18next";
 
 const EVENT = "assistantName";
 export const MAX_ASSISTANT_NAME = 40;
-// the hub's rule: matches "Ada", "R2-D2", "Frau Müller"; rejects "<b>", "{{x}}", "Ada: hello"
-const NAME = /^[\p{L}\p{N}][\p{L}\p{N}_ .'’-]{0,39}$/u;
+// the hub's rule: matches "Ada", "R2-D2", "Frau Müller"; rejects "<b>", "{{x}}", "Ada: hello" and
+// the Hangul fillers (letters that show nothing)
+const NAME = /^(?!.*[\u115f\u1160\u3164\uffa0])[\p{L}\p{N}][\p{L}\p{N} .'’-]{0,39}$/u;
 
 let chosen = "";
 
