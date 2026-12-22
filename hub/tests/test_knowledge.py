@@ -575,6 +575,19 @@ def test_one_file_that_cannot_be_read_does_not_stop_the_others(
     assert s["files"] == len(NOTES) and s["error"] is None
 
 
+@pytest.mark.parametrize("code", ["busy", "timeout"])
+def test_a_node_that_cannot_answer_now_ends_the_run_instead_of_blaming_the_file(
+    client: TestClient, world, code: str
+) -> None:
+    """A busy node says nothing about the file: skipped like an unreadable one, the source would be
+    "ready" with readable files missing."""
+    world["node"].capability_answers["docs.read"] = lambda inp: {
+        "error": {"code": code, "message": f"the node says {code}"}
+    }
+    sid = add_source(client).json()["id"]
+    assert ready(client, sid, status="error")["error"] == f"the node says {code}"
+
+
 def test_a_file_that_becomes_unreadable_keeps_what_was_indexed(client: TestClient, world) -> None:
     docs, node = world["docs"], world["node"]
     s = indexed(client, world)

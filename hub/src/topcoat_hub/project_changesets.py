@@ -1116,9 +1116,12 @@ def view(row: ProjectChangeSet) -> dict[str, Any]:
 async def _mark_applied(
     db: AsyncSession, set_id: uuid.UUID, chosen: set[int], dropped: dict[int, Any], ops: int
 ) -> None:
-    await db.execute(
+    """Part of the set's own transaction. Only a set this click still holds is marked: when its
+    claim was taken away meanwhile (a second hub process that started and swept it), another click
+    may have applied it, so nothing of this one stays."""
+    marked = await db.execute(
         update(ProjectChangeSet)
-        .where(ProjectChangeSet.id == set_id)
+        .where(ProjectChangeSet.id == set_id, ProjectChangeSet.status == "running")
         .values(
             status=APPLIED,
             applied=sorted(chosen),
@@ -1126,6 +1129,8 @@ async def _mark_applied(
             result={"operations": ops, "dropped": {str(k): v for k, v in dropped.items()}},
         )
     )
+    if marked.rowcount != 1:  # type: ignore[attr-defined]
+        raise ChangeSetError(409, "decided", "this change set was decided elsewhere meanwhile")
 
 
 # the check and the count of an Akten scope's use, given the store of the set's transaction and the
