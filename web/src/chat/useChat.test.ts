@@ -1,7 +1,9 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode, useLayoutEffect } from "react";
 import { describe, expect, it } from "vitest";
-import type { ApiClient } from "../api/client";
+import { ApiClient } from "../api/client";
+import { jsonResponse, mockFetch, type Handler } from "../test/mockFetch";
+import { controlledSse } from "../test/sse";
 import type { Conversation } from "../types";
 import { useChat } from "./useChat";
 
@@ -54,5 +56,95 @@ describe("useChat", () => {
     const { result } = renderHook(() => useChat(api), { wrapper: StrictMode });
     await waitFor(() => expect(result.current.state.listLoaded).toBe(true));
     expect(result.current.state.conversations.map((c) => c.id)).toEqual(["c1"]);
+  });
+});
+
+describe("stop before the first event", () => {
+  const STORED = {
+    id: "c1",
+    title: "x",
+    messages: [{ id: 5, role: "user", content: "hello", status: "complete" }],
+  };
+  const NOT_RUNNING = { detail: { code: "not_running", message: "no answer is being generated" } };
+
+  function start(stopRoute: Handler, answer: Handler, detail: unknown = STORED) {
+    const mock = mockFetch({
+      "GET /api/conversations": [],
+      "GET /api/conversations/c1": detail,
+      "GET /api/conversations/c1/memory": [],
+      "POST /api/conversations/c1/messages": answer,
+      "POST /api/conversations/c1/stop": stopRoute,
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const { result } = renderHook(() => useChat(api));
+    act(() => result.current.send("c1", "hello"));
+    expect(result.current.state.streams.c1?.running).toBe(true);
+    const stops = () => mock.calls.filter((c) => c.url === "/api/conversations/c1/stop").length;
+    return { result, stops };
+  }
+
+  it("names the conversation, keeps reading and shows what the hub kept", async () => {
+    const live = controlledSse();
+    let signal: AbortSignal | null | undefined;
+    const { result, stops } = start(
+      () => {
+        live.push("stopped", { message: null, interrupted: false }, 0);
+        live.close();
+        return jsonResponse({ stopped: true });
+      },
+      (init) => {
+        signal = init?.signal;
+        return live.response;
+      },
+    );
+    act(() => {
+      result.current.stop("c1");
+      result.current.stop("c1"); // an impatient second click
+    });
+    await waitFor(() => expect(result.current.state.streams.c1).toBeUndefined());
+    await waitFor(() =>
+      expect(result.current.state.details.c1?.messages.map((m) => m.id)).toEqual([5]),
+    );
+    expect(stops()).toBe(1);
+    expect(signal?.aborted).toBe(false); // closing the connection stops nothing in the hub
+  });
+
+  it("asks again while the hub has not registered the answer yet", async () => {
+    const live = controlledSse();
+    let asked = 0;
+    const { result, stops } = start(
+      () => {
+        asked += 1;
+        if (asked < 3) return jsonResponse(NOT_RUNNING, 409);
+        live.push("stopped", { message: null, interrupted: false }, 0);
+        live.close();
+        return jsonResponse({ stopped: true });
+      },
+      () => live.response,
+    );
+    act(() => result.current.stop("c1"));
+    await waitFor(() => expect(result.current.state.streams.c1).toBeUndefined(), {
+      timeout: 4000,
+    });
+    expect(stops()).toBe(3);
+  });
+
+  it("gives the input back when the hub cannot be told", async () => {
+    let signal: AbortSignal | null | undefined;
+    const { result } = start(
+      () => Promise.reject(new TypeError("network error")),
+      (init) => {
+        signal = init?.signal;
+        return new Promise<Response>((_, reject) =>
+          signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))),
+        );
+      },
+    );
+    act(() => result.current.stop("c1"));
+    await waitFor(() => expect(result.current.state.streams.c1).toBeUndefined());
+    expect(signal?.aborted).toBe(true);
+    await waitFor(() =>
+      expect(result.current.state.details.c1?.messages.map((m) => m.id)).toEqual([5]),
+    );
   });
 });

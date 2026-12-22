@@ -459,5 +459,8 @@ def test_a_prompt_of_the_hub_is_never_a_title() -> None:
     assert clean("[request from assistant to dev]\nFix  the bug") == "Fix the bug"
     assert clean("Ziel: [Message from the hub] Weiter") == "Weiter"
     assert clean("[request from assistant to dev, cut off befo") == ""
+    for lead in ("Sub-task blocked", "Teilaufgabe blockiert"):  # the line says it already
+        title = overview_titles.inbox_item("fix_blocked", f"{lead}: 1.2 Store", "project", "en")
+        assert title == "The drafts of a fix keep failing: 1.2 Store"
     title = overview_titles.inbox_item("task_failed", "[request from ass", "research", "en")
     assert title == "A task of Research failed"

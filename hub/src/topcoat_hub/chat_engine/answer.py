@@ -1264,7 +1264,7 @@ async def _write_events(
                     user.uuid,
                     project.id,
                     plan.operations,
-                    title=f"Aufgaben neu geschrieben: {', '.join(plan.touched)}"[:200],
+                    title=project_write.set_title(lang, plan),
                     summary=turn.last_user_text[:500],
                     task_id=draft_id,
                     agent_plan=True,
