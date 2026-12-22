@@ -24,6 +24,7 @@ import { SETTINGS, settingLabel, settingOffered, settingProps } from "../setting
 import { setShellChoice } from "./shell";
 import { useThemeAssets } from "../desktop/themeAssets";
 import { ShellFailure, ShellLoading } from "../components/ShellPage";
+import { WaitingMarks } from "../home/WaitingBadge";
 
 interface Props {
   api: ApiClient;
@@ -48,7 +49,7 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
   const [menu, setMenu] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
   const [intentTick, setIntentTick] = useState(0);
-  const waiting = useWaitingCount(api, ctx.inboxTick);
+  const marks = useWaitingCount(api, ctx.inboxTick);
   // the address that opened the view was not known: a note above it, until the person moves on
   const [moved, setMoved] = useState(false);
   const burgerRef = useRef<HTMLButtonElement>(null);
@@ -382,7 +383,7 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
                 onClick={() => open(start.key, { module: "page.home", props: {} })}
               >
                 {t("home.title")}
-                {waiting > 0 && <span className="nav-badge">{waiting}</span>}
+                <WaitingMarks {...marks} />
               </button>
             )}
             <ul className="ws-nav-list">{programs.map(programLink)}</ul>

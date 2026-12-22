@@ -164,7 +164,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const { talks, setTalks, talksNow, toggleTalk, callTalk, changeTalk, figure, noFigure } = useTalks(api);
   const [addNode, setAddNode] = useState(false);
   const [intentTick, setIntentTick] = useState(0);
-  const waiting = useWaitingCount(api, ctx.inboxTick);
+  const { waiting, notices } = useWaitingCount(api, ctx.inboxTick);
   // the size of the desktop: how many programs fit side by side
   const stage = useRef<HTMLElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -1007,6 +1007,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
           status={status}
           me={ctx.me}
           theme={theme}
+          notices={notices}
           waiting={waiting}
           nav={single}
           onProgram={(key) => {

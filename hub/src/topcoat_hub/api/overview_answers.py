@@ -117,4 +117,5 @@ class OverviewRunning(Answer):
 
 
 class OverviewCount(Answer):
-    waiting: int
+    waiting: int  # the number in the navigation
+    notices: int  # failures and reminders: a dot there while it is not 0, never a number

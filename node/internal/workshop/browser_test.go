@@ -391,8 +391,14 @@ func TestBrowserUseKeepsTheSessionAlive(t *testing.T) {
 // the mailbox with a canned result.
 func helperLoop(t *testing.T, box string, stop <-chan struct{}) {
 	t.Helper()
+	// as the real helper does it: written aside and renamed, so the node never reads a file half written
+	answer := func(name, body string) {
+		tmp := filepath.Join(box, "out", name+".tmp")
+		_ = os.WriteFile(tmp, []byte(body), 0o644)
+		_ = os.Rename(tmp, filepath.Join(box, "out", name+".json"))
+	}
 	go func() {
-		_ = os.WriteFile(filepath.Join(box, "out", "ready.json"), []byte(`{"ready":true}`), 0o644)
+		answer("ready", `{"ready":true}`)
 		for {
 			select {
 			case <-stop:
@@ -417,7 +423,7 @@ func helperLoop(t *testing.T, box string, stop <-chan struct{}) {
 				if msg.Op == "act" {
 					out = `{"ok":false,"error":"no element has the ref e9"}`
 				}
-				_ = os.WriteFile(filepath.Join(box, "out", msg.ID+".json"), []byte(out), 0o644)
+				answer(msg.ID, out)
 			}
 		}
 	}()

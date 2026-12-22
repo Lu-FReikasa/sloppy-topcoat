@@ -38,7 +38,7 @@ async function load(address: string, b = boot()) {
     "GET /api/nodes": [],
     "GET /api/stream": () => new Promise<Response>(() => undefined),
     "GET /api/ui/bootstrap": slow(b),
-    "GET /api/overview/count": { waiting: 0 },
+    "GET /api/overview/count": { waiting: 0, notices: 0 },
   });
   vi.stubGlobal("fetch", mock.fetch);
   render(<App />);

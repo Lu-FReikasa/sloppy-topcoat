@@ -17,7 +17,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import app_scope, chat, screen_reads, tool_groups
+from topcoat_hub import app_scope, chat, screen_reads, tool_groups, work_repo
 from topcoat_hub.agent_events import task_event
 from topcoat_hub.agent_loop import (
     AgentLoop,
@@ -490,6 +490,8 @@ class ToolsAdapter:
             raise ToolError(
                 403, "not_allowed", f"{capability} is not among the capabilities of this run"
             )
+        if capability == GITHUB_READ and (other := work_repo.refusal(capability, tool_input)):
+            raise ToolError(403, "other_repo", other)
         if node_id == KNOWLEDGE_NODE_ID and self.knowledge is not None:
             if capability == READ_CAPABILITY:
                 return await self.knowledge.read(caller.user_id, tool_input)
@@ -671,6 +673,8 @@ class AgentService:
                 stored = {**(stored or {}), "project": str(project_scope)}
             if screen_read:
                 stored = {**(stored or {}), screen_reads.SCOPE_KEY: True}
+            if work_repo.measuring():
+                stored = {**(stored or {}), work_repo.SCOPE_KEY: work_repo.current()}
             task = await store.create_task(
                 prompt,
                 model,
@@ -824,6 +828,15 @@ class AgentService:
             task = await AgentStore(db, user_id).get(task_id)
             return task is not None and task.origin == origin
 
+    async def _repo_of(self, task_id: uuid.UUID, user_id: uuid.UUID) -> str:
+        """The workshop repository the task is about (work_repo.py), from its row and not from
+        whoever scheduled it: after a restart, on "continue" and when a node comes back nobody
+        around it knows the repository."""
+        async with self.sessionmaker() as db:
+            task = await AgentStore(db, user_id).get(task_id)
+            scope = (task.scope if task is not None else None) or {}
+            return work_repo.named(scope.get(work_repo.SCOPE_KEY))
+
     def _schedule(self, task_id: uuid.UUID, user_id: uuid.UUID) -> None:
         if task_id in self._running:
             return
@@ -902,19 +915,21 @@ class AgentService:
 
     async def _run(self, task_id: uuid.UUID, user_id: uuid.UUID) -> None:
         try:
-            if await self._is_coordinator(task_id, user_id) and self.coordinator is not None:
-                await self.coordinator.run(task_id, user_id)
-            else:
-                run = self.loop.run
-                if await self._is_origin(task_id, user_id, ORIGIN_BATCH):
-                    # a batch run is idle work on its node: a chat request never waits for it
-                    # longer than the model call that is running (project_runs.py)
-                    run = background_work(self._run_when_node_is_on)
-                await run(task_id, user_id, self._limits.get(task_id), self._hooks.get(task_id))
+            with work_repo.working_on(await self._repo_of(task_id, user_id)):
+                if await self._is_coordinator(task_id, user_id) and self.coordinator is not None:
+                    await self.coordinator.run(task_id, user_id)
+                else:
+                    run = self.loop.run
+                    if await self._is_origin(task_id, user_id, ORIGIN_BATCH):
+                        # a batch run is idle work on its node: a chat request never waits for it
+                        # longer than the model call that is running (project_runs.py)
+                        run = background_work(self._run_when_node_is_on)
+                    await run(task_id, user_id, self._limits.get(task_id), self._hooks.get(task_id))
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # the loop's own bug must not leave a task "running" forever
             log.exception("agent task %s crashed", task_id)
+            ended = False
             with contextlib.suppress(Exception):
                 async with self.sessionmaker() as db:
                     store = AgentStore(db, user_id)
@@ -926,7 +941,10 @@ class AgentService:
                             stop_reason="internal",
                             error=f"{type(exc).__name__}: {exc}",
                         )
+                        ended = True
                         self._announce(task)
+            if ended:  # who waits for it hears of this end too (a request, its order, a batch)
+                await self.loop.tell(user_id, task_id, "failed")
         finally:
             self._running.pop(task_id, None)
             self._limits.pop(task_id, None)

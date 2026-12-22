@@ -3,7 +3,7 @@
 
     eval_repo.py bundle CASE [--base SHA] [--out FILE] [--repo PATH]
     eval_repo.py verify FILE CASE [--base SHA]
-    eval_repo.py push CASE [--base SHA] [--repo PATH]
+    eval_repo.py push CASE [--base SHA] [--lanes N] [--repo PATH]
     eval_repo.py restore
 
 ``bundle`` writes a git bundle whose only ref is ``main`` at the case's base commit: the base's
@@ -14,9 +14,11 @@ one ref, ``refs/heads/main`` at the base, and none of the case's fix commits in 
 
 ``push`` (the maintainer's PC, like push-live-to-devnode.sh) builds and checks the bundle, copies it
 to the dev node and runs ``topcoat-eval-swap load`` there (scripts/dev/devnode-eval-swap.sh): the
-live origin and clone of the workshop are set aside and the case's origin takes their place.
-``restore`` puts the live ones back. After either, ``repo.sync`` in Topcoat (``live_dev_cases.py
-run`` does it, ``workshop_live.py`` after a restore) brings the workshop's clone along.
+case gets a repository of its own in the workshop, ``topcoat-eval-<case>-1``, and with ``--lanes N``
+one for each lane (``-1`` to ``-N``). The live repository is not touched. The hub has to know these
+repositories first (``live_dev_cases.py repos``, once); ``live_dev_cases.py run`` syncs them.
+``restore`` is only for a dev node on which a round before #979 left a case in the live
+repository's place; otherwise it changes nothing.
 
 Nothing is created on GitHub. DF8 (the control) has no fixed base: give ``--base`` (main at the
 round's start; it must hold DF5's fix).
@@ -37,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dev_cases
 
 ROOT = Path(__file__).resolve().parents[2]
-REMOTE_BUNDLE = "/var/tmp/topcoat-eval.bundle"  # noqa: S108 - a path on the remote dev machine
+REMOTE_DIR = "/var/tmp"  # noqa: S108 - a path on the remote dev machine
 _SHA = re.compile(r"^[0-9a-f]{7,40}$")
 
 
@@ -152,24 +154,24 @@ def ssh(host: str, command: str) -> None:
     subprocess.run(["ssh", "-o", "BatchMode=yes", host, command], check=True)
 
 
-def push(case: dev_cases.Case, base: str, repo: Path) -> None:
+def push(case: dev_cases.Case, base: str, repo: Path, lanes: int = 1) -> None:
     host = hosts().get("TOPCOAT_DEVNODE_HOST", "")
     if not host:
         raise SystemExit("TOPCOAT_DEVNODE_HOST is not set (environment or .dev/hosts.env)")
     with tempfile.TemporaryDirectory(prefix="eval-push-") as tmp:
         out = bundle(case, base, Path(tmp) / f"{case.key}.bundle", repo)
-        subprocess.run(
-            ["scp", "-q", "-o", "BatchMode=yes", str(out), f"{host}:{REMOTE_BUNDLE}.new"],
-            check=True,
-        )
-    ssh(
-        host,
-        f"chmod 0644 {REMOTE_BUNDLE}.new && mv -f {REMOTE_BUNDLE}.new {REMOTE_BUNDLE} && "
-        "sudo -n -u topcoat-dev /usr/local/sbin/topcoat-eval-swap load",
-    )
-    print(
-        f"{case.key}: the workshop's origin holds {base[:12]} only; run live_dev_cases.py run {case.key} next"
-    )
+        for n in range(1, lanes + 1):
+            name = dev_cases.repo_name(case, n)
+            remote = f"{REMOTE_DIR}/{name}.bundle"
+            subprocess.run(
+                ["scp", "-q", "-o", "BatchMode=yes", str(out), f"{host}:{remote}.new"], check=True
+            )
+            ssh(
+                host,
+                f"chmod 0644 {remote}.new && mv -f {remote}.new {remote} && "
+                f"sudo -n -u topcoat-dev /usr/local/sbin/topcoat-eval-swap load {name}",
+            )
+            print(f"{case.key}: {name} holds {base[:12]} only")
 
 
 def restore() -> None:
@@ -212,6 +214,8 @@ def main(argv: list[str]) -> int:
         s.add_argument("--repo", type=Path, default=ROOT)
         if name == "bundle":
             s.add_argument("--out", type=Path)
+        else:
+            s.add_argument("--lanes", type=int, default=1, help="one repository for each lane")
     v = sub.add_parser("verify")
     v.add_argument("file", type=Path)
     v.add_argument("case")
@@ -231,7 +235,9 @@ def main(argv: list[str]) -> int:
         verify(a.file, case, base)
         print(f"{a.file}: ok")
     else:
-        push(case, base, a.repo)
+        if not 1 <= a.lanes <= 9:
+            p.error("--lanes takes 1 to 9")
+        push(case, base, a.repo, a.lanes)
     return 0
 
 
