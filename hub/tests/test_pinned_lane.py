@@ -240,7 +240,7 @@ async def test_a_hand_over_to_the_queue_keeps_the_pin() -> None:
         "continues": None,
         "quality": "balanced",
         "last_user_text": "write me a detailed report on my backups",
-        "language": "en",
+        "chosen_language": "en",
         "task_history": [],
         "history": [],
         "scope": None,
