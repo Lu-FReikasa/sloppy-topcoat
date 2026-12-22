@@ -80,6 +80,7 @@ class Step:
     where: str = "in"  # in, before, after the symbol, the end of the file, "new" (see below), or
     # "file": the step writes the NEW file ``path`` whole (2026-12-12: a new module was refused)
     near: str = ""  # where: "new": the existing symbol the new code goes after (#238)
+    creates: str = ""  # the name of the code this step adds, which the live file does not have
 
 
 @dataclass
@@ -88,6 +89,7 @@ class Plan:
     steps: list[Step]
     test_path: str
     test_do: str
+    notes: list[str] = field(default_factory=list)  # what the hub settled itself, for the log
 
 
 @dataclass
@@ -103,6 +105,8 @@ class Outcome:
 
 
 MAX_GIVEN_STEPS = 12
+# steps of a plan in all, repeats of one change included: each is a model run of its own
+MAX_ALL_STEPS = 20
 
 
 def _is_test_file(path: str) -> bool:
@@ -247,8 +251,14 @@ def parse_plan(text: str, *, repair: bool = False) -> tuple[Plan | None, list[st
     steps, merged = merge_new_files(steps)
     limit = MAX_GIVEN_STEPS if doc.get("given") is True else MAX_FIX_STEPS
     count = len(raw) - merged
-    if count > limit:
-        problems.append(too_many_steps(steps, limit, count))
+    distinct = count - repeated_steps(steps)
+    if distinct > limit:
+        problems.append(too_many_steps(steps, limit, distinct))
+    elif count > MAX_ALL_STEPS:
+        problems.append(
+            f"at most {MAX_ALL_STEPS} steps in all, also when they repeat one change; the plan "
+            f"has {count}: leave some files for a later issue"
+        )
     test = doc.get("test") if isinstance(doc.get("test"), dict) else {}
     test_path = str(test.get("path") or "").strip()
     test_do = " ".join(str(test.get("do") or "").split())
@@ -464,9 +474,12 @@ def settle_new(step: Step, text: str) -> None:
     after ``near`` (an existing symbol), else after ``symbol`` when that exists already, else at
     the end of the file. Live 2026-11-27 (1.19, 3.3.6): the anchor was the new function
     the new function itself and the plan was refused."""
+    exists = bool(step.symbol and code_symbols.find(step.path, text, step.symbol)[0])
+    if not exists:
+        step.creates = step.symbol
     if step.near:
         step.symbol, step.where = step.near, "after"
-    elif step.symbol and code_symbols.find(step.path, text, step.symbol)[0]:
+    elif exists:
         step.where = "after"
     else:
         step.symbol, step.where = "", "end"
@@ -485,6 +498,86 @@ def creates_symbol(step: Step, text: str) -> bool:
     if code_symbols.find(step.path, text, step.symbol)[0]:
         return False
     return bool(step.near) or _NEW_WORD.search(step.do or "") is not None
+
+
+# "new function `x`", "Neue Methode A.x"; "def x(", "class X"; "x = ...", "X: int = ..."
+_DECLARES = (
+    r"\b(?:new|neue[nrsm]?)\s+(?:\w+\s+){{0,2}}?(?:\w*function|\w*funktion|method|methode|class|"
+    r"klasse|constant|konstante|helper|helfer|component|komponente|variable|type|typ)\s+"
+    r"(?:named\s+|called\s+|namens\s+)?`?{owner}{name}\b"
+    r"|\b(?:def|class|function|const)\s+{name}\b"
+    r"|(?<![\w.]){name}`?\s*(?::[^=\n]{{1,60}})?\s=(?!=)"
+)
+
+
+def made_by(step: Step, name: str, earlier: list[Step]) -> Step | None:
+    """The earlier step of the same file that adds ``name`` as new code (#982): its own new symbol,
+    or a name its ``do`` declares. Live: step 2 made the function ``named_tests``, step 3 went
+    "after named_tests", and the plan was refused three times for a symbol it makes itself."""
+    head, _, last = name.strip().rpartition(".")
+    if not last:
+        return None
+    # a bare name may be declared as any class's; "A.run" is not what "new method B.run" makes
+    owner = rf"(?:{re.escape(head)}\.)?" if head else r"(?:\w+\.)*"
+    declares = re.compile(_DECLARES.format(name=re.escape(last), owner=owner), re.I)
+    for s in reversed(earlier):
+        if s.path != step.path or s.n >= step.n:
+            continue
+        made_head, _, made_last = s.creates.rpartition(".")
+        if made_last == last and (made_head == head or not made_head or not head):
+            return s
+        if declares.search(s.do):
+            return s
+    return None
+
+
+def settle_created(step: Step, text: str, earlier: list[Step]) -> bool:
+    """A step placed at code an earlier step adds: it keeps the name (the steps are shown the file
+    as the ones before left it, so the symbol is there by then) and takes the earlier step's place
+    as its anchor. False when the name stands in the file or no earlier step makes it."""
+    names = [step.near] if step.where == "new" else [step.symbol, step.near]
+    for name in filter(None, names):
+        if code_symbols.find(step.path, text, name)[0]:
+            return False
+        maker = made_by(step, name, earlier)
+        if maker is not None:
+            if name == step.near:
+                step.creates, step.symbol, step.where = step.symbol, name, "after"
+            step.anchor = maker.anchor
+            return True
+    return False
+
+
+def settle_same_last_part(step: Step, text: str) -> str:
+    """``Inventory.run_tool`` for ``InventoryService.run_tool`` (#982): a dotted name the file does
+    not have means the one symbol with the same last part; the note for the log, or "". Not when
+    the class named (or one it is a short form of) is another class of the file: then the method
+    of that name is somebody else's (live 1.10: ``BlockService.ask`` for ``HubBlockPorts.ask``)."""
+    if (
+        "." not in step.symbol
+        or step.where == "new"
+        or step.near
+        or not step.path.endswith(CLASS_FILES)
+    ):
+        return ""
+    if code_symbols.find(step.path, text, step.symbol)[0]:
+        return ""
+    head, _, last = step.symbol.rpartition(".")
+    every = code_symbols.symbols(step.path, text)
+    same = [s.name for s in every if s.name.rsplit(".", 1)[-1] == last]
+    if len(same) != 1:
+        return ""
+    owner = same[0].rpartition(".")[0]
+    short = head.rsplit(".", 1)[-1].lower()
+    others = [s.name for s in every if s.name != owner and s.kind in ("class", "component")]
+    if any(short in o.lower() for o in others):
+        return ""
+    note = f"Schritt {step.n} ({step.path}): {step.symbol!r} gibt es nicht, genommen: {same[0]!r}"
+    step.symbol = same[0]
+    return note
+
+
+CLASS_FILES = (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs")
 
 
 def settle_symbol(step: Step, text: str) -> str:
@@ -575,7 +668,50 @@ def too_many_steps(steps: list[Step], limit: int, count: int) -> str:
         if shared
         else "join steps that belong together into one, or leave a part for a later issue"
     )
-    return f"at most {limit} steps, the plan has {count}: {how}"
+    return (
+        f"at most {limit} steps, the plan has {count}: {how}; the same change in several files "
+        'counts once when its steps have the same words in "do"'
+    )
+
+
+_CODE_SPAN = re.compile(r"`[^`]*`")
+_WORD = re.compile(r"[^\W\d][\w.]*")
+_SAME_AS = re.compile(
+    r"\b(?:same|dasselbe|dieselbe|gleiche[rs]?|wie|as|like)\b[^.;]{0,30}?\b(?:step|schritt)\s+(\d+)",
+    re.I,
+)
+SAME_WORDS = 3  # fewer words left than this say too little to call two changes the same
+
+
+def _change_words(step: Step) -> tuple[str, ...]:
+    """What a step changes, without the names of code in it: the words two steps share when they
+    make the same change in two files. A text of names and little else stays as it is."""
+    own = {step.path.rsplit("/", 1)[-1].split(".", 1)[0].lower()}
+    own |= {part.lower() for part in re.split(r"[.\s]+", f"{step.symbol} {step.near}") if part}
+    words = [
+        w.lower()
+        for w in (m.rstrip(".") for m in _WORD.findall(_CODE_SPAN.sub(" ", step.do)))
+        if "_" not in w and "." not in w and w[1:] == w[1:].lower() and w.lower() not in own
+    ]
+    return tuple(words) if len(words) >= SAME_WORDS else (" ".join(step.do.lower().split()),)
+
+
+def repeated_steps(steps: list[Step]) -> int:
+    """How many steps only repeat an earlier step's change in another file (#982): the limit is on
+    distinct changes, and a plan that makes one edit in seven files is not seven changes. Live: a
+    plan of 9 steps, 7 of them the same line in seven services, was refused as too many. Several
+    steps on *one* file always count, they can be joined (:func:`too_many_steps`)."""
+    group_of: dict[int, tuple[str, ...]] = {}
+    files: dict[tuple[str, ...], set[str]] = {}
+    repeated = 0
+    for s in steps:
+        same = _SAME_AS.search(s.do)
+        key = (group_of.get(int(same.group(1))) if same else None) or (s.where, *_change_words(s))
+        group_of[s.n] = key
+        seen = files.setdefault(key, set())
+        repeated += bool(seen) and s.path not in seen
+        seen.add(s.path)
+    return repeated
 
 
 def merge_new_files(steps: list[Step]) -> tuple[list[Step], int]:
@@ -612,6 +748,7 @@ def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
     """What is wrong with the plan held against the live code: a file that is not there, an anchor
     that does not stand in it exactly once, a "new" test file that exists."""
     problems: list[str] = []
+    plan.notes = []
     # a step on a file that is not there writes it new, however the model marked it (live
     # 2026-12-12, 2.54: "in" on the new module was refused as "does not exist")
     missing = {s.path for s in plan.steps if s.path in files and files[s.path] is None}
@@ -643,6 +780,10 @@ def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
         if text is None:
             problems.append(f"step {s.n}: {s.path} does not exist in the live code")
             continue
+        if settle_created(s, text, plan.steps):
+            continue
+        if note := settle_same_last_part(s, text):
+            plan.notes.append(note)
         if s.where == "new" or creates_symbol(s, text):
             settle_new(s, text)
         if s.symbol or s.where == "end":
@@ -692,7 +833,9 @@ def settled_into(raw_steps: Any, plan: Plan) -> None:
     for st, settled in zip(raw_steps or [], plan.steps, strict=False):
         if isinstance(st, dict):
             st["anchor"] = settled.anchor
-            if settled.symbol:
+            # a step that adds code keeps its new name: the plan is checked again before it is
+            # carried out, and a later step may be placed at that name (made_by)
+            if settled.symbol and not settled.creates:
                 st["symbol"], st["where"] = settled.symbol, settled.where
 
 
@@ -1286,6 +1429,7 @@ async def run_steps(
         await _free_test(plan)
         files = await read_state({s.path for s in plan.steps} | {plan.test_path})
         problems = plan_problems(plan, files)
+        out.log += plan.notes
     out.log.append(f"Plan ({planner or '?'}): " + ("ok" if not problems else "; ".join(problems)))
     if problems:  # the whole refused answer in the run's log, the error line stays short (2.67)
         out.log.append(_refused_answer(plan_answer))
@@ -1301,6 +1445,7 @@ async def run_steps(
             await _free_test(plan)
             files = await read_state({s.path for s in plan.steps} | {plan.test_path})
             problems = plan_problems(plan, files)
+            out.log += plan.notes
         out.log.append(
             f"Plan, 2. Versuch ({planner or '?'}): "
             + ("ok" if not problems else "; ".join(problems))

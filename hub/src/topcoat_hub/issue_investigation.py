@@ -837,6 +837,7 @@ async def investigate(
                     out.log.append(f"Runde {rnd}: {note}")
                 files = await read(sorted({s.path for s in plan.steps} | {plan.test_path}))
                 problems = plan_problems(plan, files)
+                out.log += [f"Runde {rnd}: {note}" for note in plan.notes]
                 # the places as the hub settled them (a symbol's name, a line of a block)
                 settled_into(raw.get("steps"), plan)
             who = "Plan abgelehnt"
