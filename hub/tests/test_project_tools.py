@@ -304,6 +304,44 @@ async def test_a_call_through_more_run_is_checked_and_prepared_like_the_tool_its
     assert (await store.get_node(DEV_ADMIN_ID, task.id)).status == "todo"
 
 
+async def test_a_plan_through_more_run_is_repaired_like_the_direct_call(
+    tools: ProjectTools, store: ProjectStore
+) -> None:
+    """The one chat reaches the plan only through project.more.run."""
+    project = await store.create_project(DEV_ADMIN_ID, title="Plan through")
+    plan = {"project_id": str(project.id), "topic": "Garden", "tasks": [{"name": "Buy seeds"}]}
+    with pytest.raises(ToolError) as direct:
+        await tools.run_tool(planner(), "project.plan.propose", plan)
+    with pytest.raises(ToolError) as through:
+        await tools.run_tool(
+            planner(), "project.more.run", {"name": "project.plan.propose", "args": plan}
+        )
+    assert through.value.message == f"project.plan.propose: {direct.value.message}"
+
+
+async def test_a_plan_keeps_the_reason_of_its_call(
+    tools: ProjectTools, store: ProjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = await store.create_project(DEV_ADMIN_ID, title="Plan reason")
+    task = {"title": "Buy seeds", "application": "research", "result": ["A list"]}
+    task["checklist"] = ["Compare prices"]
+    plan = {"project_id": str(project.id), "topic": "Garden", "tasks": [task]}
+    plan["reason"] = "Spring is near"
+    seen: list[str] = []
+    propose = tools._propose
+
+    async def spy(store: ProjectStore, caller: Caller, args: dict, reason: str = "") -> dict:
+        seen.append(reason)
+        return await propose(store, caller, args, reason)
+
+    monkeypatch.setattr(tools, "_propose", spy)
+    out = await tools.run_tool(planner(), "project.plan.propose", plan)
+    assert out["output"]["proposed"] is True
+    more = {"name": "project.plan.propose", "args": plan}
+    await tools.run_tool(planner(), "project.more.run", more)
+    assert seen == ["Spring is near", "Spring is near"]
+
+
 async def test_the_tree_comes_a_page_at_a_time_without_bodies(
     tools: ProjectTools, store: ProjectStore
 ) -> None:

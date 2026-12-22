@@ -170,7 +170,7 @@ THEME_REFERENCE = (
     'Only when asked for a different arrangement than windows: "version": 2 with "engine": '
     '"desktop"|"single"|"dashboard" (single = one program at a time, dashboard = a grid of '
     'views), "regions": {"areas": ["nav main"]} (CSS grid areas) and "views": {"*": {"main": '
-    '["chat:page.inbox"]}} (registered views as plug-in:view); leave all four out otherwise.\n'
+    '["chat:page.home"]}} (registered views as plug-in:view); leave all four out otherwise.\n'
     "css is a string. Every declaration ends with ; and every rule is on its own line (write \\n "
     "inside the json string); a line without ; swallows the next one. Colours are variables, "
     "written as bare declarations at the top, not inside :root: --bg (desktop and page "
@@ -188,8 +188,9 @@ THEME_REFERENCE = (
     ".dt-stage (the area of the windows), .dt-program (a window; .dt-focused the active one, "
     ".dt-maxi a maximised one) holding .dt-titlebar (.dt-lamp, .dt-code, .dt-title with .dt-icon, "
     ".dt-titlebar-buttons with plain button elements) and .dt-program-body (.dt-nav, .dt-view); "
-    ".dt-taskbar holding .dt-start, .dt-tasks with one button.dt-task per program (.dt-open, "
-    ".dt-min, .dt-front, .dt-icon, .dt-label, .dt-signal), .dt-clock, .dt-me; the command palette "
+    ".dt-taskbar holding .dt-start (.dt-signal-amber while something waits for the person), "
+    ".dt-tasks with one button.dt-task per program (.dt-open, .dt-min, .dt-front, .dt-icon, "
+    ".dt-label), .dt-clock, .dt-me; the command palette "
     ".dt-palette on .dt-palette-backdrop with li.dt-pal-current; the dashboard engine's grid "
     ".dt-dashboard with one .dt-program.dt-pane per region (.dt-pane-program in its title, "
     ".dt-pane-open its ↗ button). "

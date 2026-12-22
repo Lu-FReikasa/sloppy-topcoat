@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
+import { WaitingPage } from "../home/OverviewPage";
+import { useWaitingCount } from "../home/useOverview";
+import { requestOpen } from "../layout/intent";
 import { ablagen, shelve } from "./ablagen";
-import { ApprovalsPage } from "./ApprovalsPage";
 import { NodeDetail, type SaveNotice } from "./NodeDetail";
 import { NewProject } from "./ProjectForms";
 import { ProjectSettings } from "./ProjectSettings";
@@ -17,7 +19,7 @@ import "./project.css";
 import { useScrollportHeight } from "./scrollport";
 import { useProjectDetail } from "./useProjectDetail";
 import {
-  APPROVALS,
+  WAITING,
   SETTINGS,
   TEMPLATES,
   TODAY,
@@ -60,18 +62,8 @@ export function ProjectPage({
   // the outcome of a save in the open node's panel, said beside its Save button: the page's own
   // line stands at the top of the tree, which is scrolled away or covered by the panel
   const [saveNotice, setSaveNotice] = useState<SaveNotice | null>(null);
-  // what waits for the person's click ("Waiting for you"), counted for its entry in the tree
-  const [waiting, setWaiting] = useState(0);
-  useEffect(() => {
-    api
-      .projectApprovals()
-      .then((a) =>
-        setWaiting(
-          a.fixes.filter((f) => f.current).length + a.change_sets.length,
-        ),
-      )
-      .catch(() => undefined);
-  }, [api]);
+  // what waits for the person: the Overview's list and number (#946)
+  const waiting = useWaitingCount(api, 0);
 
   // only a stale revision is "changed meanwhile"; every other 409 (a fix made on an older code,
   // one run of its kind going) says the hub's own reason
@@ -288,10 +280,10 @@ export function ProjectPage({
           <li>
             <button
               type="button"
-              className={`project-row project-row-approvals${selected === APPROVALS ? " is-selected" : ""}`}
-              onClick={() => select(APPROVALS)}
+              className={`project-row project-row-waiting${selected === WAITING ? " is-selected" : ""}`}
+              onClick={() => select(WAITING)}
             >
-              <span className="project-name">{t("project.approvals.nav")}</span>
+              <span className="project-name">{t("home.waiting")}</span>
               {waiting > 0 && <span className="project-count">{waiting}</span>}
             </button>
           </li>
@@ -448,33 +440,22 @@ export function ProjectPage({
               }}
             />
           </>
-        ) : selected === APPROVALS ? (
-          <>
-            {error && (
-              <p role="alert" className="project-error">
-                {error}
-              </p>
-            )}
-            {message && (
-              <p role="status" className="project-ok">
-                {message}
-              </p>
-            )}
-            <ApprovalsPage
-              api={api}
-              tick={tick}
-              onError={fail}
-              onCount={setWaiting}
-              onDone={(m) => {
-                setError(null);
-                setMessage(m);
-              }}
-              onOpen={(projectId, id) => {
-                select(projectId);
-                setNodeId(id);
-              }}
-            />
-          </>
+        ) : selected === WAITING ? (
+          <WaitingPage
+            api={api}
+            tick={0}
+            // an Akte opens right here: asked for over the workspace, the one this page was opened
+            // with would not open a second time (its props would not change)
+            onOpen={({ module, props }) => {
+              if (module !== "page.project") {
+                requestOpen({ module, props });
+                return;
+              }
+              // no Akte named: the list of overdue tasks, which is Today
+              select(props.project ?? TODAY);
+              if (props.project) open(props.node ?? null);
+            }}
+          />
         ) : selected === TODAY ? (
           <>
             {error && (

@@ -2662,18 +2662,6 @@
     }
   },
   "inbox": {
-    "title": "Posteingang",
-    "tabInbox": "Posteingang",
-    "all": "Alle",
-    "empty": "Nichts wartet auf dich.",
-    "loadFailed": "Der Posteingang konnte nicht geladen werden.",
-    "retry": "Noch einmal",
-    "urgent": "dringend",
-    "unresolved": "braucht deine Aufmerksamkeit",
-    "show": "Zeigen",
-    "resolve": "Als erledigt markieren",
-    "close": "Schließen",
-    "delete": "Löschen",
     "apps": {
       "chat": "Chat",
       "research": "Recherche",
@@ -2681,45 +2669,7 @@
       "admin": "Admin",
       "project": "Akten"
     },
-    "kind": {
-      "memory_question": "Eine Frage zu deinen Notizen",
-      "proposal": "Eine Aktion wartet auf deinen Klick",
-      "instruction_proposal": "Eine Änderung an deinen Anweisungen wartet auf dich",
-      "review_error": "Eine Zweitkontrolle hat einen Fehler gefunden",
-      "review_hint": "Eine Zweitkontrolle hat einen Hinweis",
-      "task_done": "Eine Aufgabe ist fertig",
-      "task_failed": "Eine Aufgabe ist fehlgeschlagen",
-      "tasks_resumed": "Aufgaben laufen weiter, weil ein Rechner online ist",
-      "project_reminder": "Eine Erinnerung an eine Aufgabe ist fällig",
-      "project_digest": "Deine überfälligen Aufgaben",
-      "fix_blocked": "Ein Fix wartet auf dich: die Entwürfe scheitern immer wieder",
-      "handover_result": "Eine Antwort ist zurück",
-      "handover_failed": "Eine Übergabe ist gescheitert",
-      "lab_finding": "Labor-Übersicht",
-      "order_waiting": "Ein Auftrag einer Akte wartet auf dich",
-      "order_done": "Ein Auftrag einer Akte ist fertig",
-      "order_failed": "Ein Auftrag einer Akte ist fehlgeschlagen"
-    },
-    "bundle": {
-      "title": "{{count}} Hinweise vom zweiten Blick",
-      "errors": "{{count}} mit Fehler",
-      "settle": "Alle als gelesen markieren",
-      "settling": "Markiere …"
-    },
-    "readAll": "Alle als gelesen markieren",
-    "readAllHint": "Markiert alles als gelesen. Was noch auf eine Aktion von dir wartet, bleibt.",
-    "group": {
-      "decide": "Entscheiden",
-      "errors": "Fehler",
-      "results": "Ergebnisse"
-    },
-    "look": "Untersuchen",
-    "lookShow": "Untersuchung zeigen",
     "lab": {
-      "titleOne": "Labor-Übersicht: 1 neuer Befund auf {{nodes}}",
-      "titleMany": "Labor-Übersicht: {{count}} neue Befunde auf {{nodes}}",
-      "machines": "{{count}} Nodes",
-      "more": "… und {{count}} weitere",
       "line": {
         "new_error_template": "neuer Fehler {{label}} (×{{count}})",
         "error_burst": "{{label}}: ×{{count}}, sonst ×{{usual}}",
@@ -2736,8 +2686,7 @@
         "unit_failed": "fehlgeschlagen",
         "unit_restart": "neu gestartet"
       }
-    },
-    "akte": "Akte: {{title}}"
+    }
   },
   "handover": {
     "class": {
@@ -2924,27 +2873,6 @@
     "viewBoard": "Board",
     "viewSwitch": "Ansicht",
     "today": "Heute",
-    "approvals": {
-      "title": "Wartet auf dich",
-      "nav": "Wartet auf dich",
-      "intro": "Nur was deinen Klick braucht: Fixe, die die Werkstatt bestanden haben, und Änderungen, die Agenten vorschlagen.",
-      "loading": "Lädt …",
-      "empty": "Gerade wartet nichts auf dich.",
-      "fixes": "Fixe zum Einspielen",
-      "changeSets": "Änderungen, die Agenten vorschlagen",
-      "files": "Dateien, die er ändert",
-      "tests": "Werkstatt",
-      "testsPassed": "bestanden",
-      "diff": "Diff zeigen",
-      "rollout": "Auf den Hub einspielen",
-      "queued": "{{number}} ist eingereiht, der Hub startet in ein paar Sekunden neu.",
-      "stale": "{{count}} ältere Vorschläge (über eine Woche) sind ausgeblendet.",
-      "why": {
-        "base_changed": "Auf einem älteren Stand des Hubs gebaut: wird erst neu gebaut, dann ist er einspielbar.",
-        "already_live": "Auf dem Hub läuft schon ein Fix zu dieser Meldung.",
-        "other": "Lässt sich hier nicht einspielen."
-      }
-    },
     "todayTitle": "Heute",
     "todayEmpty": "Nichts ist fällig. Schönen Tag.",
     "overdue": "Überfällig",
@@ -3439,14 +3367,10 @@
       "dashboard": "Dashboard",
       "terminal-single": "Terminal Single"
     },
-    "signal": {
-      "amber": "etwas zu lesen",
-      "red": "etwas Dringendes"
-    },
     "settings": "Einstellungen von {{program}}",
     "openSettings": "Einstellungen …",
     "start": "Start",
-    "startHint": "Start: alle Anwendungen, Posteingang und Chats (Strg+K: suchen)",
+    "startHint": "Start: was auf dich wartet, was fertig ist, und die Chats (Strg+K: Suche)",
     "dashboard": {
       "label": "Dashboard",
       "empty": "Dieses Theme zeigt hier keine Ansicht, die du öffnen kannst. Mit Strg+K öffnest du eine Anwendung.",
@@ -4458,9 +4382,53 @@
     }
   },
   "home": {
-    "title": "Anwendungen",
-    "heading": "Anwendungen",
-    "paletteHint": "Schneller: Strg+K findet jede Anwendung, Ansicht und Einstellung beim Namen."
+    "title": "Übersicht",
+    "loading": "Lädt …",
+    "loadFailed": "Die Übersicht konnte nicht geladen werden.",
+    "retry": "Noch einmal",
+    "nothingOpen": "Nichts offen.",
+    "nothingWaits": "Nichts wartet auf dich.",
+    "waiting": "Wartet auf dich",
+    "done": "Fertig",
+    "reports": "Meldungen der Rechner",
+    "allRead": "Alle als gelesen markieren",
+    "markFailed": "Nicht alles ließ sich markieren. Was übrig ist, steht noch hier.",
+    "showAll": "Alle {{count}} zeigen",
+    "show": "Zeigen",
+    "showAkte": "Akte öffnen",
+    "decided": "Entschieden.",
+    "answered": "Deine Antwort ist gespeichert.",
+    "wasSeen": "Als gesehen markiert.",
+    "seen": "Gesehen",
+    "answer": "Deine Antwort",
+    "send": "Antwort senden",
+    "look": "Untersuchen",
+    "times": "{{count}}-mal",
+    "age": {
+      "now": "gerade eben",
+      "minutes": "{{count}} Min.",
+      "hours": "{{count}} Std."
+    },
+    "fix": {
+      "files": "Dateien, die er ändert",
+      "tests": "Werkstatt",
+      "testsPassed": "bestanden",
+      "diff": "Diff zeigen",
+      "rollout": "Auf den Hub einspielen",
+      "queued": "{{number}} ist eingereiht, der Hub startet in ein paar Sekunden neu."
+    },
+    "topic": {
+      "new_error_template": "Neue Fehler in den Logs",
+      "error_burst": "Mehr Fehler als sonst",
+      "restart": "Neustarts und Abbrüche",
+      "unhealthy": "Nicht in Ordnung",
+      "disk": "Fast volle Platten",
+      "monitor_down": "Ausgefallene Monitore",
+      "node_offline": "Rechner offline",
+      "other": "Weitere Befunde"
+    },
+    "waitingCount_one": "{{count}} Sache wartet auf dich",
+    "waitingCount": "{{count}} Sachen warten auf dich"
   },
   "researchOffer": {
     "start": "Als Recherche starten",
