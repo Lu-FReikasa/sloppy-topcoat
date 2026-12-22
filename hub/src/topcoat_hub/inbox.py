@@ -22,6 +22,7 @@ from typing import Any
 from sqlalchemy import String, and_, case, cast, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from topcoat_hub import work_repo
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.models import Conversation, InboxItem, IssueFix, Order, Project, ProjectNode
@@ -225,7 +226,7 @@ class InboxStore:
         )
         for fix_id, state, error, tests in drafts:
             # one the hub set aside unapplied, for a newer one, says nothing (as in next_draft)
-            if state != "discarded" or error or tests:
+            if state != "discarded" or error or work_repo.tested(tests):
                 # a newer draft that failed, too, is not this stop: the hub is at the next one, or
                 # it stops again and says so
                 return bool(state == "failed" and str(fix_id) == item.source_ref)

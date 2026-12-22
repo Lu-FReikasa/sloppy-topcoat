@@ -101,7 +101,18 @@ def fingerprint(why: str, output: str = "") -> str:
 def of_fix(fix: Any) -> str:
     """The fingerprint of an ``IssueFix`` row (or anything with ``error`` and ``tests``)."""
     tests = getattr(fix, "tests", None) or {}
-    return fingerprint(str(getattr(fix, "error", "") or ""), str(tests.get("output") or ""))
+    output = str(tests.get("output") or "")
+    if known := set(tests.get("known_red") or ()):
+        # tests that are red without the draft too stand first in every run: with them, drafts that
+        # fail in different ways would look like the same failure
+        own = [
+            ln
+            for ln in output.splitlines()
+            if _SUMMARY.match(ln)
+            and ln.split(" ", 1)[1].split(" - ", 1)[0].strip().removeprefix("hub/") not in known
+        ]
+        output = "\n".join(own) or output
+    return fingerprint(str(getattr(fix, "error", "") or ""), output)
 
 
 def repeats(prints: Sequence[str]) -> int:

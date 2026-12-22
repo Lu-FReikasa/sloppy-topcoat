@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
-from tests.fakenode import online_node
+from tests.fakenode import eventually, online_node
 from tests.test_chat import new_conv, sent_messages, use_model
 from tests.test_chat_tools import ask_with, script_check
 from tests.test_tools import tools_node
@@ -355,6 +355,36 @@ def test_regenerate_replaces_the_whole_group(client: TestClient, world) -> None:
         ("assistant", "say"),
     ]
     assert after[0]["id"] == before[0]["id"] and after[1]["id"] > before[3]["id"]
+
+
+def test_a_regenerate_does_not_read_the_check_it_replaces(client: TestClient, world) -> None:
+    """The old answer stays stored until the new one says something (#1051); its check is no
+    earlier result of the conversation meanwhile."""
+    _, _, model = world
+    model.loaded[0]["context_length"] = 8192  # room for the earlier results in the prompt
+    model.heartbeat()
+
+    def roomy() -> None:
+        nodes = client.get("/api/nodes", headers=AUTH).json()
+        loaded = [m for n in nodes for m in n["loaded"]]
+        assert [m.get("context_length") for m in loaded] == [8192]
+
+    eventually(roomy)
+    question = "Was ist mit web los?"
+    script_check(client)
+    followed = new_conv(client)
+    ask_with(client, followed, question, "on")
+    ask_with(client, followed, "Was hiess das?", "off")
+    assert "EARLIER RESULTS" in str(sent_messages(model))  # a follow-up does read it
+
+    script_check(client)
+    conv = new_conv(client)
+    ask_with(client, conv, question, "on")
+    r = client.post(f"/api/conversations/{conv}/regenerate?tools=off", headers=AUTH)
+    assert r.status_code == 200
+    assert "EARLIER RESULTS" not in str(sent_messages(model))
+    after = client.get(f"/api/conversations/{conv}", headers=AUTH).json()["messages"]
+    assert [m["role"] for m in after] == ["user", "assistant"]
 
 
 def test_the_migration_marks_everything_that_exists_as_say(client: TestClient, world) -> None:
