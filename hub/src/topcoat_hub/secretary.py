@@ -848,13 +848,16 @@ async def kurzlage_lines(db: AsyncSession, user_id: uuid.UUID, akte_id: uuid.UUI
     store = OrderStore(db, user_id)
     out = []
     for o in rows:
-        # a task that a marked chat worded may quote the screen (D131)
-        quoted = o.conversation_id is not None and await screen_reads.conversation_marked(
-            db, user_id, o.conversation_id
+        # a task that a marked chat worded may quote the screen (D131); the request keeps the mark
+        # when the chat is deleted
+        request = await db.get(ProjectNode, o.message_id) if o.message_id else None
+        quoted = (
+            request is not None and bool((request.stats or {}).get(screen_reads.SCOPE_KEY))
+        ) or (
+            o.conversation_id is not None
+            and await screen_reads.conversation_marked(db, user_id, o.conversation_id)
         )
-        topic = (
-            akten.SCREEN_TEXT if quoted else _cut(" ".join(o.topic.split()), KURZLAGE_TOPIC_CHARS)
-        )
+        topic = akten.SCREEN_TEXT if quoted else _cut(akten.said(o.topic), KURZLAGE_TOPIC_CHARS)
         line = f"- {_title(o.target, 'en')}: {topic} — {say.get(o.status, o.status)}"
         result = await store.result_of(o) if o.status == "done" else None
         # like status_lines: a run that read the screen gives its state only (D131)

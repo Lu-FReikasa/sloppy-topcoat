@@ -587,13 +587,36 @@ async def tasks_marked(
     return {task for task, top in roots.items() if top in marked}
 
 
+async def _writers(
+    db: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID
+) -> list[tuple[uuid.UUID, uuid.UUID]]:
+    """Each node of the project with the tasks its lines name. By node, not by project: an order
+    that joins an Akte brings its nodes along, their lines stay where they were written."""
+    rows = await db.execute(
+        select(ProjectEvent.node_id, ProjectEvent.agent_task_id)
+        .where(
+            ProjectEvent.user_id == user_id,
+            ProjectEvent.node_id.in_(
+                select(ProjectNode.id).where(
+                    ProjectNode.user_id == user_id, ProjectNode.project_id == project_id
+                )
+            ),
+            ProjectEvent.agent_task_id.is_not(None),
+        )
+        .distinct()
+    )
+    return [(node, task) for node, task in rows if node is not None and task is not None]
+
+
 async def nodes_marked(
     db: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID
 ) -> set[uuid.UUID] | None:
     """The nodes of a project whose text may come from the screen: a marked run worked on the node
-    or wrote it (its line in the Akte names the task), its request came from a marked
-    conversation, or it answers such a node. None: the project is a copy of a marked one, or was
-    made from a marked template, so every node counts."""
+    or wrote it (its line in an Akte names the task, also the Akte the node lay in before), its
+    request came from a marked conversation, it answers such a node, or it lies below such a task
+    (the hub files what a run brings below its task, not every page of it names the run). None:
+    the project is a copy of a marked one, or was made from a marked template, so every node
+    counts."""
     found = await with_sources(db, user_id, {project_id})
     if found is None or await from_marked_template(db, user_id, found):
         return None
@@ -607,26 +630,17 @@ async def nodes_marked(
                 ProjectNode.run_id,
                 ProjectNode.in_reply_to,
                 ProjectNode.stats[SCOPE_KEY].as_boolean(),
+                ProjectNode.parent_id,
+                ProjectNode.kind,
             ).where(ProjectNode.user_id == user_id, ProjectNode.project_id == project_id)
         )
     ).all()
-    writers = (
-        await db.execute(
-            select(ProjectEvent.node_id, ProjectEvent.agent_task_id)
-            .where(
-                ProjectEvent.user_id == user_id,
-                ProjectEvent.project_id == project_id,
-                ProjectEvent.node_id.is_not(None),
-                ProjectEvent.agent_task_id.is_not(None),
-            )
-            .distinct()
-        )
-    ).all()
+    writers = await _writers(db, user_id, project_id)
     tasks = await tasks_marked(
-        db, user_id, {t for r in rows for t in (r[1], r[2]) if t} | {t for _, t in writers if t}
+        db, user_id, {t for r in rows for t in (r[1], r[2]) if t} | {t for _, t in writers}
     )
     marked = {r[0] for r in rows if r[4] or r[1] in tasks or r[2] in tasks}
-    marked |= {node for node, task in writers if node is not None and task in tasks}
+    marked |= {node for node, task in writers if task in tasks}
     handed = (
         await db.execute(
             select(Order.message_id, Order.conversation_id).where(
@@ -640,6 +654,10 @@ async def nodes_marked(
     for conversation in {c for _, c in handed if c is not None}:
         if await conversation_marked(db, user_id, conversation):
             marked |= {m for m, c in handed if c == conversation and m is not None}
-    while more := {r[0] for r in rows if r[3] in marked} - marked:
+    # a run's result names its run; the task it lies below was that run's, also when the task was
+    # put back into the queue since (its task_id is empty then)
+    works = {r[0] for r in rows if r[6] == "task"}
+    marked |= {r[5] for r in rows if r[2] in tasks and r[5] in works}
+    while more := {r[0] for r in rows if r[3] in marked or r[5] in marked & works} - marked:
         marked |= more
     return marked

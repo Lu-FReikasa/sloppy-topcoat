@@ -19,7 +19,17 @@ from tests.test_web_access import web_node  # noqa: F401 - the fixture
 from tests.users import make_user
 from topcoat_hub import akten, check_run, internal_names, machines, secretary, web_access
 from topcoat_hub.chat_store import ChatStore, set_hub_setting
-from topcoat_hub.models import DEV_ADMIN_ID, CheckRun, Order, ProjectNode, ToolCall
+from topcoat_hub.models import (
+    DEV_ADMIN_ID,
+    AgentTask,
+    CheckRun,
+    Order,
+    Project,
+    ProjectNode,
+    ToolCall,
+)
+from topcoat_hub.project_events import Actor
+from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.tools import ToolError
 
 SUMMARY = (
@@ -350,3 +360,103 @@ async def test_reading_an_akte_keeps_what_no_marked_run_wrote_and_masks_secrets(
     # the chat that handed the order on is marked: its wording and its result stay out
     assert "Two of three machines" not in text and "Compare two backup tools" not in text
     assert "Router:" in text and "hunter2x" not in text
+
+
+async def _marked_task(client: TestClient) -> uuid.UUID:
+    """A run that read the screen."""
+    async with client.app.state.sessionmaker() as db:
+        task = AgentTask(
+            user_id=DEV_ADMIN_ID, title="t", prompt="p", scope={"screen_read": True}, status="done"
+        )
+        db.add(task)
+        await db.commit()
+        return task.id
+
+
+async def _read(client: TestClient, akte_id: uuid.UUID, marked: bool = False) -> str:
+    async with client.app.state.sessionmaker() as db:
+        return await akten.read_block(db, DEV_ADMIN_ID, akte_id, marked=marked)
+
+
+async def test_an_entry_keeps_the_mark_when_its_order_joins_an_akte(client: TestClient) -> None:
+    """The line that names the run stays in the project the entry was written in."""
+    akte = await _akte(client)
+    handed, _, _ = await _hand_on(client)
+    store = ProjectStore(client.app.state.sessionmaker)
+    writer = store.with_actor(Actor("agent", agent_task_id=await _marked_task(client)))
+    note = await writer.create_node(
+        DEV_ADMIN_ID, handed.message.project_id, kind="task", title="Seen in the window"
+    )
+    async with client.app.state.sessionmaker() as db:
+        row = await db.get(ProjectNode, note.id)
+        assert row is not None
+        row.chain_id = handed.message.chain_id
+        order = await db.get(Order, handed.order.id)
+        target = await db.get(Project, akte.id)
+        assert order is not None and target is not None
+        assert await akten._move_chain(db, DEV_ADMIN_ID, order, target, Actor("person")) == 2
+        await db.commit()
+    text = await _read(client, akte.id)
+    assert "Seen in the window" not in text and "Compare two backup tools" in text
+    assert "Seen in the window" in await _read(client, akte.id, marked=True)
+
+
+async def test_what_lies_below_a_marked_task_follows_it(client: TestClient) -> None:
+    akte = await _akte(client)
+    store = ProjectStore(client.app.state.sessionmaker)
+    topic = await store.create_node(DEV_ADMIN_ID, akte.id, kind="topic", title="Folder")
+
+    async def add(title: str, kind: str, parent: Any) -> Any:
+        extra = {"report_kind": "document"} if kind == "report" else {}
+        return await store.create_node(
+            DEV_ADMIN_ID, akte.id, kind=kind, title=title, body=title, parent_id=parent.id, **extra
+        )
+
+    work = await add("Work item", "task", topic)
+    result = await add("Run result", "report", work)
+    await add("Run document", "report", work)
+    await add("Other item", "task", topic)
+    async with client.app.state.sessionmaker() as db:
+        row = await db.get(ProjectNode, result.id)
+        assert row is not None
+        row.run_id = await _marked_task(client)  # the task itself names no run any more
+        await db.commit()
+    text = await _read(client, akte.id)
+    assert not [t for t in ("Work item", "Run result", "Run document") if t in text]
+    assert "Folder" in text and "Other item" in text
+
+
+async def test_the_task_made_of_a_marked_proposal_is_marked(client: TestClient) -> None:
+    service = _service(client, None)
+    payload = {"title": "Tidy the window list", "why": "It was open", "steps": ["Look"]}
+    for run in (await _marked_task(client), None):
+        node = await service.receive_unsolicited(
+            DEV_ADMIN_ID, sender="research", kind="proposal", payload=payload, agent_task_id=run
+        )
+        await service.decide_proposal(DEV_ADMIN_ID, node.id, accept=True)
+    tasks = [n for n in await service.store.tree(DEV_ADMIN_ID, node.project_id) if n.kind == "task"]
+    assert sorted(bool((t.stats or {}).get("screen_read")) for t in tasks) == [False, True]
+
+
+async def test_the_kurzlage_masks_a_task_and_keeps_its_mark_without_the_chat(
+    client: TestClient,
+) -> None:
+    akte = await _akte(client)
+    handed, _, _ = await _hand_on_into(client, akte.id)
+    sm = client.app.state.sessionmaker
+    async with sm() as db:
+        order = await db.get(Order, handed.order.id)
+        assert order is not None
+        order.topic = "Router: password = hunter2x"
+        await db.commit()
+        lines = "\n".join(await secretary.kurzlage_lines(db, DEV_ADMIN_ID, akte.id))
+    assert "Router:" in lines and "hunter2x" not in lines
+    async with sm() as db:
+        request = await db.get(ProjectNode, handed.message.id)
+        order = await db.get(Order, handed.order.id)
+        assert request is not None and order is not None
+        request.stats = {**(request.stats or {}), "screen_read": True}
+        order.conversation_id = None  # the chat was deleted
+        await db.commit()
+        lines = "\n".join(await secretary.kurzlage_lines(db, DEV_ADMIN_ID, akte.id))
+    assert "Router:" not in lines and akten.SCREEN_TEXT in lines
