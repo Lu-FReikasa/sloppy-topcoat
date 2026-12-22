@@ -41,9 +41,31 @@ export function createAgent(api, { readFile = "read.js", retryMinutes = 1 } = {}
     const got = await api.storage.session.get(KEY);
     return { ...(got && got[KEY]) };
   }
-  async function save(allowed) {
-    await api.storage.session.set({ [KEY]: allowed });
-    if (Object.keys(allowed).length === 0) disconnect();
+
+  // Every change of the allowed tabs reads the stored list, changes it and stores it, one after the
+  // other: events and the host's requests overlap, and none may store a list another has changed.
+  let last = Promise.resolve();
+  /** Runs `edit` on the stored list and stores it when `edit` says it changed something. */
+  function change(edit) {
+    const run = last.then(async () => {
+      const allowed = await load();
+      if (!edit(allowed)) return false;
+      await api.storage.session.set({ [KEY]: allowed });
+      if (Object.keys(allowed).length === 0) disconnect();
+      else connect();
+      return true;
+    });
+    last = run.catch(() => {});
+    return run;
+  }
+  /** Ends a tab's allowance; with `origin` only the one given for that origin. */
+  function end(tabId, origin) {
+    const key = String(tabId);
+    return change((allowed) => {
+      if (!allowed[key] || (origin !== undefined && allowed[key] !== origin)) return false;
+      delete allowed[key];
+      return true;
+    });
   }
 
   async function badge(tabId, state) {
@@ -60,49 +82,42 @@ export function createAgent(api, { readFile = "read.js", retryMinutes = 1 } = {}
   /** The button: allows the tab, or ends its allowance. */
   async function toggle(tab) {
     if (!tab || tab.id === undefined || tab.incognito) return false;
-    const allowed = await load();
     const key = String(tab.id);
-    if (allowed[key]) {
-      delete allowed[key];
-      await save(allowed);
-      await badge(tab.id, "off");
-      return false;
-    }
     const origin = webOrigin(tab.url);
-    if (!origin) {
-      await badge(tab.id, "refused");
-      return false;
-    }
-    allowed[key] = origin;
-    await save(allowed);
-    await badge(tab.id, "on");
-    connect();
-    return true;
+    let state = "refused";
+    await change((allowed) => {
+      if (allowed[key]) {
+        delete allowed[key];
+        state = "off";
+      } else if (origin) {
+        allowed[key] = origin;
+        state = "on";
+      }
+      return state !== "refused";
+    });
+    await badge(tab.id, state);
+    return state === "on";
   }
 
   async function forget(tabId) {
-    const allowed = await load();
-    if (allowed[String(tabId)]) {
-      delete allowed[String(tabId)];
-      await save(allowed);
-    }
+    await end(tabId);
   }
 
   /** A tab that goes to another site loses its allowance. */
-  async function onUpdated(tabId, change) {
-    if (!change || change.url === undefined) return;
-    const allowed = await load();
-    const origin = allowed[String(tabId)];
-    if (origin && webOrigin(change.url) !== origin) {
-      delete allowed[String(tabId)];
-      await save(allowed);
-      await badge(tabId, "off");
-    }
+  async function onUpdated(tabId, info) {
+    if (!info || info.url === undefined) return;
+    const key = String(tabId);
+    const origin = webOrigin(info.url);
+    const ended = await change((allowed) => {
+      if (!allowed[key] || allowed[key] === origin) return false;
+      delete allowed[key];
+      return true;
+    });
+    if (ended) await badge(tabId, "off");
   }
 
   /** The allowed tab, still on its origin and not private; null otherwise (and forgotten). */
-  async function allowedTab(tabId, allowed) {
-    const origin = allowed[String(tabId)];
+  async function allowedTab(tabId, origin) {
     if (!origin) return null;
     let tab;
     try {
@@ -111,30 +126,27 @@ export function createAgent(api, { readFile = "read.js", retryMinutes = 1 } = {}
       tab = null;
     }
     if (!tab || tab.incognito || webOrigin(tab.url) !== origin) {
-      delete allowed[String(tabId)];
+      await end(tabId, origin);
       return null;
     }
     return tab;
   }
 
   async function tabs() {
-    const allowed = await load();
     const out = [];
-    for (const id of Object.keys(allowed)) {
-      const tab = await allowedTab(id, allowed);
-      if (tab) out.push({ tab: tab.id, url: tab.url, title: tab.title || "" });
+    for (const [id, origin] of Object.entries(await load())) {
+      const tab = await allowedTab(id, origin);
+      if (tab) out.push({ origin, tab: { tab: tab.id, url: tab.url, title: tab.title || "" } });
     }
-    await save(allowed);
-    return out;
+    // only what is still allowed now that every tab was looked up
+    const now = await load();
+    return out.filter((o) => now[String(o.tab.tab)] === o.origin).map((o) => o.tab);
   }
 
   async function page(tabId) {
-    const allowed = await load();
-    const tab = await allowedTab(tabId, allowed);
-    if (!tab) {
-      await save(allowed);
-      return { withheld: true };
-    }
+    const origin = (await load())[String(tabId)];
+    const tab = await allowedTab(tabId, origin);
+    if (!tab) return { withheld: true };
     let result;
     try {
       await api.scripting.executeScript({ target: { tabId: tab.id }, files: [readFile] });
@@ -145,13 +157,13 @@ export function createAgent(api, { readFile = "read.js", retryMinutes = 1 } = {}
       result = first && first.result;
     } catch {
       // the permission ended (the tab navigated): the person allows it again
-      delete allowed[String(tab.id)];
-      await save(allowed);
-      await badge(tab.id, "off");
+      if (await end(tab.id, origin)) await badge(tab.id, "off");
       return { error: "Topcoat may no longer read this tab: click the extension's button on it again" };
     }
     if (!result) return { error: "the page could not be read" };
-    if (result.topcoat || webOrigin(result.url) !== allowed[String(tab.id)]) return { withheld: true };
+    // the page counts only while its tab is allowed: the reading takes a moment
+    const now = (await load())[String(tab.id)];
+    if (result.topcoat || now !== origin || webOrigin(result.url) !== origin) return { withheld: true };
     return { page: { ...result, tab: tab.id } };
   }
 

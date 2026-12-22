@@ -149,6 +149,63 @@ test("a tab that turned private or lost the permission is forgotten", async () =
   assert.deepEqual(await agent.page(7), { withheld: true });
 });
 
+test("a click while the host lists the tabs counts", async () => {
+  const tabs = { 7: { ...A }, 8: { ...A } };
+  const api = fakeChrome(tabs);
+  const agent = createAgent(api);
+  await agent.toggle({ id: 7, ...A });
+  await agent.toggle({ id: 8, ...A });
+  const get = api.tabs.get;
+  let clicked = false;
+  api.tabs.get = async (id) => {
+    if (!clicked) {
+      clicked = true;
+      assert.equal(await agent.toggle({ id: 7, ...A }), false);
+    }
+    return get(id);
+  };
+  assert.deepEqual((await agent.tabs()).map((t) => t.tab), [8]);
+  assert.deepEqual((await agent.tabs()).map((t) => t.tab), [8]);
+  assert.equal(api.badges[7], "");
+});
+
+test("a click while the page is read counts", async () => {
+  const pages = { 7: { url: A.url, title: "A", text: "# A", links: [] } };
+  const api = fakeChrome({ 7: { ...A } }, pages);
+  const agent = createAgent(api);
+  await agent.toggle({ id: 7, ...A });
+  const run = api.scripting.executeScript;
+  api.scripting.executeScript = async (o) => {
+    if (o.files) await agent.toggle({ id: 7, ...A });
+    return run(o);
+  };
+  assert.deepEqual(await agent.page(7), { withheld: true });
+  assert.deepEqual(await agent.tabs(), []);
+  assert.equal(agent.connected(), false);
+});
+
+test("clicks on two tabs at once both count", async () => {
+  const api = fakeChrome({ 7: { ...A }, 8: { ...A } });
+  const agent = createAgent(api);
+  await Promise.all([agent.toggle({ id: 7, ...A }), agent.toggle({ id: 8, ...A })]);
+  assert.equal((await agent.tabs()).length, 2);
+  await Promise.all([agent.toggle({ id: 7, ...A }), agent.forget(8)]);
+  assert.deepEqual(await agent.tabs(), []);
+  assert.equal(agent.connected(), false);
+});
+
+test("a change after a failed one still counts", async () => {
+  const api = fakeChrome({ 7: { ...A } });
+  const agent = createAgent(api);
+  const set = api.storage.session.set;
+  api.storage.session.set = async () => {
+    throw new Error("storage");
+  };
+  await assert.rejects(agent.toggle({ id: 7, ...A }));
+  api.storage.session.set = set;
+  assert.equal(await agent.toggle({ id: 7, ...A }), true);
+});
+
 test("a lost host is tried again later while a tab is allowed", async () => {
   const api = fakeChrome({ 7: A });
   const agent = createAgent(api);
