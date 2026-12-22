@@ -4900,6 +4900,7 @@
     "changed_one": "What changed ({{count}} place)",
     "changed_other": "What changed ({{count}} places)",
     "more": "Show all {{n}} places",
+    "partLines": "Show the content",
     "same": "What stays the same",
     "sameParts_one": "One other part of the song.",
     "sameParts": "{{count}} other parts of the song.",
