@@ -56,6 +56,16 @@ def read(text: str, fmt: str = "chordpro", title: str = "", artist: str = "") ->
     return sheet
 
 
+def stored_text(text: str, title: str) -> str:
+    """The text :meth:`SheetStore.update` writes for ``text`` of a sheet called ``title``. Raises
+    SheetError where the update would."""
+    sheet = read(text)
+    if not (sheet.title or title):
+        raise SheetError(422, "invalid", "a sheet needs a title")
+    sheet.title = sheet.title or title
+    return chordpro.write(sheet)
+
+
 def _check_instrument(instrument: str) -> None:
     if instrument not in INSTRUMENTS:
         raise SheetError(422, "invalid", f"instrument is one of {', '.join(INSTRUMENTS)}")
@@ -84,10 +94,9 @@ class SheetStore:
         )
         return (await self.db.scalars(stmt)).all()
 
-    async def get(self, sheet_id: uuid.UUID) -> SheetRow:
-        row = await self.db.scalar(
-            select(SheetRow).where(SheetRow.id == sheet_id, SheetRow.user_id == self.user_id)
-        )
+    async def get(self, sheet_id: uuid.UUID, *, lock: bool = False) -> SheetRow:
+        stmt = select(SheetRow).where(SheetRow.id == sheet_id, SheetRow.user_id == self.user_id)
+        row = await self.db.scalar(stmt.with_for_update() if lock else stmt)
         if row is None:
             raise SheetError(404, "not_found", "there is no such sheet")
         return row

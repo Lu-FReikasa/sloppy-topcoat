@@ -8,11 +8,6 @@
       "admin": false
     },
     {
-      "id": "page.inbox",
-      "kind": "page",
-      "admin": false
-    },
-    {
       "id": "page.voice",
       "kind": "page",
       "admin": false

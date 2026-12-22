@@ -24,6 +24,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSON_ROUTES, serve, watchCsp } from "./lib/fake-hub.mjs";
+import { overviewData } from "./lib/overview-data.mjs";
 import { overlayAudit } from "./lib/overlay-audit.mjs";
 
 const require = createRequire(import.meta.url);
@@ -102,6 +103,7 @@ const desk = (open, extra = {}) => ({
   views: {},
   ...extra,
 });
+const OVERVIEW = { chat: { module: "page.home", props: {} } };
 // MOCK=akten shows a layout mock in the chat window (D138 step 4, src/mock/), alone and maximised
 const MOCK = process.env.MOCK;
 const SCENES = MOCK
@@ -124,8 +126,11 @@ const SCENES = MOCK
         }),
         wheel: true,
       },
-      // Start's application grid: mark + name only (#946 a)
-      { name: "start", desk: desk(["chat"], { views: { chat: { module: "page.home", props: {} } } }) },
+      // the Overview (#946): every kind of waiting thing, results, reports; one entry unfolded; and
+      // beside other programs, where its lines are narrow
+      { name: "start", desk: desk(["chat"], { views: OVERVIEW }), overview: true },
+      { name: "start-card", desk: desk(["chat"], { views: OVERVIEW }), overview: true, unfold: true },
+      { name: "start-three", desk: desk(["memory", "dev", "chat"], { views: OVERVIEW }), overview: true },
     ];
 
 // the client's blur with its dark tint (overlay.rs: Color(8, 10, 14, 150)) over a busy desktop
@@ -169,12 +174,22 @@ try {
             if (path === "/api/stream") return undefined;
             let body = JSON_ROUTES[path];
             if (path === "/api/me") body = { ...body, language: lang };
+            if (scene.overview && path === "/api/overview") body = overviewData(lang);
+            if (scene.overview && path === "/api/overview/count") body = { waiting: overviewData(lang).waiting.length };
             if (path === "/api/ui/bootstrap")
               body = {
                 ...body,
                 prefs: { ...body.prefs, look, desktop: scene.desk },
                 // as many programs as an admin has (audit G01: nine did not fit at 1280-1536 px)
                 workspaces: [...body.workspaces, ...EXTRA_PROGRAMS],
+              };
+            if (scene.overview && path === "/api/ui/bootstrap")
+              body = {
+                ...body,
+                modules: [...body.modules, { ...body.modules[0], id: "page.home" }],
+                workspaces: body.workspaces.map((p) =>
+                  p.key === "chat" ? { ...p, modules: ["page.home", ...p.modules, "page.library"] } : p,
+                ),
               };
             return route.fulfill({
               status: body === undefined ? 404 : 200,
@@ -200,6 +215,28 @@ try {
                 problems.push(`${where}: the palette does not open on Ctrl+K`),
               );
             await page.waitForTimeout(150);
+          }
+          if (scene.overview) {
+            const lines = await page
+              .waitForSelector(".home-line", { timeout: 5000 })
+              .then(() => page.locator(".home-line").count(), () => 0);
+            if (lines < 20) problems.push(`${where}: the Overview shows ${lines} lines, at least 20 expected`);
+            if (scene.unfold) await page.locator(".home-line").first().click();
+            // the card has the width of its entry (a trusted card resets its own alignment)
+            if (scene.unfold) {
+              const narrow = await page.evaluate(() => {
+                const card = document.querySelector(".home-card");
+                const first = card?.firstElementChild;
+                return !first || first.clientWidth < card.clientWidth * 0.8;
+              });
+              if (narrow) problems.push(`${where}: the unfolded card is missing or narrower than its entry`);
+            }
+            // a title says what the click does: nothing of it is cut, and nothing scrolls sideways
+            const cut = await page.evaluate(() => [
+              ...[...document.querySelectorAll(".home-title")].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent),
+              ...[...document.querySelectorAll(".home")].filter((e) => e.scrollWidth > e.clientWidth).map(() => "the page"),
+            ]);
+            for (const c of cut) problems.push(`${where}: cut or too wide: ${c}`);
           }
           if (scene.wheel) {
             await page
