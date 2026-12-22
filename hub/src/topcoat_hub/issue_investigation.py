@@ -450,7 +450,9 @@ def _place(st: dict[str, Any], at: str) -> str:
     """Where a step of the plan's JSON works: its symbol (1.10) or its anchor line."""
     symbol = str(st.get("symbol") or "").strip()
     if symbol:
-        return f"{st.get('where') or 'in'} `{symbol}`"
+        near = str(st.get("near") or "").strip()
+        beside = f", after `{near}`" if near and st.get("where") == "new" else ""
+        return f"{st.get('where') or 'in'} `{symbol}`{beside}"
     if st.get("where") == "end":
         return "end"
     return f"{at} `{st.get('anchor')}`"
@@ -838,6 +840,7 @@ async def investigate(
                     out.log.append(f"Runde {rnd}: {note}")
                 files = await read(sorted({s.path for s in plan.steps} | {plan.test_path}))
                 problems = plan_problems(plan, files)
+                out.log += [f"Runde {rnd}: {note}" for note in plan.notes]
                 # the places as the hub settled them (a symbol's name, a line of a block)
                 settled_into(raw.get("steps"), plan)
             who = "Plan abgelehnt"
