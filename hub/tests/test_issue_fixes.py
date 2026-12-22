@@ -135,6 +135,8 @@ def test_the_security_core_is_found_on_every_header_line() -> None:
         "web/src/auth.js",
         "web/src/desktop/theme.tsx",
         "web/src/api/client/index.ts",
+        "web/src/package.json",
+        "web/src/desktop/package.json",
     ],
 )
 def test_a_file_with_the_import_name_of_a_core_module_is_core(path: str) -> None:

@@ -511,6 +511,8 @@ def core_paths(diff: str) -> list[str]:
 
 
 def _is_core(path: str) -> bool:
+    if path.startswith("web/src/") and path.endswith("/package.json"):
+        return True  # Vite reads which file an import means from it ("browser")
     return any(
         path.startswith(c) if c.endswith("/") else path == c or _same_module(path, c)
         for c in SECURITY_CORE
