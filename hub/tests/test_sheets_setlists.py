@@ -73,12 +73,15 @@ def test_a_setlist_is_renamed_reordered_and_deleted(client: TestClient) -> None:
     assert client.get(f"/api/sheets/{a}", headers=AUTH).status_code == 200
 
 
-def test_deleting_the_last_version_of_a_song_takes_it_out_of_its_setlists(
+def test_the_last_version_of_a_song_leaves_its_setlists_when_it_is_deleted_for_good(
     client: TestClient,
 ) -> None:
     a, b = _sheet(client, "Song A"), _sheet(client, "Song B")
     sid = _setlist(client, name="Gig", items=[{"sheet_id": a}, {"sheet_id": b}])["id"]
     assert client.delete(f"/api/sheets/{a}", headers=AUTH).status_code == 204
+    items = client.get(f"/api/sheets/setlists/{sid}", headers=AUTH).json()["items"]
+    assert [i["sheet_id"] for i in items] == [a, b]  # in the trash: its place waits for an undo
+    assert client.delete(f"/api/sheets/trash/{a}", headers=AUTH).status_code == 204
     items = client.get(f"/api/sheets/setlists/{sid}", headers=AUTH).json()["items"]
     assert items == [{"sheet_id": b, "newest": False}]
 
