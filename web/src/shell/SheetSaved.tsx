@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
+import { sheetHistoryHref } from "../route";
 import type { AgentProposal } from "../types";
 
 /** What a saved sheet change wrote: the version it made and the one before it. */
@@ -92,7 +93,8 @@ export function SheetSaved({
     <>
       <p className="notice">
         {t("sheetScope.saved", { n: version, title: saved.title })}
-        {underScope && ` ${t("sheetScope.underScope")}`}
+        {underScope && ` ${t("sheetScope.underScope")}`}{" "}
+        <a href={sheetHistoryHref(sheet)}>{t("sheetChange.openHistory")}</a>
       </p>
       {saved.heard && <p>{t("sheetScope.heard", { text: saved.heard })}</p>}
       {now === "here" && (

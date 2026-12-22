@@ -99,7 +99,7 @@ describe("a saved sheet change on its card", () => {
     expect(screen.getByText(t("savedBadge"))).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: t("undo") }));
     expect(await screen.findByText(t("undone"))).toBeTruthy();
-    expect(mock.calls[1]?.body).toEqual({ base_version: 4 });
+    expect(mock.calls.find((c) => c.method === "POST")?.body).toEqual({ base_version: 4 });
     expect(screen.queryByRole("button", { name: t("undo") })).toBeNull();
   });
 
@@ -146,8 +146,9 @@ describe("a saved sheet change on its card", () => {
   it("keeps the ordinary buttons on a change that waits", async () => {
     const { mock, api: client } = api({});
     show(card({ status: "pending", result: null }), client);
-    expect(screen.getByRole("button", { name: i18n.t("proposal.run") as string })).toBeTruthy();
-    await waitFor(() => expect(mock.calls).toHaveLength(0));
+    expect(await screen.findByRole("button", { name: i18n.t("sheetChange.apply") as string })).toBeTruthy();
+    // it reads what the change does, never the history an undo needs
+    await waitFor(() => expect(mock.calls.map((c) => c.url)).toEqual(["/api/sheets/proposed/p1"]));
   });
 });
 
