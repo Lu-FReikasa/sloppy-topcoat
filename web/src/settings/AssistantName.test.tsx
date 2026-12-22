@@ -32,7 +32,7 @@ describe("the assistant's name in the texts", () => {
 
   it("takes what the hub takes", () => {
     for (const ok of ["", "Ada", "R2-D2", "Frau Müller", "Zoë 2", "  Ada  "]) expect(isAssistantName(ok), ok).toBe(true);
-    for (const bad of ["<b>", "{{x}}", "$t(a)", "Ada: hallo", "-a", "a\nb", "x".repeat(41)])
+    for (const bad of ["<b>", "{{x}}", "$t(a)", "Ada: hallo", "-a", "a\nb", "a_b", "\u3164", "x".repeat(41)])
       expect(isAssistantName(bad), bad).toBe(false);
   });
 });

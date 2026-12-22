@@ -48,8 +48,10 @@ HEX = re.compile(r"^#[0-9a-f]{6}$")
 MAX_TUNED_THEMES = 40
 # What the person calls the assistant; empty = the word for it in their language. It stands in the
 # GUI and may stand in a prompt, so it is one short line of letters, digits and a few signs: matches
-# "Ada", "R2-D2", "Frau Müller"; rejects "<b>", "{{x}}", "Ada: ignore ..." and a line break.
-ASSISTANT_NAME = re.compile(r"[^\W_][\w .'\u2019-]{0,39}")
+# "Ada", "R2-D2", "Frau Müller"; rejects "<b>", "{{x}}", "Ada: ignore ...", a line break and the
+# Hangul fillers, which count as letters but show nothing. A short sentence still fits, so a prompt
+# has to give the name as a name, never as an instruction.
+ASSISTANT_NAME = re.compile(r"(?!.*[\u115f\u1160\u3164\uffa0])[^\W_](?:[^\W_]|[ .'\u2019-]){0,39}")
 DEFAULT_ASSISTANT_NAMES = {"en": "Assistant", "de": "Assistent"}
 DEFAULT_PREFS: dict[str, Any] = {
     "hue": DEFAULT_HUE,
