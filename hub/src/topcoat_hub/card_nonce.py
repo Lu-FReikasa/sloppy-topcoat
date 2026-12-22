@@ -42,6 +42,7 @@ KINDS = frozenset(
         "probe_mandate",  # the probe mandate of an issue
         "selftest_scope",  # the self-test scope of an issue (D144)
         "akten_scope",  # the Akten scope of an Ablage (D146)
+        "sheet_scope",  # the scope for sheet changes (D150)
         "workshop_scope",  # the workshop scope of a large task (D110)
         "run_scope",  # the start card of a project run (D83)
         "rollout",  # the roll-out of a passed fix (D104)

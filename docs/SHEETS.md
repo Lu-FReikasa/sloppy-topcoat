@@ -17,7 +17,9 @@ its id.
 
 | table | what it holds |
 |---|---|
-| `sheets` | one sheet: `title`, `artist`, `instrument` (`guitar` / `piano`), `key`, `capo` (0-12), `capo_view`, `view_transpose` (-11..11), `version_note`, `chordpro` (the stored text), `sources` (what a research found, each as ChordPro of its own), `report_id` (the research report in the Ablage) |
+| `sheets` | one sheet: `title`, `artist`, `instrument` (`guitar` / `piano`), `key`, `capo` (0-12), `capo_view`, `view_transpose` (-11..11), `version_note`, `chordpro` (the stored text), `version` (the number of that text in its history), `deleted_at` (set: in the trash), `sources` (what a research found, each as ChordPro of its own), `report_id` (the research report in the Ablage) |
+| `sheet_versions` | the history: every text a sheet had (`number`, `title`, `artist`, `key`, `capo`, `version_note`, `chordpro`), with `author`, `reason`, `at`, `restored_from`, and the `conversation_id`, `message_id` and `proposal_id` it came from |
+| `sheet_scopes` | the person's standing scope for sheet changes ([D150](decisions/D150.md)): `created_at`, `expires_at`, `revoked_at`, `uses`, `last_used_at`; at most one that is not revoked |
 | `setlists` | the order of songs for one evening: `name` |
 | `setlist_items` | one song of a setlist, in `position` order: `sheet_id`, `newest` |
 
@@ -34,7 +36,31 @@ the newest version of a song is the one in use (library, setlists, stage, print)
 key (maintainer decision on #617: keep it in the web until setlists grow). `setlist_items.newest` is stored
 as the GUI sends it; the hub does not resolve it. The hub uses the same grouping in one place only
 (`store.song_key`): when a sheet is deleted, setlist items that name it move to the newest other version
-of its song, and only the last version of a song leaves the setlists.
+of its song. The items of a song's last version stay on it while it is in the trash (the setlist shows
+"Sheet in the trash" and skips it) until a version of the song comes back or a new one is added, which they
+then play. They go only when the song's last sheet is deleted for good.
+
+**History and trash.** Not to be confused with the versions above, which are sheets of their own: the
+history is the texts *one* sheet had. The GUI calls it "History" ("Verlauf") and its entries "No. 3".
+
+- Every write of a sheet's text goes through `SheetStore`, which writes the `sheet_versions` row in the same
+  transaction: a new or pasted sheet and a PATCH (`person`), a proposal of the assistant (`agent`, confirmed by
+  a click or saved under the scope below, with the proposal, its reason, the chat and the message), a research (`research`), a restore (`restore`),
+  a migration or a script like `scripts/dev/sheets_retidy.py` (`hub`). A change that leaves the text, title,
+  artist, key, capo and note as they are writes nothing; `instrument`, `capo_view` and `view_transpose` are
+  view choices and have no history.
+- Versions are never edited. A restore is a new version with the old content.
+- A change names the version it was made on (`base_version`) and is refused with `409 sheet_changed` when
+  the sheet has moved on. A new `text` and a restore must name one; the smaller changes are made on the sheet as
+  it is when they name none. Saves of one sheet wait for each other (row lock), so two at once cannot both win.
+- Deleting puts a sheet into the trash, where nothing but the trash routes finds it. It comes back with
+  its history, or is deleted for good by the person. Nothing empties the trash by itself.
+
+**The scope for changes the person asks for** ([D150](decisions/D150.md)). With one click under Settings > Approvals the
+person lets the chat save a change to an existing sheet at once, for 30 days, when their own typed message asks
+for it and names the sheet. The decision lists the checks (`sheet_scope.py`). A change that fails one is the
+ordinary card, and the run's notes say which check it was. The card of a saved change offers the undo, which is a restore of the
+version before with the saved one as `base_version`.
 
 **Limits.** A sheet text is at most 100 000 characters (`MAX_TEXT`); a setlist holds at most 200 songs
 (`MAX_ITEMS`), a person at most 500 setlists (`MAX_SETLISTS`).

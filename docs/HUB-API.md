@@ -145,7 +145,10 @@ only after the signed-in user's click on that one proposal. Off by default
   proposal. Only tasks started on the tasks page get proposals (not chat checks). A new diagnosis of
   the same task expires its older pending proposals. A change inside the hub (`sheet_edit`, `kb_change`)
   waits until the person decides (`expires_at` is `null`); a newer one for the same sheet or page
-  expires the older. Everything else expires after `TOPCOAT_PROPOSAL_TTL_SECONDS`.
+  expires the older. Everything else expires after `TOPCOAT_PROPOSAL_TTL_SECONDS`. A `sheet_edit` that the
+  person's sheet scope covers ([D150](decisions/D150.md)) is stored as `executed` at once: `result.scope {id,
+  message}` names the scope and the message that asked, `result.output {sheet, title, title_before, version, before}` the
+  versions for the undo. `sheet_scope` is the proposal of such a scope; its click creates it.
 - **REST** (owner only; another user's proposal is `404`): `GET /api/agent/tasks/{id}/proposals`
   (and `proposals` in `GET /api/agent/tasks/{id}`); `POST /api/agent/proposals/{id}/execute` and
   `…/refuse` — **an API key is refused (`403 gui_only`), an admin's too.** Execute answers
@@ -461,23 +464,26 @@ keep the strict rule; every other rule is unchanged. What the filter held back i
 silent: `blocked_files`, `GET /api/knowledge/status` and, for a section the directory pointed at,
 `directory.withheld = [{path, rule}]` in a search.
 
-### The Overview: one list of what waits (#946)
+### The Overview: what is open, what is done (#946)
 
-`GET /api/overview?language=` returns three lists, all the caller's own (D20). It is read only: a
-decision goes to the route of the thing's own card, with that route's checks (D15, D83).
+`GET /api/overview?language=` returns five lists, all the caller's own (D20). It is read only: a
+decision goes to the route of the thing's own card, with that route's checks (D15, D83). The first
+three are what is open, read from where it lives (`overview.py`), the newest first and never cut;
+each entry holds the thing itself under one field, in the shape its card reads.
 
-- **`waiting`**: everything that waits for the person, read from where it lives (`overview.py`):
-  `proposal` (an agent's change), `release` (an order, a request or an unasked suggestion between the
-  applications), `change_set`, `fix` (passed, and the click can roll it out: made on the code that
-  runs, not a change of the security core; admins only), `question` (one an employee filed in an
-  Akte), `memory_question`, `memory_proposal`, then `notice` (a failure or a reminder the inbox's
-  table keeps until the person says "seen"). Decisions come first, the newest first in each part.
-  The list is never cut. Each entry holds the thing itself under one field, in the shape its card
-  reads.
+- **`waiting`**: what holds work up: `proposal` (an agent's change), `release` (an order, a request
+  or an unasked suggestion between the applications), `change_set`, `fix` (passed, and the click can
+  roll it out: made on the code that runs, not a change of the security core; admins only),
+  `question` (one an employee filed in an Akte), and a `notice` that an order has a question back
+  when the question itself is not filed.
+- **`notices`**: `notice`, a failure or a reminder the inbox's table keeps until the person says
+  "seen".
+- **`suggestions`**: `memory_question`, `memory_proposal`, and a `change_set` that only creates an
+  Akte (`project.create`).
 - **`done`**: what ended and was not looked at yet.
 - **`reports`**: the machines' findings, one entry per topic; they never count as waiting.
 
-`GET /api/overview/count` returns `{"waiting": n}`, the length of that same list.
+`GET /api/overview/count` returns `{"waiting": n}`, the length of `waiting`; nothing else is counted.
 
 `GET /api/overview/running?language=` returns what runs now (`overview_running.py`), asked for every
 few seconds by the open page:
@@ -493,9 +499,9 @@ few seconds by the open page:
 Titles come from `overview_titles.py` in the person's language (their setting, else `language`): what
 a click does ("Hold the Line: remove 3 lines"), never an internal name. An entry of a confidential
 Akte says only the Akte's name (D65, D138), also for an action whose run works in that Akte and for
-a result; nothing the inbox kept of a deleted Akte is listed. A new kind of waiting thing gets an
-entry in `overview.py`, a title, and a test in `tests/test_overview.py` that makes it, finds it and
-decides it.
+a result; nothing the inbox kept of a deleted Akte is listed. A new kind of open thing gets an
+entry in `overview.py` with its group, a title, and a test in `tests/test_overview.py` that makes it,
+finds it and decides it.
 
 ### The lab digest (ARCHITECTURE D133 stage 2)
 
@@ -893,12 +899,14 @@ employee (`research.result`, `dev.result`, `admin.result`) carries two texts:
   the branch, tests and acceptance of a Development result, the required points without a finding, the open
   points.
 
-What of a result may enter the secretary's conversation is `result_forms.for_secretary`: the summary, the
-brief and references (`{"kind": "file" | "branch", "ref": …}`), each through the private-data filter of D65
-(`redaction.private_kinds` with the node names, the user names and the own domains). A text that holds a
-secret or an identifier of the operator's network becomes a pointer ("The result holds private details; they
-stay in Research. Open it there."), a reference that names one is left out, and `withheld` lists the kinds
-found. The findings and their quotes, and the content of files and records, never enter the secretary's text.
+What of a result enters the secretary's conversation is `result_forms.for_secretary`: the summary (whole, at most
+6000 characters), the brief and references (`{"kind": "file" | "branch", "ref": …}`), with every secret masked
+(`[REDACTED:…]`) and the machines they name left in (D112, addendum of 2026-12-22). `withheld` lists the kinds of
+secret that were masked. A text in which a secret survives becomes a pointer ("The result holds a secret; it stays
+in Research. Open it there."), a reference that holds one is left out. The findings and their quotes are not in the
+text of the conversation; the model that answers the next message gets them as quoted data
+(`secretary.results_block`: the three newest finished orders of the conversation, at most 9000 characters and a
+quarter of the prompt budget). An order of a confidential Akte is in none of these.
 
 ### Work cards and "talk to the employee directly" (D112, issue #37)
 
@@ -911,7 +919,7 @@ oldest first (at most 50; 404 for a conversation that is not the person's): `id`
 `status` (`sent`, `queued`, `running`, `waiting`, `done`, `failed`, `stopped`), `report_when_done`, `created_at`,
 `chat_message_id` (the GUI shows the card under that message; `null` for an order from before the migration, which
 stands after the last message written before it), `summary` (a finished order's result as `result_forms.for_secretary`
-lets it into the secretary's conversation, else `null`), `withheld` (the private kinds the filter found),
+gives it, else `null`), `withheld` (the kinds of secret that were masked),
 `direct_conversation_id` and `release_for`: the order's task when it proposed a folder release (D137), else `null`.
 The GUI shows that task's `folder_release` card on the work card (`GET /api/agent/tasks/{id}/proposals`, only that
 kind), so the card stands where the person asked; the click binds the release to this conversation (the employee's
@@ -922,7 +930,7 @@ question there may read the folder.
 `{conversation_id, application}`, the employee's own conversation about the order. The first click makes it in the
 employee's application (title: the task; persona: the person's default, else the contract's) with one assistant
 message in the employee's words: the task, what to find out, and its result as it wrote it (the employee's own
-context, D74: the filter of D65 stands only in front of the secretary), its question back, or that it is not done
+context, D74: secrets are masked only in front of the secretary), its question back, or that it is not done
 yet. A later click returns the same conversation while it exists, else makes a new one. 404 for an order that is not
 the person's. The button is the person's own click and changes nothing but the person's conversations.
 
@@ -935,14 +943,27 @@ caller (D20): another person's sheet, setlist or research job is a 404. The hub'
 no title); a body that breaks the field limits is FastAPI's plain 422.
 
 - **Sheets.** `GET /api/sheets` → `{sheets: [summary]}` (summary: `id, title, artist, instrument, key, capo,
-  capo_view, view_transpose, version_note, sources` (a count), `report_id, created_at, updated_at`).
+  capo_view, view_transpose, version_note, version, sources` (a count), `report_id, created_at, updated_at`).
   `POST /api/sheets {text (≤ 100 000), format? chordpro|plain, instrument? guitar|piano, title?, artist?,
   version_note?}` → `201` the sheet. `GET /api/sheets/{id}?instrument=&capo_view=&transpose=-11..11` → the
   summary plus `view` (the rendered sheet for that view; the query changes only this view) and
   `source_list [{url, title, version, note}]`. `PATCH /api/sheets/{id}` with any of `text, format,
   instrument, capo_view, capo (0..12), transpose (-11..11, rewrites the chords), view_transpose (-11..11),
-  title, artist, version_note` → the sheet. `DELETE /api/sheets/{id}` → `204`; setlist items that name it move to the newest other version of the
-  same song (same title and artist), and only the last version of a song leaves the setlists.
+  title, artist, version_note, base_version, reason (≤ 500)` → the sheet. `base_version` is the `version` the
+  change was made on: `409 sheet_changed` when the sheet has moved on; `text` without it is `422 base_required`.
+  `DELETE /api/sheets/{id}` → `204`: the sheet is in the trash; setlist items that name it move to the newest
+  other version of the same song (same title and artist), if there is one.
+- **History.** `GET /api/sheets/{id}/history` → `{versions: [{number, title, artist, key, capo, version_note,
+  author person|agent|research|restore|hub, reason, restored_from, conversation_id, message_id, proposal_id,
+  at}]}`, newest first. `GET /api/sheets/{id}/history/{number}?against=n` → that version plus `chordpro`,
+  `against` and `diff` (unified diff lines from version `against`, by default the one before; the first
+  version has `against: null`). `POST /api/sheets/{id}/history/{number}/restore {base_version}` → the sheet, as a
+  new version (`409 sheet_changed` on an outdated base).
+- **Scope for changes** ([D150](decisions/D150.md)). `GET /api/sheet-scope` → `{scope: {id, created_at, expires_at,
+  revoked_at, uses, last_used_at} | null, days}`. `POST /api/sheet-scope` → the same with a new scope that replaces the
+  old one (the signed-in person only, card nonce `sheet_scope` for `sheets`); `POST /api/sheet-scope/revoke` → `scope: null`.
+- **Trash.** `GET /api/sheets/trash` → `{sheets: [summary + deleted_at]}`; `POST /api/sheets/trash/{id}/restore` →
+  the sheet, back with its history; `DELETE /api/sheets/trash/{id}` → `204`, gone for good with its history.
 - **Compare.** `GET /api/sheets/{id}/compare?source=n` (index into `source_list`) or `?other={sheet id}`
   (exactly one of them, else `422`; an unknown source is `404`) → `{against, key_a, key_b, shift, capo_a,
   capo_b, lyrics_similarity, chords_similarity, differences [{kind, where, a, b, note}], counts}`, compared

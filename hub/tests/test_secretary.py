@@ -948,17 +948,23 @@ def test_a_work_card_stands_under_the_message_that_handed_it_on(
     assert de[0]["employee_title"] == "Verwaltung"
 
 
-async def test_a_finished_card_carries_the_filtered_summary(client: TestClient) -> None:
+SECRET = "sk-" + "A1b2C3d4" * 6  # an API key the secret filter knows
+
+
+async def test_a_finished_card_carries_the_whole_summary_without_its_secret(
+    client: TestClient,
+) -> None:
     handed, fake, conv = await _hand_on(client, report=False)
     await _answer(client, handed, fake)
     cards = await secretary.cards(client.app.state.sessionmaker, DEV_ADMIN_ID, conv)
     assert [c["status"] for c in cards] == ["done"]
     assert cards[0]["summary"] == FINDINGS_SUMMARY and cards[0]["withheld"] == []
-    # a result that names a machine of the network stays in the employee's own place
-    secret = f"node-{uuid.uuid4().hex[:6]}"
+    # a result names the machine it is about; a key in it is masked
+    machine = f"node-{uuid.uuid4().hex[:6]}"
     async with client.app.state.sessionmaker() as db:
-        db.add(_node(secret))
+        db.add(_node(machine))
         await db.commit()
+    said = f"The disk of {machine} (10.0.0.7) is full. Its log holds {SECRET}."
     handed2, fake2, conv2 = await _hand_on(client, report=False)
     service = _service(client, fake2)
     request = await service.store.get_node(DEV_ADMIN_ID, handed2.message.id)
@@ -966,11 +972,24 @@ async def test_a_finished_card_carries_the_filtered_summary(client: TestClient) 
     request = await service.store.get_node(DEV_ADMIN_ID, handed2.message.id)
     task = await _task(client, request.task_id)
     await service.deliver_result(
-        DEV_ADMIN_ID, request, summary=f"The disk of {secret} is full.", claims=[], task=task,
+        DEV_ADMIN_ID, request, summary=said, claims=[], task=task,
         evidence=[],
     )  # fmt: skip
     card = (await secretary.cards(client.app.state.sessionmaker, DEV_ADMIN_ID, conv2))[0]
-    assert secret not in (card["summary"] or "") and card["withheld"]
+    assert f"The disk of {machine} (10.0.0.7) is full." in card["summary"]
+    assert SECRET not in card["summary"] and card["withheld"] == ["api_key"]
+    # the model that answers the next message reads the same, and so does "how far is it?"
+    sm = client.app.state.sessionmaker
+    for text in (
+        await secretary.results_block(sm, DEV_ADMIN_ID, conv2),
+        await secretary.status_lines(sm, DEV_ADMIN_ID, conv2),
+    ):
+        assert machine in text and SECRET not in text
+    # another conversation, another person and a turn without room get none of it
+    assert machine not in await secretary.results_block(sm, DEV_ADMIN_ID, conv)
+    stranger, _ = make_user(TEST_DB_URL, f"results-{uuid.uuid4().hex[:6]}")
+    assert await secretary.results_block(sm, stranger, conv2) == ""
+    assert await secretary.results_block(sm, DEV_ADMIN_ID, conv2, 100) == ""
 
 
 async def test_cards_are_the_persons_own(client: TestClient) -> None:
@@ -1278,6 +1297,24 @@ async def test_a_confidential_akte_reports_only_a_pointer(client: TestClient) ->
     assert "done" in status and FINDINGS_SUMMARY not in status
     [card] = await secretary.cards(sm, DEV_ADMIN_ID, conv)
     assert card["status"] == "done" and card["summary"] is None
+    assert await secretary.results_block(sm, DEV_ADMIN_ID, conv) == ""
+
+
+async def test_an_akte_made_confidential_later_takes_its_results_out_of_the_next_prompt(
+    client: TestClient,
+) -> None:
+    akte = await _akte(client)
+    handed, fake, conv = await _hand_on_into(client, akte.id)
+    await _answer(client, handed, fake)
+    sm = client.app.state.sessionmaker
+    assert FINDINGS_SUMMARY in await secretary.results_block(sm, DEV_ADMIN_ID, conv)
+    r = client.put(
+        f"/api/project/projects/{akte.id}/confidential",
+        headers=AUTH,
+        json={"revision": akte.revision, "on": True},
+    )
+    assert r.status_code == 200, r.text
+    assert await secretary.results_block(sm, DEV_ADMIN_ID, conv) == ""
 
 
 def test_the_akte_title_of_a_report_stays_plain_text() -> None:

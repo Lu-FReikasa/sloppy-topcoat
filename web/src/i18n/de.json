@@ -1877,7 +1877,7 @@
   },
   "report": {
     "proposalsHeading": "Vorgeschlagene Änderungen",
-    "proposalsIntro": "Es wird nichts geschrieben, bevor du bei einer Karte auf „Ausführen“ klickst. Jede Änderung wird einzeln entschieden und kann abgelehnt werden.",
+    "proposalsIntro": "Eine wartende Änderung wird erst geschrieben, wenn du sie auf ihrer Karte bestätigst. Jede wird einzeln entschieden und kann abgelehnt werden.",
     "releaseHeading": "Ordnerfreigabe",
     "releaseIntro": "Es wird nichts gelesen, bevor du auf der Karte „Ordner freigeben“ klickst; du kannst sie auch ablehnen.",
     "title": "Bericht",
@@ -4309,6 +4309,24 @@
     "someTask": "Deine Aufgabe",
     "open": "Klick zeigt sie im Overlay"
   },
+  "sheetScope": {
+    "title": "Änderungen an Sheets, die du verlangst",
+    "covers": "Der Chat speichert eine Änderung an einem deiner vorhandenen Sheets sofort, wenn du sie in deiner eigenen getippten Nachricht verlangst und das Sheet nennst.",
+    "checks": "Jede Änderung braucht einen Grund, steht im Verlauf des Sheets und zeigt im Chat ihren Diff mit Rückgängig.",
+    "notCovered": "Nie erfasst: ein Sheet löschen, mehrere Sheets auf einmal und Aufträge, die aus einem Sheet, einer Webseite oder von einem Timer kommen. Sie warten auf deinen Klick.",
+    "days": "Sie gilt {{count}} Tage. Du kannst sie hier jederzeit zurücknehmen.",
+    "give": "{{count}} Tage lang erlauben",
+    "active": "Erlaubt bis {{date}}.",
+    "uses": "Bisher gespeicherte Änderungen: {{count}}.",
+    "revoke": "Zurücknehmen",
+    "given": "Erlaubt. Zurücknehmen kannst du es unter Einstellungen, Freigaben.",
+    "savedBadge": "Gespeichert",
+    "saved": "Gespeichert als Nr. {{n}} im Verlauf von „{{title}}“.",
+    "underScope": "Du hast Sheet-Änderungen erlaubt, die du verlangst.",
+    "undo": "Rückgängig",
+    "undone": "Rückgängig gemacht: Das Sheet hat wieder den Text von vorher.",
+    "moved": "Das Sheet hat sich seitdem geändert. Sein Reiter Verlauf holt jeden früheren Text zurück."
+  },
   "settingsApp": {
     "nav": "Abschnitte der Einstellungen",
     "search": "Einstellung suchen …",
@@ -4318,6 +4336,7 @@
       "general": "Allgemein",
       "client": "Desktop-Client",
       "assistant": "Assistent",
+      "approvals": "Freigaben",
       "apps": "Anwendungen",
       "memory": "Gedächtnis",
       "household": "Haushalt"
@@ -4326,6 +4345,7 @@
       "general": "Sprache, Aussehen und wie die Chatliste aussieht.",
       "client": "Was nur dieser Desktop-Client kennt: Tasten, Hintergrund, Fenster. Es liegt auf diesem Rechner, nicht auf dem Hub.",
       "assistant": "Wie der Assistent dir antwortet: Anrede, Qualität, Stimme und deine Regeln.",
+      "approvals": "Was du dem Assistenten ohne einzelnen Klick erlaubt hast. Du kannst jede Freigabe zurücknehmen.",
       "apps": "Jede Anwendung: ihr Rahmen, was sie nutzen darf, welche heiklen Erinnerungen sie sieht, und was sie selbst weiß.",
       "memory": "Was der Assistent über dich weiß. „Im Kern festhalten“ sorgt dafür, dass eine Notiz in jeder Antwort steht.",
       "household": "Grundlagen für alle in diesem Haushalt."
@@ -4347,6 +4367,7 @@
       "assistant-rules": "Deine Regeln und Stile",
       "assistant-advanced": "System-Prompt und Temperatur",
       "assistant-core": "Was die KI vorab bekommt",
+      "approvals-sheets": "Änderungen an Sheets, die du verlangst",
       "apps": "Rahmen und Werkzeuge der Anwendungen",
       "memory-switch": "Gedächtnis an oder aus",
       "memory-notes": "Notizen über dich",
@@ -4419,6 +4440,8 @@
     "nothingOpen": "Nichts offen.",
     "nothingWaits": "Nichts wartet auf dich.",
     "waiting": "Wartet auf dich",
+    "notices": "Fehler und Erinnerungen",
+    "suggestions": "Vorschläge",
     "done": "Fertig",
     "reports": "Meldungen der Rechner",
     "allRead": "Alle als gelesen markieren",
@@ -4674,7 +4697,6 @@
     "resetKeyTitle": "Zurück zur Originaltonart ({{key}})",
     "transposedFrom": "{{n}} von {{key}}",
     "delete": "Löschen",
-    "deleteConfirm": "Das Sheet „{{title}}“ löschen? Der Bericht bleibt in der Bibliothek.",
     "cancel": "Abbrechen",
     "flow": "Ablauf des Songs",
     "repeat": "Wiederholung",
@@ -4685,6 +4707,7 @@
       "sheet": "Sheet",
       "sources": "Quellen ({{n}})",
       "versions": "Versionen ({{n}})",
+      "history": "Verlauf ({{n}})",
       "chordpro": "ChordPro"
     },
     "kind": {
@@ -4801,7 +4824,7 @@
       "up": "Nach oben",
       "down": "Nach unten",
       "remove": "Aus der Setliste entfernen",
-      "missing": "Sheet gelöscht",
+      "missing": "Sheet im Papierkorb",
       "position": "{{name}} · {{n}} von {{total}}",
       "print": "Drucken oder PDF",
       "side": "Setlist",
@@ -4828,6 +4851,41 @@
       "from": "Was sich von der Version vom {{when}} zur offenen geändert hat:",
       "older": "Das ist eine ältere Version des Songs.",
       "openInUse": "Die verwendete Version öffnen"
+    },
+    "history": {
+      "hint": "Jede Änderung an diesem Sheet, die neueste zuerst. Wiederherstellen holt den Text eines Eintrags als neuen Eintrag zurück; nichts geht verloren.",
+      "entry": "Nr. {{n}}",
+      "now": "jetzt",
+      "start": "Der Text, als der Verlauf begann",
+      "restored": "Wiederhergestellt aus Nr. {{n}}",
+      "author": {
+        "person": "Du",
+        "agent": "{{assistantName}}, von dir bestätigt",
+        "research": "Recherche",
+        "hub": "Topcoat"
+      },
+      "chat": "Chat öffnen",
+      "show": "Änderung zeigen",
+      "showText": "Text zeigen",
+      "restore": "Wiederherstellen",
+      "compareLabel": "Vergleichen mit",
+      "againstBefore": "Diese Änderung",
+      "againstNow": "Gegen jetzt",
+      "text": "Text",
+      "sameText": "Akkorde und Text sind gleich.",
+      "changed": "Das Sheet wurde inzwischen geändert, deshalb wurde nichts wiederhergestellt. Die Liste ist jetzt aktuell; bitte neu wählen."
+    },
+    "trash": {
+      "open": "Papierkorb ({{n}})",
+      "title": "Papierkorb",
+      "hint": "Gelöschte Sheets bleiben mit ihrem Verlauf hier, bis du sie endgültig löschst.",
+      "empty": "Der Papierkorb ist leer.",
+      "deleted": "gelöscht am {{when}}",
+      "restore": "Zurücklegen",
+      "purge": "Endgültig löschen",
+      "purgeConfirm": "Das Sheet „{{title}}“ mit seinem Verlauf endgültig löschen? Das lässt sich nicht rückgängig machen.",
+      "moved": "„{{title}}“ ist im Papierkorb.",
+      "undo": "Rückgängig"
     }
   },
   "images": {

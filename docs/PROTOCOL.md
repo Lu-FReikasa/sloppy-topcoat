@@ -1478,7 +1478,8 @@ the picture (`report_images`, served from `/api/reports/images/{id}` to its pers
 **What leaves the network is checked twice.** The hub's `ToolService.invoke` refuses a query or URL
 with private data for **every** caller (agent, chat check, `POST /api/nodes/{id}/capabilities/…`) after
 the grant checks and before the node is asked; the refusal is an audit row (`ok=false`,
-`code=private_data`, input replaced by `{"withheld": …}`: the audit keeps no secret). The node checks
+`code=private_data`, input replaced by `{"withheld": …}`: the audit keeps no secret). It knows the nodes, the
+machines behind them, the hosts the person's results name (`internal_names`), the users and the own domains. The node checks
 again (defense in depth, e.g. for a call that reaches it another way): an input that holds an IP
 address (v4/v6), a MAC or e-mail address, a name of the operator — this machine's host name and
 domain, the search domains of its resolver, `config.tools.private_names` — an internal-looking

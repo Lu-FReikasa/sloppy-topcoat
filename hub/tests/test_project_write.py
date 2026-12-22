@@ -138,6 +138,8 @@ def test_a_rewrite_in_projekte_goes_through_one_call_and_waits_as_a_set(
         lambda: ChangeSetStore(client.app.state.sessionmaker).for_task(DEV_ADMIN_ID, draft)
     )
     assert row.status == "pending" and len(row.operations) == 2
+    assert row.title == "Aufgaben neu geschrieben: 1.1, 1.2"  # the language of the message
+    assert pw.set_title("en", pw.Plan(touched=["1.1"])) == "Tasks rewritten: 1.1"
     assert all("body" in (p["change"] or {}) for p in row.preview)
     done = next(d for e, d in events if e == "done")["message"]["content"]
     assert "1.1, 1.2" in done and "wartet auf deinen Klick" in done

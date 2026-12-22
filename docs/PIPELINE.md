@@ -82,6 +82,8 @@ A draft that does not fit the code, or a red workshop test after "Übernehmen un
 by itself (`issue_fixes.next_draft`), with what went wrong and the code at the failing place. It stops, and tells the
 person through the inbox, after `AUTO_RETRIES` (2) failed drafts in a row, or when the same failure comes twice
 (`failure_print.py`). The next drafts keep the model the person pinned *(#278)*.
+There is one open notice per issue: a later stop takes the place of the one before, and it goes by itself once the
+issue is closed, a newer draft exists or the person discarded the failed one (`inbox.settle_stopped`).
 
 A red draft that was whole is not planned anew but **repaired round by round** (`issue_repair`, `fix_repair.py`):
 up to `REPAIR_ROUNDS` (5) red whole drafts in a row (refused plans before them do not count), stopping when the same
@@ -91,6 +93,17 @@ itself writes new (`draft_checks.py`).
 
 Before the whole suite a quick check runs, one file at a time, the draft's own tests and the existing tests of the
 modules it edits (`quick_tests`, at most four files).
+
+A draft whose **edits do not fit the live code** (it quotes code that is not there, or the code moved on before the
+click) is always planned anew: a repair changes the draft it is given, and that one cannot be applied.
+
+**The workshop's own faults are not the draft's.** A node that is away, asleep or too slow, unsaved changes in the
+workshop, too many test runs at once, or a run whose database did not start leaves the draft waiting with the reason
+(`infra: ...`); no model is asked and nothing counts as a failed draft. Each try has a branch of its own
+(`...-2`, `...-3`). With a self-test scope the draft is tried again when a node connects and when another draft got
+through. A test run that broke off (silent or running too long, lost with the node, no database) can also be the draft's
+doing, so after three such runs the draft waits for a click. A workshop that a restart left in the middle of a draft or
+a try goes back to the live code at the next connect or draft, unless it holds changes that are not that draft's.
 
 A repair may also extend an existing test file that the failure names (a fake that must learn what the change asks of
 it), as long as no assertion goes. A new service class that nothing outside the tests builds is refused before any run
@@ -103,7 +116,7 @@ Each issue program reports its own **outcome**; the task's status line is the se
 
 | outcome | means |
 |---|---|
-| `solved_confirmed` / `solved_unreviewed` | already solved: the places stand in the live code; a second model confirmed it, or no second look ran |
+| `solved_confirmed` / `solved_unreviewed` | already solved: the places stand in the live code; a second model confirmed it, or no second look ran (also when the test the issue calls red runs green on the live code before the investigation, `named_tests.py`; green runs of a flaky test are only a finding) |
 | `plan_checked` | the plan fits the live code and the second model confirmed it |
 | `plan_unreviewed` | the plan fits the live code; the second model gave no clear yes (the workshop test decides) |
 | `plan_refused` | the last plan was refused; the next investigation starts from it |

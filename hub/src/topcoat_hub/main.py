@@ -62,6 +62,7 @@ from topcoat_hub.api import reports as reports_api
 from topcoat_hub.api import research as research_api
 from topcoat_hub.api import reviews as reviews_api
 from topcoat_hub.api import scheduling as scheduling_api
+from topcoat_hub.api import sheet_scope as sheet_scope_api
 from topcoat_hub.api import sheets as sheets_api
 from topcoat_hub.api import signin as signin_api
 from topcoat_hub.api import theme_workshop as theme_workshop_api
@@ -443,6 +444,14 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
     )
 
 
+async def _settle_unheard(state: Any, settings: Settings) -> None:
+    """Take in the ends of requests that nobody heard, for example because the hub went down."""
+    store = ProjectStore(state.sessionmaker, SYSTEM, settings.hub_timezone)
+    requests = MessageService(store, state.agents, state.proposals)
+    if settled := await requests.settle_unheard():
+        log.warning("requests: %d end(s) nobody had filed were taken in", settled)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
@@ -557,12 +566,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception:
             log.exception("akten: catching up failed")
         if settings.agent_enabled:
-            # before recover(): what it starts again files its own end
-            requests = MessageService(
-                ProjectStore(s.sessionmaker, SYSTEM, settings.hub_timezone), s.agents, s.proposals
-            )
-            if settled := await requests.settle_unheard():
-                log.warning("requests: %d end(s) nobody had filed were taken in", settled)
+            await _settle_unheard(s, settings)  # before recover(): that files its own ends
             resumed = await s.agents.recover()
             if resumed:
                 log.info("agent: continuing %d task(s) a restart interrupted", resumed)
@@ -675,6 +679,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reports_api.router)
     app.include_router(research_api.router)
     app.include_router(sheets_api.router)
+    app.include_router(sheet_scope_api.router)
     app.include_router(wiki_api.router)
     app.include_router(wiki_api.project_router)
     app.include_router(reviews_api.router)
