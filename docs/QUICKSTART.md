@@ -118,9 +118,9 @@ issues a new server certificate from the same CA at the next start).
 1. Open `https://hub.example.lan:8443` in a browser on any machine in the LAN. The browser
    warns about the unknown certificate issuer: continue once, or install the hub CA (step 4).
 2. Paste the dev admin token (`<TOKEN>`) → **Anmelden**.
-3. You see the desktop: the programs **Chat** and **Posteingang** side by side, the taskbar at
+3. You see the desktop: the area **Start** with its Overview, the taskbar at
    the bottom with a green **Live** dot (the live stream is connected).
-4. Open **Verwaltung › Maschinen** (taskbar, or Ctrl+K and type "Maschinen") and click
+4. Open **Homelab › Nodes** (taskbar, or Ctrl+K and type "Nodes") and click
    **Knoten hinzufügen**. The dialog shows a pairing code (valid 15 minutes, single
    use), the CA fingerprint with a download link for the CA, a choice of the node's operating
    system, an optional node name, and two ready-made commands for the downloaded binary, e.g.

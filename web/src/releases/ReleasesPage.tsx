@@ -38,7 +38,7 @@ function mb(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** Administration → Releases: builds the build service made, and the one step that puts a node
+/** Development › Releases: builds the build service made, and the one step that puts a node
  *  release on the update channel: the admin's own signature, made here from a key file chosen on
  *  this page. Nothing on this page can sign without that file, and the file never leaves it. */
 export function ReleasesPage({

@@ -1,0 +1,56 @@
+{
+  "description": "Where a program or view of an earlier navigation is now (#182, #183). The web build (web/src/layout/modules/meta.ts) lands old addresses, links and stored windows with it, the hub (ui/manifest.py) old theme documents and workspaces. `programs`: a program that left the navigation, the program it went into and the view that shows it there; `others`: its views that went to another program. `views`: a view that went into another one. `sections`: a page that is a section of Settings. `unlisted`: a view no program lists, and the view it is opened from. `tabs`: the tabs a view had, as the module and tab or section that shows them now.",
+  "v": 1,
+  "programs": {
+    "inbox": { "program": "chat", "module": "page.home" },
+    "voice": { "program": "chat", "module": "page.voice" },
+    "incognito": { "program": "chat", "module": "page.incognito" },
+    "research": { "program": "project", "module": "page.research", "others": { "page.knowledge": "wiki" } },
+    "files": { "program": "dev", "module": "page.files", "others": { "page.machine-files": "admin" } }
+  },
+  "views": { "page.inbox": "page.home" },
+  "sections": {
+    "page.program": "apps",
+    "page.memory": "memory",
+    "page.instructions": "assistant",
+    "page.file-access": "approvals",
+    "page.scheduling": "distribution",
+    "page.params": "parameters",
+    "page.programs": "flows",
+    "page.applications": "applications",
+    "page.task_kinds": "task_kinds",
+    "page.plugins": "plugins",
+    "layout.workspaces": "access",
+    "page.access": "access",
+    "page.identity": "identities",
+    "page.sources": "sources",
+    "page.care": "maintenance",
+    "page.themes": "themes"
+  },
+  "unlisted": { "page.files": "page.repos", "page.handovers": "page.home", "page.document": "page.library" },
+  "tabs": {
+    "page.overview": {
+      "machines": { "module": "page.overview" },
+      "inventory": { "module": "page.overview" },
+      "releases": { "module": "page.releases" },
+      "kb": { "module": "page.kb" }
+    },
+    "page.models": {
+      "models": { "module": "page.models" },
+      "scheduling": { "module": "page.settings", "section": "distribution" },
+      "measurements": { "module": "page.settings", "section": "measurements" },
+      "params": { "module": "page.settings", "section": "parameters" }
+    },
+    "page.applications": {
+      "applications": { "module": "page.settings", "section": "applications" },
+      "task_kinds": { "module": "page.settings", "section": "task_kinds" },
+      "plugins": { "module": "page.settings", "section": "plugins" },
+      "rights": { "module": "page.settings", "section": "rights" }
+    },
+    "layout.workspaces": {
+      "people": { "module": "page.settings", "section": "access" },
+      "keys": { "module": "page.settings", "section": "access" },
+      "identity": { "module": "page.settings", "section": "identities" }
+    }
+  }
+}

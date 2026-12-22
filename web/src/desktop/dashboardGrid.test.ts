@@ -88,8 +88,7 @@ describe("the built-in Dashboard theme", () => {
   it("shows an admin the machines and anyone else the research in their place", () => {
     const programs = [
       workspace("chat", ["page.home", "page.chat", "page.handovers"]),
-      workspace("project", ["page.project"]),
-      workspace("research", ["page.research"]),
+      workspace("project", ["page.project", "page.research"]),
       workspace("admin", ["page.overview"]),
     ];
     const ids = ["page.home", "page.chat", "page.handovers", "page.project", "page.research", "page.overview"];
@@ -100,5 +99,19 @@ describe("the built-in Dashboard theme", () => {
     const person = new Map(admin).set("page.overview", moduleInfo("page.overview", { allowed: false }));
     expect(machines(person, programs.filter((p) => p.key !== "admin"))).toEqual(["page.research"]);
     expect(boardRegions(theme, programs, admin).every((r) => r.views.length > 0)).toBe(true);
+  });
+
+  it("shows a page no navigation lists under the area it belongs to", () => {
+    const programs = [workspace("chat", ["page.home"]), workspace("settings", ["page.settings"])];
+    const ids = ["page.home", "page.handovers", "page.programs", "page.files"];
+    const modules = new Map(ids.map((id) => [id, moduleInfo(id)] as const));
+    const board = {
+      regions: { areas: ["main"] },
+      views: { "*": { main: ["chat:page.handovers", "settings:page.programs", "chat:page.programs", "chat:page.files"] } },
+    };
+    expect(boardRegions(board, programs, modules)[0]?.views).toEqual([
+      { program: "chat", module: "page.handovers" },
+      { program: "settings", module: "page.programs" },
+    ]);
   });
 });

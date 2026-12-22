@@ -1,4 +1,4 @@
-"""Research > Recherchieren (the maintainer, 2026-11-13): start a research from the Research
+"""Cases > New research (the maintainer, 2026-11-13): start a research from the Research
 application itself. It runs the shipped block program ``research_report`` (a thorough agent run,
 a check, a revision) as a job of its own; the report lands in the application's shelf
 (Ablage > Recherchen). Before, a research only started from a chat in Research with the quality

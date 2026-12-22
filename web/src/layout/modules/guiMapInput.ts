@@ -15,7 +15,7 @@ export function guiMapInput() {
     settings: SETTINGS,
     moduleHref,
     /** Where a view that only a link opens is opened from. */
-    homeOf: { ...HOME_OF, "page.document": "page.library" } as Record<string, string>,
+    homeOf: HOME_OF,
     /** The view an address opens, as the shells do it. */
     resolveHome: (href: string) => {
       const to = routeToModule(parseRoute(href));

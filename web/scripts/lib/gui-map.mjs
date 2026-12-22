@@ -529,7 +529,7 @@ class Reader {
   }
 }
 
-/** The JSX of each module in `renderModule` (render.tsx), and its tabs where it has some. */
+/** The JSX of each module in `renderModule` (render.tsx), and the pages in it where it has some. */
 function drawn(reader, renderFile) {
   const f = reader.file(renderFile);
   const fn = f.decls.get("renderModule");
@@ -541,14 +541,20 @@ function drawn(reader, renderFile) {
         if (ts.isObjectLiteralExpression(x)) {
           const prop = (name) => x.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText() === name)?.initializer;
           if (prop("key") && prop("module") && prop("render")) {
-            tabs.push({ key: prop("key").text, module: prop("module").text, labelKey: prop("labelKey")?.text, node: prop("render") });
+            tabs.push({ key: prop("key").text, module: prop("module").text, node: prop("render") });
             return;
           }
         }
         ts.forEachChild(x, find);
       };
-      n.statements.forEach(find);
-      out.set(n.expression.text, { file: f, nodes: [...n.statements], tabs });
+      // what is not a page of its own: the frame around them
+      const nodes = [];
+      for (const s of n.statements.flatMap((x) => (ts.isBlock(x) ? [...x.statements] : [x]))) {
+        const before = tabs.length;
+        find(s);
+        if (tabs.length === before) nodes.push(s);
+      }
+      out.set(n.expression.text, { file: f, nodes, tabs });
     }
     ts.forEachChild(n, visit);
   };
@@ -606,18 +612,26 @@ export function buildGuiMap({ src, en, de, modules, moduleHref, homeOf, resolveH
     if (!spec) throw new Error(`${m.id} is not drawn in render.tsx`);
     const home = m.needsProps ? null : resolveHome(moduleHref(m.id));
     if (home && home.module !== m.id) continue; // a tab or a section of that view: listed there
-    const tabs = spec.tabs.map((x) => ({
-      key: x.key,
-      module: x.module,
-      ...texts(x.labelKey ?? modules.find((y) => y.id === x.module).titleKey),
-      link: moduleHref(m.id, x.key),
-    }));
-    const found = spec.tabs.length
-      ? spec.tabs.flatMap((x) => reader.controls(x.node, spec.file).map((c) => entry(c, x.key)))
-      : spec.nodes.flatMap((n) => reader.controls(n, spec.file).map((c) => entry(c)));
+    // the sections of Settings that are pages of their own (render.tsx, settings/registry.ts)
+    const tabs = spec.tabs.map((x) => {
+      const says = settings.find((s) => s.module && s.section === x.key);
+      if (!says) throw new Error(`${m.id}: the page ${x.key} is not in settings/registry.ts`);
+      return {
+        key: x.key,
+        module: x.module,
+        ...texts(`settingsApp.section.${x.key}`),
+        link: moduleHref(m.id, x.key),
+        ...(modules.find((y) => y.id === x.module).admin ? { admin: true } : {}),
+        words: says.words,
+      };
+    });
+    const found = [
+      ...spec.nodes.flatMap((n) => reader.controls(n, spec.file).map((c) => entry(c))),
+      ...spec.tabs.flatMap((x) => reader.controls(x.node, spec.file).map((c) => entry(c, x.key))),
+    ];
     if (m.id === "page.settings")
       found.unshift(
-        ...settings.map((s) => ({
+        ...settings.filter((s) => !s.module).map((s) => ({
           key: `settingsApp.item.${s.id}`,
           kind: "setting",
           ...texts(`settingsApp.item.${s.id}`),
@@ -627,10 +641,10 @@ export function buildGuiMap({ src, en, de, modules, moduleHref, homeOf, resolveH
         })),
       );
     // the hub sends the parameters by name; what each does is in the catalogue
-    if (m.id === "page.models")
+    if (m.id === "page.settings")
       for (const key of keys.keys()) {
         const name = /^params\.text\.([^.]+)$/.exec(key)?.[1];
-        if (name) found.push({ key, kind: "parameter", en: name, de: name, tab: "params", help: texts(key) });
+        if (name) found.push({ key, kind: "parameter", en: name, de: name, tab: "parameters", help: texts(key) });
       }
     views.push({
       id: m.id,

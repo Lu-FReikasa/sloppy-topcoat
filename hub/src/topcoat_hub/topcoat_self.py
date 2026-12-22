@@ -166,11 +166,11 @@ FEATURES: dict[str, dict[str, Any]] = {
     },
     "tools": {
         "title": "What each program may use",
-        "places": ["page.settings#settingsApp.item.apps", "page.applications#tab:rights"],
+        "places": ["page.settings#settingsApp.item.apps", "page.settings#tab:rights"],
         "words": "tools permissions werkzeuge werkzeug rechte",
         "text": (
             "Every program has a ceiling of tool groups set by the admin: the chat and research "
-            "the notes and the web, development the workshop and GitHub, administration the "
+            "the notes and the web, development the workshop and GitHub, the homelab the "
             "servers. A conversation may switch tools off, never on beyond the ceiling, and grants"
             " per user and node still apply. The tools read; a change is always a card."
         ),
@@ -212,7 +212,7 @@ FEATURES: dict[str, dict[str, Any]] = {
         "places": [
             "page.settings#settingsApp.item.memory-notes",
             "page.settings#settingsApp.item.memory-switch",
-            "page.care",
+            "page.settings#tab:maintenance",
         ],
         "words": "remember notes gedächtnis merken erinnern notizen",
         "text": (
@@ -228,7 +228,7 @@ FEATURES: dict[str, dict[str, Any]] = {
     },
     "knowledge": {
         "title": "Knowledge base",
-        "places": ["page.knowledge", "page.sources"],
+        "places": ["page.knowledge", "page.settings#tab:sources"],
         "words": "documents folders markdown wissen dokumente ordner",
         "text": (
             "Folders of Markdown files are indexed read-only and searched (hybrid search). Files "
@@ -240,7 +240,7 @@ FEATURES: dict[str, dict[str, Any]] = {
         "title": "Machines, models and inventory",
         "places": [
             "page.overview",
-            "page.overview#tab:inventory",
+            "page.node#nodeTabs.inventory",
             "page.models",
             "page.node#node.computeToggle",
         ],
@@ -256,7 +256,7 @@ FEATURES: dict[str, dict[str, Any]] = {
     },
     "identity": {
         "title": "Identity",
-        "places": ["layout.workspaces#tab:identity"],
+        "places": ["page.settings#tab:identities"],
         "words": "keycloak groups roles gruppen rollen identität",
         "text": (
             "Who is in which Keycloak group and which group opens which app, read through a tool "
@@ -265,7 +265,7 @@ FEATURES: dict[str, dict[str, Any]] = {
     },
     "chat_policy": {
         "title": "How the chat answers (chat policy)",
-        "places": ["page.models#chatPolicy.title"],
+        "places": ["page.settings#chatPolicy.title"],
         "words": "policy limits turns nachlese regeln grenzen",
         "text": (
             "The chat policy, set per effort (fast, balanced, thorough): how far a check of the "
@@ -291,7 +291,7 @@ FEATURES: dict[str, dict[str, Any]] = {
     },
     "settings": {
         "title": "Settings",
-        "places": ["page.settings", "page.models#tab:params", "layout.workspaces#tab:people"],
+        "places": ["page.settings", "page.settings#tab:parameters", "page.settings#tab:access"],
         "words": "preferences options einstellungen einstellen optionen",
         "text": (
             "Per person: language and look, form of address, the quality of new chats, the "
@@ -301,7 +301,7 @@ FEATURES: dict[str, dict[str, Any]] = {
     },
     "access": {
         "title": "API access (gateway)",
-        "places": ["layout.workspaces#tab:keys"],
+        "places": ["page.settings#tab:access"],
         "words": "api key keys openai gateway schlüssel",
         "text": (
             "The hub speaks the OpenAI-compatible /v1 API (models and chat completions) and routes"
@@ -323,7 +323,7 @@ FEATURES: dict[str, dict[str, Any]] = {
     },
     "security": {
         "title": "Safety rules",
-        "places": ["page.chat#proposal.run", "page.file-access"],
+        "places": ["page.chat#proposal.run", "page.settings#tab:approvals"],
         "words": "security safe safety sicherheit sicher",
         "text": (
             "Nodes run only named, schema-checked actions from a list the hub assigns; no remote "
@@ -502,7 +502,7 @@ def _machine_row(node: Any, view: dict[str, Any], tools: int, *, full: bool) -> 
 # where an admin switches a node between compute node and tool node (#222: asked whether that is
 # possible after the install, the assistant guessed "remove and re-add the node")
 KIND_SWITCH_WHERE = (
-    "Administration > Nodes > the node's page > tab 'Rights & capabilities' > switch 'Compute node'"
+    "Homelab > Nodes > the node's page > tab 'Rights & capabilities' > switch 'Compute node'"
 )
 
 

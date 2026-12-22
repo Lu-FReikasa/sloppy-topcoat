@@ -33,7 +33,7 @@ function reads(node: NodeSummary): boolean {
 }
 
 /**
- * Files › Access (D139 item 5): one page for what the agents may read. The person's live folder
+ * Settings › Approvals (D139 item 5): one page for what the agents may read. The person's live folder
  * releases on every node with "end now" (D137), per node what agents read without a release (the
  * node's folders and the Windows checks), and what is never readable whatever a card says (the deny
  * list of `proto/files/release-deny.json`, the node's own additions, the places D137 never

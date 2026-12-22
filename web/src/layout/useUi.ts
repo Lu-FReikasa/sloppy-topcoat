@@ -1,7 +1,7 @@
 // The interface data in the browser (docs/DESKTOP.md): load what the person is offered and their
 // choices, and change a choice (the hue, the desktop). The page shows a change at once; the hub's
 // answer is the clamped version and replaces it.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { hubUnreachable } from "../errors";
 import type { UiBootstrap, UiPrefs, Workspace } from "./types";
@@ -17,7 +17,8 @@ interface UiHandle {
   /** The last load failed because the hub did not answer (errors.ts, hubUnreachable). */
   unreachable: boolean;
   boot: UiBootstrap | null;
-  /** The programs the person is offered, in order. */
+  /** The areas of the navigation the person is offered, in order. A program without views (Research,
+   *  an employee) is none; `boot.workspaces` has it. */
   workspaces: Workspace[];
   prefs: UiPrefs | null;
   /** `lazy`: shown at once, sent to the hub a moment later together with the next change (the
@@ -142,12 +143,15 @@ export function useUi(api: ApiClient, tick = 0): UiHandle {
     [api],
   );
 
+  const all = boot?.workspaces;
+  const workspaces = useMemo(() => (all ?? []).filter((w) => w.modules.length > 0), [all]);
+
   return {
     status,
     error,
     unreachable,
     boot,
-    workspaces: boot?.workspaces ?? [],
+    workspaces,
     prefs: boot?.prefs ?? null,
     setPrefs,
     latestPrefs,

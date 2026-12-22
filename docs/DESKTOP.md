@@ -17,15 +17,28 @@ A **program** is a window with a title bar (its name in its colour, minimise, ma
 narrow **navigation** on the left with the views that belong to it, and the view on the right. A
 program's settings that concern the person are one of its views.
 
-| program | for | views |
+The navigation has seven areas (#182, #183). Every view has one entry:
+
+| area (key) | for | views |
 |---|---|---|
-| Chat | everyone | Inbox, Conversation, the chats of every application, Incognito, Hand-overs, Settings, Shelf, Memory |
-| Research | everyone | Conversation, Knowledge, Shelf, Memory, Settings |
-| Development | admins | Conversation, Workshop, Repositories, Shelf, Memory, Settings |
-| Administration | admins | Conversation, Machines (with the inventory), Models (the catalogue, and the table of which program uses which model and machine), Flows, System, Identities, Memory care, Programs & rights (with the API keys), Memory |
-| Projects | everyone | Projects, Memory, Settings |
-| Incognito | everyone | Incognito |
-| Settings | everyone | Me, Instructions, Memory |
+| Start (`chat`) | everyone | Overview, Chat, Archive, Incognito, Voice |
+| Cases (`project`) | everyone | Cases, Results (every report and document, unread first), New research |
+| Sheets (`sheets`) | everyone | Sheets |
+| Knowledge (`wiki`) | everyone | Handbook, Infrastructure (admins), Notes |
+| Homelab (`admin`) | admins | Nodes (the inventory is on each node's page), Models (the catalogue), Files on nodes |
+| Development (`dev`) | admins | Work, Repositories (opens Files), Releases |
+| Settings (`settings`) | everyone | General, Appearance, Assistant, Memory, Applications, Approvals; for admins also *System*: distribution, measurements, parameters, flows, applications, kinds of work, plug-ins, rights, access, identities, knowledge sources, maintenance, themes |
+
+"Everyone" is the default profile; an admin may give a person fewer areas. Research is an
+assistant without an area of its own: it keeps its tools and its memory, and its work starts in
+Cases or in a chat.
+
+**What moved** is in one file, `proto/ui/moved.json`: programs that left the navigation (Inbox,
+Research, Files, Voice, Incognito), views that went into another one, pages that are a section of
+Settings, and the tabs views once had. The web build lands old addresses, saved windows and pinned
+windows with it (`layout/modules/meta.ts`, `desktop/state.ts`); the hub reads old theme documents
+with it (`ui/moved.py`). When a view moves, add it there; stored data is moved by a migration
+(`ui10_seven_areas` for this one).
 
 A program is a built-in workspace template (`ui_templates`, D60/D61): its `modules` are its views
 in order, `open` its first view, `agent` the ceiling of its tools (D69), `requires_role` who sees
@@ -72,7 +85,7 @@ error.
 {
   "hue": 140,
   "desktop": {
-    "open": ["chat", "inbox"],
+    "open": ["chat", "project"],
     "minimised": [],
     "focus": "chat",
     "maximised": null,
@@ -88,28 +101,27 @@ There is no separate schema file: the hub clamps what comes in to this shape (`s
 ## 4. Look
 
 Three looks, chosen in the person's menu (`look` in `ui_prefs`, clamped by the hub); the hue applies
-to all three. Since #840 the hue and the colours are tuned per theme in *Settings › General ›
+to all three. Since #840 the hue and the colours are tuned per theme in *Settings ›
 Appearance* (`colours` in `ui_prefs`, see THEMES.md "Tuning a theme's colours").
 
 - **Terminal** (the default): dark, one accent from the hue, each program with its own fixed
-  colour for its title and its tag in the inbox.
+  colour for its title and its tag on the Overview.
 - **Leitstand** (control room; D73): mission control, a cockpit, a little of a spy film's
   operations room. Its rule is the cockpit's: colour is information, never decoration. Green is
   normal, cyan is the selection and advice, amber wants attention, red is a warning; everything
   else is grey legends on dark glass. A program is a display in a bezel with a legend plate (its
-  three-letter page code, e.g. `ADM`, and a lamp lit while it has the focus); the taskbar is the
+  three-letter page code, e.g. `LAB`, and a lamp lit while it has the focus); the taskbar is the
   annunciator panel (an unlit, dark key = closed, its legend still readable grey; green text = open,
-  lit green = in front, amber = the inbox has something to read, flashing red = something urgent); a
+  lit green = in front, amber = the Overview has something to read, flashing red = something urgent); a
   clock keeps UTC. The hue tints only the
   housing, never a signal. A display comes on with a short flicker.
 
 - **Schreibtisch** (desk; back from the desk shell of the layout prototypes): programs are slips of
-  paper on a cutting mat. Each program has its own paper (inbox a yellow legal pad, Research an index
-  card, Development a ledger, Administration a carbon copy, Settings green-bar paper), a slip lies a
+  paper on a cutting mat. Each program has its own paper (Development a ledger, Homelab a carbon copy, Settings green-bar paper), a slip lies a
   little askew and is held by tape, the one in front lies flat; the taskbar is the desk's edge with a
   ruler. The hue tints the mat.
 
-The inbox's signal (amber/red) is shown in every look; the terminal marks it with a dot. Motion follows the operating system
+The signal of what waits (amber/red) is shown in every look; the terminal marks it with a dot. Motion follows the operating system
 (`prefers-reduced-motion`). The narrow screen is the same desktop: one program at a time, the
 taskbar stays.
 
@@ -122,8 +134,8 @@ taskbar stays.
   documents (`ui_layouts`, `ui_templates.layouts`, `/api/ui/layouts`, `/api/ui/templates/{key}/
   layouts`, the layout schema that was `proto/ui/layout.schema.json`), the shell choice and the "add window" menu.
 - The menu bar with workspaces, shell picker, appearance, look, language, add node, logout: the
-  language and logging out are in the person's menu on the taskbar, adding a node is a view of
-  Administration and an action of the palette.
+  language and logging out are in the person's menu on the taskbar, adding a node is an action of
+  Homelab › Nodes and an action of the palette.
 - The layout document window (a developer tool).
 
 The agent still opens a view by an intent (`requestOpen({module, props})`, `layout/intent.ts`): the
@@ -131,21 +143,22 @@ desktop opens the program that holds the module and shows it there.
 
 ## 6. Inside a program
 
-- **Settings** of Chat, Research and Development: what the program may use (its tools are a ceiling,
+- **Settings › Applications** of Chat, Research and Development: what the program may use (its tools are a ceiling,
   D69) and which of the person's tagged notes it may see.
-- **Shelf**: the reports and the conversations that were put away, in two tabs.
+- **Results** (Cases): the reports and documents of every application, unread first. The
+  conversations that were put away are in the Archive.
 - **Hand-over**: a question this program cannot answer can be handed to another program, by the
   person (the link in the chat window) or proposed by the assistant (D72); either way the person
-  reads the dossier in the inbox and sends it.
-- Administration › **System** holds the hub's models (default and second look) and the technical
+  reads the dossier on the Overview and sends it.
+- Settings › **System** holds the hub's models (default and second look) and the technical
   settings; how the chat answers (limits, second look, recall, notes, placement, Nachlese, emoji
   answers) is the flow "Chat answer" (D67, D71).
 
 ## 7. Kept small on purpose
 
-- A few pages that belong together are one view with tabs (`layout/modules/Tabbed.tsx`): Machines
-  with the inventory, Models with the responsibilities, Programs & rights with the API keys. A link
-  to such a page opens the view on its tab (`desktop/state.ts`, `TAB_OF`).
+- Each view is one entry of the navigation; the pages an admin opens now and then are sections of
+  Settings, not tabs. A link to such a page opens Settings at its section (`placeOf` in
+  `desktop/state.ts`).
 - Nothing is locked: the desktop has no arrangement a person could break, so profiles and programs
   carry no "locked" flag any more (migration 0065).
 - One look, one source of motion: the desktop's stylesheet stops every animation when the system

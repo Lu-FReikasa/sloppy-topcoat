@@ -2671,7 +2671,7 @@ export class ApiClient {
     );
   }
 
-  /** Research › Recherchieren: a research of its own (api/research.py), its report in the shelf. */
+  /** Cases › New research: a research of its own (api/research.py), its report in the shelf. */
   startResearch(question: string): Promise<ResearchRun> {
     return this.request<ResearchRun>("POST", "/api/research/runs", {
       question,

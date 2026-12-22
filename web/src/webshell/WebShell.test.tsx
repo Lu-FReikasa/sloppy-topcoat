@@ -12,7 +12,9 @@ import { shellChoice, wantsNav } from "./shell";
 function boot(): UiBootstrap {
   const b = bootstrap([
     workspace("chat", ["page.home", "page.library"], { icon: ">_", title: "Chat", position: 10 }),
-    workspace("research", ["page.library", "page.access"], { icon: "~", title: "Research", position: 20 }),
+    workspace("admin", ["page.library", "page.access"], { icon: "~", title: "Homelab", position: 20 }),
+    // an employee without an area: no entry
+    workspace("research", [], { icon: "~", title: "Research", position: 15 }),
     workspace("settings", ["page.access"], { icon: "::", title: "Settings", position: 95 }),
   ]);
   return { ...b, prefs: { hue: 140, look: "terminal", desktop: { open: [], minimised: [], focus: null, maximised: null, views: {} } } };
@@ -58,27 +60,27 @@ describe("the web shell", () => {
     expect(wantsNav("")).toBe(false);
   });
 
-  it("lists the applications and the system apart, shows the views of the open one and moves between them", async () => {
+  it("lists the areas, shows the views of the open one and moves between them", async () => {
     show();
     const side = await screen.findByRole("navigation", { name: "Navigation" });
     await waitFor(() => expect(within(side).getByRole("button", { name: /Übersicht/ }).textContent).toContain("3"));
-    // the Overview is on top, not again under Chat; Research opened lists its two views under it
+    // the Overview is on top, not again under Chat; an area that is opened lists its two views under it
     expect(within(side).getAllByRole("button", { name: /Übersicht/ })).toHaveLength(1);
-    expect(within(side).queryByRole("button", { name: "Bibliothek" })).toBeNull();
-    fireEvent.click(within(side).getByRole("button", { name: /Research/ }));
-    await waitFor(() => expect(window.location.hash).toBe("#/w/research"));
-    expect(within(side).getByRole("button", { name: "Bibliothek" })).toBeTruthy();
-    expect(within(side).getByText("System")).toBeTruthy();
+    expect(within(side).queryByRole("button", { name: "Ergebnisse" })).toBeNull();
+    fireEvent.click(within(side).getByRole("button", { name: /Homelab/ }));
+    await waitFor(() => expect(window.location.hash).toBe("#/w/admin"));
+    expect(within(side).getByRole("button", { name: "Ergebnisse" })).toBeTruthy();
+    expect(within(side).queryByRole("button", { name: /Research/ })).toBeNull();
     // an application has its ⚙ to Settings; a view of Settings is one click away
-    fireEvent.click(screen.getByRole("button", { name: /Einstellungen von Research/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Einstellungen von Homelab/ }));
     await waitFor(() => expect(window.location.hash).toBe("#/w/settings"));
   });
 
   it("opens what a page asks for, in the program that has it", async () => {
     show();
     await screen.findByRole("navigation", { name: "Navigation" });
-    requestOpen({ module: "page.access", props: {}, program: "research" });
-    await waitFor(() => expect(window.location.hash).toBe("#/w/research"));
+    requestOpen({ module: "page.access", props: {}, program: "admin" });
+    await waitFor(() => expect(window.location.hash).toBe("#/w/admin"));
   });
 
   it("closes the user menu on Escape and on a click outside, the focus back on its button", async () => {

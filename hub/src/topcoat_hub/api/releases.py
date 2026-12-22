@@ -1,4 +1,4 @@
-"""Administration → Releases (NS-01, D80): builds, their artifacts, and publishing with a signature
+"""Development > Releases (NS-01, D80): builds, their artifacts, and publishing with a signature
 the browser made. Everything here wants the signed-in admin (``require_admin``: the dev token, never
 an API key); the one route a node calls is the artifact upload, signed like the update download."""
 

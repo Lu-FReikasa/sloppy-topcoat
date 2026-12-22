@@ -201,7 +201,8 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
   const isAdmin = me?.role !== "user";
 
   // Every address that is not a program is moved to the desktop, which opens the view it stands for.
-  const moveToWorkspace = route.view !== "w";
+  // `#/w/<key>` of a program that left the navigation (research, files) is such an address too.
+  const moveToWorkspace = route.view !== "w" || routeToModule(route) !== null;
   useEffect(() => {
     if (!moveToWorkspace) return;
     const target = routeToModule(route);
@@ -236,6 +237,7 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
     ],
   );
 
+  const routeKey = route.view === "w" && !moveToWorkspace ? route.key : undefined;
   // the desktop client's corner window: only the assistant figure with the news of finished tasks
   if (heraldOf(window.location.search)) return <Herald api={api} />;
   if (nav)
@@ -243,7 +245,7 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
       <WebShell
         api={api}
         ctx={moduleCtx}
-        routeKey={route.view === "w" ? route.key : undefined}
+        routeKey={routeKey}
         uiTick={uiTick}
         status={status}
         onSaveLanguage={saveLanguage}
@@ -256,7 +258,7 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
     <Desktop
       api={api}
       ctx={moduleCtx}
-      routeKey={route.view === "w" ? route.key : undefined}
+      routeKey={routeKey}
       moving={moveToWorkspace}
       uiTick={uiTick}
       status={status}

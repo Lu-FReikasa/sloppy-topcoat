@@ -7,7 +7,7 @@ import { LanguageSwitch } from "../components/LanguageSwitch";
 import { CommandPalette, type PaletteEntry } from "../desktop/CommandPalette";
 import { useWaitingCount } from "../home/useOverview";
 import { navViews, programInfo, programTitle, viewTitle } from "../desktop/programs";
-import { programFor, startKey, viewFor, type ProgramView } from "../desktop/state";
+import { placeOf, startKey, type ProgramView } from "../desktop/state";
 import { allThemes, resolveTheme, safeCss } from "../desktop/theme";
 import { DEFAULT_HUE, themeTuning } from "../desktop/tune";
 import type { Language } from "../i18n";
@@ -19,7 +19,7 @@ import { useNarrow } from "../layout/useNarrow";
 import { useUi } from "../layout/useUi";
 import { workspaceHref } from "../route";
 import { LookContext, type LookControls } from "../settings/lookContext";
-import { SETTINGS } from "../settings/registry";
+import { SETTINGS, settingLabel, settingOffered, settingProps } from "../settings/registry";
 import { setShellChoice } from "./shell";
 import { useThemeAssets } from "../desktop/themeAssets";
 import { ShellFailure, ShellLoading } from "../components/ShellPage";
@@ -34,9 +34,6 @@ interface Props {
   onSaveLanguage: (lang: Language) => void;
   onLogout: () => void;
 }
-
-/** Programs from this position on are the system's (Administration, Settings): listed apart. */
-const SYSTEM_FROM = 90;
 
 /** The web GUI (the desktop plan, decision 6 and phase 4): classic navigation instead of windows.
  *  A bar on top with the search (the palette, Ctrl+K) and the person's menu, the applications on the
@@ -99,19 +96,19 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
     const intent = takeIntent();
     if (!intent) return;
     const named = intent.program;
-    let key: string | null;
+    let key: string;
     let v: ProgramView;
     if (named && infos.some((p) => p.key === named)) {
       key = named;
       v = { module: intent.module, props: intent.props };
     } else {
-      const direct = programFor(infos, intent.module, shownKey);
-      v = direct ? { module: intent.module, props: intent.props } : viewFor(intent.module, intent.props);
-      key = direct ?? programFor(infos, v.module, shownKey);
+      const place = placeOf(infos, intent.module, intent.props, shownKey);
+      if (!place) return;
+      key = place.key;
+      v = place.view;
     }
     // shown after this render, as the desktop's preferences arrive after it
     const note = intent.moved === true;
-    if (!key) return;
     opening.current = true;
     queueMicrotask(() => {
       opening.current = false;
@@ -201,14 +198,16 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
     }
     if (hasSettings) {
       for (const e of SETTINGS) {
-        if (e.section === "client") continue;
+        if (e.section === "client" || !settingOffered(e, modules)) continue;
         out.push({
           id: `s-${e.id}`,
-          label: t(`settingsApp.item.${e.id}`),
-          hint: `${t("workspace.settings")} › ${t(`settingsApp.section.${e.section}`)}`,
+          label: t(settingLabel(e)),
+          hint: e.module
+            ? t("workspace.settings")
+            : `${t("workspace.settings")} › ${t(`settingsApp.section.${e.section}`)}`,
           words: e.words,
-          quiet: true,
-          run: () => openSettings({ section: e.section, focus: e.id }),
+          quiet: !e.module,
+          run: () => openSettings(settingProps(e)),
         });
       }
     }
@@ -236,8 +235,6 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
     onTune: tuning.onTune,
     onSaveLanguage,
   };
-  const apps = programs.filter((p) => p.position < SYSTEM_FROM);
-  const system = programs.filter((p) => p.position >= SYSTEM_FROM);
   const shown = programs.find((p) => p.key === shownKey);
   const start = programs.find((p) => p.modules.includes("page.home"));
 
@@ -382,14 +379,7 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
                 {waiting > 0 && <span className="nav-badge">{waiting}</span>}
               </button>
             )}
-            <p className="ws-nav-head">{t("webShell.applications")}</p>
-            <ul className="ws-nav-list">{apps.map(programLink)}</ul>
-            {system.length > 0 && (
-              <>
-                <p className="ws-nav-head">{t("webShell.system")}</p>
-                <ul className="ws-nav-list">{system.map(programLink)}</ul>
-              </>
-            )}
+            <ul className="ws-nav-list">{programs.map(programLink)}</ul>
           </nav>
           <main className="ws-main">
             {shown && view && shownInfo ? (

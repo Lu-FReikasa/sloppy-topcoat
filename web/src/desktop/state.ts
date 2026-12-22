@@ -1,7 +1,7 @@
 // The desktop as data (docs/DESKTOP.md): which programs are open, minimised, focused or maximised
 // and which view each shows. Pure functions, so the rules are tested without a browser; the hub
 // stores the same shape in the person's preferences and clamps it.
-import { currentModule, partOf } from "../layout/modules/meta";
+import { currentModule, movedProgram, partOf, tabMoved, UNLISTED } from "../layout/modules/meta";
 import type { PropValue } from "../layout/types";
 
 export interface ProgramView {
@@ -48,16 +48,65 @@ export function visible(s: DesktopState): string[] {
   return s.open.filter((k) => !s.minimised.includes(k));
 }
 
+/** A program that left the navigation, as the one that shows its view today; null for any other. */
+export function movedWindow(key: string, view?: ProgramView): { key: string; view: ProgramView } | null {
+  const to = movedProgram(key);
+  if (!to) return null;
+  const shown = viewFor(view?.module ?? to.module, view?.props ?? {});
+  const area = shown.module === "page.settings" ? "settings" : (to.others?.[shown.module] ?? to.program);
+  return { key: area, view: shown };
+}
+
+/** A desktop this browser kept from an earlier navigation: the window of a program that is gone is
+ *  the one of the program that shows its view today, which keeps its own view when it was open too
+ *  (the hub's migration does the same to what it stored). */
+function moveWindows(s: DesktopState, gone: (key: string) => boolean): DesktopState {
+  if (!s.open.some(gone)) return s;
+  const to = new Map<string, { key: string; view?: ProgramView }>();
+  for (const k of s.open) to.set(k, (gone(k) && movedWindow(k, s.views[k])) || { key: k, view: s.views[k] });
+  const views: Record<string, ProgramView> = {};
+  // of two windows that became one, the area's own says what it shows, then the one in front
+  const first = [...s.open].sort((a, b) => Number(gone(a)) - Number(gone(b)) || Number(b === s.focus) - Number(a === s.focus));
+  const seen = new Set<string>();
+  for (const k of first) {
+    const at = to.get(k);
+    if (!at || seen.has(at.key)) continue;
+    seen.add(at.key);
+    if (at.view) views[at.key] = at.view;
+  }
+  const now = (k: string | null) => (k ? (to.get(k)?.key ?? null) : null);
+  const open = [...new Set(s.open.map((k) => now(k) ?? k))];
+  return {
+    open,
+    minimised: open.filter((k) => s.open.every((o) => now(o) !== k || s.minimised.includes(o))),
+    focus: now(s.focus),
+    maximised: now(s.maximised),
+    views,
+  };
+}
+
+/** Does a program still show this view? One that another program lists now, or that became a part
+ *  of another view, is not shown twice. A chat stands in every program that has an assistant. */
+function holds(p: ProgramInfo, module: string, programs: readonly ProgramInfo[]): boolean {
+  if (p.modules.includes(module) || module === "page.chat") return true;
+  return !partOf(module) && !programs.some((o) => o.modules.includes(module));
+}
+
 /** Only what exists for the person: unknown programs leave, a view that the program does not hold
  *  and that is not a view opened by a link (a node, a model) falls back to the first. */
-export function settle(s: DesktopState, programs: ProgramInfo[], known: (module: string) => boolean): DesktopState {
-  const keys = new Set(programs.map((p) => p.key));
+export function settle(kept: DesktopState, programs: ProgramInfo[], known: (module: string) => boolean): DesktopState {
+  const byKey = new Map(programs.map((p) => [p.key, p]));
+  const s = moveWindows(kept, (k) => !byKey.has(k) && movedProgram(k) !== undefined);
+  const keys = new Set(byKey.keys());
   const open = s.open.filter((k) => keys.has(k));
   const views: Record<string, ProgramView> = {};
   for (const k of open) {
     const v = s.views[k];
-    const module = v && currentModule(v.module);
-    if (module && known(module)) views[k] = module === v.module ? v : { module, props: {} };
+    const p = byKey.get(k);
+    if (!v || !p) continue;
+    const module = currentModule(v.module);
+    const now = tabMoved(module, module === v.module ? v.props : {});
+    if (known(now.module) && holds(p, now.module, programs)) views[k] = now.module === v.module && now.props === v.props ? v : now;
   }
   const minimised = s.minimised.filter((k) => open.includes(k));
   const shown = open.filter((k) => !minimised.includes(k));
@@ -117,34 +166,41 @@ export function viewOf(s: DesktopState, p: ProgramInfo): ProgramView {
   return s.views[p.key] ?? { module: p.first, props: {} };
 }
 
-/** Pages that are a tab of another view (docs/DESKTOP.md): a link to one opens that view on it. */
-export const TAB_OF: Record<string, { module: string; tab: string }> = {
-  "page.inventory": { module: "page.overview", tab: "inventory" },
-  "page.scheduling": { module: "page.models", tab: "scheduling" },
-  "page.releases": { module: "page.overview", tab: "releases" },
-  "page.kb": { module: "page.overview", tab: "kb" },
-  "page.access": { module: "layout.workspaces", tab: "keys" },
-};
-
 /** The view a request for `module` is shown in: itself, or the view it is a part of. */
 export function viewFor(module: string, props: ProgramView["props"]): ProgramView {
-  const part = partOf(module);
-  if (part) return { module: part.module, props: { ...props, ...part.props } };
-  const home = TAB_OF[module];
-  return home ? { module: home.module, props: { ...props, tab: home.tab } } : { module: currentModule(module), props };
+  const at = tabMoved(currentModule(module), props);
+  const part = partOf(at.module);
+  return part ? { module: part.module, props: { ...at.props, ...part.props } } : at;
+}
+
+/** Where a view asked for opens: the program that lists it and the view, or the view it is a part
+ *  of now; null when the person has no program for it. */
+export function placeOf(
+  programs: readonly ProgramInfo[],
+  module: string,
+  props: ProgramView["props"],
+  focus: string | null,
+): { key: string; view: ProgramView } | null {
+  const asked = tabMoved(currentModule(module), props);
+  const direct = programFor(programs, asked.module, focus);
+  if (direct) return { key: direct, view: asked };
+  const view = viewFor(asked.module, asked.props);
+  const key = programFor(programs, view.module, focus);
+  return key ? { key, view } : null;
 }
 
 /** Which program a view belongs in: the one in front if it holds it, else the first that does.
  *  A view that is opened by a link and listed nowhere (a node, a model) belongs to the program that
  *  holds its list (the machines, the models). */
 export const HOME_OF: Record<string, string> = {
+  ...UNLISTED,
   "page.node": "page.overview",
   "page.model": "page.models",
   "page.tasks": "page.home",
-  "page.theme-workshop": "page.themes",
+  "page.theme-workshop": "page.settings",
 };
 
-export function programFor(programs: ProgramInfo[], module: string, focus: string | null): string | null {
+export function programFor(programs: readonly ProgramInfo[], module: string, focus: string | null): string | null {
   const wanted = HOME_OF[module] ?? module;
   const front = programs.find((p) => p.key === focus);
   if (front?.modules.includes(wanted)) return front.key;
@@ -156,7 +212,9 @@ export function programFor(programs: ProgramInfo[], module: string, focus: strin
  *  so several windows do not overwrite each other's desktop. */
 export function soloOf(search: string): string | null {
   const key = new URLSearchParams(search).get("solo");
-  return key && /^[a-z0-9][a-z0-9-]{0,39}$/.test(key) ? key : null;
+  if (!key || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(key)) return null;
+  // a window pinned from a program that left the navigation shows where its view is now
+  return movedWindow(key, viewOfSearch(search) ?? undefined)?.key ?? key;
 }
 
 /** The overlay of the desktop client (`?overlay=1`): the whole desktop, on a see-through page
@@ -255,6 +313,12 @@ export function soloTalkOf(search: string): Talk | null {
 
 /** The view a solo window's address asks for (written by `soloHref`), or null. */
 export function soloViewOf(search: string): ProgramView | null {
+  const view = viewOfSearch(search);
+  const key = new URLSearchParams(search).get("solo");
+  return (key && movedWindow(key, view ?? undefined)?.view) || view;
+}
+
+function viewOfSearch(search: string): ProgramView | null {
   const raw = new URLSearchParams(search).get("view");
   if (!raw || raw.length > 4000) return null;
   try {

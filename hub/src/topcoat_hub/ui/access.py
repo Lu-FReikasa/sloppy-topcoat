@@ -21,8 +21,8 @@ from topcoat_hub.ui.manifest import ModuleInfo
 # tool groups a workspace may already name although no capability exists yet (the office, music and
 # image workspaces need them); they are kept in a template and reported as "planned"
 PLANNED_GROUPS = ("docs", "mail", "image", "chords")
-# the built-in programs every person has, whatever their profile says (docs/DESKTOP.md)
-EVERYONE = ("incognito", "settings")
+# the built-in program every person has, whatever their profile says (docs/DESKTOP.md)
+EVERYONE = ("settings",)
 GROUP_KEYS = (*tool_groups.KEYS, *PLANNED_GROUPS)
 MODEL_ROLES = ("fast", "deep")
 
@@ -41,7 +41,7 @@ class Access:
             return True
         if template.requires_role is not None:
             return False
-        if template.builtin and template.key in EVERYONE:  # Incognito, Settings
+        if template.builtin and template.key in EVERYONE:
             return True
         return template.key in self.workspaces and template.key not in self.denied_workspaces
 
