@@ -2245,7 +2245,9 @@ async def sweep_interrupted(sessionmaker: Any) -> int:
         rows = [
             fix
             for fix in await db.scalars(
-                select(IssueFix).where(IssueFix.state.in_(("applying", "testing")))
+                select(IssueFix)
+                .where(IssueFix.state.in_(("applying", "testing")))
+                .with_for_update()
             )
             if fix.state == "applying" or not (fix.tests or {}).get("job_id")
         ]

@@ -110,6 +110,10 @@ class FileRefused(KnowledgeError):
     the listing). The other files of the source are not affected."""
 
 
+# the node's codes that speak of the one file asked for (docs.read: not available, too large); any
+# other (busy, timeout, canceled) speaks of the node now and ends the run, or a busy node would
+# leave a source "ready" that names readable files as unreadable
+FILE_REFUSALS = ("capability_failed", "invalid_args")
 # how many of the files that could not be read a source names
 UNREADABLE_NAMED = 3
 
@@ -455,7 +459,8 @@ class KnowledgeService:
             )
             if not result.get("ok"):
                 err = result.get("error") or {}
-                raise FileRefused(502, "read_failed", err.get("message") or "docs.read failed")
+                refused = FileRefused if err.get("code") in FILE_REFUSALS else KnowledgeError
+                raise refused(502, "read_failed", err.get("message") or "docs.read failed")
             out = result.get("output") or {}
             parts.append(str(out.get("content") or ""))
             nxt = out.get("next_offset")
