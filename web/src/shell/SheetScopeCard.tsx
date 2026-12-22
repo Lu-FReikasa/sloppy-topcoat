@@ -6,6 +6,9 @@ import { formatDateTime } from "../format";
 import type { SheetScopeState } from "../sheets/types";
 import { TrustedSurface } from "./TrustedSurface";
 
+/** What counts as asking for a change; the hub's sheet_scope.py decides. */
+const CASES = ["named", "goOn", "handed", "spoken"] as const;
+
 /** The scope for sheet changes (D150) in Settings, Approvals: the whole of it before the click that
  *  gives it, and the button that takes it back. An approval card, so part of the trusted shell. */
 export function SheetScopeCard({ api }: { api: ApiClient }) {
@@ -44,12 +47,19 @@ export function SheetScopeCard({ api }: { api: ApiClient }) {
   }
 
   const scope = state?.scope;
+  // given before the later cases existed: it does not grow, the person clicks again
+  const older = scope != null && scope.covers < (state?.covers ?? 0);
   return (
     <div data-setting="approvals-sheets">
       <TrustedSurface>
         <article className="proposal" data-testid="sheet-scope">
           <h3>{t("sheetScope.title")}</h3>
           <p>{t("sheetScope.covers")}</p>
+          <ul>
+            {CASES.map((c) => (
+              <li key={c}>{t(`sheetScope.cases.${c}`)}</li>
+            ))}
+          </ul>
           <p>{t("sheetScope.checks")}</p>
           <p>{t("sheetScope.notCovered")}</p>
           {state && !scope && (
@@ -77,7 +87,18 @@ export function SheetScopeCard({ api }: { api: ApiClient }) {
                 })}{" "}
                 {t("sheetScope.uses", { count: scope.uses })}
               </p>
+              {older && <p className="notice">{t("sheetScope.older")}</p>}
               <div className="dialog-actions">
+                {older && (
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => void act(() => api.giveSheetScope())}
+                  >
+                    {t("sheetScope.widen", { count: state?.days ?? 0 })}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={busy}

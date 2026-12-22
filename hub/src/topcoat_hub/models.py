@@ -1700,6 +1700,11 @@ class Order(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # the person's own message it was handed on for; only the signed-in person's, so NULL for an
+    # API key's and for a part of a check. The scope for sheet changes (D150) traces it back
+    asked_message_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("messages.id", ondelete="SET NULL")
+    )
     # the chat message that said it was handed on: its work card stands under it (issue #37)
     chat_message_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("messages.id", ondelete="SET NULL")
@@ -2792,6 +2797,8 @@ class SheetScopeRow(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
     )
+    # the cases the clicked card named (sheet_scope.NAMED, WIDER): it never grows by itself
+    covers: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1")
     # the agent's proposal whose card was clicked; None: the click in Settings
     proposal_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("agent_proposals.id", ondelete="SET NULL")
