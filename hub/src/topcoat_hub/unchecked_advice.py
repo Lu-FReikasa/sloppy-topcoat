@@ -15,6 +15,7 @@ without anything literal is left alone, like ``citation_check.py`` does.
 """
 
 import re
+from collections.abc import Sequence
 
 MARK = {"de": "*Nicht geprüft:* ", "en": "*Not checked:* "}
 MAX_MARKED = 5
@@ -93,11 +94,15 @@ def _pointers(sentence: str, haystack: str) -> list[str]:
     return out
 
 
-def mark(answer: str, sources: str, language: str) -> tuple[str, list[str]]:
+def mark(
+    answer: str, sources: str, language: str, assumed: Sequence[str] = ()
+) -> tuple[str, list[str]]:
     """The answer with every sentence marked that names a menu path or a setting no source holds,
     and those pointers (the first ``MAX_MARKED``, for the log; every such sentence is marked).
     Code blocks are left as they are (a command is not a claim about a GUI); a sentence
-    that already says it is not checked keeps its words."""
+    that already says it is not checked keeps its words, and so does one of ``assumed``, which the
+    model marked as an assumption (listed as such under the answer, origin_marks.py)."""
+    said = [_norm(a) for a in assumed]
     haystack = _haystack(sources)
     prefix = MARK.get(language, MARK["en"])
     found: list[str] = []
@@ -115,7 +120,7 @@ def mark(answer: str, sources: str, language: str) -> tuple[str, list[str]]:
         parts = _SENTENCE_END.split(body)
         changed = False
         for k, sentence in enumerate(parts):
-            if _SAYS_UNCHECKED.search(sentence):
+            if _SAYS_UNCHECKED.search(sentence) or any(_norm(sentence) in a for a in said):
                 continue
             missing = _pointers(sentence, haystack)
             if not missing:

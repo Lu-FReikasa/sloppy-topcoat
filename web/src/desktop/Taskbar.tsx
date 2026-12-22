@@ -16,6 +16,8 @@ interface Props {
   notices?: number;
   /** How many things wait for the person: the number on the Start button (#946). */
   waiting?: number;
+  /** What the machines do now, in a few letters (WorkCounter). */
+  work?: ReactNode;
   theme: ThemeManifest;
   state: DesktopState;
   status: StreamStatus;
@@ -40,6 +42,7 @@ export function Taskbar({
   programs,
   notices = 0,
   waiting = 0,
+  work,
   theme,
   state,
   status,
@@ -128,10 +131,13 @@ export function Taskbar({
     ),
     clock: <MissionClock zone={me?.effective_timezone} />,
     status: (
-      <span className={`conn conn-${status}`} role="status">
-        <span className="conn-dot" aria-hidden="true" />
-        <span className="conn-text">{t(`connection.${status}`)}</span>
-      </span>
+      <>
+        {work}
+        <span className={`conn conn-${status}`} role="status">
+          <span className="conn-dot" aria-hidden="true" />
+          <span className="conn-text">{t(`connection.${status}`)}</span>
+        </span>
+      </>
     ),
     me: (
       <div className="dt-me" ref={menuRoot}>

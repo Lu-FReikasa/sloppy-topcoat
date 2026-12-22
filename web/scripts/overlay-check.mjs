@@ -104,6 +104,7 @@ const desk = (open, extra = {}) => ({
   ...extra,
 });
 const OVERVIEW = { chat: { module: "page.home", props: {} } };
+const RUNNING = { chat: { module: "page.running", props: {} } };
 // MOCK=akten shows a layout mock in the chat window (D138 step 4, src/mock/), alone and maximised
 const MOCK = process.env.MOCK;
 const SCENES = MOCK
@@ -131,6 +132,9 @@ const SCENES = MOCK
       { name: "start", desk: desk(["chat"], { views: OVERVIEW }), overview: true },
       { name: "start-card", desk: desk(["chat"], { views: OVERVIEW }), overview: true, unfold: true },
       { name: "start-three", desk: desk(["memory", "dev", "chat"], { views: OVERVIEW }), overview: true },
+      // "Running now" (D153): every group, alone and beside other programs
+      { name: "running", desk: desk(["chat"], { views: RUNNING }), overview: true, lines: 8 },
+      { name: "running-three", desk: desk(["memory", "dev", "chat"], { views: RUNNING }), overview: true, lines: 8 },
     ];
 
 // the client's blur with its dark tint (overlay.rs: Color(8, 10, 14, 150)) over a busy desktop
@@ -187,9 +191,9 @@ try {
             if (scene.overview && path === "/api/ui/bootstrap")
               body = {
                 ...body,
-                modules: [...body.modules, { ...body.modules[0], id: "page.home" }],
+                modules: [...body.modules, ...["page.home", "page.running"].map((id) => ({ ...body.modules[0], id }))],
                 workspaces: body.workspaces.map((p) =>
-                  p.key === "chat" ? { ...p, modules: ["page.home", ...p.modules, "page.library"] } : p,
+                  p.key === "chat" ? { ...p, modules: ["page.home", "page.running", ...p.modules, "page.library"] } : p,
                 ),
               };
             return route.fulfill({
@@ -221,7 +225,10 @@ try {
             const lines = await page
               .waitForSelector(".home-line", { timeout: 5000 })
               .then(() => page.locator(".home-line").count(), () => 0);
-            if (lines < 24) problems.push(`${where}: the Overview shows ${lines} lines, at least 24 expected`);
+            const wanted = scene.lines ?? 24;
+            if (lines < wanted) problems.push(`${where}: the view shows ${lines} lines, at least ${wanted} expected`);
+            if (!(await page.locator(".dt-taskbar .work-counter").count()))
+              problems.push(`${where}: the taskbar has no counter of the work`);
             if (scene.unfold) await page.locator(".home-line").first().click();
             // the card has the width of its entry (a trusted card resets its own alignment)
             if (scene.unfold) {

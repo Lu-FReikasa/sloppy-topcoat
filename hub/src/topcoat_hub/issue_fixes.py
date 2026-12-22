@@ -181,6 +181,12 @@ SECURITY_CORE = (
     # the approval cards' own surface, out of a theme's reach (D113)
     "web/src/shell/TrustedSurface.tsx",
     "web/src/shell/trustedStyle.ts",
+    "web/src/shell/trustedLook.ts",
+    # what a person reads on a card before the click
+    "web/src/shell/ProposalCard.tsx",
+    "web/src/shell/SheetScopeCard.tsx",
+    "web/src/shell/SheetChangeCard.tsx",
+    "web/src/shell/changeWords.ts",
     # a release is signed in the browser (D80)
     "web/src/releases/ReleasesPage.tsx",
     "web/src/releases/sign.ts",

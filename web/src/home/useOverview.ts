@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { hubEvents } from "../data/hubEvents";
 import { usePoll } from "../data/usePoll";
 import type { OverviewCount, OverviewData, RunningData } from "./types";
 
@@ -31,29 +32,53 @@ interface Look<T> {
   data: T | null;
   failed: boolean;
   load: () => void;
+  /** Like `load`, but waits for an answer that is on its way and asks once more after it. */
+  follow: () => void;
 }
 
 /** Reads one answer of the hub again and again. The newest look wins: an answer that arrives late
- *  does not bring a decided thing back. */
+ *  does not bring a decided thing back. What changes all the time uses `follow`: with `load` a hub
+ *  slower than the changes would never have an answer that counts. */
 function useAnswer<T>(ask: () => Promise<T>, tick: number, ms: number): Look<T> {
   const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState(false);
   const newest = useRef(0);
+  const asking = useRef(false);
+  const again = useRef(false);
   const load = useCallback(() => {
-    const mine = ++newest.current;
-    ask().then(
-      (d) => {
+    const look = () => {
+      const mine = ++newest.current;
+      asking.current = true;
+      again.current = false;
+      const settle = (done: () => void) => {
         if (mine !== newest.current) return;
-        setData(d);
-        setFailed(false);
-      },
-      () => {
-        if (mine === newest.current) setFailed(true);
-      },
-    );
+        asking.current = false;
+        done();
+        if (again.current) look();
+      };
+      ask().then(
+        (d) =>
+          settle(() => {
+            setData(d);
+            setFailed(false);
+          }),
+        () => settle(() => setFailed(true)),
+      );
+    };
+    look();
   }, [ask]);
+  const follow = useCallback(() => {
+    if (asking.current) again.current = true;
+    else load();
+  }, [load]);
+  useEffect(
+    () => () => {
+      again.current = false; // the page is gone: nothing more is asked
+    },
+    [],
+  );
   useLook(load, tick, ms);
-  return { data, failed, load };
+  return { data, failed, load, follow };
 }
 
 /** What waits, what is done and what the machines reported. */
@@ -63,11 +88,22 @@ export function useOverview(api: ApiClient, tick: number): Look<OverviewData> {
   return useAnswer(ask, tick, POLL_MS);
 }
 
-/** What runs now; asked for more often, since a task or a machine tells nobody how far it is. */
-export function useRunning(api: ApiClient, tick: number): Look<RunningData> {
+/** What runs now. The hub says when a machine takes up or ends work (`work`, at most twice a second);
+ *  it is asked for again every `ms` for what no event tells: a wait, a download, a step of a tool. */
+export function useRunning(api: ApiClient, tick: number, ms = RUNNING_MS): Look<RunningData> {
   const { language } = useTranslation().i18n;
   const ask = useCallback(() => api.overviewRunning(language), [api, language]);
-  return useAnswer(ask, tick, RUNNING_MS);
+  const look = useAnswer(ask, tick, ms);
+  const { follow } = look;
+  useEffect(
+    () =>
+      hubEvents.subscribe((ev) => {
+        // a hidden page looks when it shows again (usePoll)
+        if (ev.event === "work" && document.visibilityState !== "hidden") follow();
+      }),
+    [follow],
+  );
+  return look;
 }
 
 const NOTHING: OverviewCount = { waiting: 0, notices: 0 };

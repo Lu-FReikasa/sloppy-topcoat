@@ -98,7 +98,8 @@ function Blocks({ api, tick, data }: Props & { data: OverviewData }) {
   const { t } = useTranslation();
   const { waiting, notices, suggestions, done, reports } = data;
   const now = useRunning(api, tick);
-  const running = now.data?.running ?? [];
+  // what just ended is listed below, as done
+  const running = (now.data?.running ?? []).filter((r) => !r.ended);
   const empty = ![waiting, notices, suggestions, running, done, reports].some((x) => x.length > 0);
   return (
     <>

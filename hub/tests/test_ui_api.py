@@ -64,7 +64,7 @@ def test_the_admin_is_offered_everything_the_hub_ships(client: TestClient) -> No
     assert modules["page.chat"]["allowed"] and modules["page.access"]["allowed"]
     chat = by_key(b)["chat"]
     # Start (key chat): the Overview first, which holds the inbox too (#946)
-    assert chat["modules"][:2] == ["page.home", "page.chat"]
+    assert chat["modules"][:2] == ["page.home", "page.running"]
     assert chat["open"] == ["page.home"] and chat["title"] == "Start"
     assert "layouts" not in chat and "locked" not in chat and chat["builtin"] is True
 

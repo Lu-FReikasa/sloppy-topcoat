@@ -715,6 +715,12 @@
               "enum": ["auto", "cpu"],
               "description": "whisper.cpp: auto = CUDA on Windows with an NVIDIA GPU, otherwise the CPU (there is no Linux GPU or Vulkan build)"
             },
+            "extra_voices": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {"type": "string", "enum": ["pokka", "tinyvoca"]},
+              "description": "speech engines installed next to Piper, whose voices voice.speak then offers too (pokka-de, tinyvoca-f01, ...): each a private Python environment (pinned uv, locked packages with hashes) and a pinned model, up to about 1.5 GB on disk; a resident process on stdin and stdout, no port. Piper stays the default voice; absent = Piper only"
+            },
             "dialogue": {
               "type": "object",
               "additionalProperties": false,

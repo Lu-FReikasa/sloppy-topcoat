@@ -32,6 +32,7 @@ from topcoat_hub import (
     app_scope,
     application_brief,
     applications,
+    causes,
     chat,
     chat_loop,
     chat_review,
@@ -47,6 +48,7 @@ from topcoat_hub import (
     local_tools,
     offer_guard,
     order_brief,
+    origin_marks,
     project_changesets,
     project_issues,
     project_iterations,
@@ -63,6 +65,8 @@ from topcoat_hub import (
     sheet_scope,
     tool_groups,
     unchecked_advice,
+    waiting_cards,
+    waiting_claims,
     wiki_tools,
 )
 from topcoat_hub import clock as hub_clock
@@ -171,8 +175,14 @@ async def _store_answer(
             checked=turn.checked,
             language=chat.hub_language(turn.language, turn.last_user_text),
             written=turn.written,
+            # a change the hub has on record: _true_to_record has said what is true of it
+            recorded=turn.saved or bool(turn.cards.waiting),
         )
         content = verdict.text
+        # what the marks of a checked answer said stands under it, not in it
+        found = origin_marks.origins(turn.written, content, turn.sources)
+        if found and verdict.reason != "tool_markup":  # there the answer itself is gone
+            meta["report"] = {**(meta.get("report") or {}), "origins": found}
     async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         prev = turn.continues
@@ -288,9 +298,11 @@ async def _answer(
     stream is the answer — the browser is told to drop what was shown (``discard``), the check
     runs (``on_tool(what)``) and the answer follows from it.
 
-    An answer based on a server check (``agent_task_id``) keeps its ``[live]`` / ``[doc]`` /
-    ``[assumption]`` tags, learns nothing about the user from it (the facts are the servers')
-    and sends no second ``meta`` (the check sent it)."""
+    The ``[live]`` / ``[doc]`` / ``[assumption]`` marks of an answer after a check
+    (``turn.checked``) are taken out as it streams; what they say is stored with it
+    (``report.origins``). One based on a server check (``agent_task_id``) learns nothing about
+    the user from it (the facts are the servers') and sends no second ``meta`` (the check sent
+    it)."""
     started = turn.started
     first_token_ms: int | None = None
     # when the first token of any kind arrived (a thought counts): the completion tokens of the
@@ -298,7 +310,7 @@ async def _answer(
     # visible token
     first_generated: float | None = None
     parts: list[str] = []
-    markers: Any = chat.CheckedFilter() if agent_task_id else chat.MarkerFilter()
+    markers: Any = origin_marks.CheckedFilter(turn.sources) if turn.checked else chat.MarkerFilter()
     reader = chat.SseReader()
     usage: dict[str, int | None] = {"prompt": None, "completion": None}
     finished = False
@@ -452,7 +464,7 @@ async def _answer(
             parts.append(tail)
             yield chat.sse("delta", {"text": tail})
         text = "".join(parts)
-        turn.written = markers.written if agent_task_id else ""
+        turn.written = markers.written if turn.checked else ""
         if (
             not finished
             and not error
@@ -501,6 +513,7 @@ async def _answer(
             if status == "complete" and text.strip():
                 # B-C: a back-reference nothing in the conversation backs, a path no result shows
                 sources = "\n".join(str(m.get("content") or "") for m in prompt.messages)
+                _causes_of_unchecked(turn, prompt.messages[-1])
                 visible = "\n".join(str(m.get("content") or "") for m in prompt.messages[1:])
                 language = hub_language(turn.language, turn.last_user_text)
                 # #223: an offer to change something stays only if an available action does it
@@ -521,7 +534,12 @@ async def _answer(
                     text = guarded
                 if closing:  # #222: under a report, advice no evidence holds is marked as such;
                     # before the hub's own lines below, which are not the model's advice
-                    marked, unchecked = unchecked_advice.mark(text, sources, language)
+                    marked, unchecked = unchecked_advice.mark(
+                        text,
+                        sources,
+                        language,
+                        origin_marks.assumed(turn.written, turn.sources),
+                    )
                     if unchecked:
                         log.warning("chat: advice under a report without evidence: %s", unchecked)
                         yield chat.sse("discard", {})
@@ -541,15 +559,15 @@ async def _answer(
                 if refused and (refusal := claims.refused_note(language, refused)):
                     text += refusal  # AGT-01: no check was made, and why
                     yield chat.sse("delta", {"text": refusal})
-                if change_facts is not None:  # AGT-01: a change is claimed only if the hub has it
-                    claim_note = claims.note(language, text, *change_facts)
-                    if claim_note:
-                        log.warning(
-                            "chat: a claimed change the record does not back: %s",
-                            claim_note.strip(),
-                        )
-                        text += claim_note
-                        yield chat.sse("delta", {"text": claim_note})
+                guarded, note = await _held_to_record(
+                    request, user, turn, text, change_facts, language
+                )
+                if guarded != text:
+                    yield chat.sse("discard", {})
+                    yield chat.sse("delta", {"text": guarded})
+                if note:
+                    yield chat.sse("delta", {"text": note})
+                text = guarded + note
                 if just_changed:  # #224: no new event a minute after the change is not "off"
                     guarded, removed = recent_change.guard(text, language)
                     if removed:
@@ -680,6 +698,7 @@ async def _answer(
         # The run was stopped (the user's "stop" call) or the hub goes down: keep what was said.
         # The answer is generated by a task of the hub, not by the request, so this can await.
         if not stored and parts:
+            turn.written = markers.written if turn.checked else ""
             await _store_stopped(
                 request,
                 user,
@@ -880,6 +899,107 @@ async def _task_proposals(
     except Exception:
         log.exception("chat: could not read the proposals of the check")
         return []
+
+
+async def _cards(request: Request, user: CurrentUser, turn: Turn) -> waiting_cards.Cards:
+    """The cards of this conversation as they are now; a failure to read them leaves the answer
+    as it is."""
+    try:
+        async with services(request).sessionmaker() as db:
+            return await waiting_cards.of_conversation(
+                db, user.uuid, turn.conversation_id, turn.before
+            )
+    except Exception:
+        log.exception("chat: could not read the cards of the conversation")
+        return waiting_cards.NONE
+
+
+def _true_to_record(turn: Turn, text: str, own_cards: int, language: str) -> tuple[str, bool]:
+    """The answer without what the hub knows better: "created" while the change waits on a card
+    (waiting_claims.py), and a cause that nothing read shows (causes.py). Also whether a sentence
+    may still claim a waiting change. ``own_cards``: the cards of this turn's check."""
+    cards = turn.cards
+    text, open_claim = waiting_claims.corrected(
+        language,
+        text,
+        max(own_cards, len(cards.waiting)),
+        own=own_cards > 0,
+        only=cards.inside and not cards.made and not turn.saved,
+        asked=turn.last_user_text,
+    )
+    if turn.cause_sources is not None and causes.applies(turn.application):
+        cited = answer_guard.citing(turn.written)
+        text, guesses = causes.mark(text, turn.cause_sources, language, cited)
+        if guesses:
+            log.warning("chat: %d cause(s) without evidence were marked", len(guesses))
+    return text, open_claim
+
+
+async def _held_to_record(
+    request: Request,
+    user: CurrentUser,
+    turn: Turn,
+    text: str,
+    change_facts: tuple[Any, ...] | None,
+    language: str,
+) -> tuple[str, str]:
+    """The answer as the hub's record allows it, and the note that belongs under it. AGT-01: a
+    change is claimed only if the hub has it. ``change_facts``: what the turn's check left."""
+    own_cards = change_facts[0] if change_facts is not None else 0
+    turn.cards = await _cards(request, user, turn)
+    guarded, open_claim = _true_to_record(turn, text, own_cards, language)
+    if guarded != text:
+        log.warning("chat: a claim or a cause the record does not back was corrected")
+    note = ""
+    if change_facts is not None and (own_cards or not open_claim):
+        note = claims.note(language, guarded, *change_facts)
+        if note:
+            log.warning("chat: a claimed change the record does not back: %s", note.strip())
+    if open_claim and not note:
+        note = waiting_claims.still_waits(language, max(own_cards, len(turn.cards.waiting)))
+    return guarded, note
+
+
+def _causes_of_unchecked(turn: Turn, asked: dict[str, Any]) -> None:
+    """No check, and the person asks why something of theirs happened: what stands before their
+    message (notes, earlier results) is all the answer has."""
+    why = causes.asks_why(turn.last_user_text, _person_said(turn))
+    if turn.cause_sources is None and why:
+        before = str(asked.get("content") or "").removesuffix(turn.last_user_text)
+        turn.cause_sources = causes.known(
+            [before], _person_said(turn), why, findings=_answered_before(turn)
+        )
+
+
+def _person_said(turn: Turn) -> list[str]:
+    return [content for role, content in turn.history if role == "user"]
+
+
+def _answered_before(turn: Turn) -> list[str]:
+    """Earlier answers were held against their own results: a cause left unmarked there may be
+    said again."""
+    return [content for role, content in turn.history if role == "assistant"]
+
+
+def _what_was_read(
+    turn: Turn, result: chat_tools.CheckResult, recalled: list[Recalled]
+) -> causes.Sources:
+    """What the causes in the answer after a check may rest on: the results as they came, the
+    notes, and the findings that kept their evidence. The check's own summary is no result."""
+    diagnosis = (result.task.diagnosis if result.task is not None else None) or {}
+    backed = [f for f in diagnosis.get("findings") or [] if f.get("tag") in ("live", "doc", "web")]
+    said = [str(f.get("claim") or "") for f in backed]
+    return causes.known(
+        [
+            *(e.excerpt or "" for e in result.evidence),
+            *(str(f.get("quote") or "") for f in backed),
+            *(n.prompt_line()[2] for n in recalled),
+        ],
+        _person_said(turn),
+        turn.last_user_text,
+        told=[*said, str(diagnosis.get("summary") or "")],
+        findings=[*said, *_answered_before(turn)],
+    )
 
 
 def _undecided(waiting: list[Any], offered: list[dict[str, Any]]) -> list[Any]:
@@ -2676,7 +2796,14 @@ async def _akten_block(request: Request, user: CurrentUser, turn: Turn) -> str:
             block = (
                 await akten.kurzlage_block(db, user.uuid)
                 if await akten.kurzlage_in_turn(db, user.uuid, turn.message_id)
-                else await akten.read_block(db, user.uuid, read)
+                else await akten.read_block(
+                    db,
+                    user.uuid,
+                    read,
+                    marked=await screen_reads.conversation_marked(
+                        db, user.uuid, turn.conversation_id
+                    ),
+                )
             )
             lines = (lines + "\n\n" if lines else "") + block
     return lines + "\n\n" if lines else ""
@@ -3037,6 +3164,7 @@ async def _closing_fallback(
     plain sentence from the card, so a check never ends in a folded card and silence."""
     text = report.closing_fallback(card, hub_language(turn.language, turn.last_user_text))
     turn.message_id = None
+    turn.written = ""  # the hub's sentence, not what the model left
     message = await _store_answer(request, user, turn, text, status="complete", error=None)
     yield chat.sse("delta", {"text": text})
     yield chat.sse("done", {"message": message})
@@ -3225,6 +3353,13 @@ async def _local_answer(
     if chunk:
         yield chunk
     block = f"[E1] {name} (live)\n{body}"
+    turn.cause_sources = causes.known(
+        [body, *(n.prompt_line()[2] for n in recalled)],
+        _person_said(turn),
+        turn.last_user_text,
+        findings=_answered_before(turn),
+    )
+    turn.sources = {"E1": origin_marks.source(name)}
     system = chat.system_prompt(
         turn.user_prompt,
         turn.address,
@@ -3238,6 +3373,7 @@ async def _local_answer(
     notes = await _brief_block(request, user, turn) + chat.notes_context(
         [n.prompt_line() for n in recalled]
     )
+    notes = waiting_cards.line(await _cards(request, user, turn)) + notes
     notes += chat.check_context(block) + _language_line(turn)
     prompt = chat.build_prompt(system, turn.history, budget, notes)
     payload: dict[str, Any] = {
@@ -3551,6 +3687,7 @@ async def _checked_answer(
             offered = await _task_proposals(state, user.uuid, check.task_id)
             if offered:  # the card shows them with their buttons (their state is read live)
                 card = _with_offered(card, check.task_id, offered)
+        turn.sources = origin_marks.of_evidence(check.result.evidence)
         if card is not None:
             row = await _new_message(
                 request,
@@ -3572,6 +3709,8 @@ async def _checked_answer(
             check.result, min(budget * chat.CHARS_PER_TOKEN // 2, CHECK_BLOCK_CHARS)
         )
         saved_sheet = sheet_scope.saved_line(offered)  # D150: saved at once, nothing waits
+        turn.saved = bool(saved_sheet)
+        turn.cause_sources = _what_was_read(turn, check.result, recalled)
         pending_sets = [w for w in waiting if isinstance(w, ProjectChangeSet) and not is_call(w)]
         if pending_sets:
             # what waits for the click, as the hub has it: the answer describes this, not what the
@@ -3764,7 +3903,8 @@ async def _verify_answer(
         state.gateway,
         reviewer,
         turn.last_user_text,
-        message["content"],
+        # as the person reads it, with what is listed as assumed: that is no mistake
+        message["content"] + origin_marks.assumed_line(message.get("report")),
         block,
         min_context=state.settings.agent_min_context,
     )
@@ -3963,9 +4103,17 @@ async def _finalize_held(
     if chunk:
         yield chunk
     held.released = True
-    held.text = outcome.text
-    yield chat.sse("delta", {"text": outcome.text})
-    message = await _store_answer(request, user, turn, outcome.text, **meta_view)
+    # a revision is a new text: it is held against the record like the first one
+    language = hub_language(turn.language, turn.last_user_text)
+    held.text, open_claim = _true_to_record(turn, outcome.text, 0, language)
+    if (
+        open_claim
+        and (waits := waiting_claims.still_waits(language, len(turn.cards.waiting))).strip()
+        not in held.text
+    ):
+        held.text += waits
+    yield chat.sse("delta", {"text": held.text})
+    message = await _store_answer(request, user, turn, held.text, **meta_view)
     held.message = message
     if not outcome.checked:
         yield chat.sse("verification", {"message_id": message["id"], "available": False})

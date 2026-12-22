@@ -33,6 +33,11 @@ export function MachinesEditor({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const physical = machines.filter((m) => m.kind === "physical");
+  // left over from an earlier name: nothing runs on it. One with a service would come straight
+  // back, because the service's name points at it.
+  const unused = (key: string) =>
+    !Object.values(assign).includes(key) &&
+    !machines.some((m) => m.kind === "vm" && m.host === key);
 
   function setMachine(key: string, patch: Partial<(typeof machines)[number]>) {
     setMachines((list) =>
@@ -105,9 +110,21 @@ export function MachinesEditor({
                   ))}
               </select>
             )}
+            {unused(m.key) && (
+              <button
+                type="button"
+                aria-label={t("machines.removeNamed", { name: m.name })}
+                onClick={() =>
+                  setMachines((list) => list.filter((x) => x.key !== m.key))
+                }
+              >
+                {t("machines.remove")}
+              </button>
+            )}
           </li>
         ))}
       </ul>
+      <p className="muted small">{t("machines.removeHint")}</p>
       <h3>{t("machines.nodes")}</h3>
       <ul className="machine-edit-list" data-testid="machines-nodes">
         {Object.keys(assign)

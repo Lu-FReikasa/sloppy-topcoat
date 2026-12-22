@@ -40,7 +40,8 @@ def gateway(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> SimpleNamesp
     """What the gateway says it does and holds back, set per test."""
     says = SimpleNamespace(busy=[], pool=[], slots=[])
     real = client.app.state.gateway
-    monkeypatch.setattr(real, "activity", lambda: says.busy)
+    basic = {"kind": "agent", "model": "m", "seconds": 5}
+    monkeypatch.setattr(real, "activity", lambda: [{**basic, **b} for b in says.busy])
     monkeypatch.setattr(real, "pool_waiting_jobs", lambda: says.pool)
     monkeypatch.setattr(real, "waiting_jobs", lambda _node: says.slots)
     return says
@@ -76,13 +77,16 @@ async def test_a_task_runs_on_its_machine_and_is_stopped_from_here(
     row = await task(client, "Compare the tariffs", application="research")
     await task(client, "This one ended", "done")
     gateway.busy = [{"node": "node-amd", "task_id": str(row.id)}]
-    [entry] = look(client)["running"]
+    entry, ended = look(client)["running"]
+    assert ended["title"] == "This one ended" and ended["ended"] == "done"
     assert entry["title"] == "Compare the tariffs" and entry["application"] == "research"
     assert entry["nodes"] == ["node-amd"] and entry["reason"] is None and entry["since"]
     assert entry["stop"] == {"kind": "task", "id": str(row.id)}
     r = client.post(f"/api/agent/tasks/{row.id}/cancel", headers=AUTH)
     assert r.status_code == 200, r.text
-    assert look(client)["running"] == []
+    # it stands there for a moment more, also while its last request is on its way out
+    stopped = next(e for e in look(client)["running"] if e["ref_id"] == str(row.id))
+    assert stopped["ended"] == "stopped" and stopped["stop"] is None
 
 
 async def test_what_waits_says_for_what_and_stands_below_what_works(
@@ -101,7 +105,14 @@ async def test_what_waits_says_for_what_and_stands_below_what_works(
     reasons = {e["ref_id"]: e["reason"] for e in found}
     assert reasons == {
         str(works.id): None,
-        str(waits_node.id): {"code": "node", "node": "node-amd", "ahead": 1},
+        str(waits_node.id): {
+            "code": "node",
+            "node": "node-amd",
+            "ahead": 1,
+            "before": "Works",
+        },
+        # the job ahead of it, which belongs to no task
+        "background": {"code": "node", "node": "node-amd", "ahead": 0, "before": "Works"},
         str(waits_pool.id): {"code": "pool", "nodes": ["node-amd"], "ahead": 2},
         str(queued.id): {"code": "machine"},
     }
