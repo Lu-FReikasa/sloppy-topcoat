@@ -29,9 +29,18 @@ from topcoat_hub import clock, inbox, issue_fixes, overview, overview_titles
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.message_service import MessageService
-from topcoat_hub.models import DEV_ADMIN_ID, AgentProposal, InboxItem, IssueFix, Order, ProjectNode
+from topcoat_hub.models import (
+    DEV_ADMIN_ID,
+    AgentProposal,
+    Handover,
+    InboxItem,
+    IssueFix,
+    Order,
+    ProjectNode,
+)
 from topcoat_hub.project_changesets import ChangeSetStore
 from topcoat_hub.project_events import SYSTEM, Actor
+from topcoat_hub.project_runs import RunStore
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.project_tools import PROPOSE, READ_ONLY, SPECS, ProjectTools
 from topcoat_hub.proposals import MANUAL_CAPABILITIES
@@ -299,15 +308,16 @@ def test_a_proposed_instruction_waits(client: TestClient) -> None:
     assert gone(client, pid)
 
 
-async def _failed_task(client: TestClient, prompt: str) -> uuid.UUID:
+async def _failed_task(client: TestClient, prompt: str, **task: Any) -> uuid.UUID:
+    given = {"status": "failed", "finished_at": clock.hub_now(), **task}
     async with client.app.state.sessionmaker() as db:
-        task = await AgentStore(db, DEV_ADMIN_ID).create_task(
+        row = await AgentStore(db, DEV_ADMIN_ID).create_task(
             prompt, None, "gui", application="research"
         )
-        task.deadline_at = task.finished_at = clock.hub_now()
-        task.status = "failed"
+        for key, value in given.items():
+            setattr(row, key, value)
         await db.commit()
-        return task.id
+        return row.id
 
 
 async def test_a_failure_waits_until_it_was_seen_and_stays_away(client: TestClient) -> None:
@@ -317,6 +327,70 @@ async def test_a_failure_waits_until_it_was_seen_and_stays_away(client: TestClie
     post(client, f"/api/inbox/{entry['ref_id']}/resolve")
     assert gone(client, entry["ref_id"])
     assert gone(client, entry["ref_id"])  # the failed task still stands; it was seen
+
+
+async def test_the_end_of_a_task_the_person_started_is_told_once(client: TestClient) -> None:
+    """#1009: no caller sets a deadline any more, and the end of a task was told nowhere."""
+    failed = await _failed_task(client, "Compare two heat pumps")
+    done = await _failed_task(client, "Read the manual", status="done", summary="It is short.")
+    for _ in range(2):
+        look(client)
+        items = client.get("/api/inbox", headers=AUTH).json()["items"]
+        assert {(i["kind"], i["ref"]["props"]["id"]) for i in items} == {
+            ("task_failed", str(failed)),
+            ("task_done", str(done)),
+        }
+        assert len(items) == 2
+    titles = [e["title"] for e in look(client)["notices"]]
+    assert titles == ["Failed: Compare two heat pumps"]
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        {"origin": origin}
+        for origin in ("chat", "child", "block", "review", "planner", "report", "care")
+    ]
+    + [
+        {"status": "canceled"},
+        {"status": "running", "finished_at": None},
+        {"finished_at": inbox.TASKS_TOLD_SINCE - timedelta(minutes=1)},
+    ],
+    ids=str,
+)
+async def test_a_task_that_is_not_the_persons_own_or_older_is_not_told(
+    client: TestClient, task: dict[str, Any]
+) -> None:
+    await _failed_task(client, "Compare two heat pumps", **task)
+    assert every(look(client)) == []
+    assert client.get("/api/inbox", headers=AUTH).json()["items"] == []
+
+
+async def test_a_task_that_is_told_where_it_belongs_is_not_told_twice(
+    client: TestClient, store: ProjectStore
+) -> None:
+    now, first, auto, manual, handed = [
+        await _failed_task(client, f"Compare two heat pumps {n}") for n in range(5)
+    ]
+    project = await akte(store)
+    node = await store.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Compare")
+    # a run that was started again: the node names the last try, the Akte's lines both
+    runs = RunStore(client.app.state.sessionmaker, actor=SYSTEM)
+    await runs.set_run(DEV_ADMIN_ID, node.id, status="blocked", task_id=first)
+    await runs.set_run(DEV_ADMIN_ID, node.id, status="blocked", task_id=now)
+    async with client.app.state.sessionmaker() as db:
+        row = await db.get(ProjectNode, node.id)
+        # an order that was started again keeps its earlier tries in its own record
+        row.stats = {"retried": {"auto": str(auto), "manual": [str(manual), None]}}
+        db.add(
+            Handover(
+                user_id=DEV_ADMIN_ID, from_application="chat", to_application="research",
+                task_id=handed, dossier={}, dossier_hash="x", status="failed",
+            )
+        )  # fmt: skip
+        await db.commit()
+    items = client.get("/api/inbox", headers=AUTH).json()["items"]
+    assert [i["title"] for i in items if i["kind"] in ("task_failed", "task_done")] == []
 
 
 def test_what_was_settled_before_settled_meant_read_does_not_wait(client: TestClient) -> None:
