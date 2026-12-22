@@ -106,8 +106,10 @@ a try goes back to the live code at the next connect or draft, unless it holds c
 **A test that is red without the draft too is not its failure** (`known_red.py`). When the whole suite of a draft of
 the hub alone is red only in test files the draft does not write (at most four), those files run once on the live code
 the draft was made from. Tests that fail there with the same words are listed on the draft (`tests.known_red`, shown in
-the issue panel); when there are no others, the draft passes, otherwise the repair is told to leave them alone. A test
-that the issue, its plan or the draft's summary names is never excused, and an unclear run excuses nothing.
+the issue panel and on the card with the roll-out); when there are no others and the draft's run shows no error the live
+code's run does not show, the draft passes, otherwise the repair is told to leave them alone. A test that the issue
+(or what it is a part of), its plan, the person's feedback or the draft's summary names is never excused, and an unclear
+run excuses nothing. It needs the list of errors `run-tests.sh` writes: with an older workshop image nothing is excused.
 
 A repair may also extend an existing test file that the failure names (a fake that must learn what the change asks of
 it), as long as no assertion goes. A new service class that nothing outside the tests builds is refused before any run
@@ -118,9 +120,14 @@ and planned anew with the step that wires it in: green tests with mocks do not s
 An issue whose `run.repo` names a measuring repository (`topcoat-eval-<case>`, `work_repo.py`) is investigated, fixed
 and tested there instead of on the live code. Each such repository has its own origin and worktree in the workshop, so
 several cases go on at once; whole test suites still run one at a time. Such a run is refused every other repository,
-because the live code holds the fix the case asks for. It has no scope for tries or for tests without a click, its fix
-is never rolled out, and a deploy does not make it again. Only the scripts in `scripts/dev/` set `run.repo`; no model is
-offered it.
+also one on GitHub, because the live code holds the fix the case asks for. It has no scope for tries or for tests
+without a click, its fix is never rolled out, and a deploy does not make it again. Only the scripts in `scripts/dev/`
+set `run.repo`; no model is offered it.
+
+The repository is stored with the work, not only known while it runs: an agent run has it in its scope and a draft from
+the moment it is written, so a restart, "continue" or a later change of the issue does not move them to the live code.
+An issue whose settings are written anew keeps its `run.repo` unless the new settings name `repo` themselves (`null`
+takes it away), and the sub-tasks of a measuring task get it too.
 
 ## What the status line says *(#278)*
 

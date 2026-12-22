@@ -755,7 +755,7 @@ async def check_brief(
         raise _refused(exc) from exc
     except RunError as exc:
         raise _run_refused(exc) from exc
-    return (await runs.check_brief(user.uuid, body.text)).view()
+    return (await runs.check_brief(user.uuid, body.text, node_id)).view()
 
 
 @router.post("/nodes/{node_id}/brief", status_code=201, response_model=BriefFiled)

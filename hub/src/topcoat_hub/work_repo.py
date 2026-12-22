@@ -11,7 +11,8 @@ reads no other repository (the live code holds the fix the case asks for), it ge
 tries or tests without a click, and its fix is never rolled out to the hub.
 
 The repository goes with the work, like :func:`gateway.asked_by_person`: every task started inside
-:func:`working_on` keeps it."""
+:func:`working_on` keeps it. What outlives the process says it in its row: an agent task in its
+scope (:data:`SCOPE_KEY`), a fix in its ``tests`` (issue_fixes.py)."""
 
 import contextlib
 import contextvars
@@ -22,7 +23,8 @@ from typing import Any
 
 LIVE_REPO = "sloppy-topcoat-local"  # its branch topcoat/live is what the hub runs
 EVAL_PREFIX = "topcoat-eval-"
-_EVAL_NAME = re.compile(rf"^{EVAL_PREFIX}[a-z0-9](?:[a-z0-9-]{{0,38}}[a-z0-9])?$")
+SCOPE_KEY = "repo"  # in an agent task's scope: it goes on after a restart in this repository
+_EVAL_NAME = re.compile(rf"{EVAL_PREFIX}[a-z0-9](?:[a-z0-9-]{{0,38}}[a-z0-9])?")
 
 _CURRENT: contextvars.ContextVar[str] = contextvars.ContextVar(
     "topcoat_work_repo", default=LIVE_REPO
@@ -31,7 +33,7 @@ _CURRENT: contextvars.ContextVar[str] = contextvars.ContextVar(
 
 def is_eval(name: Any) -> bool:
     """Whether ``name`` is the name of a measuring repository."""
-    return isinstance(name, str) and _EVAL_NAME.match(name) is not None
+    return isinstance(name, str) and _EVAL_NAME.fullmatch(name) is not None
 
 
 def current() -> str:
@@ -46,8 +48,22 @@ def measuring() -> bool:
 
 def repo_of(node: Any) -> str:
     """The repository the issue ``node`` (a ProjectNode) is about."""
-    name = (getattr(node, "run", None) or {}).get("repo")
+    return named((getattr(node, "run", None) or {}).get("repo"))
+
+
+def named(name: Any) -> str:
+    """The measuring repository ``name``, or the live one when it names none."""
     return str(name) if is_eval(name) else LIVE_REPO
+
+
+def kept(before: Any, given: Any, run: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The checked ``run`` of a task whose settings are written anew. They are written whole, and
+    neither the form nor a model knows ``repo``: a measuring issue keeps it, or its next run would
+    work on the live code. Only a ``given`` that names ``repo`` itself (``null``) takes it away."""
+    name = (before or {}).get("repo")
+    if not is_eval(name) or (isinstance(given, Mapping) and "repo" in given):
+        return run
+    return {**(run or {}), "repo": name}
 
 
 @contextlib.contextmanager
@@ -70,8 +86,9 @@ def in_program(program: dict[str, Any]) -> dict[str, Any]:
 
 
 def refusal(capability: str, tool_input: Mapping[str, Any]) -> str | None:
-    """Why a measuring case may not make this call: it is about another repository."""
-    if not measuring() or not capability.startswith("repo."):
+    """Why a measuring case may not make this call: it is about another repository (one on GitHub
+    may be the live code's own)."""
+    if not measuring() or not capability.startswith(("repo.", "github.")):
         return None
     if tool_input.get("repo") == current():
         return None
