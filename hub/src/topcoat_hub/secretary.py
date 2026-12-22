@@ -38,7 +38,7 @@ import jsonschema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import agent_contract, folder_releases, result_forms
+from topcoat_hub import agent_contract, folder_releases, kb_proposals, result_forms, sheet_proposals
 from topcoat_hub.config import get_settings
 from topcoat_hub.models import AgentProposal, Node, Order, Project, ProjectNode, User
 
@@ -46,6 +46,9 @@ log = logging.getLogger(__name__)
 
 APPLICATION = "assistant"
 REQUEST = "assistant.request"
+# the cards an order may put on its work card in the chat; an action on a machine stays on the
+# task's page
+CARD_KINDS = (folder_releases.FOLDER_RELEASE, kb_proposals.KB_CHANGE, sheet_proposals.SHEET_EDIT)
 PROJECT_TITLE = {"en": "Secretary", "de": "Sekretariat"}
 TOPIC_CHARS = 300
 QUESTION_CHARS = 500
@@ -336,7 +339,9 @@ class OrderStore:
         )
 
     async def release_tasks(self, orders: list[Order]) -> dict[uuid.UUID, uuid.UUID | None]:
-        """Per order, the task of its request when it proposed a folder release (D137): its card
+        """Per order, the task of its request when it proposed a folder release (D137) or a change
+        inside the hub (a sheet, a page of the knowledge base; live 2026-12-20 the card of a sheet
+        was nowhere in the conversation): its card
         is shown on the work card in the conversation, where the person asked (live D137: the
         employee found the folder not released and the card never reached the chat). One query
         for all the cards of a conversation, which the GUI asks for every few seconds."""
@@ -354,7 +359,7 @@ class OrderStore:
                 ProjectNode.id.in_(list(by_message)),
                 ProjectNode.user_id == self.user_id,
                 AgentProposal.user_id == self.user_id,
-                AgentProposal.kind == folder_releases.FOLDER_RELEASE,
+                AgentProposal.kind.in_(CARD_KINDS),
             )
         )
         return {by_message[message]: task for message, task in rows.all()}
