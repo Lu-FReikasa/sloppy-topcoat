@@ -20,6 +20,7 @@ from tests.conftest import AUTH, DEV_TOKEN, TEST_DB_URL
 from tests.fakenode import FakeNode, eventually, pair, tools_inventory
 from tests.users import make_user
 from topcoat_hub.voice import MAX_PCM_BYTES, pieces, speakable, wav
+from topcoat_hub.voice_pronunciation import respell
 
 WAV_OUT = b"RIFF-fake-wav"
 VOICE_CAPS = [
@@ -147,6 +148,22 @@ def test_a_long_sentence_is_cut_below_the_node_limit() -> None:
     out = pieces(long)
     assert len(out) > 1 and all(len(p) <= 600 for p in out)
     assert " ".join(out).replace(" ", "") == long.replace(" ", "")
+
+
+def test_computing_words_are_respelled_for_a_german_voice_only() -> None:
+    written = "Das Backup, die Logs und der Backup-Server: 2 Terabyte."
+    said = "Das Bäckapp, die Loggs und der Bäckapp-Server: 2 Terabait."
+    assert respell(written) == respell(written, "de_DE-thorsten-medium") == said
+    assert respell(written, "en_US-lessac-medium") == written
+
+
+def test_only_whole_written_words_are_respelled() -> None:
+    for written in (
+        "Der Container und das Update laufen.",  # espeak reads them well
+        "Er log mich an.",
+        "Der Backupplan liegt in /srv/Backup/heute und Backup.sh.",
+    ):
+        assert respell(written) == written
 
 
 # --- the socket -------------------------------------------------------------------------------
@@ -424,6 +441,32 @@ def test_an_answer_comes_back_as_audio_pieces_in_order(client: TestClient, conne
         {"text": "Zweitens!"},
         {"text": "Drittens?"},
     ]
+
+
+def test_the_pronunciation_aid_changes_what_is_spoken_never_what_is_shown(
+    client: TestClient, connect: Any
+) -> None:
+    node = voice_node(client, connect)
+    said = "Das Backup ist fertig."
+
+    def shown() -> list[str]:
+        with opened(client) as ws:
+            ws.receive_json()
+            ws.send_text(json.dumps({"type": "speak", "id": "s1", "text": said}))
+            texts = []
+            while (msg := ws.receive_json())["type"] == "audio":
+                ws.receive_bytes()
+                texts.append(msg["text"])
+        return texts
+
+    assert shown() == [said]  # off by default
+    body = {"value": True}
+    url = "/api/admin/params/voice_pronunciation"
+    assert client.put(url, headers=AUTH, json=body).status_code == 200
+    assert shown() == [said]
+    assert [
+        c["input"]["text"] for c in node.capability_calls if c["capability"] == "voice.speak"
+    ] == [said, "Das Bäckapp ist fertig."]
 
 
 def test_cancel_stops_the_speech_that_waits(client: TestClient, connect: Any) -> None:

@@ -22,6 +22,9 @@ from topcoat_hub.voice_dialogue import LiveDialogue
         "search the wiki for backups",
         "Topcoat, erinnere mich morgen an den Termin",
         "Topcoat wie spät ist es",
+        "Setz bei Hold the Line den Kapo auf 2",
+        "Transpose Hold the Line down one semitone",
+        "Und jetzt Kapo drei",
         "Kannst du in meinen Notizen nachsehen, was ich zum Server geschrieben habe?",
     ],
 )
@@ -31,7 +34,14 @@ def test_what_needs_knowledge_or_a_tool_goes_to_the_agent(said: str) -> None:
 
 @pytest.mark.parametrize(
     "said",
-    ["", "wie geht's dir?", "erzähl mir einen Witz", "Ich bin müde.", "Das Projekt war toll."],
+    [
+        "",
+        "wie geht's dir?",
+        "erzähl mir einen Witz",
+        "Ich bin müde.",
+        "Das Projekt war toll.",
+        "Der Kapo ist kaputt.",
+    ],
 )
 def test_small_talk_stays_with_the_speech_model(said: str) -> None:
     assert agent_reason(said) is None
@@ -40,6 +50,10 @@ def test_small_talk_stays_with_the_speech_model(said: str) -> None:
 def test_only_a_card_with_buttons_is_named_and_advice_alone_is_not() -> None:
     advice = {"report": {"proposal": {"text": "Neu starten", "advice_only": True}}}
     assert card_of(advice) is None
+    # a change saved under the person's scope (D150) waits for no click
+    decided = {"proposals_for": "t1", "proposals_decided": True}
+    assert card_of({"report": decided}) is None
+    assert card_of({"report": {**decided, "changes_for": "t1"}}) is not None
     assert card_of({"report": {"proposals_for": "t1", "proposal": {"text": "Neu starten"}}}) == (
         "Neu starten"
     )

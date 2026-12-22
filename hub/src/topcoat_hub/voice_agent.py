@@ -119,6 +119,14 @@ _AGENT_PATTERNS = (
     r"mail\w*",
     r"nachricht\w*",
     r"message[s]?",
+    r"sheet[s]?",
+    r"[ck]apo\w*",
+    r"transpon\w*",
+    r"transpos\w*",
+    r"halbt[oö]n\w*",
+    r"semitone[s]?",
+    r"akkord\w*",
+    r"chord[s]?",
 )
 _AGENT_WORDS = re.compile(r"\b(" + "|".join(_AGENT_PATTERNS) + r")\b", re.IGNORECASE)
 # each pattern on its own, with the name the diagnostics give it (never the person's own word)
@@ -131,10 +139,15 @@ _AGENT_RULES = tuple(
 # (a verb with "ich"/"wir" right after it tells, it does not ask)
 # https://regex101.com/?flags=i&regex=%5E(was%7Cwie)%5Cb
 _ASKS = re.compile(
-    r"\?|^\s*(topcoat\W+)?((und|also|ok(ay)?|ähm?|äh|hm+|na|so|hey|hallo|hi|ja|nein|achso|"
+    r"\?|^\s*(topcoat\W+)?((und|jetzt|now|also|ok(ay)?|ähm?|äh|hm+|na|so|hey|hallo|hi|ja|nein|achso|"
     r"and|well|um|uh|yes|no)\W+){0,3}((was|wie|wo|wann|wer|welche\w*|warum|wieviel\w*|what|how|"
     r"where|when|who|which|why)\b|(hast|kannst|könntest|zeig\w*|sag\w*|such\w*|schau\w*|"
     r"prüf\w*|erinner\w*|leg\w*|schreib\w*|mach\w*|starte?\w*|do|does|did|can|could|show|"
+    r"setz\w*|änder\w*|transpon\w*|entfern\w*|streich\w*|ersetz\w*|set|change|transpose|"
+    r"remove|replace|"
+    # the short form of a request that goes on ("und jetzt Kapo 3")
+    r"[ck]apo\W+((auf|to|at)\W+)?(\d|null|eins|zwei|drei|vier|fünf|sechs|sieben|zero|one|two|"
+    r"three|four|five|six|seven)|"
     r"tell|find|search|check|look|remind|create|write|make|start|"
     # a yes/no question whose "?" the transcript lost ("hat der Verwaltungsagent schon geantwortet")
     r"hat|haben|ist|sind|gibt|gab|läuft|laufen|has|have|is|are)\b(?!\W+(ich|wir)\b))",
@@ -211,7 +224,8 @@ def card_of(message: dict[str, Any]) -> str | None:
     report = message.get("report") if isinstance(message, dict) else None
     if not isinstance(report, dict):
         return None
-    if not (report.get("changes_for") or report.get("proposals_for")):
+    waits = report.get("proposals_for") and not report.get("proposals_decided")
+    if not (report.get("changes_for") or waits):
         return None
     proposal = report.get("proposal")
     if isinstance(proposal, dict) and proposal.get("text"):
