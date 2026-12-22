@@ -3,6 +3,7 @@ scoped by ``user_id``). A finished task writes its report here; the person reads
 dashboard or in the library and never has to dig it out of an old chat."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from sqlalchemy import delete, func, select
@@ -65,6 +66,17 @@ class ArtifactStore:
             .limit(limit)
         )
         return [(a, app, origin) for a, app, origin in rows.all()]
+
+    async def prompts(self, task_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
+        """What these tasks of the person were asked."""
+        if not task_ids:
+            return {}
+        rows = await self.db.execute(
+            select(AgentTask.id, AgentTask.prompt).where(
+                AgentTask.id.in_(task_ids), AgentTask.user_id == self.user_id
+            )
+        )
+        return {i: p for i, p in rows.all()}
 
     async def get(self, artifact_id: uuid.UUID) -> Artifact | None:
         return await self.db.scalar(

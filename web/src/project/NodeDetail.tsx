@@ -12,11 +12,13 @@ import { LargeTaskPanel } from "./SubtaskView";
 import { AppBadge } from "./AppBadge";
 import { RunFields, fromDraft, runChanged, toDraft } from "./RunFields";
 import { WikiTakeOver } from "./WikiTakeOver";
+import { nodeRef } from "./ablagen";
 import { fromInputValue, toInputValue } from "./time";
 import {
   hasSubtasks,
   isIssue,
   isSubtask,
+  type Project,
   type ProjectNode,
   type ProjectNodePatch,
   type ProjectRepeatRule,
@@ -62,6 +64,8 @@ export function NodeDetail({
   api,
   node,
   nodes,
+  projects,
+  planning,
   zone,
   onSave,
   saveNotice,
@@ -77,6 +81,9 @@ export function NodeDetail({
   api: ApiClient;
   node: ProjectNode;
   nodes: ProjectNode[];
+  projects: Project[] | null;
+  /** Start, end, estimate and reminders show (the person's switch); their values stay either way. */
+  planning: boolean;
   zone: string;
   onSave: (patch: Patch) => void;
   saveNotice?: SaveNotice;
@@ -165,7 +172,7 @@ export function NodeDetail({
         <span className="project-number">{node.number}</span> {node.title}
         <AppBadge application={node.application} mode={node.mode} />
       </h3>
-      <p className="project-muted">{node.ref}</p>
+      <p className="project-muted">{nodeRef(node, projects, t)}</p>
       {/* A5 (2026-12-18d): first the action that is due now, then the text, then planning and
           execution folded away */}
       {isIssue(node) ? (
@@ -244,7 +251,9 @@ export function NodeDetail({
             </select>
           </label>
           <details className="project-fold">
-            <summary>{t("project.planningFold")}</summary>
+            <summary>
+              {t(planning ? "project.planningFold" : "project.dueFold")}
+            </summary>
             <fieldset className="project-extra">
               <legend>{t("project.dates")}</legend>
               {(
@@ -253,7 +262,9 @@ export function NodeDetail({
                   ["fieldDue", due, setDue],
                   ["fieldEnd", end, setEnd],
                 ] as const
-              ).map(([key, value, set]) => (
+              )
+                .filter(([key]) => planning || key === "fieldDue")
+                .map(([key, value, set]) => (
                 <div key={key} className="project-bar">
                   <label>
                     {t(`project.${key}`)}
@@ -295,15 +306,17 @@ export function NodeDetail({
                   onChange={(e) => setPercent(Number(e.target.value))}
                 />
               </label>
-              <label>
-                {t("project.fieldEstimate")}
-                <input
-                  type="number"
-                  min={0}
-                  value={estimate}
-                  onChange={(e) => setEstimate(e.target.value)}
-                />
-              </label>
+              {planning && (
+                <label>
+                  {t("project.fieldEstimate")}
+                  <input
+                    type="number"
+                    min={0}
+                    value={estimate}
+                    onChange={(e) => setEstimate(e.target.value)}
+                  />
+                </label>
+              )}
               <label className="project-bar">
                 <input
                   type="checkbox"
@@ -421,10 +434,13 @@ export function NodeDetail({
       <RelationsEditor
         api={api}
         node={node}
+        projects={projects}
         onChanged={onChanged}
         onError={onError}
       />
-      <RemindersEditor api={api} node={node} zone={zone} onError={onError} />
+      {planning && (
+        <RemindersEditor api={api} node={node} zone={zone} onError={onError} />
+      )}
 
       <HistoryPane
         api={api}
