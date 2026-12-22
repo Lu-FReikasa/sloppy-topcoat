@@ -15,6 +15,7 @@
     "akten-layout": "node scripts/akten-check.mjs",
     "overlay-layout": "node scripts/overlay-check.mjs",
     "overlay-capture": "node scripts/overlay-capture.mjs",
+    "gui-map": "node scripts/gui-map.mjs",
     "gui-census": "node scripts/gui-census.mjs",
     "theme-previews": "node scripts/theme-previews.mjs"
   },

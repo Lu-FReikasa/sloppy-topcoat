@@ -231,6 +231,22 @@ answer has no typed body yet (`{}`, a bare title, `dict[str, Any]`). A new route
 is typed, drop it with `cd hub && uv run python -m topcoat_hub.openapi_contract --shrink`, which
 never adds a line.
 
+### The GUI map: `proto/ui/gui-map.json`
+
+Every view, tab and control of the web GUI with its label in both languages and its address, read from
+the source. `topcoat.guide` answers from it. After a change to a component, a label or a page,
+regenerate it and commit the result:
+
+    cd web && npm run gui-map
+
+`npm run gui-map -- --check` only compares, and so does `web/scripts/lib/gui-map.test.mjs`, so a renamed
+button turns `npm test` red until the map is renewed. On a merge conflict in the file take either side
+and run the command again; never merge it by hand.
+
+A page is added by registering its module (`web/src/layout/modules/`); it then has the address
+`#/v/<name>`, with `/<tab>` or `/<section>` behind it. When a view goes, the hub test names the topics in
+`topcoat_self.py` that still refer to it.
+
 ## Overlay deploy (a short loop to a running hub)
 
 Building an image, moving it and recreating the hub takes the better part of an hour. For a hobby hub
