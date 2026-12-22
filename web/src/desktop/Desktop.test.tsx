@@ -17,10 +17,10 @@ import { viewFor, type ProgramView } from "./state";
 import type { ThemeManifest } from "./theme";
 
 /** A hub that keeps the person's preferences like the real one (no clamping needed here). */
-function hub(boot: UiBootstrap, counts = { unread: 0, urgent: 0, applications: {} }, extra: Record<string, unknown> = {}) {
+function hub(boot: UiBootstrap, count = { waiting: 0 }, extra: Record<string, unknown> = {}) {
   let prefs = boot.prefs;
   const mock = mockFetch({
-    "GET /api/inbox/counts": () => jsonResponse(counts),
+    "GET /api/overview/count": () => jsonResponse(count),
     "GET /api/ui/bootstrap": () => jsonResponse({ ...boot, prefs }),
     "PUT /api/ui/prefs": (init?: RequestInit) => {
       prefs = { ...prefs, ...(JSON.parse(String(init?.body)) as Partial<typeof prefs>) };
@@ -42,7 +42,7 @@ function ctx(api: ApiClient, admin = true): ModuleCtx {
     nodes: [],
     nodesLoaded: true,
     nodesError: null,
-    refreshNodes: () => undefined,
+    refreshNodes: () => Promise.resolve(true),
     tick: 0,
     inboxTick: 0,
     dispatch: () => undefined,
@@ -68,8 +68,8 @@ function desk(open: string[], extra: Partial<DesktopPrefs> = {}): UiBootstrap {
   };
 }
 
-function show(boot: UiBootstrap, admin = true, counts?: { unread: number; urgent: number; applications: Record<string, number> }) {
-  const h = hub(boot, counts);
+function show(boot: UiBootstrap, admin = true, count?: { waiting: number }) {
+  const h = hub(boot, count);
   render(
     <Desktop
       api={h.api}
@@ -118,8 +118,8 @@ describe("Desktop", () => {
     await screen.findByRole("region", { name: "Archive" });
     fireEvent.keyDown(window, { key: "c", code: "KeyC", ctrlKey: true, altKey: true });
     const dock = await screen.findByTestId("clipper-dock");
-    expect(dock.getAttribute("aria-label")).toBe("Clipper an Archive");
-    const box = within(dock).getByLabelText("Frag Clipper …");
+    expect(dock.getAttribute("aria-label")).toBe("Assistent an Archive");
+    const box = within(dock).getByLabelText("Nachricht an Assistent …");
     fireEvent.change(box, { target: { value: "Was liegt hier?" } });
     // the perch's one-line field sends with Enter, as a form does
     fireEvent.submit(box.closest("form")!);
@@ -161,11 +161,12 @@ describe("Desktop", () => {
     act(() => hubEvents.publish({ event: "ui_plugins", data: JSON.stringify({ key: "clipper" }) }));
     await waitFor(() => expect(screen.queryByTestId("clipper-dock")).toBeNull());
     // switched on again (or rolled back to a version with other lines): he is back at the window
-    const persona = CLIPPER_MANIFEST.persona as { name: string };
-    offered = [{ ...CLIPPER_MANIFEST, version: "1.1.0", persona: { ...persona, name: "Klammer" } }];
+    const persona = CLIPPER_MANIFEST.persona as { lines: Record<string, unknown> };
+    const lines = Object.fromEntries(Object.keys(persona.lines).map((mood) => [mood, { en: ["Back."], de: ["Zurück."] }]));
+    offered = [{ ...CLIPPER_MANIFEST, version: "1.1.0", persona: { ...persona, lines } }];
     act(() => hubEvents.publish({ event: "ui_plugins", data: JSON.stringify({ key: "clipper" }) }));
     const dock = await screen.findByTestId("clipper-dock");
-    expect(dock.getAttribute("aria-label")).toBe("Klammer an Archive");
+    expect(within(dock).getByText("Zurück.")).toBeTruthy();
   });
 
   it("hears AltGr+C as soon as the window in front is on screen, not only a moment later (#73)", async () => {
@@ -184,7 +185,7 @@ describe("Desktop", () => {
     );
     try {
       await waitFor(() => expect(pressed).toBe(true));
-      expect((await screen.findByTestId("clipper-dock")).getAttribute("aria-label")).toBe("Clipper an Archive");
+      expect((await screen.findByTestId("clipper-dock")).getAttribute("aria-label")).toBe("Assistent an Archive");
     } finally {
       seen.disconnect();
     }
@@ -459,20 +460,16 @@ describe("Desktop", () => {
     });
   });
 
-  it("lights the inbox amber for unread items and red for urgent ones", async () => {
+  it("says on the Start button how much waits for the person", async () => {
     const programs = bootstrap([
-      workspace("inbox", ["page.board"], { icon: "@", title: "Inbox" }),
+      workspace("chat", ["page.home", "page.library"], { icon: "tc", title: "Start" }),
       ...PROGRAMS,
     ]);
     show({ ...programs, prefs: { hue: 140, look: "terminal", desktop: { open: ["settings"], minimised: [], focus: "settings", maximised: null, views: {} } } }, true, {
-      unread: 2,
-      urgent: 1,
-      applications: {},
+      waiting: 2,
     });
-    const bar = await screen.findByRole("navigation", { name: "Anwendungen" });
-    await waitFor(() =>
-      expect(within(bar).getByRole("button", { name: "Inbox" }).className).toContain("dt-signal-red"),
-    );
+    const button = await screen.findByRole("button", { name: "Start, 2 Sachen warten auf dich" });
+    expect(button.textContent).toContain("2");
   });
 
   it("shows one program at a time on a narrow screen", async () => {

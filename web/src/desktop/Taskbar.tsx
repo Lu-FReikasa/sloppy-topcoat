@@ -9,13 +9,10 @@ import type { Me } from "../types";
 import { programHue, programTitle } from "./programs";
 import type { DesktopState } from "./state";
 
-/** A program's signal on the taskbar: amber = something to read, red = something urgent. */
-export type Signal = "amber" | "red";
-
 interface Props {
   programs: Workspace[];
-  /** Programs that want attention (the inbox with unread or urgent items). */
-  signals?: Record<string, Signal>;
+  /** How many things wait for the person: the number on the Start button (#946). */
+  waiting?: number;
   theme: ThemeManifest;
   state: DesktopState;
   status: StreamStatus;
@@ -38,7 +35,7 @@ interface Props {
  *  the person's menu. There is no menu bar at the top. */
 export function Taskbar({
   programs,
-  signals = {},
+  waiting = 0,
   theme,
   state,
   status,
@@ -75,17 +72,19 @@ export function Taskbar({
     };
   }, [menu]);
 
+  const startName = start ? t("desktop.start") : t("desktop.palette");
   const part: Record<BarItem, ReactNode> = {
     start: (
       <button
         type="button"
-        className={`dt-start${start && state.focus === start.key && state.open.includes(start.key) ? " dt-front" : ""}`}
+        className={`dt-start${start && state.focus === start.key && state.open.includes(start.key) ? " dt-front" : ""}${start && waiting > 0 ? " dt-signal-amber" : ""}`}
         aria-current={nav && start && state.focus === start.key ? "page" : undefined}
         onClick={start ? start.open : onPalette}
         title={start ? t("desktop.startHint") : t("desktop.paletteHint")}
-        aria-label={start ? t("desktop.start") : t("desktop.palette")}
+        aria-label={start && waiting > 0 ? `${startName}, ${t("home.waitingCount", { count: waiting })}` : startName}
       >
-        <span aria-hidden="true">tc</span> <span className="dt-label">{start ? t("desktop.start") : t("desktop.palette")}</span>
+        <span aria-hidden="true">tc</span> <span className="dt-label">{startName}</span>
+        {start && waiting > 0 && <span className="nav-badge">{waiting}</span>}
       </button>
     ),
     programs: (
@@ -94,12 +93,11 @@ export function Taskbar({
           const open = state.open.includes(p.key);
           const minimised = state.minimised.includes(p.key);
           const front = open && !minimised && state.focus === p.key;
-          const signal = signals[p.key];
           return (
             <button
               key={p.key}
               type="button"
-              className={`dt-task${open ? " dt-open" : ""}${minimised ? " dt-min" : ""}${front ? " dt-front" : ""}${signal ? ` dt-signal-${signal}` : ""}`}
+              className={`dt-task${open ? " dt-open" : ""}${minimised ? " dt-min" : ""}${front ? " dt-front" : ""}`}
               style={{ ["--pg-hue" as string]: String(programHue(p.key)) }}
               aria-pressed={nav ? undefined : front}
               aria-current={nav && front ? "page" : undefined}
@@ -111,7 +109,6 @@ export function Taskbar({
                 {p.icon}
               </span>{" "}
               <span className="dt-label">{programTitle(p, t)}</span>
-              {signal && <span className="dt-signal" aria-label={t(`desktop.signal.${signal}`)} />}
             </button>
           );
         })}

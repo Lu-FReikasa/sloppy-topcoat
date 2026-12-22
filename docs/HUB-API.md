@@ -143,7 +143,9 @@ only after the signed-in user's click on that one proposal. Off by default
   status* tool among that evidence (`docker.ps`, `docker.inspect`, `service.status`,
   `service.failed`, `compose.projects`) — a line in a log that says "restart X" cannot put X into a
   proposal. Only tasks started on the tasks page get proposals (not chat checks). A new diagnosis of
-  the same task expires its older pending proposals.
+  the same task expires its older pending proposals. A change inside the hub (`sheet_edit`, `kb_change`)
+  waits until the person decides (`expires_at` is `null`); a newer one for the same sheet or page
+  expires the older. Everything else expires after `TOPCOAT_PROPOSAL_TTL_SECONDS`.
 - **REST** (owner only; another user's proposal is `404`): `GET /api/agent/tasks/{id}/proposals`
   (and `proposals` in `GET /api/agent/tasks/{id}`); `POST /api/agent/proposals/{id}/execute` and
   `…/refuse` — **an API key is refused (`403 gui_only`), an admin's too.** Execute answers
@@ -458,6 +460,42 @@ Passwort" and "Das Passwort ist abgelaufen" pass) — notes, answers and everyth
 keep the strict rule; every other rule is unchanged. What the filter held back is reported, never
 silent: `blocked_files`, `GET /api/knowledge/status` and, for a section the directory pointed at,
 `directory.withheld = [{path, rule}]` in a search.
+
+### The Overview: one list of what waits (#946)
+
+`GET /api/overview?language=` returns three lists, all the caller's own (D20). It is read only: a
+decision goes to the route of the thing's own card, with that route's checks (D15, D83).
+
+- **`waiting`**: everything that waits for the person, read from where it lives (`overview.py`):
+  `proposal` (an agent's change), `release` (an order, a request or an unasked suggestion between the
+  applications), `change_set`, `fix` (passed, and the click can roll it out: made on the code that
+  runs, not a change of the security core; admins only), `question` (one an employee filed in an
+  Akte), `memory_question`, `memory_proposal`, then `notice` (a failure or a reminder the inbox's
+  table keeps until the person says "seen"). Decisions come first, the newest first in each part.
+  The list is never cut. Each entry holds the thing itself under one field, in the shape its card
+  reads.
+- **`done`**: what ended and was not looked at yet.
+- **`reports`**: the machines' findings, one entry per topic; they never count as waiting.
+
+`GET /api/overview/count` returns `{"waiting": n}`, the length of that same list.
+
+`GET /api/overview/running?language=` returns what runs now (`overview_running.py`), asked for every
+few seconds by the open page:
+
+- **`running`**: the person's own work: `task` (an agent task; a coordinator with its checks is one),
+  `program` (a research or another block program), `fix` (applied, tested or rolled out), `digest`
+  (notes from chats). `nodes` are the machines it works on. When it waits, `reason` says for what:
+  `node` (a place on one machine, `ahead` before it), `pool` (the first free of `nodes`) or `machine`.
+  `stop` names what ends it (`task`: `/api/agent/tasks/{id}/cancel`, `program`:
+  `/api/research/runs/{id}/stop`), null when it cannot be ended from here.
+- **`machines`**: one line per compute node (state, loaded models, busy) for an admin, else empty.
+
+Titles come from `overview_titles.py` in the person's language (their setting, else `language`): what
+a click does ("Hold the Line: remove 3 lines"), never an internal name. An entry of a confidential
+Akte says only the Akte's name (D65, D138), also for an action whose run works in that Akte and for
+a result; nothing the inbox kept of a deleted Akte is listed. A new kind of waiting thing gets an
+entry in `overview.py`, a title, and a test in `tests/test_overview.py` that makes it, finds it and
+decides it.
 
 ### The lab digest (ARCHITECTURE D133 stage 2)
 

@@ -318,7 +318,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
                     )}
                   </p>
                 )}
-                <label>
+                <label className="check">
                   <input
                     type="checkbox"
                     checked={workerOf(n.node)}
@@ -330,7 +330,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
                   {t("pools.worker")}
                 </label>
                 {houseOf(n.node) && (
-                  <label>
+                  <label className="check">
                     <input
                       type="checkbox"
                       checked={onDemandOf(n.node)}
@@ -339,10 +339,12 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
                       }
                       aria-label={`${n.node}: ${t("pools.onDemand")}`}
                     />{" "}
-                    {t("pools.onDemand")}
-                    <span className="muted small">
-                      {" "}
-                      {t("pools.onDemandHint")}
+                    {/* one box: beside the checkbox the hint goes on in the line of its text */}
+                    <span>
+                      {t("pools.onDemand")}{" "}
+                      <span className="muted small">
+                        {t("pools.onDemandHint")}
+                      </span>
                     </span>
                   </label>
                 )}

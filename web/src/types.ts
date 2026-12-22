@@ -405,7 +405,7 @@ export interface WorkCard {
   summary: string | null;
   withheld: string[];
   direct_conversation_id: string | null;
-  /** The task whose folder release card stands on this work card (D137), or none. */
+  /** The task whose card (folder release, change of a sheet or page) stands on this work card. */
   release_for?: string | null;
 }
 
@@ -2091,12 +2091,7 @@ export interface ConversationThread {
   more: boolean;
 }
 
-// --- the inbox (docs/PLATFORM.md, 3.7) ------------------------------------------------------------
-
-/** Where an item stands in the list (D111): it waits for a decision, something went wrong, or it
- *  is a result. */
-export const INBOX_GROUPS = ["decide", "errors", "results"] as const;
-export type InboxGroup = (typeof INBOX_GROUPS)[number];
+// --- what the Overview keeps (docs/PLATFORM.md, 3.7) ------------------------------------------------------------
 
 /** One finding of a lab digest item (D133). ``text`` is the hub's English line; ``params`` its
  *  parts (names and counts the machines reported), from which the inbox writes the line. */
@@ -2130,22 +2125,9 @@ export interface InboxItem {
   /** Urgent and not yet settled: reading it does not put it away. */
   unresolved: boolean;
   read: boolean;
-  group: InboxGroup;
   created_at: string | null;
   read_at: string | null;
   resolved_at: string | null;
-}
-
-export interface InboxCounts {
-  unread: number;
-  urgent: number;
-  /** Unread items by application. */
-  applications: Record<string, number>;
-}
-
-export interface InboxListing {
-  items: InboxItem[];
-  counts: InboxCounts;
 }
 
 /** A note learned before applications existed that looks as if it belongs somewhere else. */

@@ -112,3 +112,12 @@ def test_an_answer_that_announces_a_look_after_the_check_says_nothing_runs() -> 
     assert answer_guard.review(offer, checked=True, language="de").reason == ""
     told = "Die Datei `theme.ts` legt die eingebauten Themes fest [E4]."
     assert answer_guard.review(told, checked=True, language="de").reason == ""
+
+
+def test_a_reference_the_person_does_not_see_is_evidence_all_the_same() -> None:
+    written = "Du solltest das Limit erhöhen [E1, E3]. Vielleicht solltest du web neu starten."
+    shown = "Du solltest das Limit erhöhen. Vielleicht solltest du web neu starten."
+    verdict = answer_guard.review(shown, checked=True, language="de", written=written)
+    assert verdict.reason == "unbacked_advice"
+    note = verdict.text.split("Nicht geprüft")[1]
+    assert "neu starten" in note and "Limit" not in note
