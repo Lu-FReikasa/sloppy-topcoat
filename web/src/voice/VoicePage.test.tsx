@@ -1,9 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
+import { offersClipper } from "../test/figureFixtures";
 import { mockFetch } from "../test/mockFetch";
 import type { ChatMessage, Conversation } from "../types";
 import { FakeMicrophone, FakePlayer, FakeVoiceLink } from "./fake";
+import { testWav } from "./level";
+import { DONE_SPEAKING_MS } from "./live";
 import { VoiceDepsContext } from "./usePushToTalk";
 import { VoicePage } from "./VoicePage";
 
@@ -56,6 +59,7 @@ function setup({
     "GET /api/conversations/v2": { ...VOICE, id: "v2", title: "", messages: [] },
     "POST /api/conversations": { ...VOICE, id: "v2", title: "" },
     "GET /api/personas": PERSONAS,
+    ...offersClipper,
     "GET /api/voice": { transcribe: true, speak: true, dialogue },
   });
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
@@ -128,6 +132,23 @@ describe("Voice page (D127 V5)", () => {
     expect(await screen.findByText("Hört zu")).toBeTruthy();
     act(() => mic.speak());
     expect(await screen.findByText("Du sprichst")).toBeTruthy();
+  });
+
+  it("shows Clipper, who does what happens in the talk", async () => {
+    const { link, mic } = setup();
+    const figure = async () => (await screen.findByRole("figure", { hidden: true })).className;
+    expect(await figure()).toBe("clipper clip-idle");
+    fireEvent.click(await talkKey());
+    await waitFor(async () => expect(await figure()).toBe("clipper clip-idle clip-voice-listening"));
+    act(() => mic.speak());
+    expect(await figure()).toBe("clipper clip-idle clip-voice-hearing");
+    // done speaking and no answer yet: he thinks
+    await waitFor(async () => expect(await figure()).toBe("clipper clip-thinking"), { timeout: DONE_SPEAKING_MS + 1500 });
+    act(() => link.lives[0]!.handlers.onAudio(testWav(400, 0.3), "Ja.", 0));
+    // a frame sounds a moment after it came (PLAY_LEAD_S)
+    await waitFor(async () => expect(await figure()).toBe("clipper clip-idle clip-voice-speaking"));
+    act(() => link.lives[0]!.handlers.onAgent?.({ firstWordMs: 900, filler: true, card: false, background: "moved" }));
+    await waitFor(async () => expect(await figure()).toBe("clipper clip-working"), { timeout: 2000 });
   });
 
   it("shows the dialogue's diagnostics to an admin only", async () => {

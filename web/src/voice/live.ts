@@ -24,9 +24,16 @@ export interface LiveSnapshot {
   agent: AgentAnswer | null;
   /** who speaks now (V5): the person, the assistant, both, or nobody */
   speaker: Speaker;
+  /** the person has finished speaking and nothing came back yet (the figure thinks then) */
+  asked: boolean;
   /** the newest diagnostics of this dialogue, oldest first (an admin's client only, #438) */
   diag: readonly DiagEvent[];
 }
+
+/** A pause this long after the person's last word means they are done, not between two words. */
+export const DONE_SPEAKING_MS = 500;
+/** No answer after this long: what was heard asked for none. */
+export const NO_ANSWER_MS = 15_000;
 
 /** How many diagnostics events the page keeps. */
 export const DIAG_KEPT = 30;
@@ -63,11 +70,12 @@ function problemOf(err: unknown): LiveProblem {
 }
 
 export class LiveTalk {
-  private snapshot: LiveSnapshot = { state: "off", problem: null, agent: null, speaker: null, diag: [] };
+  private snapshot: LiveSnapshot = { state: "off", problem: null, agent: null, speaker: null, asked: false, diag: [] };
   private listeners = new Set<() => void>();
   private call: LiveCall | null = null;
   private readonly speakers: Speakers;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private askTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly deps: LiveDeps,
@@ -98,9 +106,27 @@ export class LiveTalk {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     const speaker = this.call ? this.speakers.speaker : null;
-    if (speaker !== this.snapshot.speaker) this.set({ speaker });
+    const before = this.snapshot.speaker;
+    if (speaker !== before) {
+      this.answered({ speaker });
+      if (speaker === null && before === "you") this.wait();
+    }
     const until = this.call ? this.speakers.until : null;
     if (until !== null) this.timer = setTimeout(() => this.follow(), Math.max(0, until - this.now()) + 1);
+  }
+
+  /** Something came back, or somebody speaks: nobody waits for an answer now. */
+  private answered(next: Partial<LiveSnapshot>): void {
+    if (this.askTimer !== null) clearTimeout(this.askTimer);
+    this.askTimer = null;
+    this.set({ ...next, asked: false });
+  }
+
+  private wait(): void {
+    this.askTimer = setTimeout(() => {
+      this.set({ asked: true });
+      this.askTimer = setTimeout(() => this.answered({}), NO_ANSWER_MS);
+    }, DONE_SPEAKING_MS);
   }
 
   retarget(target: LiveTarget): void {
@@ -124,7 +150,7 @@ export class LiveTalk {
     if (this.call) return;
     this.speakers.silenced();
     this.deps.player.takeStats?.(); // the player's diagnostics count this dialogue only
-    this.set({ state: "connecting", problem: null, agent: null, speaker: null, diag: [] });
+    this.set({ state: "connecting", problem: null, agent: null, speaker: null, asked: false, diag: [] });
     const call = this.deps.link.live(
       {
         rate: SPEECH_RATE,
@@ -143,7 +169,7 @@ export class LiveTalk {
         },
         onSaid: () => this.onSaid(),
         onAgent: (answer) => {
-          if (this.call === call) this.set({ agent: answer });
+          if (this.call === call) this.answered({ agent: answer });
         },
         onDiag: (event) => {
           if (this.call === call) this.set({ diag: [...this.snapshot.diag, event].slice(-DIAG_KEPT) });
@@ -196,7 +222,7 @@ export class LiveTalk {
             { event: "player", frames: stats.frames, underruns: stats.underruns, gap_max_ms: stats.gapMaxMs },
           ].slice(-DIAG_KEPT)
         : this.snapshot.diag;
-    this.set({ state: "off", problem: err ? problemOf(err) : null, agent: null, speaker: null, diag });
+    this.answered({ state: "off", problem: err ? problemOf(err) : null, agent: null, speaker: null, diag });
   }
 
   dispose(): void {
@@ -206,6 +232,8 @@ export class LiveTalk {
     this.deps.player.stop();
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
+    if (this.askTimer !== null) clearTimeout(this.askTimer);
+    this.askTimer = null;
     call?.cancel();
   }
 }

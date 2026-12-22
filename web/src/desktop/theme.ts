@@ -5,6 +5,7 @@
 // The desktop itself (which programs are open, minimised, in front; the views; the keys; the
 // palette) is the core in `state.ts` and does not depend on a theme. A theme only arranges what the
 // core hands it.
+import { ASCII_CSS, ASCII_FIGURE_SHEETS } from "./asciiTheme";
 import { tile, type Rect } from "./tiling";
 
 /** How the programs that are shown are laid out. `nest`: splits that nest, with a view that zooms
@@ -236,11 +237,27 @@ export const BUILTIN_THEMES: readonly ThemeManifest[] = [
     chrome: { buttons: [], titlebar: "top" },
     motion: { style: "fade", ms: 100 },
   },
+  {
+    // an old text terminal, drawn with ASCII characters only (asciiTheme.ts); its opening and
+    // closing are in its own sheet, `close` and `overlay` there too (leaveMs waits for them)
+    key: "ascii",
+    name: "ASCII",
+    base: "terminal",
+    layout: { kind: "tile" },
+    bar: { position: "bottom", items: ["start", "programs", "clock", "status", "me"] },
+    chrome: STANDARD_CHROME,
+    motion: { style: "none", ms: 260 },
+    css: ASCII_CSS,
+  },
 ];
 
 const DEFAULT_THEME_KEY = "terminal";
 const BUILTIN_BY_KEY = new Map(BUILTIN_THEMES.map((t) => [t.key, t]));
 const FALLBACK = BUILTIN_BY_KEY.get(DEFAULT_THEME_KEY)!;
+
+/** Further sheets of a built-in theme, for what does not belong to a copy of it: how it draws the
+ *  assistant figures. Each is held to the same rules as a theme's own (`safeCss`). */
+const FIGURE_SHEETS = new Map([["ascii", ASCII_FIGURE_SHEETS]]);
 
 /** The parts a theme's bar shows. The name menu is always among them (at the end when the theme
  *  leaves it out): it is the only way to language, look, hue and sign-out. */
@@ -740,6 +757,12 @@ export function rootSelectors(css: string, key: string): string {
  *  `.dt-look-schreibtisch .dt-focused .dt-titlebar` beat a theme's `.dt-titlebar` before, and the
  *  theme could not know). The order among the theme's own rules stays as written. */
 export function safeCss(theme: ThemeManifest): string {
+  const own = nestedCss(theme);
+  const figures = BUILTIN_BY_KEY.get(theme.key) === theme ? (FIGURE_SHEETS.get(theme.key) ?? []) : [];
+  return own && [own, ...figures.map((css) => nestedCss({ key: theme.key, css }))].join("\n");
+}
+
+function nestedCss(theme: Pick<ThemeManifest, "key" | "css">): string {
   if (!theme.css || cssProblems(theme.css).length > 0) return "";
   const { keyframes, rest, broken } = splitKeyframes(theme.css);
   // each part on its own must close what it opens: the cut between them must not leave a block
