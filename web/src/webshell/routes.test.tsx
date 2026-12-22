@@ -127,6 +127,12 @@ const ROUTES: Record<string, Shown> = {
   "#/sheets/s1": { hash: "#/w/sheets", crumb: "Sheets", asks: "s1" },
   "#/handovers": { hash: "#/w/chat", crumb: "Start › Hand-overs" },
   "#/handovers/h1": { hash: "#/w/chat", crumb: "Start › Hand-overs" },
+  // the addresses of the GUI map: any view by its name, at a tab or a section, or at the view it is part of
+  "#/v/wiki": { hash: "#/w/wiki", crumb: "Wiki" },
+  "#/v/overview/releases": { hash: "#/w/admin", crumb: "Administration › Machines", tab: "Releases" },
+  "#/v/settings/memory": { hash: "#/w/settings", crumb: "Settings", tab: "Memory" },
+  "#/v/params": { hash: "#/w/admin", crumb: "Administration › Models", tab: "Parameters" },
+  "#/v/nowhere": { hash: "#/w/chat", crumb: "Start › Applications", moved: true },
   // nobody knows it: Start, with a note
   "#/nowhere": { hash: "#/w/chat", crumb: "Start › Applications", moved: true },
 };
