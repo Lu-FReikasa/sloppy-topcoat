@@ -129,10 +129,10 @@ async def _row_stands_in(state: Any, turn: Turn, exc: GatewayError) -> Any:
 
 
 async def _rest_of_row(state: Any, turn: Turn, exc: GatewayError) -> Any:
-    """The node the row chose cannot serve (live 2026-12-13: the Akten chat was pinned to lu-pc,
-    which had no room for the model, while geonosis slept), or no node of the row could take it
-    and the hub's default model, asked without a node, cannot either (live 2026-12-17: lu-pc was
-    gaming, the chat row's laptop was not "able now", the default model is lu-pc's): the row's
+    """The node the row chose cannot serve (live 2026-12-13: the Akten chat was pinned to node-amd,
+    which had no room for the model, while node-nvidia slept), or no node of the row could take it
+    and the hub's default model, asked without a node, cannot either (live 2026-12-17: node-amd was
+    gaming, the chat row's laptop was not "able now", the default model is node-amd's): the row's
     nodes in its order, the ones that are up first, a sleeping one last (its reservation wakes it,
     Gateway.candidates); one its owner uses (a game) is left out. The first that takes it
     answers, and the answer names the node it stands in for."""

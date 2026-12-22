@@ -163,10 +163,10 @@ describe("the answer", () => {
     const error = {
       code: "node_taken",
       message:
-        "lu-pc was taken by its owner before the answer began; send it again",
+        "node-amd was taken by its owner before the answer began; send it again",
     };
     expect(failedText(error, t)).toBe(
-      "lu-pc wurde belegt (Spiel oder Pause), bevor die Antwort begann. Schick die Nachricht noch einmal: eine andere Maschine antwortet.",
+      "node-amd wurde belegt (Spiel oder Pause), bevor die Antwort begann. Schick die Nachricht noch einmal: eine andere Maschine antwortet.",
     );
     expect(failedText({ code: "node_taken", message: "" }, t)).toBe(
       t("talk.failed"),
