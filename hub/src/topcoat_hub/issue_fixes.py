@@ -519,6 +519,29 @@ def _moved(section: str, src: str, dst: str) -> str:
     return "".join(lines)
 
 
+def rollout_refusal(f: IssueFix) -> tuple[str, str] | None:
+    """Why the click cannot roll this fix out, read from its own diff: it changes the security core,
+    its diff is not whole, or it changes files the overlay cannot carry. ``None`` when it can (the
+    code that runs is checked by :func:`base_refusal`)."""
+    core = core_paths(f.diff)
+    if core:
+        return (
+            "security_core",
+            "the fix changes the hub's security core and goes through the maintainer's "
+            "checkout and a pull request: " + ", ".join(core[:6]),
+        )
+    notes = (f.tests or {}).get("notes") or []
+    if notes:
+        return "diff_incomplete", f"the recorded diff is not whole ({'; '.join(notes)})"
+    refused = overlay_patch(f.diff)[2]
+    if refused:
+        return (
+            "not_overlay",
+            "the fix changes files the hub's overlay cannot carry: " + ", ".join(refused[:6]),
+        )
+    return None
+
+
 def fix_view(f: IssueFix) -> dict[str, Any]:
     return {
         "id": str(f.id),
@@ -2016,26 +2039,10 @@ class FixService:
                 "diff_changed",
                 "the click does not name the diff of this fix: reload it and look again",
             )
-        core = core_paths(fix.diff)
-        if core:
-            raise FixError(
-                409,
-                "security_core",
-                "the fix changes the hub's security core and goes through the maintainer's "
-                "checkout and a pull request: " + ", ".join(core[:6]),
-            )
-        notes = (fix.tests or {}).get("notes") or []
-        if notes:
-            raise FixError(
-                409, "diff_incomplete", f"the recorded diff is not whole ({'; '.join(notes)})"
-            )
-        patch, left_out, refused = overlay_patch(fix.diff)
-        if refused:
-            raise FixError(
-                409,
-                "not_overlay",
-                "the fix changes files the hub's overlay cannot carry: " + ", ".join(refused[:6]),
-            )
+        why = rollout_refusal(fix)
+        if why is not None:
+            raise FixError(409, *why)
+        patch, left_out, _ = overlay_patch(fix.diff)
         if not patch.strip():
             await self._set(
                 fix.id,
