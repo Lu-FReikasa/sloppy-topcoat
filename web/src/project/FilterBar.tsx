@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
@@ -15,6 +15,16 @@ export const SORTS = [
   "done:asc",
   "percent:desc",
 ] as const;
+
+/** What the search box sends: a filter goes to the hub as it is, plain words look for an entry with
+ *  them in its title or text (a number like 2.1 for that entry). Pure. */
+export function searchFilter(text: string): string {
+  const typed = text.trim();
+  if (!typed || /[=<>!&|()]|\slike\s/.test(typed)) return typed;
+  const words = typed.replace(/["\\*\s]+/g, " ").trim();
+  if (!words) return "";
+  return /^\d+(\.\d+)+$/.test(words) ? `q = "${words}"` : `q like "*${words}*"`;
+}
 
 /** The name a saved view is shown under: the built-in ones in the person's language. */
 function viewName(view: ProjectSavedView, t: TFunction): string {
@@ -37,7 +47,7 @@ export function FilterBar({
   onSaveView,
   onDeleteView,
   leading,
-  menuTop,
+  layouts,
   menuBottom,
 }: {
   api: ApiClient;
@@ -52,19 +62,22 @@ export function FilterBar({
   onDeleteView: (view: ProjectSavedView) => void;
   /** A2: what stands before the search in the one row (the "+ New" of the Akte). */
   leading?: ReactNode;
-  /** A2: the top and the end of the "View" menu (the layouts; the board's column limits). */
-  menuTop?: ReactNode;
+  /** The switch between list, table and board, in sight between the search and "View". */
+  layouts?: ReactNode;
+  /** The end of the "View" options (the board's column limits). */
   menuBottom?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState(filter);
+  const [open, setOpen] = useState(false);
+  const optionsId = useId();
   const [help, setHelp] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [picked, setPicked] = useState("");
   const chosen = views.find((v) => v.id === picked);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onApply(text.trim(), sort);
+    onApply(searchFilter(text), sort);
   };
   const showHelp = async () => {
     if (help !== null) return setHelp(null);
@@ -74,7 +87,9 @@ export function FilterBar({
       setHelp("");
     }
   };
-  // A2 (2026-12-18d): one row: "+ New" · search · "View ▾" (layout, sort, saved views, save)
+  // A2 (2026-12-18d): one row: "+ New" · search · layouts · "View ▾". The view's
+  // options (sort, saved views, save) open as a line below the row: as a popup they covered two
+  // columns of the board
   return (
     <div className="project-filterbar">
       <div className="project-headrow">
@@ -118,75 +133,83 @@ export function FilterBar({
             ?
           </button>
         </form>
-        <details className="project-viewmenu">
-          <summary>{t("project.viewMenu")}</summary>
-          <div className="project-viewmenu-body">
-            {menuTop}
-            <label>
-              {t("project.sortLabel")}
-              <select
-                value={
-                  SORTS.includes(sort as (typeof SORTS)[number]) ? sort : ""
+        {layouts}
+        <button
+          type="button"
+          className="project-viewmenu-button"
+          aria-expanded={open}
+          aria-controls={optionsId}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {t("project.viewMenu")}
+        </button>
+      </div>
+      {open && (
+        <div id={optionsId} className="project-viewmenu-body">
+          <label>
+            {t("project.sortLabel")}
+            <select
+              value={
+                SORTS.includes(sort as (typeof SORTS)[number]) ? sort : ""
+              }
+              onChange={(e) => onApply(filter, e.target.value)}
+            >
+              {SORTS.map((s) => (
+                <option key={s || "default"} value={s}>
+                  {t(`project.sorts.${s || "default"}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("project.savedViews")}
+            <select
+              value={picked}
+              onChange={(e) => {
+                setPicked(e.target.value);
+                const v = views.find((x) => x.id === e.target.value);
+                if (v) {
+                  setText(v.filter);
+                  onPickView(v);
                 }
-                onChange={(e) => onApply(filter, e.target.value)}
-              >
-                {SORTS.map((s) => (
-                  <option key={s || "default"} value={s}>
-                    {t(`project.sorts.${s || "default"}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t("project.savedViews")}
-              <select
-                value={picked}
-                onChange={(e) => {
-                  setPicked(e.target.value);
-                  const v = views.find((x) => x.id === e.target.value);
-                  if (v) {
-                    setText(v.filter);
-                    onPickView(v);
-                  }
-                }}
-              >
-                <option value="">{t("project.noSavedView")}</option>
-                {views.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {viewName(v, t)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {chosen && !chosen.builtin && (
-              <button type="button" onClick={() => onDeleteView(chosen)}>
-                {t("project.deleteView")}
-              </button>
-            )}
-            <form
-              className="project-bar"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!title.trim()) return;
-                onSaveView(title.trim());
-                setTitle("");
               }}
             >
-              <input
-                aria-label={t("project.viewName")}
-                placeholder={t("project.viewName")}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                maxLength={80}
-              />
-              <button type="submit" disabled={!title.trim()}>
-                {t("project.saveView")}
-              </button>
-            </form>
-            {menuBottom}
-          </div>
-        </details>
-      </div>
+              <option value="">{t("project.noSavedView")}</option>
+              {views.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {viewName(v, t)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {chosen && !chosen.builtin && (
+            <button type="button" onClick={() => onDeleteView(chosen)}>
+              {t("project.deleteView")}
+            </button>
+          )}
+          <form
+            className="project-bar"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!title.trim()) return;
+              onSaveView(title.trim());
+              setTitle("");
+            }}
+          >
+            <input
+              aria-label={t("project.viewName")}
+              placeholder={t("project.viewName")}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={80}
+            />
+            <button type="submit" disabled={!title.trim()}>
+              {t("project.saveView")}
+            </button>
+          </form>
+          {menuBottom}
+        </div>
+      )}
       {error && (
         <p role="alert" className="project-error">
           {t("project.filterError", { message: error })}
