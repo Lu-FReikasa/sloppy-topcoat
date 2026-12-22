@@ -14,7 +14,7 @@ import (
 
 // net.speed (2026-12-19, issue 2.75, Lu's go-ahead; decision D148): the internet speed of this host's
 // line, measured against a fixed public speed test (Cloudflare's speed.cloudflare.com: plain HTTP
-// endpoints, no program to install, no licence to accept). The caller chooses no host and sends no
+// endpoints, no program to install, no license to accept). The caller chooses no host and sends no
 // data of the person: download and upload carry random bytes. It exists only where the node's
 // environment switches it on (TOPCOAT_SPEEDTEST=cloudflare); one run moves about 60 MB and takes
 // at most about 30 seconds.

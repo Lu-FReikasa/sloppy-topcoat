@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"time"
 )
@@ -61,18 +62,18 @@ func diskThroughput(o Options) fn {
 			first, err := f.Read(buf)
 			n += int64(first)
 			firstWait := time.Since(start)
-			if err != nil && err != io.EOF {
+			if err != nil && !errors.Is(err, io.EOF) {
 				return nil, inputErr("reading stopped: %s", fsReason(err))
 			}
 			flowStart := time.Now()
-			for err != io.EOF && n < limit && time.Now().Before(deadline) {
+			for !errors.Is(err, io.EOF) && n < limit && time.Now().Before(deadline) {
 				if ctx.Err() != nil {
 					return nil, ctx.Err()
 				}
 				var k int
 				k, err = f.Read(buf[:min(int64(len(buf)), limit-n)])
 				n += int64(k)
-				if err != nil && err != io.EOF {
+				if err != nil && !errors.Is(err, io.EOF) {
 					return nil, inputErr("reading stopped: %s", fsReason(err))
 				}
 			}
