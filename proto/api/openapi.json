@@ -21289,7 +21289,7 @@
    },
    "SheetUpdate": {
     "additionalProperties": false,
-    "description": "Only the fields that are present change. ``capo`` keeps the sound (other shapes);\n``transpose`` rewrites the sheet in another key; ``view_transpose`` only remembers the\ntransposition the sheet opens with (the chords stay as stored, 0 is the original key).\n\n``base_version`` is the sheet's ``version`` the change was made on: when the sheet has moved on\nthe change is refused (409 ``sheet_changed``). A new ``text`` replaces the whole sheet, so it must name\none. ``reason`` goes into the history.",
+    "description": "Only the fields that are present change. ``capo`` keeps the sound (other shapes);\n``transpose`` rewrites the sheet in another key; ``view_transpose`` only remembers the\ntransposition the sheet opens with (the chords stay as stored, 0 is the original key).\n\n``base_version`` is the sheet's ``version`` the change was made on: when the sheet has moved on\nthe change is refused (409 ``sheet_changed``). A new ``text`` replaces the whole sheet, so it\nmust name one. ``reason`` goes into the history.",
     "properties": {
      "artist": {
       "anyOf": [

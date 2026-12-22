@@ -337,8 +337,8 @@ class SheetUpdate(BaseModel):
     transposition the sheet opens with (the chords stay as stored, 0 is the original key).
 
     ``base_version`` is the sheet's ``version`` the change was made on: when the sheet has moved on
-    the change is refused (409 ``sheet_changed``). A new ``text`` replaces the whole sheet, so it must name
-    one. ``reason`` goes into the history."""
+    the change is refused (409 ``sheet_changed``). A new ``text`` replaces the whole sheet, so it
+    must name one. ``reason`` goes into the history."""
 
     model_config = ConfigDict(extra="forbid")
 
