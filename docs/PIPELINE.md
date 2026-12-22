@@ -120,9 +120,14 @@ and planned anew with the step that wires it in: green tests with mocks do not s
 An issue whose `run.repo` names a measuring repository (`topcoat-eval-<case>`, `work_repo.py`) is investigated, fixed
 and tested there instead of on the live code. Each such repository has its own origin and worktree in the workshop, so
 several cases go on at once; whole test suites still run one at a time. Such a run is refused every other repository,
-because the live code holds the fix the case asks for. It has no scope for tries or for tests without a click, its fix
-is never rolled out, and a deploy does not make it again. Only the scripts in `scripts/dev/` set `run.repo`; no model is
-offered it.
+also one on GitHub, because the live code holds the fix the case asks for. It has no scope for tries or for tests
+without a click, its fix is never rolled out, and a deploy does not make it again. Only the scripts in `scripts/dev/`
+set `run.repo`; no model is offered it.
+
+The repository is stored with the work, not only known while it runs: an agent run has it in its scope and a draft from
+the moment it is written, so a restart, "continue" or a later change of the issue does not move them to the live code.
+An issue whose settings are written anew keeps its `run.repo` unless the new settings name `repo` themselves (`null`
+takes it away), and the sub-tasks of a measuring task get it too.
 
 ## What the status line says *(#278)*
 
