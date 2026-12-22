@@ -18,6 +18,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, Read, Write};
 use std::sync::Arc;
+use std::time::Instant;
 
 use windows::core::{w, BOOL, PCWSTR, PWSTR};
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
@@ -73,11 +74,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOOLWINDOW,
 };
 
+use crate::focus_read::{focus_chain, Focused};
 use crate::guide::Guides;
-use crate::private_walk::{has_marker, Control, Unread};
-use crate::protocol::{serve, Bounds, Desktop, Element, TreeNode, Window, CLEAR, PRIVATE, UNKNOWN};
+use crate::private_walk::{has_marker, Control, FirstLooks, Unread};
+use crate::protocol::{
+    serve, Bounds, Desktop, Element, TreeNode, Window, CHROMIUM_CLASS, CLEAR, EARLY, PRIVATE,
+    UNKNOWN,
+};
 use crate::registry::{RegKey, RegValue, MAX_SUBKEYS, MAX_VALUES};
 use crate::rules::Rules;
+use crate::tree_read::{window_tree, Cached};
 
 /// The most parents walked from the focused element to the root (D131: all of them are checked).
 const MAX_WALK: usize = 512;
@@ -218,6 +224,8 @@ pub(crate) struct Uia {
     guides: Arc<Guides>,
     /// the windows asked for their tree before (Desktop::first_read)
     seen: RefCell<HashSet<String>>,
+    /// the Chromium-based windows looked through for a private-window marker
+    looks: RefCell<FirstLooks>,
     /// the browsers whose Topcoat extension is connected (#322), filled by browser_win's thread
     pub(crate) browsers: Arc<crate::browser::Browsers>,
 }
@@ -232,6 +240,7 @@ impl Uia {
             rules: Rules::new(&[]),
             guides,
             seen: RefCell::new(HashSet::new()),
+            looks: RefCell::new(FirstLooks::new(SETTLE)),
             browsers: Arc::default(),
         })
     }
@@ -281,35 +290,6 @@ impl Uia {
             .map_err(err)?;
         e.BuildUpdatedCache(&cr).map_err(err)
     }
-
-    /// Appends the cached subtree of `top` in document order, `depth` being top's level. Every
-    /// element is read (the rules check them all); more than MAX_READ is an error.
-    unsafe fn flatten(
-        &self,
-        top: IUIAutomationElement,
-        depth: u32,
-        names: &mut HashMap<u32, String>,
-        out: &mut Vec<TreeNode>,
-    ) -> Result<(), String> {
-        let mut stack = vec![(top, depth)];
-        while let Some((e, d)) = stack.pop() {
-            if out.len() >= MAX_READ {
-                return Err("the window has too many elements to be checked".into());
-            }
-            out.push(cached_node(&e, d, names));
-            // a cache without children answers with an error or an empty array
-            let Ok(children) = e.GetCachedChildren() else {
-                continue;
-            };
-            let n = children.Length().unwrap_or(0);
-            for i in (0..n).rev() {
-                if let Ok(c) = children.GetElement(i) {
-                    stack.push((c, d + 1));
-                }
-            }
-        }
-        Ok(())
-    }
 }
 
 /// An element of the control view, for [`has_marker`].
@@ -353,42 +333,74 @@ impl Control for Walked<'_> {
     }
 }
 
-/// One cached element as a tree node; the name of a password field is never read.
-unsafe fn cached_node(
-    e: &IUIAutomationElement,
-    depth: u32,
-    names: &mut HashMap<u32, String>,
-) -> TreeNode {
-    let is_password = e.CachedIsPassword().map(|b| b.as_bool()).unwrap_or(true);
-    let pid = e.CachedProcessId().map(|p| p as u32).unwrap_or(0);
-    let process = if pid == 0 {
-        String::new()
-    } else {
-        names
-            .entry(pid)
-            .or_insert_with(|| process_name(pid))
-            .clone()
-    };
-    TreeNode {
-        depth,
-        control_type: control_type(e.CachedControlType().map(|c| c.0).unwrap_or(0)).to_string(),
-        name: if is_password {
-            String::new()
-        } else {
-            e.CachedName()
-                .map(|s| String::from_utf16_lossy(&s))
-                .unwrap_or_default()
-        },
-        automation_id: e
-            .CachedAutomationId()
-            .map(|s| String::from_utf16_lossy(&s))
-            .unwrap_or_default(),
-        class: e
-            .CachedClassName()
-            .map(|s| String::from_utf16_lossy(&s))
-            .unwrap_or_default(),
-        process,
-        is_password,
+/// An element of a cached subtree, for [`window_tree`]; `names` keeps the programs already named.
+struct Ahead<'a> {
+    element: IUIAutomationElement,
+    names: &'a RefCell<HashMap<u32, String>>,
+}
+
+/// A read of an element that the rules need; its failure is an error of the whole tree or chain.
+fn needed<T>(r: windows::core::Result<T>) -> Result<T, String> {
+    r.map_err(|e| format!("part of the window cannot be read: {e}"))
+}
+
+impl Cached for Ahead<'_> {
+    /// The name of a password field is never read. A process that cannot be told stays empty,
+    /// which the rules withhold; the automation id and the class are only shown.
+    fn node(&self, depth: u32) -> Result<TreeNode, String> {
+        let e = &self.element;
+        unsafe {
+            let is_password = needed(e.CachedIsPassword())?.as_bool();
+            let pid = e.CachedProcessId().map(|p| p as u32).unwrap_or(0);
+            let process = if pid == 0 {
+                String::new()
+            } else {
+                self.names
+                    .borrow_mut()
+                    .entry(pid)
+                    .or_insert_with(|| process_name(pid))
+                    .clone()
+            };
+            Ok(TreeNode {
+                depth,
+                control_type: control_type(needed(e.CachedControlType())?.0).to_string(),
+                name: if is_password {
+                    String::new()
+                } else {
+                    String::from_utf16_lossy(&needed(e.CachedName())?)
+                },
+                automation_id: e
+                    .CachedAutomationId()
+                    .map(|s| String::from_utf16_lossy(&s))
+                    .unwrap_or_default(),
+                class: e
+                    .CachedClassName()
+                    .map(|s| String::from_utf16_lossy(&s))
+                    .unwrap_or_default(),
+                process,
+                is_password,
+            })
+        }
+    }
+
+    /// An element without children answers with success and no list (an error whose code is S_OK,
+    /// as in [`Walked::found`]) or with an empty one.
+    fn children(&self) -> Result<Vec<Self>, String> {
+        unsafe {
+            let list = match self.element.GetCachedChildren() {
+                Ok(list) => list,
+                Err(e) if e.code().is_ok() => return Ok(Vec::new()),
+                Err(e) => return needed(Err(e)),
+            };
+            (0..needed(list.Length())?)
+                .map(|i| {
+                    Ok(Ahead {
+                        element: needed(list.GetElement(i))?,
+                        names: self.names,
+                    })
+                })
+                .collect()
+        }
     }
 }
 
@@ -762,47 +774,32 @@ impl Desktop for Uia {
                 .automation
                 .GetRootElement()
                 .map_err(|e| format!("UI Automation: {e}"))?;
-            let mut current: IUIAutomationElement = self
-                .automation
-                .GetFocusedElement()
-                .map_err(|e| format!("no focused element: {e}"))?;
-            // The whole way up to the root is read, not only the MAX_CHAIN elements that are sent:
-            // the rules must see the top-level window (a private browser window is known by its
-            // title) also when the focused element sits deep inside a web page. A chain that does
-            // not reach the root within MAX_WALK cannot be checked and is not answered.
-            let mut chain: Vec<Element> = Vec::new();
-            let mut last_hwnd = HWND::default();
-            for _ in 0..MAX_WALK {
-                if self
+            let focused = || {
+                let element = self
                     .automation
-                    .CompareElements(&current, &root)
-                    .map(|b| b.as_bool())
-                    .unwrap_or(false)
-                {
-                    // the last element is the top-level window: its handle for the second
-                    // check, its AppUserModelID for the rules
-                    if let Some(top) = chain.last_mut() {
-                        let hwnd = GetAncestor(last_hwnd, GA_ROOT);
-                        if !hwnd.is_invalid() {
-                            top.handle = format!("{:#x}", hwnd.0 as usize);
-                            top.app_id = app_id(hwnd);
-                        }
-                    }
-                    return Ok(chain);
-                }
-                if let Ok(h) = current.CurrentNativeWindowHandle() {
-                    if !h.is_invalid() {
-                        last_hwnd = h;
-                    }
-                }
-                chain.push(element(&current));
-                match walker.GetParentElement(&current) {
-                    Ok(parent) => current = parent,
-                    // a parent that cannot be read leaves the window unchecked: no answer
-                    Err(e) => return Err(format!("the focus chain breaks off: {e}")),
-                }
+                    .GetFocusedElement()
+                    .map_err(|e| format!("no focused element: {e}"))?;
+                Ok(Above {
+                    automation: &self.automation,
+                    walker: &walker,
+                    root: &root,
+                    element,
+                })
+            };
+            let mut chain = focus_chain(focused, MAX_WALK)?;
+            // the last element is the top-level window: its handle for the second check, its
+            // AppUserModelID for the rules
+            let hwnd = chain
+                .iter()
+                .rev()
+                .find_map(|e| parse_handle(&e.handle))
+                .map(|h| GetAncestor(h, GA_ROOT))
+                .filter(|h| !h.is_invalid());
+            if let Some(top) = chain.last_mut() {
+                top.handle = hwnd.map_or_else(String::new, |h| format!("{:#x}", h.0 as usize));
+                top.app_id = hwnd.map_or_else(String::new, |h| app_id(h));
             }
-            Err("the focus chain is too deep to be checked".into())
+            Ok(chain)
         }
     }
 
@@ -823,8 +820,20 @@ impl Desktop for Uia {
                 Some(line) if self.rules.private_command_line(&line) => return PRIVATE.into(),
                 Some(_) => {}
             }
+            let window = (hwnd.0 as usize, pid);
+            // a class that cannot be read may be that one
+            let class = class_name(hwnd);
+            let chromium = class.is_empty() || class.eq_ignore_ascii_case(CHROMIUM_CLASS);
+            if chromium && self.looks.borrow().waiting(window, Instant::now()) {
+                return EARLY.into();
+            }
             match self.private_control(hwnd) {
                 Some(true) => PRIVATE.into(),
+                Some(false)
+                    if chromium && !self.looks.borrow_mut().counts(window, Instant::now()) =>
+                {
+                    EARLY.into()
+                }
                 Some(false) => CLEAR.into(),
                 None => UNKNOWN.into(),
             }
@@ -838,27 +847,28 @@ impl Desktop for Uia {
                 .automation
                 .ElementFromHandle(hwnd)
                 .map_err(|e| format!("UI Automation: {e}"))?;
-            let mut names = HashMap::new();
-            let mut out = Vec::new();
-            self.flatten(self.cached_subtree(&root)?, 0, &mut names, &mut out)?;
+            let names = RefCell::default();
+            let ahead = |e: &IUIAutomationElement| {
+                self.cached_subtree(e).map(|element| Ahead {
+                    element,
+                    names: &names,
+                })
+            };
             // A Chromium frame may hold no page (the spike: Edge gave only its frame). Its render
             // widget child is the page's own entry point; asking it is what a screen reader does.
-            if !out.iter().any(|n| n.control_type == "Document") {
+            let page = || {
                 let mut widget = HWND::default();
                 let _ = EnumChildWindows(
                     Some(hwnd),
                     Some(find_render_widget),
                     LPARAM(&mut widget as *mut HWND as isize),
                 );
-                if !widget.is_invalid() {
-                    if let Ok(page) = self.automation.ElementFromHandle(widget) {
-                        if let Ok(cached) = self.cached_subtree(&page) {
-                            self.flatten(cached, 1, &mut names, &mut out)?;
-                        }
-                    }
+                if widget.is_invalid() {
+                    return Ok(None);
                 }
-            }
-            Ok(out)
+                ahead(&needed(self.automation.ElementFromHandle(widget))?).map(Some)
+            };
+            window_tree(ahead(&root)?, page, MAX_READ)
         }
     }
 
@@ -871,7 +881,11 @@ impl Desktop for Uia {
     }
 
     fn settle(&self) {
-        std::thread::sleep(SETTLE);
+        // a sleep can end a little early on Windows; `looks` measures the same time
+        let start = Instant::now();
+        while let Some(left) = SETTLE.checked_sub(start.elapsed()).filter(|d| !d.is_zero()) {
+            std::thread::sleep(left);
+        }
     }
 
     fn guides(&self) -> &Guides {
@@ -1033,33 +1047,59 @@ fn reg_value(name: String, kind: REG_VALUE_TYPE, b: &[u8]) -> RegValue {
     }
 }
 
-/// One element's control type, name, automation id, class, program and password flag; never its
-/// value.
-unsafe fn element(e: &IUIAutomationElement) -> Element {
-    let is_password = e.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(true);
-    Element {
-        control_type: control_type(e.CurrentControlType().map(|c| c.0).unwrap_or(0)).to_string(),
-        name: if is_password {
-            String::new()
-        } else {
-            e.CurrentName()
-                .map(|s| String::from_utf16_lossy(&s))
-                .unwrap_or_default()
-        },
-        automation_id: e
-            .CurrentAutomationId()
-            .map(|s| String::from_utf16_lossy(&s))
-            .unwrap_or_default(),
-        class: e
-            .CurrentClassName()
-            .map(|s| String::from_utf16_lossy(&s))
-            .unwrap_or_default(),
-        process: e
-            .CurrentProcessId()
-            .map(|p| process_name(p as u32))
-            .unwrap_or_default(),
-        is_password,
-        ..Element::default()
+/// An element on the way up from the focus, for [`focus_chain`].
+struct Above<'a> {
+    automation: &'a IUIAutomation,
+    walker: &'a IUIAutomationTreeWalker,
+    root: &'a IUIAutomationElement,
+    element: IUIAutomationElement,
+}
+
+impl Focused for Above<'_> {
+    /// When this cannot be told, the way up goes on; above the desktop it breaks off.
+    fn is_desktop(&self) -> bool {
+        unsafe { self.automation.CompareElements(&self.element, self.root) }
+            .is_ok_and(|b| b.as_bool())
+    }
+
+    /// Control type, name, automation id, class, program, password flag and own window; never the
+    /// value. A process that cannot be told stays empty, which the rules withhold; the automation
+    /// id is only shown.
+    fn element(&self) -> Result<Element, String> {
+        let e = &self.element;
+        unsafe {
+            let is_password = needed(e.CurrentIsPassword())?.as_bool();
+            Ok(Element {
+                control_type: control_type(needed(e.CurrentControlType())?.0).to_string(),
+                name: if is_password {
+                    String::new()
+                } else {
+                    String::from_utf16_lossy(&needed(e.CurrentName())?)
+                },
+                automation_id: e
+                    .CurrentAutomationId()
+                    .map(|s| String::from_utf16_lossy(&s))
+                    .unwrap_or_default(),
+                class: String::from_utf16_lossy(&needed(e.CurrentClassName())?),
+                process: e
+                    .CurrentProcessId()
+                    .map(|p| process_name(p as u32))
+                    .unwrap_or_default(),
+                is_password,
+                handle: e
+                    .CurrentNativeWindowHandle()
+                    .ok()
+                    .filter(|h| !h.is_invalid())
+                    .map_or_else(String::new, |h| format!("{:#x}", h.0 as usize)),
+                ..Element::default()
+            })
+        }
+    }
+
+    fn parent(&self) -> Result<Self, String> {
+        let element = unsafe { self.walker.GetParentElement(&self.element) }
+            .map_err(|e| format!("the focus chain breaks off: {e}"))?;
+        Ok(Above { element, ..*self })
     }
 }
 

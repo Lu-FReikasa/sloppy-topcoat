@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { usePoll } from "../data/usePoll";
-import type { OverviewData, RunningData } from "./types";
+import type { OverviewCount, OverviewData, RunningData } from "./types";
 
 const POLL_MS = 30_000;
 const RUNNING_MS = 5_000;
@@ -70,8 +70,11 @@ export function useRunning(api: ApiClient, tick: number): Look<RunningData> {
   return useAnswer(ask, tick, RUNNING_MS);
 }
 
-/** The number beside "Overview": the length of the block "Waiting for you" (the hub counts it). */
-export function useWaitingCount(api: ApiClient, tick: number): number {
+const NOTHING: OverviewCount = { waiting: 0, notices: 0 };
+
+/** The marks beside "Overview": the length of the block "Waiting for you", and whether something
+ *  stands under "Failures and reminders" (the hub counts both). */
+export function useWaitingCount(api: ApiClient, tick: number): OverviewCount {
   const ask = useCallback(() => api.overviewCount(), [api]);
-  return useAnswer(ask, tick, POLL_MS).data?.waiting ?? 0;
+  return useAnswer(ask, tick, POLL_MS).data ?? NOTHING;
 }

@@ -266,6 +266,8 @@ def _part(
             count=n,
             chords=any(ln.chords for ln in part.lines),
         )
+        if n:  # all of them, however many: the note leaves nothing of the part unsaid
+            note["lines"] = (after if i is None else before)["sections"][at]["lines"]
         return {"state": op, "old": i, "new": j, "lines": lines}, [note]
     old, new = a.sections[i], b.sections[j]
     notes = []
