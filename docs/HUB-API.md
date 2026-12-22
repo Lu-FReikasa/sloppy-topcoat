@@ -915,6 +915,7 @@ oldest first (at most 50; 404 for a conversation that is not the person's): `id`
 stands after the last message written before it), `summary` (a finished order's result as `result_forms.for_secretary`
 lets it into the secretary's conversation, else `null`), `withheld` (the private kinds the filter found),
 `direct_conversation_id` and `release_for`: the order's task when it proposed a folder release (D137), else `null`.
+`awaits_click` is true while a change the order proposed waits for the person's click.
 An order at work carries `step {code, node}`: `queued`, `waking`, `loading`, `reading`, `writing` or `working`.
 The event `order_changed {id, conversation_id, status}` on the GUI stream says that an order was made or changed
 its state, once that is stored.
@@ -953,9 +954,13 @@ no title); a body that breaks the field limits is FastAPI's plain 422.
 - **History.** `GET /api/sheets/{id}/history` → `{versions: [{number, title, artist, key, capo, version_note,
   author person|agent|research|restore|hub, reason, restored_from, conversation_id, message_id, proposal_id,
   at}]}`, newest first. `GET /api/sheets/{id}/history/{number}?against=n` → that version plus `chordpro`,
-  `against` and `diff` (unified diff lines from version `against`, by default the one before; the first
-  version has `against: null`). `POST /api/sheets/{id}/history/{number}/restore {base_version}` → the sheet, as a
+  `against`, `diff` (unified diff lines from version `against`, by default the one before; the first
+  version has `against: null`) and `change`, the same difference as data (`docs/SHEETS.md`, "A change in words"). `POST /api/sheets/{id}/history/{number}/restore {base_version}` → the sheet, as a
   new version (`409 sheet_changed` on an outdated base).
+- **Proposed change.** `GET /api/sheets/proposed/{proposal_id}` → `{sheet_id, title, state, version, change,
+  proposal}` for a `sheet_edit` of the person (else `404`). `state`: `open`, `changed` (the sheet moved on, the click
+  would be refused), `gone`, `saved` (`version` is the entry it made) or `closed`. It reads only; the click stays
+  `POST /api/agent/proposals/{id}/execute`, with its own checks.
 - **Trash.** `GET /api/sheets/trash` → `{sheets: [summary + deleted_at]}`; `POST /api/sheets/trash/{id}/restore` →
   the sheet, back with its history; `DELETE /api/sheets/trash/{id}` → `204`, gone for good with its history.
 - **Compare.** `GET /api/sheets/{id}/compare?source=n` (index into `source_list`) or `?other={sheet id}`

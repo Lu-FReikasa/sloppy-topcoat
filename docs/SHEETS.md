@@ -55,6 +55,15 @@ history is the texts *one* sheet had. The GUI calls it "History" ("Verlauf") and
 - Deleting puts a sheet into the trash, where nothing but the trash routes finds it. It comes back with
   its history, or is deleted for good by the person. Nothing empties the trash by itself.
 
+**A change in words.** `sheets/changes.py` compares two texts of a sheet part by part and line by line and
+answers with data, not sentences: the fields, parts, repeats, lines, chords and comments that changed, a
+transposition of the whole song as one note (the lines are then compared after the move), and what stayed the
+same. With another capo the chords are named as they sound. The GUI puts it into words
+(`web/src/shell/changeWords.ts`), so the list on an approval card is never the model's. `complete: false` means
+that the reader cannot tell the two texts apart although they differ; the GUI then says so and shows the text
+diff. The approval card, the sheet's window (`#/sheets/{id}/proposal/{proposal}`) and the history draw the same
+answer. A proposed change is shown with "not saved yet"; the stage and the print never show marks.
+
 **Limits.** A sheet text is at most 100 000 characters (`MAX_TEXT`); a setlist holds at most 200 songs
 (`MAX_ITEMS`), a person at most 500 setlists (`MAX_SETLISTS`).
 
