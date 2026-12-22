@@ -237,3 +237,26 @@ func TestDocsCapabilitiesAreOnlyOfferedWithARoot(t *testing.T) {
 		t.Fatal("not offered with a released directory")
 	}
 }
+
+// docs.read refuses a file over the limit, so docs.list says which ones: the hub skips them
+// instead of asking.
+func TestDocsListMarksFilesThatAreTooLarge(t *testing.T) {
+	dir := t.TempDir()
+	for name, size := range map[string]int{"big.md": maxDocsFileBytes + 1, "fits.md": maxDocsFileBytes} {
+		if err := os.WriteFile(filepath.Join(dir, name), make([]byte, size), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := Options{DocsRoots: []string{dir}}
+	out, err := invoke(t, o, "docs.list", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range out["files"].([]any) {
+		f := raw.(map[string]any)
+		_, readErr := invoke(t, o, "docs.read", fmt.Sprintf(`{"path":%q}`, f["path"]))
+		if marked := f["too_large"] == true; marked != (readErr != nil) || marked != (f["path"] == "big.md") {
+			t.Fatalf("%v: too_large %v, docs.read says %v", f["path"], f["too_large"], readErr)
+		}
+	}
+}

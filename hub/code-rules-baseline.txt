@@ -93,7 +93,6 @@ src/topcoat_hub/gateway.py: long-function Gateway._make_room (81)
 src/topcoat_hub/gateway.py: long-function Gateway._nodes (80)
 src/topcoat_hub/gateway.py: long-function Gateway._start (176)
 src/topcoat_hub/gateway.py: long-function Gateway.call_streamed (68)
-src/topcoat_hub/gateway.py: long-function Gateway.ensure_loaded (71)
 src/topcoat_hub/gateway.py: long-function Gateway.upsize (66)
 src/topcoat_hub/gateway.py: open-loop Gateway._start.make_body.body_iter
 src/topcoat_hub/gateway.py: open-loop Gateway._wake_and_wait
