@@ -309,7 +309,10 @@ def test_an_admin_sees_a_model_node_without_tools_and_is_told_it_works(
 ) -> None:
     from tests.fakenode import online_node
 
-    online_node(client, connect, "node-laptop", loaded=["small-model"])
+    node = online_node(client, connect, "node-laptop", loaded=["small-model"])
+    node.loaded[0]["ram_used_mb"] = 3000
+    node.heartbeat()
+    client.portal.call(asyncio.sleep, 0.2)
     out = state(client, admin(), what="nodes")
     assert out["connected_servers_with_tools_you_may_run"] == []  # it offers no tools
     machine = next(m for m in out["all_machines"] if m["node"] == "node-laptop")
@@ -321,6 +324,8 @@ def test_an_admin_sees_a_model_node_without_tools_and_is_told_it_works(
     full = state(client, admin(), what="nodes", id="node-laptop")["all_machines"]
     assert [m["node"] for m in full] == ["node-laptop"]  # one machine, in full
     assert [m["name"] for m in full[0]["loaded_models"]] == ["small-model"]
+    # the part of the machine's RAM in use that is the model itself: not a machine at its limit
+    assert full[0]["loaded_models"][0]["ram_used_mb"] == 3000
     assert full[0]["tools_you_may_run"] == 0
     assert {"cpu", "cpu_util_percent", "ram_total_mb", "ram_used_mb", "gpus", "loading"} <= set(
         full[0]
@@ -330,6 +335,27 @@ def test_an_admin_sees_a_model_node_without_tools_and_is_told_it_works(
     # someone who is no admin does not get the list of the hub's machines
     bob_id, _ = make_user(migrated_db, "bob2")
     assert "all_machines" not in state(client, Caller(bob_id, False, "agent"), what="nodes")
+
+
+def test_the_machines_come_first_and_one_machine_brings_only_its_own_tools(
+    client: TestClient, connect, monkeypatch
+) -> None:
+    """Live F8 u-v1222: the machine asked for stood behind the tool lists of all the others."""
+    from tests.fakenode import online_node
+
+    for name in ("node-a", "node-b"):
+        online_node(client, connect, name)
+
+    async def usable(_caller: Any) -> list[dict[str, Any]]:
+        return [{"node": n, "capability": "docker.ps"} for n in ("node-a", "node-b")]
+
+    monkeypatch.setattr(client.app.state.topcoat_self.tools, "usable_tools", usable)
+    everything = state(client, admin(), what="nodes")
+    assert next(iter(everything)) == "all_machines"
+    servers = "connected_servers_with_tools_you_may_run"
+    assert [r["node"] for r in everything[servers]] == ["node-a", "node-b"]
+    one = state(client, admin(), what="nodes", id="node-b")
+    assert [r["node"] for r in one[servers]] == ["node-b"]
 
 
 def test_a_model_node_that_is_gone_shows_as_offline_not_as_working(

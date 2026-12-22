@@ -105,6 +105,13 @@ export interface RunningData {
   machines: MachineLine[];
 }
 
+/** The marks beside "Overview" (hub GET /api/overview/count): the lengths of two of its groups. */
+export interface OverviewCount {
+  waiting: number;
+  /** Shown as a dot, never as a number. */
+  notices: number;
+}
+
 export interface OverviewData {
   /** What holds work up: a card, a question back, a finished change. The only group with a number. */
   waiting: WaitingItem[];

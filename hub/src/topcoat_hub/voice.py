@@ -53,6 +53,7 @@ from topcoat_hub.voice_dialogue import (
     keep_message,
     role_of,
 )
+from topcoat_hub.voice_pronunciation import respell
 
 log = logging.getLogger(__name__)
 
@@ -174,6 +175,9 @@ class VoiceService:
         # (D127 V2, #438; main wires the live settings ``voice_route_hold_ms``/``voice_pause_ms``)
         self.hold_ms: Callable[[], int] = lambda: ROUTE_HOLD_MS
         self.pause_ms: Callable[[], int] = lambda: PAUSE_MS
+        # are English computing words respelled for a German voice (main wires the live setting
+        # ``voice_pronunciation``)?
+        self.pronunciation: Callable[[], bool] = lambda: False
         # the event bus (main): a late answer told in the inbox wakes the person's GUI
         self.bus: Any = None
         # answers that went on in the background and are announced when they end
@@ -270,7 +274,12 @@ class VoiceService:
         """One piece (at most 600 characters) as a WAV, on ``node`` when it offers voice.speak to
         this person. A persona's voice that the node does not have is not a failure: the node's own
         voice speaks then."""
-        tool_input: dict[str, Any] = {"text": text[:MAX_PIECE_CHARS]}
+        text = text[:MAX_PIECE_CHARS]
+        if self.pronunciation():
+            said = respell(text, voice)
+            # a respelling may be longer; past the node's limit the piece would lose its end
+            text = said if len(said) <= MAX_PIECE_CHARS else text
+        tool_input: dict[str, Any] = {"text": text}
         if voice:
             tool_input["voice"] = voice
         try:

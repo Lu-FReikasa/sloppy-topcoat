@@ -61,6 +61,9 @@ pub struct Bounds {
 pub const CLEAR: &str = "clear";
 pub const PRIVATE: &str = "private";
 pub const UNKNOWN: &str = "unknown";
+/// Not decided yet: a Chromium-based window that may still be building its tree. Withheld like
+/// [`UNKNOWN`]; asked again after [`Desktop::settle`].
+pub const EARLY: &str = "early";
 
 /// One top-level window by roughly the Alt+Tab rule. `class` is its window class, `app_id` its
 /// AppUserModelID (Firefox gives private windows their own) and `private_check` the answer of the
@@ -215,7 +218,8 @@ pub trait Desktop {
     /// The second check for private windows, beyond the title (D131, #344): [`PRIVATE`] when the
     /// window's program was started for private browsing or the window shows a private-mode
     /// control, [`CLEAR`] when it was looked at whole and shows none, [`UNKNOWN`] when it could
-    /// not be looked at whole. Asked only for the windows the rules want it for.
+    /// not be looked at whole, [`EARLY`] when a Chromium-based window has to be looked at once
+    /// more. Asked only for the windows the rules want it for.
     fn private_check(&self, handle: &str) -> String;
     /// The UI Automation tree of one top-level window, in document order, every element of it
     /// (the rules check them all before they cut). An error when it cannot be read whole.
@@ -238,8 +242,27 @@ pub trait Desktop {
 }
 
 /// The window class of every Chromium-based program (Chrome, Edge, Electron).
-const CHROMIUM_CLASS: &str = "Chrome_WidgetWin_1";
+pub(crate) const CHROMIUM_CLASS: &str = "Chrome_WidgetWin_1";
 const DOCUMENT: &str = "Document";
+
+/// The second check of these windows, in their order. Those that answer [`EARLY`] are asked once
+/// more after one wait for all of them.
+fn private_checks(handles: &[String], desktop: &dyn Desktop) -> Vec<String> {
+    let mut checks: Vec<String> = handles.iter().map(|h| desktop.private_check(h)).collect();
+    if checks.iter().any(|c| c == EARLY) {
+        desktop.settle();
+        for (check, handle) in checks.iter_mut().zip(handles) {
+            if check == EARLY {
+                *check = desktop.private_check(handle);
+            }
+        }
+    }
+    checks
+}
+
+fn private_check(handle: &str, desktop: &dyn Desktop) -> String {
+    private_checks(&[handle.to_string()], desktop).remove(0)
+}
 
 /// `tree`: the window must be one `windows` lists now and passes the same rules (its program,
 /// title, AppUserModelID and second check); then its tree is read, checked whole and cut.
@@ -268,7 +291,7 @@ pub(crate) fn listed_window(
     };
     // an unverified browser is withheld whole (#362): no need to look into it
     if rules.needs_private_check(&w.process, &w.class) && !rules.unverified_browser(&w.process) {
-        w.private_check = desktop.private_check(&w.handle);
+        w.private_check = private_check(&w.handle, desktop);
     }
     if rules.window_withheld(&w) {
         reply.withheld = 1;
@@ -347,13 +370,17 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
     match req.op.as_str() {
         "windows" => match desktop.windows() {
             Ok(mut all) => {
-                for w in all.iter_mut() {
-                    // an unverified browser is withheld whole: no need to look into it
-                    if rules.needs_private_check(&w.process, &w.class)
-                        && !rules.unverified_browser(&w.process)
-                    {
-                        w.private_check = desktop.private_check(&w.handle);
-                    }
+                // an unverified browser is withheld whole: no need to look into it
+                let mut asked: Vec<&mut Window> = all
+                    .iter_mut()
+                    .filter(|w| {
+                        rules.needs_private_check(&w.process, &w.class)
+                            && !rules.unverified_browser(&w.process)
+                    })
+                    .collect();
+                let handles: Vec<String> = asked.iter().map(|w| w.handle.clone()).collect();
+                for (w, check) in asked.iter_mut().zip(private_checks(&handles, desktop)) {
+                    w.private_check = check;
                 }
                 let (kept, withheld, unverified) = rules.filter_windows(all);
                 reply.windows = Some(kept);
@@ -373,7 +400,7 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
                         .any(|e| rules.needs_private_check(&e.process, &e.class))
                 {
                     if let Some(top) = chain.last_mut() {
-                        top.private_check = desktop.private_check(&top.handle);
+                        top.private_check = private_check(&top.handle, desktop);
                     }
                 }
                 match rules.filter_focus(chain) {
@@ -515,6 +542,8 @@ mod tests {
         focus: Vec<Element>,
         /// the second check's answer per window handle; the handles asked are kept
         checks: Vec<(&'static str, &'static str)>,
+        /// the windows whose second check is early until the helper has waited
+        early: Vec<&'static str>,
         asked: std::cell::RefCell<Vec<String>>,
         /// the trees a window gives, one per read (the last one again when they run out)
         trees: std::cell::RefCell<Vec<Vec<TreeNode>>>,
@@ -535,6 +564,9 @@ mod tests {
         }
         fn private_check(&self, handle: &str) -> String {
             self.asked.borrow_mut().push(handle.to_string());
+            if self.settled.get() == 0 && self.early.contains(&handle) {
+                return EARLY.into();
+            }
             self.checks
                 .iter()
                 .find(|(h, _)| *h == handle)
@@ -630,6 +662,7 @@ mod tests {
                 },
             ],
             checks: Vec::new(),
+            early: Vec::new(),
             asked: std::cell::RefCell::new(Vec::new()),
             trees: std::cell::RefCell::new(Vec::new()),
             reads: std::cell::Cell::new(0),
@@ -721,6 +754,32 @@ mod tests {
         assert_eq!(*f.asked.borrow(), vec!["0x1", "0x2", "0x3"]);
         assert_eq!(got[0]["windows"][0]["private_check"], CLEAR);
         assert!(got[0]["windows"][1].get("private_check").is_none());
+    }
+
+    #[test]
+    fn windows_that_may_still_build_their_tree_are_looked_at_again_after_one_wait() {
+        let mut f = fake();
+        f.windows = vec![
+            browser("0x1", "main.rs - Code"),
+            browser("0x2", "Bank - Browser"),
+            browser("0x3", "News - Browser"),
+        ];
+        f.checks = vec![("0x1", CLEAR), ("0x2", PRIVATE), ("0x3", CLEAR)];
+        f.early = vec!["0x1", "0x2"];
+        let got = ask(&f, "{\"v\":1,\"op\":\"windows\"}\n");
+        let kept = got[0]["windows"].as_array().unwrap();
+        assert_eq!(kept.len(), 2);
+        assert_eq!(kept[0]["title"], "main.rs - Code");
+        assert_eq!(got[0]["withheld"], 1);
+        assert_eq!(f.settled.get(), 1, "one wait for all of them");
+        assert_eq!(*f.asked.borrow(), vec!["0x1", "0x2", "0x3", "0x1", "0x2"]);
+
+        // a tree waits the same way
+        f.settled.set(0);
+        f.trees = std::cell::RefCell::new(vec![vec![node(0, DOCUMENT, "Bank", "app.exe")]]);
+        let got = ask(&f, &tree_request("0x2"));
+        assert_eq!((&got[0]["withheld"], f.reads.get()), (&1.into(), 0));
+        assert_eq!(f.settled.get(), 1);
     }
 
     #[test]

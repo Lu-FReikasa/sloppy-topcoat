@@ -276,6 +276,8 @@ class Settings(BaseSettings):
     # hold), and this much quiet ends an utterance of the person
     voice_route_hold_ms: int = 2500
     voice_pause_ms: int = 700
+    # English computing words are respelled for a German Piper voice (voice_pronunciation.py)
+    voice_pronunciation: bool = False
     # the models can read images, so the agent is offered browser.shot (E6-02); the hub cannot tell
     browser_shot_allowed: bool = False
     agent_model_timeout_seconds: float = 300.0  # the coordinator's planning calls only

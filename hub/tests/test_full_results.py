@@ -270,3 +270,35 @@ async def test_a_deleted_result_is_still_known_from_its_report(client: TestClien
         # a hub that starts afterwards has nothing kept from before
         known = await internal_names.read(db, internal_names.ResultHosts(), DEV_ADMIN_ID)
     assert {"pve1", "nas7"} <= known
+
+
+async def test_the_state_of_an_order_that_read_the_screen_has_no_brief_in_an_unmarked_chat(
+    client: TestClient,
+) -> None:
+    """D131: "how far is it?" and the Kurzlage write into an answer that carries no mark."""
+    akte = await _akte(client)
+    handed, fake, conv = await _hand_on_into(client, akte.id)
+    await _deliver(client, handed, fake)
+    sm = client.app.state.sessionmaker
+
+    async def told() -> tuple[str, str]:
+        async with sm() as db:
+            lines = await secretary.kurzlage_lines(db, DEV_ADMIN_ID, akte.id)
+        return await secretary.status_lines(sm, DEV_ADMIN_ID, conv), "\n".join(lines)
+
+    assert all("Two of three machines" in text for text in await told())
+    request = await _service(client, fake).store.get_node(DEV_ADMIN_ID, handed.message.id)
+    async with sm() as db:
+        db.add(
+            ToolCall(
+                user_id=DEV_ADMIN_ID, node_name="n", input={}, via="agent",
+                capability="desktop.windows", task_id=request.task_id, ok=True,
+            )
+        )  # fmt: skip
+        await db.commit()
+    for text in await told():
+        assert "Two of three machines" not in text and "done" in text
+    async with sm() as db:
+        await ChatStore(db, DEV_ADMIN_ID).add_message(conv, "assistant", "seen", screen_read=True)
+        await db.commit()
+    assert "Two of three machines" in (await told())[0]
