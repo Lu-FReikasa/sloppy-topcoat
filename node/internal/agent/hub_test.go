@@ -30,8 +30,10 @@ import (
 )
 
 const (
-	testNodeID  = "3f0c2a4e-8a51-4b7e-9a0e-1f2d3c4b5a60"
-	waitTimeout = 5 * time.Second
+	testNodeID = "3f0c2a4e-8a51-4b7e-9a0e-1f2d3c4b5a60"
+	// waitTimeout only runs out when something is broken. Applying a config syncs its file to the
+	// disk, and that one call took 21 s on a Windows CI runner (ledger #586).
+	waitTimeout = 60 * time.Second
 )
 
 // testKey is the node key the fake hub knows the public half of.
