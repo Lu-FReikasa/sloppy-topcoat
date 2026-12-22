@@ -17,6 +17,7 @@ from topcoat_hub.gateway import (
     Candidate,
     Gateway,
     GatewayError,
+    NodeOffline,
     background_work,
 )
 from topcoat_hub.job_queue import PRIORITY_CHAT
@@ -71,8 +72,10 @@ def offer(slots: int | None, rank: int = RANK_LOADED) -> Candidate:
 
 
 async def ask(gateway: Gateway, name: str) -> None:
+    # a request nobody wakes leaves the loop idle: this ends it before the harder time_limit does
     with pytest.raises(GatewayError) as caught:
-        await gateway._forward_once(name, "POST", "/v1/embeddings", {}, "", 0, None)
+        async with asyncio.timeout(2):
+            await gateway._forward_once(name, "POST", "/v1/embeddings", {}, "", 0, None)
     assert caught.value.code == "test_end"
 
 
@@ -146,3 +149,16 @@ async def test_the_end_of_an_old_request_does_not_bring_its_old_slot_count_back(
     await old
     assert gateway._slot(NODE).capacity == 2
     assert gateway._slot(NODE).running() == [1, 0, 0]
+
+
+async def test_the_start_of_an_old_request_does_not_bring_its_old_slot_count_back() -> None:
+    gateway = SlotGateway()
+    gateway._slot(NODE, 2)  # a newer request brought the news while this one was on its way
+    gateway.sessions = SimpleNamespace(get=lambda _: None)  # type: ignore[assignment]
+    assert gateway._slot(NODE).try_acquire(PRIORITY_CHAT)  # the place the queue gave it
+    with pytest.raises(NodeOffline):
+        await Gateway._start(
+            gateway, offer(1), "old", "POST", "/v1/embeddings", b"", "", PRIORITY_CHAT, 0.0
+        )
+    assert gateway._slot(NODE).capacity == 2
+    assert gateway._slot(NODE).running() == [0, 0, 0]
