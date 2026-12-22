@@ -19,7 +19,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import knowledge_directory as kdir
@@ -103,6 +103,45 @@ class KnowledgeError(Exception):
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
+
+
+class FileRefused(KnowledgeError):
+    """The node answered, but does not give this one file (too large, no permission, gone since
+    the listing). The other files of the source are not affected."""
+
+
+# the node's codes that speak of the one file asked for (docs.read: not available, too large); any
+# other (busy, timeout, canceled) speaks of the node now and ends the run, or a busy node would
+# leave a source "ready" that names readable files as unreadable
+FILE_REFUSALS = ("capability_failed", "invalid_args")
+# how many of the files that could not be read a source names
+UNREADABLE_NAMED = 3
+
+
+def _unreadable_note(paths: list[str]) -> str | None:
+    """What a source says about files that could not be read; ``None`` when all could."""
+    if not paths:
+        return None
+    named = ", ".join(paths[:UNREADABLE_NAMED])
+    more = len(paths) - UNREADABLE_NAMED
+    return (
+        f"{len(paths)} file(s) could not be read and were skipped (larger than 1 MiB, no "
+        f"permission, or gone): {named}" + (f" and {more} more" if more > 0 else "")
+    )
+
+
+async def sweep_interrupted(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
+    """At startup: a source that was being indexed when the hub died. Nothing is indexing it any
+    more, and "indexing" would refuse every new run; indexing only reads, so the next periodic run
+    or the person's click does it again."""
+    async with sessionmaker() as db:
+        result = await db.execute(
+            update(KnowledgeSource)
+            .where(KnowledgeSource.status == "indexing")
+            .values(status="error", error="interrupted by a restart of the hub")
+        )
+        await db.commit()
+    return int(result.rowcount or 0)  # type: ignore[attr-defined]
 
 
 def _is_directory(path: str) -> bool:
@@ -413,6 +452,9 @@ class KnowledgeService:
                         "path": path,
                         "size": int(f.get("size") or 0),
                         "mtime": int(f.get("mtime") or 0),
+                        # a node before the mark lists the size only
+                        "too_large": bool(f.get("too_large"))
+                        or int(f.get("size") or 0) > rules.MAX_FILE_BYTES,
                     }
                 )
             if not out.get("truncated"):
@@ -434,7 +476,8 @@ class KnowledgeService:
             )
             if not result.get("ok"):
                 err = result.get("error") or {}
-                raise KnowledgeError(502, "read_failed", err.get("message") or "docs.read failed")
+                refused = FileRefused if err.get("code") in FILE_REFUSALS else KnowledgeError
+                raise refused(502, "read_failed", err.get("message") or "docs.read failed")
             out = result.get("output") or {}
             parts.append(str(out.get("content") or ""))
             nxt = out.get("next_offset")
@@ -467,17 +510,20 @@ class KnowledgeService:
             source = await store.own_source(source_id)
             if source is None:
                 return
+            name = source.name
             await store.update_source(source_id, status="indexing", error=None)
             try:
                 await self._run(owner, store, source)
             except KnowledgeError as exc:
-                log.warning("knowledge: %s failed: %s", source.name, exc.message)
+                log.warning("knowledge: %s failed: %s", name, exc.message)
                 await store.update_source(source_id, status="error", error=exc.message)
             except asyncio.CancelledError:
+                await db.rollback()
                 await store.update_source(source_id, status="error", error="interrupted")
                 raise
             except Exception:
-                log.exception("knowledge: indexing %s crashed", source.name)
+                log.exception("knowledge: indexing %s crashed", name)
+                await db.rollback()  # after a database error the session takes nothing else
                 await store.update_source(
                     source_id, status="error", error="unexpected error; see the hub log"
                 )
@@ -498,6 +544,7 @@ class KnowledgeService:
         blocked_total = 0
         mirrored = await self.mirror.known(owner, str(source.id)) if self.mirror else {}
         mirror_files: dict[str, str] = {}
+        unreadable: list[str] = []
         for f in listed:
             old = known.get(f["path"])
             is_directory = _is_directory(f["path"])
@@ -515,7 +562,16 @@ class KnowledgeService:
             ):
                 blocked_total += len(old.blocked)
                 continue
-            text = await self._read(owner, source, f["path"])
+            try:
+                if f["too_large"]:
+                    raise FileRefused(413, "too_large", "the file is larger than 1 MiB")
+                text = await self._read(owner, source, f["path"])
+            except FileRefused as exc:
+                # one file never stops the others; what an earlier run indexed of it stays
+                log.warning("knowledge: %s: %s skipped: %s", source.name, f["path"], exc.message)
+                unreadable.append(f["path"])
+                blocked_total += len(old.blocked) if old else 0
+                continue
             digest = hashlib.sha256(text.encode()).hexdigest()
             if profile:
                 mirror_files[f["path"]] = text
@@ -540,7 +596,7 @@ class KnowledgeService:
         await store.update_source(
             source.id,
             status="ready",
-            error=None,
+            error=_unreadable_note(unreadable),
             file_count=files,
             chunk_count=chunks,
             excluded_count=excluded,

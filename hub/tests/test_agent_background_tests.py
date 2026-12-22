@@ -180,6 +180,21 @@ def test_minor_findings_of_the_second_model_become_remarks(
     assert any(n.startswith("second model: fast") for n in t["diagnosis"]["notes"])
 
 
+def test_a_waiting_time_that_is_no_number_does_not_end_the_run(
+    client: TestClient, connect, repos
+) -> None:
+    _, node = node_with_run(client, connect, repos, [status("passed", log="3 passed")])
+    use(
+        client,
+        tool("dev-node", "repo.test_start", repo="app"),
+        tool("dev-node", "repo.test_status", repo="app", job_id=JOB, wait_seconds="15s"),
+        finish("3 passed.", [{"claim": "3 passed", "tag": "live", "evidence": ["E2"]}]),
+    )
+    t = wait_for(client, start(client, ASK).json()["id"], "done")
+    assert t["summary"] == "3 passed.", t
+    assert node.capability_calls[-1]["input"]["wait_seconds"] == 15
+
+
 # --- the pure parts -------------------------------------------------------------------------
 
 
@@ -314,3 +329,11 @@ def test_a_program_can_switch_the_claim_check_off_and_the_answer_goes_out_at_onc
     t = wait_for(client, client.portal.call(go), "done")
     assert t["summary"].startswith("All tests passed")  # not sent back, unlike the default
     assert len(model.calls) == 2
+
+
+def test_the_waiting_time_is_read_from_whatever_a_model_writes() -> None:
+    for asked, waits in (
+        (None, 15), (0, 15), (3, 10), (12, 12), ("12", 12), (12.7, 12), (600, 15),
+        ("15s", 15), ([12], 15), ({}, 15), ("nan", 15), ("inf", 15),
+    ):  # fmt: skip
+        assert agent_tests.wait_seconds(asked) == waits, asked

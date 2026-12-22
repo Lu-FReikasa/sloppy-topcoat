@@ -117,6 +117,8 @@ func docsListCap(o Options) capability.Capability {
 				Path  string `json:"path"`
 				Size  int64  `json:"size"`
 				Mtime int64  `json:"mtime"`
+				// TooLarge: docs.read refuses this file, so the hub need not ask for it
+				TooLarge bool `json:"too_large,omitempty"`
 			}
 			var files []entry
 			excluded, seen := 0, 0
@@ -156,7 +158,7 @@ func docsListCap(o Options) capability.Capability {
 				if ierr != nil {
 					return nil
 				}
-				files = append(files, entry{filepath.ToSlash(rel), info.Size(), info.ModTime().Unix()})
+				files = append(files, entry{filepath.ToSlash(rel), info.Size(), info.ModTime().Unix(), info.Size() > maxDocsFileBytes})
 				return nil
 			})
 			if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {

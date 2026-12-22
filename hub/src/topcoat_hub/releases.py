@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.models import Node, ReleaseBuild
@@ -238,6 +238,22 @@ class ReleaseService:
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
         return build
+
+    async def sweep_interrupted(self) -> int:
+        """At startup: a build that was on its way when the hub died goes on nowhere, and it would
+        refuse every new one as busy. It ends as failed; nothing builds it again by itself."""
+        async with self.sessionmaker() as db:
+            result = await db.execute(
+                update(ReleaseBuild)
+                .where(ReleaseBuild.state.in_(ACTIVE))
+                .values(
+                    state="failed",
+                    error="the hub restarted during the build",
+                    finished_at=datetime.now(UTC),
+                )
+            )
+            await db.commit()
+        return int(result.rowcount or 0)  # type: ignore[attr-defined]
 
     async def shutdown(self) -> None:
         for task in list(self._tasks):
