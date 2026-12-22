@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { DueText, LabelChips, PriorityMark } from "./parts";
 import { ProjectMenu } from "./ProjectMenu";
@@ -82,6 +82,19 @@ export function BoardView({
     y: number;
     dragging: boolean;
   } | null>(null);
+  // the open card's panel takes room from the board: the columns get narrower and the card that was
+  // clicked would slide out of sight
+  const boardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!selectedId) return;
+    const card = [
+      ...(boardRef.current?.querySelectorAll<HTMLElement>("[data-node-id]") ??
+        []),
+    ].find((el) => el.dataset.nodeId === selectedId);
+    card
+      ?.closest(".project-card")
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selectedId]);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<ProjectTaskStatus | null>(null);
 
@@ -125,7 +138,7 @@ export function BoardView({
   return (
     <div className="project-board-wrap">
       <p className="project-muted">{t("project.boardHint")}</p>
-      <div className="project-board">
+      <div className="project-board" ref={boardRef}>
         {COLUMNS.map((status) => {
           const cards = tasks.filter((n) => n.status === status);
           const limit = limits[status];
@@ -183,6 +196,7 @@ export function BoardView({
                     <button
                       type="button"
                       className="project-open"
+                      data-node-id={task.id}
                       onClick={() => onOpen(task.id)}
                     >
                       <span className="project-number">{task.number}</span>{" "}
