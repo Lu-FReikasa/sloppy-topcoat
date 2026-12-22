@@ -170,14 +170,14 @@ async def prepare(
 
 
 async def carded(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID | None) -> bool:
-    """Whether this run put a sheet change on a card that still stands (not an expired one)."""
+    """Whether this run put a sheet change on a card (also one that a newer card replaced: a card
+    of a sheet has no deadline of its own)."""
     found = await db.scalar(
         select(AgentProposal.id)
         .where(
             AgentProposal.user_id == user_id,
             AgentProposal.task_id == task_id,
             AgentProposal.kind == SHEET_EDIT,
-            AgentProposal.status != "expired",
         )
         .limit(1)
     )

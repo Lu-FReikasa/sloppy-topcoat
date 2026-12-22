@@ -107,7 +107,7 @@ def test_an_answered_question_is_not_asked_again(
     [
         "research",
         "admin",
-        known_fault("sheets", reason="sheets.result is missing in result_forms.RESULT_TYPES"),
+        "sheets",
     ],
 )
 async def test_a_finished_order_is_told_as_finished(client: TestClient, employee: str) -> None:

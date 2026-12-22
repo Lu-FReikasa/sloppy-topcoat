@@ -150,10 +150,8 @@ export function VoicePage({ api, isAdmin, id }: Props) {
     }
   }
 
-  const personaName =
-    personas.find((p) => p.id === (detail?.persona_ref ?? (current ? undefined : persona)))?.name ??
-    detail?.persona?.name ??
-    t("voice.page.assistant");
+  // the persona is its tone; it is named as the person calls it (Settings › Assistant)
+  const assistantName = t("voice.page.assistant");
 
   return (
     <section className="voice-page" aria-label={t("voice.page.title")}>
@@ -227,10 +225,10 @@ export function VoicePage({ api, isAdmin, id }: Props) {
             <span className="voice-talk-sign" aria-hidden="true" />
             {talking ? t("voice.page.stop") : t("voice.page.talk")}
           </button>
-          <Speaking who="assistant" label={personaName} speaker={live.speaker} on={talking} />
+          <Speaking who="assistant" label={assistantName} speaker={live.speaker} on={talking} />
         </div>
         <p className="voice-status small muted" role="status">
-          {statusText(live, current !== null, personaName, t)}
+          {statusText(live, current !== null, assistantName, t)}
         </p>
         <LiveTalkLine live={live} />
         {error && (
@@ -251,7 +249,7 @@ export function VoicePage({ api, isAdmin, id }: Props) {
         >
           {current && detail && lines.length === 0 && <p className="muted">{t("voice.page.empty")}</p>}
           {lines.map((m) => (
-            <Line key={m.id} message={m} api={api} persona={personaName} you={t("voice.page.you")} />
+            <Line key={m.id} message={m} api={api} persona={assistantName} you={t("voice.page.you")} />
           ))}
         </div>
 

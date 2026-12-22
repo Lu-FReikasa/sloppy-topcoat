@@ -1932,10 +1932,10 @@
       "current": "Current",
       "stale": "Old",
       "offline": "Offline: last known",
-      "never": "Not read yet",
-      "unavailable": "Not offered"
+      "never": "Not read yet"
     },
-    "unavailable": "This node does not offer the inventory: {{reason}}",
+    "unavailable": "{{name}} does not offer an inventory",
+    "stillUnavailable": "Still none. An admin can switch on inventory.snapshot for this node.",
     "offlineLastKnown": "The node is not connected. What is shown is the last known state, it may have changed.",
     "staleNotice": "The last look is old. What is shown may have changed since.",
     "sectionFailed": "{{section}} could not be read at the last look ({{reason}}). The list shows what was known before.",
@@ -1981,7 +1981,7 @@
     "copied": "Copied.",
     "failed": "Copying did not work; use Download.",
     "you": "You",
-    "assistant": "Assistant",
+    "assistant": "{{assistantName}}",
     "report": "Server check",
     "assumptions": "Assumptions",
     "proposal": "Proposal",
@@ -2498,6 +2498,10 @@
     "later": "More lines",
     "copyPath": "Copy path",
     "offline": "offline",
+    "nodeOffline": "The node {{name}} is offline. The files show again once it is connected.",
+    "retry": "Try again",
+    "checking": "Checking …",
+    "checkedAt": "Last checked at {{time}}.",
     "notFound": "{{path}} is not in this repository.",
     "failed": "That did not work."
   },
@@ -2751,7 +2755,7 @@
     "noDescription": "No description yet. Write here what this case is about.",
     "create": "Create",
     "statuses": {
-      "active": "Active",
+      "active": "Open",
       "paused": "Paused",
       "done": "Done",
       "dropped": "Archived",
@@ -3300,7 +3304,7 @@
     "closedHint": "This is closed: it can be read, not changed. Reopen it with a reason to change it.",
     "reportOrders": "Report finished orders of this Akte in the chat",
     "reportOrdersSaved": "The report setting is saved.",
-    "confidential": "Confidential: Clipper and reports only point to this Akte",
+    "confidential": "Confidential: {{assistantName}} and reports only point to this Akte",
     "confidentialSaved": "The Akte's confidentiality is saved.",
     "addNew": "+ New",
     "viewMenu": "View ▾",
@@ -4183,15 +4187,23 @@
     "confirm": "Rename “{{from}}” to “{{to}}”? The node stays connected.",
     "done": "Renamed: {{from}} → {{to}}."
   },
+  "assistantName": {
+    "default": "Assistant",
+    "heading": "Name of the assistant",
+    "label": "Name",
+    "hint": "The interface calls the assistant by this name, for you only. Leave it empty for \"Assistant\". How it talks is set by the persona below.",
+    "invalid": "Use letters, digits, spaces and . ' - only, starting with a letter or digit."
+  },
   "figure": {
+    "name": "{{assistantName}}",
     "ticket": "No. {{n}}",
     "ahead": "{{count}} ahead of you",
     "dock": {
-      "label": "{{name}} at {{program}}",
+      "label": "{{assistantName}} at {{program}}",
       "about": "about: {{place}}",
       "openChat": "Open as chat",
-      "close": "Detach {{name}}",
-      "placeholder": "Ask {{name}} …",
+      "close": "Detach {{assistantName}}",
+      "placeholder": "Message {{assistantName}} …",
       "send": "Send",
       "stop": "Stop",
       "unfold": "Fold out",
@@ -4315,6 +4327,7 @@
       "client-keys": "Keys",
       "client-look": "Backdrop and screens",
       "client-tile": "Tile windows",
+      "assistant-name": "Name of the assistant",
       "assistant-address": "Form of address",
       "assistant-quality": "Quality of new chats",
       "assistant-internet": "Internet in new chats",
@@ -4371,6 +4384,23 @@
     }
   },
   "home": {
+    "running": "Running now",
+    "runningFailed": "What runs now could not be loaded.",
+    "stop": "Stop",
+    "stopNamed": "Stop: {{title}}",
+    "stopFailed": "It could not be stopped. Try again.",
+    "machines": "Machines",
+    "machineBusy": "Working",
+    "noModel": "no model loaded",
+    "why": {
+      "node_one": "waits for {{node}}, 1 before it",
+      "node_zero": "waits for {{node}}",
+      "node": "waits for {{node}}, {{count}} before it",
+      "pool_zero": "waits for a free machine",
+      "pool_one": "waits for a free machine, 1 before it",
+      "pool": "waits for a free machine, {{count}} before it",
+      "machine": "waits for a machine"
+    },
     "title": "Overview",
     "loading": "Loading …",
     "loadFailed": "The overview could not be loaded.",
@@ -4850,7 +4880,7 @@
       "list": "Voice conversations",
       "none": "No voice conversation yet. Press Talk to start one.",
       "noneOff": "No voice conversation yet.",
-      "assistant": "Assistant",
+      "assistant": "{{assistantName}}",
       "openText": "Open as text",
       "you": "You",
       "talk": "Talk",
@@ -5141,7 +5171,7 @@
   },
   "aktenMock": {
     "banner": "Layout mock (D138 step 4): sample data, nothing here works yet.",
-    "conversation": "Conversation with Clipper",
+    "conversation": "Conversation with {{assistantName}}",
     "filedIn": "Filed in {{place}}",
     "refile": "File elsewhere",
     "suggested": "Belongs in {{place}}?",
@@ -5156,12 +5186,12 @@
     "reason": "Why",
     "create": "Create",
     "notNow": "Not now",
-    "write": "Write to Clipper",
+    "write": "Write to {{assistantName}}",
     "send": "Send",
     "board": "Akten",
     "col": {
       "new": "New",
-      "working": "In progress",
+      "working": "Open",
       "waiting": "Waiting for you",
       "done": "Done"
     }

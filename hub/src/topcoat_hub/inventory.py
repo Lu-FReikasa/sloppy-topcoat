@@ -472,7 +472,9 @@ class InventoryService:
                 items.setdefault(i.node_id, []).append(i)
         return rows, items
 
-    def _freshness(self, row: InventoryNode | None, online: bool, now: datetime) -> dict[str, Any]:
+    def _freshness(
+        self, row: InventoryNode | None, online: bool, offered: bool, now: datetime
+    ) -> dict[str, Any]:
         age = (
             None
             if row is None or row.collected_at is None
@@ -501,7 +503,8 @@ class InventoryService:
             }
         return {
             "online": online,
-            "status": row.status if row else "never",
+            # a node that has not switched it on is never asked (collect_due), so no row says so
+            "status": row.status if row else "never" if offered else "unavailable",
             "error": row.error if row else None,
             "attempted_at": row.attempted_at.isoformat() if row and row.attempted_at else None,
             "collected_at": row.collected_at.isoformat() if row and row.collected_at else None,
@@ -565,7 +568,9 @@ class InventoryService:
         out: list[dict[str, Any]] = []
         for n in nodes:
             row, its = rows.get(n.id), items.get(n.id, [])
-            fresh = self._freshness(row, self.sessions.get(n.id) is not None, now)
+            fresh = self._freshness(
+                row, self.sessions.get(n.id) is not None, CAPABILITY in enabled(n.config or {}), now
+            )
             out.append(
                 {
                     "node": {"id": str(n.id), "name": n.name},

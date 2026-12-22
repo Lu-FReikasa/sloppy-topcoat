@@ -15,7 +15,7 @@ WHY = "a proposal was dropped: sheets.edit: edit 1: 'x' is not in the sheet"
 
 
 @pytest.mark.parametrize(
-    ("card", "state"), [("pending", "accepted"), ("expired", "failed"), (None, "failed")]
+    ("card", "state"), [("pending", "accepted"), ("expired", "accepted"), (None, "failed")]
 )
 async def test_a_run_that_finishes_without_a_card_did_not_do_the_order(
     client: TestClient, card: str | None, state: str
