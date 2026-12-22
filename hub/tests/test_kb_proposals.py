@@ -13,7 +13,7 @@ from tests.conftest import AUTH
 from tests.test_kb_tools import page, seed
 from topcoat_hub import kb_proposals as kp
 from topcoat_hub.kb_store import Edit, KbStore
-from topcoat_hub.models import DEV_ADMIN_ID, AgentProposal
+from topcoat_hub.models import DEV_ADMIN_ID, AgentProposal, User
 from topcoat_hub.tools import Caller
 
 
@@ -28,6 +28,14 @@ def call(client: TestClient, fn: Any, *args: Any, **kw: Any) -> Any:
 async def _add(client: TestClient, row: Any) -> None:
     async with client.app.state.sessionmaker() as db:
         db.add(row)
+        await db.commit()
+
+
+async def _speaks(client: TestClient, language: str | None) -> None:
+    async with client.app.state.sessionmaker() as db:
+        user = await db.get(User, DEV_ADMIN_ID)
+        assert user is not None
+        user.language = language
         await db.commit()
 
 
@@ -104,9 +112,14 @@ def test_a_key_the_model_wrote_is_never_taken_for_the_hubs_check(client: TestCli
     assert p is None and "not checked" in why
 
 
+@pytest.mark.parametrize(
+    ("language", "confirmed"),
+    [(None, "confirmed by"), ("en", "confirmed by"), ("de", "bestätigt von")],
+)
 def test_the_click_writes_the_change_with_administration_as_author(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, language: str | None, confirmed: str
 ) -> None:
+    client.portal.call(_speaks, client, language)
     monkeypatch.setattr(client.app.state.settings, "proposals_enabled", True)
     seed(client)
     p, _ = propose(client, CLOUD)
@@ -117,7 +130,7 @@ def test_the_click_writes_the_change_with_administration_as_author(
     after = kb_page(client, "node-cloud")
     assert "port 8082" in after["text"] and after["version"] == p.input["base_version"] + 1
     newest = client.get("/api/kb/history", headers=AUTH).json()["changes"][0]
-    assert newest["author"].startswith("agent:admin, bestätigt von")
+    assert newest["author"].startswith(f"agent:admin, {confirmed} ")
     assert newest["reason"] == "seen live: port 8082"
 
 
