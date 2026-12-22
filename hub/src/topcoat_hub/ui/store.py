@@ -47,7 +47,10 @@ class PrefsStore:
         return prefs.effective(stored)
 
     async def apply(self, patch: dict[str, Any]) -> dict[str, Any]:
-        stored = await self.db.scalar(select(User.ui_prefs).where(User.id == self.user_id))
+        # locked: the page saves the desktop by itself, and two changes at once must both stay
+        stored = await self.db.scalar(
+            select(User.ui_prefs).where(User.id == self.user_id).with_for_update()
+        )
         try:
             new = prefs.apply_patch(stored, patch)
         except prefs.PrefsError as exc:

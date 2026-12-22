@@ -18,7 +18,7 @@ const READS: Record<string, readonly Field[]> = {
   "page.models": ["nodes", "nodesLoaded", "nodesError", "refreshNodes"],
   "page.model": ["nodes", "nodesLoaded", "nodesError", "refreshNodes"],
   "page.workshop": ["nodes"],
-  "page.files": ["nodes"],
+  "page.files": ["nodes", "refreshNodes"],
   "page.file-access": ["nodes"],
   "page.machine-files": ["nodes"],
   "page.identity": ["isAdmin"],

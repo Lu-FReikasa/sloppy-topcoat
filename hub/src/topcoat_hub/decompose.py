@@ -11,7 +11,10 @@ or the dependencies have a cycle, so the hub checks the content here, never a mo
 * at most ``MAX_SUBTASK_FILES`` existing files per sub-task, every one of them readable in the
   live code; every symbol stands in one of them (else the nearest names, as in D119);
 * new files lie under the paths of their layer and do not exist yet;
-* every acceptance criterion is a test, an endpoint, a screenshot or ``person:``;
+* every acceptance criterion is a test, an endpoint, a screenshot or ``person:``; a sub-task that
+  changes code has one a machine can check; a test's file exists or is a new file of the sub-task
+  or of one it depends on, so it is there when the sub-task runs;
+* running tests that exist is no sub-task;
 * ``depends_on`` names sub-tasks of the same answer, and they form no cycle.
 
 A refused answer gets back *all* its problems at once (:func:`check`), and the model may answer
@@ -24,7 +27,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -47,6 +50,8 @@ LAYER_PATHS: dict[str, tuple[str, ...]] = {
     "docs": ("docs/",),
 }
 CODE_LAYERS = tuple(LAYER_PATHS)
+# the code layers a machine can accept (a page of docs/ is read by a person)
+MACHINE_LAYERS = tuple(x for x in CODE_LAYERS if x != "docs")
 ACCEPT_KINDS = ("test", "endpoint", "screenshot", "person")
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,19}$")
 _TEST = re.compile(r"^(?:hub/tests/[\w./-]+\.py|web/src/[\w./-]+\.test\.tsx?)(?:::[\w.\[\]-]+)?$")
@@ -140,10 +145,15 @@ def _path_ok(path: str) -> bool:
     )
 
 
+def _criterion(text: str) -> tuple[str, str]:
+    """``(kind, what)`` of a criterion: "Test : x" is a test like "test:x"."""
+    kind, _, rest = text.partition(":")
+    return kind.strip().lower(), rest.strip()
+
+
 def _accept_problem(text: str) -> str:
-    kind, sep, rest = text.partition(":")
-    kind, rest = kind.strip().lower(), rest.strip()
-    if not sep or kind not in ACCEPT_KINDS or not rest:
+    kind, rest = _criterion(text)
+    if kind not in ACCEPT_KINDS or not rest:
         return f"{text!r} is not one of {', '.join(k + ':…' for k in ACCEPT_KINDS)}"
     if kind == "test" and not _TEST.match(rest):
         return f"{text!r}: a test is hub/tests/<file>.py or web/src/<file>.test.tsx (::name)"
@@ -257,31 +267,79 @@ def twin_problems(subs: list[Subtask], existing: set[str] | frozenset[str]) -> l
     return problems
 
 
+def _is_test(path: str) -> bool:
+    return path.startswith("hub/tests/") or re.search(r"\.test\.tsx?$", path) is not None
+
+
+def _test_files(sub: Subtask) -> list[str]:
+    """The files its ``test:`` criteria name (only the well-formed ones)."""
+    tests = [rest for kind, rest in map(_criterion, sub.accept) if kind == "test"]
+    return list(dict.fromkeys(t.partition("::")[0] for t in tests if _TEST.match(t)))
+
+
+def _accept_problems(sub: Subtask) -> list[str]:
+    """What is wrong with a sub-task's criteria, and whether it is a sub-task at all (#985)."""
+    name = f"sub-task {sub.id}"
+    problems = [f"{name}: {why}" for a in sub.accept if (why := _accept_problem(a))]
+    if not sub.accept:
+        problems.append(f"{name}: it has no acceptance criterion")
+    elif sub.layer in MACHINE_LAYERS and all(_criterion(a)[0] == "person" for a in sub.accept):
+        problems.append(
+            f"{name}: only a person can accept it; a sub-task of layer {sub.layer} needs a "
+            "criterion a machine can check (test:, endpoint: or screenshot:)"
+        )
+    if (
+        sub.layer in CODE_LAYERS
+        and sub.files
+        and all(_is_test(p) for p in sub.files)
+        and not sub.new_files
+        and not sub.symbols
+    ):
+        problems.append(
+            f"{name}: it changes nothing; running tests is the acceptance of the sub-tasks it "
+            "checks, not a sub-task"
+        )
+    return problems
+
+
+def _files_before(sub: Subtask, by_id: Mapping[str, Subtask]) -> set[str]:
+    """The new files that are there once ``sub`` is done: its own and those of the sub-tasks it
+    depends on, directly or not."""
+    seen: set[str] = set()
+    todo = [sub]
+    files: set[str] = set()
+    while todo:
+        s = todo.pop()
+        if s.id in seen:
+            continue
+        seen.add(s.id)
+        files.update(s.new_files)
+        todo += [by_id[d] for d in s.depends_on if d in by_id]
+    return files
+
+
 async def check(
     text: str,
     read: Read,
     *,
-    outside: set[str] | frozenset[str] = frozenset(),
+    outside: Mapping[str, Subtask] | None = None,
     taken: set[str] | frozenset[str] = frozenset(),
     existing: set[str] | frozenset[str] = frozenset(),
 ) -> tuple[Decomposition | None, list[str]]:
     """The decomposition an answer of ``decompose`` holds, or every problem that makes it none.
-    A replan of one branch may depend on the sub-tasks that stay (``outside``) and must not reuse
-    an id the large task has had (``taken``)."""
+    A replan of one branch may depend on the sub-tasks that stay (``outside``, by id) and must not
+    reuse an id the large task has had (``taken``)."""
     doc, subs, problems = parse(text)
     if doc is None:
         return None, problems
     for s in subs:
         if s.id in taken:
             problems.append(f"sub-task {s.id}: the id is used already; give a new one")
-    ids = {s.id for s in subs} | set(outside)
+    by_id = {**(outside or {}), **{s.id: s for s in subs}}
+    ids = set(by_id)
     for sub in subs:
         problems += _layer_problems(sub)
-        for a in sub.accept:
-            if why := _accept_problem(a):
-                problems.append(f"sub-task {sub.id}: {why}")
-        if not sub.accept:
-            problems.append(f"sub-task {sub.id}: it has no acceptance criterion")
+        problems += _accept_problems(sub)
         for d in sub.depends_on:
             if d == sub.id:
                 problems.append(f"sub-task {sub.id}: it depends on itself")
@@ -293,7 +351,8 @@ async def check(
         stuck = [n for n in _in_cycle(nodes) if n in ids]
         problems.append(f"the dependencies form a cycle (sub-tasks {', '.join(stuck)})")
     # the code: one read of every path the answer names
-    paths = sorted({p for s in subs for p in [*s.files, *s.new_files] if _path_ok(p)})
+    named = {p for s in subs for p in [*s.files, *s.new_files, *_test_files(s)]}
+    paths = sorted(p for p in named if _path_ok(p))
     texts = await read(paths) if paths else {}
     for sub in subs:
         name = f"sub-task {sub.id}"
@@ -307,6 +366,23 @@ async def check(
         for path in sub.new_files:
             if _path_ok(path) and texts.get(path) is not None:
                 problems.append(f"{name}: {path} exists already (name it in files)")
+        made = _files_before(sub, by_id)
+        for path in _test_files(sub):
+            if path in made or path in sub.files or isinstance(texts.get(path), str):
+                continue
+            if path not in texts:
+                problems.append(f"{name}: {path} (accept) could not be read")
+                continue
+            later = next((s.id for s in by_id.values() if path in s.new_files), "")
+            problems.append(
+                f"{name}: its test {path} does not exist when it runs"
+                + (
+                    f" ({later} writes it, and {sub.id} does not depend on {later})"
+                    if later
+                    else ""
+                )
+                + "; name it in new_files of this sub-task or of one it depends on"
+            )
         readable = {p: t for p in sub.files if isinstance(t := texts.get(p), str)}
         if not readable:
             continue  # nothing to look the symbols up in (reported above, or only new files)
@@ -367,7 +443,7 @@ async def decompose(
     *,
     hint: str = "",
     tries: int = TRIES,
-    outside: set[str] | frozenset[str] = frozenset(),
+    outside: Mapping[str, Subtask] | None = None,
     taken: set[str] | frozenset[str] = frozenset(),
     existing: set[str] | frozenset[str] = frozenset(),
 ) -> Outcome:

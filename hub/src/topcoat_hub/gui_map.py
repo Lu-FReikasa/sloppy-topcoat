@@ -21,6 +21,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from topcoat_hub.ui.prefs import DEFAULT_ASSISTANT_NAMES
 from topcoat_hub.ui.seeds import BUILTIN_TEMPLATES
 
 MAX_PLACES = 5
@@ -94,6 +95,12 @@ def alike(a: str, b: str) -> bool:
     return long[len(short) :] in _ENDINGS
 
 
+def _said(text: str, language: str) -> str:
+    """A name as the model reads it: the assistant by its default name, not as a placeholder. (The
+    places keep the placeholder, so a label with the person's own name for it is found too.)"""
+    return text.replace("{{assistantName}}", DEFAULT_ASSISTANT_NAMES[language])
+
+
 def _way(*steps: str) -> str:
     """The steps to a place, a repeated name once (the view Sheets of the program Sheets)."""
     return " > ".join(s for i, s in enumerate(steps) if i == 0 or s != steps[i - 1])
@@ -117,18 +124,21 @@ class Place:
     texts: tuple[str, ...] = field(default=(), compare=False)
 
     def shown(self) -> dict[str, Any]:
+        en, de = _said(self.en, "en"), _said(self.de, "de")
+        way_en, way_de = _said(self.path_en, "en"), _said(self.path_de, "de")
         out: dict[str, Any] = {
-            "label": self.en if self.en == self.de else {"en": self.en, "de": self.de},
+            "label": en if en == de else {"en": en, "de": de},
             "kind": self.kind,
-            "where": self.path_en,
+            "where": way_en,
         }
-        if self.path_de != self.path_en:
-            out["where_de"] = self.path_de
+        if way_de != way_en:
+            out["where_de"] = way_de
         if self.link:
             out["link"] = self.link
         if self.help:
             cut = len(self.help) > _HELP_CHARS
-            out["does"] = self.help[:_HELP_CHARS].rstrip() + " …" if cut else self.help
+            does = self.help[:_HELP_CHARS].rstrip() + " …" if cut else self.help
+            out["does"] = _said(does, "en")
         if self.admin:
             out["admins_only"] = True
         return out
@@ -332,6 +342,7 @@ class GuiMap:
         p = self.place(ref)
         whole = p.path_en if p.kind in ("view", "tab", "area") else f"{p.path_en} > {p.en}"
         german = p.path_de if p.kind in ("view", "tab", "area") else f"{p.path_de} > {p.de}"
+        whole, german = _said(whole, "en"), _said(german, "de")
         out = whole if whole == german else f"{whole} (German: {german})"
         return f"{out} [{p.link}]" if p.link else out
 
@@ -339,7 +350,7 @@ class GuiMap:
         """The names of what is on a view, both languages, without its headings (the first ones
         of a full view)."""
         names = [
-            p.en if p.en == p.de else f"{p.en} / {p.de}"
+            _said(p.en, "en") if p.en == p.de else f"{_said(p.en, 'en')} / {_said(p.de, 'de')}"
             for p in self.places
             if p.view == view and p.kind not in ("view", "area", "section", "parameter")
         ]

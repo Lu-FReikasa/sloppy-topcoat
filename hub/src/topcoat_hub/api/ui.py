@@ -166,6 +166,8 @@ class PrefsBody(BaseModel):
     # #840: {theme key: tuned values or null}; one theme changes, the others stay
     colours: dict[str, Any] | None = None
     desktop: dict[str, Any] | None = None
+    # what the person calls the assistant; "" = the default of their language
+    assistant_name: str | None = None
 
 
 @router.get("/prefs", response_model=Prefs)

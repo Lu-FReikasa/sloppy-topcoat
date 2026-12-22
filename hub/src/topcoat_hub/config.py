@@ -368,6 +368,10 @@ class Settings(BaseSettings):
     # a request whose model only a sleeping node has as its house model wakes that node and waits
     # this long for it to connect (1.7, E2); 0 = never wake on demand
     wake_timeout_seconds: float = 240.0
+    # A batch run of a project task that only a sleeping node can answer is never a reason to wake
+    # it (#947): the run stays queued until such a node is on, at most this long (#948); then it
+    # starts anyway and ends as "the node did not run it". 0 = never wait.
+    background_node_wait_seconds: float = 43200.0
     # A request that waits in a node's queue counts one place better for every this many seconds
     # (0 = off), so background work cannot starve behind a steady stream of chat requests.
     gateway_queue_aging_seconds: float = 0.0

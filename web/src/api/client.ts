@@ -2579,6 +2579,11 @@ export class ApiClient {
     return this.request("GET", `/api/overview?language=${encodeURIComponent(language)}`);
   }
 
+  /** What runs now for the person; for an admin also one line per compute node. */
+  overviewRunning(language: string): Promise<import("../home/types").RunningData> {
+    return this.request("GET", `/api/overview/running?language=${encodeURIComponent(language)}`);
+  }
+
   /** The length of the overview's waiting list. */
   overviewCount(): Promise<{ waiting: number }> {
     return this.request("GET", "/api/overview/count");

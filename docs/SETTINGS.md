@@ -192,6 +192,7 @@ says otherwise.
 | `TOPCOAT_WOL_BROADCAST` | `str` | `255.255.255.255` | Wake-on-LAN (E2-05 E): the broadcast address(es, comma-separated: the directed broadcast of each LAN when the hub sits in another subnet) the magic packet goes to, and the port |
 | `TOPCOAT_WOL_PORT` | `int` | `9` |  |
 | `TOPCOAT_WAKE_TIMEOUT_SECONDS` | `float` | `240` | a request whose model only a sleeping node has as its house model wakes that node and waits this long for it to connect (1.7, E2); 0 = never wake on demand |
+| `TOPCOAT_BACKGROUND_NODE_WAIT_SECONDS` | `float` | `43200` | A batch run of a project task that only a sleeping node can answer is never a reason to wake it (#947): the run stays queued until such a node is on, at most this long (#948); then it starts anyway and ends as "the node did not run it". 0 = never wait. |
 | `TOPCOAT_GATEWAY_QUEUE_AGING_SECONDS` | `float` | `0` | A request that waits in a node's queue counts one place better for every this many seconds (0 = off), so background work cannot starve behind a steady stream of chat requests. |
 | `TOPCOAT_GATEWAY_QUEUE_MAX_WAITING` | `int` | `100` | A queue stays short: when this many requests wait for a node (0 = no cap), or this many from one person and source (background, agent, bench), a new one is refused at once with ``queue_full`` instead of waiting for hours. A chat request is never refused by these. |
 | `TOPCOAT_GATEWAY_QUEUE_MAX_WAITING_PER_SOURCE` | `int` | `20` |  |

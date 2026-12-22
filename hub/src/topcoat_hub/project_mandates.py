@@ -14,8 +14,15 @@ from typing import Any
 from sqlalchemy import select
 
 from topcoat_hub import clock
-from topcoat_hub.models import ProjectMandate
-from topcoat_hub.project_base import Invalid, NotFound, StoreBase, get_project, owned
+from topcoat_hub.models import Project, ProjectMandate
+from topcoat_hub.project_base import (
+    Invalid,
+    NotFound,
+    ProjectError,
+    StoreBase,
+    get_project,
+    owned,
+)
 
 # what an order's mandate covers (the release of an order gives exactly these)
 ORDER_ACTIONS = ("create_prototype", "fix")
@@ -33,6 +40,13 @@ AKTEN = "akten"
 AKTEN_ACTIONS = ("akte_edit", "akte_report")
 AKTEN_DAYS = 30
 REASON_MAX = 300
+
+
+class ScopeRefused(ProjectError):
+    """A write that an Akten scope does not cover (or no longer does): nothing was written, and it
+    becomes the card it is without a scope (D146)."""
+
+
 DEFAULT_DAYS = 14
 MAX_DAYS = 90
 BRANCH_PREFIX = "topcoat/"
@@ -198,12 +212,38 @@ class MandateMixin(StoreBase):
             if mandate.revoked_at is not None:
                 return mandate
             project = await get_project(db, user_id, mandate.project_id, lock=True)
-            mandate.revoked_at = clock.hub_now()
-            await self._record(
-                db, user_id, project, "mandate.revoked", payload={"mandate": str(mandate.id)}
-            )
+            if mandate.target == AKTEN:
+                # the Ablage has one scope: taking it back leaves none in force, also when an
+                # older one from before create_akten_scope replaced them is still active
+                await self._end_akten_scopes(db, user_id, project)
+            else:
+                mandate.revoked_at = clock.hub_now()
+                await self._record(
+                    db, user_id, project, "mandate.revoked", payload={"mandate": str(mandate.id)}
+                )
             await db.commit()
+            await db.refresh(mandate)
             return mandate
+
+    async def _end_akten_scopes(self, db: Any, user_id: uuid.UUID, ablage: Project) -> None:
+        """Revoke every Akten scope of the (locked) Ablage that is not revoked yet, one line
+        each."""
+        rows = await db.scalars(
+            select(ProjectMandate)
+            .where(
+                owned(ProjectMandate, user_id),
+                ProjectMandate.project_id == ablage.id,
+                ProjectMandate.target == AKTEN,
+                ProjectMandate.revoked_at.is_(None),
+            )
+            .order_by(ProjectMandate.created_at)
+            .with_for_update()
+        )
+        for row in list(rows):
+            row.revoked_at = clock.hub_now()
+            await self._record(
+                db, user_id, ablage, "mandate.revoked", payload={"mandate": str(row.id)}
+            )
 
     async def note_mandate(
         self, user_id: uuid.UUID, mandate_id: uuid.UUID, kind: str, payload: dict[str, Any]
@@ -251,7 +291,7 @@ class MandateMixin(StoreBase):
             return mandate
 
 
-class AktenScopeMixin(StoreBase):
+class AktenScopeMixin(MandateMixin):
     """The standing scope of one Ablage (D146). Made only by the person's click
     (``api/mandates.py``); an agent tool only finds and uses it."""
 
@@ -264,6 +304,7 @@ class AktenScopeMixin(StoreBase):
             ablage = await get_project(db, user_id, ablage_id, lock=True)
             if ablage.parent_id is not None:
                 raise Invalid("an Akten scope belongs to an Ablage, not to an Akte")
+            await self._end_akten_scopes(db, user_id, ablage)  # one per Ablage (D146)
             now = clock.hub_now()
             mandate = ProjectMandate(
                 id=uuid.uuid4(), user_id=user_id, application="project", project_id=ablage.id,
@@ -291,21 +332,15 @@ class AktenScopeMixin(StoreBase):
         if project_id is None:
             return None
         async with self._sessionmaker() as db:
-            try:
-                akte = await get_project(db, user_id, project_id)
-            except NotFound:
-                return None
-            if akte.parent_id is None or akte.status == "closed" or akte.trashed_at:
-                return None
-            ablage = await get_project(db, user_id, akte.parent_id)
-            if ablage.parent_id is not None:  # deeper than an Akte: not covered (D138)
+            ablage_id = await _open_ablage_of(db, user_id, project_id)
+            if ablage_id is None:
                 return None
             rows = await db.scalars(
                 select(ProjectMandate)
                 .where(
                     owned(ProjectMandate, user_id),
                     ProjectMandate.application == "project",
-                    ProjectMandate.project_id == ablage.id,
+                    ProjectMandate.project_id == ablage_id,
                     ProjectMandate.target == AKTEN,
                 )
                 .order_by(ProjectMandate.created_at.desc())
@@ -323,12 +358,17 @@ class AktenScopeMixin(StoreBase):
         reason: str,
         payload: dict[str, Any] | None = None,
     ) -> None:
-        """Count one use and write it into the Akte's Verlauf with the agent's reason."""
+        """Count one use and write it into the Akte's Verlauf with the agent's reason. Called in
+        the transaction of the write itself, after it: the Akte and the scope are read again under
+        their locks, so a scope taken back, an Akte moved or closed meanwhile rolls the write back
+        (:class:`ScopeRefused`)."""
         async with self._sessionmaker() as db:
+            akte = await get_project(db, user_id, akte_id, lock=True)
             mandate = await _mandate(db, user_id, mandate_id, lock=True)
             if not active(mandate) or mandate.target != AKTEN:
-                raise Invalid("the Akten scope is revoked or expired")
-            akte = await get_project(db, user_id, akte_id, lock=True)
+                raise ScopeRefused("the Akten scope is revoked or expired")
+            if await _open_ablage_of(db, user_id, akte_id) != mandate.project_id:
+                raise ScopeRefused("the Akte is not an open Akte of the scope's Ablage any more")
             mandate.uses += 1
             mandate.last_used_at = clock.hub_now()
             await self._record(
@@ -338,6 +378,26 @@ class AktenScopeMixin(StoreBase):
                 reason=reason,
             )  # fmt: skip
             await db.commit()
+
+
+async def _open_ablage_of(db: Any, user_id: uuid.UUID, project_id: uuid.UUID) -> uuid.UUID | None:
+    """The Ablage of an open Akte, when the Ablage is open too; None for anything else (an Ablage
+    itself, a project deeper than an Akte, D138). Reads columns, never a row the session holds."""
+
+    async def place(pid: uuid.UUID) -> Any:
+        found = await db.execute(
+            select(Project.parent_id, Project.status, Project.trashed_at).where(
+                Project.id == pid, owned(Project, user_id)
+            )
+        )
+        row = found.first()
+        return None if row is None or row.status == "closed" or row.trashed_at else row
+
+    akte = await place(project_id)
+    if akte is None or akte.parent_id is None:
+        return None
+    ablage = await place(akte.parent_id)
+    return akte.parent_id if ablage is not None and ablage.parent_id is None else None
 
 
 def clean_reason(value: Any) -> str:
