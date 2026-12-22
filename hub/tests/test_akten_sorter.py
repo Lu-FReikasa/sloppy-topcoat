@@ -41,6 +41,7 @@ class FakeGateway:
         self.comes = True  # a woken node connects
         self.failed: set[str] = set()
         self.woken: list[str] = []
+        self.paused = False
 
     def sleep(self) -> None:
         """node-nvidia goes to standby; the measured model is its house model."""
@@ -51,6 +52,8 @@ class FakeGateway:
         return name in self.failed
 
     async def offline_nodes(self, requested: str) -> list[str]:
+        if self.paused:
+            raise GatewayError(503, "background_paused", "background work is paused by an admin")
         node = requested.partition("@")[2]
         return [node] if node in self.asleep else []
 
@@ -385,3 +388,66 @@ async def test_a_node_that_does_not_come_leaves_the_suggestion(
     w.sorter.kick()
     await w.rest()
     assert await w.places() == {0: ("filed", "Backup S")}
+
+
+@pytest.mark.parametrize("before", ["restart", "busy"])
+async def test_a_thanks_wakes_nothing_for_an_older_turn(
+    client: TestClient, quick: None, before: str
+) -> None:
+    """The right to wake is the turn's own: one that waited before does not pass it on."""
+    w = await World(client, {"One": KEY, "Danke!": "keine", "Two": KEY}).build(
+        "One", "Danke!", "Two"
+    )
+    if before == "restart":
+        await w.filings.file(
+            DEV_ADMIN_ID, w.conv, w.answers[0], w.ablage.id, by="routing", suggest=True
+        )
+        w.gateway.sleep()
+        assert await w.sorter.catch_up() == 1
+    else:
+        w.gateway.busy = ["node-nvidia"]
+        w.turn(0)
+        await w.rest()
+        w.gateway.busy = []
+        w.gateway.sleep()
+    await w.rest()
+    w.turn(1)
+    await w.rest()
+    assert w.gateway.woken == [] and len(w.sorter._waiting) == 2
+    # a turn that needs the question wakes, and the ones that waited are filed along
+    w.turn(2)
+    await w.rest()
+    assert w.gateway.woken == ["node-nvidia"] and w.sorter._waiting == {}
+    assert (await w.places())[0] == ("filed", "Backup S")
+
+
+async def test_a_pause_of_background_work_wakes_nothing(
+    client: TestClient, quick: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    w = await World(client, {"One": KEY}).build("One")
+    w.gateway.sleep()
+    w.gateway.paused = True
+    w.turn(0)
+    await w.rest()
+    assert w.gateway.woken == [] and len(w.sorter._waiting) == 1
+    assert "filing the turns stopped" not in caplog.text
+
+
+async def test_a_turn_that_cannot_be_read_does_not_keep_the_node_asleep(
+    client: TestClient, quick: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = await World(client, {"One": KEY, "Two": KEY}).build("One", "Two")
+    w.gateway.sleep()
+    question = w.sorter._question
+
+    async def broken(message_id: int, turn: Any) -> Any:
+        if message_id == w.answers[0]:
+            raise RuntimeError("this turn cannot be read")
+        return await question(message_id, turn)
+
+    monkeypatch.setattr(w.sorter, "_question", broken)
+    w.turn(0)
+    w.turn(1)
+    await w.rest()
+    assert w.gateway.woken == ["node-nvidia"]
+    assert await w.places() == {1: ("filed", "Backup S")} and w.sorter._waiting == {}

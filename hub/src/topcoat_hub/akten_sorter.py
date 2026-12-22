@@ -57,6 +57,7 @@ class _Turn:
     conversation_id: uuid.UUID
     since: datetime
     tries: int = 0
+    fresh: bool = False  # it just ended: the next look may wake a node for it
 
 
 class AktenSorter:
@@ -76,14 +77,13 @@ class AktenSorter:
         self._waiting: dict[int, _Turn] = {}  # by the answer's message id, which is their order
         self._running = False
         self._again = False
-        self._fresh = False  # a turn just ended: the next look may wake a node
         self._stopped = False
 
     def after_turn(self, user_id: uuid.UUID, conversation_id: uuid.UUID, message_id: int) -> None:
         """An answer of the conversation is finished: its turn waits for its place."""
         if self.settings.akten_file_models.strip():
-            self._waiting.setdefault(message_id, _Turn(user_id, conversation_id, hub_now()))
-            self._fresh = True
+            turn = _Turn(user_id, conversation_id, hub_now())
+            self._waiting.setdefault(message_id, turn).fresh = True
             self.kick()
 
     async def catch_up(self) -> int:
@@ -131,13 +131,15 @@ class AktenSorter:
         try:
             while self._waiting and not self._stopped:
                 self._again = False
-                fresh, self._fresh = self._fresh, False
                 self._drop_old()
+                fresh = {m: t for m, t in self._waiting.items() if t.fresh}
+                for turn in fresh.values():
+                    turn.fresh = False  # one look each, whatever comes of it
                 if not self._waiting:
                     return
                 model = await self._model()
                 if model is None and fresh:
-                    model = await self._woken()
+                    model = await self._woken(fresh)
                 if model is None:
                     if self._again:
                         continue
@@ -195,26 +197,35 @@ class AktenSorter:
             and not self.gateway.wake_failed_lately(node)
         ]
 
-    async def _woken(self) -> str | None:
-        """Wake a sleeping node for the turns that need the question, and wait until its house
-        model is loaded and free. ``None``: there is none, it did not come, or it has other work
-        (the place that frees starts the turns then)."""
+    async def _needed(self, turns: dict[int, _Turn]) -> bool:
+        """Whether one of these turns needs the question; what is settled stops waiting."""
         needed = False
-        for message_id, turn in list(self._waiting.items()):
-            question = await self._question(message_id, turn)
+        for message_id, turn in turns.items():
+            try:
+                question = await self._question(message_id, turn)
+            except Exception:  # this turn's own trouble: it wakes nothing and holds up no other
+                log.exception("akten: turn %d could not be read", message_id)
+                continue
             if question is None:
                 self._waiting.pop(message_id, None)
             elif emoji_for(question[0]) is None:  # a mere "thanks" waits for the next occasion
                 needed = True
-        if not needed:
+        return needed
+
+    async def _woken(self, fresh: dict[int, _Turn]) -> str | None:
+        """Wake a sleeping node when one of the turns that just ended (``fresh``) needs the
+        question, and wait until its house model is loaded and free. A turn that waited before is
+        no reason to wake; it is filed along. ``None``: there is no such node, it did not come, or
+        it has other work (the place that frees starts the turns then)."""
+        if not await self._needed(fresh):
             return None
         for requested in self._asleep():
-            if not await self.gateway.offline_nodes(requested):
-                continue  # it is up: busy, in a game or still loading
             try:
+                if not await self.gateway.offline_nodes(requested):
+                    continue  # it is up: busy, in a game or still loading
                 with asked_by_person():  # the person's turn, not a timer
                     await self.gateway.route(requested)
-            except GatewayError as exc:
+            except GatewayError as exc:  # also: background work is paused by an admin
                 log.info("akten: %s was not woken (%s)", requested, exc.code)
                 continue
             deadline = asyncio.get_running_loop().time() + LOAD_SECONDS

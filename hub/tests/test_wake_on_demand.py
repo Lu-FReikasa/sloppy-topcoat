@@ -168,6 +168,8 @@ def test_filing_a_turn_wakes_the_node_and_waits_for_its_model(
 ) -> None:
     """D138 step 5 (2026-12-22): the sorter runs as background work and wakes all the same."""
     import uuid
+    from dataclasses import replace
+    from datetime import timedelta
     from types import SimpleNamespace
 
     from topcoat_hub import akten_sorter
@@ -196,6 +198,13 @@ def test_filing_a_turn_wakes_the_node_and_waits_for_its_model(
         return "The backup failed", "", None
 
     monkeypatch.setattr(sorter, "_question", question)
-    sorter._waiting[1] = akten_sorter._Turn(uuid.uuid4(), uuid.uuid4(), hub_now())
-    assert client.portal.call(background_work(sorter._woken)) == "big@node-a"
+    turns = {1: akten_sorter._Turn(uuid.uuid4(), uuid.uuid4(), hub_now())}
+    gateway = client.app.state.gateway
+    house = gateway.policy
+    # an admin paused background work: the real gateway refuses, and nothing is woken
+    gateway.set_policy(replace(house, paused_until=hub_now() + timedelta(hours=1)))
+    assert client.portal.call(background_work(sorter._woken), turns) is None
+    assert client.app.state.wake.sent == []
+    gateway.set_policy(house)
+    assert client.portal.call(background_work(sorter._woken), turns) == "big@node-a"
     assert len(client.app.state.wake.sent) == 1

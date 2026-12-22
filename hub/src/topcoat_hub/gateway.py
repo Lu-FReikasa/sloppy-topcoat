@@ -84,7 +84,8 @@ _IN_BACKGROUND_WORK: contextvars.ContextVar[bool] = contextvars.ContextVar(
 # set while work runs that the person asked for (a project run they started): it may wake a
 # sleeping node although it runs as background work (Lu, 2026-12-16: "work I asked for may wake
 # nodes"; the chat answers on node-amd and wakes node-nvidia for the task). Timers and the hub's own
-# chores never set it, so they still never wake a node at night (2026-12-10).
+# chores never set it, so they still never wake a node at night (2026-12-10). One chore does: the
+# end of the person's turn may wake the node that files it (akten_sorter.py, D138, 2026-12-22).
 _PERSON_ASKED: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "topcoat_person_asked", default=False
 )
