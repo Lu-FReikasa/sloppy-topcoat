@@ -38,7 +38,14 @@ import jsonschema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import agent_contract, folder_releases, kb_proposals, result_forms, sheet_proposals
+from topcoat_hub import (
+    agent_contract,
+    folder_releases,
+    kb_proposals,
+    order_steps,
+    result_forms,
+    sheet_proposals,
+)
 from topcoat_hub.config import get_settings
 from topcoat_hub.models import AgentProposal, Node, Order, Project, ProjectNode, User
 
@@ -859,6 +866,7 @@ def _card(
     language: str,
     form: result_forms.ForSecretary | None,
     release_for: uuid.UUID | None = None,
+    step: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """One work card: the employee, the task, the state and, for a finished task, the result
     summary as it may enter the secretary's conversation (through the filter of D65). No ids of
@@ -880,6 +888,8 @@ def _card(
         # the task whose folder release card the work card shows (D137); the person's click on it
         # releases the folder for the next question of this conversation
         "release_for": str(release_for) if release_for else None,
+        # what an order at work is doing right now (order_steps.py), None when it is not
+        "step": step,
     }
 
 
@@ -888,15 +898,17 @@ async def cards(
     user_id: uuid.UUID,
     conversation_id: uuid.UUID,
     language: str = "en",
+    gateway: Any = None,
 ) -> list[dict[str, Any]]:
     """The work cards of one of the person's conversations, oldest first: each task the secretary
     handed on there. Another person's conversation has none (the orders are scoped by
-    ``user_id``)."""
+    ``user_id``). With the ``gateway`` a card at work says what it is doing right now."""
     lang = "de" if language == "de" else "en"
     async with sessionmaker() as db:
         store = OrderStore(db, user_id)
         orders = await store.listed(conversation_id, limit=CARDS, checks=False)
         releases = await store.release_tasks(orders)
+        steps = await order_steps.steps(db, gateway, user_id, orders) if gateway else {}
         forms: dict[uuid.UUID, result_forms.ForSecretary] = {}
         closed = await _confidential(db, user_id, orders)
         if any(o.status == "done" for o in orders):
@@ -908,7 +920,10 @@ async def cards(
                     forms[o.id] = result_forms.for_secretary(
                         result.message_type or "", result.payload or {}, hosts, users, domains, lang
                     )
-    return [_card(o, lang, forms.get(o.id), releases.get(o.id)) for o in reversed(orders)]
+    return [
+        _card(o, lang, forms.get(o.id), releases.get(o.id), steps.get(o.id))
+        for o in reversed(orders)
+    ]
 
 
 _DIRECT = {
