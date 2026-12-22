@@ -37,20 +37,24 @@ def _binary() -> str | None:
 
 async def _ruff(binary: str, args: list[str], path: str, text: str) -> str | None:
     """Ruff's output for ``text``, ``None`` when it failed or took too long."""
-    proc = await asyncio.create_subprocess_exec(
-        binary,
-        *args,
-        "--isolated",
-        "--no-cache",
-        "--quiet",
-        "--stdin-filename",
-        path,
-        "-",
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        env={},
-    )
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            binary,
+            *args,
+            "--isolated",
+            "--no-cache",
+            "--quiet",
+            "--stdin-filename",
+            path,
+            "-",
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env={},
+        )
+    except OSError as exc:  # there, but not to be started: a help, never a reason to lose the draft
+        log.warning("ruff could not be started: %s", exc)
+        return None
     try:
         out, err = await asyncio.wait_for(proc.communicate(text.encode()), TIMEOUT)
     except BaseException as exc:
@@ -68,9 +72,11 @@ async def _ruff(binary: str, args: list[str], path: str, text: str) -> str | Non
 
 
 async def fixed(path: str, text: str) -> str:
-    """``text`` of the Python file ``path`` with ruff's safe fixes, its imports sorted, formatted.
-    The text itself when it is no Python file, does not parse, or ruff is not there."""
-    binary = _binary() if path.endswith(".py") and text.strip() else None
+    """``text`` of the hub's Python file ``path`` with ruff's safe fixes, its imports sorted,
+    formatted. The text itself when it is no Python file of the hub (the scripts outside ``hub/``
+    have other rules, /ruff.toml), does not parse, or ruff is not there."""
+    mine = path.startswith("hub/") and path.endswith(".py")
+    binary = _binary() if mine and text.strip() else None
     if binary is None:
         return text
     common = [f"--line-length={LINE_LENGTH}", f"--target-version={TARGET}"]

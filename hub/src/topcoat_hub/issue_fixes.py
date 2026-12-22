@@ -609,12 +609,17 @@ def verbatim(text: str, old: str) -> str | None:
     return exact + "\n" if old.endswith("\n") else exact
 
 
+# a string whose prefix does nothing: an f-string without a placeholder, u"…"
+_IDLE_PREFIX = re.compile(r"""[fF][rR]?["'][^{]*$|[uU]["']""")
+
+
 def mended(old: str, new: str) -> str:
     """``new`` with each line restored that is a line of ``old`` with one to three of its first
     non-space characters lost, when that line of ``old`` is not in ``new`` otherwise. Live
     2026-11-21 (issue 2.10): a step that deleted a function kept the comment line below it as
     ``** The nodes …`` instead of ``/** The nodes …``, and the GUI did not parse. A line changed on
-    purpose does not lose its first characters only."""
+    purpose does not lose its first characters only, but for a string prefix that did nothing (ruff
+    F541, UP025: put back, each check of the draft took it out again with one more edit)."""
     old_lines = old.splitlines()
     new_lines = new.splitlines()
     kept = set(new_lines)
@@ -631,6 +636,7 @@ def mended(old: str, new: str) -> str:
                     and orig.endswith(line.lstrip())
                     and line.lstrip() == body[lost:]
                     and not body[:lost].isspace()
+                    and not (lost == 1 and _IDLE_PREFIX.match(body))
                     and line[: len(line) - len(line.lstrip())] in (indent, "")
                 ):
                     line = orig
@@ -802,8 +808,11 @@ async def _ruff_fixed(
         if better == text or before is None or await ruff_fix.fixed(path, before) != before:
             continue
         edit = _one_edit(path, text, better)
-        if text.count(edit["old"]) == 1 and not code_symbols.MASKED.search(
-            edit["old"] + edit["new"]
+        if (
+            text.count(edit["old"]) == 1
+            and not code_symbols.MASKED.search(edit["old"] + edit["new"])
+            # an edit the next check would write otherwise (check_edits) is not one to keep
+            and mended(edit["old"], edit["new"]) == edit["new"]
         ):
             out.append(edit)
             done[path] = better
