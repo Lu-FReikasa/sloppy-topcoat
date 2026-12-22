@@ -202,7 +202,8 @@ def parse_route(raw: Any) -> Route | None:
         # the state of a machine is never answered from memory. The chat has no tools for the
         # machines (review of #999), so it goes to the employee whose contract covers them; a
         # decision that names no task is looked into with what the hub knows itself
-        action, to = ("hand_on", MACHINES) if topic and MACHINES in targets() else ("look", to)
+        task = topic.casefold().strip(".") not in ("", "any", "none", "keine")
+        action, to = ("hand_on", MACHINES) if task and MACHINES in targets() else ("look", to)
     return Route(
         action=action,
         changes=raw["changes"] is True,
