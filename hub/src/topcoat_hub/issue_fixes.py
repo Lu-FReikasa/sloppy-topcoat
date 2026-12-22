@@ -180,6 +180,7 @@ SECURITY_CORE = (
     # the approval cards' own surface, out of a theme's reach (D113)
     "web/src/shell/TrustedSurface.tsx",
     "web/src/shell/trustedStyle.ts",
+    "web/src/shell/trustedLook.ts",
     # what a person reads on a card before the click
     "web/src/shell/ProposalCard.tsx",
     "web/src/shell/SheetScopeCard.tsx",
