@@ -70,7 +70,7 @@ func TestUnraidArrayReadsTheStateAndNeverTheSecretsOfVarIni(t *testing.T) {
 }
 
 func TestDiskThroughputReadsOnlyInsideAReleasedFolder(t *testing.T) {
-	root := t.TempDir()
+	root := longTempDir(t)
 	big := filepath.Join(root, "video.mkv")
 	if err := os.WriteFile(big, make([]byte, 20<<20), 0o600); err != nil {
 		t.Fatal(err)
