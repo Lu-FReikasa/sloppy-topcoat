@@ -52,8 +52,8 @@ const MIN_PANEL_PX = 320; // narrower, the open entry's form is a strip
 // what the desktop client puts into the page before it starts (overlay-check.mjs, overlay.rs)
 const CLIENT = { version: "0.2.0", key: "ctrl+alt+Space", allKey: "AltGr+F", clipperKey: "ctrl+alt+C", effect: "blur", screens: 2 };
 const TEXTS = {
-  en: { board: "Board", inbox: "Not assigned", planning: ["Calendar", "Gantt", "Templates", "Save as template", "WIP limit", "Reminders", "Estimate"] },
-  de: { board: "Board", inbox: "Nicht zugeordnet", planning: ["Kalender", "Gantt", "Vorlagen", "Als Vorlage speichern", "WIP-Limit", "Erinnerungen", "Schätzung"] },
+  en: { board: "Board", inbox: "Not assigned", planning: ["Calendar", "Gantt", "Templates", "Save as template", "Column limit", "Reminders", "Estimate"] },
+  de: { board: "Board", inbox: "Nicht zugeordnet", planning: ["Kalender", "Gantt", "Vorlagen", "Als Vorlage speichern", "Höchstzahl je Spalte", "Erinnerungen", "Schätzung"] },
 };
 
 // --- an Akte of a real size -------------------------------------------------------------------------

@@ -161,7 +161,7 @@ describe("ProjectPage views", () => {
     // a board now, with the limit from the view
     expect(screen.getByRole("region", { name: "In review" })).toBeTruthy();
     expect(
-      (screen.getByLabelText("In review: WIP limit") as HTMLInputElement).value,
+      (screen.getByLabelText("In review: Column limit") as HTMLInputElement).value,
     ).toBe("2");
     fireEvent.change(screen.getByLabelText("Name of the view"), {
       target: { value: "Mine" },

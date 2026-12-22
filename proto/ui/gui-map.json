@@ -874,7 +874,7 @@
         {"key":"project.taskStatuses.in_progress","kind":"field","en":"In progress","de":"In Arbeit"},
         {"key":"project.taskStatuses.in_review","kind":"field","en":"In review","de":"In Prüfung"},
         {"key":"project.taskStatuses.todo","kind":"field","en":"To do","de":"Offen"},
-        {"key":"project.wipLimit","kind":"field","en":"WIP limit","de":"WIP-Limit"},
+        {"key":"project.wipLimit","kind":"field","en":"Column limit","de":"Höchstzahl je Spalte"},
         {"key":"project.showReplaced","kind":"switch","en":"Show replaced reports","de":"Ersetzte Berichte zeigen"},
         {"key":"project.expand","kind":"button","en":"Show the contents","de":"Inhalt anzeigen"},
         {"key":"project.collapse","kind":"button","en":"Hide the contents","de":"Inhalt ausblenden"},
