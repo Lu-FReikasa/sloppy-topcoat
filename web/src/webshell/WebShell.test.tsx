@@ -20,13 +20,16 @@ function boot(): UiBootstrap {
   return { ...b, prefs: { hue: 140, look: "terminal", desktop: { open: [], minimised: [], focus: null, maximised: null, views: {} } } };
 }
 
-function show() {
+const DOC = "0a1b2c3d-0000-4000-8000-000000000001";
+
+function show(b = boot(), artifacts: unknown[] = []) {
   const mock = mockFetch({
-    "GET /api/ui/bootstrap": () => jsonResponse(boot()),
+    "GET /api/ui/bootstrap": () => jsonResponse(b),
     "GET /api/overview/count": { waiting: 3 },
     "GET /api/overview?language=de": { waiting: [], done: [], reports: [] },
     "GET /api/keys": [],
-    "GET /api/artifacts": { artifacts: [] },
+    "GET /api/artifacts": { artifacts },
+    "GET /api/reports": { reports: [] },
   });
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
   const ctx: ModuleCtx = {
@@ -81,6 +84,32 @@ describe("the web shell", () => {
     await screen.findByRole("navigation", { name: "Navigation" });
     requestOpen({ module: "page.access", props: {}, program: "admin" });
     await waitFor(() => expect(window.location.hash).toBe("#/w/admin"));
+  });
+
+  it("opens a document from the results, in the area that lists them", async () => {
+    show(
+      {
+        ...boot(),
+        ...bootstrap([
+          workspace("chat", ["page.home"], { title: "Start", position: 10 }),
+          workspace("project", ["page.library"], { title: "Cases", position: 20 }),
+        ]),
+      },
+      [{ id: DOC, kind: "report", title: "Why web restarts", task_id: "t1", conversation_id: null, unread: true, created_at: "2026-12-21T08:00:00Z", updated_at: "2026-12-21T08:00:00Z", application: "dev", auto: false }],
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Cases" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Why web restarts" }));
+    await waitFor(() => expect(document.querySelector(".ws-crumb")?.textContent).toContain("Dokument"));
+    expect(window.location.hash).toBe("#/w/project");
+  });
+
+  it("opens the document of a link also for a person without the area that lists the results", async () => {
+    window.location.hash = "#/w/chat";
+    show({ ...boot(), ...bootstrap([workspace("chat", ["page.home"], { title: "Start" })]) });
+    await screen.findByRole("navigation", { name: "Navigation" });
+    requestOpen({ module: "page.document", props: { kind: "artifact", id: DOC } });
+    await waitFor(() => expect(document.querySelector(".ws-crumb")?.textContent).toContain("Dokument"));
+    expect(window.location.hash).toBe("#/w/chat");
   });
 
   it("closes the user menu on Escape and on a click outside, the focus back on its button", async () => {
