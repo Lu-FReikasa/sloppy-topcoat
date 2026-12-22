@@ -888,22 +888,10 @@ class ProjectTools:
                 return await self._stage(store, caller, capability, args)
             args = {k: v for k, v in args.items() if k not in invented}
             left_out = invented
-        zone = await user_zone(self.sm, caller.user_id, self.hub_timezone)
-        actor = Actor("agent", agent_task_id=caller.task_id)
         try:
-            # the write, the check of what it touched and the use of the scope: all or nothing
-            async with self.sm() as db:
-                shared = _Shared(db)
-                inside = ProjectStore(_SharedMaker(shared), actor, self.hub_timezone)  # type: ignore[arg-type]
-                if capability in WRITE_NAMES:
-                    done = await run_write(inside, caller.user_id, capability, args, zone=zone)
-                else:
-                    done = await _dispatch(inside, caller, capability, args, self.agents)
-                _only_in(project_id, {e.project_id for e in shared.added})
-                await inside.use_akten_scope(
-                    caller.user_id, mandate.id, project_id, what=capability, reason=reason
-                )
-                await db.commit()
+            done = await self._write_in_scope(
+                caller, capability, args, project_id, mandate.id, reason
+            )
         except ScopeRefused:
             return await self._stage(store, caller, capability, given)
         out = {
@@ -920,6 +908,28 @@ class ProjectTools:
                 "in your answer; ask whether the task needs a deadline.",
             }
         return out
+
+    async def _write_in_scope(
+        self, caller: Caller, capability: str, args: dict[str, Any], akte_id: uuid.UUID,
+        mandate_id: uuid.UUID, reason: str,
+    ) -> Any:  # fmt: skip
+        """The write, the check of what it touched and the use of the scope in one transaction: all
+        or nothing (:class:`ScopeRefused`)."""
+        zone = await user_zone(self.sm, caller.user_id, self.hub_timezone)
+        actor = Actor("agent", agent_task_id=caller.task_id)
+        async with self.sm() as db:
+            shared = _Shared(db)
+            inside = ProjectStore(_SharedMaker(shared), actor, self.hub_timezone)  # type: ignore[arg-type]
+            if capability in WRITE_NAMES:
+                done = await run_write(inside, caller.user_id, capability, args, zone=zone)
+            else:
+                done = await _dispatch(inside, caller, capability, args, self.agents)
+            _only_in(akte_id, {e.project_id for e in shared.added})
+            await inside.use_akten_scope(
+                caller.user_id, mandate_id, akte_id, what=capability, reason=reason
+            )
+            await db.commit()
+        return done
 
     async def _person_text(self, caller: Caller) -> str:
         """What the person wrote themselves for this run (their chat messages, AgentTask
