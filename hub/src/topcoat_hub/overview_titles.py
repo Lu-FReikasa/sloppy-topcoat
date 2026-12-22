@@ -9,7 +9,13 @@ import difflib
 import re
 from typing import Any
 
-from topcoat_hub import folder_releases, kb_proposals, node_actions, sheet_proposals
+from topcoat_hub import (
+    folder_releases,
+    kb_proposals,
+    node_actions,
+    place_proposals,
+    sheet_proposals,
+)
 
 MAX_TITLE = 200
 QUOTE_CHARS = 110
@@ -108,6 +114,8 @@ _WORDS: dict[str, dict[str, Any]] = {
         "kb_new": "{name}: create this page of the infrastructure notes",
         "kb_change": "{name}: rewrite this page of the infrastructure notes",
         "sheet": "Change a sheet",
+        "place": "{node}: open {path} at a suggested change",
+        "place_settings": "{node}: open its settings page for a suggested change",
         "action": "{node}: a change waits for your decision",
     },
     "de": {
@@ -120,6 +128,8 @@ _WORDS: dict[str, dict[str, Any]] = {
         "kb_new": "{name}: diese Seite der Infrastruktur-Notizen anlegen",
         "kb_change": "{name}: diese Seite der Infrastruktur-Notizen neu schreiben",
         "sheet": "Ein Sheet ändern",
+        "place": "{node}: {path} an der Stelle einer vorgeschlagenen Änderung öffnen",
+        "place_settings": "{node}: die Einstellungsseite für eine vorgeschlagene Änderung öffnen",
         "action": "{node}: eine Änderung wartet auf deine Entscheidung",
     },
 }
@@ -168,6 +178,9 @@ def proposal(p: dict[str, Any], lang: str) -> str:
     if kind == kb_proposals.KB_CHANGE:
         key = "kb_change" if given.get("base_version") else "kb_new"
         return clip(words[key].format(name=given.get("name") or "?"))
+    if kind == place_proposals.OPEN_PLACE:  # the click opens, it changes nothing (D139 item 4)
+        key = "place" if given.get("path") else "place_settings"
+        return clip(words[key].format(node=node, path=clip(given.get("path"), 80)))
     known = _PROPOSAL[lang].get(cap)
     if known is not None:
         values = {k: clip(v, 80) for k, v in given.items() if isinstance(v, str | int)}

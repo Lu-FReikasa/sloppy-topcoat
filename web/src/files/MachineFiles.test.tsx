@@ -371,6 +371,21 @@ describe("a place a card opened (D139)", () => {
     expect(mock.calls.some((c) => c.url.endsWith("files.read"))).toBe(false);
   });
 
+  it("keeps saying why the place cannot be read when the folders answer later", async () => {
+    let folders: (r: Response) => void = () => undefined;
+    openPlace(place);
+    const mock = mockFetch({
+      [LIST]: () => new Promise<Response>((r) => (folders = r)),
+      [READ]: jsonResponse({ detail: "not released" }, 403),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<MachineFiles api={api} nodes={nodes} />);
+    await screen.findByRole("alert");
+    act(() => folders(ok({ roots: [{ path: "D:\\Logs", available: true }] })));
+    await button("D:\\Logs");
+    expect(screen.getByRole("alert").textContent).toContain("not released");
+  });
+
   it("does not go back to the place when the machine returns", async () => {
     openPlace(place);
     const mock = mockFetch({
