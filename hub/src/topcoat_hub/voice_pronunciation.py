@@ -61,8 +61,8 @@ _OWN_READING = ("pokka-", "tinyvoca-")
 
 def respell(text: str, voice: str | None = None) -> str:
     """``text`` for the voice named ``voice`` (``None`` = the node's own). A voice whose name says
-    another language than German gets the text unchanged, and so does one of the extra engines, which
-    read these words well themselves."""
+    another language than German gets the text unchanged, and so does one of the extra engines,
+    which read these words well themselves."""
     if (voice or "").startswith(_OWN_READING):
         return text
     locale = _LOCALE.match(voice or "")
