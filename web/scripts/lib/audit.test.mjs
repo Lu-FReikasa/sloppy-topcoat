@@ -109,6 +109,36 @@ describe("the measurements", () => {
     expect(violations[0]).toMatchObject({ check: "overlap", overlap_width: 50, overlap_height: 40 });
   });
 
+  it("does not take a card that is scrolled away for one that lies on the header", () => {
+    const { violations } = audit(
+      ["overlap"],
+      `<button data-box="0,0,100,40">header</button>
+       <div style="overflow-x: auto; overflow-y: auto" data-box="0,50,200,200">
+         <button data-box="0,10,100,30">scrolled away</button><button data-box="0,60,100,30">in view</button>
+         <button data-box="50,70,100,30">on it</button></div>`,
+    );
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toMatchObject({ overlap_width: 50, overlap_height: 20 });
+  });
+
+  it("lets an open menu lie over the page", () => {
+    const menu = (style) => `<button data-box="0,0,100,40">card</button>
+      <div style="${style}"><button data-box="0,0,100,40">entry</button></div>`;
+    expect(audit(["overlap"], menu("position: absolute; z-index: 5")).violations).toEqual([]);
+    expect(audit(["overlap"], menu("position: absolute")).violations).toHaveLength(1);
+  });
+
+  it("leaves text for a screen reader alone out", () => {
+    const text = (box) => `<span style="overflow-x: hidden; overflow-y: hidden" data-box="${box}">Folder</span>`;
+    const stub = (html) => {
+      document.body.innerHTML = html;
+      Object.defineProperty(document.querySelector("span"), "scrollWidth", { value: 54 });
+      return auditInPage({ checks: ["clipped_text"], opts }).violations;
+    };
+    expect(stub(text("0,0,1,1"))).toEqual([]);
+    expect(stub(text("0,0,30,20"))).toHaveLength(1);
+  });
+
   it("measures the contrast of text against the background it sits on", () => {
     const { violations } = audit(
       ["contrast"],

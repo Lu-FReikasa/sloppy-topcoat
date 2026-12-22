@@ -54,6 +54,38 @@ export function auditInPage({ checks, opts }) {
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   };
+  // text for a screen reader alone (the "sr-only" pattern): a box of one pixel, cut on purpose
+  const srOnly = (el) => {
+    for (let n = el; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+      const r = n.getBoundingClientRect();
+      if (r.width <= 1 && r.height <= 1 && /(hidden|clip)/.test(getComputedStyle(n).overflowX)) return true;
+    }
+    return false;
+  };
+  // the part of an element that can be seen: what a scrolled or cut box around it hides is not there
+  const shownBox = (el) => {
+    let { left, top, right, bottom } = el.getBoundingClientRect();
+    let position = getComputedStyle(el).position;
+    for (let n = el.parentElement; n && n !== document.body && position !== "fixed"; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      // a box that is not positioned does not cut what is placed out of the flow inside it
+      if (position === "absolute" && s.position === "static") continue;
+      const b = n.getBoundingClientRect();
+      if (s.overflowX !== "visible" && s.overflowX !== "") [left, right] = [Math.max(left, b.left), Math.min(right, b.right)];
+      if (s.overflowY !== "visible" && s.overflowY !== "") [top, bottom] = [Math.max(top, b.top), Math.min(bottom, b.bottom)];
+      position = s.position;
+    }
+    return { left, top, right, bottom };
+  };
+  // an open menu or dialog lies over the page on purpose: a layer with a z-index of its own that
+  // holds the one element and not the other
+  const layered = (a, b) => {
+    for (let n = a; n && n !== document.body && !n.contains(b); n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (/(absolute|fixed)/.test(s.position) && /^\d+$/.test(s.zIndex)) return true;
+    }
+    return false;
+  };
   const INTERACTIVE = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
   const interactive = () =>
     [...document.querySelectorAll(INTERACTIVE)].filter((el) => !el.disabled && visible(el));
@@ -91,7 +123,7 @@ export function auditInPage({ checks, opts }) {
 
   if (run.has("clipped_text")) {
     for (const el of document.querySelectorAll("*")) {
-      if (!hasText(el) || !visible(el)) continue;
+      if (!hasText(el) || !visible(el) || srOnly(el)) continue;
       const s = getComputedStyle(el);
       const clips = /(hidden|clip)/.test(s.overflowX) || /(hidden|clip)/.test(s.overflowY);
       if (!clips || s.textOverflow === "ellipsis") continue; // an ellipsis is a decision, not an accident
@@ -127,17 +159,18 @@ export function auditInPage({ checks, opts }) {
       }
     }
     if (run.has("overlap")) {
-      const list = items.slice(0, 300);
+      const list = items.filter((el) => !srOnly(el)).slice(0, 300);
+      const boxes = new Map(list.map((el) => [el, shownBox(el)]));
       for (let i = 0; i < list.length; i++) {
         for (let j = i + 1; j < list.length; j++) {
           const a = list[i];
           const b = list[j];
           if (a.contains(b) || b.contains(a)) continue;
-          const ra = a.getBoundingClientRect();
-          const rb = b.getBoundingClientRect();
+          const ra = boxes.get(a);
+          const rb = boxes.get(b);
           const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
           const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
-          if (w > 2 && h > 2) add("overlap", a, { with: selectorOf(b), overlap_width: round(w), overlap_height: round(h) });
+          if (w > 2 && h > 2 && !layered(a, b) && !layered(b, a)) add("overlap", a, { with: selectorOf(b), overlap_width: round(w), overlap_height: round(h) });
         }
       }
     }
