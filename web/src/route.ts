@@ -27,7 +27,8 @@ export type Route =
   | { view: "tasks"; id?: string }
   | { view: "library"; id?: string }
   | { view: "wiki"; id?: string }
-  | { view: "sheets"; id?: string }
+  /** A sheet, at its history or at a change that is proposed for it. */
+  | { view: "sheets"; id?: string; tab?: "history"; proposal?: string }
   | { view: "handovers"; id?: string }
   | { view: "node"; id: string }
   | { view: "research" }
@@ -116,10 +117,12 @@ export function parseRoute(hash: string): Route {
       return { view: "handovers" };
     }
   }
-  const sh = /^\/sheets(?:\/([^/]+))?\/?$/.exec(path);
+  const sh = /^\/sheets(?:\/([^/]+)(?:\/(history)|\/proposal\/([0-9a-f-]{36}))?)?\/?$/i.exec(path);
   if (sh) {
     try {
-      return sh[1] ? { view: "sheets", id: decodeURIComponent(sh[1]) } : { view: "sheets" };
+      if (!sh[1]) return { view: "sheets" };
+      const sheet = { view: "sheets" as const, id: decodeURIComponent(sh[1]) };
+      return sh[3] ? { ...sheet, proposal: sh[3] } : sh[2] ? { ...sheet, tab: "history" } : sheet;
     } catch {
       return { view: "sheets" };
     }
@@ -189,6 +192,15 @@ export function libraryHref(id?: string): string {
 
 export function sheetsHref(id?: string): string {
   return id ? `#/sheets/${encodeURIComponent(id)}` : "#/sheets";
+}
+
+export function sheetHistoryHref(id: string): string {
+  return `${sheetsHref(id)}/history`;
+}
+
+/** The change a proposal would make, shown in the sheet itself. */
+export function sheetProposalHref(id: string, proposal: string): string {
+  return `${sheetsHref(id)}/proposal/${encodeURIComponent(proposal)}`;
 }
 
 export function wikiHref(id?: string): string {

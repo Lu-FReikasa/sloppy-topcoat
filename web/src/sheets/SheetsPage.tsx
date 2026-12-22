@@ -16,6 +16,7 @@ import { inFront, shellPopupOpen, typing } from "./pageKeys";
 import { SheetTable } from "./SheetTable";
 import { Jobs, PasteForm, ResearchForm } from "./NewSheet";
 import { OpenSheet } from "./OpenSheet";
+import { ProposedSheet } from "./ProposedSheet";
 import { Stage } from "./Stage";
 import { type Deleted, lastDeleted, setLastDeleted, TrashDialog } from "./Trash";
 import "./sheets.css";
@@ -26,6 +27,10 @@ interface Props {
   api: ApiClient;
   /** The id of the open sheet. */
   id?: string;
+  /** `history`: it opens at its history. */
+  tab?: string;
+  /** A proposed change of that sheet, shown in it instead of the sheet as it is. */
+  proposal?: string;
 }
 
 const POLL_MS = 3000;
@@ -36,7 +41,7 @@ const POLL_MS = 3000;
  *  Two views (#148): with no sheet open, the library fills the page (search first, then sort and
  *  artist, then the songs as a table, the setlists beside it). An open sheet takes the whole width;
  *  only a song opened from a setlist keeps that setlist beside it as a narrow side list. */
-export function SheetsPage({ api, id }: Props) {
+export function SheetsPage({ api, id, tab, proposal }: Props) {
   const { t, i18n } = useTranslation();
   const [list, setList] = useState<SheetSummary[] | null>(null);
   const [jobs, setJobs] = useState<SheetResearchJob[]>([]);
@@ -119,7 +124,7 @@ export function SheetsPage({ api, id }: Props) {
   // keys of the normal view: Esc goes back to the library; "/" or Ctrl+F finds the search
   const shell = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const inStage = stage && (!!id || !!playing);
+  const inStage = stage && ((!!id && !proposal) || !!playing);
   useEffect(() => {
     if (inStage) return;
     const onKey = (e: KeyboardEvent) => {
@@ -153,7 +158,7 @@ export function SheetsPage({ api, id }: Props) {
         onExit={exitStage}
       />
     );
-  if (stage && id) return <Stage api={api} id={id} groups={groups} onExit={exitStage} />;
+  if (stage && id && !proposal) return <Stage api={api} id={id} groups={groups} onExit={exitStage} />;
   const undo = (d: Deleted) => {
     setError("");
     api.sheetUndelete(d.id).then(() => {
@@ -199,7 +204,20 @@ export function SheetsPage({ api, id }: Props) {
                 {setlists}
               </aside>
             )}
-            <OpenSheet key={id} api={api} id={id} versions={versions} onChanged={reload} onDeleted={(title) => setDeleted({ id, title })} onStage={() => setStage(true)} />
+            {proposal ? (
+              <ProposedSheet key={proposal} api={api} proposal={proposal} onChanged={reload} />
+            ) : (
+              <OpenSheet
+                key={`${id}:${tab ?? ""}`}
+                api={api}
+                id={id}
+                at={tab === "history" ? "history" : "sheet"}
+                versions={versions}
+                onChanged={reload}
+                onDeleted={(title) => setDeleted({ id, title })}
+                onStage={() => setStage(true)}
+              />
+            )}
           </div>
         </div>
       ) : (

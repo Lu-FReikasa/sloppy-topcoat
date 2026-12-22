@@ -421,8 +421,7 @@ async def test_sheets_answers_an_order_with_its_own_send_tool(client: TestClient
     messages = MessageTools(client.app.state.sessionmaker)
     run = Caller(DEV_ADMIN_ID, False, "agent", application="sheets")  # no task yet: offered
     [send] = [t for t in await messages.offer(run) if t["capability"] == "sheets.message.send"]
-    assert send["input_schema"]["properties"]["kind"]["enum"] == [
-        "result",
-        "failure",
-        "clarification",
-    ]
+    # no "result" (live 2026-12-22): the change goes into finish, the message was always refused
+    assert send["input_schema"]["properties"]["kind"]["enum"] == ["failure", "clarification"]
+    assert "summary" not in send["input_schema"]["properties"]
+    assert "kind=result" not in send["description"]

@@ -259,7 +259,7 @@ export function renderModule(
     case "page.wiki":
       return <WikiPage api={api} id={str(props.id)} />;
     case "page.sheets":
-      return <SheetsPage api={api} id={str(props.id)} />;
+      return <SheetsPage api={api} id={str(props.id)} tab={str(props.tab)} proposal={str(props.proposal)} />;
     case "page.program":
       return <ProgramSettings api={api} workspace={win.workspace} />;
     case "page.memory":
@@ -274,8 +274,8 @@ export function renderModule(
           api={api}
           project={str(props.project) ?? undefined}
           node={str(props.node) ?? undefined}
-          planning={win.boot?.prefs.planning === true}
           inboxTick={ctx.inboxTick}
+          planning={win.boot?.prefs.planning === true}
         />
       );
     case "page.instructions":
