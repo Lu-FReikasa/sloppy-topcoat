@@ -42,7 +42,7 @@ function flakyHub() {
   const mock = mockFetch({
     "GET /api/ui/bootstrap": () =>
       down ? new Response("<html>Bad Gateway</html>", { status: 502, statusText: "Bad Gateway" }) : jsonResponse(BOOT),
-    "GET /api/overview/count": { waiting: 0 },
+    "GET /api/overview/count": { waiting: 0, notices: 0 },
     "GET /api/artifacts": { artifacts: [] },
   });
   return { api: new ApiClient({ token: "t", fetchImpl: mock.fetch }), up: () => (down = false) };
