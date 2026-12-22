@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { HandoffCard } from "../chat/HandoffCard";
 import { Markdown } from "../chat/Markdown";
+import { OriginList, originsOf } from "../chat/OriginList";
 import { ReportCardView } from "../chat/ReportCard";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
@@ -324,6 +325,7 @@ function Line({
     <div className={`voice-line ${mine ? "voice-line-you" : "voice-line-assistant"}`}>
       <span className="voice-line-who small muted">{mine ? you : persona}</span>
       {mine ? <p>{m.content}</p> : <Markdown text={m.content} />}
+      <OriginList origins={originsOf(m)} />
     </div>
   );
 }

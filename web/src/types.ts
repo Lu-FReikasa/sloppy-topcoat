@@ -515,9 +515,20 @@ export interface ResearchOfferInfo {
   started?: string;
 }
 
+/** One line under a checked answer: what was looked at just now, what the knowledge base or the
+ *  web gave, or the sentences that are only assumed. `items` are names, search words, addresses or
+ *  sentences; `more` counts those left out. */
+export interface AnswerOrigin {
+  from: "live" | "doc" | "web" | "assumption";
+  items: string[];
+  more: number;
+}
+
 export interface ReportCard {
   /** On a plain answer, not a check's card: the offer to start a research (2026-11-13). */
   research_offer?: ResearchOfferInfo;
+  /** On a checked answer: where its statements come from (the hub's origin_marks.py). */
+  origins?: AnswerOrigin[];
   version: number;
   task_id: string | null;
   status: string;

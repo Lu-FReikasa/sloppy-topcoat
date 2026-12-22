@@ -1975,6 +1975,14 @@
       "close": "Schließen"
     }
   },
+  "origins": {
+    "live": "Gerade geprüft",
+    "doc": "Aus der Wissensbasis",
+    "notes": "Aus deinen Notizen",
+    "web": "Aus dem Web",
+    "assumption": "Angenommen, nicht geprüft",
+    "more": "+{{n}} weitere"
+  },
   "export": {
     "copy": "Als Markdown kopieren",
     "download": ".md herunterladen",
