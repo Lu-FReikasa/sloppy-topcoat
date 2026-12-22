@@ -413,6 +413,31 @@ def test_a_finding_reaches_the_agent_with_the_next_question_once(client: TestCli
     assert client.get("/api/reviews", headers=AUTH).json()["errors"][0]["id"] == review["id"]
 
 
+def test_a_regenerate_is_not_told_the_findings_of_the_answer_it_replaces(
+    client: TestClient, world
+) -> None:
+    """The old answer stays stored until the new one is (#1051); what the second model said about
+    it is about a text the new prompt does not hold."""
+    author, reviewer, rv, _ = world
+    prompts: list[str] = []
+
+    def answer(req: dict) -> str:
+        prompts.append(req["messages"][-1]["content"])
+        return LONG
+
+    author.stream_text_fn = reviewer.stream_text_fn = answer
+    conv = new_conv(client)
+    chat_once(client, ASKED, conv)
+    assert client.portal.call(rv.tick) == 1
+    [review] = wait_for_reviews(client, conv, 1)
+    assert review["verdict"] == "error"
+    rv.settings.review_scheduled = False
+    asked = len(prompts)
+    r = client.post(f"/api/conversations/{conv}/regenerate", headers=AUTH)
+    assert r.status_code == 200 and len(prompts) > asked
+    assert "Plex läuft auf node-nvidia" not in prompts[-1]
+
+
 def test_no_model_reads_a_fresh_answer_on_its_own(client: TestClient, world) -> None:
     _, _, rv, seen = world
     conv = new_conv(client)
