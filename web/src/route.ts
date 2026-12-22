@@ -32,6 +32,9 @@ export type Route =
   | { view: "node"; id: string }
   | { view: "research" }
   | { view: "w"; key?: string }
+  /** `#/v/<name>/<part>`: any view by the name of its module, optionally at a tab or a section
+   *  (`moduleHref` in layout/modules/meta.ts; the links of the GUI map). */
+  | { view: "view"; name: string; part?: string }
   /** An address nobody knows (a typo, a page that was removed): Start, with a note. */
   | { view: "unknown" };
 
@@ -48,6 +51,8 @@ export function parseRoute(hash: string): Route {
   }
   const ws = /^\/w(?:\/([a-z0-9][a-z0-9-]*))?\/?$/.exec(path);
   if (ws) return ws[1] ? { view: "w", key: ws[1] } : { view: "w" };
+  const v = /^\/v\/([a-z][a-z._-]*)(?:\/([a-z][a-z_-]*))?\/?$/.exec(path);
+  if (v?.[1]) return v[2] ? { view: "view", name: v[1], part: v[2] } : { view: "view", name: v[1] };
   if (/^\/?$/.test(path)) return { view: "start" };
   if (/^\/talk\/?$/.test(path)) return { view: "talk" };
   if (/^\/more\/?$/.test(path)) return { view: "more" };

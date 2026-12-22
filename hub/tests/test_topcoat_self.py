@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
 from tests.users import make_user
-from topcoat_hub import chat_tools, tool_groups, topcoat_self
+from topcoat_hub import chat_tools, gui_map, tool_groups, topcoat_self
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.config import Settings
 from topcoat_hub.models import DEV_ADMIN_ID
@@ -21,12 +21,15 @@ from topcoat_hub.tools import Caller, ToolError
 # --- no database -----------------------------------------------------------------------------
 
 
-def test_every_guide_topic_has_a_menu_place_and_text() -> None:
-    assert topcoat_self.FEATURES
+def test_every_guide_topic_has_a_text_and_places_that_exist_in_the_gui() -> None:
+    gui = gui_map.load(topcoat_self.PROTO_ROOT)
     for key, entry in topcoat_self.FEATURES.items():
-        assert entry["title"] and entry["where"] and len(entry["text"]) > 60, key
+        assert entry["title"] and entry["places"] and len(entry["text"]) > 60, key
+        for ref in entry["places"]:
+            assert gui.place(ref), f"{key}: {ref} (KeyError: the GUI has it no more)"
     listing = topcoat_self.guide("")
-    assert {t["topic"] for t in listing["topics"]} == set(topcoat_self.FEATURES)
+    assert set(listing["topics"]) == set(topcoat_self.FEATURES)
+    assert "Chat" in listing["views"]["Start"]
     assert topcoat_self.guide("Chat")["topic"] == "chat"
     with pytest.raises(ToolError):
         topcoat_self.guide("nonsense")
@@ -38,7 +41,7 @@ def test_the_guide_says_how_a_node_is_renamed_and_knows_no_flows() -> None:
     names = topcoat_self.guide("names")
     assert "Rename" in names["where"] and "old name still reaches" in names["text"]
     assert "flows" not in topcoat_self.FEATURES  # the flow editor was removed (r7)
-    assert "Nodes" in topcoat_self.guide("machines")["where"]
+    assert "Nodes" in topcoat_self.guide("machines")["where"]  # the German name of the view
 
 
 def test_secrets_in_text_are_blackened() -> None:

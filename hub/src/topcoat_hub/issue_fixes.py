@@ -162,6 +162,7 @@ TEST_POLL_LIMIT = 60 * 60  # seconds (wall clock) the hub follows a test run
 # a node that answers repo.test_status at once (no long poll) is asked again after this pause at
 # the earliest, not in a busy loop
 TEST_POLL_PAUSE = 5.0
+ROLLOUT_POLL_PAUSE = 5.0  # seconds between two looks for outcomes of the host
 STATES_OPEN = ("draft", "applying", "testing", "passed", "queued")
 
 
@@ -517,6 +518,29 @@ def _moved(section: str, src: str, dst: str) -> str:
                 if line.startswith(head + src):
                     lines[i] = head + dst + line[len(head) + len(src) :]
     return "".join(lines)
+
+
+def rollout_refusal(f: IssueFix) -> tuple[str, str] | None:
+    """Why the click cannot roll this fix out, read from its own diff: it changes the security core,
+    its diff is not whole, or it changes files the overlay cannot carry. ``None`` when it can (the
+    code that runs is checked by :func:`base_refusal`)."""
+    core = core_paths(f.diff)
+    if core:
+        return (
+            "security_core",
+            "the fix changes the hub's security core and goes through the maintainer's "
+            "checkout and a pull request: " + ", ".join(core[:6]),
+        )
+    notes = (f.tests or {}).get("notes") or []
+    if notes:
+        return "diff_incomplete", f"the recorded diff is not whole ({'; '.join(notes)})"
+    refused = overlay_patch(f.diff)[2]
+    if refused:
+        return (
+            "not_overlay",
+            "the fix changes files the hub's overlay cannot carry: " + ", ".join(refused[:6]),
+        )
+    return None
 
 
 def fix_view(f: IssueFix) -> dict[str, Any]:
@@ -2016,26 +2040,10 @@ class FixService:
                 "diff_changed",
                 "the click does not name the diff of this fix: reload it and look again",
             )
-        core = core_paths(fix.diff)
-        if core:
-            raise FixError(
-                409,
-                "security_core",
-                "the fix changes the hub's security core and goes through the maintainer's "
-                "checkout and a pull request: " + ", ".join(core[:6]),
-            )
-        notes = (fix.tests or {}).get("notes") or []
-        if notes:
-            raise FixError(
-                409, "diff_incomplete", f"the recorded diff is not whole ({'; '.join(notes)})"
-            )
-        patch, left_out, refused = overlay_patch(fix.diff)
-        if refused:
-            raise FixError(
-                409,
-                "not_overlay",
-                "the fix changes files the hub's overlay cannot carry: " + ", ".join(refused[:6]),
-            )
+        why = rollout_refusal(fix)
+        if why is not None:
+            raise FixError(409, *why)
+        patch, left_out, _ = overlay_patch(fix.diff)
         if not patch.strip():
             await self._set(
                 fix.id,
@@ -2115,6 +2123,17 @@ class FixService:
             )
             done += 1
         return done
+
+    async def follow_rollouts(self) -> None:
+        """The hub's own loop over :meth:`sync_rollouts`, from its start on: the host writes an
+        outcome after the restart, or without one when it refuses the fix. It is the only caller:
+        an outcome can close an issue, so no read of the API may take one in."""
+        while True:  # the lifespan (main.py) cancels it when the hub stops
+            try:
+                await self.sync_rollouts()
+            except Exception:
+                log.exception("fixes: reading the roll-out outcomes failed")
+            await asyncio.sleep(ROLLOUT_POLL_PAUSE)
 
     async def _issue_done(self, fix: IssueFix) -> None:
         """A fix that runs on the hub closes its issue: it no longer waits for anyone. An issue the
