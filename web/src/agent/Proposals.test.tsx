@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
+import { takePlace } from "../files/place";
+import { takeIntent } from "../layout/intent";
 import type { AgentProposal } from "../types";
 import { Proposals } from "./Proposals";
 
@@ -308,5 +310,75 @@ describe("Proposals", () => {
     expect(screen.getByTestId("folder-release-done").textContent).toMatch(
       /beendet/,
     );
+  });
+
+  describe("an open-place card (D139)", () => {
+    const input = {
+      place: "file",
+      path: "/srv/web/config.yml",
+      from: 6,
+      to: 7,
+      old: "  size: 10",
+      new: "  size: 20",
+    };
+    const card = (over: Partial<AgentProposal> = {}) =>
+      proposal({
+        kind: "open_place",
+        capability: "files.show",
+        node: "node-amd",
+        input,
+        preview: "-  size: 10\n+  size: 20",
+        evidence: [],
+        expires_at: null,
+        ...over,
+      });
+    const output = { node_id: "n1", node: "node-amd", ...input };
+
+    it("shows the place and the suggestion, and the click goes there", async () => {
+      setup(
+        {
+          "POST /api/agent/proposals/p1/execute": card({
+            status: "executed",
+            result: { ok: true, output },
+          }),
+        },
+        [card()],
+      );
+      expect(screen.getByTestId("proposal-place").textContent).toBe(
+        "/srv/web/config.yml Zeile 6 bis 7",
+      );
+      expect(screen.getByText(/\+ size: 20/)).toBeTruthy();
+      expect(screen.queryByText(/"place"/)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Stelle öffnen" }));
+      await waitFor(() =>
+        expect(takeIntent()?.module).toBe("page.machine-files"),
+      );
+      expect(takePlace()).toMatchObject({ nodeId: "n1", from: 6, to: 7 });
+    });
+
+    it("opens the place again once decided, without a second run", () => {
+      const { mock } = setup({}, [
+        card({ status: "executed", result: { ok: true, output } }),
+      ]);
+      expect(screen.getByText("Geöffnet")).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Noch einmal öffnen" }),
+      );
+      expect(takePlace()?.path).toBe(input.path);
+      expect(takeIntent()?.module).toBe("page.machine-files");
+      expect(mock.calls).toHaveLength(0);
+    });
+
+    it("names the settings page for a setting of the node", () => {
+      setup({}, [
+        card({ input: { place: "node_settings", new: "x" }, preview: "x" }),
+      ]);
+      expect(screen.getByTestId("proposal-place").textContent).toContain(
+        "node-amd",
+      );
+      expect(
+        screen.getByRole("button", { name: "Einstellungsseite öffnen" }),
+      ).toBeTruthy();
+    });
   });
 });

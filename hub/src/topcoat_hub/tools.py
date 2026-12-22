@@ -32,6 +32,7 @@ from topcoat_hub import (
     kb_proposals,
     memory_filter,
     node_actions,
+    place_proposals,
     screen_look,
     screen_reads,
     search_gate,
@@ -405,6 +406,17 @@ class ToolService:
                         "description": folder_releases.DESCRIPTION,
                         "input_schema": folder_releases.SCHEMA,
                     }
+                )
+            # a place for the person to open (D139 item 4), where they read files themselves
+            if (
+                {"files.list", "files.read"} <= set(off) & set(node.config.get("capabilities", []))
+                and ACTION in node.config.get("allowed_actions", [])
+                and _granted(caller, granted.get(node.id, set()), "files.read")
+            ):
+                out.extend(
+                    place_proposals.offered(
+                        caller.application, caller.admin, [(str(node.id), node.name)]
+                    )
                 )
         # a change of the infrastructure knowledge base, Administration only (D145 B3)
         out.extend(kb_proposals.offered(caller.application))

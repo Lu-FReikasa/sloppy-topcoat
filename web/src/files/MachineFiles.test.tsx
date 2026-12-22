@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
+import { takeIntent } from "../layout/intent";
 import type { NodeSummary } from "../types";
 import {
   browsable,
@@ -10,6 +11,7 @@ import {
   MachineFiles,
   parentPath,
 } from "./MachineFiles";
+import { linesOf, locate, openPlace } from "./place";
 
 const LIST = "POST /api/nodes/n1/capabilities/files.list";
 const READ = "POST /api/nodes/n1/capabilities/files.read";
@@ -250,5 +252,123 @@ describe("MachineFiles", () => {
     expect((await button("E:\\Gone")).textContent).toContain(
       "gerade nicht erreichbar",
     );
+  });
+});
+
+describe("a place a card opened (D139)", () => {
+  const PATH = "D:\\Logs\\app.yml";
+  const PAGE_END = 30;
+  const FILE = "server:\r\n  port: 8080\r\n  name: a\r\ncache:\r\n  size: 10\r\n";
+  const place = {
+    node_id: "n1",
+    node: "node-amd",
+    place: "file",
+    path: PATH,
+    from: 5,
+    to: 5,
+    old: "  size: 10",
+    new: "  size: 20",
+  };
+  afterEach(() => void takeIntent());
+
+  function setup(text = FILE, list = nodes) {
+    const mock = mockFetch({
+      [LIST]: ok({ roots: [{ path: "D:\\Logs", available: true }] }),
+      [READ]: (init: RequestInit | undefined) => {
+        const at = Number(inputOf(init).offset ?? 0);
+        const end = at + PAGE_END;
+        return ok({
+          content: text.slice(at, end),
+          next_offset: end < text.length ? end : null,
+        });
+      },
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<MachineFiles api={api} nodes={list} />);
+    return mock;
+  }
+
+  it("opens the file at the lines, past the first page, with the suggestion beside it", async () => {
+    expect(openPlace(place)).toBe(true);
+    expect(takeIntent()?.module).toBe("page.machine-files");
+    const mock = setup();
+    expect((await screen.findByTestId("machine-marked")).textContent).toBe(
+      "5  size: 10",
+    );
+    const beside = screen.getByTestId("machine-suggestion").textContent ?? "";
+    expect(beside).toContain("  size: 10");
+    expect(beside).toContain("  size: 20");
+    // it only read: no other capability was asked
+    const asked = new Set(mock.calls.map((c) => c.url.split("/").pop()));
+    expect([...asked].sort()).toEqual(["files.list", "files.read"]);
+    fireEvent.click(await button("Vorschlag ausblenden"));
+    expect(screen.queryByTestId("machine-suggestion")).toBeNull();
+    expect(screen.getByTestId("machine-reader").textContent).toContain("8080");
+  });
+
+  it("opens a place while the page already stands there", async () => {
+    setup();
+    await button("D:\\Logs");
+    act(() => void openPlace(place));
+    expect(await screen.findByTestId("machine-marked")).toBeTruthy();
+  });
+
+  it("follows the lines when the file changed above them", async () => {
+    openPlace(place);
+    setup(`# new\n${FILE}`);
+    expect((await screen.findByTestId("machine-marked")).textContent).toBe(
+      "6  size: 10",
+    );
+  });
+
+  it("says when the lines are gone, and marks nothing", async () => {
+    openPlace(place);
+    setup("server:\n  port: 8080\n");
+    await waitFor(() =>
+      expect(screen.getByTestId("machine-suggestion").textContent).toContain(
+        "nicht mehr in der Datei",
+      ),
+    );
+    expect(screen.queryByTestId("machine-marked")).toBeNull();
+  });
+
+  it("never reads the path on another machine when its own is away", async () => {
+    openPlace({ ...place, node_id: "n9" });
+    const mock = setup();
+    expect((await screen.findByRole("alert")).textContent).toContain(PATH);
+    await button("D:\\Logs");
+    expect(mock.calls.some((c) => c.url.endsWith("files.read"))).toBe(false);
+  });
+
+  it("goes to the node's page for a setting, and nowhere for anything else", () => {
+    expect(openPlace({ node_id: "n1", place: "node_settings", new: "x" })).toBe(
+      true,
+    );
+    expect(takeIntent()).toEqual({ module: "page.node", props: { id: "n1" } });
+    for (const bad of [
+      null,
+      "x",
+      {},
+      { ...place, node_id: 1 },
+      { ...place, from: 0 },
+      { ...place, to: 1 },
+    ])
+      expect(openPlace(bad)).toBe(false);
+    expect(takeIntent()).toBeNull();
+  });
+
+  it("takes the match nearest to where the lines were", () => {
+    const at = (from: number) =>
+      locate(linesOf("x\ny\nx\ny\nx"), {
+        nodeId: "n1",
+        path: PATH,
+        from,
+        to: from,
+        old: "x ",
+        new: "",
+      });
+    expect(at(1)).toEqual({ from: 1, to: 1 });
+    expect(at(4)).toEqual({ from: 3, to: 3 });
+    expect(at(9)).toEqual({ from: 5, to: 5 });
   });
 });

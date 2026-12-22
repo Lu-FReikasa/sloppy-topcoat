@@ -1106,7 +1106,7 @@ export interface AgentProposal {
   origin?: "agent" | "manual";
   /** what `capability` names: a capability of a tool node, or one of the node's own
    *  whitelisted actions (D134 S2: `models.cancel_download`, admins only) */
-  kind?: "capability" | "node_action" | "folder_release";
+  kind?: "capability" | "node_action" | "folder_release" | "open_place";
   node: string;
   capability: string;
   input: Record<string, unknown>;

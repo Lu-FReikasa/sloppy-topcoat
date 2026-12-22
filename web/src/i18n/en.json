@@ -5252,7 +5252,27 @@
     "fromHit": "from the search hit onward",
     "moreEntries": "More entries",
     "readOn": "Read on",
-    "unavailable": "not available now"
+    "unavailable": "not available now",
+    "placeAway": "{{path}} cannot be shown: its machine is not connected or reads no files now.",
+    "suggestion": "Suggested change",
+    "suggestionOld": "The lines now",
+    "suggestionNew": "The lines instead",
+    "suggestionRemove": "Nothing: remove the lines.",
+    "suggestionNote": "Files only reads. Make the change in your own editor on the machine.",
+    "suggestionCopy": "Copy the new lines",
+    "suggestionClose": "Hide the suggestion",
+    "placeMoved": "These lines (they were {{from}} to {{to}}) are not in the file any more: it changed since the suggestion was made."
+  },
+  "openPlace": {
+    "suggestion": "The change it suggests: you make it yourself",
+    "line": "line {{from}}",
+    "lines": "lines {{from}} to {{to}}",
+    "settings": "The settings page of {{node}}",
+    "open": "Open this place",
+    "openSettings": "Open the settings page",
+    "again": "Open it again",
+    "againSettings": "Open the settings page again",
+    "opened": "Opened"
   },
   "kb": {
     "title": "Knowledge base",

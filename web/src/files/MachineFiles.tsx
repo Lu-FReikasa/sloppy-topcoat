@@ -4,9 +4,20 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { requestOpen } from "../layout/intent";
 import type { NodeSummary } from "../types";
+import {
+  linesOf,
+  locate,
+  PLACE_EVENT,
+  takePlace,
+  type MachinePlace,
+} from "./place";
 
 /** Entries per `files.list` call (the node allows 500). */
 const PAGE = 500;
+/** How far a card's place is looked for: as many pages of the file as the hub reads for the card. */
+const PLACE_PAGES = 12;
+/** Bytes per page then (the most the node returns). */
+const PLACE_BYTES = 49_152;
 
 interface Entry {
   name: string;
@@ -145,6 +156,9 @@ export function MachineFiles({
   // only the newest request may change what is shown: a slow answer for another folder, file or
   // machine must not replace a newer one (or append to it)
   const latest = useRef(0);
+  // the place a card of Administration opened (D139 item 4), with its suggestion
+  const [place, setPlace] = useState<MachinePlace | null>(null);
+  const markRef = useRef<HTMLDivElement | null>(null);
 
   const run = useCallback(
     async (
@@ -192,6 +206,71 @@ export function MachineFiles({
       live = false;
     };
   }, [id, run]);
+
+  useEffect(() => {
+    const take = () => {
+      const next = takePlace();
+      if (!next) return;
+      latest.current++;
+      setBusy(false);
+      setNodeId(next.nodeId);
+      setFolder(null);
+      setReader(null);
+      setHits(null);
+      setError(null);
+      setPlace(next);
+    };
+    take();
+    window.addEventListener(PLACE_EVENT, take);
+    return () => window.removeEventListener(PLACE_EVENT, take);
+  }, []);
+  // the machine is not this one when it is gone or reads no files any more: never its neighbour
+  const placeAway = place !== null && id !== place.nodeId;
+  useEffect(() => {
+    if (!place || placeAway) return;
+    const wanted = place;
+    const ticket = ++latest.current;
+    async function load(): Promise<void> {
+      setBusy(true);
+      let text = "";
+      let next: number | null = 0;
+      for (let page = 0; page < PLACE_PAGES && next !== null; page++) {
+        const a = await run("files.read", {
+          path: wanted.path,
+          offset: next,
+          limit: PLACE_BYTES,
+        });
+        if (ticket !== latest.current) return;
+        if (!a.ok) {
+          setBusy(false);
+          setError(a.message);
+          return;
+        }
+        if (typeof a.out.content === "string") text += a.out.content;
+        next = typeof a.out.next_offset === "number" ? a.out.next_offset : null;
+        if (locate(linesOf(text), wanted)) break;
+      }
+      setBusy(false);
+      setReader({ path: wanted.path, text, next, from: 0 });
+    }
+    void load();
+  }, [place, placeAway, run]);
+
+  // the lines of the open file while it is the place's, with its lines looked up in what is loaded
+  const placeLines = useMemo(
+    () =>
+      place && reader && reader.path === place.path && reader.from === 0
+        ? linesOf(reader.text)
+        : null,
+    [place, reader],
+  );
+  const mark = useMemo(
+    () => (place && placeLines ? locate(placeLines, place) : null),
+    [place, placeLines],
+  );
+  useEffect(() => {
+    markRef.current?.scrollIntoView?.({ block: "center" });
+  }, [place, mark?.from]);
 
   async function list(path: string, root: string, after: string | null = null) {
     const ticket = ++latest.current;
@@ -304,6 +383,7 @@ export function MachineFiles({
               latest.current++;
               setBusy(false);
               setNodeId(e.target.value);
+              setPlace(null);
               setFolder(null);
               setReader(null);
               setHits(null);
@@ -335,6 +415,11 @@ export function MachineFiles({
       {error && (
         <p className="error" role="alert">
           {error}
+        </p>
+      )}
+      {placeAway && (
+        <p className="error" role="alert">
+          {t("machineFiles.placeAway", { path: place.path })}
         </p>
       )}
       <div className="files-panes">
@@ -476,13 +561,49 @@ export function MachineFiles({
                   {t("files.copyPath")}
                 </button>
               </div>
-              <pre
-                className="files-code machine-text"
-                role="region"
-                aria-label={reader.path}
-              >
-                {reader.text}
-              </pre>
+              {place && placeLines ? (
+                <div className="machine-place">
+                  <div
+                    className="files-code machine-place-text"
+                    role="region"
+                    aria-label={reader.path}
+                  >
+                    {placeLines.map((text, i) => {
+                      const n = i + 1;
+                      const marked =
+                        mark !== null && n >= mark.from && n <= mark.to;
+                      return (
+                        <div
+                          key={n}
+                          ref={marked && n === mark.from ? markRef : undefined}
+                          className={`files-line${marked ? " files-marked" : ""}`}
+                          data-testid={marked ? "machine-marked" : undefined}
+                        >
+                          <span className="files-ln" aria-hidden="true">
+                            {n}
+                          </span>
+                          <span className="files-tx">
+                            {text === "" ? " " : text}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <Suggestion
+                    place={place}
+                    moved={mark === null}
+                    onClose={() => setPlace(null)}
+                  />
+                </div>
+              ) : (
+                <pre
+                  className="files-code machine-text"
+                  role="region"
+                  aria-label={reader.path}
+                >
+                  {reader.text}
+                </pre>
+              )}
               {reader.next !== null && (
                 <button
                   type="button"
@@ -496,5 +617,56 @@ export function MachineFiles({
         </div>
       </div>
     </section>
+  );
+}
+
+/** The suggestion of the card beside the file: the lines as they are and the lines instead, as plain
+ *  text. The person makes the change in their own editor (D139 items 3 and 4). */
+function Suggestion({
+  place,
+  moved,
+  onClose,
+}: {
+  place: MachinePlace;
+  /** The old lines are not in what is loaded of the file: it changed since the card was made. */
+  moved: boolean;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <aside
+      className="machine-suggestion"
+      aria-label={t("machineFiles.suggestion")}
+      data-testid="machine-suggestion"
+    >
+      <h2>{t("machineFiles.suggestion")}</h2>
+      {moved && (
+        <p className="warn-text small" role="status">
+          {t("machineFiles.placeMoved", { from: place.from, to: place.to })}
+        </p>
+      )}
+      <h3>{t("machineFiles.suggestionOld")}</h3>
+      <pre className="files-code machine-text">{place.old}</pre>
+      <h3>{t("machineFiles.suggestionNew")}</h3>
+      {place.new ? (
+        <pre className="files-code machine-text">{place.new}</pre>
+      ) : (
+        <p className="muted small">{t("machineFiles.suggestionRemove")}</p>
+      )}
+      <p className="muted small">{t("machineFiles.suggestionNote")}</p>
+      <div className="dialog-actions">
+        {place.new && (
+          <button
+            type="button"
+            onClick={() => void navigator.clipboard?.writeText(place.new)}
+          >
+            {t("machineFiles.suggestionCopy")}
+          </button>
+        )}
+        <button type="button" onClick={onClose}>
+          {t("machineFiles.suggestionClose")}
+        </button>
+      </div>
+    </aside>
   );
 }
