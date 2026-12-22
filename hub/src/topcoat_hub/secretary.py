@@ -437,7 +437,11 @@ class OrderStore:
             )
             .group_by(ProjectNode.id, ProjectNode.task_id)
         )
-        return {by_message[message]: (task, bool(open_)) for message, task, open_ in rows.all()}
+        return {
+            by_message[message]: (task, bool(open_))
+            for message, task, open_ in rows.all()
+            if task is not None  # the join leaves none out
+        }
 
     async def replies_to(self, order: Order) -> list[ProjectNode]:
         """Every message filed in reply to the order's request (results, questions back),
