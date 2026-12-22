@@ -146,3 +146,46 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* A place a card opened (D139 item 4): the suggestion beside the file, above it when the reader is
+   narrow (it would lie below the whole file otherwise) */
+.files-reader:has(.machine-place) {
+  container-type: inline-size;
+}
+.machine-place {
+  display: flex;
+  gap: 0.6rem;
+  flex: 1;
+  min-height: 0;
+}
+.machine-place-text {
+  flex: 3 1 0;
+  min-width: 0;
+}
+.machine-suggestion {
+  flex: 1 1 0;
+  min-width: 14rem;
+  overflow: auto;
+}
+@container (max-width: 36rem) {
+  .machine-place {
+    flex-direction: column;
+  }
+  .machine-suggestion {
+    order: -1;
+    flex: none;
+    min-width: 0;
+    max-height: 60%;
+  }
+}
+.machine-suggestion h2 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+}
+.machine-suggestion h3 {
+  margin: 0.5rem 0 0.2rem;
+  font-size: 0.82rem;
+}
+.machine-suggestion .files-code {
+  min-height: 0;
+}

@@ -407,6 +407,13 @@ export interface WorkCard {
   direct_conversation_id: string | null;
   /** The task whose card (folder release, change of a sheet or page) stands on this work card. */
   release_for?: string | null;
+  /** One of its cards still waits for the person's click: the order is not done yet. */
+  awaits_click?: boolean;
+  /** What an order at work is doing right now, and on which node (null when it is not at work). */
+  step?: {
+    code: "queued" | "waking" | "loading" | "reading" | "writing" | "working";
+    node: string | null;
+  } | null;
 }
 
 export interface ChatMessage {
@@ -1121,6 +1128,7 @@ export interface AgentProposal {
     | "capability"
     | "node_action"
     | "folder_release"
+    | "open_place"
     | "sheet_edit"
     | "sheet_scope"
     | "kb_change";

@@ -45,6 +45,7 @@ from topcoat_hub import (
     machine_facts,
     message_tools,
     node_actions,
+    place_proposals,
     project_write_tools,
     question_time,
     recent_change,
@@ -2007,6 +2008,7 @@ class AgentLoop:
                     # the chat's check, so the model said it could only read)
                     sheet_proposals.SHEET_EDIT,
                     sheet_scope.SHEET_SCOPE,  # D150
+                    place_proposals.OPEN_PLACE,  # D139 item 4: it opens a place, nothing runs
                 )
             ]
         return found

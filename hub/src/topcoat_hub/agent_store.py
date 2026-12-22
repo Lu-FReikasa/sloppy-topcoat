@@ -15,6 +15,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
+from topcoat_hub import task_titles
 from topcoat_hub.models import AgentEvidence, AgentStep, AgentTask
 
 TITLE_MAX = 80
@@ -34,9 +35,9 @@ def utcnow() -> datetime:
 
 
 def title_of(prompt: str) -> str:
-    """The first line that says something: the lines of the frame (``depth: ``) and of a
-    revision (``revise: ``) are headers, not a title."""
-    lines = [ln for ln in prompt.strip().splitlines() if ln.strip()]
+    """The first line that says something: the lines of the frame (``depth: ``), of a revision
+    (``revise: ``) and the hub's own headers (:mod:`task_titles`) are no title."""
+    lines = [ln for ln in (task_titles.asked(prompt) or prompt).strip().splitlines() if ln.strip()]
     body = [ln for ln in lines if not ln.startswith(("depth: ", "revise: "))]
     line = " ".join((body or lines or [""])[0].split())
     return line[:TITLE_MAX] + ("…" if len(line) > TITLE_MAX else "")
