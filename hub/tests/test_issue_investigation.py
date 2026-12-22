@@ -520,7 +520,8 @@ async def test_round_0_names_the_area_and_the_rounds_read_it_first() -> None:
 async def test_an_issue_of_the_desktop_shell_stops_with_claude_code() -> None:
     asker = Asker({"issue_area": [area("desktop", [TAURI])], "investigate_round": []})
     inv = await ii.investigate(asker, read_with_desktop, "Clipper hängt", "### start")
-    assert "desktop/" in inv.failed and "Claude Code" in inv.failed
+    assert inv.failed == "" and inv.outcome == "outside"  # a result, not a failure (#984)
+    assert "desktop/" in inv.log[-1] and "Claude Code" in inv.log[-1]
     assert inv.plan is None and "außerhalb der Fix-Pipeline" in inv.text
     assert [c[0] for c in asker.calls] == ["issue_area"]  # no round asked anything
 
@@ -541,7 +542,8 @@ async def test_a_plan_only_in_the_desktop_shell_ends_without_repair_rounds() -> 
     plan["report"]["steps"] = [{"path": TAURI, "symbol": "main", "do": "x"}]
     asker = Asker({"investigate_round": [json.dumps(plan)]})
     inv = await ii.investigate(asker, read_with_desktop, "Clipper hängt", "### start")
-    assert "Claude Code" in inv.failed and [c[0] for c in asker.calls] == ["investigate_round"]
+    assert inv.outcome == "outside" and "Claude Code" in inv.text and inv.failed == ""
+    assert [c[0] for c in asker.calls] == ["investigate_round"]
 
 
 @pytest.mark.asyncio

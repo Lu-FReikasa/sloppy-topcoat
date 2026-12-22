@@ -11,6 +11,7 @@ export function Entry({
   hint,
   kind,
   onClick,
+  action,
   children,
 }: {
   title: string;
@@ -21,25 +22,40 @@ export function Entry({
   panel?: string;
   hint?: string;
   kind?: string;
-  onClick: () => void;
+  /** Without it the line is plain text. */
+  onClick?: () => void;
+  /** A button at the end of the line, beside what the line itself opens. */
+  action?: ReactNode;
   children?: ReactNode;
 }) {
+  const line = (
+    <>
+      <span className="home-mark" aria-hidden="true">
+        {mark ?? (open ? "▾" : "▸")}
+      </span>
+      <span className="home-title">{title}</span>
+      <span className="home-meta">{meta}</span>
+    </>
+  );
   return (
     <li className={`home-entry${open ? " is-open" : ""}`} data-kind={kind}>
-      <button
-        type="button"
-        className="home-line"
-        aria-expanded={open}
-        aria-controls={open ? panel : undefined}
-        title={hint}
-        onClick={onClick}
-      >
-        <span className="home-mark" aria-hidden="true">
-          {mark ?? (open ? "▾" : "▸")}
-        </span>
-        <span className="home-title">{title}</span>
-        <span className="home-meta">{meta}</span>
-      </button>
+      <div className="home-row">
+        {onClick ? (
+          <button
+            type="button"
+            className="home-line"
+            aria-expanded={open}
+            aria-controls={open ? panel : undefined}
+            title={hint}
+            onClick={onClick}
+          >
+            {line}
+          </button>
+        ) : (
+          <div className="home-line">{line}</div>
+        )}
+        {action}
+      </div>
       {open && (
         <div id={panel} className="home-card">
           {children}
