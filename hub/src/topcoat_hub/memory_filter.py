@@ -146,6 +146,87 @@ def _password_adjacent(text: str) -> bool:
     return False
 
 
+# Values that stand where a command, a table or a short label puts a password, without the word
+# "password" and a verb in front
+_LABEL_WORD = r"(?:\w*(?:passwort|password|passwd|kennwort|passphrase|secret)|pwd|pin|psk)"
+_WHO = r"(?:login|zugang|zugangsdaten|credentials?|anmeldung|user(?:name)?|benutzer(?:name)?)"
+_CELL = r"[ \t*`]{0,8}"
+_BLANK = r"[ \t]"
+
+
+def _shown(*parts: str) -> re.Pattern[str]:
+    return re.compile("(?i)" + "".join(parts))
+
+
+# (pattern, the value counts only when it looks like one, what stands before it stays)
+_SHOWN: tuple[tuple[re.Pattern[str], bool, bool], ...] = (
+    (  # mysql -u root -pVALUE
+        _shown(
+            r"\b(?:mysql|mariadb)[\w\-]*[ \t][^\n|;&]{0,200}?",
+            r"(?<=[ \t])-p(?P<value>[^\s]{3,})",
+        ),
+        False,
+        True,
+    ),
+    (  # curl -u user:VALUE
+        _shown(
+            r"\bcurl\b[^\n|;]{0,300}?[ \t](?:-u|--user|--proxy-user)[ \t=]*",
+            r"[\"']?[^\s:\"']{1,64}:(?!//)(?P<value>[^\s\"']+)",
+        ),
+        False,
+        True,
+    ),
+    (_shown(r"\bsshpass[ \t]+-p[ \t]*(?P<value>[^\s]+)"), False, False),
+    (  # | password | VALUE |, one word: a sentence in the cell explains the field
+        _shown(
+            rf"\|{_CELL}{_LABEL_WORD}[ \t*`:]{{0,8}}\|{_CELL}",
+            rf"(?P<value>[^\s|`*][^\s|]{{2,80}}?)(?={_CELL}\|)",
+        ),
+        True,
+        True,
+    ),
+    (  # psk = VALUE
+        _shown(
+            r"(?<![\w\-])(?:[\w\-]{0,20}[_\-])?(?:psk|pre-?shared[ _\-]?key)[\"']?",
+            rf"{_BLANK}*[=:]{_BLANK}*(?P<value>[^\s]{{3,}})",
+        ),
+        False,
+        False,
+    ),
+    (  # WPA2 key VALUE
+        _shown(
+            r"\b(?:wpa\d?|wlan|wi-?fi)[ \-]?(?:key|schlüssel)",
+            rf"{_BLANK}*(?:is|ist|lautet|[=:])?{_BLANK}+(?P<value>[^\s]{{4,}})",
+        ),
+        True,
+        False,
+    ),
+    (  # login admin / VALUE
+        _shown(
+            rf"\b{_WHO}{_BLANK}*:?{_BLANK}+[^\s/]{{1,64}}{_BLANK}+/{_BLANK}+",
+            r"(?P<value>[^\s]{4,})",
+        ),
+        True,
+        False,
+    ),
+    (  # the api key is VALUE
+        _shown(
+            r"\b(?:api|access|secret)[ _\-]?(?:key|token|schlüssel)",
+            rf"{_BLANK}+(?:is|ist|lautet){_BLANK}+(?P<value>[^\s]{{4,}})",
+        ),
+        True,
+        False,
+    ),
+)
+
+
+def _is_shown(m: re.Match[str], needs_look: bool) -> bool:
+    bare = m.group("value").strip(".,;:!?)(\"'`*_")
+    if len(bare) < 3 or bare.lower() in _NOT_A_VALUE:
+        return False
+    return not needs_look or any(c.isdigit() for c in bare) or any(c.isupper() for c in bare[1:])
+
+
 # A hash-like word: seven or more hex characters with both letters and digits (a commit).
 _COMMIT = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b")
 # The assistant's own acts and words are not what the user said or confirmed.
@@ -249,6 +330,8 @@ def check(text: str, prose: bool = False) -> str | None:
             return name
     if not prose and _password_adjacent(text):
         return "password"
+    if any(_is_shown(m, look) for p, look, _ in _SHOWN for m in p.finditer(text)):
+        return "password"
     for m in _IBAN.finditer(text):
         if _iban_ok(m.group()):
             return "iban"
@@ -275,7 +358,7 @@ _NAME_HINTS = (
     r"auth(?:orization)?|access[_-]?key|session[_-]?id|cookie"
 )
 _KEY_VALUE = re.compile(
-    r"(?i)(?P<key>[A-Za-z0-9_.\-]*(?:" + _NAME_HINTS + r")[A-Za-z0-9_.\-]*)"
+    r"(?i)(?<![A-Za-z0-9_.\-])(?P<key>[A-Za-z0-9_.\-]*(?:" + _NAME_HINTS + r")[A-Za-z0-9_.\-]*)"
     r"(?P<sep>[\"']?[ \t]*[=:][ \t]*)"
     r"(?P<value>\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s,;}\]]+)"
 )
@@ -313,6 +396,23 @@ def without_paths(text: str) -> str:
     return _LONG_TOKEN.sub(lambda m: " " if is_path(m.group()) else m.group(), text)
 
 
+def _without_shown(text: str) -> tuple[str, int]:
+    """``text`` without the values of :data:`_SHOWN`, and how many there were."""
+    count = 0
+    for pattern, look, keep in _SHOWN:
+
+        def shown(m: re.Match[str], look: bool = look, keep: bool = keep) -> str:
+            nonlocal count
+            if "[REDACTED" in m.group() or not _is_shown(m, look):
+                return m.group()
+            count += 1
+            before = m.group()[: m.start("value") - m.start()] if keep else ""
+            return f"{before}[REDACTED:password]"
+
+        text = pattern.sub(shown, text)
+    return text, count
+
+
 def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
     """``text`` with everything that looks like a secret **removed** (not pseudonymised), and
     the names of the rules that fired (never the values). Used by the redaction layer and the
@@ -342,6 +442,9 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
         hit("secret_value")
         return f"{m.group('key')}{m.group('sep')}{REDACTED}"
 
+    text, shown = _without_shown(text)
+    if shown:
+        hit("password")
     text = _KEY_VALUE.sub(key_value, text)
     sub(_CLI_FLAG, "secret_value", rf"\1{REDACTED}")
 
