@@ -63,6 +63,33 @@ def test_the_owner_hears_the_place_when_it_changes_and_when_the_task_left_the_qu
     assert phases == {mine: ("queued", 0), theirs: ("running", None)}
 
 
+def test_the_owner_hears_that_a_machine_is_woken_and_loads_the_model(client: TestClient) -> None:
+    """2026-12-22: 33 seconds of waking and 17 of loading looked like "works on it"."""
+    mine = _task(client, DEV_ADMIN_ID)
+    busy: list[dict[str, Any]] = []
+    heard: list[dict[str, Any]] = []
+    watch = QueueWatch(
+        list,
+        client.app.state.sessionmaker,
+        lambda e, d: heard.append(d),
+        working=lambda: busy,
+    )
+    told = {"task_id": mine, "_user": str(DEV_ADMIN_ID)}
+    for kind, expected in (
+        ("waking", {**told, "phase": "waking", "node": "node-nvidia"}),
+        ("load", {**told, "phase": "loading", "node": "node-nvidia"}),
+        ("agent", {**told, "phase": "running"}),
+    ):
+        busy[:] = [
+            {"node": "node-nvidia", "kind": kind, "task_id": mine},
+            {"node": "x", "kind": "load"},
+        ]
+        heard.clear()
+        client.portal.call(watch.tick)
+        client.portal.call(watch.tick)
+        assert heard == [expected]  # told once
+
+
 def test_the_task_event_carries_what_the_herald_needs() -> None:
     start = datetime(2026, 11, 12, 20, 0, tzinfo=UTC)
     t = AgentTask(

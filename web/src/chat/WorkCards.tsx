@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import type { TFunction } from "i18next";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { hubEvents, type HubEvents } from "../data/hubEvents";
+import { usePoll } from "../data/usePoll";
 import { programHue } from "../desktop/programs";
 import type { ChatMessage, WorkCard } from "../types";
 import { Markdown } from "./Markdown";
@@ -13,24 +16,42 @@ const OPEN: ReadonlySet<WorkCard["status"]> = new Set([
   "running",
   "waiting",
 ]);
-/** How soon open cards are asked again, at first and at most (a task can stay open for long:
- *  one the queue refused stays "sent"). The conversation moving starts again from the first. */
+/** How often open cards are asked again. Only a net: the hub says when something moved. */
 export const CARD_REFRESH_MS = 10_000;
-export const CARD_REFRESH_MAX_MS = 120_000;
+/** A busy run sends several events a second: the cards are asked at most this often for them. */
+export const CARD_EVENT_GAP_MS = 1_000;
+/** The events of a run that may change the step a card shows (not its state). */
+const STEP_EVENTS: ReadonlySet<string> = new Set([
+  "agent_task",
+  "agent_step",
+  "agent_progress",
+]);
 const NONE: WorkCard[] = [];
 /** What an employee may put before the person right on the work card: a folder release (D137) and
  *  changes inside the hub. An action on a machine stays on the task's page. */
 const CARD_KINDS = ["folder_release", "sheet_edit", "kb_change"] as const;
 
+function conversationOf(data: string): unknown {
+  try {
+    return (JSON.parse(data) as { conversation_id?: unknown } | null)
+      ?.conversation_id;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The work cards of a conversation (D112, #37): what the secretary handed on in it. Asked again
  *  when the conversation moves (`tick`), when a card changed it (`kick`: "try again" opened a
- *  task while none was open, so no look was due) and, while a task is open, ever less often. */
+ *  task while none was open) and as soon as the hub says that an order of it changed
+ *  (`order_changed`, sent once the change is stored: the end of the run itself comes too early).
+ *  While a task is open, its steps and a steady look every CARD_REFRESH_MS keep it current. */
 export function useWorkCards(
   api: ApiClient | undefined,
   conversationId: string | undefined,
   enabled: boolean,
   tick: number,
   kick = 0,
+  events: HubEvents = hubEvents,
 ): WorkCard[] {
   const { i18n } = useTranslation();
   // the cards with the conversation they belong to: another conversation shows none of them
@@ -39,38 +60,70 @@ export function useWorkCards(
     cards: WorkCard[];
   } | null>(null);
   const language = i18n.language?.startsWith("de") ? "de" : "en";
+  const cards =
+    enabled && loaded !== null && loaded.of === conversationId
+      ? loaded.cards
+      : NONE;
+  const open = cards.some((c) => OPEN.has(c.status));
+  const isOpen = useRef(open);
+  useEffect(() => {
+    isOpen.current = open;
+  }, [open]);
+  const lookNow = useRef<() => void>(() => undefined);
+
   useEffect(() => {
     if (!api || !conversationId || !enabled) return;
     let live = true;
+    let asking = false;
+    let missed = false; // something moved while an answer was on its way: that answer is old
+    let asked = 0;
     let timer: number | undefined;
-    let wait = CARD_REFRESH_MS; // doubles on each look, up to CARD_REFRESH_MAX_MS
-    let open = false; // a task was open at the last look that got an answer
-    const again = (): void => {
-      timer = window.setTimeout(() => void look(), wait);
-      wait = Math.min(wait * 2, CARD_REFRESH_MAX_MS);
-    };
     const look = async (): Promise<void> => {
+      if (asking) {
+        missed = true;
+        return;
+      }
+      window.clearTimeout(timer);
+      timer = undefined;
+      asking = true;
+      asked = Date.now();
       try {
         const r = await api.conversationOrders(conversationId, language);
-        if (!live) return;
-        setLoaded({ of: conversationId, cards: r });
-        open = r.some((c) => OPEN.has(c.status));
+        if (live) setLoaded({ of: conversationId, cards: r });
       } catch {
-        // no cards is no failure of the conversation: they come with the next look, and a
-        // task that was open is asked about again (a hub gone for a moment ends no card)
-        if (!live) return;
+        // no cards is no failure of the conversation: a card that stands there stays, and an
+        // open one is asked about again (a hub gone for a moment ends no card)
       }
-      if (open) again();
+      asking = false;
+      if (live && missed) {
+        missed = false;
+        soon();
+      }
     };
+    const soon = (): void => {
+      if (timer !== undefined) return;
+      const wait = Math.max(0, asked + CARD_EVENT_GAP_MS - Date.now());
+      timer = window.setTimeout(() => void look(), wait);
+    };
+    lookNow.current = () => void look();
     void look();
+    const offEvents = events.subscribe((ev) => {
+      if (ev.event === "order_changed") {
+        if (conversationOf(ev.data) === conversationId) void look();
+      } else if (isOpen.current && STEP_EVENTS.has(ev.event)) soon();
+    });
+    // what the hub sent while the stream was down is lost
+    const offConnect = events.onConnect(() => void look());
     return () => {
       live = false;
       window.clearTimeout(timer);
+      offEvents();
+      offConnect();
+      lookNow.current = () => undefined;
     };
-  }, [api, conversationId, enabled, tick, kick, language]);
-  return enabled && loaded !== null && loaded.of === conversationId
-    ? loaded.cards
-    : NONE;
+  }, [api, conversationId, enabled, tick, kick, language, events]);
+  usePoll(() => lookNow.current(), CARD_REFRESH_MS, open);
+  return cards;
 }
 
 /** Which message each card stands under: the message that said it was handed on, else (an order
@@ -98,6 +151,14 @@ export function placeCards(
     const id = underOf(card);
     return out.set(id, [...(out.get(id) ?? []), card]);
   }, new Map<number, WorkCard[]>());
+}
+
+/** The state of a card in words: what an order at work is doing right now, else its state. */
+function stateOf(card: WorkCard, t: TFunction): string {
+  const step = card.step;
+  if (!step || (step.code === "queued" && !step.node))
+    return t(`workCard.status.${card.status}`);
+  return t(`workCard.step.${step.code}`, { node: step.node ?? "" });
 }
 
 /** One task the secretary handed on: who does it, what, how far it is, what came of it, and the
@@ -153,7 +214,7 @@ export function WorkCardView({
           className={`work-card-state work-card-state-${card.status}`}
           data-testid="work-card-state"
         >
-          {t(`workCard.status.${card.status}`)}
+          {stateOf(card, t)}
         </span>
       </header>
       <p className="work-card-topic">{card.topic}</p>
