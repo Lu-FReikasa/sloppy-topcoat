@@ -132,7 +132,7 @@ def test_the_first_run_ships_the_tree_without_a_file_deleted_but_not_staged(
 def test_a_file_that_reached_main_since_the_last_run_is_shipped(
     repo: Path, run: Run, tmp_path: Path
 ) -> None:
-    """The delta is taken against origin/main: a merge there changes files the delta does not name."""
+    """The delta is against origin/main: a merge there changes files the delta does not name."""
     run("reset")
     (repo / "hub/src/topcoat_hub/pools.py").write_text("a = 3\n")
     (repo / "web/a.ts").unlink()
