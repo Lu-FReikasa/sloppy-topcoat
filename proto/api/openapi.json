@@ -16263,13 +16263,18 @@
      "look": {
       "title": "Look",
       "type": "string"
+     },
+     "planning": {
+      "title": "Planning",
+      "type": "boolean"
      }
     },
     "required": [
      "hue",
      "look",
      "colours",
-     "desktop"
+     "desktop",
+     "planning"
     ],
     "title": "Prefs",
     "type": "object"
@@ -16322,6 +16327,17 @@
        }
       ],
       "title": "Look"
+     },
+     "planning": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Planning"
      }
     },
     "title": "PrefsBody",
@@ -16810,6 +16826,11 @@
        }
       ],
       "title": "Identifier"
+     },
+     "inbox": {
+      "default": false,
+      "title": "Inbox",
+      "type": "boolean"
      },
      "parent_id": {
       "anyOf": [

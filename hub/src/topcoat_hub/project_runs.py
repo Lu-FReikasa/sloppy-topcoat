@@ -930,7 +930,7 @@ class RunService:
             id=uuid.uuid4(),
             user_id=user.uuid,
             prompt=prompt,
-            title=f"[project task: {node.title}]"[:200],
+            title=node.title[:200],
             via=programs.VIA,
             origin=ORIGIN,
             application=target,

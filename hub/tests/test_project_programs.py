@@ -588,9 +588,7 @@ async def test_a_program_without_a_free_place_waits_and_the_batch_goes_on(
     blocks.has_room = lambda user_id: False  # type: ignore[attr-defined]
     await runs.dispatch(USER, batch.id)
     async with client.app.state.sessionmaker() as db:
-        rows = (
-            await db.scalars(select(AgentTask).where(AgentTask.title == "[project task: Seite]"))
-        ).all()
+        rows = (await db.scalars(select(AgentTask).where(AgentTask.title == "Seite"))).all()
     assert len(rows) == 1  # asked first: a busy start leaves no further task behind
     async with client.app.state.sessionmaker() as db:
         waiting = await db.scalar(select(ProjectNode).where(ProjectNode.id == node.id))

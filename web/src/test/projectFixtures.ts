@@ -93,6 +93,7 @@ export function node(
 /** A fake of the API the page uses: its answers are set per test. */
 export function fakeApi(detail: ProjectDetail) {
   return {
+    putUiPrefs: vi.fn(async (patch: object) => patch),
     projectProjects: vi.fn(async () => ({ projects: [detail.project] })),
     projectApprovals: vi.fn(async () => ({
       fixes: [],

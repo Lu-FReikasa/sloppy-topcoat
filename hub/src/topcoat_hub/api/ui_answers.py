@@ -20,6 +20,7 @@ class Prefs(Answer):
     # #840: per theme key, the values the person tuned ("hue", colour tokens as #rrggbb)
     colours: dict[str, dict[str, int | str]]
     desktop: dict[str, Any]
+    planning: bool
 
 
 class PrefsDefaults(Answer):

@@ -546,18 +546,22 @@ Then re-index the source (or wait for the periodic run) so the hub sees the new 
 
 ## Layout checks in CI
 
-Two layout checks open the built GUI in a real Chromium against the faked hub
+Three layout checks open the built GUI in a real Chromium against the faked hub
 (`web/scripts/lib/fake-hub.mjs`, every `/api` call is answered from memory) and run in the web job of
 CI after the build, so a layout regression they catch turns the job red: `npm run shell-layout` (the
-navigation shell, below) and `npm run sheets-layout` (Sheets: the library table fits and does not
+navigation shell, below), `npm run sheets-layout` (Sheets: the library table fits and does not
 break its titles or keys, the stage's tools end inside the window and are not covered, both shells,
-English and German, phone and desktop widths). Together they take about two minutes. `playwright` is
+English and German, phone and desktop widths) and `npm run akten-layout` (the Akten page with 84 entries,
+long titles, an open card and an offline node: the open entry's panel is wide enough to read, its card
+stays in sight, the view options cover no column, the arrow and the number of children share a line, the
+planning functions show only with the switch on; overlay and navigation shell, English and German,
+`SHOTS=<folder>` keeps the pictures). Together they take about three minutes. `playwright` is
 a devDependency, so `npm ci` installs it; the browser comes once with `npx playwright install chromium`
 (CI installs the headless shell with `--with-deps --only-shell`). `CHROMIUM=<path>` uses another
 Chromium binary.
 
 ```
-cd web && npm run build && npm run shell-layout && npm run sheets-layout
+cd web && npm run build && npm run shell-layout && npm run sheets-layout && npm run akten-layout
 ```
 
 The older chat check (`npm run layout`, `layout-check.mjs`) was removed in #208: it measured the chat
