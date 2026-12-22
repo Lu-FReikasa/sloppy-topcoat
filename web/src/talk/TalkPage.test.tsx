@@ -929,6 +929,41 @@ describe("visibleMessages", () => {
       expect(cut.parentElement?.textContent).toContain("Und das Backup?");
     });
 
+    it("keeps the newer sections and thread when an older answer comes late", async () => {
+      const late: ((r: Response) => void)[] = [];
+      const firstLate = (newer: unknown) => {
+        let asked = 0;
+        return () =>
+          asked++ === 0
+            ? new Promise<Response>((resolve) => late.push(resolve))
+            : jsonResponse(newer);
+      };
+      const thread = (title: string) => ({
+        enabled: true,
+        idle_seconds: 1200,
+        sections: [
+          { id: "c0", title, started_at: "2025-12-31T10:00:00Z", ended_at: "2025-12-31T10:05:00Z",
+            messages: 2, summary: null, current: false },
+          { id: "c1", title: "x", started_at: "2026-01-01T10:00:00Z", ended_at: null,
+            messages: 4, summary: null, current: true },
+        ],
+      });
+      setup({ ...CONV, messages: MESSAGES }, [CONV], {
+        "GET /api/conversations/c1/segments": firstLate(SEGMENTS),
+        "GET /api/conversations/c1/thread": firstLate(thread("Newer")),
+      });
+      await screen.findByTestId("section-break");
+      const earlier = await screen.findByRole("button", { name: "Frühere Abschnitte anzeigen" });
+      expect(late).toHaveLength(2);
+      await act(async () => {
+        late[0]?.(jsonResponse({ ...SEGMENTS, enabled: false }));
+        late[1]?.(jsonResponse({ ...thread("Older"), enabled: false }));
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(screen.getByTestId("section-break")).toBeTruthy();
+      expect(earlier.isConnected).toBe(true);
+    });
+
     it("shows no marks when the hub does not split conversations", async () => {
       setup({ ...CONV, messages: MESSAGES }, [CONV], {
         "GET /api/conversations/c1/segments": { ...SEGMENTS, enabled: false },
