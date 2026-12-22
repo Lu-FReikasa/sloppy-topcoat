@@ -833,6 +833,10 @@ def split_model(requested: str) -> tuple[str, str | None]:
 
 
 class Gateway:
+    # told when a machine takes up or ends work, for the open pages (work_signal.py); nobody
+    # listens until the app sets it
+    on_work: Callable[[], None] = staticmethod(lambda: None)
+
     def __init__(
         self,
         sessionmaker: async_sessionmaker[AsyncSession],
@@ -897,8 +901,6 @@ class Gateway:
         self.job_log: JobLog | None = None
         self._busy: dict[int, dict[str, Any]] = {}  # what the nodes do for the hub right now
         self._busy_seq = 0
-        # told when a machine takes up or ends work, for the open pages (work_signal.py)
-        self.on_work: Callable[[], None] = lambda: None
         # what an admin set in the GUI (hub_settings) replaces the environment values
         self._policy = NodePolicy()
         self._apply_policy()
