@@ -28,7 +28,7 @@ from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.gateway import is_context_full_error
 from topcoat_hub.models import ProjectMandate, ProjectNode, User
-from topcoat_hub.project_base import Invalid, ProjectError
+from topcoat_hub.project_base import INBOX_TITLES, Invalid, ProjectError, is_inbox
 from topcoat_hub.project_events import SYSTEM, Actor
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.sheet_proposals import SHEET_ORDER
@@ -37,7 +37,6 @@ from topcoat_hub.sheet_proposals import SHEET_ORDER
 ACTION_OF = {"research": "request_report", "dev": "request_report", "admin": "read_released"}
 # the applications whose agents answer through ``<app>.message.send``
 ANSWERING = ("research", "dev", "admin", "sheets")  # sheets: larger reworks (2026-12-20)
-INBOX = {"en": "Inbox", "de": "Eingang"}  # the system project for what nobody asked for
 SECRETARY = "assistant"  # a request of the secretary (D112): its answer goes back to it, unreviewed
 
 log = logging.getLogger(__name__)
@@ -1110,9 +1109,9 @@ class MessageService:
         async with self.store._sessionmaker() as db:
             user = await db.get(User, user_id)
             language = (user.language if user else None) or "en"
-        title = INBOX.get(language, INBOX["en"])
+        title = INBOX_TITLES.get(language, INBOX_TITLES["en"])
         for project in await self.store.list_projects(user_id):
-            if project.title in INBOX.values() and project.status != "dropped":
+            if is_inbox(project):
                 return project.id
         return (await self._as(SYSTEM).create_project(user_id, title=title)).id
 
