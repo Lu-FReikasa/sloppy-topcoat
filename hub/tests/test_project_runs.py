@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from topcoat_hub import decompose, vorhaben
 from topcoat_hub.agent_prompts import Finish, check_findings
 from topcoat_hub.gateway import configured_slots
 from topcoat_hub.models import DEV_ADMIN_ID as USER
@@ -986,6 +987,24 @@ async def test_the_end_of_an_investigation_says_what_it_found_and_never_ok(
         task = await db.get(AgentTask, task_id)
     assert task.status == event and task.error != "ok"
     assert await runs._verdict(USER, SimpleNamespace(body=""), task_id, event) == verdict
+
+
+@pytest.mark.asyncio
+async def test_a_sub_task_of_a_large_task_that_lies_outside_goes_to_the_person(
+    client: TestClient,
+) -> None:
+    """#984 review: "in review" without a fix reads as running in a large task and holds back its
+    other writers, but no draft ever follows an investigation that ended outside."""
+    task_id = uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        db.add(AgentTask(id=task_id, user_id=USER, prompt="p", title="t", status="done",
+                         diagnosis={"program": "issue_investigate",
+                                    "report": {"text": "x", "outcome": "outside"}}))  # fmt: skip
+        await db.commit()
+    sub = decompose.Subtask(id="s1", title="A", goal="g", layer="api", files=["hub/a.py"])
+    node = SimpleNamespace(id=uuid.uuid4(), title="A", body=vorhaben.body_of(sub, "2"))
+    got = await client.app.state.project_runs._verdict(USER, node, task_id, "done")
+    assert got == ("blocked", OUTCOME_TEXT["outside"])
 
 
 @pytest.mark.asyncio

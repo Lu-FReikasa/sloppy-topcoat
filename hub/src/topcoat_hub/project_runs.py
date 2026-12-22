@@ -2879,6 +2879,8 @@ class RunService:
     async def _verdict(
         self, user_id: uuid.UUID, node: ProjectNode, task_id: uuid.UUID, event: str
     ) -> tuple[str, str]:
+        from topcoat_hub import vorhaben  # it imports this module's kin
+
         if event != "done":
             if event == "failed" and await self._node_failed(user_id, task_id):
                 if await self._cut_by_restart(user_id, task_id):
@@ -2906,8 +2908,13 @@ class RunService:
                 fix = diagnosis.get("program") in programs.FIX_PROGRAMS
                 what = "the fix draft does not fit" if fix else "the theme does not fit the format"
                 return "blocked", f"{what}: " + "; ".join(str(p) for p in report["problems"][:4])
-            outcome = OUTCOME_TEXT.get(str(report.get("outcome") or ""))
+            ended_as = str(report.get("outcome") or "")
+            outcome = OUTCOME_TEXT.get(ended_as)
             if outcome is not None:  # an issue program says how it ended (#262)
+                if ended_as == "outside" and vorhaben.spec_of("", node.body or "") is not None:
+                    # a sub-task of a large task: no draft will ever follow, and "in review" reads
+                    # as running there and holds back every other writer, so it goes to the person
+                    return "blocked", outcome
                 return "in_review", outcome
             if report.get("checked"):
                 return "in_review", "report written, checked by another model and revised"
