@@ -183,7 +183,7 @@ describe("ProjectPage", () => {
     await openProject(api);
     chooseProjectAction("Grants for the agent");
     const box = screen.getByRole("checkbox", {
-      name: "Confidential: Clipper and reports only point to this Akte",
+      name: "Confidential: Assistant and reports only point to this Akte",
     }) as HTMLInputElement;
     expect(box.checked).toBe(false);
     fireEvent.click(box);

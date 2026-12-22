@@ -1932,6 +1932,11 @@ button.link {
   gap: 0.75rem;
 }
 
+/* on a narrow phone the note beside it wraps, never the button's word */
+.settings-save button {
+  flex: none;
+}
+
 .settings-save .unsaved {
   color: var(--warn);
 }
