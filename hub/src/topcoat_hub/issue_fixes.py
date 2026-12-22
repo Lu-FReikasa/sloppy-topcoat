@@ -582,8 +582,11 @@ def web_only_failure(log: str) -> str | None:
 
 def without_web(log: str) -> str:
     """A workshop run's output without its web gate and web checks: what a draft of the hub alone
-    is judged and repaired by (#981: the planner worked on type errors the draft did not cause)."""
-    return _WEB_PART.sub("", log)
+    is judged and repaired by (#981: the planner worked on type errors the draft did not cause).
+    A workshop image from before #981 ends the run at its red web gate: that is then all there is
+    to say, and it stays."""
+    left = _WEB_PART.sub("", log)
+    return left if left.strip() else log
 
 
 def verbatim(text: str, old: str) -> str | None:
