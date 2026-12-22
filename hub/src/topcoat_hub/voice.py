@@ -261,6 +261,12 @@ class VoiceService:
         )
         return {"text": str(out.get("text", "")).strip(), "language": str(out.get("language", ""))}
 
+    def _said(self, text: str, voice: str | None) -> str:
+        """``text`` as ``voice`` gets it, with the pronunciation aid when that is on."""
+        said = respell(text, voice) if self.pronunciation() else text
+        # a respelling may be longer; past the node's limit the piece would lose its end
+        return said if len(said) <= MAX_PIECE_CHARS else text
+
     async def speak(
         self,
         caller: Caller,
@@ -272,11 +278,7 @@ class VoiceService:
         this person. A persona's voice that the node does not have is not a failure: the node's own
         voice speaks then."""
         text = text[:MAX_PIECE_CHARS]
-        if self.pronunciation():
-            said = respell(text, voice)
-            # a respelling may be longer; past the node's limit the piece would lose its end
-            text = said if len(said) <= MAX_PIECE_CHARS else text
-        tool_input: dict[str, Any] = {"text": text}
+        tool_input: dict[str, Any] = {"text": self._said(text, voice)}
         if voice:
             tool_input["voice"] = voice
         try:
@@ -294,7 +296,7 @@ class VoiceService:
             out = await self._call(
                 caller,
                 SPEAK,
-                {"text": tool_input["text"]},
+                {"text": self._said(text, None)},
                 wait_seconds=SPEAK_TIMEOUT,
                 prefer=node,
             )

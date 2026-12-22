@@ -79,7 +79,7 @@ def voice_node(
     node.capability_answers["voice.transcribe"] = {"text": f" {transcript} ", "language": "de"}
 
     def speak(args: dict[str, Any]) -> dict[str, Any]:
-        if args.get("voice") == "missing-voice":
+        if args.get("voice") in ("missing-voice", "pokka-missing"):
             return {"error": {"code": "capability_failed", "message": "no such voice"}}
         return {"audio_base64": base64.b64encode(WAV_OUT).decode(), "format": "wav"}
 
@@ -580,6 +580,27 @@ def test_a_voice_the_node_lacks_falls_back_to_its_own(client: TestClient, connec
     assert [c["input"] for c in node.capability_calls][-2:] == [
         {"text": "Hallo.", "voice": "missing-voice"},
         {"text": "Hallo."},
+    ]
+
+
+def test_the_fallback_voice_gets_its_own_spelling(client: TestClient, connect: Any) -> None:
+    node = voice_node(client, connect)
+    url = "/api/admin/params/voice_pronunciation"
+    assert client.put(url, headers=AUTH, json={"value": True}).status_code == 200
+    persona = client.post(
+        "/api/personas",
+        headers=AUTH,
+        json={"name": "Sprecher", "components": {"free_text": "Du sprichst kurz."}},
+    ).json()
+    client.put(f"/api/personas/{persona['id']}", headers=AUTH, json={"voice": "pokka-missing"})
+    client.put("/api/personas/default", headers=AUTH, json={"persona_id": persona["id"]})
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "speak", "id": "s1", "text": "Das Backup läuft."}))
+        assert ws.receive_json()["type"] == "audio"
+    assert [c["input"] for c in node.capability_calls][-2:] == [
+        {"text": "Das Backup läuft.", "voice": "pokka-missing"},
+        {"text": "Das Bäckapp läuft."},
     ]
 
 
