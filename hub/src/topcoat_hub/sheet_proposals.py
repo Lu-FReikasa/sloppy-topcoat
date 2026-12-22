@@ -16,9 +16,9 @@ import jsonschema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub.models import AgentProposal
+from topcoat_hub.models import AgentProposal, AgentTask, Message
 from topcoat_hub.sheets.edits import apply_edit
-from topcoat_hub.sheets.store import SheetError, SheetStore, stored_text
+from topcoat_hub.sheets.store import By, SheetError, SheetStore, stored_text
 
 SHEET_EDIT = "sheet_edit"  # the proposal kind
 # how a run hands in its change: the cards are made from the finish, never before it (live
@@ -83,13 +83,14 @@ _TEXTS: dict[str, dict[str, str]] = {
         "effect": "The sheet \u201c{title}\u201d is saved with the changes the diff shows. Nothing "
         "else changes.",
         "who_notices": "Only you: the sheet opens with the new text from now on.",
-        "way_back": "Change it back in Sheets by hand, or ask for the opposite change.",
+        "way_back": "Open the sheet in Sheets, tab History, and restore the one before.",
     },
     "de": {
         "effect": "Das Sheet \u201e{title}\u201c wird mit den Änderungen gespeichert, die der Diff "
         "zeigt. Sonst ändert sich nichts.",
         "who_notices": "Nur du: das Sheet öffnet ab jetzt mit dem neuen Text.",
-        "way_back": "In Sheets von Hand zurückändern, oder die umgekehrte Änderung erbitten.",
+        "way_back": "Das Sheet in Sheets öffnen, Reiter Verlauf, und den Stand davor "
+        "wiederherstellen.",
     },
 }
 
@@ -200,11 +201,40 @@ async def carded(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID | None
     return found is not None
 
 
+async def _origin(
+    db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID | None
+) -> tuple[uuid.UUID | None, int | None]:
+    """The chat and the message a run's proposal belongs to (a part of a split check: its
+    parent's), for the sheet's history."""
+    task = await db.get(AgentTask, task_id) if task_id else None
+    if task is None or task.user_id != user_id:
+        return None, None
+    message = await db.scalar(
+        select(Message)
+        .where(
+            Message.user_id == user_id,
+            Message.agent_task_id.in_([i for i in (task.id, task.parent_id) if i]),
+        )
+        .order_by(Message.id.desc())
+        .limit(1)
+    )
+    if message is not None:
+        return message.conversation_id, message.id
+    return task.conversation_id, None
+
+
 async def apply(
-    sm: async_sessionmaker[AsyncSession], user_id: uuid.UUID, args: dict[str, Any]
+    sm: async_sessionmaker[AsyncSession],
+    user_id: uuid.UUID,
+    args: dict[str, Any],
+    *,
+    reason: str,
+    proposal_id: uuid.UUID,
+    task_id: uuid.UUID | None,
 ) -> dict[str, Any]:
     """Save a confirmed proposal, after the click. The sheet must still be the text the proposal
-    was made from, and the changes are made again on it."""
+    was made from, and the changes are made again on it. The new version names the proposal, its
+    reason and the chat."""
     async with sm() as db:
         store = SheetStore(db, user_id)
         try:
@@ -216,7 +246,9 @@ async def apply(
             return _refused("stale", "the sheet changed since the proposal: not saved; ask again")
         try:
             new = edited(row.chordpro, list(args.get("edits") or []))
-            await store.update(row.id, text=new)
+            chat, message = await _origin(db, user_id, task_id)
+            by = By("agent", reason, chat, message, proposal_id)
+            await store.update(row.id, text=new, by=by)
         except SheetError as exc:  # a ValueError too: first
             return _refused(exc.code, exc.message)
         except ValueError as exc:
