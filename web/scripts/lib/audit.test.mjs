@@ -121,11 +121,53 @@ describe("the measurements", () => {
     expect(violations[0]).toMatchObject({ overlap_width: 50, overlap_height: 20 });
   });
 
-  it("lets an open menu lie over the page", () => {
-    const menu = (style) => `<button data-box="0,0,100,40">card</button>
-      <div style="${style}"><button data-box="0,0,100,40">entry</button></div>`;
-    expect(audit(["overlap"], menu("position: absolute; z-index: 5")).violations).toEqual([]);
-    expect(audit(["overlap"], menu("position: absolute")).violations).toHaveLength(1);
+  it("finds two controls on each other below the fold of the box that scrolls them", () => {
+    const pair = (overflow) => `<div style="overflow-x: hidden; overflow-y: hidden" data-box="0,0,300,200">
+      <div style="overflow-x: ${overflow}; overflow-y: ${overflow}" data-box="0,0,300,200">
+        <button data-box="0,600,100,40">a</button><button data-box="0,620,100,40">b</button></div></div>`;
+    expect(audit(["overlap"], pair("auto")).violations).toMatchObject([{ overlap_width: 100, overlap_height: 20 }]);
+    expect(audit(["overlap"], pair("hidden")).violations).toEqual([]); // cut off, nobody gets there
+  });
+
+  it("does not take a box for one that cuts when it cuts nothing", () => {
+    const wrapped = (style, button) => `<button data-box="0,0,100,40">a</button>
+      <div style="overflow-x: hidden; overflow-y: hidden; ${style}" data-box="0,0,0,0">
+        <button style="${button}" data-box="50,0,100,40">b</button></div>`;
+    expect(audit(["overlap"], wrapped("", "")).violations).toEqual([]);
+    expect(audit(["overlap"], wrapped("", "position: fixed")).violations).toHaveLength(1);
+    expect(audit(["overlap"], wrapped("", "position: absolute")).violations).toHaveLength(1);
+    expect(audit(["overlap"], wrapped("position: relative", "position: absolute")).violations).toEqual([]);
+    expect(audit(["overlap"], wrapped("display: contents", "")).violations).toHaveLength(1);
+    expect(audit(["overlap"], wrapped("display: inline", "")).violations).toHaveLength(1);
+  });
+
+  const over = (attrs, before = "") => `<button data-box="0,0,100,40">card</button>
+    <div>${before}<div ${attrs} data-box="0,0,120,90"><button data-box="0,0,100,40">entry</button></div></div>`;
+  const layer = 'style="position: absolute; z-index: 5; background-color: rgb(255, 255, 255)"';
+
+  it("lets an open menu or dialog lie over the page", () => {
+    expect(audit(["overlap"], over(`role="menu" ${layer}`)).violations).toEqual([]);
+    expect(audit(["overlap"], over(layer, `<button aria-expanded="true" data-box="0,200,50,40">more</button>`)).violations).toEqual([]);
+    const fold = `<details open><summary data-box="0,0,100,40">View</summary><div ${layer}><button data-box="0,0,100,40">entry</button></div></details>`;
+    expect(audit(["overlap"], fold).violations).toEqual([]);
+    expect(audit(["overlap"], over('style="position: absolute"')).violations).toHaveLength(1);
+  });
+
+  it("does not take a z-index alone for an open layer", () => {
+    expect(audit(["overlap"], over(layer)).violations).toHaveLength(1); // a bar that stays
+    const button = `<div><button data-box="0,0,100,40">a</button>
+      <button style="position: absolute; z-index: 1" data-box="60,0,100,40">on its neighbour</button></div>`;
+    expect(audit(["overlap"], button).violations).toHaveLength(1);
+  });
+
+  it("lets a window lie on another window, and a layer that fills the view on everything", () => {
+    const pane = (z, inner) => `<section style="position: absolute; z-index: ${z}; background-color: rgb(255, 255, 255)" data-box="0,0,300,200">${inner}</section>`;
+    const one = '<button data-box="0,0,100,40">a</button>';
+    const both = '<button data-box="0,60,100,40">b</button><button data-box="50,60,100,40">c</button>';
+    expect(audit(["overlap"], `<main>${pane(1, one)}${pane(2, one)}</main>`).violations).toEqual([]);
+    expect(audit(["overlap"], `<main>${pane(1, one)}${pane(2, both)}</main>`).violations).toHaveLength(1);
+    const full = `<div style="position: fixed; z-index: 9; background-color: rgb(0, 0, 0)" data-box="0,0,${window.innerWidth},${window.innerHeight}">${one}</div>`;
+    expect(audit(["overlap"], one + full).violations).toEqual([]);
   });
 
   it("leaves text for a screen reader alone out", () => {
@@ -137,6 +179,13 @@ describe("the measurements", () => {
     };
     expect(stub(text("0,0,1,1"))).toEqual([]);
     expect(stub(text("0,0,30,20"))).toHaveLength(1);
+  });
+
+  it("measures neither the size nor the colour of what only a screen reader gets", () => {
+    const hidden = (box) => `<button style="overflow-x: hidden; overflow-y: hidden; font-size: 8px; color: rgb(250, 250, 250)" data-box="${box}">Search</button>`;
+    const checks = ["target_size", "font_size", "contrast"];
+    expect(audit(checks, hidden("0,0,1,1")).violations).toEqual([]);
+    expect(audit(checks, hidden("0,0,30,20")).violations).toHaveLength(3);
   });
 
   it("measures the contrast of text against the background it sits on", () => {

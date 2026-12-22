@@ -54,35 +54,82 @@ export function auditInPage({ checks, opts }) {
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   };
-  // text for a screen reader alone (the "sr-only" pattern): a box of one pixel, cut on purpose
-  const srOnly = (el) => {
-    for (let n = el; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
-      const r = n.getBoundingClientRect();
-      if (r.width <= 1 && r.height <= 1 && /(hidden|clip)/.test(getComputedStyle(n).overflowX)) return true;
-    }
-    return false;
-  };
-  // the part of an element that can be seen: what a scrolled or cut box around it hides is not there
-  const shownBox = (el) => {
-    let { left, top, right, bottom } = el.getBoundingClientRect();
+  // the boxes around an element that cut it, from the inside out, per axis: "cut" (what is outside is
+  // gone) or "scroll" (it can be scrolled into view)
+  const cutters = new Map();
+  const cuttersOf = (el) => {
+    if (cutters.has(el)) return cutters.get(el);
+    const found = [];
+    const how = (overflow) => (/(auto|scroll)/.test(overflow) ? "scroll" : /(hidden|clip)/.test(overflow) ? "cut" : "");
     let position = getComputedStyle(el).position;
     for (let n = el.parentElement; n && n !== document.body && position !== "fixed"; n = n.parentElement) {
       const s = getComputedStyle(n);
+      if (/^(inline|contents)$/.test(s.display)) continue; // overflow does nothing on these
       // a box that is not positioned does not cut what is placed out of the flow inside it
       if (position === "absolute" && s.position === "static") continue;
-      const b = n.getBoundingClientRect();
-      if (s.overflowX !== "visible" && s.overflowX !== "") [left, right] = [Math.max(left, b.left), Math.min(right, b.right)];
-      if (s.overflowY !== "visible" && s.overflowY !== "") [top, bottom] = [Math.max(top, b.top), Math.min(bottom, b.bottom)];
+      const [x, y] = [how(s.overflowX), how(s.overflowY)];
+      if (x || y) found.push({ node: n, x, y, box: n.getBoundingClientRect() });
       position = s.position;
+    }
+    cutters.set(el, found);
+    return found;
+  };
+  // text for a screen reader alone (the "sr-only" pattern): a box of one pixel, cut on purpose
+  const srOnly = (el) => {
+    const pixel = (r) => r.width <= 1 && r.height <= 1;
+    if (pixel(el.getBoundingClientRect()) && /(hidden|clip)/.test(getComputedStyle(el).overflowX)) return true;
+    return cuttersOf(el).some((c) => c.x && c.y && pixel(c.box));
+  };
+  // the part of an element that can meet `other`: what a box around it cuts off or has scrolled away
+  // is not there. A scrolling box that holds both does not count: it moves them together, so two
+  // controls on each other below its fold are a fault, although neither is in view now
+  const meetingBox = (el, other) => {
+    let { left, top, right, bottom } = el.getBoundingClientRect();
+    let [x, y] = [true, true];
+    for (const c of cuttersOf(el)) {
+      const both = c.node.contains(other);
+      if (both && c.x === "scroll") x = false;
+      if (both && c.y === "scroll") y = false;
+      if (x && c.x) [left, right] = [Math.max(left, c.box.left), Math.min(right, c.box.right)];
+      if (y && c.y) [top, bottom] = [Math.max(top, c.box.top), Math.min(bottom, c.box.bottom)];
     }
     return { left, top, right, bottom };
   };
-  // an open menu or dialog lies over the page on purpose: a layer with a z-index of its own that
-  // holds the one element and not the other
+  // What lies over the page on purpose. A z-index alone does not say so (a button with one can lie on
+  // its neighbour by mistake, a fixed bar can hide the last button of a page), so the layer must also
+  // be something that was opened, fill the whole view, or be a window beside the other one's window.
+  const zLayer = (n) => {
+    const s = getComputedStyle(n);
+    return /(absolute|fixed)/.test(s.position) && /^\d+$/.test(s.zIndex);
+  };
+  const painted = (n) => {
+    const s = getComputedStyle(n);
+    return !/^(|transparent|rgba\(.*, 0\))$/.test(s.backgroundColor) || !/^(|none)$/.test(s.backgroundImage);
+  };
+  const opened = (n) =>
+    /^(menu|listbox|dialog|alertdialog|tooltip)$/.test(n.getAttribute("role") ?? "") ||
+    n.tagName === "DIALOG" ||
+    n.hasAttribute("popover") ||
+    n.previousElementSibling?.getAttribute("aria-expanded") === "true" ||
+    (n.tagName !== "SUMMARY" && !!n.parentElement?.matches("details[open]"));
+  const fillsView = (n) => {
+    const r = n.getBoundingClientRect();
+    return r.left <= 0 && r.top <= 0 && r.right >= window.innerWidth && r.bottom >= window.innerHeight;
+  };
   const layered = (a, b) => {
+    let isLayer = false;
+    let isOpened = false;
     for (let n = a; n && n !== document.body && !n.contains(b); n = n.parentElement) {
-      const s = getComputedStyle(n);
-      if (/(absolute|fixed)/.test(s.position) && /^\d+$/.test(s.zIndex)) return true;
+      isOpened ||= opened(n);
+      if (zLayer(n)) {
+        isLayer = true;
+        if (n !== a && painted(n)) {
+          if (fillsView(n)) return true;
+          const beside = [...n.parentElement.children].find((m) => m.contains(b));
+          if (beside && beside !== b && zLayer(beside) && painted(beside)) return true;
+        }
+      }
+      if (isLayer && isOpened) return true;
     }
     return false;
   };
@@ -151,7 +198,7 @@ export function auditInPage({ checks, opts }) {
       // a link inside a sentence may keep the height of the line (WCAG 2.5.8, "inline")
       const inSentence = (el) => el.tagName === "A" && !!el.parentElement && hasText(el.parentElement);
       for (const el of items) {
-        if (inSentence(el)) continue;
+        if (inSentence(el) || srOnly(el)) continue;
         const r = targetBox(el);
         if (!big(r)) {
           add("target_size", el, { width: round(r.width), height: round(r.height), min: minTarget });
@@ -160,16 +207,18 @@ export function auditInPage({ checks, opts }) {
     }
     if (run.has("overlap")) {
       const list = items.filter((el) => !srOnly(el)).slice(0, 300);
-      const boxes = new Map(list.map((el) => [el, shownBox(el)]));
+      const boxes = new Map(list.map((el) => [el, el.getBoundingClientRect()]));
+      const common = (ra, rb) => [
+        Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left),
+        Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top),
+      ];
       for (let i = 0; i < list.length; i++) {
         for (let j = i + 1; j < list.length; j++) {
           const a = list[i];
           const b = list[j];
           if (a.contains(b) || b.contains(a)) continue;
-          const ra = boxes.get(a);
-          const rb = boxes.get(b);
-          const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
-          const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+          if (common(boxes.get(a), boxes.get(b)).some((n) => n <= 2)) continue;
+          const [w, h] = common(meetingBox(a, b), meetingBox(b, a));
           if (w > 2 && h > 2 && !layered(a, b) && !layered(b, a)) add("overlap", a, { with: selectorOf(b), overlap_width: round(w), overlap_height: round(h) });
         }
       }
@@ -178,7 +227,7 @@ export function auditInPage({ checks, opts }) {
 
   if (run.has("font_size")) {
     for (const el of document.querySelectorAll("body *")) {
-      if (!hasText(el) || !visible(el)) continue;
+      if (!hasText(el) || !visible(el) || srOnly(el)) continue;
       const size = parseFloat(getComputedStyle(el).fontSize);
       if (size < minFont) add("font_size", el, { font_size: round(size), min: minFont });
     }
@@ -216,7 +265,7 @@ export function auditInPage({ checks, opts }) {
       return base;
     };
     for (const el of document.querySelectorAll("body *")) {
-      if (!hasText(el) || !visible(el)) continue;
+      if (!hasText(el) || !visible(el) || srOnly(el)) continue;
       const s = getComputedStyle(el);
       const fg = parse(s.color);
       if (!fg) continue;
