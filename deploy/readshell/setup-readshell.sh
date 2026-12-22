@@ -150,11 +150,12 @@ PrivateTmp=yes
 PrivateDevices=yes
 PrivateNetwork=no
 # the command opens netlink sockets only (ss, ip read the kernel's tables through one), no internet
-# and no Unix socket; the connection to the node is handed over open, so it needs none. The two
-# lines below keep that true for 32-bit system calls and for io_uring.
+# and no Unix socket; the connection to the node is handed over open, so it needs none. The lines
+# below say the same for 32-bit system calls, io_uring and socketpair (RestrictAddressFamilies
+# covers the socket call only).
 RestrictAddressFamilies=AF_NETLINK
 SystemCallArchitectures=native
-SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register
+SystemCallFilter=~socketpair io_uring_setup io_uring_enter io_uring_register
 SystemCallErrorNumber=EPERM
 RestrictNamespaces=yes
 RestrictRealtime=yes
@@ -240,7 +241,8 @@ do_audit() {
 	echo
 	echo "== local sockets"
 	if unit_opens_unix_sockets "$UNITDIR/topcoat-readshell@.service"; then
-		echo "  The installed unit lets the shell open Unix sockets. Run: sudo bash $0"
+		echo "  The installed unit is not the current one: it lets the shell open Unix sockets. Run:"
+		echo "    $(rerun_command)"
 		echo "  Until then it may connect to (a program behind a socket acts for whoever connects):"
 		writable_sockets "$RO_USER"
 		echo "  and to these abstract sockets (no file permissions):"
@@ -256,12 +258,25 @@ do_audit() {
 	echo "  second line of defence, not the first."
 }
 
-# unit_opens_unix_sockets FILE: does the unit in FILE let its command open Unix sockets (its
-# RestrictAddressFamilies names AF_UNIX, or there is none)?
+# unit_opens_unix_sockets FILE: does the unit in FILE (with its drop-ins) let its command open Unix
+# sockets? It does not when an address family list without AF_UNIX and the socketpair filter are set.
 unit_opens_unix_sockets() {
-	local line
-	line=$(grep '^RestrictAddressFamilies=' "$1" 2>/dev/null) || return 0
-	case $line in *AF_UNIX*) return 0 ;; *) return 1 ;; esac
+	local text
+	text=$(cat "$1" "$1".d/*.conf 2>/dev/null) || true
+	grep -q '^RestrictAddressFamilies=AF_' <<<"$text" || return 0
+	grep -q '^RestrictAddressFamilies=.*AF_UNIX' <<<"$text" && return 0
+	grep -qE '^SystemCallFilter=~(.* )?socketpair( |$)' <<<"$text" || return 0
+	return 1
+}
+
+# rerun_command: the install command with the settings of the installed units. An install without
+# them goes back to the defaults (and shows the directories of an earlier HIDE_PATHS again).
+rerun_command() {
+	local unit="$UNITDIR/topcoat-readshell@.service" groups hide node
+	groups=$(sed -n 's/^SupplementaryGroups=//p' "$unit" 2>/dev/null || true)
+	hide=$(sed -n 's/^InaccessiblePaths=//p' "$unit.d/hide.conf" 2>/dev/null || true)
+	node=$(sed -n 's/^SocketGroup=//p' "$UNITDIR/topcoat-readshell.socket" 2>/dev/null || true)
+	echo "sudo NODE_GROUP=\"${node:-$NODE_GROUP}\" READ_GROUPS=\"${groups:-$READ_GROUPS}\" HIDE_PATHS=\"${hide:-$HIDE_PATHS}\" bash $0"
 }
 
 # socket_paths: the paths of the Unix sockets on this machine, one per line, each once. The
@@ -322,6 +337,7 @@ do_uninstall() {
 	systemctl stop 'topcoat-readshell@*.service' 2>/dev/null || true
 	rm -f "$UNITDIR/topcoat-readshell.socket" "$UNITDIR/topcoat-readshell@.service"
 	rm -rf "$UNITDIR/topcoat-readshell@.service.d" "$LIB"
+	rm -f "$SOCK"
 	systemctl daemon-reload
 	echo "removed units and wrapper. The user $RO_USER stays (userdel $RO_USER removes it)."
 	echo "Also remove \"shell.read\" and tools.shell_socket from the node config in the GUI."

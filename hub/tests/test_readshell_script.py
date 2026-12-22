@@ -41,9 +41,11 @@ def _unit() -> dict[str, str]:
 def test_the_command_opens_netlink_sockets_only() -> None:
     unit = _unit()
     assert unit["RestrictAddressFamilies"].split() == ["AF_NETLINK"]
-    # the same for 32-bit system calls and for sockets opened through io_uring
+    # the same for 32-bit system calls, for io_uring and for socketpair
     assert unit["SystemCallArchitectures"] == "native"
-    assert unit["SystemCallFilter"].startswith("~") and "io_uring_setup" in unit["SystemCallFilter"]
+    assert unit["SystemCallFilter"].startswith("~")
+    denied = unit["SystemCallFilter"].removeprefix("~").split()
+    assert {"socketpair", "io_uring_setup"} <= set(denied)
     assert unit["SystemCallErrorNumber"] == "EPERM"  # an error for the command, not its end
 
 
@@ -51,8 +53,11 @@ def test_the_command_opens_netlink_sockets_only() -> None:
 @pytest.mark.parametrize(
     ("line", "opens"),
     [
-        ("RestrictAddressFamilies=AF_NETLINK", False),
-        ("RestrictAddressFamilies=AF_UNIX AF_NETLINK", True),
+        ("RestrictAddressFamilies=AF_NETLINK\nSystemCallFilter=~socketpair io_uring_setup", False),
+        ("RestrictAddressFamilies=AF_NETLINK\nSystemCallFilter=~io_uring_setup socketpair", False),
+        ("RestrictAddressFamilies=AF_NETLINK\nSystemCallFilter=~io_uring_setup", True),
+        ("RestrictAddressFamilies=AF_NETLINK", True),
+        ("RestrictAddressFamilies=AF_UNIX AF_NETLINK\nSystemCallFilter=~socketpair", True),
         ("", True),
     ],
 )
@@ -64,6 +69,34 @@ def test_audit_knows_whether_the_installed_unit_is_the_current_one(
     script = f"source {shlex.quote(str(SCRIPT))}\nunit_opens_unix_sockets {shlex.quote(str(unit))}"
     done = subprocess.run(["bash", "-c", script], check=False)
     assert (done.returncode == 0) is opens
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash")
+def test_audit_reads_the_drop_ins_of_the_unit_too(tmp_path: Path) -> None:
+    unit = tmp_path / "unit.service"
+    unit.write_text("RestrictAddressFamilies=AF_NETLINK\nSystemCallFilter=~socketpair\n")
+    drop_in = tmp_path / "unit.service.d" / "local.conf"
+    drop_in.parent.mkdir()
+    drop_in.write_text("[Service]\nRestrictAddressFamilies=AF_UNIX\n")
+    script = f"source {shlex.quote(str(SCRIPT))}\nunit_opens_unix_sockets {shlex.quote(str(unit))}"
+    assert subprocess.run(["bash", "-c", script], check=False).returncode == 0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash")
+def test_the_command_audit_prints_keeps_the_installed_settings(tmp_path: Path) -> None:
+    unit = tmp_path / "topcoat-readshell@.service"
+    unit.write_text("[Service]\nSupplementaryGroups=systemd-journal adm\n")
+    (tmp_path / "topcoat-readshell.socket").write_text("[Socket]\nSocketGroup=nodes\n")
+    drop_in = tmp_path / "topcoat-readshell@.service.d" / "hide.conf"
+    drop_in.parent.mkdir()
+    drop_in.write_text("[Service]\nInaccessiblePaths=-/srv/compose -/opt/app\n")
+    script = (
+        f"source {shlex.quote(str(SCRIPT))}\nUNITDIR={shlex.quote(str(tmp_path))}\nrerun_command"
+    )
+    out = subprocess.run(["bash", "-c", script], check=True, capture_output=True, text=True).stdout
+    assert 'NODE_GROUP="nodes"' in out
+    assert 'READ_GROUPS="systemd-journal adm"' in out
+    assert 'HIDE_PATHS="-/srv/compose -/opt/app"' in out
 
 
 def test_hide_paths_get_the_optional_prefix() -> None:
