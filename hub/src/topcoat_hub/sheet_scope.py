@@ -21,7 +21,10 @@ from topcoat_hub import clock, screen_reads, sheet_proposals
 from topcoat_hub.models import (
     AgentEvidence,
     AgentProposal,
+    AgentStep,
     AgentTask,
+    ChatImage,
+    Conversation,
     Message,
     SheetRow,
     SheetScopeRow,
@@ -33,6 +36,7 @@ from topcoat_hub.sheets.store import By, SheetStore
 DAYS = 30
 SHEET_SCOPE = "sheet_scope"  # the proposal kind
 CAPABILITY = "sheets.scope"  # the name the card and the model use
+DOCUMENT_WINDOW = "page.document"  # its text stands in the prompt (conversation_context.block)
 MAX_ASK = 600  # a longer message carries more than a request (pasted text)
 
 DESCRIPTION = (
@@ -160,46 +164,98 @@ async def _end(db: AsyncSession, user_id: uuid.UUID, now: datetime) -> None:
 # --- what the person asked for ----------------------------------------------------------------
 
 _THE_SHEET = " § "  # stands for the sheet's title in the message
+_QUOTED = " ¤ "  # stands for a passage the person put in quotes: data, never the request
+_QUOTES = re.compile(r"[„“”\"][^„“”\"\n]*[“”\"]|»[^»«\n]*«|«[^»«\n]*»")
 _POLITE = re.compile(r"^(?:(?:bitte|please|hey|hallo|hi|ok|okay|und|and|mal)\b[\s,:!]*)+", re.I)
+_COURTESY = re.compile(
+    r"^(?:(?:bitte|please|danke|dankeschön|vielen|dank|thanks|thank|you|hey|hallo|hi|ok|okay|"
+    r"super|perfekt|perfect|great|toll|gut|good|schön|nice|sehr|very|much)\b[\s,:]*)*$",
+    re.I,
+)
 _NAMED_FIRST = re.compile(r"^(?:(?:bei|in|im|on|for|from|von|aus)\b[^§]{0,20})?§[\s,:]*", re.I)
 _IMPERATIVE = re.compile(
-    r"^(?:änder|setz|mach|stell|transponier|entfern|lösch|streich|ersetz|korrigier|verschieb|"
-    r"füg|schreib|tausch|kürz|ergänz|bring|verbesser|räum|trag|benenn|reparier|heb|leg)e?\b"
-    r"|^(?:nimm|change|set|make|put|move|transpose|remove|delete|cut|drop|replace|fix|correct|"
-    r"add|write|swap|rename|shorten|insert|raise|lower|take|clean|tidy|edit|update)\b",
+    r"^(?:(?:änder|setz|mach|stell|transponier|entfern|lösch|streich|ersetz|korrigier|verschieb|"
+    r"füg|schreib|tausch|kürz|ergänz|verbesser|räum|trag|benenn|reparier|heb)e?"
+    r"|nimm(?=.*\b(?:he)?(?:raus|weg)\b)|take(?=.*\b(?:out|off|away)\b)|change|set|make|put|move|transpose|remove|delete|cut|drop|replace|fix|correct|"
+    r"add|write|swap|rename|shorten|insert|raise|lower|clean|tidy|edit|update)\b"
+    r"(?!\s+(?:ich|wir|man|i|we)\b)",  # "setze ich ...": a question or a story
     re.I,
 )
 _REQUEST = re.compile(
     r"^(?:kannst|könntest|würdest|magst)\s+du\b|^(?:can|could|would|will)\s+you\b"
-    r"|^ich\s+(?:möchte|will|hätte\s+gern)\b|^i\s+(?:want|would\s+like|need)\b|^i'd\s+like\b",
+    r"|^ich\s+(?:möchte|will),?\s+dass\s+du\b|^(?:i\s+(?:want|need|would\s+like)|i'd\s+like)\s+you\b",
     re.I,
 )
 _INFINITIVE = re.compile(
-    r"\b(?:\w*(?:ändern|setzen|setzt|machen|machst|stellen|stellst|transponieren|transponierst|"
-    r"entfernen|entfernst|löschen|löschst|streichen|ersetzen|korrigieren|verschieben|fügen|"
-    r"schreiben|tauschen|kürzen|ergänzen|bringen|verbessern|räumen|tragen|benennen|reparieren|"
-    r"nehmen)|change|set|make|put|move|transpose|remove|delete|cut|drop|replace|fix|correct|add|"
-    r"write|swap|rename|shorten|insert|raise|lower|take|clean|tidy|edit|update)\b",
+    r"\b(?:\w*(?:ändern|änderst|setzen|setzt|machen|machst|stellen|stellst|transponieren|"
+    r"transponierst|entfernen|entfernst|löschen|löschst|streichen|streichst|ersetzen|"
+    r"korrigieren|korrigierst|verschieben|verschiebst|fügen|fügst|"
+    r"schreiben|schreibst|tauschen|tauschst|kürzen|ergänzen|ergänzt|verbessern|räumen|tragen|"
+    r"benennen|reparieren|(?:raus|weg)nehmen)|change|set|make|put|move|transpose|remove|delete|cut|drop|"
+    r"replace|fix|correct|add|"
+    r"write|swap|rename|shorten|insert|raise|lower|take(?=.*\b(?:out|off|away)\b)|clean|tidy|"
+    r"edit|update)\b",
     re.I,
 )
-# a question about a change, a condition, a refusal, or the wish to see it first is no request to
-# save one; a word too many here only costs the click of today
+# What the request must name, by the kind of edit it then covers. "Take a look at ...", "write a
+# summary of ..." and "put ... on the setlist" are plain requests too, but for no change of the
+# text: without this, a line in the sheet itself could say what is saved.
+_NAMES_KIND = {
+    "transpose": re.compile(
+        r"\b(?:transpon\w*|transpos\w*|halbt[oö]n\w*|ganzt[oö]n\w*|semitones?|(?:half|whole)[\s-]+"
+        r"(?:steps?|tones?)|ton|töne|tonart|key|höher|tiefer|higher|lower)\b",
+        re.I,
+    ),
+    "capo": re.compile(r"\b(?:kapo\w*|capo)\b", re.I),
+    "replace": re.compile(
+        r"¤|\b(?:zeilen?|lines?|strophen?|verses?|refrains?|chorus(?:es)?|bridge|intro|outro|solo|"
+        r"zwischenspiel|interlude|akkorde?n?|chords?|wort|wortes|wörtern?|words?|text|texte?s|"
+        r"lyrics?|tippfehler\w*|schreibfehler\w*|typos?|spelling|title|titel|artist|interpret|"
+        r"notiz|kommentar|comment|note|anfang|beginning|start|ende|end|ending|schluss|section|"
+        r"teil|abschnitt|part|passage|stelle|tab|tempo|tuning|stimmung|rename|benenn\w*|"
+        r"umbenennen)\b",
+        re.I,
+    ),
+}
+# a question about a change, a condition, a refusal, a second thought, something for another place
+# than the sheet's text, or the wish to see it first is no request to save one; a word too many
+# here only costs the click of today
 _HELD_BACK = re.compile(
     r"\b(?:nicht|kein\w*|ohne|nie|niemals|nichts|not|never|without|don't|dont|doesn't|"
-    r"was|welche\w*|wie|warum|wieso|wenn|ob|falls|what|which|how|why|if|whether|when|"
+    r"was|welche\w*|wie|warum|wieso|wenn|ob|falls|sobald|außer|bevor|what|which|how|why|if|whether|"
+    r"when|unless|once|until|bis|"
     r"zeig\w*|frag\w*|schlag\w*|vorschl\w*|entwurf|erklär\w*|show|ask|propose|suggest\w*|"
-    r"proposal|draft|explain|tell|sag\w*|"
-    r"alle|allen|jede\w*|beide\w*|all|every|each|both|sheets|songs|lieder\w*)\b",
+    r"proposal|draft|explain|tell|sag\w*|look|"
+    r"aber|doch|lieber|vielleicht|eventuell|erst|später|morgen|but|maybe|perhaps|later|tomorrow|"
+    r"warte|stopp?|lass\w*|wait|leave|keep|behalt\w*|vergiss|forget|undo|rückgängig|"
+    r"bestätig\w*|confirm\w*|approv\w*|speicher\w*|sav(?:e|es|ed|ing)|"
+    r"mir|uns|me|us|"
+    r"\w*list\w*|\w*übersicht|chart|summar\w*|zusammenfass\w*|cop(?:y|ies)|kopie\w*|"
+    r"druck\w*|print\w*|pdf|export\w*|player|papierkorb|trash|sammlung|bibliothek|library|"
+    r"collection|"
+    r"alle|allen|alles|ganze\w*|gesamt\w*|komplett\w*|jede\w*|beide\w*|all|every|everything|each|"
+    r"both|entire|sheets|songs|lieder\w*)\b",
     re.I,
 )
 # "delete Hold the Line": the sheet itself, which no scope covers
 _DELETE_SHEET = re.compile(
-    r"\b(?:lösch\w*|entfern\w*|delete|remove|drop)\s+(?:bitte\s+)?"
-    r"(?:(?:das|den|die|the|my|mein\w*)\s+)?(?:(?:sheet|song|lied)\s+)?§\s*(?:$|[.!?]"
-    r"|(?:bitte|please|löschen|entfernen)\b)"
-    r"|§\s*(?:bitte\s+)?(?:löschen|entfernen)\b",
+    r"\b(?:lösch\w*|entfern\w*|streich\w*|delete|remove|drop|cut)\s+(?:bitte\s+)?"
+    r"(?:(?:das|den|die|the|my|mein\w*)\s+)?(?:(?:sheet|song|lied)\s+)?§(?!\s*'s\b)"
+    r"|§\s*(?:bitte\s+)?(?:löschen|entfernen|streichen)\b"
+    r"|\b(?:lösch\w*|entfern\w*|delete|remove|drop)\b.*\b(?:sheet|song|lied)\b(?!\s*§)",
     re.I,
 )
+# "add Hold the Line to the end of the set": the sheet as a whole goes somewhere. Only the pitch
+# and the capo are said of a sheet that way ("raise Hold the Line by 2 semitones")
+_WHOLE_SHEET = re.compile(
+    r"\b(?:setz|mach|stell|verschieb|füg|tausch|trag|heb|schreib)e?\s+"
+    r"(?:(?:das|den|die)\s+)?(?:(?:sheet|song|lied)\s+)?§"
+    r"|\b(?:nimm|set|make|put|move|add|write|swap|insert|raise|lower|take)\s+"
+    r"(?:(?:the|my)\s+)?(?:(?:sheet|song)\s+)?§(?!\s*'s\b)",
+    re.I,
+)
+# "write down the chords": only a quoted passage says what is written into the sheet
+_WRITE = re.compile(r"\b(?:schreib\w*|\w*schreiben|write)\b", re.I)
 
 
 def _words(text: str) -> str:
@@ -212,28 +268,52 @@ def names(message: str, title: str) -> bool:
     return bool(wanted) and f" {wanted} " in f" {_words(message)} "
 
 
-def asks_for_change(message: str, title: str) -> bool:
-    """Whether the person's message is itself a plain request to change the sheet ``title``. Strict
-    on purpose: what it misses waits for the click, what it takes too many is saved unseen."""
+def _is_request(part: str) -> bool:
+    """Whether one sentence of the message, with its closing sign, asks for a change."""
+    asked = part.endswith("?")
+    part = _POLITE.sub("", part.rstrip(".!? ").strip())
+    part = _POLITE.sub("", _NAMED_FIRST.sub("", part))
+    if _IMPERATIVE.search(part):
+        return not asked
+    return bool(_REQUEST.search(part) and _INFINITIVE.search(part))
+
+
+def asked_kinds(message: str, title: str) -> frozenset[str]:
+    """The kinds of edits (``sheets/edits.py``) the person's message plainly asks for on the sheet
+    ``title``; none when it is no such request. The message is the request and nothing else: a
+    sentence beside it may take it back or say whose words it is. Strict on purpose: what it
+    misses waits for the click, what it takes too many is saved unseen."""
     text = message.strip().replace("\u2019", "'")
     if not text or len(text) > MAX_ASK or not names(text, title):
-        return False
+        return frozenset()
     signs = r"[\W_]+".join(re.escape(w) for w in _words(title).split())
     text = re.sub(rf"(?<!\w){signs}(?!\w)", _THE_SHEET, text, flags=re.I)
     text = re.sub(r"[\"'„“”»«]\s*§\s*[\"'„“”»«]", _THE_SHEET, text)
+    text = _QUOTES.sub(_QUOTED, text)
     if "§" not in text or _HELD_BACK.search(text) or _DELETE_SHEET.search(text):
-        return False
-    for part in re.split(r"[.!?\n]+", text):
-        part = _POLITE.sub("", part.strip())
-        part = _POLITE.sub("", _NAMED_FIRST.sub("", part))
-        if _IMPERATIVE.search(part) or (_REQUEST.search(part) and _INFINITIVE.search(part)):
-            return True
-    return False
+        return frozenset()
+    parts = [p.strip() for p in re.findall(r"[^.!?\n]+[.!?]*", text) if p.strip()]
+    requests = [p for p in parts if not _COURTESY.match(p.rstrip(".!? "))]
+    if not requests or not all(_is_request(p) for p in requests):
+        return frozenset()
+    if _WRITE.search(text) and "¤" not in text:
+        return frozenset()
+    kinds = {kind for kind, named in _NAMES_KIND.items() if named.search(text)}
+    if _WHOLE_SHEET.search(text):
+        kinds.discard("replace")
+    return frozenset(kinds)
 
 
-async def _asked(db: AsyncSession, task: AgentTask, sheet: SheetRow) -> Message:
-    """The person's own message this run answers, when it asks for a change of exactly this sheet.
-    Raises :class:`NotCovered`."""
+def asks_for_change(message: str, title: str) -> bool:
+    """Whether the person's message is itself a plain request to change the sheet ``title``."""
+    return bool(asked_kinds(message, title))
+
+
+async def _asked(
+    db: AsyncSession, task: AgentTask, sheet: SheetRow, edits: list[dict[str, Any]]
+) -> Message:
+    """The person's own message this run answers, when it asks for such a change of exactly this
+    sheet. Raises :class:`NotCovered`."""
     if task.via != "gui" or task.origin != "chat" or task.conversation_id is None:
         raise NotCovered("the run was not started by the person's message in a chat")
     if task.parent_id is not None or (task.scope or {}).get(screen_reads.SCOPE_KEY):
@@ -244,7 +324,6 @@ async def _asked(db: AsyncSession, task: AgentTask, sheet: SheetRow) -> Message:
             Message.user_id == task.user_id,
             Message.conversation_id == task.conversation_id,
             Message.role == "user",
-            Message.created_at <= task.created_at,
         )
         .order_by(Message.id.desc())
         .limit(1)
@@ -252,6 +331,10 @@ async def _asked(db: AsyncSession, task: AgentTask, sheet: SheetRow) -> Message:
     # a dossier is a model's text, a spoken line may be anybody's (D127)
     if message is None or message.kind != "say" or message.origin is not None:
         raise NotCovered("the request is not a message the person typed")
+    if message.created_at > task.created_at:
+        raise NotCovered("the person wrote again while the run worked")
+    if await db.scalar(select(ChatImage.id).where(ChatImage.message_id == message.id).limit(1)):
+        raise NotCovered("the message came with a picture, whose text is not the person's")
     titles = await db.scalars(
         select(SheetRow.title).where(
             SheetRow.user_id == task.user_id, SheetRow.deleted_at.is_(None), SheetRow.id != sheet.id
@@ -259,38 +342,79 @@ async def _asked(db: AsyncSession, task: AgentTask, sheet: SheetRow) -> Message:
     )
     if any(names(message.content, t) for t in titles):
         raise NotCovered("the person's message fits more than one sheet")
-    if not asks_for_change(message.content, sheet.title):
+    kinds = asked_kinds(message.content, sheet.title)
+    if not kinds:
         raise NotCovered("the person's message does not plainly ask to change this sheet")
+    if any(e.get("kind") not in kinds for e in edits):
+        raise NotCovered("the change does more than the person's message asks for")
     return message
 
 
 async def _read_only_this(db: AsyncSession, task: AgentTask, sheet_id: uuid.UUID) -> None:
     """What the run read can carry somebody else's request: only the list of the sheets and this
-    sheet's own text may be among it."""
+    sheet's own text may be among it. The check before it in the chat counts too, because its
+    sources stand in the run's prompt (chat_tools.earlier_for_task); it may have read any sheet."""
     from topcoat_hub.sheet_tools import LIST_CAPABILITY, READ_CAPABILITY  # imports tools.py
 
-    sources = await db.scalars(
-        select(AgentEvidence.source).where(
-            AgentEvidence.task_id == task.id, AgentEvidence.user_id == task.user_id
+    async def sources(task_id: uuid.UUID) -> list[dict[str, Any]]:
+        rows = await db.scalars(
+            select(AgentEvidence.source).where(
+                AgentEvidence.task_id == task_id, AgentEvidence.user_id == task.user_id
+            )
         )
-    )
-    for source in sources:
-        capability, given = (source or {}).get("capability"), (source or {}).get("input")
+        return [row or {} for row in rows]
+
+    for source in await sources(task.id):
+        capability, given = source.get("capability"), source.get("input")
         if capability == LIST_CAPABILITY:
             continue
         read = str(given.get("id") or "").lower() if isinstance(given, dict) else ""
         if capability != READ_CAPABILITY or read != str(sheet_id):
             raise NotCovered("the run read something else than this sheet")
+    noted = await db.scalar(
+        select(AgentStep.id)
+        .where(
+            AgentStep.task_id == task.id,
+            AgentStep.user_id == task.user_id,
+            AgentStep.data["kind"].as_string() == "user_note",
+        )
+        .limit(1)
+    )
+    if noted is not None:  # it may take the request back, and an API key can send one
+        raise NotCovered("the run got a note while it worked")
+    chat = await db.get(Conversation, task.conversation_id)
+    if chat is None or (chat.context or {}).get("module") == DOCUMENT_WINDOW:
+        raise NotCovered("the chat belongs to an open document, whose text the run saw")
+    earlier = await db.scalar(
+        select(AgentTask.id)
+        .where(
+            AgentTask.user_id == task.user_id,
+            AgentTask.conversation_id == task.conversation_id,
+            AgentTask.id != task.id,
+            AgentTask.created_at <= task.created_at,
+            select(AgentEvidence.id).where(AgentEvidence.task_id == AgentTask.id).exists(),
+        )
+        .order_by(AgentTask.created_at.desc())
+        .limit(1)
+    )
+    if earlier is not None:
+        for source in await sources(earlier):
+            if source.get("capability") not in (LIST_CAPABILITY, READ_CAPABILITY):
+                raise NotCovered("the check before it in this chat read something else than sheets")
 
 
-async def _used_for(db: AsyncSession, user_id: uuid.UUID, message_id: int) -> bool:
-    """Whether a change was already saved for this message (an answer made again)."""
+async def _used_for(db: AsyncSession, task: AgentTask, message: Message) -> bool:
+    """Whether a change was already saved for this message, under the scope or by a click (an answer
+    made again would, for example, transpose twice)."""
     found = await db.scalar(
         select(AgentProposal.id)
+        .join(AgentTask, AgentTask.id == AgentProposal.task_id)
         .where(
-            AgentProposal.user_id == user_id,
+            AgentProposal.user_id == task.user_id,
             AgentProposal.kind == sheet_proposals.SHEET_EDIT,
-            AgentProposal.result["scope"]["message"].as_integer() == message_id,
+            AgentProposal.status.in_(("running", "executed")),
+            AgentTask.conversation_id == task.conversation_id,
+            AgentTask.created_at >= message.created_at,
         )
         .limit(1)
     )
@@ -322,17 +446,25 @@ async def save(db: AsyncSession, p: AgentProposal) -> dict[str, Any]:
         raise NotCovered("the change belongs to no run")
     store = SheetStore(db, p.user_id)
     sheet = await store.get(uuid.UUID(str(p.input.get("id") or "")), lock=True)
-    message = await _asked(db, task, sheet)
+    edits = list(p.input.get("edits") or [])
+    message = await _asked(db, task, sheet, edits)
     await _read_only_this(db, task, sheet.id)
-    if await _used_for(db, p.user_id, message.id):
+    if await _used_for(db, task, message):
         raise NotCovered("a change was already saved for this message")
     old = sheet.chordpro
     by = By("agent", p.reason, task.conversation_id, message.id, p.id)
     output = await sheet_proposals.write(store, sheet, p.input, by)
     if output["version"] == output["before"]:
         raise NotCovered("the sheet would stay as it is")
-    if sheet_proposals.diff(old, sheet.chordpro, output["title_before"]) != p.preview:
+    # the diff is cut after PREVIEW_LINES, so the texts are compared as well
+    asked_for = sheet_proposals.edited(old, edits)
+    shown = sheet_proposals.diff(old, sheet.chordpro, output["title_before"])
+    if shown != p.preview or asked_for.splitlines() != sheet.chordpro.splitlines():
         raise NotCovered("the saved text would differ from the diff the card shows")
+    if len(shown.splitlines()) > sheet_proposals.PREVIEW_LINES and any(
+        e.get("kind") == "replace" for e in edits
+    ):
+        raise NotCovered("the change is longer than the diff the card shows")
     if _unread(sheet.chordpro) > _unread(old):
         raise NotCovered("the new text is not valid ChordPro")
     scope.uses += 1

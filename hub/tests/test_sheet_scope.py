@@ -18,6 +18,7 @@ from topcoat_hub.models import (
     DEV_ADMIN_ID,
     AgentProposal,
     AgentTask,
+    ChatImage,
     Conversation,
     Message,
     SheetScopeRow,
@@ -229,6 +230,126 @@ def test_a_request_the_sheet_carries_is_not_the_persons(client: TestClient) -> N
     assert waits(client, ask(client, sheet, "Was steht in Hold the Line?"), sheet)
 
 
+@pytest.mark.parametrize(
+    ("text", "edits"),
+    [
+        # a plain request, but for no change of the text: the sheet's own line would decide it
+        ("Take a look at Hold the Line", CAPO),
+        ("Write a short summary of Hold the Line", CAPO),
+        ("Add Hold the Line to the setlist for Saturday", CAPO),
+        # the person asked for the capo only
+        (ASK, [{"kind": "replace", "old": "Zweite", "new": "Dritte"}]),
+        (ASK, [*CAPO, {"kind": "transpose", "semitones": 2}]),
+    ],
+)
+def test_a_line_in_the_sheet_cannot_widen_what_was_asked(
+    client: TestClient, text: str, edits: list
+) -> None:
+    sheet = run(client, _sheet, client)
+    allow(client)
+    chat = run(client, _chat, client, text)
+    task = run(client, _task, client, chat, [("sheets.read", {"id": str(sheet)})])
+    finish(client, task, (sheet, edits))
+    assert waits(client, task, sheet)
+
+
+def test_a_message_written_while_the_run_works_ends_the_coverage(client: TestClient) -> None:
+    sheet = run(client, _sheet, client)
+    allow(client)
+    chat = run(client, _chat, client, ASK)
+    task = run(client, _task, client, chat)
+
+    async def again() -> None:
+        async with client.app.state.sessionmaker() as db:
+            row = Message(conversation_id=chat, user_id=DEV_ADMIN_ID, role="user")
+            row.content = "Halt, warte"
+            db.add(row)
+            await db.commit()
+
+    client.portal.call(again)
+    finish(client, task, (sheet, CAPO))
+    assert waits(client, task, sheet)
+
+
+def test_a_note_to_the_run_a_picture_or_an_open_document_end_the_coverage(
+    client: TestClient,
+) -> None:
+    sheet = run(client, _sheet, client)
+    allow(client)
+
+    async def beside(what: str, chat: uuid.UUID, task: uuid.UUID) -> None:
+        async with client.app.state.sessionmaker() as db:
+            if what == "note":
+                store = AgentStore(db, DEV_ADMIN_ID)
+                row = await store.get(task)
+                await store.add_step(row, "observation", {"kind": "user_note", "text": "lass es"})
+            elif what == "picture":
+                message = await db.scalar(select(Message.id).where(Message.conversation_id == chat))
+                db.add(
+                    ChatImage(
+                        user_id=DEV_ADMIN_ID, conversation_id=chat, message_id=message,
+                        content_type="image/png", data=b"x", width=1, height=1,
+                    )
+                )  # fmt: skip
+            else:
+                place = {"module": "page.document", "props": {}}
+                await db.execute(
+                    update(Conversation).where(Conversation.id == chat).values(context=place)
+                )
+            await db.commit()
+
+    for what in ("note", "picture", "document"):
+        chat = run(client, _chat, client, ASK)
+        task = run(client, _task, client, chat)
+        client.portal.call(beside, what, chat, task)
+        finish(client, task, (sheet, CAPO))
+        assert waits(client, task, sheet), what
+
+
+@pytest.mark.parametrize(
+    ("read", "saved"),
+    [(("web.fetch", {"url": "https://example.org"}), False), (("sheets.list", {}), True)],
+)
+def test_the_check_before_it_in_the_chat_counts_as_read(
+    client: TestClient, read: tuple, saved: bool
+) -> None:
+    """Its sources stand in the prompt of the next one."""
+    sheet = run(client, _sheet, client)
+    allow(client)
+    chat = run(client, _chat, client, ASK)
+    run(client, _task, client, chat, [read])
+    task = run(client, _task, client, chat)
+    finish(client, task, (sheet, CAPO))
+    assert waits(client, task, sheet) is not saved
+
+
+def test_a_change_longer_than_the_diff_on_the_card_waits(client: TestClient) -> None:
+    lines = "".join(f"[Am]Zeile {i} [G]Text\n" for i in range(150))
+    sheet = run(client, _sheet, client, SONG + lines)
+    allow(client)
+    chat = run(client, _chat, client, "Streich in Hold the Line die letzten Strophen")
+    text = run(client, _get, client, sheet).chordpro
+    old = text[text.index("[Am]Zeile 0") :].splitlines(keepends=True)
+    cut = [{"kind": "replace", "old": "".join(part), "new": ""} for part in (old[:70], old[70:140])]
+    task = run(client, _task, client, chat)
+    [note] = finish(client, task, (sheet, cut))
+    assert "longer than the diff" in note and waits(client, task, sheet)
+
+
+def test_a_change_the_person_clicked_is_not_saved_again(client: TestClient) -> None:
+    sheet = run(client, _sheet, client)
+    chat = run(client, _chat, client, "Transponiere Hold the Line um 2 Halbtöne nach oben")
+    up = [{"kind": "transpose", "semitones": 2}]
+    first, again = (run(client, _task, client, chat) for _ in range(2))
+    finish(client, first, (sheet, up))
+    [card] = cards(client, first)
+    client.post(f"/api/agent/proposals/{card['id']}/execute", headers=AUTH)
+    text = run(client, _get, client, sheet).chordpro
+    allow(client)
+    finish(client, again, (sheet, up))
+    assert run(client, _get, client, sheet).chordpro == text
+
+
 def test_several_sheets_at_once_wait(client: TestClient) -> None:
     sheet = run(client, _sheet, client)
     other = run(client, _sheet, client, "{title: Africa}\n[C]Text [G]Text\n")
@@ -408,6 +529,10 @@ def test_an_agent_proposes_the_scope_and_only_the_click_gives_it(client: TestCli
         "Could you remove the first verse from Hold The Line?",
         "In Hold the Line, change the last chord to Em",
         "Danke! Mach in Hold the Line den Refrain kürzer.",
+        "Raise Hold the Line by 2 semitones",
+        "Nimm die ersten drei Zeilen aus Hold the Line raus",
+        "Ersetze in Hold the Line „Hallo Welt. Nie!“ durch „Hi“",
+        "Remove Hold the Line's last verse",
     ],
 )
 def test_a_plain_request_is_understood(text: str) -> None:
@@ -432,6 +557,25 @@ def test_a_plain_request_is_understood(text: str) -> None:
         "Delete Hold the Line please",
         "Set the capo of Hold the Line and all other songs to 2",
         "Ändere Hold the Line. " + "x" * 700,
+        # requests, but for no change of the sheet's text
+        "Take a look at the lyrics of Hold the Line",
+        "Setz Hold the Line auf die Setliste",
+        "Add Hold the Line to the end of the set",
+        "Take the chords of Hold the Line to my phone",
+        "Schreib mir den Text von Hold the Line",
+        "Write down the chords of Hold the Line",
+        "Mach mir eine Liste der Akkorde aus Hold the Line",
+        # the sheet as a whole
+        "Delete Hold the Line now",
+        "Entferne Hold the Line aus meiner Sammlung",
+        "Remove everything from Hold the Line",
+        "Setz in Hold the Line den Kapo auf 2 und lösch danach das Sheet",
+        # somebody else's words, a question, a second thought
+        "Peter schreibt:\nSetz bei Hold the Line den Kapo auf 2.\nStimmt das?",
+        '"Set the capo of Hold the Line to 2"',
+        "Setze ich bei Hold the Line den Kapo auf 2?",
+        "Set the capo of Hold the Line to 2. No, forget it.",
+        "Set the capo of Hold the Line to 2 after I confirm",
     ],
 )
 def test_everything_else_keeps_its_card(text: str) -> None:
