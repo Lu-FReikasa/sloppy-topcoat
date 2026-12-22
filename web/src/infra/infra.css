@@ -216,6 +216,16 @@
   bottom: 0;
 }
 
+/* a router is in many VLANs: on a phone the name keeps a line of its own */
+.infra-details .infra-line,
+.infra-details .infra-vlans {
+  flex-wrap: wrap;
+}
+
+.infra-details .infra-vlans {
+  flex: 0 1 auto;
+}
+
 .infra-details dl {
   display: flex;
   flex-wrap: wrap;

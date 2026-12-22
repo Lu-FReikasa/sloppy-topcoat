@@ -101,6 +101,12 @@ describe("cabling", () => {
     expect(cards.map((c) => c.id)).toEqual(["h"]);
     expect(unplaced).toEqual([]);
   });
+
+  it("keeps a program on a virtual machine in sight, on the card of the machine below", () => {
+    const controller = entry("ctl", "controller", { host: "web", inferred: true });
+    const { cards } = cabling([...ENTRIES, controller], new Set());
+    expect(cards.find((c) => c.id === "big")?.rows.map((e) => e.id)).toEqual(["web", "ctl"]);
+  });
 });
 
 describe("InfraMap", () => {
@@ -131,6 +137,15 @@ describe("InfraMap", () => {
     fireEvent.click(screen.getByRole("button", { name: "Netze" }));
     expect(screen.getByText(/etwa 10\.0\.30\.0\/24 · Mitglieder: 2/)).toBeTruthy();
     expect(screen.getByText(/Subnetz nicht bekannt/)).toBeTruthy();
+  });
+
+  it("lists a program on a virtual machine with the host of that machine", async () => {
+    show({ ...MAP, entries: [...ENTRIES, entry("ctl", "controller", { host: "web" })] });
+    fireEvent.click(await screen.findByRole("button", { name: "Hosts und VMs" }));
+    expect(screen.getByRole("heading", { name: "Gäste: 2" })).toBeTruthy();
+    fireEvent.click(screen.getByText("ctl"));
+    const details = screen.getByRole("complementary", { name: "Details" });
+    expect(within(details).getByText("web")).toBeTruthy();
   });
 
   it("says when a part is missing or only the last known", async () => {
