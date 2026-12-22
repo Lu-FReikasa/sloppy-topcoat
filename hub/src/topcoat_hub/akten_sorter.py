@@ -28,13 +28,13 @@ from topcoat_hub import akten, akten_place
 from topcoat_hub.chat_review import BLOCKED_STATES
 from topcoat_hub.clock import hub_now
 from topcoat_hub.gateway import background_work, spawn
-from topcoat_hub.models import Message, TurnFiling
+from topcoat_hub.models import Conversation, Message, TurnFiling
 from topcoat_hub.project_base import NotFound
 
 log = logging.getLogger(__name__)
 
 EVENT = "turn_filed"  # on the live stream: the page reads the places of the conversation again
-KEEP = timedelta(days=3)  # how far back a restart picks up turns that are only suggested
+KEEP = timedelta(days=1)  # how far back a restart picks up turns that are only suggested
 TRIES = 3  # then the turn keeps its suggestion
 # the last messages the question sees, each cut: as the routing sees them (chat_engine.answer)
 HISTORY = 4
@@ -68,12 +68,17 @@ class AktenSorter:
             self.kick()
 
     async def catch_up(self) -> int:
-        """After a restart: the turns that are only suggested. Returns how many wait."""
+        """After a restart: the turns of the last day that are only suggested. Older ones are the
+        person's own to file, and test chats are left out, as in the chat digest. Returns how many
+        wait."""
         if not self.settings.akten_file_models.strip():
             return 0
         async with self.sm() as db:
             rows = await db.execute(
-                select(TurnFiling.message_id, TurnFiling.user_id, TurnFiling.conversation_id).where(
+                select(TurnFiling.message_id, TurnFiling.user_id, TurnFiling.conversation_id)
+                .join(Conversation, Conversation.id == TurnFiling.conversation_id)
+                .where(
+                    Conversation.title.not_like("TEST%"),
                     TurnFiling.state == akten.SUGGESTED,
                     TurnFiling.by == "routing",
                     TurnFiling.created_at > hub_now() - KEEP,
