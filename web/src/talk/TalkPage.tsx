@@ -425,11 +425,29 @@ export function TalkPage({
   const messages = detail ? visibleMessages(detail.messages) : [];
   useEffect(() => {
     if (!id) return;
-    api.conversationSegments(id).then(setSections, () => undefined);
+    let live = true; // the chat or its messages moved on: the older answer is dropped
+    api.conversationSegments(id).then(
+      (found) => {
+        if (live) setSections(found);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
   }, [api, id, messageCount, running]);
   useEffect(() => {
     if (!id) return;
-    api.conversationThread(id).then(setThread, () => undefined);
+    let live = true; // the chat or its messages moved on: the older answer is dropped
+    api.conversationThread(id).then(
+      (found) => {
+        if (live) setThread(found);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
   }, [api, id, messageCount, running]);
   // the chats this one continues, shown above it as one history
   const earlierSections = thread?.enabled
