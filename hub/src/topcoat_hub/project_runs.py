@@ -151,6 +151,7 @@ OUTCOME_TEXT = {
     "report",
     "plan_refused": "report written; its last plan was refused (see the report): the next "
     "investigation starts from it",
+    "outside": "investigation finished: outside the fix pipeline (see the report)",
     "fix_drafted": "fix draft written and held against the live code: test it with "
     '"Übernehmen und testen"',
     "diagnosis": "diagnosis written from the code read (not checked by another model)",
@@ -1453,11 +1454,18 @@ class RunService:
             # the start read is a start only (live 2026-11-19: its model answered with nothing,
             # the rounds found the rest, and the issue was blocked for the start): the rounds decide
             ok = bool(text) and not failed
+        error: str | None = None
+        if not ok:
+            # the rounds' own reason, then the program's; never its status "ok" (#984: "the run
+            # ended without a result (failed): ok")
+            error = "; ".join(failed) or result.error or ""
+            if not error:
+                error = "no report" if result.status in ("", "ok") else result.status
         await self._end_program(
             user_id,
             task_id,
             "done" if ok else "failed",
-            None if ok else (result.error or result.status or "no report"),
+            error,
             {
                 "program": name,
                 **issue,
