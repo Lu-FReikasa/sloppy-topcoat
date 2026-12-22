@@ -95,7 +95,8 @@ ship_delta() {
   local now prev all gone have
   now="$(mktemp)"; prev="$(mktemp)"; all="$(mktemp)"; gone="$(mktemp)"; have="$(mktemp)"
   { git diff --name-only origin/main; git ls-files --others --exclude-standard; } | sed '/^nul$/d' | sort -u > "$now"
-  ssh "$host" "cat ~/$dir/manifest 2>/dev/null || true" > "$prev"
+  { ssh "$host" "cat ~/$dir/manifest 2>/dev/null || true"
+    git diff --name-only --no-renames "$shipped" origin/main; } > "$prev"   # what main itself changed since the last run
   # what was shipped last time is sent again, so a file that went back to origin/main is restored
   sort -u "$now" "$prev" > "$all"
   : > "$gone"; : > "$have"
@@ -109,16 +110,20 @@ ship_delta() {
   if [ -s "$have" ]; then
     tar -T "$have" -cf - 2>/dev/null | ssh "$host" "tar -xmf - -C ~/$dir/src"
   fi
-  ssh "$host" "cat > ~/$dir/manifest" < "$now"
+  ssh "$host" "cat > ~/$dir/manifest && echo $(git rev-parse origin/main) > ~/$dir/base" < "$now"
   CHANGED_FILE="$now"
   rm -f "$prev" "$all" "$gone" "$have"
 }
 
-if [ "$mode" = "reset" ] || ! ssh "$host" "test -f ~/$dir/manifest"; then
+# The tree on the test host was made from this origin/main. Without it, or when this checkout does not
+# know that commit, the delta would miss what main changed since: the whole tree goes again.
+shipped="$(ssh "$host" "test -f ~/$dir/manifest && cat ~/$dir/base 2>/dev/null" || true)"
+if [ "$mode" = "reset" ] || ! git cat-file -e "${shipped:-none}^{commit}" 2>/dev/null; then
   ship_full
+  shipped="$(git rev-parse origin/main)"
   CHANGED_FILE="$(mktemp)"
   { git diff --name-only origin/main; git ls-files --others --exclude-standard; } | sed '/^nul$/d' | sort -u > "$CHANGED_FILE"
-  ssh "$host" "cat > ~/$dir/manifest" < "$CHANGED_FILE"
+  ssh "$host" "cat > ~/$dir/manifest && echo $shipped > ~/$dir/base" < "$CHANGED_FILE"
   [ "$mode" = "reset" ] && { echo "tree shipped"; exit 0; }
   ship_delta   # the first run may already have uncommitted changes the full tar did not see
 else

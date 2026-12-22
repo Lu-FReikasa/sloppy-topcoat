@@ -127,3 +127,19 @@ def test_the_first_run_ships_the_tree_without_a_file_deleted_but_not_staged(
     shipped = tmp_path / "home" / "tc-ci" / "src"
     assert (shipped / "hub/src/topcoat_hub/pools.py").exists()
     assert not (shipped / "web/a.ts").exists()
+
+
+def test_a_file_that_reached_main_since_the_last_run_is_shipped(
+    repo: Path, run: Run, tmp_path: Path
+) -> None:
+    """The delta is taken against origin/main: a merge there changes files the delta does not name."""
+    run("reset")
+    (repo / "hub/src/topcoat_hub/pools.py").write_text("a = 3\n")
+    (repo / "web/a.ts").unlink()
+    git(repo, "commit", "-q", "-a", "-m", "merged")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    done, _ = run("changed")
+    assert done.returncode == 0, done.stderr
+    shipped = tmp_path / "home" / "tc-ci" / "src"
+    assert (shipped / "hub/src/topcoat_hub/pools.py").read_text() == "a = 3\n"
+    assert not (shipped / "web/a.ts").exists()
