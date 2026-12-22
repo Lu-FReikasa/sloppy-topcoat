@@ -339,10 +339,12 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
                       }
                       aria-label={`${n.node}: ${t("pools.onDemand")}`}
                     />{" "}
-                    {t("pools.onDemand")}
-                    <span className="muted small">
-                      {" "}
-                      {t("pools.onDemandHint")}
+                    {/* one box: beside the checkbox the hint goes on in the line of its text */}
+                    <span>
+                      {t("pools.onDemand")}{" "}
+                      <span className="muted small">
+                        {t("pools.onDemandHint")}
+                      </span>
                     </span>
                   </label>
                 )}
