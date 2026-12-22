@@ -38,20 +38,20 @@
   ],
   "limits": {
     "never_de": [
-      "ein Sheet ohne deinen Klick ändern",
+      "ein Sheet ohne deinen Klick oder deine Freigabe für Sheet-Änderungen ändern",
       "Liedtexte in der Antwort wiedergeben",
       "eine Freigabe selbst erteilen, ausweiten oder einen Klick von dir vorwegnehmen"
     ],
     "never_en": [
-      "change a sheet without your click",
+      "change a sheet without your click or your permission for sheet changes",
       "print song lyrics in the answer",
       "grant or widen an approval without you, or act ahead of your click"
     ],
     "needs_click_de": [
-      "jede Änderung an einem Sheet"
+      "jede Änderung an einem Sheet, die deine Freigabe für Sheet-Änderungen nicht abdeckt"
     ],
     "needs_click_en": [
-      "every change to a sheet"
+      "every change to a sheet that your permission for sheet changes does not cover"
     ]
   },
   "outputs": [
