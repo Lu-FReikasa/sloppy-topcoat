@@ -2296,10 +2296,12 @@ class Gateway:
 
     def _slot_freed(self) -> None:
         """A place of a node was given back: the queue serves the next request, then the free
-        listeners run (the chat digester starts the chats it had waiting)."""
+        listeners run (the chat digester starts the chats it had waiting). Each runs in an empty
+        context: what it starts is not the work of whoever gave the place back, so it must not
+        inherit their person, program, label or place in the queue."""
         self._pool.poke()
         for listener in list(self.free_listeners):
-            listener()
+            contextvars.Context().run(listener)
 
     def _slot(self, node_id: uuid.UUID, capacity: int | None = None) -> JobQueue:
         """The queue of a node. Its size is what the node reports (``n_parallel`` of its loaded

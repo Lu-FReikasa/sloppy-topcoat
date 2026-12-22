@@ -323,8 +323,11 @@ async def test_the_notes_of_a_chat_are_the_work_of_its_person_whoever_freed_the_
         db.add(chat := Conversation(user_id=uuid.UUID(str(other)), title="Mine"))
         await db.commit()
 
+    program = uuid.uuid4()  # a program of theirs whose step gave the node back
+    monkeypatch.setattr(client.app.state.blocks, "owners", lambda: {str(program): chat.user_id})
+
     async def woken() -> None:
-        set_job_context(user_id=uuid.UUID(str(other)), conversation_id=chat.id)
+        set_job_context(user_id=uuid.UUID(str(other)), conversation_id=chat.id, program_id=program)
         await digester._run_summary(DEV_ADMIN_ID, theirs)
 
     job = asyncio.create_task(woken())
@@ -351,3 +354,30 @@ async def test_a_load_belongs_to_the_work_it_is_for(client: TestClient) -> None:
     assert entry["title"] == "Take care of the memory" and entry["origin"] == "hub"
     assert entry["step"] == {"code": "loading", "node": "node-amd"}
     gate._untrack(key)
+
+
+async def test_what_a_freed_place_starts_is_not_the_work_of_who_freed_it(
+    client: TestClient,
+) -> None:
+    """A step of a program ends and wakes the queues (the digests, the batches of an Akte): what
+    they start carries nothing of that program, or it would stand in the program's line."""
+    gate = client.app.state.gateway
+    seen: list[dict[str, Any]] = []
+
+    async def started() -> None:
+        key = gate._track("node-amd", "m")
+        seen.append(next(b for b in gate.activity() if b["node"] == "node-amd"))
+        gate._untrack(key)
+
+    jobs: list[asyncio.Task[None]] = []
+    gate.free_listeners.append(lambda: jobs.append(asyncio.create_task(started())))
+    try:
+        set_job_context(user_id=DEV_ADMIN_ID, conversation_id=uuid.uuid4(), program_id=uuid.uuid4())
+        with work("block"):
+            gate._slot_freed()
+    finally:
+        gate.free_listeners.pop()
+    await asyncio.gather(*jobs)
+    [job] = seen
+    assert job["kind"] == "chat"  # the default of a request nobody named
+    assert not {"program_id", "conversation_id", "task_id", "application"} & set(job)

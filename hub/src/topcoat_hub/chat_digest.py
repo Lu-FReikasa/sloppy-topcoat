@@ -272,9 +272,15 @@ def parse_check(content: str) -> tuple[str | None, list[dict[str, Any]]]:
 
 
 def _works_for(user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
-    """From here on this task works for this chat. The queue is woken by whoever gives a node
-    back, so it starts with the context of another chat, perhaps of another person."""
-    set_job_context(user_id=user_id, conversation_id=conversation_id, message_id=None, task_id=None)
+    """From here on this task works for this chat. The queue is woken by whoever asks for a look
+    at it, so it may start with the context of another chat, perhaps of another person."""
+    set_job_context(
+        user_id=user_id,
+        conversation_id=conversation_id,
+        message_id=None,
+        task_id=None,
+        program_id=None,
+    )
 
 
 class ChatDigester:

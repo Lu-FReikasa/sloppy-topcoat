@@ -131,8 +131,10 @@ class AktenSorter:
 
     @background_work
     async def _work(self) -> None:
-        # whoever freed a place started this: the turns are not theirs
-        set_job_context(user_id=None, conversation_id=None, message_id=None, task_id=None)
+        # whoever kicked the queue started this: the turns need not be theirs
+        set_job_context(
+            user_id=None, conversation_id=None, message_id=None, task_id=None, program_id=None
+        )
         try:
             while self._waiting and not self._stopped:
                 self._again = False
