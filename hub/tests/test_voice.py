@@ -155,6 +155,7 @@ def test_computing_words_are_respelled_for_a_german_voice_only() -> None:
     said = "Das Bäckapp, die Loggs und der Bäckapp-Server: 2 Terabait."
     assert respell(written) == respell(written, "de_DE-thorsten-medium") == said
     assert respell(written, "en_US-lessac-medium") == written
+    assert respell(written, "pokka-de") == respell(written, "tinyvoca-f01") == written
 
 
 def test_only_whole_written_words_are_respelled() -> None:

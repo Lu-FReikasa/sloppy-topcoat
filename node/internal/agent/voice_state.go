@@ -53,6 +53,13 @@ func (a *Agent) hookVoice(reg *capability.Registry) {
 // made a new engine): the new one cannot see it, so it would start a second model on the card and
 // let the node reload its residents next to it.
 func closeVoice(reg *capability.Registry) {
+	if c, ok := reg.Get(CapVoiceSpeak); ok { // the processes of the extra voices
+		if src, ok := c.(speakerSource); ok {
+			if cl, ok := src.Speaker().(interface{ Close() }); ok {
+				cl.Close()
+			}
+		}
+	}
 	c, ok := reg.Get(CapVoiceDialogue)
 	src, isSrc := c.(dialogueSource)
 	if !ok || !isSrc {

@@ -667,6 +667,8 @@ type VoiceConfig struct {
 	// Dialogue offers voice.dialogue (#250): live conversations with a full-duplex speech model
 	// through speech.cpp's worker; nil = off. Needs Enabled as well.
 	Dialogue *DialogueConfig `json:"dialogue,omitempty"`
+	// ExtraVoices are the speech engines installed next to Piper (pokka, tinyvoca); empty = Piper only.
+	ExtraVoices []string `json:"extra_voices,omitempty"`
 }
 
 // DialogueConfig is config.tools.voice.dialogue (#250).

@@ -1,0 +1,58 @@
+{
+  "v": 1,
+  "type": "config",
+  "id": "7b1e9f00-0000-4000-8000-000000000001",
+  "ts": "2026-01-01T12:00:00Z",
+  "body": {
+    "config_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "config": {
+      "roles": [
+        "llm"
+      ],
+      "runner": {
+        "type": "none"
+      },
+      "allowed_actions": [
+        "capability.invoke"
+      ],
+      "heartbeat_interval_seconds": 10,
+      "idle_ttl_seconds": 900,
+      "watcher": {
+        "grace_seconds": 5,
+        "rules": [
+          {
+            "process": "game.exe"
+          }
+        ]
+      },
+      "capabilities": [
+        "repo.sync",
+        "repo.status",
+        "repo.list",
+        "repo.read",
+        "repo.search",
+        "repo.outline",
+        "repo.diff",
+        "repo.start",
+        "repo.edit",
+        "repo.write",
+        "repo.apply_patch",
+        "repo.reset",
+        "repo.test",
+        "repo.test_start",
+        "repo.test_status",
+        "repo.test_cancel"
+      ],
+      "tools": {
+        "voice": {
+          "enabled": true,
+          "backend": "cpu",
+          "extra_voices": [
+            "pokka",
+            "tinyvoca"
+          ]
+        }
+      }
+    }
+  }
+}

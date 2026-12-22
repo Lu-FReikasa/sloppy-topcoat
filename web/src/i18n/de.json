@@ -1848,7 +1848,7 @@
       "exampleEn": "Beispielsatz (Englisch)",
       "humorNote": "Bei Fehlern, Störungen und Risiko ist der Humor immer aus.",
       "voice": "Stimme",
-      "voiceHint": "Für Push-to-Talk: der Name einer Stimme der Sprachausgabe auf dem Node (zum Beispiel de_DE-thorsten-medium). Leer: die eigene Stimme des Nodes."
+      "voiceHint": "Für Push-to-Talk: der Name einer Stimme der Sprachausgabe auf dem Node (zum Beispiel de_DE-thorsten-medium oder pokka-de); das Feld schlägt die Stimmen deiner Nodes vor. Leer: die eigene Stimme des Nodes."
     },
     "verdict": {
       "helped": "Hat geholfen",
