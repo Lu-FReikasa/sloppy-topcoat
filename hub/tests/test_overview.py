@@ -37,8 +37,9 @@ from topcoat_hub.project_tools import PROPOSE, READ_ONLY, SPECS, ProjectTools
 from topcoat_hub.proposals import MANUAL_CAPABILITIES
 
 SONG = "{title: Hold the Line}\n[Am]one\ntwo\nthree\nfour\n"
-# an internal name in a title: "sheets.edit", "docker.restart @ vm", "confirm", "[request from …"
+# where a kind stands when it is not under "waiting"
 GROUP = {"memory_question": "suggestions", "memory_proposal": "suggestions", "notice": "notices"}
+# an internal name in a title: "sheets.edit", "docker.restart @ vm", "confirm", "[request from …"
 INTERNAL = re.compile(r"\b[a-z]+\.[a-z_]+\b ?(?:@|$)|\bconfirm\b|^\[|awaiting_click")
 
 
