@@ -9,6 +9,7 @@ were queued or running, and the loop continues from the last finished step.
 import asyncio
 import contextlib
 import logging
+import time
 import uuid
 from dataclasses import replace
 from datetime import datetime
@@ -33,7 +34,7 @@ from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.chat_store import get_hub_setting
 from topcoat_hub.config import Settings
-from topcoat_hub.gateway import Gateway, GatewayError, background_work, split_model
+from topcoat_hub.gateway import Gateway, GatewayError, background_work, may_wake, split_model
 from topcoat_hub.github_access import CAPABILITY as GITHUB_READ
 from topcoat_hub.github_access import GITHUB_NODE_ID, GitHubService
 from topcoat_hub.identity import IDENTITY_NODE_ID, IdentityService
@@ -581,6 +582,9 @@ class AgentService:
         self.loop.settings = settings
         self._running: dict[uuid.UUID, asyncio.Task[None]] = {}
         self._canceled: set[uuid.UUID] = set()
+        # batch runs that wait for a sleeping node, and whose they are (:meth:`_node_is_on`)
+        self._parked: dict[uuid.UUID, uuid.UUID] = {}
+        self.node_poll_seconds = 10.0  # how often a parked run looks whether its node is on
         self._limits: dict[uuid.UUID, Limits] = {}  # per-task limits of this process's lifetime
         self._hooks: dict[uuid.UUID, dict[str, Any]] = {}  # the hooks a block program set
         # a run writes the task's end before it leaves ``_running``; how long a /continue waits
@@ -645,7 +649,7 @@ class AgentService:
             store = AgentStore(db, user.uuid)
             # the checks of a coordinator are bounded by the coordinator's own parallelism
             if parent_id is None and (
-                await store.count_active() >= self.settings.agent_max_active_per_user
+                await self._active(store, user.uuid) >= self.settings.agent_max_active_per_user
             ):
                 raise AgentError(
                     429, "too_many_tasks", "too many tasks are running; wait or cancel one"
@@ -767,7 +771,7 @@ class AgentService:
                 raise AgentError(
                     409, "not_resumable", "only a stopped, failed or cut-off task can continue"
                 )
-            if await store.count_active() >= self.settings.agent_max_active_per_user:
+            if await self._active(store, user.uuid) >= self.settings.agent_max_active_per_user:
                 raise AgentError(
                     429, "too_many_tasks", "too many tasks are running; wait or cancel one"
                 )
@@ -827,6 +831,47 @@ class AgentService:
             self._run(task_id, user_id), name=f"agent-{task_id}"
         )
 
+    async def _active(self, store: AgentStore, user_id: uuid.UUID) -> int:
+        """The person's active tasks. One that waits for a sleeping node uses nothing, so it takes
+        no place from the work they start meanwhile (#948)."""
+        return await store.count_active() - list(self._parked.values()).count(user_id)
+
+    async def _run_when_node_is_on(
+        self,
+        task_id: uuid.UUID,
+        user_id: uuid.UUID,
+        limits: Limits | None,
+        hooks: dict[str, Any] | None,
+    ) -> None:
+        await self._node_is_on(task_id, user_id)
+        await self.loop.run(task_id, user_id, limits, hooks)
+
+    async def _node_is_on(self, task_id: uuid.UUID, user_id: uuid.UUID) -> None:
+        """Hold a batch run while only sleeping nodes could answer it (#948). It wakes none of them
+        (#947); it stays "queued" until one is on or ``background_node_wait_seconds`` are over (the
+        run then says itself that no model answered). A run the person started may wake its node,
+        so it does not wait here. A hub restart starts the wait again (:meth:`recover`)."""
+        limit = self.settings.background_node_wait_seconds
+        if self.gateway is None or limit <= 0 or may_wake():
+            return
+        async with self.sessionmaker() as db:
+            task = await AgentStore(db, user_id).get(task_id)
+            if task is None:
+                return
+            application, model = task.application, task.model
+        until = time.monotonic() + limit
+        try:
+            while off := await self.gateway.resolver.sleeping_for("agent", application, model):
+                if time.monotonic() >= until:
+                    log.info("agent task %s: %s did not come on, it starts", task_id, off)
+                    return
+                if task_id not in self._parked:
+                    self._parked[task_id] = user_id
+                    log.info("agent task %s waits for a node: %s asleep", task_id, ", ".join(off))
+                await asyncio.sleep(self.node_poll_seconds)
+        finally:
+            self._parked.pop(task_id, None)
+
     async def _run(self, task_id: uuid.UUID, user_id: uuid.UUID) -> None:
         try:
             if await self._is_coordinator(task_id, user_id) and self.coordinator is not None:
@@ -836,7 +881,7 @@ class AgentService:
                 if await self._is_origin(task_id, user_id, ORIGIN_BATCH):
                     # a batch run is idle work on its node: a chat request never waits for it
                     # longer than the model call that is running (project_runs.py)
-                    run = background_work(run)
+                    run = background_work(self._run_when_node_is_on)
                 await run(task_id, user_id, self._limits.get(task_id), self._hooks.get(task_id))
         except asyncio.CancelledError:
             raise

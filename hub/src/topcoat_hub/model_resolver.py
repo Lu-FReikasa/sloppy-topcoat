@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from topcoat_hub import model_facts, node_chain
-from topcoat_hub.gateway import may_wake
+from topcoat_hub.gateway import GatewayError, may_wake
 from topcoat_hub.job_log import job_context
 from topcoat_hub.node_policy import ALL_NODES, AUTO, ROLES, SAME_AS_ANSWER, AppRow, Entry
 
@@ -310,6 +310,28 @@ class ModelResolver:
                 choice_rules.profile_for("chat"),
             )
         return out, where
+
+    async def sleeping_for(
+        self, role: str, application: str | None, picked: str | None = None
+    ) -> list[str]:
+        """The offline nodes that work for ``role`` can only wait for (#948): no node of its row
+        (or of the model ``picked``) can take it now, and these are the ones that could, were they
+        on. Empty when one can take it, or when no node that is off would help. Nothing is woken."""
+        if picked:
+            wanted = [picked]
+        else:
+            chain = await self.row_chain(role, application)
+            wanted = [f"{m}@{n}" for n, m in chain] or [await self.default_model()]
+        off: list[str] = []
+        for requested in wanted:
+            try:
+                await self.gateway.route_now(requested)
+                return []
+            except GatewayError as exc:
+                if exc.code != "model_unavailable":
+                    continue  # kept free of this work, no such model: no node coming on helps
+            off += [n for n in await self.gateway.offline_nodes(requested) if n not in off]
+        return off
 
     async def resolve(
         self,
