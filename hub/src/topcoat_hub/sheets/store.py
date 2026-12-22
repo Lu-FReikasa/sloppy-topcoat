@@ -60,6 +60,16 @@ def read(text: str, fmt: str = "chordpro", title: str = "", artist: str = "") ->
     return sheet
 
 
+def stored_text(text: str, title: str) -> str:
+    """The text :meth:`SheetStore.update` writes for ``text`` of a sheet called ``title``. Raises
+    SheetError where the update would."""
+    sheet = read(text)
+    if not (sheet.title or title):
+        raise SheetError(422, "invalid", "a sheet needs a title")
+    sheet.title = sheet.title or title
+    return chordpro.write(sheet)
+
+
 def _check_instrument(instrument: str) -> None:
     if instrument not in INSTRUMENTS:
         raise SheetError(422, "invalid", f"instrument is one of {', '.join(INSTRUMENTS)}")

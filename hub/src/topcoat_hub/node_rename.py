@@ -195,8 +195,10 @@ async def _rewrite_living(db: AsyncSession, old: str, new: str) -> dict[str, int
         if changed:
             count("user_settings")
     for user in await db.scalars(select(User)):
-        if user.ui_prefs and _mentions(user.ui_prefs, old):
-            user.ui_prefs = rewrite_json(user.ui_prefs, old, new)
+        # what the person calls the assistant is theirs, also when a node had the same name
+        choices = {k: v for k, v in (user.ui_prefs or {}).items() if k != "assistant_name"}
+        if _mentions(choices, old):
+            user.ui_prefs = {**user.ui_prefs, **rewrite_json(choices, old, new)}
             count("users.ui_prefs")
     for tpl in await db.scalars(select(UiTemplate)):
         if tpl.agent and _mentions(tpl.agent, old):

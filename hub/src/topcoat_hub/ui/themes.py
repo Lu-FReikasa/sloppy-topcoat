@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from topcoat_hub.config import REPO_ROOT
 from topcoat_hub.models import UiTemplate, UiTheme
 from topcoat_hub.ui.assets import AssetStore, resolve_css
+from topcoat_hub.ui.manifest import MOVED
 
 BUILTIN = ("terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard", "terminal-single")
 MAX_CSS = 40_000
@@ -568,7 +569,7 @@ def v2_problems(doc: dict[str, Any], known: dict[str, set[str]] | None = None) -
                 continue
             for ref in refs:
                 plugin, _, view_id = ref.partition(":")
-                if view_id not in known.get(plugin, set()):
+                if MOVED.get(view_id, view_id) not in known.get(plugin, set()):
                     out.append(f"views.{program}.{region}: {ref!r} is not a registered view")
     return out
 

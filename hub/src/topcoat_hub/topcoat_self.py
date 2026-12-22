@@ -120,12 +120,16 @@ FEATURES: dict[str, dict[str, Any]] = {
     },
     "inbox": {
         "title": "What waits for the person",
-        "places": ["page.inbox", "page.handovers"],
-        "words": "notifications waiting news benachrichtigung meldungen wartet",
+        "places": ["page.home", "page.handovers"],
+        "words": "inbox notifications waiting news posteingang benachrichtigung meldungen wartet",
         "text": (
-            "What happened and wants to be read: answers of hand-overs, finished background tasks,"
-            " proposals waiting for a click, failures. Reading an item settles it unless it is "
-            "urgent; the thing it is about stays in its program."
+            "Everything that needs the person's click or answer stands first (proposals, orders to "
+            "release, prepared changes in the cases, fixes to roll out, questions, failures); a "
+            "click on a line opens its card right there. Below it what runs now, on which machine "
+            "or for what it waits, with a stop button; then results nobody has read yet, and "
+            "what the machines reported, one line per topic. The number in the navigation counts "
+            "the first block. Reading a result takes it out of the list; the thing it is about "
+            "stays in its program."
         ),
     },
     "chat": {

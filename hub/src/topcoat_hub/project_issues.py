@@ -55,8 +55,37 @@ _COMPLAINT = re.compile(
 _ASK_FIRST = re.compile(r"^\s*([^.!?:\n]{0,120})[.!?:\n]+\s*(.*)$", re.S)
 _ASK_NOUN = re.compile(r"\b(issue|bug|bugreport|ticket|fehlerbericht)\b", re.I)
 _ASK_VERB = re.compile(
-    r"\b(hinzu\w*|an(?:legen|lege|leg)\b|leg\w*\s+(?:\w+\s+){0,4}an\b|erstell\w*|aufnehm\w*|"
-    r"nimm\w*|eintrag\w*|trag\w*\s+(?:\w+\s+){0,4}ein\b|mach\w*|meld\w*|add|create|file|open)\b",
+    r"\b(hinzu\w*|an(?:legen|lege|leg)\b|leg\w*\s+(?:\S+\s+){0,14}an\b|erstell\w*|aufnehm\w*|"
+    r"nimm\w*|eintrag\w*|trag\w*\s+(?:\S+\s+){0,14}ein\b|mach\w*|meld\w*|add|create|file|open)\b",
+    re.I,
+)
+# the same ask as the last sentence, after the problem ("… Lege dazu ein Issue an."): only as a
+# command that opens the sentence, so a remark about issues at the end files nothing
+_ASK_LAST = re.compile(
+    r"^(?:(?:und|and|bitte|please|dann|then)\s+)*"
+    r"(?:leg|erstell|mach|trag|nimm|meld|füg|file|create|open|add)e?\b",
+    re.I,
+)
+_SENTENCE = re.compile(r"[.!?](?=\s|$)|\n")
+# the sentence asks for a new issue, not about one ("mach den Bug weg", "open the ticket page")
+_ASK_NEW = re.compile(
+    r"(?:^\S+|\b(?:eine?[nms]?|an?|als|as))\s+(?:(?:neue\w*|new|eigene\w*|separate)\s+)?"
+    r"(?:issue|bug|bugreport|ticket|fehlerbericht)\b(?![\s-]+(?:fix|page)\b)",
+    re.I,
+)
+# "in der Akte „Garten“", "in der Topcoat Akte": the place the command names
+_PLACE = re.compile(
+    r"\b(?:akte|ablage|projekt|project)\s+[\"„“»']([^\"“”«']{1,80})[\"“”«']"
+    r"|\b(?:in|im|unter|into|under)\s+(?:(?:der|dem|die|das|den|the|my|meiner?|meinem?)\s+)?[\"„“»']?"
+    r"(?!(?:der|dem|die|das|den|the|my|meiner?|meinem?|einer?|einem?|dieser?|diesem?)\b)([\w-]{2,40})[\"“”«']?[\s-]+"
+    r"(?:akte|ablage|projekt|project)\b"
+    r"|\b(?:projekt|project)\s+((?-i:[A-ZÄÖÜ])[\w-]{1,39})"
+    r"|\b(?:akte|ablage)\s+(?!an\b|auf\b|hinzu\b|ein\b)([\w-]{2,40})",
+    re.I,
+)
+# the command points back at the conversation: what it is about stands there
+_BACK = re.compile(
+    r"\b(dazu|dafür|hierzu|hierfür|darüber|davon|for (?:this|that|it)|about (?:this|that|it))\b",
     re.I,
 )
 
@@ -68,9 +97,46 @@ def asked_text(text: str) -> str | None:
     if not m:
         return None
     first, rest = m.group(1), m.group(2).strip()
-    if not rest or not _ASK_NOUN.search(first) or not _ASK_VERB.search(first):
-        return None
-    return rest
+    if rest and _ASK_NOUN.search(first) and _ASK_VERB.search(first):
+        return rest
+    before, last = _last_sentence(text)
+    if before and _ASK_LAST.match(last) and _ASK_NEW.search(last) and _ASK_VERB.search(last):
+        return before
+    return None
+
+
+def _last_sentence(text: str) -> tuple[str, str]:
+    t = (text or "").strip()
+    ends = [m.end() for m in _SENTENCE.finditer(t) if t[m.end() :].strip()]
+    return (t[: ends[-1]].strip(), t[ends[-1] :].strip()) if ends else ("", t)
+
+
+def _command(text: str) -> str:
+    """The sentence of the message that asks for the issue."""
+    m = _ASK_FIRST.match(text or "")
+    if m and _ASK_NOUN.search(m.group(1)) and _ASK_VERB.search(m.group(1)):
+        return m.group(1)
+    return _last_sentence(text)[1]
+
+
+def names_another_place(text: str, project: str) -> bool:
+    """Does the command name an Akte that is not the one issues are filed in? Then it is a new
+    entry there, which the chat prepares as a card."""
+    found = [next(g for g in m.groups() if g) for m in _PLACE.finditer(_command(text))]
+    return bool(found) and all(project.lower() not in f.lower() for f in found)
+
+
+def with_context(text: str, filed: str, history: Sequence[tuple[str, str]]) -> str:
+    """The issue's text; when the command points back ("dazu"), what the person wrote before is
+    put under it, or the issue would only say that there is something to clarify."""
+    if not _BACK.search(_command(text)):
+        return filed
+    said = [t.strip() for role, t in history[:-1] if role == "user" and t.strip()][-2:]
+    if not said:
+        return filed
+    return f"{filed}\n\nAus dem Gespräch davor:\n" + "\n".join(
+        f"> {' '.join(t.split())[:900]}" for t in said
+    )
 
 
 def filed_text(text: str) -> str | None:

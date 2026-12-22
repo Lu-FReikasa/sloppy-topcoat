@@ -40,6 +40,24 @@ describe("ProjectPage", () => {
     expect(screen.getByText("Which node?")).toBeTruthy();
   });
 
+  it("opens the case of a waiting thing again and again, also the one the page was opened with", async () => {
+    const api = fakeApi({ project: project(), nodes: TREE });
+    const waits = {
+      kind: "notice", ref_id: "w1", title: "Reminder: Check", summary: "Topcoat 1.1", application: "project",
+      created_at: null, expires_at: null, akte: null, open: { module: "page.project", props: { project: "p1", node: "n1" } },
+    };
+    api.overview.mockResolvedValue({ waiting: [waits], done: [], reports: [] } as never);
+    render(<ProjectPage api={api as unknown as ApiClient} project="p1" node="n1" />);
+    await screen.findByRole("heading", { name: "Topcoat", level: 2 });
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(screen.getByRole("button", { name: /^Waiting for you/ }));
+      expect(screen.queryByRole("heading", { name: "Topcoat", level: 2 })).toBeNull();
+      fireEvent.click(await screen.findByRole("button", { name: /Reminder: Check/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Show" }));
+      expect(await screen.findByRole("heading", { name: "Topcoat", level: 2 })).toBeTruthy();
+    }
+  });
+
   it("says how a save ended beside the Save button, also a refused one", async () => {
     const api = fakeApi({ project: project(), nodes: TREE });
     await openProject(api);
@@ -165,7 +183,7 @@ describe("ProjectPage", () => {
     await openProject(api);
     chooseProjectAction("Grants for the agent");
     const box = screen.getByRole("checkbox", {
-      name: "Confidential: Clipper and reports only point to this Akte",
+      name: "Confidential: Assistant and reports only point to this Akte",
     }) as HTMLInputElement;
     expect(box.checked).toBe(false);
     fireEvent.click(box);

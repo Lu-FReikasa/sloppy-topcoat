@@ -32,14 +32,21 @@ import re
 import shutil
 import time
 import uuid
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 
-from topcoat_hub import build_info, code_symbols, draft_checks, failure_print, fix_selftest
+from topcoat_hub import (
+    build_info,
+    code_symbols,
+    draft_checks,
+    failure_print,
+    fix_selftest,
+    ruff_fix,
+)
 from topcoat_hub.agent_tests import ENDED_WITHOUT_RESULT
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.gateway import may_wake
@@ -58,7 +65,6 @@ REBUILD_WAITS = 240  # tries, two hours: a whole suite takes about fourteen minu
 # web/src since 2026-11-20 (the maintainer: Topcoat fixes its own GUI too); the roll-out builds it
 # on the hub host (deploy/fix-overlay/hub-fix-overlay.sh), package files stay out of reach
 ALLOWED = ("hub/", "proto/", "docs/", "web/src/")
-WEB_SRC = "web/src/"
 # what of a diff reaches the hub's overlay, and where it lands there
 OVERLAY_MAP = (
     ("hub/src/topcoat_hub/", "topcoat_hub/"),
@@ -162,6 +168,7 @@ TEST_POLL_LIMIT = 60 * 60  # seconds (wall clock) the hub follows a test run
 # a node that answers repo.test_status at once (no long poll) is asked again after this pause at
 # the earliest, not in a busy loop
 TEST_POLL_PAUSE = 5.0
+ROLLOUT_POLL_PAUSE = 5.0  # seconds between two looks for outcomes of the host
 STATES_OPEN = ("draft", "applying", "testing", "passed", "queued")
 
 
@@ -255,7 +262,12 @@ def quick_tests(
 
 
 def touches_web(paths: list[str]) -> bool:
-    return any(p.startswith(WEB_SRC) for p in paths)
+    """Whether the workshop's web checks judge a draft: they read ``web/`` and ``proto/``."""
+    return any(p.startswith(("web/", "proto/")) for p in paths)
+
+
+def _draft_paths(fix: IssueFix) -> list[str]:
+    return [str(e.get("path") or "") for e in [*(fix.edits or []), *(fix.files or [])]]
 
 
 def _path_ok(path: str) -> bool:
@@ -519,6 +531,29 @@ def _moved(section: str, src: str, dst: str) -> str:
     return "".join(lines)
 
 
+def rollout_refusal(f: IssueFix) -> tuple[str, str] | None:
+    """Why the click cannot roll this fix out, read from its own diff: it changes the security core,
+    its diff is not whole, or it changes files the overlay cannot carry. ``None`` when it can (the
+    code that runs is checked by :func:`base_refusal`)."""
+    core = core_paths(f.diff)
+    if core:
+        return (
+            "security_core",
+            "the fix changes the hub's security core and goes through the maintainer's "
+            "checkout and a pull request: " + ", ".join(core[:6]),
+        )
+    notes = (f.tests or {}).get("notes") or []
+    if notes:
+        return "diff_incomplete", f"the recorded diff is not whole ({'; '.join(notes)})"
+    refused = overlay_patch(f.diff)[2]
+    if refused:
+        return (
+            "not_overlay",
+            "the fix changes files the hub's overlay cannot carry: " + ", ".join(refused[:6]),
+        )
+    return None
+
+
 def fix_view(f: IssueFix) -> dict[str, Any]:
     return {
         "id": str(f.id),
@@ -553,6 +588,10 @@ CONTEXT_LINES = 12  # lines shown on each side of the place a misquoted edit mea
 # the line between the hub's tests and the web checks in the workshop image's output
 # (deploy/workshop/pytest/run-tests.sh)
 WEB_MARK = "=== web: lint, typecheck, tests"
+# the line after a red web gate, before the hub's checks (same script): the run goes on, because
+# only the hub knows whether the draft can have caused it (#981)
+WEB_GATE_FAILED = "=== web gate failed"
+_WEB_PART = re.compile(r"^=== web\b.*?(?=^=== (?:hub|the errors)\b|\Z)", re.MULTILINE | re.DOTALL)
 _PASSED_LINE = re.compile(r"\b\d+ passed\b")
 _RED = re.compile(r"\b\d+ (?:failed|errors?)\b")
 
@@ -561,7 +600,7 @@ def web_only_failure(log: str) -> str | None:
     """When the hub's tests of a workshop run passed and only its web checks failed: the first
     line of the web part, else ``None``. Live 2026-11-18: 3545 hub tests passed and the run was
     red on "Cannot find module 'mermaid'": the image's web packages are older than the repo's.
-    A hub fix cannot change web/ (ALLOWED), so that failure is the image's, not the fix's. When
+    A draft that changes neither web/ nor proto/ cannot cause that failure: it is the image's. When
     the hub's summary is not in the kept output, nothing is assumed."""
     if WEB_MARK not in log:
         return None
@@ -570,6 +609,15 @@ def web_only_failure(log: str) -> str | None:
     if not summary or _RED.search(summary[-1]):
         return None
     return next((ln.strip() for ln in web.splitlines() if ln.strip()), "no output")[:300]
+
+
+def without_web(log: str) -> str:
+    """A workshop run's output without its web gate and web checks: what a draft of the hub alone
+    is judged and repaired by (#981: the planner worked on type errors the draft did not cause).
+    A workshop image from before #981 ends the run at its red web gate: that is then all there is
+    to say, and it stays."""
+    left = _WEB_PART.sub("", log)
+    return left if left.strip() else log
 
 
 def verbatim(text: str, old: str) -> str | None:
@@ -602,12 +650,17 @@ def verbatim(text: str, old: str) -> str | None:
     return exact + "\n" if old.endswith("\n") else exact
 
 
+# a string whose prefix does nothing: an f-string without a placeholder, u"…"
+_IDLE_PREFIX = re.compile(r"""[fF][rR]?["'][^{]*$|[uU]["']""")
+
+
 def mended(old: str, new: str) -> str:
     """``new`` with each line restored that is a line of ``old`` with one to three of its first
     non-space characters lost, when that line of ``old`` is not in ``new`` otherwise. Live
     2026-11-21 (issue 2.10): a step that deleted a function kept the comment line below it as
     ``** The nodes …`` instead of ``/** The nodes …``, and the GUI did not parse. A line changed on
-    purpose does not lose its first characters only."""
+    purpose does not lose its first characters only, but for a string prefix that did nothing (ruff
+    F541, UP025: put back, each check of the draft took it out again with one more edit)."""
     old_lines = old.splitlines()
     new_lines = new.splitlines()
     kept = set(new_lines)
@@ -624,6 +677,7 @@ def mended(old: str, new: str) -> str:
                     and orig.endswith(line.lstrip())
                     and line.lstrip() == body[lost:]
                     and not body[:lost].isspace()
+                    and not (lost == 1 and _IDLE_PREFIX.match(body))
                     and line[: len(line) - len(line.lstrip())] in (indent, "")
                 ):
                     line = orig
@@ -770,6 +824,39 @@ def compact_edits(
             return None
         if before != now:
             out.append(_one_edit(path, before, now))
+    return out
+
+
+async def _ruff_fixed(
+    edits: list[dict[str, str]],
+    new_files: list[dict[str, str]],
+    done: dict[str, str],
+    live: Mapping[str, str | None],
+) -> list[dict[str, str]]:
+    """The draft with ruff's safe fixes and its format (#983): a new file gets them in its text, an
+    edited one as one more edit. ``done`` holds the files as the draft leaves them and is kept in
+    step. A file whose live text ruff would change too is left alone: only the draft's own lines
+    are the draft's to mend."""
+    out = list(edits)
+    new = {f["path"]: f for f in new_files}
+    for path, text in list(done.items()):
+        if path in new:
+            better = await ruff_fix.fixed(path, draft_checks.tidy(path, text)[0])
+            new[path]["content"] = done[path] = better
+            continue
+        before = live.get(path)
+        better = await ruff_fix.fixed(path, text)
+        if better == text or before is None or await ruff_fix.fixed(path, before) != before:
+            continue
+        edit = _one_edit(path, text, better)
+        if (
+            text.count(edit["old"]) == 1
+            and not code_symbols.MASKED.search(edit["old"] + edit["new"])
+            # an edit the next check would write otherwise (check_edits) is not one to keep
+            and mended(edit["old"], edit["new"]) == edit["new"]
+        ):
+            out.append(edit)
+            done[path] = better
     return out
 
 
@@ -1205,6 +1292,8 @@ class FixService:
                 done = {p: t for p, t in done.items() if p not in unused}
                 log.info("fix check: new file(s) nothing imports left out: %s", ", ".join(unused))
 
+            edits = await _ruff_fixed(edits, new_files or [], done, files)
+
             async def read_more(more: list[str]) -> dict[str, str | None]:
                 return await self.read_live(user_id, more)
 
@@ -1578,8 +1667,11 @@ class FixService:
         finally:
             self._following.discard(fix_id)
 
-    async def _wait_job(self, caller: Caller, node: uuid.UUID, job: str) -> dict[str, Any]:
-        """The end of a workshop test run (``repo.test_status`` when it no longer runs)."""
+    async def _wait_job(
+        self, caller: Caller, node: uuid.UUID, job: str, *, stop_at: str = ""
+    ) -> dict[str, Any]:
+        """The end of a workshop test run (``repo.test_status`` when it no longer runs). A run
+        whose output shows ``stop_at`` is decided: it is stopped and counts as failed."""
         # wall-clock time, not 15 s per call: a node that answers at once would otherwise end
         # the follow after TEST_POLL_LIMIT / 15 quick calls (#606)
         started = time.monotonic()
@@ -1594,6 +1686,12 @@ class FixService:
             )
             if not out.get("running") or time.monotonic() - started >= TEST_POLL_LIMIT:
                 return out
+            if stop_at and stop_at in str(out.get("log") or ""):
+                with contextlib.suppress(FixError, ToolError):  # it then only runs on unread
+                    await self._read(
+                        caller, node, "repo.test_cancel", {"repo": LIVE_REPO, "job_id": job}
+                    )
+                return {**out, "running": False, "state": "failed"}
             rest = TEST_POLL_PAUSE - (time.monotonic() - asked)
             if rest > 0:
                 await asyncio.sleep(rest)
@@ -1601,7 +1699,9 @@ class FixService:
     async def _follow_run(
         self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str
     ) -> None:
-        out = await self._wait_job(caller, node, job)
+        fix = await self.get(caller.user_id, fix_id)
+        stop_at = WEB_GATE_FAILED if touches_web(_draft_paths(fix)) else ""
+        out = await self._wait_job(caller, node, job, stop_at=stop_at)
         fix = await self.get(caller.user_id, fix_id)
         if (fix.tests or {}).get("phase") == "quick" and str(out.get("state")) == "passed":
             # followed again after a restart: the quick check passed, the whole run never started
@@ -1636,13 +1736,14 @@ class FixService:
         if state == "passed":
             await self._set(fix_id, state="passed", tests=tests)
             return
-        web = web_only_failure(tests["output"])
-        paths = [str(e.get("path") or "") for e in [*(fix.edits or []), *(fix.files or [])]]
-        if web is not None and not touches_web(paths):
+        if not touches_web(_draft_paths(fix)):
             # a fix of the hub alone: a red web part is the image's (older packages), not the fix's
-            tests["web"] = f"the web checks of the workshop failed, not part of this fix: {web}"
-            await self._set(fix_id, state="passed", tests=tests)
-            return
+            web = web_only_failure(tests["output"])
+            if web is not None:
+                tests["web"] = f"the web checks of the workshop failed, not part of this fix: {web}"
+                await self._set(fix_id, state="passed", tests=tests)
+                return
+            tests["output"] = without_web(str(out.get("log") or ""))[-6000:]
         await self._set(fix_id, tests=tests)
         await self._failed(caller, fix_id, f"the tests ended {state}", retry=True)
 
@@ -2016,26 +2117,10 @@ class FixService:
                 "diff_changed",
                 "the click does not name the diff of this fix: reload it and look again",
             )
-        core = core_paths(fix.diff)
-        if core:
-            raise FixError(
-                409,
-                "security_core",
-                "the fix changes the hub's security core and goes through the maintainer's "
-                "checkout and a pull request: " + ", ".join(core[:6]),
-            )
-        notes = (fix.tests or {}).get("notes") or []
-        if notes:
-            raise FixError(
-                409, "diff_incomplete", f"the recorded diff is not whole ({'; '.join(notes)})"
-            )
-        patch, left_out, refused = overlay_patch(fix.diff)
-        if refused:
-            raise FixError(
-                409,
-                "not_overlay",
-                "the fix changes files the hub's overlay cannot carry: " + ", ".join(refused[:6]),
-            )
+        why = rollout_refusal(fix)
+        if why is not None:
+            raise FixError(409, *why)
+        patch, left_out, _ = overlay_patch(fix.diff)
         if not patch.strip():
             await self._set(
                 fix.id,
@@ -2115,6 +2200,17 @@ class FixService:
             )
             done += 1
         return done
+
+    async def follow_rollouts(self) -> None:
+        """The hub's own loop over :meth:`sync_rollouts`, from its start on: the host writes an
+        outcome after the restart, or without one when it refuses the fix. It is the only caller:
+        an outcome can close an issue, so no read of the API may take one in."""
+        while True:  # the lifespan (main.py) cancels it when the hub stops
+            try:
+                await self.sync_rollouts()
+            except Exception:
+                log.exception("fixes: reading the roll-out outcomes failed")
+            await asyncio.sleep(ROLLOUT_POLL_PAUSE)
 
     async def _issue_done(self, fix: IssueFix) -> None:
         """A fix that runs on the hub closes its issue: it no longer waits for anyone. An issue the

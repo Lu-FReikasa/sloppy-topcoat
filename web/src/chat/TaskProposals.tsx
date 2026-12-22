@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { hubEvents, type HubEvents } from "../data/hubEvents";
 import { ProposalCard } from "../shell/ProposalCard";
 import type { AgentProposal } from "../types";
+
+function taskOf(data: string): unknown {
+  try {
+    return (JSON.parse(data) as { task_id?: unknown } | null)?.task_id;
+  } catch {
+    return undefined;
+  }
+}
 
 /** What a check of this chat proposed (file changes of the workshop, D99): one card per change
  *  with the diff and the one click. Nothing is written before it, and each change is decided on
@@ -11,11 +20,13 @@ export function TaskProposals({
   api,
   taskId,
   kinds,
+  events = hubEvents,
 }: {
   api: ApiClient;
   taskId: string;
-  /** Only proposals of these kinds (a work card shows only a task's folder release, D137). */
+  /** Only proposals of these kinds (a work card leaves out actions on machines). */
   kinds?: readonly string[];
+  events?: HubEvents;
 }) {
   const { t } = useTranslation();
   const [list, setList] = useState<AgentProposal[] | null>(null);
@@ -30,13 +41,23 @@ export function TaskProposals({
             ? all.filter((p) => p.kind !== undefined && wanted.has(p.kind))
             : all,
         ),
-      () => setList([]),
+      () => setList((cur) => cur ?? []), // a card that stands there stays
     );
   }, [api, taskId, only]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  // a card stays open for days: a newer one for the same sheet may replace it, or it is decided in
+  // another window, while it stands here
+  useEffect(
+    () =>
+      events.subscribe((ev) => {
+        if (ev.event === "agent_proposal" && taskOf(ev.data) === taskId) load();
+      }),
+    [events, taskId, load],
+  );
 
   if (!list || list.length === 0) return null;
   // a folder release reads, it writes nothing: its own heading and the button it really has (D137)
