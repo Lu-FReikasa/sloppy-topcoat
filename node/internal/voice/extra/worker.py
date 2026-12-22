@@ -9,19 +9,81 @@ import base64
 import io
 import json
 import os
+import re
 import sys
 import wave
+
+# Pokka misses the end of about half of the short sentences and says them again and again, whatever
+# the seed or the temperature (measured 2026-12-22 on 28 answers of 3 to 139 characters; none above
+# 43 characters did). Between two sayings lie more than 1.1 s of silence, inside a sentence at most
+# 0.8 s; a whole saying takes at least 0.047 s per character, a part up to a comma 0.033 s.
+FRAME = 0.02  # seconds of one loudness value
+LOUD = 0.01  # rms of speech; the silence between is near 0
+LONG_PAUSE = 1.0
+SECONDS_PER_CHAR = 0.04
+SHORT_TEXT = 90  # characters: longer sentences are left as they are
+KEPT_PAUSE = 0.35
+TAIL = 0.1
+SENTENCE_PAUSE = 0.22
+
+
+def sentences(text):
+    """The sentences of a text; "z. B. Backups", "Dr. Muster" and "18. Dezember" stay whole."""
+    return [s for s in re.split(r"(?<=[^\W\d_]{3}[.!?])\s+(?=[A-ZÄÖÜ\d])", text) if s.strip()]
+
+
+def one_saying(loudness, chars):
+    """The stretches (start, end in frames) of the first whole saying of a text of ``chars``
+    characters. A long pause inside it (after "Hallo,") splits it into several."""
+    runs, start, last = [], None, 0
+    for i, value in enumerate(loudness):
+        if value <= LOUD:
+            continue
+        if start is None:
+            start = i
+        elif (i - last) * FRAME >= LONG_PAUSE:
+            runs.append((start, last + 1))
+            if sum(b - a for a, b in runs) * FRAME >= chars * SECONDS_PER_CHAR:
+                return runs
+            start = i
+        last = i
+    return runs if start is None else [*runs, (start, last + 1)]
+
+
+def without_repeats(samples, rate, text):
+    import numpy as np
+
+    flat = np.asarray(samples, dtype=np.float32).reshape(-1)
+    if len(text) > SHORT_TEXT:
+        return flat
+    size = int(rate * FRAME)
+    frames = flat[: len(flat) // size * size].reshape(-1, size)
+    runs = one_saying(np.sqrt((frames**2).mean(axis=1)).tolist(), len(text))
+    if not runs:
+        return flat
+    parts = []
+    for start, end in runs:
+        if parts:
+            parts.append(np.zeros(int(rate * KEPT_PAUSE), dtype=np.float32))
+        parts.append(flat[start * size : end * size + int(rate * TAIL)])
+    return np.concatenate(parts)
 
 
 def load_pokka(model_dir, threads):
     os.environ["RAYON_NUM_THREADS"] = str(threads)
+    import numpy as np
     from pokka import PokkaTTS
 
     tts = PokkaTTS.from_pretrained(model_dir, variant="pokka")
 
     def speak(text, speaker, language, _speed):
-        samples, _info = tts.generate(text, lang=language, voice=speaker, temp=0.25)
-        return samples, 24000
+        said = []
+        for sentence in sentences(text):
+            samples, _info = tts.generate(sentence, lang=language, voice=speaker, temp=0.25)
+            if said:
+                said.append(np.zeros(int(24000 * SENTENCE_PAUSE), dtype=np.float32))
+            said.append(without_repeats(samples, 24000, sentence))
+        return np.concatenate(said), 24000
 
     return speak
 
