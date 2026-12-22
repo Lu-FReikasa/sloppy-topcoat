@@ -605,9 +605,10 @@ async def _area_round(
 
 
 def _outside(out: Investigation, stop: tuple[str, list[str]], findings: list[str]) -> Investigation:
+    """A result, not a failure (#984): the cause is found, a draft of the hub may not change it."""
     part, files = stop
-    out.failed = f"der Bereich liegt in {part}: außerhalb der Fix-Pipeline (Claude Code)"
     out.outcome = "outside"
+    out.log.append(f"Der Bereich liegt in {part}: außerhalb der Fix-Pipeline (Claude Code)")
     out.text = OUTSIDE_TEXT.format(part=part, files=", ".join(f"`{f}`" for f in files))
     return out
 
