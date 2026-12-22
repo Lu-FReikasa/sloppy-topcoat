@@ -81,7 +81,7 @@ from topcoat_hub.chat_engine.common import (
     strip_card_placeholder,
     strip_fake_card,
 )
-from topcoat_hub.chat_engine.turn import Turn, prepare
+from topcoat_hub.chat_engine.turn import Turn, prepare, replace_old_answer
 from topcoat_hub.chat_runs import AnswerRun
 from topcoat_hub.chat_store import (
     ChatStore,
@@ -700,7 +700,7 @@ async def _second_look_block(request: Request, user: CurrentUser, turn: Turn) ->
     try:
         async with services(request).sessionmaker() as db:
             store = ReviewStore(db, user.uuid)
-            pending = await store.pending_for_agent(turn.conversation_id)
+            pending = await store.pending_for_agent(turn.conversation_id, turn.before)
             if not pending:
                 return ""
             findings = [f for r in pending for f in r.findings]
@@ -1727,11 +1727,31 @@ async def _end_run(
     (``run_key``); an answer that looks something up ends with another one."""
     message = await _settle(request, user, turn, run)
     state = services(request)
+    if turn.replaces and not turn.replaced and await _left_something(state, user, turn):
+        await replace_old_answer(state, user, turn)
     failed = message is not None and message.get("status") == "error"
     own = turn.application == "chat" and turn.continues is None and not turn.from_hub
     if turn.run_key and own and not failed and state.settings.secretary_routing:
         state.akten_sorter.after_turn(user.uuid, turn.conversation_id, turn.run_key)
     return message
+
+
+async def _left_something(state: Any, user: CurrentUser, turn: Turn) -> bool:
+    """Did this run leave a message of its own? A regenerate that did replaces the old answer, also
+    when its text never went out (a stop while it waited for its check, a stored error); one that
+    left nothing keeps it (#1051)."""
+    async with state.sessionmaker() as db:
+        found = await db.scalar(
+            select(Message.id)
+            .where(
+                Message.user_id == user.uuid,
+                Message.conversation_id == turn.conversation_id,
+                Message.role == "assistant",
+                Message.id >= (turn.run_key or 0),
+            )
+            .limit(1)
+        )
+    return found is not None
 
 
 async def _settle(
@@ -1938,6 +1958,7 @@ async def _propose_handover(
             request=wanted,
             akte_id=akte,
             chat_message_id=turn.message_id,
+            before=turn.before,
         )
     except (clipper_orders.OrderDraftError, ProjectError) as exc:
         reason = getattr(exc, "message", None) or str(exc)
@@ -2041,6 +2062,8 @@ async def _waiting_sets(request: Request, user: CurrentUser, turn: Turn) -> list
                     Message.user_id == user.uuid,
                     Message.conversation_id == turn.conversation_id,
                     Message.kind == "report",
+                    # a card this answer replaces goes with it: its set waits on no card then
+                    *([Message.id < turn.before] if turn.before is not None else []),
                 )
             )
         ).all()
@@ -2421,7 +2444,7 @@ async def _secretary_route(
         for role, text in turn.history[:-1][-SECRETARY_TURNS:]
     ]
     async with state.sessionmaker() as db:
-        desk = await akten.desk(db, user.uuid, turn.conversation_id)
+        desk = await akten.desk(db, user.uuid, turn.conversation_id, before=turn.before)
     said = (state.gateway, turn.requested, turn.last_user_text, "\n".join(earlier))
     # two short questions side by side: what to do with the message, and where it belongs (D138)
     decision, place = await asyncio.gather(secretary.route(*said), akten_place.ask(*said, desk))
@@ -2529,7 +2552,11 @@ async def _file_turn(
         opens = hands_on and title and place is not None and place.ablage_id is None
         if await filings.is_settled(user.uuid, message):
             return  # the person filed it while the answer was written
-        if opens and place is not None and not await filings.waits_on_card(user.uuid, conversation):
+        if (
+            opens
+            and place is not None
+            and not await filings.waits_on_card(user.uuid, conversation, before=turn.before)
+        ):
             # an order that starts a case of its own offers an Akte for it; a question never does
             card, name = await _create_card(request, user, place.id, title)
             await filings.propose(user.uuid, conversation, message, place.id, name, card)
@@ -3302,7 +3329,9 @@ async def _checked_answer(
     if review:  # in brackets like every note the hub appends (report_service.question_of)
         task_text += "\n\n(" + review.strip() + ")"
     task_text += chat_tools.earlier_for_task(
-        await chat_tools.earlier_check(state.sessionmaker, user.uuid, turn.conversation_id)
+        await chat_tools.earlier_check(
+            state.sessionmaker, user.uuid, turn.conversation_id, before=turn.before
+        )
     )
     if turn.application == "project":
         # what the person did by hand in Projekte: the run builds on it instead of redoing it

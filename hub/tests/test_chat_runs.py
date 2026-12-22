@@ -299,6 +299,103 @@ def test_stop_before_the_first_word_leaves_no_empty_answer(
     assert client.post(f"/api/conversations/{conv}/stop", headers=AUTH).status_code == 409
 
 
+def regenerating(client: TestClient, conv: str) -> tuple[Any, Any]:
+    """Press "answer again" and wait until the new answer is being made: (its reader, its run)."""
+    path = f"/api/conversations/{conv}/regenerate"
+    old = answer_of(client, conv)
+    assert old is not None
+    reader = client.portal.start_task_soon(lambda: drive(client.app, path, {}))
+    runs = client.app.state.runs
+
+    def making() -> None:
+        run = runs.running(uuid.UUID(conv))
+        assert run is not None and run.message_id > old["id"] and run.turn.placement is not None
+
+    eventually(making, timeout=10)
+    return reader, runs.running(uuid.UUID(conv))
+
+
+@pytest.mark.parametrize("phase", ["prompt", "thinking"])
+def test_a_regenerate_stopped_before_its_first_word_keeps_the_old_answer(
+    client: TestClient, connect: Any, phase: str
+) -> None:
+    """#1051: the old answer went as soon as the new one had its place on a node, a minute before
+    its first word; "stop" in between left only the question."""
+    node = slow_node(client, connect, delay=0.0)
+    conv = new_conv(client)
+    client.post(f"/api/conversations/{conv}/messages", json={"content": "Hallo"}, headers=AUTH)
+    old = answer_of(client, conv)
+    assert old is not None and old["content"]
+    asked = len(node.proxy_requests)
+    if phase == "prompt":
+        node.first_chunk_delay = 30.0
+    else:
+        node.stream_reasoning, node.chunk_delay = WORDS * 10, 0.3
+    reader, run = regenerating(client, conv)
+
+    def busy() -> None:
+        assert len(node.proxy_requests) > asked
+        assert phase == "prompt" or any(e.startswith("event: activity") for e in run.events)
+
+    eventually(busy, timeout=10)
+    # a page that is reloaded meanwhile sees the new answer being made, not both
+    during = conversation(client, conv)["messages"]
+    assert [(m["role"], m["status"]) for m in during] == [
+        ("user", "complete"),
+        ("assistant", "running"),
+    ]
+    assert client.post(f"/api/conversations/{conv}/stop", headers=AUTH).status_code == 200
+    last, data = events_of(reader.result(timeout=15))[-1]
+    assert last == "stopped" and data["message"] is None
+    detail = conversation(client, conv)
+    assert detail["running"] is False
+    assert [m["id"] for m in detail["messages"] if m["role"] == "assistant"] == [old["id"]]
+    assert detail["messages"][-1]["content"] == old["content"]
+
+
+def test_a_regenerate_stopped_after_its_first_word_replaces_the_old_answer(
+    client: TestClient, connect: Any
+) -> None:
+    node = slow_node(client, connect, delay=0.0)
+    conv = new_conv(client)
+    client.post(f"/api/conversations/{conv}/messages", json={"content": "Hallo"}, headers=AUTH)
+    node.chunk_delay = 0.3
+    reader, run = regenerating(client, conv)
+    eventually(lambda: _has_text(run), timeout=10)
+    assert client.post(f"/api/conversations/{conv}/stop", headers=AUTH).status_code == 200
+    reader.result(timeout=15)
+    messages = conversation(client, conv)["messages"]
+    assert [(m["id"], m["status"]) for m in messages[1:]] == [(run.message_id, "stopped")]
+
+
+def test_a_regenerate_stopped_while_its_text_waits_for_its_check_replaces_the_old_answer(
+    client: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A held answer (Gründlich) is stored by the stop although no word of it went out: the chat
+    must not show the old one and the new one."""
+    from topcoat_hub.chat_engine import answer
+
+    node = slow_node(client, connect, delay=0.0)
+    conv = new_conv(client)
+    client.post(f"/api/conversations/{conv}/messages", json={"content": "Hallo"}, headers=AUTH)
+    monkeypatch.setattr(answer, "_held_for", lambda _t, prompt, *_: answer.Held(prompt.messages))
+    checking = threading.Event()
+
+    async def endless_check(*_: Any) -> Any:
+        checking.set()
+        await asyncio.sleep(60)
+        yield ""
+
+    monkeypatch.setattr(answer, "_finalize_held", endless_check)
+    reader, run = regenerating(client, conv)
+    assert checking.wait(10)
+    assert client.post(f"/api/conversations/{conv}/stop", headers=AUTH).status_code == 200
+    assert "delta" not in [e for e, _ in events_of(reader.result(timeout=15))]
+    messages = conversation(client, conv)["messages"]
+    assert [(m["id"], m["status"]) for m in messages[1:]] == [(run.message_id, "stopped")]
+    assert messages[1]["content"].endswith(WORDS) and node.cancels == []
+
+
 def test_stop_names_the_answer_being_written_not_one_that_is_told_and_still_takes_notes(
     client: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
