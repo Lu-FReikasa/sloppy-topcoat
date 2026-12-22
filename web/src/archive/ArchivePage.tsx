@@ -33,13 +33,23 @@ export function ArchivePage({ api, application }: { api: ApiClient; application?
   );
 
   useEffect(() => {
+    let live = true; // an answer to an older search must not replace the newer list
     const timer = setTimeout(() => {
-      api.listConversations(query.trim() || undefined).then((list) => {
-        setError(null);
-        setChats(list);
-      }, fail);
+      api.listConversations(query.trim() || undefined).then(
+        (list) => {
+          if (!live) return;
+          setError(null);
+          setChats(list);
+        },
+        (err: unknown) => {
+          if (live) fail(err);
+        },
+      );
     }, 200);
-    return () => clearTimeout(timer);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [api, query, fail]);
 
   const groups = useMemo(() => {

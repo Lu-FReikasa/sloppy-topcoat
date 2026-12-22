@@ -60,6 +60,7 @@ from topcoat_hub import (
     research_recall,
     screen_reads,
     secretary,
+    sheet_scope,
     tool_groups,
     unchecked_advice,
     wiki_tools,
@@ -872,6 +873,12 @@ async def _task_proposals(
         return []
 
 
+def _undecided(waiting: list[Any], offered: list[dict[str, Any]]) -> list[Any]:
+    """What waits for the person's click: the prepared changes and the pending cards. A sheet change
+    saved under the scope (D150) is not among them, so nothing says "nothing is changed yet"."""
+    return [*waiting, *(p for p in offered if p.get("status") == "pending")]
+
+
 def _waiting_cards_line(offered: list[dict[str, Any]]) -> str:
     """The line the closing answer gets when the check left proposals that wait for the person's
     click: the card is shown under the answer, so the answer points at it in one line instead of
@@ -1264,7 +1271,7 @@ async def _write_events(
                     user.uuid,
                     project.id,
                     plan.operations,
-                    title=f"Aufgaben neu geschrieben: {', '.join(plan.touched)}"[:200],
+                    title=project_write.set_title(lang, plan),
                     summary=turn.last_user_text[:500],
                     task_id=draft_id,
                     agent_plan=True,
@@ -2884,7 +2891,11 @@ async def _start_handoff(
     try:
         task = await state.agents.start(
             user,
-            chat_tools.task_prompt(turn.last_user_text, turn.task_history or turn.history),
+            chat_tools.task_prompt(
+                turn.last_user_text,
+                turn.task_history or turn.history,
+                language=turn.chosen_language,
+            ),
             # a pinned conversation's task keeps the pin (the row of the application still wins
             # and refuses with the pin as the reason); otherwise the row picks the model
             turn.pinned,
@@ -3287,10 +3298,12 @@ async def _checked_answer(
             turn.last_user_text,
             for_task,
             turn.application,
-            hub_language(turn.language, turn.last_user_text),
+            turn.chosen_language,
         )
     else:
-        task_text = chat_tools.task_prompt(turn.last_user_text, for_task, focus)
+        task_text = chat_tools.task_prompt(
+            turn.last_user_text, for_task, focus, turn.chosen_language
+        )
     task_text += _focus_notes(turn)
     if turn.segment_block:
         # the summary of the closed part of the chat: a check that follows up on it needs it too
@@ -3513,6 +3526,7 @@ async def _checked_answer(
         block = chat_tools.check_block(
             check.result, min(budget * chat.CHARS_PER_TOKEN // 2, CHECK_BLOCK_CHARS)
         )
+        saved_sheet = sheet_scope.saved_line(offered)  # D150: saved at once, nothing waits
         pending_sets = [w for w in waiting if isinstance(w, ProjectChangeSet) and not is_call(w)]
         if pending_sets:
             # what waits for the click, as the hub has it: the answer describes this, not what the
@@ -3524,13 +3538,13 @@ async def _checked_answer(
                 )
                 + ". Describe exactly this; a set that changes no body wrote no text."
             )
-        elif (
-            not waiting and not any(p.get("status") == "pending" for p in offered)
-        ) and chat_tools.tried_to_write(check.result, turn.application in WRITING_APPLICATIONS):
+        elif not (saved_sheet or _undecided(waiting, offered)) and chat_tools.tried_to_write(
+            check.result, turn.application in WRITING_APPLICATIONS
+        ):
             # nothing waits for a click: the answer must not say it does (live 2026-11-15: "der
             # Batch ist vorbereitet" over a run that prepared nothing; 7 of 70 answers in 5 days)
             block += "\n\n" + chat_tools.NOTHING_PREPARED + chat_tools.dropped_line(check.result)
-        block += _waiting_cards_line(offered)  # #842: a card under the answer, the answer knows
+        block += _waiting_cards_line(offered) + saved_sheet  # #842: the answer knows of its card
         system = chat.system_prompt(
             turn.user_prompt,
             turn.address,
@@ -3618,10 +3632,9 @@ async def _checked_answer(
                 closing=card is not None or pointer is not None,
                 scope=_scope_guard(turn, check.result.task),
                 just_changed=_just_changed(turn, check.result),
-                change_facts=_change_facts(
-                    [*waiting, *(p for p in offered if p.get("status") == "pending")],
-                    check.result.task,
-                ),
+                change_facts=None
+                if saved_sheet
+                else _change_facts(_undecided(waiting, offered), check.result.task),
                 prepared_sets=[
                     p for p in waiting if isinstance(p, ProjectChangeSet) and not is_call(p)
                 ],

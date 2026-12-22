@@ -8,8 +8,8 @@ own hardware (inventory: OS, CPU, RAM, GPUs with VRAM).
 
 So the hub reads those reports and puts them into the task as a short block, one line per machine,
 with the date of each report. The block names node names only: they are refused in a web query by
-the provenance guard (``web_access.guard``). A machine's display name (``machines`` setting) is not
-guarded, and addresses and network interfaces are none of Research's business, so neither is shown.
+the provenance guard (``web_access.guard``), like a machine's display name. Addresses and network
+interfaces are none of Research's business, so they are not shown.
 
 Pure functions; the loop (``agent_loop.py``) reads the rows and adds the hint.
 """

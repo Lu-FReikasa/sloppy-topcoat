@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.memory_store import MemoryStore
-from topcoat_hub.models import Conversation, InboxItem, Order, Project
+from topcoat_hub.models import Conversation, InboxItem, IssueFix, Order, Project, ProjectNode
 from topcoat_hub.review_store import ReviewStore
 
 DEFAULT_APPLICATION = "chat"
@@ -57,6 +57,10 @@ AUTO_RESOLVED = (
 # the kinds of an Akte's orders (D138 step 5): each item carries its Akte (ref["akte"]) and opens it
 ORDER_KINDS = ("order_waiting", "order_done", "order_failed")
 
+
+# the automatic work on an issue stopped and the person decides how it goes on: its drafts kept
+# failing (issue_fixes.py), or it is a sub-task its large task could not go on with (vorhaben.py)
+KIND_BLOCKED = "fix_blocked"
 
 # kinds that stand for something with a click of its own (an answer, a card): only that decides them
 DECIDED_AT_SOURCE = frozenset({"memory_question", "proposal", "instruction_proposal"})
@@ -161,6 +165,71 @@ class InboxStore:
         self.db.add(item)
         await self.db.flush()
         return item, True
+
+    async def _stopped(self, node_id: str | None = None) -> list[InboxItem]:
+        """The notices of stopped issues (:data:`KIND_BLOCKED`; only of ``node_id`` when given),
+        the settled ones too, newest first."""
+        where = [self._mine(), InboxItem.kind == KIND_BLOCKED]
+        if node_id is not None:
+            where.append(InboxItem.ref["node_id"].astext == node_id)
+        rows = await self.db.scalars(
+            select(InboxItem).where(*where).order_by(InboxItem.created_at.desc(), InboxItem.id)
+        )
+        return list(rows)
+
+    async def tell_stopped(self, c: Candidate) -> InboxItem:
+        """The automatic work on the issue ``c.ref["node_id"]`` stopped (:data:`KIND_BLOCKED`): one
+        open notice per issue. The notices of its earlier stops are settled and a new one is made,
+        never the old one rewritten: a card that stands open still shows the earlier stop, and its
+        "seen" must not settle a stop the person has not read."""
+        await _one_look(self.db, self.user_id)
+        for old in await self._stopped(str(c.ref["node_id"])):
+            self._resolve(old, handled_elsewhere=True)
+            if (old.source_type, old.source_ref) == (c.source_type, c.source_ref):
+                old.source_ref = None  # a sub-task blocked once more: the new notice has its place
+        await self.db.flush()
+        return (await self.add(c))[0]
+
+    async def settle_stopped(self) -> int:
+        """Settle the notices of issues that moved on: closed or in the trash, a newer draft than
+        the failed one, the draft discarded by the person, a sub-task that is no longer blocked.
+        Of several notices of one issue (from before there was one per issue) only the newest can
+        stay, and none when the person has read that one."""
+        n = 0
+        told: set[uuid.UUID] = set()
+        for item in await self._stopped():
+            try:
+                node_id = uuid.UUID(str((item.ref or {}).get("node_id")))
+            except ValueError:
+                continue  # about no issue: it stays until it is read
+            is_open = item.resolved_at is None and (item.read_at is None or item.urgent)
+            if is_open and (node_id in told or not await self._still_stopped(item, node_id)):
+                self._resolve(item, handled_elsewhere=True)
+                n += 1
+            told.add(node_id)
+        return n
+
+    async def _still_stopped(self, item: InboxItem, node_id: uuid.UUID) -> bool:
+        node = await self.db.get(ProjectNode, node_id)
+        if node is None or node.user_id != self.user_id or node.trashed_at is not None:
+            return False
+        if node.status in ("done", "dropped"):
+            return False
+        if item.source_type == "large_task":
+            return node.status == "blocked"
+        drafts = await self.db.execute(
+            # not the whole code of each
+            select(IssueFix.id, IssueFix.state, IssueFix.error, IssueFix.tests)
+            .where(IssueFix.user_id == self.user_id, IssueFix.issue_id == node_id)
+            .order_by(IssueFix.created_at.desc())
+        )
+        for fix_id, state, error, tests in drafts:
+            # one the hub set aside unapplied, for a newer one, says nothing (as in next_draft)
+            if state != "discarded" or error or tests:
+                # a newer draft that failed, too, is not this stop: the hub is at the next one, or
+                # it stops again and says so
+                return bool(state == "failed" and str(fix_id) == item.source_ref)
+        return False
 
     async def listing(self, application: str | None = None, limit: int = 200) -> list[InboxItem]:
         """The inbox: unread items and urgent ones that are not settled, in their groups
@@ -523,6 +592,15 @@ async def _refresh_order_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
     return changed
 
 
+async def _one_look(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """One look of a person at a time: a page asks for the list and the number together, and two
+    looks that both find a new thing would insert its item twice (uq_inbox_source). Held until the
+    transaction ends."""
+    await db.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"inbox:{user_id}", 0)))
+    )
+
+
 async def sync(
     sessionmaker: async_sessionmaker[AsyncSession], user_id: uuid.UUID, proposals: Any | None = None
 ) -> bool:
@@ -530,11 +608,7 @@ async def sync(
     changed = False
     async with sessionmaker() as db:
         store = InboxStore(db, user_id)
-        # one look of a person at a time: a page asks for the list and the number together, and two
-        # looks that both find a new thing would insert its item twice (uq_inbox_source)
-        await db.execute(
-            select(func.pg_advisory_xact_lock(func.hashtextextended(f"inbox:{user_id}", 0)))
-        )
+        await _one_look(db, user_id)
         found = await sources(db, user_id, proposals)
         for candidates in found.values():
             for c in candidates:
@@ -544,6 +618,7 @@ async def sync(
             live = {c.source_ref for c in found.get(kind, []) if c.source_ref}
             changed = bool(await store.settle(kind, live)) or changed
         changed = bool(await store.retire(RETIRED_KINDS)) or changed
+        changed = bool(await store.settle_stopped()) or changed
         changed = await _refresh_order_items(db, user_id) or changed
         await db.commit()
     return changed

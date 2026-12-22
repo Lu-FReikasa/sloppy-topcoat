@@ -37,6 +37,7 @@ from topcoat_hub import (
     node_actions,
     restart_target,
     sheet_proposals,
+    sheet_scope,
 )
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
@@ -67,7 +68,7 @@ FINAL = ("executed", "failed", "refused", "expired")
 # A card that changes something inside the hub waits until the person decides (Lu, 2026-12-22; live
 # every sheet card had expired after 30 minutes, unseen). The click still checks the version the
 # change was made on. An action on a machine keeps ``proposal_ttl_seconds``.
-HUB_KINDS = (kb_proposals.KB_CHANGE, sheet_proposals.SHEET_EDIT)
+HUB_KINDS = (kb_proposals.KB_CHANGE, sheet_proposals.SHEET_EDIT, sheet_scope.SHEET_SCOPE)
 STAYS_OPEN = timedelta(days=3650)
 # the result of a card whose action a restart of the hub cut off
 CUT_OFF: dict[str, Any] = {
@@ -327,6 +328,7 @@ def content_hash(p: AgentProposal) -> str:
         folder_releases.FOLDER_RELEASE,
         kb_proposals.KB_CHANGE,
         sheet_proposals.SHEET_EDIT,
+        sheet_scope.SHEET_SCOPE,
     ):
         body["kind"] = p.kind  # only then, so every earlier proposal keeps its hash
     raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -553,12 +555,12 @@ class ProposalService:
                 for p in replaced:  # their cards are open somewhere: the page asks again
                     self._announce(p)
                 if made:
+                    ids = [p.id for p in made]
+                    notes.extend(await self._save_under_scope(made))
                     for p in await db.scalars(
-                        select(AgentProposal).where(
-                            AgentProposal.task_id == task_id,
-                            AgentProposal.user_id == caller.user_id,
-                            AgentProposal.status == "pending",
-                        )
+                        select(AgentProposal)
+                        .where(AgentProposal.id.in_(ids), AgentProposal.user_id == caller.user_id)
+                        .execution_options(populate_existing=True)
                     ):
                         self._announce(p)
         except Exception:
@@ -607,6 +609,8 @@ class ProposalService:
             return self._check_kb_change(caller, task_id, item, tool, language)
         if tool.get("kind") == sheet_proposals.SHEET_EDIT:
             return self._check_sheet_edit(caller, task_id, item, tool, language)
+        if tool.get("kind") == sheet_scope.SHEET_SCOPE:
+            return self._check_sheet_scope(caller, task_id, item, tool, language)
         fields = {k: _text(item.get(k)) for k in ("reason", "effect", "who_notices", "way_back")}
         missing = [k for k, v in fields.items() if not v]
         if missing:
@@ -798,7 +802,10 @@ class ProposalService:
         (sheet_proposals.prepare), put on the item for :meth:`_check`; as :meth:`_kb_prepare`, a
         key the model wrote into the item is replaced, never read."""
         offered = any(t.get("kind") == sheet_proposals.SHEET_EDIT for t in proposable)
+        async with self.sessionmaker() as db:
+            scoped = await sheet_scope.active(db, caller.user_id) is not None
         for item in items:
+            item["_scoped"] = scoped
             item.pop("_sheet", None)
             if not offered or not _same_action(
                 sheet_proposals.CAPABILITY, _text(item.get("capability"))
@@ -846,6 +853,77 @@ class ProposalService:
         )
         p.content_hash = content_hash(p)
         return p, ""
+
+    def _check_sheet_scope(
+        self,
+        caller: Caller,
+        task_id: uuid.UUID,
+        item: dict[str, Any],
+        tool: dict[str, Any],
+        language: str | None,
+    ) -> tuple[AgentProposal | None, str]:
+        """The standing scope for sheet changes (D150): the card shows the whole of it in the hub's
+        words; only the reason is the model's."""
+        cap = tool["capability"]
+        if item.get("_scoped") is not False:
+            return None, f"{cap}: the person allowed this already, it is in force"
+        reason = _text(item.get("reason"))
+        if not reason:
+            return None, f"{cap}: missing reason (what the person said)"
+        p = AgentProposal(
+            id=uuid.uuid4(),
+            task_id=task_id,
+            user_id=caller.user_id,
+            node_id=None,
+            node_name=sheet_proposals.NODE,
+            kind=sheet_scope.SHEET_SCOPE,
+            capability=cap,
+            input={"days": sheet_scope.DAYS},
+            evidence=[],
+            preview="",
+            status="pending",
+            expires_at=utcnow() + STAYS_OPEN,
+            reason=reason[:MAX_TEXT],
+            **sheet_scope.texts(language),
+        )
+        p.content_hash = content_hash(p)
+        return p, ""
+
+    async def _save_under_scope(self, made: list[AgentProposal]) -> list[str]:
+        """The one sheet change of a finish, saved at once when the person's scope covers it (D150):
+        proposal, sheet, version and use in one transaction. Whatever does not pass leaves the card
+        that waits for the click, and nothing else. Returns notes for the diagnosis."""
+        edits = [p for p in made if p.kind == sheet_proposals.SHEET_EDIT]
+        if len(edits) != 1:  # none, or several at once: those wait for their clicks
+            return []
+        user_id, pid = edits[0].user_id, edits[0].id
+        try:
+            async with self.sessionmaker() as db:
+                p = await db.scalar(
+                    select(AgentProposal)
+                    .where(
+                        AgentProposal.id == pid,
+                        AgentProposal.user_id == user_id,
+                        AgentProposal.status == "pending",
+                    )
+                    .with_for_update()
+                )
+                if p is None or content_hash(p) != p.content_hash:
+                    return []
+                p.result = await sheet_scope.save(db, p)
+                p.status, p.decided_at = "executed", utcnow()
+                title = p.result["output"]["title"]
+                await db.commit()
+                await self._note(db, p, f"Saved under the person's sheet scope: {p.capability}")
+            return [f"the change to the sheet {json.dumps(title, ensure_ascii=False)} is saved"]
+        except sheet_scope.NotCovered as exc:
+            why = str(exc)
+        except ValueError as exc:  # the refusal the click would get
+            why = str(exc)
+        except Exception:
+            log.exception("proposal %s: saving under the sheet scope failed", pid)
+            why = "it could not be saved at once"
+        return [f"the sheet change waits for the person's click: {why}"] if why else []
 
     async def _release_refusals(
         self, caller: Caller, items: list[dict[str, Any]], proposable: list[dict[str, Any]]
@@ -1329,7 +1407,11 @@ class ProposalService:
         cards do not run out by themselves, and two for one target contradict each other. Returns
         the replaced ones, for the caller to announce after its commit. Called last before that
         commit: a click on an old card waits for the rows this touches."""
-        keys = {sheet_proposals.SHEET_EDIT: "id", kb_proposals.KB_CHANGE: "name"}
+        keys = {
+            sheet_proposals.SHEET_EDIT: "id",
+            kb_proposals.KB_CHANGE: "name",
+            sheet_scope.SHEET_SCOPE: "days",  # the same for all: one card per person
+        }
         targets = {(p.kind, p.input.get(keys[p.kind])) for p in made if p.kind in keys}
         if not targets:
             return []
@@ -1464,7 +1546,17 @@ class ProposalService:
                 run = await self._kb_change(caller, tool_input, reason)
             elif kind == sheet_proposals.SHEET_EDIT:
                 # the sheet's text and the edits are checked again there (D83)
-                run = await sheet_proposals.apply(self.sessionmaker, caller.user_id, tool_input)
+                run = await sheet_proposals.apply(
+                    self.sessionmaker,
+                    caller.user_id,
+                    tool_input,
+                    reason=reason,
+                    proposal_id=pid,
+                    task_id=task_id,
+                )
+            elif kind == sheet_scope.SHEET_SCOPE:
+                scope = await sheet_scope.give(self.sessionmaker, caller.user_id, pid)
+                run = {"ok": True, "output": scope}
             elif node_id is None:  # refused before the claim; kept for the types
                 raise ToolError(409, "content_changed", "the proposal names no node: not run")
             elif kind == node_actions.NODE_ACTION:

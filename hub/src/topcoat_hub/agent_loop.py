@@ -54,6 +54,7 @@ from topcoat_hub import (
     screen_reads,
     search_gate,
     sheet_proposals,
+    sheet_scope,
     step_check,
     tool_groups,
     tool_hints,
@@ -2005,6 +2006,7 @@ class AgentLoop:
                     # a one-field change of a chord sheet (2.56; live 2026-12-20 it never reached
                     # the chat's check, so the model said it could only read)
                     sheet_proposals.SHEET_EDIT,
+                    sheet_scope.SHEET_SCOPE,  # D150
                 )
             ]
         return found

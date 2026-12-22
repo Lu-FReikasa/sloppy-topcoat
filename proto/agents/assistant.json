@@ -146,12 +146,12 @@
     ],
     "never_knows_de": [
       "den Inhalt deiner Dateien und Akten (nur, dass es sie gibt, und wo)",
-      "Zugangsdaten und Kennungen deines Netzes (Passwörter, Schlüssel, Rechnernamen, Adressen, Benutzernamen); ein Ergebnis, das so etwas enthält, erreicht mich nur als Verweis",
+      "Zugangsdaten (Passwörter, Schlüssel, Tokens); in einem Ergebnis sind sie geschwärzt",
       "was eine andere Anwendung gerade in ihrem eigenen Gespräch mit dir bespricht"
     ],
     "never_knows_en": [
       "the content of your files and records (only that they exist, and where)",
-      "credentials and the identifiers of your network (passwords, keys, machine names, addresses, user names); a result that holds such a detail reaches me only as a pointer",
+      "credentials (passwords, keys, tokens); in a result they are masked",
       "what another application is discussing with you in its own conversation"
     ],
     "reports": "when_asked"

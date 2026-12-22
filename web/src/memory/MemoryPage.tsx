@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
@@ -67,8 +67,13 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
     [t, i18n],
   );
 
+  // answers can overtake each other: one that was asked for before the list on the page, or before
+  // the filters changed, is dropped (`shown` is the oldest request that may still be shown)
+  const asked = useRef(0);
+  const shown = useRef(0);
   const reload = useCallback(() => {
     if (tab === "tags") return;
+    const mine = ++asked.current;
     api
       .memory({
         q: query,
@@ -79,8 +84,23 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
         // form (the admin area) shows the runs of all of it
         application: mode === "care" ? undefined : (program ?? "core"),
       })
-      .then(setOverview, fail);
+      .then(
+        (found) => {
+          if (mine < shown.current) return;
+          shown.current = mine;
+          setOverview(found);
+        },
+        (err: unknown) => {
+          if (mine >= shown.current) fail(err);
+        },
+      );
   }, [api, fail, query, status, evidence, tab, tag, program, mode]);
+  // an action that ends after the filters changed asks with the filters of now
+  const newest = useRef(reload);
+  useLayoutEffect(() => {
+    newest.current = reload;
+    shown.current = asked.current + 1;
+  }, [reload]);
 
   useEffect(() => {
     if (tab === "tags") return;
@@ -107,7 +127,7 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
     try {
       await fn();
       if (done) setMessage(done);
-      reload();
+      newest.current();
       announceMemoryChange();
     } catch (err) {
       fail(err);
@@ -119,7 +139,7 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
     setMessage(null);
     try {
       await api.consolidateMemory();
-      reload();
+      newest.current();
     } catch (err) {
       const code = toActionError(err).code;
       if (["no_node_available", "already_running", "memory_disabled"].includes(code)) {
