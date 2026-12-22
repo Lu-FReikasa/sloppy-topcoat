@@ -13,6 +13,7 @@ const sheet = (id: string, title: string, created: string): SheetSummary => ({
   capo_view: true,
   view_transpose: 0,
   version_note: "",
+  version: 1,
   sources: 0,
   report_id: null,
   updated_at: created,

@@ -4650,7 +4650,6 @@
     "resetKeyTitle": "Back to the original key ({{key}})",
     "transposedFrom": "{{n}} from {{key}}",
     "delete": "Delete",
-    "deleteConfirm": "Delete the sheet \"{{title}}\"? Its report stays in the Ablage.",
     "cancel": "Cancel",
     "flow": "Flow of the song",
     "repeat": "repeat",
@@ -4661,6 +4660,7 @@
       "sheet": "Sheet",
       "sources": "Sources ({{n}})",
       "versions": "Versions ({{n}})",
+      "history": "History ({{n}})",
       "chordpro": "ChordPro"
     },
     "kind": {
@@ -4777,7 +4777,7 @@
       "up": "Move up",
       "down": "Move down",
       "remove": "Remove from the setlist",
-      "missing": "Sheet deleted",
+      "missing": "Sheet in the trash",
       "position": "{{name}} · {{n}} of {{total}}",
       "print": "Print or PDF",
       "side": "Setlist",
@@ -4804,6 +4804,41 @@
       "from": "What changed from the version of {{when}} to the open one:",
       "older": "This is an older version of the song.",
       "openInUse": "Open the version in use"
+    },
+    "history": {
+      "hint": "Every change of this sheet, the newest first. Restoring brings the text of that entry back as a new entry; nothing is lost.",
+      "entry": "No. {{n}}",
+      "now": "now",
+      "start": "The text when the history began",
+      "restored": "Restored from no. {{n}}",
+      "author": {
+        "person": "You",
+        "agent": "Assistant, confirmed by you",
+        "research": "Research",
+        "hub": "Topcoat"
+      },
+      "chat": "Open the chat",
+      "show": "Show the change",
+      "showText": "Show the text",
+      "restore": "Restore",
+      "compareLabel": "Compare with",
+      "againstBefore": "This change",
+      "againstNow": "Against now",
+      "text": "Text",
+      "sameText": "The chords and lyrics are the same.",
+      "changed": "The sheet was changed in the meantime, so nothing was restored. The list is up to date now; please choose again."
+    },
+    "trash": {
+      "open": "Trash ({{n}})",
+      "title": "Trash",
+      "hint": "Deleted sheets stay here with their history until you delete them for good.",
+      "empty": "The trash is empty.",
+      "deleted": "deleted {{when}}",
+      "restore": "Put back",
+      "purge": "Delete for good",
+      "purgeConfirm": "Delete the sheet \"{{title}}\" and its history for good? This cannot be undone.",
+      "moved": "“{{title}}” is in the trash.",
+      "undo": "Undo"
     }
   },
   "images": {

@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub.models import SetlistItemRow, SetlistRow, SheetRow
@@ -110,11 +110,16 @@ class SetlistStore:
             raise SheetError(422, "invalid", f"a setlist has at most {MAX_ITEMS} songs")
         wanted = {i.sheet_id for i in items}
         if wanted:
+            # a sheet in the trash keeps the place it has (it plays again after an undo), but is
+            # not added to a setlist
+            here = select(SetlistItemRow.sheet_id).where(SetlistItemRow.setlist_id == row.id)
             found = set(
                 (
                     await self.db.scalars(
                         select(SheetRow.id).where(
-                            SheetRow.user_id == self.user_id, SheetRow.id.in_(wanted)
+                            SheetRow.user_id == self.user_id,
+                            SheetRow.id.in_(wanted),
+                            or_(SheetRow.deleted_at.is_(None), SheetRow.id.in_(here)),
                         )
                     )
                 ).all()
