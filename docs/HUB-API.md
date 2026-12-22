@@ -507,15 +507,25 @@ each entry holds the thing itself under one field, in the shape its card reads.
 `GET /api/overview/count` returns `{"waiting": n, "notices": n}`, the lengths of these two groups. The navigation
 shows the first as a number and the second as a dot, never as a number.
 
-`GET /api/overview/running?language=` returns what runs now (`overview_running.py`), asked for every
-few seconds by the open page:
+`GET /api/overview/running?language=` returns what runs now (`overview_running.py`, D153), asked for
+every few seconds by the open page and at once on the event `work` of `/api/stream` (a machine took up
+or ended work; no data, at most twice a second):
 
-- **`running`**: the person's own work: `task` (an agent task; a coordinator with its checks is one),
-  `program` (a research or another block program), `fix` (applied, tested or rolled out), `digest`
-  (notes from chats). `nodes` are the machines it works on. When it waits, `reason` says for what:
-  `node` (a place on one machine, `ahead` before it), `pool` (the first free of `nodes`) or `machine`.
-  `stop` names what ends it (`task`: `/api/agent/tasks/{id}/cancel`, `program`:
-  `/api/research/runs/{id}/stop`), null when it cannot be ended from here.
+- **`running`**: one line per piece of work, never one per request. The person's own: `answer` (being
+  written in a chat, with the checks it is based on), `task` (an agent task; a coordinator with its
+  checks is one), `program` (a research or another block program), `fix` (applied, tested or rolled
+  out), `digest` (notes from chats). For an admin also `chore` (the hub's own work and requests over the
+  API, one line per kind; somebody else's work says only that) and `node` (a benchmark, download or
+  transfer, with its `percent`).
+  - `nodes` are the machines it works on, `step` what they do for it: `working`, `loading` (the model),
+    `waking` (the machine), `queued`. When it waits, `reason` says for what: `node` (a place on one
+    machine, `ahead` before it, `before`: the work that has it), `pool` (the first free of `nodes`) or
+    `machine`.
+  - `origin`: `chat`, `person` or `hub` (nobody waits for it). `ended`: `done`, `failed` or `stopped`
+    for 30 seconds after the end of a task. `detail`: the raw name behind the line (a model).
+  - `stop` names what ends it (`task`: `/api/agent/tasks/{id}/cancel`, `program`:
+    `/api/research/runs/{id}/stop`, `answer`: `/api/chat/messages/{id}/stop`), null when it cannot be
+    ended from here.
 - **`machines`**: one line per compute node (state, loaded models, busy) for an admin, else empty.
 
 Titles come from `overview_titles.py` in the person's language (their setting, else `language`): what

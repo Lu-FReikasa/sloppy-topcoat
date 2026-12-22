@@ -4539,7 +4539,8 @@
       "pool_zero": "waits for a free machine",
       "pool_one": "waits for a free machine, 1 before it",
       "pool": "waits for a free machine, {{count}} before it",
-      "machine": "waits for a machine"
+      "machine": "waits for a machine",
+      "nodeAfter": "waiting for {{node}}, after: {{before}}"
     },
     "title": "Overview",
     "loading": "Loading …",
@@ -4590,7 +4591,11 @@
       "other": "Other findings"
     },
     "waitingCount_one": "{{count}} thing waits for you",
-    "waitingCount": "{{count}} things wait for you"
+    "waitingCount": "{{count}} things wait for you",
+    "step": {
+      "loading": "loading the model",
+      "waking": "waking the machine"
+    }
   },
   "researchOffer": {
     "start": "Start as research",
@@ -5611,6 +5616,25 @@
       "edit": "Edited",
       "import": "Imported",
       "restore": "Restored"
+    }
+  },
+  "running": {
+    "title": "Running now",
+    "working": "In progress",
+    "queued": "In the queue",
+    "background": "In the background",
+    "ended": "Just finished",
+    "nothing": "Nothing is running.",
+    "loading": "Loading …",
+    "failed": "What is running could not be loaded.",
+    "waits_one": "{{count}} thing waits for you",
+    "waits": "{{count}} things wait for you",
+    "percent": "{{count}} %",
+    "counter": "Running now: {{running}} in progress, {{waiting}} in the queue",
+    "end": {
+      "done": "done",
+      "failed": "failed",
+      "stopped": "stopped"
     }
   }
 }

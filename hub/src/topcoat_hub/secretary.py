@@ -48,6 +48,7 @@ from topcoat_hub import (
     place_proposals,
     result_forms,
     sheet_proposals,
+    waiting_claims,
 )
 from topcoat_hub.models import AgentProposal, Message, Order, Project, ProjectNode, User
 
@@ -439,6 +440,10 @@ class OrderStore:
         )
         return {by_message[message]: (task, bool(open_)) for message, task, open_ in rows.all()}
 
+    async def waiting(self, orders: list[Order]) -> set[uuid.UUID]:
+        """The orders among ``orders`` whose change waits for the person's click."""
+        return {o for o, (_task, open_) in (await self.release_tasks(orders)).items() if open_}
+
     async def replies_to(self, order: Order) -> list[ProjectNode]:
         """Every message filed in reply to the order's request (results, questions back),
         oldest first."""
@@ -669,15 +674,16 @@ async def answered(
         ):
             user = await db.get(User, user_id)
             language = (user.language if user else None) or "en"
+            task, open_ = (await store.release_tasks([order])).get(order.id) or (None, False)
+            waits = open_ and order.status == "done"
             if akte is not None and akte.confidential:
                 report = f"**{_plain(akte.title)}** · " + _pointer_text(order, language)
             elif akte is not None:  # one line names the Akte it belongs to
                 report = f"**{_plain(akte.title)}** · " + await _report_text(
-                    db, order, result, language
+                    db, order, result, language, waits
                 )
             else:
-                report = await _report_text(db, order, result, language)
-            task, waits = (await store.release_tasks([order])).get(order.id) or (None, False)
+                report = await _report_text(db, order, result, language, waits)
             if order.status == "done" and task is not None:
                 saved = await sheet_proposals.saved_at_once(db, user_id, task)
                 if waits or saved:
@@ -762,20 +768,37 @@ def _pointer_text(order: Order, language: str) -> str:
     return f"{title} finished an order of this confidential Akte; read it in the Akte."
 
 
+def _payload(result: ProjectNode, waits: bool, language: str) -> dict[str, Any]:
+    """The payload of a result as it may be told. ``waits``: its change is still on a card, so a
+    summary that says "created" (the employee's run ended with the proposal) does not say it."""
+    payload = dict(result.payload or {})
+    if not waits:
+        return payload
+    summary = str(payload.get("summary") or "")
+    told, _ = waiting_claims.corrected(language, summary, 1, own=True, only=True)
+    if told != summary:
+        payload["summary"] = told
+        payload.pop("brief", None)  # written from the summary: once more from this one
+    return payload
+
+
 async def _report_text(
-    db: AsyncSession, order: Order, result: ProjectNode | None, language: str
+    db: AsyncSession, order: Order, result: ProjectNode | None, language: str, waits: bool = False
 ) -> str:
     title = _title(order.target, language)
     if result is None or (result.message_type or "") not in result_forms.RESULT_TYPES:
         if language == "de":
             return f"{title} konnte die Aufgabe „{order.topic}“ nicht abschließen."
         return f"{title} could not finish the task “{order.topic}”."
-    form = result_forms.for_secretary(result.message_type or "", result.payload or {}, language)
-    head = (
-        f"{title} ist fertig mit „{order.topic}“:"
-        if language == "de"
-        else f"{title} is done with “{order.topic}”:"
+    form = result_forms.for_secretary(
+        result.message_type or "", _payload(result, waits, language), language
     )
+    if language == "de":
+        did = "hat etwas vorbereitet für" if waits else "ist fertig mit"
+        head = f"{title} {did} „{order.topic}“:"
+    else:
+        did = "has prepared something for" if waits else "is done with"
+        head = f"{title} {did} “{order.topic}”:"
     return f"{head}\n\n{form.summary}"
 
 
@@ -792,12 +815,14 @@ _SAY = {
         "waiting": "has a question back", "done": "done", "failed": "failed",
         "stopped": "stopped", "none": "Nothing is handed on right now.",
         "report": " (I will tell you when it is done)",
+        "card": "prepared, waits for your click",
     },
     "de": {
         "sent": "verschickt", "queued": "wartet in der Warteschlange", "running": "arbeitet daran",
         "waiting": "hat eine Rückfrage", "done": "fertig", "failed": "fehlgeschlagen",
         "stopped": "gestoppt", "none": "Gerade ist nichts weitergegeben.",
         "report": " (ich sage Bescheid, wenn es fertig ist)",
+        "card": "vorbereitet, wartet auf deinen Klick",
     },
 }  # fmt: skip
 
@@ -818,6 +843,7 @@ async def status_lines(
         store = OrderStore(db, user_id)
         orders = await store.listed(conversation_id)
         briefs: dict[uuid.UUID, str] = {}
+        waiting = await store.waiting(orders)
         closed = await _confidential(db, user_id, orders)
         marked = conversation_id is not None and await screen_reads.conversation_marked(
             db, user_id, conversation_id
@@ -828,14 +854,15 @@ async def status_lines(
             # its state only: the line is an answer without the mark (D131), the card has the rest
             if result is not None and (marked or not await _order_marked(db, user_id, o)):
                 briefs[o.id] = result_forms.for_secretary(
-                    result.message_type or "", result.payload or {}, lang
+                    result.message_type or "", _payload(result, o.id in waiting, lang), lang
                 ).brief
     if not orders:
         return say["none"]
     out = []
     for o in orders:
         flag = say["report"] if o.report_when_done and o.status in OPEN else ""
-        line = f"- {_title(o.target, lang)}: {o.topic} — {say.get(o.status, o.status)}{flag}"
+        state = say["card"] if o.id in waiting else say.get(o.status, o.status)
+        line = f"- {_title(o.target, lang)}: {o.topic} — {state}{flag}"
         if briefs.get(o.id):
             line += f"\n  {briefs[o.id]}"
         out.append(line)
@@ -873,6 +900,7 @@ async def kurzlage_lines(db: AsyncSession, user_id: uuid.UUID, akte_id: uuid.UUI
 
     say = _SAY["en"]
     store = OrderStore(db, user_id)
+    waiting = await store.waiting(list(rows))
     out = []
     for o in rows:
         # a task that a marked chat worded may quote the screen (D131); the request keeps the mark
@@ -885,11 +913,14 @@ async def kurzlage_lines(db: AsyncSession, user_id: uuid.UUID, akte_id: uuid.UUI
             and await screen_reads.conversation_marked(db, user_id, o.conversation_id)
         )
         topic = akten.SCREEN_TEXT if quoted else _cut(akten.said(o.topic), KURZLAGE_TOPIC_CHARS)
-        line = f"- {_title(o.target, 'en')}: {topic} — {say.get(o.status, o.status)}"
+        state = say["card"] if o.id in waiting else say.get(o.status, o.status)
+        line = f"- {_title(o.target, 'en')}: {topic} — {state}"
         result = await store.result_of(o) if o.status == "done" else None
         # like status_lines: a run that read the screen gives its state only (D131)
         if result is not None and not await _order_marked(db, user_id, o):
-            form = result_forms.for_secretary(result.message_type or "", result.payload or {})
+            form = result_forms.for_secretary(
+                result.message_type or "", _payload(result, o.id in waiting, "en")
+            )
             if form.brief:
                 line += "\n  " + _cut(" ".join(form.brief.split()), KURZLAGE_BRIEF_CHARS)
         out.append(line)
@@ -931,6 +962,7 @@ async def results_block(
             return ""
         closed = await _confidential(db, user_id, orders)
         marked = await screen_reads.conversation_marked(db, user_id, conversation_id)
+        waiting = await store.waiting(orders)
         parts: list[str] = []
         for o in orders:
             if len(parts) == RESULTS or room < RESULT_MIN:
@@ -938,9 +970,14 @@ async def results_block(
             result = await store.result_of(o) if o.id not in closed else None
             if result is None or (not marked and await _order_marked(db, user_id, o)):
                 continue
-            head = f"{_title(o.target, 'en')}, task {json.dumps(o.topic, ensure_ascii=False)}:"
+            head = f"{_title(o.target, 'en')}, task {json.dumps(o.topic, ensure_ascii=False)}"
+            if o.id in waiting:
+                head += " (its change is NOT made yet, it waits for the person's click)"
+            head += ":"
             part = f"{head}\n" + result_forms.details_of(
-                result.message_type or "", result.payload or {}, room - len(head) - 1
+                result.message_type or "",
+                _payload(result, o.id in waiting, "en"),
+                room - len(head) - 1,
             )
             parts.append(part)
             room -= len(part) + 2
@@ -1018,7 +1055,9 @@ async def cards(
             result = await store.result_of(o) if done else None
             if result is not None:
                 forms[o.id] = result_forms.for_secretary(
-                    result.message_type or "", result.payload or {}, lang
+                    result.message_type or "",
+                    _payload(result, releases.get(o.id, (None, False))[1], lang),
+                    lang,
                 )
     return [
         _card(o, lang, forms.get(o.id), releases.get(o.id), steps.get(o.id))
