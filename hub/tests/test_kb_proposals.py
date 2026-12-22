@@ -156,3 +156,10 @@ def test_a_new_page_is_proposed_from_version_0(client: TestClient) -> None:
     assert why == "" and p is not None and p.input["base_version"] == 0
     assert "is created" in p.effect
     assert isinstance(p, AgentProposal) and p.id != uuid.UUID(int=0)
+
+
+def test_the_card_shows_every_line_of_a_long_page(client: TestClient) -> None:
+    seed(client)
+    text = CLOUD + "\n" + "\n".join(f"- port {8000 + i}" for i in range(200)) + "\n"
+    p, why = propose(client, text)
+    assert why == "" and p is not None and "+- port 8199" in p.preview

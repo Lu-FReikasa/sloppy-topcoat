@@ -1075,3 +1075,5 @@ async def test_an_order_to_sheets_is_not_done_without_a_prepared_change(
         )
     assert refused.value.code == "no_change_prepared"
     assert "sheets.edit" in refused.value.message
+    # a sheet_edit is stored when the run finishes, never before: the model is told to finish
+    assert "finish now" in refused.value.message

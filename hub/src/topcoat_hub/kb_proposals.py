@@ -24,7 +24,6 @@ KB_CHANGE = "kb_change"  # the proposal kind
 CAPABILITY = "kb.change"  # the name the card and the model use
 NODE = "kb"  # the knowledge base's place in the list of proposable actions (no real node)
 APPLICATIONS = ("admin",)
-PREVIEW_LINES = 120
 CONTEXT_LINES = 2
 
 DESCRIPTION = (
@@ -101,7 +100,8 @@ class Prepared:
 
 
 def diff(old: str, new: str, name: str) -> str:
-    lines = list(
+    """The whole diff: the click writes every line of it, so none is left out."""
+    return "\n".join(
         difflib.unified_diff(
             old.splitlines(),
             new.splitlines(),
@@ -111,9 +111,6 @@ def diff(old: str, new: str, name: str) -> str:
             lineterm="",
         )
     )
-    if len(lines) > PREVIEW_LINES:
-        lines = [*lines[:PREVIEW_LINES], f"… {len(lines) - PREVIEW_LINES} more lines"]
-    return "\n".join(lines)
 
 
 async def prepare(
@@ -150,7 +147,7 @@ async def apply(
     base = args.get("base_version")
     async with sm() as db:
         store = KbStore(db, user_id)
-        current = await store.page(name)
+        current = await store.page(name, lock=True)  # until this change is written
         now = current.version if current is not None and not current.deleted else 0
         if now != base:
             return _refused(

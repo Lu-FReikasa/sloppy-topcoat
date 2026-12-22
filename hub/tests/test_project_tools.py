@@ -304,6 +304,21 @@ async def test_a_call_through_more_run_is_checked_and_prepared_like_the_tool_its
     assert (await store.get_node(DEV_ADMIN_ID, task.id)).status == "todo"
 
 
+async def test_a_plan_through_more_run_is_repaired_like_the_direct_call(
+    tools: ProjectTools, store: ProjectStore
+) -> None:
+    """The one chat reaches the plan only through project.more.run."""
+    project = await store.create_project(DEV_ADMIN_ID, title="Plan through")
+    plan = {"project_id": str(project.id), "topic": "Garden", "tasks": [{"name": "Buy seeds"}]}
+    with pytest.raises(ToolError) as direct:
+        await tools.run_tool(planner(), "project.plan.propose", plan)
+    with pytest.raises(ToolError) as through:
+        await tools.run_tool(
+            planner(), "project.more.run", {"name": "project.plan.propose", "args": plan}
+        )
+    assert through.value.message == f"project.plan.propose: {direct.value.message}"
+
+
 async def test_the_tree_comes_a_page_at_a_time_without_bodies(
     tools: ProjectTools, store: ProjectStore
 ) -> None:

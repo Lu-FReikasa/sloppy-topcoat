@@ -15,7 +15,7 @@ def test_a_passage_that_occurs_once_is_replaced() -> None:
 
 
 @pytest.mark.parametrize(
-    ("text", "match"), [("Am Am", "mehrmals"), ("G D", "nicht vor")]
+    ("text", "match"), [("Am Am", "2 times"), ("G D", "not in the sheet")]
 )  # fmt: skip
 def test_a_passage_twice_or_missing_is_refused(text: str, match: str) -> None:
     with pytest.raises(ValueError, match=match):
