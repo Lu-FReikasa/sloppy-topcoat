@@ -10,6 +10,7 @@
 // - in the narrow layout every control of the memory page, the instructions page with its persona
 //   questionnaire and the Machines table is a touch target of at least 40 px (touch.css, #601; the
 //   old `npm run layout` measured these until #208).
+// - the first-run dialog of a new person lies above the page, whatever the page positions (#1002).
 //
 //   npm run build && npm run shell-layout      (needs the `playwright` package and a Chromium)
 //
@@ -151,6 +152,20 @@ function measureMenu() {
   };
 }
 
+/** Runs in the page: what lies over the open dialog, looked at in a grid of points. */
+function overDialog() {
+  const dialog = document.querySelector("[role='dialog']");
+  if (!dialog) return ["there is no dialog"];
+  const r = dialog.getBoundingClientRect();
+  const over = new Set();
+  for (let y = Math.max(r.top, 0) + 4; y < Math.min(r.bottom, window.innerHeight); y += 12)
+    for (let x = Math.max(r.left, 0) + 4; x < Math.min(r.right, window.innerWidth); x += 12) {
+      const hit = document.elementFromPoint(x, y);
+      if (hit && !dialog.contains(hit)) over.add(`${hit.tagName.toLowerCase()}.${String(hit.className).split(" ")[0]}`);
+    }
+  return [...over];
+}
+
 /** Clicks like a person; false when something else covers it (that is the finding). */
 const tap = (page, sel) => page.click(sel, { timeout: 2000 }).then(() => true, () => false);
 const focusOn = (page, sel) => page.evaluate((s) => !!document.activeElement?.matches(s), sel);
@@ -212,6 +227,7 @@ try {
         localStorage.setItem("topcoat.devToken", "t");
         localStorage.setItem("topcoat.shell", "nav");
       });
+      let firstRun = false; // a person who has not seen the questionnaire yet
       const page = await ctx.newPage();
       watchCsp(page, (m) => problems.push(`content security policy: ${m}`));
       await page.route("**/api/**", (route) => {
@@ -220,6 +236,7 @@ try {
         let body = NODE_ROUTES[path] ?? JSON_ROUTES[path];
         if (path === "/api/me") body = { ...body, name: NAME, language: lang };
         if (path === "/api/ui/bootstrap") body = withTargetPages({ ...body, prefs: { ...body.prefs, look } });
+        if (path === "/api/personas" && firstRun) body = { ...body, wizard: { state: null, show: true, banner: false } };
         return route.fulfill({ status: body === undefined ? 404 : 200, contentType: "application/json", body: JSON.stringify(body ?? {}) });
       });
       await page.goto(`${base}#/w/dev`);
@@ -323,6 +340,19 @@ try {
           }
           for (const t of await page.evaluate(smallTargets, 40)) fail(`${where} ${p.key}`, t);
         }
+
+      // a new person's first page: the questionnaire opens by itself, before the page in the document
+      firstRun = true;
+      for (const hash of ["#/settings", "#/w/memory"]) {
+        await page.goto("about:blank"); // a changed hash alone does not start the app again
+        await page.goto(`${base}${hash}`);
+        const opened = await page.waitForSelector("[role='dialog'] input[type='radio']", { timeout: 10000 }).then(() => true, () => false);
+        await page.waitForTimeout(250); // the page behind it draws its controls
+        await shot(`first-run-${hash.replace(/\W+/g, "")}`);
+        runs++;
+        if (!opened) fail(`${where} first run ${hash}`, "the questionnaire does not open");
+        else for (const el of await page.evaluate(overDialog)) fail(`${where} first run ${hash}`, `${el} lies over the dialog`);
+      }
       await ctx.close();
     }
   }
