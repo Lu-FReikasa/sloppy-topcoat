@@ -66,6 +66,8 @@ same hub service as the GUI ("Tool nodes").
 - **Live progress.** SSE events `agent_task {id, status, step_count}` and `agent_step {task_id, seq}`
   on `/api/stream`, delivered **only to the owner's streams** (the event carries a hub-internal
   `_user` that is filtered out and never sent); the GUI refetches on them and polls as a safety net.
+  `agent_progress {task_id, phase, ahead?, node?}` tells the place in the queue (`queued`), a machine that is
+  woken (`waking`) or loads the model (`loading`), and that this is over (`running`).
 
 ### Proposals and confirmed execution (E3-01b, ARCHITECTURE D43)
 The agent never changes anything. After a diagnosis it may attach **proposals**; a proposal runs
@@ -913,6 +915,9 @@ oldest first (at most 50; 404 for a conversation that is not the person's): `id`
 stands after the last message written before it), `summary` (a finished order's result as `result_forms.for_secretary`
 lets it into the secretary's conversation, else `null`), `withheld` (the private kinds the filter found),
 `direct_conversation_id` and `release_for`: the order's task when it proposed a folder release (D137), else `null`.
+An order at work carries `step {code, node}`: `queued`, `waking`, `loading`, `reading`, `writing` or `working`.
+The event `order_changed {id, conversation_id, status}` on the GUI stream says that an order was made or changed
+its state, once that is stored.
 The GUI shows that task's `folder_release` card on the work card (`GET /api/agent/tasks/{id}/proposals`, only that
 kind), so the card stands where the person asked; the click binds the release to this conversation (the employee's
 task carries no conversation itself: `folder_releases.conversation_of` finds it through the order), and the next
