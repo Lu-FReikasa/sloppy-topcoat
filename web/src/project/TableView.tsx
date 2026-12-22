@@ -110,6 +110,7 @@ export function TableView({
                 <button
                   type="button"
                   className="project-open"
+                  data-node-id={n.id}
                   onClick={() => onOpen(n.id)}
                 >
                   {n.title}
