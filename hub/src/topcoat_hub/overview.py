@@ -27,7 +27,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import build_info, kb_proposals, sheet_proposals
 from topcoat_hub import overview_titles as titles
-from topcoat_hub.inbox import ERROR_KINDS, InboxStore, item_view
+from topcoat_hub.inbox import (
+    DECIDED_AT_SOURCE,
+    ERROR_KINDS,
+    ORDER_KINDS,
+    InboxStore,
+    item_view,
+)
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.models import (
     InboxItem,
@@ -41,8 +47,6 @@ from topcoat_hub.models import (
 from topcoat_hub.project_base import owned
 
 LAB_FINDING = "lab_finding"
-# the inbox kinds that :func:`waiting` reads from their own place; their items say nothing new
-READ_AT_SOURCE = frozenset({"memory_question", "proposal", "instruction_proposal"})
 # what the inbox holds that asks for the person's attention: a failure, a stop, a reminder
 NOTICES = (ERROR_KINDS - {LAB_FINDING, "review_hint"}) | {
     "fix_blocked",
@@ -130,11 +134,35 @@ def _proposal_app(p: dict[str, Any]) -> str:
     return "dev" if str(p["capability"]).startswith("repo.") else "admin"
 
 
-async def _proposals(proposals: Any, user_id: uuid.UUID, lang: str) -> list[Waiting]:
+async def _task_akten(
+    db: AsyncSession, user_id: uuid.UUID, task_ids: set[str]
+) -> dict[str, Project]:
+    """The Akte each of these runs works for: the one that holds the message or task it carries."""
+    if not task_ids:
+        return {}
+    rows = await db.execute(
+        select(ProjectNode.task_id, Project)
+        .join(Project, Project.id == ProjectNode.project_id)
+        .where(
+            owned(ProjectNode, user_id),
+            owned(Project, user_id),
+            ProjectNode.task_id.in_([uuid.UUID(t) for t in task_ids]),
+        )
+        .order_by(Project.confidential)  # a run in two Akten: the confidential one counts
+    )
+    return {str(task): project for task, project in rows.all()}
+
+
+async def _proposals(
+    db: AsyncSession, proposals: Any, user_id: uuid.UUID, lang: str
+) -> list[Waiting]:
     if proposals is None:
         return []
-    return [
-        Waiting(
+    rows = await proposals.pending(user_id)
+    akten = await _task_akten(db, user_id, {p["task_id"] for p in rows if p["task_id"]})
+    out = []
+    for p in rows:
+        entry = Waiting(
             "proposal",
             p["id"],
             titles.proposal(p, lang),
@@ -145,8 +173,8 @@ async def _proposals(proposals: Any, user_id: uuid.UUID, lang: str) -> list[Wait
             open={"module": "page.tasks", "props": {"id": p["task_id"]}} if p["task_id"] else {},
             card=p,
         )
-        for p in await proposals.pending(user_id)
-    ]
+        out.append(_in_akte(entry, akten.get(p["task_id"] or ""), lang))
+    return out
 
 
 async def _memory(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[Waiting]:
@@ -180,7 +208,9 @@ async def _memory(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[Waiti
 async def _change_sets(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[Waiting]:
     rows = await db.execute(
         select(ProjectChangeSet, Project)
-        .outerjoin(Project, Project.id == ProjectChangeSet.project_id)
+        .outerjoin(
+            Project, and_(Project.id == ProjectChangeSet.project_id, owned(Project, user_id))
+        )
         .where(
             owned(ProjectChangeSet, user_id),
             ProjectChangeSet.status == "pending",
@@ -260,9 +290,17 @@ async def _messages(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[Wai
 
 
 async def _fixes(db: AsyncSession, fixes: Any, user_id: uuid.UUID, lang: str) -> list[Waiting]:
+    """Only what the click can roll out: not a fix made on other code, and not one the roll-out
+    refuses for what it changes (the security core); its issue shows those."""
+    from topcoat_hub.issue_fixes import rollout_refusal
+
     if fixes is None:
         return []
-    found = [f for f in await passed_fixes(db, fixes, user_id) if f.refusal is None]
+    found = [
+        f
+        for f in await passed_fixes(db, fixes, user_id)
+        if f.refusal is None and rollout_refusal(f.row) is None
+    ]
     projects = {
         p.id: p
         for p in await db.scalars(
@@ -309,10 +347,43 @@ async def _asked_back(db: AsyncSession, user_id: uuid.UUID, order_ids: set[str])
     return {str(i) for i in rows}
 
 
-def _notice(i: InboxItem, lang: str) -> Waiting:
+def _project_of(i: InboxItem) -> str | None:
+    """The id of the Akte an inbox item leads to."""
+    props = (i.ref or {}).get("props")
+    return props.get("project") if isinstance(props, dict) else None
+
+
+async def kept_items(db: AsyncSession, user_id: uuid.UUID) -> list[InboxItem]:
+    """What the inbox's table keeps open, without what belongs to a deleted Akte."""
+    items = await InboxStore(db, user_id).open_items()
+    akten = await item_akten(db, user_id, items)
+    return [
+        i
+        for i in items
+        if (key := _project_of(i)) is None or (key in akten and akten[key].trashed_at is None)
+    ]
+
+
+async def item_akten(
+    db: AsyncSession, user_id: uuid.UUID, items: Sequence[InboxItem]
+) -> dict[str, Project]:
+    ids = {uuid.UUID(key) for i in items if (key := _project_of(i))}
+    if not ids:
+        return {}
+    rows = await db.scalars(select(Project).where(owned(Project, user_id), Project.id.in_(ids)))
+    return {str(p.id): p for p in rows}
+
+
+def _closed(i: InboxItem, akte: Project | None) -> bool:
+    """Whether the item's own words must not stand open: it belongs to a confidential Akte. The
+    items of an Akte's orders name only the Akte already (``inbox._order_title``)."""
+    return akte is not None and akte.confidential and i.kind not in ORDER_KINDS
+
+
+def _notice(i: InboxItem, project: Project | None, lang: str) -> Waiting:
     ref = i.ref or {}
-    akte = ref.get("akte")
-    return Waiting(
+    akte = {"id": str(project.id), "title": project.title} if project is not None else None
+    entry = Waiting(
         "notice",
         str(i.id),
         titles.inbox_item(i.kind, i.title, i.application, lang),
@@ -320,42 +391,41 @@ def _notice(i: InboxItem, lang: str) -> Waiting:
         i.summary if i.kind == "project_digest" else titles.clip(i.summary, SUMMARY),
         application=i.application,
         created_at=i.created_at,
-        akte={"id": str(akte["id"]), "title": str(akte["title"])} if akte else None,
+        akte=akte,
         open={k: ref[k] for k in ("module", "props") if k in ref},
         card=i,
     )
-
-
-async def _kept(db: AsyncSession, user_id: uuid.UUID) -> Sequence[InboxItem]:
-    return await InboxStore(db, user_id).open_items()
+    return _in_akte(entry, project, lang) if _closed(i, project) else entry
 
 
 async def waiting(
     db: AsyncSession,
     user_id: uuid.UUID,
     lang: str,
+    kept: Sequence[InboxItem],
+    akten: dict[str, Project],
     *,
     proposals: Any | None = None,
     fixes: Any | None = None,
-    kept: Sequence[InboxItem] | None = None,
 ) -> list[Waiting]:
     """Everything that waits for the person: decisions first, then failures and reminders, the
-    newest first in each. Never cut: a count of a cut list would be wrong."""
+    newest first in each. Never cut: a count of a cut list would be wrong. ``kept`` and ``akten``
+    are :func:`kept_items` and their Akten (:func:`item_akten`)."""
     decisions = [
-        *await _proposals(proposals, user_id, lang),
+        *await _proposals(db, proposals, user_id, lang),
         *await _messages(db, user_id, lang),
         *await _change_sets(db, user_id, lang),
         *await _fixes(db, fixes, user_id, lang),
         *await _memory(db, user_id, lang),
     ]
-    items = [
-        i for i in (kept if kept is not None else await _kept(db, user_id)) if i.kind in NOTICES
-    ]
+    items = [i for i in kept if i.kind in NOTICES]
     told = await _asked_back(
         db, user_id, {i.source_ref for i in items if i.kind == "order_waiting" and i.source_ref}
     )
     notices = [
-        _notice(i, lang) for i in items if not (i.kind == "order_waiting" and i.source_ref in told)
+        _notice(i, akten.get(_project_of(i) or ""), lang)
+        for i in items
+        if not (i.kind == "order_waiting" and i.source_ref in told)
     ]
 
     def newest(entry: Waiting) -> float:
@@ -367,12 +437,19 @@ async def waiting(
     ]
 
 
-def done(kept: Sequence[InboxItem], lang: str) -> list[dict[str, Any]]:
+def done(kept: Sequence[InboxItem], akten: dict[str, Project], lang: str) -> list[dict[str, Any]]:
     """What ended and was not looked at yet, the newest first (``kept`` is in that order)."""
+
+    def told(i: InboxItem) -> dict[str, str]:
+        akte = akten.get(_project_of(i) or "")
+        if akte is not None and _closed(i, akte):
+            return {"title": akte.title, "summary": ""}
+        return {"title": titles.inbox_item(i.kind, i.title, i.application, lang)}
+
     return [
-        {**item_view(i), "title": titles.inbox_item(i.kind, i.title, i.application, lang)}
+        {**item_view(i), **told(i)}
         for i in kept
-        if i.kind not in NOTICES and i.kind not in READ_AT_SOURCE and i.kind != LAB_FINDING
+        if i.kind not in NOTICES and i.kind not in DECIDED_AT_SOURCE and i.kind != LAB_FINDING
     ]
 
 

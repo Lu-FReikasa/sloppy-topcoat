@@ -5,6 +5,7 @@ under a title a person understands, it is decided at the route of its card, and 
 look also checks that the number in the navigation is the length of the list."""
 
 import asyncio
+import json
 import re
 import uuid
 from datetime import timedelta
@@ -24,11 +25,11 @@ from tests.test_project_mandates import order_args, planner
 from tests.test_project_review import Queue
 from tests.test_sheet_proposals import _add, _sheet, _text, propose
 from tests.users import make_user
-from topcoat_hub import clock, issue_fixes, overview, overview_titles
+from topcoat_hub import clock, inbox, issue_fixes, overview, overview_titles
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.message_service import MessageService
-from topcoat_hub.models import DEV_ADMIN_ID, AgentProposal, InboxItem
+from topcoat_hub.models import DEV_ADMIN_ID, AgentProposal, InboxItem, IssueFix, ProjectNode
 from topcoat_hub.project_changesets import ChangeSetStore
 from topcoat_hub.project_events import SYSTEM, Actor
 from topcoat_hub.project_store import ProjectStore
@@ -97,23 +98,23 @@ def test_a_sheet_change_waits_and_is_saved_from_here(
     assert gone(client, p.id)
 
 
-def test_an_action_on_a_machine_waits_and_can_be_refused(client: TestClient) -> None:
+async def _restart(client: TestClient, task_id: uuid.UUID | None = None) -> uuid.UUID:
     now = clock.hub_now()
+    async with client.app.state.sessionmaker() as db:
+        row = AgentProposal(
+            id=uuid.uuid4(), user_id=DEV_ADMIN_ID, kind="capability", node_name="vm-docker",
+            capability="docker.restart", input={"container": "web"}, content_hash="h",
+            reason="web ran out of memory", effect="restarts web", who_notices="", way_back="",
+            evidence=[], status="pending", created_at=now, task_id=task_id,
+            expires_at=now + timedelta(minutes=30),
+        )  # fmt: skip
+        db.add(row)
+        await db.commit()
+        return row.id
 
-    async def make() -> uuid.UUID:
-        async with client.app.state.sessionmaker() as db:
-            row = AgentProposal(
-                id=uuid.uuid4(), user_id=DEV_ADMIN_ID, kind="capability", node_name="vm-docker",
-                capability="docker.restart", input={"container": "web"}, content_hash="h",
-                reason="web ran out of memory", effect="restarts web", who_notices="", way_back="",
-                evidence=[], status="pending", created_at=now,
-                expires_at=now + timedelta(minutes=30),
-            )  # fmt: skip
-            db.add(row)
-            await db.commit()
-            return row.id
 
-    pid = client.portal.call(make)
+def test_an_action_on_a_machine_waits_and_can_be_refused(client: TestClient) -> None:
+    pid = client.portal.call(_restart, client)
     entry = waits(client, "proposal", pid)
     assert entry["title"] == "vm-docker: restart the container web"
     assert entry["expires_at"] and entry["summary"] == "web ran out of memory"
@@ -193,6 +194,16 @@ async def test_a_passed_fix_waits_for_the_roll_out(
     monkeypatch.setattr(issue_fixes.build_info, "BUILD", "643dde6-overlay")
     entry = waits(client, "fix", fix.id)
     assert entry["title"] == f"Roll out the fix for {issue.number} Fenster springt"
+    async with client.app.state.sessionmaker() as db:  # the roll-out refuses the security core
+        row = await db.get(IssueFix, fix.id)
+        whole = row.diff
+        core = "hub/src/topcoat_hub/auth.py"
+        assert issue_fixes.core_paths(f"--- a/{core}\n")
+        row.diff = whole + f"\ndiff --git a/{core} b/{core}\n--- a/{core}\n+++ b/{core}\n"
+        await db.commit()
+        assert gone(client, fix.id)
+        row.diff = whole
+        await db.commit()
     _, member = make_user(TEST_DB_URL, f"m{uuid.uuid4().hex[:6]}")
     assert look(client, who=member)["waiting"] == []  # only an admin rolls out
     post(
@@ -277,6 +288,29 @@ async def test_a_failure_waits_until_it_was_seen_and_stays_away(client: TestClie
     assert gone(client, entry["ref_id"])  # the failed task still stands; it was seen
 
 
+def test_what_was_settled_before_settled_meant_read_does_not_wait(client: TestClient) -> None:
+    item = add_item(kind="handover_failed", title="Hand-over failed: tariffs", urgent=True)
+    assert not gone(client, item)
+    with create_engine(TEST_DB_URL).begin() as conn:
+        conn.execute(text("UPDATE inbox_items SET resolved_at = now() WHERE id = :i"), {"i": item})
+    assert gone(client, item)
+
+
+def test_the_inbox_cannot_put_an_undecided_proposal_away(client: TestClient) -> None:
+    client.portal.call(_restart, client)
+    [item] = client.get("/api/inbox", headers=AUTH).json()["items"]
+    post(client, f"/api/inbox/{item['id']}/resolve")
+    [again] = client.get("/api/inbox", headers=AUTH).json()["items"]
+    assert again["id"] == item["id"] and again["unresolved"]
+
+
+async def test_two_looks_at_once_make_one_item(client: TestClient) -> None:
+    await _failed_task(client, "Compare two heat pumps")
+    sm = client.app.state.sessionmaker
+    changed = await asyncio.gather(*(inbox.sync(sm, DEV_ADMIN_ID) for _ in range(6)))
+    assert sorted(changed) == [False] * 5 + [True]
+
+
 # --- the list as a whole --------------------------------------------------------------------------
 
 
@@ -325,8 +359,50 @@ async def test_a_confidential_akte_is_named_and_nothing_of_it(
     assert entry["summary"] == ""
 
 
+def _in_akte(project: Any, **kw: Any) -> str:
+    """An item of the inbox's table that leads into an Akte."""
+    item = add_item(**kw)
+    ref = json.dumps({"module": "page.project", "props": {"project": str(project.id)}})
+    with create_engine(TEST_DB_URL).begin() as conn:
+        conn.execute(
+            text("UPDATE inbox_items SET ref = CAST(:r AS jsonb) WHERE id = :i"),
+            {"r": ref, "i": item},
+        )
+    return item
+
+
+async def test_reminders_results_and_actions_of_a_confidential_akte_say_nothing_of_it(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store, "Doctor")
+    reminder = _in_akte(project, kind="project_reminder", title="Blood test", summary="Doctor 1")
+    result = _in_akte(project, kind="task_done", title="Blood test compared", summary="All fine")
+    order = _in_akte(project, kind="order_failed", title="Doctor")
+    task = await _failed_task(client, "Blood test")
+    node = await store.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Blood test")
+    async with client.app.state.sessionmaker() as db:
+        (await db.get(ProjectNode, node.id)).task_id = task
+        await db.commit()
+    action = await _restart(client, task)
+    assert waits(client, "notice", reminder)["title"] == "Reminder: Blood test"
+    assert waits(client, "proposal", action)["akte"]["title"] == "Doctor"
+    with create_engine(TEST_DB_URL).begin() as conn:
+        conn.execute(
+            text("UPDATE projects SET confidential = true WHERE id = :i"), {"i": project.id}
+        )
+    for kind, ref in (("notice", reminder), ("proposal", action)):
+        entry = waits(client, kind, ref)
+        assert entry["title"] == "Doctor: something waits for you in this confidential case"
+        assert entry["summary"] == ""
+    assert waits(client, "notice", order)["title"] == "An order failed: Doctor"
+    [told] = [i for i in look(client)["done"] if i["id"] == result]
+    assert (told["title"], told["summary"]) == ("Doctor", "")
+
+
 async def test_nothing_of_a_deleted_akte_waits(client: TestClient, store: ProjectStore) -> None:
     project = await akte(store)
+    reminder = _in_akte(project, kind="project_reminder", title="Call the installer")
+    assert not gone(client, reminder)
     asked = await store.with_actor(SYSTEM).create_node(
         DEV_ADMIN_ID, project.id, kind="report", report_kind="question", title="Which one?"
     )
@@ -337,7 +413,7 @@ async def test_nothing_of_a_deleted_akte_waits(client: TestClient, store: Projec
         conn.execute(
             text("UPDATE projects SET trashed_at = now() WHERE id = :i"), {"i": project.id}
         )
-    assert gone(client, asked.id) and gone(client, row.id)
+    assert gone(client, asked.id) and gone(client, row.id) and gone(client, reminder)
 
 
 def _lab(*findings: dict[str, Any]) -> InboxItem:

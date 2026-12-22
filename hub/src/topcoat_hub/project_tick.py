@@ -324,7 +324,13 @@ class ReminderTick:
                 return False
             rows = (
                 await db.execute(
-                    select(Project.title, ProjectNode.number, ProjectNode.title, ProjectNode.due_at)
+                    select(
+                        Project.title,
+                        ProjectNode.number,
+                        ProjectNode.title,
+                        ProjectNode.due_at,
+                        Project.confidential,
+                    )
                     .join(Project, Project.id == ProjectNode.project_id)
                     .where(*overdue)
                     .order_by(ProjectNode.due_at, ProjectNode.number)
@@ -332,8 +338,10 @@ class ReminderTick:
                 )
             ).all()
             lines = [
-                f"{p} {n}: {t} (due {d.astimezone(local.tzinfo).date().isoformat()})"
-                for p, n, t, d in rows
+                # a task of a confidential Akte is named by its number only (D65, D138)
+                (f"{p} {n}" if secret else f"{p} {n}: {t}")
+                + f" (due {d.astimezone(local.tzinfo).date().isoformat()})"
+                for p, n, t, d, secret in rows
             ]
             if count > len(lines):
                 lines.append(f"… and {count - len(lines)} more")
