@@ -23,6 +23,17 @@ from topcoat_hub.chat_tools import asks_to_wake, delegated_to
         ("Wann wurde node-b geweckt?", False),
         ("Warum weckst du node-b nachts?", False),
         ("node-b läuft nicht, was ist los?", False),
+        ("Kannst du node-b eigentlich aufwecken?", True),
+        # the packet goes out without a click: a question about waking, a "not" or a later time
+        # sends nothing
+        ("Kannst du mir sagen, wie ich node-b wecken kann?", False),
+        ("Can you tell me how to wake node-b?", False),
+        ("Could you check why wake on LAN fails on node-b?", False),
+        ("Wake-on-LAN for node-b does not work", False),
+        ("Weck node-b nicht", False),
+        ("Kannst du node-b bitte nicht mehr wecken?", False),
+        ("Weck node-b morgen um 7", False),
+        ("Wake node-b in an hour", False),
         ("Weck node-b. " + "Und dann noch etwas anderes. " * 10, False),
     ],
 )
@@ -37,6 +48,15 @@ def test_the_employee_a_person_names() -> None:
     assert delegated_to("Die Verwaltung soll das prüfen.", titles) == "admin"
     assert delegated_to("Was macht die Verwaltung?", titles) is None
     assert delegated_to("Lass die Verwaltung schauen und frag die Recherche.", titles) is None
+    assert delegated_to("Can you ask Research to look at this?", titles) == "research"
+    for text in (  # the name is a plain word here, or nobody is told anything
+        "I have research to do on NAS drives",
+        "Do you have research about solar panels?",
+        "Ich frage die Verwaltung morgen selbst",
+        "Die Recherche soll kurz sein",
+        "Research should be short",
+    ):
+        assert delegated_to(text, titles) is None, text
 
 
 def test_waking_by_word_sends_the_signal_and_says_when_it_does_not_come_back(

@@ -1794,7 +1794,7 @@ class AgentLoop:
             s.caller.application == "sheets"
             and s.prompt.startswith("[request from ")
             and not s.order_nudged
-            and "sheets.message.send" not in s.used  # it asked back or said it cannot
+            and not s.answered  # it asked back or said it cannot (a refused result is no answer)
             and any(t.get("kind") == sheet_proposals.SHEET_EDIT for t in s.proposable)
             and not any("edit" in str(p.get("capability")) for p in _plain_proposals(f.proposals))
         ):

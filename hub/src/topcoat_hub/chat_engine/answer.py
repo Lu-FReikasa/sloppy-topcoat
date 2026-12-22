@@ -2142,8 +2142,11 @@ async def _plan_check(
     turn.released = await _waiting_releases(request, user, turn)
     if tools == "on":
         return "forced", None
-    if turn.looks and turn.application == "chat":
-        return "detected", None  # the routing decision: it needs something stored here
+    accepted = chat_tools.accepted_offer(turn.history)
+    if turn.looks and turn.application == "chat" and accepted is None:
+        # the routing decision: it needs something stored here. A "ja bitte" is no question of its
+        # own: below, the offer it accepts says what is looked at, or that nothing is
+        return "detected", None
     if turn.released:
         # never answered from the history (live D137: "the listing does not contain it")
         return "detected", None
@@ -2189,7 +2192,6 @@ async def _plan_check(
     ):
         # a fact of the world is looked up at once (the maintainer, 2026-11-12)
         return "detected", None
-    accepted = chat_tools.accepted_offer(turn.history)
     if accepted is not None and accepted.kind == "explain":
         # "ja bitte" to "soll ich dir erklären, wie …?": answered, not checked again (live
         # 2026-11-17: the same diagnosis ran again and ended with the same offer)
@@ -2465,6 +2467,10 @@ def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Ro
         return decision
     if decision is not None and decision.hands_on:
         return decision
+    if decision is not None and named in secretary.CHANGES_ONLY and not decision.changes:
+        # "frag Sheets, welcher Kapo …": an order there is a change or a failure, so the chat
+        # looks itself
+        return replace(decision, action="look")
     topic = decision.topic if decision is not None else ""
     return replace(
         decision or secretary.Route("answer"),
