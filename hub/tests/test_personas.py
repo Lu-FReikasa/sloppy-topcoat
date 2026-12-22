@@ -481,7 +481,7 @@ def test_every_template_text_is_a_function_of_its_blocks_only() -> None:
     # nothing in the rendered text of a template comes from anywhere but the data files (the
     # blocks and the persona plug-ins, #38)
     shipped = [m["persona"] for m in plugin_registry.shipped() if "persona" in m]
-    assert len(shipped) == 5
+    assert len(shipped) == 6
     for t in shipped:
         for lang in ("de", "en"):
             text_ = personas.render(t["components"], t["example"], lang).text
