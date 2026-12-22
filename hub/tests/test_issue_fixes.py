@@ -163,6 +163,7 @@ def test_every_module_that_checks_a_click_or_a_sign_in_is_core() -> None:
     [
         "hub/src/topcoat_hub/screen_reads.py",
         "hub/src/topcoat_hub/sheet_scope.py",
+        "hub/src/topcoat_hub/sheet_follow_up.py",
         "hub/src/topcoat_hub/chat_tools.py",
         "hub/src/topcoat_hub/blocks/bindings.py",
         "hub/src/topcoat_hub/ui/assets.py",

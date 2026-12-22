@@ -2008,6 +2008,7 @@ async def _reading_order(
         handed = await secretary.hand_on(
             service, user.uuid, user.is_admin, turn.conversation_id, decision,
             chat_message_id=turn.message_id, model=turn.pinned, project_id=akte,
+            from_person=user.is_person,
         )  # fmt: skip
     except (ValueError, ProjectError) as exc:
         return not_handed_on("de" if de else "en", str(exc), name)
@@ -2844,6 +2845,7 @@ async def _secretary_events(
                 model=turn.pinned,  # the worker's run keeps the pin (not a stand-in of the answer)
                 project_id=filed,  # D138 step 5: the order goes into the Akte the turn is filed in
                 brief=brief,
+                from_person=user.is_person,
             )  # fmt: skip
         except _AskFirst as ask:
             text = say["brief_ask"].format(who=who) + "\n" + "\n".join(f"- {q}" for q in ask.asked)
@@ -3500,6 +3502,8 @@ async def _checked_answer(
             offered = await _task_proposals(state, user.uuid, check.task_id)
             if offered:  # the card shows them with their buttons (their state is read live)
                 card = {**card, "proposals_for": str(check.task_id)}
+                if not _undecided([], offered):  # saved under the scope (D150): no click to ask for
+                    card["proposals_decided"] = True
         if card is not None:
             row = await _new_message(
                 request,

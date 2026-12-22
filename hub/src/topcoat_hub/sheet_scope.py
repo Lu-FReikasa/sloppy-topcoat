@@ -11,6 +11,8 @@ card it is without a scope.
 
 import re
 import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -19,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import clock, screen_reads, sheet_proposals
 from topcoat_hub.models import (
+    VOICE_ORIGIN,
     AgentEvidence,
     AgentProposal,
     AgentStep,
@@ -26,6 +29,8 @@ from topcoat_hub.models import (
     ChatImage,
     Conversation,
     Message,
+    Order,
+    ProjectNode,
     SheetRow,
     SheetScopeRow,
     User,
@@ -34,6 +39,9 @@ from topcoat_hub.sheets import chordpro
 from topcoat_hub.sheets.store import By, SheetStore
 
 DAYS = 30
+# what a scope covers. 1: a typed message to the chat that names the sheet. 2: also a follow-up, a
+# change handed to the employee Sheets and a spoken request. A scope keeps what its card said.
+NAMED, WIDER = 1, 2
 SHEET_SCOPE = "sheet_scope"  # the proposal kind
 CAPABILITY = "sheets.scope"  # the name the card and the model use
 DOCUMENT_WINDOW = "page.document"  # its text stands in the prompt (conversation_context.block)
@@ -49,18 +57,26 @@ SCHEMA: dict[str, Any] = {"type": "object", "additionalProperties": False, "prop
 _TEXTS: dict[str, dict[str, str]] = {
     "en": {
         "effect": "For 30 days, a change to one of your existing sheets is saved at once when you "
-        "ask for it in your own chat message and name the sheet. Never covered: deleting a sheet, "
-        "several sheets at once, a request that comes from a sheet, a web page or a timer. Those "
-        "wait for your click as before.",
+        "ask for it in your own message, typed or spoken, and name the sheet. Also covered: you go "
+        "on with the same sheet (\u201cand now capo 3\u201d) while the chat is about exactly one, "
+        "and the chat hands your request to the employee Sheets. For a spoken request the card "
+        "shows what was heard. Never covered: deleting or creating a sheet, several sheets at "
+        "once, a bare \u201cyes\u201d, a request that comes from a sheet, a web page or a timer, "
+        "and anything unclear. Those wait for your click as before.",
         "who_notices": "Only you: the chat shows each change with its diff and an undo.",
         "way_back": "Settings, Approvals: take it back at any time. Every change stays in the "
         "sheet's history and can be restored.",
     },
     "de": {
         "effect": "30 Tage lang wird eine Änderung an einem deiner vorhandenen Sheets sofort "
-        "gespeichert, wenn du sie in deiner eigenen Chatnachricht verlangst und das Sheet nennst. "
-        "Nie erfasst: ein Sheet löschen, mehrere Sheets auf einmal, ein Auftrag aus einem Sheet, "
-        "einer Webseite oder von einem Timer. Das wartet wie bisher auf deinen Klick.",
+        "gespeichert, wenn du sie in deiner eigenen Nachricht verlangst, getippt oder gesprochen, "
+        "und das Sheet nennst. Auch erfasst: Du machst am selben Sheet weiter (\u201eund jetzt "
+        "Kapo 3\u201c), solange es im Chat um genau eines geht, und der Chat gibt deinen "
+        "Auftrag an den Mitarbeiter Sheets weiter. Bei einem gesprochenen Auftrag zeigt die "
+        "Karte, was verstanden wurde. Nie erfasst: ein Sheet löschen oder anlegen, mehrere "
+        "Sheets auf einmal, ein bloßes \u201eja\u201c, ein Auftrag aus einem Sheet, einer "
+        "Webseite oder von einem Timer und alles, was unklar ist. Das wartet wie bisher auf "
+        "deinen Klick.",
         "who_notices": "Nur du: der Chat zeigt jede Änderung mit Diff und Rückgängig.",
         "way_back": "Einstellungen, Freigaben: jederzeit zurücknehmen. Jede Änderung steht im "
         "Verlauf des Sheets und lässt sich wiederherstellen.",
@@ -99,6 +115,7 @@ def texts(language: str | None) -> dict[str, str]:
 def view(row: SheetScopeRow) -> dict[str, Any]:
     return {
         "id": str(row.id),
+        "covers": row.covers,
         "created_at": row.created_at.isoformat(),
         "expires_at": row.expires_at.isoformat(),
         "revoked_at": row.revoked_at.isoformat() if row.revoked_at else None,
@@ -124,10 +141,17 @@ async def active(
 
 
 async def give(
-    sm: async_sessionmaker[AsyncSession], user_id: uuid.UUID, proposal_id: uuid.UUID | None = None
+    sm: async_sessionmaker[AsyncSession],
+    user_id: uuid.UUID,
+    proposal_id: uuid.UUID | None = None,
+    *,
+    covers: int = NAMED,
 ) -> dict[str, Any]:
     """The person's click: a new scope of ``DAYS`` days. It replaces the one before, so taking the
-    shown one back leaves none in force. The caller has checked that it is the person."""
+    shown one back leaves none in force. The caller has checked that it is the person. ``covers``:
+    the cases the clicked card named; a card from before the wider ones gives the narrow scope."""
+    if covers not in (NAMED, WIDER):
+        raise ValueError(f"no such scope: {covers}")
     async with sm() as db:
         # one click at a time: two would each end the scopes they see and leave two in force
         await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
@@ -136,6 +160,7 @@ async def give(
         row = SheetScopeRow(
             user_id=user_id,
             proposal_id=proposal_id,
+            covers=covers,
             created_at=now,
             expires_at=now + timedelta(days=DAYS),
         )
@@ -144,6 +169,17 @@ async def give(
         out = view(row)
         await db.commit()
         return out
+
+
+async def click(
+    sm: async_sessionmaker[AsyncSession],
+    user_id: uuid.UUID,
+    proposal_id: uuid.UUID,
+    shown: dict[str, Any],
+) -> dict[str, Any]:
+    """The click on the card of a proposed scope: it covers what the card named (``shown``, its
+    input). A card from before the wider cases named none of them."""
+    return await give(sm, user_id, proposal_id, covers=int(shown.get("covers") or NAMED))
 
 
 async def revoke(sm: async_sessionmaker[AsyncSession], user_id: uuid.UUID) -> None:
@@ -200,7 +236,7 @@ _INFINITIVE = re.compile(
 # What the request must name, by the kind of edit it then covers. "Take a look at ...", "write a
 # summary of ..." and "put ... on the setlist" are plain requests too, but for no change of the
 # text: without this, a line in the sheet itself could say what is saved.
-_NAMES_KIND = {
+NAMES_KIND = {
     "transpose": re.compile(
         r"\b(?:transpon\w*|transpos\w*|halbt[oö]n\w*|ganzt[oö]n\w*|semitones?|(?:half|whole)[\s-]+"
         r"(?:steps?|tones?)|ton|töne|tonart|key|höher|tiefer|higher|lower)\b",
@@ -229,7 +265,7 @@ _HELD_BACK = re.compile(
     r"aber|doch|lieber|vielleicht|eventuell|erst|später|morgen|but|maybe|perhaps|later|tomorrow|"
     r"warte|stopp?|lass\w*|wait|leave|keep|behalt\w*|vergiss|forget|undo|rückgängig|"
     r"bestätig\w*|confirm\w*|approv\w*|speicher\w*|sav(?:e|es|ed|ing)|"
-    r"mir|uns|me|us|"
+    r"mir|uns|me|us|ja|jap|jep|jo|nein|nee|yes|yeah|yep|yup|nope|"
     r"\w*list\w*|\w*übersicht|chart|summar\w*|zusammenfass\w*|cop(?:y|ies)|kopie\w*|"
     r"druck\w*|print\w*|pdf|export\w*|player|papierkorb|trash|sammlung|bibliothek|library|"
     r"collection|"
@@ -268,7 +304,7 @@ def names(message: str, title: str) -> bool:
     return bool(wanted) and f" {wanted} " in f" {_words(message)} "
 
 
-def _is_request(part: str) -> bool:
+def is_request(part: str) -> bool:
     """Whether one sentence of the message, with its closing sign, asks for a change."""
     asked = part.endswith("?")
     part = _POLITE.sub("", part.rstrip(".!? ").strip())
@@ -289,16 +325,32 @@ def asked_kinds(message: str, title: str) -> frozenset[str]:
     signs = r"[\W_]+".join(re.escape(w) for w in _words(title).split())
     text = re.sub(rf"(?<!\w){signs}(?!\w)", _THE_SHEET, text, flags=re.I)
     text = re.sub(r"[\"'„“”»«]\s*§\s*[\"'„“”»«]", _THE_SHEET, text)
-    text = _QUOTES.sub(_QUOTED, text)
-    if "§" not in text or _HELD_BACK.search(text) or _DELETE_SHEET.search(text):
+    text = without_quotes(text)
+    return kinds_of(text, is_request) if "§" in text else frozenset()
+
+
+def without_quotes(text: str) -> str:
+    """The message with a sign in place of each quoted passage."""
+    return _QUOTES.sub(_QUOTED, text)
+
+
+def deletes_a_sheet(text: str) -> bool:
+    """Whether the message asks to delete a sheet itself: no scope covers it."""
+    return bool(_DELETE_SHEET.search(text))
+
+
+def kinds_of(text: str, asks: Callable[[str], bool]) -> frozenset[str]:
+    """The kinds of edits ``text`` asks for: every sentence of it must be a request (``asks``) or a
+    courtesy. The sheet's title and the quoted passages stand in it as their signs."""
+    if _HELD_BACK.search(text) or deletes_a_sheet(text):
         return frozenset()
     parts = [p.strip() for p in re.findall(r"[^.!?\n]+[.!?]*", text) if p.strip()]
     requests = [p for p in parts if not _COURTESY.match(p.rstrip(".!? "))]
-    if not requests or not all(_is_request(p) for p in requests):
+    if not requests or not all(asks(p) for p in requests):
         return frozenset()
     if _WRITE.search(text) and "¤" not in text:
         return frozenset()
-    kinds = {kind for kind, named in _NAMES_KIND.items() if named.search(text)}
+    kinds = {kind for kind, named in NAMES_KIND.items() if named.search(text)}
     if _WHOLE_SHEET.search(text):
         kinds.discard("replace")
     return frozenset(kinds)
@@ -309,30 +361,83 @@ def asks_for_change(message: str, title: str) -> bool:
     return bool(asked_kinds(message, title))
 
 
-async def _asked(
-    db: AsyncSession, task: AgentTask, sheet: SheetRow, edits: list[dict[str, Any]]
-) -> Message:
-    """The person's own message this run answers, when it asks for such a change of exactly this
-    sheet. Raises :class:`NotCovered`."""
-    if task.via != "gui" or task.origin != "chat" or task.conversation_id is None:
+@dataclass(frozen=True)
+class Asked:
+    """Where a run's request comes from: the person's message, its chat, and the order to Sheets
+    that carried it, if one did."""
+
+    message: Message
+    chat: Conversation
+    order: Order | None = None
+
+
+async def _order_of(db: AsyncSession, task: AgentTask) -> Order:
+    """The order to the employee Sheets this run works on, handed on from the person's chat."""
+    from topcoat_hub.sheet_follow_up import SHEETS
+
+    row = (
+        await db.execute(
+            select(Order, ProjectNode.stats)
+            .join(ProjectNode, ProjectNode.id == Order.message_id)
+            .where(
+                ProjectNode.task_id == task.id,
+                ProjectNode.user_id == task.user_id,
+                Order.user_id == task.user_id,
+                Order.target == SHEETS,
+                Order.check_id.is_(None),
+            )
+            .limit(1)
+        )
+    ).first()
+    if row is None or task.application != SHEETS:
         raise NotCovered("the run was not started by the person's message in a chat")
+    order, stats = row
+    if order.asked_message_id is None or order.conversation_id is None:
+        raise NotCovered("the order does not name the person's message it came from")
+    if (stats or {}).get("retried"):
+        raise NotCovered("the order was tried again")
+    return order
+
+
+async def _request_of(db: AsyncSession, task: AgentTask) -> Asked:
+    """The person's own message this run answers, in the chat or through an order to Sheets."""
+    if task.via != "gui":
+        raise NotCovered("the run was not started by the person")
     if task.parent_id is not None or (task.scope or {}).get(screen_reads.SCOPE_KEY):
         raise NotCovered("the run read more than the person's message")
+    order = None if task.origin == "chat" and task.conversation_id else await _order_of(db, task)
+    chat = await db.get(Conversation, order.conversation_id if order else task.conversation_id)
+    if chat is None or chat.user_id != task.user_id:
+        raise NotCovered("the chat is gone")
     message = await db.scalar(
         select(Message)
         .where(
             Message.user_id == task.user_id,
-            Message.conversation_id == task.conversation_id,
+            Message.conversation_id == chat.id,
             Message.role == "user",
         )
         .order_by(Message.id.desc())
         .limit(1)
     )
-    # a dossier is a model's text, a spoken line may be anybody's (D127)
-    if message is None or message.kind != "say" or message.origin is not None:
-        raise NotCovered("the request is not a message the person typed")
-    if message.created_at > task.created_at:
+    # a dossier is a model's text
+    if message is None or message.kind != "say" or message.origin not in (None, VOICE_ORIGIN):
+        raise NotCovered("the request is not a message of the person")
+    if message.created_at > task.created_at or (order and message.id != order.asked_message_id):
         raise NotCovered("the person wrote again while the run worked")
+    return Asked(message, chat, order)
+
+
+async def _asked(
+    db: AsyncSession, task: AgentTask, sheet: SheetRow, edits: list[dict[str, Any]], covers: int
+) -> Asked:
+    """The request this run answers, when the person asks in it for such a change of exactly this
+    sheet and the scope covers the way they asked. Raises :class:`NotCovered`."""
+    from topcoat_hub import sheet_follow_up as wider
+
+    asked = await _request_of(db, task)
+    message = asked.message
+    if covers < WIDER and (asked.order is not None or message.origin is not None):
+        raise NotCovered("the person's permission covers only what they type to the chat itself")
     if await db.scalar(select(ChatImage.id).where(ChatImage.message_id == message.id).limit(1)):
         raise NotCovered("the message came with a picture, whose text is not the person's")
     titles = await db.scalars(
@@ -342,79 +447,111 @@ async def _asked(
     )
     if any(names(message.content, t) for t in titles):
         raise NotCovered("the person's message fits more than one sheet")
-    kinds = asked_kinds(message.content, sheet.title)
+    text = message.content if covers < WIDER else wider.spoken_to_the_chat(message.content)
+    kinds = asked_kinds(text, sheet.title)
+    if not kinds and covers >= WIDER and not names(text, sheet.title):
+        kinds = wider.follow_up_kinds(text)
+        if kinds:
+            await wider.only_sheet(db, task.user_id, asked.chat, message, sheet)
     if not kinds:
         raise NotCovered("the person's message does not plainly ask to change this sheet")
     if any(e.get("kind") not in kinds for e in edits):
         raise NotCovered("the change does more than the person's message asks for")
-    return message
+    return asked
 
 
-async def _read_only_this(db: AsyncSession, task: AgentTask, sheet_id: uuid.UUID) -> None:
-    """What the run read can carry somebody else's request: only the list of the sheets and this
-    sheet's own text may be among it. The check before it in the chat counts too, because its
-    sources stand in the run's prompt (chat_tools.earlier_for_task); it may have read any sheet."""
-    from topcoat_hub.sheet_tools import LIST_CAPABILITY, READ_CAPABILITY  # imports tools.py
-
-    async def sources(task_id: uuid.UUID) -> list[dict[str, Any]]:
-        rows = await db.scalars(
-            select(AgentEvidence.source).where(
-                AgentEvidence.task_id == task_id, AgentEvidence.user_id == task.user_id
-            )
+async def _sources(
+    db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID
+) -> list[dict[str, Any]]:
+    rows = await db.scalars(
+        select(AgentEvidence.source).where(
+            AgentEvidence.task_id == task_id, AgentEvidence.user_id == user_id
         )
-        return [row or {} for row in rows]
+    )
+    return [row or {} for row in rows]
 
-    for source in await sources(task.id):
-        capability, given = source.get("capability"), source.get("input")
-        if capability == LIST_CAPABILITY:
-            continue
-        read = str(given.get("id") or "").lower() if isinstance(given, dict) else ""
-        if capability != READ_CAPABILITY or read != str(sheet_id):
-            raise NotCovered("the run read something else than this sheet")
-    noted = await db.scalar(
+
+async def _noted(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) -> bool:
+    """Whether the run got a note while it worked."""
+    note = await db.scalar(
         select(AgentStep.id)
         .where(
-            AgentStep.task_id == task.id,
-            AgentStep.user_id == task.user_id,
+            AgentStep.task_id == task_id,
+            AgentStep.user_id == user_id,
             AgentStep.data["kind"].as_string() == "user_note",
         )
         .limit(1)
     )
-    if noted is not None:  # it may take the request back, and an API key can send one
-        raise NotCovered("the run got a note while it worked")
-    chat = await db.get(Conversation, task.conversation_id)
-    if chat is None or (chat.context or {}).get("module") == DOCUMENT_WINDOW:
+    return note is not None
+
+
+async def _read_only_this(
+    db: AsyncSession, task: AgentTask, sheet_id: uuid.UUID, asked: Asked
+) -> None:
+    """What the run read can carry somebody else's request: only the list of the sheets and this
+    sheet's own text may be among it. The same holds for what the chat read to write an order (the
+    order's text is a model's). The check before it in the chat counts too, because its
+    sources stand in the run's prompt (chat_tools.earlier_for_task); it may have read any sheet."""
+    from topcoat_hub.sheet_tools import LIST_CAPABILITY, READ_CAPABILITY  # imports tools.py
+
+    in_chat = select(AgentTask.id).where(
+        AgentTask.user_id == task.user_id,
+        AgentTask.conversation_id == asked.chat.id,
+        AgentTask.id != task.id,
+    )
+    runs = [task.id]
+    before = task.created_at
+    if asked.order is not None:
+        # everything the chat ran since the person's message went into the order
+        before = asked.message.created_at
+        runs += await db.scalars(in_chat.where(AgentTask.created_at > before))
+    for run in runs:
+        for source in await _sources(db, task.user_id, run):
+            capability, given = source.get("capability"), source.get("input")
+            if capability == LIST_CAPABILITY:
+                continue
+            read = str(given.get("id") or "").lower() if isinstance(given, dict) else ""
+            if capability != READ_CAPABILITY or read != str(sheet_id):
+                raise NotCovered("the run read something else than this sheet")
+        if await _noted(
+            db, task.user_id, run
+        ):  # it may take the request back, and an API key can send one
+            raise NotCovered("the run got a note while it worked")
+    if (asked.chat.context or {}).get("module") == DOCUMENT_WINDOW:
         raise NotCovered("the chat belongs to an open document, whose text the run saw")
     earlier = await db.scalar(
-        select(AgentTask.id)
-        .where(
-            AgentTask.user_id == task.user_id,
-            AgentTask.conversation_id == task.conversation_id,
-            AgentTask.id != task.id,
-            AgentTask.created_at <= task.created_at,
+        in_chat.where(
+            AgentTask.created_at <= before,
             select(AgentEvidence.id).where(AgentEvidence.task_id == AgentTask.id).exists(),
         )
         .order_by(AgentTask.created_at.desc())
         .limit(1)
     )
     if earlier is not None:
-        for source in await sources(earlier):
+        for source in await _sources(db, task.user_id, earlier):
             if source.get("capability") not in (LIST_CAPABILITY, READ_CAPABILITY):
                 raise NotCovered("the check before it in this chat read something else than sheets")
 
 
-async def _used_for(db: AsyncSession, task: AgentTask, message: Message) -> bool:
-    """Whether a change was already saved for this message, under the scope or by a click (an answer
-    made again would, for example, transpose twice)."""
+async def _used_for(db: AsyncSession, user_id: uuid.UUID, asked: Asked) -> bool:
+    """Whether a change was already saved for this message, under the scope or by a click, by the
+    chat or through an order (an answer made again would, for example, transpose twice)."""
+    from topcoat_hub.sheet_follow_up import order_runs
+
+    since = asked.message.created_at
+    chat = select(AgentTask.id).where(
+        AgentTask.user_id == user_id,
+        AgentTask.conversation_id == asked.chat.id,
+        AgentTask.created_at >= since,
+    )
+    runs = [*await db.scalars(chat), *await order_runs(db, user_id, asked.chat.id, since)]
     found = await db.scalar(
         select(AgentProposal.id)
-        .join(AgentTask, AgentTask.id == AgentProposal.task_id)
         .where(
-            AgentProposal.user_id == task.user_id,
+            AgentProposal.user_id == user_id,
             AgentProposal.kind == sheet_proposals.SHEET_EDIT,
             AgentProposal.status.in_(("running", "executed")),
-            AgentTask.conversation_id == task.conversation_id,
-            AgentTask.created_at >= message.created_at,
+            AgentProposal.task_id.in_(runs),
         )
         .limit(1)
     )
@@ -447,12 +584,13 @@ async def save(db: AsyncSession, p: AgentProposal) -> dict[str, Any]:
     store = SheetStore(db, p.user_id)
     sheet = await store.get(uuid.UUID(str(p.input.get("id") or "")), lock=True)
     edits = list(p.input.get("edits") or [])
-    message = await _asked(db, task, sheet, edits)
-    await _read_only_this(db, task, sheet.id)
-    if await _used_for(db, task, message):
+    asked = await _asked(db, task, sheet, edits, scope.covers)
+    message = asked.message
+    await _read_only_this(db, task, sheet.id, asked)
+    if await _used_for(db, task.user_id, asked):
         raise NotCovered("a change was already saved for this message")
     old = sheet.chordpro
-    by = By("agent", p.reason, task.conversation_id, message.id, p.id)
+    by = By("agent", p.reason, asked.chat.id, message.id, p.id)
     output = await sheet_proposals.write(store, sheet, p.input, by)
     if output["version"] == output["before"]:
         raise NotCovered("the sheet would stay as it is")
@@ -465,7 +603,12 @@ async def save(db: AsyncSession, p: AgentProposal) -> dict[str, Any]:
     return {
         "ok": True,
         "output": output,
-        "scope": {"id": str(scope.id), "message": message.id},
+        "scope": {
+            "id": str(scope.id),
+            "message": message.id,
+            # what the recognition understood, for the card: the person did not write it
+            **({"heard": message.content} if message.origin == VOICE_ORIGIN else {}),
+        },
         "at": scope.last_used_at.isoformat(),
     }
 
@@ -481,9 +624,15 @@ def saved_line(offered_cards: list[dict[str, Any]]) -> str:
     ]
     if not saved:
         return ""
+    spoken = (
+        " The request was spoken and may be misheard: name the sheet and what was changed."
+        if saved[0]["result"]["scope"].get("heard")
+        else ""
+    )
     return (
         "\n\nSaved (the hub's record): the change to the sheet this check proposed is already "
         "saved, because the person allowed sheet changes they ask for. The card under this answer "
         "shows the diff and an undo button. Say in one line what was changed and that it can be "
         "undone on the card; never say that it waits for a click or that nothing was changed."
+        + spoken
     )

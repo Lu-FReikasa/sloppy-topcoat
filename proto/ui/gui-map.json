@@ -1239,6 +1239,7 @@
         {"key":"settingsApp.core","kind":"section","en":"What the AI gets up front","de":"Was die KI vorab bekommt","help":{"en":"Read only: the key terms of your latest chats and the core, exactly as a new chat gets it.","de":"Nur lesbar: die Begriffe deiner letzten Chats und der Kern, genau wie ein neuer Chat ihn bekommt."}},
         {"key":"sheetScope.title","kind":"section","en":"Sheet changes you ask for","de":"Änderungen an Sheets, die du verlangst"},
         {"key":"sheetScope.give","kind":"button","en":"Allow for {{count}} days","de":"{{count}} Tage lang erlauben","section":"sheetScope.title"},
+        {"key":"sheetScope.widen","kind":"button","en":"Allow all of this for {{count}} days","de":"Alles davon für {{count}} Tage erlauben","section":"sheetScope.title"},
         {"key":"sheetScope.revoke","kind":"button","en":"Take back","de":"Zurücknehmen","section":"sheetScope.title"},
         {"key":"program.contract","kind":"section","en":"What {{title}} is for","de":"Wofür {{title}} da ist"},
         {"key":"program.frame","kind":"section","en":"Frame of this application","de":"Rahmen dieser Anwendung","help":{"en":"How the assistant of this application answers. It comes before your own style where they differ; the admin sets it.","de":"Wie der Assistent dieser Anwendung antwortet. Er geht deinem eigenen Stil vor, wo sie sich unterscheiden; der Admin legt ihn fest."}},

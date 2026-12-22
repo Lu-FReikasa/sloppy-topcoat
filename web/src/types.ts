@@ -1133,8 +1133,9 @@ export interface AgentProposal {
     ok: boolean;
     output?: unknown;
     error?: { code?: string; message?: string };
-    /** saved without a click, under the person's scope for sheet changes (D150) */
-    scope?: { id: string; message: number };
+    /** saved without a click, under the person's scope for sheet changes (D150); `heard`: what
+     *  the recognition understood of a spoken request */
+    scope?: { id: string; message: number; heard?: string };
     /** a started guide (desktop.guide, D131): its step events as the hub follows them */
     guide?: GuideProgress;
   } | null;

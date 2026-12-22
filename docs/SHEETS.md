@@ -19,7 +19,7 @@ its id.
 |---|---|
 | `sheets` | one sheet: `title`, `artist`, `instrument` (`guitar` / `piano`), `key`, `capo` (0-12), `capo_view`, `view_transpose` (-11..11), `version_note`, `chordpro` (the stored text), `version` (the number of that text in its history), `deleted_at` (set: in the trash), `sources` (what a research found, each as ChordPro of its own), `report_id` (the research report in the Ablage) |
 | `sheet_versions` | the history: every text a sheet had (`number`, `title`, `artist`, `key`, `capo`, `version_note`, `chordpro`), with `author`, `reason`, `at`, `restored_from`, and the `conversation_id`, `message_id` and `proposal_id` it came from |
-| `sheet_scopes` | the person's standing scope for sheet changes ([D150](decisions/D150.md)): `created_at`, `expires_at`, `revoked_at`, `uses`, `last_used_at`; at most one that is not revoked |
+| `sheet_scopes` | the person's standing scope for sheet changes ([D150](decisions/D150.md)): `covers` (1 or 2: the cases its card named), `created_at`, `expires_at`, `revoked_at`, `uses`, `last_used_at`; at most one that is not revoked |
 | `setlists` | the order of songs for one evening: `name` |
 | `setlist_items` | one song of a setlist, in `position` order: `sheet_id`, `newest` |
 
@@ -57,8 +57,11 @@ history is the texts *one* sheet had. The GUI calls it "History" ("Verlauf") and
   its history, or is deleted for good by the person. Nothing empties the trash by itself.
 
 **The scope for changes the person asks for** ([D150](decisions/D150.md)). With one click under Settings > Approvals the
-person lets the chat save a change to an existing sheet at once, for 30 days, when their own typed message asks
-for it and names the sheet. The decision lists the checks (`sheet_scope.py`). A change that fails one is the
+person lets the chat save a change to an existing sheet at once, for 30 days, when their own message asks
+for it and it is clear which sheet is meant: it names the sheet, or goes on with the only one the chat is about. The
+change may be handed to the employee Sheets, and the message may be spoken; the card then shows what was heard. A scope
+from before these cases covers only typed messages to the chat that name the sheet. The decision lists the checks
+(`sheet_scope.py`, `sheet_follow_up.py`). A change that fails one is the
 ordinary card, and the run's notes say which check it was. The card of a saved change offers the undo, which is a restore of the
 version before with the saved one as `base_version`.
 
