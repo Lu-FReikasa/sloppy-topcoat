@@ -30,7 +30,15 @@ from topcoat_hub.models import UiTemplate, UiTheme
 from topcoat_hub.ui.assets import AssetStore, resolve_css
 from topcoat_hub.ui.manifest import MOVED
 
-BUILTIN = ("terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard", "terminal-single", "ascii")
+BUILTIN = (
+    "terminal",
+    "leitstand",
+    "schreibtisch",
+    "terminal-nest",
+    "dashboard",
+    "terminal-single",
+    "ascii",
+)
 MAX_CSS = 40_000
 MAX_THEMES = 50
 _DATA_IMAGE = re.compile(r"^data:image/(png|jpeg|gif|webp|svg\+xml)[;,]", re.I)
