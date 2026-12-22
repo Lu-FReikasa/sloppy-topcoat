@@ -2680,8 +2680,8 @@ export class ApiClient {
     return this.request("GET", `/api/overview/running?language=${encodeURIComponent(language)}`);
   }
 
-  /** The length of the overview's waiting list. */
-  overviewCount(): Promise<{ waiting: number }> {
+  /** How many things wait, and how many failures and reminders were not seen yet. */
+  overviewCount(): Promise<import("../home/types").OverviewCount> {
     return this.request("GET", "/api/overview/count");
   }
 

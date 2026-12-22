@@ -2,7 +2,7 @@
 
 One test per kind, always the same story: the thing is made without a chat, it stands in its group
 under a title a person understands, it is decided at the route of its card, and it is gone. Every
-look also checks that the number in the navigation is the length of the group that waits."""
+look also checks that the navigation's number and dot are the lengths of their groups."""
 
 import asyncio
 import json
@@ -48,7 +48,7 @@ def look(client: TestClient, language: str = "en", who: dict[str, str] = AUTH) -
     assert r.status_code == 200, r.text
     data = r.json()
     n = client.get("/api/overview/count", headers=who).json()
-    assert n == {"waiting": len(data["waiting"])}
+    assert n == {"waiting": len(data["waiting"]), "notices": len(data["notices"])}
     for entry in every(data):
         assert not INTERNAL.search(entry["title"]), entry["title"]
     return data
