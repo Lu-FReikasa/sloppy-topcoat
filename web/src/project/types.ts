@@ -73,6 +73,8 @@ export interface Project {
   revision: number;
   created_at: string | null;
   updated_at: string | null;
+  /** The system project for messages nobody asked for: shown as "Not assigned" (ablagen.ts). */
+  inbox?: boolean;
 }
 
 /** A conversation that caused lines in a project's Verlauf (D138 step 2). */
@@ -212,6 +214,8 @@ export interface IssueFix {
     output?: string;
     job_id?: string;
     notes?: string[];
+    /** red tests of the run that are red on the live code too: they do not fail the fix */
+    known_red?: string[];
   } | null;
   rollout: {
     state?: string;

@@ -90,6 +90,10 @@ assistant*); empty means "Assistant" / "Assistent". A text of the catalogues nam
 There is no separate schema file: the hub clamps what comes in to this shape (`sanitize_desktop` in
 `hub/src/topcoat_hub/ui/prefs.py`).
 
+`planning` (false by default) shows the planning functions of the Akten page: calendar, Gantt, templates,
+reminders, estimates, start dates and column limits. The person switches it on the page under *Settings*. Off
+only hides them; what is stored stays.
+
 ## 4. Look
 
 Three looks, chosen in the person's menu (`look` in `ui_prefs`, clamped by the hub); the hue applies
