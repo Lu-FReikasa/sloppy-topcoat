@@ -352,7 +352,7 @@ export function MachineFiles({
             </form>
           )}
           <div className="files-tree" data-testid="machine-list">
-            {folder === null && shownRoots === null && id && (
+            {folder === null && shownRoots === null && id && !error && (
               <p className="muted">{t("files.loading")}</p>
             )}
             {folder === null && shownRoots?.length === 0 && (
