@@ -141,9 +141,12 @@ class Turn:
     # a thorough research started as a job: its watcher writes the progress and the end, so the
     # run must not settle the message (it would show "error" in between)
     research_job: bool = False
-    # a regenerate: the answer rows it replaces; they are deleted only once the new answer has its
-    # place (replace_old_answer), so a refusal (no node, queue full) leaves the old answer (C1)
+    # a regenerate: the answer rows it replaces; they are deleted only once a message of the new
+    # answer is stored (replace_old_answer), so a refusal (no node, queue full) or a stop before the
+    # first word leaves the old answer (C1, #1051). Until then the conversation hides them
+    # (AnswerRuns.hidden) and what this turn reads of it ends before them (``before``)
     replaces: list[int] = field(default_factory=list)
+    replaced: bool = False  # they are deleted
     # the person asks for a one-off folder release card (D137): the check proposes it
     release_asked: bool = False
     # the folders the person released by a card click in this conversation that no check has read
@@ -174,6 +177,11 @@ class Turn:
     image_data: dict[str, tuple[str, bytes]] = field(default_factory=dict)
     vision: dict[str, Any] | None = None
     vision_chunk: str = ""  # the activity note on it, sent right after ``meta``
+
+    @property
+    def before(self) -> int | None:
+        """The first message this turn replaces: what it reads of its conversation ends there."""
+        return min(self.replaces, default=None)
 
     @property
     def last_user_text(self) -> str:
@@ -406,12 +414,12 @@ def capabilities(_request: Request, memory_enabled: bool) -> chat.Capabilities:
 
 
 async def replace_old_answer(state: Any, user: CurrentUser, turn: Turn) -> None:
-    """A regenerate's new answer starts: now the old one goes (C1, not before the place)."""
-    if not turn.replaces:
+    """A message of a regenerate's new answer is stored: now the old one goes (C1, #1051)."""
+    if turn.replaced or not turn.replaces:
         return
     async with state.sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         for message_id in turn.replaces:
             await store.delete_message(turn.conversation_id, message_id)
         await db.commit()
-    turn.replaces = []
+    turn.replaced = True

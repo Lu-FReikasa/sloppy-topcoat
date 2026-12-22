@@ -4652,6 +4652,8 @@
     "testsSkipped": "{{n}} übersprungen",
     "testsNoFailure": "Kein fehlgeschlagener Test im Log: Der Lauf ist woanders gescheitert (Lint, Typprüfung, Absturz oder ein abgeschnittener Teil). Die vollständige Ausgabe zeigt, wo.",
     "firstFailure": "Erster Fehler:",
+    "knownRed_one": "Auch ohne diesen Fix rot, also nicht seine Schuld:",
+    "knownRed": "{{count}} Tests sind auch ohne diesen Fix rot, also nicht seine Schuld:",
     "testOutput": "Vollständige Testausgabe",
     "sameFailure": "{{count}}× derselbe Fehler",
     "output": "Ausgabe",
