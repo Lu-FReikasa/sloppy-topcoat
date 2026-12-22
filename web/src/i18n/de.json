@@ -1932,10 +1932,9 @@
       "current": "Aktuell",
       "stale": "Veraltet",
       "offline": "Offline: letzter bekannter Stand",
-      "never": "Noch nicht gelesen",
-      "unavailable": "Nicht angeboten"
+      "never": "Noch nicht gelesen"
     },
-    "unavailable": "Dieser Node bietet das Inventar nicht an: {{reason}}",
+    "unavailable": "{{name}} bietet kein Inventar an",
     "offlineLastKnown": "Der Node ist nicht verbunden. Gezeigt wird der letzte bekannte Stand, er kann sich geändert haben.",
     "staleNotice": "Der letzte Blick ist alt. Was hier steht, kann sich inzwischen geändert haben.",
     "sectionFailed": "{{section}} konnten beim letzten Blick nicht gelesen werden ({{reason}}). Die Liste zeigt, was vorher bekannt war.",

@@ -7,7 +7,16 @@ import type { AgentProposal, DevRepo } from "../types";
 
 /** Step one of a push (E6-01 S2): a commit message, then the card that shows the workshop's diff.
  *  Nothing leaves the workshop before the click on "Run" on that card. */
-export function PushPanel({ api, repo }: { api: ApiClient; repo: DevRepo }) {
+export function PushPanel({
+  api,
+  repo,
+  offline = false,
+}: {
+  api: ApiClient;
+  repo: DevRepo;
+  /** The workshop's node is not connected: the text stays, the diff cannot be read. */
+  offline?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -16,7 +25,7 @@ export function PushPanel({ api, repo }: { api: ApiClient; repo: DevRepo }) {
 
   async function propose(e: FormEvent) {
     e.preventDefault();
-    if (message.trim().length < 3) return;
+    if (offline || message.trim().length < 3) return;
     setBusy(true);
     setError(null);
     try {
@@ -52,7 +61,7 @@ export function PushPanel({ api, repo }: { api: ApiClient; repo: DevRepo }) {
         <button
           type="submit"
           className="primary"
-          disabled={busy || message.trim().length < 3}
+          disabled={busy || offline || message.trim().length < 3}
         >
           {t("repos.pushShow")}
         </button>
