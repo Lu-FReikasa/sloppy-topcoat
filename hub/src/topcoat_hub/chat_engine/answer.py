@@ -3513,7 +3513,9 @@ async def _checked_answer(
             cap = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
             notes = turn.segment_block[:cap] + notes
         notes = review + notes
-        prompt = chat.build_prompt(system, turn.history, budget, notes + chat.check_context(block))
+        notes += chat.check_context(block)
+        notes += chat.other_language_note(turn.language, turn.last_user_text)
+        prompt = chat.build_prompt(system, turn.history, budget, notes)
         payload: dict[str, Any] = {
             "model": turn.requested,
             "messages": prompt.messages,

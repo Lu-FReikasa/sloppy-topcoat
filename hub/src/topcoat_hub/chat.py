@@ -789,6 +789,17 @@ def review_context(findings: Sequence[dict[str, Any]]) -> str:
 CHECK_HEADER = "Server check for this message:"
 
 
+def other_language_note(setting: str, text: str) -> str:
+    """One line right before a message that is not in the person's own language. The rule stands
+    at the top of the prompt, but persona, rules and notes are in their language, and a small
+    model follows the mass of the text (live 2026-12-22). Empty when nothing is to be said."""
+    language = question_language(text)
+    if language is None or language == setting:
+        return ""
+    name = "German" if language == "de" else "English"
+    return f"(The next message is in {name}: answer in {name}.)\n"
+
+
 def check_context(block: str) -> str:
     """The server check's results as the block that precedes the user's message in its turn."""
     return f"{CHECK_HEADER}\n{block}\n\n{NOTES_FOOTER}\n"
