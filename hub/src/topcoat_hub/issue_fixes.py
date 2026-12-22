@@ -87,6 +87,8 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/web_access.py",
     "hub/src/topcoat_hub/security_headers.py",
     "hub/src/topcoat_hub/redaction.py",
+    # the secret patterns redaction and the audit rely on
+    "hub/src/topcoat_hub/memory_filter.py",
     "hub/src/topcoat_hub/nodeauth.py",
     "hub/src/topcoat_hub/tls.py",
     "hub/src/topcoat_hub/proposals.py",
@@ -109,6 +111,12 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/chat_tools.py",
     # the applications a saved program may reach
     "hub/src/topcoat_hub/blocks/bindings.py",
+    # what the person released for a time: an order's mandate, a folder (D83, D137)
+    "hub/src/topcoat_hub/project_mandates.py",
+    "hub/src/topcoat_hub/folder_releases.py",
+    "hub/src/topcoat_hub/api/folder_releases.py",
+    # what a guide may open and point at (D131)
+    "hub/src/topcoat_hub/desktop_guide.py",
     # uploads are decoded and re-encoded, and served in a sandbox
     "hub/src/topcoat_hub/ui/assets.py",
     "hub/src/topcoat_hub/api/assets.py",
@@ -126,6 +134,9 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/api/voice.py",
     "hub/src/topcoat_hub/api/vorhaben.py",
     "hub/migrations/",
+    # the deny lists and the pages a guide may open
+    "proto/desktop/",
+    "proto/files/",
     "web/src/auth.ts",
     # sends the card nonce with every confirming request
     "web/src/api/client.ts",

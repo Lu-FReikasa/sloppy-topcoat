@@ -158,10 +158,32 @@ def test_every_module_that_checks_a_click_or_a_sign_in_is_core() -> None:
     assert [p for p in checking if not fx.core_paths(f"diff --git a/{p} b/{p}\n")] == []
 
 
+# where a release of the person is still valid, or a deny list is read
+_LIMITS = re.compile(r"\.revoked_at\b|deny\.json|\bdeny\(")
+
+
+def test_every_module_that_reads_a_release_or_a_deny_list_is_core() -> None:
+    root = Path(__file__).resolve().parents[2]
+    package = root / "hub" / "src" / "topcoat_hub"
+    reading = sorted(
+        str(p.relative_to(root)).replace("\\", "/")
+        for p in package.rglob("*.py")
+        if _LIMITS.search(p.read_text(encoding="utf-8"))
+    )
+    for name in ("project_mandates", "folder_releases", "desktop_guide"):
+        assert f"hub/src/topcoat_hub/{name}.py" in reading  # the pattern still finds them
+    assert [p for p in reading if not fx.core_paths(f"diff --git a/{p} b/{p}\n")] == []
+
+
 @pytest.mark.parametrize(
     "path",
     [
         "hub/src/topcoat_hub/screen_reads.py",
+        "hub/src/topcoat_hub/memory_filter.py",
+        "hub/src/topcoat_hub/api/folder_releases.py",
+        "proto/desktop/deny.json",
+        "proto/desktop/settings-pages.json",
+        "proto/files/release-deny.json",
         "hub/src/topcoat_hub/chat_tools.py",
         "hub/src/topcoat_hub/blocks/bindings.py",
         "hub/src/topcoat_hub/ui/assets.py",
