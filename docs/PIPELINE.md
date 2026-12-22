@@ -92,6 +92,14 @@ itself writes new (`draft_checks.py`).
 Before the whole suite a quick check runs, one file at a time, the draft's own tests and the existing tests of the
 modules it edits (`quick_tests`, at most four files).
 
+A draft whose **edits do not fit the live code** (it quotes code that is not there, or the code moved on before the
+click) is always planned anew: a repair changes the draft it is given, and that one cannot be applied.
+
+**The workshop's own faults are not the draft's.** A node that is away, asleep or too slow, unsaved changes in the
+workshop, too many test runs at once, or a run whose database did not start leaves the draft waiting with the reason
+(`infra: ...`); no model is asked and nothing is counted. A workshop that a restart left in the middle of a draft or a
+try goes back to the live code at the next connect or draft, unless it holds changes that are not that draft's.
+
 A repair may also extend an existing test file that the failure names (a fake that must learn what the change asks of
 it), as long as no assertion goes. A new service class that nothing outside the tests builds is refused before any run
 and planned anew with the step that wires it in: green tests with mocks do not show that code ever runs.
