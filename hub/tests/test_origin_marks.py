@@ -42,6 +42,17 @@ def streamed(written: str, size: int = 1) -> str:
         ("Steht dort [doc: services/plex.md].", "Steht dort."),
         ("Siehe [web https://example.org/a].", "Siehe."),
         ("Der Dienst (siehe E1) läuft [E1].", "Der Dienst läuft."),
+        # what holds or joins marks only goes with them, and an emphasis stays one
+        ("Plex läuft (E1), (E2).", "Plex läuft."),
+        ("Plex läuft [live E1], [doc] und [web].", "Plex läuft."),
+        ("Plex läuft ([live E1], [doc]).", "Plex läuft."),
+        ("Plex läuft [live (E1)] und Jellyfin (live E1) auch.", "Plex läuft und Jellyfin auch."),
+        ("- **[live] (E1) Plex** läuft", "- **Plex** läuft"),
+        ("**Plex**[live] läuft", "**Plex** läuft"),
+        # the words of an assumption are its statement
+        ("Ursache [assumption: der RAM ist defekt].", "Ursache (der RAM ist defekt)."),
+        ("Alt [assumption, not verified].", "Alt (not verified)."),
+        ("[E7/9]Dust und (E7/9)", "[E7/9]Dust und (E7/9)"),
         # no marks: chords, links, table cells, brackets and code of the answer itself
         ("[E7]Dust in the [Am]wind", "[E7]Dust in the [Am]wind"),
         ("der Akkord (E9) und Feld (E12)", "der Akkord (E9) und Feld (E12)"),
@@ -68,6 +79,23 @@ def test_ordinary_text_is_not_held_back() -> None:
     f = CheckedFilter(SOURCES)
     assert f.feed("Der Dienst (seit gestern abend") == "Der Dienst (seit gestern abend"
     assert f.feed(" aktiv") == " aktiv"
+
+
+def test_a_model_that_repeats_its_marks_does_not_block_the_hub() -> None:
+    for piece in ("[live] ", "(E1), ", " ", "[live, "):
+        f = CheckedFilter(SOURCES)
+        start = time.monotonic()
+        for _ in range(4000):
+            f.feed(piece)
+        assert time.monotonic() - start < 10, piece
+
+
+def test_a_model_that_judges_the_answer_sees_what_was_assumed() -> None:
+    found = [{"from": "assumption", "items": ["Die Platte ist alt."], "more": 0}]
+    assert origin_marks.assumed_line({"origins": found}).endswith(
+        "not checked: Die Platte ist alt."
+    )
+    assert origin_marks.assumed_line(None) == origin_marks.assumed_line({"origins": []}) == ""
 
 
 def test_a_long_answer_is_filtered_quickly() -> None:

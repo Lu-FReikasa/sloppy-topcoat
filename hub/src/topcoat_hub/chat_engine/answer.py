@@ -3771,8 +3771,8 @@ async def _verify_answer(
         state.gateway,
         reviewer,
         turn.last_user_text,
-        # with its tags: an assumption that says so is no mistake
-        chat.strip_references(turn.written) or message["content"],
+        # as the person reads it, with what is listed as assumed: that is no mistake
+        message["content"] + origin_marks.assumed_line(message.get("report")),
         block,
         min_context=state.settings.agent_min_context,
     )

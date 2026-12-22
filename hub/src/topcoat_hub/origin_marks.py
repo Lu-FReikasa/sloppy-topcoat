@@ -26,13 +26,19 @@ _JOIN = r"(?:[ \t,;/&+\u2013-]|und\b|and\b)"
 _REFS = rf"{_REF}(?:{_JOIN}+E?\d{{1,2}})*"
 _TAG = r"(?:live|doc|web|assumption)"
 _WORD = r"(?:basis|quellen?|sources?|evidenz|evidence|belege?)"
-# [live] · [live E1, E2] · [live: E1] · [live, doc] · [doc: plex.md] · [web https://…]
+# the chord E7/9 is no pair of references
+_NO_CHORD = r"(?!E\d{1,2}/\d)"
+# [live] · [live E1, E2] · [live (E1)] · [live, doc] · [doc: plex.md] · [assumption, not verified]
+# · [web https://…]
 _TAGGED = (
-    rf"\[(?P<tag>{_TAG})\b(?:(?:{_JOIN}|:|{_REF}|(?:{_TAG}|{_WORD})\b)*"
-    r"|:[ \t]*(?P<named>[^\]\n]{1,150})|[ \t]+(?P<url>https?://[^\]\s]{1,150}))\]"
+    rf"\[(?P<tag>{_TAG})\b(?:(?:{_JOIN}|[:()]|{_REF}|(?:{_TAG}|{_WORD})\b)*"
+    r"|(?::|[ \t]*[,;\u2013\u2014]|[ \t]-[ \t])[ \t]*(?P<named>[^\]\n]{1,150})|[ \t]+(?P<url>https?://[^\]\s]{1,150}))\]"
 )
-_SEVERAL = rf"\[{_WORD}:?[ \t]+{_REFS}\]|\[{_REF}{_JOIN}+E?\d{{1,2}}(?:{_JOIN}+E?\d{{1,2}})*\]"
-_PAREN = rf"\((?:(?:siehe|see|vgl\.?|{_WORD}):?[ \t]+)?{_REFS}\)"
+_SEVERAL = (
+    rf"\[{_WORD}:?[ \t]+{_REFS}\]|\[{_NO_CHORD}{_REF}{_JOIN}+E?\d{{1,2}}(?:{_JOIN}+E?\d{{1,2}})*\]"
+)
+_LEADS = rf"(?:siehe|see|vgl\.?|live|doc|web|{_WORD})"
+_PAREN = rf"\((?:{_LEADS}[:,]?[ \t]+)?{_NO_CHORD}{_REFS}\)"
 _ONE = rf"\[{_REF}\]"
 
 
@@ -44,23 +50,26 @@ def _mark(at_the_end: bool) -> str:
     chord = "" if at_the_end else r"(?![(\w\[])"
     body = rf"{_TAGGED}{link}|{_SEVERAL}{link}|(?P<paren>{_PAREN})|(?P<one>{_ONE}){chord}"
     if at_the_end:
-        return rf"(?:\*\*?|_)?(?:{body})(?:\*\*?|_)?"
+        return rf"\(?(?:\*\*?|_)?(?:{body})(?:\*\*?|_)?\)?"
     return rf"[ \t]?(?P<em>\*\*|[*_])?(?:{body})(?(em)(?P=em))"
 
 
 _MARK = re.compile(_mark(False), re.I)
 # the end of a streamed text that may still be, or become, a mark
 _GROWING = re.compile(
-    rf"(?:[ \t]*(?:{_mark(True)}))*[ \t]*(?:\*\*?|_)?"
-    rf"(?:\[(?:[a-z]{{0,10}}|(?:{_TAG}|{_WORD})\b[^\]\n]{{0,160}}|E\d{{0,2}}[^\]\n]{{0,80}})"
-    rf"|\((?:[a-z.]{{0,8}}|(?:siehe|see|vgl\.?|{_WORD})[: \t][^)\n]{{0,80}}"
-    r"|E\d{0,2}[^)\n]{0,80}))?(?:\*\*?|_)?\Z",
+    rf"(?:[ \t]*(?:{_mark(True)})(?:[ \t]*(?:[,;/&+]|u(?:nd?)?|a(?:nd?)?))?)*[ \t]*(?:\*\*?|_)?"
+    rf"(?:\(?(?:\*\*?|_)?\[(?:[a-z]{{0,10}}|(?:{_TAG}|{_WORD})\b[^\]\n]{{0,160}}|E\d{{0,2}}[^\]\n]{{0,80}})"
+    rf"|\((?:[a-z.]{{0,8}}|{_LEADS}[:, \t][^()\[\]\n]{{0,80}}"
+    r"|E\d{0,2}[^()\[\]\n]{0,80}))?(?:\*\*?|_)?\Z",
     re.I,
 )
+_HELD = 600  # characters of a streamed text looked at for that: a model that repeats its marks
 _CHORDS = frozenset({"E5", "E6", "E7", "E9", "E11", "E13"})
 _TICKS = re.compile(r"`+|\n")
 # the end of a sentence; "z. B." is none
 _STOP = re.compile(r"(?<![ (]\w)[.!?](?=[ \t])|\n")
+# what stands between two marks and goes with them: "(E1), (E2)", "[live] und [doc]"
+_BETWEEN = re.compile(r"[ \t]*(?:[,;/&+]|und|and)?[ \t]*", re.I)
 _LEAD = re.compile(r"^\s*(?:(?:[-*+>]|#+|\d+[.)])\s+)*")
 _FENCED = -1
 
@@ -105,15 +114,61 @@ def _goes(m: re.Match[str], known: frozenset[str]) -> bool:
     return True
 
 
-def _clean(plain: str, known: frozenset[str]) -> str:
-    return _MARK.sub(lambda m: "" if _goes(m, known) else m[0], plain)
+def _clean(plain: str, known: frozenset[str], before: str = "") -> str:
+    """``before``: the character in front of ``plain`` in the answer."""
+    # only this matters of it: may "**" at the start of ``plain`` open an emphasis?
+    text = ("" if not before or before.isspace() or before == "(" else "x") + plain
+    cut = len(text) - len(plain)
+    runs: list[tuple[int, int, str]] = []  # from, to, and what stands there instead
+    for m in _MARK.finditer(text):
+        if not _goes(m, known):
+            continue
+        if m["named"] and m["tag"].lower() == "assumption":  # its words are the statement itself
+            blank = " " if m[0][0] in " \t" else ""
+            runs.append((m.start(), m.end(), f"{blank}({m['named'].strip()})"))
+        elif runs and not runs[-1][2] and _BETWEEN.fullmatch(text, runs[-1][1], m.start()):
+            runs[-1] = (runs[-1][0], m.end(), "")
+        else:
+            runs.append((m.start(), m.end(), ""))
+    out: list[str] = []
+    pos = cut
+    for start, end, instead in runs:
+        if not instead:
+            start, end = _around(text, start, end)
+        out += [text[pos:start], instead]
+        pos = end
+    return "".join(out) + text[pos:]
+
+
+def _around(text: str, start: int, end: int) -> tuple[int, int]:
+    """What goes with the marks at ``start:end``: the brackets that hold nothing else, and the
+    blank behind them where "**" or "(" opens in front of them ("**[live] Plex** runs")."""
+    if text[start - 1 : start] == "(" and text[end : end + 1] == ")":
+        start, end = start - 1, end + 1
+        return (start - 1 if text[start - 1 : start] in (" ", "\t") else start), end
+    first = start
+    while first > 0 and start - first < 2 and text[first - 1] in "*_":
+        first -= 1
+    opens = first < start and (first == 0 or text[first - 1].isspace() or text[first - 1] == "(")
+    if opens or text[start - 1 : start] == "(":
+        while text[end : end + 1] in (" ", "\t"):
+            end += 1
+    return start, end
 
 
 def strip(text: str, known: Iterable[str] = ()) -> str:
     """The text without its marks. ``known``: the references of the check (``E1`` …); only one of
     them counts as a mark when it stands alone, as "(E1)"."""
     refs = frozenset(known)
-    return "".join(p if code else _clean(p, refs) for p, code in _scan(text, 0)[0])
+    return _strip(_scan(text, 0)[0], refs, "")
+
+
+def _strip(pieces: list[tuple[str, bool]], known: frozenset[str], before: str) -> str:
+    out: list[str] = []
+    for piece, code in pieces:
+        out.append(piece if code else _clean(piece, known, before))
+        before = piece[-1:] or before
+    return "".join(out)
 
 
 class CheckedFilter:
@@ -124,6 +179,7 @@ class CheckedFilter:
         self._known = frozenset(known)
         self._held = ""
         self._code = 0
+        self._before = ""  # the last character that was let through
         self.written = ""
 
     def feed(self, chunk: str) -> str:
@@ -133,7 +189,7 @@ class CheckedFilter:
         if ready == text:
             pieces, _ = _scan(text, self._code)
             tail, in_code = pieces[-1]
-            if not in_code and (m := _GROWING.search(tail)):
+            if not in_code and (m := _GROWING.search(tail, max(len(tail) - _HELD, 0))):
                 ready = text[: len(text) - len(m[0])]
         self._held = text[len(ready) :]
         return self._pass(ready)
@@ -144,7 +200,9 @@ class CheckedFilter:
 
     def _pass(self, text: str) -> str:
         pieces, self._code = _scan(text, self._code)
-        return "".join(p if code else _clean(p, self._known) for p, code in pieces)
+        out = _strip(pieces, self._known, self._before)
+        self._before = text[-1:] or self._before
+        return out
 
 
 # --- what the marks said --------------------------------------------------------------------------
@@ -275,3 +333,11 @@ def origins(written: str, shown: str, sources: Mapping[str, Source]) -> list[dic
                 {"from": kind, "items": items[:MAX_ITEMS], "more": max(len(items) - MAX_ITEMS, 0)}
             )
     return out
+
+
+def assumed_line(report: Mapping[str, Any] | None) -> str:
+    """The assumptions listed under a stored answer, for a model that judges the answer."""
+    for o in (report or {}).get("origins") or []:
+        if o["from"] == "assumption":
+            return "\n\nListed under the answer as assumed, not checked: " + " · ".join(o["items"])
+    return ""
