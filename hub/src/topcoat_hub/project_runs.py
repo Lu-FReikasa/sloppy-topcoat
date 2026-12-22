@@ -2097,6 +2097,8 @@ class RunService:
         # before any test, and discarded ones, are passed over); a settled plan starts afresh
         base = None
         for older in reversed(await self.fixes.of_issue(user_id, node.id) if repair else []):
+            if older.state == "failed" and issue_fixes.outdated(older):
+                break  # its edits do not fit the code: nothing to build on
             if older.state == "discarded" or (older.state == "failed" and not older.tests):
                 continue
             if older.state == "failed" and await self.fixes.program_of(older) in (
