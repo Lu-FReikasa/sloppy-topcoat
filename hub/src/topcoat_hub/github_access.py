@@ -412,6 +412,12 @@ def _file_text(
     }
 
 
+def _hit_repo(hit: dict[str, Any]) -> str:
+    """The repository of a search hit ("owner/name", small letters); "" when it names none."""
+    repo = hit.get("repository")
+    return str(repo.get("full_name") or "").lower() if isinstance(repo, dict) else ""
+
+
 def _entry(e: dict[str, Any]) -> dict[str, Any]:
     return {"name": e.get("name"), "type": e.get("type"), "size": e.get("size")}
 
@@ -641,12 +647,17 @@ class GitHubService:
             )
             raise ToolError(422, "invalid_input", hint)
         found = _dict(await r.search_code(a["query"]))
-        return {
+        rows = _rows(found.get("items"))
+        # the answer holds the one repository too, whatever GitHub reads into the words of a query
+        hits = [h for h in rows if _hit_repo(h) in ("", r.repo.lower())]
+        out: dict[str, Any] = {
             "total": found.get("total_count"),
-            "hits": [
-                {"path": h.get("path"), "name": h.get("name")} for h in _rows(found.get("items"))
-            ],
+            "hits": [{"path": h.get("path"), "name": h.get("name")} for h in hits],
         }
+        if len(hits) < len(rows):
+            out["total"] = len(hits)
+            out["left_out"] = f"hits outside {r.repo}: {len(rows) - len(hits)}"
+        return out
 
     async def _pr(self, r: GitHubReader, n: int) -> dict[str, Any]:
         p = _dict(await r.pr(n))

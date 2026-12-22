@@ -316,6 +316,10 @@ def test_search_code_without_query_says_where_the_text_goes(fake: FakeGitHub) ->
         "x -user:other",
         "(repo:other/one)",
         "x REPO\u00a0: other/one",
+        "x\u000brepo:other/one",
+        "x\u3000user:other",
+        '"x"repo:other/one',
+        "x,org:other",
     ],
 )
 def test_the_search_covers_the_one_repository(fake: FakeGitHub, query: str) -> None:
@@ -323,6 +327,22 @@ def test_the_search_covers_the_one_repository(fake: FakeGitHub, query: str) -> N
         run(service(fake), what="search_code", query=query)
     assert e.value.code == "invalid_input" and fake.requests == []
     assert run(service(fake), what="search_code", query="my_repo: str")["hits"]
+
+
+def test_a_search_answers_with_hits_of_the_one_repository(
+    fake: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    items = [
+        {"path": "a.py", "name": "a.py", "repository": {"full_name": "Owner/Name"}},
+        {"path": "b.py", "name": "b.py", "repository": {"full_name": "other/one"}},
+    ]
+    monkeypatch.setattr(fake, "route", lambda *_: (200, {"total_count": 70, "items": items}))
+    out = run(service(fake), what="search_code", query="x OR y")
+    assert out["hits"] == [{"path": "a.py", "name": "a.py"}] and out["total"] == 1
+    assert out["left_out"] == f"hits outside {REPO}: 1"
+    items.pop()
+    out = run(service(fake), what="search_code", query="x")
+    assert out["total"] == 70 and "left_out" not in out
 
 
 @pytest.mark.parametrize(
