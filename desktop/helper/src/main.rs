@@ -18,6 +18,8 @@ mod private_walk;
 mod protocol;
 mod registry;
 mod rules;
+#[cfg(any(windows, test))]
+mod tree_read;
 #[cfg(windows)]
 mod win;
 
