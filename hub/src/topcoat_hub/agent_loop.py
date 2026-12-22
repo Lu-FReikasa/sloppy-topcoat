@@ -2501,6 +2501,10 @@ class AgentLoop:
             )
             a.input, events = tool_inputs.events_fix(a.capability, a.input)
             fitted += events
+            a.input, wild = tool_inputs.wildcard_fix(
+                a.capability, a.input, match.get("input_schema")
+            )
+            fitted += wild
             a.input, untils = tool_inputs.until_fix(
                 a.capability, a.input, match.get("input_schema")
             )

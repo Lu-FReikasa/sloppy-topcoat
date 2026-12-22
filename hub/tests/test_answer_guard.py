@@ -129,3 +129,9 @@ def test_a_waiting_card_excuses_only_the_claim_the_hub_corrected() -> None:
     assert made.reason == ""
     sent = answer_guard.review("I sent the message.", checked=True, language="en", recorded=True)
     assert sent.reason == "claimed_action"
+
+
+def test_a_sentence_that_cites_is_found_without_its_marks() -> None:
+    """As the person reads it: causes.py compares it with the answer after origin_marks.strip."""
+    written = "- The backup failed because of a wrong mount [live E1]. It is late.\n- Up (E2)."
+    assert answer_guard.citing(written) == ["The backup failed because of a wrong mount.", "Up."]
