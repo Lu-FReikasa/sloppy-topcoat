@@ -21,6 +21,7 @@ from topcoat_hub.wake import broadcasts
 IDLE = ("sleeping", {"reason": "idle", "idle_seconds": 900})
 BY_HAND = ("sleeping", {"reason": "action"})
 REFUSED = ("error", {"message": "sleep failed: not allowed"})
+LOADED = ("model_loaded", {"model": "big"})
 CHAT = {"model": "big@node-a", "messages": [{"role": "user", "content": "Hallo Welt"}]}
 
 
@@ -233,8 +234,26 @@ def test_filing_a_turn_wakes_the_node_and_waits_for_its_model(
 
 @pytest.mark.parametrize(
     ("said", "by_itself"),
-    [((IDLE,), True), ((BY_HAND,), False), ((), False), ((IDLE, REFUSED), False)],
-    ids=["idle", "by hand", "unknown", "the sleep failed"],
+    [
+        ((IDLE,), True),
+        ((BY_HAND,), False),
+        ((), False),
+        ((IDLE, REFUSED), False),
+        # a short sleep that the connection outlived, then it was switched off
+        ((IDLE, LOADED), False),
+        # the idle rule speaks up in the seconds in which the machine goes to sleep by hand
+        ((BY_HAND, IDLE), False),
+        ((BY_HAND, LOADED, IDLE), True),
+    ],
+    ids=[
+        "idle",
+        "by hand",
+        "unknown",
+        "the sleep failed",
+        "awake again",
+        "by hand, then idle",
+        "by hand earlier, idle now",
+    ],
 )
 def test_filing_wakes_only_a_node_that_fell_asleep_by_itself(
     client: TestClient, connect, said: Any, by_itself: bool
@@ -274,4 +293,26 @@ def test_an_old_word_of_sleep_does_not_explain_a_later_end(
         assert len(_events(client, node_id, "disconnected")) == 2
 
     eventually(offline)
+    assert client.portal.call(asleep, "node-a") is False
+
+
+def test_a_word_of_sleep_kept_from_before_does_not_explain_the_end(
+    client: TestClient, connect
+) -> None:
+    """It fell asleep while it had no connection. It says so when it is back, and is switched off
+    by hand a moment later."""
+    node_id, key = _asleep(client, connect, timeout=1)
+    node = connect(node_id, key)
+    node.handshake()
+    kept = msg("event", {"kind": IDLE[0], "data": IDLE[1]})
+    kept["ts"] = (hub_now() - timedelta(hours=2)).isoformat()
+    node.send(kept)
+    eventually(lambda: _one(_events(client, node_id, "sleeping")))
+    node.close()
+
+    def offline() -> None:
+        assert len(_events(client, node_id, "disconnected")) == 2
+
+    eventually(offline)
+    asleep = client.app.state.gateway.fell_asleep_by_itself
     assert client.portal.call(asleep, "node-a") is False
