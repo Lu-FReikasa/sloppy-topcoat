@@ -3201,6 +3201,8 @@ async def _checked_answer(
         )
     else:
         task_text = chat_tools.task_prompt(turn.last_user_text, for_task, focus)
+    if turn.looks:
+        task_text += f"\n\n({chat_tools.LOOK_FOCUS})"
     if turn.release_asked:
         # also a check the hub starts with a fixed order (the question names one machine)
         task_text += f"\n\n({chat_tools.RELEASE_FOCUS})"

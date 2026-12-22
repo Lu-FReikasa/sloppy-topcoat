@@ -168,7 +168,8 @@ def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
 
 SPECS: dict[str, dict[str, Any]] = {
     "project.list": {
-        "description": "The projects of the user: id, title, status, revision.",
+        "description": "The projects of the user: id, title, description, status, "
+        "revision and parent_id (the Ablage an Akte is in).",
         "schema": _schema({}, []),
     },
     "project.get": {
@@ -1116,7 +1117,15 @@ async def _dispatch(
 ) -> Any:
     user_id = caller.user_id
     if capability == "project.list":
-        return {"projects": [project_view(p) for p in await store.list_projects(user_id)]}
+        # names and places only: with every column the list took two calls and 6000 tokens before
+        # the model found an Akte (live 2026-12-22); ``project.get`` has the rest
+        keep = ("id", "title", "description", "parent_id", "status", "revision")
+        return {
+            "projects": [
+                {k: v for k, v in project_view(p).items() if k in keep and v}
+                for p in await store.list_projects(user_id)
+            ]
+        }
     if capability == "project.get":
         project = await store.get_project(user_id, uuid.UUID(args["project_id"]))
         nodes = await store.tree(user_id, project.id)
