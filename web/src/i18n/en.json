@@ -1877,7 +1877,7 @@
   },
   "report": {
     "proposalsHeading": "Proposed changes",
-    "proposalsIntro": "Nothing is written until you click Run on a card. Each change is decided on its own and can be refused.",
+    "proposalsIntro": "A change that waits is written only when you click Run on its card. Each one is decided on its own and can be refused.",
     "releaseHeading": "Folder release",
     "releaseIntro": "Nothing is read until you click “Release folder” on the card; you can also refuse it.",
     "title": "Report",
@@ -4362,6 +4362,24 @@
     "someTask": "Your task",
     "open": "Click shows it in the overlay"
   },
+  "sheetScope": {
+    "title": "Sheet changes you ask for",
+    "covers": "The chat saves a change to one of your existing sheets at once when you ask for it in your own typed message and name the sheet.",
+    "checks": "Each change needs a reason, stands in the sheet's history and shows its diff with an undo in the chat.",
+    "notCovered": "Never covered: deleting a sheet, several sheets at once, and requests that come from a sheet, a web page or a timer. They wait for your click.",
+    "days": "It runs for {{count}} days. You can take it back here at any time.",
+    "give": "Allow for {{count}} days",
+    "active": "Allowed until {{date}}.",
+    "uses": "Changes saved so far: {{count}}.",
+    "revoke": "Take back",
+    "given": "Allowed. You can take it back under Settings, Approvals.",
+    "savedBadge": "Saved",
+    "saved": "Saved as No. {{n}} in the history of “{{title}}”.",
+    "underScope": "You allowed the sheet changes you ask for.",
+    "undo": "Undo",
+    "undone": "Undone: the sheet has its earlier text again.",
+    "moved": "The sheet has changed since. Its History tab brings back any earlier text."
+  },
   "settingsApp": {
     "nav": "Sections of Settings",
     "search": "Search settings …",
@@ -4371,6 +4389,7 @@
       "general": "General",
       "client": "Desktop client",
       "assistant": "Assistant",
+      "approvals": "Approvals",
       "apps": "Applications",
       "memory": "Memory",
       "household": "Household"
@@ -4379,6 +4398,7 @@
       "general": "Language, look and how the chat list looks.",
       "client": "What only this desktop client knows: keys, backdrop, windows. It is kept on this computer, not on the hub.",
       "assistant": "How the assistant answers you: form of address, quality, voice and your rules.",
+      "approvals": "What you allowed the assistant to do without a click each time. You can take each one back.",
       "apps": "Each application: its frame, what it may use, which sensitive memories it sees, and what it knows itself.",
       "memory": "What the assistant knows about you. \"Keep in the core\" puts a note into every answer.",
       "household": "Basics for everyone in this household."
@@ -4399,6 +4419,7 @@
       "assistant-rules": "Your rules and styles",
       "assistant-advanced": "System prompt and temperature",
       "assistant-core": "What the AI gets up front",
+      "approvals-sheets": "Sheet changes you ask for",
       "apps": "Frame and tools of the applications",
       "memory-switch": "Memory on or off",
       "memory-notes": "Notes about you",
