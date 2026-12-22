@@ -44,23 +44,14 @@ docker compose version        # should print "Docker Compose version v2..."
 
 (Docker's own `docker-ce` packages work as well, as long as `docker compose` is available.)
 
-### 2. Get the deploy files and log in to the registry
+### 2. Get the deploy files
 
 ```sh
 git clone https://github.com/Lu-FReikasa/sloppy-topcoat.git
 cd sloppy-topcoat
 ```
 
-The repository is public, but its ghcr package can be private (a separate setting); then
-docker needs a login. Create a GitHub **personal access token
-(classic)** with only the scope `read:packages` (GitHub → Settings → Developer settings →
-Personal access tokens), then:
-
-```sh
-docker login ghcr.io -u <your GitHub user name>      # paste the token as password
-```
-
-Docker keeps the login in `~/.docker/config.json`; the token never goes into the repository.
+The hub image is public too: docker pulls it without a login.
 
 ### 3. Configure
 
@@ -236,7 +227,7 @@ Notes:
 | `pair`: `hub URL uses plain http` | use the `https://…:8443` URL from the GUI |
 | hub log: `TOPCOAT_DEV_ADMIN_TOKEN is shorter than 32 characters` or `still holds the value from the example file`, the hub stops | make a token as above (`token_urlsafe(32)`), put it into `deploy/hub.env`, `up -d` again |
 | GUI login says the token is invalid | token must match `TOPCOAT_DEV_ADMIN_TOKEN` in `deploy/hub.env`; after editing the file run `up -d` again |
-| `docker compose pull`: `denied` / `unauthorized` | not logged in to `ghcr.io`, or the token lacks `read:packages` → `docker login ghcr.io` again |
+| `docker compose pull`: `denied` / `unauthorized` | the image is public, so an old login in `~/.docker/config.json` is the likely cause → `docker logout ghcr.io`, then pull again |
 | node never connects, log says the hub rejected the node identity (403) | the hub no longer knows this node (e.g. database reset with `down -v`) → new code, `pair … --force` |
 | GUI shows **Hub not reachable** (de: **Hub nicht erreichbar**), a red ring instead of the dot | the live stream got no byte for 5 s (hub restart, network); it reconnects every few seconds and turns live by itself |
 

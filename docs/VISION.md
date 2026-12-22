@@ -38,10 +38,10 @@ documented protocol and module contracts, no hard dependency on one distribution
 standard formats (Docker/Compose, OIDC, DNS standards), so other platforms (e.g. a router OS,
 NAS systems, ARM boards) and other people's modules can be added later.
 
-**Open source:** the licence is the AGPL-3.0 (`LICENSE`). The project is published once version 1.0
-works (not at the first prototype, see ARCHITECTURE D93): the scope discussed so far, and good for
-home-lab administration and local AI development. Until then the repo stays private; code and docs
-are written as if they were public already (no internal names, no secrets — see CLAUDE.md).
+**Open source:** the licence is the AGPL-3.0 (`LICENSE`), and the repository has been public since
+2026-11-25, before version 1.0 (ARCHITECTURE D122). Version 1.0 stays the goal: the scope discussed so
+far, and good for home-lab administration and local AI development. Everything that is pushed is public
+at once: no internal names, no secrets (see CLAUDE.md).
 
 ### Appliances without a node: device adapters
 Not every device can or should run the node binary. Routers and appliances are managed
