@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from topcoat_hub import work_names
 from topcoat_hub.models import AgentTask, Conversation, Node
 from topcoat_hub.running_item import Running
-from topcoat_hub.work_queues import BEFORE_THE_MODEL, Job
+from topcoat_hub.work_queues import BEFORE_THE_MODEL, Job, work_of
 
 FOREIGN = "foreign"
 
@@ -40,7 +40,8 @@ async def _owners(db: AsyncSession, jobs: list[Job]) -> dict[str, uuid.UUID]:
 
 
 def _owner(job: Job, owners: dict[str, uuid.UUID]) -> uuid.UUID | None:
-    return owners.get(job.get("task_id") or "") or owners.get(job.get("conversation_id") or "")
+    keys = ("program_id", "task_id", "conversation_id")
+    return next((owners[i] for k in keys if (i := job.get(k)) in owners), None)
 
 
 def _since(jobs: list[Job]) -> datetime:
@@ -53,7 +54,9 @@ def _line(label: str, jobs: list[Job], lang: str) -> Running:
     working = [j for j in jobs if j["waits"] is None]
     models = sorted({str(j["model"]) for j in jobs if j.get("model")})
     first = working[0] if working else jobs[0]
-    code = BEFORE_THE_MODEL.get(label, "working") if working else "queued"
+    if at_work := [j for j in working if j.get("kind") not in BEFORE_THE_MODEL]:
+        first = at_work[0]  # a model that answers counts before one that is still loaded
+    code = BEFORE_THE_MODEL.get(str(first.get("kind")), "working") if working else "queued"
     return Running(
         "chore",
         label,
@@ -76,19 +79,21 @@ async def rest(
     jobs: list[Job],
     told: Collection[str],
     everything: bool,
+    programs: dict[str, uuid.UUID],
 ) -> list[Running]:
     """One line per kind of the requests no other line stands for. A request that is over within a
-    second gets none, or the list would flicker. ``told``: kinds that have a line already. Only
-    ``everything`` (an admin) shows what belongs to nobody or to somebody else."""
+    second gets none, or the list would flicker. ``told``: kinds that have a line already;
+    ``programs``: whose the running programs are. Only ``everything``
+    (an admin) shows what belongs to nobody or to somebody else."""
     jobs = [j for j in jobs if j["waits"] is not None or int(j.get("seconds") or 0) >= 1]
-    owners = await _owners(db, jobs) if jobs else {}
+    owners = programs | (await _owners(db, jobs) if jobs else {})
     kinds: dict[str, list[Job]] = {}
     for job in jobs:
         owner = _owner(job, owners)
         if owner != user_id and not everything:
             continue
         other = owner is not None and owner != user_id
-        label = FOREIGN if other else str(job["kind"])
+        label = FOREIGN if other else work_of(job)
         if other or label not in told:
             kinds.setdefault(label, []).append(job)
     return [_line(label, some, lang) for label, some in kinds.items()]

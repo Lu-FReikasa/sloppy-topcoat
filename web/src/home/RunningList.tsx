@@ -109,8 +109,8 @@ function RunningEntry({ item, stopping, onStop }: { item: RunningItem; stopping:
           {ended && <span className={ended === "done" ? "" : "home-why"}>{t(`running.end.${ended}`)}</span>}
           {reason && <span className="home-why">{whyOf(reason, t)}</span>}
           {(step?.code === "loading" || step?.code === "waking") && <span>{t(`home.step.${step.code}`)}</span>}
-          {item.percent !== null && <span>{t("running.percent", { count: item.percent })}</span>}
-          {item.nodes.length > 0 && <span className="home-akte">{item.nodes.join(", ")}</span>}
+          {item.percent !== null && <span className="home-age">{t("running.percent", { count: item.percent })}</span>}
+          {item.nodes.length > 0 && <span className="home-akte home-node">{item.nodes.join(", ")}</span>}
           {item.detail && <span className="home-akte">{item.detail}</span>}
           {akte && !item.title.includes(akte.title) && <span className="home-akte">{akte.title}</span>}
           {item.application && <AppTag application={item.application} />}

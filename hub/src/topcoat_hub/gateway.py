@@ -141,7 +141,7 @@ WAKE_FAILED_SECONDS = 600.0  # after a wake that timed out, work goes on without
 # how long a model loaded for a request stays for that request before its first use (_kept_for)
 PLACED_SECONDS = 30.0
 CLAIM_SECONDS = 120.0  # how long a part's claim on a node counts before its first turn runs
-_CONTEXT_KEYS = ("application", "conversation_id", "message_id", "task_id")
+_CONTEXT_KEYS = ("application", "conversation_id", "message_id", "task_id", "program_id")
 
 
 def _context_facts() -> dict[str, Any]:
@@ -1074,12 +1074,15 @@ class Gateway:
     def _track(self, node: str, model: str, kind: str | None = None) -> int:
         """Note that ``node`` works for the hub (a request, or a model load as ``load``)."""
         self._busy_seq += 1
-        label = kind or _WORK_LABEL.get() or ("background" if _IN_BACKGROUND_WORK.get() else "chat")
+        named = _WORK_LABEL.get()
+        label = kind or named or ("background" if _IN_BACKGROUND_WORK.get() else "chat")
         self._busy[self._busy_seq] = {
             "node": node,
             "model": model,
             "kind": label,
             "since": time.time(),
+            # what a load or a wake is for
+            **({"work": named} if kind and named else {}),
             **_context_facts(),
         }
         self.on_work()
@@ -1296,7 +1299,8 @@ class Gateway:
         }
 
     def activity(self) -> list[dict[str, Any]]:
-        """The requests and loads running now, oldest first: node, model, kind, seconds."""
+        """The requests and loads running now, oldest first: node, model, kind, seconds, and for a
+        load or a wake the ``work`` it is for, when that has a name."""
         now = time.time()
         return [
             {
@@ -1304,7 +1308,7 @@ class Gateway:
                 "model": b["model"],
                 "kind": b["kind"],
                 "seconds": max(0, int(now - b["since"])),
-                **{k: b[k] for k in _CONTEXT_KEYS if k in b},
+                **{k: b[k] for k in ("work", *_CONTEXT_KEYS) if k in b},
             }
             for b in sorted(self._busy.values(), key=lambda b: b["since"])
         ]

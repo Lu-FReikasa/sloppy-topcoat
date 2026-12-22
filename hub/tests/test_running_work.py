@@ -15,12 +15,16 @@ from sqlalchemy import select, update
 
 import topcoat_hub
 from tests.conftest import AUTH, TEST_DB_URL
+from tests.test_agent_hooks import ADMIN
 from tests.test_order_steps import _ordered
 from tests.test_overview_running import compute_node, gateway, look, task
 from tests.test_secretary import _conversation
 from tests.users import make_user
 from topcoat_hub import work_names
+from topcoat_hub.blocks.engine import BlockEngine
 from topcoat_hub.chat_runs import AnswerRun
+from topcoat_hub.gateway import work
+from topcoat_hub.job_log import set_job_context
 from topcoat_hub.models import DEV_ADMIN_ID, AgentTask, Conversation, Node
 from topcoat_hub.work_signal import WorkSignal
 
@@ -250,3 +254,100 @@ def test_the_gateway_tells_when_a_machine_takes_up_and_ends_work(client: TestCli
     gate._untrack(gate._track("node-amd", "m", "chat"))
     assert told == [1, 1]
     assert client.get("/api/overview/running", headers=AUTH).status_code == 200
+
+
+def _requests(client: TestClient, kind: str, model: str = "m") -> Any:
+    """A stand-in for the gateway's call: it notes the request as the real one does, with the
+    context it is made in, and holds it until the test lets go."""
+    gate = client.app.state.gateway
+    go = asyncio.Event()
+
+    async def call(*_args: Any, **_kwargs: Any) -> None:
+        key = gate._track("node-amd", model, kind)
+        gate._busy[key]["since"] -= 5
+        try:
+            await go.wait()
+        finally:
+            gate._untrack(key)
+
+    return call, go
+
+
+async def test_a_program_a_chat_started_is_one_line_with_its_machine(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its steps that are no agent runs carry the chat they were started from; the program is not
+    the chat's answer, and a step of it is no line of its own (D153)."""
+    conv = await _conversation(client)
+    call, go = _requests(client, "block")
+    monkeypatch.setattr(BlockEngine, "run", call)
+    blocks = client.app.state.blocks
+    program = blocks.programs()["research_report"]
+
+    async def from_the_chat() -> Any:
+        set_job_context(user_id=DEV_ADMIN_ID, conversation_id=conv)
+        return blocks.start(ADMIN, program, {"question": "Which heat pump?"})
+
+    run = await asyncio.create_task(from_the_chat())
+    await asyncio.sleep(0.05)
+    [entry] = look(client)["running"]
+    assert (entry["kind"], entry["title"]) == ("program", "Which heat pump?")
+    assert entry["nodes"] == ["node-amd"]
+    # an answer in the same chat goes on at the same time: the machine works for the program
+    answer = AnswerRun(DEV_ADMIN_ID, conv, 7, None)
+    monkeypatch.setitem(client.app.state.runs._by_message, 7, answer)
+    nodes = {e["kind"]: e["nodes"] for e in look(client)["running"]}
+    assert nodes == {"answer": [], "program": ["node-amd"]}
+    # somebody else's program: an admin reads only that something runs
+    run.user_id = uuid.UUID(str(make_user(TEST_DB_URL, f"m{uuid.uuid4().hex[:6]}")[0]))
+    assert [e["title"] for e in look(client)["running"] if e["kind"] == "chore"] == [
+        "Work for somebody else"
+    ]
+    go.set()
+    await run.task
+
+
+async def test_the_notes_of_a_chat_are_the_work_of_its_person_whoever_freed_the_node(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The queue of the digests is woken by whoever gives a node back, so its work starts in that
+    person's context: they must not see it, and the chat that is digested has one line for it."""
+    other, headers = make_user(TEST_DB_URL, f"m{uuid.uuid4().hex[:6]}")
+    theirs = await _conversation(client)
+    digester = client.app.state.digester
+    call, go = _requests(client, "digest_summary")
+    monkeypatch.setattr(digester, "_summary_stage", call)
+    monkeypatch.setitem(digester._active, theirs, DEV_ADMIN_ID)
+    monkeypatch.setitem(digester._owners, theirs, DEV_ADMIN_ID)
+    async with client.app.state.sessionmaker() as db:
+        db.add(chat := Conversation(user_id=uuid.UUID(str(other)), title="Mine"))
+        await db.commit()
+
+    async def woken() -> None:
+        set_job_context(user_id=uuid.UUID(str(other)), conversation_id=chat.id)
+        await digester._run_summary(DEV_ADMIN_ID, theirs)
+
+    job = asyncio.create_task(woken())
+    await asyncio.sleep(0.05)
+    assert look(client, who=headers)["running"] == []
+    [entry] = look(client)["running"]
+    assert entry["kind"] == "digest" and entry["nodes"] == ["node-amd"]
+    # a new answer in the chat that is digested: the machine still works for the notes only
+    run = AnswerRun(DEV_ADMIN_ID, theirs, 7, None)
+    monkeypatch.setitem(client.app.state.runs._by_message, 7, run)
+    nodes = {e["kind"]: e["nodes"] for e in look(client)["running"]}
+    assert nodes == {"answer": [], "digest": ["node-amd"]}
+    go.set()
+    await job
+
+
+async def test_a_load_belongs_to_the_work_it_is_for(client: TestClient) -> None:
+    """Waking, loading and answering are one line whose step changes, for the hub's work too."""
+    gate = client.app.state.gateway
+    with work("memory"):
+        key = gate._track("node-amd", "m", "load")
+    gate._busy[key]["since"] -= 5
+    [entry] = look(client)["running"]
+    assert entry["title"] == "Take care of the memory" and entry["origin"] == "hub"
+    assert entry["step"] == {"code": "loading", "node": "node-amd"}
+    gate._untrack(key)
