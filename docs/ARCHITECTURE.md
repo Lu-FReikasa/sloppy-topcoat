@@ -196,6 +196,7 @@ The programs (Chat, Research, Development, Administration, Projects), their righ
 | [D146](decisions/D146.md) | A standing scope per Ablage lets agents edit its Akten without a click per change; a reason per change | Decided 2026-12-19 |
 | [D147](decisions/D147.md) | Tool groups are loaded on request: a profile line per group in `tools.load` instead of every definition | Decided 2026-12-19 |
 | [D150](decisions/D150.md) | One click allows the sheet changes a person asks for in their own message (typed or spoken, also as a follow-up or handed to Sheets), for 30 days, revocable; diff and undo in the chat | Decided 2026-12-22 |
+| [D153](decisions/D153.md) | "Running now": one line in words per piece of work of the machines, none left out; one source for the view, the Overview and the counter | Decided 2026-12-22 |
 | [D105](decisions/D105.md) | Applications as plug-ins: data in the hub, code only as a node of its own | Current |
 | [D59](decisions/D59.md) | Flows | Removed |
 | [D66](decisions/D66.md) | Effort is a variable of the run | Amended |

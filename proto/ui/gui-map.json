@@ -47,6 +47,7 @@
         {"key":"persona.wizard.later","kind":"button","en":"Later","de":"Später"},
         {"key":"persona.wizard.skip","kind":"button","en":"Skip","de":"Überspringen"},
         {"key":"home.title","kind":"button","en":"Overview","de":"Übersicht"},
+        {"key":"running.counter","kind":"button","en":"Running now: {{running}} in progress, {{waiting}} in the queue","de":"Gerade läuft: {{running}} in Arbeit, {{waiting}} in der Warteschlange"},
         {"key":"settingsApp.open","kind":"button","en":"Settings of {{app}}","de":"Einstellungen von {{app}}"},
         {"key":"desktop.paletteSearch","kind":"field","en":"Application, view, setting …","de":"Anwendung, Ansicht, Einstellung …"}
       ]
@@ -74,6 +75,7 @@
         {"key":"desktop.me","kind":"button","en":"Me","de":"Ich"},
         {"key":"desktop.openSettings","kind":"button","en":"Settings …","de":"Einstellungen …"},
         {"key":"header.language","kind":"choice","en":"Language","de":"Sprache"},
+        {"key":"running.counter","kind":"button","en":"Running now: {{running}} in progress, {{waiting}} in the queue","de":"Gerade läuft: {{running}} in Arbeit, {{waiting}} in der Warteschlange"},
         {"key":"desktop.dashboard.open","kind":"button","en":"Open {{view}} in {{program}}","de":"{{view}} in {{program}} öffnen"},
         {"key":"desktop.minimise","kind":"button","en":"Minimise {{program}}","de":"{{program}} minimieren"},
         {"key":"desktop.restore","kind":"button","en":"Restore {{program}}","de":"{{program}} wiederherstellen"},
@@ -213,13 +215,37 @@
         {"key":"home.showAkte","kind":"button","en":"Open the case","de":"Akte öffnen"},
         {"key":"home.notices","kind":"section","en":"Failures and reminders","de":"Fehler und Erinnerungen"},
         {"key":"home.suggestions","kind":"section","en":"Suggestions","de":"Vorschläge"},
-        {"key":"home.running","kind":"section","en":"Running now","de":"Läuft gerade"},
+        {"key":"home.running","kind":"section","en":"Running now","de":"Gerade läuft"},
+        {"key":"running.end.done","kind":"button","en":"done","de":"fertig"},
+        {"key":"running.end.failed","kind":"button","en":"failed","de":"gescheitert"},
+        {"key":"running.end.stopped","kind":"button","en":"stopped","de":"gestoppt"},
+        {"key":"home.step.loading","kind":"button","en":"loading the model","de":"lädt das Modell"},
+        {"key":"home.step.waking","kind":"button","en":"waking the machine","de":"weckt den Rechner"},
+        {"key":"running.percent","kind":"button","en":"{{count}} %","de":"{{count}} %"},
         {"key":"home.stop","kind":"button","en":"Stop","de":"Stopp"},
         {"key":"home.done","kind":"section","en":"Done","de":"Fertig"},
         {"key":"home.allRead","kind":"button","en":"Mark all as read","de":"Alle als gelesen markieren"},
         {"key":"home.showAll","kind":"button","en":"Show all {{count}}","de":"Alle {{count}} zeigen"},
         {"key":"home.reports","kind":"section","en":"Reports of the machines","de":"Meldungen der Rechner"},
         {"key":"home.look","kind":"button","en":"Look into it","de":"Untersuchen"}
+      ]
+    },
+    {
+      "id": "page.running",
+      "en": "Running now",
+      "de": "Gerade läuft",
+      "admin": false,
+      "link": "#/v/running",
+      "controls": [
+        {"key":"home.retry","kind":"button","en":"Try again","de":"Noch einmal"},
+        {"key":"running.end.done","kind":"button","en":"done","de":"fertig"},
+        {"key":"running.end.failed","kind":"button","en":"failed","de":"gescheitert"},
+        {"key":"running.end.stopped","kind":"button","en":"stopped","de":"gestoppt"},
+        {"key":"home.step.loading","kind":"button","en":"loading the model","de":"lädt das Modell"},
+        {"key":"home.step.waking","kind":"button","en":"waking the machine","de":"weckt den Rechner"},
+        {"key":"running.percent","kind":"button","en":"{{count}} %","de":"{{count}} %"},
+        {"key":"home.stop","kind":"button","en":"Stop","de":"Stopp"},
+        {"key":"running.waits","kind":"button","en":"{{count}} things wait for you","de":"{{count}} Sachen warten auf dich"}
       ]
     },
     {
