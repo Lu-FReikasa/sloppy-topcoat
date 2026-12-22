@@ -14,7 +14,7 @@ chat and the agent use one definition of an unbacked claim.
 import re
 from dataclasses import dataclass
 
-from topcoat_hub.chat import strip_references
+from topcoat_hub import origin_marks
 
 # a fenced or inline block that holds only a capability name: ```bash repo.test_status```
 _CALL_AS_TEXT = re.compile(r"```[a-z]*\s*[a-z_][a-z0-9_]*(?:\.[a-z0-9_]+)+\s*```", re.I)
@@ -134,18 +134,23 @@ def _sentences(text: str) -> list[str]:
     return [part.strip(" -*•\t") for part in re.split(r"(?<=[.!])\s+|\n+", text)]
 
 
+def _bare(sentence: str) -> str:
+    """The sentence without its marks, whatever result they name."""
+    return origin_marks.strip(sentence, re.findall(r"\bE\d+\b", sentence)).strip(" -*•\t")
+
+
 def unbacked_advice(text: str, written: str = "") -> list[str]:
     """Sentences of an answer that guess at a cause or give advice and name no evidence (live
     2026-11-09: "könnte eine fehlerhafte Energieverwaltung vorliegen" after an audio check that
     never looked at power settings). A question ("Soll ich …?") and a sentence that already says
     it was not checked are left alone. ``written``: the same answer with the references the person
-    does not see ("[E1, E3]"); a sentence that cites there names its evidence."""
-    cites = {strip_references(s) for s in _sentences(written) if _MARKER.search(s)}
+    does not see ("[live E1]", "(E3)"); a sentence that cites there names its evidence."""
+    cites = {_bare(s) for s in _sentences(written) if _MARKER.search(s)}
     out: list[str] = []
     for sentence in _sentences(text):
         if not sentence or sentence.endswith("?") or not _ADVICE.search(sentence):
             continue
-        if sentence in cites or _MARKER.search(sentence) or _MARKED.search(sentence):
+        if _bare(sentence) in cites or _MARKER.search(sentence) or _MARKED.search(sentence):
             continue
         out.append(sentence)
     return out

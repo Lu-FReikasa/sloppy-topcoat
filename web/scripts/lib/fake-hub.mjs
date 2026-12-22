@@ -195,7 +195,12 @@ const FINDING = (() => {
     { ...base, id: 900, content: "Schau ich mir an.", created_at: at(1), duration_ms: null, completion_tokens: null },
     { ...base, id: 901, content: "docker.logs · vm-docker — " + long("see why web restarts", 4), kind: "progress", status: "running", created_at: at(2) },
     { ...base, id: 902, content: "card", kind: "report", report: card, agent_task_id: card.task_id, created_at: at(3) },
-    { ...base, id: 903, content: "Fertig: web braucht mehr Speicher.", agent_task_id: card.task_id, created_at: at(4) },
+    { ...base, id: 903, content: "Fertig: web braucht mehr Speicher.", agent_task_id: card.task_id, created_at: at(4),
+      report: { origins: [
+        { from: "live", items: ["docker.logs @ vm-docker-mit-langem-namen", "docker.ps @ vm-docker-mit-langem-namen"], more: 0 },
+        { from: "doc", items: ["services/web.md"], more: 0 },
+        { from: "assumption", items: ["Der Speicher reicht nach einem Neustart nur für kurze Zeit."], more: 0 },
+      ] } },
   ];
 })();
 // The desktop (D70) asks the hub which programs and views the person has before it draws anything.

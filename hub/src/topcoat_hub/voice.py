@@ -32,6 +32,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from topcoat_hub import origin_marks
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.inbox import Candidate, InboxStore
 from topcoat_hub.personas import PersonaStore
@@ -122,9 +123,11 @@ _MARKUP = [
 
 
 def speakable(text: str) -> str:
-    """The text without the marks of Markdown that a voice would read out as signs."""
+    """The text without the marks of Markdown and of its origins ("[live E1]") that a voice would
+    read out as signs."""
     for pattern, repl in _MARKUP:
         text = pattern.sub(repl, text)
+    text = origin_marks.strip(text)
     return re.sub(r"[ \t]+", " ", text).strip()
 
 
