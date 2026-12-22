@@ -82,17 +82,27 @@ class RunningReason(Answer):
     node: str | None = None
     nodes: list[str] | None = None
     ahead: int | None = None
+    before: str | None = None  # the title of the work that has the machine now
 
 
 class RunningStop(Answer):
-    kind: Literal[
-        "task", "program"
-    ]  # POST /api/agent/tasks/{id}/cancel | /api/research/runs/{id}/stop
+    """What ends it: POST /api/agent/tasks/{id}/cancel, /api/research/runs/{id}/stop or
+    /api/chat/messages/{id}/stop."""
+
+    kind: Literal["task", "program", "answer"]
     id: str
 
 
+class RunningStep(Answer):
+    """What the machines do for it now; ``working`` without a node is a tool or the hub itself."""
+
+    code: Literal["working", "loading", "waking", "queued"]
+    node: str | None = None
+
+
 class RunningItem(Answer):
-    kind: Literal["task", "program", "fix", "digest"]
+    # answer: in a chat; chore: the hub's own work; node: what a node runs on its own
+    kind: Literal["answer", "task", "program", "fix", "digest", "chore", "node"]
     ref_id: str
     title: str
     application: str
@@ -102,6 +112,11 @@ class RunningItem(Answer):
     akte: WaitingAkte | None
     open: dict[str, Any]
     stop: RunningStop | None  # None: it cannot be stopped from here
+    step: RunningStep | None
+    origin: Literal["chat", "person", "hub"]  # hub: nobody waits for it
+    ended: Literal["done", "failed", "stopped"] | None  # for half a minute after its end
+    percent: int | None
+    detail: str | None  # the raw names behind the line: a model
 
 
 class MachineLine(Answer):

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { hubEvents } from "../data/hubEvents";
 import { usePoll } from "../data/usePoll";
 import type { OverviewData, RunningData } from "./types";
 
@@ -63,11 +64,22 @@ export function useOverview(api: ApiClient, tick: number): Look<OverviewData> {
   return useAnswer(ask, tick, POLL_MS);
 }
 
-/** What runs now; asked for more often, since a task or a machine tells nobody how far it is. */
-export function useRunning(api: ApiClient, tick: number): Look<RunningData> {
+/** What runs now. The hub says when a machine takes up or ends work (`work`, at most twice a second);
+ *  it is asked for again every `ms` for what no event tells: a wait, a download, a step of a tool. */
+export function useRunning(api: ApiClient, tick: number, ms = RUNNING_MS): Look<RunningData> {
   const { language } = useTranslation().i18n;
   const ask = useCallback(() => api.overviewRunning(language), [api, language]);
-  return useAnswer(ask, tick, RUNNING_MS);
+  const look = useAnswer(ask, tick, ms);
+  const { load } = look;
+  useEffect(
+    () =>
+      hubEvents.subscribe((ev) => {
+        // a hidden page looks when it shows again (usePoll)
+        if (ev.event === "work" && document.visibilityState !== "hidden") load();
+      }),
+    [load],
+  );
+  return look;
 }
 
 /** The number beside "Overview": the length of the block "Waiting for you" (the hub counts it). */

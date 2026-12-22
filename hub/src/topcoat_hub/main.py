@@ -144,6 +144,7 @@ from topcoat_hub.updates import UpdateStore, parse_keys
 from topcoat_hub.voice import VoiceService
 from topcoat_hub.wake import UdpWakeSender, demand_waker
 from topcoat_hub.wiki_tools import WikiTools
+from topcoat_hub.work_signal import WorkSignal
 
 log = logging.getLogger(__name__)
 
@@ -208,6 +209,7 @@ async def wire_nodes(app: FastAPI, settings: Settings) -> None:
     s.nodes.transfers = s.transfers
     s.scheduling_log = SchedulingLog()
     s.gateway = Gateway(s.sessionmaker, s.sessions, settings)
+    s.gateway.on_work = WorkSignal(lambda: s.bus.publish("work", {}))
     s.gateway.job_log = JobLog(s.sessionmaker)
     s.gateway.residents = ResidentKeeper(s.gateway)  # D129
     await s.gateway.load_policy()

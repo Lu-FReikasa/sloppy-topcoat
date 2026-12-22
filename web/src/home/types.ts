@@ -73,13 +73,23 @@ export interface RunningReason {
   node?: string | null;
   nodes?: string[] | null;
   ahead?: number | null;
+  /** The title of the work that has the machine now. */
+  before?: string | null;
+}
+
+/** What the machines do for it now; `working` without a node is a tool or the hub itself. */
+export interface RunningStep {
+  code: "working" | "loading" | "waking" | "queued";
+  node?: string | null;
 }
 
 /** One piece of work that goes on now (hub GET /api/overview/running). */
 export interface RunningItem {
-  kind: "task" | "program" | "fix" | "digest";
+  /** answer: in a chat; chore: the hub's own work; node: what a node runs on its own. */
+  kind: "answer" | "task" | "program" | "fix" | "digest" | "chore" | "node";
   ref_id: string;
   title: string;
+  /** Empty for work that belongs to none. */
   application: string;
   since: string | null;
   /** The machines it works on now. */
@@ -88,7 +98,15 @@ export interface RunningItem {
   akte: { id: string; title: string } | null;
   open: { module?: string; props?: Record<string, string> };
   /** What ends it; null when it cannot be ended from here. */
-  stop: { kind: "task" | "program"; id: string } | null;
+  stop: { kind: "task" | "program" | "answer"; id: string } | null;
+  step: RunningStep | null;
+  /** Who it is for; `hub`: nobody waits for it. */
+  origin: "chat" | "person" | "hub";
+  /** How it ended; it stands there for half a minute more. */
+  ended: "done" | "failed" | "stopped" | null;
+  percent: number | null;
+  /** The raw names behind the line: a model. */
+  detail: string | null;
 }
 
 /** A compute node; the hub names them to an admin only. */

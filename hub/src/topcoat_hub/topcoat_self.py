@@ -120,8 +120,11 @@ FEATURES: dict[str, dict[str, Any]] = {
     },
     "inbox": {
         "title": "What waits for the person",
-        "places": ["page.home", "page.handovers"],
-        "words": "inbox notifications waiting news posteingang benachrichtigung meldungen wartet",
+        "places": ["page.home", "page.running", "page.handovers"],
+        "words": (
+            "inbox notifications waiting news posteingang benachrichtigung meldungen wartet "
+            "running queue busy läuft arbeitet warteschlange"
+        ),
         "text": (
             "Everything that needs the person's click or answer stands first (proposals, orders "
             "to release, prepared changes in the cases, fixes to roll out, questions back); a "
@@ -130,7 +133,9 @@ FEATURES: dict[str, dict[str, Any]] = {
             "now, on which machine or for what it waits, with a stop button; then results nobody "
             "has read yet, and what the machines reported, one line per topic. The number in the "
             "navigation counts only the first block, 'Waiting for you'. Reading a result takes it "
-            "out of the list; the thing it is about stays in its program."
+            "out of the list; the thing it is about stays in its program. The view 'Running now' "
+            "(also the counter in the taskbar) lists all work of the machines in words: what is in "
+            "progress, what is queued and for what, what the hub does by itself in the background."
         ),
     },
     "chat": {
