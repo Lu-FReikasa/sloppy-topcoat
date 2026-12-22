@@ -90,6 +90,7 @@ def targets() -> dict[str, str]:
 NEEDS = ("stored", "machines", "code", "web", "nothing")
 # an order to these is answered with a change (message_tools: no_change_prepared)
 CHANGES_ONLY = frozenset({"sheets"})
+MACHINES = "admin"  # who reads the state of the person's machines
 
 
 def routing_schema() -> dict[str, Any]:
@@ -195,11 +196,18 @@ def parse_route(raw: Any) -> Route | None:
         jsonschema.validate(raw, routing_schema(), cls=jsonschema.Draft202012Validator)
     except jsonschema.ValidationError:
         return None
+    topic = " ".join(str(raw["topic"]).split())[:TOPIC_CHARS]
+    action, to = _action(raw), raw["to"]
+    if action == "answer" and raw["needs"] == "machines" and not raw["changes"]:
+        # the state of a machine is never answered from memory. The chat has no tools for the
+        # machines (review of #999), so it goes to the employee whose contract covers them; a
+        # decision that names no task is looked into with what the hub knows itself
+        action, to = ("hand_on", MACHINES) if topic and MACHINES in targets() else ("look", to)
     return Route(
-        action=_action(raw),
+        action=action,
         changes=raw["changes"] is True,
-        to=raw["to"],
-        topic=" ".join(str(raw["topic"]).split())[:TOPIC_CHARS],
+        to=to,
+        topic=topic,
         questions=tuple(
             str(q).strip()[:QUESTION_CHARS] for q in raw["questions"] if str(q).strip()
         ),
@@ -216,8 +224,6 @@ def _action(raw: dict[str, Any]) -> str:
         return action
     if raw["needs"] == "stored" or (action == "hand_on" and raw["to"] in CHANGES_ONLY):
         return "look"
-    if action == "answer" and raw["needs"] == "machines":
-        return "look"  # the state of a machine is never answered from memory
     return action
 
 
