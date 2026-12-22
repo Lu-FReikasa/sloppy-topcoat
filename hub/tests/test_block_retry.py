@@ -356,13 +356,13 @@ def parking_ports(
     p.on_event = lambda what, data: told.append((what, data))
 
     async def alone() -> list[picks.Candidate]:
-        return [picks.Candidate("m", "lu-pc")]
+        return [picks.Candidate("m", "node-amd")]
 
     monkeypatch.setattr(p, "candidates", alone)
     return p, slept, told
 
 
-ON_LU = picks.Picked("m", "lu-pc", "fixed")
+ON_LU = picks.Picked("m", "node-amd", "fixed")
 
 
 @pytest.mark.asyncio
@@ -370,9 +370,9 @@ async def test_a_step_cut_by_a_game_waits_for_its_node_and_goes_on(monkeypatch) 
     gw = Gaming([cut(), OK], ["busy_gaming", "busy_gaming", "available"])
     p, slept, told = parking_ports(gw, monkeypatch)
     assert await p.ask(MSGS, ON_LU, 100, 0.0) == ("ok", "m")
-    assert gw.sent == ["m@lu-pc", "m@lu-pc"] and slept == [30, 30]
+    assert gw.sent == ["m@node-amd", "m@node-amd"] and slept == [30, 30]
     # the live view says it once, with the node and its state
-    assert told == [("node_wait", {"node": "lu-pc", "state": "busy_gaming"})]
+    assert told == [("node_wait", {"node": "node-amd", "state": "busy_gaming"})]
 
 
 @pytest.mark.asyncio
@@ -381,7 +381,7 @@ async def test_a_pinned_step_with_no_room_while_gaming_parks_too(monkeypatch) ->
     gw = Gaming([busy(), OK], ["busy_gaming", "available"])
     p, slept, _ = parking_ports(gw, monkeypatch)
     assert await p.ask(MSGS, ON_LU, 100, 0.0) == ("ok", "m")
-    assert gw.sent == ["m@lu-pc", "m@lu-pc"] and slept == [30]
+    assert gw.sent == ["m@node-amd", "m@node-amd"] and slept == [30]
 
 
 @pytest.mark.asyncio
@@ -390,12 +390,12 @@ async def test_the_park_is_bounded_and_an_offline_node_is_not_waited_for(monkeyp
     p, slept, _ = parking_ports(gw, monkeypatch, bound=0)
     with pytest.raises(BlockFailure):
         await p.ask(MSGS, ON_LU, 100, 0.0)
-    assert gw.sent == ["m@lu-pc"] and slept == []
+    assert gw.sent == ["m@node-amd"] and slept == []
     gw = Gaming([cut()], ["offline"])
     p, slept, _ = parking_ports(gw, monkeypatch)
     with pytest.raises(BlockFailure):
         await p.ask(MSGS, ON_LU, 100, 0.0)
-    assert gw.sent == ["m@lu-pc"] and slept == []
+    assert gw.sent == ["m@node-amd"] and slept == []
 
 
 @pytest.mark.asyncio
@@ -403,7 +403,7 @@ async def test_a_cut_on_a_node_that_is_free_again_is_asked_once_more_there(monke
     gw = Gaming([cut(), OK], ["available"])
     p, slept, told = parking_ports(gw, monkeypatch)
     assert await p.ask(MSGS, ON_LU, 100, 0.0) == ("ok", "m")
-    assert gw.sent == ["m@lu-pc", "m@lu-pc"] and slept == [] and told == []
+    assert gw.sent == ["m@node-amd", "m@node-amd"] and slept == [] and told == []
 
 
 @pytest.mark.asyncio
