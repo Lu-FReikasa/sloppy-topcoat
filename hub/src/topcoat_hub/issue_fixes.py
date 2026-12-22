@@ -105,6 +105,8 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/ui/access.py",
     "hub/src/topcoat_hub/app_scope.py",
     "hub/src/topcoat_hub/project_scope.py",
+    # what is saved without a click per change, and who asked for it (D150)
+    "hub/src/topcoat_hub/sheet_scope.py",
     # what nothing of a run may do after it read the screen (D131)
     "hub/src/topcoat_hub/screen_reads.py",
     # the provenance rule: which text is the person's (person_text)
@@ -125,6 +127,7 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/api/messages.py",
     "hub/src/topcoat_hub/api/project.py",
     "hub/src/topcoat_hub/api/releases.py",
+    "hub/src/topcoat_hub/api/sheet_scope.py",
     "hub/src/topcoat_hub/api/voice.py",
     "hub/src/topcoat_hub/api/vorhaben.py",
     "hub/migrations/",
@@ -182,6 +185,9 @@ def repairable(fix: Any) -> bool:
     return not outdated(fix) and not str(getattr(fix, "error", "") or "").startswith(_NOT_WHOLE)
 
 
+# how the feedback the hub writes itself after a red draft begins
+FEEDBACK_FAILED = "Der Fix scheiterte: "
+FEEDBACK_REPAIR = "Reparatur des roten Entwurfs: "
 KIND_BLOCKED = "fix_blocked"  # the inbox item when the automatic drafts stop
 TEST_POLL_LIMIT = 60 * 60  # seconds (wall clock) the hub follows a test run
 # a node that answers repo.test_status at once (no long poll) is asked again after this pause at
@@ -322,6 +328,16 @@ def touches_web(paths: list[str]) -> bool:
 
 def _draft_paths(fix: IssueFix) -> list[str]:
     return [str(e.get("path") or "") for e in [*(fix.edits or []), *(fix.files or [])]]
+
+
+def _texts(value: Any) -> list[str]:
+    """Every text in a JSON value, as it was written (``str`` of a dict would escape a line break
+    to "\\n", and the name after it would no longer stand as a word)."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return [t for v in value for t in _texts(v)]
+    return [value] if isinstance(value, str) else []
 
 
 def _path_ok(path: str) -> bool:
@@ -1905,6 +1921,7 @@ class FixService:
             return None
         if (
             out.get("state") == "failed"
+            and out.get("exit_code") in (None, 1)  # pytest ran to its end with red tests
             and (fix.tests or {}).get("phase") != "quick"
             and not touches_web(_draft_paths(fix))
         ):
@@ -1932,12 +1949,30 @@ class FixService:
         await self._ended(caller, fix_id, out, known_red=known, excused=all_known)
 
     async def _asked_for(self, fix: IssueFix) -> str:
-        """What the draft was asked for: the issue, its investigations with their plans, and the
-        draft's own summary."""
+        """What the draft was asked for: the issue and what it is a part of, what the person said
+        about its results, its investigations with their plans, and the draft's own summary."""
         from topcoat_hub.project_programs import INVESTIGATE_PROGRAM
 
         async with self.sessionmaker() as db:
-            issue = await db.get(ProjectNode, fix.issue_id)
+            above = fix.issue_id
+            seen: set[uuid.UUID] = set()
+            nodes: list[ProjectNode] = []
+            while above is not None and above not in seen:
+                seen.add(above)
+                node = await db.get(ProjectNode, above)
+                if node is None or node.user_id != fix.user_id:
+                    break
+                nodes.append(node)
+                above = node.parent_id
+            said = await db.scalars(
+                select(ProjectNode.feedback).where(
+                    ProjectNode.user_id == fix.user_id,
+                    ProjectNode.parent_id == fix.issue_id,
+                    ProjectNode.feedback.is_not(None),
+                )
+            )
+            # the hub's own feedback quotes the red tests of a draft: nobody asked for those
+            parts = [f for f in said if f and not f.startswith((FEEDBACK_FAILED, FEEDBACK_REPAIR))]
             looked = await db.scalars(
                 select(AgentTask.diagnosis["report"])
                 .where(
@@ -1948,9 +1983,10 @@ class FixService:
                 .order_by(AgentTask.created_at.desc())
                 .limit(5)
             )
-            parts = [str(r) for r in looked if r]
-        if issue is not None:
-            parts += [issue.title, issue.body or ""]
+            for report in looked:
+                parts += _texts(report)
+        for node in nodes:
+            parts += [node.title, node.body or "", *_texts(node.requirements)]
         return "\n".join([*parts, fix.summary or ""])
 
     async def _ended(
@@ -2047,7 +2083,7 @@ class FixService:
             await self._start_repair(fix, why)
             return
         output = str((fix.tests or {}).get("output") or "")[-2500:]
-        feedback = f"Der Fix scheiterte: {why}." + (f"\n\nTestausgabe:\n{output}" if output else "")
+        feedback = f"{FEEDBACK_FAILED}{why}." + (f"\n\nTestausgabe:\n{output}" if output else "")
         # a fix in steps is planned again in steps, from the live code, with the draft that failed
         # beside it (the failed branch is not what the hub runs)
         program = await self.program_of(fix)
@@ -2138,7 +2174,7 @@ class FixService:
                 fix.user_id,
                 fix.issue_id,
                 based_on=None,
-                feedback=f"Reparatur des roten Entwurfs: {why}"[:1000],
+                feedback=f"{FEEDBACK_REPAIR}{why}"[:1000],
                 keep=False,
             )
             await self.runs.start_node(

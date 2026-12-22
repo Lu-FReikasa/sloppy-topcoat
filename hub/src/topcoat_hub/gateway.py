@@ -38,7 +38,14 @@ from topcoat_hub.job_queue import (
 )
 from topcoat_hub.live import STREAM_LOST, ActionTimeout, NodeOffline, NodeReadOnly, NodeSessions
 from topcoat_hub.model_facts import PROOF_KEY, proven_kinds
-from topcoat_hub.models import HubSetting, Node, NodeBenchmark, NodeInventory, NodeSpeed
+from topcoat_hub.models import (
+    HubSetting,
+    Node,
+    NodeBenchmark,
+    NodeEvent,
+    NodeInventory,
+    NodeSpeed,
+)
 from topcoat_hub.node_policy import ALL_NODES, EMBED, POLICY_KEY, SAME_AS_ANSWER, NodePolicy
 from topcoat_hub.pool_queue import PoolQueue, QueueFull
 from topcoat_hub.protocol import envelope
@@ -84,7 +91,8 @@ _IN_BACKGROUND_WORK: contextvars.ContextVar[bool] = contextvars.ContextVar(
 # set while work runs that the person asked for (a project run they started): it may wake a
 # sleeping node although it runs as background work (Lu, 2026-12-16: "work I asked for may wake
 # nodes"; the chat answers on node-amd and wakes node-nvidia for the task). Timers and the hub's own
-# chores never set it, so they still never wake a node at night (2026-12-10).
+# chores never set it, so they still never wake a node at night (2026-12-10). One chore does: the
+# end of the person's turn may wake the node that files it (akten_sorter.py, D138, 2026-12-22).
 _PERSON_ASKED: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "topcoat_person_asked", default=False
 )
@@ -125,6 +133,10 @@ def embedding_work() -> Iterator[None]:
         _EMBEDDING.reset(token)
 
 
+# A node says that it goes to sleep, then its connection ends: the models are unloaded first, and a
+# frozen machine is noticed by the missing pong (up to 40 s). A connection that ends later than this
+# after the word ended for another reason.
+ASLEEP_WITHIN = timedelta(minutes=3)
 WAKE_FAILED_SECONDS = 600.0  # after a wake that timed out, work goes on without that node
 # how long a model loaded for a request stays for that request before its first use (_kept_for)
 PLACED_SECONDS = 30.0
@@ -908,7 +920,7 @@ class Gateway:
         # one queue for the nodes that can serve a request: the node is chosen late (pool_queue.py)
         self.free_listeners: list[Callable[[], object]] = []  # what they return is ignored
         self._pool = PoolQueue(
-            lambda offer: self._slot(offer.node_id, getattr(offer, "slots", None)),
+            lambda offer: self._slot(offer.node_id),
             max_waiting=settings.gateway_queue_max_waiting,
             max_per_source=settings.gateway_queue_max_waiting_per_source,
             aging_seconds=settings.gateway_queue_aging_seconds,
@@ -1485,6 +1497,39 @@ class Gateway:
         """Whether a wake of ``name`` timed out within ``WAKE_FAILED_SECONDS``."""
         at = self._wake_failed.get(name)
         return at is not None and time.monotonic() - at < WAKE_FAILED_SECONDS
+
+    async def fell_asleep_by_itself(self, name: str) -> bool:
+        """Whether the offline node ``name`` went to sleep by its own idle rule
+        (``power.sleep_after_idle_seconds``): the last thing it said before its connection ended
+        was ``sleeping`` with the reason ``idle``. ``False`` when a person put it to sleep, and when
+        the hub does not know why it is gone (shut down, no network, the hub was off)."""
+        async with self.sessionmaker() as db:
+            rows = await db.execute(
+                select(NodeEvent.kind, NodeEvent.data, NodeEvent.ts, NodeEvent.received_at)
+                .join(Node, Node.id == NodeEvent.node_id)
+                # ``error``: the machine refused to sleep, the node says so. ``model_loaded``: it
+                # is awake again after a sleep so short that the connection outlived it
+                .where(
+                    Node.name == name,
+                    NodeEvent.kind.in_(
+                        ("connected", "disconnected", "sleeping", "error", "model_loaded")
+                    ),
+                )
+                .order_by(NodeEvent.id.desc())
+                .limit(3)
+            )
+            last = rows.all()
+        if [r.kind for r in last[:2]] != ["disconnected", "sleeping"]:
+            return False
+        gone, said = last[:2]
+        # the idle rule may speak up while the machine already goes to sleep by hand
+        words = [said, *(r for r in last[2:] if r.kind == "sleeping")]
+        return (
+            all(r.data.get("reason") == "idle" for r in words)
+            and gone.received_at - said.received_at <= ASLEEP_WITHIN
+            # a word the node kept while it had no connection tells of an earlier sleep
+            and said.received_at - said.ts <= ASLEEP_WITHIN
+        )
 
     async def _sleeping_house_nodes(self, model: str, pin: str | None) -> list[_NodeView]:
         """Offline nodes whose house model is ``model`` (and that the pin allows)."""
@@ -2247,7 +2292,13 @@ class Gateway:
 
     def _slot(self, node_id: uuid.UUID, capacity: int | None = None) -> JobQueue:
         """The queue of a node. Its size is what the node reports (``n_parallel`` of its loaded
-        models); while that is not known the queue keeps the size it has (1 at first)."""
+        models); while that is not known the queue keeps the size it has (1 at first).
+
+        Only a request that joins the queue passes ``capacity``: its candidates are the newest
+        view of the node. Everything later (a grant, the end of the request) only looks the queue
+        up, because a candidate keeps the count it was made with: two waiting requests with
+        different counts would else change the size back and forth, each change asking for another
+        grant, without end."""
         slot = self._slots.get(node_id)
         if slot is None:
             slot = JobQueue(capacity or 1, aging_seconds=self.settings.gateway_queue_aging_seconds)
@@ -2274,7 +2325,7 @@ class Gateway:
         taken from the pool's queue); it is given back here on every way out except a returned
         Upstream, which gives it back when it is closed. ``asked_mono`` is when the request was
         made, so the record counts the time in the queue."""
-        slot = self._slot(cand.node_id, cand.slots)
+        slot = self._slot(cand.node_id)
         session = self.sessions.get(cand.node_id)
         if session is None or session.read_only:
             slot.release(held_place)
@@ -2597,6 +2648,8 @@ class Gateway:
                 order = [first, *rest]
         asked_mono = time.monotonic()
         pending = list(order)
+        for cand in pending:  # once per request, not at every try: the view only gets older
+            self._slot(cand.node_id, cand.slots)
         tries: dict[uuid.UUID, int] = {}
         while pending:
             # wait here, not on a node: whichever node of the pool has a free place takes the
@@ -2643,7 +2696,7 @@ class Gateway:
                 continue
             finally:
                 if not handed:
-                    self._slot(cand.node_id, cand.slots).release(place)
+                    self._slot(cand.node_id).release(place)
             if isinstance(started, Upstream):
                 log.info(
                     "gateway: %s %s -> %s (from %s, pin=%s, preferred=%s)",

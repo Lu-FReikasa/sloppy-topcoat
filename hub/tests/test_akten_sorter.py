@@ -1,5 +1,6 @@
 """The turns find their place by themselves (D138 step 5): a measured model that is loaded and free
-files them in their order, what the person decided stays, and nothing is loaded or woken for it.
+files them in their order, what the person decided stays, nothing is loaded for it, and only a turn
+that just ended wakes the node that holds the model.
 
 The model is a fake gateway (which models are loaded where, what they answer); the filings, the desk
 and the Verlauf are the real ones on the test database."""
@@ -15,12 +16,14 @@ import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
-from topcoat_hub import akten
+from topcoat_hub import akten, akten_sorter
 from topcoat_hub.akten_sorter import KEEP, TRIES, AktenSorter
 from topcoat_hub.chat_review import BLOCKED_STATES
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.clock import hub_now
+from topcoat_hub.gateway import GatewayError, may_wake
 from topcoat_hub.models import DEV_ADMIN_ID, Conversation, TurnFiling
+from topcoat_hub.node_policy import NodePolicy
 from topcoat_hub.project_store import ProjectStore
 
 
@@ -33,6 +36,42 @@ class FakeGateway:
         self.allowed: set[str] | None = None
         self.state = "available"
         self.asked: list[tuple[str, str]] = []  # (model, the question)
+        self.policy = NodePolicy()
+        self.asleep: dict[str, str] = {}  # node -> the model it holds once it is awake
+        self.comes = True  # a woken node connects
+        self.failed: set[str] = set()
+        self.woken: list[str] = []
+        self.paused = False
+        self.by_itself = True  # why it sleeps: its own idle rule
+
+    def sleep(self) -> None:
+        """node-nvidia goes to standby; the measured model is its house model."""
+        self.policy = NodePolicy(house={"node-nvidia": "big-model-q4", "node-amd": "small-model"})
+        self.loaded, self.asleep = {}, {"node-nvidia": "big-model-q4"}
+
+    def wake_failed_lately(self, name: str) -> bool:
+        return name in self.failed
+
+    async def offline_nodes(self, requested: str) -> list[str]:
+        if self.paused:
+            raise GatewayError(503, "background_paused", "background work is paused by an admin")
+        node = requested.partition("@")[2]
+        return [node] if node in self.asleep else []
+
+    async def fell_asleep_by_itself(self, name: str) -> bool:
+        return self.by_itself
+
+    async def route(self, requested: str) -> None:
+        """As the real one: wakes for work the person asked for, returns once it is connected."""
+        model, _, node = requested.partition("@")
+        assert may_wake()
+        self.woken.append(node)
+        if not self.comes:
+            self.failed.add(node)
+            raise GatewayError(503, "wake_timeout", "did not come")
+        del self.asleep[node]
+        # connected first, the house model is loaded a moment later
+        asyncio.get_running_loop().call_later(0.05, self.loaded.__setitem__, model, node)
 
     def background_allowed(self) -> set[str] | None:
         return self.allowed
@@ -277,3 +316,158 @@ async def test_a_turn_filed_in_a_confidential_akte_leaves_the_summary(client: Te
     await w.rest()
     assert await w.places() == {0: ("filed", "Backup S"), 1: ("filed", "Homelab S")}
     assert queued == [w.conv]
+
+
+@pytest.fixture
+def quick(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(akten_sorter, "LOAD_POLL_SECONDS", 0.01)
+    monkeypatch.setattr(akten_sorter, "LOAD_SECONDS", 1.0)
+
+
+async def test_a_finished_turn_wakes_the_node_that_holds_the_model(
+    client: TestClient, quick: None
+) -> None:
+    w = await World(client, {"One": KEY, "Two": KEY}).build("One", "Two")
+    w.gateway.sleep()
+    w.turn(0)
+    w.turn(1)
+    await w.rest()
+    assert w.gateway.woken == ["node-nvidia"]  # once for both
+    assert await w.places() == {0: ("filed", "Backup S"), 1: ("filed", "Backup S")}
+
+
+@pytest.mark.parametrize("why", ["restart", "a place freed", "a node connected later"])
+async def test_only_a_turn_that_just_ended_wakes(client: TestClient, quick: None, why: str) -> None:
+    """A hub that restarts at night or a machine that starts must not pull another one up."""
+    w = await World(client, {"One": KEY}).build("One")
+    if why == "restart":
+        await w.filings.file(
+            DEV_ADMIN_ID, w.conv, w.answers[0], w.ablage.id, by="routing", suggest=True
+        )
+        w.gateway.sleep()
+        assert await w.sorter.catch_up() == 1
+    else:
+        w.gateway.busy = ["node-nvidia"]  # up, with other work, when the turn ends
+        w.turn(0)
+        await w.rest()
+        w.gateway.busy = []
+        w.gateway.sleep()
+        w.sorter.kick()
+    await w.rest()
+    assert w.gateway.woken == [] and len(w.sorter._waiting) == 1
+
+
+@pytest.mark.parametrize("why", ["thanks", "decided", "on demand", "not allowed", "failed", "up"])
+async def test_nothing_is_woken_without_need(client: TestClient, quick: None, why: str) -> None:
+    text = "Danke!" if why == "thanks" else "One"
+    w = await World(client, {text: KEY}).build(text)
+    w.gateway.sleep()
+    if why == "decided":
+        await w.filings.file(DEV_ADMIN_ID, w.conv, w.answers[0], None)
+    elif why == "on demand":  # it would come up without the model
+        house = {"node-nvidia": "big-model-q4"}
+        w.gateway.policy = NodePolicy(house=house, on_demand=("node-nvidia",))
+    elif why == "not allowed":
+        w.gateway.allowed = {"node-amd"}
+    elif why == "failed":
+        w.gateway.failed = {"node-nvidia"}
+    elif why == "up":  # awake, its model is not loaded
+        w.gateway.asleep = {}
+    w.turn(0)
+    await w.rest()
+    assert w.gateway.woken == [] and w.gateway.asked == []
+
+
+async def test_a_node_that_does_not_come_leaves_the_suggestion(
+    client: TestClient, quick: None
+) -> None:
+    w = await World(client, {"One": KEY}).build("One")
+    w.gateway.sleep()
+    w.gateway.comes = False
+    w.turn(0)
+    await w.rest()
+    assert w.gateway.woken == ["node-nvidia"] and w.gateway.asked == []
+    # it starts later on its own: the turn is still there and is filed then
+    w.gateway.asleep, w.gateway.loaded = {}, {"big-model-q4": "node-nvidia"}
+    w.sorter.kick()
+    await w.rest()
+    assert await w.places() == {0: ("filed", "Backup S")}
+
+
+@pytest.mark.parametrize("before", ["restart", "busy"])
+async def test_a_thanks_wakes_nothing_for_an_older_turn(
+    client: TestClient, quick: None, before: str
+) -> None:
+    """The right to wake is the turn's own: one that waited before does not pass it on."""
+    w = await World(client, {"One": KEY, "Danke!": "keine", "Two": KEY}).build(
+        "One", "Danke!", "Two"
+    )
+    if before == "restart":
+        await w.filings.file(
+            DEV_ADMIN_ID, w.conv, w.answers[0], w.ablage.id, by="routing", suggest=True
+        )
+        w.gateway.sleep()
+        assert await w.sorter.catch_up() == 1
+    else:
+        w.gateway.busy = ["node-nvidia"]
+        w.turn(0)
+        await w.rest()
+        w.gateway.busy = []
+        w.gateway.sleep()
+    await w.rest()
+    w.turn(1)
+    await w.rest()
+    assert w.gateway.woken == [] and len(w.sorter._waiting) == 2
+    # a turn that needs the question wakes, and the ones that waited are filed along
+    w.turn(2)
+    await w.rest()
+    assert w.gateway.woken == ["node-nvidia"] and w.sorter._waiting == {}
+    assert (await w.places())[0] == ("filed", "Backup S")
+
+
+async def test_a_pause_of_background_work_wakes_nothing(
+    client: TestClient, quick: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    w = await World(client, {"One": KEY}).build("One")
+    w.gateway.sleep()
+    w.gateway.paused = True
+    w.turn(0)
+    await w.rest()
+    assert w.gateway.woken == [] and len(w.sorter._waiting) == 1
+    assert "filing the turns stopped" not in caplog.text
+
+
+async def test_a_turn_that_cannot_be_read_does_not_keep_the_node_asleep(
+    client: TestClient, quick: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = await World(client, {"One": KEY, "Two": KEY}).build("One", "Two")
+    w.gateway.sleep()
+    question = w.sorter._question
+
+    async def broken(message_id: int, turn: Any) -> Any:
+        if message_id == w.answers[0]:
+            raise RuntimeError("this turn cannot be read")
+        return await question(message_id, turn)
+
+    monkeypatch.setattr(w.sorter, "_question", broken)
+    w.turn(0)
+    w.turn(1)
+    await w.rest()
+    assert w.gateway.woken == ["node-nvidia"]
+    assert await w.places() == {1: ("filed", "Backup S")} and w.sorter._waiting == {}
+
+
+async def test_a_node_that_did_not_fall_asleep_by_itself_stays_off(
+    client: TestClient, quick: None
+) -> None:
+    """Put to sleep by hand, or gone for a reason nobody knows: the turn waits until it is back."""
+    w = await World(client, {"One": KEY}).build("One")
+    w.gateway.sleep()
+    w.gateway.by_itself = False
+    w.turn(0)
+    await w.rest()
+    assert w.gateway.woken == [] and len(w.sorter._waiting) == 1
+    w.gateway.asleep, w.gateway.loaded = {}, {"big-model-q4": "node-nvidia"}
+    w.sorter.kick()  # it is back
+    await w.rest()
+    assert await w.places() == {0: ("filed", "Backup S")}
