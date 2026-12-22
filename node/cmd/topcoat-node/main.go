@@ -865,7 +865,17 @@ func addVoice(reg *capability.Registry, c *protocol.VoiceConfig, dataDir string,
 	for _, d := range []string{"stt", "tts"} {
 		_ = os.MkdirAll(filepath.Join(dataDir, "voice-models", d), 0o750)
 	}
-	if err := voice.Register(reg, voice.NewWhisper(o), voice.NewPiper(o)); err != nil {
+	speakers := voice.Speakers{voice.NewPiper(o)} // Piper first: its first voice is the node's default
+	var extras []*voice.Extra
+	for _, name := range c.ExtraVoices {
+		x, err := voice.NewExtra(name, dataDir)
+		if err != nil {
+			logger.Warn("extra voices left out", "engine", name, "err", err)
+			continue
+		}
+		speakers, extras = append(speakers, x), append(extras, x)
+	}
+	if err := voice.Register(reg, voice.NewWhisper(o), speakers); err != nil {
 		logger.Warn("voice capabilities are off", "err", err)
 		return
 	}
@@ -878,6 +888,13 @@ func addVoice(reg *capability.Registry, c *protocol.VoiceConfig, dataDir string,
 		defer cancel()
 		if err := voice.Install(ctx, o); err != nil {
 			logger.Warn("voice builds not installed", "err", err)
+		}
+		for _, x := range extras {
+			if err := x.Install(ctx); err != nil {
+				logger.Warn("extra voices not installed", "engine", x.Engine, "err", err)
+				continue
+			}
+			logger.Info("extra voices ready", "engine", x.Engine, "voices", x.Voices())
 		}
 	}()
 	logger.Info("voice capabilities on", "whisper_backend", o.WhisperBackend)
