@@ -47,6 +47,11 @@
       "say_en": "read the wiki of Topcoat"
     },
     {
+      "group": "topcoat",
+      "say_de": "nachsehen, was Topcoat kann, wo etwas in der Oberfläche steht und was eingestellt ist",
+      "say_en": "look up what Topcoat can do, where something is in its interface and what is set"
+    },
+    {
       "group": "sheets",
       "say_de": "deine Sheets auflisten und lesen",
       "say_en": "list and read your chord sheets"

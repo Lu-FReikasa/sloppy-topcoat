@@ -713,6 +713,13 @@
   flex-wrap: wrap;
 }
 
+/* the page's buttons stand together at the end of the row */
+.overview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .overview-head h1 {
   margin-bottom: 0.5rem;
 }

@@ -5,6 +5,7 @@ import type { StreamStatus } from "../api/sse";
 import { APPLICATIONS } from "../chat/applications";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { CommandPalette, type PaletteEntry } from "../desktop/CommandPalette";
+import { useWaitingCount } from "../home/useOverview";
 import { navViews, programInfo, programTitle, viewTitle } from "../desktop/programs";
 import { programFor, startKey, viewFor, type ProgramView } from "../desktop/state";
 import { allThemes, resolveTheme, safeCss } from "../desktop/theme";
@@ -49,7 +50,7 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
   const [menu, setMenu] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
   const [intentTick, setIntentTick] = useState(0);
-  const [unread, setUnread] = useState<{ n: number; urgent: boolean }>({ n: 0, urgent: false });
+  const waiting = useWaitingCount(api, ctx.inboxTick);
   // the address that opened the view was not known: a note above it, until the person moves on
   const [moved, setMoved] = useState(false);
   const burgerRef = useRef<HTMLButtonElement>(null);
@@ -84,17 +85,6 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
     if (v) setViews((all) => ({ ...all, [key]: v }));
     setSideOpen(false);
   }, []);
-
-  useEffect(() => {
-    let alive = true;
-    api.inboxCounts().then(
-      (c) => alive && setUnread({ n: c.unread ?? 0, urgent: (c.urgent ?? 0) > 0 }),
-      () => undefined,
-    );
-    return () => {
-      alive = false;
-    };
-  }, [api, ctx.inboxTick]);
 
   // a link of a page or a window asked for a view (`requestOpen`, an address like #/chat/<id>)
   useEffect(() => {
@@ -249,11 +239,11 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
   const apps = programs.filter((p) => p.position < SYSTEM_FROM);
   const system = programs.filter((p) => p.position >= SYSTEM_FROM);
   const shown = programs.find((p) => p.key === shownKey);
-  const inbox = programs.find((p) => p.modules.includes("page.inbox"));
+  const start = programs.find((p) => p.modules.includes("page.home"));
 
-  // the inbox has its own place on top; the program that holds it lists its other views
+  // the Overview has its own place on top; the program that holds it lists its other views
   const ownViews = (p: (typeof programs)[number]) =>
-    navViews(p, modules).filter((m) => !(inbox && m === "page.inbox"));
+    navViews(p, modules).filter((m) => !(start && m === "page.home"));
   const programLink = (p: (typeof programs)[number]) => {
     const here = p.key === shownKey;
     const sub = here ? ownViews(p) : [];
@@ -264,7 +254,7 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
           type="button"
           className={here ? "ws-nav-program active" : "ws-nav-program"}
           aria-current={here && sub.length <= 1 ? "page" : undefined}
-          onClick={() => open(p.key, p === inbox && first ? { module: first, props: {} } : undefined)}
+          onClick={() => open(p.key, p === start && first ? { module: first, props: {} } : undefined)}
         >
           <span className="ws-nav-icon" aria-hidden="true">
             {p.icon}
@@ -380,18 +370,16 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
             className={`ws-side${narrow && !sideOpen ? " ws-side-closed" : ""}`}
             aria-label={t("webShell.navigation")}
           >
-            {inbox && (
+            {start && (
               <button
                 type="button"
                 className={
-                  shownKey === inbox.key && view?.module === "page.inbox" ? "ws-nav-inbox active" : "ws-nav-inbox"
+                  shownKey === start.key && view?.module === "page.home" ? "ws-nav-overview active" : "ws-nav-overview"
                 }
-                onClick={() => open(inbox.key, { module: "page.inbox", props: {} })}
+                onClick={() => open(start.key, { module: "page.home", props: {} })}
               >
-                {t("inbox.title")}
-                {unread.n > 0 && (
-                  <span className={unread.urgent ? "nav-badge ws-badge-urgent" : "nav-badge"}>{unread.n}</span>
-                )}
+                {t("home.title")}
+                {waiting > 0 && <span className="nav-badge">{waiting}</span>}
               </button>
             )}
             <p className="ws-nav-head">{t("webShell.applications")}</p>

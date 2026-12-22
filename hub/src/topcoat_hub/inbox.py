@@ -58,6 +58,12 @@ AUTO_RESOLVED = (
 ORDER_KINDS = ("order_waiting", "order_done", "order_failed")
 
 
+# kinds that stand for something with a click of its own (an answer, a card): only that decides them
+DECIDED_AT_SOURCE = frozenset({"memory_question", "proposal", "instruction_proposal"})
+# in an item's ``ref``: the person settled it, its source did not
+SEEN = "seen_by_person"
+
+
 @dataclass
 class Candidate:
     kind: str
@@ -137,7 +143,7 @@ class InboxStore:
         if found is not None:
             if found.read_at is None:
                 found.title, found.summary = c.title[:200], c.summary[:600]
-            if c.urgent and found.resolved_at is not None:
+            if c.urgent and found.resolved_at is not None and not (found.ref or {}).get(SEEN):
                 found.resolved_at = None  # the thing is open again
                 found.read_at = None
             return found, False
@@ -186,6 +192,21 @@ class InboxStore:
         )
         return list(rows.all())
 
+    async def open_items(self) -> list[InboxItem]:
+        """Every item that is unread or waits for the person and is not settled, the newest first;
+        not cut to a page (the Overview counts what it lists, #946)."""
+        rows = await self.db.scalars(
+            select(InboxItem)
+            .where(
+                self._mine(),
+                # one settled before "settled means read" (see ``resolve``) is still unread
+                InboxItem.resolved_at.is_(None),
+                or_(InboxItem.read_at.is_(None), InboxItem.urgent.is_(True)),
+            )
+            .order_by(InboxItem.created_at.desc(), InboxItem.id)
+        )
+        return list(rows)
+
     async def counts(self) -> dict[str, Any]:
         rows = await self.db.execute(
             select(InboxItem.application, func.count())
@@ -214,6 +235,12 @@ class InboxStore:
         if item is None:
             return None
         self._resolve(item)
+        # settled means read; and "seen" is said once: a failure whose source still stands (the
+        # failed task stays a failed task) must not come back with the next look (#946). A question
+        # or a proposal does come back: it still waits for its own click
+        item.read_at = item.read_at or item.resolved_at
+        if item.kind not in DECIDED_AT_SOURCE:
+            item.ref = {**(item.ref or {}), SEEN: True}
         return item
 
     @staticmethod
@@ -263,7 +290,9 @@ class InboxStore:
         return n
 
     async def settle(self, kind: str, live: set[str]) -> int:
-        """Resolve the open items of ``kind`` whose source is no longer in ``live``."""
+        """Resolve the open items of ``kind`` whose source is no longer in ``live``. An item the
+        person settled forgets that when its source is gone: the same source failing again later
+        (a task that was run once more) is news."""
         rows = await self.db.scalars(
             select(InboxItem).where(
                 self._mine(),
@@ -276,6 +305,14 @@ class InboxStore:
             if item.source_ref not in live:
                 self._resolve(item, handled_elsewhere=True)
                 n += 1
+        seen = await self.db.scalars(
+            select(InboxItem).where(
+                self._mine(), InboxItem.kind == kind, InboxItem.ref[SEEN].as_boolean().is_(True)
+            )
+        )
+        for item in seen:
+            if item.source_ref not in live:
+                item.ref = {k: v for k, v in item.ref.items() if k != SEEN}
         return n
 
 
@@ -338,7 +375,7 @@ async def sources(
         )
 
     if proposals is not None:
-        for p in await proposals.pending(user_id):
+        for p in await proposals.pending_in(db, user_id):
             out["proposal"].append(
                 Candidate(
                     "proposal",
@@ -493,6 +530,11 @@ async def sync(
     changed = False
     async with sessionmaker() as db:
         store = InboxStore(db, user_id)
+        # one look of a person at a time: a page asks for the list and the number together, and two
+        # looks that both find a new thing would insert its item twice (uq_inbox_source)
+        await db.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(f"inbox:{user_id}", 0)))
+        )
         found = await sources(db, user_id, proposals)
         for candidates in found.values():
             for c in candidates:

@@ -304,6 +304,27 @@ describe("WorkCardView with a folder release (D137)", () => {
     ...over,
   });
 
+  it("shows the change of a sheet on the work card, where the person asked", async () => {
+    const mock = mockFetch({
+      [`GET /api/agent/tasks/${TASK}/proposals`]: [
+        proposal({
+          kind: "sheet_edit",
+          capability: "sheets.edit",
+          input: { id: "s1", edits: [] },
+          expires_at: null,
+        }),
+      ],
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(
+      <WorkCardView
+        api={api}
+        card={card({ status: "done", release_for: TASK })}
+      />,
+    );
+    expect(await screen.findAllByTestId("proposal")).toHaveLength(1);
+  });
+
   it("shows the employee's release card on the work card, and only that card", async () => {
     const mock = mockFetch({
       [`GET /api/agent/tasks/${TASK}/proposals`]: [

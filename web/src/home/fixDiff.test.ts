@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffFiles, testSummary } from "./approvals";
+import { diffFiles, testSummary } from "./fixDiff";
 
 describe("diffFiles", () => {
   it("names each file with the lines it adds and removes, a new file by its +++ line", () => {

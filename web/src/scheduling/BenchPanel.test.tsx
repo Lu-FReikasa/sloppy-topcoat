@@ -82,7 +82,7 @@ describe("BenchPanel", () => {
     const { api, mock } = setup();
     render(<BenchPanel api={api} />);
     fireEvent.change(await screen.findByLabelText("Modell"), { target: { value: "small" } });
-    fireEvent.click(screen.getByLabelText("Structured output (JSON)")); // switched off
+    fireEvent.click(screen.getByLabelText("Feste Form (JSON)")); // switched off
     fireEvent.click(screen.getByRole("button", { name: "Bench starten" }));
     await waitFor(() => expect(mock.calls.some((c) => c.method === "POST")).toBe(true));
     expect(mock.calls.find((c) => c.method === "POST")?.body).toEqual({

@@ -1,5 +1,6 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
+import { publishAssistantName } from "./assistantName";
 import en from "./en.json";
 
 // English is the default GUI language, German is fully supported. Both catalogues must
@@ -81,8 +82,12 @@ void i18n.use(initReactI18next).init({
   fallbackLng: DEFAULT_LANGUAGE,
   supportedLngs: [...LANGUAGES],
   interpolation: { escapeValue: false },
+  // a new name for the assistant redraws the texts that hold it (assistantName.ts)
+  react: { bindI18n: "languageChanged assistantName" },
   initAsync: false,
 });
+publishAssistantName();
+i18n.on("languageChanged", publishAssistantName);
 
 /** Resolves once the first language's catalogue is there: main.tsx draws the GUI after it, so a
  *  German page never shows English first. */

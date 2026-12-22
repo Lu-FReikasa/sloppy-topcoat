@@ -66,5 +66,6 @@ def set_dates(capability: str, args: dict[str, Any]) -> list[str]:
 
 def op_sets_dates(op: dict[str, Any]) -> bool:
     """An operation of a change set that sets a date of a task (create_node, update_node and
-    schedule carry the dates as top-level keys, project_changesets.py)."""
-    return any(op.get(k) is not None for k in DATE_KEYS)
+    schedule carry the dates as top-level keys, project_changesets.py) or a reminder's time."""
+    keys = DATE_KEYS + REMINDER_KEYS if op.get("op") == "reminder" else DATE_KEYS
+    return any(op.get(k) is not None for k in keys)

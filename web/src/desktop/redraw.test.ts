@@ -24,9 +24,9 @@ describe("sameCtx", () => {
     expect(sameCtx("page.tasks", base, next)).toBe(false);
   });
 
-  it("a node report redraws the machines, not the inbox", () => {
+  it("a node report redraws the machines, not the Overview", () => {
     const next = { ...base, nodes: [] };
-    expect(sameCtx("page.inbox", base, next)).toBe(true);
+    expect(sameCtx("page.home", base, next)).toBe(true);
     expect(sameCtx("page.overview", base, next)).toBe(false);
   });
 

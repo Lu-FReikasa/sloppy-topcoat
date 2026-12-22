@@ -281,7 +281,12 @@ function RepoCard({
             >
               {t("workshop.reset")}
             </button>
-            <button type="button" onClick={() => setPushing(!pushing)}>
+            {/* an open panel can be closed while the node is offline */}
+            <button
+              type="button"
+              disabled={nodeId === null && !pushing}
+              onClick={() => setPushing(!pushing)}
+            >
               {t("repos.push")}
             </button>
           </>
@@ -327,7 +332,9 @@ function RepoCard({
         </p>
       )}
       {shown && <Result shown={shown} diff={diff} />}
-      {pushing && writable && <PushPanel api={api} repo={repo} />}
+      {pushing && writable && (
+        <PushPanel api={api} repo={repo} offline={nodeId === null} />
+      )}
     </article>
   );
 }

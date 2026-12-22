@@ -19,6 +19,7 @@ from topcoat_hub.handover_file import best_quote
 QUOTE_CHARS = 2000
 SUMMARY_CHARS = 60000  # a thorough report is a document (research_profile.py)
 CLAIM_CHARS = 1000
+DROPPED = "a proposal was dropped"  # how a note of ProposalService.create_from_finish starts
 
 
 # why a task that ended badly did, for ``<app>.failure``
@@ -222,6 +223,16 @@ def claims_of_diagnosis(task: Any) -> list[dict[str, Any]]:
         if isinstance(f, dict) and f.get("claim"):
             out.append({"claim": f["claim"], "evidence": [r for r in f.get("evidence") or [] if r]})
     return out
+
+
+def no_card_payload(task: Any) -> dict[str, Any]:
+    """The failure of a Sheets order whose run ended without a change to click (D149): why the hub
+    dropped the change, if it did, then the run's own summary."""
+    diagnosis = task.diagnosis or {}
+    dropped = [n for n in diagnosis.get("notes") or [] if str(n).startswith(DROPPED)]
+    own = str(diagnosis.get("summary") or task.summary or "").strip()
+    lines = ["No change to the sheet was prepared.", *dropped, own]
+    return {"reason": "other", "retryable": False, "detail": "\n".join(filter(None, lines))[:4000]}
 
 
 def failure_payload(task: Any) -> dict[str, Any]:

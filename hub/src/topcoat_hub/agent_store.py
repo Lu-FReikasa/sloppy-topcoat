@@ -189,6 +189,23 @@ class AgentStore:
             task.finished_at = utcnow()
         await self.db.commit()
 
+    async def requeue(self, task_id: uuid.UUID) -> bool:
+        """A run that was "running" is "queued" again; False when it was not running (a cancel that
+        came first stays)."""
+        found = await self.db.scalar(
+            update(AgentTask)
+            .where(
+                AgentTask.id == task_id,
+                AgentTask.user_id == self.user_id,
+                AgentTask.status == "running",
+            )
+            .values(status="queued")
+            .returning(AgentTask.id)
+            .execution_options(synchronize_session=False)
+        )
+        await self.db.commit()
+        return found is not None
+
 
 async def unfinished(db: AsyncSession) -> list[tuple[uuid.UUID, uuid.UUID]]:
     """(task id, user id) of every task that was queued or running — for the runner after a hub
