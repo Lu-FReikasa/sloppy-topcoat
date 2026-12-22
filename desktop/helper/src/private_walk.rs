@@ -2,6 +2,9 @@
 //! with a private-window marker. The walk itself is plain code over [`Control`], so it is tested
 //! without Windows; `win.rs` gives it UI Automation's elements.
 
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
 /// Something of the window could not be read.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Unread;
@@ -57,9 +60,59 @@ fn walk<C: Control>(
     Ok(false)
 }
 
+/// When each Chromium-based window was first looked through. Such a program builds its tree only
+/// after the first request, so "no marker" counts once the window had `settle` to build it.
+pub struct FirstLooks {
+    settle: Duration,
+    /// by window handle and process id: Windows gives a closed window's handle to another one
+    at: HashMap<(usize, u32), Instant>,
+}
+
+impl FirstLooks {
+    pub fn new(settle: Duration) -> FirstLooks {
+        FirstLooks {
+            settle,
+            at: HashMap::new(),
+        }
+    }
+
+    /// Was the window looked at, and is its time to build the tree not over?
+    pub fn waiting(&self, window: (usize, u32), now: Instant) -> bool {
+        self.at
+            .get(&window)
+            .is_some_and(|at| now.duration_since(*at) < self.settle)
+    }
+
+    /// A look that ended at `now` found no marker: does that count? Never on the first look.
+    pub fn counts(&mut self, window: (usize, u32), now: Instant) -> bool {
+        if !self.at.contains_key(&window) {
+            if self.at.len() >= 1000 {
+                self.at.clear(); // windows come and go; a forgotten one only waits once more
+            }
+            self.at.insert(window, now);
+            return false;
+        }
+        !self.waiting(window, now)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_marker_counts_after_the_time_to_build_the_tree() {
+        let s = Duration::from_secs;
+        let (mut looks, start) = (FirstLooks::new(s(3)), Instant::now());
+        assert!(!looks.waiting((1, 7), start), "never looked at");
+        assert!(!looks.counts((1, 7), start));
+        assert!(looks.waiting((1, 7), start + s(2)));
+        assert!(!looks.counts((1, 7), start + s(2)));
+        assert!(!looks.waiting((1, 7), start + s(3)));
+        assert!(looks.counts((1, 7), start + s(3)));
+        // the same handle of another program is another window
+        assert!(!looks.counts((1, 8), start + s(9)));
+    }
 
     /// A window as a list of controls; `Fail` names the read of a control that fails.
     #[derive(Clone, Copy, PartialEq)]
