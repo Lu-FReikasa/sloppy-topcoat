@@ -3,9 +3,9 @@ shows it, and a sheet compared with one of its sources or with another sheet. Ev
 scoped to the caller (D20): another person's sheet is a 404, whatever its id."""
 
 import uuid
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -402,6 +402,10 @@ async def delete_sheet(
     await db.commit()
 
 
+MAX_VERSION = 2**31 - 1  # the column's: a larger number would be the database's error, a 500
+VersionNumber = Annotated[int, Path(ge=1, le=MAX_VERSION)]
+
+
 def version_view(row: SheetVersionRow) -> dict[str, Any]:
     return {
         "number": row.number,
@@ -435,8 +439,8 @@ async def sheet_history(
 @router.get("/{sheet_id}/history/{number}", response_model=SheetVersionOut)
 async def sheet_version(
     sheet_id: uuid.UUID,
-    number: int,
-    against: int | None = Query(default=None, ge=1),
+    number: VersionNumber,
+    against: int | None = Query(default=None, ge=1, le=MAX_VERSION),
     user: CurrentUser = Depends(api_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
@@ -468,7 +472,7 @@ class SheetRestore(BaseModel):
 @router.post("/{sheet_id}/history/{number}/restore", response_model=SheetOut)
 async def restore_version(
     sheet_id: uuid.UUID,
-    number: int,
+    number: VersionNumber,
     body: SheetRestore,
     user: CurrentUser = Depends(api_user),
     db: AsyncSession = Depends(get_db),
