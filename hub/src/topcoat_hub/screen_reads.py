@@ -436,7 +436,8 @@ async def projects_marked(
     """:func:`project_marked` for any of several projects, in a few queries. Besides the runs of
     a project's nodes and page, a run that wrote into the project counts (its line in the Akte
     names the agent task: a node it made or changed, a change set the person applied, a message
-    it filed, #461), so a marked run cannot carry its text into an unmarked project."""
+    it filed, #461), so a marked run cannot carry its text into an unmarked project. The lines of
+    the nodes it holds now count too, also the ones in the Akte a node lay in before."""
     found = await with_sources(db, user_id, project_ids)
     if found is None or await from_marked_template(db, user_id, found):
         return True
