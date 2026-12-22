@@ -9450,6 +9450,38 @@
     "title": "LookStarted",
     "type": "object"
    },
+   "MachineLine": {
+    "additionalProperties": false,
+    "properties": {
+     "busy": {
+      "title": "Busy",
+      "type": "boolean"
+     },
+     "models": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "state",
+     "models",
+     "busy"
+    ],
+    "title": "MachineLine",
+    "type": "object"
+   },
    "MachineMap": {
     "additionalProperties": false,
     "description": "Every machine with its nodes, and for every node its machine (``machines.view``).",
@@ -14439,6 +14471,31 @@
      "reports"
     ],
     "title": "OverviewOut",
+    "type": "object"
+   },
+   "OverviewRunning": {
+    "additionalProperties": false,
+    "properties": {
+     "machines": {
+      "items": {
+       "$ref": "#/components/schemas/MachineLine"
+      },
+      "title": "Machines",
+      "type": "array"
+     },
+     "running": {
+      "items": {
+       "$ref": "#/components/schemas/RunningItem"
+      },
+      "title": "Running",
+      "type": "array"
+     }
+    },
+    "required": [
+     "running",
+     "machines"
+    ],
+    "title": "OverviewRunning",
     "type": "object"
    },
    "PageDetail": {
@@ -20203,6 +20260,179 @@
      "requests"
     ],
     "title": "RunUse",
+    "type": "object"
+   },
+   "RunningItem": {
+    "additionalProperties": false,
+    "properties": {
+     "akte": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaitingAkte"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "application": {
+      "title": "Application",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "task",
+       "program",
+       "fix",
+       "digest"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "nodes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Nodes",
+      "type": "array"
+     },
+     "open": {
+      "additionalProperties": true,
+      "title": "Open",
+      "type": "object"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunningReason"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "ref_id": {
+      "title": "Ref Id",
+      "type": "string"
+     },
+     "since": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Since"
+     },
+     "stop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunningStop"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "ref_id",
+     "title",
+     "application",
+     "since",
+     "nodes",
+     "reason",
+     "akte",
+     "open",
+     "stop"
+    ],
+    "title": "RunningItem",
+    "type": "object"
+   },
+   "RunningReason": {
+    "additionalProperties": false,
+    "description": "For what a piece of work waits: ``node`` (its place on one machine, ``ahead`` before it),\n``pool`` (the first free one of ``nodes``) or ``machine`` (one that can take it).",
+    "properties": {
+     "ahead": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ahead"
+     },
+     "code": {
+      "enum": [
+       "node",
+       "pool",
+       "machine"
+      ],
+      "title": "Code",
+      "type": "string"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     },
+     "nodes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nodes"
+     }
+    },
+    "required": [
+     "code"
+    ],
+    "title": "RunningReason",
+    "type": "object"
+   },
+   "RunningStop": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "task",
+       "program"
+      ],
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "id"
+    ],
+    "title": "RunningStop",
     "type": "object"
    },
    "RunningToolCall": {
@@ -36982,6 +37212,54 @@
      }
     },
     "summary": "Count"
+   }
+  },
+  "/api/overview/running": {
+   "get": {
+    "description": "What runs now for the person, and for an admin one line per compute node. An answer of its\nown: it is asked for every few seconds, the list of what waits is not.",
+    "operationId": "read_running_api_overview_running_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 8,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OverviewRunning"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Running"
    }
   },
   "/api/pairing-codes": {

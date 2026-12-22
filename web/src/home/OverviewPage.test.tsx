@@ -5,7 +5,7 @@ import { INTENT_EVENT, takeIntent } from "../layout/intent";
 import { node } from "../test/projectFixtures";
 import type { InboxItem } from "../types";
 import { OverviewPage, WaitingPage } from "./OverviewPage";
-import type { OverviewData, WaitingItem } from "./types";
+import type { OverviewData, RunningData, RunningItem, WaitingItem } from "./types";
 
 const EMPTY: OverviewData = { waiting: [], done: [], reports: [] };
 
@@ -42,9 +42,31 @@ function result(id: string, over: Partial<InboxItem> = {}): InboxItem {
   };
 }
 
+function runs(over: Partial<RunningItem>): RunningItem {
+  return {
+    kind: "task",
+    ref_id: "t1",
+    title: "Zwei Tarife vergleichen",
+    application: "research",
+    since: null,
+    nodes: ["node-amd"],
+    reason: null,
+    akte: null,
+    open: { module: "page.tasks", props: { id: "t1" } },
+    stop: { kind: "task", id: "t1" },
+    ...over,
+  };
+}
+
+const IDLE: RunningData = { running: [], machines: [] };
+
 /** A hub that holds `data`; `drop` decides an entry the way a card's route does. */
-function hub(data: OverviewData) {
+function hub(data: OverviewData, live = IDLE) {
   let now = data;
+  let work = live;
+  const end = async (id: string) => {
+    work = { ...work, running: work.running.filter((r) => r.stop?.id !== id) };
+  };
   const drop = (id: string) => {
     now = {
       ...now,
@@ -55,6 +77,9 @@ function hub(data: OverviewData) {
   };
   const api = {
     overview: vi.fn(async () => now),
+    overviewRunning: vi.fn(async () => work),
+    cancelAgentTask: vi.fn(end),
+    stopResearch: vi.fn(end),
     resolveInboxItem: vi.fn(async (id: string) => drop(id)),
     openInboxItem: vi.fn(async (id: string) => drop(id)),
     answerProjectQuestion: vi.fn(async (id: string) => drop(id)),
@@ -157,6 +182,63 @@ describe("the Overview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Alle als gelesen markieren" }));
     expect(await screen.findByText("Nichts offen.")).toBeTruthy();
     expect(h.api.openInboxItem.mock.calls.map((c) => c[0])).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("Running now", () => {
+  it("shows the work with its machine, stops it, and is gone when nothing runs", async () => {
+    const research = runs({ kind: "program", ref_id: "r1", title: "Wärmepumpen", stop: { kind: "program", id: "r1" } });
+    const h = hub(EMPTY, { ...IDLE, running: [runs({}), research] });
+    page(h);
+    const block = await screen.findByRole("region", { name: "Läuft gerade 2" });
+    expect(within(block).getAllByText("node-amd")).toHaveLength(2);
+    expect(screen.queryByText("Nichts offen.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stoppen: Zwei Tarife vergleichen" }));
+    await waitFor(() => expect(screen.queryByText("Zwei Tarife vergleichen")).toBeNull());
+    expect(h.api.cancelAgentTask).toHaveBeenCalledWith("t1");
+    fireEvent.click(screen.getByRole("button", { name: "Stoppen: Wärmepumpen" }));
+    expect(await screen.findByText("Nichts offen.")).toBeTruthy();
+    expect(h.api.stopResearch).toHaveBeenCalledWith("r1");
+  });
+
+  it("says for what the work waits, and offers no stop where there is none", async () => {
+    const waiting = [
+      runs({ ref_id: "a", nodes: [], reason: { code: "node", node: "node-amd", ahead: 0 } }),
+      runs({ ref_id: "b", nodes: [], reason: { code: "node", node: "node-amd", ahead: 1 } }),
+      runs({ ref_id: "c", nodes: [], reason: { code: "pool", nodes: ["node-amd"], ahead: 3 } }),
+      runs({ ref_id: "d", kind: "digest", nodes: [], reason: { code: "machine" }, open: {}, stop: null }),
+    ];
+    page(hub(EMPTY, { ...IDLE, running: waiting }));
+    expect(await screen.findByText("wartet auf node-amd")).toBeTruthy();
+    expect(screen.getByText("wartet auf node-amd, 1 davor")).toBeTruthy();
+    expect(screen.getByText("wartet auf einen freien Rechner, 3 davor")).toBeTruthy();
+    expect(screen.getByText("wartet auf einen Rechner")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Stoppen/ })).toHaveLength(3);
+  });
+
+  it("keeps the line and says so when the work could not be stopped", async () => {
+    const h = hub(EMPTY, { ...IDLE, running: [runs({})] });
+    h.api.cancelAgentTask.mockRejectedValueOnce(new Error("offline"));
+    page(h);
+    fireEvent.click(await screen.findByRole("button", { name: /^Stoppen/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("nicht stoppen");
+    expect(screen.getByText("Zwei Tarife vergleichen")).toBeTruthy();
+  });
+
+  it("has one line per machine, also when nothing is open", async () => {
+    const machines: RunningData["machines"] = [
+      { name: "node-amd", state: "available", models: ["qwen-30b"], busy: true },
+      { name: "node-nvidia", state: "available", models: [], busy: false },
+      { name: "node-old", state: "offline", models: [], busy: false },
+    ];
+    page(hub(EMPTY, { ...IDLE, machines }));
+    const lines = within(await screen.findByRole("list", { name: "Rechner" })).getAllByRole("listitem");
+    expect(lines.map((l) => l.textContent)).toEqual([
+      "node-amd Arbeitet · qwen-30b",
+      "node-nvidia Verfügbar · kein Modell geladen",
+      "node-old Offline",
+    ]);
+    expect(screen.getByText("Nichts offen.")).toBeTruthy();
   });
 });
 

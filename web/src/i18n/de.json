@@ -2751,7 +2751,7 @@
     "noDescription": "Noch keine Beschreibung. Schreibe hier, worum es in dieser Akte geht.",
     "create": "Anlegen",
     "statuses": {
-      "active": "Aktiv",
+      "active": "Offen",
       "paused": "Pausiert",
       "done": "Abgeschlossen",
       "dropped": "Archiviert",
@@ -4371,6 +4371,23 @@
     }
   },
   "home": {
+    "running": "Läuft gerade",
+    "runningFailed": "Was gerade läuft, konnte nicht geladen werden.",
+    "stop": "Stopp",
+    "stopNamed": "Stoppen: {{title}}",
+    "stopFailed": "Das ließ sich nicht stoppen. Versuch es noch einmal.",
+    "machines": "Rechner",
+    "machineBusy": "Arbeitet",
+    "noModel": "kein Modell geladen",
+    "why": {
+      "node_one": "wartet auf {{node}}, 1 davor",
+      "node_zero": "wartet auf {{node}}",
+      "node": "wartet auf {{node}}, {{count}} davor",
+      "pool_zero": "wartet auf einen freien Rechner",
+      "pool_one": "wartet auf einen freien Rechner, 1 davor",
+      "pool": "wartet auf einen freien Rechner, {{count}} davor",
+      "machine": "wartet auf einen Rechner"
+    },
     "title": "Übersicht",
     "loading": "Lädt …",
     "loadFailed": "Die Übersicht konnte nicht geladen werden.",
@@ -5161,7 +5178,7 @@
     "board": "Akten",
     "col": {
       "new": "Neu",
-      "working": "In Arbeit",
+      "working": "Offen",
       "waiting": "Wartet auf dich",
       "done": "Erledigt"
     }

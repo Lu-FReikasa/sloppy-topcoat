@@ -2,15 +2,16 @@
 reported. Read only: a decision goes to the route of its own card. Every read is scoped to the
 caller (D20)."""
 
+from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import inbox, overview
+from topcoat_hub import inbox, overview, overview_running
 from topcoat_hub.api.core import proposal_view as memory_proposal_view
 from topcoat_hub.api.memory import question_view
-from topcoat_hub.api.overview_answers import OverviewCount, OverviewOut
+from topcoat_hub.api.overview_answers import OverviewCount, OverviewOut, OverviewRunning
 from topcoat_hub.api.project import _set_view as change_set_view
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.inbox import InboxStore, item_view
@@ -71,6 +72,11 @@ async def _card(request: Request, user: CurrentUser, entry: overview.Waiting) ->
             return {"item": item_view(row)}
 
 
+async def _language(db: AsyncSession, user: CurrentUser, browser: str | None) -> str:
+    person = await db.get(User, user.uuid)
+    return lang_of((person.language if person else None) or browser)
+
+
 @router.get("", response_model=OverviewOut, response_model_exclude_unset=True)
 async def read_overview(
     request: Request,
@@ -80,8 +86,7 @@ async def read_overview(
     """``language`` is the browser's; the person's own setting wins."""
     await _look(request, user)
     async with services(request).sessionmaker() as db:
-        person = await db.get(User, user.uuid)
-        lang = lang_of((person.language if person else None) or language)
+        lang = await _language(db, user, language)
         kept = await InboxStore(db, user.uuid).open_items()
         entries = await _waiting(request, db, user, lang, kept)
         waiting = [
@@ -114,3 +119,23 @@ async def count(request: Request, user: CurrentUser = Depends(api_user)) -> dict
     async with services(request).sessionmaker() as db:
         kept = await InboxStore(db, user.uuid).open_items()
         return {"waiting": len(await _waiting(request, db, user, "en", kept))}
+
+
+@router.get("/running", response_model=OverviewRunning, response_model_exclude_unset=True)
+async def read_running(
+    request: Request,
+    language: str | None = Query(None, max_length=8),
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """What runs now for the person, and for an admin one line per compute node. An answer of its
+    own: it is asked for every few seconds, the list of what waits is not."""
+    state = services(request)
+    async with state.sessionmaker() as db:
+        lang = await _language(db, user, language)
+        found = await overview_running.running(db, state, user.uuid, lang)
+        return {
+            "running": [
+                {**asdict(r), "since": r.since.isoformat() if r.since else None} for r in found
+            ],
+            "machines": await overview_running.machines(db, state) if user.is_admin else [],
+        }

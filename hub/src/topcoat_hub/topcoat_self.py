@@ -108,9 +108,10 @@ FEATURES: dict[str, dict[str, str]] = {
         "title": "Overview and hand-overs",
         "where": "Start > Overview, Hand-overs, Tasks",
         "text": (
-            "One page in three blocks. Waits for you: everything that needs the person's click or "
+            "One page in four blocks. Waits for you: everything that needs the person's click or "
             "answer (proposals, orders to release, prepared changes in the cases, fixes to roll "
-            "out, questions, failures); a click on a line opens its card right there. Done: "
+            "out, questions, failures); a click on a line opens its card right there. Running now: "
+            "what works, on which machine or for what it waits, with a stop button. Done: "
             "results nobody has read yet. Reports of the machines: one line per topic. The number "
             "beside Overview counts the first block. Reading a result takes it out of the list; "
             "the thing it is about stays in its program. There is no board, no pinning, no filing "
