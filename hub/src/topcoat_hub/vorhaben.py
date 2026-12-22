@@ -684,16 +684,15 @@ class Coordinator:
         return language if language in _TEXTS else "en"
 
     async def _tell(self, user_id: uuid.UUID, item: Item, why: str) -> None:
-        """The inbox item that sends a blocked sub-task to the person (D109). The issue pipeline
-        leaves its own ``fix_blocked`` out for sub-tasks, so the replan comes first."""
-        from topcoat_hub.inbox import Candidate, InboxStore
-        from topcoat_hub.issue_fixes import KIND_BLOCKED
+        """The inbox item that sends a blocked sub-task to the person (D109). When its
+        drafts had stopped before, this takes the place of that notice: one notice per issue."""
+        from topcoat_hub.inbox import KIND_BLOCKED, Candidate, InboxStore
         from topcoat_hub.project_base import APPLICATION
 
         node = item.node
         title = _TEXTS[await self._language(user_id)]["blocked"]
         async with self.store._sessionmaker() as db:
-            await InboxStore(db, user_id).add(
+            await InboxStore(db, user_id).tell_stopped(
                 Candidate(
                     kind=KIND_BLOCKED,
                     source_type="large_task",

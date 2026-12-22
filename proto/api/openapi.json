@@ -14458,11 +14458,25 @@
       "title": "Done",
       "type": "array"
      },
+     "notices": {
+      "items": {
+       "$ref": "#/components/schemas/WaitingItem"
+      },
+      "title": "Notices",
+      "type": "array"
+     },
      "reports": {
       "items": {
        "$ref": "#/components/schemas/ReportTopic"
       },
       "title": "Reports",
+      "type": "array"
+     },
+     "suggestions": {
+      "items": {
+       "$ref": "#/components/schemas/WaitingItem"
+      },
+      "title": "Suggestions",
       "type": "array"
      },
      "waiting": {
@@ -14475,6 +14489,8 @@
     },
     "required": [
      "waiting",
+     "notices",
+     "suggestions",
      "done",
      "reports"
     ],
@@ -21494,6 +21510,85 @@
     "title": "SheetRestore",
     "type": "object"
    },
+   "SheetScopeOut": {
+    "additionalProperties": false,
+    "properties": {
+     "created_at": {
+      "title": "Created At",
+      "type": "string"
+     },
+     "expires_at": {
+      "title": "Expires At",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "last_used_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used At"
+     },
+     "revoked_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revoked At"
+     },
+     "uses": {
+      "title": "Uses",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "created_at",
+     "expires_at",
+     "revoked_at",
+     "uses",
+     "last_used_at"
+    ],
+    "title": "SheetScopeOut",
+    "type": "object"
+   },
+   "SheetScopeState": {
+    "additionalProperties": false,
+    "description": "``scope``: the one in force, if any. ``days``: how long a new one runs.",
+    "properties": {
+     "days": {
+      "title": "Days",
+      "type": "integer"
+     },
+     "scope": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SheetScopeOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "scope",
+     "days"
+    ],
+    "title": "SheetScopeState",
+    "type": "object"
+   },
    "SheetSource": {
     "additionalProperties": false,
     "properties": {
@@ -26499,7 +26594,7 @@
    },
    "WaitingItem": {
     "additionalProperties": false,
-    "description": "One thing that waits for the person. ``title`` says what a click does; the thing itself\nstands under one of the last fields, by ``kind``.",
+    "description": "One thing that is open for the person. ``title`` says what a click does; the thing itself\nstands under one of the last fields, by ``kind``.",
     "properties": {
      "akte": {
       "anyOf": [
@@ -37670,7 +37765,7 @@
   },
   "/api/overview/count": {
    "get": {
-    "description": "The number beside \"Overview\" in the navigation: the length of the list, never a count of\nits own.",
+    "description": "The number beside \"Overview\" in the navigation: the length of the group that waits, never a\ncount of its own.",
     "operationId": "count_api_overview_count_get",
     "responses": {
      "200": {
@@ -44985,6 +45080,60 @@
      }
     },
     "summary": "Run Background Task"
+   }
+  },
+  "/api/sheet-scope": {
+   "get": {
+    "operationId": "read_scope_api_sheet_scope_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SheetScopeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Read Scope"
+   },
+   "post": {
+    "description": "The person's click on the card that shows the scope. The request names nothing: what the\nscope covers and how long it runs is the hub's.",
+    "operationId": "give_scope_api_sheet_scope_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SheetScopeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Give Scope"
+   }
+  },
+  "/api/sheet-scope/revoke": {
+   "post": {
+    "description": "Take it back: the next change waits for its click again.",
+    "operationId": "revoke_scope_api_sheet_scope_revoke_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SheetScopeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Revoke Scope"
    }
   },
   "/api/sheets": {
