@@ -165,6 +165,7 @@ def test_every_module_that_checks_a_click_or_a_sign_in_is_core() -> None:
         "hub/src/topcoat_hub/chat_tools.py",
         "hub/src/topcoat_hub/blocks/bindings.py",
         "hub/src/topcoat_hub/ui/assets.py",
+        "hub/src/topcoat_hub/internal_names.py",
         "hub/src/topcoat_hub/api/assets.py",
         "web/src/api/client.ts",
     ],

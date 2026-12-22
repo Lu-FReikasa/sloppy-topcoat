@@ -85,6 +85,8 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/api/signin.py",
     "hub/src/topcoat_hub/tools.py",
     "hub/src/topcoat_hub/web_access.py",
+    # the names the guard of web_access knows
+    "hub/src/topcoat_hub/internal_names.py",
     "hub/src/topcoat_hub/security_headers.py",
     "hub/src/topcoat_hub/redaction.py",
     "hub/src/topcoat_hub/nodeauth.py",
