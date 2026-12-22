@@ -2,6 +2,7 @@
 
 import asyncio
 import math
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -299,3 +300,52 @@ def test_judge_decides_only_when_it_is_clear() -> None:
     clash_ = [check[2], Evidence(new.id, "check", t, "", decisive_for=new.id)]
     assert judge(notes, clash_) is None
     assert judge(notes, []) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("mysql -h db -uroot -pS3cretWord nextcloud", "S3cretWord"),
+        ("mariadb-dump -u root -psommerwind db", "sommerwind"),
+        ("curl -s -u admin:sommerwind http://node-amd/x", "sommerwind"),
+        ("sshpass -p sommerwind ssh node-amd", "sommerwind"),
+        ("| user | bob |\n| **password** | hunter2 |", "hunter2"),
+        ("psk = sommerwind", "sommerwind"),
+        ('wpa_psk="sommerwind"', "sommerwind"),
+        ("the WPA2 key is sommerwind9", "sommerwind9"),
+        ("WLAN-Schlüssel sommerwind9", "sommerwind9"),
+        ("login admin / hunter2", "hunter2"),
+        ("Zugangsdaten: admin / hunter2", "hunter2"),
+        ("the api key is abcDef123", "abcDef123"),
+    ],
+)
+def test_a_password_in_a_command_a_table_or_a_label_is_a_secret(text: str, value: str) -> None:
+    assert memory_filter.check(text) is not None
+    out, fired = memory_filter.scrub(text)
+    assert value not in out and fired
+    assert memory_filter.check_scrubbed(out) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "| user | password | host |\n|---|---|---|",
+        "| password | none |",
+        "mysql -h db -P 3306 -u root -p nextcloud",
+        "curl -u http://node-amd/x",
+        "wpa_key_mgmt=WPA-PSK",
+        "the api key is missing",
+        "WLAN key rotation is due",
+        "user root /etc/x9 and login page / start",
+        "psk = none",
+    ],
+)
+def test_text_that_only_looks_like_a_label_stays(text: str) -> None:
+    assert memory_filter.scrub(text) == (text, [])
+
+
+def test_the_secret_filter_is_quick_on_long_words() -> None:
+    started = time.monotonic()
+    for piece in ("a", "a-", "a.", "ghp_", "mysql ", "curl -u ", "login a ", "| pin ", "wpa-"):
+        memory_filter.scrub(piece * (20000 // len(piece)))
+    assert time.monotonic() - started < 3
