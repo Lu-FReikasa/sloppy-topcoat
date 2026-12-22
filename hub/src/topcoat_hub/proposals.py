@@ -27,7 +27,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import jsonschema
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
@@ -514,7 +514,7 @@ class ProposalService:
                     )
                     .values(status="expired")
                 )
-                made = 0
+                made: list[AgentProposal] = []
                 items = raw[: self.settings.proposals_max_per_task]
                 node_says = await self._release_refusals(caller, items, proposable)
                 await self._kb_prepare(caller, items, proposable)
@@ -534,14 +534,16 @@ class ProposalService:
                         )
                         if p.target is not None:  # the hash covers what the card shows
                             p.content_hash = content_hash(p)
-                    await self._replace_older(db, p)
                     db.add(p)
-                    made += 1
+                    made.append(p)
                 if len(raw) > self.settings.proposals_max_per_task:
                     notes.append(
                         f"only {self.settings.proposals_max_per_task} proposals are kept per task"
                     )
+                replaced = await self._replace_older(db, made)
                 await db.commit()
+                for p in replaced:  # their cards are open somewhere: the page asks again
+                    self._announce(p)
                 if made:
                     for p in await db.scalars(
                         select(AgentProposal).where(
@@ -1298,27 +1300,48 @@ class ProposalService:
             await self._expire(db, user_id)
             return view(await self._get(db, user_id, pid))
 
-    async def _replace_older(self, db: AsyncSession, new: AgentProposal) -> None:
+    async def _replace_older(
+        self, db: AsyncSession, made: list[AgentProposal]
+    ) -> list[AgentProposal]:
         """A newer card for the same sheet or page takes the place of the ones still waiting: these
-        cards do not run out by themselves, and two for one target contradict each other."""
-        key = {sheet_proposals.SHEET_EDIT: "id", kb_proposals.KB_CHANGE: "name"}.get(new.kind or "")
-        if key is None:
-            return
+        cards do not run out by themselves, and two for one target contradict each other. Returns
+        the replaced ones, for the caller to announce after its commit. Called last before that
+        commit: a click on an old card waits for the rows this touches."""
+        keys = {sheet_proposals.SHEET_EDIT: "id", kb_proposals.KB_CHANGE: "name"}
+        targets = {(p.kind, p.input.get(keys[p.kind])) for p in made if p.kind in keys}
+        if not targets:
+            return []
+        user_id, task_id = made[0].user_id, made[0].task_id
+        # one run of a person at a time: two that finish together would not see each other's card
+        # (neither is committed), and both would stay open
+        await db.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(f"proposals:{user_id}", 0)))
+        )
         waiting = await db.scalars(
             select(AgentProposal).where(
-                AgentProposal.user_id == new.user_id,
-                AgentProposal.kind == new.kind,
+                AgentProposal.user_id == user_id,
+                AgentProposal.kind.in_(keys),
                 AgentProposal.status == "pending",
-                AgentProposal.task_id.is_distinct_from(new.task_id),
+                AgentProposal.task_id.is_distinct_from(task_id),
             )
         )
-        old = [p.id for p in waiting if p.input.get(key) == new.input.get(key)]
-        if old:  # only what still waits: a click that was faster keeps its result
-            await db.execute(
+        old = [p.id for p in waiting if (p.kind, p.input.get(keys[p.kind])) in targets]
+        if not old:
+            return []
+        # only what still waits: a click that was faster keeps its result
+        return list(
+            await db.scalars(
                 update(AgentProposal)
-                .where(AgentProposal.id.in_(old), AgentProposal.status == "pending")
+                .where(
+                    AgentProposal.id.in_(old),
+                    AgentProposal.user_id == user_id,
+                    AgentProposal.status == "pending",
+                )
                 .values(status="expired")
+                .returning(AgentProposal)
+                .execution_options(populate_existing=True)
             )
+        )
 
     async def _expire(self, db: AsyncSession, user_id: uuid.UUID) -> None:
         await db.execute(
