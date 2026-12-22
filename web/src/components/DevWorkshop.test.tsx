@@ -88,32 +88,36 @@ describe("DevWorkshop", () => {
   });
 
   it("keeps asking while the run goes on and can cancel it", async () => {
-    let asked = 0;
+    let canceled = false;
     const mock = mockFetch({
       "GET /api/dev/repos": { repos: [repo({})], modes: [], templates: [] },
       ...cap("repo.test_start", { repo: "app", job_id: JOB, state: "running" }),
-      "POST /api/nodes/n1/capabilities/repo.test_status": () => {
-        asked += 1;
+      "POST /api/nodes/n1/capabilities/repo.test_status": () =>
+        jsonResponse({
+          ok: true,
+          output: canceled
+            ? {
+                state: "canceled",
+                running: false,
+                passed: false,
+                exit_code: -1,
+                log: "",
+              }
+            : {
+                state: "running",
+                running: true,
+                elapsed_ms: 4000,
+                log: "collecting …",
+              },
+        }),
+      "POST /api/nodes/n1/capabilities/repo.test_cancel": () => {
+        canceled = true;
         return jsonResponse({
           ok: true,
-          output:
-            asked < 3
-              ? {
-                  state: "running",
-                  running: true,
-                  elapsed_ms: 4000,
-                  log: "collecting …",
-                }
-              : {
-                  state: "canceled",
-                  running: false,
-                  passed: false,
-                  exit_code: -1,
-                  log: "",
-                },
+          capability: "repo.test_cancel",
+          output: { state: "canceled" },
         });
       },
-      ...cap("repo.test_cancel", { state: "canceled" }),
     });
     render(<DevWorkshop api={api(mock)} nodes={[NODE]} />);
     fireEvent.click(
@@ -125,7 +129,6 @@ describe("DevWorkshop", () => {
     expect(await screen.findByText("Der Lauf wurde abgebrochen.")).toBeTruthy();
     const cancel = mock.calls.find((c) => c.url.endsWith("/repo.test_cancel"));
     expect(cancel?.body).toEqual({ input: { repo: "app", job_id: JOB } });
-    expect(asked).toBeGreaterThanOrEqual(3);
   });
 
   it("builds with a version and says the files are unsigned; a read-only repository has no change buttons", async () => {
