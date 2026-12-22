@@ -69,6 +69,8 @@ STATES = ("open", "closed", "all")
 _REPO = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
 _REF = re.compile(r"^[A-Za-z0-9_./-]{0,200}$")
 _PATH = re.compile(r"^[^\x00-\x1f\\]{0,300}$")
+# the qualifiers that choose what a code search covers (the plug-in of a node refuses the same)
+_SCOPE = re.compile(r"(?i)(?:^|[^\w])-?(?:repo|org|user)\s*:")
 _SHA = re.compile(r"^[0-9a-f]{7,40}$")
 
 DATA_NOTE = (
@@ -517,12 +519,20 @@ class GitHubService:
         ref = text("ref", _REF, 200)
         if ref and (".." in ref or ref.startswith(("/", "-"))):
             raise ToolError(422, "invalid_input", "ref is not valid")
+        query = text("query", None, 200).strip()
+        if _SCOPE.search(query):
+            raise ToolError(
+                422,
+                "invalid_input",
+                "query must not name another repository, user or organization: the search covers "
+                "the one repository",
+            )
         return {
             "number": num("number", 1, 1_000_000),
             "state": state,
             "path": path,
             "ref": ref or None,
-            "query": text("query", None, 200).strip(),
+            "query": query,
             "find": text("find", None, 100).strip(),
             "page": num("page", 1, 50) or 1,
             "start": num("start_line", 1, 10_000_000),

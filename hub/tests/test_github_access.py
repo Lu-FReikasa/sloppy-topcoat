@@ -309,6 +309,23 @@ def test_search_code_without_query_says_where_the_text_goes(fake: FakeGitHub) ->
 
 
 @pytest.mark.parametrize(
+    "query",
+    [
+        "x repo:other/one",
+        "org:other x",
+        "x -user:other",
+        "(repo:other/one)",
+        "x REPO\u00a0: other/one",
+    ],
+)
+def test_the_search_covers_the_one_repository(fake: FakeGitHub, query: str) -> None:
+    with pytest.raises(ToolError) as e:
+        run(service(fake), what="search_code", query=query)
+    assert e.value.code == "invalid_input" and fake.requests == []
+    assert run(service(fake), what="search_code", query="my_repo: str")["hits"]
+
+
+@pytest.mark.parametrize(
     "inp",
     [
         {"what": "merge", "number": 7},
