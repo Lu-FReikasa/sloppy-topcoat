@@ -26,7 +26,7 @@ describe("reminders and time", () => {
     const api = fakeApi({ project: project(), nodes: [] });
     render(<ProjectPage api={as(api)} />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Reminders and time" }),
+      await screen.findByRole("button", { name: "Settings" }),
     );
     const box = (await screen.findByLabelText(
       "Lab digest on my Overview",
@@ -41,9 +41,9 @@ describe("reminders and time", () => {
 
   it("saves quiet hours and the hour of the daily list", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
-    render(<ProjectPage api={as(api)} />);
+    render(<ProjectPage api={as(api)} planning />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Reminders and time" }),
+      await screen.findByRole("button", { name: "Settings" }),
     );
     const start = (await screen.findByLabelText(
       "Quiet from",
@@ -75,7 +75,7 @@ describe("reminders and time", () => {
     const api = fakeApi({ project: project(), nodes: [] });
     render(<ProjectPage api={as(api)} />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Reminders and time" }),
+      await screen.findByRole("button", { name: "Settings" }),
     );
     const field = await screen.findByLabelText("Time zone");
     expect((field as HTMLInputElement).placeholder).toContain(
@@ -99,7 +99,7 @@ describe("reminders and time", () => {
     api.putMyTimezone.mockRejectedValueOnce(new ApiError(422, "invalid", "no"));
     render(<ProjectPage api={as(api)} />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Reminders and time" }),
+      await screen.findByRole("button", { name: "Settings" }),
     );
     fireEvent.change(await screen.findByLabelText("Time zone"), {
       target: { value: "Mars/Olympus" },
@@ -186,7 +186,7 @@ const TEMPLATE: ProjectTemplate = {
 describe("templates", () => {
   it("saves a project as a template", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
-    render(<ProjectPage api={as(api)} />);
+    render(<ProjectPage api={as(api)} planning />);
     fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
     await screen.findByRole("button", { name: "Case actions" });
     chooseProjectAction("Save as template");
@@ -205,7 +205,7 @@ describe("templates", () => {
   it("lists the templates, makes a project from one with a start, and deletes one", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
     api.projectTemplates.mockResolvedValue({ templates: [TEMPLATE] });
-    render(<ProjectPage api={as(api)} />);
+    render(<ProjectPage api={as(api)} planning />);
     fireEvent.click(await screen.findByRole("button", { name: "Templates" }));
     expect(await screen.findByText("12 entries · with dates")).toBeTruthy();
     fireEvent.click(
@@ -233,7 +233,7 @@ describe("templates", () => {
   it("makes a project without dates when no start is given, and can delete a template", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
     api.projectTemplates.mockResolvedValue({ templates: [TEMPLATE] });
-    render(<ProjectPage api={as(api)} />);
+    render(<ProjectPage api={as(api)} planning />);
     fireEvent.click(await screen.findByRole("button", { name: "Templates" }));
     fireEvent.click(
       await screen.findByRole("button", {
@@ -261,7 +261,7 @@ describe("templates", () => {
 
   it("says that there is none yet", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
-    render(<ProjectPage api={as(api)} />);
+    render(<ProjectPage api={as(api)} planning />);
     fireEvent.click(await screen.findByRole("button", { name: "Templates" }));
     expect(await screen.findByText(/No templates yet/)).toBeTruthy();
   });
