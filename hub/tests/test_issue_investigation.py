@@ -463,6 +463,11 @@ async def test_the_person_gives_the_plan_and_plan_umsetzen_carries_it(client: Te
     assert (await runs.issue_plan(USER, issue.id))["summary"] == "parse lehnt leere Texte ab"
     node, _ = await runs._store.load(USER, issue.id)
     assert node.status == "in_review"
+    # the filed plan can be opened, edited and given again (the GUI sends its three parts)
+    filed = await runs.issue_plan(USER, issue.id)
+    again = {k: filed[k] for k in ("summary", "steps", "test")}
+    r = client.post(f"/api/project/nodes/{issue.id}/plan", json=again, headers=AUTH)
+    assert r.status_code == 201, r.text
     # a plan that does not fit the code is refused with the reason, nothing is filed
     wrong = {**given, "steps": [{"path": PATH, "symbol": "nothing_like_it", "do": "x"}]}
     r = client.post(f"/api/project/nodes/{issue.id}/plan", json=wrong, headers=AUTH)

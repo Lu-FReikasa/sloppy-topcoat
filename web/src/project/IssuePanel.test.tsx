@@ -6,7 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { ApiClient } from "../api/client";
+import { ApiError, type ApiClient } from "../api/client";
 import { IssuePanel } from "./IssuePanel";
 import {
   isIssue,
@@ -96,7 +96,8 @@ describe("the person gives the plan (Plan vorgeben)", () => {
       ],
       test: { path: "web/src/project/collapse.test.tsx", do: "visibleNodes" },
     };
-    const api = setup([], plan);
+    // a plan the person filed comes back with the hub's mark, which its form would refuse
+    const api = setup([], { ...plan, given: true } as IssuePlan);
     fireEvent.click(
       await screen.findByRole("button", { name: "Plan vorgeben" }),
     );
@@ -132,7 +133,37 @@ describe("the person gives the plan (Plan vorgeben)", () => {
       screen.getByRole("button", { name: "Plan prüfen und ablegen" }),
     );
     expect(api.giveIssuePlan).not.toHaveBeenCalled();
-    expect(screen.getByTestId("issue-own-plan")).toBeTruthy();
+    expect(
+      within(screen.getByTestId("issue-own-plan")).getByRole("alert")
+        .textContent,
+    ).toBe("Der Plan ist kein gültiges JSON.");
+  });
+
+  it("says beside the button why the hub refuses the plan, and keeps what was written", async () => {
+    const api = setup([]);
+    api.giveIssuePlan.mockRejectedValueOnce(
+      new ApiError(422, "http_422", "steps 1: name its place in symbol"),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Plan vorgeben" }),
+    );
+    const form = within(screen.getByTestId("issue-own-plan"));
+    const written = '{"steps": [{"path": "x", "anchor": "def x"}]}';
+    fireEvent.change(form.getByRole("textbox"), { target: { value: written } });
+    const save = form.getByRole("button", { name: "Plan prüfen und ablegen" });
+    fireEvent.click(save);
+    expect((await form.findByRole("alert")).textContent).toContain(
+      "steps 1: name its place in symbol",
+    );
+    expect((form.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+      written,
+    );
+    // the next try starts without the old reason
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(screen.queryByTestId("issue-own-plan")).toBeNull(),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
