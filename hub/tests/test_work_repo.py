@@ -16,6 +16,7 @@ from topcoat_hub import decompose as dc
 from topcoat_hub import issue_fixes as fx
 from topcoat_hub import vorhaben, work_repo
 from topcoat_hub.blocks import builtin
+from topcoat_hub.inbox import InboxStore
 from topcoat_hub.issue_probes import ProbeRunner
 from topcoat_hub.models import ProjectNode
 from topcoat_hub.project_events import PERSON
@@ -319,3 +320,16 @@ def test_a_measuring_run_proposes_nothing_for_another_repository(client: TestCli
     assert A in why(LIVE_REPO) and "missing" in why(A)
     with work_repo.working_on(A):  # the live code's repository on GitHub holds the fix too
         assert work_repo.refusal("github.read", {"what": "file", "repo": "x/topcoat"})
+
+
+@pytest.mark.asyncio
+async def test_a_measuring_draft_set_aside_unapplied_settles_no_notice(client: TestClient) -> None:
+    service = _service(client, Gated())
+    issue = await issue_in(client, A)
+    red = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    red = await service._set(red.id, state="failed", error="the tests ended failed")
+    await service._blocked(red, "3 drafts failed in a row")
+    aside = await service.create(USER, issue.id, None, "y", GOOD["edits"], GOOD["files"])
+    await service._set(aside.id, state="discarded")
+    async with client.app.state.sessionmaker() as db:
+        assert await InboxStore(db, USER).settle_stopped() == 0
