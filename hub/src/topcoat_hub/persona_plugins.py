@@ -1,6 +1,6 @@
 """Personas as data plug-ins (#20, #38, D105 step 3, D38): a plug-in's ``persona`` block is the
 source of its household persona template. The shipped templates (Butler, Freund, Co-Pilot,
-Sachlich, Clipper) are such plug-ins (``plugin_data/*.json``); ``persona_data/personas.json`` keeps
+Sachlich, Clipper, Dino) are such plug-ins (``plugin_data/*.json``); ``persona_data/personas.json`` keeps
 the building blocks.
 
 A template follows the version of its plug-in in force (at start and after every change in the

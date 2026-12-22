@@ -215,6 +215,38 @@
   }
 }
 
+/* the assistant's figure beside the line that says who speaks. The selector outweighs the overlay's
+   corner for a figure (desktop.css); its own line is not said here */
+.voice-now {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+/* the line goes below the figure rather than into a narrow column */
+.voice-now .voice-status {
+  flex: 0 1 auto;
+  min-width: min(14rem, 100%);
+}
+
+.voice-page .voice-now .clipper.clipper {
+  position: static;
+  display: flex;
+  --fig-box-w: 72;
+  --fig-box-h: 96;
+}
+
+.voice-now .clipper svg {
+  width: 72px;
+  height: 96px;
+}
+
+.voice-now .clipper-say {
+  display: none;
+}
+
 .voice-status {
   margin: 0;
   text-align: center;

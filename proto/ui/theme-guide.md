@@ -193,6 +193,15 @@ line at the top, a thin title line per program and one-pixel borders between the
 own `css` within the limits above. Its key is kept from custom themes like the others. The terminal
 is what is drawn when a person's theme does not exist.
 
+**ASCII** (`ascii`, `asciiTheme.ts`) is the terminal drawn from characters: frames of `-`, `|` and
+`+`, buttons in brackets, letters raining behind the windows, a turning torus where a chat is still
+empty. Its pictures are plain text in `content`, changed by keyframes with `step-end`, so nothing
+runs as code and the system's wish for less motion stops all of it. The assistant's
+figures are redrawn in letters, one hand-drawn scene per thing they do: Clipper (`asciiClipper.ts`,
+at twice the text's density) and the dino (`asciiDino.ts`). These scenes are further style sheets
+that only this built-in has (`FIGURE_SHEETS` in `theme.ts`), each within the limit below; a copy of
+the theme starts from the main sheet and shows the figures as pixel art.
+
 `base` is the look a theme starts from; whatever its `css` does not restyle stays as the base draws
 it, so pick the base nearest to the look you want:
 
@@ -328,7 +337,7 @@ buttons; the buttons are `.dt-minimise`, `.dt-maximise` and `.dt-close`.
 
 | | limit |
 |---|---|
-| style sheet | 40 000 characters (the built-in ones are 7 000 to 10 000) |
+| style sheet | 40 000 characters (most built-in ones are 7 000 to 10 000; `ascii` nearly fills it) |
 | custom themes | 50 per hub |
 | images | inline `data:image/...` or `asset:<id>` of the theme in `url()`; no web fonts, no other files, no `@import` |
 | layout | the six layout kinds and three engines above; no per-window positions |

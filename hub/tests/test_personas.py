@@ -65,6 +65,7 @@ def test_the_four_templates_are_there_for_everybody_and_fit_the_core(
             "copilot",
             "neutral",
             "clipper",
+            "dino",
         ]
         assert [t["name"] for t in lib["templates"]] == [
             "Butler",
@@ -72,6 +73,7 @@ def test_the_four_templates_are_there_for_everybody_and_fit_the_core(
             "Co-Pilot",
             "Sachlich",
             "Clipper",
+            "Dino",
         ]
         assert all(t["scope"] == "household" and t["version"] == 1 for t in lib["templates"])
         assert all(0 < t["tokens"] <= lib["max_tokens"] == 400 for t in lib["templates"])
