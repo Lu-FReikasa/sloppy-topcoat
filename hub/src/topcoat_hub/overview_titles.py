@@ -186,12 +186,12 @@ def proposal(p: dict[str, Any], lang: str) -> str:
 
 _CALL = {
     "en": {
-        "project.create": "New Akte {title}",
+        "project.create": "New case {title}",
         "project.duplicate": "{target}: make a copy",
-        "project.update": "{target}: change the Akte",
-        "project.move": "{target}: move the Akte",
-        "project.close": "{target}: close the Akte",
-        "project.reopen": "{target}: open the Akte again",
+        "project.update": "{target}: change the case",
+        "project.move": "{target}: move the case",
+        "project.close": "{target}: close the case",
+        "project.reopen": "{target}: open the case again",
         "project.merge": "{target}: merge into {into}",
         "project.node.create": "{target}: new entry {title}",
         "project.node.update": "{target}: change the entry",
@@ -241,7 +241,7 @@ _CALL = {
 CALLS = frozenset(_CALL["en"])
 _SET: dict[str, dict[str, Any]] = {
     "en": {
-        "akte": "Akten",
+        "akte": "Cases",
         "new1": "new entry {title}",
         "new": ("1 new entry", "{n} new entries"),
         "change": ("1 change", "{n} changes"),
@@ -309,7 +309,7 @@ _LINE: dict[str, dict[str, Any]] = {
         "memory_pin": "Always keep in mind: {text}",
         "memory_unpin": "No longer always keep in mind: {text}",
         "memory_kb_edit": "Change a note file: {text}",
-        "confidential": "{akte}: something waits for you in this confidential Akte",
+        "confidential": "{akte}: something waits for you in this confidential case",
         "task_failed": "Failed: {title}",
         "task_failed_blank": "A task of {app} failed",
         "order_failed": "An order failed: {title}",
