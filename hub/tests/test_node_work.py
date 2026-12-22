@@ -3,7 +3,6 @@ transfer from the node's events, the calls of a tools node — and the cancel of
 
 import asyncio
 import threading
-import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -237,11 +236,15 @@ def test_a_tools_node_shows_its_last_calls_and_is_not_a_compute_node(
 def test_a_call_waiting_for_its_node_shows_as_running(client: TestClient, connect) -> None:
     node_id, node = tools_node(client, connect, "vm-docker")
 
-    def slow(_input: dict[str, Any]) -> Any:
-        time.sleep(1.0)
+    # the node answers only once the overview was seen: a fixed second was over before the first
+    # overview came back on a busy CI runner (ledger #586)
+    answer = threading.Event()
+
+    def held(_input: dict[str, Any]) -> Any:
+        answer.wait(20)
         return PS_OUTPUT
 
-    node.capability_answers["docker.ps"] = slow
+    node.capability_answers["docker.ps"] = held
 
     done = threading.Event()
 
@@ -255,7 +258,10 @@ def test_a_call_waiting_for_its_node_shows_as_running(client: TestClient, connec
         running = _node(client, "vm-docker")["tool_calls_running"]
         assert [r["capability"] for r in running] == ["docker.ps"]
 
-    eventually(seen)
+    try:
+        eventually(seen)
+    finally:
+        answer.set()
     assert done.wait(10)
     assert _node(client, "vm-docker")["tool_calls_running"] == []
 
