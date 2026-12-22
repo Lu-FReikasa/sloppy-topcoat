@@ -255,6 +255,34 @@ async def test_a_failed_start_leaves_no_iteration_waiting(client: TestClient) ->
 
 
 @pytest.mark.asyncio
+async def test_the_refused_half_of_a_double_click_keeps_the_note_of_the_running_one(
+    client: TestClient,
+) -> None:
+    """Both clicks prepare the iteration before either run is marked; the second start is refused,
+    and its clean-up took the note the first one's result is filed with."""
+    _, _, task, _ = await _task_with_results(client, 1)
+    runs = client.app.state.project_runs
+    fake: Any = FakeAgents(client)
+    runs._agents = fake
+    original = runs.start_node
+
+    async def first_click_won(user_id: Any, node_id: Any, **kwargs: Any) -> Any:
+        await original(user_id, node_id, **kwargs)
+        return await original(user_id, node_id, **kwargs)
+
+    runs.start_node = first_click_won
+    try:
+        r = client.post(
+            f"/api/project/nodes/{task}/iterate", json={"feedback": "darker"}, headers=AUTH
+        )
+    finally:
+        runs.start_node = original
+    assert r.status_code == 409, r.text
+    node = await _get(client, task)
+    assert node.status == "in_progress" and node.next_iteration["feedback"] == "darker"
+
+
+@pytest.mark.asyncio
 async def test_full_places_answer_429_and_leave_no_iteration_open(client: TestClient) -> None:
     """Issue 2.16 (live 2026-11-21): with every place of the person's programs taken, iterate
     answered HTTP 500 and the begun iteration stayed open."""
