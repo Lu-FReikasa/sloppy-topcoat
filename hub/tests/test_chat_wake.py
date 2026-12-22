@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from tests.test_offline_node import _ask, _said
 from tests.test_wake import FakeWake, _offline_node
 from topcoat_hub.chat_engine import wake
-from topcoat_hub.chat_tools import asks_to_wake, delegated_to
+from topcoat_hub.chat_tools import asks_to_wake, delegated_to, keeps_it_here
 
 
 @pytest.mark.parametrize(
@@ -98,3 +98,23 @@ def test_only_an_administrator_wakes_by_word(client: TestClient) -> None:
     user = SimpleNamespace(is_admin=False, id=str(uuid.uuid4()))
     found = client.portal.call(wake.asked, None, user, turn)
     assert found is None
+
+
+@pytest.mark.parametrize(
+    ("text", "keeps"),
+    [
+        ("Schau selbst nach, gib es nicht weiter: warum ist web langsam?", True),
+        ("Look yourself, do not hand it on: why is web slow?", True),
+        ("Kannst du das Sheet lesen, ohne es weiterzugeben?", True),
+        ("Lies dir das Sheet bitte selbst durch", True),
+        ("Ich habe dich gebeten, das nicht weitergeben zu lassen", True),
+        ("Don't pass this to Research", True),
+        ("Lass die Verwaltung nachsehen, warum web langsam ist", False),
+        ("Gib das bitte an die Recherche weiter", False),
+        ("Prüf mal, ob der Server selbst neu startet", False),
+        ("Warum startet web von selbst neu?", False),
+        ("Die offenen Fragen soll die Entwicklung selbst klären.", False),
+    ],
+)
+def test_what_the_person_keeps_in_the_chat(text: str, keeps: bool) -> None:
+    assert keeps_it_here(text) is keeps

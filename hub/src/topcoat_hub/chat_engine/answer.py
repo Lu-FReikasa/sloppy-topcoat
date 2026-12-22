@@ -2463,6 +2463,10 @@ def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Ro
     if gui_question.asks_gui(text):
         # "Wie benenne ich einen Node um?" asks for the way, it is no order to Administration
         return replace(decision or secretary.Route("answer"), action="look")
+    if decision is not None and decision.hands_on and chat_tools.keeps_it_here(text):
+        # "Schau selbst nach, gib es nicht weiter": the chat looks with what it has (live
+        # 2026-12-20: an order went to Sheets, then one to Administration)
+        return replace(decision, action="look")
     titles = {
         key: [contract.title(lang) for lang in SECRETARY_SAY]
         for key in secretary.targets()
