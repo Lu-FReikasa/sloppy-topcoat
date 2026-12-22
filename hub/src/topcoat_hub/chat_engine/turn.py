@@ -10,6 +10,7 @@ from fastapi import Request
 
 from topcoat_hub import (
     app_scope,
+    causes,
     chat,
     chat_images,
     chat_policy,
@@ -17,6 +18,7 @@ from topcoat_hub import (
     node_policy,
     quality,
     tool_groups,
+    waiting_cards,
 )
 from topcoat_hub.activity import ActivityLog
 from topcoat_hub.auth import CurrentUser
@@ -66,6 +68,12 @@ class Turn:
     written: str = ""
     # a server check ran in this turn: its findings back what the answer says (answer_guard)
     checked: bool = False
+    # what that check read, for the causes its answer names (causes.py); None without a check
+    cause_sources: causes.Sources | None = None
+    # the cards of this conversation (waiting_cards.py), read when the answer is there, and whether
+    # the check of this turn saved a change at once under a scope (D150)
+    cards: waiting_cards.Cards = waiting_cards.NONE
+    saved: bool = False
     # The model is offered ``look_at_my_systems`` in this turn and decides itself (E3-04); the
     # groups of tools it would look at (labels for the function's description).
     decide: bool = False

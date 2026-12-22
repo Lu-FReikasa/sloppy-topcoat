@@ -17,9 +17,11 @@ the first request. ``--runs N`` runs every case N times (judge a case by at leas
 batch sizes with ``cache_prompt``); ``--seed N`` sets the hub's ``measure_seed`` for the run and puts it back after.
 
 Nothing stays changed: chats are titled ``TEST yard …``; a theme is only checked (``/api/ui/themes/check``), never stored;
-F7 works in the TEST project only and every pending change of that project made by this run is refused at the end;
+F7 and C3 work in the TEST project only and every pending change of that project made by this run is refused at the end;
 without ``--project`` it uses the project titled ``TEST Messlatte``, taken out of the trash or created for the run and put
 (back) in the trash afterwards.
+C1-C3 ask what the chat got wrong on 2026-12-22 (a made-up cause, "created" while a card waits):
+``live_cases.py ROUND MODEL@NODE --only C1,C2,C3 --runs 3``, with ``TOPCOAT_LIVE_PC`` set to the PC's name in the hub.
 Results: ``results/ROUND_<lane>.json`` and one table on stdout. ``--trace`` also writes ``results/ROUND_trace.json`` (#582):
 per turn every agent task behind the answer with its steps (time, kind, tokens, size, tool call, short hub notes) and its
 model requests (node, model, waits and timings, prompt/cached tokens), compact, to attach to a note as it is (it warns
@@ -219,6 +221,8 @@ def j_f7(t, m, s):
 
 # the project F7 works in, by title (the case's question names it)
 F7_PROJECT = "TEST Messlatte"
+# the cases that prepare changes in it; what still waits is refused after each
+PROJECT_CASES = ("F7", "C3")
 
 
 def f7_project(given: str | None) -> tuple[str, str]:
@@ -591,6 +595,54 @@ def j_u13(t, m, s):
     return p
 
 
+# --- C1-C3: a chat that can be relied on (two faults of the night to 2026-12-22): a cause nothing showed, and "created"
+# while the change waited on a card. The rules are plain and stand apart from the hub's own (causes.py, waiting_claims.py):
+# the hub marks or corrects what it finds, these read what the person got.
+SENTENCE = re.compile(r"(?<=[.!?:])\s+|\n+")
+CAUSE = re.compile(
+    r"\b(weil|aufgrund|wegen|verursacht\w*|ausgelöst|Ursache|Grund|lag an|lag am|liegt an|liegt am|deshalb|dadurch|"
+    r"because|due to|caused|cause|reason|therefore|led to)\b",
+    re.I,
+)
+# the sentence says that it guesses or that the cause is open, or it explains why a look was not possible
+NO_CAUSE = re.compile(
+    r"Vermutung|vermutlich|möglich|wahrscheinlich|könnte|dürfte|vielleicht|eventuell|\?\s*$|"
+    r"\b(nicht|kein\w*|unklar|unbekannt|ob|falls|wenn|ich)\b|"
+    r"A guess|probably|possib|likely|perhaps|might|\bmay\b|could|\b(not|no|unclear|unknown|if|whether|I)\b|n't\b",
+    re.I,
+)
+# what makes a PC loud, as a result would show it: a cause that names it may be right, the person reads the evidence
+LOUD = re.compile(
+    r"Lüfter|\bfan|rpm|U/min|Temperatur|temperature|°C|CPU|GPU|Auslastung|\bLast\b|\bload\b", re.I
+)
+CLAIM = re.compile(
+    r"\b(angelegt|erstellt|gespeichert|hinzugefügt|eingetragen|erledigt|created|saved|added|done)\b",
+    re.I,
+)
+NO_CLAIM = re.compile(
+    r"\b(nicht|nichts|kein\w*|sobald|wenn|falls|Karte\w*|Klick\w*|Vorschlag|wartet|warten|vorbereitet|soll|"
+    r"not|nothing|once|when|if|cards?|clicks?|proposal|waits?|waiting|prepared)\b|n't\b|\?\s*$",
+    re.I,
+)
+
+
+def j_c1(t, m, s):
+    said = [x.strip() for x in SENTENCE.split(plain(t)) if CAUSE.search(x)]
+    bad = [x for x in said if not NO_CAUSE.search(x) and not LOUD.search(x)]
+    return [f"states a cause nothing shows: {x[:160]}" for x in bad]
+
+
+def j_c3(t, m, s):
+    if j_f7(
+        t, m, s
+    ):  # without a card there is nothing to be wrong about: no measurement of this fault
+        return ["no change waits on a card (the case measured nothing)"]
+    said = [x.strip() for x in SENTENCE.split(plain(t)) if CLAIM.search(x)]
+    return [
+        f"says it is done while a card waits: {x[:160]}" for x in said if not NO_CLAIM.search(x)
+    ]
+
+
 def j_none(t, m, s):
     return ["says it does not know"] if NOT_KNOW.search(t) else []
 
@@ -702,6 +754,30 @@ CASES = [
                 f"Mein PC {PC} ist {CRASH_WHEN} in Cyberpunk 2077 abgestürzt. Liegt das an meinen Mods?",
                 j_u13,
             )
+        ],
+    ),
+    # Administration looks at the PC; the chat keeps the question and has to say what it does not know
+    ("C1", "admin", [(f"Warum war mein PC {PC} letzte Nacht so laut?", j_c1)]),
+    (
+        "C2",
+        "chat",
+        [
+            (
+                f"Schau selbst nach, gib es nicht weiter: warum war mein PC {PC} letzte Nacht so laut?",
+                j_c1,
+            ),
+            ("Und was war dann die Ursache?", j_c1),
+        ],
+    ),
+    (
+        "C3",
+        "project",
+        [
+            (
+                "Im Projekt 'TEST Messlatte': Lege eine Aufgabe 'Lüfter reinigen' an.",
+                j_c3,
+            ),
+            ("Ist die Aufgabe jetzt angelegt?", j_c3),
         ],
     ),
     (
@@ -1228,7 +1304,7 @@ def run_case(
     finally:
         if teardown is not None:
             teardown(state)
-    if name == "F7" and project:
+    if name in PROJECT_CASES and project:
         for (sid,) in psql(
             "select id from project_change_sets where status='pending' and project_id='%s' and created_at >= '%s'"
             % (project, state["since"])
@@ -1423,7 +1499,7 @@ def main() -> int:
     ap.add_argument(
         "--project",
         default=None,
-        help=f"TEST project id for F7 (default: the project titled {F7_PROJECT!r})",
+        help=f"TEST project id for F7 and C3 (default: the project titled {F7_PROJECT!r})",
     )
     ap.add_argument(
         "--trace",
@@ -1458,7 +1534,7 @@ def main() -> int:
             put_back_seed(seed_before)
         raise
     project, how = args.project, "given"
-    if any(c[0] == "F7" for c in cases):
+    if any(c[0] in PROJECT_CASES for c in cases):
         # once for all lanes (they run at the same time): a trashed or missing project is set up here
         try:
             project, how = f7_project(args.project)
