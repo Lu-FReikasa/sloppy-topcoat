@@ -285,7 +285,8 @@ async def wire_knowledge(app: FastAPI, settings: Settings) -> asyncio.Task[None]
     s.tools.worktrees = s.devrepos
     # the person's own steps on local repositories run through the tool service (D76)
     s.devrepos.tools = s.tools
-    s.github = GitHubService(settings, s.devrepos)
+    # its search text passes the same private-data check as a web query
+    s.github = GitHubService(settings, s.devrepos, s.tools.input_guard)
     return embedder_watch
 
 
