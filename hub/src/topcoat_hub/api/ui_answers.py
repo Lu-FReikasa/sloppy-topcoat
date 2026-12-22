@@ -20,6 +20,7 @@ class Prefs(Answer):
     # #840: per theme key, the values the person tuned ("hue", colour tokens as #rrggbb)
     colours: dict[str, dict[str, int | str]]
     desktop: dict[str, Any]
+    planning: bool
     # what the person calls the assistant; "" = the default of their language
     assistant_name: str
 
