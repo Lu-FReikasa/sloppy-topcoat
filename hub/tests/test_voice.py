@@ -160,6 +160,17 @@ def test_without_a_token_the_socket_closes(client: TestClient) -> None:
     assert closed.value.code == 4401
 
 
+@pytest.mark.parametrize("token", ["töken", "\ud800", "tc_\ud800"])
+def test_a_token_of_odd_text_closes_the_socket_as_a_wrong_one(
+    client: TestClient, token: str
+) -> None:
+    with client.websocket_connect("/api/voice/ws") as ws:
+        ws.send_text(json.dumps({"type": "auth", "token": token}))
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_text()
+    assert closed.value.code == 4401
+
+
 def _auth_frame(size: int) -> str:
     """A sign-in frame with the right token, padded to ``size`` characters."""
     frame = json.dumps({"type": "auth", "token": DEV_TOKEN, "pad": ""})
@@ -1332,3 +1343,55 @@ def test_the_voice_page_warms_the_dialogue_node_once_a_while(
 
 def _one(items: list[Any]) -> None:
     assert len(items) == 1
+
+
+def _fails_once(real: Any) -> Any:
+    """What a full database pool does to one call; the next one works."""
+    calls = 0
+
+    async def call(*args: Any, **more: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise TimeoutError("QueuePool limit reached")
+        return await real(*args, **more)
+
+    return call
+
+
+def test_an_unexpected_error_costs_one_answer_not_the_voice_of_the_socket(
+    client: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    voice_node(client, connect)
+    service = client.app.state.voice  # type: ignore[attr-defined]
+    monkeypatch.setattr(service, "voice_of", _fails_once(service.voice_of))
+    monkeypatch.setattr(service, "transcribe", _fails_once(service.transcribe))
+    with opened(client) as ws:
+        assert ws.receive_json()["type"] == "ready"
+        ws.send_text(json.dumps({"type": "speak", "id": "a1", "text": "Eins."}))
+        failed = ws.receive_json()
+        assert (failed["type"], failed["id"], failed["code"]) == ("error", "a1", "error")
+        assert "QueuePool" not in failed["message"]
+        ws.send_text(json.dumps({"type": "speak", "id": "a2", "text": "Zwei."}))
+        assert (ws.receive_json()["type"], ws.receive_bytes()) == ("audio", WAV_OUT)
+        assert ws.receive_json() == {"type": "spoken", "id": "a2", "pieces": 1}
+        for rid, answer in (("r1", "error"), ("r2", "transcript")):
+            ws.send_text(json.dumps({"type": "listen", "id": rid, "rate": 16000}))
+            ws.send_bytes(b"\x00\x01" * 800)
+            ws.send_text(json.dumps({"type": "end", "id": rid}))
+            heard = ws.receive_json()
+            assert (heard["type"], heard["id"]) == (answer, rid)
+
+
+def test_a_live_dialogue_that_fails_unexpectedly_says_it_is_over(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def start_live(*_: Any, **__: Any) -> None:
+        raise TimeoutError("QueuePool limit reached")
+
+    monkeypatch.setattr(client.app.state.voice, "start_live", start_live)  # type: ignore[attr-defined]
+    with opened(client) as ws:
+        assert ws.receive_json()["type"] == "ready"
+        ws.send_text(json.dumps({"type": "live", "id": "l1", "rate": 16000}))
+        ended = ws.receive_json()
+    assert (ended["type"], ended["id"], ended["error"]["code"]) == ("live_ended", "l1", "error")

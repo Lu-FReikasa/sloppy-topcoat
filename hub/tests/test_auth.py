@@ -33,6 +33,12 @@ def test_wrong_token(client: TestClient) -> None:
     assert r.status_code == 401
 
 
+@pytest.mark.parametrize("token", ["töken", "tc_töken"])
+def test_a_token_that_is_not_ascii_is_a_wrong_token(client: TestClient, token: str) -> None:
+    headers = [(b"authorization", f"Bearer {token}".encode("latin-1"))]
+    assert client.get("/api/nodes", headers=headers).status_code == 401
+
+
 def test_me_returns_seeded_dev_admin(client: TestClient) -> None:
     r = client.get("/api/me", headers=AUTH)
     assert r.status_code == 200
