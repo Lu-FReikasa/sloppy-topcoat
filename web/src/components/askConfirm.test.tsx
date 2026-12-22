@@ -37,4 +37,18 @@ describe("askConfirm", () => {
     await expect(answer).resolves.toBe(false);
     expect(native).not.toHaveBeenCalled();
   });
+
+  it("keeps its Escape from what is open under it", async () => {
+    client.on = true;
+    const under = vi.fn();
+    window.addEventListener("keydown", under);
+    let answer: Promise<boolean> | undefined;
+    act(() => {
+      answer = askConfirm("Delete for good?");
+    });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Ja" }), { key: "Escape" });
+    window.removeEventListener("keydown", under);
+    await expect(answer).resolves.toBe(false);
+    expect(under).not.toHaveBeenCalled();
+  });
 });
