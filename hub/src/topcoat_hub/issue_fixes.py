@@ -1935,7 +1935,7 @@ class FixService:
 
     async def _blocked(self, fix: IssueFix, why: str) -> None:
         """The automatic drafts stop: an inbox item says why and opens the issue. One per issue:
-        a later stop renews it, and it goes once the issue moved on (inbox.settle_stopped)."""
+        a later stop replaces it, and it goes once the issue moved on (inbox.settle_stopped)."""
         from topcoat_hub.inbox import Candidate, InboxStore
         from topcoat_hub.project_base import APPLICATION
 

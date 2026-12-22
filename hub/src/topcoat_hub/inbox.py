@@ -167,13 +167,11 @@ class InboxStore:
         return item, True
 
     async def _stopped(self, node_id: str | None = None) -> list[InboxItem]:
-        """The notices of stopped issues (of ``node_id``: all; else the open ones), newest first."""
+        """The notices of stopped issues (:data:`KIND_BLOCKED`; only of ``node_id`` when given),
+        the settled ones too, newest first."""
         where = [self._mine(), InboxItem.kind == KIND_BLOCKED]
         if node_id is not None:
             where.append(InboxItem.ref["node_id"].astext == node_id)
-        else:
-            where.append(InboxItem.resolved_at.is_(None))
-            where.append(or_(InboxItem.read_at.is_(None), InboxItem.urgent.is_(True)))
         rows = await self.db.scalars(
             select(InboxItem).where(*where).order_by(InboxItem.created_at.desc(), InboxItem.id)
         )
@@ -181,28 +179,22 @@ class InboxStore:
 
     async def tell_stopped(self, c: Candidate) -> InboxItem:
         """The automatic work on the issue ``c.ref["node_id"]`` stopped (:data:`KIND_BLOCKED`): one
-        notice per issue. Each stop is about another draft, so :meth:`add` made a new item every
-        time and the inbox filled with the same issue. A notice that exists says the new reason,
-        and is news again when it had been read."""
+        open notice per issue. The notices of its earlier stops are settled and a new one is made,
+        never the old one rewritten: a card that stands open still shows the earlier stop, and its
+        "seen" must not settle a stop the person has not read."""
         await _one_look(self.db, self.user_id)
-        known = await self._stopped(str(c.ref["node_id"]))
-        same = [i for i in known if (i.source_type, i.source_ref) == (c.source_type, c.source_ref)]
-        if not known:
-            return (await self.add(c))[0]
-        item = (same or known)[0]
-        for old in known:
-            if old is not item:
-                self._resolve(old, handled_elsewhere=True)
-        item.source_type, item.source_ref, item.ref = c.source_type, c.source_ref, c.ref
-        item.title, item.summary = c.title[:200], c.summary[:600]
-        item.application, item.urgent = c.application, c.urgent
-        item.created_at, item.read_at, item.resolved_at = _now(), None, None
-        return item
+        for old in await self._stopped(str(c.ref["node_id"])):
+            self._resolve(old, handled_elsewhere=True)
+            if (old.source_type, old.source_ref) == (c.source_type, c.source_ref):
+                old.source_ref = None  # a sub-task blocked once more: the new notice has its place
+        await self.db.flush()
+        return (await self.add(c))[0]
 
     async def settle_stopped(self) -> int:
-        """Settle the notices of issues that moved on: closed, a newer draft than the failed one,
-        the draft discarded by the person, a sub-task that is no longer blocked. Of several open
-        notices of one issue (from before there was one per issue) the newest stays."""
+        """Settle the notices of issues that moved on: closed or in the trash, a newer draft than
+        the failed one, the draft discarded by the person, a sub-task that is no longer blocked.
+        Of several notices of one issue (from before there was one per issue) only the newest can
+        stay, and none when the person has read that one."""
         n = 0
         told: set[uuid.UUID] = set()
         for item in await self._stopped():
@@ -210,7 +202,8 @@ class InboxStore:
                 node_id = uuid.UUID(str((item.ref or {}).get("node_id")))
             except ValueError:
                 continue  # about no issue: it stays until it is read
-            if node_id in told or not await self._still_stopped(item, node_id):
+            is_open = item.resolved_at is None and (item.read_at is None or item.urgent)
+            if is_open and (node_id in told or not await self._still_stopped(item, node_id)):
                 self._resolve(item, handled_elsewhere=True)
                 n += 1
             told.add(node_id)
@@ -218,19 +211,24 @@ class InboxStore:
 
     async def _still_stopped(self, item: InboxItem, node_id: uuid.UUID) -> bool:
         node = await self.db.get(ProjectNode, node_id)
-        if node is None or node.user_id != self.user_id or node.status in ("done", "dropped"):
+        if node is None or node.user_id != self.user_id or node.trashed_at is not None:
+            return False
+        if node.status in ("done", "dropped"):
             return False
         if item.source_type == "large_task":
             return node.status == "blocked"
         drafts = await self.db.execute(
-            select(IssueFix.state, IssueFix.error, IssueFix.tests)  # not the whole code of each
+            # not the whole code of each
+            select(IssueFix.id, IssueFix.state, IssueFix.error, IssueFix.tests)
             .where(IssueFix.user_id == self.user_id, IssueFix.issue_id == node_id)
             .order_by(IssueFix.created_at.desc())
         )
-        for state, error, tests in drafts:
+        for fix_id, state, error, tests in drafts:
             # one the hub set aside unapplied, for a newer one, says nothing (as in next_draft)
             if state != "discarded" or error or tests:
-                return bool(state == "failed")
+                # a newer draft that failed, too, is not this stop: the hub is at the next one, or
+                # it stops again and says so
+                return bool(state == "failed" and str(fix_id) == item.source_ref)
         return False
 
     async def listing(self, application: str | None = None, limit: int = 200) -> list[InboxItem]:
