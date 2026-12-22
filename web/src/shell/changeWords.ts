@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { ChangeNote, SheetChange } from "../sheets/types";
+import type { ChangeNote, SheetChange, SheetLine } from "../sheets/types";
 import { HIDDEN } from "./GuideSteps";
 
 /** The parts of a song the texts know by name (`sheets.kind.*`). */
@@ -27,9 +27,21 @@ function fieldName(field: string, t: TFunction): string {
  *  no word of it comes from the model. A character that hides or turns text is named by its number,
  *  so that it neither goes unseen nor changes how the sentence reads. */
 export function changeWords(n: ChangeNote, t: TFunction): string {
-  return sentence(n, t).replace(HIDDEN, (c) =>
+  return unhide(sentence(n, t));
+}
+
+function unhide(text: string): string {
+  return text.replace(HIDDEN, (c) =>
     c === "\t" ? c : `[U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`,
   );
+}
+
+/** One line of a new or deleted part, each chord in brackets where it stands in the words. Its
+ *  spaces stay as they are. */
+export function partLine(line: SheetLine, t: TFunction): string {
+  if (line.comment !== undefined) return unhide(t("sheetChange.words.commentOnly", { text: line.comment }));
+  const text = (line.segments ?? []).map((s) => (s.chord === null ? s.text : `[${s.chord}]${s.text}`)).join("");
+  return unhide(text ? t("sheetChange.words.lineText", { text }) : t("sheetChange.words.lineEmpty"));
 }
 
 function sentence(n: ChangeNote, t: TFunction): string {

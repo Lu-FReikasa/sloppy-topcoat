@@ -60,7 +60,8 @@ history is the texts *one* sheet had. The GUI calls it "History" ("Verlauf") and
 answers with data, not sentences: the fields, parts, repeats, lines, chords and comments that changed, a
 transposition of the whole song as one note (the lines are then compared after the move), and what stayed the
 same. With another capo the chords are named as they sound. A chord that stands over another word is named
-(`moved`), also when the words changed with it. The GUI puts it into words (`web/src/shell/changeWords.ts`),
+(`moved`), also when the words changed with it. The note of a
+new or deleted part carries all its lines (`lines`, never cut); the card folds them under the note. The GUI puts it into words (`web/src/shell/changeWords.ts`),
 so the list on an approval card is never the model's. `complete: false` means that something differs which no
 note names (a line the reader skips, another order of the facts in the head); the GUI then says so and shows
 the text diff. The approval card, the sheet's window (`#/sheets/{id}/proposal/{proposal}`) and the history
