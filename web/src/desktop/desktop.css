@@ -713,6 +713,11 @@
   flex-wrap: wrap;
 }
 
+/* the buttons stand together at the end of the row */
+.overview-head > h1 {
+  margin-right: auto;
+}
+
 .overview-head h1 {
   margin-bottom: 0.5rem;
 }

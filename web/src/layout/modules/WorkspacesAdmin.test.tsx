@@ -71,7 +71,7 @@ describe("WorkspacesAdmin", () => {
     expect(await screen.findByText("Recherche")).toBeTruthy(); // the built-in title through its key
     expect(screen.getByText("eingebaut")).toBeTruthy();
     expect(screen.getByText("Room")).toBeTruthy();
-    expect((within(screen.getByText("Recherche").closest("tr") as HTMLElement).getByRole("button", { name: "Bearbeiten" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(screen.getByText("Recherche").closest("tr") as HTMLElement).queryByRole("button", { name: "Bearbeiten" })).toBeNull();
     expect(screen.getByText("guest", { selector: "strong" })).toBeTruthy();
     expect(screen.getByText("family", { selector: "strong" })).toBeTruthy();
     expect((screen.getByLabelText("Profil von user-b") as HTMLSelectElement).value).toBe("guest");
@@ -129,7 +129,7 @@ describe("WorkspacesAdmin", () => {
   it("asks before it deletes a workspace, and cannot delete a built-in one", async () => {
     const mock = setup({ "DELETE /api/ui/templates/room": { deleted: "room" } });
     const builtin = (await screen.findByText("Recherche")).closest("tr") as HTMLElement;
-    expect((within(builtin).getByRole("button", { name: "Löschen" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(builtin).queryByRole("button", { name: "Löschen" })).toBeNull();
     const row = screen.getByText("Room").closest("tr") as HTMLElement;
     fireEvent.click(within(row).getByRole("button", { name: "Löschen" }));
     expect(sent(mock, "DELETE", "/api/ui/templates/room")).toBeUndefined();
