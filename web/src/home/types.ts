@@ -12,6 +12,12 @@ export interface WaitingFix extends IssueFix {
   } | null;
 }
 
+/** A page to show, with what it opens on. */
+export interface Target {
+  module: string;
+  props: Record<string, string>;
+}
+
 /** One thing that waits for the person (hub GET /api/overview). `title` says what the click does,
  *  in the person's language; the thing itself stands under the field of its `kind`. */
 export interface WaitingItem {
