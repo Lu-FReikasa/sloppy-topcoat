@@ -9,6 +9,7 @@ queue by test_project_queue's QueueFake; the rest is the real hub on the test da
 import asyncio
 import uuid
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -21,7 +22,7 @@ from tests.test_project_queue import QueueFake
 from tests.users import make_user
 from topcoat_hub import akten, akten_place, secretary
 from topcoat_hub.digest_store import DigestStore
-from topcoat_hub.models import DEV_ADMIN_ID, Order, ProjectNode
+from topcoat_hub.models import DEV_ADMIN_ID, Message, Order, ProjectNode
 from topcoat_hub.project_store import ProjectStore
 
 
@@ -822,3 +823,37 @@ async def test_a_state_line_stays_one_line_and_is_cut(
     assert state.startswith("last order: Check it - forged (Ablage X): line xxx")
     assert len(state) == akten.STATE_CHARS and state.endswith(" …")
     assert not any(ln.startswith("- forged") for ln in prompt.splitlines())
+
+
+async def test_what_the_person_filed_while_the_answer_was_written_stays(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live 2026-12-22: the suggestion came after the person's click and replaced it."""
+    from topcoat_hub.chat_engine import answer
+
+    client.app.state.settings.akten_file_models = ""
+    _, _, media = await _shelf(store)
+    conv = _chat(client)
+    ask_with(client, conv, "thanks!")
+    async with client.app.state.sessionmaker() as db:
+        message = await db.scalar(
+            sa.select(sa.func.max(Message.id)).where(
+                Message.conversation_id == uuid.UUID(conv), Message.role == "assistant"
+            )
+        )
+    url = f"/api/conversations/{conv}/akten/{message}"
+    assert client.put(url, headers=AUTH, json={"project_id": str(media.id)}).status_code == 200
+    request: Any = SimpleNamespace(app=client.app)
+    user: Any = SimpleNamespace(uuid=DEV_ADMIN_ID)
+    turn: Any = SimpleNamespace(
+        conversation_id=uuid.UUID(conv), message_id=message, last_user_text="why does it fail"
+    )
+    d = await _desk(client)
+    for place in (_key(d, "Backup F"), "keine"):
+        await answer._file_turn(request, user, turn, None, akten_place.Said(place=place), d)
+        [filing] = _filings(client, conv)
+        assert (filing["state"], filing["by"]) == ("filed", "person")
+        assert filing["project_id"] == str(media.id)

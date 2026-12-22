@@ -699,12 +699,23 @@ class TurnFilings:
                 db, user_id, conversation_id, message_id, project_id, by, suggest
             )
 
+    async def is_settled(self, user_id: uuid.UUID, message_id: int) -> bool:
+        async with self.sm() as db:
+            row = await db.scalar(
+                select(TurnFiling).where(
+                    TurnFiling.user_id == user_id, TurnFiling.message_id == message_id
+                )
+            )
+            return row is not None and is_decided(row)
+
     async def file_undecided(
         self,
         user_id: uuid.UUID,
         conversation_id: uuid.UUID,
         message_id: int,
         project_id: uuid.UUID | None,
+        *,
+        suggest: bool = False,
     ) -> dict[str, Any] | None:
         """:meth:`file` by the hub, only while nobody settled the turn (:func:`is_decided`, read
         under the row's lock): ``None`` when it is left as it is."""
@@ -717,7 +728,7 @@ class TurnFilings:
             if row is not None and is_decided(row):
                 return None
             return await self._file(
-                db, user_id, conversation_id, message_id, project_id, "routing", False
+                db, user_id, conversation_id, message_id, project_id, "routing", suggest
             )
 
     async def _file(

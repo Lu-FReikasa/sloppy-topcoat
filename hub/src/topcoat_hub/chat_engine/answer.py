@@ -42,6 +42,7 @@ from topcoat_hub import (
     conversation_context,
     effort_stages,
     folder_releases,
+    gui_question,
     handoff,
     local_tools,
     offer_guard,
@@ -2454,6 +2455,9 @@ def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Ro
             topic=topic or project_issues.title_of(open_.said),
             questions=(),
         )
+    if gui_question.asks_gui(text):
+        # "Wie benenne ich einen Node um?" asks for the way, it is no order to Administration
+        return replace(decision or secretary.Route("answer"), action="look")
     titles = {
         key: [contract.title(lang) for lang in SECRETARY_SAY]
         for key in secretary.targets()
@@ -2500,14 +2504,15 @@ async def _file_turn(
         title = said.new_title
         hands_on = decision is not None and decision.hands_on
         opens = hands_on and title and place is not None and place.ablage_id is None
+        if await filings.is_settled(user.uuid, message):
+            return  # the person filed it while the answer was written
         if opens and place is not None and not await filings.waits_on_card(user.uuid, conversation):
             # an order that starts a case of its own offers an Akte for it; a question never does
             card, name = await _create_card(request, user, place.id, title)
             await filings.propose(user.uuid, conversation, message, place.id, name, card)
         elif place is not None:
-            await filings.file(
+            await filings.file_undecided(
                 user.uuid, conversation, message, place.id,
-                by="routing",
                 # the bar is per model: the one that answered, never the one asked for
                 suggest=not akten.files_turns(state.settings, said.model),
             )  # fmt: skip
@@ -2517,7 +2522,7 @@ async def _file_turn(
                     await akten.record_read(db, user.uuid, place.id, conversation, message)
                     await db.commit()
         else:
-            await filings.file(user.uuid, conversation, message, None, by="routing")
+            await filings.file_undecided(user.uuid, conversation, message, None)
             if said.read:
                 # "how do my Akten stand?": the Kurzlage of each for this answer, the turn marked
                 async with state.sessionmaker() as db:
@@ -3176,6 +3181,8 @@ def same_results_stop(application: str | None, workshop: bool, settings: Any) ->
 def _focus_notes(turn: Turn) -> str:
     """What the check of this turn is told besides the question, each in brackets."""
     notes = [chat_tools.LOOK_FOCUS] if turn.looks else []
+    if gui_question.asks_gui(turn.last_user_text):
+        notes = [gui_question.FOCUS]
     if turn.release_asked:
         # also a check the hub starts with a fixed order (the question names one machine)
         notes.append(chat_tools.RELEASE_FOCUS)
