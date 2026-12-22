@@ -1,7 +1,7 @@
 """The navigation has seven areas (#182, #183): what people and admins stored moves along
 
 Revision ID: ui10_seven_areas
-Revises: sh05_sheet_scopes
+Revises: sh06_sheet_scope_cases
 Create Date: 2026-12-22
 
 Research, Files, Voice and Incognito are no programs of the desktop any more, and most views of
@@ -30,7 +30,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "ui10_seven_areas"
-down_revision: str | None = "sh05_sheet_scopes"
+down_revision: str | None = "sh06_sheet_scope_cases"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

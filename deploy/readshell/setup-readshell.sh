@@ -149,7 +149,14 @@ AmbientCapabilities=
 PrivateTmp=yes
 PrivateDevices=yes
 PrivateNetwork=no
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
+# the command opens netlink sockets only (ss, ip read the kernel's tables through one), no internet
+# and no Unix socket; the connection to the node is handed over open, so it needs none. The lines
+# below say the same for 32-bit system calls, io_uring and socketpair (RestrictAddressFamilies
+# covers the socket call only).
+RestrictAddressFamilies=AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=~socketpair io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
 RestrictNamespaces=yes
 RestrictRealtime=yes
 LockPersonality=yes
@@ -232,21 +239,44 @@ do_audit() {
 	runuser -u "$RO_USER" -- bash -c '
 		timeout 180 grep -rIlsE "(password|passwd|secret|token|api[_-]?key)[[:space:]]*[=:]" /etc /opt /srv /var/www /var/lib /var/log 2>/dev/null | head -200' || true
 	echo
-	echo "== local sockets it may connect to (a program behind a socket acts for whoever connects)"
-	writable_sockets "$RO_USER"
-	echo
-	echo "== abstract sockets (no file permissions: every local process may connect)"
-	abstract_sockets
+	echo "== local sockets"
+	if unit_opens_unix_sockets "$UNITDIR/topcoat-readshell@.service"; then
+		echo "  The installed unit is not the current one: it lets the shell open Unix sockets. Run:"
+		echo "    $(rerun_command)"
+		echo "  Until then it may connect to (a program behind a socket acts for whoever connects):"
+		writable_sockets "$RO_USER"
+		echo "  and to these abstract sockets (no file permissions):"
+		abstract_sockets
+	else
+		echo "  none: the unit does not let the shell open Unix sockets"
+	fi
 	echo
 	echo "== what to do with the list"
 	echo "  chmod o-r FILE              (when nothing else needs it world-readable)"
 	echo "  HIDE_PATHS=\"/dir /dir2\" bash $0   (makes whole directories invisible to the shell)"
 	echo "  The Topcoat secret filter masks most credentials in the output as well, but it is a"
 	echo "  second line of defence, not the first."
-	echo "  A socket in the list: check that the service behind it only answers questions (or checks"
-	echo "  who asks); if not, remove the write permission for others (chmod o-w, or the service's own"
-	echo "  socket settings) or put the socket in HIDE_PATHS. Sockets the read user may not connect to"
-	echo "  are not listed."
+}
+
+# unit_opens_unix_sockets FILE: does the unit in FILE (with its drop-ins) let its command open Unix
+# sockets? It does not when an address family list without AF_UNIX and the socketpair filter are set.
+unit_opens_unix_sockets() {
+	local text
+	text=$(cat "$1" "$1".d/*.conf 2>/dev/null) || true
+	grep -q '^RestrictAddressFamilies=AF_' <<<"$text" || return 0
+	grep -q '^RestrictAddressFamilies=.*AF_UNIX' <<<"$text" && return 0
+	grep -qE '^SystemCallFilter=~(.* )?socketpair( |$)' <<<"$text" || return 0
+	return 1
+}
+
+# rerun_command: the install command with the settings of the installed units. An install without
+# them goes back to the defaults (and shows the directories of an earlier HIDE_PATHS again).
+rerun_command() {
+	local unit="$UNITDIR/topcoat-readshell@.service" groups hide node
+	groups=$(sed -n 's/^SupplementaryGroups=//p' "$unit" 2>/dev/null || true)
+	hide=$(sed -n 's/^InaccessiblePaths=//p' "$unit.d/hide.conf" 2>/dev/null || true)
+	node=$(sed -n 's/^SocketGroup=//p' "$UNITDIR/topcoat-readshell.socket" 2>/dev/null || true)
+	echo "sudo NODE_GROUP=\"${node:-$NODE_GROUP}\" READ_GROUPS=\"${groups:-$READ_GROUPS}\" HIDE_PATHS=\"${hide:-$HIDE_PATHS}\" bash $0"
 }
 
 # socket_paths: the paths of the Unix sockets on this machine, one per line, each once. The
@@ -307,6 +337,7 @@ do_uninstall() {
 	systemctl stop 'topcoat-readshell@*.service' 2>/dev/null || true
 	rm -f "$UNITDIR/topcoat-readshell.socket" "$UNITDIR/topcoat-readshell@.service"
 	rm -rf "$UNITDIR/topcoat-readshell@.service.d" "$LIB"
+	rm -f "$SOCK"
 	systemctl daemon-reload
 	echo "removed units and wrapper. The user $RO_USER stays (userdel $RO_USER removes it)."
 	echo "Also remove \"shell.read\" and tools.shell_socket from the node config in the GUI."

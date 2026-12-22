@@ -39,6 +39,7 @@ from topcoat_hub import (
     restart_target,
     sheet_proposals,
     sheet_scope,
+    work_repo,
 )
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
@@ -602,6 +603,8 @@ class ProposalService:
         tool_input = item.get("input")
         if not isinstance(tool_input, dict):
             return None, f"{cap}: the input is not an object"
+        if (other := work_repo.refusal(cap, tool_input)) is not None:
+            return None, f"{cap}: {other}"
         try:
             jsonschema.Draft202012Validator(tool["input_schema"]).validate(tool_input)
         except jsonschema.ValidationError as exc:
@@ -812,7 +815,8 @@ class ProposalService:
         key the model wrote into the item is replaced, never read."""
         offered = any(t.get("kind") == sheet_proposals.SHEET_EDIT for t in proposable)
         async with self.sessionmaker() as db:
-            scoped = await sheet_scope.active(db, caller.user_id) is not None
+            scope = await sheet_scope.active(db, caller.user_id)
+            scoped = scope is not None and scope.covers >= sheet_scope.WIDER
         for item in items:
             item["_scoped"] = scoped
             item.pop("_sheet", None)
@@ -887,7 +891,7 @@ class ProposalService:
             node_name=sheet_proposals.NODE,
             kind=sheet_scope.SHEET_SCOPE,
             capability=cap,
-            input={"days": sheet_scope.DAYS},
+            input={"days": sheet_scope.DAYS, "covers": sheet_scope.WIDER},
             evidence=[],
             preview="",
             status="pending",
@@ -1684,7 +1688,7 @@ class ProposalService:
                 task_id=p.task_id,
             )
         if p.kind == sheet_scope.SHEET_SCOPE:
-            scope = await sheet_scope.give(self.sessionmaker, caller.user_id, p.id)
+            scope = await sheet_scope.click(self.sessionmaker, caller.user_id, p.id, given)
             return {"ok": True, "output": scope}
         if node_id is None:  # refused before the claim; kept for the types
             raise ToolError(409, "content_changed", "the proposal names no node: not run")

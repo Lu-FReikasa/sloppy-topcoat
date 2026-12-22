@@ -118,9 +118,23 @@ fi
 # pytest's summary lines name a test file; captured log records also start with ERROR (live
 # 2026-12-12: fifteen of them filled the list and no red test was named)
 SUMMARY='^(FAILED|ERROR) [^ []*tests/'
+# What failed, said again at the end: only the start and the end of the output are kept, and the web
+# part can push the hub's summary out. With the line that counts it, the hub knows that the list is
+# whole. A summary line often says only "assert 'failed' == 'passed'"; the exception behind it
+# stands in a captured log far above the cut (live 2026-12-12, 2.53). known_red.py compares the
+# errors of two runs by the last part: its header, its 12 lines and their 300 characters are known there.
+say_again() {
+  echo "=== hub failures (again)"
+  grep -E "$SUMMARY" /tmp/hub-tests.log | head -n 15 | cut -c1-800
+  grep -E '^[= ]*[0-9]+ (passed|failed|error|skipped).* in [0-9.]+s' /tmp/hub-tests.log | tail -n 1
+  echo "=== the errors behind them, asserts too (times seen)"
+  grep -E "^(E +)?[A-Za-z_.]*(Error|Exception): |^E +assert " /tmp/hub-tests.log | cut -c1-300 \
+    | sed -E 's/^E +//' | sort | uniq -c | sort -rn | head -n 12
+}
 echo "=== hub tests: $WORKSHOP_PYTEST_WORKERS workers"
 rm -f /tmp/hub-rc
-{ "$PY" -m pytest -p no:cacheprovider -n "$WORKSHOP_PYTEST_WORKERS" "$@"; echo $? > /tmp/hub-rc; } 2>&1 | tee /tmp/hub-tests.log
+# COLUMNS: without a terminal pytest cuts a summary line at 80 characters, often before the message
+{ COLUMNS=200 "$PY" -m pytest -p no:cacheprovider -n "$WORKSHOP_PYTEST_WORKERS" "$@"; echo $? > /tmp/hub-rc; } 2>&1 | tee /tmp/hub-tests.log
 rc=$(cat /tmp/hub-rc 2>/dev/null)
 case "$rc" in
   ''|*[!0-9]*)
@@ -134,10 +148,7 @@ esac
 # before the whole suite, 2026-12-11) ends here: the web tests belong to the whole run.
 if [ -n "$QUICK" ]; then
   echo "=== quick check of $*: the web tests are left to the whole run"
-  if [ "$rc" -ne 0 ]; then
-    echo "=== hub failures (again)"
-    grep -E "$SUMMARY" /tmp/hub-tests.log | head -n 15 | cut -c1-220
-  fi
+  [ "$rc" -eq 0 ] || say_again
   exit $rc
 fi
 
@@ -160,14 +171,5 @@ if [ -f "$WORK/web/package.json" ] && [ -d /opt/web/node_modules ]; then
   fi
   [ "$rc" -eq 0 ] && rc=$web
 fi
-if [ "$rc" -ne 0 ]; then
-  # the run output is kept from its end only: say again which hub tests failed
-  echo "=== hub failures (again)"
-  grep -E "$SUMMARY" /tmp/hub-tests.log | head -n 15 | cut -c1-220
-  # why they failed: a summary line often says only "assert 'failed' == 'passed'", the exception
-  # behind it stands in a captured log far above the cut (live 2026-12-12, 2.53)
-  echo "=== the errors behind them (times seen)"
-  grep -E "^(E +)?[A-Za-z_.]*(Error|Exception): " /tmp/hub-tests.log | cut -c1-200 | sort | uniq -c \
-    | sort -rn | head -n 8
-fi
+[ "$rc" -eq 0 ] || say_again
 exit $rc

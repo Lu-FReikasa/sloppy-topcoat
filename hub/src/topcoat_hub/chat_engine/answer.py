@@ -82,7 +82,7 @@ from topcoat_hub.chat_engine.common import (
     strip_card_placeholder,
     strip_fake_card,
 )
-from topcoat_hub.chat_engine.turn import Turn, prepare
+from topcoat_hub.chat_engine.turn import Turn, prepare, replace_old_answer
 from topcoat_hub.chat_runs import AnswerRun
 from topcoat_hub.chat_store import (
     ChatStore,
@@ -701,7 +701,7 @@ async def _second_look_block(request: Request, user: CurrentUser, turn: Turn) ->
     try:
         async with services(request).sessionmaker() as db:
             store = ReviewStore(db, user.uuid)
-            pending = await store.pending_for_agent(turn.conversation_id)
+            pending = await store.pending_for_agent(turn.conversation_id, turn.before)
             if not pending:
                 return ""
             findings = [f for r in pending for f in r.findings]
@@ -711,6 +711,15 @@ async def _second_look_block(request: Request, user: CurrentUser, turn: Turn) ->
     except Exception:
         log.exception("chat: could not read the findings of the second look")
         return ""
+
+
+async def _earlier_check(
+    request: Request, user: CurrentUser, turn: Turn
+) -> chat_tools.CheckResult | None:
+    """The newest check of this conversation with evidence; not one whose answer this replaces."""
+    return await chat_tools.earlier_check(
+        services(request).sessionmaker, user.uuid, turn.conversation_id, before=turn.before
+    )
 
 
 async def _screen_read(request: Request, user: CurrentUser, turn: Turn) -> bool:
@@ -877,6 +886,13 @@ def _undecided(waiting: list[Any], offered: list[dict[str, Any]]) -> list[Any]:
     """What waits for the person's click: the prepared changes and the pending cards. A sheet change
     saved under the scope (D150) is not among them, so nothing says "nothing is changed yet"."""
     return [*waiting, *(p for p in offered if p.get("status") == "pending")]
+
+
+def _with_offered(card: dict[str, Any], task_id: Any, offered: list[dict[str, Any]]) -> Any:
+    """The report card with the check's proposals; when all are saved under the scope already
+    (D150) it says so: there is no click to ask for."""
+    decided = {} if _undecided([], offered) else {"proposals_decided": True}
+    return {**card, "proposals_for": str(task_id), **decided}
 
 
 def _waiting_cards_line(offered: list[dict[str, Any]]) -> str:
@@ -1734,11 +1750,33 @@ async def _end_run(
     (``run_key``); an answer that looks something up ends with another one."""
     message = await _settle(request, user, turn, run)
     state = services(request)
+    if turn.replaces and not turn.replaced and await _left_something(state, user, turn, run):
+        await replace_old_answer(state, user, turn)
     failed = message is not None and message.get("status") == "error"
     own = turn.application == "chat" and turn.continues is None and not turn.from_hub
     if turn.run_key and own and not failed and state.settings.secretary_routing:
         state.akten_sorter.after_turn(user.uuid, turn.conversation_id, turn.run_key)
     return message
+
+
+async def _left_something(state: Any, user: CurrentUser, turn: Turn, run: AnswerRun) -> bool:
+    """Did this run leave a message of its own? A regenerate that did replaces the old answer, also
+    when its text never went out (a stop while it waited for its check, a stored error); one that
+    left nothing keeps it (#1051). Only the messages of this run count: another tab may have asked
+    for an answer meanwhile."""
+    own = {*run.aliases, *([turn.message_id] if turn.message_id is not None else [])}
+    async with state.sessionmaker() as db:
+        found = await db.scalar(
+            select(Message.id)
+            .where(
+                Message.user_id == user.uuid,
+                Message.conversation_id == turn.conversation_id,
+                Message.role == "assistant",
+                Message.id.in_(own),
+            )
+            .limit(1)
+        )
+    return found is not None
 
 
 async def _settle(
@@ -1945,6 +1983,7 @@ async def _propose_handover(
             request=wanted,
             akte_id=akte,
             chat_message_id=turn.message_id,
+            before=turn.before,
         )
     except (clipper_orders.OrderDraftError, ProjectError) as exc:
         reason = getattr(exc, "message", None) or str(exc)
@@ -2008,6 +2047,7 @@ async def _reading_order(
         handed = await secretary.hand_on(
             service, user.uuid, user.is_admin, turn.conversation_id, decision,
             chat_message_id=turn.message_id, model=turn.pinned, project_id=akte,
+            from_person=user.is_person,
         )  # fmt: skip
     except (ValueError, ProjectError) as exc:
         return not_handed_on("de" if de else "en", str(exc), name)
@@ -2048,6 +2088,8 @@ async def _waiting_sets(request: Request, user: CurrentUser, turn: Turn) -> list
                     Message.user_id == user.uuid,
                     Message.conversation_id == turn.conversation_id,
                     Message.kind == "report",
+                    # a card this answer replaces goes with it: its set waits on no card then
+                    *([Message.id < turn.before] if turn.before is not None else []),
                 )
             )
         ).all()
@@ -2428,7 +2470,7 @@ async def _secretary_route(
         for role, text in turn.history[:-1][-SECRETARY_TURNS:]
     ]
     async with state.sessionmaker() as db:
-        desk = await akten.desk(db, user.uuid, turn.conversation_id)
+        desk = await akten.desk(db, user.uuid, turn.conversation_id, before=turn.before)
     said = (state.gateway, turn.requested, turn.last_user_text, "\n".join(earlier))
     # two short questions side by side: what to do with the message, and where it belongs (D138)
     decision, place = await asyncio.gather(secretary.route(*said), akten_place.ask(*said, desk))
@@ -2536,7 +2578,11 @@ async def _file_turn(
         opens = hands_on and title and place is not None and place.ablage_id is None
         if await filings.is_settled(user.uuid, message):
             return  # the person filed it while the answer was written
-        if opens and place is not None and not await filings.waits_on_card(user.uuid, conversation):
+        if (
+            opens
+            and place is not None
+            and not await filings.waits_on_card(user.uuid, conversation, before=turn.before)
+        ):
             # an order that starts a case of its own offers an Akte for it; a question never does
             card, name = await _create_card(request, user, place.id, title)
             await filings.propose(user.uuid, conversation, message, place.id, name, card)
@@ -2844,6 +2890,7 @@ async def _secretary_events(
                 model=turn.pinned,  # the worker's run keeps the pin (not a stand-in of the answer)
                 project_id=filed,  # D138 step 5: the order goes into the Akte the turn is filed in
                 brief=brief,
+                from_person=user.is_person,
             )  # fmt: skip
         except _AskFirst as ask:
             text = say["brief_ask"].format(who=who) + "\n" + "\n".join(f"- {q}" for q in ask.asked)
@@ -3314,9 +3361,7 @@ async def _checked_answer(
     review = await _second_look_block(request, user, turn)
     if review:  # in brackets like every note the hub appends (report_service.question_of)
         task_text += "\n\n(" + review.strip() + ")"
-    task_text += chat_tools.earlier_for_task(
-        await chat_tools.earlier_check(state.sessionmaker, user.uuid, turn.conversation_id)
-    )
+    task_text += chat_tools.earlier_for_task(await _earlier_check(request, user, turn))
     if turn.application == "project":
         # what the person did by hand in Projekte: the run builds on it instead of redoing it
         # (the maintainer, 2026-11-17: tasks made by hand were unknown to the next run)
@@ -3505,7 +3550,7 @@ async def _checked_answer(
         if card is not None and check.task_id is not None:
             offered = await _task_proposals(state, user.uuid, check.task_id)
             if offered:  # the card shows them with their buttons (their state is read live)
-                card = {**card, "proposals_for": str(check.task_id)}
+                card = _with_offered(card, check.task_id, offered)
         if card is not None:
             row = await _new_message(
                 request,

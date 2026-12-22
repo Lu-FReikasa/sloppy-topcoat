@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from topcoat_hub import github_access as gh
-from topcoat_hub import tool_groups
+from topcoat_hub import tool_groups, web_access
 from topcoat_hub.config import Settings
 from topcoat_hub.tools import Caller, ToolError
 
@@ -298,6 +298,25 @@ def test_find_marks_gaps_between_matches() -> None:
     assert matches == 11 and "--" in text.splitlines()
 
 
+def test_the_search_text_passes_the_private_data_check(fake: FakeGitHub) -> None:
+    asked: list[Any] = []
+
+    async def names(user_id: Any) -> tuple[list[str], list[str], list[str]]:
+        asked.append(user_id)
+        return ["node-amd"], ["carol"], ["example.lan"]
+
+    svc = service(fake)
+    svc.input_guard = web_access.make_guard(names)
+    for query in ("node-amd restart", "10.0.0.7", "token=abcd1234efgh5678", "node%2Damd"):
+        with pytest.raises(ToolError) as e:
+            run(svc, what="search_code", query=query)
+        assert e.value.code == "private_data" and "the query" in e.value.message
+    assert fake.requests == [] and set(asked) == {ADMIN.user_id}
+    assert run(svc, what="search_code", query="def run_tool")["hits"]
+    # what else is read carries no search text
+    assert run(svc, what="file", path="docs/a.md", find="node-amd")["matches"] == 0
+
+
 def test_search_code_without_query_says_where_the_text_goes(fake: FakeGitHub) -> None:
     with pytest.raises(ToolError) as e:
         asyncio.run(
@@ -306,6 +325,43 @@ def test_search_code_without_query_says_where_the_text_goes(fake: FakeGitHub) ->
             )
         )
     assert "`query`" in e.value.message and "find=" in e.value.message
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "x repo:other/one",
+        "org:other x",
+        "x -user:other",
+        "(repo:other/one)",
+        "x REPO\u00a0: other/one",
+        "x\u000brepo:other/one",
+        "x\u3000user:other",
+        '"x"repo:other/one',
+        "x,org:other",
+    ],
+)
+def test_the_search_covers_the_one_repository(fake: FakeGitHub, query: str) -> None:
+    with pytest.raises(ToolError) as e:
+        run(service(fake), what="search_code", query=query)
+    assert e.value.code == "invalid_input" and fake.requests == []
+    assert run(service(fake), what="search_code", query="my_repo: str")["hits"]
+
+
+def test_a_search_answers_with_hits_of_the_one_repository(
+    fake: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    items = [
+        {"path": "a.py", "name": "a.py", "repository": {"full_name": "Owner/Name"}},
+        {"path": "b.py", "name": "b.py", "repository": {"full_name": "other/one"}},
+    ]
+    monkeypatch.setattr(fake, "route", lambda *_: (200, {"total_count": 70, "items": items}))
+    out = run(service(fake), what="search_code", query="x OR y")
+    assert out["hits"] == [{"path": "a.py", "name": "a.py"}] and out["total"] == 1
+    assert out["left_out"] == f"hits outside {REPO}: 1"
+    items.pop()
+    out = run(service(fake), what="search_code", query="x")
+    assert out["total"] == 70 and "left_out" not in out
 
 
 @pytest.mark.parametrize(

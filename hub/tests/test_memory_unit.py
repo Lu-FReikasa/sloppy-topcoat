@@ -2,6 +2,7 @@
 
 import asyncio
 import math
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -299,3 +300,98 @@ def test_judge_decides_only_when_it_is_clear() -> None:
     clash_ = [check[2], Evidence(new.id, "check", t, "", decisive_for=new.id)]
     assert judge(notes, clash_) is None
     assert judge(notes, []) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("mysql -h db -uroot -pS3cretWord nextcloud", "S3cretWord"),
+        ("mariadb-dump -u root -psommerwind db", "sommerwind"),
+        ("curl -s -u admin:sommerwind http://node-amd/x", "sommerwind"),
+        ("sshpass -p sommerwind ssh node-amd", "sommerwind"),
+        ("| user | bob |\n| **password** | hunter2 |", "hunter2"),
+        ("psk = sommerwind", "sommerwind"),
+        ('wpa_psk="sommerwind"', "sommerwind"),
+        ("the WPA2 key is sommerwind9", "sommerwind9"),
+        ("WLAN-Schlüssel sommerwind9", "sommerwind9"),
+        ("login admin / hunter2", "hunter2"),
+        ("Zugangsdaten: admin / hunter2", "hunter2"),
+        ("the api key is abcDef123", "abcDef123"),
+        ("the api key is: abcDef123", "abcDef123"),
+        ("mysql -uroot -p'sommer wind' db", "wind"),
+        ("mysql -h db \\\n  -uroot -psommerwind db", "sommerwind"),
+        ("mysql -P3306 -uroot -psommerwind db", "sommerwind"),
+        ('curl -u "admin:sommer wind" http://node-amd/x', "wind"),
+        ("curl -sku admin:sommerwind https://node-amd/x", "sommerwind"),
+        ("curl -s \\\r\n  -u admin:sommerwind http://node-amd/x", "sommerwind"),
+        ("curl https://bob:first1@node-amd/x -u admin:sommerwind", "sommerwind"),
+        ("sshpass -v -p 'sommer wind' ssh node-amd", "wind"),
+        ("nmcli dev wifi connect Home password sommerwind", "sommerwind"),
+        ("redis-cli -h db -a sommerwind ping", "sommerwind"),
+        ("smbclient //node-amd/x -U bob%sommerwind", "sommerwind"),
+        ("| WLAN-Passwort | hunter2 |", "hunter2"),
+        ("| Admin password (web) | hunter2 |", "hunter2"),
+        ("| API key | abcDef123 |", "abcDef123"),
+        ("| PIN | 4711 |", "4711"),
+        ('psk="sommer wind"', "wind"),
+        ("WPA2 key: sommerwind", "sommerwind"),
+        ('WLAN key="sommerwind9"', "sommerwind9"),
+        ("user name admin / hunter2", "hunter2"),
+    ],
+)
+def test_a_password_in_a_command_a_table_or_a_label_is_a_secret(text: str, value: str) -> None:
+    assert memory_filter.check(text) is not None
+    out, fired = memory_filter.scrub(text)
+    assert value not in out and fired
+    assert memory_filter.check_scrubbed(out) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "| user | password | host |\n|---|---|---|",
+        "| password | none |",
+        "mysql -h db -P 3306 -u root -p nextcloud",
+        "curl -u http://node-amd/x",
+        "wpa_key_mgmt=WPA-PSK",
+        "the api key is missing",
+        "WLAN key rotation is due",
+        "user root /etc/x9 and login page / start",
+        "psk = none",
+        "mysql -h db -P3306 -u root -p nextcloud",
+        "docker run --name mysql -p3307:3306 mysql:8",
+        "find /srv/mysql -print",
+        'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" db',
+        "curl -u $USER:$PASS http://node-amd/x",
+        "curl -u user:<password> http://node-amd/x",
+        "curl --user-agent=Mozilla:5.0 http://node-amd/x",
+        'sshpass -p "$PASS" ssh node-amd',
+        "| PIN | GPIO17 |",
+        "| password | VARCHAR(255) |",
+        "| Token | 32000 |",
+        "| API key | TOPCOAT_API_KEY |",
+        "WPA2-PSK: AES",
+        "WPA-PSK: the usual mode at home",
+        "WLAN-Schlüssel WPA2/WPA3",
+        "login page / OIDC2",
+        "user bob / 10.0.0.5",
+    ],
+)
+def test_text_that_only_looks_like_a_label_stays(text: str) -> None:
+    assert memory_filter.scrub(text) == (text, [])
+
+
+def test_a_line_of_a_configuration_keeps_its_name() -> None:
+    assert memory_filter.scrub("api_token: abcDef123") == (
+        "api_token: [REDACTED]",
+        ["secret_value"],
+    )
+
+
+def test_the_secret_filter_is_quick_on_long_words() -> None:
+    started = time.monotonic()
+    for piece in ("a", "a-", "a.", "ghp_", "mysql ", "curl -u ", "login a ", "| pin ", "wpa-"):
+        memory_filter.scrub(piece * (20000 // len(piece)))
+    for word in ("login", "psk", "api key", "wlan key", "| password", "curl -u"):
+        memory_filter.scrub(word + " " * 20000 + "x")
+    assert time.monotonic() - started < 3

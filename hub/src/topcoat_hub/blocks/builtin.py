@@ -26,6 +26,8 @@
 
 from typing import Any
 
+from topcoat_hub.work_repo import LIVE_REPO
+
 RESEARCH_REPORT: dict[str, Any] = {
     "name": "research_report",
     "title": "Research report with revision",
@@ -607,8 +609,6 @@ TWO_NODE_CHECK: dict[str, Any] = {
         {"b": "compare", "in": ["first", "second"], "mode": "merge", "out": "result"},
     ],
 }
-
-LIVE_REPO = "sloppy-topcoat-local"  # the workshop's clone; branch topcoat/live is what the hub runs
 
 
 def _fact(capability: str, app: str, out: str, **given: Any) -> dict[str, Any]:

@@ -25,7 +25,7 @@ const DOC = "0a1b2c3d-0000-4000-8000-000000000001";
 function show(b = boot(), artifacts: unknown[] = []) {
   const mock = mockFetch({
     "GET /api/ui/bootstrap": () => jsonResponse(b),
-    "GET /api/overview/count": { waiting: 3 },
+    "GET /api/overview/count": { waiting: 3, notices: 4 },
     "GET /api/overview?language=de": { waiting: [], done: [], reports: [] },
     "GET /api/keys": [],
     "GET /api/artifacts": { artifacts },
@@ -51,6 +51,13 @@ describe("the web shell", () => {
   beforeEach(() => {
     setNarrow(false);
     window.location.hash = "#/w";
+  });
+
+  it("shows beside the Overview how much waits, and a dot for failures and reminders without their number", async () => {
+    show();
+    const overview = await screen.findByRole("button", { name: /Übersicht/ });
+    expect(await within(overview).findByRole("img", { name: /^Fehler oder Erinnerungen/ })).toBeTruthy();
+    expect(overview.textContent).toBe("Übersicht3");
   });
 
   it("is the browser's default; windows only when chosen, never inside the client", () => {

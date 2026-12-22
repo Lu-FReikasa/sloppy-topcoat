@@ -74,9 +74,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::guide::Guides;
+use crate::private_walk::{has_marker, Control, Unread};
 use crate::protocol::{serve, Bounds, Desktop, Element, TreeNode, Window, CLEAR, PRIVATE, UNKNOWN};
 use crate::registry::{RegKey, RegValue, MAX_SUBKEYS, MAX_VALUES};
 use crate::rules::Rules;
+use crate::tree_read::{window_tree, Cached};
 
 /// The most parents walked from the focused element to the root (D131: all of them are checked).
 const MAX_WALK: usize = 512;
@@ -235,48 +237,24 @@ impl Uia {
         })
     }
 
-    /// Walks the window's own controls, not the page in it and not the tab titles, for one
+    /// Looks through the window's own controls, not the page in it and not the tab titles, for one
     /// named with a private-window marker (Chrome's and Brave's "Incognito", Edge's "InPrivate"
     /// toolbar button). `Some(true)` found one, `Some(false)` looked at the whole window and found
     /// none, `None` could not look at all of it.
     unsafe fn private_control(&self, hwnd: HWND) -> Option<bool> {
         let walker = self.automation.ControlViewWalker().ok()?;
-        let top = self.automation.ElementFromHandle(hwnd).ok()?;
-        let mut seen = 0usize;
-        self.walk(&walker, &top, 0, &mut seen)
-    }
-
-    unsafe fn walk(
-        &self,
-        walker: &IUIAutomationTreeWalker,
-        e: &IUIAutomationElement,
-        depth: usize,
-        seen: &mut usize,
-    ) -> Option<bool> {
-        *seen += 1;
-        if *seen > MAX_CONTROLS || depth > MAX_DEPTH {
-            return None;
-        }
-        let kind = e.CurrentControlType().ok()?.0;
-        if kind == DOCUMENT || kind == TAB_ITEM {
-            return Some(false);
-        }
-        let name = e
-            .CurrentName()
-            .map(|s| String::from_utf16_lossy(&s))
-            .unwrap_or_default();
-        if self.rules.private_title(&name) {
-            return Some(true);
-        }
-        // a walker answers "no child" and "no sibling" with an error or a null element
-        let mut child = walker.GetFirstChildElement(e).ok();
-        while let Some(c) = child {
-            if self.walk(walker, &c, depth + 1, seen)? {
-                return Some(true);
-            }
-            child = walker.GetNextSiblingElement(&c).ok();
-        }
-        Some(false)
+        let element = self.automation.ElementFromHandle(hwnd).ok()?;
+        let top = Walked {
+            walker: &walker,
+            element,
+        };
+        has_marker(
+            &top,
+            &|name| self.rules.private_title(name),
+            MAX_CONTROLS,
+            MAX_DEPTH,
+        )
+        .ok()
     }
 
     /// The control view below `e` in one round trip: a cache request for the whole subtree,
@@ -304,73 +282,117 @@ impl Uia {
             .map_err(err)?;
         e.BuildUpdatedCache(&cr).map_err(err)
     }
+}
 
-    /// Appends the cached subtree of `top` in document order, `depth` being top's level. Every
-    /// element is read (the rules check them all); more than MAX_READ is an error.
-    unsafe fn flatten(
+/// An element of the control view, for [`has_marker`].
+struct Walked<'a> {
+    walker: &'a IUIAutomationTreeWalker,
+    element: IUIAutomationElement,
+}
+
+impl Walked<'_> {
+    /// The walker answers "there is none" with success and no element, which the `windows` crate
+    /// turns into an error whose code is still S_OK; any other error is a failed read.
+    fn found(
         &self,
-        top: IUIAutomationElement,
-        depth: u32,
-        names: &mut HashMap<u32, String>,
-        out: &mut Vec<TreeNode>,
-    ) -> Result<(), String> {
-        let mut stack = vec![(top, depth)];
-        while let Some((e, d)) = stack.pop() {
-            if out.len() >= MAX_READ {
-                return Err("the window has too many elements to be checked".into());
-            }
-            out.push(cached_node(&e, d, names));
-            // a cache without children answers with an error or an empty array
-            let Ok(children) = e.GetCachedChildren() else {
-                continue;
-            };
-            let n = children.Length().unwrap_or(0);
-            for i in (0..n).rev() {
-                if let Ok(c) = children.GetElement(i) {
-                    stack.push((c, d + 1));
-                }
-            }
+        r: windows::core::Result<IUIAutomationElement>,
+    ) -> Result<Option<Self>, Unread> {
+        match r {
+            Ok(element) => Ok(Some(Walked {
+                walker: self.walker,
+                element,
+            })),
+            Err(e) if e.code().is_ok() => Ok(None),
+            Err(_) => Err(Unread),
         }
-        Ok(())
     }
 }
 
-/// One cached element as a tree node; the name of a password field is never read.
-unsafe fn cached_node(
-    e: &IUIAutomationElement,
-    depth: u32,
-    names: &mut HashMap<u32, String>,
-) -> TreeNode {
-    let is_password = e.CachedIsPassword().map(|b| b.as_bool()).unwrap_or(true);
-    let pid = e.CachedProcessId().map(|p| p as u32).unwrap_or(0);
-    let process = if pid == 0 {
-        String::new()
-    } else {
-        names
-            .entry(pid)
-            .or_insert_with(|| process_name(pid))
-            .clone()
-    };
-    TreeNode {
-        depth,
-        control_type: control_type(e.CachedControlType().map(|c| c.0).unwrap_or(0)).to_string(),
-        name: if is_password {
-            String::new()
-        } else {
-            e.CachedName()
-                .map(|s| String::from_utf16_lossy(&s))
-                .unwrap_or_default()
-        },
-        automation_id: e
-            .CachedAutomationId()
-            .map(|s| String::from_utf16_lossy(&s))
-            .unwrap_or_default(),
-        class: e
-            .CachedClassName()
-            .map(|s| String::from_utf16_lossy(&s))
-            .unwrap_or_default(),
-        process,
-        is_password,
+impl Control for Walked<'_> {
+    fn skipped(&self) -> Result<bool, Unread> {
+        let kind = unsafe { self.element.CurrentControlType() }.map_err(|_| Unread)?;
+        Ok(kind.0 == DOCUMENT || kind.0 == TAB_ITEM)
+    }
+    fn name(&self) -> Result<String, Unread> {
+        let name = unsafe { self.element.CurrentName() }.map_err(|_| Unread)?;
+        Ok(String::from_utf16_lossy(&name))
+    }
+    fn first_child(&self) -> Result<Option<Self>, Unread> {
+        self.found(unsafe { self.walker.GetFirstChildElement(&self.element) })
+    }
+    fn next_sibling(&self) -> Result<Option<Self>, Unread> {
+        self.found(unsafe { self.walker.GetNextSiblingElement(&self.element) })
+    }
+}
+
+/// An element of a cached subtree, for [`window_tree`]; `names` keeps the programs already named.
+struct Ahead<'a> {
+    element: IUIAutomationElement,
+    names: &'a RefCell<HashMap<u32, String>>,
+}
+
+/// A read of an element that the rules need; its failure is an error of the whole tree.
+fn needed<T>(r: windows::core::Result<T>) -> Result<T, String> {
+    r.map_err(|e| format!("part of the window cannot be read: {e}"))
+}
+
+impl Cached for Ahead<'_> {
+    /// The name of a password field is never read. A process that cannot be told stays empty,
+    /// which the rules withhold; the automation id and the class are only shown.
+    fn node(&self, depth: u32) -> Result<TreeNode, String> {
+        let e = &self.element;
+        unsafe {
+            let is_password = needed(e.CachedIsPassword())?.as_bool();
+            let pid = e.CachedProcessId().map(|p| p as u32).unwrap_or(0);
+            let process = if pid == 0 {
+                String::new()
+            } else {
+                self.names
+                    .borrow_mut()
+                    .entry(pid)
+                    .or_insert_with(|| process_name(pid))
+                    .clone()
+            };
+            Ok(TreeNode {
+                depth,
+                control_type: control_type(needed(e.CachedControlType())?.0).to_string(),
+                name: if is_password {
+                    String::new()
+                } else {
+                    String::from_utf16_lossy(&needed(e.CachedName())?)
+                },
+                automation_id: e
+                    .CachedAutomationId()
+                    .map(|s| String::from_utf16_lossy(&s))
+                    .unwrap_or_default(),
+                class: e
+                    .CachedClassName()
+                    .map(|s| String::from_utf16_lossy(&s))
+                    .unwrap_or_default(),
+                process,
+                is_password,
+            })
+        }
+    }
+
+    /// An element without children answers with success and no list (an error whose code is S_OK,
+    /// as in [`Walked::found`]) or with an empty one.
+    fn children(&self) -> Result<Vec<Self>, String> {
+        unsafe {
+            let list = match self.element.GetCachedChildren() {
+                Ok(list) => list,
+                Err(e) if e.code().is_ok() => return Ok(Vec::new()),
+                Err(e) => return needed(Err(e)),
+            };
+            (0..needed(list.Length())?)
+                .map(|i| {
+                    Ok(Ahead {
+                        element: needed(list.GetElement(i))?,
+                        names: self.names,
+                    })
+                })
+                .collect()
+        }
     }
 }
 
@@ -820,27 +842,28 @@ impl Desktop for Uia {
                 .automation
                 .ElementFromHandle(hwnd)
                 .map_err(|e| format!("UI Automation: {e}"))?;
-            let mut names = HashMap::new();
-            let mut out = Vec::new();
-            self.flatten(self.cached_subtree(&root)?, 0, &mut names, &mut out)?;
+            let names = RefCell::default();
+            let ahead = |e: &IUIAutomationElement| {
+                self.cached_subtree(e).map(|element| Ahead {
+                    element,
+                    names: &names,
+                })
+            };
             // A Chromium frame may hold no page (the spike: Edge gave only its frame). Its render
             // widget child is the page's own entry point; asking it is what a screen reader does.
-            if !out.iter().any(|n| n.control_type == "Document") {
+            let page = || {
                 let mut widget = HWND::default();
                 let _ = EnumChildWindows(
                     Some(hwnd),
                     Some(find_render_widget),
                     LPARAM(&mut widget as *mut HWND as isize),
                 );
-                if !widget.is_invalid() {
-                    if let Ok(page) = self.automation.ElementFromHandle(widget) {
-                        if let Ok(cached) = self.cached_subtree(&page) {
-                            self.flatten(cached, 1, &mut names, &mut out)?;
-                        }
-                    }
+                if widget.is_invalid() {
+                    return Ok(None);
                 }
-            }
-            Ok(out)
+                ahead(&needed(self.automation.ElementFromHandle(widget))?).map(Some)
+            };
+            window_tree(ahead(&root)?, page, MAX_READ)
         }
     }
 

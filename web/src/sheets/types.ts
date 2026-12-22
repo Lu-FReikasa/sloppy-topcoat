@@ -192,6 +192,8 @@ export interface ChangeNote {
   side?: "after" | "before";
   near?: string;
   near_kind?: string;
+  /** A new or deleted part: every line of it, in the chord names the card uses. */
+  lines?: SheetLine[];
 }
 
 /** The sheet on one side of a change, as the person sees it. */
@@ -257,6 +259,8 @@ export interface Setlist {
 /** The person's scope for sheet changes (hub sheet_scope.py, D150). */
 export interface SheetScope {
   id: string;
+  /** the cases its card named: 1 a typed message that names the sheet, 2 the wider ones too */
+  covers: number;
   created_at: string;
   expires_at: string;
   revoked_at: string | null;
@@ -264,8 +268,9 @@ export interface SheetScope {
   last_used_at: string | null;
 }
 
-/** The scope in force, if any, and how many days a new one runs. */
+/** The scope in force, if any, how many days a new one runs and which cases it covers. */
 export interface SheetScopeState {
   scope: SheetScope | null;
   days: number;
+  covers: number;
 }
