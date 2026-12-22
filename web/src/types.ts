@@ -405,7 +405,7 @@ export interface WorkCard {
   summary: string | null;
   withheld: string[];
   direct_conversation_id: string | null;
-  /** The task whose folder release card stands on this work card (D137), or none. */
+  /** The task whose card (folder release, change of a sheet or page) stands on this work card. */
   release_for?: string | null;
 }
 

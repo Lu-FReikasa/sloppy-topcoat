@@ -143,3 +143,52 @@ def test_a_check_of_the_main_chat_may_propose_a_sheet_edit() -> None:
 
     assert sheet_proposals.offered(None) and sheet_proposals.offered("chat")
     assert sheet_proposals.offered("admin") == []
+
+
+def test_a_sheet_card_waits_until_the_person_decides(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Live until 2026-12-22 every sheet card expired after 30 minutes, unseen."""
+    monkeypatch.setattr(client.app.state.settings, "proposals_enabled", True)
+    monkeypatch.setattr(client.app.state.settings, "proposal_ttl_seconds", 0)
+    sheet = client.portal.call(_sheet, client)
+    p, _ = propose(client, sheet, REPLACE)
+    client.portal.call(_add, client, p)
+    shown = call(client, client.app.state.proposals.get, DEV_ADMIN_ID, p.id)
+    assert shown["status"] == "pending" and shown["expires_at"] is None
+    assert client.post(f"/api/agent/proposals/{p.id}/execute", headers=AUTH).json()["status"] == (
+        "executed"
+    )
+
+
+def test_a_newer_card_for_the_same_sheet_replaces_the_older_one(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(client.app.state.settings, "proposals_enabled", True)
+    proposals = client.app.state.proposals
+    sheet, other = (client.portal.call(_sheet, client) for _ in range(2))
+    old, _ = propose(client, sheet, REPLACE)
+    elsewhere, _ = propose(client, other, REPLACE)
+    new, _ = propose(client, sheet, [{"kind": "capo", "capo": 2}])
+    for p in (old, elsewhere):
+        client.portal.call(_add, client, p)
+
+    async def store() -> None:
+        async with client.app.state.sessionmaker() as db:
+            new.task_id = uuid.uuid4()  # another run
+            await proposals._replace_older(db, new)
+            await db.commit()
+
+    client.portal.call(store)
+    states = [call(client, proposals.get, DEV_ADMIN_ID, p.id)["status"] for p in (old, elsewhere)]
+    assert states == ["expired", "pending"]
+
+
+def test_a_look_before_an_order_proposes_nothing() -> None:
+    """Live 2026-12-20: the reading run before an order had prepared the right change, and its card
+    was lost; the order's own run proposed it a second time."""
+    from topcoat_hub import tool_groups
+
+    scope = {"groups": ["sheets"], "read_only": True}
+    assert (tool_groups.clean_scope(scope) or {})["read_only"] is True
+    assert "read_only" not in (tool_groups.clean_scope({"groups": ["sheets"]}) or {})
