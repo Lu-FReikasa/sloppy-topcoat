@@ -161,3 +161,41 @@ def test_background_work_the_person_asked_for_wakes_the_node(client: TestClient,
 
     client.portal.call(started_by_the_person)  # the node does not come up here: only the packet
     assert len(client.app.state.wake.sent) >= 1
+
+
+def test_filing_a_turn_wakes_the_node_and_waits_for_its_model(
+    client: TestClient, connect, monkeypatch
+) -> None:
+    """D138 step 5 (2026-12-22): the sorter runs as background work and wakes all the same."""
+    import uuid
+    from types import SimpleNamespace
+
+    from topcoat_hub import akten_sorter
+    from topcoat_hub.clock import hub_now
+    from topcoat_hub.gateway import background_work
+
+    node_id, key = _asleep(client, connect, timeout=20)
+
+    def wake_up() -> None:
+        node = connect(node_id, key)
+        node.handshake()
+        node.loaded = [{"name": "big", "vram_used_mb": 4000}]
+        node.serve()
+        node.heartbeat()
+
+    client.app.state.wake = WakeThat(wake_up)
+    monkeypatch.setattr(akten_sorter, "LOAD_POLL_SECONDS", 0.05)
+    sorter = akten_sorter.AktenSorter(
+        client.app.state.sessionmaker,
+        client.app.state.gateway,
+        SimpleNamespace(akten_file_models="big", akten_file_turns=False),
+        None,
+    )
+
+    async def question(*_: Any) -> tuple[str, str, None]:
+        return "The backup failed", "", None
+
+    monkeypatch.setattr(sorter, "_question", question)
+    sorter._waiting[1] = akten_sorter._Turn(uuid.uuid4(), uuid.uuid4(), hub_now())
+    assert client.portal.call(background_work(sorter._woken)) == "big@node-a"
+    assert len(client.app.state.wake.sent) == 1
