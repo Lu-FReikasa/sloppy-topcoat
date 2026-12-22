@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -237,4 +238,116 @@ func TestSpeakersKeepPiperAsDefault(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 	s.Close()
+}
+
+func TestExtraEndsAWorkerThatHangsThoughItsCallersLeave(t *testing.T) {
+	f := &fakeWorker{reply: func(extraAsk) *extraAnswer { return nil }}
+	x := installedExtra(t, "pokka", f)
+	leave := func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		defer cancel()
+		_, err := x.Speak(ctx, "a", "pokka-de")
+		return err
+	}
+	if err := leave(); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("got %v", err)
+	}
+	due := x.proc.due
+	if err := leave(); !errors.Is(err, context.DeadlineExceeded) || !x.proc.due.Equal(due) {
+		t.Fatalf("a second text gave the hanging worker more time: %v", err)
+	}
+	x.proc.due = time.Now().Add(-time.Second) // the minute is over
+	if err := leave(); !errors.Is(err, ErrWorker) || f.stops != 1 {
+		t.Fatalf("got %v, stops %d", err, f.stops)
+	}
+	next := &fakeWorker{reply: echo}
+	x.proc.start = next.start
+	if _, err := x.Speak(context.Background(), "a", "pokka-de"); err != nil || next.starts != 1 {
+		t.Fatalf("got %v, starts %d", err, next.starts)
+	}
+}
+
+func TestExtraKeepsAWorkerWhoseLateAnswerNobodyRead(t *testing.T) {
+	f := &fakeWorker{reply: echo}
+	x := installedExtra(t, "pokka", f)
+	if _, err := x.Speak(context.Background(), "a", "pokka-de"); err != nil {
+		t.Fatal(err)
+	}
+	answers := make(chan extraAnswer, 2) // the answer to a caller that left, and the next one
+	answers <- extraAnswer{ID: 1}
+	answers <- *echo(extraAsk{ID: 2, Text: "b"})
+	x.proc.pipe.answers = answers
+	x.proc.owes, x.proc.due = true, time.Now().Add(-time.Minute)
+	if wav, err := x.Speak(context.Background(), "b", "pokka-de"); err != nil || string(wav) != "b" || f.stops != 0 {
+		t.Fatalf("got %q, %v, stops %d", wav, err, f.stops)
+	}
+}
+
+func TestExtraClosedWhileItStartsLeavesNoProcess(t *testing.T) {
+	f := &fakeWorker{reply: echo}
+	x := installedExtra(t, "pokka", f)
+	x.proc.start = func() (*extraPipe, error) {
+		p, err := f.start()
+		x.Close() // a new config arrives right now
+		return p, err
+	}
+	for range 2 {
+		if _, err := x.Speak(context.Background(), "a", "pokka-de"); !errors.Is(err, ErrWorker) {
+			t.Fatalf("got %v", err)
+		}
+	}
+	if f.starts != 1 || f.stops != 1 {
+		t.Errorf("starts %d, stops %d", f.starts, f.stops)
+	}
+}
+
+func TestExtraInstallationsOfOldAndNewConfigDoNotOverlap(t *testing.T) {
+	body := []byte("model")
+	sum := sha256.Sum256(body)
+	asked := make(chan struct{}, 2)
+	var hang atomic.Bool
+	hang.Store(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- struct{}{}
+		if hang.Load() {
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	engine := func() *Extra {
+		x, err := NewExtra("pokka", dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		x.BaseURL, x.Uv.BaseURL = srv.URL, srv.URL
+		x.pins.Files = []extraFile{{Path: "a.bin", Size: 5, SHA256: hex.EncodeToString(sum[:])}}
+		if err := os.MkdirAll(x.envDir(), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(x.envDir(), extraMarker), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	old, next := engine(), engine()
+	first, second := make(chan error, 1), make(chan error, 1)
+	go func() { first <- old.Install(context.Background()) }()
+	<-asked
+	go func() { second <- next.Install(context.Background()) }()
+	select {
+	case <-asked:
+		t.Fatal("both installations write the same folder")
+	case <-time.After(50 * time.Millisecond):
+	}
+	hang.Store(false)
+	old.Close()
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Errorf("the old installation: %v", err)
+	}
+	if err := <-second; err != nil || !next.Installed() {
+		t.Errorf("the new installation: %v", err)
+	}
 }
