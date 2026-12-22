@@ -713,6 +713,15 @@ async def _second_look_block(request: Request, user: CurrentUser, turn: Turn) ->
         return ""
 
 
+async def _earlier_check(
+    request: Request, user: CurrentUser, turn: Turn
+) -> chat_tools.CheckResult | None:
+    """The newest check of this conversation with evidence; not one whose answer this replaces."""
+    return await chat_tools.earlier_check(
+        services(request).sessionmaker, user.uuid, turn.conversation_id, before=turn.before
+    )
+
+
 async def _screen_read(request: Request, user: CurrentUser, turn: Turn) -> bool:
     """Does this conversation carry the screen-read mark (D131, #440)?"""
     async with services(request).sessionmaker() as db:
@@ -3341,11 +3350,7 @@ async def _checked_answer(
     review = await _second_look_block(request, user, turn)
     if review:  # in brackets like every note the hub appends (report_service.question_of)
         task_text += "\n\n(" + review.strip() + ")"
-    task_text += chat_tools.earlier_for_task(
-        await chat_tools.earlier_check(
-            state.sessionmaker, user.uuid, turn.conversation_id, before=turn.before
-        )
-    )
+    task_text += chat_tools.earlier_for_task(await _earlier_check(request, user, turn))
     if turn.application == "project":
         # what the person did by hand in Projekte: the run builds on it instead of redoing it
         # (the maintainer, 2026-11-17: tasks made by hand were unknown to the next run)
