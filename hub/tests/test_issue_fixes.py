@@ -180,6 +180,7 @@ def test_every_module_that_reads_a_release_or_a_deny_list_is_core() -> None:
     [
         "hub/src/topcoat_hub/screen_reads.py",
         "hub/src/topcoat_hub/memory_filter.py",
+        "hub/src/topcoat_hub/internal_names.py",
         "hub/src/topcoat_hub/api/folder_releases.py",
         "proto/desktop/deny.json",
         "proto/desktop/settings-pages.json",
