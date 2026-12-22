@@ -598,6 +598,26 @@ _COMMAND = (
 )
 
 
+# "schau selbst nach", "gib es nicht weiter", "do not hand it on": the person keeps it in the chat
+_KEEP_HERE = re.compile(
+    r"\b(?:gib|gebe|leite|reich\w*|schick\w*)\b[^.?!\n]{0,40}\b(?:nicht|nichts)\b[^.?!\n]{0,20}"
+    r"\b(?:weiter|ab)\b"
+    r"|\bohne\b[^.?!\n]{0,40}\b(?:weiterzugeben|abzugeben|weiterzuleiten)\b"
+    r"|\b(?:nicht|nichts)\s+(?:weitergeben|abgeben|weiterleiten|delegieren)\b"
+    r"|(?:\bdo not|\bdon\Wt|\bwithout)\s+(?:hand|pass|giv|delegat|forward)\w*\b"
+    r"|(?:^|[.!?,;:\n]|\b(?:und|dann|bitte|and|then|please)\b)\s*"
+    r"(?:schaue?|sieh|guck\w*|lies|prüfe?|mach\w*|look|read|check|do)\b"
+    r"(?:(?!\b(?:ob|if|whether|warum|wieso|why|wie|how|dass|that)\b)[^.?!,;\n]){0,30}"
+    r"\b(?:selbst|selber|yourself)\b",
+    re.I,
+)
+
+
+def keeps_it_here(text: str) -> bool:
+    """Does the person say that the assistant itself does it, and hands nothing on?"""
+    return bool(_KEEP_HERE.search(text or ""))
+
+
 def delegated_to(text: str, titles: Mapping[str, Sequence[str]]) -> str | None:
     """The one employee the person tells to do something, by name ("lasse die Verwaltung …
     machen", "die Entwicklung soll …", "gib das an die Recherche", "have Research look"), or
