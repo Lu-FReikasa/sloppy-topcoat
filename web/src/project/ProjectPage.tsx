@@ -35,10 +35,10 @@ interface Props {
   project?: string;
   /** and this entry of it. */
   node?: string;
-  /** The person's switch for the planning functions (UiPrefs.planning); off when it is left out. */
-  planning?: boolean;
   /** Bumped when something new may wait: the number here moves with the one in the navigation. */
   inboxTick?: number;
+  /** The person's switch for the planning functions (UiPrefs.planning); off when it is left out. */
+  planning?: boolean;
 }
 
 /** The Projekte page. Projects (and "Today", across all of them) on the left; the selected project
@@ -52,8 +52,8 @@ export function ProjectPage({
   api,
   project: openProject,
   node: openNode,
-  planning: storedPlanning = false,
   inboxTick = 0,
+  planning: storedPlanning = false,
 }: Props) {
   const { t, i18n } = useTranslation();
   const [zone, setZone] = useState(() => browserZone());

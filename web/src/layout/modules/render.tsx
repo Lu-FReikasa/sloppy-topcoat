@@ -309,8 +309,8 @@ export function renderModule(
           api={api}
           project={str(props.project) ?? undefined}
           node={str(props.node) ?? undefined}
-          planning={win.boot?.prefs.planning === true}
           inboxTick={ctx.inboxTick}
+          planning={win.boot?.prefs.planning === true}
         />
       );
     case "page.instructions":
