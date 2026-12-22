@@ -17,7 +17,7 @@ class WaitingAkte(Answer):
 
 
 class WaitingItem(Answer):
-    """One thing that waits for the person. ``title`` says what a click does; the thing itself
+    """One thing that is open for the person. ``title`` says what a click does; the thing itself
     stands under one of the last fields, by ``kind``."""
 
     kind: Literal[
@@ -67,7 +67,9 @@ class ReportTopic(Answer):
 
 
 class OverviewOut(Answer):
-    waiting: list[WaitingItem]
+    waiting: list[WaitingItem]  # what holds work up: a card, a question back, a finished change
+    notices: list[WaitingItem]  # failures and reminders, until they were seen
+    suggestions: list[WaitingItem]  # a new Akte, what the memory asks; never counted
     done: list[InboxItemOut]
     reports: list[ReportTopic]
 

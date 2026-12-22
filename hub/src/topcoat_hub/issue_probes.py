@@ -25,7 +25,14 @@ import logging
 import uuid
 from typing import Any
 
-from topcoat_hub.issue_fixes import LIVE_REPO, LIVE_TOPIC, WEB_MARK, FixError, topic_of
+from topcoat_hub.issue_fixes import (
+    LIVE_REPO,
+    LIVE_TOPIC,
+    PROBE_PREFIX,
+    WEB_MARK,
+    FixError,
+    topic_of,
+)
 from topcoat_hub.tools import Caller, ToolError
 
 log = logging.getLogger(__name__)
@@ -38,7 +45,7 @@ OUTPUT_CHARS = 4000
 
 
 def probe_branch(number: str) -> str:
-    return f"topcoat/probe-{topic_of(number)}"
+    return f"{PROBE_PREFIX}{topic_of(number)}"
 
 
 def probe_scope(number: str) -> str:
@@ -144,7 +151,7 @@ class ProbeRunner:
         caller = Caller(user_id, True, "gui")
         node = await fixes._dev_node(caller)
         repo = {"repo": LIVE_REPO}
-        status = await fixes._read(caller, node, "repo.status", repo)
+        status = await fixes.tidy_workshop(caller, node)
         if not status.get("clean", False):
             return "(kein Versuch: die Werkstatt hat ungesicherte Änderungen)"
         topic = probe_branch(number).removeprefix("topcoat/")

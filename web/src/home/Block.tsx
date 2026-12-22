@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 
-/** A block of the Overview: its title with the number of its entries, then the entries. */
+/** A block of the Overview: its title, with the number of its entries when they count, then the entries. */
 export function Block({
   title,
   count,
@@ -8,7 +8,7 @@ export function Block({
   children,
 }: {
   title: string | null;
-  count: number;
+  count?: number;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -18,7 +18,13 @@ export function Block({
       {title && (
         <header className="home-head">
           <h2 id={id}>
-            {title} <span className="home-count">{count}</span>
+            {title}
+            {count !== undefined && (
+              <>
+                {" "}
+                <span className="home-count">{count}</span>
+              </>
+            )}
           </h2>
           {action}
         </header>
