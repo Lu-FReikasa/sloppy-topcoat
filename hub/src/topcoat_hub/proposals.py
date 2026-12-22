@@ -35,9 +35,11 @@ from topcoat_hub import (
     folder_releases,
     kb_proposals,
     node_actions,
+    place_proposals,
     restart_target,
     sheet_proposals,
     sheet_scope,
+    work_repo,
 )
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
@@ -70,6 +72,9 @@ FINAL = ("executed", "failed", "refused", "expired")
 # change was made on. An action on a machine keeps ``proposal_ttl_seconds``.
 HUB_KINDS = (kb_proposals.KB_CHANGE, sheet_proposals.SHEET_EDIT, sheet_scope.SHEET_SCOPE)
 STAYS_OPEN = timedelta(days=3650)
+# the cards without a deadline: those, and the "open this place" card (D139 item 4), whose click
+# reaches no machine either; it names a node, so it is none of HUB_KINDS
+LASTING_KINDS = (*HUB_KINDS, place_proposals.OPEN_PLACE)
 # the result of a card whose action a restart of the hub cut off
 CUT_OFF: dict[str, Any] = {
     "ok": False,
@@ -329,6 +334,7 @@ def content_hash(p: AgentProposal) -> str:
         kb_proposals.KB_CHANGE,
         sheet_proposals.SHEET_EDIT,
         sheet_scope.SHEET_SCOPE,
+        place_proposals.OPEN_PLACE,
     ):
         body["kind"] = p.kind  # only then, so every earlier proposal keeps its hash
     raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -376,7 +382,7 @@ def view(p: AgentProposal) -> dict[str, Any]:
         "hash": p.content_hash,
         "status": p.status,
         "expires_at": p.expires_at.isoformat()
-        if p.expires_at and p.kind not in HUB_KINDS
+        if p.expires_at and p.kind not in LASTING_KINDS
         else None,
         "decided_at": p.decided_at.isoformat() if p.decided_at else None,
         "result": p.result,
@@ -471,6 +477,7 @@ class ProposalService:
             node_says = await self._release_refusals(caller, items, proposable)
             await self._kb_prepare(caller, items, proposable)
             await self._sheet_prepare(caller, items, proposable)
+            await self._place_prepare(caller, items, proposable)
             out: list[str] = []
             for i, item in enumerate(items):
                 _, why = self._check(caller, task_id, item, proposable, evidence, evidence_tags)
@@ -529,6 +536,7 @@ class ProposalService:
                 node_says = await self._release_refusals(caller, items, proposable)
                 await self._kb_prepare(caller, items, proposable)
                 await self._sheet_prepare(caller, items, proposable)
+                await self._place_prepare(caller, items, proposable)
                 for i, item in enumerate(items):
                     p, why = self._check(
                         caller, task_id, item, proposable, evidence, evidence_tags, language
@@ -595,6 +603,8 @@ class ProposalService:
         tool_input = item.get("input")
         if not isinstance(tool_input, dict):
             return None, f"{cap}: the input is not an object"
+        if (other := work_repo.refusal(cap, tool_input)) is not None:
+            return None, f"{cap}: {other}"
         try:
             jsonschema.Draft202012Validator(tool["input_schema"]).validate(tool_input)
         except jsonschema.ValidationError as exc:
@@ -611,6 +621,8 @@ class ProposalService:
             return self._check_sheet_edit(caller, task_id, item, tool, language)
         if tool.get("kind") == sheet_scope.SHEET_SCOPE:
             return self._check_sheet_scope(caller, task_id, item, tool, language)
+        if tool.get("kind") == place_proposals.OPEN_PLACE:
+            return self._check_open_place(caller, task_id, item, tool, language)
         fields = {k: _text(item.get(k)) for k in ("reason", "effect", "who_notices", "way_back")}
         missing = [k for k, v in fields.items() if not v]
         if missing:
@@ -885,6 +897,81 @@ class ProposalService:
             expires_at=utcnow() + STAYS_OPEN,
             reason=reason[:MAX_TEXT],
             **sheet_scope.texts(language),
+        )
+        p.content_hash = content_hash(p)
+        return p, ""
+
+    async def _place_prepare(
+        self, caller: Caller, items: list[dict[str, Any]], proposable: list[dict[str, Any]]
+    ) -> None:
+        """Each "open this place" card among ``items`` looked up in the file it names
+        (place_proposals.prepare), put on the item for :meth:`_check_open_place`; as
+        :meth:`_kb_prepare`, a key the model wrote into the item is replaced, never read."""
+        for item in items:
+            item.pop("_place", None)
+            cap, name = _text(item.get("capability")), _text(item.get("node"))
+            tool = next(
+                (
+                    t
+                    for t in proposable
+                    if t.get("kind") == place_proposals.OPEN_PLACE
+                    and _same_action(t["capability"], cap)
+                    and t["node"].lower() == name.lower()
+                ),
+                None,
+            )
+            given = item.get("input")
+            if tool is None or not isinstance(given, dict):
+                continue
+            node_id = uuid.UUID(tool["node_id"])
+
+            async def read(args: dict[str, Any], node: uuid.UUID = node_id) -> dict[str, Any]:
+                try:
+                    # no task: the read is the person's own, so it never takes a folder release of
+                    # the conversation (D139 item 2)
+                    return await self.tools.invoke(
+                        caller, node, place_proposals.READ, args, wait_seconds=CHECK_WAIT_SECONDS
+                    )
+                except ToolError as exc:
+                    return {"ok": False, "error": {"code": exc.code, "message": exc.message}}
+
+            item["_place"] = await place_proposals.prepare(read, given)
+
+    def _check_open_place(
+        self,
+        caller: Caller,
+        task_id: uuid.UUID,
+        item: dict[str, Any],
+        tool: dict[str, Any],
+        language: str | None,
+    ) -> tuple[AgentProposal | None, str]:
+        """A place for the person to open (D139 item 4): node, path, lines and the suggestion as
+        the hub found them; the card's other texts are the hub's. No evidence rule: the hub read
+        the lines itself, and the click changes nothing."""
+        cap = tool["capability"]
+        prepared = item.get("_place")
+        if not isinstance(prepared, place_proposals.Prepared):
+            return None, f"{cap}: not checked"
+        if prepared.why or prepared.input is None:
+            return None, prepared.why
+        reason = _text(item.get("reason"))
+        if not reason:
+            return None, f"{cap}: missing reason (what the change repairs)"
+        p = AgentProposal(
+            id=uuid.uuid4(),
+            task_id=task_id,
+            user_id=caller.user_id,
+            node_id=uuid.UUID(tool["node_id"]),
+            node_name=tool["node"],
+            kind=place_proposals.OPEN_PLACE,
+            capability=cap,
+            input=prepared.input,
+            evidence=[],
+            preview=prepared.preview,
+            status="pending",
+            expires_at=utcnow() + STAYS_OPEN,
+            reason=reason[:MAX_TEXT],
+            **place_proposals.texts(tool["node"], prepared.input, language),
         )
         p.content_hash = content_hash(p)
         return p, ""
@@ -1403,16 +1490,21 @@ class ProposalService:
     async def _replace_older(
         self, db: AsyncSession, made: list[AgentProposal]
     ) -> list[AgentProposal]:
-        """A newer card for the same sheet or page takes the place of the ones still waiting: these
-        cards do not run out by themselves, and two for one target contradict each other. Returns
-        the replaced ones, for the caller to announce after its commit. Called last before that
-        commit: a click on an old card waits for the rows this touches."""
+        """A newer card for the same sheet, page or file takes the place of the ones still waiting:
+        these cards do not run out by themselves, and two for one target contradict each other.
+        Returns the replaced ones, for the caller to announce after its commit. Called last before
+        that commit: a click on an old card waits for the rows this touches."""
         keys = {
             sheet_proposals.SHEET_EDIT: "id",
             kb_proposals.KB_CHANGE: "name",
             sheet_scope.SHEET_SCOPE: "days",  # the same for all: one card per person
+            place_proposals.OPEN_PLACE: "path",  # none: the settings page of the node
         }
-        targets = {(p.kind, p.input.get(keys[p.kind])) for p in made if p.kind in keys}
+
+        def target(p: AgentProposal) -> tuple[str, uuid.UUID | None, Any]:
+            return p.kind, p.node_id, p.input.get(keys[p.kind])
+
+        targets = {target(p) for p in made if p.kind in keys}
         if not targets:
             return []
         user_id, task_id = made[0].user_id, made[0].task_id
@@ -1429,7 +1521,7 @@ class ProposalService:
                 AgentProposal.task_id.is_distinct_from(task_id),
             )
         )
-        old = [p.id for p in waiting if (p.kind, p.input.get(keys[p.kind])) in targets]
+        old = [p.id for p in waiting if target(p) in targets]
         if not old:
             return []
         # only what still waits: a click that was faster keeps its result
@@ -1503,6 +1595,9 @@ class ProposalService:
             if p.kind == node_actions.NODE_ACTION and not caller.admin:
                 # model actions act on the whole node (D134 8.1); the card stays for an admin
                 raise ProposalError(403, "admin_only", "only an admin confirms a node action")
+            if p.kind == place_proposals.OPEN_PLACE and not caller.admin:
+                # the pages it opens are an admin's (the card has no deadline: the role may be gone)
+                raise ProposalError(403, "admin_only", "only an admin opens a place on a machine")
             # the knowledge base and the sheets live in the hub: no node
             nodeless = p.kind in HUB_KINDS
             if content_hash(p) != p.content_hash or (p.node_id is None and not nodeless):
@@ -1527,8 +1622,7 @@ class ProposalService:
             await db.commit()
             if claimed.rowcount == 0:
                 raise ProposalError(409, "not_pending", "this proposal was already decided")
-            node_id, cap, tool_input = p.node_id, p.capability, dict(p.input)
-            task_id, digest, kind, reason = p.task_id, p.content_hash, p.kind, p.reason
+            node_id, cap, task_id = p.node_id, p.capability, p.task_id
         self.publish(
             "agent_proposal",
             {
@@ -1542,31 +1636,7 @@ class ProposalService:
         status = "executed"
         call_id: int | None = None
         try:
-            if kind == kb_proposals.KB_CHANGE:
-                run = await self._kb_change(caller, tool_input, reason)
-            elif kind == sheet_proposals.SHEET_EDIT:
-                # the sheet's text and the edits are checked again there (D83)
-                run = await sheet_proposals.apply(
-                    self.sessionmaker,
-                    caller.user_id,
-                    tool_input,
-                    reason=reason,
-                    proposal_id=pid,
-                    task_id=task_id,
-                )
-            elif kind == sheet_scope.SHEET_SCOPE:
-                scope = await sheet_scope.give(self.sessionmaker, caller.user_id, pid)
-                run = {"ok": True, "output": scope}
-            elif node_id is None:  # refused before the claim; kept for the types
-                raise ToolError(409, "content_changed", "the proposal names no node: not run")
-            elif kind == node_actions.NODE_ACTION:
-                run = await self._node_action(caller, node_id, cap, tool_input)
-            elif kind == folder_releases.FOLDER_RELEASE:
-                run = await self._folder_release(caller, pid, node_id, tool_input, task_id, reason)
-            else:
-                run = await self.tools.execute_confirmed(
-                    caller, node_id, cap, tool_input, pid, digest, task_id
-                )
+            run = await self._carry_out(caller, p)
             call_id = run.get("call_id")
             if run.get("ok"):
                 outcome = {"ok": True, "output": run.get("output"), "at": run.get("at")}
@@ -1599,6 +1669,37 @@ class ProposalService:
         if guide and node_id is not None:
             self._follow(caller, pid, node_id, guide)
         return out
+
+    async def _carry_out(self, caller: Caller, p: AgentProposal) -> dict[str, Any]:
+        """Do what the claimed proposal ``p`` says, by its kind; every kind checks its own
+        conditions again there."""
+        node_id, given = p.node_id, dict(p.input)
+        if p.kind == kb_proposals.KB_CHANGE:
+            return await self._kb_change(caller, given, p.reason)
+        if p.kind == sheet_proposals.SHEET_EDIT:
+            # the sheet's text and the edits are checked again there (D83)
+            return await sheet_proposals.apply(
+                self.sessionmaker,
+                caller.user_id,
+                given,
+                reason=p.reason,
+                proposal_id=p.id,
+                task_id=p.task_id,
+            )
+        if p.kind == sheet_scope.SHEET_SCOPE:
+            scope = await sheet_scope.give(self.sessionmaker, caller.user_id, p.id)
+            return {"ok": True, "output": scope}
+        if node_id is None:  # refused before the claim; kept for the types
+            raise ToolError(409, "content_changed", "the proposal names no node: not run")
+        if p.kind == place_proposals.OPEN_PLACE:  # no machine is asked: the page goes there
+            return place_proposals.opened(node_id, p.node_name, given)
+        if p.kind == node_actions.NODE_ACTION:
+            return await self._node_action(caller, node_id, p.capability, given)
+        if p.kind == folder_releases.FOLDER_RELEASE:
+            return await self._folder_release(caller, p.id, node_id, given, p.task_id, p.reason)
+        return await self.tools.execute_confirmed(
+            caller, node_id, p.capability, given, p.id, p.content_hash, p.task_id
+        )
 
     async def _kb_change(self, caller: Caller, args: dict[str, Any], reason: str) -> dict[str, Any]:
         """Write ONE confirmed change of the knowledge base, after :meth:`execute` checked owner,

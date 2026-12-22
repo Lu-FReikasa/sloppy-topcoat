@@ -32,11 +32,13 @@ from topcoat_hub import (
     kb_proposals,
     memory_filter,
     node_actions,
+    place_proposals,
     screen_look,
     screen_reads,
     search_gate,
     sheet_proposals,
     sheet_scope,
+    work_repo,
 )
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.auth import CurrentUser
@@ -390,29 +392,48 @@ class ToolService:
                 )
             # the node's own whitelisted actions a proposal may name (D134 S2), admins only
             out.extend(node_actions.offered(caller.admin, [(str(node.id), node.name, node.config)]))
-            # a one-off folder release (D137): for whoever may read files on a node that takes them
-            if (
-                self.releases is not None
-                and (off.get("files.read") or {}).get("release") is True
-                and "files.read" in node.config.get("capabilities", [])
-                and _granted(caller, granted.get(node.id, set()), "files.read")
-            ):
-                out.append(
-                    {
-                        "node_id": str(node.id),
-                        "node": node.name,
-                        "capability": folder_releases.CAPABILITY,
-                        "kind": folder_releases.FOLDER_RELEASE,
-                        "description": folder_releases.DESCRIPTION,
-                        "input_schema": folder_releases.SCHEMA,
-                    }
-                )
+            out.extend(self._file_offers(caller, node, off, granted.get(node.id, set())))
         # a change of the infrastructure knowledge base, Administration only (D145 B3)
         out.extend(kb_proposals.offered(caller.application))
         # a change of one of the person's chord sheets, in the chat and in Sheets (issue 2.56)
         out.extend(sheet_proposals.offered(caller.application))
         # the standing scope for those changes (D150): proposed here, given only by the click
         out.extend(sheet_scope.offered(caller.application))
+        return out
+
+    def _file_offers(
+        self, caller: Caller, node: Node, off: dict[str, Any], grants: set[str]
+    ) -> list[dict[str, Any]]:
+        """What may be proposed about the files of ``node``: releasing a folder, opening a place."""
+        out: list[dict[str, Any]] = []
+        # a one-off folder release (D137): for whoever may read files on a node that takes them
+        if (
+            self.releases is not None
+            and (off.get("files.read") or {}).get("release") is True
+            and "files.read" in node.config.get("capabilities", [])
+            and _granted(caller, grants, "files.read")
+        ):
+            out.append(
+                {
+                    "node_id": str(node.id),
+                    "node": node.name,
+                    "capability": folder_releases.CAPABILITY,
+                    "kind": folder_releases.FOLDER_RELEASE,
+                    "description": folder_releases.DESCRIPTION,
+                    "input_schema": folder_releases.SCHEMA,
+                }
+            )
+        # a place for the person to open (D139 item 4), where they read files themselves
+        if (
+            {"files.list", "files.read"} <= set(off) & set(node.config.get("capabilities", []))
+            and ACTION in node.config.get("allowed_actions", [])
+            and _granted(caller, grants, "files.read")
+        ):
+            out.extend(
+                place_proposals.offered(
+                    caller.application, caller.admin, [(str(node.id), node.name)]
+                )
+            )
         return out
 
     async def node_presence(self, caller: Caller) -> tuple[list[str], list[tuple[str, bool]]]:
@@ -613,6 +634,8 @@ class ToolService:
             await audit(row(ok=False, code=code, error=message))
             return ToolError(status, code, message)
 
+        if (other := work_repo.refusal(capability, tool_input)) is not None:
+            raise await refuse(403, "other_repo", other)
         if not granted(caller, grants, capability):
             # not even "it exists here": a user without a grant learns nothing about the node
             raise await refuse(403, "not_granted", f"you may not use {capability} on this node")
@@ -891,6 +914,8 @@ class ToolService:
             call_id = await self._audit(row(ok=False, code=code, error=message))
             return ToolError(status, code, message, call_id)
 
+        if (other := work_repo.refusal(capability, tool_input)) is not None:
+            raise await refuse(403, "other_repo", other)
         if caller.via != "gui" or not (caller.admin or capability in grants):
             raise await refuse(403, "not_granted", f"you may not run {capability} on this node")
         if EXECUTE not in config.get("allowed_actions", []):

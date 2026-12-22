@@ -207,6 +207,15 @@ def by_number(nodes: list[ProjectNode]) -> list[ProjectNode]:
     return sorted(nodes, key=lambda n: number_key(n.number))
 
 
+# the system project for messages nobody asked for (message_service.inbox_project), by the person's
+# language; the GUI shows it as "Not assigned"
+INBOX_TITLES = {"en": "Inbox", "de": "Eingang"}
+
+
+def is_inbox(project: Project) -> bool:
+    return project.title in INBOX_TITLES.values() and project.status != "dropped"
+
+
 def check_title(title: str) -> None:
     if not title.strip():
         raise Invalid("a title is needed")

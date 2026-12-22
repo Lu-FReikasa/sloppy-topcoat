@@ -318,6 +318,30 @@ async def test_a_new_akte_is_only_a_card_until_the_person_clicks(
     assert kinds.count("turn.filed") == 1
 
 
+async def test_a_regenerate_makes_a_card_of_its_own_for_the_new_akte(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The waiting card of the answer that is replaced goes with it (#1051): the new answer must
+    not leave its own out because of it."""
+    client.app.state.settings.secretary_routing = True
+    client.app.state.settings.akten_file_turns = True
+    fake = QueueFake(client.app.state.sessionmaker)
+    monkeypatch.setattr(client.app.state.agents, "start", fake.start)
+    await _shelf(store)
+    _routing(monkeypatch, lambda d: (_answer(d, "Homelab F", "Jellyfin"), WHY))
+    conv = _chat(client)
+    ask_with(client, conv, "Have research find out why Jellyfin buffers")
+    [old] = _filings(client, conv)
+    assert old["state"] == "proposed"
+    r = client.post(f"/api/conversations/{conv}/regenerate", headers=AUTH)
+    assert r.status_code == 200, r.text
+    [new] = _filings(client, conv)
+    assert new["state"] == "proposed" and new["message_id"] > old["message_id"]
+
+
 async def test_a_refused_card_leaves_the_turn_and_its_order_in_the_ablage(
     client: TestClient,
     world,  # noqa: F811

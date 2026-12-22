@@ -281,6 +281,16 @@ describe("an issue's way to the fix", () => {
     expect(log.querySelector("pre")?.textContent).toBe(output);
   });
 
+  it("a passed fix names the tests that are red without it too", async () => {
+    const output = "FAILED tests/test_x.py::test_x - assert 3 == 2\n1 failed, 40 passed in 6s";
+    const known_red = ["tests/test_x.py::test_x"];
+    setup([fix("passed", { id: "f-1", tests: { state: "failed", output, known_red } })]);
+    const note = await screen.findByTestId("known-red");
+    expect(note.textContent).toBe(
+      "Auch ohne diesen Fix rot, also nicht seine Schuld: tests/test_x.py::test_x",
+    );
+  });
+
   it("a red run without a failing test in its log says the failure is elsewhere", async () => {
     // the hub's tests passed, the web part failed at lint: no test line says what broke
     const output = [

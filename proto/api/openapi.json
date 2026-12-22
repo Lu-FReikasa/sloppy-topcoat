@@ -2791,6 +2791,225 @@
     "title": "ChangeIn",
     "type": "object"
    },
+   "ChangeNote": {
+    "additionalProperties": false,
+    "description": "One thing that changed (``sheets.changes``); which fields it has depends on ``what``. The\nweb build words it.",
+    "properties": {
+     "chords": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chords"
+     },
+     "count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Count"
+     },
+     "field": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Field"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kind"
+     },
+     "line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line"
+     },
+     "moved": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Moved"
+     },
+     "near": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Near"
+     },
+     "near_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Near Kind"
+     },
+     "new": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New"
+     },
+     "new_chords": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New Chords"
+     },
+     "nth": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nth"
+     },
+     "old": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Old"
+     },
+     "old_chords": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Old Chords"
+     },
+     "old_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Old Kind"
+     },
+     "op": {
+      "enum": [
+       "changed",
+       "added",
+       "removed"
+      ],
+      "title": "Op",
+      "type": "string"
+     },
+     "part": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Part"
+     },
+     "side": {
+      "anyOf": [
+       {
+        "enum": [
+         "after",
+         "before"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Side"
+     },
+     "what": {
+      "enum": [
+       "field",
+       "shift",
+       "part",
+       "repeat",
+       "label",
+       "line",
+       "comment",
+       "chords",
+       "place",
+       "text",
+       "spacing",
+       "both"
+      ],
+      "title": "What",
+      "type": "string"
+     }
+    },
+    "required": [
+     "op",
+     "what"
+    ],
+    "title": "ChangeNote",
+    "type": "object"
+   },
    "ChangeSetList": {
     "additionalProperties": false,
     "properties": {
@@ -2934,6 +3153,104 @@
      "decided_at"
     ],
     "title": "ChangeSetOut",
+    "type": "object"
+   },
+   "ChangedLine": {
+    "additionalProperties": false,
+    "description": "A line before (``old``) and after (``new``), by its index in the part; none: not there.",
+    "properties": {
+     "new": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New"
+     },
+     "old": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Old"
+     },
+     "state": {
+      "enum": [
+       "same",
+       "changed",
+       "added",
+       "removed"
+      ],
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "state",
+     "old",
+     "new"
+    ],
+    "title": "ChangedLine",
+    "type": "object"
+   },
+   "ChangedPart": {
+    "additionalProperties": false,
+    "description": "A part of the song before and after, by its index in the sheet. The lines of one that\nstayed the same are left out.",
+    "properties": {
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/ChangedLine"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "new": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New"
+     },
+     "old": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Old"
+     },
+     "state": {
+      "enum": [
+       "same",
+       "changed",
+       "added",
+       "removed"
+      ],
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "state",
+     "old",
+     "new",
+     "lines"
+    ],
+    "title": "ChangedPart",
     "type": "object"
    },
    "ChatModel": {
@@ -16762,6 +17079,10 @@
      "look": {
       "title": "Look",
       "type": "string"
+     },
+     "planning": {
+      "title": "Planning",
+      "type": "boolean"
      }
     },
     "required": [
@@ -16769,6 +17090,7 @@
      "look",
      "colours",
      "desktop",
+     "planning",
      "assistant_name"
     ],
     "title": "Prefs",
@@ -16833,6 +17155,17 @@
        }
       ],
       "title": "Look"
+     },
+     "planning": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Planning"
      }
     },
     "title": "PrefsBody",
@@ -17321,6 +17654,11 @@
        }
       ],
       "title": "Identifier"
+     },
+     "inbox": {
+      "default": false,
+      "title": "Inbox",
+      "type": "boolean"
      },
      "parent_id": {
       "anyOf": [
@@ -17964,6 +18302,65 @@
      "decided_at"
     ],
     "title": "ProposalOut",
+    "type": "object"
+   },
+   "ProposedSheet": {
+    "additionalProperties": false,
+    "description": "A proposed change of a sheet as a person reads it. ``state``: ``open`` (a click saves it),\n``changed`` (the sheet is no longer the text it was made from) and ``gone`` (deleted), where a\nclick would be refused; ``saved`` as the entry ``version`` of the history; ``closed``\n(refused, replaced, failed). ``change`` is none when the text it was made from is lost.",
+    "properties": {
+     "change": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SheetChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "proposal": {
+      "$ref": "#/components/schemas/Proposal"
+     },
+     "sheet_id": {
+      "title": "Sheet Id",
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "open",
+       "changed",
+       "gone",
+       "saved",
+       "closed"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     }
+    },
+    "required": [
+     "sheet_id",
+     "title",
+     "state",
+     "version",
+     "change",
+     "proposal"
+    ],
+    "title": "ProposedSheet",
     "type": "object"
    },
    "PublishBody": {
@@ -21603,6 +22000,72 @@
     "title": "Setlists",
     "type": "object"
    },
+   "SheetChange": {
+    "additionalProperties": false,
+    "description": "What changed between two texts of a sheet (``sheets.changes.compare``). ``before`` and\n``after`` are the sheet as the person sees it; ``sounding``: with the chords as they sound,\nas another capo gives other shapes. ``complete`` is false when ``notes`` cannot say it all.",
+    "properties": {
+     "after": {
+      "additionalProperties": true,
+      "title": "After",
+      "type": "object"
+     },
+     "before": {
+      "additionalProperties": true,
+      "title": "Before",
+      "type": "object"
+     },
+     "complete": {
+      "title": "Complete",
+      "type": "boolean"
+     },
+     "notes": {
+      "items": {
+       "$ref": "#/components/schemas/ChangeNote"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/ChangedPart"
+      },
+      "title": "Parts",
+      "type": "array"
+     },
+     "same_fields": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Same Fields",
+      "type": "array"
+     },
+     "same_parts": {
+      "title": "Same Parts",
+      "type": "integer"
+     },
+     "shift": {
+      "title": "Shift",
+      "type": "integer"
+     },
+     "sounding": {
+      "title": "Sounding",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "before",
+     "after",
+     "sounding",
+     "shift",
+     "parts",
+     "notes",
+     "same_fields",
+     "same_parts",
+     "complete"
+    ],
+    "title": "SheetChange",
+    "type": "object"
+   },
    "SheetComparison": {
     "additionalProperties": false,
     "description": "Two sheets compared (``sheets.compare.Comparison`` and what it was compared against).",
@@ -22399,7 +22862,7 @@
    },
    "SheetVersionOut": {
     "additionalProperties": false,
-    "description": "A version with its text and the lines that differ from the version ``against`` (a unified\ndiff; the first version is compared with nothing).",
+    "description": "A version with its text and what differs from the version ``against``: as a unified diff,\nand as ``change`` (the first version is compared with nothing).",
     "properties": {
      "against": {
       "anyOf": [
@@ -22434,6 +22897,16 @@
      "capo": {
       "title": "Capo",
       "type": "integer"
+     },
+     "change": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SheetChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "chordpro": {
       "title": "Chordpro",
@@ -22534,7 +23007,8 @@
      "at",
      "chordpro",
      "against",
-     "diff"
+     "diff",
+     "change"
     ],
     "title": "SheetVersionOut",
     "type": "object"
@@ -27278,6 +27752,11 @@
     "additionalProperties": false,
     "description": "A task the secretary handed on in this conversation (``secretary._card``).",
     "properties": {
+     "awaits_click": {
+      "default": false,
+      "title": "Awaits Click",
+      "type": "boolean"
+     },
      "chat_message_id": {
       "anyOf": [
        {
@@ -27342,6 +27821,16 @@
       "title": "Status",
       "type": "string"
      },
+     "step": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WorkStep"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "summary": {
       "anyOf": [
        {
@@ -27379,6 +27868,41 @@
      "direct_conversation_id"
     ],
     "title": "WorkCard",
+    "type": "object"
+   },
+   "WorkStep": {
+    "additionalProperties": false,
+    "description": "What an order at work is doing right now (``order_steps.py``).",
+    "properties": {
+     "code": {
+      "enum": [
+       "queued",
+       "waking",
+       "loading",
+       "reading",
+       "writing",
+       "working"
+      ],
+      "title": "Code",
+      "type": "string"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     }
+    },
+    "required": [
+     "code",
+     "node"
+    ],
+    "title": "WorkStep",
     "type": "object"
    },
    "WorkshopSaved": {
@@ -45625,6 +46149,47 @@
      }
     },
     "summary": "Create Sheet"
+   }
+  },
+  "/api/sheets/proposed/{proposal_id}": {
+   "get": {
+    "description": "What a proposed change of a sheet does, part by part, read from the change itself: the\ntext a click would save, compared with the one it was made from.",
+    "operationId": "proposed_sheet_api_sheets_proposed__proposal_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "proposal_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Proposal Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProposedSheet"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Proposed Sheet"
    }
   },
   "/api/sheets/research": {

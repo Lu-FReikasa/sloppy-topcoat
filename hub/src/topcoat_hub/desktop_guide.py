@@ -219,6 +219,11 @@ _HIDDEN = re.compile("[" + "".join(f"\\U{a:08x}-\\U{b:08x}" for a, b in HIDDEN_R
 OPENS = {"settings": "systemsettings.exe", "explorer_select": "explorer.exe"}
 
 
+def hidden(text: str) -> set[str]:
+    """The characters of ``text`` a card cannot show (:data:`HIDDEN_RANGES`)."""
+    return set(_HIDDEN.findall(text))
+
+
 def shown(text: str, limit: int = 120) -> str:
     """A name as the card shows it: hidden characters taken out, cut to ``limit``."""
     clean = _HIDDEN.sub("", text).strip()
