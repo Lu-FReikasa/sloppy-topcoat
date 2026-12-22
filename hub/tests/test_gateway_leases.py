@@ -22,7 +22,13 @@ def gateway(lease_seconds: float = 1800) -> tuple[Gateway, list[str]]:
     async def nodes(all_models: bool = False) -> list[Any]:
         return [
             SimpleNamespace(
-                id=NODE, models={"coder": True}, memory_free_mb=None, sizes_mb={}, ram_free_mb=None
+                id=NODE,
+                models={"coder": True},
+                loading=set(),
+                seen_at=None,
+                memory_free_mb=None,
+                sizes_mb={},
+                ram_free_mb=None,
             )
         ]
 
@@ -38,6 +44,7 @@ def gateway(lease_seconds: float = 1800) -> tuple[Gateway, list[str]]:
     )  # fmt: skip
     gw.sessions = SimpleNamespace(dispatch=dispatch)
     gw._busy, gw._busy_seq, gw._last_used, gw._leases, gw._load_done = {}, 0, {}, {}, {}
+    gw._loads, gw._room_left = {}, {}
     return gw, unloaded
 
 

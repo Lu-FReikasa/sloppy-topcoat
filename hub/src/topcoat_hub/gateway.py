@@ -829,6 +829,12 @@ class Gateway:
         self.sessions = sessions
         self.settings = settings
         self._loads: dict[tuple[uuid.UUID, str], asyncio.Future[None]] = {}
+        # node -> held while room is made there for a load, until that load is in ``_loads``: two
+        # requests never decide on the same free place
+        self._room_locks: dict[uuid.UUID, asyncio.Lock] = {}
+        # (node, model) -> the memory (MB) its last load was expected to leave free. Counts while
+        # that load runs and until the node's heartbeat shows it (``_make_room``)
+        self._room_left: dict[tuple[uuid.UUID, str], float] = {}
         # (node, model) -> monotonic end of the last load this hub saw succeed. The node's
         # heartbeat that shows the model loaded comes a moment after the action's answer: a
         # request that waited for its place meanwhile must not load it a second time.
@@ -1112,6 +1118,7 @@ class Gateway:
             return False  # somebody is loading it already
         future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         self._loads[key] = future
+        self._room_left.pop(key, None)  # of an earlier load: no room was planned for this one
         tracked = self._track(node, model, "load")
         try:
             result = await self.sessions.dispatch(
@@ -1926,21 +1933,31 @@ class Gateway:
                     gone.append(model)
         return gone
 
-    async def _make_room(self, cand: Candidate, model: str) -> None:
+    async def _make_room(self, cand: Candidate, model: str) -> float | None:
         """Keep to the node's limit of loaded models (``NodePolicy.max_loaded``): before ``model``
         is loaded, unload the others that are idle. A model with a request in flight stays; a model
         used a moment ago stays too when the load is background work (nobody waits for that), so
         a research run is not thrown out between two of its steps. When nothing can go, the
-        request is told to try again: a node that holds two big models at once crashes."""
+        request is told to try again: a node that holds two big models at once crashes. A model
+        that is still loading counts as loaded and never goes. Returns the memory (MB) the node
+        should have free once ``model`` is loaded, None when that is unknown. The caller holds the
+        node's room lock (:meth:`_begin_load`)."""
         limit = self._policy.max_loaded.get(cand.name)
         view = next((n for n in await self._nodes(all_models=True) if n.id == cand.node_id), None)
         if view is None or (not limit and view.memory_free_mb is None):
-            return  # nothing to keep to: no count limit, and the node reports no memory
-        others = sorted(m for m, loaded in view.models.items() if loaded and m != model)
+            return None  # nothing to keep to: no count limit, and the node reports no memory
+        # what this hub knows before the node's next heartbeat: loads it saw end, loads it runs
+        fresh = {m for n, m in self._load_done if n == view.id and self._fresh_load(view, m)}
+        running = {m for n, m in self._loads if n == view.id}
+        loading = running | (view.loading - fresh)
+        loaded_now = {m for m, loaded in view.models.items() if loaded} | fresh
+        others = sorted((loaded_now | loading) - {model})
         now = time.monotonic()
         keep_for = self.settings.gateway_keep_loaded_seconds if _IN_BACKGROUND_WORK.get() else 0.0
 
         def idle(m: str) -> bool:
+            if m in loading:
+                return False
             if any(
                 b["node"] == cand.name and b["model"] == m and b["kind"] != "load"
                 for b in self._busy.values()
@@ -1954,17 +1971,25 @@ class Gateway:
 
         victims: list[str] = []
         need = view.sizes_mb.get(model)
+        left: float | None = None
         if view.memory_free_mb is not None:
             # the memory rule: the model and its buffer must fit, and a node below the RAM floor
             # loads nothing; idle models go, least recently used first, and when they would not
             # make room the load waits (nothing is loaded into memory that is not there)
+            # the reported free memory does not show (all of) a load that runs or just ended
+            promised = [
+                self._room_left[(view.id, m)]
+                for m in (running | fresh) - {model}
+                if (view.id, m) in self._room_left
+            ]
+            memory_free = min([view.memory_free_mb, *promised])
             by_age = sorted(
                 (m for m in others if idle(m)),
                 key=lambda m: self._last_used.get((cand.name, m), -1e9),
             )
             plan = plan_load(
                 view.ram_free_mb,
-                view.memory_free_mb,
+                memory_free,
                 need,
                 self.settings.gateway_load_buffer_percent,
                 self.settings.gateway_min_free_ram_mb,
@@ -1979,6 +2004,8 @@ class Gateway:
                     retry_after=self.settings.gateway_retry_after_seconds,
                 )
             victims.extend(plan)
+            if need is not None:
+                left = memory_free + sum(view.sizes_mb.get(m, 0.0) for m in plan) - need
         if limit:  # the count limit of the node, where the policy sets one
             remaining = [m for m in others if m not in victims]
             while len(remaining) + 1 > limit:
@@ -1988,7 +2015,7 @@ class Gateway:
                         503,
                         "node_holds_other_model",
                         f"{cand.name} may hold {limit} model(s) loaded and the other one is in "
-                        f"use: {model!r} waits until it is free",
+                        f"use or still loading: {model!r} waits until it is free",
                         retry_after=self.settings.gateway_retry_after_seconds,
                     )
                 victims.append(free[0])
@@ -2014,6 +2041,7 @@ class Gateway:
                     raise GatewayError(
                         503, "unload_failed", f"could not unload {victim!r}: {reason or 'refused'}"
                     )
+        return left
 
     async def ensure_loaded(
         self, cand: Candidate, model: str, min_context: int = 0, fill: bool = False
@@ -2023,53 +2051,66 @@ class Gateway:
         ``min_context`` (an agent run, a chat with tools): the node is asked for at least this
         much context per slot and sizes the rest itself (see :meth:`_load_args`); ``fill``
         (heavy work, D135) lets it grow that as far as the card holds."""
-        key = (cand.node_id, model)
-        pending = self._loads.get(key)
+        pending = self._loads.get((cand.node_id, model))
+        if pending is None:
+            pending = await self._begin_load(cand, model, min_context, fill)
         if pending is not None:
+            # shielded: a request that is given up leaves the load to the others that wait for it
             await asyncio.shield(pending)
-            return
-        await self._make_room(cand, model)
-        future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
-        self._loads[key] = future
+
+    async def _begin_load(
+        self, cand: Candidate, model: str, min_context: int, fill: bool
+    ) -> "asyncio.Future[None] | None":
+        """Make room for ``model`` and start its load as a task of its own, one request at a time
+        per node: the next one sees this load and counts it. Room is made for each request by
+        itself, since what may go depends on who asks (background work, a run's own model).
+        Returns the load to wait for, or None when another request's load of the model ended
+        while this one waited for its turn."""
+        key = (cand.node_id, model)
+        asked = time.monotonic()
+        # noted from here on, so that no resident is loaded into the room being made (D129)
         tracked = self._track(cand.name, model, "load")
+        started = False
         try:
-            args = await self._load_args(cand, model, min_context, fill)
+            async with self._room_locks.setdefault(cand.node_id, asyncio.Lock()):
+                pending = self._loads.get(key)
+                if pending is not None:
+                    return pending
+                done = self._load_done.get(key)
+                if done is not None and done.mono >= asked:
+                    return None
+                left = await self._make_room(cand, model)
+                pending = self._loads.get(key)
+                if pending is not None:  # its resident load began meanwhile (load_resident)
+                    return pending
+                if left is None:
+                    self._room_left.pop(key, None)
+                else:
+                    self._room_left[key] = left
+                future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+                self._loads[key] = future
+                spawn(self._load(cand, model, min_context, fill, future, tracked))
+                started = True
+                return future
+        finally:
+            if not started:
+                self._untrack(tracked)
+
+    async def _load(
+        self,
+        cand: Candidate,
+        model: str,
+        min_context: int,
+        fill: bool,
+        future: "asyncio.Future[None]",
+        tracked: int,
+    ) -> None:
+        """Run the load ``future`` stands for; how it ends is told to everyone who waits for it."""
+        key = (cand.node_id, model)
+        failure: Exception | None = None
+        try:
             started = time.monotonic()
-            result = await self.sessions.dispatch(
-                cand.node_id,
-                "models.load",
-                args,
-                self.settings.gateway_load_timeout_seconds,
-            )
-            if (
-                not result.get("ok")
-                and (result.get("error") or {}).get("code") == "invalid_args"
-                and "fill" in args
-                and "fill" in str((result.get("error") or {}).get("message") or "")
-            ):
-                # a node from before D135: it sizes by the floor alone
-                self._no_fill_nodes.add(cand.node_id)
-                args = await self._load_args(cand, model, min_context, fill)
-                result = await self.sessions.dispatch(
-                    cand.node_id,
-                    "models.load",
-                    args,
-                    self.settings.gateway_load_timeout_seconds,
-                )
-            if (
-                not result.get("ok")
-                and (result.get("error") or {}).get("code") == "invalid_args"
-                and "min_context_length" in args
-            ):
-                # a node from before the argument existed: remember it, ask the old way
-                self._legacy_nodes.add(cand.node_id)
-                args = await self._load_args(cand, model, min_context, fill)
-                result = await self.sessions.dispatch(
-                    cand.node_id,
-                    "models.load",
-                    args,
-                    self.settings.gateway_load_timeout_seconds,
-                )
+            args, result = await self._ask_load(cand, model, min_context, fill)
             if result.get("ok") and cand.size_mb:
                 await self.note_load(cand.node_id, model, cand.size_mb, time.monotonic() - started)
             if not result.get("ok"):
@@ -2078,19 +2119,50 @@ class Gateway:
                     503, err.get("code", "load_failed"), err.get("message", "load failed")
                 )
             self._load_done[key] = load_done(args, min_context, result)
-            future.set_result(None)
-        except asyncio.CancelledError:
-            future.cancel()
+        except asyncio.CancelledError:  # the hub goes down
+            failure = GatewayError(503, "load_failed", "the load was cut off")
             raise
-        except Exception as exc:
-            future.set_exception(exc)
-            raise
+        except Exception as exc:  # raised in every request that waits for the load
+            failure = exc
         finally:
             self._untrack(tracked)
             self._loads.pop(key, None)
-            # Consume the exception if nobody else awaited it.
-            if future.done() and not future.cancelled():
-                future.exception()
+            if failure is None:
+                future.set_result(None)
+            else:
+                future.set_exception(failure)
+                future.exception()  # consumed: nobody may be waiting any more
+
+    async def _ask_load(
+        self, cand: Candidate, model: str, min_context: int, fill: bool
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Send ``models.load`` and return the arguments that counted with the node's answer. An
+        older node that refuses a newer argument is remembered and asked again without it."""
+
+        async def ask() -> tuple[dict[str, Any], dict[str, Any]]:
+            args = await self._load_args(cand, model, min_context, fill)
+            return args, await self.sessions.dispatch(
+                cand.node_id, "models.load", args, self.settings.gateway_load_timeout_seconds
+            )
+
+        def invalid(result: dict[str, Any]) -> bool:
+            error = result.get("error") or {}
+            return not result.get("ok") and error.get("code") == "invalid_args"
+
+        args, result = await ask()
+        if (
+            invalid(result)
+            and "fill" in args
+            and "fill" in str((result.get("error") or {}).get("message") or "")
+        ):
+            # a node from before D135: it sizes by the floor alone
+            self._no_fill_nodes.add(cand.node_id)
+            args, result = await ask()
+        if invalid(result) and "min_context_length" in args:
+            # a node from before the argument existed: remember it, ask the old way
+            self._legacy_nodes.add(cand.node_id)
+            args, result = await ask()
+        return args, result
 
     # --- proxying -------------------------------------------------------------------------
 
