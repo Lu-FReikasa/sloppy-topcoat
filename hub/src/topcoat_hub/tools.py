@@ -36,6 +36,7 @@ from topcoat_hub import (
     screen_reads,
     search_gate,
     sheet_proposals,
+    work_repo,
 )
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.auth import CurrentUser
@@ -610,6 +611,8 @@ class ToolService:
             await audit(row(ok=False, code=code, error=message))
             return ToolError(status, code, message)
 
+        if (other := work_repo.refusal(capability, tool_input)) is not None:
+            raise await refuse(403, "other_repo", other)
         if not granted(caller, grants, capability):
             # not even "it exists here": a user without a grant learns nothing about the node
             raise await refuse(403, "not_granted", f"you may not use {capability} on this node")
@@ -888,6 +891,8 @@ class ToolService:
             call_id = await self._audit(row(ok=False, code=code, error=message))
             return ToolError(status, code, message, call_id)
 
+        if (other := work_repo.refusal(capability, tool_input)) is not None:
+            raise await refuse(403, "other_repo", other)
         if caller.via != "gui" or not (caller.admin or capability in grants):
             raise await refuse(403, "not_granted", f"you may not run {capability} on this node")
         if EXECUTE not in config.get("allowed_actions", []):

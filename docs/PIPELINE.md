@@ -113,6 +113,15 @@ A repair may also extend an existing test file that the failure names (a fake th
 it), as long as no assertion goes. A new service class that nothing outside the tests builds is refused before any run
 and planned anew with the step that wires it in: green tests with mocks do not show that code ever runs.
 
+## Measuring cases beside the live code *(#979)*
+
+An issue whose `run.repo` names a measuring repository (`topcoat-eval-<case>`, `work_repo.py`) is investigated, fixed
+and tested there instead of on the live code. Each such repository has its own origin and worktree in the workshop, so
+several cases go on at once; whole test suites still run one at a time. Such a run is refused every other repository,
+because the live code holds the fix the case asks for. It has no scope for tries or for tests without a click, its fix
+is never rolled out, and a deploy does not make it again. Only the scripts in `scripts/dev/` set `run.repo`; no model is
+offered it.
+
 ## What the status line says *(#278)*
 
 Each issue program reports its own **outcome**; the task's status line is the sentence for it
