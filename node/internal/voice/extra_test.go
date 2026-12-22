@@ -206,6 +206,12 @@ func TestExtraInstall(t *testing.T) {
 	if err := x.fetchModel(context.Background()); err != nil || hits != 2 {
 		t.Fatalf("err %v, %d downloads", err, hits)
 	}
+	told := 0
+	Speakers{x}.SetChanged(func() { told++ })
+	x.Uv.BaseURL = srv.URL // no real uv there: the packages fail
+	if err := x.Install(context.Background()); err == nil || told != 1 {
+		t.Errorf("a failed installation: %v, told %d times", err, told)
+	}
 	if len(x.Voices()) != 0 {
 		t.Error("voices offered without the packages")
 	}

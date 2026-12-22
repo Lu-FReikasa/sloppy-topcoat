@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"topcoat/node/internal/hf"
@@ -99,6 +100,9 @@ type Extra struct {
 	python string
 	pins   extraEngine
 	proc   extraProcess
+
+	hook    sync.Mutex // guards changed
+	changed func()
 }
 
 // extraIdle is how long an engine stays loaded: loading takes seconds, so a talk keeps it.
@@ -171,6 +175,9 @@ func (x *Extra) Voices() []string {
 // Install sets up the environment and fetches the model. The node calls it when the engine is
 // switched on in config.tools.voice.extra_voices, never a read-only capability.
 func (x *Extra) Install(ctx context.Context) error {
+	if !x.Installed() {
+		defer x.installed() // new voices, or none: either way the hub learns what is there now
+	}
 	if !marked(x.modelDir()) {
 		if err := x.fetchModel(ctx); err != nil {
 			return fmt.Errorf("model of %s: %w", x.Engine, err)
@@ -183,6 +190,22 @@ func (x *Extra) Install(ctx context.Context) error {
 	}
 	x.dropOld()
 	return nil
+}
+
+// SetChanged names what to call when the engine's voices changed (the agent sends its inventory).
+func (x *Extra) SetChanged(changed func()) {
+	x.hook.Lock()
+	defer x.hook.Unlock()
+	x.changed = changed
+}
+
+func (x *Extra) installed() {
+	x.hook.Lock()
+	changed := x.changed
+	x.hook.Unlock()
+	if changed != nil {
+		changed()
+	}
 }
 
 // setUp makes the Python environment with uv: its own Python, only wheels, only the locked hashes.
@@ -345,6 +368,15 @@ func (s Speakers) Installed() bool {
 	}
 	r, ok := s[0].(interface{ Installed() bool })
 	return ok && r.Installed()
+}
+
+// SetChanged passes the hook on to the engines whose voices can change while the node runs.
+func (s Speakers) SetChanged(changed func()) {
+	for _, sp := range s {
+		if c, ok := sp.(interface{ SetChanged(func()) }); ok {
+			c.SetChanged(changed)
+		}
+	}
 }
 
 // Close stops the engines that keep a process.
