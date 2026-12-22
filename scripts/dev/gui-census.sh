@@ -33,5 +33,5 @@ else
   export CHANNEL="${CHANNEL-msedge}"
   # an open entry on the board; it sits in the "View" menu since Akten A2
   export DEEP="${DEEP-project=Ablage: Topcoat>Board>2.66}"
-  OUT="$out" NODE_TLS_REJECT_UNAUTHORIZED=0 node scripts/gui-census.mjs
+  OUT="$out" node scripts/gui-census.mjs
 fi

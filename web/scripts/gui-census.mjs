@@ -12,9 +12,11 @@
 // and reads the token there, so it is never written to disk.
 //
 // It only looks. The clicks are navigation (a tab, a section of a view); a control whose name says
-// that it acts is not pressed, and nothing but reads reaches the hub: the page's own writes (which
-// windows are open) are answered here, any other is refused. With a running hub the output holds its
-// real data (names, hosts): keep OUT outside the repo.
+// that it acts is not pressed. The page's own writes (which windows are open) are answered here, any
+// other is refused. Between the page and a running hub stands a gate that forwards nothing but GET and
+// keeps the token (lib/live-hub.mjs). What the hub itself writes when it answers a GET stays the same as
+// for a person who opens the page. With a running hub the output holds its real data (names, hosts):
+// OUT inside a checkout of this repository is refused.
 //
 // OUT=gui-census, SIZES=1920x1080,1366x768, LANGS=de,en, SHELLS=overlay,nav, LOOK=terminal (faked hub),
 // VIEWS=project,settings limits the views, SHOTS=0 skips the pictures, MAX_TABS=12 per row of tabs,
@@ -29,6 +31,7 @@ import { fakeAnswer, fakeRead, ITEMS } from "./lib/census-data.mjs";
 import { censusInPage } from "./lib/census-page.mjs";
 import { inEnglish, summaryOf, targetsOf, textsIn, translationCheck } from "./lib/census.mjs";
 import { serve } from "./lib/fake-hub.mjs";
+import { checkoutOf, readOnlyGate } from "./lib/live-hub.mjs";
 import { snapshotInPage } from "./lib/snapshot-page.mjs";
 
 const env = process.env;
@@ -41,8 +44,11 @@ if (live && !env.TC_TOKEN) {
   console.error("BASE needs TC_TOKEN (scripts/dev/gui-census.sh sets both)");
   process.exit(2);
 }
-const token = env.TC_TOKEN ?? "t";
 const out = env.OUT ?? "gui-census";
+if (live && checkoutOf(out)) {
+  console.error(`the census of a running hub holds its real data: set OUT to a folder outside ${checkoutOf(out)}`);
+  process.exit(2);
+}
 const SIZES = list(env.SIZES ?? "1920x1080,1366x768").map((s) => s.split("x").map(Number));
 const LANGS = list(env.LANGS ?? "de,en");
 const SHELLS = list(env.SHELLS ?? "overlay,nav");
@@ -51,7 +57,7 @@ const maxTabs = Number(env.MAX_TABS ?? 12);
 const shots = env.SHOTS !== "0";
 // a tab whose name says it acts is not navigation
 const ACTING = /^(l[öo]sch|delete|start\b|run|send|senden|speichern|save|apply|anwenden|einspielen|roll|\+|new|neu)/i;
-const LOADING = /^(lade|loading)\b.{0,20}…$/i;
+const LOADING = /^((lade|loading)\b.{0,20}|.{0,40}\bgeladen ?)…$/i;
 // what the desktop client puts into the page before it starts (overlay-check.mjs, overlay.rs), and its
 // dark tint over a busy desktop, so the pictures look as they do for a person
 const CLIENT = { version: "0.2.0", key: "ctrl+alt+Space", allKey: "AltGr+F", clipperKey: "ctrl+alt+C", effect: "blur", screens: 2 };
@@ -117,7 +123,7 @@ async function visit(ctx, base, target, { shell, w, h, lang }) {
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const at = new URL(request.url()).pathname;
-    if (at === "/api/stream") return route.continue();
+    if (at === "/api/stream" && request.method() === "GET") return route.continue();
     const answer = (body, status = 200) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     try {
@@ -125,7 +131,7 @@ async function visit(ctx, base, target, { shell, w, h, lang }) {
         if (at !== "/api/ui/prefs") {
           const read = live ? undefined : fakeRead(at);
           return await (read ? answer(read) : answer({ detail: "the census only reads" }, 403));
-        };
+        }
         prefs = { ...prefs, ...request.postDataJSON() };
         return await answer(prefs);
       }
@@ -279,10 +285,19 @@ async function visit(ctx, base, target, { shell, w, h, lang }) {
   }
 }
 
+const gate = live ? await readOnlyGate(env.BASE, env.TC_TOKEN) : null;
+if (gate) {
+  // a wrong token would give hundreds of pictures of the sign-in page
+  const me = await fetch(`${gate.base}/api/me`, { headers: { authorization: `Bearer ${gate.token}` } });
+  if (!me.ok) {
+    console.error(`the hub answered ${me.status}: ${(await me.text()).slice(0, 200)}`);
+    process.exit(1);
+  }
+}
 fs.mkdirSync(out, { recursive: true });
 const browser = await loadPlaywright().chromium.launch(launch);
 const server = live ? null : await serve(env.DIST ?? path.join(web, "dist"));
-const base = live ? env.BASE.replace(/\/$/, "") : `http://127.0.0.1:${server.address().port}`;
+const base = gate?.base ?? `http://127.0.0.1:${server.address().port}`;
 const started = Date.now();
 try {
   for (const shell of SHELLS)
@@ -290,7 +305,6 @@ try {
       for (const lang of LANGS) {
         const ctx = await browser.newContext({
           viewport: { width: w, height: h },
-          ignoreHTTPSErrors: true, // the hub's own certificate, reached through a forwarded port
           locale: lang,
           reducedMotion: "reduce",
         });
@@ -306,7 +320,7 @@ try {
               window.fetch = (at, init) =>
                 String(at?.url ?? at).includes("/api/stream") ? Promise.resolve(new Response(new ReadableStream({}), { headers: { "content-type": "text/event-stream" } })) : real(at, init);
           },
-          [token, lang, shell, CLIENT, !live],
+          [gate?.token ?? "t", lang, shell, CLIENT, !live],
         );
         // the frame around the views is one of its own
         const jobs = [...targets];
@@ -322,7 +336,9 @@ try {
 } finally {
   await browser.close();
   server?.close();
+  gate?.close();
 }
+if (gate?.refused.length) console.log(`refused at the gate: ${[...new Set(gate.refused)].join(", ")}`);
 
 const order = new Map(["shell.nav", "shell.windows", ...targets.map((t) => t.view)].map((v, i) => [v, i]));
 rows.sort((a, b) => order.get(a.app) - order.get(b.app));

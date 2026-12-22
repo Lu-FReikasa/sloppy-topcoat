@@ -153,7 +153,7 @@ export function censusInPage({ scope, perKind }) {
   // --- a page that did not come up ---
   for (const el of all) {
     if (el.matches(".ws-failed")) add("failed", el, el.innerText.replace(/\s+/g, " ").slice(0, 200));
-    else if (ownText(el).length && /^(lade|loading)\b.{0,20}…$/i.test(words(el)) && shown(el)) add("failed", el, `"${words(el)}" stays`);
+    else if (ownText(el).length && /^((lade|loading)\b.{0,20}|.{0,40}\bgeladen ?)…$/i.test(words(el)) && shown(el)) add("failed", el, `"${words(el)}" stays`);
   }
 
   const more = Object.fromEntries(Object.entries(counts).filter(([, n]) => n > perKind).map(([k, n]) => [k, n - perKind]));
