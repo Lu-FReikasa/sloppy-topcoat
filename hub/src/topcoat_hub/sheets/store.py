@@ -219,8 +219,8 @@ class SheetStore:
         """Change a sheet. ``capo`` moves the capo and keeps the sound (other shapes);
         ``transpose`` moves the sound itself (the sheet is rewritten in the new key);
         ``view_transpose`` is the transposition the sheet opens with, a view choice. A change of
-        what the sheet says is a new version; it is refused (409 ``sheet_changed``) when the sheet is no
-        longer at ``base_version``, the version the change was made on."""
+        what the sheet says is a new version; it is refused (409 ``sheet_changed``) when the sheet
+        is no longer at ``base_version``, the version the change was made on."""
         row = await self.get(sheet_id, lock=True)
         self._show(row, instrument, capo_view, view_transpose)
         if any(c is not None for c in (text, capo, title, artist, version_note)) or transpose % 12:
