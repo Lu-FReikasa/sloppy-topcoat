@@ -3,13 +3,11 @@ scoped by ``user_id``). A finished task writes its report here; the person reads
 dashboard or in the library and never has to dig it out of an old chat."""
 
 import uuid
-from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub.agent_store import title_of
 from topcoat_hub.models import AgentTask, Artifact
 
 TITLE_MAX = 200
@@ -67,21 +65,6 @@ class ArtifactStore:
             .limit(limit)
         )
         return [(a, app, origin) for a, app, origin in rows.all()]
-
-    async def titles(self, arts: Sequence[Artifact]) -> dict[uuid.UUID, str]:
-        """The title each document is shown with. Documents filed before 2026-12-22 can carry the
-        head of a handed-over task as their title ("[request from assistant in the project …]"):
-        those get the first line of the task itself."""
-        named = {a.id: a.title for a in arts}
-        odd = {a.task_id: a.id for a in arts if a.title.startswith("[") and a.task_id}
-        if odd:
-            prompts = await self.db.execute(
-                select(AgentTask.id, AgentTask.prompt).where(
-                    AgentTask.user_id == self.user_id, AgentTask.id.in_(odd)
-                )
-            )
-            named |= {odd[tid]: title_of(prompt) for tid, prompt in prompts if title_of(prompt)}
-        return named
 
     async def get(self, artifact_id: uuid.UUID) -> Artifact | None:
         return await self.db.scalar(
