@@ -2590,6 +2590,15 @@ table.grants td.model-name {
   justify-content: flex-end;
 }
 
+/* a node that does not offer an inventory: one line below the cards */
+.inventory-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
 .actions-cell {
   text-align: right;
   white-space: nowrap;
