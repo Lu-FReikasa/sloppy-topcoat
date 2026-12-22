@@ -117,7 +117,7 @@ func TestNetSpeedMeasuresAgainstItsFixedEndpointOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out["download_mbit_s"].(float64) <= 0 || out["upload_mbit_s"] == nil || ups != 1 {
+	if out["download_mbit_s"].(float64) <= 0 || out["upload_mbit_s"] == nil || ups != 2 { // a small upload, then one of the size the line can carry
 		t.Fatalf("speed: %v (uploads %d)", out, ups)
 	}
 }

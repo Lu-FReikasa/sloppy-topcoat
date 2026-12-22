@@ -25,7 +25,9 @@ import re
 import uuid
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import replace
-from typing import Any
+from functools import wraps
+from typing import Any, cast
+from weakref import WeakValueDictionary
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -99,6 +101,9 @@ APPLICATIONS = applications.task_targets()
 # the applications only an administrator's task may use: the administration has the machines
 ADMIN_ONLY = applications.admin_only()
 RETRY_MARK = "[retry]"  # opens the request of a run that asks again for a missing table
+# a program's result that could not be filed: what its run says, and when its end is tried again
+UNFILED_TEXT = "the result could not be filed (see the hub log); start the task again"
+UNFILED_PAUSES = (0.0, 2.0, 10.0, 30.0)
 # why a run ended on a node that did not run it: the task goes back into the queue
 REQUEUE_REASONS = ("model_unavailable", "node_offline", "node_busy", "timeout", "hub_restart")
 ORIGIN = "batch"  # the agent task's origin: idle in the node queue (agent_service.ORIGIN_BATCH)
@@ -492,6 +497,22 @@ def mentioned_names(text: str) -> dict[str, list[str]]:
     return {where: list(names) for where, names in out.items()}
 
 
+def _one_start_at_a_time[F: Callable[..., Awaitable[Any]]](start: F) -> F:
+    """One start of a node at a time: its status says "in progress" only at the end of the start,
+    so a double click would begin two runs. The second one waits and is then refused like any start
+    of a running task. Not a row lock: the start opens sessions of its own, and holding one
+    meanwhile can empty the pool."""
+
+    @wraps(start)
+    async def guarded(
+        self: "RunService", user_id: uuid.UUID, node_id: uuid.UUID, *args: Any, **kwargs: Any
+    ) -> Any:
+        async with self._start_locks.setdefault(node_id, asyncio.Lock()):
+            return await start(self, user_id, node_id, *args, **kwargs)
+
+    return cast(F, guarded)
+
+
 class RunService:
     """Starts task nodes and batches, and moves them on when a run ends.
 
@@ -533,6 +554,8 @@ class RunService:
         # program runs whose start_node has not finished yet, by task id: the watcher judges the
         # end only after the node is marked in progress (#759)
         self._starting: dict[uuid.UUID, asyncio.Event] = {}
+        # one start at a time per node; a lock lives as long as somebody holds or awaits it
+        self._start_locks: WeakValueDictionary[uuid.UUID, asyncio.Lock] = WeakValueDictionary()
 
     def nodes_for(self, targets: set[str]) -> list[str]:
         """The nodes the rows of ``targets`` name, in the table's order (for the batch card)."""
@@ -546,6 +569,7 @@ class RunService:
 
     # --- start -----------------------------------------------------------------------------------
 
+    @_one_start_at_a_time
     async def start_node(
         self,
         user_id: uuid.UUID,
@@ -1032,13 +1056,13 @@ class RunService:
         if started is not None:
             await started.wait()
         ports = getattr(getattr(run, "engine", None), "ports", None)
-        if getattr(ports, "screen_read", False) is True:
-            # the program read the screen or a stored result with screen text: its task, and so
-            # the result it leaves in the project, carries the mark (D131, #461)
-            async with self._sessionmaker() as db:
-                await screen_reads.mark_task(db, user_id, task_id)
-                await db.commit()
         try:
+            if getattr(ports, "screen_read", False) is True:
+                # the program read the screen or a stored result with screen text: its task, and so
+                # the result it leaves in the project, carries the mark (D131, #461)
+                async with self._sessionmaker() as db:
+                    await screen_reads.mark_task(db, user_id, task_id)
+                    await db.commit()
             if by_person:  # its task ends like an agent task the person cancels
                 await self._end_program(
                     user_id, task_id, "canceled", "stopped by the person", None,
@@ -1047,8 +1071,30 @@ class RunService:
                 await self.on_task_event(user_id, task_id, "canceled")
             else:
                 await self._finish_program(user_id, task_id, name, run.result)
+        except Exception:
+            log.exception("project program %s: its result could not be filed", task_id)
+            await self._end_unfiled(user_id, task_id)
         finally:
             self._programs.pop(task_id, None)
+
+    async def _end_unfiled(self, user_id: uuid.UUID, task_id: uuid.UUID) -> None:
+        """The run is over, but filing its result failed: it ends as failed and its node says so,
+        or the node would stay in progress and refuse every new start. What failed may be the
+        database for a moment, so the end is tried again a few times."""
+        for pause in UNFILED_PAUSES:
+            await asyncio.sleep(pause)
+            try:
+                node = await self._node_of(user_id, task_id)
+                waiting = node is not None and node.status == "in_progress"
+                async with self._sessionmaker() as db:
+                    task = await db.get(AgentTask, task_id)
+                    running = task is not None and task.status == "running"
+                if waiting or running:  # else the failure came after the end was judged
+                    await self._end_program(user_id, task_id, "failed", UNFILED_TEXT, None)
+                    await self.on_task_event(user_id, task_id, "failed")
+                return
+            except Exception:
+                log.exception("project program %s: its end could not be stored", task_id)
 
     async def _finish_program(
         self, user_id: uuid.UUID, task_id: uuid.UUID, name: str, result: Any
