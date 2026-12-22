@@ -251,8 +251,8 @@ export function ClipperDock({
         ref={input}
         rows={expanded ? 2 : 1}
         value={text}
-        placeholder={t("figure.dock.placeholder", { name: figure.name })}
-        aria-label={t("figure.dock.placeholder", { name: figure.name })}
+        placeholder={t("figure.dock.placeholder")}
+        aria-label={t("figure.dock.placeholder")}
         // only while typing here: the dock is on screen all the time (#815)
         data-esc-first="focus"
         onChange={(e) => setText(e.target.value)}
@@ -283,7 +283,7 @@ export function ClipperDock({
     <aside
       className={`clipper-talk ${expanded ? "is-column" : "is-perch"}${atTop ? " at-top" : ""}`}
       style={style}
-      aria-label={t("figure.dock.label", { name: figure.name, program: programTitle })}
+      aria-label={t("figure.dock.label", { program: programTitle })}
       data-testid="clipper-dock"
       // the window's drag moves him in the same frame (Desktop.tsx, grab)
       data-dock-for={program}
@@ -338,8 +338,8 @@ export function ClipperDock({
               ref={miniInput}
               rows={1}
               value={text}
-              placeholder={t("figure.dock.placeholder", { name: figure.name })}
-              aria-label={t("figure.dock.placeholder", { name: figure.name })}
+              placeholder={t("figure.dock.placeholder")}
+              aria-label={t("figure.dock.placeholder")}
               // only while typing here (#815)
               data-esc-first="focus"
               onChange={(e) => setText(e.target.value)}
@@ -380,7 +380,7 @@ export function ClipperDock({
             <button type="button" className="linklike small" onClick={() => onExpand(false)}>
               {t("figure.dock.fold")}
             </button>
-            <button type="button" className="linklike small" onClick={onClose} aria-label={t("figure.dock.close", { name: figure.name })}>
+            <button type="button" className="linklike small" onClick={onClose} aria-label={t("figure.dock.close")}>
               ×
             </button>
           </header>
