@@ -10,6 +10,7 @@ import { ThemeCardContext } from "./ThemeCard";
 import { StoredCheck } from "./CheckPanel";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { HandoffCard } from "./HandoffCard";
+import { OriginList, originsOf } from "./OriginList";
 import { ReportCardView } from "./ReportCard";
 import type { CheckState, MessageNotes, NoteKind } from "./state";
 
@@ -202,6 +203,7 @@ export function MessageView({
             <Markdown text={message.content} />
           </ThemeCardContext.Provider>
         ) : null}
+        <OriginList origins={originsOf(message)} />
         {message.status === "stopped" && (
           <p className="muted small">{t("chat.stopped")}</p>
         )}
