@@ -18,7 +18,9 @@ const OPEN: ReadonlySet<WorkCard["status"]> = new Set([
 export const CARD_REFRESH_MS = 10_000;
 export const CARD_REFRESH_MAX_MS = 120_000;
 const NONE: WorkCard[] = [];
-const FOLDER_RELEASE = ["folder_release"] as const;
+/** What an employee may put before the person right on the work card: a folder release (D137) and
+ *  changes inside the hub. An action on a machine stays on the task's page. */
+const CARD_KINDS = ["folder_release", "sheet_edit", "kb_change"] as const;
 
 /** The work cards of a conversation (D112, #37): what the secretary handed on in it. Asked again
  *  when the conversation moves (`tick`), when a card changed it (`kick`: "try again" opened a
@@ -161,12 +163,12 @@ export function WorkCardView({
         </div>
       )}
       {api && card.release_for && (
-        // the employee found a folder not released and proposed the release (D137): the card
+        // the employee proposed a folder release (D137) or a change of a sheet or page: the card
         // stands here, where the person asked, not only on the task's page
         <TaskProposals
           api={api}
           taskId={card.release_for}
-          kinds={FOLDER_RELEASE}
+          kinds={CARD_KINDS}
         />
       )}
       {card.report_when_done && OPEN.has(card.status) && (

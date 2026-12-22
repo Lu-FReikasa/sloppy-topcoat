@@ -143,7 +143,9 @@ only after the signed-in user's click on that one proposal. Off by default
   status* tool among that evidence (`docker.ps`, `docker.inspect`, `service.status`,
   `service.failed`, `compose.projects`) — a line in a log that says "restart X" cannot put X into a
   proposal. Only tasks started on the tasks page get proposals (not chat checks). A new diagnosis of
-  the same task expires its older pending proposals.
+  the same task expires its older pending proposals. A change inside the hub (`sheet_edit`, `kb_change`)
+  waits until the person decides (`expires_at` is `null`); a newer one for the same sheet or page
+  expires the older. Everything else expires after `TOPCOAT_PROPOSAL_TTL_SECONDS`.
 - **REST** (owner only; another user's proposal is `404`): `GET /api/agent/tasks/{id}/proposals`
   (and `proposals` in `GET /api/agent/tasks/{id}`); `POST /api/agent/proposals/{id}/execute` and
   `…/refuse` — **an API key is refused (`403 gui_only`), an admin's too.** Execute answers
