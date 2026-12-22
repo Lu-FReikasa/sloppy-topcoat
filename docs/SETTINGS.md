@@ -151,6 +151,7 @@ says otherwise.
 | `TOPCOAT_VOICE_BACKGROUND_AFTER_SECONDS` | `float` | `20` | the live voice (D127): a spoken answer whose first sentence has not come after this long goes on in the background and is announced when it is done (0 = the voice always waits) |
 | `TOPCOAT_VOICE_ROUTE_HOLD_MS` | `int` | `2500` | Haru's frames wait at most this long for the route of an utterance (D127 V2, #438; 0 = no hold), and this much quiet ends an utterance of the person |
 | `TOPCOAT_VOICE_PAUSE_MS` | `int` | `700` |  |
+| `TOPCOAT_VOICE_PRONUNCIATION` | `bool` | `false` | English computing words are respelled for a German Piper voice (voice_pronunciation.py) |
 | `TOPCOAT_BROWSER_SHOT_ALLOWED` | `bool` | `false` | the models can read images, so the agent is offered browser.shot (E6-02); the hub cannot tell |
 | `TOPCOAT_AGENT_MODEL_TIMEOUT_SECONDS` | `float` | `300` | the coordinator's planning calls only |
 | `TOPCOAT_PROJECT_AKTE_WARN_MB` | `int` | `500` | the Akte of the projects (tables project_events and project_node_versions) grows with every change; above this size (MB, both tables together) the admin page shows a soft warning. Nothing is deleted because of it; 0 = no warning |
