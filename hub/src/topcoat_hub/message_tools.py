@@ -269,6 +269,14 @@ EXTRA_DESCRIPTION = (
     "for what nobody asked for (a proposal waits for the person's click)."
 )
 
+SHEETS_FIELDS = ("reply_to", "kind", "reason", "detail", "clarification")
+SHEETS_DESCRIPTION = (
+    "Only for an order you cannot carry out. kind=failure: the reason and what happened. "
+    "kind=clarification {questions, missing}: you cannot go on without more information (the "
+    "order waits and the person is asked). The change itself is never sent here: it goes into "
+    "finish, under proposals."
+)
+
 
 def _coverage_entry(value: Any) -> dict[str, Any]:
     if isinstance(value, dict):
@@ -440,6 +448,24 @@ def schema_for(app: str) -> dict[str, Any]:
     return schema
 
 
+def offered_schema(app: str) -> dict[str, Any]:
+    """The schema a run is shown. A run of Sheets sees no result here: its result is the change in
+    ``finish``, and the hub refused the message every time (live 2026-12-22: 19 seconds spent on
+    it). ``run_tool`` still takes the word and answers with the way that exists."""
+    schema = schema_for(app)
+    if app == "sheets":
+        props = schema["properties"]
+        props["kind"] = {"enum": [k for k in KINDS[app] if k != "result"]}
+        schema["properties"] = {k: v for k, v in props.items() if k in SHEETS_FIELDS}
+    return schema
+
+
+def description_of(app: str) -> str:
+    if app == "sheets":
+        return SHEETS_DESCRIPTION
+    return (DEV_DESCRIPTION if app == "dev" else DESCRIPTION) + EXTRA_DESCRIPTION
+
+
 def capability_of(app: str) -> str:
     return f"{app}.message.send"
 
@@ -605,7 +631,6 @@ class MessageTools:
             ]
         if caller.application not in ANSWERING:
             return []
-        dev = caller.application == "dev"
         tools = []
         # a research run for the person's chat answers no request: the send tool would only be
         # refused ("no_request", live 2026-11-06, five times), so it is not offered to it
@@ -617,8 +642,8 @@ class MessageTools:
                     "node_id": str(MESSAGES_NODE_ID),
                     "node": MESSAGES_NODE,
                     "capability": capability_of(caller.application),
-                    "description": (DEV_DESCRIPTION if dev else DESCRIPTION) + EXTRA_DESCRIPTION,
-                    "input_schema": schema_for(caller.application),
+                    "description": description_of(caller.application),
+                    "input_schema": offered_schema(caller.application),
                 }
             )
         if caller.application == "research" and caller.task_id is not None:
