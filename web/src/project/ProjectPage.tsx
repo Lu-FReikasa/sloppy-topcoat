@@ -5,7 +5,7 @@ import { describeError, toActionError } from "../errors";
 import { WaitingPage } from "../home/OverviewPage";
 import { useWaitingCount } from "../home/useOverview";
 import { requestOpen } from "../layout/intent";
-import { ablagen, shelve } from "./ablagen";
+import { ablagen, projectName, shelve } from "./ablagen";
 import { NodeDetail, type SaveNotice } from "./NodeDetail";
 import { NewProject } from "./ProjectForms";
 import { ProjectSettings } from "./ProjectSettings";
@@ -37,6 +37,8 @@ interface Props {
   node?: string;
   /** Bumped when something new may wait: the number here moves with the one in the navigation. */
   inboxTick?: number;
+  /** The person's switch for the planning functions (UiPrefs.planning); off when it is left out. */
+  planning?: boolean;
 }
 
 /** The Projekte page. Projects (and "Today", across all of them) on the left; the selected project
@@ -51,6 +53,7 @@ export function ProjectPage({
   project: openProject,
   node: openNode,
   inboxTick = 0,
+  planning: storedPlanning = false,
 }: Props) {
   const { t, i18n } = useTranslation();
   const [zone, setZone] = useState(() => browserZone());
@@ -82,7 +85,25 @@ export function ProjectPage({
     [errorText],
   );
 
-  const tree = useProjectTree(api, fail);
+  // the switch shows at once; what the hub sends later (this change or another window's) wins
+  const [planning, setPlanning] = useState(storedPlanning);
+  const [seenPlanning, setSeenPlanning] = useState(storedPlanning);
+  if (seenPlanning !== storedPlanning) {
+    setSeenPlanning(storedPlanning);
+    setPlanning(storedPlanning);
+  }
+  const switchPlanning = async (on: boolean) => {
+    setError(null);
+    setPlanning(on);
+    try {
+      await api.putUiPrefs({ planning: on });
+    } catch (err) {
+      setPlanning(!on);
+      fail(err);
+    }
+  };
+
+  const tree = useProjectTree(api, fail, planning);
   const {
     projects,
     selected,
@@ -118,15 +139,16 @@ export function ProjectPage({
   }, [api]);
 
   // opened from an inbox item: in the project, on the entry
-  const { setSelected } = tree;
+  const { setSelected, setLayout } = tree;
   const { open } = detail;
   useEffect(() => {
     if (!openProject) return;
     void Promise.resolve().then(() => {
       setSelected(openProject);
+      setLayout("list");
       open(openNode ?? null);
     });
-  }, [openProject, openNode, setSelected, open]);
+  }, [openProject, openNode, setSelected, setLayout, open]);
 
   const select = (id: string) => {
     tree.select(id);
@@ -299,15 +321,17 @@ export function ProjectPage({
               <span className="project-name">{t("project.today")}</span>
             </button>
           </li>
-          <li>
-            <button
-              type="button"
-              className={`project-row${selected === TEMPLATES ? " is-selected" : ""}`}
-              onClick={() => select(TEMPLATES)}
-            >
-              <span className="project-name">{t("project.templates")}</span>
-            </button>
-          </li>
+          {planning && (
+            <li>
+              <button
+                type="button"
+                className={`project-row${selected === TEMPLATES ? " is-selected" : ""}`}
+                onClick={() => select(TEMPLATES)}
+              >
+                <span className="project-name">{t("project.templates")}</span>
+              </button>
+            </li>
+          )}
           <li>
             <button
               type="button"
@@ -323,7 +347,7 @@ export function ProjectPage({
               className={`project-row${selected === SETTINGS ? " is-selected" : ""}`}
               onClick={() => select(SETTINGS)}
             >
-              <span className="project-name">{t("project.settingsEntry")}</span>
+              <span className="project-name">{t("project.pageSettings")}</span>
             </button>
           </li>
         </ul>
@@ -341,10 +365,12 @@ export function ProjectPage({
                   onClick={() => select(p.id)}
                 >
                   <span className="sr-only">
-                    {t(depth === 0 ? "project.ablage" : "project.akte")}:{" "}
+                    {p.inbox
+                      ? null
+                      : `${t(depth === 0 ? "project.ablage" : "project.akte")}: `}
                   </span>
-                  <span className="project-name" title={p.title}>
-                    {p.title}
+                  <span className="project-name" title={projectName(p, t)}>
+                    {projectName(p, t)}
                   </span>
                   {tooDeep && (
                     <span
@@ -373,7 +399,7 @@ export function ProjectPage({
         tabIndex={-1}
         ref={treeRef}
       >
-        {selected === TEMPLATES ? (
+        {selected === TEMPLATES && planning ? (
           <>
             {error && (
               <p role="alert" className="project-error">
@@ -411,6 +437,8 @@ export function ProjectPage({
             <ProjectSettings
               api={api}
               zone={zone}
+              planning={planning}
+              onPlanning={(on) => void switchPlanning(on)}
               ownZone={ownZone}
               hubZone={hubZone}
               onError={fail}
@@ -434,6 +462,7 @@ export function ProjectPage({
             )}
             <TrashPage
               api={api}
+              projects={projects}
               tick={tick}
               onError={fail}
               onChanged={(m) => {
@@ -473,6 +502,7 @@ export function ProjectPage({
             )}
             <TodayView
               api={api}
+              projects={projects}
               now={now}
               zone={zone}
               tick={tick}
@@ -492,6 +522,7 @@ export function ProjectPage({
             current={current}
             tree={tree}
             detail={detail}
+            planning={planning}
             zone={zone}
             notices={notices}
             write={write}
@@ -534,6 +565,8 @@ export function ProjectPage({
             api={api}
             node={sideNode}
             nodes={nodes}
+            projects={projects}
+            planning={planning}
             zone={zone}
             onRun={(n) => void runNode(n)}
             onSave={(patch) =>

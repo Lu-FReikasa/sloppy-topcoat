@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
-import type { ProjectPurgeMode, ProjectTrash } from "./types";
+import { nodeRef } from "./ablagen";
+import type { Project, ProjectPurgeMode, ProjectTrash } from "./types";
 
 interface Target {
   kind: "project" | "node";
@@ -14,11 +15,13 @@ interface Target {
  *  texts) or take everything with it; an entry always leaves the timeline. */
 export function TrashPage({
   api,
+  projects,
   tick,
   onChanged,
   onError,
 }: {
   api: ApiClient;
+  projects: Project[] | null;
   tick: number;
   onChanged: (message: string) => void;
   onError: (err: unknown) => void;
@@ -93,7 +96,7 @@ export function TrashPage({
             {trash.nodes.map((n) => (
               <li key={n.id} className="project-row">
                 <span className="project-name">
-                  {n.ref} {n.title}
+                  {nodeRef(n, projects, t)} {n.title}
                 </span>
                 <button
                   type="button"
@@ -104,7 +107,7 @@ export function TrashPage({
                     )
                   }
                 >
-                  {t("project.restore")}: {n.ref}
+                  {t("project.restore")}: {nodeRef(n, projects, t)}
                 </button>
                 <button
                   type="button"
@@ -112,7 +115,7 @@ export function TrashPage({
                     setPurging({ kind: "node", id: n.id, title: n.title })
                   }
                 >
-                  {t("project.deleteForGood")}: {n.ref}
+                  {t("project.deleteForGood")}: {nodeRef(n, projects, t)}
                 </button>
               </li>
             ))}

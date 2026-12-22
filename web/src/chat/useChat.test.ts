@@ -148,3 +148,41 @@ describe("stop before the first event", () => {
     );
   });
 });
+
+describe("a regenerate that ends without a word (#1051)", () => {
+  const OLD = {
+    id: "c1",
+    title: "x",
+    messages: [
+      { id: 5, role: "user", content: "hello", status: "complete" },
+      { id: 6, role: "assistant", content: "the old answer", status: "complete" },
+    ],
+  };
+
+  it.each([
+    ["stopped", { message: null, interrupted: false }],
+    ["error", { code: "empty_answer", message: "the model finished without any text" }],
+  ])("shows the old answer again after `%s`", async (event, data) => {
+    const live = controlledSse();
+    const mock = mockFetch({
+      "GET /api/conversations": [],
+      "GET /api/conversations/c1": OLD,
+      "GET /api/conversations/c1/memory": [],
+      "POST /api/conversations/c1/regenerate": () => live.response,
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const { result } = renderHook(() => useChat(api));
+    const shown = () => result.current.state.details.c1?.messages.map((m) => m.id);
+    act(() => result.current.open("c1"));
+    await waitFor(() => expect(shown()).toEqual([5, 6]));
+    act(() => result.current.regenerate("c1"));
+    expect(shown()).toEqual([5]);
+    // the model thinks: the page knows the new message, but no word of it is there yet
+    live.push("meta", { message_id: 7, user_message: null, context: { trimmed: 0 } }, 0);
+    await waitFor(() => expect(result.current.state.streams.c1?.meta?.message_id).toBe(7));
+    live.push(event, data, 1);
+    live.close();
+    await waitFor(() => expect(shown()).toEqual([5, 6]));
+    expect(result.current.state.streams.c1?.running ?? false).toBe(false);
+  });
+});

@@ -232,27 +232,29 @@ export function AskAgent({
   const { t } = useTranslation();
   const [prompt, setPrompt] = useState("");
   return (
-    <form
-      className="project-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!prompt.trim()) return;
-        onSend(prompt.trim());
-        setPrompt("");
-      }}
-    >
-      <h3>{t("project.ask")}</h3>
-      <textarea
-        aria-label={t("project.ask")}
-        placeholder={t("project.askPlaceholder")}
-        value={prompt}
-        onChange={(e) => setPrompt(e.target.value)}
-        rows={3}
-      />
-      <p className="project-run-scope">{t("project.runScope", { project })}</p>
-      <button type="submit" disabled={!prompt.trim()}>
-        {t("project.send")}
-      </button>
-    </form>
+    <details className="project-fold">
+      <summary>{t("project.ask")}</summary>
+      <form
+        className="project-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!prompt.trim()) return;
+          onSend(prompt.trim());
+          setPrompt("");
+        }}
+      >
+        <textarea
+          aria-label={t("project.ask")}
+          placeholder={t("project.askPlaceholder")}
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          rows={3}
+        />
+        <p className="project-run-scope">{t("project.runScope", { project })}</p>
+        <button type="submit" disabled={!prompt.trim()}>
+          {t("project.send")}
+        </button>
+      </form>
+    </details>
   );
 }

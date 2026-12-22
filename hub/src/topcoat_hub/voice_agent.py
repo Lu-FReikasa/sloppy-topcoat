@@ -210,19 +210,6 @@ def is_confirmation(text: str) -> bool:
     return any(w in _YES for w in said) and all(w in _YES or w in _YES_FILL for w in said)
 
 
-def ends_in_yes(text: str) -> bool:
-    """Whether an utterance ends with a yes to go ahead ("... okay", "... mach das bitte"). The
-    dialogue joins such a yes to the request it means (``voice_dialogue._read``), and what is only
-    agreed to by voice confirms nothing (D15, D83, D150). A "please" at the end is no yes."""
-    said = re.findall(r"\w+", text.lower())
-    for word in reversed(said[-MAX_YES_WORDS:]):
-        if word in _YES and word not in ("bitte", "please"):
-            return True
-        if word not in _YES and word not in _YES_FILL:
-            return False
-    return False
-
-
 def wav_seconds(wav: bytes) -> float:
     """How long a mono 16-bit WAV plays (0 for anything that is not one)."""
     if len(wav) <= WAV_HEADER or wav[:4] != b"RIFF":

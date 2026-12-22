@@ -685,7 +685,9 @@ Hub and GUI only, no node message changes. Migration `0024_answer_runs` adds the
 | `POST /api/conversations/{id}/stop` | the same for a reader that does not know the message yet (the model is still reading the prompt): `{stopped: true}`, `409 not_running` |
 
 New events: `stopped` `{message | null, interrupted}` (the run ended by a stop call or the hub going down;
-`message` is what was stored, `null` if nothing was said) and `snapshot`. Message `status` may now be
+`message` is what was stored, `null` if nothing was said) and `snapshot`. A `/regenerate` deletes the
+old answer only when a message of the new one is stored: stopped before its first word, the old one is
+still there (while the new one is being made, `GET /api/conversations/{id}` leaves the old one out). Message `status` may now be
 `running` (being generated: `content` is the text so far) or `interrupted` (the hub went down; "Continue"
 goes on, as for `truncated`). `GET /api/conversations` and `GET /api/conversations/{id}` carry
 `running` (an answer is being generated there, whether or not a tab follows it).

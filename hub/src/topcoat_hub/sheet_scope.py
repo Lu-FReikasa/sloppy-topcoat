@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import clock, screen_reads, sheet_proposals, voice_agent
+from topcoat_hub import clock, screen_reads, sheet_proposals
 from topcoat_hub.models import (
     VOICE_ORIGIN,
     AgentEvidence,
@@ -438,7 +438,7 @@ async def _asked(
     message = asked.message
     if covers < WIDER and (asked.order is not None or message.origin is not None):
         raise NotCovered("the person's permission covers only what they type to the chat itself")
-    if message.origin == VOICE_ORIGIN and voice_agent.ends_in_yes(message.content):
+    if message.origin == VOICE_ORIGIN and wider.ends_in_yes(message.content):
         raise NotCovered("a spoken yes came with the request, and only a click on the card counts")
     if await db.scalar(select(ChatImage.id).where(ChatImage.message_id == message.id).limit(1)):
         raise NotCovered("the message came with a picture, whose text is not the person's")
