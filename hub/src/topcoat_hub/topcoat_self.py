@@ -105,14 +105,16 @@ FEATURES: dict[str, dict[str, str]] = {
         ),
     },
     "inbox": {
-        "title": "Inbox and hand-overs",
-        "where": "Start > Inbox, Hand-overs, Tasks",
+        "title": "Overview and hand-overs",
+        "where": "Start > Overview, Hand-overs, Tasks",
         "text": (
-            "What happened and wants to be read: answers of hand-overs, finished background tasks,"
-            " proposals waiting for a click, failures. One list in three groups: decide, errors, "
-            "results. Reading an item takes it out of the inbox unless it is urgent and not "
-            "settled; the thing it is about stays in its program. There is no board, no pinning, "
-            "no filing and no marks on items."
+            "One page in three blocks. Waits for you: everything that needs the person's click or "
+            "answer (proposals, orders to release, prepared changes in the cases, fixes to roll "
+            "out, questions, failures); a click on a line opens its card right there. Done: "
+            "results nobody has read yet. Reports of the machines: one line per topic. The number "
+            "beside Overview counts the first block. Reading a result takes it out of the list; "
+            "the thing it is about stays in its program. There is no board, no pinning, no filing "
+            "and no marks on items."
         ),
     },
     "chat": {
@@ -145,7 +147,7 @@ FEATURES: dict[str, dict[str, str]] = {
             "What a program cannot do it hands to another: the assistant writes a dossier (the "
             "request, a few quotes, what is asked, what was kept back), the person reads it and "
             "sends it; the assistant may propose one itself but never sends it. The answer comes "
-            "back as a short summary in the inbox; details that are private stay in the other "
+            "back as a short summary in the overview; details that are private stay in the other "
             "program."
         ),
     },

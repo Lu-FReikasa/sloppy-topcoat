@@ -1436,8 +1436,8 @@
   margin: 0.5rem 0 0.75rem;
 }
 
-/* "Waiting for you": what needs the person's click, one card each (ApprovalsPage.tsx) */
-.project-row-approvals {
+/* "Waiting for you" in the tree, with the Overview's number */
+.project-row-waiting {
   font-weight: 600;
 }
 .project-count {
@@ -1448,55 +1448,6 @@
   color: var(--on-ok);
   font-size: 0.85em;
   font-weight: 700;
-}
-.approvals {
-  max-width: 60rem;
-}
-.approvals-list {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 0.75rem;
-}
-.approval-card {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  padding: 0.75rem 1rem;
-}
-.approval-card.is-stale {
-  opacity: 0.7;
-}
-.approval-title {
-  font-weight: 600;
-  text-align: left;
-  background: none;
-  border: 0;
-  padding: 0;
-  color: inherit;
-  cursor: pointer;
-}
-.approval-files {
-  list-style: none;
-  padding: 0;
-  margin: 0.5rem 0;
-}
-.approval-plus {
-  color: var(--ok);
-}
-.approval-minus {
-  color: var(--warn);
-}
-.approval-tests,
-.approval-why {
-  color: var(--muted);
-}
-.approval-diff {
-  max-height: 24rem;
-  overflow: auto;
-  font-size: 0.85em;
-}
-.approval-actions {
-  margin-top: 0.5rem;
 }
 
 /* A5: planning and execution of a task, folded under the text */

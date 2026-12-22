@@ -47,7 +47,7 @@ function desk(open: string[], theme: ThemeManifest | null = single("left"), look
 function show(boot: UiBootstrap) {
   let prefs = boot.prefs;
   const mock = mockFetch({
-    "GET /api/inbox/counts": () => jsonResponse({ unread: 0, urgent: 0, applications: {} }),
+    "GET /api/overview/count": () => jsonResponse({ waiting: 0 }),
     "GET /api/ui/bootstrap": () => jsonResponse({ ...boot, prefs }),
     "PUT /api/ui/prefs": (init?: RequestInit) => {
       prefs = { ...prefs, ...(JSON.parse(String(init?.body)) as Partial<typeof prefs>) };

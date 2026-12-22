@@ -1,26 +1,3 @@
-/* ---------- signals on the taskbar (both looks) ---------- */
-
-.dt-task {
-  position: relative;
-}
-
-.dt-signal {
-  display: inline-block;
-  width: 0.5rem;
-  height: 0.5rem;
-  margin-left: 0.35rem;
-  border-radius: 50%;
-  vertical-align: middle;
-}
-
-.dt-signal-amber .dt-signal {
-  background: var(--warn);
-}
-
-.dt-signal-red .dt-signal {
-  background: var(--bad);
-}
-
 /* the control room's own parts: hidden in the terminal */
 .dt-look-terminal .dt-lamp,
 .dt-look-terminal .dt-code {
@@ -272,22 +249,10 @@
   box-shadow: 0 0 14px rgba(61, 226, 122, 0.35);
 }
 
-.dt-look-leitstand .dt-task.dt-signal-amber {
+.dt-look-leitstand .dt-start.dt-signal-amber {
   color: #2b1a00;
   background: var(--sig-amber);
   box-shadow: 0 0 14px rgba(255, 182, 43, 0.4);
-}
-
-.dt-look-leitstand .dt-task.dt-signal-red {
-  color: #2a0300;
-  background: var(--sig-red);
-  box-shadow: 0 0 14px rgba(255, 74, 61, 0.45);
-  animation: dt-caution 1s steps(2) infinite;
-}
-
-/* the whole light says it */
-.dt-look-leitstand .dt-task .dt-signal {
-  display: none;
 }
 
 @keyframes dt-caution {

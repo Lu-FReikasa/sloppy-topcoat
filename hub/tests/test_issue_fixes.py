@@ -1455,12 +1455,17 @@ async def test_the_self_test_scope_replaces_the_click_until_it_is_revoked(
     assert (await service.get(USER, after.id)).state == "draft"
 
 
+def _waiting_fixes(client: TestClient) -> list[dict]:
+    waiting = client.get("/api/overview", headers=AUTH).json()["waiting"]
+    return [w["fix"] for w in waiting if w["kind"] == "fix"]
+
+
 @pytest.mark.asyncio
-async def test_approvals_list_the_waiting_fix_and_its_issue_closes_once_live(
+async def test_the_overview_lists_the_waiting_fix_and_its_issue_closes_once_live(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Akten "Wartet auf dich": a fix that passed is listed with its issue; ``current`` says whether
-    the click can roll it out on the code that runs. Once the host reports it live, its issue is
+    """The Overview's "Waits for you": a fix that passed is listed with its issue when the click can
+    roll it out on the code that runs. Once the host reports it live, its issue is
     done and the list is empty (2.65/2.66 stayed in_review while live, 2026-12-18)."""
     issue = await _issue(client)
     (tmp_path / "request").mkdir()
@@ -1472,26 +1477,19 @@ async def test_approvals_list_the_waiting_fix_and_its_issue_closes_once_live(
     client.app.state.fixes = service
     try:
         monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
-        stale = client.get("/api/project/approvals", headers=AUTH).json()
-        [item] = [f for f in stale["fixes"] if f["id"] == str(fix.id)]
-        assert item["current"] is False and item["why"] == "base_changed"
-        assert item["issue"]["number"] == issue.number
-        assert item["issue"]["project_id"] == str(issue.project_id)
+        assert _waiting_fixes(client) == []
 
         monkeypatch.setattr(fx.build_info, "BUILD", "643dde6-overlay")
-        [item] = [
-            f
-            for f in client.get("/api/project/approvals", headers=AUTH).json()["fixes"]
-            if f["id"] == str(fix.id)
-        ]
-        assert item["current"] is True and "why" not in item
+        [item] = _waiting_fixes(client)
+        assert item["id"] == str(fix.id) and item["current"] is True
+        assert item["issue"]["number"] == issue.number
+        assert item["issue"]["project_id"] == str(issue.project_id)
         await service.rollout(ADMIN, fix.id, item["diff_sha256"])
         (tmp_path / "done").mkdir()
         (tmp_path / "done" / f"{fix.id}.json").write_text(
             json.dumps({"state": "live", "build": "643dde6-overlay+fix-1", "message": "ok"})
         )
-        after = client.get("/api/project/approvals", headers=AUTH).json()
-        assert all(f["id"] != str(fix.id) for f in after["fixes"])
+        assert _waiting_fixes(client) == []
     finally:
         client.app.state.fixes = before
     closed = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
@@ -1499,7 +1497,7 @@ async def test_approvals_list_the_waiting_fix_and_its_issue_closes_once_live(
 
 
 @pytest.mark.asyncio
-async def test_approvals_leave_out_a_passed_draft_whose_issue_has_a_live_fix(
+async def test_the_overview_leaves_out_a_passed_draft_whose_issue_has_a_live_fix(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An older draft that passed is no decision once another fix of the same issue runs."""
@@ -1514,7 +1512,7 @@ async def test_approvals_leave_out_a_passed_draft_whose_issue_has_a_live_fix(
     before = client.app.state.fixes
     client.app.state.fixes = service
     try:
-        listed = client.get("/api/project/approvals", headers=AUTH).json()["fixes"]
+        listed = _waiting_fixes(client)
     finally:
         client.app.state.fixes = before
     assert all(f["issue_id"] != str(issue.id) for f in listed)

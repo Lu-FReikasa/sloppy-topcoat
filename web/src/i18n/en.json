@@ -2662,18 +2662,6 @@
     }
   },
   "inbox": {
-    "title": "Inbox",
-    "tabInbox": "Inbox",
-    "all": "All",
-    "empty": "Nothing waits for you.",
-    "loadFailed": "The inbox could not be loaded.",
-    "retry": "Try again",
-    "urgent": "urgent",
-    "unresolved": "needs your attention",
-    "show": "Show",
-    "resolve": "Mark as settled",
-    "close": "Close",
-    "delete": "Delete",
     "apps": {
       "chat": "Chat",
       "research": "Research",
@@ -2681,45 +2669,7 @@
       "admin": "Admin",
       "project": "Cases"
     },
-    "kind": {
-      "memory_question": "A question about your notes",
-      "proposal": "An action waits for your click",
-      "instruction_proposal": "A change to your instructions waits for you",
-      "review_error": "A second look found a mistake",
-      "review_hint": "A second look has a note",
-      "task_done": "A task is done",
-      "task_failed": "A task failed",
-      "tasks_resumed": "Tasks continue because a machine came online",
-      "project_reminder": "A reminder of a task is due",
-      "project_digest": "Your overdue tasks",
-      "fix_blocked": "A fix waits for you: its drafts keep failing",
-      "handover_result": "An answer came back",
-      "handover_failed": "A hand-over failed",
-      "lab_finding": "Lab digest",
-      "order_waiting": "An order of an Akte waits for you",
-      "order_done": "An order of an Akte is done",
-      "order_failed": "An order of an Akte failed"
-    },
-    "bundle": {
-      "title": "{{count}} notes of the second look",
-      "errors": "{{count}} with a mistake",
-      "settle": "Mark them all read",
-      "settling": "Marking …"
-    },
-    "readAll": "Mark all as read",
-    "readAllHint": "Marks everything read. What still waits for an action of yours stays.",
-    "group": {
-      "decide": "Decide",
-      "errors": "Errors",
-      "results": "Results"
-    },
-    "look": "Look into it",
-    "lookShow": "Show the look into it",
     "lab": {
-      "titleOne": "Lab digest: 1 new finding on {{nodes}}",
-      "titleMany": "Lab digest: {{count}} new findings on {{nodes}}",
-      "machines": "{{count}} machines",
-      "more": "… and {{count}} more",
       "line": {
         "new_error_template": "new error {{label}} (×{{count}})",
         "error_burst": "{{label}}: ×{{count}}, usually ×{{usual}}",
@@ -2736,8 +2686,7 @@
         "unit_failed": "failed",
         "unit_restart": "restarted"
       }
-    },
-    "akte": "Akte: {{title}}"
+    }
   },
   "handover": {
     "class": {
@@ -2924,27 +2873,6 @@
     "viewBoard": "Board",
     "viewSwitch": "View",
     "today": "Today",
-    "approvals": {
-      "title": "Waiting for you",
-      "nav": "Waiting for you",
-      "intro": "Only what needs your click: fixes that passed the workshop and changes the agents propose.",
-      "loading": "Loading …",
-      "empty": "Nothing waits for you.",
-      "fixes": "Fixes to roll out",
-      "changeSets": "Changes the agents propose",
-      "files": "Files it changes",
-      "tests": "Workshop",
-      "testsPassed": "passed",
-      "diff": "Show the diff",
-      "rollout": "Roll out onto the hub",
-      "queued": "{{number}} is queued; the hub restarts in a few seconds.",
-      "stale": "{{count}} older proposals (more than a week) are not shown.",
-      "why": {
-        "base_changed": "Made on an older state of the hub: it is made again before it can be rolled out.",
-        "already_live": "The hub already runs a fix of this issue.",
-        "other": "Cannot be rolled out from here."
-      }
-    },
     "todayTitle": "Today",
     "todayEmpty": "Nothing is due. Enjoy the day.",
     "overdue": "Overdue",
@@ -3439,14 +3367,10 @@
       "dashboard": "Dashboard",
       "terminal-single": "Terminal Single"
     },
-    "signal": {
-      "amber": "something to read",
-      "red": "something urgent"
-    },
     "settings": "Settings of {{program}}",
     "openSettings": "Settings …",
     "start": "Start",
-    "startHint": "Start: all applications, inbox and chats (Ctrl+K: search)",
+    "startHint": "Start: what waits for you, what is done, and the chats (Ctrl+K: search)",
     "dashboard": {
       "label": "Dashboard",
       "empty": "This theme places no view you can open here. Press Ctrl+K to open an application.",
@@ -4447,9 +4371,53 @@
     }
   },
   "home": {
-    "title": "Applications",
-    "heading": "Applications",
-    "paletteHint": "Faster: Ctrl+K finds every application, view and setting by name."
+    "title": "Overview",
+    "loading": "Loading …",
+    "loadFailed": "The overview could not be loaded.",
+    "retry": "Try again",
+    "nothingOpen": "Nothing open.",
+    "nothingWaits": "Nothing waits for you.",
+    "waiting": "Waiting for you",
+    "done": "Done",
+    "reports": "Reports of the machines",
+    "allRead": "Mark all as read",
+    "markFailed": "Not everything could be marked. What is left is still listed.",
+    "showAll": "Show all {{count}}",
+    "show": "Show",
+    "showAkte": "Open the case",
+    "decided": "Decided.",
+    "answered": "Your answer is saved.",
+    "wasSeen": "Marked as seen.",
+    "seen": "Seen",
+    "answer": "Your answer",
+    "send": "Send the answer",
+    "look": "Look into it",
+    "times": "{{count}} times",
+    "age": {
+      "now": "just now",
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h"
+    },
+    "fix": {
+      "files": "Files it changes",
+      "tests": "Workshop",
+      "testsPassed": "passed",
+      "diff": "Show the diff",
+      "rollout": "Roll out onto the hub",
+      "queued": "{{number}} is queued; the hub restarts in a few seconds."
+    },
+    "topic": {
+      "new_error_template": "New errors in the logs",
+      "error_burst": "More errors than usual",
+      "restart": "Restarts and stops",
+      "unhealthy": "Not healthy",
+      "disk": "Disks nearly full",
+      "monitor_down": "Monitors that are down",
+      "node_offline": "Machines offline",
+      "other": "Other findings"
+    },
+    "waitingCount_one": "{{count}} thing waits for you",
+    "waitingCount": "{{count}} things wait for you"
   },
   "researchOffer": {
     "start": "Start as research",
