@@ -115,7 +115,7 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
       )}
       {onMap && api ? (
         <Suspense fallback={<p className="muted">{t("app.loading")}</p>}>
-          <InfraMap api={api} />
+          <InfraMap api={api} machines={machines} />
         </Suspense>
       ) : (
         <>
