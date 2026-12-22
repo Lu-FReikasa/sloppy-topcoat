@@ -96,6 +96,7 @@ async def test_a_place_the_message_names_goes_before_the_models_pick(
     assert akten_place.settled("Schau in die Ablage „Media F“", said, d) == "ablage-media-f"
     # the title alone is an ordinary word and names nothing
     assert akten_place.settled("Is there a backup f of the disk?", said, d) == "keine"
+    assert akten_place.settled("In case backup f fails, what then?", said, d) == "keine"
 
 
 async def test_the_question_is_asked_again_without_the_form_when_a_server_refuses_it(
@@ -381,6 +382,33 @@ async def test_undo_takes_the_order_back_and_a_new_place_takes_it_along(
         else:  # back in the waiting room, not left behind in the Akte
             home = await store.get_project(DEV_ADMIN_ID, await request_in())
             assert home.title in secretary.PROJECT_TITLE.values()
+
+
+async def test_undo_of_the_first_order_makes_its_waiting_room(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every order so far was filed at once, so nothing made the Secretary project yet."""
+    client.app.state.settings.secretary_routing = True
+    client.app.state.settings.akten_file_turns = True
+    fake = QueueFake(client.app.state.sessionmaker)
+    monkeypatch.setattr(client.app.state.agents, "start", fake.start)
+    await _shelf(store)
+    _routing(monkeypatch, lambda d: (_answer(d, "Media F"), WHY))
+    conv = _chat(client)
+    ask_with(client, conv, "Have research find out why the backup fails")
+    [filing] = _filings(client, conv)
+    rooms = secretary.PROJECT_TITLE.values()
+    assert not [p for p in await store.list_projects(DEV_ADMIN_ID) if p.title in rooms]
+    url = f"/api/conversations/{conv}/akten/{filing['message_id']}"
+    assert client.put(url, headers=AUTH, json={"project_id": None}).status_code == 200
+    [order] = await _orders(client, conv)
+    async with client.app.state.sessionmaker() as db:
+        request = await db.get(ProjectNode, order.message_id)
+    assert order.project_id is None and request is not None
+    assert (await store.get_project(DEV_ADMIN_ID, request.project_id)).title in rooms
 
 
 async def test_the_click_files_only_into_an_open_place_of_the_person(
