@@ -79,6 +79,9 @@ class Fixes:
     async def _read(self, caller: Any, node: Any, cap: str, data: dict[str, Any]) -> Any:
         return (await self.tools.invoke(caller, node, cap, data))["output"]
 
+    async def tidy_workshop(self, caller: Any, node: Any) -> Any:
+        return await self._read(caller, node, "repo.status", {"repo": LIVE_REPO})
+
 
 async def _issue(client: TestClient) -> tuple[ProjectStore, Any]:
     store = ProjectStore(client.app.state.sessionmaker, PERSON)
