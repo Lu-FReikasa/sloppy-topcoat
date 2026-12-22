@@ -17,14 +17,16 @@ from topcoat_hub.models import AgentTask
 from topcoat_hub.project_store import ProjectStore
 
 PATH = "hub/src/topcoat_hub/x.py"
-LIVE: dict[str, str | None] = {PATH: "def parse(text):\n    return text.strip()\n"}
+LIVE: dict[str, str | None] = {
+    PATH: "def parse(text):\n    return text.strip()\n\n\ndef trim(text):\n    return text\n"
+}
 
 
 async def read(paths: list[str]) -> dict[str, str | None]:
     return {p: LIVE.get(p) for p in paths}
 
 
-def report(anchor: str = "def parse(text):") -> str:
+def report(symbol: str = "parse") -> str:
     return json.dumps(
         {
             "report": {
@@ -33,7 +35,7 @@ def report(anchor: str = "def parse(text):") -> str:
                 "evidence": [f"{PATH}:1: def parse(text):"],
                 "fix": "parse lehnt leere Texte ab",
                 "summary": "parse lehnt leere Texte ab",
-                "steps": [{"path": PATH, "anchor": anchor, "do": "check the text"}],
+                "steps": [{"path": PATH, "symbol": symbol, "do": "check the text"}],
                 "test": {"path": "hub/tests/test_parse_empty.py", "do": "empty is refused"},
             }
         }
@@ -66,7 +68,7 @@ async def test_the_lead_asks_dev_and_verwaltung_then_writes_report_and_plan() ->
     )
     inv = await ii.investigate(asker, read, "Leere Texte", "### start\ncode")
     assert inv.failed == "" and inv.plan is not None
-    assert inv.plan["steps"][0]["anchor"] == "def parse(text):"
+    assert inv.plan["steps"][0]["symbol"] == "parse"
     assert [c[0] for c in asker.calls] == [
         "investigate_round", "probe_dev", "probe_admin", "investigate_round",
     ]  # fmt: skip
@@ -95,11 +97,11 @@ async def test_a_question_asked_before_is_not_sent_again_and_answers_are_shown()
 
 @pytest.mark.asyncio
 async def test_a_plan_that_misses_the_code_is_another_round_not_the_persons() -> None:
-    asker = Asker({"investigate_round": [report("def parse(raw_input):"), report()]})
+    asker = Asker({"investigate_round": [report("parze"), report()]})
     inv = await ii.investigate(asker, read, "Frage", "")
     assert inv.plan is not None and len(asker.calls) == 2
     assert "REFUSED BY THE HUB" in asker.calls[1][1]["hint"]
-    assert "the file has: 'def parse(text):'" in asker.calls[1][1]["hint"]
+    assert "the nearest names: parse" in asker.calls[1][1]["hint"]
 
 
 QUESTIONS = (
@@ -120,13 +122,13 @@ def distinct(n: int) -> list[str]:
 @pytest.mark.asyncio
 async def test_a_plan_refused_in_the_last_round_gets_repair_rounds() -> None:
     """Live 2026-11-21 (issue 2.10): the right places, but the one plan came in the last round
-    with a paraphrased anchor and nothing was left to correct it."""
-    rounds = [*distinct(ii.MAX_ROUNDS - 1), report("def parse(raw_input):"), report()]
+    with a place that was not there and nothing was left to correct it."""
+    rounds = [*distinct(ii.MAX_ROUNDS - 1), report("parze"), report()]
     asker = Asker({"investigate_round": rounds, "probe_dev": ["?"] * ii.MAX_ROUNDS})
     inv = await ii.investigate(asker, read, "Frage", "")
     assert inv.plan is not None and inv.failed == ""
     repair = [c for c in asker.calls if c[0] == "investigate_round"][-1][1]["hint"]
-    assert "REPAIR ROUND 1 OF" in repair and "the file has: 'def parse(text):'" in repair
+    assert "REPAIR ROUND 1 OF" in repair and "the nearest names: parse" in repair
 
 
 @pytest.mark.asyncio
@@ -166,7 +168,7 @@ async def test_the_rounds_end_and_the_last_one_is_told_so() -> None:
     assert f"REPAIR ROUND {ii.MAX_REPAIRS} OF {ii.MAX_REPAIRS}" in leads[-1][1]["hint"]
     # the report stands, its plan does not (the person sees why)
     assert inv.plan is None and "passt nicht zum Code" in inv.text and inv.failed == ""
-    assert inv.draft is not None and inv.draft["steps"][0]["anchor"] == "nirgends"
+    assert inv.draft is not None and inv.draft["steps"][0]["symbol"] == "nirgends"
     # no report at all, not even in the rounds that force one
     asker = Asker({"investigate_round": ["kein json"] * (ii.MAX_ROUNDS + ii.MAX_REPAIRS)})
     inv = await ii.investigate(asker, read, "Frage", "")
@@ -264,7 +266,7 @@ async def test_the_next_investigation_starts_from_the_previous_report(client: Te
         ("issue_investigate", str(uuid.uuid4()), "## Problem\nein anderes Issue"),
         ("issue_plan", str(node), "## Problem\nkein Bericht einer Untersuchung"),
     )
-    draft = {"summary": "s", "steps": [{"path": "a.py", "anchor": "x", "do": "d"}]}
+    draft = {"summary": "s", "steps": [{"path": "a.py", "symbol": "x", "do": "d"}]}
     for program, of, text in rows:
         async with sm() as db:
             db.add(AgentTask(id=uuid.uuid4(), user_id=USER, prompt="p", title="t", status="done",
@@ -293,24 +295,24 @@ async def test_the_previous_refused_plan_is_checked_again_with_todays_rules(
 
     runs.fixes = SimpleNamespace(read_live=read_live)
     draft = json.loads(report())["report"]
-    draft["steps"].append({"path": "hub/tests/test_parse_empty.py", "anchor": "N/A", "do": "t"})
+    draft["steps"].append({"path": "hub/tests/test_parse_empty.py", "symbol": "N/A", "do": "t"})
     note = await runs._draft_note(USER, {k: draft[k] for k in ("summary", "steps", "test")})
-    assert "it FITS the code now" in note and '"anchor": "def parse(text):"' in note
-    draft["steps"][0]["anchor"] = "def parse(raw_input):"
+    assert "it FITS the code now" in note and '"symbol": "parse"' in note
+    draft["steps"][0]["symbol"] = "parze"
     note = await runs._draft_note(USER, {k: draft[k] for k in ("summary", "steps", "test")})
-    assert "still wrong" in note and "the file has: 'def parse(text):'" in note
+    assert "still wrong" in note and "the nearest names: parse" in note
 
 
 @pytest.mark.asyncio
 async def test_the_second_look_refuses_a_plan_at_the_wrong_place_and_the_lead_repairs_it() -> None:
-    """Live 2026-11-21 (issue 2.10): the anchors stood in the code, but the change went into the
+    """Live 2026-11-21 (issue 2.10): the places stood in the code, but the change went into the
     filter search instead of the opening of a project. A plan that fits the code is read by
-    another model with the code around its anchors before it is taken."""
+    another model with the code at its places before it is taken."""
     no = json.dumps({"ok": False, "problems": ["step 1: parse is the wrong place"]})
     asker = Asker(
         {
             # the lead takes the objection and moves its step: a new plan gets a new look
-            "investigate_round": [report(), report("return text.strip()")],
+            "investigate_round": [report(), report("trim")],
             "review_plan": [no, json.dumps({"ok": True})],
         }
     )
@@ -364,9 +366,9 @@ async def test_an_objection_the_hub_cannot_confirm_lets_the_lead_keep_its_plan()
 def test_the_hub_confirms_only_objections_about_names_the_code_lacks() -> None:
     raw = {
         "steps": [
-            {"path": PATH, "anchor": "def parse(text):", "do": "return n.childCount if text"},
+            {"path": PATH, "symbol": "parse", "do": "return n.childCount if text"},
             {"path": PATH, "symbol": "Store.suggest", "where": "new", "do": "suggest names"},
-            {"path": PATH, "anchor": "def parse(text):", "do": "add a helper trim_all, call it"},
+            {"path": PATH, "symbol": "parse", "do": "add a helper trim_all, call it"},
         ],
         "test": {"path": "hub/tests/test_x.py", "do": "t"},
     }
@@ -388,14 +390,12 @@ def test_the_same_places_are_the_same_plan_however_the_steps_are_worded() -> Non
     b = json.loads(report())["report"]
     b["steps"][0]["do"] = "in other words"
     assert ii.plan_signature(a) == ii.plan_signature(b)
-    assert ii.plan_signature(a) != ii.plan_signature(
-        json.loads(report("return text.strip()"))["report"]
-    )
+    assert ii.plan_signature(a) != ii.plan_signature(json.loads(report("trim"))["report"])
 
 
 @pytest.mark.asyncio
 async def test_a_plan_still_refused_after_every_round_ends_as_refused() -> None:
-    bad = report(anchor="def nowhere():")
+    bad = report(symbol="nowhere")
     asker = Asker({"investigate_round": [bad] * (ii.MAX_ROUNDS + ii.MAX_REPAIRS)})
     inv = await ii.investigate(asker, read, "Frage", "")
     assert inv.plan is None and inv.failed == "" and inv.outcome == "plan_refused"
@@ -454,20 +454,26 @@ async def test_the_person_gives_the_plan_and_plan_umsetzen_carries_it(client: Te
     runs.fixes = SimpleNamespace(read_live=read_live)
     given = {
         "summary": "parse lehnt leere Texte ab",
-        "steps": [{"path": PATH, "anchor": "def parse(texts):", "do": "check the text"}],
+        "steps": [{"path": PATH, "symbol": "parse", "do": "check the text"}],
         "test": {"path": "hub/tests/test_parse_empty.py", "do": "empty is refused"},
     }
     r = client.post(f"/api/project/nodes/{issue.id}/plan", json=given, headers=AUTH)
     assert r.status_code == 201, r.text
-    # the close anchor was settled to the line of the file
-    assert r.json()["plan"]["steps"][0]["anchor"] == "def parse(text):"
+    assert r.json()["plan"]["steps"][0]["symbol"] == "parse"
     assert (await runs.issue_plan(USER, issue.id))["summary"] == "parse lehnt leere Texte ab"
     node, _ = await runs._store.load(USER, issue.id)
     assert node.status == "in_review"
     # a plan that does not fit the code is refused with the reason, nothing is filed
-    wrong = {**given, "steps": [{"path": PATH, "anchor": "def nothing_like_it(x, y):", "do": "x"}]}
+    wrong = {**given, "steps": [{"path": PATH, "symbol": "nothing_like_it", "do": "x"}]}
     r = client.post(f"/api/project/nodes/{issue.id}/plan", json=wrong, headers=AUTH)
-    assert r.status_code == 422 and "is not in the file" in r.json()["detail"]["message"]
+    assert r.status_code == 422 and "no symbol" in r.json()["detail"]["message"]
+    # the older fields are refused with the field to use instead (#605)
+    for old, new in (({"anchor": "def parse(text):"}, "symbol"), ({"after": [1]}, "needs")):
+        steps = [{**given["steps"][0], **old}]
+        r = client.post(
+            f"/api/project/nodes/{issue.id}/plan", json={**given, "steps": steps}, headers=AUTH
+        )
+        assert r.status_code == 422 and new in str(r.json()["detail"])
     r = client.post(f"/api/project/nodes/{plain.id}/plan", json=given, headers=AUTH)
     assert r.status_code == 422 and "only an issue" in r.json()["detail"]["message"]
 
@@ -677,7 +683,7 @@ async def test_solved_without_places_in_the_live_code_is_not_taken() -> None:
     inv = await ii.investigate(asker, read, "Leere Texte", "### start\ncode")
     assert not inv.solved and inv.plan is not None
     hint = asker.calls[1][1]["hint"]
-    assert "WAS NOT TAKEN" in hint and "has 2 lines, not 99" in hint
+    assert "WAS NOT TAKEN" in hint and "has 6 lines, not 99" in hint
     assert "gone.py does not exist" in hint and "not path:line" in hint
 
 
@@ -782,7 +788,7 @@ async def test_solved_needs_the_second_looks_yes() -> None:
     inv = await ii.investigate(asker, read, "Leere Texte", "### start\ncode", review=True)
     assert not inv.solved and inv.plan is not None
     look = next(c for c in asker.calls if c[0] == "review_plan")[1]
-    assert "CLAIM" in look["plan"] and f"{PATH}, lines 1-2" in look["code"]
+    assert "CLAIM" in look["plan"] and f"{PATH}, lines 1-6" in look["code"]
     assert "leere Texte werden nicht abgelehnt" in asker.calls[2][1]["hint"]
 
     yes = Asker(

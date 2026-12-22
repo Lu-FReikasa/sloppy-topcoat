@@ -87,7 +87,7 @@ def test_a_step_that_writes_an_existing_file_new_appends_to_it() -> None:
     path = f"{PKG}/thing_store.py"
     doc = {
         "summary": "s",
-        "steps": [{"path": path, "where": "file", "do": "add the helper", "after": []}],
+        "steps": [{"path": path, "where": "file", "do": "add the helper"}],
         "test": {"path": "hub/tests/test_thing_new.py", "do": "it works"},
     }
     plan, refused = fs.parse_plan(json.dumps(doc))
@@ -118,9 +118,9 @@ def test_a_step_that_adds_a_new_method_next_to_an_existing_one_is_placed_not_ref
         "summary": "s",
         "steps": [
             {"path": path, "symbol": "ThingStore.suggest", "near": "ThingStore.get",
-             "do": "Neue Methode suggest", "after": []},
-            {"path": path, "symbol": "ThingStore.other", "do": "a new helper", "after": []},
-            {"path": path, "symbol": "ThingStore.gett", "do": "fix the check", "after": []},
+             "do": "Neue Methode suggest"},
+            {"path": path, "symbol": "ThingStore.other", "do": "a new helper"},
+            {"path": path, "symbol": "ThingStore.gett", "do": "fix the check"},
         ],
         "test": {"path": "hub/tests/test_thing_new.py", "do": "it works"},
     }  # fmt: skip

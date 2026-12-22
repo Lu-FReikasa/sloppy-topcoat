@@ -77,17 +77,8 @@
                   "new"
                 ]
               },
-              "anchor": {
-                "type": "string"
-              },
               "do": {
                 "type": "string"
-              },
-              "after": {
-                "type": "array",
-                "items": {
-                  "type": "integer"
-                }
               },
               "near": {
                 "type": "string"
