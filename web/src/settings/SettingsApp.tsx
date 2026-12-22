@@ -73,6 +73,13 @@ export function SettingsApp({ api, workspaces, pages = NO_PAGES, section, app, f
   const handled = useRef<{ id: string } | null>(null);
   const [query, setQuery] = useState("");
   const body = useRef<HTMLDivElement>(null);
+  const nav = useRef<HTMLElement>(null);
+
+  // a section opened by a link or the search may stand below the end of the list
+  useEffect(() => {
+    nav.current?.querySelector("[aria-current]")?.scrollIntoView?.({ block: "nearest" });
+    body.current?.scrollTo?.({ top: 0 });
+  }, [shown]);
 
   // the option asked for: open what hides it, scroll to it, mark it a moment
   useEffect(() => {
@@ -128,7 +135,7 @@ export function SettingsApp({ api, workspaces, pages = NO_PAGES, section, app, f
 
   return (
     <div className="settings-app">
-      <nav className="settings-nav" aria-label={t("settingsApp.nav")}>
+      <nav ref={nav} className="settings-nav" aria-label={t("settingsApp.nav")}>
         {sections.map(entry)}
         {system.length > 0 && <p className="settings-nav-head">{t("settingsApp.system")}</p>}
         {system.map(entry)}

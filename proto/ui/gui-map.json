@@ -1279,7 +1279,7 @@
         {"key":"memory.forgetAll","kind":"button","en":"Forget everything","de":"Alles vergessen","section":"memory.heading"},
         {"key":"settings.memoryLink","kind":"link","en":"Open memory","de":"Gedächtnis öffnen"},
         {"key":"settings.memory","kind":"switch","en":"The assistant keeps notes about me","de":"Der Assistent führt Notizen über mich","help":{"en":"Facts and preferences it picks up in conversations are written into its memory and used in later answers. You can see, correct and delete everything.","de":"Fakten und Vorlieben aus Chats werden in sein Gedächtnis geschrieben und in späteren Antworten genutzt. Du kannst alles einsehen, korrigieren und löschen."}},
-        {"key":"fileAccess.title","kind":"section","en":"Access","de":"Zugriff","tab":"approvals"},
+        {"key":"fileAccess.title","kind":"section","en":"Approvals","de":"Freigaben","tab":"approvals"},
         {"key":"fileAccess.releases","kind":"section","en":"Live folder releases","de":"Laufende Ordnerfreigaben","tab":"approvals"},
         {"key":"fileAccess.openConversation","kind":"button","en":"Open the conversation","de":"Gespräch öffnen","tab":"approvals","section":"fileAccess.releases"},
         {"key":"folderRelease.end","kind":"button","en":"End now","de":"Jetzt beenden","tab":"approvals","section":"fileAccess.releases"},
@@ -2100,7 +2100,7 @@
       "controls": [
         {"key":"machineFiles.heading","kind":"section","en":"Folders on a machine","de":"Ordner auf einem Rechner"},
         {"key":"machineFiles.node","kind":"choice","en":"Machine","de":"Rechner","section":"machineFiles.heading"},
-        {"key":"fileAccess.title","kind":"button","en":"Access","de":"Zugriff","section":"machineFiles.heading"},
+        {"key":"fileAccess.title","kind":"button","en":"Approvals","de":"Freigaben","section":"machineFiles.heading"},
         {"key":"machineFiles.search","kind":"field","en":"Search this folder","de":"Ordner durchsuchen","section":"machineFiles.heading"},
         {"key":"machineFiles.unavailable","kind":"button","en":"not available now","de":"gerade nicht erreichbar","section":"machineFiles.heading"},
         {"key":"machineFiles.backToFolder","kind":"button","en":"Back to the folder","de":"Zurück zum Ordner","section":"machineFiles.heading"},

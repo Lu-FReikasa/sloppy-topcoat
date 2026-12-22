@@ -5250,7 +5250,7 @@
     "failed": "Das hat nicht geklappt. Versuch es noch einmal."
   },
   "fileAccess": {
-    "title": "Zugriff",
+    "title": "Freigaben",
     "intro": "Was der Assistent auf deinen Rechnern lesen darf, an einer Stelle. Diese Seite zeigt Freigaben nur an und beendet sie; sie erteilt oder erweitert nie eine.",
     "releases": "Laufende Ordnerfreigaben",
     "noReleases": "Gerade ist kein Ordner freigegeben.",
