@@ -1505,22 +1505,30 @@ class Gateway:
         the hub does not know why it is gone (shut down, no network, the hub was off)."""
         async with self.sessionmaker() as db:
             rows = await db.execute(
-                select(NodeEvent.kind, NodeEvent.data, NodeEvent.received_at)
+                select(NodeEvent.kind, NodeEvent.data, NodeEvent.ts, NodeEvent.received_at)
                 .join(Node, Node.id == NodeEvent.node_id)
-                # ``error``: the machine refused to sleep, the node says so
+                # ``error``: the machine refused to sleep, the node says so. ``model_loaded``: it
+                # is awake again after a sleep so short that the connection outlived it
                 .where(
                     Node.name == name,
-                    NodeEvent.kind.in_(("connected", "disconnected", "sleeping", "error")),
+                    NodeEvent.kind.in_(
+                        ("connected", "disconnected", "sleeping", "error", "model_loaded")
+                    ),
                 )
                 .order_by(NodeEvent.id.desc())
-                .limit(2)
+                .limit(3)
             )
             last = rows.all()
-        if [r.kind for r in last] != ["disconnected", "sleeping"]:
+        if [r.kind for r in last[:2]] != ["disconnected", "sleeping"]:
             return False
-        gone, said = last
-        return said.data.get("reason") == "idle" and (
-            gone.received_at - said.received_at <= ASLEEP_WITHIN
+        gone, said = last[:2]
+        # the idle rule may speak up while the machine already goes to sleep by hand
+        words = [said, *(r for r in last[2:] if r.kind == "sleeping")]
+        return (
+            all(r.data.get("reason") == "idle" for r in words)
+            and gone.received_at - said.received_at <= ASLEEP_WITHIN
+            # a word the node kept while it had no connection tells of an earlier sleep
+            and said.received_at - said.ts <= ASLEEP_WITHIN
         )
 
     async def _sleeping_house_nodes(self, model: str, pin: str | None) -> list[_NodeView]:
