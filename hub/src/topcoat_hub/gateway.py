@@ -908,7 +908,7 @@ class Gateway:
         # one queue for the nodes that can serve a request: the node is chosen late (pool_queue.py)
         self.free_listeners: list[Callable[[], object]] = []  # what they return is ignored
         self._pool = PoolQueue(
-            lambda offer: self._slot(offer.node_id, getattr(offer, "slots", None)),
+            lambda offer: self._slot(offer.node_id),
             max_waiting=settings.gateway_queue_max_waiting,
             max_per_source=settings.gateway_queue_max_waiting_per_source,
             aging_seconds=settings.gateway_queue_aging_seconds,
@@ -2247,7 +2247,13 @@ class Gateway:
 
     def _slot(self, node_id: uuid.UUID, capacity: int | None = None) -> JobQueue:
         """The queue of a node. Its size is what the node reports (``n_parallel`` of its loaded
-        models); while that is not known the queue keeps the size it has (1 at first)."""
+        models); while that is not known the queue keeps the size it has (1 at first).
+
+        Only a request that joins the queue passes ``capacity``: its candidates are the newest
+        view of the node. Everything later (a grant, the end of the request) only looks the queue
+        up, because a candidate keeps the count it was made with: two waiting requests with
+        different counts would else change the size back and forth, each change asking for another
+        grant, without end."""
         slot = self._slots.get(node_id)
         if slot is None:
             slot = JobQueue(capacity or 1, aging_seconds=self.settings.gateway_queue_aging_seconds)
@@ -2274,7 +2280,7 @@ class Gateway:
         taken from the pool's queue); it is given back here on every way out except a returned
         Upstream, which gives it back when it is closed. ``asked_mono`` is when the request was
         made, so the record counts the time in the queue."""
-        slot = self._slot(cand.node_id, cand.slots)
+        slot = self._slot(cand.node_id)
         session = self.sessions.get(cand.node_id)
         if session is None or session.read_only:
             slot.release(held_place)
@@ -2597,6 +2603,8 @@ class Gateway:
                 order = [first, *rest]
         asked_mono = time.monotonic()
         pending = list(order)
+        for cand in pending:  # once per request, not at every try: the view only gets older
+            self._slot(cand.node_id, cand.slots)
         tries: dict[uuid.UUID, int] = {}
         while pending:
             # wait here, not on a node: whichever node of the pool has a free place takes the
@@ -2643,7 +2651,7 @@ class Gateway:
                 continue
             finally:
                 if not handed:
-                    self._slot(cand.node_id, cand.slots).release(place)
+                    self._slot(cand.node_id).release(place)
             if isinstance(started, Upstream):
                 log.info(
                     "gateway: %s %s -> %s (from %s, pin=%s, preferred=%s)",
