@@ -654,6 +654,7 @@ impl Guide {
         };
         let window = screen.window(&t.window);
         if undecided(&window) {
+            self.gone_ticks = 0; // it is there: the empty reads before it do not count
             return false;
         }
         let seen = window
@@ -1524,6 +1525,7 @@ mod tests {
         *screen.windows.borrow_mut() = vec![code(CLEAR)];
         assert!(matches!(g.tick(3100, &screen).draw, Draw::Frame { .. }));
 
+        let other = dialog.clone();
         // the window a step waits for: neither come nor gone
         let gone = Expect::Gone {
             target: Some(dialog),
@@ -1541,6 +1543,22 @@ mod tests {
             }
             assert!(!g.ended());
         }
+
+        // one empty read, the window again, one empty read: not two in a row
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let gone = Expect::Gone {
+            target: Some(other),
+        };
+        let mut g = guide(vec![step("Display", gone)]);
+        g.tick(100, &screen);
+        screen.windows.borrow_mut().push(code(EARLY));
+        g.tick(300, &screen);
+        screen.windows.borrow_mut().pop();
+        g.tick(500, &screen);
+        assert!(!g.ended());
+        g.tick(700, &screen);
+        assert!(g.ended(), "{:?}", states(&g));
     }
 
     #[test]
