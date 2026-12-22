@@ -50,6 +50,7 @@ from topcoat_hub import (
 from topcoat_hub.agent_tests import ENDED_WITHOUT_RESULT
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.gateway import may_wake
+from topcoat_hub.inbox import KIND_BLOCKED
 from topcoat_hub.models import AgentTask, IssueFix, Node, ProjectNode, User
 from topcoat_hub.tools import Caller, ToolError
 
@@ -184,7 +185,6 @@ def repairable(fix: Any) -> bool:
     return not outdated(fix) and not str(getattr(fix, "error", "") or "").startswith(_NOT_WHOLE)
 
 
-KIND_BLOCKED = "fix_blocked"  # the inbox item when the automatic drafts stop
 TEST_POLL_LIMIT = 60 * 60  # seconds (wall clock) the hub follows a test run
 # a node that answers repo.test_status at once (no long poll) is asked again after this pause at
 # the earliest, not in a busy loop
@@ -2081,7 +2081,8 @@ class FixService:
         return None
 
     async def _blocked(self, fix: IssueFix, why: str) -> None:
-        """The automatic drafts stop: an inbox item says why and opens the issue."""
+        """The automatic drafts stop: an inbox item says why and opens the issue. One per issue:
+        a later stop replaces it, and it goes once the issue moved on (inbox.settle_stopped)."""
         from topcoat_hub.inbox import Candidate, InboxStore
         from topcoat_hub.project_base import APPLICATION
 
@@ -2093,7 +2094,7 @@ class FixService:
             # A sub-task of a large task gets this item too: the coordinator would replan its
             # branch first (D109), but nothing ticks it in the background yet, so without the
             # item nobody would hear of the stop.
-            await InboxStore(db, fix.user_id).add(
+            await InboxStore(db, fix.user_id).tell_stopped(
                 Candidate(
                     kind=KIND_BLOCKED,
                     source_type="issue_fix",
