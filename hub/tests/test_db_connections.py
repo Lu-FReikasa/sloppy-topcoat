@@ -78,8 +78,9 @@ def test_changes_that_look_at_the_nodes_need_one_connection(client: TestClient, 
         ("PUT", "/api/scheduling/house", {"house": {"node-a": "m1"}}),
         ("POST", "/api/memory/crosscheck", None),
         ("POST", "/api/memory/digest", None),
-        ("POST", "/api/memory/care", None),
+        # before care: it refuses (409) while any run of the memory is open, care only another care
         ("POST", "/api/memory/consolidate", None),
+        ("POST", "/api/memory/care", None),
     ]
     got = {path: client.request(m, path, headers=AUTH, json=body) for m, path, body in calls}
     assert {p: r.status_code for p, r in got.items() if r.status_code >= 400} == {}
