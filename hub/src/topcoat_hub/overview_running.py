@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from topcoat_hub import overview_rest, work_names
 from topcoat_hub import overview_titles as titles
 from topcoat_hub.agent_store import ACTIVE, BLOCK_ORIGIN, PROGRAM_KIND
+from topcoat_hub.blocks.service import HELPERS
 from topcoat_hub.inbox import _applications
 from topcoat_hub.models import (
     AgentTask,
@@ -33,16 +34,12 @@ from topcoat_hub.models import (
 from topcoat_hub.project_base import owned
 from topcoat_hub.running_item import Running, ids
 from topcoat_hub.views import is_compute, node_summary
-from topcoat_hub.work_queues import Queues
+from topcoat_hub.work_queues import DIGEST_WORK, Queues, work_of
 
-# programs another part of the hub starts for a moment inside its own work
-HELPERS = frozenset({"find_passages"})
 FIX_STATES = ("applying", "testing", "queued")
 CHAT_ORIGIN = "chat"  # a check an answer in the chat is based on
 ENDED_FOR = timedelta(seconds=30)  # how long a finished piece of work still stands there
 ENDS = {"done": "done", "failed": "failed", "canceled": "stopped"}
-# what the digester asks for, told in its own line
-DIGEST_WORK = frozenset({"digest_summary", "digest_check"})
 
 
 def _works_for(run: Any) -> str | None:
@@ -186,7 +183,7 @@ async def _tasks(
     asked: dict[str, set[str]] = {}  # the steps of the programs that work for a task
     for run in state.blocks.runs_of(user_id):
         if not run.finished and (task := _works_for(run)):
-            asked.setdefault(task, set()).update(_steps_of(run))
+            asked.setdefault(task, set()).update(ids(run.run_id) | _steps_of(run))
     rows = await _task_rows(db, user_id)
     checks: dict[uuid.UUID, set[str]] = {}
     for t in rows:  # a coordinator works through the checks it started
@@ -254,7 +251,7 @@ def _programs(blocks: Any, user_id: uuid.UUID, lang: str, queues: Queues) -> lis
             datetime.fromtimestamp(run.result.started, UTC),
             open={"module": "page.research", "props": {}} if question else {},
             stop={"kind": "program", "id": str(run.run_id)},
-            covers=_steps_of(run),
+            covers=ids(run.run_id) | _steps_of(run),
         )
         _follow(entry, queues)
         out.append(entry)
@@ -287,13 +284,15 @@ async def _fixes(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[Runnin
     return out
 
 
-def _digest(status: dict[str, int], lang: str, queues: Queues) -> list[Running]:
+def _digest(digester: Any, user_id: uuid.UUID, lang: str, queues: Queues) -> list[Running]:
     """The notes the hub takes from the person's chats, as one entry."""
+    status, chats = digester.status(user_id), digester.active_of(user_id)
     running, waiting = status["running"], status["waiting"]
     if not running and not waiting:
         return []
     reason = None if running else {"code": "machine"}
-    nodes = sorted({b["node"] for b in queues.busy() if b["kind"] in DIGEST_WORK})
+    mine = (b for b in queues.busy() if b.get("conversation_id") in chats)
+    nodes = sorted({b["node"] for b in mine if work_of(b) in DIGEST_WORK})
     title = titles.digest_run(running + waiting, lang)
     entry = Running("digest", "digest", title, "chat", None, nodes=nodes, reason=reason)
     entry.origin = "hub"
@@ -325,12 +324,14 @@ async def running(
         *await _tasks(db, state, user_id, lang, queues, set().union(*(a.covers for a in answers))),
         *_programs(state.blocks, user_id, lang, queues),
         *await _fixes(db, user_id, lang),
-        *_digest(state.digester.status(user_id), lang, queues),
+        *_digest(state.digester, user_id, lang, queues),
     ]
     told = DIGEST_WORK if any(e.kind == "digest" for e in out) else frozenset()
     # an ended one too: its last request may still be on its way out
     covered = set().union(*(e.covers for e in out))
-    out += await overview_rest.rest(db, user_id, lang, queues.rest(covered), told, everything)
+    out += await overview_rest.rest(
+        db, user_id, lang, queues.rest(covered), told, everything, state.blocks.owners()
+    )
     if everything:
         out += await overview_rest.nodes_own(db, state, nodes, lang)
     _name_what_is_ahead(out)

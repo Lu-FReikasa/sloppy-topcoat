@@ -1,6 +1,6 @@
 """What the machines do for the hub, in words (D153). The gateway notes each request with a short
 label of the code (``place``, ``digest_check``); here is the sentence a person reads instead.
-``test_overview_running.py`` reads the labels out of the source, so none stays without a name."""
+``test_running_work.py`` reads the labels out of the source, so none stays without a name."""
 
 from dataclasses import dataclass
 
