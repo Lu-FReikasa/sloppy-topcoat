@@ -9,6 +9,7 @@ import type {
   SheetPatch,
   SheetResearchJob,
   SheetSummary,
+  SheetScopeState,
   SheetVersion,
   SheetVersionDetail,
   SheetViewParams,
@@ -814,6 +815,25 @@ export class ApiClient {
       `/api/sheets/${encodeURIComponent(id)}/history/${number}/restore`,
       { base_version: baseVersion },
     );
+  }
+
+  /** The person's scope for sheet changes (D150). */
+  sheetScope(): Promise<SheetScopeState> {
+    return this.request<SheetScopeState>("GET", "/api/sheet-scope");
+  }
+
+  /** The click that gives it. */
+  async giveSheetScope(): Promise<SheetScopeState> {
+    return this.request<SheetScopeState>(
+      "POST",
+      "/api/sheet-scope",
+      undefined,
+      await this.card("sheet_scope", "sheets"),
+    );
+  }
+
+  revokeSheetScope(): Promise<SheetScopeState> {
+    return this.request<SheetScopeState>("POST", "/api/sheet-scope/revoke");
   }
 
   sheetTrash(): Promise<{ sheets: TrashedSheet[] }> {

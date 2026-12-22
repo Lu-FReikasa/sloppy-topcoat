@@ -6,6 +6,7 @@ import { sheetHistoryHref, sheetProposalHref } from "../route";
 import type { ChangeNote, ProposedSheet, SheetChange } from "../sheets/types";
 import type { AgentProposal } from "../types";
 import { changeWords, sameWords } from "./changeWords";
+import { SheetSaved, sheetWrite } from "./SheetSaved";
 
 /** More changes than this are folded behind a line that says how many there are. */
 const SHOWN = 8;
@@ -54,12 +55,15 @@ export function SheetChangeCard({
   const change = seen?.change ?? null;
   // nothing is applied that the card does not show: in words, or as the open text diff
   const readable = seen ? change !== null : failed !== null;
+  const written = p.status === "executed" ? sheetWrite(p) : null;
   const moot = seen?.state === "changed" || seen?.state === "gone";
   return (
     <>
       <div className="detail-head">
         <h3>{title ? t("sheetChange.title", { title }) : t("sheetChange.titleUnknown")}</h3>
-        <span className={`badge badge-proposal-${p.status}`}>{t(`proposal.status.${p.status}`)}</span>
+        <span className={`badge badge-proposal-${p.status}`}>
+          {t(p.status === "executed" && p.result?.scope ? "sheetScope.savedBadge" : `proposal.status.${p.status}`)}
+        </span>
       </div>
       {!seen && !failed && (
         <p className="muted" role="status">
@@ -103,7 +107,8 @@ export function SheetChangeCard({
           {t("sheetChange.applying")}
         </p>
       )}
-      {p.status === "executed" && (
+      {written && <SheetSaved api={api} saved={written} underScope={Boolean(p.result?.scope)} />}
+      {p.status === "executed" && !written && (
         <p className="notice" role="status">
           {seen?.version ? t("sheetChange.saved", { n: seen.version }) : t("sheetChange.savedPlain")}{" "}
           {seen && seen.version !== null && <a href={sheetHistoryHref(seen.sheet_id)}>{t("sheetChange.openHistory")}</a>}
