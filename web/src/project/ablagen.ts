@@ -37,7 +37,27 @@ export function shelve(projects: Project[]): ShelfRow[] {
   return rows;
 }
 
-/** The projects a new Akte may go into: the Ablagen (top level, not in the trash). */
+/** The projects a new Akte may go into: the Ablagen (top level, not in the trash, not the system's
+ *  project for what is not assigned yet). */
 export function ablagen(projects: Project[]): Project[] {
-  return projects.filter((p) => !p.parent_id && !p.trashed_at);
+  return projects.filter((p) => !p.parent_id && !p.trashed_at && !p.inbox);
+}
+
+type Words = (key: string) => string;
+
+/** The name a project is shown under: the system's inbox project is no Akte a person named. */
+export function projectName(project: Project, t: Words): string {
+  return project.inbox ? t("project.notAssigned") : project.title;
+}
+
+/** How an entry is named across projects ("Topcoat 1.3"), with the shown name of its project. */
+export function nodeRef(
+  node: { ref: string; project_id: string },
+  projects: Project[] | null,
+  t: Words,
+): string {
+  const home = projects?.find((p) => p.id === node.project_id);
+  return home?.inbox && node.ref.startsWith(home.title)
+    ? projectName(home, t) + node.ref.slice(home.title.length)
+    : node.ref;
 }

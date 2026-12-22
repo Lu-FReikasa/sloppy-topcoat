@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import screen_reads
+from topcoat_hub import screen_reads, task_titles
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.api.report_answers import (
     CommentList,
@@ -42,7 +42,7 @@ def report_view(r: Report, auto: bool = False) -> dict[str, Any]:
         "id": str(r.id),
         "application": r.application,
         "auto": auto,
-        "title": r.title,
+        "title": task_titles.shown(r.title, r.question),
         "question": r.question,
         "language": r.language,
         "depth": r.depth,

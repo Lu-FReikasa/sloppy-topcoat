@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { nodeRef } from "./ablagen";
 import { fromInputValue, joinOffset, splitOffset, toInputValue } from "./time";
 import {
   RELATION_KINDS,
+  type Project,
   type ProjectFound,
   type ProjectLabel,
   type ProjectNode,
@@ -108,11 +110,13 @@ export function LabelsEditor({
 export function RelationsEditor({
   api,
   node,
+  projects,
   onChanged,
   onError,
 }: {
   api: ApiClient;
   node: ProjectNode;
+  projects: Project[] | null;
   onChanged: () => void;
   onError: Fail;
 }) {
@@ -185,12 +189,12 @@ export function RelationsEditor({
           <li key={r.id} className="project-row">
             <span>{t(`project.relationKinds.${r.kind}.${r.direction}`)}</span>
             <span className="project-name">
-              {r.other.ref} {r.other.title}
+              {nodeRef(r.other, projects, t)} {r.other.title}
             </span>
             <button
               type="button"
               onClick={() => end(r)}
-              aria-label={`${t("project.endRelation")}: ${r.other.ref}`}
+              aria-label={`${t("project.endRelation")}: ${nodeRef(r.other, projects, t)}`}
             >
               {t("project.endRelation")}
             </button>
@@ -228,7 +232,7 @@ export function RelationsEditor({
           >
             {found.map((n) => (
               <option key={n.id} value={n.id}>
-                {n.ref} {n.title}
+                {nodeRef(n, projects, t)} {n.title}
               </option>
             ))}
           </select>

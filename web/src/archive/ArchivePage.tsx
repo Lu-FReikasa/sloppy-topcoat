@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { dayGroup, type DayGroup } from "../chat/chatListModel";
 import { describeError, toActionError } from "../errors";
-import { formatDateTime } from "../format";
+import { formatDateMinute } from "../format";
 import { chatHref } from "../route";
 import type { Conversation } from "../types";
 import { ChannelMark } from "../voice/ChannelMark";
@@ -117,7 +117,7 @@ export function ArchivePage({ api, application }: { api: ApiClient; application?
                   <ChannelMark conversation={c} />
                   <a href={chatHref(c.id)}>{c.title || t("chat.untitled")}</a>{" "}
                   <span className="muted small">
-                    {formatDateTime(c.updated_at, i18n.language)}
+                    {formatDateMinute(c.updated_at, i18n.language)}
                   </span>
                 </li>
               ))}

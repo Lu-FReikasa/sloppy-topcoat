@@ -20,7 +20,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import research_profile
+from topcoat_hub import research_profile, task_titles
 from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.build_info import BUILD
 from topcoat_hub.chat import hub_language
@@ -109,6 +109,7 @@ def question_of(prompt: str) -> str:
 
 
 def title_of(question: str, fallback: str) -> str:
+    question = task_titles.asked(question)
     first = " ".join(question.strip().split("\n\n", 1)[0].split())
     if not first:
         return fallback[:TITLE_CHARS] or "Report"

@@ -4,6 +4,7 @@ import { AktenScopeCard } from "./AktenScopeCard";
 import type { ApiClient } from "../api/client";
 import { askConfirm } from "../components/askConfirm";
 import { useTabList } from "../components/useTabList";
+import { nodeRef, projectName } from "./ablagen";
 import { BoardView, WipLimits } from "./BoardView";
 import { CalendarView } from "./CalendarView";
 import { ChangeSets } from "./ChangeSets";
@@ -26,7 +27,7 @@ import type {
   ProjectTaskStatus,
 } from "./types";
 import type { useProjectDetail } from "./useProjectDetail";
-import { LAYOUTS, type useProjectTree } from "./useProjectTree";
+import type { useProjectTree } from "./useProjectTree";
 
 type ProjectTree = ReturnType<typeof useProjectTree>;
 type ProjectDetailState = ReturnType<typeof useProjectDetail>;
@@ -45,6 +46,7 @@ export function ProjectView({
   current,
   tree,
   detail,
+  planning,
   zone,
   notices,
   write,
@@ -59,6 +61,8 @@ export function ProjectView({
   current: Project;
   tree: ProjectTree;
   detail: ProjectDetailState;
+  /** The planning functions show (the person's switch). */
+  planning: boolean;
   zone: string;
   /** The page's error and message lines. */
   notices: ReactNode;
@@ -85,6 +89,7 @@ export function ProjectView({
     bump,
     now,
     collapsed,
+    layouts,
     layout,
     setLayout,
     showReplaced,
@@ -191,7 +196,7 @@ export function ProjectView({
     if (!selected) return;
     const open = nodes.filter((n) => n.kind === "task" && n.status === "todo");
     if (open.length === 0) return;
-    const titles = open.map((n) => `${n.ref} ${n.title}`).join("\n");
+    const titles = open.map((n) => `${nodeRef(n, [current], t)} ${n.title}`).join("\n");
     if (
       !(await askConfirm(
         t("project.runBatchConfirm", { count: open.length, titles }),
@@ -218,7 +223,7 @@ export function ProjectView({
     <>
       <header className="project-head">
         <div>
-          <h2>{current.title}</h2>
+          <h2>{projectName(current, t)}</h2>
           <span className="project-muted">
             {t(`project.statuses.${current.status}`)}
           </span>
@@ -251,12 +256,16 @@ export function ProjectView({
               label: t("project.exportZip"),
               onSelect: () => void exportAs(current.id, "markdown"),
             },
-            {
-              key: "template",
-              label: t("project.saveTemplate"),
-              checked: naming,
-              onSelect: () => setNaming((v) => !v),
-            },
+            ...(planning
+              ? [
+                  {
+                    key: "template",
+                    label: t("project.saveTemplate"),
+                    checked: naming,
+                    onSelect: () => setNaming((v) => !v),
+                  },
+                ]
+              : []),
             {
               key: "trash",
               label: t("project.moveToTrash"),
@@ -331,7 +340,7 @@ export function ProjectView({
           }}
         />
       )}
-      {naming && (
+      {planning && naming && (
         <form
           className="project-form project-bar"
           onSubmit={(e) => {
@@ -420,7 +429,7 @@ export function ProjectView({
             <AktenScopeCard
               api={api}
               ablageId={current.id}
-              ablageTitle={current.title}
+              ablageTitle={projectName(current, t)}
               onError={fail}
             />
           )}
@@ -518,13 +527,14 @@ export function ProjectView({
                 </div>
               </details>
             }
-            menuTop={
+            layouts={
+              // the list is the default; the others are one visible click away
               <div
-                className="project-switch"
+                className="project-switch project-layouts"
                 role="group"
                 aria-label={t("project.viewSwitch")}
               >
-                {LAYOUTS.map((l) => (
+                {layouts.map((l) => (
                   <button
                     key={l}
                     type="button"
@@ -538,6 +548,7 @@ export function ProjectView({
               </div>
             }
             menuBottom={
+              planning &&
               layout === "board" && (
                 <WipLimits limits={limits} onLimit={tree.setLimit} />
               )
@@ -619,7 +630,7 @@ export function ProjectView({
           {layout === "board" && (
             <BoardView
               tasks={tasks}
-              limits={limits}
+              limits={planning ? limits : {}}
               selectedId={nodeId}
               now={now}
               zone={zone}
@@ -628,7 +639,7 @@ export function ProjectView({
             />
           )}
           <AskAgent
-            project={current.title}
+            project={projectName(current, t)}
             onSend={(prompt) =>
               write(
                 () =>
