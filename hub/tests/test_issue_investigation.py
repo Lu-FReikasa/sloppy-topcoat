@@ -844,3 +844,59 @@ async def test_a_round_asks_only_as_many_probes_as_there_are_places_and_the_rest
     assert probes.count(QUESTIONS[1]) == 2 and QUESTIONS[2] in probes
     assert not any("(keine Antwort)" in a for a in inv.answers)
     assert any("kein freier Platz" in line for line in inv.log)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("feedback", "started"), [("", "issue_plan"), ("the other window", "issue_investigate")]
+)
+async def test_issue_fix_through_the_api_starts_the_given_plan_or_reads_the_feedback(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, feedback: str, started: str
+) -> None:
+    """#605: the whole way of ``program: issue_fix``, from the request to the program that starts:
+    the feedback of the iteration is on the task before the entry point looks at it."""
+    from tests.conftest import AUTH
+    from topcoat_hub.blocks import builtin
+
+    store = ProjectStore(client.app.state.sessionmaker)
+    project = await store.create_project(USER, title=f"Entry {uuid.uuid4().hex[:6]}")
+    run = {"application": "dev", "program": "issue_investigate", "result": ["Diagnose"]}
+    issue = await store.create_node(
+        USER, project.id, kind="task", title="Leer", body="Art: issue\n", fields={"run": run}
+    )
+    seen: list[tuple[str, dict[str, Any]]] = []
+
+    class Blocks:
+        def programs(self) -> dict[str, Any]:
+            return builtin.PROGRAMS
+
+        def start(self, user: Any, program: Any, inputs: Any, **kw: Any) -> Any:
+            seen.append((program["name"], inputs))
+            raise RuntimeError("seen")
+
+    async def read_live(user_id: Any, paths: list[str]) -> dict[str, str | None]:
+        return await read(paths)
+
+    runs = client.app.state.project_runs
+    monkeypatch.setattr(runs, "blocks", Blocks())
+    monkeypatch.setattr(runs, "fixes", SimpleNamespace(read_live=read_live))
+    given = {
+        "steps": [
+            {"path": PATH, "symbol": "parse", "do": "check the text"},
+            {"path": PATH, "symbol": "trim", "do": "use it", "needs": [1]},
+        ],
+        "test": {"path": "hub/tests/test_parse_empty.py", "do": "empty is refused"},
+    }
+    r = client.post(f"/api/project/nodes/{issue.id}/plan", json=given, headers=AUTH)
+    assert r.status_code == 201, r.text
+    client.post(  # it ends in the error above: only what was started counts
+        f"/api/project/nodes/{issue.id}/iterate",
+        json={"program": "issue_fix", "feedback": feedback},
+        headers=AUTH,
+    )
+    [(program, inputs)] = seen
+    assert program == started
+    if program == "issue_plan":
+        assert [s["needs"] for s in json.loads(inputs["plan"])["steps"]] == [[], [1]]
+    else:
+        assert feedback in inputs["question"]

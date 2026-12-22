@@ -230,9 +230,23 @@ interface ApiClientOptions {
   fetchImpl?: FetchFn;
 }
 
+/** The reasons of a 422 of the request form: "steps.0: a step has no anchor any more: …". */
+function refusedFields(detail: unknown[]): string {
+  return detail
+    .map((item) => {
+      const { loc, msg } = (item ?? {}) as { loc?: unknown; msg?: unknown };
+      if (typeof msg !== "string") return "";
+      const field = Array.isArray(loc) ? loc.slice(1).join(".") : ""; // the first is "body"
+      return (field ? `${field}: ` : "") + msg.replace(/^Value error, /, "");
+    })
+    .filter(Boolean)
+    .join("; ");
+}
+
 /**
  * Extract `{code, message}` from a FastAPI-style error body. The hub sends
- * either `{detail: {code, message}}` or `{detail: "text"}`.
+ * `{detail: {code, message}}` or `{detail: "text"}`; a request the form refuses (422) comes as
+ * FastAPI's list `{detail: [{loc, msg}]}`, whose reasons are shown with the field they are about.
  */
 function errorFromBody(
   status: number,
@@ -247,6 +261,8 @@ function errorFromBody(
     const detail = (body as { detail: unknown }).detail;
     if (typeof detail === "string") {
       message = detail;
+    } else if (Array.isArray(detail)) {
+      message = refusedFields(detail) || fallback;
     } else if (detail && typeof detail === "object") {
       const d = detail as {
         code?: unknown;

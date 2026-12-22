@@ -4707,7 +4707,7 @@
     "plan": "Plan:",
     "runPlan": "Carry out the plan",
     "ownPlan": "Give the plan",
-    "ownPlanHelp": "The plan as JSON: steps with a file (path), an anchor (one line that stands exactly so in the file) and the change (do), and the new test. The hub checks it against the running code.",
+    "ownPlanHelp": "The plan as JSON: steps with a file (path), the symbol the change is at (symbol: a function, Class.method, a component, a JSON key path, a heading) and how (where: in, before, after, end, new, file), the change (do) and, when a step builds on earlier ones, their numbers (needs); and the new test. The hub checks it against the running code.",
     "ownPlanSave": "Check and file the plan",
     "ownPlanInvalid": "The plan is not valid JSON.",
     "brief": "Brief for Claude",
