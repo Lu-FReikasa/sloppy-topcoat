@@ -17,7 +17,7 @@ from tests.test_chat_tools import ask_with, world  # noqa: F401 - the fixture
 from tests.test_secretary import _akte, _chat, _hand_on, _hand_on_into, _service, _task
 from tests.test_web_access import web_node  # noqa: F401 - the fixture
 from tests.users import make_user
-from topcoat_hub import check_run, internal_names, machines, secretary, web_access
+from topcoat_hub import akten, check_run, internal_names, machines, secretary, web_access
 from topcoat_hub.chat_store import ChatStore, set_hub_setting
 from topcoat_hub.models import DEV_ADMIN_ID, CheckRun, Order, ProjectNode, ToolCall
 from topcoat_hub.tools import ToolError
@@ -302,3 +302,51 @@ async def test_the_state_of_an_order_that_read_the_screen_has_no_brief_in_an_unm
         await ChatStore(db, DEV_ADMIN_ID).add_message(conv, "assistant", "seen", screen_read=True)
         await db.commit()
     assert "Two of three machines" in (await told())[0]
+
+
+async def test_reading_an_akte_gives_the_state_of_an_entry_that_read_the_screen(
+    client: TestClient,
+) -> None:
+    """D131: the entries and the Verlauf of one Akte go into an answer that carries no mark."""
+    akte = await _akte(client)
+    handed, fake, _ = await _hand_on_into(client, akte.id)
+    await _deliver(client, handed, fake)
+    sm = client.app.state.sessionmaker
+
+    async def read(marked: bool = False) -> str:
+        async with sm() as db:
+            return await akten.read_block(db, DEV_ADMIN_ID, akte.id, marked=marked)
+
+    assert "Two of three machines" in await read()
+    request = await _service(client, fake).store.get_node(DEV_ADMIN_ID, handed.message.id)
+    async with sm() as db:
+        db.add(
+            ToolCall(
+                user_id=DEV_ADMIN_ID, node_name="n", input={}, via="agent",
+                capability="desktop.windows", task_id=request.task_id, ok=True,
+            )
+        )  # fmt: skip
+        await db.commit()
+    text = await read()
+    assert "Two of three machines" not in text and "research.result: (from the screen" in text
+    assert "Two of three machines" in await read(marked=True)
+
+
+async def test_reading_an_akte_keeps_what_no_marked_run_wrote_and_masks_secrets(
+    client: TestClient,
+) -> None:
+    akte = await _akte(client)
+    handed, fake, conv = await _hand_on_into(client, akte.id)
+    await _deliver(client, handed, fake)
+    service = _service(client, fake)
+    await service.store.create_node(
+        DEV_ADMIN_ID, akte.id, title="Router: password = hunter2x", kind="task"
+    )
+    sm = client.app.state.sessionmaker
+    async with sm() as db:
+        await ChatStore(db, DEV_ADMIN_ID).add_message(conv, "assistant", "seen", screen_read=True)
+        await db.commit()
+        text = await akten.read_block(db, DEV_ADMIN_ID, akte.id)
+    # the chat that handed the order on is marked: its wording and its result stay out
+    assert "Two of three machines" not in text and "Compare two backup tools" not in text
+    assert "Router:" in text and "hunter2x" not in text

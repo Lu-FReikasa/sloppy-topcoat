@@ -842,11 +842,19 @@ async def kurzlage_lines(db: AsyncSession, user_id: uuid.UUID, akte_id: uuid.UUI
     ).all()
     if not rows:
         return ["- no orders yet"]
+    from topcoat_hub import akten, screen_reads
+
     say = _SAY["en"]
     store = OrderStore(db, user_id)
     out = []
     for o in rows:
-        topic = _cut(" ".join(o.topic.split()), KURZLAGE_TOPIC_CHARS)
+        # a task that a marked chat worded may quote the screen (D131)
+        quoted = o.conversation_id is not None and await screen_reads.conversation_marked(
+            db, user_id, o.conversation_id
+        )
+        topic = (
+            akten.SCREEN_TEXT if quoted else _cut(" ".join(o.topic.split()), KURZLAGE_TOPIC_CHARS)
+        )
         line = f"- {_title(o.target, 'en')}: {topic} — {say.get(o.status, o.status)}"
         result = await store.result_of(o) if o.status == "done" else None
         # like status_lines: a run that read the screen gives its state only (D131)

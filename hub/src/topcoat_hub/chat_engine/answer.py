@@ -2668,7 +2668,14 @@ async def _akten_block(request: Request, user: CurrentUser, turn: Turn) -> str:
             block = (
                 await akten.kurzlage_block(db, user.uuid)
                 if await akten.kurzlage_in_turn(db, user.uuid, turn.message_id)
-                else await akten.read_block(db, user.uuid, read)
+                else await akten.read_block(
+                    db,
+                    user.uuid,
+                    read,
+                    marked=await screen_reads.conversation_marked(
+                        db, user.uuid, turn.conversation_id
+                    ),
+                )
             )
             lines = (lines + "\n\n" if lines else "") + block
     return lines + "\n\n" if lines else ""
