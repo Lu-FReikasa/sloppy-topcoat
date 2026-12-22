@@ -145,6 +145,28 @@ def test_unused_python_imports_are_taken_out() -> None:
     compile(fixed, "x", "exec")
 
 
+def test_a_name_only_in_a_docstring_or_comment_is_unused() -> None:
+    """Live 2.56: ``chords`` stood only in a docstring; ruff F401 failed the gate."""
+    text = (
+        '"""Edits of a sheet."""\n\n'
+        "from topcoat_hub.sheets import chordpro, chords\n"
+        "from typing import TYPE_CHECKING\n"
+        "import json  # json is mentioned here only\n\n"
+        "if TYPE_CHECKING:\n    from x import Y\n\n"
+        "def f(s: 'Y') -> str:\n"
+        '    """Shift all chords of ``s``."""\n'
+        "    return chordpro.parse(s).chords\n"
+    )
+    assert dc.unused_imports("hub/src/topcoat_hub/x.py", text) == [
+        "hub/src/topcoat_hub/x.py:3: chords is imported but never used",
+        "hub/src/topcoat_hub/x.py:5: json is imported but never used",
+    ]
+    fixed, dropped = dc.without_unused_imports("hub/src/topcoat_hub/x.py", text)
+    assert sorted(dropped) == ["chords", "json"]
+    assert "from topcoat_hub.sheets import chordpro\n" in fixed
+    assert "from x import Y" in fixed  # a quoted annotation uses it
+
+
 def test_unused_ts_imports_are_taken_out() -> None:
     text = (
         'import { describe, expect, it, vi } from "vitest";\n'
@@ -244,7 +266,7 @@ async def test_a_column_and_a_keyword_the_hub_does_not_have_are_named_with_the_n
     # each names the file that defines it: the next plan reads that file's places (2.37 needed a
     # new parameter in views.py, which no plan had shown)
     assert found == [
-        f"{path}:4: NodeEvent has no attribute created_at"
+        f"{path}:4: NodeEvent has no attribute created_at; NodeEvent has: id, kind, node_id, ts"
         " (defined in hub/src/topcoat_hub/models.py)",
         f"{path}:6: node_summary() takes no keyword argument wakerable"
         " (it takes: connected, inv, latest_release, node)"
@@ -296,8 +318,8 @@ async def test_draft_problems_include_the_attribute_check() -> None:
     text = "from topcoat_hub.models import NodeEvent\nX = NodeEvent.type\n"
     found = await dc.draft_problems({path: text}, _reader(LIVE), before={path: None})
     assert (
-        f"{path}:2: NodeEvent has no attribute type (defined in hub/src/topcoat_hub/models.py)"
-        in found
+        f"{path}:2: NodeEvent has no attribute type; NodeEvent has: id, kind, node_id, ts"
+        " (defined in hub/src/topcoat_hub/models.py)" in found
     )
 
 
@@ -461,7 +483,8 @@ def test_new_name_problems_names_what_the_draft_added_only() -> None:
     )
     found = dc.new_name_problems("hub/src/topcoat_hub/x.py", after, before)
     assert found == [
-        "hub/src/topcoat_hub/x.py:7: name logger is not defined (no import or definition)",
+        "hub/src/topcoat_hub/x.py:7: name logger is not defined (no import or definition): the "
+        "hub's modules log with log = logging.getLogger(__name__), write log",
         "hub/src/topcoat_hub/x.py:3: parse is imported but never used",
     ]
     assert dc.new_name_problems("hub/src/topcoat_hub/x.py", before, before) == []
@@ -522,3 +545,124 @@ def test_a_name_another_file_of_the_draft_imports_from_the_hub_is_imported_too()
     edits3 = [*edits, {"path": other, "old": "e", "new": "f"}]
     _, changed, _ = dc.add_missing_imports(edits3, [], two)
     assert chat not in changed
+
+
+async def test_the_last_check_names_what_ruff_refuses_across_the_whole_draft() -> None:
+    """Live 2026-12-16: a draft built on an earlier one used GatewayError without importing it;
+    its own steps had nothing to do, so the checks after the steps saw nothing, and the workshop's
+    ruff refused it seven minutes later. The last check reads the whole draft."""
+    path = "hub/src/topcoat_hub/api/x.py"
+    before = "def f(x):\n    return x\n"
+    text = (
+        "def f(x):\n"
+        "    try:\n"
+        "        return x\n"
+        "    except GatewayError:\n"
+        "        return None\n"
+        "\n\n"
+        "def g(items):\n"
+        "    for item in items:\n"
+        "        print('x')\n"
+    )
+    found = await dc.draft_problems({path: text}, _reader({}), before={path: before})
+    assert any(
+        "name GatewayError is not defined" in p and "from topcoat_hub.gateway import" in p
+        for p in found
+    )
+    assert any("loop variable item is not used" in p for p in found)
+
+
+async def test_a_fault_the_live_file_had_is_not_the_drafts() -> None:
+    path = "hub/src/topcoat_hub/x.py"
+    before = "def f():\n    return missing\n"
+    text = "def f():\n    return missing\n\n\ndef g():\n    return 1\n"
+    found = await dc.draft_problems({path: text}, _reader({}), before={path: before})
+    assert not any("missing" in p for p in found)
+
+
+def test_ambiguous_characters_go_where_they_cannot_change_the_code() -> None:
+    """Live 2026-12-15/16: en dashes copied from German text failed RUF001-003 ten times."""
+    path = "hub/src/topcoat_hub/x.py"
+    text = (
+        '"""Pages 5\u20139, 3\u00d7 a day."""\n'
+        "# it\u2019s the parent\u2019s row\n"
+        "NOTE = 'it\u2019s'\n"
+        "DASH = 'a \u2013 b'  # noqa: RUF001\n"
+        "EM = 'a \u2014 b \u201equote\u201c'\n"
+    )
+    assert dc.mechanical(path, text) == (
+        '"""Pages 5-9, 3x a day."""\n'
+        "# it's the parent's row\n"
+        "NOTE = 'it\u2019s'\n"  # a quote in a string could end it: left to the model
+        "DASH = 'a \u2013 b'  # noqa: RUF001\n"
+        "EM = 'a \u2014 b \u201equote\u201c'\n"  # not ambiguous for ruff
+    )
+    # other files keep their characters, only the line ends are cleaned
+    assert dc.mechanical("web/src/de.json", '"a": "5\u20139"  \n') == '"a": "5\u20139"\n'
+    tidied, notes = dc.tidy(path, '"""A \u2013 b."""\n')
+    assert tidied == '"""A - b."""\n' and notes
+
+
+CHORDPRO = (
+    "from dataclasses import dataclass, field\n\n\n"
+    "@dataclass\nclass Sheet:\n    title: str = ''\n    artist: str = ''\n\n\n"
+    "def parse(text: str) -> Sheet:\n    return Sheet()\n\n\n"
+    "def write(sheet: Sheet, view: str = 'sounding') -> str:\n    return ''\n\n\n"
+    "def kind_of(label: str) -> str | None:\n    return None\n"
+)
+SHEETS = {"hub/src/topcoat_hub/sheets/chordpro.py": CHORDPRO}
+
+
+async def test_a_name_that_does_not_exist_is_answered_with_what_does() -> None:
+    """Live 2026-12-18 (2.56): the draft guessed Sheet.from_chordpro, then
+    chords.transpose_chordpro, then read parse and render without import; each mend guessed again.
+    The findings now say what exists: the functions that give or take a Sheet, the module's
+    functions, and the import of a name the file meant."""
+    path = "hub/src/topcoat_hub/sheets/edits.py"
+    text = (
+        "from topcoat_hub.sheets.chordpro import Sheet, transpose_chordpro\n\n\n"
+        "def apply(source: str) -> str:\n"
+        "    sheet = Sheet.from_chordpro(source)\n"
+        "    sheet = parse(source)\n"
+        "    return transpose_chordpro(sheet)\n"
+    )
+    found = await dc.draft_problems({path: text}, _reader(SHEETS), before={path: None})
+    attr = next(p for p in found if "has no attribute from_chordpro" in p)
+    assert "parse(text: str) -> Sheet" in attr and "write(sheet: Sheet" in attr
+    assert "Sheet has: artist, title" in attr
+    missing = next(p for p in found if "has no transpose_chordpro" in p)
+    assert "it has: parse(text: str) -> Sheet" in missing and "kind_of(label: str)" in missing
+    undefined = next(p for p in found if "name parse is not defined" in p)
+    assert "from topcoat_hub.sheets.chordpro import parse" in undefined
+
+
+def test_a_close_name_is_offered_before_the_whole_list() -> None:
+    assert dc.offered_instead(CHORDPRO, "parse_text") == "; it has: parse(text: str) -> Sheet"
+    assert dc.offered_instead("x = (", "a") == ""
+
+
+def test_a_missing_function_is_answered_with_the_method_that_does_it() -> None:
+    """Live 2026-12-18 (2.56): ``transpose_chord`` from chords.py, which has ``Chord.transpose``
+    and ``parse_chord(text) -> Chord``; offered only parse_chord, the mend did not find it."""
+    chords = (
+        "class Key:\n    def transpose(self, semitones: int) -> 'Key':\n        return self\n\n\n"
+        "class Chord:\n"
+        "    def transpose(self, semitones: int) -> 'Chord':\n        return self\n\n"
+        "    def _spell(self) -> str:\n        return ''\n\n\n"
+        "def parse_chord(text: str, german: bool = False) -> Chord | None:\n    return None\n"
+    )
+    offered = dc.offered_instead(chords, "transpose_chord")
+    assert offered.startswith(
+        "; it has: Chord.transpose(self, semitones: int) -> 'Chord' (a Chord comes from "
+        "parse_chord(text: str, german: bool=False) -> Chord | None)"
+    )
+    assert "Key.transpose" not in offered  # one word fewer in common
+    assert "parse_chord(text: str, german: bool=False) -> Chord | None" in offered
+    assert dc.methods_for(dc.parse_python(chords), {}, "transpose_chord") == []
+
+
+def test_a_syntax_error_says_its_line() -> None:
+    path = "hub/src/topcoat_hub/x.py"
+    [problem] = dc.syntax_problems(path, "def f():\n    return (1,\n\nx = ]\n")
+    assert problem.startswith(f"{path}:")
+    assert "syntax error" in problem and "(the line: " in problem

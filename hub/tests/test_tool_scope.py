@@ -420,11 +420,12 @@ def test_a_chat_check_about_containers_is_not_offered_the_network_tools(
     ask_with(client, conv, "Prüf mal meine Container", "on")
     system = scripted.calls[0][0]["content"]
     assert "docker.logs" in system and "omada.devices" not in system
-    # without a topic in the question the whole list is offered
+    # without a topic in the question nothing is narrowed: the network tools are a group the
+    # run can load (tools.load, D147), named in the profile of that tool
     scripted = use(client, finish("Alles ruhig.", FINDINGS[:1], ""))
     other = new_conv(client)
     ask_with(client, other, "Prüf mal alles", "on")
-    assert "omada.devices" in scripted.calls[0][0]["content"]
+    assert "- network: network devices" in scripted.calls[0][0]["content"]
 
 
 def test_every_selectable_group_is_accepted_by_the_api():

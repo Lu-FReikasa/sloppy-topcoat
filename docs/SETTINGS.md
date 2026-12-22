@@ -188,6 +188,7 @@ says otherwise.
 | `TOPCOAT_AGENT_EFFORT` | `str` | `fast` | the effort level (fast, balanced, thorough) whose entry of ``chat_effort`` the agent's own model calls send, e.g. the switch that turns thinking off for gemma; no entry = nothing sent |
 | `TOPCOAT_AGENT_TOOLS_WAIT_SECONDS` | `float` | `60` | after a restart the tool nodes reconnect first |
 | `TOPCOAT_AGENT_AUTO_TOOL_GROUPS` | `bool` | `true` | a chat check is offered only the tool groups its question names (shorter tool definitions) |
+| `TOPCOAT_AGENT_LAZY_TOOL_GROUPS` | `bool` | `true` | a run with many tools is offered the groups it clearly needs and loads others on request |
 | `TOPCOAT_WOL_BROADCAST` | `str` | `255.255.255.255` | Wake-on-LAN (E2-05 E): the broadcast address(es, comma-separated: the directed broadcast of each LAN when the hub sits in another subnet) the magic packet goes to, and the port |
 | `TOPCOAT_WOL_PORT` | `int` | `9` |  |
 | `TOPCOAT_WAKE_TIMEOUT_SECONDS` | `float` | `240` | a request whose model only a sleeping node has as its house model wakes that node and waits this long for it to connect (1.7, E2); 0 = never wake on demand |

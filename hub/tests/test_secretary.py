@@ -40,7 +40,7 @@ FINDINGS_SUMMARY = "Tool A is maintained, tool B is not."
 
 def test_the_form_names_only_the_employees_the_contract_hands_on_to() -> None:
     schema = secretary.routing_schema()
-    assert sorted(schema["properties"]["to"]["enum"]) == ["admin", "dev", "research"]
+    assert sorted(schema["properties"]["to"]["enum"]) == ["admin", "dev", "research", "sheets"]
     assert schema["properties"]["action"]["enum"] == ["answer", "hand_on", "status"]
     assert schema["additionalProperties"] is False
     prompt = secretary.routing_prompt()
@@ -376,6 +376,73 @@ def test_in_chat_a_reading_task_is_handed_on_without_a_click(
     _, events, _ = ask_with(client, conv, "how far is it?")
     assert "waiting in the queue" in events[-1][1]["message"]["content"]
     assert asked == ["Have research compare two backup tools", "how far is it?"]
+
+
+def _brief_world(client: TestClient, monkeypatch: pytest.MonkeyPatch, prepared: Any) -> Any:
+    """The chat hands a Sheets task on; its reading run and the brief call are stand-ins."""
+    from topcoat_hub import order_brief
+    from topcoat_hub.chat_engine import answer
+
+    client.app.state.settings.secretary_routing = True
+    fake = QueueFake(client.app.state.sessionmaker)
+    monkeypatch.setattr(client.app.state.agents, "start", fake.start)
+
+    async def route(*_: Any, **__: Any) -> Any:
+        return secretary.Route(
+            "hand_on", "sheets", "Remove the extra text", ("Which text?",), False
+        )
+
+    async def material(*_: Any) -> str:
+        return "E1: Hold the Line\nTranscribed by someone\n[Verse 1] ..."
+
+    seen: list[tuple[Any, ...]] = []
+
+    async def prepare(*args: Any) -> Any:
+        seen.append(args)
+        return prepared
+
+    monkeypatch.setattr(secretary, "route", route)
+    monkeypatch.setattr(answer, "_brief_material", material)
+    monkeypatch.setattr(order_brief, "prepare", prepare)
+    return fake, seen
+
+
+def test_in_chat_an_open_point_is_asked_before_anything_is_handed_on(
+    client: TestClient,
+    world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D149: the chat is the person's interface; what it cannot settle it asks, not the employee."""
+    from topcoat_hub.order_brief import Prepared
+
+    fake, seen = _brief_world(client, monkeypatch, Prepared(None, ("Which lines go?",)))
+    _, events, _ = ask_with(client, _chat(client), "Remove the extra text from Hold the Line")
+    done = events[-1][1]["message"]["content"]
+    assert "Before I hand this to Sheets" in done and "- Which lines go?" in done
+    assert fake.calls == []  # nothing went out
+    assert "Transcribed by someone" in seen[0][-1]  # the brief saw what the run read
+
+
+def test_in_chat_a_settled_order_goes_out_with_its_brief(
+    client: TestClient,
+    world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from topcoat_hub.order_brief import Prepared
+
+    brief = {
+        "goal": "Only the song remains",
+        "scope": "Sheet 'Hold the Line', the two lines above [Verse 1]",
+        "instructions": ["Delete the line 'Transcribed by someone'"],
+        "keep": ["everything from [Verse 1] on"],
+    }
+    fake, _ = _brief_world(client, monkeypatch, Prepared(brief, ()))
+    _, events, _ = ask_with(client, _chat(client), "Remove the extra text from Hold the Line")
+    done = events[-1][1]["message"]["content"]
+    assert "Goal: Only the song remains" in done and "Scope: Sheet 'Hold the Line'" in done
+    assert fake.calls[0]["application"] == "sheets"
+    assert "Delete the line 'Transcribed by someone'" in fake.calls[0]["prompt"]
+    assert "Which text?" not in fake.calls[0]["prompt"]  # the chat settled it, not the employee
 
 
 def test_in_chat_the_secretary_answering_itself_keeps_the_answer(
@@ -985,3 +1052,26 @@ async def test_a_waiting_order_is_not_crowded_out_by_many_finished_ones(
         await db.commit()
     waiting = [i for i in _inbox(client) if i["kind"] == "order_waiting"]
     assert len(waiting) == 1 and waiting[0]["unresolved"]
+
+
+async def test_an_order_to_sheets_is_not_done_without_a_prepared_change(
+    client: TestClient,
+) -> None:
+    """Live 2026-12-20 (D149): the Sheets agent read the sheet, sent its result and the order was
+    done, but no card waited for the person. A result without a sheet_edit is refused."""
+    from topcoat_hub.message_tools import MessageTools
+    from topcoat_hub.tools import Caller, ToolError
+
+    fake = QueueFake(client.app.state.sessionmaker)
+    conv = await _conversation(client)
+    decision = secretary.Route("hand_on", "sheets", "Remove the extra text", (), False)
+    handed = await secretary.hand_on(_service(client, fake), DEV_ADMIN_ID, True, conv, decision)
+    request = await _service(client, fake).store.get_node(DEV_ADMIN_ID, handed.message.id)
+    run = Caller(DEV_ADMIN_ID, True, "agent", application="sheets", task_id=request.task_id)
+    tools = MessageTools(client.app.state.sessionmaker)
+    with pytest.raises(ToolError) as refused:
+        await tools.run_tool(
+            run, "sheets.message.send", {"kind": "result", "summary": "Removed the text."}
+        )
+    assert refused.value.code == "no_change_prepared"
+    assert "sheets.edit" in refused.value.message

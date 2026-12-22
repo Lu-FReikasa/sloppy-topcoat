@@ -1,6 +1,11 @@
 {
   "$schema": "./contract.schema.json",
   "key": "admin",
+  "brief": {
+    "required": ["goal", "scope"],
+    "hint_en": "The machines or services concerned and what to find out about them.",
+    "hint_de": "Die betroffenen Rechner oder Dienste und was über sie herausgefunden werden soll."
+  },
   "title_de": "Verwaltung",
   "title_en": "Administration",
   "purpose": {

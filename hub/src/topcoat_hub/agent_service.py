@@ -199,14 +199,15 @@ class GatewayModel:
             data = await self._call(name, payload, tools is not None)
             context_length, node = await self._loaded_context(name)
         except GatewayError as exc:
-            # 503 (no node right now, context_full) and 504 are worth asking again later
-            raise ModelFailure(
-                exc.message,
-                retry=exc.status in (503, 504) and not exc.reason,
-                reason=exc.reason,
-                code=exc.code,
-                node=self._bound_node(name),
-            ) from exc
+            if exc.code != "wake_timeout" or model is not None:
+                raise self._failure(exc, name) from exc
+            # the first node of the row did not wake (D149): once more without it
+            name = await self.row_model(avoid=frozenset({self._bound_node(name)}))
+            try:
+                data = await self._call(name, payload, tools is not None)
+                context_length, node = await self._loaded_context(name)
+            except GatewayError as again:
+                raise self._failure(again, name) from again
         text, tokens, calls, finish_reason, prompt_tokens = "", 0, None, "", 0
         reasoning = 0
         choices = data.get("choices")
@@ -273,6 +274,16 @@ class GatewayModel:
             payload,
             min_context=self.settings.agent_min_context,
             label="agent",
+        )
+
+    def _failure(self, exc: GatewayError, name: str) -> "ModelFailure":
+        # 503 (no node right now, context_full) and 504 are worth asking again later
+        return ModelFailure(
+            exc.message,
+            retry=exc.status in (503, 504) and not exc.reason,
+            reason=exc.reason,
+            code=exc.code,
+            node=self._bound_node(name),
         )
 
     def _bound_node(self, name: str) -> str:
@@ -375,6 +386,15 @@ class ToolsAdapter:
             if self.sheets is not None:
                 tools = [*tools, *await self.sheets.offer(caller)]
             return tools
+        if caller.application == "sheets" and self.sheets is not None:
+            # a Sheets run has its sheet tools without a machine (2.70: next to no machine tool
+            # it had none, and the chat claimed a capo change it never made)
+            tools = await self.sheets.offer(caller)
+            if self.messages is not None:
+                tools = [*tools, *await self.messages.offer(caller)]
+            if self.knowledge is not None:
+                tools = [*tools, *await self.knowledge.offer(caller.user_id)]
+            return tools
         # D99: a file change is never a direct call of the agent; it comes back as a proposal the
         # user confirms one by one (ToolService.writable), so it is not in this list
         usable = without_blocking_test(await self.tools.usable_tools(caller))
@@ -396,14 +416,14 @@ class ToolsAdapter:
             usable = [*usable, *await self.downloads.offer(caller)]
         if usable and self.fit is not None:  # admins: will a model fit (#672)
             usable = [*usable, *await self.fit.offer(caller)]
+        if usable and self.project is not None:  # the one chat's Akten (empty for the others)
+            usable = [*usable, *await self.project.offer(caller)]
         if self.topcoat is not None:  # Topcoat explains itself even with no node connected
             usable = [*usable, *await self.topcoat.offer(caller)]
         if self.github is not None and not github_plugins(usable):
             # read-only GitHub, admin and configured only; the fallback while no GitHub plug-in
             # node (D105 step 4, #21) is connected and switched on for this caller
             usable = [*usable, *await self.github.offer(caller)]
-        if self.project is not None:  # the project agent's own tools, only for its runs
-            usable = [*usable, *await self.project.offer(caller)]
         if self.messages is not None:  # the answer of an application to a request (PPH-05)
             usable = [*usable, *await self.messages.offer(caller)]
         if self.wiki is not None:  # the released wiki pages, for Verwaltung (and Projekte above)
@@ -557,6 +577,7 @@ class AgentService:
         self.publish = publish
         self.loop = AgentLoop(sessionmaker, model, tools, publish, limits or Limits.of(settings))
         self.loop.auto_groups = settings.agent_auto_tool_groups
+        self.loop.lazy_tools = settings.agent_lazy_tool_groups
         self.loop.settings = settings
         self._running: dict[uuid.UUID, asyncio.Task[None]] = {}
         self._canceled: set[uuid.UUID] = set()
@@ -708,6 +729,21 @@ class AgentService:
         self._canceled.discard(task_id)
         await self.loop.tell(user_id, task_id, "canceled")
         return task
+
+    async def wait(
+        self, user_id: uuid.UUID, task_id: uuid.UUID, seconds: float
+    ) -> AgentTask | None:
+        """Wait up to ``seconds`` for a queued or running task to end, then the task as
+        stored (still running when the time ran out); ``None`` for no such task (D149: the chat
+        reads what an order is about before it writes the order)."""
+        running = self._running.get(task_id)
+        if running is not None:
+            with contextlib.suppress(TimeoutError, asyncio.CancelledError):
+                await asyncio.wait_for(asyncio.shield(running), seconds)
+        async with self.sessionmaker() as db:
+            task = await AgentStore(db, user_id).get(task_id)
+            db.expunge_all()
+            return task
 
     async def resume(self, user: CurrentUser, task_id: uuid.UUID) -> AgentTask | None:
         async with self.sessionmaker() as db:

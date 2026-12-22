@@ -12,7 +12,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import memory_scope, plugin_registry
+from topcoat_hub import memory_scope, plugin_registry, tool_loading
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.ui.access import effective_agent, resolve_access
 from topcoat_hub.ui.store import TemplateStore
@@ -36,9 +36,15 @@ async def ceiling(db: AsyncSession, user: CurrentUser, application: str | None) 
     scope = effective_agent(agent, access)["tool_scope"]
     if scope is None:
         return {"nodes": None, "groups": None, "internet": None}
+    groups = scope.get("groups")
+    if isinstance(groups, list):
+        # the program's own tools are the reason it exists: no choice of groups takes them away
+        # (issue 2.70: Sheets stood at groups [] and its chat had not one tool)
+        own = [g for g in tool_loading.APPLICATION_GROUPS.get(key or "", ()) if g not in groups]
+        groups = [*groups, *own]
     return {
         "nodes": scope.get("nodes"),
-        "groups": scope.get("groups"),
+        "groups": groups,
         "internet": scope.get("internet"),
     }
 

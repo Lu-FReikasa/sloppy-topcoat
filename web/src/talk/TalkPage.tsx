@@ -138,7 +138,7 @@ interface SectionBreak {
  *  (#102), everything else the general "try again". */
 export function failedText(error: StreamError, t: TFunction): string {
   if (error.code === "node_taken") {
-    // the hub's message starts with the node ("lu-pc was taken by its owner ..."), answer.py
+    // the hub's message starts with the node ("node-amd was taken by its owner ..."), answer.py
     const node = /^(\S+) was taken\b/.exec(error.message.trim())?.[1];
     return node ? t("talk.nodeTaken", { node }) : t("talk.failed");
   }

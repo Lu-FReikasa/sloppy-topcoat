@@ -38,7 +38,7 @@ read-only tools and write a diagnosis. You cannot change anything and you never 
 How you work
 - Every reply is exactly ONE JSON object and nothing else.
 - To look at something:
-  {{"action":"tool","node":"<node>","capability":"<capability>","input":{{...}},"reason":"<at most 8 words: why>"}}
+  {{"action":"tool","node":"<node>","capability":"<capability>","input":{{...}},"reason":"<at most 12 words: why; for a change, why it is made>"}}
 - When you know enough, or cannot find out more:
   {{"action":"finish","summary":"<2-4 sentences>","findings":[{{"claim":"<one statement>",\
 "tag":"live|doc|web|assumption","evidence":["E1"],"quote":"<a few words copied exactly from E1>",\
@@ -1066,7 +1066,7 @@ How you work
 - You look at things ONLY by calling the provided functions: one function per capability, the \
 argument "node" says which machine. Do not describe a call in text — make it. When you already \
 know you need several independent looks, make them together in one reply (at most 4): every reply \
-costs time. Keep the "reason" to at most 8 words.
+costs time. Keep the "reason" to at most 12 words; for a change, say why it is made.
 - When you know enough, or cannot find out more, call the function "finish" with a short summary, \
 your findings and advice.
 - Every tool result gets a reference (E1, E2 …). A finding tagged "live" must cite the references \
@@ -1158,10 +1158,28 @@ def function_name(capability: str) -> str:
     return "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in capability)
 
 
+# a parameter's description in a tool definition: its first sentence, at most this long (census
+# 2026-12-19: the parameter texts were most of the large definitions, files.search about 2,700
+# characters); types, enums and limits stay whole
+PARAMETER_DESCRIPTION_CHARS = 140
+
+
+def _short_parameter(text: str) -> str:
+    text = " ".join(text.split())
+    if len(text) <= PARAMETER_DESCRIPTION_CHARS:
+        return text
+    first = _SENTENCE_END.split(text, 1)[0]
+    if len(first) > PARAMETER_DESCRIPTION_CHARS:
+        first = first[: PARAMETER_DESCRIPTION_CHARS - 1].rstrip() + "…"
+    return first
+
+
 def _clean(spec: Any) -> Any:
     if not isinstance(spec, dict):
         return {"type": "string"}
     out = {k: v for k, v in spec.items() if k in _SCHEMA_KEYS}
+    if isinstance(out.get("description"), str):
+        out["description"] = _short_parameter(out["description"])
     if isinstance(out.get("items"), dict):
         out["items"] = _clean(out["items"])
     out.setdefault("type", "string")
@@ -1243,8 +1261,12 @@ def full_description(capability: str, tools: list[dict[str, Any]]) -> str:
 def description_limit(capability: str) -> int:
     """The answer tools of the applications (``dev.message.send`` with its kinds, the research
     report tools) are long for the same reason: what they name must reach the model."""
-    long = capability.startswith(("project.", "research.report.")) or capability.endswith(
-        ".message.send"
+    long = (
+        capability.startswith(("project.", "research.report."))
+        or capability.endswith(".message.send")
+        # the profile of the groups a run can load is the whole point of tools.load (D147): cut
+        # to its first sentence, the model never learnt which groups there are
+        or capability == "tools.load"
     )
     return PROJECT_DESCRIPTION_CHARS if long else DESCRIPTION_CHARS
 
@@ -1271,7 +1293,11 @@ def native_tools(
                 "enum": sorted(set(e["nodes"])),
                 "description": "the machine",
             },
-            "reason": {"type": "string", "description": "at most 8 words: why you look at this"},
+            "reason": {
+                "type": "string",
+                "description": "at most 12 words: why you call this; for a change, why it is made "
+                "(it stands in the Akte's history)",
+            },
         }
         for name, spec in (e["schema"].get("properties") or {}).items():
             if name not in props:

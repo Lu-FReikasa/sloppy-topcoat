@@ -17,7 +17,7 @@ from topcoat_hub.api.mandate_answers import MandateGiven, MandateList, OrderRele
 from topcoat_hub.api.project import _refused, _store
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.message_service import MessageService
-from topcoat_hub.project_mandates import DEFAULT_DAYS, MAX_DAYS, mandate_view
+from topcoat_hub.project_mandates import AKTEN_DAYS, DEFAULT_DAYS, MAX_DAYS, mandate_view
 from topcoat_hub.project_shapes import node_view
 from topcoat_hub.project_store import ProjectError
 from topcoat_hub.services import services
@@ -132,6 +132,38 @@ async def allow_self_tests(
     return {"mandate": mandate_view(mandate)}
 
 
+class AktenScopeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    days: int = Field(AKTEN_DAYS, ge=1, le=MAX_DAYS)
+    text: str = Field("", max_length=2000)
+
+
+@router.post("/projects/{ablage_id}/akten-scope", response_model=MandateGiven)
+async def give_akten_scope(
+    ablage_id: uuid.UUID,
+    body: AktenScopeBody,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> dict[str, Any]:
+    """The person's click on the Akten scope card of an Ablage (D146, D83): agents then edit the
+    entries of its open Akten and add reports without a card, each change with a reason. Only the
+    signed-in person, never a key or an agent; the kinds are the hub's, the body only says how
+    long and why."""
+    if not user.is_person:
+        raise HTTPException(
+            403, {"error": "person_only", "message": "only the signed-in person gives a scope"}
+        )
+    await card_nonce.require(request, user, "akten_scope", ablage_id)
+    try:
+        mandate = await _store(request).create_akten_scope(
+            user.uuid, ablage_id, text=body.text, days=body.days
+        )
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+    return {"mandate": mandate_view(mandate)}
+
+
 @router.get("/projects/{project_id}/mandates", response_model=MandateList)
 async def read_mandates(
     project_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
@@ -148,8 +180,12 @@ async def read_mandates(
 async def revoke_mandate(
     mandate_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
-    """Take a mandate back. Orders that have not left yet wait for a click again."""
-    _person(user)
+    """Take a mandate back. Orders that have not left yet wait for a click again. Any signed-in
+    person may take back their own (an Akten scope is not an admin's, D146); never a key."""
+    if not user.is_person:
+        raise HTTPException(
+            403, {"error": "person_only", "message": "only the signed-in person takes it back"}
+        )
     store = _store(request)
     try:
         mandate = await store.revoke_mandate(user.uuid, mandate_id)

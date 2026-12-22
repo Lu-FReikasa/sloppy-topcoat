@@ -81,6 +81,23 @@ def test_the_hub_names_a_file_uses_are_found_by_their_module() -> None:
     assert mc.module_path("fastapi") is None
 
 
+def test_the_helpers_a_test_imports_from_another_test_module_are_found() -> None:
+    """Live 2026-12-20 (issue 2.77): the draft of a test invented its setup, because the helpers
+    its file imports from tests.test_secretary were never shown."""
+    test = (
+        "from tests.test_secretary import _hand_on, _service\n"
+        "from topcoat_hub.models import DEV_ADMIN_ID\n"
+        "async def test_x(client):\n"
+        "    handed, fake, conv = await _hand_on(client)\n"
+    )
+    assert mc.hub_uses("hub/tests/test_order_retry.py", test) == {
+        "tests.test_secretary": ["_hand_on", "_service"],
+        "topcoat_hub.models": ["DEV_ADMIN_ID"],
+    }
+    assert mc.module_path("tests.test_secretary") == "hub/tests/test_secretary.py"
+    assert mc.module_path("tests") is None
+
+
 def test_only_the_used_names_of_a_module_are_shown() -> None:
     shown = mc.lines_for("hub/src/topcoat_hub/views.py", VIEWS, ["node_summary", "gone"])
     assert shown == [
@@ -137,3 +154,30 @@ async def test_the_planner_sees_what_the_named_files_use_from_other_modules(
     again = await runs._named_places(uuid.uuid4(), node, feedback)  # type: ignore[arg-type]
     places = again.split("## Was diese Dateien")[0]
     assert "hub/src/topcoat_hub/views.py:\n" in places and "function node_summary (lines" in places
+
+
+def test_the_names_an_issue_calls_by_their_module_are_found() -> None:
+    """Live 2026-12-20, 2.78: the issue said gateway.may_wake(); the draft used
+    gateway.background_work, because only names the files used already had a card."""
+    from topcoat_hub.project_runs import mentioned_names
+
+    text = "nur wenn gateway.may_wake() wahr ist; self.row_model(avoid=...); Path.read_text()"
+    assert mentioned_names(text) == {"hub/src/topcoat_hub/gateway.py": ["may_wake"]}
+
+
+def test_a_place_the_issue_points_at_gives_the_planner_its_function() -> None:
+    """Live 2026-12-20, 2.81: "build it like secretary.route (secretary.py:221)"; the planner saw
+    the name only and read the gateway's answer as a string."""
+    from topcoat_hub.project_runs import pattern_places, pattern_source
+
+    text = "nach dem Muster von secretary.route (secretary.py:221) und chat_engine/answer.py:3"
+    assert pattern_places(text) == [
+        ("hub/src/topcoat_hub/secretary.py", 221),
+        ("hub/src/topcoat_hub/chat_engine/answer.py", 3),
+    ]
+    code = (
+        "import x\n\n\nasync def route(a):\n    data = await call(a)\n    return data['choices']\n"
+    )
+    shown = pattern_source("hub/src/topcoat_hub/secretary.py", code, 5)
+    assert shown.startswith("async def route(a):") and "data['choices']" in shown
+    assert pattern_source("hub/src/topcoat_hub/secretary.py", code, 1) == ""

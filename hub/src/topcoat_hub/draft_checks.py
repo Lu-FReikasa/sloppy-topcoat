@@ -22,6 +22,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
+from topcoat_hub import draft_lint
 from topcoat_hub.code_symbols import parse_python
 
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
@@ -43,13 +44,22 @@ def is_test_file(path: str) -> bool:
 # --- one file ------------------------------------------------------------------------------------
 
 
+SHOWN_LINE = 160  # characters of a broken line said with its syntax error
+
+
 def syntax_problems(path: str, text: str) -> list[str]:
     """A Python file that does not parse; a JSON file that does not parse or has a key twice."""
     if path.endswith(".py"):
         try:
             compile(text, path, "exec", dont_inherit=True)
         except SyntaxError as exc:
-            return [f"{path}:{exc.lineno}: syntax error: {exc.msg}"]
+            # the line itself goes with it: "line 49: invalid syntax" alone left the repair to
+            # guess, and it wrote the next broken line (live 2026-12-18, 2.56)
+            lines = text.splitlines()
+            shown = ""
+            if exc.lineno and 0 < exc.lineno <= len(lines):
+                shown = f" (the line: {lines[exc.lineno - 1].strip()[:SHOWN_LINE]!r})"
+            return [f"{path}:{exc.lineno}: syntax error: {exc.msg}{shown}"]
         return []
     if path.endswith(".json"):
         twice: list[str] = []
@@ -79,6 +89,31 @@ def _word_count(text: str, name: str) -> int:
     return len(re.findall(rf"(?<![\w$]){re.escape(name)}(?![\w$])", text))
 
 
+_DOC_OWNERS = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def _py_used_names(tree: ast.AST) -> set[str]:
+    """The names a module uses, as ruff counts them for F401: every name in the code, and to stay
+    safe every word of a string that is no docstring (a quoted annotation, ``__all__``). Docstrings
+    and comments do not count (live 2026-12-18, 2.56: ``chords`` stood in a docstring, the unused
+    import stayed, and ruff failed the workshop's gate)."""
+    docs: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, _DOC_OWNERS) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                docs.add(id(first.value))
+    used: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            used.add(node.id)
+        elif (
+            isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs
+        ):
+            used.update(re.findall(r"[A-Za-z_]\w*", node.value))
+    return used
+
+
 def _py_imports(tree: ast.AST) -> list[tuple[str, str, int, ast.stmt]]:
     """``(bound name, module, line, node)`` of every import (``module`` "" for ``import x``)."""
     out: list[tuple[str, str, int, ast.stmt]] = []
@@ -104,10 +139,11 @@ def unused_imports(path: str, text: str) -> list[str]:
             tree = parse_python(text)
         except SyntaxError:
             return []
+        used = _py_used_names(tree)
         for name, _, line, _ in _py_imports(tree):
             if "noqa" in (lines[line - 1] if line <= len(lines) else ""):
                 continue
-            if name != "annotations" and _word_count(text, name) <= 1:
+            if name != "annotations" and name not in used:
                 unused.append(f"{path}:{line}: {name} is imported but never used")
         return unused
     if path.endswith(TS_EXTENSIONS):
@@ -173,6 +209,7 @@ def _py_without_unused(text: str) -> tuple[str, list[str]]:
         return text, []
     lines = text.splitlines(keepends=True)
     dropped: list[str] = []
+    used = _py_used_names(tree)
     # from the bottom up, so the line numbers above stay right
     nodes = sorted(
         (n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))),
@@ -189,7 +226,7 @@ def _py_without_unused(text: str) -> tuple[str, list[str]]:
         gone: list[ast.alias] = []
         for alias in node.names:
             bound = alias.asname or alias.name.split(".")[0]
-            unused = alias.name != "*" and _word_count(text, bound) <= 1
+            unused = alias.name != "*" and bound not in used
             (gone if unused else keep).append(alias)
         if not gone:
             continue
@@ -216,6 +253,46 @@ _TRAILING = re.compile(r"[ \t]+$", re.MULTILINE)
 def without_trailing_spaces(text: str) -> str:
     """``text`` without spaces at line ends (ruff W291/W293): mechanical, never worth a run."""
     return _TRAILING.sub("", text)
+
+
+# The characters ruff calls ambiguous (RUF001-003) that a model copies from German text, with what
+# ruff means (live 2026-12-15/16: an en dash in docstrings and test strings of the sheets and the
+# passages drafts, ten findings, each a failed workshop run). The quotes only in a comment line:
+# in a string one could end it ('it' U+2019 's' would become 'it's'). Checked against ruff 0.17:
+# the em dash and the German quotes are not reported.
+CONFUSABLES = {
+    "\u2013": "-",  # en dash
+    "\u2212": "-",  # minus sign
+    "\u2011": "-",  # non-breaking hyphen
+    "\u2010": "-",  # hyphen
+    "\u00d7": "x",  # multiplication sign
+    "\u00a0": " ",  # no-break space
+}
+COMMENT_CONFUSABLES = {"\u2018": "'", "\u2019": "'"}
+_CONFUSABLE = re.compile("[" + "".join(CONFUSABLES) + "]")
+_COMMENT_CONFUSABLE = re.compile("[" + "".join(COMMENT_CONFUSABLES) + "]")
+
+
+def mechanical_line(path: str, line: str) -> str:
+    """One line of a draft as the mechanical fixes leave it: no spaces at its end, and in Python no
+    character ruff calls ambiguous. A line with ``noqa`` is left as it was meant."""
+    line = line.rstrip(" \t")
+    if not path.endswith(".py") or "noqa" in line:
+        return line
+    line = _CONFUSABLE.sub(lambda m: CONFUSABLES[m.group(0)], line)
+    if line.lstrip().startswith("#"):
+        line = _COMMENT_CONFUSABLE.sub(lambda m: COMMENT_CONFUSABLES[m.group(0)], line)
+    return line
+
+
+def mechanical(path: str, text: str) -> str:
+    """:func:`mechanical_line` for every line of ``text``."""
+    return "".join(
+        mechanical_line(path, ln.rstrip("\n")) + "\n"
+        if ln.endswith("\n")
+        else mechanical_line(path, ln)
+        for ln in text.splitlines(keepends=True)
+    )
 
 
 def without_unused_unpacked(path: str, text: str) -> tuple[str, list[str]]:
@@ -346,11 +423,27 @@ def _unbound_names(tree: ast.Module) -> set[str]:
     return read - bound
 
 
-def new_name_problems(path: str, text: str, before: str | None) -> list[str]:
-    """Names the draft reads and binds nowhere, and imports it never uses, that the file did not
-    have ``before`` (ruff F821 / F401 in the workshop's gate). Live 2026-12-16: 2.58 used
-    ``logger`` without defining it, 2.56 imported ``parse`` and ``write`` unused; the check after
-    the steps saw neither, so the whole draft failed for a line."""
+# Where a name a model often reads without importing comes from: said in the finding, so the mend
+# writes the import instead of guessing (live 2026-12-12: MagicMock twice; 2026-12-16: logger in
+# 2.58, GatewayError in three drafts of the reserve fallback).
+KNOWN_SOURCES = {
+    "MagicMock": "import it: from unittest.mock import MagicMock",
+    "AsyncMock": "import it: from unittest.mock import AsyncMock",
+    "patch": "import it: from unittest.mock import patch",
+    "SimpleNamespace": "import it: from types import SimpleNamespace",
+    "Any": "import it: from typing import Any",
+    "pytest": "import it: import pytest",
+    "GatewayError": "import it: from topcoat_hub.gateway import GatewayError",
+    "logger": "the hub's modules log with log = logging.getLogger(__name__), write log",
+}
+
+
+def new_undefined_names(
+    path: str, text: str, before: str | None, known: Mapping[str, str] | None = None
+) -> list[str]:
+    """Names the draft reads and binds nowhere that the file did not have ``before`` (ruff F821):
+    certain to fail the workshop's gate. ``known``: name -> the import that binds it, from the hub
+    modules the file already imports from (:func:`importable_names`)."""
     if not path.endswith(".py"):
         return []
     try:
@@ -358,19 +451,175 @@ def new_name_problems(path: str, text: str, before: str | None) -> list[str]:
     except SyntaxError:
         return []
     old_unbound: set[str] = set()
-    old_unused: set[str] = set()
     if before:
         with contextlib.suppress(SyntaxError):
             old_unbound = _unbound_names(parse_python(before))
-        old_unused = {p.split(": ", 1)[1] for p in unused_imports(path, before)}
-    found: list[str] = []
     unbound = _unbound_names(tree) - old_unbound
     first: dict[str, int] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and node.id in unbound:
             first[node.id] = min(first.get(node.id, node.lineno), node.lineno)
+    found: list[str] = []
     for name, line in sorted(first.items(), key=lambda x: x[1]):
-        found.append(f"{path}:{line}: name {name} is not defined (no import or definition)")
+        if known and name in known:
+            hint = f": import it: {known[name]}"
+        else:
+            hint = f": {KNOWN_SOURCES[name]}" if name in KNOWN_SOURCES else ""
+        found.append(f"{path}:{line}: name {name} is not defined (no import or definition){hint}")
+    return found
+
+
+async def importable_names(
+    path: str, text: str, files: Mapping[str, str], read: Read
+) -> dict[str, str]:
+    """The public top-level names of the hub modules ``path`` imports from, each with the import
+    that binds it: what the file most likely meant by a name it reads undefined (live 2026-12-18,
+    2.56: ``parse`` and ``render`` read without import; ``parse`` is in the
+    ``topcoat_hub.sheets.chordpro`` the file already used)."""
+    try:
+        tree = parse_python(text)
+    except SyntaxError:
+        return {}
+    modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            if node.module.startswith("topcoat_hub"):
+                modules.add(node.module)
+                # ``from topcoat_hub.sheets import chordpro``: the submodule too
+                modules.update(f"{node.module}.{a.name}" for a in node.names if a.name.islower())
+        elif isinstance(node, ast.Import):
+            modules.update(a.name for a in node.names if a.name.startswith("topcoat_hub."))
+    paths = {m: c[0] for m in modules if (c := _py_module_paths(m))}
+    need = sorted(p for p in paths.values() if p not in files and p != path)
+    texts: dict[str, str | None] = {**(await read(need) if need else {}), **files}
+    out: dict[str, str] = {}
+    for module, mpath in sorted(paths.items()):
+        if mpath == path or not (source := texts.get(mpath)):
+            continue
+        try:
+            mtree = parse_python(source)
+        except SyntaxError:
+            continue
+        for node in mtree.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            if not node.name.startswith("_"):
+                out.setdefault(node.name, f"from {module} import {node.name}")
+    return out
+
+
+MAX_OFFERED = 6  # names shown instead of one that does not exist
+_MODEL_INTERNALS = frozenset({"metadata", "registry"})  # SQLAlchemy's, not a row's columns
+
+
+def _signature(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    returns = f" -> {ast.unparse(fn.returns)}" if fn.returns else ""
+    return f"{fn.name}({ast.unparse(fn.args)}){returns}"
+
+
+def offered_instead(source: str, wanted: str) -> str:
+    """For a name a module does not have: the public names of the module closest to it, else its
+    public functions, with signatures; the mend then takes one that exists instead of guessing
+    again (live 2026-12-18, 2.56: transpose_chordpro after from_chordpro, both invented)."""
+    try:
+        tree = parse_python(source)
+    except SyntaxError:
+        return ""
+    defs = {
+        n.name: n
+        for n in tree.body
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and not n.name.startswith("_")
+    }
+    close = difflib.get_close_matches(wanted, sorted(defs), n=3, cutoff=0.6)
+    picked = (
+        close
+        or [n for n, d in defs.items() if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef))][
+            :MAX_OFFERED
+        ]
+    )
+    shown = [
+        _signature(d) if isinstance(d := defs[n], (ast.FunctionDef, ast.AsyncFunctionDef)) else n
+        for n in picked
+    ]
+    # always, and first: a close name may only look alike (parse_chord for transpose_chord)
+    methods = methods_for(tree, defs, wanted)
+    return f"; it has: {'; '.join(methods + shown)}" if methods or shown else ""
+
+
+def _words(name: str) -> set[str]:
+    return {w.lower() for w in re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", name)}
+
+
+def methods_for(tree: ast.Module, defs: Mapping[str, ast.stmt], wanted: str) -> list[str]:
+    """Methods whose class and name say what a missing module function's name says, with the
+    module functions that give an object of the class (live 2026-12-18, 2.56: the draft imported
+    ``transpose_chord`` from chords.py, which has ``Chord.transpose`` and ``parse_chord(text) ->
+    Chord``; offered only the module's functions, the mend did not find it)."""
+    want = _words(wanted)
+    ranked: list[tuple[int, str]] = []
+    for cname, cls in defs.items():
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        for m in cls.body:
+            if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)) and not m.name.startswith(
+                "_"
+            ):
+                hit = len(want & (_words(cname) | _words(m.name)))
+                if hit and want & _words(m.name):
+                    ranked.append((-hit, f"{cname}.{_signature(m)}{_maker(tree, cname)}"))
+    ranked.sort()
+    best = ranked[0][0] if ranked else 0
+    return [text for score, text in ranked if score == best][:3]
+
+
+def _maker(tree: ast.Module, cname: str) -> str:
+    """`` (a Chord comes from parse_chord(...))``: a module function that returns the class."""
+    word = re.compile(rf"\b{re.escape(cname)}\b")
+    for n in tree.body:
+        if (
+            isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and n.returns is not None
+            and not n.name.startswith("_")
+            and word.search(ast.unparse(n.returns))
+        ):
+            return f" (a {cname} comes from {_signature(n)})"
+    return ""
+
+
+def class_companions(tree: ast.Module, cname: str, attrs: set[str]) -> str:
+    """For an attribute a class does not have: its public attributes and the functions of its
+    module that give or take one (live 2026-12-18, 2.56: Sheet.from_chordpro and Sheet.to_str,
+    where chordpro.py has parse(text) -> Sheet and write(sheet) -> str)."""
+    word = re.compile(rf"\b{re.escape(cname)}\b")
+    funcs = [
+        _signature(n)
+        for n in tree.body
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and not n.name.startswith("_")
+        and word.search(ast.unparse(n.args) + " " + (ast.unparse(n.returns) if n.returns else ""))
+    ][:MAX_OFFERED]
+    public = sorted(a for a in attrs if not a.startswith("_") and a not in _MODEL_INTERNALS)
+    public = public[: MAX_OFFERED * 2]
+    out = f"; {cname} has: {', '.join(public)}" if public else ""
+    if funcs:
+        out += f"; functions of its module that give or take a {cname}: {'; '.join(funcs)}"
+    return out
+
+
+def new_name_problems(
+    path: str, text: str, before: str | None, known: Mapping[str, str] | None = None
+) -> list[str]:
+    """Names the draft reads and binds nowhere, and imports it never uses, that the file did not
+    have ``before`` (ruff F821 / F401 in the workshop's gate). Live 2026-12-16: 2.58 used
+    ``logger`` without defining it, 2.56 imported ``parse`` and ``write`` unused; the check after
+    the steps saw neither, so the whole draft failed for a line."""
+    if not path.endswith(".py"):
+        return []
+    old_unused: set[str] = set()
+    if before:
+        old_unused = {p.split(": ", 1)[1] for p in unused_imports(path, before)}
+    found = new_undefined_names(path, text, before, known)
     found += [p for p in unused_imports(path, text) if p.split(": ", 1)[1] not in old_unused]
     return found
 
@@ -518,9 +767,9 @@ def tidy(path: str, text: str) -> tuple[str, list[str]]:
     if not path.endswith((".py", ".ts", ".tsx")):
         return text, []
     notes: list[str] = []
-    clean = without_trailing_spaces(text)
+    clean = mechanical(path, text)
     if clean != text:
-        notes.append(f"{path}: spaces at line ends removed")
+        notes.append(f"{path}: spaces at line ends and ambiguous characters removed")
     clean, renamed = without_unused_unpacked(path, clean)
     if renamed:
         notes.append(f"{path}: unused unpacked names marked with _ ({', '.join(renamed)})")
@@ -801,6 +1050,7 @@ async def import_problems(files: Mapping[str, str], read: Read) -> list[str]:
                         continue  # not read: the workshop finds out
                 problems.append(
                     f"{path}:{line}: {module} has no {name}"
+                    + offered_instead(text, name)
                     + (
                         " (a fake or helper of the tests stands in a test file; write it in "
                         "your test or import it from tests.<file>)"
@@ -1130,7 +1380,10 @@ async def attribute_problems(
                             add(
                                 node.lineno,
                                 f"{found[1]} has no attribute {node.attr}"
-                                + _near(node.attr, attrs)
+                                + (
+                                    _near(node.attr, attrs)
+                                    or class_companions(found[0], found[1], attrs)
+                                )
                                 + defined_in(path, node.value.id),
                             )
             # keyword arguments of a known function
@@ -1376,7 +1629,14 @@ async def draft_problems(
     of the modules they import."""
     problems: list[str] = []
     for path, text in files.items():
-        problems += file_problems(path, text, new=path in new, before=(before or {}).get(path))
+        was = (before or {}).get(path)
+        problems += file_problems(path, text, new=path in new, before=was)
+        # what the workshop's ruff refuses for certain, over the WHOLE draft: the checks after the
+        # steps see only this round's steps (live 2026-12-16: a draft built on an earlier one used
+        # GatewayError without importing it; its steps had nothing to do, nothing was checked)
+        known = await importable_names(path, text, files, read) if path.endswith(".py") else {}
+        problems += new_undefined_names(path, text, was, known)
+        problems += draft_lint.new_ruff_problems(path, text, was)
     problems += await import_problems(files, read)
     problems += await attribute_problems(files, read, before)
     problems += await catalogue_problems(files, read)

@@ -430,6 +430,7 @@ async def hand_on(
     chat_message_id: int | None = None,
     model: str | None = None,
     project_id: uuid.UUID | None = None,
+    brief: dict[str, Any] | None = None,
 ) -> HandedOn:
     """Hand a routed reading task on: an ``assistant.request`` in the Secretary project, queued
     for the employee at once (no click: the contract hands on only to reading, D112), and an
@@ -449,6 +450,8 @@ async def hand_on(
         payload["questions"] = list(decision.questions)
     if decision.report_when_done:
         payload["report_when_done"] = True
+    if brief:  # what the chat settled before it handed on (D149)
+        payload["brief"] = brief
     messages.validate(type_, APPLICATION, decision.to, payload)  # MessageError is a ValueError
     # D138 step 5: into the Akte the turn was filed into, else the Secretary project as before
     akte = project_id

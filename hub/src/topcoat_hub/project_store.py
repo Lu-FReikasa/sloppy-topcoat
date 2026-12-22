@@ -68,7 +68,7 @@ from topcoat_hub.project_fields import FieldError, check_dates, iso, normalize
 from topcoat_hub.project_filter import compile_filter
 from topcoat_hub.project_labels import LabelMixin
 from topcoat_hub.project_links import LinkMixin
-from topcoat_hub.project_mandates import MandateMixin
+from topcoat_hub.project_mandates import AktenScopeMixin, MandateMixin
 from topcoat_hub.project_messages import MessageMixin
 from topcoat_hub.project_progress import progress
 from topcoat_hub.project_relations import RelationMixin
@@ -132,6 +132,8 @@ MUTATORS = (
     "create_mandate",
     "revoke_mandate",
     "use_mandate",
+    "create_akten_scope",
+    "use_akten_scope",
     "note_mandate",
     "seed_ablagen",
     "link_projects",
@@ -166,6 +168,7 @@ READS = (
     "get_mandate",
     "mandates_of",
     "find_mandate",
+    "akten_scope_for",
     "chains_of",
     "messages_of",
     "message_for_task",
@@ -226,6 +229,7 @@ class ProjectStore(
     LabelMixin,
     LinkMixin,
     MandateMixin,
+    AktenScopeMixin,
     MessageMixin,
     RelationMixin,
     ReminderMixin,

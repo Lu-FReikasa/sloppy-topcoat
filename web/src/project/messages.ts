@@ -437,7 +437,8 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
     "to": [
       "research",
       "dev",
-      "admin"
+      "admin",
+      "sheets"
     ],
     "trust": "own",
     "needsReview": false,
@@ -445,6 +446,54 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
     "label": {
       "en": "Hand-on",
       "de": "Weitergabe"
+    }
+  },
+  {
+    "type": "sheets.result",
+    "from": [
+      "sheets"
+    ],
+    "to": [
+      "assistant"
+    ],
+    "trust": "system",
+    "needsReview": false,
+    "effect": "none",
+    "label": {
+      "en": "Sheets result",
+      "de": "Ergebnis von Sheets"
+    }
+  },
+  {
+    "type": "sheets.failure",
+    "from": [
+      "sheets"
+    ],
+    "to": [
+      "assistant"
+    ],
+    "trust": "system",
+    "needsReview": false,
+    "effect": "none",
+    "label": {
+      "en": "Sheets failure",
+      "de": "Fehlschlag (Sheets)"
+    }
+  },
+  {
+    "type": "sheets.clarification",
+    "from": [
+      "sheets"
+    ],
+    "to": [
+      "assistant"
+    ],
+    "trust": "system",
+    "needsReview": false,
+    "effect": "none",
+    "label": {
+      "en": "Sheets needs more information",
+      "de": "Rückfrage (Sheets)"
     }
   }
 ];

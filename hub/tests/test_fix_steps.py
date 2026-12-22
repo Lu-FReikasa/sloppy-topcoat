@@ -206,6 +206,20 @@ async def test_a_plan_that_misses_the_code_is_planned_once_more_with_the_reason(
 
 
 @pytest.mark.asyncio
+async def test_a_refused_plan_is_kept_whole_in_the_log_and_short_in_the_error() -> None:
+    wrong = plan(steps=[{"path": PATH, "anchor": "def parse(raw_input):", "do": "x"}])
+    prose = "Ich kann das so nicht planen, weil " + "die Datei viel zu lang ist. " * 60
+    out = await fs.run_steps(Asker([prose]), read, "Frage", wrong, "p")
+    logged = [line for line in out.log if line.startswith(fs.REFUSED_ANSWER)]
+    # both refused answers: the first plan and the second answer, the second one whole
+    assert len(logged) == 2 and logged[0] == fs.REFUSED_ANSWER + wrong.strip()
+    assert logged[1] == fs.REFUSED_ANSWER + prose.strip()
+    assert prose.strip() not in out.failed and len(out.failed) < 1000
+    huge = "x" * (fs.MAX_REFUSED_ANSWER + 50)
+    assert fs._refused_answer(huge).endswith("(50 more characters)")
+
+
+@pytest.mark.asyncio
 async def test_a_repair_builds_on_the_red_draft() -> None:
     """Live 2026-11-19: issue 2.7's first draft had the right code and a wrong test; the repair,
     planned anew, threw the code away. A repair keeps the draft's edits and may be only a test."""
@@ -396,8 +410,10 @@ def test_a_plan_the_person_gave_may_have_finer_steps() -> None:
     """Live 2026-11-21: the plan of issue 2.10 needed ten small steps; six is the models' limit."""
     steps = [{"path": PATH, "symbol": f"f{n}", "do": "x"} for n in range(1, 11)]
     doc = {"summary": "s", "steps": steps, "test": {"path": "hub/tests/test_x.py", "do": "t"}}
-    _plan, problems = fs.parse_plan(json.dumps(doc))
-    assert problems == [f"at most {fs.MAX_FIX_STEPS} steps"]
+    _plan, [problem] = fs.parse_plan(json.dumps(doc))
+    # live 2026-12-18, 2.56: the bare limit was refused twice; the refusal says what to join
+    assert problem.startswith(f"at most {fs.MAX_FIX_STEPS} steps, the plan has 10: join steps")
+    assert f"{PATH} (steps 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)" in problem
     plan, problems = fs.parse_plan(json.dumps({**doc, "given": True}))
     assert problems == [] and plan is not None and len(plan.steps) == 10
 
@@ -548,6 +564,32 @@ async def test_the_test_step_sees_the_signatures_and_the_nearest_test() -> None:
     shown = await fs.test_context(p, {PATH: CODE}, read)
     assert "def parse(text):" in shown and "class Service:" in shown
     assert "hub/tests/test_x.py" in shown and "class FakeTools:" in shown
+
+
+@pytest.mark.asyncio
+async def test_the_test_step_sees_the_test_file_the_issue_names_and_its_helpers() -> None:
+    """Live 2026-12-20, issue 2.77: the issue put the test into test_order_retry.py, whose setup
+    comes from tests.test_secretary; the step saw only the test named after the module and wrote
+    its own setup twice. The named file comes first, with the signatures of its helpers."""
+    p, _ = fs.parse_plan(plan())
+    assert p is not None
+    named = "from tests.test_secretary import _hand_on\n\n\nasync def _end(client):\n    pass\n"
+    helpers = "async def _hand_on(client, report: bool = False) -> tuple:\n    return ()\n"
+    texts = {
+        "hub/tests/test_order_retry.py": named,
+        "hub/tests/test_secretary.py": helpers,
+        "hub/tests/test_x.py": "class FakeTools:\n    pass\n",
+    }
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {x: texts.get(x) for x in paths}
+
+    question = "Test in hub/tests/test_order_retry.py.\nDateien: hub/tests/test_order_retry.py"
+    shown = await fs.test_context(p, {PATH: CODE}, read, None, question)
+    assert "The head of the existing test hub/tests/test_order_retry.py" in shown
+    assert "async def _hand_on(client, report: bool = …) -> tuple" in shown
+    assert "class FakeTools:" not in shown  # one head only: the named file's
+    assert fs.named_tests(question) == ["hub/tests/test_order_retry.py"]
 
 
 @pytest.mark.asyncio

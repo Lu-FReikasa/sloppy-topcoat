@@ -531,6 +531,42 @@ def asks_for_release(text: str) -> bool:
     )
 
 
+# a request to change Topcoat's own data (2.69): an imperative change verb that opens the message
+# (after "bitte"/"please"), or a change infinitive after "kannst du"/"can you" and the like
+_POLITE = re.compile(r"^\s*(?:bitte|please|hey|hallo|hi)\b[\s,!:]*", re.I)
+_ASKING = re.compile(
+    r"^\s*(?:kannst|könntest|würdest|magst)\s+du\b|^\s*(?:can|could|would)\s+you\b", re.I
+)
+_CHANGE_IMPERATIVE = re.compile(
+    r"^(?:füg|leg|trag|setz|änder|benenn|lösch|entfern|verschieb|markier|hak|erstell)e?\b"
+    r"|^(?:add|set|change|rename|delete|remove|move|mark|create|put)\b",
+    re.I,
+)
+_CHANGE_INFINITIVE = re.compile(
+    r"\b(?:hinzufügen|anlegen|eintragen|setzen|ändern|umbenennen|löschen|entfernen|verschieben"
+    r"|markieren|abhaken|erstellen|add|set|change|rename|delete|remove|move|mark|create|put)\b",
+    re.I,
+)
+_CHANGE_OBJECT = re.compile(
+    r"\b(?:akte|ablage|aufgabe|sheet|notiz|erinnerung|termin|projekt|liste|kapo|eintrag"
+    r"|task|note|reminder|appointment|project|list|capo|entry)\w*",
+    re.I,
+)
+
+
+def asks_for_change(text: str) -> bool:
+    """Does the person ask for a change to Topcoat's own data (an Akte, a task, a sheet, a
+    reminder)? "Füge in meiner Akte X die Aufgabe Y hinzu", "Setz im Sheet X den Kapo auf 2",
+    "kannst du die Notiz löschen?". Such a message is prepared by the chat itself as a card;
+    handed on, it went to Administration, which only reads (live 2026-12-19, issue 2.69)."""
+    t = (text or "").strip()
+    if not 0 < len(t) <= 600 or not _CHANGE_OBJECT.search(t):
+        return False
+    if _ASKING.search(t):
+        return bool(_CHANGE_INFINITIVE.search(t))
+    return bool(_CHANGE_IMPERATIVE.search(_POLITE.sub("", t)))
+
+
 def fact_question(text: str) -> bool:
     """Is this a question about a fact of the world (people, dates, places, numbers) that the
     web answers better than a model's memory? The maintainer (2026-11-12): such a question is
@@ -1163,6 +1199,19 @@ def dropped_line(result: "CheckResult") -> str:
     )
 
 
+_OWN_CARDS = ("project.batch.propose", "project.plan.propose")
+
+
+def _called(source: dict[str, Any]) -> str:
+    """The tool a piece of evidence came from; through project.more.run, the tool it ran (the
+    one chat reaches the planning tools that way, 2026-12-19)."""
+    cap = str(source.get("capability") or "")
+    inp = source.get("input")
+    if cap == "project.more.run" and isinstance(inp, dict):
+        return str(inp.get("name") or cap)
+    return cap
+
+
 def tried_to_write(result: "CheckResult", writing_application: bool) -> bool:
     """Should the closing answer be told that nothing was prepared? When the run tried to prepare
     something and failed, or the conversation belongs to a program that writes (Projekte,
@@ -1170,10 +1219,7 @@ def tried_to_write(result: "CheckResult", writing_application: bool) -> bool:
     cards, not in the change records)."""
     task = result.task
     d = (task.diagnosis if task is not None else None) or {}
-    if any(
-        (e.source or {}).get("capability") in ("project.batch.propose", "project.plan.propose")
-        for e in result.evidence
-    ):
+    if any(_called(e.source or {}) in _OWN_CARDS for e in result.evidence):
         return False  # a batch or plan the run called waits on its own card
     notes = [str(n) for n in d.get("notes") or []]
     if any(n.endswith("was prepared") for n in notes):

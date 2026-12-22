@@ -101,6 +101,12 @@ def asked_by_person() -> Iterator[None]:
         _PERSON_ASKED.reset(token)
 
 
+def may_wake() -> bool:
+    """Whether the work running now may wake a sleeping node: anything but a timer's or the hub's
+    own background work, unless the person asked for it (:func:`asked_by_person`)."""
+    return not (_IN_BACKGROUND_WORK.get() and not _PERSON_ASKED.get())
+
+
 # set while an embedding request is routed: it follows the ``embed`` row, not the row of the work
 # that asked (#944: a chat's row without the embedding node left recall without vectors)
 # (the hub's own embeddings only; a /v1 client's request keeps the ``api`` row)
@@ -119,6 +125,7 @@ def embedding_work() -> Iterator[None]:
         _EMBEDDING.reset(token)
 
 
+WAKE_FAILED_SECONDS = 600.0  # after a wake that timed out, work goes on without that node
 CLAIM_SECONDS = 120.0  # how long a part's claim on a node counts before its first turn runs
 _CONTEXT_KEYS = ("application", "conversation_id", "message_id", "task_id")
 
@@ -881,6 +888,9 @@ class Gateway:
         # sent. None = the hub never wakes a node on demand (tests, tools)
         self.waker: Callable[[uuid.UUID, str], Awaitable[int]] | None = None
         self._waking: dict[uuid.UUID, float] = {}  # node -> monotonic end of its wake wait
+        # node name -> monotonic time its last wake timed out: work does not wait for it again at
+        # once (D149: a run would otherwise wait the whole timeout in every step)
+        self._wake_failed: dict[str, float] = {}
         # newest current score of the "answer" suite per model, from the bench (refreshed with
         # the proofs, so a new rating is used after the next load_proofs)
         self.answer_quality: dict[str, float] = {}
@@ -1452,13 +1462,17 @@ class Gateway:
         try:
             return await self._candidates(model, pin)
         except GatewayError as exc:
-            timer_work = _IN_BACKGROUND_WORK.get() and not _PERSON_ASKED.get()
-            if exc.code != "model_unavailable" or self.waker is None or timer_work:
+            if exc.code != "model_unavailable" or self.waker is None or not may_wake():
                 raise
             asleep = await self._sleeping_house_nodes(model, pin)
             if not asleep:
                 raise
             return await self._wake_and_wait(asleep, model, pin, exc)
+
+    def wake_failed_lately(self, name: str) -> bool:
+        """Whether a wake of ``name`` timed out within ``WAKE_FAILED_SECONDS``."""
+        at = self._wake_failed.get(name)
+        return at is not None and time.monotonic() - at < WAKE_FAILED_SECONDS
 
     async def _sleeping_house_nodes(self, model: str, pin: str | None) -> list[_NodeView]:
         """Offline nodes whose house model is ``model`` (and that the pin allows)."""
@@ -1508,6 +1522,8 @@ class Gateway:
             for key in keys:
                 self._busy.pop(key, None)
         names = ", ".join(woken)
+        for name in woken:
+            self._wake_failed[name] = time.monotonic()
         raise GatewayError(
             503,
             "wake_timeout",

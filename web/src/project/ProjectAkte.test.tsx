@@ -352,7 +352,9 @@ describe("the trash", () => {
     );
     chooseProjectAction("Move to trash");
     await waitFor(() => expect(api.trashProject).toHaveBeenCalledWith("p1"));
-    expect(await screen.findByText("Pick an area or a case on the left.")).toBeTruthy(); // it left the page
+    expect(
+      await screen.findByText("Pick an area or a case on the left."),
+    ).toBeTruthy(); // it left the page
   });
 });
 
@@ -451,7 +453,12 @@ describe("change sets", () => {
     card({
       ...SET,
       operations: [
-        { op: "create_node", kind: "task", title: "Recherche", body: "1. Code lesen" },
+        {
+          op: "create_node",
+          kind: "task",
+          title: "Recherche",
+          body: "1. Code lesen",
+        },
         { op: "update_node", node: "n2", body: "Neue Anleitung" },
         { op: "update_node", node: "n3", title: "Same" },
       ],
@@ -462,7 +469,10 @@ describe("change sets", () => {
           op: "update_node",
           target: "Entwicklung",
           ref: "Topcoat 1.7",
-          change: { body: ["alt", "Neue Anleitung"], status: ["todo", "in_review"] },
+          change: {
+            body: ["alt", "Neue Anleitung"],
+            status: ["todo", "in_review"],
+          },
           lines: [],
         },
         { index: 2, op: "update_node", target: "Same", change: {}, lines: [] },
@@ -493,7 +503,9 @@ describe("change sets", () => {
     expect(shown[0]!.getAttribute("data-status")).toBe("pending");
     expect(within(shown[0]!).getByText("Plan the release")).toBeTruthy();
     expect(screen.queryByText("Old one")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Show decided ones \(1\)/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Show decided ones \(1\)/ }),
+    );
     expect(screen.getAllByRole("article")).toHaveLength(2);
   });
 });
@@ -512,14 +524,22 @@ describe("a single change a chat prepared (a change set of one, X4)", () => {
       decided_at: null,
     };
     const api = fakeApi({ project: project(), nodes: [] });
-    api.projectChangeSets.mockResolvedValue({ change_sets: [setOfChange(single)] });
-    api.applyProjectChangeSet.mockResolvedValue(setOfChange({ ...single, status: "applied" }));
+    api.projectChangeSets.mockResolvedValue({
+      change_sets: [setOfChange(single)],
+    });
+    api.applyProjectChangeSet.mockResolvedValue(
+      setOfChange({ ...single, status: "applied" }),
+    );
     await open(api);
-    fireEvent.click(await screen.findByRole("tab", { name: "Change sets (1)" }));
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "Change sets (1)" }),
+    );
     expect(await screen.findByText("Change an entry")).toBeTruthy();
     expect(screen.queryAllByRole("article")).toHaveLength(0); // not a set of operations
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(api.applyProjectChangeSet).toHaveBeenCalledWith("c9"));
+    await waitFor(() =>
+      expect(api.applyProjectChangeSet).toHaveBeenCalledWith("c9"),
+    );
   });
 
   it("lists single changes in the order the chat prepared them, though the hub lists newest first", async () => {
@@ -528,7 +548,10 @@ describe("a single change a chat prepared (a change set of one, X4)", () => {
       task_id: "t",
       capability: "project.node.create",
       input: { project_id: "p", kind: "task", title },
-      preview: { target: "Topcoat", fields: { kind: "task", title, body: "x" } },
+      preview: {
+        target: "Topcoat",
+        fields: { kind: "task", title, body: "x" },
+      },
       status: "pending",
       result: null,
       created_at: at,
@@ -542,12 +565,13 @@ describe("a single change a chat prepared (a change set of one, X4)", () => {
       ],
     });
     await open(api);
-    fireEvent.click(await screen.findByRole("tab", { name: "Change sets (2)" }));
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "Change sets (2)" }),
+    );
     await screen.findByText("First step");
-    expect(screen.getAllByTestId("change-title").map((e) => e.textContent)).toEqual([
-      "First step",
-      "Second step",
-    ]);
+    expect(
+      screen.getAllByTestId("change-title").map((e) => e.textContent),
+    ).toEqual(["First step", "Second step"]);
   });
 });
 
@@ -558,7 +582,9 @@ describe("the chat card shows the change sets of its check", () => {
         change_sets: [
           {
             ...SET,
-            operations: [{ op: "update_node", node: "n", body: "1. Code lesen" }],
+            operations: [
+              { op: "update_node", node: "n", body: "1. Code lesen" },
+            ],
             preview: [
               {
                 index: 0,
@@ -578,7 +604,9 @@ describe("the chat card shows the change sets of its check", () => {
     render(<PreparedChanges api={api as unknown as ApiClient} taskId="t" />);
     expect(await screen.findByText("1. Code lesen")).toBeTruthy();
     expect(api.projectChangeSets).toHaveBeenCalledWith({ taskId: "t" });
-    expect(screen.getByRole("button", { name: "Apply the ticked ones" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Apply the ticked ones" }),
+    ).toBeTruthy();
     expect(screen.queryByText("Replaced")).toBeNull(); // a replaced set is not shown
   });
 });
@@ -597,7 +625,9 @@ describe("the chat card for single changes", () => {
       decided_at: null,
     };
     const api = {
-      projectChangeSets: vi.fn(async () => ({ change_sets: [setOfChange(change)] })),
+      projectChangeSets: vi.fn(async () => ({
+        change_sets: [setOfChange(change)],
+      })),
     };
     render(<PreparedChanges api={api as unknown as ApiClient} taskId="t" />);
     expect(await screen.findByText("Start working on a task")).toBeTruthy();

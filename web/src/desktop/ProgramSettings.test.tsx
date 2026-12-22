@@ -113,7 +113,7 @@ describe("ProgramSettings", () => {
     });
     render(<ProgramSettings api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} workspace="research" />);
     const tools = await screen.findByTestId("program-tools");
-    await waitFor(() => expect(tools.textContent).toContain("gerade bietet es keine verbundene Maschine an"));
+    await waitFor(() => expect(tools.textContent).toContain("gerade bietet es kein verbundener Node an"));
     expect(tools.textContent).toContain("Wissensdatenbank");
     expect(tools.textContent).not.toContain("Keine Werkzeuge");
   });

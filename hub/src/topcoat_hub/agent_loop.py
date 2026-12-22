@@ -53,10 +53,12 @@ from topcoat_hub import (
     research_profile,
     screen_reads,
     search_gate,
+    sheet_proposals,
     step_check,
     tool_groups,
     tool_hints,
     tool_inputs,
+    tool_loading,
     web_access,
 )
 from topcoat_hub import agent_prompts as prompts
@@ -795,6 +797,11 @@ def range_hint(full: str, shown: str) -> str:
     return f"\n[lines 1-{last} of {total} shown; next range: {nxt}]"
 
 
+# machine tools with a rule of their own (file reads, the web budget, the workshop's steps): no
+# max_same_tool; the hub's own views (Akten, notes, wiki, messages ...) never count either
+SAME_TOOL_EXEMPT = ("files.read", "web.", "repo.")
+
+
 @dataclass(frozen=True)
 class Limits:
     """One run's limits (a later "Continue" starts a new run with fresh ones)."""
@@ -811,6 +818,9 @@ class Limits:
     max_repeats: int = 3
     # reads of one file (other ranges or ``find`` count) before the next one is refused as a repeat
     max_file_reads: int = 4
+    # calls of one machine tool on one node before the next is refused (live 2026-12-19, issue 2.75:
+    # 13 files.list through download folders, health.check and kuma.monitors five times each)
+    max_same_tool: int = 4
     # the most a reply may have. A finish carries the summary and every finding as JSON, so
     # this is not small: a cut-off finish was the commonest way a good run ended in bad_format
     max_output_tokens: int = 1536
@@ -1001,6 +1011,8 @@ class AgentLoop:
         self.precheck: Any = None
         # a chat check starts with the tool groups its question names (set from the settings)
         self.auto_groups = True
+        # a run with many tools starts with the clear groups, the rest on request (tool_loading)
+        self.lazy_tools = True
         # told when a task starts or ends (``started``, ``done``, ``failed``, ``canceled``), so a
         # request that waits for it can be answered (PPH-05); a failure here never fails the task
         self.lifecycle: Callable[[uuid.UUID, uuid.UUID, str], Awaitable[None]] | None = None
@@ -1261,6 +1273,12 @@ class AgentLoop:
             e.source.get("key", ""): e.ref for e in evidence if isinstance(e.source.get("key"), str)
         }
         state = _Run(task_id, user_id, caller, prompt, model, transcript, tags, seen, lim)
+        if self.lazy_tools:  # many tools: the clear ones now, the others on request
+            # the groups the person named, not the hub's long task text around the question
+            # (live 2026-12-19: an 8,000-character chat check named nearly every group, loaded
+            # 49 tools and crawled on the laptop's CPU)
+            named_by = person_text or prompt
+            state.loaded_groups = tool_loading.initial(named_by, tools, caller.application)
         state.row_model = model is None  # the row of its application picks the model and node
         state.branches.of_prompt(prompt)
         state.workshop.of_prompt(prompt)
@@ -1400,6 +1418,7 @@ class AgentLoop:
                 # the short turn after a check: only the tools of its shape, a small prompt
                 offered = [t for t in state.check_offer if t in offered] or offered
                 state.check_offer = None
+            offered = tool_loading.offer(offered, state.loaded_groups)
             try:
                 completion = await self._ask(state, offered, deadline, extra=budget_note(state))
             except NativeUnsupported as exc:
@@ -1967,7 +1986,14 @@ class AgentLoop:
                 t
                 for t in found
                 if t.get("capability") in agent_workshop.CHANGES
-                or t.get("kind") in (node_actions.NODE_ACTION, folder_releases.FOLDER_RELEASE)
+                or t.get("kind")
+                in (
+                    node_actions.NODE_ACTION,
+                    folder_releases.FOLDER_RELEASE,
+                    # a one-field change of a chord sheet (2.56; live 2026-12-20 it never reached
+                    # the chat's check, so the model said it could only read)
+                    sheet_proposals.SHEET_EDIT,
+                )
             ]
         return found
 
@@ -2315,7 +2341,55 @@ class AgentLoop:
 
     # --- a tool call -----------------------------------------------------------------------
 
+    async def _load_group(
+        self, s: "_Run", a: prompts.ToolAction, tools: list[dict[str, Any]]
+    ) -> None:
+        """A ``tools.load`` call: the hub answers it itself (tool_loading.py); no machine, no
+        evidence, and it costs no call of the budget."""
+        loaded = s.loaded_groups if s.loaded_groups is not None else set()
+        added, text = tool_loading.load(
+            (a.input or {}).get("group") if isinstance(a.input, dict) else None, tools, loaded
+        )
+        label = f"{tool_loading.LOAD_CAPABILITY} {json.dumps(a.input, ensure_ascii=False)[:80]}"
+        await self._observe(
+            s,
+            "tool" if added else "error",
+            prompts.observation(None, label, text),
+            tool={"node": tool_loading.HUB_NODE, "capability": a.capability, "input": a.input,
+                  "ok": added},
+        )  # fmt: skip
+
+    async def _same_tool_refused(
+        self, s: "_Run", a: prompts.ToolAction, info: dict[str, Any]
+    ) -> bool:
+        """Refuse a machine tool's call on a node it was called on ``max_same_tool`` times
+        (issue 2.75); True when it was refused and the step is told so."""
+        tool_key = json.dumps([a.node, a.capability])
+        if (
+            a.node in (*tool_groups.HUB_VIEWS, tool_loading.HUB_NODE)
+            or a.capability.startswith(SAME_TOOL_EXEMPT)
+            or len(s.tool_calls_of.get(tool_key, [])) < s.limits.max_same_tool
+        ):
+            return False
+        s.repeats += 1
+        refs = ", ".join(f"[{r}]" for r in s.tool_calls_of[tool_key])
+        s.same_results.append(f"another {a.capability} after {refs}")
+        await self._observe(
+            s,
+            "error",
+            f"You called {a.capability} on {a.node} {len(s.tool_calls_of[tool_key])} times "
+            f"already: see {refs}. Another call of it will not show much more. Work with what "
+            "you have, use another tool for what is still open (a measurement rather than a "
+            "listing), or finish and name what stays open.",
+            tool={**info, "ok": False, "code": "same_tool"},
+        )
+        return True
+
     async def _tool(self, s: "_Run", a: prompts.ToolAction, tools: list[dict[str, Any]]) -> None:
+        if a.capability == tool_loading.LOAD_CAPABILITY:
+            await self._load_group(s, a, tools)
+            return
+        tool_loading.note_call(a.capability, s.loaded_groups)
         notes: list[str] = []
         a.input, said_search = prompts.search_input(a.capability, a.input)
         if said_search:
@@ -2608,6 +2682,8 @@ class AgentLoop:
                 tool={**info, "ok": False, "code": "repeat"},
             )
             return
+        if await self._same_tool_refused(s, a, info):
+            return
         file_key = (
             file_read_key(a.node, a.capability, a.input) if isinstance(a.input, dict) else None
         )
@@ -2699,7 +2775,7 @@ class AgentLoop:
                 s.caller,
                 uuid.UUID(match["node_id"]),
                 a.capability,
-                a.input,
+                _with_reason(match["node_id"], a),
                 s.task_id,
                 **({"person_url": True} if vouched else {}),
                 **({"url_refusal": not_given} if not_given else {}),
@@ -2932,6 +3008,7 @@ class AgentLoop:
         s.outputs[key] = KeptOutput.kept(full, shown, a.capability in LOG_CAPABILITIES)
         if file_key:
             s.file_reads.setdefault(file_key, []).append(ev.ref)
+        s.tool_calls_of.setdefault(json.dumps([a.node, a.capability]), []).append(ev.ref)
         s.web.note_result(a.capability, result.get("output"), ev.ref, a.input)
         s.hits.note(a.capability, result.get("output"), ev.ref)
         notes += self._describe(s, a.capability, tools)
@@ -3473,6 +3550,8 @@ class _Run:
     repeats: int = 0
     thought_out: int = 0  # turns whose thinking used the whole answer budget (no answer came)
     file_reads: dict[str, list[str]] = field(default_factory=dict)  # file key -> refs of its reads
+    # [node, capability] -> refs of its calls (Limits.max_same_tool)
+    tool_calls_of: dict[str, list[str]] = field(default_factory=dict)
     changed_shown: set[str] = field(default_factory=set)  # repeats made by a hub input change
     raw_calls: set[str] = field(default_factory=set)  # call keys of inputs as the model wrote
     file_next: dict[str, int | None] = field(default_factory=dict)  # file key -> next start line
@@ -3497,6 +3576,8 @@ class _Run:
     write_nudged: bool = False
     can_write: bool = False  # a tool that prepares or makes a change is offered
     catalogue: str = ""  # Projekte: the applications a task can run in, and what they can use
+    # the tool groups offered so far (tool_loading.py); None = every tool, the run has few
+    loaded_groups: set[str] | None = None
     wrote: bool = False  # such a call went through in this run
     # the request of the run is answered (``<app>.message.send``); nothing more can be sent
     answered: bool = False
@@ -3597,3 +3678,15 @@ def _not_confirmed_yet(s: "_Run", diagnosis: dict[str, Any]) -> None:
             "the person changed the setting a moment ago: no new event yet is not confirmed, "
             "not off"
         )
+
+
+def _with_reason(node_id: str, a: prompts.ToolAction) -> dict[str, Any]:
+    """The input of a call, with the call's reason for the project tools: the native protocol takes
+    ``reason`` out of the arguments as the call's own (parse_native), but a project write needs it
+    as the reason of its Verlauf line under an Akten scope (D146), and close/reopen/merge as their
+    own field. The project tools drop it again where the schema has no such field."""
+    if node_id != str(PROJECT_NODE_ID) or not a.reason or not isinstance(a.input, dict):
+        return a.input
+    if "reason" in a.input:
+        return a.input
+    return {**a.input, "reason": a.reason}

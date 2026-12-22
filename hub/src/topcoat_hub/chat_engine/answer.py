@@ -7,12 +7,13 @@ issue command, the secretary, the hand-over, a research, the project writers). T
 
 import asyncio
 import contextlib
+import dataclasses
 import json
 import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterable
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -43,6 +44,7 @@ from topcoat_hub import (
     handoff,
     local_tools,
     offer_guard,
+    order_brief,
     project_changesets,
     project_issues,
     project_iterations,
@@ -62,7 +64,7 @@ from topcoat_hub import (
 )
 from topcoat_hub import clock as hub_clock
 from topcoat_hub.activity import CheckTrace, ThinkingTrace
-from topcoat_hub.agent_loop import CHECKLESS_APPLICATIONS, admin_frame
+from topcoat_hub.agent_loop import CHECKLESS_APPLICATIONS, Limits, admin_frame
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
@@ -1838,9 +1840,15 @@ async def _handover_targets(
                 # research with sources and a report (2026-11-13: a hand-over "to Research" went
                 # to Projekte, because Research was never offered)
                 what.insert(0, "a thorough research with sources, filed as a report")
-            if what and (template.key in secretary.targets() or template.key == AKTEN_PROGRAM):
-                # D142: only Clipper's employees take orders; Akten is offered so a question about
-                # an Akte is pointed there instead of a check without project tools
+            if template.key == "sheets":
+                # the chat reads sheets and changes one field itself; a larger rework is Sheets'
+                # own work in its own context (Lu, 2026-12-20: "beides nach Größe")
+                what.insert(
+                    0, "a larger rework of a chord sheet, prepared as one change for a click"
+                )
+            if what and template.key in secretary.targets():
+                # D142: only Clipper's employees take orders. The Akten are no target any more: the
+                # chat's own check reads and works in them (project tools, 2026-12-19)
                 out.append((template.key, ", ".join(what)))
     return tuple(out)
 
@@ -2036,6 +2044,12 @@ async def _waiting_sets(request: Request, user: CurrentUser, turn: Turn) -> list
         return [(s.title, project_changesets.summary_of(s)) for s in rows if not is_call(s)]
 
 
+def change_needs_check(keys: Iterable[str], text: str) -> bool:
+    """A message that asks to change something in the Akten starts a check when the chat has the
+    Akten tools (issue 2.74): only a check can make or prepare the change."""
+    return "project" in set(keys) and chat_tools.asks_for_change(text)
+
+
 async def _plan_check(
     request: Request, user: CurrentUser, turn: Turn, tools: str, routable: bool
 ) -> tuple[str | None, JSONResponse | None]:
@@ -2066,7 +2080,12 @@ async def _plan_check(
     loop = getattr(state.agents, "loop", None)
     if loop is not None:
         turn.actions = tuple(
-            tool_groups.apply_scope(await loop.chat_actions(Caller.of(user, "agent")), turn.scope)
+            tool_groups.apply_scope(
+                await loop.chat_actions(
+                    replace(Caller.of(user, "agent"), application=turn.application)
+                ),
+                turn.scope,
+            )
         )
     turn.internet_node = tool_groups.pick_web_node(available)
     # the user may search the web but switched the internet off here: say so, so the assistant
@@ -2183,6 +2202,10 @@ async def _plan_check(
         # "gib mir die Freigabekarte": only a check can propose a release, a plain answer can
         # only say it cannot make cards (live D137, attempt 3)
         return "detected", None
+    if change_needs_check(keys, turn.last_user_text):
+        # "Füge in meiner Akte … hinzu": only a check holds the Akten tools; left to the model a
+        # 9B answered "I can only read" without one (issue 2.74)
+        return "detected", None
     if await _can_decide(request, turn):
         turn.decide, turn.decide_groups = True, tool_groups.labels(keys)
         turn.decide_keys = tuple(k for k in keys if k != tool_groups.WEB)
@@ -2231,7 +2254,10 @@ async def _offline_line(request: Request, user: CurrentUser, turn: Turn, tools: 
     if loop is not None and any(
         a.get("kind") == folder_releases.FOLDER_RELEASE
         for a in tool_groups.apply_scope(
-            await loop.chat_actions(Caller.of(user, "agent")), turn.scope
+            await loop.chat_actions(
+                replace(Caller.of(user, "agent"), application=turn.application)
+            ),
+            turn.scope,
         )
     ):
         return None  # a connected node makes the card: the check proposes it
@@ -2260,7 +2286,7 @@ async def _machines(state: Any, available: list[dict[str, Any]]) -> set[str]:
 # The most of the check's results put in front of the answer (about 1500 tokens).
 CHECK_BLOCK_CHARS = 6000
 # applications whose checks write text into a proposal, and the room one call gets for it
-WRITING_APPLICATIONS = frozenset({"project", "dev"})
+WRITING_APPLICATIONS = frozenset({"project", "dev", "chat"})
 WRITE_OUTPUT_TOKENS = 4096
 
 
@@ -2352,6 +2378,11 @@ async def _secretary_route(
     if chat_tools.asks_for_release(turn.last_user_text):
         # "gib mir die Freigabekarte": the check of this chat proposes the card (#820); a task
         # handed on answered "I cannot create release cards" (live D137)
+        return None
+    if chat_tools.asks_for_change(turn.last_user_text):
+        # "füge in meiner Akte ... hinzu", "setz den Kapo auf 2": the chat prepares the change as
+        # a card; the 9B routing model handed such messages to Administration, which only reads
+        # (live 2026-12-19, issue 2.69)
         return None
     if await _waiting_releases(request, user, turn):
         # a folder released by a click waits for this conversation's next check, which is told
@@ -2499,6 +2530,9 @@ SECRETARY_SAY = {
         "ask": " Ask me “how far is it?” any time.",
         "held": " It is not in the queue yet ({reason}).",
         "failed": "I could not hand this on ({reason}). Please ask {who} directly.",
+        "brief_ask": "Before I hand this to {who}, I need to know:",
+        "goal": "Goal",
+        "scope": "Scope",
     },
     "de": {
         "handed": "Ich habe das an {who} weitergegeben: „{topic}“.",
@@ -2506,8 +2540,136 @@ SECRETARY_SAY = {
         "ask": " Frag mich jederzeit „wie weit ist es?“.",
         "held": " Es ist noch nicht in der Warteschlange ({reason}).",
         "failed": "Ich konnte das nicht weitergeben ({reason}). Frag bitte {who} direkt.",
+        "brief_ask": "Bevor ich das an {who} gebe, brauche ich noch:",
+        "goal": "Ziel",
+        "scope": "Umfang",
     },
 }
+
+
+# what an order still lacks, said to the person when the model asked nothing itself (D149)
+BRIEF_FIELD_SAY = {
+    "en": {
+        "goal": "what should come out of it",
+        "scope": "what exactly it is about",
+        "instructions": "what exactly should be done",
+        "keep": "what should stay as it is",
+        "examples": "an example",
+        "acceptance": "how we check the result",
+    },
+    "de": {
+        "goal": "was am Ende herauskommen soll",
+        "scope": "worum genau es geht",
+        "instructions": "was genau getan werden soll",
+        "keep": "was so bleiben soll",
+        "examples": "ein Beispiel",
+        "acceptance": "woran wir das Ergebnis prüfen",
+    },
+}
+
+
+class _AskFirst(Exception):
+    """The order needs the person's answer before it goes out (D149)."""
+
+    def __init__(self, asked: list[str]) -> None:
+        super().__init__("ask first")
+        self.asked = asked
+
+
+BRIEF_READ_SECONDS = 240.0  # the chat's reading run before it writes an order (D149)
+BRIEF_READ_TURNS = 4  # its model turns and tool calls: find the thing, read it, done
+BRIEF_EVIDENCE_CHARS = 3000  # of one piece of evidence in the material
+
+
+async def _brief_material(
+    request: Request, user: CurrentUser, turn: Turn, decision: secretary.Route, contract: Any
+) -> str:
+    """What the order is about, read by a short run of the chat with the employee's tools (for
+    Sheets: the sheet), as its summary and the evidence it read; "" when nothing could be read."""
+    state = services(request)
+    prompt = (
+        "Read what this order is about and report its relevant content with quotes; change "
+        f"nothing.\nOrder: {decision.topic}\nThe person wrote: {turn.last_user_text}"
+    )
+    try:
+        task = await state.agents.start(
+            user,
+            prompt,
+            turn.pinned,
+            origin="chat",
+            # a look, not a task: find it and read it (live 2026-12-20 on the laptop the whole run
+            # took longer than the wait, and the brief was written without the sheet)
+            limits=Limits(
+                max_turns=BRIEF_READ_TURNS,
+                max_tool_calls=BRIEF_READ_TURNS,
+                time_budget_seconds=BRIEF_READ_SECONDS,
+            ),
+            scope={"groups": list(contract.groups)},
+            conversation_id=turn.conversation_id,
+            person_text=turn.person_text,
+        )
+    except AgentError:
+        return ""
+    done = await state.agents.wait(user.uuid, task.id, BRIEF_READ_SECONDS)
+    if done is None:
+        return ""
+    if done.status in ("queued", "running"):  # what it read so far is the material
+        with contextlib.suppress(Exception):
+            await state.agents.cancel(user.uuid, task.id)
+    async with state.sessionmaker() as db:
+        evidence = list(await AgentStore(db, user.uuid).evidence(task.id))
+    summary = str((done.diagnosis or {}).get("summary") or done.summary or "").strip()
+    lines = [f"{e.ref}: {e.excerpt[:BRIEF_EVIDENCE_CHARS]}" for e in evidence if e.excerpt]
+    return "\n\n".join(p for p in (summary, "\n".join(lines)) if p)
+
+
+async def _brief_step(
+    request: Request, user: CurrentUser, turn: Turn, decision: secretary.Route, contract: Any
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """D149: the chat settles what an order needs before it hands it on. ``(brief, [])`` when the
+    order is concrete, ``(None, questions)`` when the person has to settle something first, and
+    ``(None, [])`` when no brief could be made (the order then goes out as before)."""
+    required = contract.brief_required()
+    if not required:
+        return None, []
+    try:
+        material = (
+            await _brief_material(request, user, turn, decision, contract)
+            if contract.brief_reads_first()
+            else ""
+        )
+    except Exception:  # what could not be read leaves the brief to the message alone
+        log.info("secretary: the order's material was not read", exc_info=True)
+        material = ""
+    earlier = [
+        f"{role}: {' '.join(text.split())[:SECRETARY_TURN_CHARS]}"
+        for role, text in turn.history[:-1][-SECRETARY_TURNS:]
+    ]
+    try:
+        prepared = await order_brief.prepare(
+            services(request).gateway, turn.requested, contract.title("en"),
+            contract.brief_hint("en"), required, turn.last_user_text, "\n".join(earlier),
+            decision.topic, decision.questions, material,
+        )  # fmt: skip
+    except Exception:  # no brief is no failure: the order goes out as before
+        log.info("secretary: no brief for the order", exc_info=True)
+        return None, []
+    if prepared is None:
+        return None, []
+    missing = order_brief.missing(prepared.brief, required)
+    if prepared.ask or missing:
+        fields = BRIEF_FIELD_SAY[hub_language(turn.language, turn.last_user_text)]
+        asked = list(prepared.ask) or [fields[f] for f in missing]
+        return None, asked
+    return prepared.brief, []
+
+
+def _brief_lines(say: dict[str, Any], brief: dict[str, Any] | None) -> str:
+    """Goal and scope of an order that went out, so the person sees what was handed on."""
+    if not brief:
+        return ""
+    lines = [f"{say[k]}: {brief[k]}" for k in ("goal", "scope") if brief.get(k)]
+    return "\n" + "\n".join(lines) if lines else ""
 
 
 async def _secretary_events(
@@ -2540,7 +2702,16 @@ async def _secretary_events(
             getattr(state, "proposals", None),
         )
         refused = state.gateway.pin_refusal(turn.pin, decision.to)
+        brief, asked = (
+            (None, [])
+            if refused or contract is None
+            else await _brief_step(request, user, turn, decision, contract)
+        )
+        if brief:  # the chat answered the router's questions itself
+            decision = dataclasses.replace(decision, questions=())
         try:
+            if asked:  # nothing goes out before the person settled it (D149)
+                raise _AskFirst(asked)
             if refused:  # the worker's row keeps the pinned node free: no run that fails later
                 raise ValueError(refused)
             filed = (
@@ -2553,7 +2724,10 @@ async def _secretary_events(
                 chat_message_id=turn.message_id,
                 model=turn.pinned,  # the worker's run keeps the pin (not a stand-in of the answer)
                 project_id=filed,  # D138 step 5: the order goes into the Akte the turn is filed in
+                brief=brief,
             )  # fmt: skip
+        except _AskFirst as ask:
+            text = say["brief_ask"].format(who=who) + "\n" + "\n".join(f"- {q}" for q in ask.asked)
         except (ValueError, ProjectError) as exc:
             text = say["failed"].format(reason=str(exc)[:200], who=who)
         else:
@@ -2561,6 +2735,7 @@ async def _secretary_events(
                 text = say["failed"].format(reason=handed.reason[:200], who=who)
             else:
                 text = say["handed"].format(who=who, topic=decision.topic)
+                text += _brief_lines(say, brief)
                 # an order of an Akte reports by default (D138 step 5): promise what happens
                 reports = decision.report_when_done or await secretary.reports_by_default(
                     state.sessionmaker, user.uuid, handed.order
@@ -3143,6 +3318,18 @@ async def _checked_answer(
             yield chat.sse("progress_done", {"message_id": progress_id})
             progress_id = None
         card = report.build(check.result.task, check.result.evidence, error=check.result.error)
+        if (
+            check.task_id is not None
+            and turn.application == "chat"
+            and turn.conversation_id is not None
+            and turn.message_id is not None
+        ):
+            # an Akte the check read keeps this turn out of the memory (D138 step 5)
+            async with state.sessionmaker() as db:
+                await akten.record_reads_of_task(
+                    db, user.uuid, check.task_id, turn.conversation_id, turn.message_id
+                )
+                await db.commit()
         pointer = None
         if research and check.task_id is not None:
             pointer = await _filed_pointer(
@@ -3158,7 +3345,11 @@ async def _checked_answer(
             yield chat.sse("bubble", {"message": message_view(row)})
         prepared: list[Any] = []
         waiting: list[Any] = []  # what waits for the person's click: single changes and sets
-        if card is not None and check.task_id is not None and turn.application == "project":
+        if (
+            card is not None
+            and check.task_id is not None
+            and turn.application in ("project", "chat")
+        ):
             prepared, waiting = await _prepared_changes(
                 state.sessionmaker, state.settings.hub_timezone, user.uuid, check.task_id
             )

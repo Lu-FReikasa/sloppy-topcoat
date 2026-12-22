@@ -35,8 +35,9 @@ GOAL_MAX = 300
 # the brief the chat model writes for the run: what the run needs from the conversation
 BRIEF_MAX = 4000
 # the groups every check may read: cheap, and the evidence needs them (the notes, Topcoat itself
-# and its wiki - the wiki only where the application's ceiling has it: Projekte and Verwaltung)
-ALWAYS = ("topcoat", "notes", "wiki", "sheets")
+# and its wiki - the wiki only where the application's ceiling has it: Projekte and Verwaltung) and
+# the Akten (2026-12-19: the chat's check reads them; a profile line until loaded, D147)
+ALWAYS = ("topcoat", "notes", "wiki", "sheets", "project")
 _WINDOW = re.compile(r"^(\d{1,4})\s*([mhd])$")
 _MINUTES = {"m": 1, "h": 60, "d": 1440}
 _MIN_WINDOW = 15  # minutes

@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "properties": {
     "$schema": {"type": "string"},
-    "key": {"enum": ["assistant", "research", "dev", "admin", "project"]},
+    "key": {"enum": ["assistant", "research", "dev", "admin", "project", "sheets"]},
     "title_de": {"type": "string", "minLength": 1},
     "title_en": {"type": "string", "minLength": 1},
     "purpose": {
@@ -81,7 +81,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "to": {"enum": ["assistant", "research", "dev", "admin", "project"]},
+          "to": {"enum": ["assistant", "research", "dev", "admin", "project", "sheets"]},
           "for_de": {"type": "string", "minLength": 1},
           "for_en": {"type": "string", "minLength": 1}
         },
@@ -113,7 +113,7 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "to": {"enum": ["research", "dev", "admin", "project"]},
+              "to": {"enum": ["research", "dev", "admin", "project", "sheets"]},
               "type": {"type": "string", "pattern": "^assistant\\.[a-z_]+$"},
               "say_de": {"type": "string", "minLength": 1},
               "say_en": {"type": "string", "minLength": 1}
@@ -130,7 +130,18 @@
       },
       "required": ["routing", "hands_on", "never_knows_de", "never_knows_en", "reports"]
     },
-    "programs": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9_]+$"}}
+    "programs": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9_]+$"}},
+    "brief": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required": {"type": "array", "items": {"enum": ["goal", "scope", "instructions", "keep", "examples", "acceptance"]}, "uniqueItems": true},
+        "hint_en": {"type": "string", "minLength": 1},
+        "hint_de": {"type": "string", "minLength": 1},
+        "read_first": {"description": "The chat reads what the order is about with this employee's tools before it writes the order (D149); off for employees whose reading is the work itself (Research, Administration)", "type": "boolean"}
+      },
+      "required": ["required", "hint_en", "hint_de"]
+    }
   },
   "required": [
     "key", "title_de", "title_en", "purpose", "intro", "rules", "drops", "tasks", "tools",

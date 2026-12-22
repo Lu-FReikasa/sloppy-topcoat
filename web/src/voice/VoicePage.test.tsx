@@ -140,7 +140,7 @@ describe("Voice page (D127 V5)", () => {
 
   it("has no details for a person who is not an admin, and says when no machine holds live talks", async () => {
     setup({ dialogue: false });
-    expect(await screen.findByText(/Gerade hält keine Maschine Live-Gespräche/)).toBeTruthy();
+    expect(await screen.findByText(/Gerade hält kein Node Live-Gespräche/)).toBeTruthy();
     expect((screen.getByRole("button", { name: /Sprechen/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText(/Details des Live-Gesprächs/)).toBeNull();
   });

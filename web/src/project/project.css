@@ -18,6 +18,31 @@
   grid-row: 1;
 }
 
+.project-projects-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.project-projects-head h2 {
+  flex: 1;
+}
+
+.project-add {
+  min-width: 1.8rem;
+  padding: 0 0.4rem;
+  font-size: 1.1rem;
+  line-height: 1.6rem;
+}
+
+.project-badge {
+  font-size: 0.75rem;
+  padding: 0 0.35rem;
+  border-radius: 0.6rem;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  opacity: 0.8;
+}
+
 .project-tree {
   grid-column: 2;
   grid-row: 1;
@@ -136,9 +161,13 @@
   padding: 0.25rem;
   /* opaque in every look: the Schreibtisch's surface is a translucent wash over its paper */
   background-color: var(--paper, var(--surface, Canvas));
-  background-image: linear-gradient(var(--surface, transparent), var(--surface, transparent));
+  background-image: linear-gradient(
+    var(--surface, transparent),
+    var(--surface, transparent)
+  );
   color: inherit;
-  border: 1px solid var(--border, color-mix(in srgb, currentColor 25%, transparent));
+  border: 1px solid
+    var(--border, color-mix(in srgb, currentColor 25%, transparent));
   border-radius: 6px;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
 }
@@ -590,15 +619,153 @@
   gap: 0.4rem;
 }
 
+/* A6: the column limits sit in the "View" menu, one row per column */
 .project-wip {
-  display: inline-flex;
-  align-items: center;
+  display: grid;
   gap: 0.25rem;
-  font-size: 0.75rem;
+  margin: 0.25rem 0 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 4px;
+  font-size: 0.8rem;
+}
+
+.project-wip label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 .project-wip input {
-  width: 3.2rem;
+  width: 3.6rem;
+}
+
+/* A2: one head row for an Akte: "+ New" · search · "View ▾" */
+.project-headrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.4rem 0.5rem;
+  margin: 0.4rem 0;
+}
+
+.project-search {
+  flex: 1 1 14rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.project-search > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.project-search-clear,
+.project-search-help {
+  min-width: 1.8rem;
+  padding: 0 0.4rem;
+}
+
+.project-addmenu,
+.project-viewmenu {
+  position: relative;
+}
+
+.project-addmenu > summary,
+.project-viewmenu > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.project-addmenu > summary::-webkit-details-marker,
+.project-viewmenu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.project-addmenu[open] > summary,
+.project-viewmenu[open] > summary {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.project-addmenu-body,
+.project-viewmenu-body {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  z-index: 20;
+  display: grid;
+  gap: 0.5rem;
+  width: min(24rem, 90cqi);
+  padding: 0.6rem;
+  background-color: var(--paper, var(--surface, Canvas));
+  background-image: linear-gradient(
+    var(--surface, transparent),
+    var(--surface, transparent)
+  );
+  border: 1px solid
+    var(--border, color-mix(in srgb, currentColor 25%, transparent));
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+}
+
+.project-addmenu-body {
+  left: 0;
+  width: min(32rem, 90cqi);
+}
+
+.project-viewmenu-body {
+  right: 0;
+}
+
+.project-viewmenu-body > label {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.project-viewmenu-body .project-switch {
+  margin: 0;
+}
+
+/* A1: the card's "⋯" in its top right corner, small */
+.project-card {
+  position: relative;
+}
+
+.project-card > .project-menu {
+  position: absolute;
+  top: 0.15rem;
+  right: 0.15rem;
+}
+
+/* shown on hover and while the card holds the focus (Tab reaches it after the card's title):
+   ninety cards are not ninety buttons to the eye */
+.project-card > .project-menu > .project-menu-button {
+  min-width: 1.6rem;
+  padding: 0 0.25rem;
+  font-size: 0.95rem;
+  visibility: hidden;
+}
+
+.project-card:hover > .project-menu > .project-menu-button,
+.project-card:focus-within > .project-menu > .project-menu-button,
+.project-card > .project-menu > .project-menu-button[aria-expanded="true"] {
+  visibility: visible;
+}
+
+@media (hover: none) {
+  .project-card > .project-menu > .project-menu-button {
+    visibility: visible;
+  }
+}
+
+.project-card > .project-open {
+  padding-right: 1.8rem;
 }
 
 .project-card {
@@ -1267,4 +1434,87 @@
   align-items: center;
   gap: 0.5rem;
   margin: 0.5rem 0 0.75rem;
+}
+
+/* "Waiting for you": what needs the person's click, one card each (ApprovalsPage.tsx) */
+.project-row-approvals {
+  font-weight: 600;
+}
+.project-count {
+  margin-left: auto;
+  padding: 0 0.45em;
+  border-radius: 1em;
+  background: var(--ok);
+  color: var(--on-ok);
+  font-size: 0.85em;
+  font-weight: 700;
+}
+.approvals {
+  max-width: 60rem;
+}
+.approvals-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.approval-card {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0.75rem 1rem;
+}
+.approval-card.is-stale {
+  opacity: 0.7;
+}
+.approval-title {
+  font-weight: 600;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.approval-files {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+.approval-plus {
+  color: var(--ok);
+}
+.approval-minus {
+  color: var(--warn);
+}
+.approval-tests,
+.approval-why {
+  color: var(--muted);
+}
+.approval-diff {
+  max-height: 24rem;
+  overflow: auto;
+  font-size: 0.85em;
+}
+.approval-actions {
+  margin-top: 0.5rem;
+}
+
+/* A5: planning and execution of a task, folded under the text */
+.project-fold {
+  margin: 0.4rem 0;
+}
+
+.project-fold > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.2rem 0;
+}
+
+.project-due {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.project-column-hint {
+  margin: 0;
+  font-size: 0.75rem;
 }

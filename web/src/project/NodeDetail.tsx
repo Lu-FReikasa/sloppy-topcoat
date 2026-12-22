@@ -154,6 +154,11 @@ export function NodeDetail({
     if (Object.keys(patch).length > 0) onSave(patch);
   };
 
+  const canRun =
+    isTask && !!onRun && (node.status === "todo" || node.status === "blocked");
+  const canComplete =
+    isTask && node.status !== "done" && node.status !== "dropped";
+
   return (
     <div className="project-detail" aria-label={t("project.detail")}>
       <h3>
@@ -161,6 +166,31 @@ export function NodeDetail({
         <AppBadge application={node.application} mode={node.mode} />
       </h3>
       <p className="project-muted">{node.ref}</p>
+      {/* A5 (2026-12-18d): first the action that is due now, then the text, then planning and
+          execution folded away */}
+      {isIssue(node) ? (
+        <IssuePanel
+          api={api}
+          task={node}
+          onChanged={onChanged}
+          onError={onError}
+        />
+      ) : (
+        (canRun || canComplete) && (
+          <div className="project-actions project-due">
+            {canRun && (
+              <button type="button" onClick={() => onRun?.(node)}>
+                {t("project.runNode")}
+              </button>
+            )}
+            {canComplete && (
+              <button type="button" onClick={() => onComplete(node)}>
+                {t("project.complete")}
+              </button>
+            )}
+          </div>
+        )
+      )}
       <label>
         {t("project.nodeTitle")}
         <input
@@ -213,118 +243,130 @@ export function NodeDetail({
               ))}
             </select>
           </label>
-          <RunFields draft={run} onChange={setRun} />
-          <fieldset className="project-extra">
-            <legend>{t("project.dates")}</legend>
-            {(
-              [
-                ["fieldStart", start, setStart],
-                ["fieldDue", due, setDue],
-                ["fieldEnd", end, setEnd],
-              ] as const
-            ).map(([key, value, set]) => (
-              <div key={key} className="project-bar">
-                <label>
-                  {t(`project.${key}`)}
-                  <input
-                    type="datetime-local"
-                    value={value}
-                    onChange={(e) => set(e.target.value)}
-                  />
-                </label>
-                <button type="button" onClick={() => set("")} disabled={!value}>
-                  {t("project.clearDate")}
-                </button>
-              </div>
-            ))}
-            <label>
-              {t("project.fieldPriority")}
-              <select
-                value={priority}
-                onChange={(e) => setPriority(Number(e.target.value))}
-              >
-                {[0, 1, 2, 3, 4, 5].map((p) => (
-                  <option key={p} value={p}>
-                    {p} · {t(`project.priorityLevels.${p}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t("project.fieldPercent")}
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={percent}
-                onChange={(e) => setPercent(Number(e.target.value))}
-              />
-            </label>
-            <label>
-              {t("project.fieldEstimate")}
-              <input
-                type="number"
-                min={0}
-                value={estimate}
-                onChange={(e) => setEstimate(e.target.value)}
-              />
-            </label>
-            <label className="project-bar">
-              <input
-                type="checkbox"
-                checked={milestone}
-                onChange={(e) => setMilestone(e.target.checked)}
-              />
-              {t("project.milestone")}
-            </label>
-            <label className="project-bar">
-              <input
-                type="checkbox"
-                checked={favorite}
-                onChange={(e) => setFavorite(e.target.checked)}
-              />
-              {t("project.favorite")}
-            </label>
-            <div className="project-bar">
+          <details className="project-fold">
+            <summary>{t("project.planningFold")}</summary>
+            <fieldset className="project-extra">
+              <legend>{t("project.dates")}</legend>
+              {(
+                [
+                  ["fieldStart", start, setStart],
+                  ["fieldDue", due, setDue],
+                  ["fieldEnd", end, setEnd],
+                ] as const
+              ).map(([key, value, set]) => (
+                <div key={key} className="project-bar">
+                  <label>
+                    {t(`project.${key}`)}
+                    <input
+                      type="datetime-local"
+                      value={value}
+                      onChange={(e) => set(e.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => set("")}
+                    disabled={!value}
+                  >
+                    {t("project.clearDate")}
+                  </button>
+                </div>
+              ))}
+              <label>
+                {t("project.fieldPriority")}
+                <select
+                  value={priority}
+                  onChange={(e) => setPriority(Number(e.target.value))}
+                >
+                  {[0, 1, 2, 3, 4, 5].map((p) => (
+                    <option key={p} value={p}>
+                      {p} · {t(`project.priorityLevels.${p}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t("project.fieldPercent")}
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={percent}
+                  onChange={(e) => setPercent(Number(e.target.value))}
+                />
+              </label>
+              <label>
+                {t("project.fieldEstimate")}
+                <input
+                  type="number"
+                  min={0}
+                  value={estimate}
+                  onChange={(e) => setEstimate(e.target.value)}
+                />
+              </label>
               <label className="project-bar">
                 <input
                   type="checkbox"
-                  checked={repeatOn}
-                  onChange={(e) => setRepeatOn(e.target.checked)}
+                  checked={milestone}
+                  onChange={(e) => setMilestone(e.target.checked)}
                 />
-                {t("project.repeat")}
+                {t("project.milestone")}
               </label>
-              {repeatOn && (
-                <>
-                  <span>{t("project.repeatEvery")}</span>
+              <label className="project-bar">
+                <input
+                  type="checkbox"
+                  checked={favorite}
+                  onChange={(e) => setFavorite(e.target.checked)}
+                />
+                {t("project.favorite")}
+              </label>
+              <div className="project-bar">
+                <label className="project-bar">
                   <input
-                    type="number"
-                    min={1}
-                    max={1000}
-                    aria-label={t("project.repeatEvery")}
-                    value={every}
-                    onChange={(e) =>
-                      setEvery(Math.max(1, Number(e.target.value)))
-                    }
+                    type="checkbox"
+                    checked={repeatOn}
+                    onChange={(e) => setRepeatOn(e.target.checked)}
                   />
-                  <select
-                    aria-label={t("project.repeat")}
-                    value={unit}
-                    onChange={(e) => setUnit(e.target.value as typeof unit)}
-                  >
-                    {UNITS.map((u) => (
-                      <option key={u} value={u}>
-                        {t(`project.repeatUnits.${u}`)}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              )}
-              {!repeatOn && (
-                <span className="project-muted">{t("project.repeatNone")}</span>
-              )}
-            </div>
-          </fieldset>
+                  {t("project.repeat")}
+                </label>
+                {repeatOn && (
+                  <>
+                    <span>{t("project.repeatEvery")}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={1000}
+                      aria-label={t("project.repeatEvery")}
+                      value={every}
+                      onChange={(e) =>
+                        setEvery(Math.max(1, Number(e.target.value)))
+                      }
+                    />
+                    <select
+                      aria-label={t("project.repeat")}
+                      value={unit}
+                      onChange={(e) => setUnit(e.target.value as typeof unit)}
+                    >
+                      {UNITS.map((u) => (
+                        <option key={u} value={u}>
+                          {t(`project.repeatUnits.${u}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+                {!repeatOn && (
+                  <span className="project-muted">
+                    {t("project.repeatNone")}
+                  </span>
+                )}
+              </div>
+            </fieldset>
+          </details>
+          <details className="project-fold">
+            <summary>{t("project.executionFold")}</summary>
+            <RunFields draft={run} onChange={setRun} />
+          </details>
         </>
       )}
       <div className="project-actions">
@@ -339,23 +381,8 @@ export function NodeDetail({
             {saveNotice.text}
           </span>
         )}
-        {isTask && node.status !== "done" && node.status !== "dropped" && (
-          <button type="button" onClick={() => onComplete(node)}>
-            {t("project.complete")}
-          </button>
-        )}
-        {isTask &&
-          onRun &&
-          (node.status === "todo" || node.status === "blocked") && (
-            <button type="button" onClick={() => onRun(node)}>
-              {t("project.runNode")}
-            </button>
-          )}
       </div>
 
-      {isIssue(node) && (
-        <IssuePanel api={api} task={node} onChanged={onChanged} onError={onError} />
-      )}
       {isTask && !isIssue(node) && !isSubtask(node) && (
         <LargeTaskPanel
           api={api}

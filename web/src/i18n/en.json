@@ -253,6 +253,8 @@
     "no_capabilities": "There is no capability you may run on a connected tool node. Is a tool node connected, and did an admin grant you its capabilities?",
     "too_many_tasks": "Too many tasks are running. Wait or cancel one.",
     "busy": "All places for your programs are taken. Wait for a run to finish or stop one, then try again.",
+    "base_changed": "This fix was made on an older state of the hub. Have it made again, then roll it out.",
+    "already_live": "The hub already runs a fix of this issue. A further fix of the same issue goes through the maintainer.",
     "busyRunning": "Something of this kind is already running. Try again when it has finished.",
     "not_resumable": "Only a stopped, failed or cut-off task can continue.",
     "agent_disabled": "The agent is switched off on this hub.",
@@ -1066,12 +1068,16 @@
     "grantsSave": "Save",
     "grantsSaved": "Saved",
     "cap": {
+      "unraid": {
+        "array": "State of the Unraid array: parity check or rebuild with its progress, mover, and each disk with temperature, errors and fill level."
+      },
       "system": {
         "info": "Host name, OS, kernel, uptime, load, CPUs, RAM and swap of this machine.",
         "memory": "What the RAM is spent on: programs, cache, kernel, swap, ZFS ARC and the processes that hold the most."
       },
       "disk": {
-        "usage": "Usage of every mounted data file system (size, used, free, inodes), fullest first."
+        "usage": "Usage of every mounted data file system (size, used, free, inodes), fullest first.",
+        "throughput": "How fast this machine reads one file of a released folder (MB/s), with the wait until a sleeping disk has spun up."
       },
       "docker": {
         "ps": "Containers of this Docker host with state, health, restarts and start time.",
@@ -1105,7 +1111,8 @@
         "expiry": "TLS certificates of the configured services: issuer, expiry date, days left and whether the chain is valid."
       },
       "net": {
-        "check": "Reachability of the configured hosts from this node: DNS, ping and ports."
+        "check": "Reachability of the configured hosts from this node: DNS, ping and ports.",
+        "speed": "Internet speed of this machine: latency, download and upload, measured against Cloudflare's speed test (about 60 MB of traffic)."
       },
       "inventory": {
         "snapshot": "What runs on this machine, for the hub's inventory: host facts, Docker containers and systemd services."
@@ -1343,7 +1350,7 @@
       "knowledge_hit_chars": "Characters of one knowledge hit the model reads.",
       "agent_staged": "Plan a chat check in steps, each step with a fresh context.",
       "agent_stage_calls": "Tool calls of one working step of a check in steps.",
-      "issue_project": "The project (by title) that issues from the running system are filed in.",
+      "issue_project": "The case (by title) that issues from the running system are filed in.",
       "memory_halflife_dev_days": "Days after which a note of the Development application is half as reliable.",
       "programs_loop_ceiling": "The most rounds any loop of a block program runs, its own count included (0 = no ceiling).",
       "programs_time_budget_seconds": "Seconds one block program run may take, its investigation rounds included (0 = no limit).",
@@ -1351,7 +1358,10 @@
       "voice_background_after_seconds": "Seconds the live voice waits for the first sentence of an answer; after that the answer goes on in the background and is announced when it is done (0 = always wait).",
       "voice_route_hold_ms": "Milliseconds the live voice holds the speech model's answer while it decides whether the agent takes the utterance (0 = no hold: both may answer).",
       "voice_pause_ms": "Milliseconds of quiet that end an utterance of the person in the live voice."
-    }
+    },
+    "saveBar": "Unsaved changes",
+    "discard": "Discard",
+    "changedCount": "Changed values: {{count}}"
   },
   "serverScope": {
     "hint": {
@@ -2287,6 +2297,8 @@
       "first_free_house": "the first house model that can take it now ({{node}})",
       "first_listed": "no node of row {{row}} can take it now: the first one",
       "first_listed_house": "no house model can take it now: the first one",
+      "wake_first": "the first of row {{row}}: {{node}} is asleep and is woken",
+      "wake_first_house": "the first house model: {{node}} is asleep and is woken",
       "default": "no row decides for {{role}}: the hub's default model",
       "api": "requests of the /v1 gateway name their model",
       "embed": "embeddings: the nodes of this row first, else the workers, then the rest",
@@ -2799,7 +2811,7 @@
     "archive": "Archive",
     "archived": "This is archived.",
     "scope": "Grants for the agent",
-    "scopeHelp": "What the project agent may do in this project. Anything not set is not allowed.",
+    "scopeHelp": "What the case agent may do in this case. Anything not set is not allowed.",
     "scopeNever": "Never allowed: pushing, merging, applying updates, deploying, deleting.",
     "scopeSaved": "The grants are saved.",
     "saveScope": "Save grants",
@@ -2814,7 +2826,7 @@
       "research": "Research",
       "dev": "Development",
       "admin": "Administration",
-      "project": "This project"
+      "project": "This case"
     },
     "actions": {
       "request_report": "request a report",
@@ -2896,7 +2908,7 @@
     "messageKinds": {
       "request": "Request",
       "result": "Result",
-      "order": "Project order"
+      "order": "Build order"
     },
     "confirm": "Confirm",
     "decline": "Decline",
@@ -2912,11 +2924,32 @@
     "viewBoard": "Board",
     "viewSwitch": "View",
     "today": "Today",
+    "approvals": {
+      "title": "Waiting for you",
+      "nav": "Waiting for you",
+      "intro": "Only what needs your click: fixes that passed the workshop and changes the agents propose.",
+      "loading": "Loading …",
+      "empty": "Nothing waits for you.",
+      "fixes": "Fixes to roll out",
+      "changeSets": "Changes the agents propose",
+      "files": "Files it changes",
+      "tests": "Workshop",
+      "testsPassed": "passed",
+      "diff": "Show the diff",
+      "rollout": "Roll out onto the hub",
+      "queued": "{{number}} is queued; the hub restarts in a few seconds.",
+      "stale": "{{count}} older proposals (more than a week) are not shown.",
+      "why": {
+        "base_changed": "Made on an older state of the hub: it is made again before it can be rolled out.",
+        "already_live": "The hub already runs a fix of this issue.",
+        "other": "Cannot be rolled out from here."
+      }
+    },
     "todayTitle": "Today",
     "todayEmpty": "Nothing is due. Enjoy the day.",
     "overdue": "Overdue",
     "dueToday": "Due today",
-    "openInProject": "Open in its project",
+    "openInProject": "Open in its case",
     "filterLabel": "Filter",
     "filterPlaceholder": "for example: status = in_review && priority >= 3",
     "filterApply": "Apply",
@@ -3074,11 +3107,11 @@
     "timelineKind": "Kind",
     "timelineAllKinds": "Everything",
     "timelineNode": "Entry",
-    "timelineAllNodes": "The whole project",
+    "timelineAllNodes": "The whole case",
     "timelineActor": "Made by",
     "timelineAllActors": "Everybody",
     "kindGroups": {
-      "project": "The project",
+      "project": "The case",
       "node": "Entries and their status",
       "text": "Texts",
       "report": "Reports and questions",
@@ -3170,7 +3203,7 @@
     },
     "ganttHint": "Drag a bar to move the task, or focus it and use the arrow keys (with Shift: a week). An arrow leads from what a task waits for to the task.",
     "ganttNoDate": "no date",
-    "ganttOutside": "{{count}} tasks wait for something that is not on this chart (another project, or no date).",
+    "ganttOutside": "{{count}} tasks wait for something that is not on this chart (another case, or no date).",
     "settingsEntry": "Reminders and time",
     "settingsTitle": "Reminders and time",
     "tzLabel": "Time zone",
@@ -3190,17 +3223,17 @@
     "exportZip": "Export (Markdown, zip)",
     "exported": "The export was made.",
     "templates": "Templates",
-    "templatesEmpty": "No templates yet. Save a project as a template from its page.",
+    "templatesEmpty": "No templates yet. Save a case as a template from its page.",
     "saveTemplate": "Save as template",
     "templateName": "Name of the template",
     "templateSaved": "Template saved.",
     "templateNodes": "{{count}} entries",
     "templateDates": "with dates",
-    "fromTemplate": "New project from this template",
-    "newProjectTitle": "Title of the new project",
+    "fromTemplate": "New case from this template",
+    "newProjectTitle": "Title of the new case",
     "startAt": "The earliest date falls on",
-    "startHelp": "Leave it empty and the new project has no dates.",
-    "createFromTemplate": "Create the project",
+    "startHelp": "Leave it empty and the new case has no dates.",
+    "createFromTemplate": "Create the case",
     "deleteTemplate": "Delete template",
     "templateDeleted": "Template deleted.",
     "templateFrom": "From {{name}}",
@@ -3264,6 +3297,15 @@
     },
     "chainRounds": "Rounds: {{count}}",
     "mandateUses": "Uses: {{count}}",
+    "aktenScope": {
+      "title": "Akten scope",
+      "covers": "Agents may change the entries of the open Akten in “{{ablage}}” and add reports without asking each time. Every change stands in the Akte's history with the agent's reason.",
+      "notCovered": "Not covered: deleting or archiving entries; creating, moving, closing, reopening or merging Akten; other Ablagen; closed Akten.",
+      "purpose": "Purpose (optional)",
+      "give": "Give the Akten scope",
+      "active": "Active until {{date}}, used {{count}} times.",
+      "branchless": "Akten scope"
+    },
     "setNoChange": "Changes nothing: the node already looks like this.",
     "setFields": {
       "title": "Title",
@@ -3283,7 +3325,7 @@
     "setsShowDecided": "Show decided ones ({{count}})",
     "setsHideDecided": "Hide decided ones",
     "menu": {
-      "open": "Project actions"
+      "open": "Case actions"
     },
     "side": {
       "back": "← Back to the tree",
@@ -3331,7 +3373,12 @@
     "reportOrders": "Report finished orders of this Akte in the chat",
     "reportOrdersSaved": "The report setting is saved.",
     "confidential": "Confidential: Clipper and reports only point to this Akte",
-    "confidentialSaved": "The Akte's confidentiality is saved."
+    "confidentialSaved": "The Akte's confidentiality is saved.",
+    "addNew": "+ New",
+    "viewMenu": "View ▾",
+    "planningFold": "Planning",
+    "executionFold": "Execution",
+    "inReviewHint": "agent finished"
   },
   "incognito": {
     "title": "Incognito",
@@ -3415,7 +3462,7 @@
       "report": "Research report",
       "artifact": "Report of a task"
     },
-    "auto": "Also show what projects and flows made by themselves ({{count}})",
+    "auto": "Also show what cases and flows made by themselves ({{count}})",
     "empty": "No documents yet. A research or a task you hand over ends up here.",
     "noMatch": "Nothing matches.",
     "new": "new",
@@ -3642,7 +3689,10 @@
     "onDemand": "Load the house model only when work comes",
     "onDemandHint": "(not kept loaded; unloaded when idle, for a PC you also use)",
     "worker": "Worker for background work",
-    "tagFilter": "Filter by tags"
+    "tagFilter": "Filter by tags",
+    "search": "Search models",
+    "addTag": "Add tag …",
+    "removeTag": "Remove {{tag}}"
   },
   "bench": {
     "title": "Bench",
@@ -3959,15 +4009,15 @@
       "failed": "failed"
     },
     "cap": {
-      "projectUpdate": "Change a project",
+      "projectUpdate": "Change a case",
       "nodeCreate": "Create an entry",
       "nodeUpdate": "Change an entry",
       "nodeMove": "Move an entry",
       "reportAdd": "Add a report",
       "requestAdd": "Prepare a request",
-      "projectCreate": "Create a project",
-      "projectDuplicate": "Copy a project",
-      "projectMove": "Move a project",
+      "projectCreate": "Create a case",
+      "projectDuplicate": "Copy a case",
+      "projectMove": "Move a case",
       "nodeComplete": "Mark a task done",
       "nodeClaim": "Start working on a task",
       "nodeReschedule": "Move a task in time",
@@ -4235,7 +4285,7 @@
   },
   "wiki": {
     "title": "Wiki",
-    "empty": "The wiki has no pages yet. A project's document becomes a page with \"Take into the wiki\".",
+    "empty": "The wiki has no pages yet. A case's document becomes a page with \"Take into the wiki\".",
     "pick": "Pick a page on the left.",
     "tree": "Pages",
     "version": "Version {{n}}",

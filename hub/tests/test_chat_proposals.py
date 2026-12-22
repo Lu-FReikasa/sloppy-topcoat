@@ -42,6 +42,19 @@ def test_a_chat_may_propose_the_file_changes_and_nothing_else() -> None:
     assert names(got) == ["repo.edit", "repo.write", "repo.apply_patch"]  # no restart, no push
 
 
+def test_a_chat_may_propose_a_one_field_sheet_change() -> None:
+    """Live 2026-12-20: sheet_edit (2.56) never reached the chat's check; the model said it could
+    only read the sheet."""
+    out = loop()
+    edit = {"capability": "sheets.edit", "node": "sheets", "kind": "sheet_edit"}
+
+    async def proposable(_caller: Any) -> list[dict[str, Any]]:
+        return [*ALL, edit]
+
+    out.tools = SimpleNamespace(proposable=proposable)
+    assert "sheets.edit" in names(asyncio.run(out._proposable(object(), "chat")))
+
+
 def test_other_origins_and_a_hub_without_proposals_propose_nothing() -> None:
     assert asyncio.run(loop()._proposable(object(), "care")) == []
     assert asyncio.run(loop(enabled=False)._proposable(object(), "chat")) == []

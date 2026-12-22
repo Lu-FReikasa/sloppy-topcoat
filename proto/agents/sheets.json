@@ -1,0 +1,65 @@
+{
+  "$schema": "./contract.schema.json",
+  "key": "sheets",
+  "brief": {
+    "required": ["goal", "scope", "instructions", "keep"],
+    "read_first": true,
+    "hint_en": "Name the sheet by its title, the parts or lines to change, the exact change, and what stays as it is; give a before → after example when the change is not obvious.",
+    "hint_de": "Nenne das Sheet bei seinem Titel, die Teile oder Zeilen, die sich ändern, die genaue Änderung und was bleibt, wie es ist; gib ein Beispiel vorher → nachher, wenn die Änderung nicht offensichtlich ist."
+  },
+  "title_de": "Sheets",
+  "title_en": "Sheets",
+  "purpose": {
+    "en": "The person's chord sheets: reads a whole sheet and prepares larger changes to it (rearranged parts, chords for a whole song, a rewritten section) as one change the person confirms.",
+    "de": "Deine Akkord-Sheets: liest ein ganzes Sheet und bereitet größere Änderungen daran vor (Teile umstellen, Akkorde für ein ganzes Lied, einen Abschnitt neu schreiben) als eine Änderung, die du bestätigst."
+  },
+  "intro": null,
+  "rules": [
+    "Read the whole sheet first (sheets.read) and change only what the order asks for; keep everything else of the sheet as it is.",
+    "Prepare the change as one sheet_edit proposal with the complete new content of every part you change; the person confirms it with one click.",
+    "Never print song lyrics in your answer: name the parts and what changed in them."
+  ],
+  "drops": [],
+  "tasks": [
+    {
+      "de": "Ein Sheet umbauen: Teile umstellen, Akkorde ergänzen oder ändern",
+      "en": "Rework a sheet: rearrange parts, add or change chords",
+      "example_de": "Stell im Sheet „Mein Lied“ den Refrain vor die zweite Strophe und ergänze die Akkorde der Bridge.",
+      "example_en": "In the sheet \"My song\", put the chorus before the second verse and add the chords of the bridge.",
+      "output": "proposal"
+    }
+  ],
+  "tools": [
+    {
+      "group": "sheets",
+      "say_de": "deine Sheets lesen und Änderungen daran vorbereiten",
+      "say_en": "read your chord sheets and prepare changes to them"
+    }
+  ],
+  "limits": {
+    "never_de": [
+      "ein Sheet ohne deinen Klick ändern",
+      "Liedtexte in der Antwort wiedergeben",
+      "eine Freigabe selbst erteilen, ausweiten oder einen Klick von dir vorwegnehmen"
+    ],
+    "never_en": [
+      "change a sheet without your click",
+      "print song lyrics in the answer",
+      "grant or widen an approval without you, or act ahead of your click"
+    ],
+    "needs_click_de": [
+      "jede Änderung an einem Sheet"
+    ],
+    "needs_click_en": [
+      "every change to a sheet"
+    ]
+  },
+  "outputs": [
+    "check"
+  ],
+  "talks_to": [],
+  "model_role": "general",
+  "think": null,
+  "persona": "neutral",
+  "programs": []
+}

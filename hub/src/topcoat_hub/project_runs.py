@@ -41,6 +41,7 @@ from topcoat_hub import (
     mockup,
     model_facts,
     model_profiles,
+    module_cards,
     persona_draft,
     report_class,
     screen_reads,
@@ -368,6 +369,8 @@ NAMED_FILES = 6  # code files of an issue whose places the planner is given
 NAMED_SYMBOLS = 80  # places listed per file
 USED_MODULES = 24  # hub modules whose used names get card lines (api/gui.py uses 22)
 USED_LINES = 120  # card lines of those modules, all together (api/gui.py: 77)
+PATTERN_LINES = 80  # lines of a function an issue names as its pattern (file.py:line)
+PATTERN_FUNCTIONS = 2
 
 
 def class_attributes(path: str, text: str) -> list[tuple[str, list[str]]]:
@@ -440,6 +443,51 @@ def blocker_results(
 
 # the first line of a brief for Claude the person copied (B1): a side result, never the issue's plan
 BRIEF_COPIED = "**Stand:** Brief für Claude, von der Person freigegeben"
+
+
+_AT_LINE = re.compile(r"\b((?:[a-z_]+/)*[a-z_][a-z0-9_]*\.py):(\d+)\b")
+
+
+def pattern_places(text: str) -> list[tuple[str, int]]:
+    """``secretary.py:221`` / ``chat_engine/answer.py:2542`` in an issue's text, as hub paths and
+    1-based lines: places the issue points at, often as the pattern to follow."""
+    out: list[tuple[str, int]] = []
+    for name, line in _AT_LINE.findall(text):
+        path = name if name.startswith("hub/") else f"hub/src/topcoat_hub/{name}"
+        if (path, int(line)) not in out:
+            out.append((path, int(line)))
+    return out
+
+
+def pattern_source(path: str, text: str, line: int) -> str:
+    """The source of the function (or method) of ``text`` around 1-based ``line``, at most
+    ``PATTERN_LINES`` lines; "" when no function holds the line."""
+    holders = [
+        s
+        for s in code_symbols.symbols(path, text)
+        if s.kind in ("function", "method") and s.start < line <= s.end
+    ]
+    if not holders:
+        return ""
+    sym = min(holders, key=lambda s: s.end - s.start)  # the innermost
+    lines = text.splitlines()[sym.start : min(sym.end, sym.start + PATTERN_LINES)]
+    return "\n".join(lines)
+
+
+_MENTIONED = re.compile(r"\b([a-z][a-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)\(")
+
+
+def mentioned_names(text: str) -> dict[str, list[str]]:
+    """``module.name(`` in an issue's text, as module paths of the hub and the names: what the
+    issue asks the draft to call. A word that is no hub module is dropped later (no file)."""
+    out: dict[str, dict[str, None]] = {}
+    for module, name in _MENTIONED.findall(text):
+        if module in ("self", "cls"):
+            continue
+        where = module_cards.module_path(f"topcoat_hub.{module}")
+        if where is not None:
+            out.setdefault(where, {})[name] = None
+    return {where: list(names) for where, names in out.items()}
 
 
 class RunService:
@@ -707,18 +755,56 @@ class RunService:
             "\n\n## Die Stellen der genannten Dateien (live, vom Hub gelesen; nenne jeden Schritt "
             'mit einem dieser Namen, oder where "new" für Neues)\n' + "\n".join(parts)
         )
-        return shown + await self._used_cards(user_id, paths, texts)
+        mentioned = mentioned_names(f"{node.title}\n{node.body}\n{also}")
+        return (
+            shown
+            + await self._used_cards(user_id, paths, texts, mentioned)
+            + await self._patterns(user_id, f"{node.title}\n{node.body}")
+        )
+
+    async def _patterns(self, user_id: uuid.UUID, text: str) -> str:
+        """The source of the functions the issue points at by ``file.py:line`` (live 2026-12-20,
+        2.81: "build it like secretary.route (secretary.py:221)" gave a module that read the
+        gateway's answer as a string, called /chat/completions and wrote enable_thinking into the
+        payload, because the planner saw the name and never the code)."""
+        places = pattern_places(text)[:PATTERN_FUNCTIONS]
+        if not places or self.fixes is None:
+            return ""
+        try:
+            texts = await self.fixes.read_live(user_id, list(dict.fromkeys(p for p, _ in places)))
+        except Exception:  # a help, never a reason for the run to fail
+            log.info("project runs: the pattern files were not read", exc_info=True)
+            return ""
+        parts = [
+            f"### {path}:{line}\n```\n{src}\n```"
+            for path, line in places
+            if (src := pattern_source(path, texts.get(path) or "", line))
+        ]
+        if not parts:
+            return ""
+        return (
+            "\n\n## Der Code, auf den das Issue zeigt (live; als Vorbild: übernimm Aufrufe, "
+            "Pfade und wie die Antwort gelesen wird genau so)\n" + "\n\n".join(parts)
+        )
 
     async def _used_cards(
-        self, user_id: uuid.UUID, paths: list[str], texts: dict[str, str | None]
+        self,
+        user_id: uuid.UUID,
+        paths: list[str],
+        texts: dict[str, str | None],
+        mentioned: dict[str, list[str]] | None = None,
     ) -> str:
         """The card lines (module_cards) of the hub names the named files use, from the modules
         that define them: what a function takes, what a class holds. Live 2026-12-11, 2.37: the
         drafts called ``node_summary(wakerable=...)`` and read ``NodeEvent.created_at``; neither
         definition stood in a named file."""
-        from topcoat_hub import module_cards
-
         wanted: dict[str, dict[str, None]] = {}  # module path -> names
+        # the names the issue itself calls by their module (``gateway.may_wake()``): live
+        # 2026-12-20, 2.78, the draft took gateway.background_work for the check, because only the
+        # names the files used already had a card
+        for said, names in (mentioned or {}).items():
+            if said not in paths:
+                wanted.setdefault(said, {}).update(dict.fromkeys(names))
         for path in paths:
             for module, names in module_cards.hub_uses(path, texts.get(path) or "").items():
                 where = module_cards.module_path(module)
@@ -1943,7 +2029,11 @@ class RunService:
             ):
                 base = (list(older.edits or []), list(older.files or []))
             break
-        out = await fix_steps.run_steps(ask, read, question, plan, planner, base)
+
+        async def search(pattern: str, path: str) -> list[str]:
+            return await self.fixes.search_live(user_id, pattern, path)
+
+        out = await fix_steps.run_steps(ask, read, question, plan, planner, base, search)
         steps = "**Schritte:**\n" + "\n".join(f"- {line}" for line in out.log)
         if out.failed:
             fix = await self.fixes.create(

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { ablagen, shelve } from "./ablagen";
+import { ApprovalsPage } from "./ApprovalsPage";
 import { NodeDetail, type SaveNotice } from "./NodeDetail";
 import { NewProject } from "./ProjectForms";
 import { ProjectSettings } from "./ProjectSettings";
@@ -16,6 +17,7 @@ import "./project.css";
 import { useScrollportHeight } from "./scrollport";
 import { useProjectDetail } from "./useProjectDetail";
 import {
+  APPROVALS,
   SETTINGS,
   TEMPLATES,
   TODAY,
@@ -50,6 +52,7 @@ export function ProjectPage({
   const [ownZone, setOwnZone] = useState<string | null>(null);
   const [hubZone, setHubZone] = useState("UTC");
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // closing or reopening the open Akte asks for a reason first (D138)
   const [reasonFor, setReasonFor] = useState<ReasonFor | null>(null);
@@ -57,10 +60,24 @@ export function ProjectPage({
   // the outcome of a save in the open node's panel, said beside its Save button: the page's own
   // line stands at the top of the tree, which is scrolled away or covered by the panel
   const [saveNotice, setSaveNotice] = useState<SaveNotice | null>(null);
+  // what waits for the person's click ("Waiting for you"), counted for its entry in the tree
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => {
+    api
+      .projectApprovals()
+      .then((a) =>
+        setWaiting(
+          a.fixes.filter((f) => f.current).length + a.change_sets.length,
+        ),
+      )
+      .catch(() => undefined);
+  }, [api]);
 
+  // only a stale revision is "changed meanwhile"; every other 409 (a fix made on an older code,
+  // one run of its kind going) says the hub's own reason
   const errorText = useCallback(
     (err: unknown) =>
-      err instanceof ApiError && err.status === 409
+      err instanceof ApiError && err.status === 409 && err.code === "conflict"
         ? t("project.conflict")
         : describeError(toActionError(err), t, i18n),
     [t, i18n],
@@ -237,8 +254,47 @@ export function ProjectPage({
       data-place-node={nodeId ?? undefined}
     >
       <aside className="project-projects" aria-label={t("project.projects")}>
-        <h2>{t("project.projects")}</h2>
+        {/* A3 (2026-12-18d): a new Ablage or Akte only behind the "+" beside the heading */}
+        <div className="project-projects-head">
+          <h2>{t("project.projects")}</h2>
+          <button
+            type="button"
+            className="project-add"
+            aria-expanded={adding}
+            aria-label={t("project.newProject")}
+            title={t("project.newProject")}
+            onClick={() => setAdding((v) => !v)}
+          >
+            +
+          </button>
+        </div>
+        {adding && (
+          <NewProject
+            ablagen={ablagen(projects ?? [])}
+            onCreate={(title, description, parentId) =>
+              write(async () => {
+                const created = await api.createProject({
+                  title,
+                  description,
+                  parent_id: parentId,
+                });
+                setAdding(false);
+                select(created.id);
+              }, t("project.created"))
+            }
+          />
+        )}
         <ul className="project-list">
+          <li>
+            <button
+              type="button"
+              className={`project-row project-row-approvals${selected === APPROVALS ? " is-selected" : ""}`}
+              onClick={() => select(APPROVALS)}
+            >
+              <span className="project-name">{t("project.approvals.nav")}</span>
+              {waiting > 0 && <span className="project-count">{waiting}</span>}
+            </button>
+          </li>
           <li>
             <button
               type="button"
@@ -303,27 +359,17 @@ export function ProjectPage({
                       {t("project.tooDeep")}
                     </span>
                   )}
-                  <span className="project-muted">
-                    {t(`project.statuses.${p.status}`)}
-                  </span>
+                  {/* A4: "active" is the normal case and says nothing; the others are badges */}
+                  {p.status !== "active" && (
+                    <span className="project-badge">
+                      {t(`project.statuses.${p.status}`)}
+                    </span>
+                  )}
                 </button>
               </li>
             ))}
           </ul>
         )}
-        <NewProject
-          ablagen={ablagen(projects ?? [])}
-          onCreate={(title, description, parentId) =>
-            write(async () => {
-              const created = await api.createProject({
-                title,
-                description,
-                parent_id: parentId,
-              });
-              select(created.id);
-            }, t("project.created"))
-          }
-        />
       </aside>
 
       <section
@@ -399,6 +445,33 @@ export function ProjectPage({
                 setError(null);
                 setMessage(m);
                 void loadList();
+              }}
+            />
+          </>
+        ) : selected === APPROVALS ? (
+          <>
+            {error && (
+              <p role="alert" className="project-error">
+                {error}
+              </p>
+            )}
+            {message && (
+              <p role="status" className="project-ok">
+                {message}
+              </p>
+            )}
+            <ApprovalsPage
+              api={api}
+              tick={tick}
+              onError={fail}
+              onCount={setWaiting}
+              onDone={(m) => {
+                setError(null);
+                setMessage(m);
+              }}
+              onOpen={(projectId, id) => {
+                select(projectId);
+                setNodeId(id);
               }}
             />
           </>

@@ -72,10 +72,21 @@ describe("ProjectPage", () => {
     expect(screen.getByText("Repo")).toBeTruthy();
   });
 
+  it("shows the new-project form only behind the plus, and no badge for an active project", async () => {
+    const api = fakeApi({ project: project(), nodes: [] });
+    render(<ProjectPage api={api as unknown as ApiClient} />);
+    await screen.findByRole("button", { name: /Topcoat/ });
+    expect(screen.queryByLabelText("In area")).toBeNull();
+    expect(screen.queryByText("Active")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New case or area" }));
+    expect(screen.getByLabelText("In area")).toBeTruthy();
+  });
+
   it("creates a project with a title and a description", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
     render(<ProjectPage api={api as unknown as ApiClient} />);
     await screen.findByRole("button", { name: /Topcoat/ });
+    fireEvent.click(screen.getByRole("button", { name: "New case or area" }));
     fireEvent.change(screen.getByLabelText("Title"), {
       target: { value: "Home-Lab" },
     });
@@ -96,6 +107,7 @@ describe("ProjectPage", () => {
     const api = fakeApi({ project: project(), nodes: [] });
     render(<ProjectPage api={api as unknown as ApiClient} />);
     await screen.findByRole("button", { name: /Topcoat/ });
+    fireEvent.click(screen.getByRole("button", { name: "New case or area" }));
     fireEvent.change(screen.getByLabelText("Title"), {
       target: { value: "NAS" },
     });
@@ -169,7 +181,9 @@ describe("ProjectPage", () => {
     const api = fakeApi({ project: project(), nodes: [] });
     await openProject(api);
     chooseProjectAction("Grants for the agent");
-    expect(screen.queryByRole("checkbox", { name: /Report finished orders/ })).toBeNull();
+    expect(
+      screen.queryByRole("checkbox", { name: /Report finished orders/ }),
+    ).toBeNull();
   });
 
   it("shows the grant to split large tasks and saves it as project.decompose", async () => {
@@ -178,10 +192,10 @@ describe("ProjectPage", () => {
     chooseProjectAction("Grants for the agent");
     // the name a screen reader reads is the translated target and action, not raw keys (#597)
     const select = screen.getByRole("combobox", {
-      name: "This project: split large tasks into sub-tasks",
+      name: "This case: split large tasks into sub-tasks",
     });
     const row = select.closest("tr") as HTMLElement;
-    expect(within(row).getByText("This project")).toBeTruthy();
+    expect(within(row).getByText("This case")).toBeTruthy();
     expect(
       within(row).getByText("split large tasks into sub-tasks"),
     ).toBeTruthy();
@@ -208,7 +222,7 @@ describe("ProjectPage", () => {
     await openProject(api);
     chooseProjectAction("Grants for the agent");
     const select = screen.getByLabelText(
-      "This project: split large tasks into sub-tasks",
+      "This case: split large tasks into sub-tasks",
     ) as HTMLSelectElement;
     expect(select.value).toBe("confirm");
     fireEvent.change(select, { target: { value: "none" } });
@@ -258,10 +272,14 @@ describe("ProjectPage", () => {
 
   it("opens a result as it reads, with a theme in it as a card to try", async () => {
     const theme = {
-      key: "xp-luna", name: "XP Luna", base: "schreibtisch", layout: { kind: "cascade" },
+      key: "xp-luna",
+      name: "XP Luna",
+      base: "schreibtisch",
+      layout: { kind: "cascade" },
       bar: { position: "bottom", items: ["start", "programs", "clock"] },
       chrome: { buttons: ["minimise", "maximise", "close"], titlebar: "top" },
-      motion: { style: "fade", ms: 150 }, css: "--accent: #245EDC;",
+      motion: { style: "fade", ms: 150 },
+      css: "--accent: #245EDC;",
     };
     const result = node({
       id: "r2",
@@ -270,9 +288,13 @@ describe("ProjectPage", () => {
       kind: "report",
       report_kind: "document",
       status: null,
-      body: ["**Stand:** in Prüfung", "", "```json", JSON.stringify(theme, null, 2), "```"].join(
-        "\n",
-      ),
+      body: [
+        "**Stand:** in Prüfung",
+        "",
+        "```json",
+        JSON.stringify(theme, null, 2),
+        "```",
+      ].join("\n"),
     });
     const api = fakeApi({ project: project(), nodes: [result] });
     await openProject(api);
@@ -349,6 +371,18 @@ describe("ProjectPage", () => {
       "changed meanwhile",
     );
   });
+
+  it("says the hub's reason for another 409, not 'changed meanwhile'", async () => {
+    const api = fakeApi({ project: project(), nodes: TREE });
+    api.updateProject.mockRejectedValueOnce(
+      new ApiError(409, "base_changed", "base changed: the hub runs abc"),
+    );
+    await openProject(api);
+    chooseProjectAction("Archive");
+    const text = (await screen.findByRole("alert")).textContent ?? "";
+    expect(text).toContain(i18n.t("errors.base_changed"));
+    expect(text).not.toContain("changed meanwhile");
+  });
 });
 
 describe("visibleNodes", () => {
@@ -357,13 +391,19 @@ describe("visibleNodes", () => {
     try {
       const api = fakeApi({
         project: project(),
-        nodes: [node({ id: "t1", title: "Run", number: "1", status: "in_progress" })],
+        nodes: [
+          node({ id: "t1", title: "Run", number: "1", status: "in_progress" }),
+        ],
       });
       await openProject(api);
-      fireEvent.click(screen.getByRole("button", { name: i18n.t("project.trash") }));
+      fireEvent.click(
+        screen.getByRole("button", { name: i18n.t("project.trash") }),
+      );
       const before = api.projectProject.mock.calls.length;
       await vi.advanceTimersByTimeAsync(10_000);
-      const ids = api.projectProject.mock.calls.slice(before).map((c) => (c as unknown[])[0]);
+      const ids = api.projectProject.mock.calls
+        .slice(before)
+        .map((c) => (c as unknown[])[0]);
       expect(ids).toEqual([]);
     } finally {
       vi.useRealTimers();

@@ -21,6 +21,7 @@ const SEARCH_LIMIT = 200;
 const UNPROCESSABLE = 422;
 
 export const TODAY = "today";
+export const APPROVALS = "approvals";
 export const TRASH = "trash";
 export const TEMPLATES = "templates";
 export const SETTINGS = "settings";
@@ -79,7 +80,7 @@ export function useProjectTree(api: ApiClient, fail: (err: unknown) => void) {
 
   const isProject =
     selected !== null &&
-    !([TODAY, TRASH, TEMPLATES, SETTINGS] as string[]).includes(selected);
+    !([TODAY, TRASH, TEMPLATES, SETTINGS, APPROVALS] as string[]).includes(selected);
 
   const loadDetail = useCallback(
     async (id: string) => {
