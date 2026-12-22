@@ -42,6 +42,7 @@ from topcoat_hub.gateway import (
     pin_target,
     spawn,
 )
+from topcoat_hub.job_log import set_job_context
 from topcoat_hub.memory import (
     NOTE_MAX_CHARS,
     NOTE_MIN_CHARS,
@@ -270,6 +271,18 @@ def parse_check(content: str) -> tuple[str | None, list[dict[str, Any]]]:
     return summary, learned
 
 
+def _works_for(user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
+    """From here on this task works for this chat. The queue is woken by whoever asks for a look
+    at it, so it may start with the context of another chat, perhaps of another person."""
+    set_job_context(
+        user_id=user_id,
+        conversation_id=conversation_id,
+        message_id=None,
+        task_id=None,
+        program_id=None,
+    )
+
+
 class ChatDigester:
     def __init__(
         self,
@@ -306,6 +319,10 @@ class ChatDigester:
 
         waiting = (set(self._pending) | set(self._checks)) - set(self._active)
         return {"running": mine(self._active), "waiting": mine(waiting)}
+
+    def active_of(self, user_id: uuid.UUID) -> set[str]:
+        """This person's chats that are being digested now."""
+        return {str(c) for c in self._active if self._owners.get(c) == user_id}
 
     def work_state(self, conversation_id: uuid.UUID) -> str:
         """What the background still does for this chat: ``running``, ``waiting`` (queued for a
@@ -382,6 +399,7 @@ class ChatDigester:
     @background_work
     async def _run_summary(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
         """Pass 1 of one queued chat; a chat that is due for a check moves to the check stage."""
+        _works_for(user_id, conversation_id)
         try:
             outcome = await self._summary_stage(user_id, conversation_id)
         except asyncio.CancelledError:
@@ -446,6 +464,7 @@ class ChatDigester:
     async def _run_check(
         self, user_id: uuid.UUID, conversation_id: uuid.UUID, picked: tuple[str, str] | None
     ) -> None:
+        _works_for(user_id, conversation_id)
         try:
             outcome = await self._check_stage(user_id, conversation_id, picked)
         except asyncio.CancelledError:

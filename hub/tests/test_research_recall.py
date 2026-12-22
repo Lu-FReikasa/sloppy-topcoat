@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from tests.conftest import AUTH
 from tests.test_research_starter import _start_calls
 from tests.users import make_user
+from topcoat_hub import waiting_cards
 from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.report_store import ReportStore
 from topcoat_hub.research_recall import Candidate, best, refers_back
@@ -95,6 +96,10 @@ def _turn(conv_id: uuid.UUID, text: str) -> Any:
         continues=None,
         checked=False,
         written="",
+        saved=False,
+        cause_sources=None,
+        cards=waiting_cards.NONE,
+        sources={},
         message_id=None,
         research_job=False,
     )

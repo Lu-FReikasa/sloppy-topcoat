@@ -40,6 +40,7 @@ from topcoat_hub import (
     agent_tests,
     agent_workshop,
     app_catalogue,
+    causes,
     context_fill,
     folder_releases,
     machine_facts,
@@ -2500,6 +2501,10 @@ class AgentLoop:
             )
             a.input, events = tool_inputs.events_fix(a.capability, a.input)
             fitted += events
+            a.input, wild = tool_inputs.wildcard_fix(
+                a.capability, a.input, match.get("input_schema")
+            )
+            fitted += wild
             a.input, untils = tool_inputs.until_fix(
                 a.capability, a.input, match.get("input_schema")
             )
@@ -3200,6 +3205,18 @@ class AgentLoop:
             for ref, text in s.texts.items()
         }
         diagnosis = prompts.check_findings(f, s.tags, quotable)
+        task_text = s.task_prompt or s.prompt
+        if (
+            causes.applies(s.caller.application)
+            and not any(c.startswith(("repo.", "github.", "project.")) for c in s.used)
+            and len(s.texts) >= len(s.tags)  # a continued run may not have its first results
+        ):
+            causes.check_diagnosis(
+                diagnosis,
+                list(quotable.values()),
+                admin_checks.question_of(task_text),
+                language_of_task(task_text),
+            )
         if "table" in diagnosis and not prompts.asks_for_table(s.prompt):
             # a table nobody asked for (live 2026-11-10: a one-column table with an empty row)
             diagnosis.pop("table")

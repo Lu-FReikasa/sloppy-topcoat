@@ -77,23 +77,34 @@ export const overviewData = (lang) => ({
 });
 
 // What `GET /api/overview/running` answers: work on a machine, work that waits (for one machine, for
-// any), work that cannot be stopped, and the compute nodes of an admin.
+// any), work that cannot be stopped, the hub's own work, work that just ended, and the compute nodes
+// of an admin.
 const RUNNING = {
-  de: ["Tarife der drei Anbieter für die Wärmepumpe vergleichen", "Den Fix für 2.65 Das Fenster springt testen", "Warum startet web auf vm-docker neu?", "Notizen aus 3 Chats ziehen"],
-  en: ["Compare the tariffs of the three suppliers for the heat pump", "Test the fix for 2.65 The window jumps", "Why does web restart on vm-docker?", "Take notes from 3 chats"],
+  de: ["Tarife der drei Anbieter für die Wärmepumpe vergleichen", "Den Fix für 2.65 Das Fenster springt testen", "Warum startet web auf vm-docker neu?", "Notizen aus 3 Chats ziehen", "Antwort im Chat „Welche Wärmepumpe passt in ein Haus von 1978 mit alten Heizkörpern?“", "Texte für die Suche vorbereiten", "Ein Modell herunterladen", "Hinweis vor dem Intro entfernen"],
+  en: ["Compare the tariffs of the three suppliers for the heat pump", "Test the fix for 2.65 The window jumps", "Why does web restart on vm-docker?", "Take notes from 3 chats", "Answer in the chat “Which heat pump suits a house from 1978 with old radiators?”", "Prepare texts for the search", "Download a model", "Remove the note before the intro"],
 };
 export const runningData = (lang) => ({
   running: RUNNING[lang].map((title, i) => ({
-    kind: ["program", "fix", "task", "digest"][i],
+    kind: ["program", "fix", "task", "digest", "answer", "chore", "node", "task"][i],
     ref_id: `r${i}`,
     title,
-    application: ["research", "dev", "admin", "chat"][i],
-    since: i === 3 ? null : ago([12, 2, 1][i]),
-    nodes: i === 0 ? ["node-amd", "node-nvidia"] : [],
-    reason: [null, null, { code: "node", node: "node-nvidia", ahead: 2 }, { code: "machine" }][i],
+    application: ["research", "dev", "admin", "chat", "chat", "", "", "sheets"][i],
+    since: i === 3 ? null : ago([12, 2, 1, 0, 0, 3, 40, 0][i]),
+    nodes: [["node-amd", "node-nvidia"], [], [], [], ["node-nvidia"], ["node-amd"], ["node-amd"], []][i],
+    reason:
+      i === 2
+        ? { code: "node", node: "node-nvidia", ahead: 2, before: RUNNING[lang][4] }
+        : i === 3
+          ? { code: "machine" }
+          : null,
+    step: i === 7 ? null : { code: i === 4 ? "waking" : i === 2 || i === 3 ? "queued" : "working", node: null },
+    origin: i === 3 || i === 5 ? "hub" : i === 4 ? "chat" : "person",
+    ended: i === 7 ? "failed" : null,
+    percent: i === 6 ? 47 : null,
+    detail: i === 6 ? "qwen3.6-35b-a3b-mit-einem-langen-namen-q4_k_m" : null,
     akte: i === 1 ? AKTE : null,
     open: i === 3 ? {} : { module: "page.tasks", props: { id: `r${i}` } },
-    stop: i % 2 ? null : { kind: "task", id: `r${i}` },
+    stop: i % 2 || i === 6 ? null : { kind: "task", id: `r${i}` },
   })),
   machines: [
     { name: "node-amd", state: "available", models: ["qwen3.6-35b-a3b-mit-einem-langen-namen-q4_k_m"], busy: true },

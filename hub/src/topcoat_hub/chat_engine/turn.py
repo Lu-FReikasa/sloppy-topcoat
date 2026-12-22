@@ -10,13 +10,16 @@ from fastapi import Request
 
 from topcoat_hub import (
     app_scope,
+    causes,
     chat,
     chat_images,
     chat_policy,
     chat_tools,
     node_policy,
+    origin_marks,
     quality,
     tool_groups,
+    waiting_cards,
 )
 from topcoat_hub.activity import ActivityLog
 from topcoat_hub.auth import CurrentUser
@@ -61,11 +64,20 @@ class Turn:
     # The question mentions the machine world without clearly asking about the user's own: it is
     # answered plainly and the browser offers a check (``meta.check_offer``).
     check_offer: bool = False
-    # the answer of a check as the model wrote it, with the references ("[live E1, E2]") the person
-    # does not see: the hub's own checks of the answer read them (answer_guard, citation_check)
+    # the answer of a check as the model wrote it, with the marks ("[live E1, E2]") the person does
+    # not see: the hub's own checks of the answer read them (answer_guard, citation_check), and
+    # what they say is listed under it (origin_marks)
     written: str = ""
+    # the results of the check by their reference, as that list names them
+    sources: dict[str, origin_marks.Source] = field(default_factory=dict)
     # a server check ran in this turn: its findings back what the answer says (answer_guard)
     checked: bool = False
+    # what that check read, for the causes its answer names (causes.py); None without a check
+    cause_sources: causes.Sources | None = None
+    # the cards of this conversation (waiting_cards.py), read when the answer is there, and whether
+    # the check of this turn saved a change at once under a scope (D150)
+    cards: waiting_cards.Cards = waiting_cards.NONE
+    saved: bool = False
     # The model is offered ``look_at_my_systems`` in this turn and decides itself (E3-04); the
     # groups of tools it would look at (labels for the function's description).
     decide: bool = False
