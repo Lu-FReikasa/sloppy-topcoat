@@ -1037,7 +1037,7 @@ async def _write_target(
     return project, nodes, wanted
 
 
-def _issue_request(turn: Turn) -> tuple[str, bool] | None:
+def _issue_request(turn: Turn, issue_project: str) -> tuple[str, bool] | None:
     """``(text, file_now)`` when the message files an issue (its prefix, or a first sentence
     that asks for one in words) or, in Projekte, reads
     like a complaint about the system without naming a task (a card offers to file it)."""
@@ -1048,7 +1048,9 @@ def _issue_request(turn: Turn) -> tuple[str, bool] | None:
     if filed is None:
         filed = project_issues.asked_text(text)
     if filed is not None:
-        return filed, True
+        if project_issues.names_another_place(text, issue_project):
+            return None  # "leg in der Akte Garten ein Ticket an": an entry there, by a card
+        return project_issues.with_context(text, filed, turn.history), True
     if (
         turn.application == "project"
         and project_issues.sounds_like_problem(text)
@@ -2397,11 +2399,60 @@ async def _secretary_route(
     decision = await secretary.route(
         state.gateway, turn.requested, turn.last_user_text, "\n".join(earlier), desk=desk
     )
+    decision = _settled_route(turn, decision)
     if decision is not None and turn.message_id is not None:
         await _file_turn(request, user, turn, decision, desk)
     if decision is None or not (decision.hands_on or decision.asks_status):
         return None  # the secretary answers it itself, as before
     return decision
+
+
+def _open_order(turn: Turn) -> order_brief.OpenOrder | None:
+    """The order this conversation's last answer asked about, when this message goes on with it."""
+    leads = {
+        key: [
+            SECRETARY_SAY[lang]["brief_ask"].format(who=contract.title(lang))
+            for lang in SECRETARY_SAY
+        ]
+        for key in secretary.targets()
+        if (contract := agent_contract.get(key)) is not None
+    }
+    return order_brief.open_order(turn.history, leads)
+
+
+def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Route | None:
+    """The routing decision with what the conversation settles by itself: a message that answers
+    the hub's questions about an order goes on with that order, and an employee the person names
+    ("lasse die Verwaltung …") gets the task. The model decides everything else."""
+    if decision is not None and decision.asks_status:
+        return decision
+    text = turn.last_user_text
+    open_ = _open_order(turn)
+    if open_ is not None:
+        same = decision is not None and decision.hands_on and decision.to == open_.to
+        topic = decision.topic if decision is not None and same else ""
+        return replace(
+            decision or secretary.Route("answer"),
+            action="hand_on",
+            to=open_.to,
+            topic=topic or project_issues.title_of(open_.said),
+            questions=(),
+        )
+    titles = {
+        key: [contract.title(lang) for lang in SECRETARY_SAY]
+        for key in secretary.targets()
+        if (contract := agent_contract.get(key)) is not None
+    }
+    named = chat_tools.delegated_to(text, titles)
+    if named is None or (decision is not None and decision.hands_on):
+        return decision
+    topic = decision.topic if decision is not None else ""
+    return replace(
+        decision or secretary.Route("answer"),
+        action="hand_on",
+        to=named,
+        topic=topic or project_issues.title_of(text),
+    )
 
 
 async def _file_turn(
@@ -2628,7 +2679,8 @@ async def _brief_step(
 ) -> tuple[dict[str, Any] | None, list[str]]:
     """D149: the chat settles what an order needs before it hands it on. ``(brief, [])`` when the
     order is concrete, ``(None, questions)`` when the person has to settle something first, and
-    ``(None, [])`` when no brief could be made (the order then goes out as before)."""
+    ``(None, [])`` when no brief could be made (the order then goes out as before). The person is
+    asked once: after that the order goes out, and what is open is the employee's to settle."""
     required = contract.brief_required()
     if not required:
         return None, []
@@ -2645,15 +2697,24 @@ async def _brief_step(
         f"{role}: {' '.join(text.split())[:SECRETARY_TURN_CHARS]}"
         for role, text in turn.history[:-1][-SECRETARY_TURNS:]
     ]
+    open_ = _open_order(turn)
+    text = turn.last_user_text
+    if open_ is not None:  # the wish itself stands one message further up
+        text = f"{open_.said}\n\n{text}"
     try:
         prepared = await order_brief.prepare(
             services(request).gateway, turn.requested, contract.title("en"),
-            contract.brief_hint("en"), required, turn.last_user_text, "\n".join(earlier),
+            contract.brief_hint("en"), required, text, "\n".join(earlier),
             decision.topic, decision.questions, material,
         )  # fmt: skip
     except Exception:  # no brief is no failure: the order goes out as before
         log.info("secretary: no brief for the order", exc_info=True)
-        return None, []
+        prepared = None
+    if open_ is not None:
+        lang = hub_language(turn.language, turn.last_user_text)
+        ask = prepared.ask if prepared is not None else open_.questions
+        brief = prepared.brief if prepared is not None else None
+        return order_brief.completed(brief, ask, required, decision.topic, text, lang), []
     if prepared is None:
         return None, []
     missing = order_brief.missing(prepared.brief, required)

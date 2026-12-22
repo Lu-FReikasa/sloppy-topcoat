@@ -1790,6 +1790,18 @@ class AgentLoop:
                 "write a card yourself.",
             )
             return True
+        if (
+            s.caller.application == "sheets"
+            and s.prompt.startswith("[request from ")
+            and not s.order_nudged
+            and "sheets.message.send" not in s.used  # it asked back or said it cannot
+            and any(t.get("kind") == sheet_proposals.SHEET_EDIT for t in s.proposable)
+            and not any("edit" in str(p.get("capability")) for p in _plain_proposals(f.proposals))
+        ):
+            s.order_nudged = True
+            why = f"Nothing is prepared yet. {sheet_proposals.SHEET_CHANGE}"
+            await self._observe(s, "error", why)
+            return True
         if f.proposals and not s.proposal_nudged and self.proposals is not None:
             # a proposal the hub would drop is told now, once, with the reason (live D137: a
             # release with a doubled backslash was dropped in silence and the answer named a card)
@@ -3620,6 +3632,7 @@ class _Run:
     fleet_nudged: bool = False  # an "all my machines" draft from some of them was sent back once
     announce_nudged: bool = False
     blanket_nudged: bool = False  # a draft citing everything it read was sent back once
+    order_nudged: bool = False  # an order to Sheets without its change was sent back once
     proposal_nudged: bool = False  # a draft whose proposal the hub would drop was sent back once
     release_nudged: bool = False  # a finish after a read refused as not released was sent back once
     prechecked: bool = False
