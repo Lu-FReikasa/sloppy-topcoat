@@ -792,6 +792,12 @@ async def test_a_red_draft_of_the_hub_is_repaired_without_the_webs_faults(
     assert "repo.test_cancel" not in [c[1] for c in tools.calls]
 
 
+def test_a_run_that_ended_at_its_web_gate_keeps_its_reason() -> None:
+    """An image from before #981 stops there: a failed draft must not lose the only output."""
+    log = "=== web gate: lint, typecheck\nsrc/i18n.ts(3,1): error TS2769: x\n"
+    assert fx.without_web(log) == log
+
+
 def test_a_plan_may_change_the_gui_with_a_vitest_file() -> None:
     from topcoat_hub.fix_steps import parse_plan
 
