@@ -514,6 +514,19 @@ def test_in_chat_the_secretary_answering_itself_keeps_the_answer(
     assert meta.get("node") != "hub"  # the model wrote the answer, nothing was handed on
 
 
+def test_reading_a_sheet_is_no_order_to_sheets() -> None:
+    """Live 2026-12-22: "can you read the sheet?" became an order to clean the sheet up."""
+    raw = {
+        "action": "hand_on", "to": "sheets", "topic": "Read the sheet", "questions": [],
+        "report_when_done": False,
+    }  # fmt: skip
+    seen, change = (secretary.parse_route({"changes": c, **raw}) for c in (False, True))
+    assert seen is not None and seen.looks and not seen.hands_on
+    assert change is not None and change.hands_on
+    research = secretary.parse_route({"changes": False, **raw, "to": "research"})
+    assert research is not None and research.hands_on  # reading is what the others are for
+
+
 @pytest.mark.parametrize(("action", "checking"), [("look", "detected"), ("answer", None)])
 def test_a_question_about_something_stored_is_looked_up_first(
     client: TestClient,

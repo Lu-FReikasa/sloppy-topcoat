@@ -86,6 +86,10 @@ def targets() -> dict[str, str]:
     return contract.hands_on() if contract is not None else {}
 
 
+# an order to these is answered with a change (message_tools: no_change_prepared)
+CHANGES_ONLY = frozenset({"sheets"})
+
+
 def routing_schema(desk: Any = None) -> dict[str, Any]:
     """The fixed form of a routing decision, built from the contracts: ``to`` can only name an
     employee the secretary's contract hands on to. Plain JSON Schema, small enough for a
@@ -95,6 +99,8 @@ def routing_schema(desk: Any = None) -> dict[str, Any]:
     form: dict[str, Any] = {
         "type": "object",
         "properties": {
+            # first, so the model settles what is wanted before it says who does it
+            "changes": {"type": "boolean"},
             "action": {"enum": ["answer", "look", "hand_on", "status"]},
             "to": {"enum": to or ["none"]},
             "topic": {"type": "string", "maxLength": TOPIC_CHARS},
@@ -105,7 +111,7 @@ def routing_schema(desk: Any = None) -> dict[str, Any]:
             },
             "report_when_done": {"type": "boolean"},
         },
-        "required": ["action", "to", "topic", "questions", "report_when_done"],
+        "required": ["changes", "action", "to", "topic", "questions", "report_when_done"],
         "additionalProperties": False,
     }
     if desk is not None:
@@ -138,7 +144,9 @@ def routing_prompt(desk: Any = None) -> str:
         "topics and tasks, notes, the wiki. To see, find, read, list or explain one of these is "
         '"look", never handed on, and never answered from memory.',
         "",
-        'Answer with one JSON object. "action": "look" when the answer needs something stored '
+        'Answer with one JSON object. "changes": true when the person wants something stored or '
+        "running to be different afterwards, false when they want to see or know something. "
+        '"action": "look" when the answer needs something stored '
         'here (see above); "answer" when you can answer from what you know or from this '
         "conversation, "
         "or when the task would change something (the conversation then prepares it as an order "
@@ -196,6 +204,8 @@ def parse_route(raw: Any, desk: Any = None) -> Route | None:
     if not isinstance(raw, dict):
         return None
     akte_keys = ("akte", "ablage", "akte_title", "read_akte")
+    # a model asked without the grammar may leave "changes" out: the decision stands as it is
+    raw = {"changes": raw.get("action") == "hand_on", **raw}
     try:
         jsonschema.validate(raw, routing_schema(desk), cls=jsonschema.Draft202012Validator)
     except jsonschema.ValidationError:
@@ -214,7 +224,7 @@ def parse_route(raw: Any, desk: Any = None) -> Route | None:
             except jsonschema.ValidationError:
                 return None
     return Route(
-        action=raw["action"],
+        action=_action(raw),
         to=raw["to"],
         topic=" ".join(str(raw["topic"]).split())[:TOPIC_CHARS],
         questions=tuple(
@@ -226,6 +236,15 @@ def parse_route(raw: Any, desk: Any = None) -> Route | None:
         akte_title=" ".join(str(raw.get("akte_title", "")).split())[:200],
         read_akte=raw.get("read_akte") is True,
     )
+
+
+def _action(raw: dict[str, Any]) -> str:
+    """An employee whose orders are changes only (Sheets) gets no order to read something: the
+    chat looks at it itself (live 2026-12-22: "can you read the sheet?" became an order to clean
+    it up)."""
+    if raw["action"] == "hand_on" and raw["to"] in CHANGES_ONLY and not raw["changes"]:
+        return "look"
+    return str(raw["action"])
 
 
 # models whose server refused ``response_format`` json_schema: asked without it (the tolerant

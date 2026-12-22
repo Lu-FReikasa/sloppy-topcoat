@@ -491,6 +491,10 @@ _FOLDER_OBJECT = re.compile(
 )
 
 # what the check of such a turn is told; the path comes from the conversation (D137)
+LOOK_FOCUS = (
+    "The person wants to know what is in it: read the thing itself and say in a few lines what it "
+    "holds, for an Akte or a topic the titles of its entries, not only that it exists."
+)
 RELEASE_FOCUS = (
     "The person asks for a one-off folder release (D137). If a folder must be read that no "
     "files.* call may read now, finish with a files.release proposal: its node, the folder's full "

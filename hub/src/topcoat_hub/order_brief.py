@@ -144,8 +144,11 @@ async def prepare(
     }
 
     data = await _ask(gateway, model, payload)
-    if data is None:
-        return None
+    return None if data is None else _read(data, schema)
+
+
+def _read(data: Any, schema: dict[str, Any]) -> Prepared | None:
+    """The brief in the model's answer, or ``None`` when it does not hold the form."""
     try:
         content = data["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError):
