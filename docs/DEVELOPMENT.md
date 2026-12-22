@@ -661,8 +661,9 @@ contract (`proto/api/openapi.json`). When a page needs more than the shape (an o
 it shows up as failed: add the missing part to `DETAILS` there. A view without an address needs an item in `ITEMS`;
 `census.test.mjs` fails until it has one.
 
-`scripts/dev/gui-census.sh` runs the same census against the maintainer's hub, reading only: every write of the
-page is answered or refused in the browser. That output holds real data and stays outside the repository.
+`scripts/dev/gui-census.sh` runs the same census against the maintainer's hub, reading only: a gate
+between the browser and the hub (`web/scripts/lib/live-hub.mjs`) forwards GET and nothing else, and the page
+never has the hub's token. That output holds real data: `OUT` inside a checkout is refused.
 
 ## Your own checks
 
