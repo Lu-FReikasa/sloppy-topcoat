@@ -143,17 +143,24 @@ async def test_a_task_of_an_akte_names_its_node_and_a_confidential_one_only_the_
     assert entry["title"] == "Arbeit in der vertraulichen Akte Heat pump"
 
 
+def program_run(going: Any, step: uuid.UUID, works_for: uuid.UUID | None = None) -> LiveBlockRun:
+    return LiveBlockRun(
+        uuid.uuid4(), DEV_ADMIN_ID, {"title": "Research report"},
+        SimpleNamespace(  # type: ignore[arg-type]
+            result=SimpleNamespace(started=1_750_000_000.0),
+            ports=SimpleNamespace(task_id=works_for),
+        ),
+        task=going, function="research_report", inputs={"question": "Which heat pump?"},
+        events=[("activity", {"path": "0", "data": {"task_id": str(step)}})],
+    )  # fmt: skip
+
+
 async def test_a_research_is_one_entry_and_its_steps_are_none(
     client: TestClient, gateway: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     step = await task(client, "a part", origin="block")
     going = asyncio.get_running_loop().create_future()
-    run = LiveBlockRun(
-        uuid.uuid4(), DEV_ADMIN_ID, {"title": "Research report"},
-        SimpleNamespace(result=SimpleNamespace(started=1_750_000_000.0)),  # type: ignore[arg-type]
-        task=going, function="research_report", inputs={"question": "Which heat pump?"},
-        events=[("activity", {"path": "0", "data": {"task_id": str(step.id)}})],
-    )  # fmt: skip
+    run = program_run(going, step.id)
     monkeypatch.setitem(client.app.state.blocks._runs, run.run_id, run)
     gateway.busy = [{"node": "node-amd", "task_id": str(step.id)}]
     [entry] = look(client)["running"]
@@ -162,11 +169,34 @@ async def test_a_research_is_one_entry_and_its_steps_are_none(
     assert entry["stop"] == {"kind": "program", "id": str(run.run_id)}
     # a program that a task of an Akte stands for is that task's entry
     stands = await task(client, "A thorough research", kind="program")
+    run.engine.ports.task_id = stands.id
     monkeypatch.setitem(client.app.state.project_runs._programs, stands.id, run)
     [entry] = look(client)["running"]
     assert entry["ref_id"] == str(stands.id) and entry["nodes"] == ["node-amd"]
     assert entry["stop"] == {"kind": "program", "id": str(run.run_id)}
+    # the program ended and its result is checked: a program that check asks belongs to the entry,
+    # and there is nothing to stop any more
     going.set_result(None)
+    later = await task(client, "a second part", origin="block")
+    asked = program_run(asyncio.get_running_loop().create_future(), later.id, stands.id)
+    monkeypatch.setitem(client.app.state.blocks._runs, asked.run_id, asked)
+    gateway.busy = [{"node": "node-nvidia", "task_id": str(later.id)}]
+    [entry] = look(client)["running"]
+    assert entry["ref_id"] == str(stands.id) and entry["nodes"] == ["node-nvidia"]
+    assert entry["stop"] is None
+    asked.task.set_result(None)  # type: ignore[union-attr]
+
+
+async def test_stopping_a_program_says_that_a_person_did(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run's own end looks the same when the hub goes down; the task it works for must not."""
+    run = program_run(asyncio.ensure_future(asyncio.sleep(60)), uuid.uuid4())
+    monkeypatch.setitem(client.app.state.blocks._runs, run.run_id, run)
+    assert run.stopped is False
+    assert await client.app.state.blocks.stop(DEV_ADMIN_ID, run.run_id)
+    assert run.stopped and run.finished
+    assert look(client)["running"] == []
 
 
 async def test_a_fix_in_the_workshop_runs_until_its_tests_end(

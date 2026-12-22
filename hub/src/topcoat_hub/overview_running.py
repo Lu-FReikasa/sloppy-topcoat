@@ -70,6 +70,12 @@ class Queues:
         return None
 
 
+def _works_for(run: Any) -> str | None:
+    """The task of an Akte a block program works for: its own run, or a program that run asked."""
+    task = getattr(getattr(run.engine, "ports", None), "task_id", None)
+    return str(task) if task is not None else None
+
+
 def _steps_of(run: Any) -> set[str]:
     """The agent tasks a block program has started so far (its live events name them)."""
     return {
@@ -102,8 +108,13 @@ def _in_akte(entry: Running, node: ProjectNode, project: Project, lang: str) -> 
 
 
 async def _tasks(
-    db: AsyncSession, user_id: uuid.UUID, lang: str, queues: Queues, programs: dict[uuid.UUID, Any]
+    db: AsyncSession, state: Any, user_id: uuid.UUID, lang: str, queues: Queues
 ) -> list[Running]:
+    programs = state.project_runs.program_runs()
+    asked: dict[str, set[str]] = {}  # the steps of the programs that work for a task
+    for run in state.blocks.runs_of(user_id):
+        if not run.finished and (task := _works_for(run)):
+            asked.setdefault(task, set()).update(_steps_of(run))
     rows = list(
         await db.scalars(
             select(AgentTask).where(
@@ -135,11 +146,12 @@ async def _tasks(
             open={"module": "page.tasks", "props": {"id": str(t.id)}},
             stop={"kind": "task", "id": str(t.id)},
         )
-        mine = {str(t.id)} | checks.get(t.id, set())
+        mine = {str(t.id)} | checks.get(t.id, set()) | asked.get(str(t.id), set())
         if t.kind == PROGRAM_KIND:
             run = programs.get(t.id)
-            entry.stop = {"kind": "program", "id": str(run.run_id)} if run is not None else None
-            mine |= _steps_of(run) if run is not None else set()
+            # an ended program whose result is still being checked cannot be stopped any more
+            going = run is not None and not run.finished
+            entry.stop = {"kind": "program", "id": str(run.run_id)} if going else None
         if place is not None:
             _in_akte(entry, *place, lang)
         entry.nodes, entry.reason = queues.nodes(mine), queues.reason(mine)
@@ -149,13 +161,11 @@ async def _tasks(
     return out
 
 
-def _programs(
-    blocks: Any, user_id: uuid.UUID, lang: str, queues: Queues, listed: set[uuid.UUID]
-) -> list[Running]:
-    """The block programs that no task of an Akte stands for."""
+def _programs(blocks: Any, user_id: uuid.UUID, lang: str, queues: Queues) -> list[Running]:
+    """The block programs that work for no task of an Akte (such a one is part of its entry)."""
     out = []
     for run in blocks.runs_of(user_id):
-        if run.finished or run.run_id in listed or run.function in HELPERS:
+        if run.finished or _works_for(run) or run.function in HELPERS:
             continue
         question = str(run.inputs.get("question") or "")
         app = "research" if question else "admin"
@@ -214,10 +224,9 @@ def _digest(status: dict[str, int], lang: str) -> list[Running]:
 async def running(db: AsyncSession, state: Any, user_id: uuid.UUID, lang: str) -> list[Running]:
     """Everything that runs for the person: what works first, then what waits, the longest first."""
     queues = Queues(state.gateway, await db.scalars(select(Node)))
-    programs = state.project_runs.program_runs()
     out = [
-        *await _tasks(db, user_id, lang, queues, programs),
-        *_programs(state.blocks, user_id, lang, queues, {r.run_id for r in programs.values()}),
+        *await _tasks(db, state, user_id, lang, queues),
+        *_programs(state.blocks, user_id, lang, queues),
         *await _fixes(db, user_id, lang),
         *_digest(state.digester.status(user_id), lang),
     ]

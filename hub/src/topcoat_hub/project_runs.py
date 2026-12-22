@@ -1012,10 +1012,13 @@ class RunService:
         try:
             await run.task
         except asyncio.CancelledError:  # the hub goes down: after the start it is requeued
-            return
+            if not getattr(run, "stopped", False):
+                return
         except Exception:  # the block service keeps a crash on the result already
             log.exception("project program %s crashed", task_id)
-        if run.result.status == "stopped":
+        cut = run.result.status not in ("ok", "failed")
+        by_person = cut and getattr(run, "stopped", False)  # BlockService.stop
+        if run.result.status == "stopped" and not by_person:
             # the block service stopped it (the hub goes down): no end is judged; the task stays
             # running and the next start puts it back into the queue (_ended_run, hub_restart)
             return
@@ -1034,7 +1037,14 @@ class RunService:
                 await screen_reads.mark_task(db, user_id, task_id)
                 await db.commit()
         try:
-            await self._finish_program(user_id, task_id, name, run.result)
+            if by_person:  # its task ends like an agent task the person cancels
+                await self._end_program(
+                    user_id, task_id, "canceled", "stopped by the person", None,
+                    stop_reason="canceled",
+                )  # fmt: skip
+                await self.on_task_event(user_id, task_id, "canceled")
+            else:
+                await self._finish_program(user_id, task_id, name, run.result)
         finally:
             self._programs.pop(task_id, None)
 
