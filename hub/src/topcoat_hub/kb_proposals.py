@@ -16,6 +16,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.kb_store import TEXT_MAX, Edit, KbError, KbStore
@@ -161,6 +162,12 @@ async def apply(
             )
         except KbError as exc:
             return _refused(exc.code, exc.message)
+        except IntegrityError:  # a new page has no row to lock: somebody created it just now
+            return _refused(
+                "stale",
+                f"the page {name} was created since the proposal: not written; "
+                "ask Administration again",
+            )
         await db.commit()
     if change is None:
         return _refused("unchanged", "the page already has this text: nothing written")
