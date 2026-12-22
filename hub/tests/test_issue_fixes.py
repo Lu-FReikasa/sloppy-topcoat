@@ -162,6 +162,7 @@ def test_every_module_that_checks_a_click_or_a_sign_in_is_core() -> None:
     "path",
     [
         "hub/src/topcoat_hub/screen_reads.py",
+        "hub/src/topcoat_hub/sheet_scope.py",
         "hub/src/topcoat_hub/chat_tools.py",
         "hub/src/topcoat_hub/blocks/bindings.py",
         "hub/src/topcoat_hub/ui/assets.py",
@@ -1147,7 +1148,8 @@ async def test_the_follow_of_a_test_run_counts_wall_clock_time_not_calls(
     await asyncio.wait_for(settled(service), 10)
     polls = sum(1 for c in tools.calls if c[1] == "repo.test_status")
     assert 2 <= polls <= 10  # paused between quick answers, stopped after the limit
-    assert (await service.get(USER, fix.id)).state == "failed"
+    left = await service.get(USER, fix.id)
+    assert left.state == "draft" and left.error == "infra: the tests ended running"
 
 
 @pytest.mark.asyncio

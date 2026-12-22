@@ -820,22 +820,32 @@ _NAMES_A_LANGUAGE = re.compile(
 )
 
 
+def names_a_language(text: str) -> bool:
+    """The person asks for a language ("answer in German", "translate it into French")."""
+    return bool(_NAMES_A_LANGUAGE.search(text))
+
+
+def sure_language(text: str) -> str | None:
+    """``de`` or ``en`` when the language of ``text`` is beyond doubt, else ``None``."""
+    german, english = bool(_SURELY_GERMAN.search(text)), bool(_SURELY_ENGLISH.search(text))
+    if german and not english and not _RATHER_ENGLISH.search(text):
+        return "de"
+    if english and not german and not _RATHER_GERMAN.search(text):
+        return "en"
+    return None
+
+
 def other_language_note(setting: str, text: str, wishes: Sequence[str] = ()) -> str:
     """One line right before a message that is not in the person's own language. The rule stands
     at the top of the prompt, but persona, rules and notes are in their language, and a small
     model follows the mass of the text (live 2026-12-22). Empty when nothing is to be said: the
     language is not beyond doubt, or the person named one, in the message or in ``wishes`` (their
     instructions and earlier messages)."""
-    if any(_NAMES_A_LANGUAGE.search(t) for t in (text, *wishes)):
+    language = sure_language(text)
+    if language in (None, setting) or any(names_a_language(t) for t in (text, *wishes)):
         return ""
-    german, english = bool(_SURELY_GERMAN.search(text)), bool(_SURELY_ENGLISH.search(text))
-    if german and not english and not _RATHER_ENGLISH.search(text):
-        language, name = "de", "German"
-    elif english and not german and not _RATHER_GERMAN.search(text):
-        language, name = "en", "English"
-    else:
-        return ""
-    return "" if language == setting else f"(The next message is in {name}: answer in {name}.)\n"
+    name = "German" if language == "de" else "English"
+    return f"(The next message is in {name}: answer in {name}.)\n"
 
 
 def check_context(block: str) -> str:
