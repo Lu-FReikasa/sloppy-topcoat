@@ -1143,7 +1143,8 @@
         "events": "Omada controller: the site's event log in a time window.",
         "audit_logs": "Omada controller: who changed what in the controller, in a time window.",
         "alerts": "Omada controller: the site's alerts in a time window.",
-        "firmware": "Omada controller: the latest firmware known for one device."
+        "firmware": "Omada controller: the latest firmware known for one device.",
+        "topology": "Omada controller: how switches and access points are cabled, the VLANs and the port profiles."
       },
       "keycloak": {
         "snapshot": "Keycloak: users, groups and clients with their role mappings, in one call.",

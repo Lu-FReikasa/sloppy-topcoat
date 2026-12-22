@@ -1143,7 +1143,8 @@
         "events": "Omada-Controller: das Ereignisprotokoll des Standorts in einem Zeitraum.",
         "audit_logs": "Omada-Controller: wer im Controller was geändert hat, in einem Zeitraum.",
         "alerts": "Omada-Controller: die Warnungen des Standorts in einem Zeitraum.",
-        "firmware": "Omada-Controller: die neueste bekannte Firmware für ein Gerät."
+        "firmware": "Omada-Controller: die neueste bekannte Firmware für ein Gerät.",
+        "topology": "Omada-Controller: wie Switches und Access Points verkabelt sind, die VLANs und die Port-Profile."
       },
       "keycloak": {
         "snapshot": "Keycloak: Benutzer, Gruppen und Clients mit ihren Rollenzuordnungen, in einem Aufruf.",
