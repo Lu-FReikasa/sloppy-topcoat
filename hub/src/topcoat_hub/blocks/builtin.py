@@ -1256,7 +1256,8 @@ ISSUE_STEPS: dict[str, Any] = {
                 "Rules: one step per place (a new function, a changed method, a call); 1 to "
                 f"{MAX_FIX_STEPS} steps, in the order they are done (the same change in "
                 'several files is one step per file with the same words in "do", and counts once). '
-                "Name each place by its symbol as it stands in the code read, never by a line or a line number: "
+                "Name each place by its symbol as it stands in the code read, never by a line "
+                "or a line number: "
                 '"where": "in" changes the symbol itself; "before"/"after" adds new code (a new '
                 'function) right before or after it; "end" adds at the end of the file (the '
                 'symbol may then be empty); "new" adds code that does not exist yet: "symbol" '
@@ -1444,8 +1445,8 @@ INVESTIGATE_ROUND: dict[str, Any] = {
                 "done (the same change in several files: one step per file with the same words in "
                 '"do", it counts once); a place is named by its symbol, never by a line number '
                 '("in" changes it, "before"/"after" adds new code next to it, "end" at the end '
-                'of the file, "new" names code that does not exist yet, placed after "near"). Paths '
-                "lie under hub/, proto/, docs/ or web/src/ (the "
+                'of the file, "new" names code that does not exist yet, placed after "near"). '
+                "Paths lie under hub/, proto/, docs/ or web/src/ (the "
                 "GUI; then the test is web/src/<dir>/<name>.test.tsx); the test file "
                 "is new."
             ),
