@@ -27,6 +27,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub import task_titles
 from topcoat_hub.models import ProjectNode, Report, ReportVersion, WikiPage
 from topcoat_hub.project_base import owned
 from topcoat_hub.report_store import ReportStore, digest
@@ -426,21 +427,25 @@ async def _ablage_document(
         reports = ReportStore(store.db, store.user_id)
         report = await reports.get(doc_id)  # ReportError when it is not the person's
         version = await reports.version(report.id, report.current_version)
-        return report.title, version.body or "", report.application
+        title = task_titles.shown(report.title, report.question)
+        return title, version.body or "", report.application
     if kind == "artifact":
         art = await store.db.scalar(
             select(Artifact).where(Artifact.id == doc_id, Artifact.user_id == store.user_id)
         )
         if art is None:
             raise WikiError(404, "not_found", "there is no such document")
-        app = None
+        task = None
         if art.task_id is not None:
-            app = await store.db.scalar(
-                select(AgentTask.application).where(
-                    AgentTask.id == art.task_id, AgentTask.user_id == store.user_id
+            task = (
+                await store.db.execute(
+                    select(AgentTask.application, AgentTask.prompt).where(
+                        AgentTask.id == art.task_id, AgentTask.user_id == store.user_id
+                    )
                 )
-            )
-        return art.title, art.body or "", app
+            ).first()
+        title = task_titles.shown(art.title, task.prompt if task else "")
+        return title, art.body or "", task.application if task else None
     raise WikiError(422, "bad_kind", "a document of the Ablage is a report or an artifact")
 
 
