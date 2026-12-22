@@ -15,18 +15,21 @@ from topcoat_hub.api.sheet_answers import (
     SetlistOut,
     Setlists,
     SheetComparison,
+    SheetHistory,
     SheetList,
     SheetOut,
+    SheetTrash,
+    SheetVersionOut,
 )
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.db import get_db
-from topcoat_hub.models import SetlistItemRow, SetlistRow, SheetRow
+from topcoat_hub.models import SetlistItemRow, SetlistRow, SheetRow, SheetVersionRow
 from topcoat_hub.services import services
 from topcoat_hub.sheets import chordpro
 from topcoat_hub.sheets.render import render
 from topcoat_hub.sheets.research import Request as ResearchRequest
 from topcoat_hub.sheets.setlists import MAX_ITEMS, Item, SetlistStore
-from topcoat_hub.sheets.store import MAX_TEXT, SheetError, SheetStore
+from topcoat_hub.sheets.store import MAX_TEXT, By, SheetError, SheetStore, diff_lines
 
 router = APIRouter(prefix="/api/sheets")
 
@@ -48,6 +51,7 @@ def summary(row: SheetRow) -> dict[str, Any]:
         "capo_view": row.capo_view,
         "view_transpose": row.view_transpose,
         "version_note": row.version_note,
+        "version": row.version,
         "sources": len(row.sources or []),
         "report_id": str(row.report_id) if row.report_id else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
@@ -239,6 +243,48 @@ async def delete_setlist(
     await db.commit()
 
 
+# --- the trash: declared before /{sheet_id} for the same reason ---------------------------------
+
+
+@router.get("/trash", response_model=SheetTrash)
+async def list_trash(
+    user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
+    """The deleted sheets, the one deleted last first."""
+    rows = await SheetStore(db, user.uuid).trash()
+    return {
+        "sheets": [
+            {**summary(r), "deleted_at": r.deleted_at.isoformat()} for r in rows if r.deleted_at
+        ]
+    }
+
+
+@router.post("/trash/{sheet_id}/restore", response_model=SheetOut)
+async def undelete_sheet(
+    sheet_id: uuid.UUID, user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
+    """Undo a deletion: the sheet is back as it was, with its history."""
+    try:
+        row = await SheetStore(db, user.uuid).undelete(sheet_id)
+    except SheetError as exc:
+        raise _refused(exc) from exc
+    await db.commit()
+    await db.refresh(row)
+    return full(row)
+
+
+@router.delete("/trash/{sheet_id}", status_code=204)
+async def purge_sheet(
+    sheet_id: uuid.UUID, user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
+) -> None:
+    """Delete a sheet of the trash for good, with its history."""
+    try:
+        await SheetStore(db, user.uuid).purge(sheet_id)
+    except SheetError as exc:
+        raise _refused(exc) from exc
+    await db.commit()
+
+
 class SheetCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -288,7 +334,11 @@ async def get_sheet(
 class SheetUpdate(BaseModel):
     """Only the fields that are present change. ``capo`` keeps the sound (other shapes);
     ``transpose`` rewrites the sheet in another key; ``view_transpose`` only remembers the
-    transposition the sheet opens with (the chords stay as stored, 0 is the original key)."""
+    transposition the sheet opens with (the chords stay as stored, 0 is the original key).
+
+    ``base_version`` is the sheet's ``version`` the change was made on: when the sheet has moved on
+    the change is refused (409 ``sheet_changed``). A new ``text`` replaces the whole sheet, so it must name
+    one. ``reason`` goes into the history."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -302,6 +352,8 @@ class SheetUpdate(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=200)
     artist: str | None = Field(None, max_length=200)
     version_note: str | None = Field(None, max_length=300)
+    base_version: int | None = Field(None, ge=1)
+    reason: str = Field("", max_length=500)
 
 
 @router.patch("/{sheet_id}", response_model=SheetOut)
@@ -311,6 +363,10 @@ async def update_sheet(
     user: CurrentUser = Depends(api_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
+    if body.text is not None and body.base_version is None:
+        raise _refused(
+            SheetError(422, "base_required", "a new text names the version it was made on")
+        )
     try:
         row = await SheetStore(db, user.uuid).update(
             sheet_id,
@@ -324,6 +380,8 @@ async def update_sheet(
             title=body.title,
             artist=body.artist,
             version_note=body.version_note,
+            base_version=body.base_version,
+            by=By(reason=body.reason),
         )
     except SheetError as exc:
         raise _refused(exc) from exc
@@ -336,11 +394,93 @@ async def update_sheet(
 async def delete_sheet(
     sheet_id: uuid.UUID, user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> None:
+    """Put a sheet into the trash (``/trash``), where it can be taken back."""
     try:
         await SheetStore(db, user.uuid).delete(sheet_id)
     except SheetError as exc:
         raise _refused(exc) from exc
     await db.commit()
+
+
+def version_view(row: SheetVersionRow) -> dict[str, Any]:
+    return {
+        "number": row.number,
+        "title": row.title,
+        "artist": row.artist,
+        "key": row.key,
+        "capo": row.capo,
+        "version_note": row.version_note,
+        "author": row.author,
+        "reason": row.reason,
+        "restored_from": row.restored_from,
+        "conversation_id": str(row.conversation_id) if row.conversation_id else None,
+        "message_id": row.message_id,
+        "proposal_id": str(row.proposal_id) if row.proposal_id else None,
+        "at": row.at.isoformat(),
+    }
+
+
+@router.get("/{sheet_id}/history", response_model=SheetHistory)
+async def sheet_history(
+    sheet_id: uuid.UUID, user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
+    """Every version of the sheet, newest first: who wrote it, when and why."""
+    try:
+        rows = await SheetStore(db, user.uuid).versions(sheet_id)
+    except SheetError as exc:
+        raise _refused(exc) from exc
+    return {"versions": [version_view(r) for r in rows]}
+
+
+@router.get("/{sheet_id}/history/{number}", response_model=SheetVersionOut)
+async def sheet_version(
+    sheet_id: uuid.UUID,
+    number: int,
+    against: int | None = Query(default=None, ge=1),
+    user: CurrentUser = Depends(api_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """One version with its text, and what changed to it from the version ``against`` (left out:
+    the version before it)."""
+    store = SheetStore(db, user.uuid)
+    try:
+        row = await store.version(sheet_id, number)
+        base = against or (number - 1 or None)
+        old = await store.version(sheet_id, base) if base else None
+    except SheetError as exc:
+        raise _refused(exc) from exc
+    return {
+        **version_view(row),
+        "chordpro": row.chordpro,
+        "against": base,
+        "diff": diff_lines(old.chordpro, row.chordpro) if old else [],
+    }
+
+
+class SheetRestore(BaseModel):
+    """``base_version``: the sheet's version the person was looking at when they chose."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base_version: int = Field(ge=1)
+
+
+@router.post("/{sheet_id}/history/{number}/restore", response_model=SheetOut)
+async def restore_version(
+    sheet_id: uuid.UUID,
+    number: int,
+    body: SheetRestore,
+    user: CurrentUser = Depends(api_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """The sheet says again what it said in that version; the restore is a new version."""
+    try:
+        row = await SheetStore(db, user.uuid).restore(sheet_id, number, body.base_version)
+    except SheetError as exc:
+        raise _refused(exc) from exc
+    await db.commit()
+    await db.refresh(row)
+    return full(row)
 
 
 @router.get("/{sheet_id}/compare", response_model=SheetComparison)

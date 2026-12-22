@@ -18,7 +18,7 @@ from topcoat_hub.models import User
 from topcoat_hub.report_store import ReportStore
 from topcoat_hub.sheets import chordpro, research
 from topcoat_hub.sheets.research import Job, Request
-from topcoat_hub.sheets.store import SheetError, SheetStore
+from topcoat_hub.sheets.store import By, SheetError, SheetStore
 from topcoat_hub.tools import Caller, ToolError, ToolService
 
 KEEP = timedelta(hours=1)
@@ -191,6 +191,7 @@ class SheetResearchService:
                     version_note=str(version),
                     sources=stored,
                     report_id=rep.id,
+                    by=By("research", req.wish),
                 )
                 job.sheet_id = row.id
             await db.commit()

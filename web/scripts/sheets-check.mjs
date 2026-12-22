@@ -50,7 +50,7 @@ const CLIENT = { version: "0.2.0", key: "ctrl+alt+Space", allKey: "AltGr+F", cli
 
 // synthetic songs: a long title, a long artist, a capo key and a song with two versions
 const summary = (id, title, artist, key, capo, created) => ({
-  id, title, artist, instrument: "guitar", key, capo, capo_view: true, view_transpose: 0, version_note: "", sources: 1,
+  id, title, artist, instrument: "guitar", key, capo, capo_view: true, view_transpose: 0, version_note: "", version: 1, sources: 1,
   report_id: null, updated_at: null, created_at: created,
 });
 const SHEETS = [
@@ -81,7 +81,21 @@ const DETAIL = {
   },
   source_list: [],
 };
+const entry = (number, author, reason, more = {}) => ({
+  number, title: SHEETS[0].title, artist: SHEETS[0].artist, key: "C", capo: 0, version_note: "", author, reason, restored_from: null,
+  conversation_id: null, message_id: null, proposal_id: null, at: `2026-12-2${number}T19:30:00Z`, ...more,
+});
+const HISTORY = [
+  entry(4, "restore", "", { restored_from: 2 }),
+  entry(3, "agent", "The second line of the verse is sung over F, not over D, as the person wrote in the chat", { conversation_id: "c1" }),
+  entry(2, "person", "", { capo: 2 }),
+  entry(1, "hub", ""),
+];
+const DIFF = ["@@ -4,5 +4,5 @@", " [C]Walking down the [G]road tonight", "-[D]Walking down the [C]road tonight and on and on until the morning comes", "+[F]Walking down the [C]road tonight and on and on until the morning comes", " {end_of_verse}"];
 const SHEET_ROUTES = {
+  "/api/sheets/trash": { sheets: [{ ...SHEETS[3], id: "t1", title: "A Deleted Song With A Rather Long Title", deleted_at: "2026-12-21T19:30:00Z" }] },
+  "/api/sheets/s1/history": { versions: HISTORY },
+  "/api/sheets/s1/history/3": { ...HISTORY[1], chordpro: "x", against: 2, diff: DIFF },
   "/api/sheets": { sheets: SHEETS },
   "/api/sheets/research": { jobs: [] },
   "/api/sheets/setlists": { setlists: [] },
@@ -122,6 +136,19 @@ function measureLibrary() {
     // one row per song, its title the only link (#159)
     rows: table.querySelectorAll("tbody tr").length,
     links: [...table.querySelectorAll("tbody tr")].filter((tr) => tr.querySelectorAll("a").length !== 1).length,
+  };
+}
+
+/** Runs in the page: what in a list of entries runs out of it sideways or is cut. */
+function measureWide(selector) {
+  const root = document.querySelector(selector);
+  if (!root) return null;
+  const right = Math.min(root.getBoundingClientRect().right, window.innerWidth) + 0.5;
+  return {
+    diff: !!root.querySelector("[data-testid=sheet-history-diff]"),
+    out: [...root.querySelectorAll("*")]
+      .filter((el) => el.getClientRects().length && (el.getBoundingClientRect().right > right || el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== "inline"))
+      .map((el) => `"${el.textContent.trim().slice(0, 40)}" does not fit`),
   };
 }
 
@@ -218,11 +245,28 @@ try {
         if (lib.links) fail(`${where} library`, `${lib.links} row(s) with more links than the title`);
       }
 
+      await page.click("[data-testid=sheets-trash-open]", { timeout: 2000 }).catch(() => undefined);
+      await page.waitForSelector("[data-testid=sheets-trash]", { timeout: 2000 }).catch(() => undefined);
+      await shot("trash");
+      const bin = await page.evaluate(measureWide, "[data-testid=sheets-trash]");
+      runs++;
+      if (!bin) fail(`${where} trash`, "the trash cannot be opened");
+      else for (const o of bin.out) fail(`${where} trash`, o);
+      await page.keyboard.press("Escape");
+
       // open the song like a person does: its title in the library
       await page.click(".sheets-col-title a[href='#/sheets/s1']", { timeout: 2000 }).catch(() => undefined);
       await page.waitForSelector("[data-testid=sheet-stage-open]", { timeout: 10000 }).catch(() => undefined);
       await page.waitForTimeout(250);
       await shot("sheet");
+      await page.click(".sheet-tabs button:nth-last-child(2)", { timeout: 2000 }).catch(() => undefined);
+      await page.click(".sheet-history li:nth-child(2) button", { timeout: 2000 }).catch(() => undefined);
+      await page.waitForSelector("[data-testid=sheet-history-diff]", { timeout: 2000 }).catch(() => undefined);
+      await shot("history");
+      const hist = await page.evaluate(measureWide, "[data-testid=sheet-history]");
+      runs++;
+      if (!hist || !hist.diff) fail(`${where} history`, "no history with its diff");
+      else for (const o of hist.out) fail(`${where} history`, o);
       if (!(await page.click("[data-testid=sheet-stage-open]", { timeout: 2000 }).then(() => true, () => false))) {
         fail(where, "the stage cannot be opened");
         await ctx.close();

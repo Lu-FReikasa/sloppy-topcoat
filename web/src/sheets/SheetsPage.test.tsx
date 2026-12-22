@@ -19,6 +19,7 @@ const SUMMARY: SheetSummary = {
   capo_view: true,
   view_transpose: 0,
   version_note: "studio",
+  version: 1,
   sources: 2,
   report_id: "r1",
   updated_at: null,
@@ -356,7 +357,7 @@ describe("Sheets", () => {
     render(<SheetsPage api={api} id="s9" />);
     sheet = await screen.findByTestId("sheet");
     await screen.findByRole("button", { name: /^Setlist$/ });
-    expect(within(sheet).getAllByRole("tab")).toHaveLength(3);
+    expect(within(sheet).getAllByRole("tab")).toHaveLength(4);
     expect(within(sheet).queryByRole("tab", { name: /Versions|Versionen/ })).toBeNull();
   });
 
