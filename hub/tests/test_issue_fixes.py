@@ -755,6 +755,60 @@ async def test_a_red_web_part_fails_a_fix_of_the_gui_but_not_one_of_the_hub(
     assert (await service.get(USER, web_fix.id)).state == "failed"
 
 
+GATE_RED = "=== web gate: lint, typecheck\nsrc/i18n.ts(3,1): error TS2769: x\n" + fx.WEB_GATE_FAILED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["web/src/project/ListView.tsx", "proto/v1/inventory.schema.json"])
+async def test_a_red_web_gate_stops_the_run_of_a_draft_that_touches_the_web(
+    client: TestClient, path: str
+) -> None:
+    """The workshop's script goes on after a red web gate (#981); a draft it judges does not wait
+    for the hub's suite."""
+
+    class Running(FakeTools):
+        async def invoke(self, caller: Any, node: Any, cap: str, data: dict[str, Any]) -> Any:
+            res = await super().invoke(caller, node, cap, data)
+            if cap == "repo.test_status":
+                res["output"] = {"running": True, "state": "running", "log": GATE_RED}
+            return res
+
+    issue = await _issue(client)
+    tools = Running()
+    service = _service(client, tools)
+    fix = await service.create(
+        USER, issue.id, None, "x", [{"path": path, "old": "a", "new": "b"}], []
+    )
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    done = await service.get(USER, fix.id)
+    assert done.state == "failed" and "TS2769" in done.tests["output"]
+    assert [c[1] for c in tools.calls].count("repo.test_cancel") == 1
+
+
+@pytest.mark.asyncio
+async def test_a_red_draft_of_the_hub_is_repaired_without_the_webs_faults(
+    client: TestClient,
+) -> None:
+    issue = await _issue(client)
+    log = f"{GATE_RED}\n=== hub gate: ruff, mypy\nsrc/topcoat_hub/x.py:1:1: F821 undefined name\n"
+    tools = FakeTools(test_state="failed", log=log)
+    service = _service(client, tools)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    done = await service.get(USER, fix.id)
+    assert done.state == "failed" and "F821" in done.tests["output"]
+    assert "TS2769" not in done.tests["output"]
+    assert "repo.test_cancel" not in [c[1] for c in tools.calls]
+
+
+def test_a_run_that_ended_at_its_web_gate_keeps_its_reason() -> None:
+    """An image from before #981 stops there: a failed draft must not lose the only output."""
+    log = "=== web gate: lint, typecheck\nsrc/i18n.ts(3,1): error TS2769: x\n"
+    assert fx.without_web(log) == log
+
+
 def test_a_plan_may_change_the_gui_with_a_vitest_file() -> None:
     from topcoat_hub.fix_steps import parse_plan
 
