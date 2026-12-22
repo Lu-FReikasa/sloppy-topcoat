@@ -32,7 +32,7 @@ import re
 import shutil
 import time
 import uuid
-from collections.abc import Awaitable, Mapping
+from collections.abc import Awaitable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -185,6 +185,9 @@ def repairable(fix: Any) -> bool:
     return not outdated(fix) and not str(getattr(fix, "error", "") or "").startswith(_NOT_WHOLE)
 
 
+# how the feedback the hub writes itself after a red draft begins
+FEEDBACK_FAILED = "Der Fix scheiterte: "
+FEEDBACK_REPAIR = "Reparatur des roten Entwurfs: "
 TEST_POLL_LIMIT = 60 * 60  # seconds (wall clock) the hub follows a test run
 # a node that answers repo.test_status at once (no long poll) is asked again after this pause at
 # the earliest, not in a busy loop
@@ -324,6 +327,16 @@ def touches_web(paths: list[str]) -> bool:
 
 def _draft_paths(fix: IssueFix) -> list[str]:
     return [str(e.get("path") or "") for e in [*(fix.edits or []), *(fix.files or [])]]
+
+
+def _texts(value: Any) -> list[str]:
+    """Every text in a JSON value, as it was written (``str`` of a dict would escape a line break
+    to "\\n", and the name after it would no longer stand as a word)."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return [t for v in value for t in _texts(v)]
+    return [value] if isinstance(value, str) else []
 
 
 def _path_ok(path: str) -> bool:
@@ -1573,10 +1586,9 @@ class FixService:
             return (await self.get(caller.user_id, fix.id)).state != "draft"
         node, job = started
         self.schedule_self_test()  # the workshop is free for the next waiting draft
-        try:
-            await self._guarded(caller, fix.id, self._follow(caller, fix.id, node, job))
-        finally:
-            self._suite.release()
+        await self._guarded(
+            caller, fix.id, self._follow(caller, fix.id, node, job, holds_suite=True)
+        )
         return (await self.get(caller.user_id, fix.id)).state != "draft"
 
     async def _guarded(self, caller: Caller, fix_id: uuid.UUID, work: Awaitable[Any]) -> Any:
@@ -1798,10 +1810,26 @@ class FixService:
             raise
         return node, job
 
-    async def _follow(self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str) -> None:
+    async def _follow(
+        self,
+        caller: Caller,
+        fix_id: uuid.UUID,
+        node: uuid.UUID,
+        job: str,
+        *,
+        holds_suite: bool = False,
+    ) -> None:
         self._following.add(fix_id)
         try:
-            await self._follow_run(caller, fix_id, node, job)
+            try:
+                red = await self._follow_run(caller, fix_id, node, job)
+            finally:
+                if holds_suite:
+                    self._suite.release()
+            if red is not None:
+                # only after the suite is free: this waits for the workshop, and whoever has the
+                # workshop may wait for the suite
+                await self._judge_red(caller, fix_id, node, red)
         finally:
             self._following.discard(fix_id)
 
@@ -1836,7 +1864,9 @@ class FixService:
 
     async def _follow_run(
         self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str
-    ) -> None:
+    ) -> dict[str, Any] | None:
+        """Follow a test run to its end and tell it on the fix. A red whole suite of a draft of the
+        hub alone is returned instead: :meth:`_judge_red` looks whether the draft caused it."""
         fix = await self.get(caller.user_id, fix_id)
         stop_at = WEB_GATE_FAILED if touches_web(_draft_paths(fix)) else ""
         out = await self._wait_job(caller, node, job, stop_at=stop_at)
@@ -1855,11 +1885,89 @@ class FixService:
                     ),
                 },
             )
-            return
+            return None
+        if (
+            out.get("state") == "failed"
+            and out.get("exit_code") in (None, 1)  # pytest ran to its end with red tests
+            and (fix.tests or {}).get("phase") != "quick"
+            and not touches_web(_draft_paths(fix))
+        ):
+            return out
         await self._ended(caller, fix_id, out)
+        return None
 
-    async def _ended(self, caller: Caller, fix_id: uuid.UUID, out: dict[str, Any]) -> None:
-        """A test run of the fix ended with ``out`` (``repo.test_status``): passed or failed."""
+    async def _judge_red(
+        self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, out: dict[str, Any]
+    ) -> None:
+        """The end of a red whole suite: tests that are red without the draft too are not its
+        failure (known_red.py)."""
+        from topcoat_hub import known_red  # it runs tests through this module
+
+        fix = await self.get(caller.user_id, fix_id)
+        known, all_known = await known_red.without_the_draft(
+            self,
+            caller,
+            node,
+            output=without_web(str(out.get("log") or "")),
+            base=str(fix.base_commit or ""),
+            written=_draft_paths(fix),
+            about=await self._asked_for(fix),
+        )
+        await self._ended(caller, fix_id, out, known_red=known, excused=all_known)
+
+    async def _asked_for(self, fix: IssueFix) -> str:
+        """What the draft was asked for: the issue and what it is a part of, what the person said
+        about its results, its investigations with their plans, and the draft's own summary."""
+        from topcoat_hub.project_programs import INVESTIGATE_PROGRAM
+
+        async with self.sessionmaker() as db:
+            above = fix.issue_id
+            seen: set[uuid.UUID] = set()
+            nodes: list[ProjectNode] = []
+            while above is not None and above not in seen:
+                seen.add(above)
+                node = await db.get(ProjectNode, above)
+                if node is None or node.user_id != fix.user_id:
+                    break
+                nodes.append(node)
+                above = node.parent_id
+            said = await db.scalars(
+                select(ProjectNode.feedback).where(
+                    ProjectNode.user_id == fix.user_id,
+                    ProjectNode.parent_id == fix.issue_id,
+                    ProjectNode.feedback.is_not(None),
+                )
+            )
+            # the hub's own feedback quotes the red tests of a draft: nobody asked for those
+            parts = [f for f in said if f and not f.startswith((FEEDBACK_FAILED, FEEDBACK_REPAIR))]
+            looked = await db.scalars(
+                select(AgentTask.diagnosis["report"])
+                .where(
+                    AgentTask.user_id == fix.user_id,
+                    AgentTask.diagnosis["node"].astext == str(fix.issue_id),
+                    AgentTask.diagnosis["program"].astext == INVESTIGATE_PROGRAM,
+                )
+                .order_by(AgentTask.created_at.desc())
+                .limit(5)
+            )
+            for report in looked:
+                parts += _texts(report)
+        for node in nodes:
+            parts += [node.title, node.body or "", *_texts(node.requirements)]
+        return "\n".join([*parts, fix.summary or ""])
+
+    async def _ended(
+        self,
+        caller: Caller,
+        fix_id: uuid.UUID,
+        out: dict[str, Any],
+        *,
+        known_red: Sequence[str] = (),
+        excused: bool = False,
+    ) -> None:
+        """A test run of the fix ended with ``out`` (``repo.test_status``): passed or failed.
+        ``known_red``: its red tests that are red on the live code too; ``excused``: there are no
+        others."""
         fix = await self.get(caller.user_id, fix_id)
         state = str(out.get("state") or "unknown")
         tests = {
@@ -1887,8 +1995,16 @@ class FixService:
                 await self._set(fix_id, state="passed", tests=tests)
                 return
             tests["output"] = without_web(str(out.get("log") or ""))[-6000:]
+        if known_red:
+            tests["known_red"] = list(known_red)
+            if excused:
+                await self._set(fix_id, state="passed", tests=tests)
+                return
         await self._set(fix_id, tests=tests)
-        await self._failed(caller, fix_id, f"the tests ended {state}", retry=True)
+        why = f"the tests ended {state}"
+        if known_red:
+            why += f" (red without this draft too, not to be repaired: {', '.join(known_red)})"
+        await self._failed(caller, fix_id, why, retry=True)
 
     async def _failed(self, caller: Caller, fix_id: uuid.UUID, why: str, *, retry: bool) -> None:
         fix = await self._set(fix_id, state="failed", error=why[:2000])
@@ -1934,7 +2050,7 @@ class FixService:
             await self._start_repair(fix, why)
             return
         output = str((fix.tests or {}).get("output") or "")[-2500:]
-        feedback = f"Der Fix scheiterte: {why}." + (f"\n\nTestausgabe:\n{output}" if output else "")
+        feedback = f"{FEEDBACK_FAILED}{why}." + (f"\n\nTestausgabe:\n{output}" if output else "")
         # a fix in steps is planned again in steps, from the live code, with the draft that failed
         # beside it (the failed branch is not what the hub runs)
         program = await self.program_of(fix)
@@ -2025,7 +2141,7 @@ class FixService:
                 fix.user_id,
                 fix.issue_id,
                 based_on=None,
-                feedback=f"Reparatur des roten Entwurfs: {why}"[:1000],
+                feedback=f"{FEEDBACK_REPAIR}{why}"[:1000],
                 keep=False,
             )
             await self.runs.start_node(
