@@ -5,6 +5,7 @@ The model is played by fakes: a gateway that answers the routing call, and the a
 test_project_queue (the real task table, the employee's work done by the test)."""
 
 import json
+import time
 import uuid
 from types import SimpleNamespace
 from typing import Any
@@ -576,10 +577,29 @@ def test_reading_a_sheet_is_no_order_to_sheets() -> None:
         ("is everything on the servers running as it should", False),
         ("I want to know how full the disks are", False),
         ("Lass die Verwaltung einmal einen Status Check machen.", False),
+        ("Backup went through last night, finally", True),
+        ("Endlich läuft der neue Server im Keller", True),
+        # questions without a question mark, and long headwords
+        ("Läuft auf dem NAS gerade noch alles", False),
+        ("Sind alle Container auf node-amd oben", False),
+        ("Hat das Backup heute Nacht geklappt", False),
+        ("Gibt es neue Fehler in den Logs", False),
+        ("Hello, has the backup run last night", False),
+        ("Keine Ahnung, wie voll die Platte ist", False),
+        ("I have no idea how full the disk is", False),
+        ("Ich brauche mal einen Überblick vom NAS", False),
+        ("freier Speicher auf dem großen NAS", False),
+        ("disk space on all of my servers", False),
     ],
 )
 def test_telling_something_about_a_machine_is_no_order(text: str, tells: bool) -> None:
     assert secretary.only_tells(text) is tells
+
+
+def test_a_pasted_run_of_blank_lines_does_not_hold_the_hub() -> None:
+    started = time.monotonic()
+    assert not secretary.only_tells("\n" * 20_000 + "free space on the NAS")
+    assert time.monotonic() - started < 2
 
 
 @pytest.mark.parametrize(
