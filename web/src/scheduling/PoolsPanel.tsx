@@ -318,7 +318,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
                     )}
                   </p>
                 )}
-                <label>
+                <label className="check">
                   <input
                     type="checkbox"
                     checked={workerOf(n.node)}
@@ -330,7 +330,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
                   {t("pools.worker")}
                 </label>
                 {houseOf(n.node) && (
-                  <label>
+                  <label className="check">
                     <input
                       type="checkbox"
                       checked={onDemandOf(n.node)}

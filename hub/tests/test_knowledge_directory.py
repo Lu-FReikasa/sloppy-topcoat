@@ -427,6 +427,20 @@ def test_the_watch_task_ends_after_the_switch() -> None:
     assert auto.switched_to == "bge-m3"
 
 
+def test_the_watch_looks_often_until_the_nodes_of_a_fresh_start_are_there() -> None:
+    gateway = FakeGateway()
+    auto = AutoEmbedder(gateway)  # type: ignore[arg-type]
+
+    async def run() -> None:
+        task = asyncio.create_task(auto.watch(interval=60, first=0.01))
+        await asyncio.sleep(0.05)
+        gateway.models = [{"id": "bge-m3"}]
+        await asyncio.wait_for(task, 2)  # not after the minute of the interval
+
+    asyncio.run(run())
+    assert auto.switched_to == "bge-m3"
+
+
 def test_the_hub_uses_the_auto_embedder_and_tests_do_not_start_its_watch(
     client: TestClient,
 ) -> None:

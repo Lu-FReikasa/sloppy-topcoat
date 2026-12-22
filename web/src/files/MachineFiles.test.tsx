@@ -251,4 +251,14 @@ describe("MachineFiles", () => {
       "gerade nicht erreichbar",
     );
   });
+
+  it("does not go on loading when the hub refused the request", async () => {
+    const mock = mockFetch({
+      [LIST]: jsonResponse({ detail: "no answer" }, 503),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<MachineFiles api={api} nodes={nodes} />);
+    expect((await screen.findByRole("alert")).textContent).toContain("no answer");
+    expect(screen.queryByText("Lade …")).toBeNull();
+  });
 });
