@@ -133,7 +133,7 @@ export function viewFor(module: string, props: ProgramView["props"]): ProgramVie
 /** Which program a view belongs in: the one in front if it holds it, else the first that does.
  *  A view that is opened by a link and listed nowhere (a node, a model) belongs to the program that
  *  holds its list (the machines, the models). */
-const HOME_OF: Record<string, string> = {
+export const HOME_OF: Record<string, string> = {
   "page.node": "page.overview",
   "page.model": "page.models",
   "page.tasks": "page.inbox",
