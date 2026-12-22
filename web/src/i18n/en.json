@@ -5250,7 +5250,7 @@
     "failed": "That did not work. Try again."
   },
   "fileAccess": {
-    "title": "Access",
+    "title": "Approvals",
     "intro": "What the assistant may read on your machines, in one place. This page only shows and ends releases; it never makes or widens one.",
     "releases": "Live folder releases",
     "noReleases": "No folder is released right now.",

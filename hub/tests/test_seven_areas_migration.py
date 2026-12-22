@@ -138,6 +138,10 @@ def test_a_long_workspace_keeps_its_own_views_first() -> None:
     ]  # fmt: skip
 
 
+def test_the_view_a_workspace_starts_with_moves_too() -> None:
+    assert m.move_open(["page.inbox", "page.home", "page.chat"]) == ["page.home", "page.chat"]
+
+
 def test_what_people_and_admins_stored_moves_along(migrated_db: str) -> None:
     cfg = alembic_config()
     engine = create_engine(TEST_DB_URL)
@@ -157,10 +161,11 @@ def test_what_people_and_admins_stored_moves_along(migrated_db: str) -> None:
             db.execute(
                 text(
                     "INSERT INTO ui_templates (key, owner_id, rev, title, icon, position, modules,"
-                    " agent, builtin) SELECT :k, id, 1, 'Mine', '', 90,"
-                    " CAST(:m AS jsonb), '{}', false FROM users WHERE id = :u"
+                    " open, agent, builtin) SELECT :k, id, 1, 'Mine', '', 90,"
+                    " CAST(:m AS jsonb), '[\"page.inbox\"]', '{}', false"
+                    " FROM users WHERE id = :u"
                 ),
-                {"k": f"mine-{tag}", "u": person, "m": '["page.overview", "page.chat"]'},
+                {"k": f"mine-{tag}", "u": person, "m": '["page.inbox", "page.overview"]'},
             )
             db.execute(
                 text(
@@ -193,9 +198,13 @@ def test_what_people_and_admins_stored_moves_along(migrated_db: str) -> None:
         with engine.connect() as db:
             stored = db.scalar(text("SELECT ui_prefs FROM users WHERE id = :i"), {"i": person})
             assert stored == {"hue": 20, "desktop": desk(["project"], {"project": "page.library"})}
-            assert db.scalar(
-                text("SELECT modules FROM ui_templates WHERE key = :k"), {"k": f"mine-{tag}"}
-            ) == ["page.overview", "page.inventory", "page.releases", "page.kb", "page.chat"]
+            mine = db.execute(
+                text("SELECT modules, open FROM ui_templates WHERE key = :k"), {"k": f"mine-{tag}"}
+            ).one()
+            assert mine.modules == [
+                "page.home", "page.overview", "page.inventory", "page.releases", "page.kb",
+            ]  # fmt: skip
+            assert mine.open == ["page.home"]
             manifest = db.scalar(
                 text("SELECT manifest FROM ui_themes WHERE key = :k"), {"k": f"t-{tag}"}
             )

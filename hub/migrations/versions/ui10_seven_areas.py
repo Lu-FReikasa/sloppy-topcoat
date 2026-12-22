@@ -194,6 +194,12 @@ def move_modules(modules: list[Any]) -> list[Any]:
     return kept
 
 
+def move_open(opened: list[Any]) -> list[Any]:
+    """The views an admin's program starts with. The start of the hub renames these only together
+    with ``modules``, which are renamed already when it looks."""
+    return list(dict.fromkeys("page.home" if m == "page.inbox" else m for m in opened))
+
+
 def move_theme_views(views: dict[str, Any], own: set[str]) -> dict[str, Any]:
     """The placed views of a theme (``program:view``) under the program that holds them now."""
 
@@ -220,14 +226,24 @@ def move_theme_views(views: dict[str, Any], own: set[str]) -> dict[str, Any]:
 
 def upgrade() -> None:
     db = op.get_bind()
-    templates = db.execute(sa.text("SELECT key, modules FROM ui_templates WHERE NOT builtin")).all()
+    templates = db.execute(
+        sa.text("SELECT key, modules, open FROM ui_templates WHERE NOT builtin")
+    ).all()
     own = {str(row.key) for row in templates}
     for row in templates:
         modules = move_modules(row.modules) if isinstance(row.modules, list) else row.modules
-        if modules != row.modules:
+        opened = move_open(row.open) if isinstance(row.open, list) else row.open
+        if modules != row.modules or opened != row.open:
             db.execute(
-                sa.text("UPDATE ui_templates SET modules = CAST(:m AS jsonb) WHERE key = :k"),
-                {"m": json.dumps(modules), "k": row.key},
+                sa.text(
+                    "UPDATE ui_templates SET modules = CAST(:m AS jsonb), open = CAST(:o AS jsonb)"
+                    " WHERE key = :k"
+                ),
+                {
+                    "m": json.dumps(modules),
+                    "o": None if opened is None else json.dumps(opened),
+                    "k": row.key,
+                },
             )
     for user in db.execute(
         sa.text("SELECT id, ui_prefs FROM users WHERE jsonb_typeof(ui_prefs->'desktop') = 'object'")
