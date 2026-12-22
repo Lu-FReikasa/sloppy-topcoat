@@ -494,7 +494,8 @@ only, from a lock file with hashes that is compiled into the node; the model fil
 commit and are checked by SHA-256 (`<data dir>/voice-models/extra`). The hosts are `github.com`, `pypi.org`,
 `files.pythonhosted.org`, `download.pytorch.org` and `huggingface.co`; nothing but the download requests goes out, and
 the running engine is offline. An engine runs as **one resident process** that speaks JSON lines on stdin and stdout (**no
-socket, no port**), starts with the first text and stops after 10 minutes without one. The model of `tinyvoca` is
+socket, no port**), starts with the first text and stops after 10 minutes without one. Pokka
+often says a short sentence several times; the worker keeps the first whole saying (it is cut at the long pause after it). The model of `tinyvoca` is
 *Kartoffel-TinyVoca-Small* by Sebastian Bodza (CC-BY-4.0), that of `pokka` is `bgub/pokka` (Apache-2.0).
 
 ### Live dialogue (D127, #250)
