@@ -5,11 +5,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from topcoat_hub import issue_fixes as fx
+from topcoat_hub import known_red
 
 SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "workshop" / "pytest" / "run-tests.sh"
 TS = "src/lib/i18n.ts(3,1): error TS2769: No overload matches this call."
@@ -108,3 +110,33 @@ def test_a_quick_check_of_a_test_file_runs_no_web_gate(image: Image) -> None:
     image.npm(typecheck=2)
     rc, out = image.run("tests/test_x.py")
     assert rc == 0 and "3 passed" in out and "TS2769" not in out
+
+
+def test_a_red_run_says_why_so_that_two_runs_can_be_compared(image: Image) -> None:
+    """The real pytest: the words of the summary are the same, the error behind them is not."""
+    _program(
+        image.root / "opt/venv/bin/python",
+        f'case "$2" in ruff) exit 0 ;; pytest) exec "{sys.executable}" "$@" ;; esac',
+    )
+    work = image.root / "work/hub"
+    (work / "pyproject.toml").write_text("[tool.pytest.ini_options]\n", encoding="utf-8")
+    test = work / "tests/test_a_file_with_a_rather_long_name.py"
+
+    def suite(got: int, *args: str) -> str:
+        test.write_text(
+            "def test_ok() -> None:\n    pass\n\n\n"
+            "def test_the_answer_of_the_hub_is_the_one_the_person_waits_for() -> None:\n"
+            f"    got = {got}\n    assert got == 200, 'the hub said something else'\n",
+            encoding="utf-8",
+        )
+        rc, out = image.run(*args)
+        assert rc == 1, out
+        # what is kept when the web part pushes the summary out
+        return out[out.index("=== hub failures (again)") :]
+
+    draft, live = suite(500), suite(500, f"tests/{test.name}")
+    red = known_red.red_tests(draft)
+    assert list(red.values()) == ["AssertionError: the hub said something else"]
+    assert known_red.red_tests(live) == red and not known_red.new_errors(draft, live)
+    other = suite(503)
+    assert known_red.red_tests(other) == red and known_red.new_errors(other, live)

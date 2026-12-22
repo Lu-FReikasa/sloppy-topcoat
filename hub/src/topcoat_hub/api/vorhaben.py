@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from topcoat_hub import agent_contract, card_nonce, vorhaben
+from topcoat_hub import agent_contract, card_nonce, vorhaben, work_repo
 from topcoat_hub.api.mandate_answers import Decomposed, LargeTaskView, MandateGiven, Ticked
 from topcoat_hub.api.mandates import _person
 from topcoat_hub.api.project import _refused, _sets, _store
@@ -59,15 +59,19 @@ def _ports(request: Request, user_id: uuid.UUID, large: Any) -> tuple[Any, Any, 
     """``(ask, read, outline)`` of the hub: a block program on the person's models, the live code
     and its map in the workshop."""
     runs, fixes = services(request).project_runs, services(request).fixes
+    repo = work_repo.repo_of(large)
 
     async def read(paths: list[str]) -> dict[str, str | None]:
-        return await fixes.read_live(user_id, paths)
+        with work_repo.working_on(repo):
+            return await fixes.read_live(user_id, paths)
 
     async def outline(path: str) -> list[dict[str, Any]]:
-        return await fixes.outline_live(user_id, path)
+        with work_repo.working_on(repo):
+            return await fixes.outline_live(user_id, path)
 
     async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
-        return await (await runs._asker(user_id, large))(name, inputs)
+        with work_repo.working_on(repo):
+            return await (await runs._asker(user_id, large))(name, inputs)
 
     return ask, read, outline
 

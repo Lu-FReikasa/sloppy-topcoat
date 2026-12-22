@@ -2,7 +2,7 @@
 // the words it is found by, in German and English. The search of Settings and the command palette
 // (Ctrl+K) both read this list, so "temperatur" finds the same place in either.
 
-export const SECTIONS = ["general", "client", "assistant", "apps", "memory", "household"] as const;
+export const SECTIONS = ["general", "client", "assistant", "approvals", "apps", "memory", "household"] as const;
 export type SectionKey = (typeof SECTIONS)[number];
 
 export function isSection(v: unknown): v is SectionKey {
@@ -35,6 +35,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: "assistant-rules", section: "assistant", words: "regeln stile rules styles style" },
   { id: "assistant-advanced", section: "assistant", words: "erweitert advanced system-prompt systemprompt prompt temperatur temperature" },
   { id: "assistant-core", section: "assistant", words: "kern core vorschau preview zuletzt besprochen recent so sieht die ki" },
+  { id: "approvals-sheets", section: "approvals", words: "freigabe freigaben erlauben zurücknehmen widerrufen klick bestätigen sheets noten akkorde approval allow revoke take back click confirm songs chords" },
   { id: "apps", section: "apps", words: "anwendungen applications rahmen frame werkzeuge tools heikel sensitive gedächtnis memory" },
   { id: "memory-switch", section: "memory", words: "gedächtnis memory an aus on off notizen notes" },
   { id: "memory-notes", section: "memory", words: "gedächtnis memory notizen notes kern core profil profile tags archiv archive rückfragen" },
