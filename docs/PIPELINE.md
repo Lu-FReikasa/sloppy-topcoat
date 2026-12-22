@@ -103,7 +103,7 @@ Each issue program reports its own **outcome**; the task's status line is the se
 
 | outcome | means |
 |---|---|
-| `solved_confirmed` / `solved_unreviewed` | already solved: the places stand in the live code; a second model confirmed it, or no second look ran (also when the test the issue calls red runs green on the live code before the investigation, `named_tests.py`) |
+| `solved_confirmed` / `solved_unreviewed` | already solved: the places stand in the live code; a second model confirmed it, or no second look ran (also when the test the issue calls red runs green on the live code before the investigation, `named_tests.py`; green runs of a flaky test are only a finding) |
 | `plan_checked` | the plan fits the live code and the second model confirmed it |
 | `plan_unreviewed` | the plan fits the live code; the second model gave no clear yes (the workshop test decides) |
 | `plan_refused` | the last plan was refused; the next investigation starts from it |
