@@ -362,6 +362,21 @@ async def test_the_digest_is_one_item_a_day_and_only_when_something_is_overdue(
     assert len(await items(client, DEV_ADMIN_ID, KIND_DIGEST)) == 2
 
 
+async def test_the_digest_says_nothing_of_a_confidential_akte(
+    client, store: ProjectStore, tick: ReminderTick, fake: Clock
+) -> None:
+    sm = client.app.state.sessionmaker
+    await write_prefs(sm, DEV_ADMIN_ID, quiet_start=None, quiet_end=None, digest_hour=8)
+    project, late = await a_task(store, due_at=T0 - timedelta(days=2))
+    project = await store.get_project(DEV_ADMIN_ID, project.id)
+    await store.set_confidential(DEV_ADMIN_ID, project.id, revision=project.revision, on=True)
+    fake.now = datetime(2026, 10, 29, 8, 5, tzinfo=UTC)
+    assert (await tick.run_once()).digests == 1
+    [item] = await items(client, DEV_ADMIN_ID, KIND_DIGEST)
+    assert item.summary.startswith(f"{project.title} {late.number} (due ")
+    assert "Pay the invoice" not in item.summary
+
+
 async def test_no_digest_without_overdue_work_without_an_hour_or_inside_quiet_hours(
     client, store: ProjectStore, tick: ReminderTick, fake: Clock
 ) -> None:

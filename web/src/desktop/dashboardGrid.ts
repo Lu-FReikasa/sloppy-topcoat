@@ -1,7 +1,7 @@
 // The dashboard engine (D113, #41): a grid of the theme's regions, each showing the registered
 // views the theme places in it, from several programs at once. This file holds what the engine
 // decides; Dashboard.tsx draws it.
-import { moduleMeta } from "../layout/modules/meta";
+import { currentModule, moduleMeta } from "../layout/modules/meta";
 import type { UiModuleInfo, Workspace } from "../layout/types";
 import { placedViews, regionNames, themeProblems, type ThemeManifest } from "./theme";
 
@@ -21,7 +21,7 @@ interface BoardRegion {
 export function parseView(ref: string): BoardView | null {
   const at = ref.indexOf(":");
   if (at < 1 || at === ref.length - 1) return null;
-  return { program: ref.slice(0, at), module: ref.slice(at + 1) };
+  return { program: ref.slice(0, at), module: currentModule(ref.slice(at + 1)) };
 }
 
 /** The regions of a dashboard theme and what stands in each, for this person: a view whose program

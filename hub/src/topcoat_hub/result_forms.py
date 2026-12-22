@@ -21,14 +21,16 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from topcoat_hub import agent_contract
+from topcoat_hub import agent_contract, messages
 from topcoat_hub.redaction import private_kinds
 
 BRIEF_CHARS = 600
 SUMMARY_CHARS = 2000
 REF_CHARS = 300
 MAX_REFS = 20
-RESULT_TYPES = ("research.result", "dev.result", "admin.result")
+# from the registry, so a new employee is never missing here (live 2026-12-20: every finished order
+# of Sheets was told as "could not finish")
+RESULT_TYPES = tuple(name for name in messages.load().types if name.endswith(".result"))
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
 
 

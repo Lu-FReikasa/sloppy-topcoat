@@ -1932,6 +1932,11 @@ button.link {
   gap: 0.75rem;
 }
 
+/* on a narrow phone the note beside it wraps, never the button's word */
+.settings-save button {
+  flex: none;
+}
+
 .settings-save .unsaved {
   color: var(--warn);
 }
@@ -2588,6 +2593,15 @@ table.grants td.model-name {
   display: inline-flex;
   gap: 0.4rem;
   justify-content: flex-end;
+}
+
+/* a node that does not offer an inventory: one line below the cards */
+.inventory-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  overflow-wrap: anywhere;
 }
 
 .actions-cell {
@@ -4082,12 +4096,9 @@ pre.diff {
   background: var(--surface);
   border-left-color: var(--accent);
 }
-.ws-nav-inbox {
+.ws-nav-overview {
   display: flex !important;
   justify-content: space-between;
-}
-.ws-badge-urgent {
-  background: var(--bad);
 }
 .ws-nav-head {
   margin: 0.8rem 0 0.2rem;
@@ -4192,61 +4203,6 @@ pre.diff {
   .ws-search-text {
     display: none;
   }
-}
-
-/* ---------- inbox: the second look's notes as one line per application (phase 4) ---------- */
-.inbox-bundle-head {
-  display: flex;
-  gap: 0.5rem;
-  align-items: stretch;
-}
-.inbox-bundle-head > .inbox-item {
-  flex: 1 1 auto;
-}
-.inbox-bundle-items {
-  margin: 0.25rem 0 0.5rem 1.5rem;
-}
-.inbox-bundle-head > .inbox-item + button {
-  white-space: nowrap;
-}
-
-/* ---------- Start › Anwendungen (2026-11-13; mark + name only since #946 a) ---------- */
-.home-grid {
-  list-style: none;
-  margin: 1rem 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 0.75rem;
-}
-.home-card {
-  display: grid;
-  gap: 0.35rem;
-  align-content: start;
-  padding: 0.8rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-left: 3px solid hsl(var(--pg-hue, 140) 60% 50%);
-  border-radius: var(--radius);
-}
-.home-open {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font-size: 1.05rem;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-.home-icon {
-  min-width: 2.2em;
-  /* 70 % like the application names: 60 % fell to 3.5:1 at blue hues on the dark grounds */
-  color: hsl(var(--pg-hue, 140) 60% 70%);
-  font-family: ui-monospace, monospace;
 }
 
 /* the Ablage as one list (2026-11-13): one line per entry, the title cut, the details after it */
