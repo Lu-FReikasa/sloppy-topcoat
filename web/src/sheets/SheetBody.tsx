@@ -77,7 +77,7 @@ export function Body({ items, anchors: withAnchors = true }: { items: BodyItem[]
 }
 
 /** A line as chords over lyrics: each piece is a column with its chord on top. */
-function Line({ line }: { line: SheetLine }) {
+export function Line({ line }: { line: SheetLine }) {
   if (line.comment !== undefined) return <div className="sheet-comment">{line.comment}</div>;
   const segs = line.segments ?? [];
   // a line of chords only; "x4" after it is a repeat mark, shown as such
