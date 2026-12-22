@@ -899,12 +899,14 @@ employee (`research.result`, `dev.result`, `admin.result`) carries two texts:
   the branch, tests and acceptance of a Development result, the required points without a finding, the open
   points.
 
-What of a result may enter the secretary's conversation is `result_forms.for_secretary`: the summary, the
-brief and references (`{"kind": "file" | "branch", "ref": …}`), each through the private-data filter of D65
-(`redaction.private_kinds` with the node names, the user names and the own domains). A text that holds a
-secret or an identifier of the operator's network becomes a pointer ("The result holds private details; they
-stay in Research. Open it there."), a reference that names one is left out, and `withheld` lists the kinds
-found. The findings and their quotes, and the content of files and records, never enter the secretary's text.
+What of a result enters the secretary's conversation is `result_forms.for_secretary`: the summary (whole, at most
+6000 characters), the brief and references (`{"kind": "file" | "branch", "ref": …}`), with every secret masked
+(`[REDACTED:…]`) and the machines they name left in (D112, addendum of 2026-12-22). `withheld` lists the kinds of
+secret that were masked. A text in which a secret survives becomes a pointer ("The result holds a secret; it stays
+in Research. Open it there."), a reference that holds one is left out. The findings and their quotes are not in the
+text of the conversation; the model that answers the next message gets them as quoted data
+(`secretary.results_block`: the three newest finished orders of the conversation, at most 9000 characters and a
+quarter of the prompt budget). An order of a confidential Akte is in none of these.
 
 ### Work cards and "talk to the employee directly" (D112, issue #37)
 
@@ -917,7 +919,7 @@ oldest first (at most 50; 404 for a conversation that is not the person's): `id`
 `status` (`sent`, `queued`, `running`, `waiting`, `done`, `failed`, `stopped`), `report_when_done`, `created_at`,
 `chat_message_id` (the GUI shows the card under that message; `null` for an order from before the migration, which
 stands after the last message written before it), `summary` (a finished order's result as `result_forms.for_secretary`
-lets it into the secretary's conversation, else `null`), `withheld` (the private kinds the filter found),
+gives it, else `null`), `withheld` (the kinds of secret that were masked),
 `direct_conversation_id` and `release_for`: the order's task when it proposed a folder release (D137), else `null`.
 The GUI shows that task's `folder_release` card on the work card (`GET /api/agent/tasks/{id}/proposals`, only that
 kind), so the card stands where the person asked; the click binds the release to this conversation (the employee's
@@ -928,7 +930,7 @@ question there may read the folder.
 `{conversation_id, application}`, the employee's own conversation about the order. The first click makes it in the
 employee's application (title: the task; persona: the person's default, else the contract's) with one assistant
 message in the employee's words: the task, what to find out, and its result as it wrote it (the employee's own
-context, D74: the filter of D65 stands only in front of the secretary), its question back, or that it is not done
+context, D74: secrets are masked only in front of the secretary), its question back, or that it is not done
 yet. A later click returns the same conversation while it exists, else makes a new one. 404 for an order that is not
 the person's. The button is the person's own click and changes nothing but the person's conversations.
 
