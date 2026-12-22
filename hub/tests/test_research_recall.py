@@ -95,6 +95,7 @@ def _turn(conv_id: uuid.UUID, text: str) -> Any:
         continues=None,
         checked=False,
         written="",
+        sources={},
         message_id=None,
         research_job=False,
     )

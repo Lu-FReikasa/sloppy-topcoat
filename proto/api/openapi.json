@@ -7863,6 +7863,404 @@
     "title": "InboxListing",
     "type": "object"
    },
+   "InfraEntry": {
+    "additionalProperties": false,
+    "description": "One device, machine or client; ``inferred``: its kind or host is the map's conclusion.",
+    "properties": {
+     "host": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Host"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "inferred": {
+      "title": "Inferred",
+      "type": "boolean"
+     },
+     "ips": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Ips",
+      "type": "array"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/InfraLink"
+      },
+      "title": "Links",
+      "type": "array"
+     },
+     "machine": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Machine"
+     },
+     "macs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Macs",
+      "type": "array"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nodes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Nodes",
+      "type": "array"
+     },
+     "online": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Online"
+     },
+     "vlans": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Vlans",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "name",
+     "online",
+     "host",
+     "inferred",
+     "model",
+     "macs",
+     "ips",
+     "vlans",
+     "links",
+     "nodes",
+     "machine"
+    ],
+    "title": "InfraEntry",
+    "type": "object"
+   },
+   "InfraLink": {
+    "additionalProperties": false,
+    "properties": {
+     "native_vlan": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Native Vlan"
+     },
+     "port": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Port"
+     },
+     "profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile"
+     },
+     "speed_mbit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Speed Mbit"
+     },
+     "ssid": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ssid"
+     },
+     "tagged_vlans": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Tagged Vlans",
+      "type": "array"
+     },
+     "to": {
+      "title": "To",
+      "type": "string"
+     },
+     "wireless": {
+      "title": "Wireless",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "to",
+     "port",
+     "wireless",
+     "ssid",
+     "speed_mbit",
+     "profile",
+     "native_vlan",
+     "tagged_vlans"
+    ],
+    "title": "InfraLink",
+    "type": "object"
+   },
+   "InfraMap": {
+    "additionalProperties": false,
+    "properties": {
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/InfraEntry"
+      },
+      "title": "Entries",
+      "type": "array"
+     },
+     "networks": {
+      "items": {
+       "$ref": "#/components/schemas/InfraNetwork"
+      },
+      "title": "Networks",
+      "type": "array"
+     },
+     "sources": {
+      "items": {
+       "$ref": "#/components/schemas/InfraSource"
+      },
+      "title": "Sources",
+      "type": "array"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/InfraWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+     }
+    },
+    "required": [
+     "entries",
+     "networks",
+     "warnings",
+     "sources"
+    ],
+    "title": "InfraMap",
+    "type": "object"
+   },
+   "InfraNetwork": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "subnet": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subnet"
+     },
+     "vlan": {
+      "title": "Vlan",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "vlan",
+     "name",
+     "subnet"
+    ],
+    "title": "InfraNetwork",
+    "type": "object"
+   },
+   "InfraSource": {
+    "additionalProperties": false,
+    "properties": {
+     "age_seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age Seconds"
+     },
+     "capability": {
+      "title": "Capability",
+      "type": "string"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "part": {
+      "title": "Part",
+      "type": "string"
+     },
+     "read_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Read At"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "truncated": {
+      "title": "Truncated",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "node",
+     "part",
+     "capability",
+     "state",
+     "error",
+     "read_at",
+     "age_seconds",
+     "truncated",
+     "notes"
+    ],
+    "title": "InfraSource",
+    "type": "object"
+   },
+   "InfraWarning": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "entry": {
+      "title": "Entry",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "other": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Other"
+     }
+    },
+    "required": [
+     "code",
+     "entry",
+     "name",
+     "other"
+    ],
+    "title": "InfraWarning",
+    "type": "object"
+   },
    "InternetNode": {
     "additionalProperties": false,
     "properties": {
@@ -20736,12 +21134,42 @@
       "title": "Application",
       "type": "string"
      },
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Detail"
+     },
+     "ended": {
+      "anyOf": [
+       {
+        "enum": [
+         "done",
+         "failed",
+         "stopped"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended"
+     },
      "kind": {
       "enum": [
+       "answer",
        "task",
        "program",
        "fix",
-       "digest"
+       "digest",
+       "chore",
+       "node"
       ],
       "title": "Kind",
       "type": "string"
@@ -20757,6 +21185,26 @@
       "additionalProperties": true,
       "title": "Open",
       "type": "object"
+     },
+     "origin": {
+      "enum": [
+       "chat",
+       "person",
+       "hub"
+      ],
+      "title": "Origin",
+      "type": "string"
+     },
+     "percent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Percent"
      },
      "reason": {
       "anyOf": [
@@ -20783,6 +21231,16 @@
       ],
       "title": "Since"
      },
+     "step": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunningStep"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "stop": {
       "anyOf": [
        {
@@ -20808,7 +21266,12 @@
      "reason",
      "akte",
      "open",
-     "stop"
+     "stop",
+     "step",
+     "origin",
+     "ended",
+     "percent",
+     "detail"
     ],
     "title": "RunningItem",
     "type": "object"
@@ -20827,6 +21290,17 @@
        }
       ],
       "title": "Ahead"
+     },
+     "before": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Before"
      },
      "code": {
       "enum": [
@@ -20869,8 +21343,41 @@
     "title": "RunningReason",
     "type": "object"
    },
+   "RunningStep": {
+    "additionalProperties": false,
+    "description": "What the machines do for it now; ``working`` without a node is a tool or the hub itself.",
+    "properties": {
+     "code": {
+      "enum": [
+       "working",
+       "loading",
+       "waking",
+       "queued"
+      ],
+      "title": "Code",
+      "type": "string"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     }
+    },
+    "required": [
+     "code"
+    ],
+    "title": "RunningStep",
+    "type": "object"
+   },
    "RunningStop": {
     "additionalProperties": false,
+    "description": "What ends it: POST /api/agent/tasks/{id}/cancel, /api/research/runs/{id}/stop or\n/api/chat/messages/{id}/stop.",
     "properties": {
      "id": {
       "title": "Id",
@@ -20879,7 +21386,8 @@
      "kind": {
       "enum": [
        "task",
-       "program"
+       "program",
+       "answer"
       ],
       "title": "Kind",
       "type": "string"
@@ -34684,6 +35192,44 @@
     "summary": "Send"
    }
   },
+  "/api/infra-map": {
+   "get": {
+    "description": "The map from the last good reads; asks no node.",
+    "operationId": "get_map_api_infra_map_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InfraMap"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Map"
+   }
+  },
+  "/api/infra-map/refresh": {
+   "post": {
+    "description": "Read the sources now (read-only, at most once per few seconds), then the map.",
+    "operationId": "refresh_map_api_infra_map_refresh_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InfraMap"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Refresh Map"
+   }
+  },
   "/api/inventory": {
    "get": {
     "description": "Every node this user may see, with its containers, compose projects and services and the\nage of each look. ``stale_after_seconds`` tells when a look stops being current.",
@@ -38355,7 +38901,7 @@
   },
   "/api/overview/running": {
    "get": {
-    "description": "What runs now for the person, and for an admin one line per compute node. An answer of its\nown: it is asked for every few seconds, the list of what waits is not.",
+    "description": "What runs now for the person; for an admin also what the hub and the nodes do by themselves,\nand one line per compute node. An answer of its own: it is asked for every few seconds, the\nlist of what waits is not.",
     "operationId": "read_running_api_overview_running_get",
     "parameters": [
      {

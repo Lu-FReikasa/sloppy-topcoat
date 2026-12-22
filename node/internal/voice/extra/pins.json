@@ -1,0 +1,84 @@
+{
+  "comment": "The extra voices of voice.speak (D127): each engine is a locked set of Python packages (<engine>.txt, with hashes) and model files of one Hugging Face commit, checked by SHA-256. Pokka: https://huggingface.co/bgub/pokka (Apache-2.0). TinyVoca: https://huggingface.co/SebastianBodza/Kartoffel-TinyVoca-Small (CC-BY-4.0, by Sebastian Bodza); its repository also holds the inference code.",
+  "python": "3.12",
+  "engines": {
+    "pokka": {
+      "repo": "bgub/pokka",
+      "revision": "f38291114d7a9e1d3843e5129ef2b7619b8988d6",
+      "voices": [
+        {"name": "pokka-de", "speaker": "de", "language": "de"},
+        {"name": "pokka-en-gb-f", "speaker": "en-gb-f", "language": "en"},
+        {"name": "pokka-en-gb-m", "speaker": "en-gb-m", "language": "en"},
+        {"name": "pokka-en-us-f", "speaker": "en-us-f", "language": "en"},
+        {"name": "pokka-en-us-m", "speaker": "en-us-m", "language": "en"}
+      ],
+      "files": [
+        {"path": "pokka-q8/assets/LICENSES.md", "size": 1659, "sha256": "2aced9f3ec5c13760b577ca004a8031d8acff3d08f4fc4f380eebbae7539962a"},
+        {"path": "pokka-q8/assets/READINGS-LICENSES.txt", "size": 2691, "sha256": "8b7ba498bd23943bc21c371ff73086cb40c43b8261a3012d3488975e7a368b53"},
+        {"path": "pokka-q8/assets/en_gb.json.gz", "size": 1425942, "sha256": "d428710d59953a0025471750112ba8c60f2e9c355d6127cc3341d49097242a55"},
+        {"path": "pokka-q8/assets/en_pos.bin.gz", "size": 1289314, "sha256": "27a7d8252ec54e0d1606bc749c2bb6ca30bd135a6b5ca90b1f0f3fdc8dd636e0"},
+        {"path": "pokka-q8/assets/en_us.json.gz", "size": 1347651, "sha256": "321b89f9cb51f374bee52c06d29a12af8bace6319266568d37c61185163f99b0"},
+        {"path": "pokka-q8/assets/fr_ipa.json.gz", "size": 1087353, "sha256": "48d90776a0cbcf27e947a4a48f24c73117ae3a2aba37d53ea1568740a9e3dae9"},
+        {"path": "pokka-q8/assets/ru_stress.json.gz", "size": 2319790, "sha256": "c90d5eb5144d828b1ba92b423ead39d18c765eef3060e3345f5afb5688539901"},
+        {"path": "pokka-q8/assets/zh_phrases.json.gz", "size": 1803247, "sha256": "b96fcd897a3e9c58260b51afbac017f6c9994fb1e1851205fc45f6a199a97837"},
+        {"path": "pokka-q8/config.json", "size": 1683, "sha256": "fdae4ba6ff648fcf19ab3fa12643a368f14ce7aa0cdfb2a7eecb14850301c23f"},
+        {"path": "pokka-q8/frontend-pin.json", "size": 22034, "sha256": "a3079a793bba5eaf3c02d3e2b0283503d0d7a0dc83861bd37286e7e7d1cd40b1"},
+        {"path": "pokka-q8/model.safetensors", "size": 486576568, "sha256": "ab8ede4792d1efb9ac0d91825737ed9ae44c7ffdb93ef98463a57afc1f11b514"},
+        {"path": "pokka-q8/tokenizer-v5.json", "size": 961201, "sha256": "631b948cc618319785a833f1d210b2d4c4278e7a2690cc0d559578e771036b46"},
+        {"path": "pokka-q8/voices/ATTRIBUTION.md", "size": 7961, "sha256": "17b1ce618419fe2aa438b66138e4d65997b3bfd3c0bc01f5ea571c72f81e836a"},
+        {"path": "pokka-q8/voices/presets/de.safetensors", "size": 8064, "sha256": "ae3b7cd063d6e46017d70959df4f44ddc490850fa3519c76105e3f3490f08949"},
+        {"path": "pokka-q8/voices/presets/en-gb-f.safetensors", "size": 8608, "sha256": "a751f195ef83bce4785d766a00def0a60134a8dc4699115de21ad01098ae3497"},
+        {"path": "pokka-q8/voices/presets/en-gb-m.safetensors", "size": 8608, "sha256": "4c4d727291d330dc415f79d0b247a0d00ca6677477eb75eb9fc30677f5159f1f"},
+        {"path": "pokka-q8/voices/presets/en-us-f.safetensors", "size": 8608, "sha256": "be449ded6dae9556589dde9accdc56328596982e68df619246ee73a526fd2989"},
+        {"path": "pokka-q8/voices/presets/en-us-m.safetensors", "size": 7112, "sha256": "c6087d75fbc9541d9a7697be533c83bc1f32cb2960104d879ecab9a6cdc207f5"},
+        {"path": "pokka-q8/voices/voices.json", "size": 25971, "sha256": "615dabde306764eafbd84afba8a6a74f51e4f7ad661e0b83fb7453d7155beb7d"}
+      ]
+    },
+    "tinyvoca": {
+      "repo": "SebastianBodza/Kartoffel-TinyVoca-Small",
+      "revision": "8999dbabae6f518ec075b91fc05e408ffce8c69a",
+      "voices": [
+        {"name": "tinyvoca-f01", "speaker": "f01", "language": "de"},
+        {"name": "tinyvoca-f01-fast", "speaker": "f01", "language": "de", "speed": 1.15},
+        {"name": "tinyvoca-f02", "speaker": "f02", "language": "de"},
+        {"name": "tinyvoca-m10", "speaker": "m10", "language": "de"}
+      ],
+      "files": [
+        {"path": "README.md", "size": 7205, "sha256": "e344374e15a53a05e0ed286b7bd1177964131faea42b1f6ac29d33f543e46d29"},
+        {"path": "config.json", "size": 2530, "sha256": "b61b2a8785d9fd5ec5c6ebea9bdf5f19272436ca9904519f841f6be033336994"},
+        {"path": "kartoffel_tinyvoca_v4.py", "size": 18885, "sha256": "941db9462f2c88563600dea7c2fce736bc3f42a6c3881439364ce9fa1a590d4d"},
+        {"path": "kartoffel_tinyvoca_v6.py", "size": 7138, "sha256": "f91de630d2ae447baaafe7dfcc0bac6887f12ace8dd99a393dbeb8df4cbf95b1"},
+        {"path": "model.safetensors", "size": 26143084, "sha256": "afc6ee7cdcbd2b433daf19ebf58403edc091a9930bd8a608ed67bd628828aeb7"},
+        {"path": "src/dizione/__init__.py", "size": 499, "sha256": "0fe92899bec35b0fb949eee2acae38f25d9591b7c82b1ef40e71ce96874097b9"},
+        {"path": "src/dizione/__main__.py", "size": 1756, "sha256": "7283fe453b4d25042748b617a0b5f436d2965dac1f2cddc2d1d6c859fff5a3b1"},
+        {"path": "src/dizione/align.py", "size": 6351, "sha256": "9c14ba39de859f8008df6138dbd8cbed50f254043ddadfd4ebfef1dd3ca9b794"},
+        {"path": "src/dizione/built/case_lexicon.tsv", "size": 259, "sha256": "f22b2e1f2524b3c899ebef9b3dcb055a8c81e2cf7cca17ec4770d50f512efdf4"},
+        {"path": "src/dizione/built/g2p.json", "size": 1535, "sha256": "07498dbe956ae70111cf2addaa48ec1f111dffb577cd62f6b6e6a2e28a5a606b"},
+        {"path": "src/dizione/built/g2p.npz", "size": 2355356, "sha256": "77d482b39199a2a1197904c073c9d62292c6f65a337183627e14dd77db09714b"},
+        {"path": "src/dizione/built/lexicon.json", "size": 238, "sha256": "f37aeba4a8c4e76e6e561a3c117cd6d713adc9b6fdcda4643602b4baa102f870"},
+        {"path": "src/dizione/built/lexicon.tsv", "size": 29939937, "sha256": "66a6bca927baf11a6e88f973e447406c472e682c4f10c8cc3a76eba644a56fc0"},
+        {"path": "src/dizione/convert.py", "size": 7422, "sha256": "b67d82f8efd44ceb7bfbf22ece5c794ea03e5c3f5e8623ab0a88b22b9e75f195"},
+        {"path": "src/dizione/data/abbreviations.txt", "size": 1190, "sha256": "2b2d6d7bd374a1ea9493e8cdd9c67a9e024f3cf3298657578ba08e0af6b17558"},
+        {"path": "src/dizione/data/chat.txt", "size": 92, "sha256": "87e3fdef241e4546dea645a2330678a2a5b8ca0bba87821ab6a0328474523e1c"},
+        {"path": "src/dizione/data/endings.txt", "size": 421, "sha256": "b49da937d96cd40650ff8a55b76e210431cbdbd8368f4a60530f33e951130b43"},
+        {"path": "src/dizione/data/exceptions.txt", "size": 3576, "sha256": "d865ceda9cdda4aa785f90245c8f1e1abc2f4976a81db9e8589e3c2f8442ff34"},
+        {"path": "src/dizione/data/function_words.txt", "size": 1929, "sha256": "99a0265da38b386d7ccbd2f2bd661b03108da6e5df91be740116a536bb25c0d7"},
+        {"path": "src/dizione/data/letters.txt", "size": 458, "sha256": "842c7926889a60f3fb2574ea2dd5d04a19435a56a5343d73084be3ef01cfd35f"},
+        {"path": "src/dizione/data/phrases.txt", "size": 74, "sha256": "6182d9c8dbaa6e8d9757beca1882067d53c6f2cc33d3d904897c4bc5b27112cd"},
+        {"path": "src/dizione/data/units.txt", "size": 1509, "sha256": "a9dc86bb8adf3a417d96b6b2c24e6ee2a191b5424c6b5204c8ab8319ce84499c"},
+        {"path": "src/dizione/engine.py", "size": 6322, "sha256": "46e0ad4e5723bb174e7249dda1c871e3eadc74b62aa90f9e5f8627a0e4c10ec3"},
+        {"path": "src/dizione/g2p.py", "size": 4365, "sha256": "c7765687edea447ddd0737cfd85df16a8f3ba5c05a0bc2472d5c50f9ca603b45"},
+        {"path": "src/dizione/homographs.py", "size": 9701, "sha256": "3d194cedfaab6351e7f70690b22fe46ca30d29edac56ce0c07b0b19cf6eee2b9"},
+        {"path": "src/dizione/morphology.py", "size": 7198, "sha256": "63aac016df4014a877e0b201d39624e83fc86d46488e331a5ca4bc88c6c38920"},
+        {"path": "src/dizione/normalize.py", "size": 20641, "sha256": "c4515965c32712dc48c91c14f8a1577c356fb826607f35f44b740ce3d226513e"},
+        {"path": "src/dizione/sentence.py", "size": 988, "sha256": "60db80cb56278fed137a7e859aefd9dd91ff170c9261faa7d4ab2a7487e8b15f"},
+        {"path": "src/dizione/symbols.py", "size": 2677, "sha256": "0242c7a863d156d543dac506f1bf1259c1a777e59dd990c2dc8f6a2fbdc2640f"},
+        {"path": "src/dizione/tables.py", "size": 2933, "sha256": "644a3f04f5783aaf54006036c3c87efb22323f1fdc4d9a59c4f53c15f2f94627"},
+        {"path": "src/tiny_voca/__init__.py", "size": 62, "sha256": "f4c87ea4177725fced32f45f07397c5977c25ede69b91305ec8ab71b07dc9af1"},
+        {"path": "src/tiny_voca/config.py", "size": 4064, "sha256": "a191fc12f88532faad7c3ddf33dfc48e9341f8aacb465e97662936f200807504"},
+        {"path": "src/tiny_voca/model.py", "size": 27399, "sha256": "d81a360a818ea808ccede875edf2592007b71ef94970ef8051b545ae941db175"},
+        {"path": "src/tiny_voca/text.py", "size": 8709, "sha256": "7ba7db354eedd136fa45165451fa4b4d562771b9150ef5d5eb6340fe588baa84"}
+      ]
+    }
+  }
+}

@@ -17,6 +17,8 @@ const L: ExportLabels = {
   impact: "Effect",
   rollback: "Way back",
   incomplete: "Incomplete",
+  origin: (o) => o.from,
+  more: (n) => `+${n}`,
 };
 
 function msg(o: Partial<ChatMessage> & { id: number }): ChatMessage {

@@ -235,6 +235,16 @@
   }
 }
 
+/* where the statements of an answer come from: small lines under it, no marks inside it */
+.answer-origins {
+  margin: 0.6rem 0 0.4rem;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
 .talk-report > summary {
   cursor: pointer;
   color: var(--muted, #888);
