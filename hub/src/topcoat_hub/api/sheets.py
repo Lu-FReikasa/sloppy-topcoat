@@ -9,7 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub import proposals, sheet_proposals
 from topcoat_hub.api.sheet_answers import (
+    ProposedSheet,
     ResearchJob,
     ResearchJobs,
     SetlistOut,
@@ -25,7 +27,7 @@ from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.db import get_db
 from topcoat_hub.models import SetlistItemRow, SetlistRow, SheetRow, SheetVersionRow
 from topcoat_hub.services import services
-from topcoat_hub.sheets import chordpro
+from topcoat_hub.sheets import changes, chordpro
 from topcoat_hub.sheets.render import render
 from topcoat_hub.sheets.research import Request as ResearchRequest
 from topcoat_hub.sheets.setlists import MAX_ITEMS, Item, SetlistStore
@@ -57,6 +59,10 @@ def summary(row: SheetRow) -> dict[str, Any]:
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
         "created_at": row.created_at.isoformat() if row.created_at else None,
     }
+
+
+def shown_as(row: SheetRow) -> changes.View:
+    return changes.View(row.instrument, row.capo_view, row.view_transpose)
 
 
 def full(
@@ -424,6 +430,23 @@ def version_view(row: SheetVersionRow) -> dict[str, Any]:
     }
 
 
+@router.get(
+    "/proposed/{proposal_id}", response_model=ProposedSheet, response_model_exclude_unset=True
+)
+async def proposed_sheet(
+    proposal_id: uuid.UUID,
+    user: CurrentUser = Depends(api_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """What a proposed change of a sheet does, part by part, read from the change itself: the
+    text a click would save, compared with the one it was made from."""
+    try:
+        row, seen = await sheet_proposals.look(db, user.uuid, proposal_id)
+    except SheetError as exc:
+        raise _refused(exc) from exc
+    return {**seen, "proposal": proposals.view(row)}
+
+
 @router.get("/{sheet_id}/history", response_model=SheetHistory)
 async def sheet_history(
     sheet_id: uuid.UUID, user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
@@ -436,7 +459,11 @@ async def sheet_history(
     return {"versions": [version_view(r) for r in rows]}
 
 
-@router.get("/{sheet_id}/history/{number}", response_model=SheetVersionOut)
+@router.get(
+    "/{sheet_id}/history/{number}",
+    response_model=SheetVersionOut,
+    response_model_exclude_unset=True,
+)
 async def sheet_version(
     sheet_id: uuid.UUID,
     number: VersionNumber,
@@ -448,6 +475,7 @@ async def sheet_version(
     the version before it)."""
     store = SheetStore(db, user.uuid)
     try:
+        sheet = await store.get(sheet_id)
         row = await store.version(sheet_id, number)
         base = against or (number - 1 or None)
         old = await store.version(sheet_id, base) if base else None
@@ -458,6 +486,7 @@ async def sheet_version(
         "chordpro": row.chordpro,
         "against": base,
         "diff": diff_lines(old.chordpro, row.chordpro) if old else [],
+        "change": changes.compare(old.chordpro, row.chordpro, shown_as(sheet)) if old else None,
     }
 
 

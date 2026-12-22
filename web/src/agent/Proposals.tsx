@@ -16,10 +16,14 @@ interface Props {
 export function Proposals({ api, question, proposals, onChanged }: Props) {
   const { t } = useTranslation();
   if (proposals.length === 0) return null;
+  // a place to open is a suggestion the person carries out: there is no "Run" (D139 item 4)
+  const places = proposals.every((p) => p.kind === "open_place");
   return (
     <section className="proposals" aria-label={t("proposal.heading")}>
       <h2>{t("proposal.heading")}</h2>
-      <p className="muted small">{t("proposal.intro")}</p>
+      <p className="muted small">
+        {t(places ? "report.placeIntro" : "proposal.intro")}
+      </p>
       {proposals.map((p) => (
         <ProposalCard
           key={p.id}
