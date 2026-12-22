@@ -3,22 +3,27 @@ Ablage's open Akten without a card, each change with a reason in the Akte's Verl
 stays a card."""
 
 import uuid
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import OperationalError
 
 from tests.conftest import AUTH
 from topcoat_hub.models import (
     DEV_ADMIN_ID,
     AgentTask,
+    Project,
     ProjectChangeSet,
     ProjectEvent,
+    ProjectMandate,
     ProjectNode,
 )
-from topcoat_hub.project_changesets import call_of
+from topcoat_hub.project_changesets import SCHEMAS, ChangeSetStore, call_of
+from topcoat_hub.project_mandates import ScopeRefused
 from topcoat_hub.project_store import ProjectStore
-from topcoat_hub.project_tools import ProjectTools
+from topcoat_hub.project_tools import CARD_OPS, ProjectTools
 from topcoat_hub.scope_dates import names_a_date
 from topcoat_hub.tools import Caller, ToolError
 
@@ -317,3 +322,255 @@ async def test_the_one_chat_gets_the_planning_tools_through_more_the_akten_app_d
     assert "project.node.create" in in_chat and "project.more.run" in in_chat
     more = project_tools.META_SPECS["project.more.run"]["schema"]["properties"]["name"]["enum"]
     assert "project.plan.propose" in more
+
+
+async def _task(client: TestClient, akte: uuid.UUID, title: str, **kwargs: Any) -> ProjectNode:
+    store = ProjectStore(client.app.state.sessionmaker)
+    return await store.create_node(DEV_ADMIN_ID, akte, kind="task", title=title, **kwargs)
+
+
+async def _propose(client: TestClient, akte: uuid.UUID, *operations: dict[str, Any]) -> dict:
+    out = await ProjectTools(client.app.state.sessionmaker).run_tool(
+        chat_run(),
+        "project.changeset.propose",
+        {"project_id": str(akte), "summary": "aus dem Gespräch", "operations": list(operations)},
+    )
+    return out["output"]
+
+
+async def _call(client: TestClient, capability: str, **args: Any) -> dict:
+    out = await ProjectTools(client.app.state.sessionmaker).run_tool(
+        chat_run(), capability, {**args, "reason": "aus dem Gespräch"}
+    )
+    return out["output"]
+
+
+async def _title(client: TestClient, node: ProjectNode) -> str:
+    return (await ProjectStore(client.app.state.sessionmaker).get_node(DEV_ADMIN_ID, node.id)).title
+
+
+async def test_a_write_that_reaches_into_another_akte_waits_for_the_click(
+    client: TestClient,
+) -> None:
+    """D146: other Ablagen are never covered. The set names the covered Akte as its project, its
+    operations or a task's blockers a node somewhere else."""
+    ablage, akte = await _ablage_with_akte(client)
+    _, foreign_akte = await _ablage_with_akte(client)
+    _give_scope(client, ablage)
+    own = await _task(client, akte, "Hier")
+    foreign = await _task(client, foreign_akte, "Dort")
+    lines = len(await _events(client, foreign_akte, "node.updated"))
+
+    out = await _propose(client, akte, {"op": "update_node", "node": str(foreign.id),
+                                        "title": "Geändert"})  # fmt: skip
+    assert out["proposed"] is True and out["applied"] is False
+    async with client.app.state.sessionmaker() as db:
+        row = await db.get(ProjectChangeSet, uuid.UUID(out["change_set_id"]))
+    assert row is not None and row.status == "pending"  # the person can still click it
+    assert await _title(client, foreign) == "Dort"
+    out = await _propose(client, akte, {"op": "update_node", "node": str(own.id),
+                                        "depends_on": [str(foreign.id)]})  # fmt: skip
+    assert out["applied"] is False
+    out = await _call(client, "project.node.update", node_id=str(own.id), revision=own.revision,
+                      depends_on=[str(foreign.id)])  # fmt: skip
+    assert out["staged"] is True
+    out = await _call(client, "project.node.create", project_id=str(akte), kind="task",
+                      title="Neu", depends_on=[str(foreign.id)])  # fmt: skip
+    assert out["staged"] is True
+    assert len(await _events(client, foreign_akte, "node.updated")) == lines
+    assert not await _events(client, foreign_akte, "relation.added")
+    assert not await _events(client, akte, "mandate.used")
+
+
+async def test_ending_a_blocker_of_another_akte_waits_for_the_click(client: TestClient) -> None:
+    ablage, akte = await _ablage_with_akte(client)
+    _, foreign_akte = await _ablage_with_akte(client)
+    _give_scope(client, ablage)
+    foreign = await _task(client, foreign_akte, "Dort")
+    own = await _task(client, akte, "Hier", depends_on=[foreign.id])
+    out = await _call(client, "project.node.update", node_id=str(own.id), revision=own.revision,
+                      depends_on=[])  # fmt: skip
+    assert out["staged"] is True
+    # inside the Akte the same field is covered
+    near = await _task(client, akte, "Daneben")
+    last = await _task(client, akte, "Danach")
+    out = await _call(client, "project.node.update", node_id=str(last.id), revision=last.revision,
+                      depends_on=[str(near.id)])  # fmt: skip
+    assert out["applied"] is True
+
+
+async def test_dropping_a_task_and_relating_two_stay_a_card(client: TestClient) -> None:
+    ablage, akte = await _ablage_with_akte(client)
+    _give_scope(client, ablage)
+    a, b = await _task(client, akte, "A"), await _task(client, akte, "B")
+    out = await _call(client, "project.node.update", node_id=str(a.id), revision=a.revision,
+                      status="dropped")  # fmt: skip
+    assert out["staged"] is True
+    for op in (
+        {"op": "set_status", "node": str(a.id), "status": "dropped"},
+        {"op": "relate", "node": str(a.id), "other": str(b.id), "kind": "related"},
+    ):
+        assert (await _propose(client, akte, op))["applied"] is False
+    done = await _propose(client, akte, {"op": "set_status", "node": str(a.id), "status": "done"})
+    assert done["applied"] is True
+
+
+async def test_an_ablage_has_one_scope_and_taking_it_back_leaves_none(client: TestClient) -> None:
+    ablage, akte = await _ablage_with_akte(client)
+    first, second = _give_scope(client, ablage), _give_scope(client, ablage)
+    listed = client.get(f"/api/project/projects/{ablage}/mandates", headers=AUTH).json()
+    assert {m["id"]: m["state"] for m in listed["mandates"]} == {
+        first["id"]: "revoked",
+        second["id"]: "active",
+    }
+    async with client.app.state.sessionmaker() as db:  # two in force, from before this rule
+        row = await db.get(ProjectMandate, uuid.UUID(first["id"]))
+        assert row is not None
+        row.revoked_at = None
+        await db.commit()
+    client.post(f"/api/project/mandates/{second['id']}/revoke", headers=AUTH)
+    store = ProjectStore(client.app.state.sessionmaker)
+    assert await store.akten_scope_for(DEV_ADMIN_ID, akte) is None
+
+
+async def test_a_scope_taken_back_during_the_write_leaves_a_card_and_no_write(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ablage, akte = await _ablage_with_akte(client)
+    mandate = _give_scope(client, ablage)
+    found = await ProjectStore(client.app.state.sessionmaker).akten_scope_for(DEV_ADMIN_ID, akte)
+    assert found is not None
+    client.post(f"/api/project/mandates/{mandate['id']}/revoke", headers=AUTH)
+
+    async def stale(*_: Any) -> Any:
+        return found  # read just before the person took it back
+
+    monkeypatch.setattr(ProjectStore, "akten_scope_for", stale)
+    assert (await _create_task(client, akte, reason="x"))["staged"] is True
+    out = await _propose(client, akte, {"op": "create_node", "kind": "task", "title": "S"})
+    assert out["applied"] is False
+    assert not await _events(client, akte, "node.created")
+    assert not await _events(client, akte, "changeset.applied")
+
+
+async def test_a_closed_ablage_or_an_akte_moved_away_ends_the_use(client: TestClient) -> None:
+    ablage, akte = await _ablage_with_akte(client)
+    other, _ = await _ablage_with_akte(client)
+    mandate = _give_scope(client, ablage)
+    store = ProjectStore(client.app.state.sessionmaker)
+    row = await store.get_project(DEV_ADMIN_ID, akte)
+    await store.update_project(DEV_ADMIN_ID, akte, revision=row.revision, parent_id=other)
+    with pytest.raises(ScopeRefused):
+        await store.use_akten_scope(
+            DEV_ADMIN_ID, uuid.UUID(mandate["id"]), akte, what="x", reason="y"
+        )
+    _give_scope(client, other)
+    assert await store.akten_scope_for(DEV_ADMIN_ID, akte) is not None
+    async with client.app.state.sessionmaker() as db:
+        await db.execute(update(Project).where(Project.id == other).values(status="closed"))
+        await db.commit()
+    assert await store.akten_scope_for(DEV_ADMIN_ID, akte) is None
+
+
+async def test_a_reminder_at_an_unnamed_time_waits_and_a_failed_set_is_the_agent_s(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ablage, akte = await _ablage_with_akte(client)
+    _give_scope(client, ablage)
+    a = await _task(client, akte, "A")
+    reminder = {"op": "reminder", "node": str(a.id), "at": "2027-01-04T09:00:00Z"}
+    assert (await _propose(client, akte, reminder))["applied"] is False
+    real = ChangeSetStore._claim
+
+    async def changed_meanwhile(self: ChangeSetStore, user_id: uuid.UUID, row: Any) -> None:
+        await real(self, user_id, row)
+        await ProjectStore(self.sm).update_node(
+            DEV_ADMIN_ID, a.id, revision=a.revision, title="Von Hand"
+        )
+
+    monkeypatch.setattr(ChangeSetStore, "_claim", changed_meanwhile)
+    with pytest.raises(ToolError):
+        await _propose(client, akte, {"op": "update_node", "node": str(a.id),
+                                      "revision": a.revision, "title": "Vom Agenten"})  # fmt: skip
+    [failed] = await _events(client, akte, "changeset.refused")
+    assert failed.actor_kind == "agent"
+    assert await _title(client, a) == "Von Hand"
+
+
+async def test_a_new_task_under_the_scope_passes_the_checks_of_a_plan(client: TestClient) -> None:
+    ablage, akte = await _ablage_with_akte(client)
+    _give_scope(client, ablage)
+    out = await _create_task(client, akte, reason="fehlt")
+    assert "- [ ] Kabel bestellen" in out["result"]["body"]
+
+
+async def test_a_chat_run_without_the_stage_mark_still_only_prepares(client: TestClient) -> None:
+    _, akte = await _ablage_with_akte(client)
+    unmarked = Caller(DEV_ADMIN_ID, False, "agent", application="chat", task_id=uuid.uuid4())
+    out = await ProjectTools(client.app.state.sessionmaker).run_tool(
+        unmarked,
+        "project.node.create",
+        {"project_id": str(akte), "kind": "task", "title": "Kabel bestellen"},
+    )
+    assert out["output"]["staged"] is True
+    assert not await _events(client, akte, "node.created")
+
+
+async def test_no_operation_of_a_set_reaches_a_node_of_another_akte(client: TestClient) -> None:
+    """The scope sees a foreign write by the line it adds to the other Verlauf. An operation that
+    wrote without a line would pass unseen, so every one that the scope covers is tried here; a
+    new operation needs its own entry."""
+    ablage, akte = await _ablage_with_akte(client)
+    _, foreign_akte = await _ablage_with_akte(client)
+    _give_scope(client, ablage)
+    store = ProjectStore(client.app.state.sessionmaker)
+    topic = await store.create_node(DEV_ADMIN_ID, foreign_akte, kind="topic", title="Thema")
+    old, new = [
+        await store.create_node(
+            DEV_ADMIN_ID, foreign_akte, kind="report", report_kind="note", title=title
+        )
+        for title in ("Alt", "Neu")
+    ]
+    task = await _task(client, foreign_akte, "Dort", fields={"due_at": "2027-01-01T00:00:00Z"})
+    label = await store.create_label(DEV_ADMIN_ID, title=f"L{uuid.uuid4().hex[:6]}")
+    await store.set_node_labels(DEV_ADMIN_ID, task.id, add=[label.id])
+    node = str(task.id)
+    foreign: dict[str, dict[str, Any]] = {
+        "create_node": {"kind": "task", "title": "Neu", "depends_on": [node]},
+        "update_node": {"node": node, "body": "Anders"},
+        "move_node": {"node": node, "parent": str(topic.id)},
+        "set_status": {"node": node, "status": "done"},
+        "schedule": {"node": node, "due_at": None},
+        "label": {"node": node, "labels": ["dringend"]},
+        "unlabel": {"node": node, "labels": [label.title]},
+        "reminder": {"node": node, "relative_to": "due", "offset_seconds": -60},
+        "supersede_report": {"old": str(old.id), "by": str(new.id)},
+    }
+    assert set(foreign) == set(SCHEMAS) - CARD_OPS
+    for name, args in foreign.items():
+        out = await _propose(client, akte, {"op": name, **args})
+        assert out["proposed"] is True and out["applied"] is False, name
+    assert not await _events(client, akte, "mandate.used")
+    assert (await store.get_node(DEV_ADMIN_ID, task.id)).revision == task.revision
+
+
+async def test_a_database_error_under_the_scope_leaves_the_set_waiting(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ablage, akte = await _ablage_with_akte(client)
+    _give_scope(client, ablage)
+
+    async def deadlock(*_: Any, **__: Any) -> None:
+        raise OperationalError("select 1", {}, Exception("deadlock detected"))
+
+    monkeypatch.setattr(ProjectStore, "use_akten_scope", deadlock)
+    with pytest.raises(OperationalError):
+        await _propose(client, akte, {"op": "create_node", "kind": "task", "title": "S"})
+    async with client.app.state.sessionmaker() as db:
+        states = list(
+            await db.scalars(
+                select(ProjectChangeSet.status).where(ProjectChangeSet.project_id == akte)
+            )
+        )
+    assert states == ["pending"]
+    assert not await _events(client, akte, "node.created")

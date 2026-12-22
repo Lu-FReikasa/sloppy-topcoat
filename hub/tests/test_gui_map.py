@@ -96,6 +96,14 @@ def test_a_name_is_found_in_both_languages_and_with_its_count_filled_in() -> Non
     assert chat["places"][0]["kind"] == "view" and "Tools / Werkzeuge" in chat["controls"]
 
 
+def test_a_label_with_the_assistants_name_is_found_and_told_without_a_placeholder() -> None:
+    for asked in ("Detach Ada", "Assistent lösen"):
+        place = check(asked)["places"][0]
+        assert place["label"] == {"en": "Detach Assistant", "de": "Assistent lösen"}
+    everything = [p.shown() for p in GUI.places] + [GUI.controls_of(v) for v in GUI.views]
+    assert "assistantName" not in json.dumps(everything)
+
+
 @pytest.mark.parametrize(
     "asked", ["the Run button", 'button "Run"', "Knopf Ausführen", "Start > Chat > Run"]
 )

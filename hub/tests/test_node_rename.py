@@ -58,8 +58,15 @@ def test_a_rename_rewrites_the_living_settings_and_keeps_the_history(client: Tes
         "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
         v=json.dumps({"pools": {"node-a": {"available": ["small"]}}}),
     )
+    # a person may call the assistant what a node is called: that name is theirs
+    desktop = {"views": {"machines": {"module": "page.node", "props": {"name": "node-a"}}}}
+    chosen = {"assistant_name": "node-a", "desktop": desktop}
+    assert client.put("/api/ui/prefs", headers=AUTH, json=chosen).status_code == 200
     r = rename(client, node_id, "pc-1")
     assert r.status_code == 200, r.text
+    after = client.get("/api/ui/prefs", headers=AUTH).json()
+    assert after["assistant_name"] == "node-a"
+    assert after["desktop"]["views"]["machines"]["props"] == {"name": "pc-1"}
     assert r.json()["from"] == "node-a" and r.json()["to"] == "pc-1"
     assert r.json()["rewritten"]["conversations"] == 1
 

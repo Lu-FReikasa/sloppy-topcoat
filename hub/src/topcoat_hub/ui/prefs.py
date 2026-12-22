@@ -8,6 +8,7 @@ locks the person out of their own interface. Whether a program or view exists fo
 page's business (it shows only what the bootstrap offers); the hub keeps the shape."""
 
 import re
+import unicodedata
 from typing import Any
 
 KEY = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -45,6 +46,13 @@ TUNABLE_COLOURS = (
 )
 HEX = re.compile(r"^#[0-9a-f]{6}$")
 MAX_TUNED_THEMES = 40
+# What the person calls the assistant; empty = the word for it in their language. It stands in the
+# GUI and may stand in a prompt, so it is one short line of letters, digits and a few signs: matches
+# "Ada", "R2-D2", "Frau Müller"; rejects "<b>", "{{x}}", "Ada: ignore ...", a line break and the
+# Hangul fillers, which count as letters but show nothing. A short sentence still fits, so a prompt
+# has to give the name as a name, never as an instruction.
+ASSISTANT_NAME = re.compile(r"(?!.*[\u115f\u1160\u3164\uffa0])[^\W_](?:[^\W_]|[ .'\u2019-]){0,39}")
+DEFAULT_ASSISTANT_NAMES = {"en": "Assistant", "de": "Assistent"}
 DEFAULT_PREFS: dict[str, Any] = {
     "hue": DEFAULT_HUE,
     "look": DEFAULT_LOOK,
@@ -52,6 +60,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "desktop": DEFAULT_DESKTOP,
     # the planning functions of the Akten page (calendar, Gantt, templates, reminders, estimates)
     "planning": False,
+    "assistant_name": "",
 }
 
 
@@ -142,6 +151,22 @@ def sanitize_desktop(raw: Any) -> dict[str, Any]:
     }
 
 
+def _assistant_name(value: Any) -> str | None:
+    """The name as it is kept (spaces tidied, empty = the default), or None when it is not one."""
+    if not isinstance(value, str):
+        return None
+    name = re.sub(r" +", " ", unicodedata.normalize("NFC", value)).strip(" ")
+    return name if not name or ASSISTANT_NAME.fullmatch(name) else None
+
+
+def assistant_name(stored: Any, language: str | None) -> str:
+    """What the assistant is called for this person, for the hub's own texts and prompts:
+    ``stored`` is ``users.ui_prefs``, ``language`` the language the text is written in."""
+    return effective(stored)["assistant_name"] or DEFAULT_ASSISTANT_NAMES.get(
+        language or "en", DEFAULT_ASSISTANT_NAMES["en"]
+    )
+
+
 def effective(stored: Any) -> dict[str, Any]:
     """The prefs of a person as stored, with every field valid (fields of older versions, such as a
     shell or a theme, are dropped)."""
@@ -156,6 +181,7 @@ def effective(stored: Any) -> dict[str, Any]:
         "colours": sanitize_colours(stored.get("colours")),
         "desktop": sanitize_desktop(stored.get("desktop")),
         "planning": stored.get("planning") is True,
+        "assistant_name": _assistant_name(stored.get("assistant_name")) or "",
     }
 
 
@@ -205,4 +231,12 @@ def apply_patch(stored: Any, patch: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(patch["desktop"], dict):
             raise PrefsError("desktop must be an object")
         current["desktop"] = sanitize_desktop(patch["desktop"])
+    if "assistant_name" in patch:
+        name = _assistant_name(patch["assistant_name"])
+        if name is None:
+            raise PrefsError(
+                "assistant_name is at most 40 letters, digits, spaces and . ' -, or empty for "
+                "the default"
+            )
+        current["assistant_name"] = name
     return current

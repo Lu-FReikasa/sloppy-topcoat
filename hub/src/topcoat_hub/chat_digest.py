@@ -603,8 +603,10 @@ class ChatDigester:
             )
             digest = await DigestStore(db, user_id).get(conversation_id)
             # the turns that read an Akte stay in this conversation: their content reaches no
-            # summary that another conversation reads; the turns filed into an Akte are kept by
-            # the Akte, so "Discussed last" leaves them out as well (D138 step 5, amends D100)
+            # summary that another conversation reads, and neither do the turns of a confidential
+            # Akte. A turn that is only filed stays in "Discussed last": filing writes no content
+            # anywhere, so with turns that file themselves the next conversation would know
+            # nothing of this one (D138, amended 2026-12-22)
             kept_out = set(
                 (
                     await db.execute(
@@ -612,9 +614,9 @@ class ChatDigester:
                             "SELECT message_id FROM project_events WHERE user_id = :u "
                             "AND conversation_id = :c AND kind = 'akte.read' "
                             "AND message_id IS NOT NULL "
-                            "UNION SELECT message_id FROM turn_filings WHERE user_id = :u "
-                            "AND conversation_id = :c AND state = 'filed' "
-                            "AND project_id IS NOT NULL"
+                            "UNION SELECT f.message_id FROM turn_filings f "
+                            "JOIN projects p ON p.id = f.project_id WHERE f.user_id = :u "
+                            "AND f.conversation_id = :c AND f.state = 'filed' AND p.confidential"
                         ),
                         {"c": conversation_id, "u": user_id},
                     )

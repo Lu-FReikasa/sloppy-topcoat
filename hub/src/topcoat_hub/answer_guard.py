@@ -14,6 +14,8 @@ chat and the agent use one definition of an unbacked claim.
 import re
 from dataclasses import dataclass
 
+from topcoat_hub.chat import strip_references
+
 # a fenced or inline block that holds only a capability name: ```bash repo.test_status```
 _CALL_AS_TEXT = re.compile(r"```[a-z]*\s*[a-z_][a-z0-9_]*(?:\.[a-z0-9_]+)+\s*```", re.I)
 _MARKUP = re.compile(r"\[(?:function|parameter)=|</?tool_call>|</?function_calls>", re.I)
@@ -128,17 +130,22 @@ _UNBACKED = {
 }
 
 
-def unbacked_advice(text: str) -> list[str]:
+def _sentences(text: str) -> list[str]:
+    return [part.strip(" -*•\t") for part in re.split(r"(?<=[.!])\s+|\n+", text)]
+
+
+def unbacked_advice(text: str, written: str = "") -> list[str]:
     """Sentences of an answer that guess at a cause or give advice and name no evidence (live
     2026-11-09: "könnte eine fehlerhafte Energieverwaltung vorliegen" after an audio check that
     never looked at power settings). A question ("Soll ich …?") and a sentence that already says
-    it was not checked are left alone."""
+    it was not checked are left alone. ``written``: the same answer with the references the person
+    does not see ("[E1, E3]"); a sentence that cites there names its evidence."""
+    cites = {strip_references(s) for s in _sentences(written) if _MARKER.search(s)}
     out: list[str] = []
-    for part in re.split(r"(?<=[.!])\s+|\n+", text):
-        sentence = part.strip(" -*•\t")
+    for sentence in _sentences(text):
         if not sentence or sentence.endswith("?") or not _ADVICE.search(sentence):
             continue
-        if _MARKER.search(sentence) or _MARKED.search(sentence):
+        if sentence in cites or _MARKER.search(sentence) or _MARKED.search(sentence):
             continue
         out.append(sentence)
     return out
@@ -151,9 +158,10 @@ class Review:
     reason: str
 
 
-def review(text: str, *, checked: bool, language: str) -> Review:
+def review(text: str, *, checked: bool, language: str, written: str = "") -> Review:
     """The answer as it may be stored. ``checked``: a server check ran in this turn, so its
-    claims are backed by what it found. ``language``: ``de`` or anything else for English."""
+    claims are backed by what it found. ``language``: ``de`` or anything else for English.
+    ``written``: see :func:`unbacked_advice`."""
     lang = "de" if language == "de" else "en"
     if _CALL_AS_TEXT.search(text) or _MARKUP.search(text):
         return Review(_REPLACED[lang], "tool_markup")
@@ -166,7 +174,7 @@ def review(text: str, *, checked: bool, language: str) -> Review:
         return Review(f"{text.rstrip()}\n\n_{_NOTICE[lang]}_", "unchecked_claim")
     if checked and _ANNOUNCE.search(text) and not text.rstrip().endswith("?"):
         return Review(f"{text.rstrip()}\n\n_{_ANNOUNCED[lang]}_", "announced_look")
-    if checked and (guesses := unbacked_advice(text)):
+    if checked and (guesses := unbacked_advice(text, written)):
         # after a check the reader takes every sentence as seen: a guess must say it is one
         items = "; ".join(f"„{g[:90]}“" if lang == "de" else f"“{g[:90]}”" for g in guesses[:2])
         note = _UNBACKED[lang].format(items=items)

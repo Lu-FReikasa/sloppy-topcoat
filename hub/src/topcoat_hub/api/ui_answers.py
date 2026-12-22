@@ -21,6 +21,8 @@ class Prefs(Answer):
     colours: dict[str, dict[str, int | str]]
     desktop: dict[str, Any]
     planning: bool
+    # what the person calls the assistant; "" = the default of their language
+    assistant_name: str
 
 
 class PrefsDefaults(Answer):

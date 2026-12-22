@@ -107,6 +107,8 @@ Each issue program reports its own **outcome**; the task's status line is the se
 | `plan_checked` | the plan fits the live code and the second model confirmed it |
 | `plan_unreviewed` | the plan fits the live code; the second model gave no clear yes (the workshop test decides) |
 | `plan_refused` | the last plan was refused; the next investigation starts from it |
+| `outside` | a result, not a failure: the cause lies in `desktop/` or `node/`, which drafts may not change (a sub-task of a large task is blocked with it, for the person) |
+| `no_report` | no report after all rounds: the run failed, and the status line gives the reason |
 | `fix_drafted` / `fix_refused` | a fix draft was written and holds against the live code, or it does not |
 | `diagnosis` | a diagnosis from the code read, not checked by another model |
 | `question_for_person` | the code read does not show the cause; the report asks the person |

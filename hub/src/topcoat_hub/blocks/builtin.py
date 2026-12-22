@@ -1254,8 +1254,10 @@ ISSUE_STEPS: dict[str, Any] = {
                 '\n "test": {"path": "hub/tests/test_<new name>.py", "do": "<what the test '
                 'checks: it fails today and passes after the fix>"}}\n'
                 "Rules: one step per place (a new function, a changed method, a call); 1 to "
-                f"{MAX_FIX_STEPS} steps, in the order they are done. Name each place by its "
-                "symbol as it stands in the code read, never by a line or a line number: "
+                f"{MAX_FIX_STEPS} steps, in the order they are done (the same change in "
+                'several files is one step per file with the same words in "do", and counts once). '
+                "Name each place by its symbol as it stands in the code read, never by a line "
+                "or a line number: "
                 '"where": "in" changes the symbol itself; "before"/"after" adds new code (a new '
                 'function) right before or after it; "end" adds at the end of the file (the '
                 'symbol may then be empty); "new" adds code that does not exist yet: "symbol" '
@@ -1440,10 +1442,11 @@ INVESTIGATE_ROUND: dict[str, Any] = {
                 ' "test": {"path": "hub/tests/test_<new name>.py", "do": "<what the test '
                 'checks>"}}}\n'
                 f"A plan has 1 to {MAX_FIX_STEPS} steps, one place each, in the order they are "
-                'done; a place is named by its symbol, never by a line number ("in" changes it, '
-                '"before"/"after" adds new code next to it, "end" at the end of the file, "new" '
-                'names code that does not exist yet, placed after "near"). Paths '
-                "lie under hub/, proto/, docs/ or web/src/ (the "
+                "done (the same change in several files: one step per file with the same words in "
+                '"do", it counts once); a place is named by its symbol, never by a line number '
+                '("in" changes it, "before"/"after" adds new code next to it, "end" at the end '
+                'of the file, "new" names code that does not exist yet, placed after "near"). '
+                "Paths lie under hub/, proto/, docs/ or web/src/ (the "
                 "GUI; then the test is web/src/<dir>/<name>.test.tsx); the test file "
                 "is new."
             ),
@@ -1837,8 +1840,11 @@ DECOMPOSE: dict[str, Any] = {
                 f"At most {MAX_SUBTASK_FILES} existing files per sub-task, taken from the map; "
                 "name the places by symbols from the map, never by lines. A new file lies under "
                 "the paths of its layer and does not exist yet; a test is a new file. Every "
-                "sub-task has at least one acceptance criterion a machine can check (a test, an "
-                "endpoint, a screenshot of a route) or one the person checks (person:). "
+                "sub-task that changes code has at least one acceptance criterion a machine can "
+                "check (a test, an endpoint, a screenshot of a route); docs, admin and research "
+                "may have only one the person checks (person:). A test: names a file that exists "
+                "or a new file of the same sub-task or of one it depends on. Running tests that "
+                "exist is no sub-task, it is the acceptance of the others. "
                 "depends_on names only ids of this answer, and the sub-tasks form no cycle: the "
                 "store before the api that uses it, the api before the GUI that calls it."
             ),
