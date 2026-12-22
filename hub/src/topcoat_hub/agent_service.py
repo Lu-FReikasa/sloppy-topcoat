@@ -649,7 +649,7 @@ class AgentService:
             store = AgentStore(db, user.uuid)
             # the checks of a coordinator are bounded by the coordinator's own parallelism
             if parent_id is None and (
-                await self._active(store, user.uuid) >= self.settings.agent_max_active_per_user
+                await self.active(store, user.uuid) >= self.settings.agent_max_active_per_user
             ):
                 raise AgentError(
                     429, "too_many_tasks", "too many tasks are running; wait or cancel one"
@@ -771,7 +771,7 @@ class AgentService:
                 raise AgentError(
                     409, "not_resumable", "only a stopped, failed or cut-off task can continue"
                 )
-            if await self._active(store, user.uuid) >= self.settings.agent_max_active_per_user:
+            if await self.active(store, user.uuid) >= self.settings.agent_max_active_per_user:
                 raise AgentError(
                     429, "too_many_tasks", "too many tasks are running; wait or cancel one"
                 )
@@ -831,7 +831,7 @@ class AgentService:
             self._run(task_id, user_id), name=f"agent-{task_id}"
         )
 
-    async def _active(self, store: AgentStore, user_id: uuid.UUID) -> int:
+    async def active(self, store: AgentStore, user_id: uuid.UUID) -> int:
         """The person's active tasks. One that waits for a sleeping node uses nothing, so it takes
         no place from the work they start meanwhile (#948)."""
         return await store.count_active() - list(self._parked.values()).count(user_id)
@@ -861,16 +861,44 @@ class AgentService:
             application, model = task.application, task.model
         until = time.monotonic() + limit
         try:
-            while off := await self.gateway.resolver.sleeping_for("agent", application, model):
+            while await self._must_wait(task_id, application, model):
                 if time.monotonic() >= until:
-                    log.info("agent task %s: %s did not come on, it starts", task_id, off)
+                    log.info("agent task %s: no node of it came on, it starts", task_id)
                     return
                 if task_id not in self._parked:
                     self._parked[task_id] = user_id
-                    log.info("agent task %s waits for a node: %s asleep", task_id, ", ".join(off))
+                    # a run a restart cut while it ran waits as "queued" too, not as "running"
+                    async with self.sessionmaker() as db:
+                        store = AgentStore(db, user_id)
+                        if await store.requeue(task_id) and (task := await store.get(task_id)):
+                            self._announce(task)
                 await asyncio.sleep(self.node_poll_seconds)
         finally:
             self._parked.pop(task_id, None)
+
+    async def _must_wait(
+        self, task_id: uuid.UUID, application: str | None, model: str | None
+    ) -> bool:
+        """One look of :meth:`_node_is_on`. A run that already waits goes on waiting while the look
+        says nothing about its nodes: background work is paused, or the look itself failed (hours
+        of looks must not end with one lost database connection)."""
+        if self.gateway is None:
+            return False
+        waits = task_id in self._parked
+        if waits and self.gateway.policy.paused():
+            return True
+        try:
+            off = await self.gateway.resolver.sleeping_for("agent", application, model)
+        except Exception:
+            log.warning("agent task %s: the look for its node failed", task_id, exc_info=True)
+            return waits
+        if off and not waits:
+            log.info("agent task %s waits for a node: %s asleep", task_id, ", ".join(off))
+        return bool(off)
+
+    def waits_for_node(self, task_id: uuid.UUID) -> bool:
+        """Whether this run has not begun and only waits for a sleeping node (#948)."""
+        return task_id in self._parked
 
     async def _run(self, task_id: uuid.UUID, user_id: uuid.UUID) -> None:
         try:

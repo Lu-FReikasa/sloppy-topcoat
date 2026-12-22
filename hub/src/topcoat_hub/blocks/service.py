@@ -724,7 +724,7 @@ class HubBlockPorts:
         keeps it from 1 to 8."""
         places = await self.gateway.resolver.free_places("agent", research_profile.APPLICATION)
         async with self.sessionmaker() as db:
-            active = await AgentStore(db, self.user.uuid).count_active()
+            active = await self.agents.active(AgentStore(db, self.user.uuid), self.user.uuid)
         runs = int(getattr(self.settings, "agent_max_active_per_user", 3)) - active
         log.info("blocks: free places for parts %s, free agent runs %s", places, runs)
         return min(sum(places.values()), runs)

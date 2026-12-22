@@ -322,6 +322,13 @@ class ModelResolver:
         else:
             chain = await self.row_chain(role, application)
             wanted = [f"{m}@{n}" for n, m in chain] or [await self.default_model()]
+            if wanted == [""]:  # no row, and no node that is on has a model: any that is off helps
+                views = await self.gateway.node_views()
+                return [
+                    v.name
+                    for v in views
+                    if not v.connected and any(not is_embedding_name(m) for m in v.models)
+                ]
         off: list[str] = []
         for requested in wanted:
             try:
