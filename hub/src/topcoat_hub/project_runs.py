@@ -2566,14 +2566,31 @@ class RunService:
             return await db.get(ProjectBatch, batch_id)  # type: ignore[return-value]
 
     async def stop_batch(self, user_id: uuid.UUID, batch_id: uuid.UUID) -> ProjectBatch:
-        """The person's stop: no further task starts. A run that is going on finishes as it is."""
+        """The person's stop: no further task starts. A run that is going on finishes as it is; one
+        that only waits for its sleeping node has not begun (#948): it is called off and its task
+        goes back, or it would start hours after the stop."""
         async with self._sessionmaker() as db:
             batch = await self._batch(db, user_id, batch_id)
             if batch.status == "active":
                 self._end(batch, "stopped", "stopped by the person")
                 await db.commit()
             await db.refresh(batch)
-            return batch
+            nodes = await self._batch_nodes(db, user_id, batch)
+            db.expunge_all()
+        waits = getattr(self._agents, "waits_for_node", None)  # a stand-in may lack it
+        for node in nodes:
+            run = node.task_id
+            if node.status != "in_progress" or run is None or waits is None or not waits(run):
+                continue
+            await self._store.set_run(
+                user_id,
+                node.id,
+                status="todo",
+                task_id=None,
+                reason="the batch was stopped before the node of this run came on",
+            )
+            await self._agents.cancel(user_id, run)
+        return batch
 
     async def batches(self, user_id: uuid.UUID, project_id: uuid.UUID) -> list[ProjectBatch]:
         async with self._sessionmaker() as db:

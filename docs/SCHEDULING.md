@@ -136,11 +136,12 @@ free of this row's work even when a run is pinned to it, `context_full`) fails t
 the task's status line names the model, the node and the gateway's reason.
 
 **A sleeping node is a wait for a batch (#948).** Background work wakes no node (#947). A batch run of a
-project task that only sleeping nodes could answer stays `queued` ("waits for a machine" on the Overview)
-and starts once one of them is on, at most `background_node_wait_seconds` later (default 12 h, 0 = no
-wait); meanwhile it does not count towards `agent_max_active_per_user`. The other background services
-(summaries, memory care, reviews) look for a node first and come back with their next tick. Work the
-person started wakes its node as before.
+project task that only sleeping nodes could answer stays `queued` and starts once one of them is on, at
+most `background_node_wait_seconds` later (default 12 h, 0 = no wait); meanwhile it does not count
+towards `agent_max_active_per_user`. Stopping its batch calls it off, pausing background work or a hub
+restart does not (a restart starts the 12 h again). The other background services (summaries, memory
+care, reviews) look for a node first and come back with their next tick. Work the person started wakes
+its node as before.
 
 **A game takes the GPU at once; the work moves or parks (2026-12-16).** A node that detects a game
 unloads its models after `watcher.grace_seconds` (5 s): an answer in progress breaks off. A block
