@@ -1402,10 +1402,10 @@ GitHub (`github.read`, the first **tool plug-in**, D105 step 4, issue #21): the 
 default `https://api.github.com`, https only). Only `GET`, on fixed templates of the one repository
 a call names (`/repos/{owner}/{name}/pulls…`, `…/issues…`, `…/contents/{path}`, `…/commits…`,
 `…/branches`) and `GET /search/code?q=<query> repo:{owner}/{name}` (a query that names `repo:`, `org:`
-or `user:` is refused); each repository's token goes only to its own requests, redirects are not
-followed. The hub routes `github.read` to a connected node that offers it and has it switched on,
-for an admin or a user with a grant that names it (`*` does not cover `github.*`); a call
-addressed to the hub's virtual tool goes there too. Without such a node the hub's own tool answers
+or `user:` is refused, and hits of another repository are left out and counted in `left_out`); each
+repository's token goes only to its own requests, redirects are not followed. The hub routes
+`github.read` to a connected node that offers it and has it switched on, for an admin
+or a user with a grant that names it (`*` does not cover `github.*`); a call addressed to the hub's virtual tool goes there too. Without such a node the hub's own tool answers
 (the fallback until the maintainer removes it).
 
 #### Keycloak and the identity view (E3-12, ARCHITECTURE D47)

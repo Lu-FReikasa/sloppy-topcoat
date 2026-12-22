@@ -12,6 +12,7 @@ afterEach(cleanup);
 const t = (key: string, o?: Record<string, unknown>) => i18n.t(`sheetScope.${key}`, o ?? {}) as string;
 const SCOPE = {
   id: "c1",
+  covers: 2,
   created_at: "2026-12-22T10:00:00Z",
   expires_at: "2027-01-21T10:00:00Z",
   revoked_at: null,
@@ -58,17 +59,33 @@ const show = (p: AgentProposal, client: ApiClient) =>
 describe("SheetScopeCard", () => {
   it("shows what is and is not covered before the click, and takes the scope back", async () => {
     const { mock, api: client } = api({
-      "GET /api/sheet-scope": { scope: null, days: 30 },
-      "POST /api/sheet-scope": { scope: SCOPE, days: 30 },
-      "POST /api/sheet-scope/revoke": { scope: null, days: 30 },
+      "GET /api/sheet-scope": { scope: null, days: 30, covers: 2 },
+      "POST /api/sheet-scope": { scope: SCOPE, days: 30, covers: 2 },
+      "POST /api/sheet-scope/revoke": { scope: null, days: 30, covers: 2 },
     });
     render(<SheetScopeCard api={client} />);
     const give = await screen.findByRole("button", { name: t("give", { count: 30 }) });
-    expect(screen.getByText(t("notCovered"))).toBeTruthy();
+    for (const said of ["notCovered", "cases.named", "cases.goOn", "cases.handed", "cases.spoken"])
+      expect(screen.getByText(t(said))).toBeTruthy();
     fireEvent.click(give);
     fireEvent.click(await screen.findByRole("button", { name: t("revoke") }));
     expect(await screen.findByRole("button", { name: t("give", { count: 30 }) })).toBeTruthy();
     expect(mock.calls.map((c) => c.method)).toEqual(["GET", "POST", "POST"]);
+    expect(mock.calls[1]?.body).toEqual({ covers: 2 });
+  });
+
+  it("says what a permission from before leaves out, and widens it only by a click", async () => {
+    const { mock, api: client } = api({
+      "GET /api/sheet-scope": { scope: { ...SCOPE, covers: 1 }, days: 30, covers: 2 },
+      "POST /api/sheet-scope": { scope: SCOPE, days: 30, covers: 2 },
+    });
+    render(<SheetScopeCard api={client} />);
+    expect(await screen.findByText(t("older"))).toBeTruthy();
+    expect(screen.getByRole("button", { name: t("revoke") })).toBeTruthy();
+    expect(mock.calls).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: t("widen", { count: 30 }) }));
+    await waitFor(() => expect(screen.queryByText(t("older"))).toBeNull());
+    expect(mock.calls[1]?.body).toEqual({ covers: 2 });
   });
 });
 
@@ -106,6 +123,24 @@ describe("a saved sheet change on its card", () => {
     show(card(), client);
     fireEvent.click(await screen.findByRole("button", { name: t("undo") }));
     expect(await screen.findByText(t("moved"))).toBeTruthy();
+  });
+
+  it("shows what was heard only for a spoken request", async () => {
+    const routes = {
+      "GET /api/sheets/s1/history": { versions: [{ number: 4, restored_from: null }] },
+    };
+    const p = card();
+    const heard = "setz bei Probe den Kapo auf 2";
+    const spoken = card({
+      result: { ...p.result, ok: true, scope: { id: "c1", message: 7, heard } },
+    });
+    const first = show(spoken, api(routes).api);
+    expect(screen.getByText(t("heard", { text: heard }))).toBeTruthy();
+    await screen.findByRole("button", { name: t("undo") });
+    first.unmount();
+    show(p, api(routes).api);
+    await screen.findByRole("button", { name: t("undo") });
+    expect(screen.queryByText(/setz bei Probe/)).toBeNull();
   });
 
   it("keeps the ordinary buttons on a change that waits", async () => {

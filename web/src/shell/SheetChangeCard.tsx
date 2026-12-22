@@ -5,7 +5,7 @@ import { describeError, toActionError } from "../errors";
 import { sheetHistoryHref, sheetProposalHref } from "../route";
 import type { ChangeNote, ProposedSheet, SheetChange } from "../sheets/types";
 import type { AgentProposal } from "../types";
-import { changeWords, sameWords } from "./changeWords";
+import { changeWords, partLine, sameWords } from "./changeWords";
 import { SheetSaved, sheetWrite } from "./SheetSaved";
 
 /** More changes than this are folded behind a line that says how many there are. */
@@ -170,7 +170,19 @@ function Notes({ notes }: { notes: readonly ChangeNote[] }) {
           <span className={`change-op change-op-${n.op}`}>
             {SIGN[n.op]} {t(`sheetChange.op.${n.op}`)}
           </span>
-          <span className="change-text">{changeWords(n, t)}</span>
+          <div className="change-text">
+            {changeWords(n, t)}
+            {n.lines && (
+              <details>
+                <summary>{t("sheetChange.partLines")}</summary>
+                <ul className="change-lines">
+                  {n.lines.map((ln, k) => (
+                    <li key={k}>{partLine(ln, t)}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
         </li>
       ))}
     </ul>
