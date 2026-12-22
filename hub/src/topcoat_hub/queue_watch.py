@@ -1,7 +1,8 @@
 """The place of a person's waiting tasks in the pool's queue, told on the stream (the desktop plan,
 6.3a: Clipper holds a ticket "Nr. 47 · noch 2 vor dir"). Every couple of seconds the queue is
 looked at; a task whose place changed gets an ``agent_progress`` event for its owner only:
-``{task_id, phase: "queued", ahead}``, and ``phase: "running"`` once it left the queue. Other
+``{task_id, phase: "queued", ahead}``, ``phase: "waking"`` or ``"loading"`` with the ``node`` while
+a machine is woken or its model loaded for it, and ``phase: "running"`` once that is over. Other
 people's requests are only counted (``ahead``), never named."""
 
 import asyncio
@@ -14,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.models import AgentTask
+from topcoat_hub.work_queues import BEFORE_THE_MODEL
 
 log = logging.getLogger(__name__)
 
@@ -28,6 +30,21 @@ def places(waiting: list[dict[str, Any]]) -> dict[str, int]:
     return out
 
 
+def phases(
+    waiting: list[dict[str, Any]], working: list[dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """Task id -> the step that is told: its place in the queue, or the machine that is woken or
+    loads its model. A task whose model answers has none (its own steps tell the rest)."""
+    out: dict[str, dict[str, Any]] = {
+        tid: {"phase": "queued", "ahead": ahead} for tid, ahead in places(waiting).items()
+    }
+    for entry in working:
+        tid = entry.get("task_id")
+        if isinstance(tid, str) and entry["kind"] in BEFORE_THE_MODEL:
+            out[tid] = {"phase": BEFORE_THE_MODEL[entry["kind"]], "node": entry["node"]}
+    return out
+
+
 class QueueWatch:
     def __init__(
         self,
@@ -35,12 +52,14 @@ class QueueWatch:
         sessionmaker: async_sessionmaker[AsyncSession],
         publish: Callable[[str, dict[str, Any]], None],
         interval: float = 2.0,
+        working: Callable[[], list[dict[str, Any]]] = list,
     ) -> None:
         self.waiting = waiting
+        self.working = working
         self.sessionmaker = sessionmaker
         self.publish = publish
         self.interval = interval
-        self.last: dict[str, int] = {}
+        self.last: dict[str, dict[str, Any]] = {}
         self.owners: dict[str, str] = {}
 
     async def _owners(self, ids: list[str]) -> None:
@@ -55,15 +74,12 @@ class QueueWatch:
                 self.owners[str(tid)] = str(uid)
 
     async def tick(self) -> None:
-        now = places(self.waiting())
+        now = phases(self.waiting(), self.working())
         await self._owners(list(now))
-        for tid, ahead in now.items():
+        for tid, phase in now.items():
             user = self.owners.get(tid)
-            if user and self.last.get(tid) != ahead:
-                self.publish(
-                    "agent_progress",
-                    {"task_id": tid, "phase": "queued", "ahead": ahead, "_user": user},
-                )
+            if user and self.last.get(tid) != phase:
+                self.publish("agent_progress", {"task_id": tid, **phase, "_user": user})
         for tid in set(self.last) - set(now):
             user = self.owners.pop(tid, None)
             if user:
