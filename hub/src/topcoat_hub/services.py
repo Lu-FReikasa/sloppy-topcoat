@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from starlette.requests import HTTPConnection
 
     from topcoat_hub.agent_service import AgentService
+    from topcoat_hub.akten_sorter import AktenSorter
     from topcoat_hub.bench.service import BenchService
     from topcoat_hub.blocks.service import BlockService
     from topcoat_hub.chat_digest import ChatDigester
@@ -140,6 +141,7 @@ class Services(State):
     runs: AnswerRuns
     reviewer: ChatReviewer
     digester: ChatDigester
+    akten_sorter: AktenSorter
     segments: SegmentService
     memory_care: MemoryCare
     lab_digests: LabDigests

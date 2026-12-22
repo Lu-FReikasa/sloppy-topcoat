@@ -14,7 +14,7 @@ import json
 from collections.abc import Iterable
 from typing import Any
 
-from topcoat_hub import tool_groups
+from topcoat_hub import gui_question, tool_groups
 from topcoat_hub.agent_prompts import service_question
 
 LOAD_CAPABILITY = "tools.load"
@@ -63,6 +63,8 @@ def initial(
     named = set(tool_groups.topic_groups(prompt))
     if tool_groups.windows_asked(prompt, tools):
         named.update(("host", WINDOWS))
+    if gui_question.asks_gui(prompt):
+        named.add("topcoat")  # the guide knows the interface; no model loaded it by itself
     if service_question(prompt):
         # "läuft Plex?": the service hint names the inventory, Uptime Kuma and the notes first
         # (agent_prompts.service_hint); they must be offered from the first step, not loaded later

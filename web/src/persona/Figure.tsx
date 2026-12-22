@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import "./clipper.css";
-import { labelOf, lineOf, queueLineOf, type FigureData, type FigureLayer, type FigureSprite, type Mood } from "./figures";
+import { lineOf, queueLineOf, type FigureData, type FigureLayer, type FigureSprite, type Mood } from "./figures";
 
 export { moodOf, ticketNumber } from "./figures";
 
@@ -92,7 +92,7 @@ export function Figure({
       className={`clipper clip-${mood}${app ? ` clip-app-${app}` : ""}${queue ? " clip-queued" : ""}${typeof burn === "number" ? " clip-burning" : ""}`}
       data-mood={mood}
       data-figure={figure.plugin}
-      aria-label={labelOf(figure, lang)}
+      aria-label={t("figure.name")}
       style={style}
     >
       <p className="clipper-say" role="status">

@@ -1,6 +1,7 @@
 """ "Weck node-b" in the chat wakes the machine (live 2026-12-20: the hub only said it is not
 connected)."""
 
+import time
 import uuid
 
 import pytest
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 from tests.test_offline_node import _ask, _said
 from tests.test_wake import FakeWake, _offline_node
 from topcoat_hub.chat_engine import wake
-from topcoat_hub.chat_tools import asks_to_wake, delegated_to
+from topcoat_hub.chat_tools import asks_to_wake, delegated_to, keeps_it_here
 
 
 @pytest.mark.parametrize(
@@ -98,3 +99,71 @@ def test_only_an_administrator_wakes_by_word(client: TestClient) -> None:
     user = SimpleNamespace(is_admin=False, id=str(uuid.uuid4()))
     found = client.portal.call(wake.asked, None, user, turn)
     assert found is None
+
+
+@pytest.mark.parametrize(
+    ("text", "keeps"),
+    [
+        ("Schau selbst nach, gib es nicht weiter: warum ist web langsam?", True),
+        ("Look yourself, do not hand it on: why is web slow?", True),
+        ("Kannst du das Sheet lesen, ohne es weiterzugeben?", True),
+        ("Lies dir das Sheet bitte selbst durch", True),
+        ("Ich habe dich gebeten, das nicht weitergeben zu lassen", True),
+        ("Don't pass this to Research", True),
+        ("Lass die Verwaltung nachsehen, warum web langsam ist", False),
+        ("Gib das bitte an die Recherche weiter", False),
+        ("Prüf mal, ob der Server selbst neu startet", False),
+        ("Warum startet web von selbst neu?", False),
+        ("Die offenen Fragen soll die Entwicklung selbst klären.", False),
+        # asked politely, or with the employee it is not to go to
+        ("Kannst du selbst nachsehen, warum web langsam ist?", True),
+        ("Warum ist web langsam? Bitte selbst nachsehen.", True),
+        ("Could you look into it yourself?", True),
+        ("Gib das nicht an die Verwaltung, warum ist web langsam?", True),
+        ("Don't send it to Administration: why is web slow?", True),
+        ("Never hand this on. Why is web slow?", True),
+        # the opposite is said
+        ("Schau nicht selbst nach, gib es an die Verwaltung", False),
+        ("Mach das nicht selbst, gib es der Recherche", False),
+        ("Do not do it yourself, hand it to Administration", False),
+        ("Gib das nicht an die Recherche weiter, sondern an die Verwaltung", False),
+        # the same words about something else
+        ("Look into why web is slow, don't give me a long report", False),
+        ("Find out why web is slow. Don't give up too early.", False),
+        ("Find out why the two proxies do not forward the header", False),
+        ("Why does nginx start without passing the config test?", False),
+        ("Finde heraus, warum der Router Pakete nicht weiterleiten kann", False),
+        ("Gib mir Bescheid, warum das Backup nicht weiter läuft", False),
+        ("Warum darf ich das Passwort nicht weitergeben?", False),
+        ("Mach eine Recherche zu selbst gebauten NAS-Systemen", False),
+        ("Check the guide for do-it-yourself NAS builds", False),
+        ("Prüfe den selbst signierten Schlüssel auf vm-docker", False),
+    ],
+)
+def test_what_the_person_keeps_in_the_chat(text: str, keeps: bool) -> None:
+    assert keeps_it_here(text) is keeps
+
+
+@pytest.mark.parametrize(
+    ("text", "to"),
+    [
+        ("Gib das nicht an die Verwaltung weiter: warum ist web langsam?", None),
+        ("Gib das nicht wieder an die Verwaltung", None),
+        ("Frag die Verwaltung nicht, schau selbst nach", None),
+        ("Die Verwaltung soll das nicht machen", None),
+        ("Do not do it yourself, hand it to Administration", "admin"),
+        ("Gib den Fehler, dass web nicht startet, an die Verwaltung", "admin"),
+        ("Lass die Verwaltung prüfen warum web nicht läuft", "admin"),
+        ("Die Verwaltung soll prüfen, warum web nicht läuft", "admin"),
+    ],
+)
+def test_an_employee_it_is_not_to_go_to_is_not_told(text: str, to: str | None) -> None:
+    assert delegated_to(text, {"admin": ["Verwaltung", "Administration"]}) == to
+
+
+def test_a_paste_full_of_blank_lines_is_read_at_once() -> None:
+    started = time.monotonic()
+    text = "\n" * 20_000
+    assert not keeps_it_here(text)
+    assert delegated_to(text, {"admin": ["Verwaltung"]}) is None
+    assert time.monotonic() - started < 5  # it was a minute and a half

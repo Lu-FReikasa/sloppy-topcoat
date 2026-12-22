@@ -27,7 +27,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import jsonschema
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
@@ -741,7 +741,9 @@ class ProposalService:
         offered = any(t.get("kind") == kb_proposals.KB_CHANGE for t in proposable)
         for item in items:
             item.pop("_kb", None)
-            if not offered or _text(item.get("capability")) != kb_proposals.CAPABILITY:
+            if not offered or not _same_action(
+                kb_proposals.CAPABILITY, _text(item.get("capability"))
+            ):
                 continue
             given = item.get("input")
             args: dict[str, Any] = given if isinstance(given, dict) else {}
@@ -796,7 +798,9 @@ class ProposalService:
         offered = any(t.get("kind") == sheet_proposals.SHEET_EDIT for t in proposable)
         for item in items:
             item.pop("_sheet", None)
-            if not offered or _text(item.get("capability")) != sheet_proposals.CAPABILITY:
+            if not offered or not _same_action(
+                sheet_proposals.CAPABILITY, _text(item.get("capability"))
+            ):
                 continue
             given = item.get("input")
             args: dict[str, Any] = given if isinstance(given, dict) else {}
@@ -1367,16 +1371,23 @@ class ProposalService:
         manual one is not listed: the person has the card open in front of them."""
         async with self.sessionmaker() as db:
             await self._expire(db, user_id)
-            rows = await db.scalars(
-                select(AgentProposal)
-                .where(
-                    AgentProposal.user_id == user_id,
-                    AgentProposal.status == "pending",
-                    AgentProposal.origin == "agent",
-                )
-                .order_by(AgentProposal.created_at.desc(), AgentProposal.id)
+            return await self.pending_in(db, user_id)
+
+    async def pending_in(self, db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, Any]]:
+        """:meth:`pending` in the session of the caller: no second connection, and nothing is
+        saved (a caller may hold a lock that ends with its transaction). One that is past its time
+        is left out, whether or not that is written down yet."""
+        rows = await db.scalars(
+            select(AgentProposal)
+            .where(
+                AgentProposal.user_id == user_id,
+                AgentProposal.status == "pending",
+                AgentProposal.origin == "agent",
+                or_(AgentProposal.expires_at.is_(None), AgentProposal.expires_at > utcnow()),
             )
-            return [view(p) for p in rows]
+            .order_by(AgentProposal.created_at.desc(), AgentProposal.id)
+        )
+        return [view(p) for p in rows]
 
     async def get(self, user_id: uuid.UUID, pid: uuid.UUID) -> dict[str, Any]:
         """One proposal of this user, as it is now."""

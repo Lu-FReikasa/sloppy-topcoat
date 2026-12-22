@@ -67,7 +67,7 @@ from topcoat_hub import clock as hub_clock
 from topcoat_hub.agent_events import task_event
 from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.artifact_store import ArtifactStore
-from topcoat_hub.chat import CHARS_PER_TOKEN, hub_language
+from topcoat_hub.chat import CHARS_PER_TOKEN, language_of_task
 from topcoat_hub.config import Settings
 from topcoat_hub.gateway import CUT, set_context_need
 from topcoat_hub.github_access import GITHUB_NODE
@@ -1161,8 +1161,7 @@ class AgentLoop:
                 lim = agent_hooks.apply(
                     lim, hooks, getattr(self.settings, "step_check_model", "") or ""
                 )
-            async with self.sessionmaker() as db:
-                user = await db.get(User, user_id)
+            user = await store.db.get(User, user_id)
             # an API key never runs with admin rights, and neither does a task it started (D29)
             admin = bool(user and user.role == "admin" and task.via == "gui")
             await store.set_status(
@@ -3286,7 +3285,7 @@ class AgentLoop:
             log.exception("agent: could not work out which machines were asked")
             return
         asked, not_asked = coverage(tools, [(e.tag, e.source or {}) for e in evidence])
-        language = hub_language("", s.prompt.split("\n\n(", 1)[0])  # the question, not our notes
+        language = language_of_task(s.prompt)
         prompts.scope_findings(diagnosis, asked, not_asked, language)
 
     @staticmethod
@@ -3680,7 +3679,7 @@ def _not_confirmed_yet(s: "_Run", diagnosis: dict[str, Any]) -> None:
     nothing that soon), and the notes say why."""
     if recent_change.EVENTS_LOG not in s.used or not recent_change.just_changed_in_task(s.prompt):
         return
-    language = hub_language("", s.prompt.split("\n\n(", 1)[0])
+    language = language_of_task(s.prompt)
     changed = False
     for f in diagnosis.get("findings") or []:
         claim = str(f.get("claim") or "")

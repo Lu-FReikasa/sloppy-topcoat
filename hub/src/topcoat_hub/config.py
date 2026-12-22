@@ -113,13 +113,14 @@ class Settings(BaseSettings):
     # Chat answer, so each turn waits for it; plain acknowledgements (thanks, ok) skip it. Set
     # TOPCOAT_SECRETARY_ROUTING=false to answer every Chat message directly.
     secretary_routing: bool = True
-    # D138 step 5: the routing files each turn into an open Akte only when the model that routed
-    # it passed the bar of step 0 (75 %, scripts/dev/akten_routing.py); with any other model it
-    # only suggests the Akte and the person confirms with one click. ``akten_file_models``: the
-    # models that passed, comma separated, each a model name or a family (model_profiles.
-    # family_of). Measured live 2026-12-09: gemma 91 % (passed), gpt-oss 55 % (suggests).
-    # TOPCOAT_AKTEN_FILE_TURNS=true files with every model.
-    akten_file_models: str = "gemma"
+    # D138 step 5: a turn is filed into its Ablage or Akte only by a model that passed the bar
+    # (nine turns in ten, scripts/dev/akten_routing.py); any other model only suggests the place
+    # and the person confirms with one click. ``akten_file_models``: the models that passed, comma
+    # separated, each a model name or a family (model_profiles.family_of). When the chat runs on
+    # another model, one of these files the turn afterwards, once it is loaded and free
+    # (akten_sorter.py). Measured 2026-12-22 on 173 turns: Qwen4-35B-A3B 92 %, Gemma 4 26B 83 %,
+    # Qwen3.5-9B 83 %. TOPCOAT_AKTEN_FILE_TURNS=true files with every model.
+    akten_file_models: str = "qwen4-35b-a3b-ud-iq4_xs"
     # D138 step 5: true files every routed turn into its Akte, whatever model routed it.
     akten_file_turns: bool = False
     # The second look: a model other than the author reads answers of the last ``review_hours``.
@@ -367,6 +368,10 @@ class Settings(BaseSettings):
     # a request whose model only a sleeping node has as its house model wakes that node and waits
     # this long for it to connect (1.7, E2); 0 = never wake on demand
     wake_timeout_seconds: float = 240.0
+    # A batch run of a project task that only a sleeping node can answer is never a reason to wake
+    # it (#947): the run stays queued until such a node is on, at most this long (#948); then it
+    # starts anyway and ends as "the node did not run it". 0 = never wait.
+    background_node_wait_seconds: float = 43200.0
     # A request that waits in a node's queue counts one place better for every this many seconds
     # (0 = off), so background work cannot starve behind a steady stream of chat requests.
     gateway_queue_aging_seconds: float = 0.0

@@ -5,6 +5,7 @@ The model is played by fakes: a gateway that answers the routing call, and the a
 test_project_queue (the real task table, the employee's work done by the test)."""
 
 import json
+import time
 import uuid
 from types import SimpleNamespace
 from typing import Any
@@ -540,7 +541,6 @@ def test_reading_a_sheet_is_no_order_to_sheets() -> None:
     assert research is not None and research.hands_on  # reading is what the others are for
     for needs, action, looks in [
         ("stored", "hand_on", True),  # "read the sheet" went to Administration as well
-        ("machines", "answer", True),  # a state is never told from memory
         ("machines", "hand_on", False),
         ("nothing", "answer", False),
         ("stored", "status", False),
@@ -548,6 +548,58 @@ def test_reading_a_sheet_is_no_order_to_sheets() -> None:
         said = {**raw, "needs": needs, "changes": False, "action": action, "to": "admin"}
         got = secretary.parse_route(said)
         assert got is not None and got.looks is looks, (needs, action)
+    # a state is never told from memory: who has the tools for the machines reads it
+    state = {**raw, "needs": "machines", "changes": False, "action": "answer", "to": "dev"}
+    got = secretary.parse_route({**state, "topic": "What is the status of vm-docker?"})
+    assert got is not None and got.hands_on and got.to == "admin"
+    for no_task in ("", "any"):
+        got = secretary.parse_route({**state, "topic": no_task})
+        # no order yet: the chat fills in the message's own words (answer._settled_route)
+        assert got is not None and (got.action, got.to, got.topic) == ("hand_on", "admin", "")
+    told = secretary.parse_route(state, "Meine Server laufen heute richtig ruhig, das freut mich.")
+    assert told is not None and told.action == "answer" and not told.hands_on
+
+
+@pytest.mark.parametrize(
+    ("text", "tells"),
+    [
+        ("Meine Server laufen heute richtig ruhig, das freut mich.", True),
+        ("Puh, langer Tag. Der PC war heute echt laut.", True),
+        ("Ich hab gestern endlich den neuen Switch eingebaut, sieht super aus.", True),
+        ("I finally moved the NAS into the new rack yesterday.", True),
+        ("What a day, the server room was really hot.", True),
+        ("Was für ein Tag, der Server war richtig laut.", True),
+        ("Plattenplatz auf dem NAS", False),
+        ("Schau bitte nach, ob auf meinen Servern irgendwo die Platte voll läuft.", False),
+        ("Der Server ist heute langsam. Woran liegt das?", False),
+        ("Mich würde interessieren, wie voll die Platten auf dem NAS sind", False),
+        ("Sag mir mal wie es den Servern gerade so geht", False),
+        ("is everything on the servers running as it should", False),
+        ("I want to know how full the disks are", False),
+        ("Lass die Verwaltung einmal einen Status Check machen.", False),
+        ("Backup went through last night, finally", True),
+        ("Endlich läuft der neue Server im Keller", True),
+        # questions without a question mark, and long headwords
+        ("Läuft auf dem NAS gerade noch alles", False),
+        ("Sind alle Container auf node-amd oben", False),
+        ("Hat das Backup heute Nacht geklappt", False),
+        ("Gibt es neue Fehler in den Logs", False),
+        ("Hello, has the backup run last night", False),
+        ("Keine Ahnung, wie voll die Platte ist", False),
+        ("I have no idea how full the disk is", False),
+        ("Ich brauche mal einen Überblick vom NAS", False),
+        ("freier Speicher auf dem großen NAS", False),
+        ("disk space on all of my servers", False),
+    ],
+)
+def test_telling_something_about_a_machine_is_no_order(text: str, tells: bool) -> None:
+    assert secretary.only_tells(text) is tells
+
+
+def test_a_pasted_run_of_blank_lines_does_not_hold_the_hub() -> None:
+    started = time.monotonic()
+    assert not secretary.only_tells("\n" * 20_000 + "free space on the NAS")
+    assert time.monotonic() - started < 2
 
 
 @pytest.mark.parametrize(
@@ -558,6 +610,10 @@ def test_reading_a_sheet_is_no_order_to_sheets() -> None:
         ("Was steht im Wiki zum Thema Backup?", True),
         ("Which sheets do I have by Queen?", True),
         ("Show me the note about the router", True),
+        ("Welche Aufgaben sind in Topcoat offen?", True),
+        ("Zeig mir die offenen Issues", True),
+        ("Was steht in Issue 2.17?", True),
+        ("What tasks are open?", True),
         ("Wie lege ich eine Notiz an?", False),
         # everyday words, not the person's own things
         ("Which songs did Queen write?", False),
@@ -874,7 +930,7 @@ def test_in_chat_a_refused_hand_on_says_so_instead_of_handed(
     status, events, _ = ask_with(client, _chat(client), "Have research compare two backup tools")
     assert status == 200 and events[-1][0] == "done"
     done = events[-1][1]["message"]["content"]
-    assert "could not hand this on" in done and "too many tasks" in done
+    assert "could not hand this" in done and "in a few minutes" in done
     assert "I handed this" not in done
 
 
@@ -1263,3 +1319,12 @@ async def test_an_order_to_sheets_is_not_done_without_a_prepared_change(
     assert (await _order(client, handed)).status == "failed"
     said = [m.content for m in await _messages(client, conv)]
     assert len(said) == 1 and "could not finish" in said[0]
+
+
+def test_a_full_queue_is_told_in_the_persons_words() -> None:
+    from topcoat_hub.chat_engine.answer import not_handed_on
+
+    reason = "the agent queue refused it: too many tasks are running; wait or cancel one"
+    busy = not_handed_on("de", reason, "Verwaltung")
+    assert "queue" not in busy and "in ein paar Minuten" in busy and "Verwaltung" in busy
+    assert "(no node)" in not_handed_on("en", "no node", "Administration")
