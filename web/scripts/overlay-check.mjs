@@ -25,6 +25,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSON_ROUTES, serve, watchCsp } from "./lib/fake-hub.mjs";
 import { overviewData, runningData } from "./lib/overview-data.mjs";
+import { withAreas } from "./lib/areas.mjs";
 import { overlayAudit } from "./lib/overlay-audit.mjs";
 
 const require = createRequire(import.meta.url);
@@ -131,6 +132,12 @@ const SCENES = MOCK
       { name: "start", desk: desk(["chat"], { views: OVERVIEW }), overview: true },
       { name: "start-card", desk: desk(["chat"], { views: OVERVIEW }), overview: true, unfold: true },
       { name: "start-three", desk: desk(["memory", "dev", "chat"], { views: OVERVIEW }), overview: true },
+      // the seven areas (#182) by their real names, with Settings and its long list of pages
+      {
+        name: "areas",
+        desk: desk(["project", "settings"], { views: { settings: { module: "page.settings", props: { section: "approvals" } } } }),
+        areas: true,
+      },
     ];
 
 // the client's blur with its dark tint (overlay.rs: Color(8, 10, 14, 150)) over a busy desktop
@@ -192,6 +199,8 @@ try {
                   p.key === "chat" ? { ...p, modules: ["page.home", ...p.modules, "page.library"] } : p,
                 ),
               };
+            if (scene.areas && path === "/api/ui/bootstrap")
+              body = { ...withAreas(body), prefs: body.prefs };
             return route.fulfill({
               status: body === undefined ? 404 : 200,
               contentType: "application/json",
