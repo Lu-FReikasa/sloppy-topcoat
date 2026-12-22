@@ -137,9 +137,9 @@ class AnswerRuns:
         )
 
     def hidden(self, conversation_id: uuid.UUID) -> set[int]:
-        """The messages of the old answer while its regenerate runs: they stay stored until the new
-        one says something (#1051), but who opens the conversation meanwhile sees only the new one.
-        Ask after reading the messages: a run that deleted them since still names them."""
+        """The messages of the old answer while its regenerate runs: they stay stored until a
+        message of the new one is (#1051), but who opens the conversation meanwhile sees only the
+        new one. Ask after reading the messages: a run that deleted them since still names them."""
         return {
             message_id
             for r in self._by_message.values()

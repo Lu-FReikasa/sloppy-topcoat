@@ -396,6 +396,52 @@ def test_a_regenerate_stopped_while_its_text_waits_for_its_check_replaces_the_ol
     assert messages[1]["content"].endswith(WORDS) and node.cancels == []
 
 
+def test_a_regenerate_whose_text_is_taken_back_keeps_the_old_answer(
+    client: TestClient, connect: Any
+) -> None:
+    """A card the model made up goes out as text and is then dropped (``discard``), like the
+    lead-in before a tool call: nothing is left of the new answer, so the old one stays."""
+    node = slow_node(client, connect, delay=0.0)
+    conv = new_conv(client)
+    client.post(f"/api/conversations/{conv}/messages", json={"content": "Hallo"}, headers=AUTH)
+    old = answer_of(client, conv)
+    assert old is not None and old["content"]
+    node.stream_text_fn = lambda _req: "[Report card of the server check: all is well]"
+    r = client.post(f"/api/conversations/{conv}/regenerate", headers=AUTH)
+    events = parse(r.text)
+    assert "delta" in [e for e, _ in events] and events[-1][1]["code"] == "empty_answer"
+    kept = conversation(client, conv)["messages"]
+    assert [(m["id"], m["content"]) for m in kept[1:]] == [(old["id"], old["content"])]
+
+
+def test_two_stopped_regenerates_at_once_keep_the_old_answer(
+    client: TestClient, connect: Any
+) -> None:
+    """A second tab presses "answer again" too: the message of its run is not what the first run
+    left, so stopping the first does not delete the old answer."""
+    node = slow_node(client, connect, delay=0.0)
+    conv = new_conv(client)
+    client.post(f"/api/conversations/{conv}/messages", json={"content": "Hallo"}, headers=AUTH)
+    old = answer_of(client, conv)
+    assert old is not None
+    node.first_chunk_delay = 5.0
+    first_reader, first = regenerating(client, conv)
+    path = f"/api/conversations/{conv}/regenerate"
+    second_reader = client.portal.start_task_soon(lambda: drive(client.app, path, {}))
+    runs = client.app.state.runs
+
+    def both() -> None:
+        assert len({r.message_id for r in runs._by_message.values() if not r.finished}) == 2
+
+    eventually(both, timeout=10)
+    for reader in (first_reader, second_reader):
+        run = first if reader is first_reader else runs.running(uuid.UUID(conv))
+        client.post(f"/api/chat/messages/{run.message_id}/stop", headers=AUTH)
+        assert events_of(reader.result(timeout=15))[-1][0] == "stopped"
+    kept = conversation(client, conv)["messages"]
+    assert [(m["id"], m["content"]) for m in kept[1:]] == [(old["id"], old["content"])]
+
+
 def test_stop_names_the_answer_being_written_not_one_that_is_told_and_still_takes_notes(
     client: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
