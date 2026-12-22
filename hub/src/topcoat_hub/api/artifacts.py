@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub import task_titles
 from topcoat_hub.api.misc_answers import ArtifactList, ArtifactOut
 from topcoat_hub.artifact_store import AUTO_ORIGINS, ArtifactStore
 from topcoat_hub.auth import CurrentUser, api_user
@@ -40,6 +41,16 @@ def artifact_view(
     return out
 
 
+async def _titled(store: ArtifactStore, arts: list[Artifact]) -> dict[uuid.UUID, str]:
+    """The titles as a person reads them: older results are named after the hub's own prompt."""
+    odd = [a for a in arts if task_titles.is_internal(a.title)]
+    prompts = await store.prompts([a.task_id for a in odd if a.task_id])
+    return {
+        a.id: task_titles.shown(a.title, prompts.get(a.task_id, "") if a.task_id else "")
+        for a in odd
+    }
+
+
 def _not_found() -> HTTPException:
     return HTTPException(404, detail={"code": "not_found", "message": "unknown artifact"})
 
@@ -49,9 +60,12 @@ async def list_artifacts(
     user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
     store = ArtifactStore(db, user.uuid)
+    rows = await store.list()
+    titles = await _titled(store, [a for a, _, _ in rows])
     return {
         "artifacts": [
-            artifact_view(a, False, app, origin) for a, app, origin in await store.list()
+            {**artifact_view(a, False, app, origin), "title": titles.get(a.id, a.title)}
+            for a, app, origin in rows
         ],
         "unread": await store.unread_count(),
     }
@@ -63,10 +77,12 @@ async def get_artifact(
     user: CurrentUser = Depends(api_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    art = await ArtifactStore(db, user.uuid).get(artifact_id)
+    store = ArtifactStore(db, user.uuid)
+    art = await store.get(artifact_id)
     if art is None:
         raise _not_found()
-    return artifact_view(art, body=True)
+    titles = await _titled(store, [art])
+    return {**artifact_view(art, body=True), "title": titles.get(art.id, art.title)}
 
 
 @router.post("/{artifact_id}/read", status_code=204)

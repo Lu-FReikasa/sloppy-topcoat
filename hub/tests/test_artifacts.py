@@ -135,3 +135,57 @@ def test_the_lists_say_the_application_and_whether_the_hubs_own_work_made_an_ent
     assert seen == {"person": ("dev", False), "block": ("dev", True)}
     listed = client.get("/api/reports", headers=AUTH).json()["reports"]
     assert {r["title"]: r["auto"] for r in listed} == {"by batch": True, "by a program": True}
+
+
+def test_an_older_result_named_after_the_hubs_prompt_reads_as_what_was_asked(
+    client: TestClient,
+) -> None:
+    from topcoat_hub.models import AgentTask
+    from topcoat_hub.report_store import ReportStore
+
+    sessionmaker = client.app.state.sessionmaker
+    task_id = uuid.uuid4()
+    title = "[request from assistant in the project Shop]"
+
+    async def fill() -> None:
+        async with sessionmaker() as db:
+            db.add(
+                AgentTask(
+                    id=task_id,
+                    user_id=A_ID,
+                    prompt=f"{title}\nreply_to: n1\n\nHow does paging work?",
+                    title=title,
+                    origin="tasks",
+                    application="research",
+                    status="done",
+                )
+            )
+            await db.flush()
+            await ArtifactStore(db, A_ID).put_report(task_id, title, "text")
+            await ReportStore(db, A_ID).create(
+                title="Ziel: [Message from the hub, not from the user] The research",
+                question="Ziel: [Message from the hub, not from the user] "
+                'The research "Backups" is finished. It is below.',
+                language="en",
+                depth="thorough",
+                body="b",
+                meta={},
+            )
+            await db.commit()
+
+    client.portal.call(fill)
+    [item] = _library(client)["artifacts"]
+    assert item["title"] == "How does paging work?"
+    full = client.get(f"/api/artifacts/{item['id']}", headers=AUTH).json()
+    assert full["title"] == "How does paging work?"
+    [report] = client.get("/api/reports", headers=AUTH).json()["reports"]
+    assert report["title"] == "Backups"
+
+
+def test_the_inbox_project_says_that_it_is_one(client: TestClient) -> None:
+    for title in ("Eingang", "Haushalt"):
+        r = client.post("/api/project/projects", headers=AUTH, json={"title": title})
+        assert r.status_code < 300, r.text
+    listed = client.get("/api/project/projects", headers=AUTH).json()["projects"]
+    assert [p["title"] for p in listed if p["inbox"]] == ["Eingang"]
+    assert "Haushalt" in [p["title"] for p in listed]

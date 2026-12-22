@@ -313,7 +313,7 @@ describe("the page", () => {
       revision: 3,
     });
     const api = fakeApi({ project: project(), nodes: [task] });
-    render(<ProjectPage api={api as unknown as ApiClient} />);
+    render(<ProjectPage api={api as unknown as ApiClient} planning />);
     fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
     await screen.findByRole("heading", { name: "Topcoat", level: 2 });
     fireEvent.click(screen.getByRole("button", { name: "Calendar" }));

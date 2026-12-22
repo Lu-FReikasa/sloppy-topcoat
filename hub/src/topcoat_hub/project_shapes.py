@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Any
 
 from topcoat_hub.models import Project, ProjectLabel, ProjectNode, ProjectRelation, ProjectReminder
+from topcoat_hub.project_base import is_inbox
 from topcoat_hub.task_run import run_of
 
 
@@ -30,6 +31,7 @@ def project_view(p: Project) -> dict[str, Any]:
         "favorite": bool(p.favorite),
         "report_orders": p.report_orders is not False,
         "confidential": p.confidential is True,
+        "inbox": is_inbox(p),
         "color": p.color,
         "identifier": p.identifier,
         "trashed_at": _iso(p.trashed_at),

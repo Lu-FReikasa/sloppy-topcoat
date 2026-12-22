@@ -512,6 +512,9 @@
 }
 
 .sheet-history-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
   margin-top: 0.5rem;
 }
 
@@ -519,6 +522,82 @@
 .sheet-history-change pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* a change drawn in the sheet (ChangeView): the sign and the line through say it, the colour only
+   helps */
+.sheet-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+}
+
+.sheet-change .sheet-switch,
+.sheet-history-change .sheet-switch {
+  flex-wrap: wrap;
+}
+
+.sheet-change-row {
+  display: grid;
+  grid-template-columns: 1.2rem minmax(0, 1fr);
+}
+
+.sheet-change-sign {
+  font-weight: 700;
+}
+
+.sheet-change del,
+.sheet-change ins {
+  color: inherit;
+  text-decoration: none;
+}
+
+.sheet-change del {
+  background: color-mix(in srgb, var(--bad) 26%, transparent);
+}
+
+.sheet-change ins {
+  background: color-mix(in srgb, var(--ok) 26%, transparent);
+}
+
+/* a line of the sheet is a row of boxes, which an outer line-through does not reach */
+.sheet-change del,
+.sheet-change del .sheet-chord,
+.sheet-change del .sheet-text {
+  text-decoration: line-through;
+}
+
+/* a long piece of text wraps, as on the stage: nothing of a change may stand outside the window */
+.sheet-change .sheet-text {
+  white-space: pre-wrap;
+}
+
+.sheet-change-text > del,
+.sheet-change-text > ins {
+  display: block;
+  padding: 0 0.3rem;
+}
+
+.sheet-change-same {
+  width: 100%;
+  margin: 0.4rem 0;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+  text-align: start;
+}
+
+.sheet-proposed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.sheet-proposed-mark {
+  margin: 0;
+  padding: 0.2rem 0.6rem;
+  border-left: 3px solid var(--warn);
+  font-weight: 600;
 }
 
 .sheets-trash li {
