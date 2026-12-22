@@ -65,8 +65,8 @@ from topcoat_hub.voice_agent import agent_reason, is_confirmation, topic_rule
 log = logging.getLogger(__name__)
 
 DIALOGUE = "voice.dialogue"
-# The first frame says the model listens. It loads in about 3 s from the file cache (#59), but in 28 s
-# from the disk, and the node may have to unload its language model first (measured 2026-12-22).
+# The first frame says the model listens. It loads in about 3 s from the file cache (#59), but in
+# 28 s from the disk, and the node may have to unload its language model first (2026-12-22).
 FIRST_FRAME_TIMEOUT = 60.0
 # one dialogue_audio holds at most 64 KiB of samples (proto/v1/dialogue_audio.schema.json)
 MAX_CHUNK_BYTES = 64 * 1024
