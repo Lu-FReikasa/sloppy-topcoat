@@ -517,13 +517,13 @@ def _is_core(path: str) -> bool:
     )
 
 
-# the endings Vite tries for an import without one
-_WEB_ENDINGS = (".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json")
+# what Vite tries for an import without an ending: the bare name first, then these in this order
+_WEB_ENDINGS = ("", ".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json")
 
 
 def _same_module(path: str, core: str) -> bool:
     """Another file an import of the core module would find: a package of its name, or for the web
-    the same name with another ending."""
+    the same name with another ending or none."""
     stem, dot, ending = core.rpartition(".")
     if ending == "py":
         return path.startswith(stem + "/")

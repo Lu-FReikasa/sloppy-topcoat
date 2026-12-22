@@ -131,6 +131,7 @@ def test_the_security_core_is_found_on_every_header_line() -> None:
     [
         "hub/src/topcoat_hub/auth/__init__.py",
         "hub/src/topcoat_hub/api/keys/x.py",
+        "web/src/auth",
         "web/src/auth.js",
         "web/src/desktop/theme.tsx",
         "web/src/api/client/index.ts",
@@ -140,13 +141,27 @@ def test_a_file_with_the_import_name_of_a_core_module_is_core(path: str) -> None
     assert fx.core_paths(f"diff --git a/{path} b/{path}\n") == [path]
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "hub/src/topcoat_hub/auth_x.py",
+        "hub/src/topcoat_hub/ui/auth.py",
+        "web/src/auth.test.ts",
+        "web/src/authority.ts",
+        "web/src/desktop/themes.ts",
+    ],
+)
+def test_a_file_with_a_similar_name_is_not_core(path: str) -> None:
+    assert fx.core_paths(f"diff --git a/{path} b/{path}\n") == []
+
+
 def test_no_other_file_of_the_repository_has_the_import_name_of_a_core_module() -> None:
     root = Path(__file__).resolve().parents[2]
     places = (root / "hub" / "src", root / "web" / "src")
     files = [
         str(p.relative_to(root)).replace("\\", "/")
         for place in places
-        for p in place.rglob("*.*")
+        for p in place.rglob("*")
         if p.is_file()
     ]
     assert [f for f in files if fx._is_core(f) and f not in fx.SECURITY_CORE] == []
