@@ -54,6 +54,84 @@ def spoken_to_the_chat(message: str) -> str:
     return ("could you " if found["en"] else "kannst du ") + message[found.end() :]
 
 
+# --- a spoken yes ------------------------------------------------------------------------------
+
+# the live voice's words for "go ahead" (voice_agent._YES and _YES_FILL; a test holds them
+# together). They stand here because what they decide is part of the scope (D104)
+YES = frozenset(
+    [
+        "ja",
+        "jo",
+        "jap",
+        "jep",
+        "jawohl",
+        "gern",
+        "gerne",
+        "klar",
+        "genau",
+        "okay",
+        "ok",
+        "yes",
+        "yeah",
+        "yep",
+        "sure",
+        "mach",
+        "macht",
+        "mache",
+        "tu",
+        "tut",
+        "tue",
+        "los",
+        "ahead",
+    ]
+)
+YES_FILL = frozenset(
+    [
+        "bitte",
+        "please",
+        "das",
+        "es",
+        "mal",
+        "doch",
+        "dann",
+        "schon",
+        "sehr",
+        "natürlich",
+        "auf",
+        "jeden",
+        "fall",
+        "do",
+        "it",
+        "that",
+        "go",
+        "then",
+        "of",
+        "course",
+        "thanks",
+        "danke",
+        "und",
+        "and",
+        "sicher",
+        "nach",
+        "schau",
+        "check",
+    ]
+)
+MAX_YES_WORDS = 6
+
+
+def ends_in_yes(text: str) -> bool:
+    """Whether an utterance ends with a yes to go ahead ("... okay", "... mach das bitte"). The
+    dialogue joins such a yes to the request it means (``voice_dialogue._read``), and what is only
+    agreed to by voice confirms nothing (D15, D83). A "please" at the end is no yes."""
+    for word in reversed(re.findall(r"\w+", text.lower())[-MAX_YES_WORDS:]):
+        if word in YES:
+            return True
+        if word not in YES_FILL:
+            return False
+    return False
+
+
 # --- "and now capo 3" --------------------------------------------------------------------------
 
 _LEAD = re.compile(

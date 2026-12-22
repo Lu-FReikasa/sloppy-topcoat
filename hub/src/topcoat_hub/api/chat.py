@@ -362,6 +362,8 @@ async def get_conversation(
         if conv is None:
             raise _http(404, "not_found", "unknown conversation")
         messages = await store.messages(conversation_id)
+        hidden = services(request).runs.hidden(conversation_id)
+        messages = [m for m in messages if m.id not in hidden]
         pictures = await chat_images.ChatImageStore(db, user.uuid).of_messages(
             [m.id for m in messages if m.role == "user"]
         )

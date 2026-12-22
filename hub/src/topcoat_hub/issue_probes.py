@@ -25,6 +25,7 @@ import logging
 import uuid
 from typing import Any
 
+from topcoat_hub import work_repo
 from topcoat_hub.issue_fixes import (
     LIVE_REPO,
     LIVE_TOPIC,
@@ -88,6 +89,8 @@ class ProbeRunner:
         self.store = store
 
     async def mandate(self, user_id: uuid.UUID, project_id: uuid.UUID, number: str) -> Any:
+        if work_repo.measuring():
+            return None  # the scope is about the live code
         return await self.store.find_mandate(
             user_id, project_id, LIVE_REPO, probe_branch(number), ACTION
         )

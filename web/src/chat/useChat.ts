@@ -149,6 +149,7 @@ export function useChat(
       void (async () => {
         let messageId: number | null = null;
         let settled = false;
+        let nothingKept = false;
         let source = events(ctrl.signal, track);
         // The answer runs in the hub, this is only one reader of it: when the connection drops
         // (or the hub closes the stream without an end) the reader attaches again from where it
@@ -166,6 +167,8 @@ export function useChat(
               ) {
                 settled = true;
               }
+              if (event.type === "stopped") nothingKept = !event.message;
+              if (event.type === "error") nothingKept = !event.message_row;
               dispatch({ type: "stream_event", id, event });
               // a note may have been written, corrected or questioned: look at the questions again
               if (event.type === "memory") announceMemoryChange();
@@ -192,9 +195,9 @@ export function useChat(
           source = api.attachAnswer(messageId, track.offset, ctrl.signal, track);
         }
         if (controllers.current.get(id) === ctrl) controllers.current.delete(id);
-        // stopped before the page heard anything of the answer: what the hub kept (the question
-        // with its id, the old answer of a regenerate) is not on the page yet
-        if (settled && messageId === null && stopping.current.has(ctrl)) open(id);
+        // the answer ended without a word: what the hub kept (the question with its id, the old
+        // answer of a regenerate, #1051) is not on the page yet
+        if (nothingKept && !ctrl.signal.aborted) open(id);
         refreshList();
       })();
     },

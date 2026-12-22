@@ -522,6 +522,12 @@ def test_a_question_about_sheets_is_no_order(text: str) -> None:
     assert sheet_scope.asked_kinds(told, TITLE) == {"capo"}
 
 
+def test_the_scope_knows_every_yes_of_the_live_voice() -> None:
+    assert voice_agent._YES - {"bitte", "please"} == follow.YES
+    assert voice_agent._YES | voice_agent._YES_FILL == follow.YES | follow.YES_FILL
+    assert voice_agent.MAX_YES_WORDS == follow.MAX_YES_WORDS
+
+
 # --- spoken requests ------------------------------------------------------------------------------
 
 
@@ -538,7 +544,7 @@ def test_a_spoken_request_is_saved_and_its_card_shows_what_was_heard(client: Tes
     task = spoken(client, sheet, ASK)
     [card] = cards(client, task)
     assert card["status"] == "executed" and card["result"]["scope"]["heard"] == ASK
-    assert not voice_agent.ends_in_yes(f"{ASK}, bitte. Danke!")  # a courtesy is no yes
+    assert not follow.ends_in_yes(f"{ASK}, bitte. Danke!")  # a courtesy is no yes
     assert "misheard" in sheet_scope.saved_line([card])
     # what was typed is not "heard"
     chat = run(client, _chat, client, f"Setz bei {TITLE} den Kapo auf 3")

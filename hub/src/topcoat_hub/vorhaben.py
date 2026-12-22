@@ -123,6 +123,8 @@ def run_for(sub: dc.Subtask, large: Any) -> dict[str, Any]:
         run["files"] = list(sub.files)
     if models := run_of(large).models:
         run["models"] = dict(models)
+    if repo := run_of(large).repo:  # a part of a measuring case stays in it
+        run["repo"] = repo
     return run
 
 
