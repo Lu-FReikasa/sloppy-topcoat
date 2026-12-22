@@ -184,6 +184,7 @@ def test_every_module_that_reads_a_release_or_a_deny_list_is_core() -> None:
         "proto/desktop/deny.json",
         "proto/desktop/settings-pages.json",
         "proto/files/release-deny.json",
+        "hub/src/topcoat_hub/sheet_scope.py",
         "hub/src/topcoat_hub/chat_tools.py",
         "hub/src/topcoat_hub/blocks/bindings.py",
         "hub/src/topcoat_hub/ui/assets.py",
