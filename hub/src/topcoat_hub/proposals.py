@@ -64,6 +64,11 @@ STRUCTURAL = frozenset(
     {"docker.ps", "docker.inspect", "service.status", "service.failed", "compose.projects"}
 )
 FINAL = ("executed", "failed", "refused", "expired")
+# A card that changes something inside the hub waits until the person decides (Lu, 2026-12-22; live
+# every sheet card had expired after 30 minutes, unseen). The click still checks the version the
+# change was made on. An action on a machine keeps ``proposal_ttl_seconds``.
+HUB_KINDS = (kb_proposals.KB_CHANGE, sheet_proposals.SHEET_EDIT)
+STAYS_OPEN = timedelta(days=3650)
 
 # What grounds a file edit of the workshop's scratch copy (D99). The structure rule above is for
 # actions on machines; an edit names a file and carries text of the model's own, so its ground is a
@@ -360,7 +365,9 @@ def view(p: AgentProposal) -> dict[str, Any]:
         "target": p.target,
         "hash": p.content_hash,
         "status": p.status,
-        "expires_at": p.expires_at.isoformat() if p.expires_at else None,
+        "expires_at": p.expires_at.isoformat()
+        if p.expires_at and p.kind not in HUB_KINDS
+        else None,
         "decided_at": p.decided_at.isoformat() if p.decided_at else None,
         "result": p.result,
         "created_at": p.created_at.isoformat() if p.created_at else None,
@@ -527,6 +534,7 @@ class ProposalService:
                         )
                         if p.target is not None:  # the hash covers what the card shows
                             p.content_hash = content_hash(p)
+                    await self._replace_older(db, p)
                     db.add(p)
                     made += 1
                 if len(raw) > self.settings.proposals_max_per_task:
@@ -761,7 +769,7 @@ class ProposalService:
             evidence=[],
             preview=prepared.preview,
             status="pending",
-            expires_at=utcnow() + timedelta(seconds=self.settings.proposal_ttl_seconds),
+            expires_at=utcnow() + STAYS_OPEN,
             reason=reason[:MAX_TEXT],
             **kb_proposals.texts(prepared.name, prepared.version, language),
         )
@@ -815,7 +823,7 @@ class ProposalService:
             evidence=[],
             preview=prepared.preview,
             status="pending",
-            expires_at=utcnow() + timedelta(seconds=self.settings.proposal_ttl_seconds),
+            expires_at=utcnow() + STAYS_OPEN,
             reason=reason[:MAX_TEXT],
             **sheet_proposals.texts(prepared.title, language),
         )
@@ -1290,6 +1298,28 @@ class ProposalService:
             await self._expire(db, user_id)
             return view(await self._get(db, user_id, pid))
 
+    async def _replace_older(self, db: AsyncSession, new: AgentProposal) -> None:
+        """A newer card for the same sheet or page takes the place of the ones still waiting: these
+        cards do not run out by themselves, and two for one target contradict each other."""
+        key = {sheet_proposals.SHEET_EDIT: "id", kb_proposals.KB_CHANGE: "name"}.get(new.kind or "")
+        if key is None:
+            return
+        waiting = await db.scalars(
+            select(AgentProposal).where(
+                AgentProposal.user_id == new.user_id,
+                AgentProposal.kind == new.kind,
+                AgentProposal.status == "pending",
+                AgentProposal.task_id.is_distinct_from(new.task_id),
+            )
+        )
+        old = [p.id for p in waiting if p.input.get(key) == new.input.get(key)]
+        if old:  # only what still waits: a click that was faster keeps its result
+            await db.execute(
+                update(AgentProposal)
+                .where(AgentProposal.id.in_(old), AgentProposal.status == "pending")
+                .values(status="expired")
+            )
+
     async def _expire(self, db: AsyncSession, user_id: uuid.UUID) -> None:
         await db.execute(
             update(AgentProposal)
@@ -1347,7 +1377,7 @@ class ProposalService:
                 # model actions act on the whole node (D134 8.1); the card stays for an admin
                 raise ProposalError(403, "admin_only", "only an admin confirms a node action")
             # the knowledge base and the sheets live in the hub: no node
-            nodeless = p.kind in (kb_proposals.KB_CHANGE, sheet_proposals.SHEET_EDIT)
+            nodeless = p.kind in HUB_KINDS
             if content_hash(p) != p.content_hash or (p.node_id is None and not nodeless):
                 await db.execute(
                     update(AgentProposal).where(AgentProposal.id == pid).values(status="refused")

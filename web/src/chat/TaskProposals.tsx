@@ -14,7 +14,7 @@ export function TaskProposals({
 }: {
   api: ApiClient;
   taskId: string;
-  /** Only proposals of these kinds (a work card shows only a task's folder release, D137). */
+  /** Only proposals of these kinds (a work card leaves out actions on machines). */
   kinds?: readonly string[];
 }) {
   const { t } = useTranslation();

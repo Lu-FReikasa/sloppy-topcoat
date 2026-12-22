@@ -1970,6 +1970,7 @@ class AgentLoop:
             or not self.proposals.enabled
             or port is None
             or origin not in ("tasks", "chat")
+            or (scope or {}).get("read_only")  # a look before an order: its card would be lost
         ):
             return []
         try:
