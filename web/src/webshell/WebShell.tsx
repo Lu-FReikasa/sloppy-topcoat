@@ -6,6 +6,7 @@ import { APPLICATIONS } from "../chat/applications";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { CommandPalette, type PaletteEntry } from "../desktop/CommandPalette";
 import { useWaitingCount } from "../home/useOverview";
+import { DOC_MODULE } from "../desktop/docs";
 import { navViews, programInfo, programTitle, viewTitle } from "../desktop/programs";
 import { placeOf, startKey, type ProgramView } from "../desktop/state";
 import { allThemes, resolveTheme, safeCss } from "../desktop/theme";
@@ -102,7 +103,12 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
       key = named;
       v = { module: intent.module, props: intent.props };
     } else {
-      const place = placeOf(infos, intent.module, intent.props, shownKey);
+      // a document opens for whoever has the link, also without the area that lists the results
+      const place =
+        placeOf(infos, intent.module, intent.props, shownKey) ??
+        (intent.module === DOC_MODULE && shownKey
+          ? { key: shownKey, view: { module: intent.module, props: intent.props } }
+          : null);
       if (!place) return;
       key = place.key;
       v = place.view;
@@ -387,7 +393,9 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
                 <div className="ws-crumb">
                   <span>
                     {programTitle(shown, t)}
-                    {navViews(shown, modules).length > 1 && <> › {viewTitle(view.module, t)}</>}
+                    {(navViews(shown, modules).length > 1 || view.module !== shownInfo.first) && (
+                      <> › {viewTitle(view.module, t)}</>
+                    )}
                   </span>
                   {hasSettings && (APPLICATIONS as readonly string[]).includes(shown.key) && (
                     <button
