@@ -2462,9 +2462,6 @@ def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Ro
         )
     if decision is not None and decision.action == "hand_on" and not decision.topic:
         decision = replace(decision, topic=project_issues.title_of(text))
-    if gui_question.asks_gui(text):
-        # "Wie benenne ich einen Node um?" asks for the way, it is no order to Administration
-        return replace(decision or secretary.Route("answer"), action="look")
     if decision is not None and decision.hands_on and chat_tools.keeps_it_here(text):
         # "Schau selbst nach, gib es nicht weiter": the chat looks with what it has (live
         # 2026-12-20: an order went to Sheets, then one to Administration)
@@ -2475,6 +2472,9 @@ def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Ro
         if (contract := agent_contract.get(key)) is not None
     }
     named = chat_tools.delegated_to(text, titles)
+    if named is None and gui_question.asks_gui(text):
+        # "Wie benenne ich einen Node um?" asks for the way, it is no order to Administration
+        return replace(decision or secretary.Route("answer"), action="look")
     if named is None:
         plain = decision is not None and decision.action == "answer" and not decision.changes
         if decision is not None and plain and chat_tools.names_own_store(text):
@@ -3192,7 +3192,9 @@ def same_results_stop(application: str | None, workshop: bool, settings: Any) ->
 def _focus_notes(turn: Turn) -> str:
     """What the check of this turn is told besides the question, each in brackets."""
     notes = [chat_tools.LOOK_FOCUS] if turn.looks else []
-    if gui_question.asks_gui(turn.last_user_text):
+    groups = (turn.scope or {}).get("groups")
+    if (groups is None or "topcoat" in groups) and gui_question.asks_gui(turn.last_user_text):
+        # not in Development, whose "where is the button" is about code and which has no guide
         notes = [gui_question.FOCUS]
     if turn.release_asked:
         # also a check the hub starts with a fixed order (the question names one machine)
