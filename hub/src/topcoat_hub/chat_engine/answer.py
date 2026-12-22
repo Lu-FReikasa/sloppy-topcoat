@@ -2447,7 +2447,12 @@ def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Ro
         if (contract := agent_contract.get(key)) is not None
     }
     named = chat_tools.delegated_to(text, titles)
-    if named is None or (decision is not None and decision.hands_on):
+    if named is None:
+        plain = decision is not None and decision.action == "answer" and not decision.changes
+        if decision is not None and plain and chat_tools.names_own_store(text):
+            return replace(decision, action="look")
+        return decision
+    if decision is not None and decision.hands_on:
         return decision
     topic = decision.topic if decision is not None else ""
     return replace(
@@ -3149,6 +3154,17 @@ def same_results_stop(application: str | None, workshop: bool, settings: Any) ->
     return int(getattr(settings, "agent_same_results_stop", 0))
 
 
+def _focus_notes(turn: Turn) -> str:
+    """What the check of this turn is told besides the question, each in brackets."""
+    notes = [chat_tools.LOOK_FOCUS] if turn.looks else []
+    if turn.release_asked:
+        # also a check the hub starts with a fixed order (the question names one machine)
+        notes.append(chat_tools.RELEASE_FOCUS)
+    if turn.released:
+        notes.append(chat_tools.released_line(turn.released))
+    return "".join(f"\n\n({n})" for n in notes)
+
+
 async def _checked_answer(
     request: Request,
     user: CurrentUser,
@@ -3201,13 +3217,7 @@ async def _checked_answer(
         )
     else:
         task_text = chat_tools.task_prompt(turn.last_user_text, for_task, focus)
-    if turn.looks:
-        task_text += f"\n\n({chat_tools.LOOK_FOCUS})"
-    if turn.release_asked:
-        # also a check the hub starts with a fixed order (the question names one machine)
-        task_text += f"\n\n({chat_tools.RELEASE_FOCUS})"
-    if turn.released:
-        task_text += f"\n\n({chat_tools.released_line(turn.released)})"
+    task_text += _focus_notes(turn)
     if turn.segment_block:
         # the summary of the closed part of the chat: a check that follows up on it needs it too
         task_text += "\n\n(" + turn.segment_block[: chat_tools.TASK_ANSWER_CHARS].strip() + ")"
