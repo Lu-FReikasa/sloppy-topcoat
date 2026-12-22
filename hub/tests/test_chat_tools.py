@@ -393,12 +393,17 @@ def test_the_task_of_a_check_names_the_language_of_the_question() -> None:
         ("en", "I was wondering about Plex", "English"),
         ("de", "When was Plex updated?", "English"),  # the question decides where it can
         ("en", "Welche Tonart hat das Sheet?", "German"),
+        ("en", "Was los mit Plex", "English"),
+        # never chose a language: the hub's default is no wish of theirs
+        (None, "Was los mit Plex", "German"),
+        (None, "Status of the NAS", "English"),
+        (None, "Plex", None),
         ("de", "Plex", None),  # no hint at all: nothing is said, as before
         ("de", "What is the status of the NAS? Answer in German.", None),
     ],
 )
 def test_the_report_of_a_check_is_in_the_language_of_the_person(
-    setting: str, question: str, language: str | None
+    setting: str | None, question: str, language: str | None
 ) -> None:
     order = SimpleNamespace(
         goal="", window="24h", result="diagnosis", target="node-a", tools=["host"], brief=""
@@ -418,6 +423,27 @@ def test_a_check_is_told_the_setting_of_the_person(client: TestClient, world) ->
     scripted = script_check(client)
     ask_with(client, new_conv(client), "Status vom NAS", "on")
     assert "the advice in German," in scripted.calls[0][1]["content"]
+
+
+def test_a_check_of_a_person_who_never_chose_a_language_follows_the_question(
+    client: TestClient, world
+) -> None:
+    scripted = script_check(client)
+    ask_with(client, new_conv(client), "Was los mit dem NAS", "on")
+    assert "the advice in German," in scripted.calls[0][1]["content"]
+
+
+def test_the_texts_of_a_project_check_follow_the_same_rule() -> None:
+    order = SimpleNamespace(goal="", brief="")
+    for setting, question, language in (
+        ("de", "Status Roadmap", "de"),
+        ("en", "Status Roadmap", "en"),
+        ("de", "Split the first task", "en"),
+        (None, "Was los mit 3.1.1", "de"),
+        (None, "Roadmap", "en"),
+    ):
+        task = chat_tools.order_prompt(order, question, [], "project", setting)
+        assert chat_tools.PROJECT_WRITING[language] in task, (setting, question)
 
 
 def test_a_message_in_another_language_is_named_right_before_it() -> None:

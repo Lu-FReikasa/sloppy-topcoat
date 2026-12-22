@@ -950,7 +950,7 @@ def order_prompt(
     question: str,
     history: list[tuple[str, str]],
     application: str | None = None,
-    language: str = "de",
+    language: str | None = "de",
 ) -> str:
     """The check's task written from a resolved ``check_order.Order`` (pruefauftrag T3.3): fixed
     lines for the goal, the question, the period and the form of the result, then the rule that
@@ -959,9 +959,10 @@ def order_prompt(
     Projekte gets no diagnosis frame (live 2026-11-18: "Zeitraum: 24h, Ergebnis: Diagnose" under
     "split task 3.1.1" - the run looked for facts for 6 minutes and prepared nothing): its result
     is the change the message asks for, or an answer from the projects. ``language`` is the
-    person's setting: it decides where the words of the question do not."""
+    person's setting: it decides where the words of the question do not (``None``: they never
+    chose one, the likelier language does)."""
     if application == "project":
-        language = sure_language(question) or language
+        language = sure_language(question) or language or question_language(question) or "en"
         text = "\n".join(
             [
                 f"Ziel: {order.goal or question}",
@@ -1061,7 +1062,8 @@ def task_prompt(
     question: str, history: list[tuple[str, str]], focus: str = "", language: str | None = None
 ) -> str:
     """The check's task: the question, with the conversation before it for follow-ups
-    ("und der andere Container?"). ``language``: the person's setting."""
+    ("und der andere Container?"). ``language``: the person's setting, ``None`` when
+    they never chose one."""
     text = question
     if _WEB.search(question) and not _TOPIC.search(question):
         text += (
@@ -1076,7 +1078,8 @@ def task_prompt(
 def _language_note(question: str, setting: str | None) -> str:
     """The frame of a task and the notes in it are fixed text: the report is written in the
     language of the question. Words both languages use ("Status vom NAS", "When was Plex
-    updated?") do not name it: the person's setting does then. Nothing is said when the words
+    updated?") do not name it: the person's setting does then, or the likelier
+    language when they never chose one. Nothing is said when the words
     give no hint at all, or the person asks for a language."""
     guess = question_language(question)
     language = sure_language(question) or (guess and (setting or guess))
