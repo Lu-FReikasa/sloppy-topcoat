@@ -1458,7 +1458,8 @@ export class ApiClient {
     );
   }
 
-  /** Send a message and stream the answer. Aborting `signal` is the stop button. */
+  /** Send a message and stream the answer. Aborting `signal` only stops reading: the hub goes on
+   *  (`stopAnswer`, `stopConversation`). */
   sendMessage(
     id: string,
     content: string,
@@ -1527,6 +1528,15 @@ export class ApiClient {
     return this.request<ChatMessage>(
       "POST",
       `/api/chat/messages/${messageId}/stop`,
+    );
+  }
+
+  /** Stop the answer of a conversation for a reader that does not know its message yet (a model
+   *  loads, the prompt is read). 409 `not_running` while the hub has not registered it. */
+  stopConversation(id: string): Promise<{ stopped: boolean }> {
+    return this.request<{ stopped: boolean }>(
+      "POST",
+      `/api/conversations/${encodeURIComponent(id)}/stop`,
     );
   }
 

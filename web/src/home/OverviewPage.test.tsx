@@ -8,7 +8,7 @@ import type { InboxItem } from "../types";
 import { OverviewPage, WaitingPage } from "./OverviewPage";
 import type { OverviewData, RunningData, RunningItem, WaitingItem } from "./types";
 
-const EMPTY: OverviewData = { waiting: [], done: [], reports: [] };
+const EMPTY: OverviewData = { waiting: [], notices: [], suggestions: [], done: [], reports: [] };
 
 function waits(over: Partial<WaitingItem>): WaitingItem {
   return {
@@ -72,6 +72,8 @@ function hub(data: OverviewData, live = IDLE) {
     now = {
       ...now,
       waiting: now.waiting.filter((w) => w.ref_id !== id),
+      notices: now.notices.filter((w) => w.ref_id !== id),
+      suggestions: now.suggestions.filter((w) => w.ref_id !== id),
       done: now.done.filter((d) => d.id !== id),
       reports: now.reports.filter((r) => !r.items.includes(id)),
     };
@@ -99,11 +101,14 @@ describe("the Overview", () => {
     expect(screen.queryByRole("heading")).toBeNull();
   });
 
-  it("shows only the blocks that hold something, decisions above results above reports", async () => {
+  it("shows only the blocks that hold something, and a number only where it counts", async () => {
     const finding = { node: "node-amd", text: "x", params: { problem: "/ 91 %" }, times: 2, item: "l1", at: null };
     page(
       hub({
-        waiting: [waits({})],
+        ...EMPTY,
+        waiting: [waits({ kind: "question", title: "Which two tools?" })],
+        notices: [waits({ ref_id: "w2" })],
+        suggestions: [waits({ kind: "memory_question", ref_id: "w3", title: "Stimmt das noch?" })],
         done: [result("a")],
         reports: [{ topic: "disk", nodes: ["node-amd"], items: ["l1"], findings: [finding] }],
       }),
@@ -111,6 +116,8 @@ describe("the Overview", () => {
     await screen.findByText("Result a");
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
       "Wartet auf dich 1",
+      "Fehler und Erinnerungen",
+      "Vorschläge",
       "Fertig 1",
       "Meldungen der Rechner 1",
     ]);
@@ -121,7 +128,7 @@ describe("the Overview", () => {
   });
 
   it("opens a waiting thing under its line and says what the click did, also when it was the last", async () => {
-    const h = hub({ ...EMPTY, waiting: [waits({})] });
+    const h = hub({ ...EMPTY, notices: [waits({})] });
     page(h);
     const line = await screen.findByRole("button", { name: /Zwei Tarife vergleichen/ });
     expect(line.getAttribute("aria-expanded")).toBe("false");
@@ -131,7 +138,7 @@ describe("the Overview", () => {
     expect((await screen.findByRole("status")).textContent).toBe("Als gesehen markiert.");
     expect(h.api.resolveInboxItem).toHaveBeenCalledWith("w1");
     // the hub no longer lists it; the line stays until the person closes it
-    await waitFor(() => expect(screen.queryByRole("heading", { name: /Wartet auf dich/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Fehler und Erinnerungen" })).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: /Zwei Tarife vergleichen/ }));
     expect(screen.queryByRole("button", { name: /Zwei Tarife vergleichen/ })).toBeNull();
   });
@@ -163,7 +170,7 @@ describe("the Overview", () => {
   it("says what a thing of a confidential case is about only once it is opened", async () => {
     const title = "Doctor: something waits for you in this confidential case";
     const item = result("w1", { kind: "project_reminder", title: "Blood test", summary: "Ask for the values" });
-    page(hub({ ...EMPTY, waiting: [waits({ title, summary: "", item })] }));
+    page(hub({ ...EMPTY, notices: [waits({ title, summary: "", item })] }));
     const line = await screen.findByRole("button", { name: new RegExp(title) });
     expect(document.body.innerHTML).not.toContain("Blood test");
     fireEvent.click(line);
@@ -171,7 +178,7 @@ describe("the Overview", () => {
   });
 
   it("keeps the card and says why when a click fails", async () => {
-    const h = hub({ ...EMPTY, waiting: [waits({})] });
+    const h = hub({ ...EMPTY, notices: [waits({})] });
     h.api.resolveInboxItem.mockRejectedValueOnce(new Error("offline"));
     page(h);
     fireEvent.click(await screen.findByRole("button", { name: /Zwei Tarife/ }));
@@ -182,7 +189,7 @@ describe("the Overview", () => {
   });
 
   it("says a slow outcome at the entry it belongs to, not at the one opened meanwhile", async () => {
-    const h = hub({ ...EMPTY, waiting: [waits({}), waits({ ref_id: "w2", title: "Second failure", summary: "Disk full" })] });
+    const h = hub({ ...EMPTY, notices: [waits({}), waits({ ref_id: "w2", title: "Second failure", summary: "Disk full" })] });
     let fail: (err: Error) => void = () => undefined;
     h.api.resolveInboxItem.mockReturnValueOnce(new Promise<void>((_ok, no) => (fail = no)));
     page(h);
@@ -308,6 +315,18 @@ describe("Running now", () => {
 });
 
 describe("Akten, waiting for you", () => {
+  it("says that nothing waits, with the suggestions below, and keeps the outcome of the last one", async () => {
+    const h = hub({ ...EMPTY, suggestions: [waits({ title: "Neue Akte „Tarife“" })] });
+    render(<WaitingPage api={h.client} tick={0} onOpen={vi.fn()} />);
+    expect(await screen.findByText("Nichts wartet auf dich.")).toBeTruthy();
+    const block = screen.getByRole("region", { name: "Vorschläge" });
+    fireEvent.click(within(block).getByRole("button", { name: /Neue Akte/ }));
+    fireEvent.click(within(block).getByRole("button", { name: "Gesehen" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Als gesehen markiert.");
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Vorschläge" })).toBeNull());
+    expect(screen.getByRole("status")).toBeTruthy();
+  });
+
   it("shows the Overview's list with the fix's files, and rolls out the diff that was shown", async () => {
     const h = hub({
       ...EMPTY,
