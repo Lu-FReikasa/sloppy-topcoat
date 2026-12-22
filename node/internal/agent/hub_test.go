@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -225,9 +226,22 @@ func (hc *hubConn) wait(t *testing.T, what string, pred func(protocol.Envelope) 
 				hc.stash = append(hc.stash, env)
 			}
 		case <-deadline:
-			t.Fatalf("timeout waiting for %s", what)
+			t.Fatalf("timeout waiting for %s; the node's goroutines:\n%s", what, nodeStacks())
 		}
 	}
+}
+
+// nodeStacks returns the stacks of the goroutines that run node code: they name the call the node is
+// stuck in, which its log does not (ledger #586, a config that took 10 s to apply on Windows).
+func nodeStacks() string {
+	buf := make([]byte, 1<<20)
+	var node []string
+	for _, g := range strings.Split(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
+		if strings.Contains(g, "(*Agent)") {
+			node = append(node, g)
+		}
+	}
+	return strings.Join(node, "\n\n")
 }
 
 func (hc *hubConn) waitType(t *testing.T, typ string) protocol.Envelope {
