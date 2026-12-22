@@ -118,15 +118,19 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
               <td>{w.modules.length}</td>
               <td>{w.rev}</td>
               <td className="ws-admin-actions">
-                <button type="button" disabled={w.builtin || busy} onClick={() => setEditing(w)}>
-                  {t("layout.admin.edit")}
-                </button>
+                {!w.builtin && (
+                  <button type="button" disabled={busy} onClick={() => setEditing(w)}>
+                    {t("layout.admin.edit")}
+                  </button>
+                )}
                 <button type="button" disabled={busy} onClick={() => { setCopyFrom(w.key); setCopyKey(`${w.key}-2`); }}>
                   {t("layout.admin.duplicate")}
                 </button>
-                <button type="button" disabled={w.builtin || busy} onClick={() => setConfirmDelete(w.key)}>
-                  {t("layout.admin.delete")}
-                </button>
+                {!w.builtin && (
+                  <button type="button" disabled={busy} onClick={() => setConfirmDelete(w.key)}>
+                    {t("layout.admin.delete")}
+                  </button>
+                )}
               </td>
             </tr>
           ))}
