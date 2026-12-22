@@ -1485,6 +1485,21 @@ class Gateway:
             and (wanted is None or n.name in wanted)
         ]
 
+    async def offline_nodes(self, requested: str) -> list[str]:
+        """The names of the nodes that have the model of ``requested`` when every one of them (that
+        the pin and the node policy leave for the work running now) is offline, asleep or gone;
+        empty when one of them is there, whatever keeps it from answering."""
+        model, pin = split_model(requested)
+        model = self.background_model(model, pin)
+        wanted = set(pin.split(",")) if pin else None
+        having = [
+            n
+            for n in await self._nodes()
+            if (model in n.models or model in n.loading) and (wanted is None or n.name in wanted)
+        ]
+        left = self._allowed_by_policy(model, having, pin)
+        return [] if any(n.connected for n in left) else [n.name for n in left]
+
     async def _wake_and_wait(
         self, nodes: list[_NodeView], model: str, pin: str | None, first: GatewayError
     ) -> Route:
