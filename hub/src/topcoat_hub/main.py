@@ -21,6 +21,7 @@ from topcoat_hub import (
     persona_plugins,
     plugin_registry,
     project_events,
+    restart_sweep,
     search_gate,
     tls,
     web_access,
@@ -450,6 +451,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         s = services_of(app)
         await wire_base(app, settings)
         await wire_nodes(app, settings)
+        # before anything below can start such work anew
+        await restart_sweep.sweep(s.sessionmaker, s.releases)
         embedder_watch = await wire_knowledge(app, settings)
         await wire_agents(app, settings)
         await wire_chat(app, settings)

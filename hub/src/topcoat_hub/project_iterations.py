@@ -270,10 +270,12 @@ class IterationStore(StoreBase):
             return node, note
 
     async def cancel(self, user_id: uuid.UUID, task_id: uuid.UUID) -> None:
-        """The iteration did not start: the task's note goes (a requirement it kept stays)."""
+        """The iteration did not start: the task's note goes (a requirement it kept stays). Of a
+        double click the second start is refused while the first one's run goes on: the note is
+        then that run's, and its result needs it (:meth:`file`)."""
         async with self._sessionmaker() as db:
             node = await get_node(db, user_id, task_id, lock=True)
-            if node.next_iteration is not None:
+            if node.next_iteration is not None and node.status != "in_progress":
                 node.next_iteration = None
                 await db.commit()
 
