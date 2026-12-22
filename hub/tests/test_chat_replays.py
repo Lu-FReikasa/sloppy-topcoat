@@ -159,15 +159,13 @@ def test_what_the_person_keeps_in_the_chat_is_not_handed_on(
 
 # --- "where is the button" -----------------------------------------------------------------------
 
-BUTTON = "the chat has no topcoat tools, so the place of a button is told from memory"
-
 
 @pytest.mark.parametrize(
     ("application", "text"),
     [
         ("admin", "Where is the button to rename a node?"),
-        known_fault("chat", "Where is the button to rename a node?", reason=BUTTON),
-        known_fault("chat", "Wo ist der Knopf zum Umbenennen eines Nodes?", reason=BUTTON),
+        ("chat", "Where is the button to rename a node?"),
+        ("chat", "Wo ist der Knopf zum Umbenennen eines Nodes?"),
     ],
 )
 def test_the_place_of_a_button_is_read_in_the_guide(
