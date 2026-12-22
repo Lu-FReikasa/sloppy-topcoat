@@ -485,6 +485,18 @@ their `*.onnx.json`, placed by hand or downloaded with `models.download` and `ta
 written for that binary (before 2026-11-17, e.g. `a60bfb135881`): newer voice configs use phonemes it
 cannot read.
 
+**Extra voices** (additive). `config.tools.voice.extra_voices: ["pokka", "tinyvoca"]` installs speech engines next to
+Piper; `voice.speak` then takes their voices as well (`pokka-de`, `pokka-en-gb-f`, ..., `tinyvoca-f01`,
+`tinyvoca-f01-fast` (the same voice 15 % faster), `tinyvoca-f02`, `tinyvoca-m10`) and the inventory lists them once they
+are installed. Piper's first voice stays the node's default. The engines exist only as Python packages, so the node
+sets up a private environment for each below `<data dir>/runtime-voice/extra`: a pinned uv build, its own Python, wheels
+only, from a lock file with hashes that is compiled into the node; the model files come from one pinned Hugging Face
+commit and are checked by SHA-256 (`<data dir>/voice-models/extra`). The hosts are `github.com`, `pypi.org`,
+`files.pythonhosted.org`, `download.pytorch.org` and `huggingface.co`; nothing but the download requests goes out, and
+the running engine is offline. An engine runs as **one resident process** that speaks JSON lines on stdin and stdout (**no
+socket, no port**), starts with the first text and stops after 10 minutes without one. The model of `tinyvoca` is
+*Kartoffel-TinyVoca-Small* by Sebastian Bodza (CC-BY-4.0), that of `pokka` is `bgub/pokka` (Apache-2.0).
+
 ### Live dialogue (D127, #250)
 `config.tools.voice.dialogue {enabled, device?: auto|gpu|cpu|<device name>}` (with `tools.voice.enabled`) adds the
 capability `voice.dialogue`, assigned per node like every capability. It is **not invoked**: a conversation with a
