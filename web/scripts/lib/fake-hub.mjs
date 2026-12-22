@@ -228,7 +228,7 @@ export const JSON_ROUTES = {
   "/api/ui/workspaces/chat/agent": AGENT,
   "/api/ui/workspaces/dev/agent": AGENT,
   "/api/ui/workspaces/memory/agent": AGENT,
-  "/api/overview": { waiting: [], done: [], reports: [] },
+  "/api/overview": { waiting: [], notices: [], suggestions: [], done: [], reports: [] },
   "/api/overview/count": { waiting: 0 },
   "/api/overview/running": { running: [], machines: [] },
   "/api/me": { id: "u", name: "Alex", role: "admin", language: "de" },

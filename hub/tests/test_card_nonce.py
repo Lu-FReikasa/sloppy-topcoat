@@ -201,3 +201,14 @@ def test_a_script_with_the_admin_token_needs_no_nonce_for_a_merge(
     token = {"Authorization": f"Bearer {DEV_TOKEN}"}
     r = hub.post(f"/api/dev/repos/{uuid.uuid4()}/merge", json={"branch": "x"}, headers=token)
     assert r.status_code >= 400 and r.json()["detail"].get("code") != REFUSED
+
+
+def test_the_scope_for_sheet_changes_needs_its_nonce(hub: TestClient, fake: FakeIssuer) -> None:
+    """D150: a page that only rides on the session cannot give it."""
+    sign_in(hub, fake)
+    url = "/api/sheet-scope"
+    r = hub.post(url, headers=OWN)
+    assert r.status_code >= 400 and r.json()["detail"]["code"] == REFUSED
+    assert hub.get(url).json()["scope"] is None
+    r = hub.post(url, headers=dict(OWN) | {"x-card-nonce": nonce(hub, "sheet_scope", "sheets")})
+    assert r.status_code == 200 and r.json()["scope"]

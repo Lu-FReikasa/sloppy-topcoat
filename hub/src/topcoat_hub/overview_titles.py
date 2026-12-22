@@ -9,7 +9,7 @@ import difflib
 import re
 from typing import Any
 
-from topcoat_hub import folder_releases, kb_proposals, node_actions, sheet_proposals
+from topcoat_hub import folder_releases, kb_proposals, node_actions, sheet_proposals, sheet_scope
 
 MAX_TITLE = 200
 QUOTE_CHARS = 110
@@ -108,6 +108,7 @@ _WORDS: dict[str, dict[str, Any]] = {
         "kb_new": "{name}: create this page of the infrastructure notes",
         "kb_change": "{name}: rewrite this page of the infrastructure notes",
         "sheet": "Change a sheet",
+        "sheet_scope": "Sheets: save what you ask for without a click for {days} days",
         "action": "{node}: a change waits for your decision",
     },
     "de": {
@@ -120,6 +121,7 @@ _WORDS: dict[str, dict[str, Any]] = {
         "kb_new": "{name}: diese Seite der Infrastruktur-Notizen anlegen",
         "kb_change": "{name}: diese Seite der Infrastruktur-Notizen neu schreiben",
         "sheet": "Ein Sheet ändern",
+        "sheet_scope": "Sheets: {days} Tage lang speichern, was du verlangst, ohne Klick",
         "action": "{node}: eine Änderung wartet auf deine Entscheidung",
     },
 }
@@ -165,6 +167,8 @@ def proposal(p: dict[str, Any], lang: str) -> str:
         name = head.removeprefix("--- ").removesuffix(" (now)") if head.startswith("--- ") else ""
         what = sheet_change(list(given.get("edits") or []), lang)
         return clip(f"{name}: {what}" if name and what else name or words["sheet"])
+    if kind == sheet_scope.SHEET_SCOPE:
+        return words["sheet_scope"].format(days=given.get("days") or sheet_scope.DAYS)
     if kind == kb_proposals.KB_CHANGE:
         key = "kb_change" if given.get("base_version") else "kb_new"
         return clip(words[key].format(name=given.get("name") or "?"))
@@ -400,7 +404,9 @@ def memory_proposal(p: Any, lang: str) -> str:
 
 
 # the producers' English or German prefixes of an item's title (the kind says the same)
-_PREFIX = re.compile(r"^(?:Fix blocked|Teilaufgabe blockiert|Hand-over failed|Answer):\s*")
+_PREFIX = re.compile(
+    r"^(?:Fix blocked|Sub-task blocked|Teilaufgabe blockiert|Hand-over failed|Answer):\s*"
+)
 
 
 def inbox_item(kind: str, title: str, application: str, lang: str) -> str:
