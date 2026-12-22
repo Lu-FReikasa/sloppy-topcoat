@@ -1,0 +1,110 @@
+"""The workshop image's test script (deploy/workshop/pytest/run-tests.sh) with stand-ins for the
+interpreter, npm and PostgreSQL: which checks run, and what the hub makes of the output (#981)."""
+
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from topcoat_hub import issue_fixes as fx
+
+SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "workshop" / "pytest" / "run-tests.sh"
+TS = "src/lib/i18n.ts(3,1): error TS2769: No overload matches this call."
+
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="the script runs in a Linux container")
+
+
+def _program(path: Path, body: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    path.chmod(0o755)
+
+
+class Image:
+    """The container's paths below one folder."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        for d in ("work/hub/src/topcoat_hub", "work/hub/tests", "work/hub/scripts", "work/web",
+                  "work/proto", "opt/web/node_modules/pkg", "tmp"):  # fmt: skip
+            (root / d).mkdir(parents=True)
+        for f in ("hub/pyproject.toml", "hub/scripts/mypy_baseline.py", "web/package.json"):
+            (root / "work" / f).write_text("{}", encoding="utf-8")
+        for name in ("initdb", "pg_ctl", "createdb"):
+            _program(root / "pg/16/bin" / name, "exit 0")
+        self.python()
+        self.npm()
+
+    def python(self, *, ruff: int = 0, tests: str = "3 passed in 1.0s", rc: int = 0) -> None:
+        _program(
+            self.root / "opt/venv/bin/python",
+            f'case "$2" in ruff) exit {ruff} ;; pytest) echo "{tests}"; exit {rc} ;; esac',
+        )
+
+    def npm(self, *, typecheck: int = 0) -> None:
+        _program(
+            self.root / "bin/npm",
+            f'case "$*" in *typecheck) [ {typecheck} = 0 ] || echo "{TS}"; exit {typecheck} ;; '
+            'test) echo "web tests ran" ;; esac',
+        )
+
+    def run(self, *args: str) -> tuple[int, str]:
+        text = SCRIPT.read_text(encoding="utf-8").replace("/usr/lib/postgresql", "/pg")
+        text = re.sub(r"(?<![\w/$}\"])/(work|opt|tmp|pg)\b", rf"{self.root}/\1", text)
+        text = re.sub(r"(?m)^export LD_PRELOAD=.*$", "", text)
+        script = self.root / "run.sh"
+        script.write_text(text, encoding="utf-8")
+        done = subprocess.run(
+            [shutil.which("sh") or "/bin/sh", str(script), "-q", *args],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env={
+                "PATH": f"{self.root}/bin:{os.environ['PATH']}",
+                "WORKSHOP_PYTEST_WORKERS": "1",
+            },
+        )
+        return done.returncode, done.stdout
+
+
+@pytest.fixture
+def image(tmp_path: Path) -> Image:
+    return Image(tmp_path)
+
+
+def test_a_green_run_goes_through_all_checks(image: Image) -> None:
+    rc, out = image.run()
+    assert rc == 0, out
+    assert "3 passed" in out and "web tests ran" in out and fx.WEB_GATE_FAILED not in out
+
+
+def test_a_red_web_gate_leaves_the_hub_its_checks_and_the_run_red(image: Image) -> None:
+    image.npm(typecheck=2)
+    rc, out = image.run()
+    assert rc == 2
+    assert out.index(fx.WEB_GATE_FAILED) < out.index("=== hub gate") < out.index("3 passed")
+    assert "web tests ran" not in out
+    # what the hub reads from it: the hub passed, the web part alone is red, named by its error
+    assert TS in (fx.web_only_failure(out[-6000:]) or "")
+
+
+def test_the_hub_part_of_a_red_run_names_no_web_fault(image: Image) -> None:
+    image.npm(typecheck=2)
+    image.python(tests="FAILED tests/test_x.py::test_a - assert 1 == 2\n1 failed", rc=1)
+    rc, out = image.run()
+    assert rc == 1 and fx.web_only_failure(out) is None
+    left = fx.without_web(out)
+    assert "TS2769" in out and "TS2769" not in left and "=== web" not in left
+    assert left.count("FAILED tests/test_x.py::test_a") == 2  # the tests', and said again
+    image.python(ruff=1)
+    rc, out = image.run()
+    assert rc == 65 and "=== hub gate" in fx.without_web(out)
+
+
+def test_a_quick_check_of_a_test_file_runs_no_web_gate(image: Image) -> None:
+    image.npm(typecheck=2)
+    rc, out = image.run("tests/test_x.py")
+    assert rc == 0 and "3 passed" in out and "TS2769" not in out

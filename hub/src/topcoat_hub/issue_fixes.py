@@ -58,7 +58,6 @@ REBUILD_WAITS = 240  # tries, two hours: a whole suite takes about fourteen minu
 # web/src since 2026-11-20 (the maintainer: Topcoat fixes its own GUI too); the roll-out builds it
 # on the hub host (deploy/fix-overlay/hub-fix-overlay.sh), package files stay out of reach
 ALLOWED = ("hub/", "proto/", "docs/", "web/src/")
-WEB_SRC = "web/src/"
 # what of a diff reaches the hub's overlay, and where it lands there
 OVERLAY_MAP = (
     ("hub/src/topcoat_hub/", "topcoat_hub/"),
@@ -255,7 +254,12 @@ def quick_tests(
 
 
 def touches_web(paths: list[str]) -> bool:
-    return any(p.startswith(WEB_SRC) for p in paths)
+    """Whether the workshop's web checks judge a draft: they read ``web/`` and ``proto/``."""
+    return any(p.startswith(("web/", "proto/")) for p in paths)
+
+
+def _draft_paths(fix: IssueFix) -> list[str]:
+    return [str(e.get("path") or "") for e in [*(fix.edits or []), *(fix.files or [])]]
 
 
 def _path_ok(path: str) -> bool:
@@ -553,6 +557,10 @@ CONTEXT_LINES = 12  # lines shown on each side of the place a misquoted edit mea
 # the line between the hub's tests and the web checks in the workshop image's output
 # (deploy/workshop/pytest/run-tests.sh)
 WEB_MARK = "=== web: lint, typecheck, tests"
+# the line after a red web gate, before the hub's checks (same script): the run goes on, because
+# only the hub knows whether the draft can have caused it (#981)
+WEB_GATE_FAILED = "=== web gate failed"
+_WEB_PART = re.compile(r"^=== web\b.*?(?=^=== (?:hub|the errors)\b|\Z)", re.MULTILINE | re.DOTALL)
 _PASSED_LINE = re.compile(r"\b\d+ passed\b")
 _RED = re.compile(r"\b\d+ (?:failed|errors?)\b")
 
@@ -561,7 +569,7 @@ def web_only_failure(log: str) -> str | None:
     """When the hub's tests of a workshop run passed and only its web checks failed: the first
     line of the web part, else ``None``. Live 2026-11-18: 3545 hub tests passed and the run was
     red on "Cannot find module 'mermaid'": the image's web packages are older than the repo's.
-    A hub fix cannot change web/ (ALLOWED), so that failure is the image's, not the fix's. When
+    A draft that changes neither web/ nor proto/ cannot cause that failure: it is the image's. When
     the hub's summary is not in the kept output, nothing is assumed."""
     if WEB_MARK not in log:
         return None
@@ -570,6 +578,12 @@ def web_only_failure(log: str) -> str | None:
     if not summary or _RED.search(summary[-1]):
         return None
     return next((ln.strip() for ln in web.splitlines() if ln.strip()), "no output")[:300]
+
+
+def without_web(log: str) -> str:
+    """A workshop run's output without its web gate and web checks: what a draft of the hub alone
+    is judged and repaired by (#981: the planner worked on type errors the draft did not cause)."""
+    return _WEB_PART.sub("", log)
 
 
 def verbatim(text: str, old: str) -> str | None:
@@ -1578,8 +1592,11 @@ class FixService:
         finally:
             self._following.discard(fix_id)
 
-    async def _wait_job(self, caller: Caller, node: uuid.UUID, job: str) -> dict[str, Any]:
-        """The end of a workshop test run (``repo.test_status`` when it no longer runs)."""
+    async def _wait_job(
+        self, caller: Caller, node: uuid.UUID, job: str, *, stop_at: str = ""
+    ) -> dict[str, Any]:
+        """The end of a workshop test run (``repo.test_status`` when it no longer runs). A run
+        whose output shows ``stop_at`` is decided: it is stopped and counts as failed."""
         # wall-clock time, not 15 s per call: a node that answers at once would otherwise end
         # the follow after TEST_POLL_LIMIT / 15 quick calls (#606)
         started = time.monotonic()
@@ -1594,6 +1611,12 @@ class FixService:
             )
             if not out.get("running") or time.monotonic() - started >= TEST_POLL_LIMIT:
                 return out
+            if stop_at and stop_at in str(out.get("log") or ""):
+                with contextlib.suppress(FixError, ToolError):  # it then only runs on unread
+                    await self._read(
+                        caller, node, "repo.test_cancel", {"repo": LIVE_REPO, "job_id": job}
+                    )
+                return {**out, "running": False, "state": "failed"}
             rest = TEST_POLL_PAUSE - (time.monotonic() - asked)
             if rest > 0:
                 await asyncio.sleep(rest)
@@ -1601,7 +1624,9 @@ class FixService:
     async def _follow_run(
         self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str
     ) -> None:
-        out = await self._wait_job(caller, node, job)
+        fix = await self.get(caller.user_id, fix_id)
+        stop_at = WEB_GATE_FAILED if touches_web(_draft_paths(fix)) else ""
+        out = await self._wait_job(caller, node, job, stop_at=stop_at)
         fix = await self.get(caller.user_id, fix_id)
         if (fix.tests or {}).get("phase") == "quick" and str(out.get("state")) == "passed":
             # followed again after a restart: the quick check passed, the whole run never started
@@ -1636,13 +1661,14 @@ class FixService:
         if state == "passed":
             await self._set(fix_id, state="passed", tests=tests)
             return
-        web = web_only_failure(tests["output"])
-        paths = [str(e.get("path") or "") for e in [*(fix.edits or []), *(fix.files or [])]]
-        if web is not None and not touches_web(paths):
+        if not touches_web(_draft_paths(fix)):
             # a fix of the hub alone: a red web part is the image's (older packages), not the fix's
-            tests["web"] = f"the web checks of the workshop failed, not part of this fix: {web}"
-            await self._set(fix_id, state="passed", tests=tests)
-            return
+            web = web_only_failure(tests["output"])
+            if web is not None:
+                tests["web"] = f"the web checks of the workshop failed, not part of this fix: {web}"
+                await self._set(fix_id, state="passed", tests=tests)
+                return
+            tests["output"] = without_web(str(out.get("log") or ""))[-6000:]
         await self._set(fix_id, tests=tests)
         await self._failed(caller, fix_id, f"the tests ended {state}", retry=True)
 
