@@ -74,6 +74,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::guide::Guides;
+use crate::private_walk::{has_marker, Control, Unread};
 use crate::protocol::{serve, Bounds, Desktop, Element, TreeNode, Window, CLEAR, PRIVATE, UNKNOWN};
 use crate::registry::{RegKey, RegValue, MAX_SUBKEYS, MAX_VALUES};
 use crate::rules::Rules;
@@ -235,48 +236,24 @@ impl Uia {
         })
     }
 
-    /// Walks the window's own controls, not the page in it and not the tab titles, for one
+    /// Looks through the window's own controls, not the page in it and not the tab titles, for one
     /// named with a private-window marker (Chrome's and Brave's "Incognito", Edge's "InPrivate"
     /// toolbar button). `Some(true)` found one, `Some(false)` looked at the whole window and found
     /// none, `None` could not look at all of it.
     unsafe fn private_control(&self, hwnd: HWND) -> Option<bool> {
         let walker = self.automation.ControlViewWalker().ok()?;
-        let top = self.automation.ElementFromHandle(hwnd).ok()?;
-        let mut seen = 0usize;
-        self.walk(&walker, &top, 0, &mut seen)
-    }
-
-    unsafe fn walk(
-        &self,
-        walker: &IUIAutomationTreeWalker,
-        e: &IUIAutomationElement,
-        depth: usize,
-        seen: &mut usize,
-    ) -> Option<bool> {
-        *seen += 1;
-        if *seen > MAX_CONTROLS || depth > MAX_DEPTH {
-            return None;
-        }
-        let kind = e.CurrentControlType().ok()?.0;
-        if kind == DOCUMENT || kind == TAB_ITEM {
-            return Some(false);
-        }
-        let name = e
-            .CurrentName()
-            .map(|s| String::from_utf16_lossy(&s))
-            .unwrap_or_default();
-        if self.rules.private_title(&name) {
-            return Some(true);
-        }
-        // a walker answers "no child" and "no sibling" with an error or a null element
-        let mut child = walker.GetFirstChildElement(e).ok();
-        while let Some(c) = child {
-            if self.walk(walker, &c, depth + 1, seen)? {
-                return Some(true);
-            }
-            child = walker.GetNextSiblingElement(&c).ok();
-        }
-        Some(false)
+        let element = self.automation.ElementFromHandle(hwnd).ok()?;
+        let top = Walked {
+            walker: &walker,
+            element,
+        };
+        has_marker(
+            &top,
+            &|name| self.rules.private_title(name),
+            MAX_CONTROLS,
+            MAX_DEPTH,
+        )
+        .ok()
     }
 
     /// The control view below `e` in one round trip: a cache request for the whole subtree,
@@ -332,6 +309,47 @@ impl Uia {
             }
         }
         Ok(())
+    }
+}
+
+/// An element of the control view, for [`has_marker`].
+struct Walked<'a> {
+    walker: &'a IUIAutomationTreeWalker,
+    element: IUIAutomationElement,
+}
+
+impl Walked<'_> {
+    /// The walker answers "there is none" with success and no element, which the `windows` crate
+    /// turns into an error whose code is still S_OK; any other error is a failed read.
+    fn found(
+        &self,
+        r: windows::core::Result<IUIAutomationElement>,
+    ) -> Result<Option<Self>, Unread> {
+        match r {
+            Ok(element) => Ok(Some(Walked {
+                walker: self.walker,
+                element,
+            })),
+            Err(e) if e.code().is_ok() => Ok(None),
+            Err(_) => Err(Unread),
+        }
+    }
+}
+
+impl Control for Walked<'_> {
+    fn skipped(&self) -> Result<bool, Unread> {
+        let kind = unsafe { self.element.CurrentControlType() }.map_err(|_| Unread)?;
+        Ok(kind.0 == DOCUMENT || kind.0 == TAB_ITEM)
+    }
+    fn name(&self) -> Result<String, Unread> {
+        let name = unsafe { self.element.CurrentName() }.map_err(|_| Unread)?;
+        Ok(String::from_utf16_lossy(&name))
+    }
+    fn first_child(&self) -> Result<Option<Self>, Unread> {
+        self.found(unsafe { self.walker.GetFirstChildElement(&self.element) })
+    }
+    fn next_sibling(&self) -> Result<Option<Self>, Unread> {
+        self.found(unsafe { self.walker.GetNextSiblingElement(&self.element) })
     }
 }
 
