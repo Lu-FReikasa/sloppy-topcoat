@@ -172,13 +172,30 @@ def note_hint(evidence: str, status: str, count: int, stage: str = "sure") -> st
 
 # The internal markings a model may still copy from an older prompt or its own habit.
 _MARKER = re.compile(r"[ \t]?(?:\[(?:doc|live|web|assumption)\]|\((?:confirmed \d+x|disputed)\))")
+# The references of a check ("[live E1, E2]", "[Basis: E1]", "[E1, E3]") lead nowhere for the
+# person. One alone may be a chord of a sheet ("[E7]") and stays.
+_REF = r"E\d{1,2}"
+_REFS = re.compile(
+    rf"[ \t]?\[(?:(doc|live|web|assumption)|basis|quellen?|sources?|evidenz|evidence):?\s+{_REF}"
+    rf"(?:\s*[,;]\s*{_REF})*\]|[ \t]?\[{_REF}(?:\s*[,;]\s*{_REF})+\]",
+    re.I,
+)
 # Text this short after "[" or "(" may still grow into a marker: it is held back.
-_MARKER_MAX = 24
+_MARKER_MAX = 40
 
 
 def strip_markers(text: str) -> str:
     """Remove ``[doc]``, ``[live]``, ``[assumption]``, ``(confirmed 5x)`` and ``(disputed)``."""
-    return _MARKER.sub("", text)
+    return _MARKER.sub("", strip_references(text))
+
+
+def strip_references(text: str) -> str:
+    """Remove a check's references; the tag they stand with stays ("[live E1, E2]": "[live]")."""
+
+    def tag(m: re.Match[str]) -> str:
+        return f"{' ' if m[0][0] in ' \t' else ''}[{m[1].lower()}]" if m[1] else ""
+
+    return _REFS.sub(tag, text)
 
 
 class MarkerFilter:
@@ -186,11 +203,13 @@ class MarkerFilter:
     ("[d", "(confirmed 5") is held back until it is clear, so no marker is split over two
     chunks and none reaches the browser or the stored answer."""
 
+    strip = staticmethod(strip_markers)
+
     def __init__(self) -> None:
         self._held = ""
 
     def feed(self, chunk: str) -> str:
-        text = strip_markers(self._held + chunk)
+        text = self.strip(self._held + chunk)
         cut = max(text.rfind("["), text.rfind("("))
         if cut < 0 or len(text) - cut > _MARKER_MAX or re.search(r"[\])]", text[cut:]):
             cut = len(text)
@@ -200,7 +219,7 @@ class MarkerFilter:
         return text[:cut]
 
     def flush(self) -> str:
-        text, self._held = strip_markers(self._held), ""
+        text, self._held = self.strip(self._held), ""
         return text
 
 
@@ -350,6 +369,16 @@ def hub_language(language: str, text: str) -> str:
     is), else the setting of the user (a user without one follows the browser, which the hub
     cannot see)."""
     return question_language(text) or (language if language in ("de", "en") else "en")
+
+
+def language_of_task(prompt: str) -> str:
+    """The language a task is answered in: the one its note names, else that of its first part."""
+    named = re.search(
+        r"\(Write the summary, the claims and the advice in (German|English),", prompt
+    )
+    if named:
+        return "de" if named[1] == "German" else "en"
+    return hub_language("", prompt.split("\n\n(", 1)[0])
 
 
 # --- a finding holds for the node that gave it (E3-07 D4) -----------------------------------------
@@ -765,15 +794,11 @@ def check_context(block: str) -> str:
     return f"{CHECK_HEADER}\n{block}\n\n{NOTES_FOOTER}\n"
 
 
-class PassthroughFilter:
-    """A :class:`MarkerFilter` that keeps everything: in an answer based on a server check the
-    ``[live]`` / ``[doc]`` / ``[assumption]`` tags are the point."""
+class CheckedFilter(MarkerFilter):
+    """A :class:`MarkerFilter` that keeps the tags: in an answer based on a server check
+    ``[live]`` / ``[doc]`` / ``[assumption]`` are the point. Only the references go."""
 
-    def feed(self, chunk: str) -> str:
-        return chunk
-
-    def flush(self) -> str:
-        return ""
+    strip = staticmethod(strip_references)
 
 
 # Characters per token used for budgeting: 4 is typical for English, 3 is safer for German and

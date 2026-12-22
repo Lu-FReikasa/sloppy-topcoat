@@ -565,6 +565,10 @@ def test_reading_a_sheet_is_no_order_to_sheets() -> None:
         ("Was steht im Wiki zum Thema Backup?", True),
         ("Which sheets do I have by Queen?", True),
         ("Show me the note about the router", True),
+        ("Welche Aufgaben sind in Topcoat offen?", True),
+        ("Zeig mir die offenen Issues", True),
+        ("Was steht in Issue 2.17?", True),
+        ("What tasks are open?", True),
         ("Wie lege ich eine Notiz an?", False),
         # everyday words, not the person's own things
         ("Which songs did Queen write?", False),

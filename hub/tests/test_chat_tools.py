@@ -2,6 +2,7 @@
 first (visible steps, evidence) and is answered from what it found; everything else is as before."""
 
 import json
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -328,11 +329,40 @@ def test_the_steps_of_a_stored_check_belong_to_its_owner_only(client: TestClient
 
 
 def test_a_model_that_writes_json_in_the_answer_still_gets_the_tags_through() -> None:
-    f = chat.PassthroughFilter()
+    f = chat.CheckedFilter()
     assert (
         f.feed("a [live] b [assumption") + f.feed("] c") + f.flush() == "a [live] b [assumption] c"
     )
     assert json.dumps(chat.strip_markers("a [live] b")) == '"a b"'  # the normal filter strips them
+
+
+@pytest.mark.parametrize(
+    ("written", "shown"),
+    [
+        ("Drei Aufgaben [live E1, E2, E3].", "Drei Aufgaben [live]."),
+        ("Die Tonart ist Am.\n\n[Basis: E1, E2]", "Die Tonart ist Am.\n\n"),
+        ("Das steht im Code [E7, E11].", "Das steht im Code."),
+        ("[E7]Dust in the [Am]wind", "[E7]Dust in the [Am]wind"),  # chords of a sheet
+        ("siehe [E1](https://hub.example.lan)", "siehe [E1](https://hub.example.lan)"),
+    ],
+)
+def test_the_references_of_a_check_never_reach_the_person(written: str, shown: str) -> None:
+    f = chat.CheckedFilter()  # as it streams: one character after the other
+    assert "".join(f.feed(c) for c in written) + f.flush() == shown
+
+
+def test_the_task_of_a_check_names_the_language_of_the_question() -> None:
+    """Live 2026-12-22: the German frame of the task made the answer to an English question
+    German."""
+    order = SimpleNamespace(
+        goal="", window="24h", result="diagnosis", target="node-a", tools=["sheets"], brief=""
+    )
+    for question, language in (
+        ("Which key does the sheet have?", "en"),
+        ("Welche Tonart hat das Sheet?", "de"),
+    ):
+        task = chat_tools.order_prompt(order, question, [])
+        assert chat.language_of_task(task) == language
 
 
 # --- doubt, a slow stand-in machine ----------------------------------------------------------
@@ -914,7 +944,6 @@ def test_a_chat_check_whose_calls_bring_back_what_it_had_is_asked_for_its_answer
 def test_only_a_chat_server_check_gets_the_same_results_wrap_up(
     application, workshop, stop
 ) -> None:
-    from types import SimpleNamespace
 
     from topcoat_hub.chat_engine.answer import same_results_stop
 

@@ -87,5 +87,6 @@ def test_an_order_without_a_task_takes_the_words_of_the_message(
     assert got is not None and got.hands_on and got.topic == "What is the status of vm-docker?"
     # unless the person keeps it in the chat
     turn.last_user_text = "Look yourself, do not hand it on: what is the status of vm-docker?"
-    got = answer._settled_route(turn, secretary.Route("hand_on", to="admin"))
-    assert got is not None and got.looks
+    for said in (secretary.Route("hand_on", to="admin"), secretary.Route("answer")):
+        got = answer._settled_route(turn, said)
+        assert got is not None and got.looks  # "look yourself" is never told from memory either
