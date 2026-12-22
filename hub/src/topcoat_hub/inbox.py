@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import String, and_, case, cast, delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import work_repo
+from topcoat_hub import task_titles, work_repo
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.models import (
     AgentTask,
@@ -498,17 +498,27 @@ async def sources(
             ref={"module": "page.chat", "props": {"id": str(r.conversation_id)}},
         )
         out.setdefault(c.kind, []).append(c)
+    akten = await _run_akten(db, user_id, task_rows)
     for t in task_rows:
         failed = t.status == "failed"
+        ref: dict[str, Any] = {"module": "page.tasks", "props": {"id": str(t.id)}}
+        title, text = t.title or "Task", (t.error if failed else t.summary) or ""
+        if (akte_id := _run_akte(t)) is not None:  # a run the person started on an Akte's page
+            akte = akten.get(akte_id)
+            if akte is None:
+                continue  # deleted for good
+            ref["akte"] = {"id": str(akte.id), "title": akte.title}
+            if akte.confidential:  # told by the Akte's title only (D65)
+                title, text = akte.title, ""
         c = Candidate(
             "task_failed" if failed else "task_done",
             "agent_task",
             str(t.id),
-            t.title or "Task",
-            (t.error if failed else t.summary) or "",
+            title,
+            text,
             application=apps.get(t.conversation_id, "admin") if t.conversation_id else "admin",
             urgent=failed,
-            ref={"module": "page.tasks", "props": {"id": str(t.id)}},
+            ref=ref,
         )
         out[c.kind].append(c)
     out.update(await _akte_orders(db, user_id))
@@ -552,7 +562,28 @@ async def _own_tasks(db: AsyncSession, user_id: uuid.UUID) -> list[AgentTask]:
         )
     ):
         earlier |= {retried.get("auto"), *retried.get("manual", [])}
-    return [t for t in rows if str(t.id) not in earlier][:TASKS_SHOWN]
+    # the hub's own header says it as well, and still does when the node and its lines were deleted
+    # for good: what an Akte's order did must not come back then
+    own = [t for t in rows if str(t.id) not in earlier and not task_titles.is_request(t.prompt)]
+    return own[:TASKS_SHOWN]
+
+
+def _run_akte(task: AgentTask) -> uuid.UUID | None:
+    """The Akte a run was started on (``agent_service.start``, ``project_scope``)."""
+    try:
+        return uuid.UUID(str((task.scope or {}).get("project")))
+    except ValueError:
+        return None
+
+
+async def _run_akten(
+    db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[AgentTask]
+) -> dict[uuid.UUID, Project]:
+    ids = {i for t in tasks if (i := _run_akte(t)) is not None}
+    if not ids:
+        return {}
+    rows = await db.scalars(select(Project).where(Project.user_id == user_id, Project.id.in_(ids)))
+    return {p.id: p for p in rows}
 
 
 def _akte_ref(akte: Project) -> dict[str, Any]:

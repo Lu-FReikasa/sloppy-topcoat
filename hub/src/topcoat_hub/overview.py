@@ -367,9 +367,12 @@ async def _asked_back(db: AsyncSession, user_id: uuid.UUID, order_ids: set[str])
 
 
 def _project_of(i: InboxItem) -> str | None:
-    """The id of the Akte an inbox item leads to."""
-    props = (i.ref or {}).get("props")
-    return props.get("project") if isinstance(props, dict) else None
+    """The id of the Akte an inbox item leads to or, for a run on its page, belongs to."""
+    ref = i.ref or {}
+    for place, key in (("props", "project"), ("akte", "id")):
+        if isinstance(inner := ref.get(place), dict) and inner.get(key):
+            return str(inner[key])
+    return None
 
 
 async def kept_items(db: AsyncSession, user_id: uuid.UUID) -> list[InboxItem]:
