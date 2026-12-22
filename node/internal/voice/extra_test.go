@@ -283,6 +283,52 @@ func TestExtraKeepsAWorkerWhoseLateAnswerNobodyRead(t *testing.T) {
 	}
 }
 
+func TestExtraGivesALoadingWorkerNoTextsOfCallersThatLeft(t *testing.T) {
+	f := &fakeWorker{reply: echo}
+	x := installedExtra(t, "pokka", f)
+	asks := make(chan extraAsk, 8) // what lies in the pipe while the model loads
+	loaded := make(chan struct{})
+	x.proc.start = func() (*extraPipe, error) {
+		r, w := io.Pipe()
+		answers := make(chan extraAnswer, 8)
+		go func() {
+			dec := json.NewDecoder(r)
+			for {
+				var a extraAsk
+				if dec.Decode(&a) != nil {
+					close(asks)
+					return
+				}
+				asks <- a
+			}
+		}()
+		go func() {
+			defer close(answers)
+			<-loaded
+			answers <- extraAnswer{Ready: true}
+			for a := range asks {
+				f.asks = append(f.asks, a)
+				answers <- *echo(a)
+			}
+		}()
+		return &extraPipe{in: w, answers: answers, stop: func() { _ = w.Close() }, stderr: func() string { return "" }}, nil
+	}
+	for range 3 {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		if _, err := x.Speak(ctx, "left", "pokka-de"); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("got %v", err)
+		}
+		cancel()
+	}
+	close(loaded)
+	if wav, err := x.Speak(context.Background(), "now", "pokka-de"); err != nil || string(wav) != "now" {
+		t.Fatalf("got %q, %v", wav, err)
+	}
+	if len(f.asks) != 1 {
+		t.Errorf("the worker also spoke texts nobody waited for: %+v", f.asks)
+	}
+}
+
 func TestExtraClosedWhileItStartsLeavesNoProcess(t *testing.T) {
 	f := &fakeWorker{reply: echo}
 	x := installedExtra(t, "pokka", f)
