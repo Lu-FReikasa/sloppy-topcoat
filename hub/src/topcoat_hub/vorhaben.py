@@ -33,8 +33,11 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from sqlalchemy import select
+
 from topcoat_hub import decompose as dc
 from topcoat_hub import project_scope
+from topcoat_hub.models import User
 from topcoat_hub.project_changesets import one_transaction
 from topcoat_hub.project_mandates import WORKSHOP, active
 from topcoat_hub.task_run import run_of
@@ -57,6 +60,19 @@ def branch_of(number: str) -> str:
 
 
 LANGUAGES = ("en", "de")  # the GUI's languages; the card and the stored text come in each
+# what the hub itself says of a large task in a change set and in the inbox
+_TEXTS = {
+    "en": {
+        "sub_tasks": "Sub-tasks of {number}",
+        "blocked": "Sub-task blocked: {number} {title}",
+        "setting": "a setting in Administration",
+    },
+    "de": {
+        "sub_tasks": "Teilaufgaben von {number}",
+        "blocked": "Teilaufgabe blockiert: {number} {title}",
+        "setting": "eine Einstellung in der Verwaltung",
+    },
+}
 
 
 def scope_text(number: str, title: str, repo: str, language: str = "de") -> str:
@@ -509,7 +525,7 @@ class Coordinator:
             user_id,
             large.project_id,
             operations(large, dec.subtasks, {}),
-            title=f"Teilaufgaben von {large.number}",
+            title=_TEXTS[await self._language(user_id)]["sub_tasks"].format(number=large.number),
             summary=dec.summary,
         )
         return {"filed": [], "change_set": str(row.id), "summary": dec.summary,
@@ -611,7 +627,8 @@ class Coordinator:
             ready = [i for i in ready if i not in writers]
         for item in ready:
             if item.spec.layer in PERSON_LAYERS:
-                await self._block(user_id, item, "eine Einstellung in der Verwaltung")
+                language = await self._language(user_id)
+                await self._block(user_id, item, _TEXTS[language]["setting"])
                 out.blocked.append(item.spec.id)
                 continue
             await self.pipeline.start(user_id, item.node.id)
@@ -660,6 +677,12 @@ class Coordinator:
         log.info("vorhaben: sub-task %s blocked (%s)", item.node.number, why)
         await self._tell(user_id, item, why)
 
+    async def _language(self, user_id: uuid.UUID) -> str:
+        """The person's language for the titles the hub writes (English without a choice)."""
+        async with self.store._sessionmaker() as db:
+            language = await db.scalar(select(User.language).where(User.id == user_id))
+        return language if language in _TEXTS else "en"
+
     async def _tell(self, user_id: uuid.UUID, item: Item, why: str) -> None:
         """The inbox item that sends a blocked sub-task to the person (D109). The issue pipeline
         leaves its own ``fix_blocked`` out for sub-tasks, so the replan comes first."""
@@ -668,13 +691,14 @@ class Coordinator:
         from topcoat_hub.project_base import APPLICATION
 
         node = item.node
+        title = _TEXTS[await self._language(user_id)]["blocked"]
         async with self.store._sessionmaker() as db:
             await InboxStore(db, user_id).add(
                 Candidate(
                     kind=KIND_BLOCKED,
                     source_type="large_task",
                     source_ref=str(node.id),
-                    title=f"Teilaufgabe blockiert: {node.number} {node.title}",
+                    title=title.format(number=node.number, title=node.title),
                     summary=why,
                     application=APPLICATION,
                     ref={
