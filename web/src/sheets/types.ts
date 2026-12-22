@@ -180,6 +180,8 @@ export interface ChangeNote {
   old_kind?: string;
   old_chords?: string;
   new_chords?: string;
+  /** The chords of the new line that stand in another place than before. */
+  moved?: string;
   part?: string;
   kind?: string;
   line?: number;

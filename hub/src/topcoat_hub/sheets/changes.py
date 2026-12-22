@@ -6,6 +6,8 @@ is in ``notes``; what the reader of a sheet cannot tell apart (``complete`` fals
 left out, never passed over in silence."""
 
 import difflib
+import re
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
@@ -62,9 +64,16 @@ def compare(old: str, new: str, view: View = View()) -> dict[str, Any]:
         "parts": parts,
         "notes": notes,
         "same_fields": [f for f in FIELDS if _field(a, f) == _field(b, f) and _named(a, f)],
-        "same_parts": sum(1 for p in parts if p["state"] == "same"),
+        "same_parts": _same_parts(base, parts),
         "complete": exact and _same_order(a, b) and (bool(notes) or old == new),
     }
+
+
+def _same_parts(old: Sheet, parts: list[dict[str, Any]]) -> int:
+    """How many parts the change leaves alone. The repeat of a changed part is none."""
+    same = {p["old"] for p in parts if p["state"] == "same"}
+    repeats = (old.sections[i].repeat_of for i in same)
+    return sum(1 for of in repeats if of is None or of in same)
 
 
 def _same_order(a: Sheet, b: Sheet) -> bool:
@@ -311,15 +320,17 @@ def _line_note(
     if "comment" in new:
         return _note(state, "comment", old=was, new=now)
     names = [m for _, m in had], [m for _, m in has]
+    moved = _moved(was, had, now, has)
+    said = {"moved": " ".join(moved)} if moved else {}
     if was == now:
         if names[0] == names[1]:
-            return _note(state, "place", new_chords=_join(has))
-        return _note(state, "chords", **_chords(had, has))
-    if names[0] == names[1] and _in_place(was, had, now, has):
+            return _note(state, "place", new_chords=" ".join(moved))
+        return _note(state, "chords", **_chords(had, has), **said)
+    if names[0] == names[1] and not moved:
         what = "spacing" if was.split() == now.split() else "text"
         return _note(state, what, old=was, new=now)
     chords = {"old_chords": _join(had), "new_chords": _join(has)}
-    return _note(state, "both", old=was, new=now, **chords)
+    return _note(state, "both", old=was, new=now, **chords, **said)
 
 
 Marks = list[tuple[int, str]]  # where in the words a chord stands, and its name
@@ -331,7 +342,7 @@ def _said(line: dict[str, Any]) -> tuple[str, Marks]:
     text, marks = "", []
     for seg in line["segments"]:
         if seg["chord"] is not None:
-            marks.append((len(text), seg["chord"]))
+            marks.append((len(text), seg["chord"] or "[]"))
         text += seg["text"]
     return text, marks
 
@@ -345,6 +356,10 @@ def _chords(had: Marks, has: Marks) -> dict[str, Any]:
     if [at for at, _ in had] != [at for at, _ in has]:
         return {"old_chords": _join(had), "new_chords": _join(has)}
     diff = [k for k in range(len(had)) if had[k][1] != has[k][1]]
+    stay = {had[k][1] for k in range(len(had)) if had[k][1] == has[k][1]}
+    if len(diff) > 1 and any(had[k][1] in stay for k in diff):
+        # some of the chords alike change and others stay: only the whole line tells which
+        return {"old_chords": _join(had), "new_chords": _join(has)}
     out: dict[str, Any] = {
         "old_chords": " ".join(had[k][1] for k in diff),
         "new_chords": " ".join(has[k][1] for k in diff),
@@ -355,18 +370,75 @@ def _chords(had: Marks, has: Marks) -> dict[str, Any]:
     return out
 
 
-def _in_place(was: str, had: Marks, now: str, has: Marks) -> bool:
-    """Whether the chords stand over the same words: a chord over words that stayed has not
-    moved. (Over the words that changed there is no telling.)"""
+def _moved(was: str, had: Marks, now: str, has: Marks) -> list[str]:
+    """The chords of the new line that stand in another place than before: those that kept their
+    name, and those that took the place of another when as many went as came."""
+    same = _same_place(was, now)
+
+    def likeness(a: tuple[int, str], b: tuple[int, str]) -> float:
+        return 0.0 if a[1] != b[1] else 1.0 if same(a[0], b[0]) else 0.99
+
+    found = _pair_changed(had, has, range(len(had)), range(len(has)), likeness)
+    pairs = [(i, j) for i, j in found if i is not None and j is not None]
+    gone = [i for i, j in found if i is not None and j is None]
+    new = [j for i, j in found if j is not None and i is None]
+    if len(gone) == len(new):
+        pairs += zip(gone, new, strict=True)
+    return [
+        has[j][1] for i, j in sorted(pairs, key=lambda p: p[1]) if not same(had[i][0], has[j][0])
+    ]
+
+
+def _same_place(was: str, now: str) -> Callable[[int, int], bool]:
+    """Whether a place in the old words is that place in the new ones. Between words that stayed,
+    another number of words leaves only the first and the last place to tell."""
+    old, new = ([(m.start(), m.group()) for m in re.finditer(r"\S+", t)] for t in (was, now))
+    starts = [at for at, _ in old], [at for at, _ in new]
+    texts = [w for _, w in old], [w for _, w in new]
+    # no line of a song is as long as JUNK_FROM words: rather too many places named than one missed
+    if was == now or max(len(old), len(new)) > JUNK_FROM:
+        return lambda at, to: at == to
+    blocks = difflib.SequenceMatcher(None, *texts, autojunk=False).get_matching_blocks()
+    # the words that stayed, as indexes before and after, with the edges of the line around them
+    kept = [(-1, -1), *((b.a + k, b.b + k) for b in blocks for k in range(b.size))]
+    ends = [*kept[1:], (len(old), len(new))]
+    kept_at = [i for i, _ in kept], [j for _, j in kept]
+
+    def place(side: int, at: int) -> tuple[int, int, int]:
+        """The last word that stayed before the place, the word counted from there, and how far
+        into it (0: at its start)."""
+        word = max(bisect_right(starts[side], at) - 1, 0)
+        into = max(at - starts[side][word], 0) if starts[side] else 0
+        last = bisect_right(kept_at[side], word if into else word - 1) - 1
+        return last, word - kept_at[side][last], into
+
+    def same(at: int, to: int) -> bool:
+        (last, i, into), (new_last, j, new_into) = place(0, at), place(1, to)
+        if last != new_last:
+            return False
+        if i == 0 or j == 0:  # inside a word that stayed, or behind it
+            return (i, into) == (j, new_into)
+        sizes = [ends[last][s] - kept[last][s] for s in (0, 1)]
+        if sizes[0] == sizes[1]:  # word for word
+            if i != j or not into or not new_into:
+                return i == j and into == new_into
+            words = texts[0][kept[last][0] + i], texts[1][kept[last][1] + j]
+            return _same_letter(words[0], into, words[1], new_into)
+        first = (i == 1 and not into), (j == 1 and not new_into)
+        final = (i == sizes[0] and not into), (j == sizes[1] and not new_into)
+        return all(first) or all(final) or not any(first + final)
+
+    return same
+
+
+def _same_letter(was: str, at: int, now: str, to: int) -> bool:
+    """Whether a place in a word is that place in the word it became, as far as the letters that
+    stayed tell."""
     shortest = min(len(was), len(now))
     head = next((k for k in range(shortest) if was[k] != now[k]), shortest)
     left = shortest - head
     tail = next((k for k in range(left) if was[-1 - k] != now[-1 - k]), left)
-    for (old_at, _), (new_at, _) in zip(had, has, strict=True):
-        in_head = old_at < head or new_at < head
-        in_tail = old_at > len(was) - tail or new_at > len(now) - tail
-        if in_head and old_at != new_at:
-            return False
-        if in_tail and len(was) - old_at != len(now) - new_at:
-            return False
-    return True
+    if at != to and (at < head or to < head):
+        return False
+    in_tail = at > len(was) - tail or to > len(now) - tail
+    return not in_tail or len(was) - at == len(now) - to

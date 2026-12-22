@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import type { ChangeNote, SheetChange } from "../sheets/types";
+import { HIDDEN } from "./GuideSteps";
 
 /** The parts of a song the texts know by name (`sheets.kind.*`). */
 const KINDS: ReadonlySet<string> = new Set([
@@ -23,8 +24,15 @@ function fieldName(field: string, t: TFunction): string {
 }
 
 /** A change in one sentence of the person's language. The hub found it by comparing the two texts;
- *  no word of it comes from the model. */
+ *  no word of it comes from the model. A character that hides or turns text is named by its number,
+ *  so that it neither goes unseen nor changes how the sentence reads. */
 export function changeWords(n: ChangeNote, t: TFunction): string {
+  return sentence(n, t).replace(HIDDEN, (c) =>
+    c === "\t" ? c : `[U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`,
+  );
+}
+
+function sentence(n: ChangeNote, t: TFunction): string {
   switch (n.what) {
     case "shift":
       return shiftWords(n, t);
@@ -67,7 +75,10 @@ function partWords(n: ChangeNote, t: TFunction): string {
     const [oldKind, newKind] = [kindName(n.old_kind, t), kindName(n.kind, t)];
     if (n.old === n.new) return t("sheetChange.words.kind", { part, old: oldKind, new: newKind });
     const key = n.old_kind === n.kind ? "renamed" : "renamedKind";
-    return t(`sheetChange.words.${key}`, { old: partName(n.old, n.old_kind, t), new: part, oldKind, newKind });
+    const old = partName(n.old, n.old_kind, t);
+    // a part without a name that gets the very name it is shown by: then as the sheet has them
+    const names = old === part ? { old: n.old, new: n.new } : { old, new: part };
+    return t(`sheetChange.words.${key}`, { ...names, oldKind, newKind });
   }
   if (n.op === "changed") return t("sheetChange.words.repeat", { part });
   const what =
@@ -88,16 +99,21 @@ function lineWords(n: ChangeNote, t: TFunction): string {
     case "comment":
       return n.op === "changed" ? say("comment") : say("commentOnly", { text: n.op === "added" ? n.new : n.old });
     case "chords":
-      return chordWords(n, t);
+      return withMoved(chordWords(n, t), n, t);
     case "place":
       return say("place", { new: n.new_chords });
     case "both": {
+      if (n.old_chords === n.new_chords) return withMoved(say("text"), n, t);
       const or = (v: string | undefined) => v || t("sheetChange.words.noChords");
-      return say("both", { oldChords: or(n.old_chords), newChords: or(n.new_chords) });
+      return withMoved(say("both", { oldChords: or(n.old_chords), newChords: or(n.new_chords) }), n, t);
     }
     default:
       return say(n.what);
   }
+}
+
+function withMoved(what: string, n: ChangeNote, t: TFunction): string {
+  return n.moved ? t("sheetChange.words.moved", { what, chords: n.moved }) : what;
 }
 
 function wholeLine(text: string, chords: string, t: TFunction): string {
