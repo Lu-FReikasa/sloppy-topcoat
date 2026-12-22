@@ -28,6 +28,7 @@ from topcoat_hub import (
 from topcoat_hub.agent_loop import Limits
 from topcoat_hub.agent_precheck import PreAnswerCheck
 from topcoat_hub.agent_service import AgentService, GatewayModel, ToolsAdapter
+from topcoat_hub.akten_sorter import AktenSorter
 from topcoat_hub.api import agent as agent_api
 from topcoat_hub.api import artifacts as artifacts_api
 from topcoat_hub.api import assets as assets_api
@@ -416,6 +417,10 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
         s.reviewer,
         settings,
     )
+    # D138 step 5: a measured model files the turns once it is free (no timer, never a wake)
+    s.akten_sorter = AktenSorter(s.sessionmaker, s.gateway, settings, s.bus)
+    s.gateway.free_listeners.append(lambda: s.akten_sorter.kick())
+    s.sessions.on_connect.append(lambda: s.akten_sorter.kick())
     s.segments = SegmentService(s.sessionmaker, settings)
     s.memory_care = MemoryCare(
         s.sessionmaker,
@@ -538,6 +543,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await s.digester.catch_up()
         except Exception:
             log.exception("chat digest: catching up failed")
+        try:
+            await s.akten_sorter.catch_up()
+        except Exception:
+            log.exception("akten: catching up failed")
         if settings.agent_enabled:
             resumed = await s.agents.recover()
             if resumed:
@@ -550,6 +559,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await s.releases.shutdown()
             await s.transfers.shutdown()
             s.digester.stop()
+            s.akten_sorter.stop()
             await s.blocks.shutdown()
             await s.bench.shutdown()
             await s.agents.shutdown()

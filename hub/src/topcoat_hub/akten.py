@@ -101,10 +101,13 @@ class Desk:
 
 
 async def desk(
-    db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID | None = None
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    conversation_id: uuid.UUID | None = None,
+    before: int | None = None,
 ) -> Desk:
     """The person's open Akten (most recently active first, at most MAX_OPEN), the Ablagen, and
-    where ``conversation_id`` was last filed."""
+    where ``conversation_id`` was last filed (before the message ``before``)."""
     from topcoat_hub.secretary import PROJECT_TITLE
 
     parent = aliased(Project)
@@ -176,12 +179,12 @@ async def desk(
             OpenAkte(p.id, p.title, None, "", p.status, False, p.confidential, about.get(p.id, ""))
             for p in ablagen
         ),
-        here=await _last_place(db, user_id, conversation_id) if conversation_id else None,
+        here=await _last_place(db, user_id, conversation_id, before) if conversation_id else None,
     )
 
 
 async def _last_place(
-    db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID
+    db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID, before: int | None = None
 ) -> uuid.UUID | None:
     """The place the conversation's newest filed turn is in: the next turn usually stays there."""
     return await db.scalar(
@@ -190,6 +193,7 @@ async def _last_place(
             TurnFiling.user_id == user_id,
             TurnFiling.conversation_id == conversation_id,
             TurnFiling.state != NONE,
+            *([TurnFiling.message_id < before] if before is not None else []),
         )
         .order_by(TurnFiling.message_id.desc())
         .limit(1)
@@ -289,10 +293,18 @@ def files_turns(settings: Any, *models: str | None) -> bool:
     """Whether a routing decision files the turn (else it only suggests the Akte): with
     ``akten_file_turns`` always, else when one of ``models`` (the model that made the routing
     decision, ``Route.model``) is named in ``akten_file_models`` by its name or its family."""
+    return settings.akten_file_turns or passed_bar(settings, *models)
+
+
+def is_decided(row: TurnFiling) -> bool:
+    """Whether a turn's place is settled: the person chose it, it is filed, or a card waits."""
+    return row.by == "person" or row.state in (FILED, PROPOSED)
+
+
+def passed_bar(settings: Any, *models: str | None) -> bool:
+    """Whether one of ``models`` is named in ``akten_file_models``, by its name or its family."""
     from topcoat_hub.model_profiles import family_of
 
-    if settings.akten_file_turns:
-        return True
     passed = {m.strip().lower() for m in settings.akten_file_models.split(",") if m.strip()}
     for model in models:
         name = (model or "").partition("@")[0].strip().lower()
@@ -678,12 +690,23 @@ class TurnFilings:
         *,
         by: str = "person",
         suggest: bool = False,
-    ) -> dict[str, Any]:
+        keep_decided: bool = False,
+    ) -> dict[str, Any] | None:
         """File the turn in the place ``project_id`` (``None``: nowhere, which also undoes a
         filing). With ``suggest`` the place is only suggested (the routing under the bar): no
-        Verlauf line until the person confirms. The orders of the turn go along."""
+        Verlauf line until the person confirms. The orders of the turn go along. With
+        ``keep_decided`` a turn that is settled already (:func:`is_decided`) is left as it is:
+        ``None``."""
         async with self.sm() as db:
             await self._turn(db, user_id, conversation_id, message_id)
+            if keep_decided:
+                now = await db.scalar(
+                    select(TurnFiling)
+                    .where(TurnFiling.user_id == user_id, TurnFiling.message_id == message_id)
+                    .with_for_update()
+                )
+                if now is not None and is_decided(now):
+                    return None
             before = await self._place(db, user_id, message_id)
             project = None
             if project_id is None:
