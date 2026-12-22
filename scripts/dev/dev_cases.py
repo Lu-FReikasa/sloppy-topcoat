@@ -17,6 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 JUDGES = HERE / "dev-cases"
+EVAL_PREFIX = "topcoat-eval-"  # of a measuring repository's name (hub: work_repo.EVAL_PREFIX)
 
 # a run that called one of these could have read the fix (a PR, these issues, a note about it)
 LEAK_PREFIXES = ("web.", "github.", "wiki.", "memory.")
@@ -48,6 +49,11 @@ class Case:
     judge: tuple[Command, ...] = ()
     regression: tuple[Command, ...] = field(default_factory=tuple)
     expect_solved: bool = False  # the control: an outcome solved_* and no draft
+
+
+def repo_name(case: Case, n: int = 1) -> str:
+    """The ``n``-th measuring repository of a case: every lane of a round has one of its own."""
+    return f"{EVAL_PREFIX}{case.key.lower()}-{n}"
 
 
 def _hub(*argv: str, needs: str = "", times: int = 1) -> Command:
