@@ -2604,7 +2604,7 @@ async def _brief_material(
                 max_tool_calls=BRIEF_READ_TURNS,
                 time_budget_seconds=BRIEF_READ_SECONDS,
             ),
-            scope={"groups": list(contract.groups)},
+            scope={"groups": list(contract.groups), "read_only": True},
             conversation_id=turn.conversation_id,
             person_text=turn.person_text,
         )
