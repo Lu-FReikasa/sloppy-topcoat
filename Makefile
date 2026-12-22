@@ -79,10 +79,11 @@ lint-node:
 lint-web:
 	cd web && npm run lint && npm run typecheck
 
+# the ignored advisory: see the reason at "hub lock (pip-audit)" in .github/workflows/ci.yml
 audit: ## known advisories: web runtime packages, hub lock, node (needs network to the advisory databases)
 	cd web && npm audit --omit=dev --audit-level=high
 	cd hub && uv export --frozen --no-hashes --no-emit-project --format requirements-txt -o .audit-req.txt \
-	  && uvx pip-audit@2.10.1 --strict --disable-pip --no-deps -r .audit-req.txt; rc=$$?; rm -f .audit-req.txt; exit $$rc
+	  && uvx pip-audit@2.10.1 --strict --disable-pip --no-deps --ignore-vuln CVE-2026-137940 -r .audit-req.txt; rc=$$?; rm -f .audit-req.txt; exit $$rc
 	cd node && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
 audit-desktop: ## check the desktop client's and helper's pinned crates (cargo install cargo-audit --locked)

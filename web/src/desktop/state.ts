@@ -1,7 +1,7 @@
 // The desktop as data (docs/DESKTOP.md): which programs are open, minimised, focused or maximised
 // and which view each shows. Pure functions, so the rules are tested without a browser; the hub
 // stores the same shape in the person's preferences and clamps it.
-import { currentModule } from "../layout/modules/meta";
+import { currentModule, partOf } from "../layout/modules/meta";
 import type { PropValue } from "../layout/types";
 
 export interface ProgramView {
@@ -126,13 +126,10 @@ export const TAB_OF: Record<string, { module: string; tab: string }> = {
   "page.access": { module: "layout.workspaces", tab: "keys" },
 };
 
-/** Pages that are a section of Settings: what waits in the memory is asked about there (#946). */
-const SECTION_OF: Record<string, string> = { "page.memory": "memory", "page.instructions": "assistant" };
-
 /** The view a request for `module` is shown in: itself, or the view it is a part of. */
 export function viewFor(module: string, props: ProgramView["props"]): ProgramView {
-  const section = SECTION_OF[module];
-  if (section) return { module: "page.settings", props: { section } };
+  const part = partOf(module);
+  if (part) return { module: part.module, props: { ...props, ...part.props } };
   const home = TAB_OF[module];
   return home ? { module: home.module, props: { ...props, tab: home.tab } } : { module: currentModule(module), props };
 }
@@ -140,7 +137,7 @@ export function viewFor(module: string, props: ProgramView["props"]): ProgramVie
 /** Which program a view belongs in: the one in front if it holds it, else the first that does.
  *  A view that is opened by a link and listed nowhere (a node, a model) belongs to the program that
  *  holds its list (the machines, the models). */
-const HOME_OF: Record<string, string> = {
+export const HOME_OF: Record<string, string> = {
   "page.node": "page.overview",
   "page.model": "page.models",
   "page.tasks": "page.home",
