@@ -644,7 +644,11 @@ _OWN_STORE = re.compile(
     r"\b(?:akten?|ablagen?|notiz(?:en)?|wiki|wissensbasis|sheets?|knowledge base)\b"
     # words of everyday English (and "Song"): the person's own only when they say so
     r"|\b(?:my|meine?[nrms]?)\s+(?:[\w-]+\s+){0,2}(?:songs?|cases?|areas?|notes?)\b"
-    r"|\b(?:songs?|cases?|areas?|notes?)\b[^.?!]{0,30}\b(?:do|have) i\b|\bnotes? (?:about|on)\b",
+    r"|\b(?:songs?|cases?|areas?|notes?)\b[^.?!]{0,30}\b(?:do|have) i\b|\bnotes? (?:about|on)\b"
+    # what only an Akte has: open tasks, and a number like 2.17
+    r"|\b(?:aufgaben|punkte|issues|tasks|to-?dos)\b[^.?!]{0,40}\b(?:offen\w*|open|erledigt|done)\b"
+    r"|\b(?:offene[nr]?|open)\s+(?:aufgaben|punkte|issues|tasks|to-?dos)\b"
+    r"|\b(?:aufgabe|punkt|issue|task)\s+\d{1,3}\.\d{1,3}\b",
     re.I,
 )
 _SEE = re.compile(
@@ -945,7 +949,7 @@ def order_prompt(
         "\n\nPrüfe nur, was der Auftrag nennt. Nenne in der Zusammenfassung nur Maschinen, "
         "die in deiner Evidenz vorkommen."
     )
-    return text + _conversation_note(history)
+    return text + _language_note(question) + _conversation_note(history)
 
 
 def handover_tool(targets: dict[str, str]) -> dict[str, Any]:
@@ -1025,14 +1029,20 @@ def task_prompt(question: str, history: list[tuple[str, str]], focus: str = "") 
         )
     if focus:
         text += f"\n\n(The assistant's note on what to find out: {focus})"
+    return text + _language_note(question) + _conversation_note(history)
+
+
+def _language_note(question: str) -> str:
+    """The frame of a task and the notes in it are fixed text: the report is written in the
+    language of the question."""
     language = question_language(question)
-    if language:  # the note above is English; the report is written in the user's language
-        name = "German" if language == "de" else "English"
-        text += (
-            f"\n\n(Write the summary, the claims and the advice in {name}, "
-            "the language of the question.)"
-        )
-    return text + _conversation_note(history)
+    if not language:
+        return ""
+    name = "German" if language == "de" else "English"
+    return (
+        f"\n\n(Write the summary, the claims and the advice in {name}, "
+        "the language of the question.)"
+    )
 
 
 def _action_plan(content: str) -> dict[str, Any] | None:

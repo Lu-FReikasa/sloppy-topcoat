@@ -29,6 +29,7 @@ WAKE_POLL_SECONDS = 1.0
 SAY = {
     "en": {
         "awake": "{names} already runs and is connected.",
+        "awake_many": "{names} already run and are connected.",
         "waking": "I am waking {names} …",
         "up": "{names} is awake and connected (after {seconds} s).",
         "down": "I sent the wake-up signal, but {names} has not reported back after {seconds} s. "
@@ -39,6 +40,7 @@ SAY = {
     },
     "de": {
         "awake": "{names} läuft schon und ist verbunden.",
+        "awake_many": "{names} laufen schon und sind verbunden.",
         "waking": "Ich wecke {names} …",
         "up": "{names} ist wach und verbunden (nach {seconds} s).",
         "down": "Ich habe das Wecksignal geschickt, aber {names} hat sich nach {seconds} s noch "
@@ -116,7 +118,11 @@ async def events(
     lines: list[str] = []
     waiting: list[tuple[uuid.UUID, str]] = []
     if what.awake:
-        lines.append(say["awake"].format(names=_listed(list(what.awake), say["and"])))
+        lines.append(
+            say["awake_many" if len(what.awake) > 1 else "awake"].format(
+                names=_listed(list(what.awake), say["and"])
+            )
+        )
     for node_id, name in what.asleep:
         problem = await _send(state, user, node_id)
         if problem:

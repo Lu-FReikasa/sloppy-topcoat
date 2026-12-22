@@ -296,7 +296,7 @@ async def _answer(
     # visible token
     first_generated: float | None = None
     parts: list[str] = []
-    markers: Any = chat.PassthroughFilter() if agent_task_id else chat.MarkerFilter()
+    markers: Any = chat.CheckedFilter() if agent_task_id else chat.MarkerFilter()
     reader = chat.SseReader()
     usage: dict[str, int | None] = {"prompt": None, "completion": None}
     finished = False
@@ -2462,7 +2462,7 @@ def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Ro
         )
     if decision is not None and decision.action == "hand_on" and not decision.topic:
         decision = replace(decision, topic=project_issues.title_of(text))
-    if decision is not None and decision.hands_on and chat_tools.keeps_it_here(text):
+    if decision is not None and chat_tools.keeps_it_here(text):
         # "Schau selbst nach, gib es nicht weiter": the chat looks with what it has (live
         # 2026-12-20: an order went to Sheets, then one to Administration)
         return replace(decision, action="look")
