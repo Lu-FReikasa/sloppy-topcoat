@@ -46,7 +46,7 @@ describe("ProjectPage", () => {
       kind: "notice", ref_id: "w1", title: "Reminder: Check", summary: "Topcoat 1.1", application: "project",
       created_at: null, expires_at: null, akte: null, open: { module: "page.project", props: { project: "p1", node: "n1" } },
     };
-    api.overview.mockResolvedValue({ waiting: [waits], done: [], reports: [] } as never);
+    api.overview.mockResolvedValue({ waiting: [], notices: [waits], suggestions: [], done: [], reports: [] } as never);
     render(<ProjectPage api={api as unknown as ApiClient} project="p1" node="n1" />);
     await screen.findByRole("heading", { name: "Topcoat", level: 2 });
     for (let i = 0; i < 2; i++) {

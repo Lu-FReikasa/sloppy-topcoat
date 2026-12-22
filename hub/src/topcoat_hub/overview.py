@@ -1,5 +1,5 @@
-"""The Overview's read model (#946): one list of everything that waits for the person, whatever
-part of the hub holds it, then what is done and what the machines reported.
+"""The Overview's read model (#946): everything that is open for the person, whatever part of the
+hub holds it, then what is done and what the machines reported.
 
 A thing that waits is read from where it lives: an agent's proposal, a message between the
 applications that needs a release, a change set, a fix that passed the workshop, a question or a
@@ -7,9 +7,14 @@ proposal of the memory, a question an employee left in an Akte. Nothing is copie
 thing is gone with the next look. Failures and reminders have no place of their own; they come from
 the inbox's table (``inbox.py``) and wait until the person says "seen".
 
-:func:`waiting` is the only list: the Overview, the Akten page and the number in the navigation all
-read it, so they cannot disagree. It decides nothing. Each entry carries the thing as its own card
-shows it, and the click goes to the route that always took it, with that route's checks (D15, D83).
+Only what holds work up waits for the person: a card to decide, a question back, a finished change.
+A failure or a reminder is told, a new Akte or a memory is suggested; both stand in groups of their
+own, and nobody counts them.
+
+:func:`open_things` is the only list: the Overview, the Akten page and the number in the navigation
+(the length of its group ``waiting``) all read it, so they cannot disagree. It decides nothing. Each
+entry carries the thing as its own card shows it, and the click goes to the route that always took
+it, with that route's checks (D15, D83).
 Everything is the person's own (D20).
 
 An entry of a confidential Akte is told by the Akte's title only (D65 as D138 amends it): the title
@@ -46,6 +51,7 @@ from topcoat_hub.models import (
     ProjectNode,
 )
 from topcoat_hub.project_base import owned
+from topcoat_hub.project_changesets import call_of, is_call
 
 LAB_FINDING = "lab_finding"
 # what the inbox holds that asks for the person's attention: a failure, a stop, a reminder
@@ -56,11 +62,14 @@ NOTICES = (ERROR_KINDS - {LAB_FINDING, "review_hint"}) | {
     "project_digest",
 }
 SUMMARY = 300
+# the groups, by their names in ``OverviewOut``; only WAITING is counted
+WAITING, NOTICE, SUGGESTION = "waiting", "notices", "suggestions"
+GROUPS = (WAITING, NOTICE, SUGGESTION)
 
 
 @dataclass
 class Waiting:
-    """One thing that waits. ``kind`` names the card, ``ref_id`` the row the click is about."""
+    """One open thing. ``kind`` names the card, ``ref_id`` the row the click is about."""
 
     kind: str
     ref_id: str
@@ -73,6 +82,7 @@ class Waiting:
     open: dict[str, Any] = field(default_factory=dict)
     # the thing itself, under the name of its kind's field in ``WaitingItem``
     card: Any = None
+    group: str = WAITING
 
 
 @dataclass
@@ -188,6 +198,7 @@ async def _memory(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[Waiti
             created_at=q.created_at,
             open={"module": "page.memory"},
             card=q,
+            group=SUGGESTION,
         )
         for q in await store.questions("open")
     ]
@@ -201,9 +212,15 @@ async def _memory(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[Waiti
                 created_at=p.created_at,
                 open={"module": "page.instructions"},
                 card=p,
+                group=SUGGESTION,
             )
         )
     return out
+
+
+def _offers_akte(row: ProjectChangeSet) -> bool:
+    """Whether the card is the offer of a new Akte and nothing else: no work waits for it."""
+    return is_call(row) and call_of(row)[0] == "project.create"
 
 
 async def _change_sets(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[Waiting]:
@@ -229,6 +246,7 @@ async def _change_sets(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[
                 created_at=row.created_at,
                 open=_place(project) if project else {"module": "page.project"},
                 card=row,
+                group=SUGGESTION if _offers_akte(row) else WAITING,
             ),
             project,
             lang,
@@ -395,11 +413,12 @@ def _notice(i: InboxItem, project: Project | None, lang: str) -> Waiting:
         akte=akte,
         open={k: ref[k] for k in ("module", "props") if k in ref},
         card=i,
+        group=WAITING if i.kind == "order_waiting" else NOTICE,  # an order's question back
     )
     return _in_akte(entry, project, lang) if _closed(i, project) else entry
 
 
-async def waiting(
+async def open_things(
     db: AsyncSession,
     user_id: uuid.UUID,
     lang: str,
@@ -408,11 +427,11 @@ async def waiting(
     *,
     proposals: Any | None = None,
     fixes: Any | None = None,
-) -> list[Waiting]:
-    """Everything that waits for the person: decisions first, then failures and reminders, the
-    newest first in each. Never cut: a count of a cut list would be wrong. ``kept`` and ``akten``
-    are :func:`kept_items` and their Akten (:func:`item_akten`)."""
-    decisions = [
+) -> dict[str, list[Waiting]]:
+    """Everything open, by group (``GROUPS``), the newest first in each. Never cut: a count of a
+    cut list would be wrong. ``kept`` and ``akten`` are :func:`kept_items` and their Akten
+    (:func:`item_akten`)."""
+    found = [
         *await _proposals(db, proposals, user_id, lang),
         *await _messages(db, user_id, lang),
         *await _change_sets(db, user_id, lang),
@@ -423,7 +442,7 @@ async def waiting(
     told = await _asked_back(
         db, user_id, {i.source_ref for i in items if i.kind == "order_waiting" and i.source_ref}
     )
-    notices = [
+    found += [
         _notice(i, akten.get(_project_of(i) or ""), lang)
         for i in items
         if not (i.kind == "order_waiting" and i.source_ref in told)
@@ -432,10 +451,8 @@ async def waiting(
     def newest(entry: Waiting) -> float:
         return entry.created_at.timestamp() if entry.created_at else 0.0
 
-    return [
-        *sorted(decisions, key=newest, reverse=True),
-        *sorted(notices, key=newest, reverse=True),
-    ]
+    found.sort(key=newest, reverse=True)
+    return {group: [e for e in found if e.group == group] for group in GROUPS}
 
 
 def done(kept: Sequence[InboxItem], akten: dict[str, Project], lang: str) -> list[dict[str, Any]]:

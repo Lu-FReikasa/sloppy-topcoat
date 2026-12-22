@@ -70,7 +70,7 @@ export function useRunning(api: ApiClient, tick: number): Look<RunningData> {
   return useAnswer(ask, tick, RUNNING_MS);
 }
 
-/** The number beside "Overview": the length of the list the page shows (the hub counts it). */
+/** The number beside "Overview": the length of the block "Waiting for you" (the hub counts it). */
 export function useWaitingCount(api: ApiClient, tick: number): number {
   const ask = useCallback(() => api.overviewCount(), [api]);
   return useAnswer(ask, tick, POLL_MS).data?.waiting ?? 0;
