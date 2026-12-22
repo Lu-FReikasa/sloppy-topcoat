@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.test_issue_fixes import ADMIN, GOOD, USER, FakeTools, _issue, _service
+from tests.test_issue_fixes import ADMIN, GOOD, USER, FakeTools, _issue, _service, settled
 from topcoat_hub import issue_fixes as fx
 from topcoat_hub.tools import Caller
 
@@ -88,7 +88,7 @@ async def test_a_quick_check_runs_while_another_drafts_suite_runs(
     assert (await service.get(USER, first.id)).state == "testing"
     tools.gate.set()
     await _until(lambda: len(tools.starts("suite")) == 2, "the second suite starts")
-    await asyncio.gather(*list(service._tasks))
+    await settled(service)
     await _until(lambda: not service._tasks, "all work ends")
     assert (await service.get(USER, first.id)).state == "passed"
     assert (await service.get(USER, second.id)).state == "passed"
@@ -102,7 +102,7 @@ async def test_several_quick_test_files_are_one_run(client: TestClient) -> None:
     service = _service(client, tools)
     fix = await service.create(USER, (await _issue(client)).id, None, "x", GOOD["edits"], TWO_TESTS)
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*list(service._tasks))
+    await settled(service)
     assert tools.starts("quick") == [
         {"repo": fx.LIVE_REPO, "paths": ["tests/test_x.py", "tests/test_y.py"]}
     ]
@@ -117,7 +117,7 @@ async def test_a_node_without_paths_gets_one_file_at_a_time(client: TestClient) 
     service = _service(client, tools)
     fix = await service.create(USER, (await _issue(client)).id, None, "x", GOOD["edits"], TWO_TESTS)
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*list(service._tasks))
+    await settled(service)
     quick = tools.starts("quick")
     assert quick[1:] == [
         {"repo": fx.LIVE_REPO, "path": "tests/test_x.py"},
@@ -141,6 +141,6 @@ async def test_a_suite_that_does_not_start_frees_the_suite_slot(client: TestClie
         USER, (await _issue(client)).id, None, "x", GOOD["edits"], GOOD["files"]
     )
     await service.apply(ADMIN, fix.id)
-    await asyncio.gather(*list(service._tasks))
+    await settled(service)
     assert (await service.get(USER, fix.id)).state in ("failed", "draft")
     assert not service._suite.locked() and not service._lock.locked()
