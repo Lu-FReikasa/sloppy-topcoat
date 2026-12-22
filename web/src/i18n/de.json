@@ -5057,6 +5057,14 @@
       "failed": "Fehlgeschlagen",
       "stopped": "Gestoppt"
     },
+    "step": {
+      "queued": "Wartet auf {{node}}",
+      "waking": "Weckt {{node}}",
+      "loading": "Lädt das Modell auf {{node}}",
+      "reading": "Liest das Sheet",
+      "writing": "Schreibt die Änderung",
+      "working": "Arbeitet daran"
+    },
     "reportWhenDone": "Ich sage dir hier Bescheid, wenn es fertig ist.",
     "retry": "Noch einmal versuchen",
     "retryFailed": "Die Aufgabe konnte nicht neu gestartet werden. Bitte versuche es später noch einmal."

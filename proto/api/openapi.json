@@ -26849,6 +26849,16 @@
       "title": "Status",
       "type": "string"
      },
+     "step": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WorkStep"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "summary": {
       "anyOf": [
        {
@@ -26886,6 +26896,41 @@
      "direct_conversation_id"
     ],
     "title": "WorkCard",
+    "type": "object"
+   },
+   "WorkStep": {
+    "additionalProperties": false,
+    "description": "What an order at work is doing right now (``order_steps.py``).",
+    "properties": {
+     "code": {
+      "enum": [
+       "queued",
+       "waking",
+       "loading",
+       "reading",
+       "writing",
+       "working"
+      ],
+      "title": "Code",
+      "type": "string"
+     },
+     "node": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node"
+     }
+    },
+    "required": [
+     "code",
+     "node"
+    ],
+    "title": "WorkStep",
     "type": "object"
    },
    "WorkshopSaved": {
