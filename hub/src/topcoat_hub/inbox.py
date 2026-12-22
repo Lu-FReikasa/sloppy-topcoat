@@ -58,6 +58,10 @@ AUTO_RESOLVED = (
 ORDER_KINDS = ("order_waiting", "order_done", "order_failed")
 
 
+# in an item's ``ref``: the person settled it, its source did not
+SEEN = "seen_by_person"
+
+
 @dataclass
 class Candidate:
     kind: str
@@ -137,7 +141,7 @@ class InboxStore:
         if found is not None:
             if found.read_at is None:
                 found.title, found.summary = c.title[:200], c.summary[:600]
-            if c.urgent and found.resolved_at is not None:
+            if c.urgent and found.resolved_at is not None and not (found.ref or {}).get(SEEN):
                 found.resolved_at = None  # the thing is open again
                 found.read_at = None
             return found, False
@@ -186,6 +190,22 @@ class InboxStore:
         )
         return list(rows.all())
 
+    async def open_items(self) -> list[InboxItem]:
+        """Every item that is unread or waits for the person, the newest first; not cut to a page
+        (the Overview counts what it lists, #946)."""
+        rows = await self.db.scalars(
+            select(InboxItem)
+            .where(
+                self._mine(),
+                or_(
+                    InboxItem.read_at.is_(None),
+                    and_(InboxItem.urgent.is_(True), InboxItem.resolved_at.is_(None)),
+                ),
+            )
+            .order_by(InboxItem.created_at.desc(), InboxItem.id)
+        )
+        return list(rows)
+
     async def counts(self) -> dict[str, Any]:
         rows = await self.db.execute(
             select(InboxItem.application, func.count())
@@ -214,6 +234,10 @@ class InboxStore:
         if item is None:
             return None
         self._resolve(item)
+        # settled means read; and "seen" is said once: a failure whose source still stands (the
+        # failed task stays a failed task) must not come back with the next look (#946)
+        item.read_at = item.read_at or item.resolved_at
+        item.ref = {**(item.ref or {}), SEEN: True}
         return item
 
     @staticmethod
@@ -263,7 +287,9 @@ class InboxStore:
         return n
 
     async def settle(self, kind: str, live: set[str]) -> int:
-        """Resolve the open items of ``kind`` whose source is no longer in ``live``."""
+        """Resolve the open items of ``kind`` whose source is no longer in ``live``. An item the
+        person settled forgets that when its source is gone: the same source failing again later
+        (a task that was run once more) is news."""
         rows = await self.db.scalars(
             select(InboxItem).where(
                 self._mine(),
@@ -276,6 +302,14 @@ class InboxStore:
             if item.source_ref not in live:
                 self._resolve(item, handled_elsewhere=True)
                 n += 1
+        seen = await self.db.scalars(
+            select(InboxItem).where(
+                self._mine(), InboxItem.kind == kind, InboxItem.ref[SEEN].as_boolean().is_(True)
+            )
+        )
+        for item in seen:
+            if item.source_ref not in live:
+                item.ref = {k: v for k, v in item.ref.items() if k != SEEN}
         return n
 
 

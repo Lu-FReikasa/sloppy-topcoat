@@ -49,6 +49,7 @@ from topcoat_hub.api import mandates as mandates_api
 from topcoat_hub.api import messages as messages_api
 from topcoat_hub.api import metrics as metrics_api
 from topcoat_hub.api import model_transfers as model_transfers_api
+from topcoat_hub.api import overview as overview_api
 from topcoat_hub.api import params as params_api
 from topcoat_hub.api import personas as personas_api
 from topcoat_hub.api import plugins as plugins_api
@@ -619,6 +620,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(blocks_api.router)
     app.include_router(bench_api.router)
     app.include_router(inbox_api.router)
+    app.include_router(overview_api.router)
     app.include_router(lab_digest_api.router)
     app.include_router(project_api.router)
     app.include_router(messages_api.router)
