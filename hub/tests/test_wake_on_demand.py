@@ -53,9 +53,11 @@ def _asleep(
         assert client.get(f"/api/nodes/{node_id}", headers=AUTH).json()["network"]
 
     eventually(known)
-    for kind, data in said:
+    for i, (kind, data) in enumerate(said):
         node.send(msg("event", {"kind": kind, "data": data}))
-        eventually(lambda kind=kind: _one(_events(client, node_id, kind)))
+        # every one of its kind so far: the second "sleeping" must be in before the connection ends
+        sent = sum(k == kind for k, _ in said[: i + 1])
+        eventually(lambda kind=kind, sent=sent: _at_least(sent, _events(client, node_id, kind)))
     node.close()
 
     def offline() -> None:
@@ -65,8 +67,8 @@ def _asleep(
     return node_id, key
 
 
-def _one(events: list[Any]) -> None:
-    assert events
+def _at_least(count: int, events: list[Any]) -> None:
+    assert len(events) >= count
 
 
 def _events(client: TestClient, node_id: str, kind: str) -> list[dict[str, Any]]:
@@ -307,7 +309,7 @@ def test_a_word_of_sleep_kept_from_before_does_not_explain_the_end(
     kept = msg("event", {"kind": IDLE[0], "data": IDLE[1]})
     kept["ts"] = (hub_now() - timedelta(hours=2)).isoformat()
     node.send(kept)
-    eventually(lambda: _one(_events(client, node_id, "sleeping")))
+    eventually(lambda: _at_least(1, _events(client, node_id, "sleeping")))
     node.close()
 
     def offline() -> None:

@@ -13,7 +13,7 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::{Bounds, Window};
+use crate::protocol::{Bounds, Window, EARLY};
 use crate::rules::Rules;
 
 const PAGES_JSON: &str = include_str!("../../../proto/desktop/settings-pages.json");
@@ -448,6 +448,11 @@ pub struct Seen {
     pub key: String,
 }
 
+/// A window whose second check is not decided yet: neither there nor gone, the guide waits for it.
+fn undecided(w: &Option<Window>) -> bool {
+    w.as_ref().is_some_and(|w| w.private_check == EARLY)
+}
+
 /// The screen as a guide needs it. `guide_win.rs` reads it through UI Automation; tests fake it.
 pub trait Screen {
     /// The top-level window of this program and class (the first in z-order) as `windows` lists
@@ -636,17 +641,23 @@ impl Guide {
     fn met(&mut self, screen: &dyn Screen, launching: bool, now: u64) -> bool {
         let step = &self.plan.steps[self.step];
         if let Expect::Window { window } = &step.expect {
-            let found = screen
-                .window(window)
-                .filter(|w| !self.rules.window_withheld(w));
+            let found = screen.window(window);
+            if undecided(&found) {
+                return false;
+            }
+            let found = found.filter(|w| !self.rules.window_withheld(w));
             let key = found.as_ref().map(|w| w.handle.clone());
             return self.settle(key, launching, now) && found.is_some();
         }
         let Some(t) = step.expect.target(&step.target).cloned() else {
             return false;
         };
-        let seen = screen
-            .window(&t.window)
+        let window = screen.window(&t.window);
+        if undecided(&window) {
+            self.gone_ticks = 0; // it is there: the empty reads before it do not count
+            return false;
+        }
+        let seen = window
             .filter(|w| !self.rules.window_withheld(w))
             .and_then(|w| screen.find(&w, &t, &self.rules));
         if !self.settle(seen.as_ref().map(|s| s.key.clone()), launching, now) {
@@ -712,6 +723,9 @@ impl Guide {
         }
         let step = self.plan.steps[self.step].clone();
         let window = screen.window(&step.target.window);
+        if undecided(&window) {
+            return hidden(launch);
+        }
         if let Some(w) = &window {
             if self.rules.window_withheld(w) {
                 self.end(State::Lost, Some("withheld"), Some(w));
@@ -1476,6 +1490,75 @@ mod tests {
         screen.windows.borrow_mut()[0] = keepass(5000, 3000);
         assert!(matches!(g.tick(400, &screen).draw, Draw::Frame { .. }));
         assert!(!g.ended(), "hiding is not losing");
+    }
+
+    #[test]
+    fn a_guide_waits_for_a_window_whose_second_check_is_not_decided() {
+        let code = |check: &str| Window {
+            handle: "0x20".into(),
+            process: "Code.exe".into(),
+            class: "Chrome_WidgetWin_1".into(),
+            private_check: check.into(),
+            ..settings_window()
+        };
+        let window = WindowRef {
+            process: "Code.exe".into(),
+            class: "Chrome_WidgetWin_1".into(),
+        };
+        let dialog = Target {
+            window: window.clone(),
+            ..target("Dialog")
+        };
+
+        // the step's own window: no frame and no end, then the guide goes on
+        let screen = Fake::default();
+        *screen.windows.borrow_mut() = vec![code(EARLY)];
+        *screen.front.borrow_mut() = Some(code(CLEAR));
+        screen.show("Dialog", at(10));
+        let mut first = step("Dialog", Expect::Gone { target: None });
+        first.target = dialog.clone();
+        let mut g = guide(vec![first]);
+        for now in [100, 300, 500, 2900] {
+            assert_eq!(g.tick(now, &screen).draw, Draw::Hidden);
+        }
+        assert!(!g.ended(), "{:?}", states(&g));
+        *screen.windows.borrow_mut() = vec![code(CLEAR)];
+        assert!(matches!(g.tick(3100, &screen).draw, Draw::Frame { .. }));
+
+        let other = dialog.clone();
+        // the window a step waits for: neither come nor gone
+        let gone = Expect::Gone {
+            target: Some(dialog),
+        };
+        for expect in [gone, Expect::Window { window }] {
+            let screen = Fake::settings();
+            screen.show("Display", at(10));
+            screen.windows.borrow_mut().push(Window {
+                bounds: Bounds::default(),
+                ..code(EARLY)
+            });
+            let mut g = guide(vec![step("Display", expect)]);
+            for now in [100, 300, 500] {
+                assert!(matches!(g.tick(now, &screen).draw, Draw::Frame { .. }));
+            }
+            assert!(!g.ended());
+        }
+
+        // one empty read, the window again, one empty read: not two in a row
+        let screen = Fake::settings();
+        screen.show("Display", at(10));
+        let gone = Expect::Gone {
+            target: Some(other),
+        };
+        let mut g = guide(vec![step("Display", gone)]);
+        g.tick(100, &screen);
+        screen.windows.borrow_mut().push(code(EARLY));
+        g.tick(300, &screen);
+        screen.windows.borrow_mut().pop();
+        g.tick(500, &screen);
+        assert!(!g.ended());
+        g.tick(700, &screen);
+        assert!(g.ended(), "{:?}", states(&g));
     }
 
     #[test]

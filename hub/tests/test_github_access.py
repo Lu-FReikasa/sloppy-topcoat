@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from topcoat_hub import github_access as gh
-from topcoat_hub import tool_groups
+from topcoat_hub import tool_groups, web_access
 from topcoat_hub.config import Settings
 from topcoat_hub.tools import Caller, ToolError
 
@@ -296,6 +296,25 @@ def test_find_marks_gaps_between_matches() -> None:
     assert matches == 1 and text.splitlines()[0] == "1: line 1"
     matches, text = gh._find_lines(lines, "line 1")  # 1, 10..19
     assert matches == 11 and "--" in text.splitlines()
+
+
+def test_the_search_text_passes_the_private_data_check(fake: FakeGitHub) -> None:
+    asked: list[Any] = []
+
+    async def names(user_id: Any) -> tuple[list[str], list[str], list[str]]:
+        asked.append(user_id)
+        return ["node-amd"], ["carol"], ["example.lan"]
+
+    svc = service(fake)
+    svc.input_guard = web_access.make_guard(names)
+    for query in ("node-amd restart", "10.0.0.7", "token=abcd1234efgh5678", "node%2Damd"):
+        with pytest.raises(ToolError) as e:
+            run(svc, what="search_code", query=query)
+        assert e.value.code == "private_data" and "the query" in e.value.message
+    assert fake.requests == [] and set(asked) == {ADMIN.user_id}
+    assert run(svc, what="search_code", query="def run_tool")["hits"]
+    # what else is read carries no search text
+    assert run(svc, what="file", path="docs/a.md", find="node-amd")["matches"] == 0
 
 
 def test_search_code_without_query_says_where_the_text_goes(fake: FakeGitHub) -> None:

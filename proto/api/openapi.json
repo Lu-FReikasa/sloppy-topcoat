@@ -2850,6 +2850,21 @@
       ],
       "title": "Line"
      },
+     "lines": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lines"
+     },
      "moved": {
       "anyOf": [
        {
@@ -14754,13 +14769,18 @@
    "OverviewCount": {
     "additionalProperties": false,
     "properties": {
+     "notices": {
+      "title": "Notices",
+      "type": "integer"
+     },
      "waiting": {
       "title": "Waiting",
       "type": "integer"
      }
     },
     "required": [
-     "waiting"
+     "waiting",
+     "notices"
     ],
     "title": "OverviewCount",
     "type": "object"
@@ -21973,9 +21993,30 @@
     "title": "SheetRestore",
     "type": "object"
    },
+   "SheetScopeGive": {
+    "additionalProperties": false,
+    "description": "``covers``: the cases the clicked card named. A page from before the wider ones sends none\nand gets the scope it showed.",
+    "properties": {
+     "covers": {
+      "default": 1,
+      "enum": [
+       1,
+       2
+      ],
+      "title": "Covers",
+      "type": "integer"
+     }
+    },
+    "title": "SheetScopeGive",
+    "type": "object"
+   },
    "SheetScopeOut": {
     "additionalProperties": false,
     "properties": {
+     "covers": {
+      "title": "Covers",
+      "type": "integer"
+     },
      "created_at": {
       "title": "Created At",
       "type": "string"
@@ -22017,6 +22058,7 @@
     },
     "required": [
      "id",
+     "covers",
      "created_at",
      "expires_at",
      "revoked_at",
@@ -22028,8 +22070,12 @@
    },
    "SheetScopeState": {
     "additionalProperties": false,
-    "description": "``scope``: the one in force, if any. ``days``: how long a new one runs.",
+    "description": "``scope``: the one in force, if any. ``days``: how long a new one runs. ``covers``: the\ncases a new one covers (``sheet_scope.NAMED``, ``WIDER``); a scope with less needs a click.",
     "properties": {
+     "covers": {
+      "title": "Covers",
+      "type": "integer"
+     },
      "days": {
       "title": "Days",
       "type": "integer"
@@ -22047,7 +22093,8 @@
     },
     "required": [
      "scope",
-     "days"
+     "days",
+     "covers"
     ],
     "title": "SheetScopeState",
     "type": "object"
@@ -38289,7 +38336,7 @@
   },
   "/api/overview/count": {
    "get": {
-    "description": "The number beside \"Overview\" in the navigation: the length of the group that waits, never a\ncount of its own.",
+    "description": "The marks beside \"Overview\" in the navigation: the number is the length of the group that\nwaits, the dot stands while ``notices`` is not 0. The groups' own lengths, never a count of\ntheir own.",
     "operationId": "count_api_overview_count_get",
     "responses": {
      "200": {
@@ -45624,8 +45671,25 @@
     "summary": "Read Scope"
    },
    "post": {
-    "description": "The person's click on the card that shows the scope. The request names nothing: what the\nscope covers and how long it runs is the hub's.",
+    "description": "The person's click on the card that shows the scope. The request names only which cases\nthe card showed; what they are and how long the scope runs is the hub's.",
     "operationId": "give_scope_api_sheet_scope_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/SheetScopeGive"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -45636,6 +45700,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "summary": "Give Scope"
