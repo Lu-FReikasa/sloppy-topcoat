@@ -250,6 +250,7 @@ def test_every_module_that_reads_a_release_or_a_deny_list_is_core() -> None:
         "proto/ui/theme.schema.json",
         "web/src/shell/TrustedSurface.tsx",
         "web/src/shell/trustedStyle.ts",
+        "web/src/shell/trustedLook.ts",
         "web/src/shell/ProposalCard.tsx",
         "web/src/shell/SheetScopeCard.tsx",
         "web/src/shell/SheetChangeCard.tsx",
