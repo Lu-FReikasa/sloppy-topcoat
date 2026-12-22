@@ -169,6 +169,10 @@ TEST_POLL_LIMIT = 60 * 60  # seconds (wall clock) the hub follows a test run
 # the earliest, not in a busy loop
 TEST_POLL_PAUSE = 5.0
 ROLLOUT_POLL_PAUSE = 5.0  # seconds between two looks for outcomes of the host
+CUT_OFF = (
+    "the hub restarted while this fix was being applied: the outcome is unknown, please check the "
+    "workshop"
+)
 STATES_OPEN = ("draft", "applying", "testing", "passed", "queued")
 
 
@@ -2231,6 +2235,26 @@ class FixService:
 
     async def _infra(self, fix_id: uuid.UUID, message: str) -> None:
         await self._set(fix_id, state="draft", error=f"infra: {message}"[:2000])
+
+
+async def sweep_interrupted(sessionmaker: Any) -> int:
+    """At startup: a fix that was being applied when the hub died, or whose test run has no job to
+    follow (:meth:`FixService.resume` follows the others). How far it came is unknown: it ends as
+    failed and says so. It is not put back to "draft": a scope would apply it again by itself."""
+    async with sessionmaker() as db:
+        rows = [
+            fix
+            for fix in await db.scalars(
+                select(IssueFix)
+                .where(IssueFix.state.in_(("applying", "testing")))
+                .with_for_update()
+            )
+            if fix.state == "applying" or not (fix.tests or {}).get("job_id")
+        ]
+        for fix in rows:
+            fix.state, fix.error, fix.updated_at = "failed", CUT_OFF, _now()
+        await db.commit()
+    return len(rows)
 
 
 _INFRA_PATTERNS = (

@@ -2563,7 +2563,7 @@ class AgentLoop:
             # for up to 15 s, and the hub asks again (see _wait_for_test)
             a.input = {
                 **a.input,
-                "wait_seconds": max(10, min(int(a.input.get("wait_seconds") or 15), 15)),
+                "wait_seconds": agent_tests.wait_seconds(a.input.get("wait_seconds")),
             }
         key = call_key(a.node, a.capability, a.input)
         if key in s.failed_keys and not polling:

@@ -35,6 +35,7 @@ from typing import Any, Protocol
 
 from topcoat_hub import decompose as dc
 from topcoat_hub import project_scope
+from topcoat_hub.project_changesets import one_transaction
 from topcoat_hub.project_mandates import WORKSHOP, active
 from topcoat_hub.task_run import run_of
 
@@ -522,16 +523,19 @@ class Coordinator:
         known: dict[str, uuid.UUID],
         *,
         replanned: str = "",
+        store: Any = None,
     ) -> list[Any]:
         """File ``subs`` as child task nodes of ``large``, in an order that files a dependency
-        first; ``known`` maps spec ids outside ``subs`` to their nodes."""
+        first; ``known`` maps spec ids outside ``subs`` to their nodes. ``store``: the caller's
+        transaction, when the filing is part of one."""
+        store = store or self.store
         ids = dict(known)
         by_id = {s.id: s for s in subs}
         order = dc.topological([(s.id, s.depends_on) for s in subs]) or [s.id for s in subs]
         created: list[Any] = []
         for sid in order:
             s = by_id[sid]
-            node = await self.store.create_node(
+            node = await store.create_node(
                 user_id,
                 large.project_id,
                 kind="task",
@@ -636,13 +640,15 @@ class Coordinator:
                                  taken={i.spec.id for i in items})  # fmt: skip
         if out.decomposition is None:
             return False
-        for i in items:
-            if i.spec.id in branch:
-                await self.store.update_node(
-                    user_id, i.node.id, revision=i.node.revision, status="dropped"
-                )
-        await self.file(user_id, large, out.decomposition.subtasks, kept,
-                        replanned=", ".join(branch))  # fmt: skip
+        # one transaction: a failure in between must not leave the branch closed and empty
+        async with one_transaction(self.store) as store:
+            for i in items:
+                if i.spec.id in branch:
+                    await store.update_node(
+                        user_id, i.node.id, revision=i.node.revision, status="dropped"
+                    )
+            await self.file(user_id, large, out.decomposition.subtasks, kept,
+                            replanned=", ".join(branch), store=store)  # fmt: skip
         return True
 
     async def _block(self, user_id: uuid.UUID, item: Item, why: str) -> None:
