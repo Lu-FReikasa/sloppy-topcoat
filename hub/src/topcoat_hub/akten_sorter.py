@@ -7,9 +7,11 @@ the turn. Nobody waits for it:
 
 * it runs only where that model is **loaded** on a node that background work may use and that does
   nothing else now. Filing loads no model;
-* a turn that just ended may wake the node whose house model that is (2026-12-22): the node
-  loads the model itself when it comes up. Only a turn that needs the question does, and only at
-  its end: a restart of the hub, a freed place or a node that connects wakes nothing;
+* a turn that just ended may wake the node whose house model that is (2026-12-22), when that node
+  fell asleep by its own idle rule: the node loads the model itself when it comes up. One that a
+  person put to sleep, or that is gone for a reason the hub does not know, stays off.
+  Only a turn that needs the question wakes, and only at its end: a restart of the hub, a freed
+  place or a node that connects wakes nothing;
 * until such a model is there, the turn keeps the suggestion and waits. A place that frees, or a
   node that connects, starts the waiting turns (:meth:`AktenSorter.kick`; there is no timer);
 * what the person decided stays: a turn filed, moved or undone by hand is never touched, nor one
@@ -223,6 +225,9 @@ class AktenSorter:
             try:
                 if not await self.gateway.offline_nodes(requested):
                     continue  # it is up: busy, in a game or still loading
+                if not await self.gateway.fell_asleep_by_itself(requested.partition("@")[2]):
+                    log.info("akten: %s stays off, it did not fall asleep by itself", requested)
+                    continue
                 with asked_by_person():  # the person's turn, not a timer
                     await self.gateway.route(requested)
             except GatewayError as exc:  # also: background work is paused by an admin

@@ -42,6 +42,7 @@ class FakeGateway:
         self.failed: set[str] = set()
         self.woken: list[str] = []
         self.paused = False
+        self.by_itself = True  # why it sleeps: its own idle rule
 
     def sleep(self) -> None:
         """node-nvidia goes to standby; the measured model is its house model."""
@@ -56,6 +57,9 @@ class FakeGateway:
             raise GatewayError(503, "background_paused", "background work is paused by an admin")
         node = requested.partition("@")[2]
         return [node] if node in self.asleep else []
+
+    async def fell_asleep_by_itself(self, name: str) -> bool:
+        return self.by_itself
 
     async def route(self, requested: str) -> None:
         """As the real one: wakes for work the person asked for, returns once it is connected."""
@@ -451,3 +455,19 @@ async def test_a_turn_that_cannot_be_read_does_not_keep_the_node_asleep(
     await w.rest()
     assert w.gateway.woken == ["node-nvidia"]
     assert await w.places() == {1: ("filed", "Backup S")} and w.sorter._waiting == {}
+
+
+async def test_a_node_that_did_not_fall_asleep_by_itself_stays_off(
+    client: TestClient, quick: None
+) -> None:
+    """Put to sleep by hand, or gone for a reason nobody knows: the turn waits until it is back."""
+    w = await World(client, {"One": KEY}).build("One")
+    w.gateway.sleep()
+    w.gateway.by_itself = False
+    w.turn(0)
+    await w.rest()
+    assert w.gateway.woken == [] and len(w.sorter._waiting) == 1
+    w.gateway.asleep, w.gateway.loaded = {}, {"big-model-q4": "node-nvidia"}
+    w.sorter.kick()  # it is back
+    await w.rest()
+    assert await w.places() == {0: ("filed", "Backup S")}

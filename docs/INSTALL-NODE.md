@@ -1184,7 +1184,8 @@ request waits up to `TOPCOAT_WAKE_TIMEOUT_SECONDS` (240) for the node to connect
 in the activity). Only work someone waits for wakes a node: a chat, a research run, a task. Background
 work (chat summaries, notes, memory care, project batch runs) never does; it runs on the nodes that
 are up, so a timer cannot pull a machine out of its sleep at night. One exception: the end of a chat
-turn that still needs its place wakes the node whose house model files it (D138). Measured on a Linux desktop with
+turn that still needs its place wakes the node whose house model files it (D138), if that node fell
+asleep by `sleep_after_idle_seconds`; one that was put to sleep by hand or shut down stays off. Measured on a Linux desktop with
 S3 sleep: about 55 s from the packet to the node being available again.
 
 *Hub and node in different subnets.* Check the path while the node is still awake: run
