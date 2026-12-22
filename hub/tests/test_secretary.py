@@ -910,7 +910,7 @@ def test_in_chat_a_refused_hand_on_says_so_instead_of_handed(
     status, events, _ = ask_with(client, _chat(client), "Have research compare two backup tools")
     assert status == 200 and events[-1][0] == "done"
     done = events[-1][1]["message"]["content"]
-    assert "could not hand this" in done and "too many tasks" in done
+    assert "could not hand this" in done and "in a few minutes" in done
     assert "I handed this" not in done
 
 
