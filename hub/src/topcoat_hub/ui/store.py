@@ -70,6 +70,7 @@ def clean_template_fields(raw: dict[str, Any], manifest: Manifest) -> dict[str, 
         raise UiError(422, "modules", "modules is a list of module ids")
     if len(set(modules)) != len(modules):
         raise UiError(422, "modules", "a module is listed twice")
+    modules = manifest.current(modules)
     if len(modules) > MAX_MODULES:
         raise UiError(422, "modules", f"at most {MAX_MODULES} modules")
     unknown = [m for m in modules if m not in manifest]
@@ -79,7 +80,8 @@ def clean_template_fields(raw: dict[str, Any], manifest: Manifest) -> dict[str, 
     if opened is not None:
         if not isinstance(opened, list) or not all(isinstance(m, str) for m in opened):
             raise UiError(422, "open", "open is a list of module ids, or null")
-        if len(set(opened)) != len(opened) or any(m not in modules for m in opened):
+        opened = manifest.current(opened)
+        if any(m not in modules for m in opened):
             raise UiError(422, "open", "open lists modules of the workspace, each once")
     role = raw.get("requires_role")
     if role not in (None, "admin"):

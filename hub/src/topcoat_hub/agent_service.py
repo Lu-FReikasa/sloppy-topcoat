@@ -738,8 +738,8 @@ class AgentService:
         reads what an order is about before it writes the order)."""
         running = self._running.get(task_id)
         if running is not None:
-            with contextlib.suppress(TimeoutError, asyncio.CancelledError):
-                await asyncio.wait_for(asyncio.shield(running), seconds)
+            # asyncio.wait neither cancels the task nor hides a cancellation of the caller
+            await asyncio.wait({running}, timeout=seconds)
         async with self.sessionmaker() as db:
             task = await AgentStore(db, user_id).get(task_id)
             db.expunge_all()

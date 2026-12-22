@@ -3,6 +3,7 @@ import { OpenChatsList } from "../chat/OpenChatsList";
 import { chatApplications } from "../chat/startChat";
 import { memo, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { WaitingBadge } from "../home/WaitingBadge";
 import { ModuleView } from "../layout/modules/ModuleView";
 import type { ModuleCtx } from "../layout/modules/render";
 import type { UiBootstrap, UiModuleInfo, Workspace } from "../layout/types";
@@ -243,6 +244,7 @@ function ProgramWindowView({
                   onClick={() => onView(id)}
                 >
                   {viewTitle(id, t)}
+                  {id === "page.home" && <WaitingBadge api={ctx.api} tick={ctx.inboxTick} />}
                 </button>
               );
               // Start's "Chat" starts the plain chat; "⋯" beside it a chat with another application

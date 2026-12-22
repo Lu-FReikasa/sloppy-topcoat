@@ -285,8 +285,10 @@ class KbStore:
         rows = (await self.db.execute(q.order_by(KbPage.kind, KbPage.name))).scalars().all()
         return list(rows)
 
-    async def page(self, name: str) -> KbPage | None:
+    async def page(self, name: str, *, lock: bool = False) -> KbPage | None:
         q = select(KbPage).where(KbPage.user_id == self.user_id, KbPage.name == name.lower())
+        if lock:
+            q = q.with_for_update()
         return (await self.db.execute(q)).scalar_one_or_none()
 
     async def lookup(self, term: str) -> KbPage | None:

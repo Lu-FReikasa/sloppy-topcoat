@@ -56,6 +56,7 @@ import { useThemeAssets } from "./themeAssets";
 import { clientCommand, clientConfig, installClientHandlers, installEscape, installOverlayMotion } from "./client";
 import { countRender } from "./frames";
 import { ProgramWindow, type TileInfo, type WindowHandlers } from "./ProgramWindow";
+import { useWaitingCount } from "../home/useOverview";
 import { programHue, programInfo, programTitle, viewTitle } from "./programs";
 import {
   closeProgram,
@@ -82,7 +83,7 @@ import {
   withStart,
   type DesktopState,
 } from "./state";
-import { Taskbar, type Signal } from "./Taskbar";
+import { Taskbar } from "./Taskbar";
 import { useTalks } from "./useTalks";
 import { useWindowGrab } from "./useWindowGrab";
 import { usePaletteEntries } from "./usePaletteEntries";
@@ -164,22 +165,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const { talks, setTalks, talksNow, toggleTalk, callTalk, changeTalk, figure, noFigure } = useTalks(api);
   const [addNode, setAddNode] = useState(false);
   const [intentTick, setIntentTick] = useState(0);
-  // what the inbox holds: its button on the taskbar lights up (amber unread, red urgent)
-  const [signals, setSignals] = useState<Record<string, Signal>>({});
-  useEffect(() => {
-    let alive = true;
-    api.inboxCounts().then(
-      (c) => {
-        if (!alive) return;
-        const urgent = (c.urgent ?? 0) > 0;
-        setSignals(urgent ? { inbox: "red" } : c.unread > 0 ? { inbox: "amber" } : {});
-      },
-      () => undefined,
-    );
-    return () => {
-      alive = false;
-    };
-  }, [api, ctx.inboxTick]);
+  const waiting = useWaitingCount(api, ctx.inboxTick);
   // the size of the desktop: how many programs fit side by side
   const stage = useRef<HTMLElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -1024,7 +1010,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
           status={status}
           me={ctx.me}
           theme={theme}
-          signals={signals}
+          waiting={waiting}
           nav={single}
           onProgram={(key) => {
             // the single engine's navigation shows the program; nothing is minimised there
