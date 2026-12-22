@@ -13,8 +13,10 @@ from dataclasses import dataclass
 from typing import Any
 
 import jsonschema
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from topcoat_hub.models import AgentProposal
 from topcoat_hub.sheets.edits import apply_edit
 from topcoat_hub.sheets.store import SheetError, SheetStore, stored_text
 
@@ -165,6 +167,21 @@ async def prepare(
     if new == old:
         return Prepared(why=f"{CAPABILITY}: the sheet would stay as it is, nothing would change")
     return Prepared(str(sheet_id), title, digest(old), diff(old, new, title))
+
+
+async def carded(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID | None) -> bool:
+    """Whether this run put a sheet change on a card that still stands (not an expired one)."""
+    found = await db.scalar(
+        select(AgentProposal.id)
+        .where(
+            AgentProposal.user_id == user_id,
+            AgentProposal.task_id == task_id,
+            AgentProposal.kind == SHEET_EDIT,
+            AgentProposal.status != "expired",
+        )
+        .limit(1)
+    )
+    return found is not None
 
 
 async def apply(

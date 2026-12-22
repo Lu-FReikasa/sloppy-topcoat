@@ -194,20 +194,26 @@ The effort offer is a **suggestion, never a switch the hub flips alone**: when a
 serious (it would change a machine, touches a repository, asks about something that went wrong),
 the chat shows a button "check this carefully?", the same mechanism as the existing check offer.
 
-### 3.7 Inbox
+### 3.7 The Overview
 
-Decisions of the maintainer. The **inbox** is where a session starts (on the desk, the letters on
-the tray). It shows what the person has not read yet, each item with the **application** it
-comes from: the result of a hand-over, a finished background run, a proposal waiting for its click,
-a failure, a node that came back.
+**Start › Overview** is where a session starts (#946). It is one page in blocks; an empty block is
+not shown, and when all are empty one line says that nothing is open.
 
-- It is **one list in three groups**: **Decide** (an urgent item that waits for the person: a
-  proposal waiting for its click, a question about the notes, a fix whose drafts keep failing),
-  **Errors** (a failed task or hand-over, a mistake the second look found) and **Results**
-  (everything else). Within a group the newest comes first.
-- A **read item leaves the inbox**. Nothing is filed, pinned or marked (D111): the thing the item
-  is about (the task, the hand-over, the report) stays in its application, which is where the
-  person finds it again. An item can be deleted.
+- **Waits for you**: everything that needs the person's click or answer: proposals of every kind, orders waiting for their release, prepared changes in the Akten, fixes that passed,
+  questions of the memory and of an employee, newest first, and below them failures. A line says what happens ("Hold the Line:
+  remove 3 lines"), not which capability does it. A click opens the card below the line, with the
+  same button and the same checks as everywhere (D15, D83).
+- **Done**: results the person has not read yet. A click opens the thing and marks it read.
+- **Reports of the machines**: one line per topic, to be unfolded.
+
+The hub joins the kinds in one read model (`overview.py`, `GET /api/overview`); nothing is copied,
+so a thing decided elsewhere is gone here. The number beside "Overview" and on the start button is
+the length of the first block, from the same code. The Akten program shows the same list
+("Waiting for you"). The entry of a confidential Akte names only the Akte (D65).
+
+Results, failures and reports are stored as inbox items. A **read item leaves the list**. Nothing is
+filed, pinned or marked (D111): the thing the item is about (the task, the hand-over, the report)
+stays in its application, which is where the person finds it again.
 
 ```
 inbox_items  id, user_id, application, kind, source_type, source_ref, title, summary, ref,
@@ -215,16 +221,15 @@ inbox_items  id, user_id, application, kind, source_type, source_ref, title, sum
 ```
 
 The summary is short and the rest is a reference (a run, a hand-over, a task), never a copy of
-sensitive text: an item from Admin shows what the person may see in the inbox and opens the
+sensitive text: an item from Admin shows what the person may see here and opens the
 application for the rest.
 
 #### Reading and urgent items
 
-- Clicking an item **opens** it and marks it **read**; it leaves the inbox at once.
-- An item carries the tag **urgent** when it needs an action or attention: a proposal waiting
-  for its click, a failure, a stuck task. Opening an urgent item marks it read, but it stays
-  visible (red, in its group) until the matter is **resolved**: the proposal answered, the failure
-  acknowledged or fixed, the task running again.
+- Clicking a result **opens** it and marks it **read**; it leaves the list at once.
+- An item is **urgent** when it needs an action or attention: a failure, a stuck task. It stands
+  under "Waits for you" until the matter is **resolved**: the failure seen ("Seen" on its card) or
+  fixed, the task running again.
 - "Mark all as read" reads everything except what still waits for an action.
 - There are **no marks** (comments, Post-Its, stickers, highlights), **no board** and **no regular
   re-check** of pinned answers any more: D111 replaced D68 and the board of D61. The maintainer did

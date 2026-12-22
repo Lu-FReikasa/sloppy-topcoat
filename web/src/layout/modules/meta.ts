@@ -31,13 +31,12 @@ const page = (
 ): ModuleMeta => ({ id, titleKey, kind: "page", admin: false, view, ...extra });
 
 export const MODULES: readonly ModuleMeta[] = [
-  { id: "page.home", titleKey: "home.title", kind: "page", admin: false },
+  page("page.home", "home.title", "start"),
   page("page.chat", "header.chat", "chat", { props: ["id"] }),
   page("page.chat.research", "workspace.research", "chat"),
   page("page.chat.dev", "workspace.dev", "chat"),
   page("page.chat.admin", "workspace.admin", "chat"),
   page("page.chat.project", "workspace.project", "chat"),
-  page("page.inbox", "inbox.title", "start"),
   { id: "page.incognito", titleKey: "incognito.title", kind: "page", admin: false },
   // D127 V5: talking with the assistant, its own conversations (opened at one by `id`)
   { id: "page.voice", titleKey: "voice.page.title", kind: "page", admin: false, props: ["id"] },
@@ -99,14 +98,59 @@ export function moduleMeta(id: string): ModuleMeta | undefined {
   return BY_ID.get(id);
 }
 
+/** Modules that became part of another one: a saved desktop, a theme and an old link still name them. */
+const MOVED: Readonly<Record<string, string>> = { "page.inbox": "page.home" };
+
+/** The module that shows today what `id` showed when it was written down. */
+export function currentModule(id: string): string {
+  return MOVED[id] ?? id;
+}
+
 export const KNOWN_MODULES: ReadonlySet<string> = new Set(MODULES.map((m) => m.id));
 
 type Props = Record<string, string | number | boolean | null>;
 
+/** Pages no program lists because they are a part of another view, beside the tabs that
+ *  `TAB_OF` (desktop/state.ts) knows: their address opens that view there. */
+const PART_OF: Record<string, { module: string; props: Props }> = {
+  "page.chat.research": { module: "page.chat", props: {} },
+  "page.chat.dev": { module: "page.chat", props: {} },
+  "page.chat.admin": { module: "page.chat", props: {} },
+  "page.chat.project": { module: "page.chat", props: {} },
+  "page.program": { module: "page.settings", props: { section: "apps" } },
+  "page.memory": { module: "page.settings", props: { section: "memory" } },
+  "page.instructions": { module: "page.settings", props: { section: "assistant" } },
+  "page.params": { module: "page.models", props: { tab: "params" } },
+  "page.identity": { module: "layout.workspaces", props: { tab: "identity" } },
+  "page.task_kinds": { module: "page.applications", props: { tab: "task_kinds" } },
+  "page.plugins": { module: "page.applications", props: { tab: "plugins" } },
+};
+
+/** The view that shows a page no program lists, or undefined. */
+export function partOf(id: string): { module: string; props: Props } | undefined {
+  return PART_OF[id];
+}
+
+/** The address of a view by its module (`#/v/file-access`), optionally at one of its tabs or, in
+ *  Settings, at a section. Every module has one; a view that needs to know what to show (a node, a
+ *  model) is opened from its list instead. */
+export function moduleHref(id: string, part?: string): string {
+  return `#/v/${id.replace(/^page\./, "")}${part ? `/${part}` : ""}`;
+}
+
+function viewOfName(name: string, part?: string): { module: string; props: Props } | null {
+  const meta = BY_ID.get(currentModule(`page.${name}`)) ?? BY_ID.get(name);
+  if (!meta || meta.needsProps) return null;
+  const home = PART_OF[meta.id];
+  if (home) return home;
+  if (!part) return { module: meta.id, props: {} };
+  return { module: meta.id, props: { [meta.id === "page.settings" ? "section" : "tab"]: part } };
+}
+
 /** The module and props an address stands for, or null: the workspaces themselves, and the bare
  *  address (`#/`), which names no page and keeps the workspace the person used last. Retired
  *  addresses (bookmarks of pages that became a tab or a section) lead to their new home; an
- *  address nobody knows leads to Start, which says so (`moved`). */
+ *  address nobody knows leads to the Overview, which says so (`moved`). */
 export function routeToModule(route: Route): { module: string; props: Props; moved?: true } | null {
   switch (route.view) {
     case "w":
@@ -114,20 +158,19 @@ export function routeToModule(route: Route): { module: string; props: Props; mov
       return null;
     case "unknown":
       return { module: "page.home", props: {}, moved: true };
-    // the menu of everything is the overview of the applications on Start
+    case "view":
+      return viewOfName(route.name, route.part) ?? { module: "page.home", props: {}, moved: true };
+    // the menu of everything is gone: the Overview
     case "more":
       return { module: "page.home", props: {} };
     case "research":
       return { module: "page.research", props: {} };
     // pages that became a tab of a view or a section of Settings (phase 4)
     case "params":
-      return { module: "page.models", props: { tab: "params" } };
     case "identity":
-      return { module: "layout.workspaces", props: { tab: "identity" } };
     case "memory":
-      return { module: "page.settings", props: { section: "memory" } };
     case "instructions":
-      return { module: "page.settings", props: { section: "assistant" } };
+      return PART_OF[`page.${route.view}`] ?? null;
     case "talk":
       return { module: "page.chat", props: {} };
     case "library": {

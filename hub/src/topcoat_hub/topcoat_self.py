@@ -3,8 +3,8 @@
 Two virtual tools of the hub (no machine behind them, like the notes and the inventory). Unlike
 those they are offered with no node connected too: Topcoat can explain itself on its own.
 
-- ``topcoat.guide`` — what Topcoat can do and where it is in the GUI. Text that ships with the
-  hub build (evidence tag ``doc``).
+- ``topcoat.guide`` — what Topcoat can do and where it is in the GUI. The concepts are text that
+  ships with the hub build (evidence tag ``doc``); the places come from the generated GUI map.
 - ``topcoat.state`` — what is set up right now (evidence tag ``live``): the user's own chats, the
   user's own settings, the connected servers and tools the user may run, and — for an admin only —
   the hub's configuration.
@@ -15,16 +15,20 @@ blackened in what the assistant gets. The user switches the tool per conversatio
 group ``topcoat``; an operator can switch it off for the whole hub (``self_tool_enabled``).
 """
 
+import os
 import re
 import uuid
+from itertools import zip_longest
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import __version__, node_rename, tool_groups
+from topcoat_hub import __version__, gui_map, node_rename, tool_groups
 from topcoat_hub.chat_store import ChatStore
-from topcoat_hub.config import Settings
+from topcoat_hub.config import REPO_ROOT, Settings
+from topcoat_hub.gui_map import GuiMap
 from topcoat_hub.models import (
     SAID_KINDS,
     AgentTask,
@@ -42,6 +46,7 @@ TOPCOAT_NODE = "topcoat"
 TOPCOAT_NODE_ID = uuid.UUID("00000000-0000-4000-8000-00000000a0d3")
 GUIDE_CAPABILITY = "topcoat.guide"
 STATE_CAPABILITY = "topcoat.state"
+PROTO_ROOT = Path(os.environ.get("TOPCOAT_PROTO_ROOT") or REPO_ROOT / "proto")
 
 MAX_CHATS = 30
 MAX_MESSAGES = 40
@@ -88,70 +93,102 @@ def _cut(text: str, limit: int) -> str:
 
 
 # --- what Topcoat can do, as the assistant explains it ----------------------------------------
-# One entry per area: where it is on the desktop (program > view, docs/DESKTOP.md), what it does,
-# what to know. "Program" is the word of the interface for what the code calls a workspace.
-FEATURES: dict[str, dict[str, str]] = {
+# The concepts: what something is and what to know about it. Where it is comes from the generated
+# GUI map (gui_map.py): ``places`` are references into it, so a menu entry that is renamed or gone
+# is never named here (the hub's tests fail on a reference the map does not have). A text says
+# nothing about where to click. ``words``: what else a question about it says, in both languages.
+FEATURES: dict[str, dict[str, Any]] = {
     "desktop": {
         "title": "The desktop and its programs",
-        "where": "the whole page; the taskbar at the bottom",
+        "places": [
+            "shell.nav#desktop.paletteSearch",
+            "shell.windows#desktop.palette",
+            "page.settings#settingsApp.item.look",
+            "page.settings#settingsApp.item.shell",
+        ],
+        "words": (
+            "programs applications windows taskbar theme look appearance colour color programme "
+            "anwendungen fenster aussehen farbe farben farbschema"
+        ),
         "text": (
-            "Topcoat is one desktop with programs: Inbox, Chat, Research, Development, Incognito, "
-            "Administration (admins) and Settings. A program opens, is minimised to the taskbar, "
-            "maximised or closed; open programs stand side by side. Each program has its views on "
-            "the left. Ctrl+K opens the command palette to find any program, view or action by "
-            "name; Ctrl+Enter opens the conversation of the program in front, Alt+1 to 9 the "
-            "programs of the taskbar, Escape minimises. The colour and the look (Terminal or "
-            "Leitstand, the control room) are set in the person's menu at the bottom right."
+            "Topcoat is one desktop with programs. In the desktop client they are windows: a "
+            "program opens, is minimised to the taskbar, maximised or closed, and open programs "
+            "stand side by side. A browser shows the same programs with a navigation at the side. "
+            "Each program has its own views. Ctrl+K finds any program, view, setting or action by "
+            "name."
         ),
     },
     "inbox": {
-        "title": "Inbox and hand-overs",
-        "where": "Start > Inbox, Hand-overs, Tasks",
+        "title": "What waits for the person",
+        "places": ["page.home", "page.handovers"],
+        "words": "inbox notifications waiting news posteingang benachrichtigung meldungen wartet",
         "text": (
-            "What happened and wants to be read: answers of hand-overs, finished background tasks,"
-            " proposals waiting for a click, failures. One list in three groups: decide, errors, "
-            "results. Reading an item takes it out of the inbox unless it is urgent and not "
-            "settled; the thing it is about stays in its program. There is no board, no pinning, "
-            "no filing and no marks on items."
+            "Everything that needs the person's click or answer stands first (proposals, orders to "
+            "release, prepared changes in the cases, fixes to roll out, questions, failures); a "
+            "click on a line opens its card right there. Below it results nobody has read yet, and "
+            "what the machines reported, one line per topic. The number in the navigation counts "
+            "the first block. Reading a result takes it out of the list; the thing it is about "
+            "stays in its program."
         ),
     },
     "chat": {
         "title": "Conversations",
-        "where": "Chat > Conversation (also Research and Development)",
+        "places": ["page.chat", "page.chat#chat.options", "page.archive"],
+        "words": "conversation conversations talk gespräch unterhaltung effort quality",
         "text": (
             "Conversations with a local model, in the program they were started in. Per "
-            "conversation: the effort (quick, balanced, careful: how much trouble the answer "
-            "takes), the way of answering (a flow) and the tools, within what the program allows. "
-            "When a question needs a look at the user's systems the chat runs a read-only check "
-            "with evidence tags and answers from what it found. 'Details' shows the list of "
-            "conversations, models and timings."
+            "conversation: the quality (how much trouble the answer takes) and the tools, within "
+            "what the program allows. When a question needs a look at the user's systems the chat "
+            "runs a read-only check with evidence tags and answers from what it found."
+        ),
+    },
+    "cards": {
+        "title": "Cards: confirming or refusing a change",
+        "places": [
+            "page.chat#proposal.run",
+            "page.chat#proposal.refuse",
+            "page.chat#changes.apply",
+            "page.chat#changes.refuse",
+        ],
+        "words": (
+            "confirm approve approval accept allow decide refuse reject proposal proposals card "
+            "bestätigen genehmigen freigeben erlauben annehmen ablehnen entscheiden karte karten "
+            "vorschlag vorschläge"
+        ),
+        "text": (
+            "The assistant changes nothing by itself. A change it wants to make (an action on a "
+            "machine, a change of a song sheet or of a knowledge page, a file, an entry of a case)"
+            " is a card in the conversation it came from. The card says what will happen, why and "
+            "the way back; nothing runs before the person clicks, and one click covers only what "
+            "the card shows. A written yes in the chat is not the click."
         ),
     },
     "tools": {
         "title": "What each program may use",
-        "where": "Chat, Research, Development > Settings",
+        "places": ["page.settings#settingsApp.item.apps", "page.applications#tab:rights"],
+        "words": "tools permissions werkzeuge werkzeug rechte",
         "text": (
-            "Every program has a ceiling of tool groups set by the admin: Chat and Research the "
-            "notes and the web, Development the workshop and GitHub, Administration the servers "
-            "(Docker, systemd and journal, host health, network, monitors, DNS and certificates, "
-            "identities, Topcoat itself). A conversation may switch tools off, never on beyond the"
-            " ceiling, and grants per user and node still apply. All tools are read-only."
+            "Every program has a ceiling of tool groups set by the admin: the chat and research "
+            "the notes and the web, development the workshop and GitHub, administration the "
+            "servers. A conversation may switch tools off, never on beyond the ceiling, and grants"
+            " per user and node still apply. The tools read; a change is always a card."
         ),
     },
     "handover": {
         "title": "Hand-over between programs",
-        "where": "the link 'Hand over' in a conversation; Inbox > Hand-overs",
+        "places": ["page.chat#chat.handover", "page.handovers"],
+        "words": "handover dossier übergabe übergeben",
         "text": (
             "What a program cannot do it hands to another: the assistant writes a dossier (the "
             "request, a few quotes, what is asked, what was kept back), the person reads it and "
             "sends it; the assistant may propose one itself but never sends it. The answer comes "
-            "back as a short summary in the inbox; details that are private stay in the other "
-            "program."
+            "back as a short summary; details that are private stay in the other program."
         ),
     },
     "incognito": {
         "title": "Incognito",
-        "where": "the program Incognito",
+        "places": ["page.incognito"],
+        "words": "private inkognito privat",
         "text": (
             "Conversations that are never written: no memory, no notes, no tools but the web "
             "(switchable per tab), no row in the database. A tab stays until it is burnt or the "
@@ -160,7 +197,8 @@ FEATURES: dict[str, dict[str, str]] = {
     },
     "tasks": {
         "title": "Tasks (the agent)",
-        "where": "Inbox > Tasks",
+        "places": ["page.tasks"],
+        "words": "agent background aufgabe aufgaben hintergrund",
         "text": (
             "A background run of the agent: it chooses read-only tools, collects evidence and "
             "writes a diagnosis with findings; can be cancelled and continued with fresh limits. A"
@@ -170,7 +208,12 @@ FEATURES: dict[str, dict[str, str]] = {
     },
     "memory": {
         "title": "Memory",
-        "where": "Memory in every program; Settings > Memory for the core and the tags",
+        "places": [
+            "page.settings#settingsApp.item.memory-notes",
+            "page.settings#settingsApp.item.memory-switch",
+            "page.care",
+        ],
+        "words": "remember notes gedächtnis merken erinnern notizen",
         "text": (
             "Every program keeps its own memory; no program reads another's. The core (who the "
             "person is, what they like, how they want answers) is read by all programs. Every "
@@ -184,7 +227,8 @@ FEATURES: dict[str, dict[str, str]] = {
     },
     "knowledge": {
         "title": "Knowledge base",
-        "where": "Research > Knowledge",
+        "places": ["page.knowledge", "page.sources"],
+        "words": "documents folders markdown wissen dokumente ordner",
         "text": (
             "Folders of Markdown files are indexed read-only and searched (hybrid search). Files "
             "that look sensitive are never read. Hits count as doc evidence and can be out of "
@@ -193,22 +237,26 @@ FEATURES: dict[str, dict[str, str]] = {
     },
     "machines": {
         "title": "Machines, models and inventory",
-        "where": "Administration > Nodes, Models",
+        "places": [
+            "page.overview",
+            "page.overview#tab:inventory",
+            "page.models",
+            "page.node#node.computeToggle",
+        ],
+        "words": "node nodes machine server gpu knoten rechner maschine maschinen",
         "text": (
             "A node is a small agent on one machine of the lab. It connects out to the hub (nodes "
             "open no port), reports GPU, memory and models, and loads, unloads and downloads "
-            "models on request; it yields its GPU when a game needs it. Machines lists every node "
-            "live with what runs on it (Inventory tab) and has the button to add a node with a "
-            "pairing code; Models shows the models and which machine does which work. Whether a "
-            "node is a compute node (holds and serves models) or a tool node is a switch, not a "
-            "choice at install time: an admin changes it on the node's page, tab 'Rights & "
-            "capabilities', switch 'Compute node'; topcoat.state (what=nodes) says per node "
-            "whether it can be switched (kind_switchable)."
+            "models on request; it yields its GPU when a game needs it. A node is added with a "
+            "pairing code. Whether a node is a compute node (holds and serves models) or a tool "
+            "node is a switch on the node's page, not a choice at install time; topcoat.state "
+            "(what=nodes) says per node whether it can be switched (kind_switchable)."
         ),
     },
     "identity": {
         "title": "Identity",
-        "where": "Administration > Access & rights > Identity",
+        "places": ["layout.workspaces#tab:identity"],
+        "words": "keycloak groups roles gruppen rollen identität",
         "text": (
             "Who is in which Keycloak group and which group opens which app, read through a tool "
             "node. Only role mappings are visible; composite roles are not expanded."
@@ -216,7 +264,8 @@ FEATURES: dict[str, dict[str, str]] = {
     },
     "chat_policy": {
         "title": "How the chat answers (chat policy)",
-        "where": "Administration > Models > Parameters",
+        "places": ["page.models#chatPolicy.title"],
+        "words": "policy limits turns nachlese regeln grenzen",
         "text": (
             "The chat policy, set per effort (fast, balanced, thorough): how far a check of the "
             "servers may go (turns, tool calls, seconds), whether a second model reads each "
@@ -228,7 +277,8 @@ FEATURES: dict[str, dict[str, str]] = {
     },
     "names": {
         "title": "Names of nodes",
-        "where": "Administration > Nodes > a node's page > Rename",
+        "places": ["page.node#rename.open"],
+        "words": "rename renamed umbenennen umbenannt benenne node knoten",
         "text": (
             "A node gets its name when it is paired (without a name it uses its host name); an "
             "admin can rename it later on the node's page. Use the machine's host name in small "
@@ -240,18 +290,18 @@ FEATURES: dict[str, dict[str, str]] = {
     },
     "settings": {
         "title": "Settings",
-        "where": "Settings > Me, Instructions, Memory; Administration > Models > Parameters",
+        "places": ["page.settings", "page.models#tab:params", "layout.workspaces#tab:people"],
+        "words": "preferences options einstellungen einstellen optionen",
         "text": (
-            "Per person (Settings > Me): form of address, default model, the personal instruction "
-            "text, temperature, effort, memory on or off, the Internet default, the external "
-            "model. Language and colour are in the person's menu. Admins set the hub's models, the"
-            " technical parameters (Administration > Models > Parameters) and the access of people "
-            "(Administration > Access & rights)."
+            "Per person: language and look, form of address, the quality of new chats, the "
+            "personal instruction text, temperature, memory on or off, the Internet default. "
+            "Admins also set the technical parameters of the hub and the access of people."
         ),
     },
     "access": {
         "title": "API access (gateway)",
-        "where": "Administration > Access & rights > API keys",
+        "places": ["layout.workspaces#tab:keys"],
+        "words": "api key keys openai gateway schlüssel",
         "text": (
             "The hub speaks the OpenAI-compatible /v1 API (models and chat completions) and routes"
             " a request to a node that has the model. Access works with API keys created there; a "
@@ -260,7 +310,11 @@ FEATURES: dict[str, dict[str, str]] = {
     },
     "instructions": {
         "title": "Instructions",
-        "where": "Settings > Instructions",
+        "places": [
+            "page.settings#settingsApp.item.assistant-rules",
+            "page.settings#settingsApp.item.assistant-proposals",
+        ],
+        "words": "rules style regeln stil anweisungen",
         "text": (
             "The assistant's standing rules about the user and the lab, built from the user's "
             "answers and proposals the assistant makes; proposals wait for the user's decision."
@@ -268,12 +322,13 @@ FEATURES: dict[str, dict[str, str]] = {
     },
     "security": {
         "title": "Safety rules",
-        "where": "everywhere",
+        "places": ["page.chat#proposal.run", "page.file-access"],
+        "words": "security safe safety sicherheit sicher",
         "text": (
             "Nodes run only named, schema-checked actions from a list the hub assigns; no remote "
             "shell. All traffic is TLS. Every personal row is tied to its user. The assistant "
-            "reads only; a change needs the user's click on one concrete action. Anything sent to "
-            "an external model goes through redaction first and, by default, asks first."
+            "reads only; a change needs the user's click on what the card shows. The hub calls no "
+            "external language model."
         ),
     },
 }
@@ -282,21 +337,33 @@ GUIDE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
     "properties": {
+        "question": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "where to find or do something, in the person's words",
+        },
+        "label": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "the name of a button, field, tab or view: does it exist, and where",
+        },
         "topic": {
             "type": "string",
             "maxLength": 40,
             "description": "one of: "
             + ", ".join(FEATURES)
-            + "; empty = the list of all topics; all = every topic in full",
+            + "; empty = the list of all topics and views; all = every topic in full",
         },
     },
 }
 GUIDE_DESCRIPTION = (
-    "What Topcoat itself can do and where each function is in the GUI (menu entries, switches, "
-    "limits). Use it to explain Topcoat to the user, to say where to click, and before claiming "
-    "that Topcoat cannot do something. Without a topic it lists every topic with one line. It is "
-    "the documentation that ships with this hub version, so for what is set up right now use "
-    "topcoat.state. It changes nothing."
+    "What Topcoat itself can do and where each function is in the GUI. For 'where is' and 'how do "
+    "I' give the question: it returns the places that fit, each with the name of the button or "
+    "field in English and German, the way to it and a link. Give a label to check that a button "
+    "or view of that name exists: the names come from the GUI itself; name no button that is not "
+    "found. A topic explains a concept. Without input it lists the "
+    "topics and the views. It is the documentation that ships with this hub version, so for what "
+    "is set up right now use topcoat.state. It changes nothing."
 )
 
 STATE_WHATS = (
@@ -462,23 +529,88 @@ def _ok(output: Any) -> dict[str, Any]:
     return {"ok": True, "output": output, "at": None, "bytes": len(str(output))}
 
 
-def guide(topic: str) -> dict[str, Any]:
+def _topic(key: str, gui: GuiMap) -> dict[str, Any]:
+    entry = FEATURES[key]
+    return {
+        "topic": key,
+        "title": entry["title"],
+        "where": "; ".join(gui.way(ref) for ref in entry["places"]),
+        "text": entry["text"],
+    }
+
+
+def guide(topic: str = "", gui: GuiMap | None = None) -> dict[str, Any]:
+    """A concept in full, all of them, or the list with the views of the GUI."""
+    gui = gui or gui_map.load(PROTO_ROOT)
     topic = topic.strip().lower()
     if not topic:
         return {
             "version": __version__,
-            "topics": [
-                {"topic": k, "title": v["title"], "where": v["where"]} for k, v in FEATURES.items()
-            ],
+            "topics": {k: v["title"] for k, v in FEATURES.items()},
+            "views": gui.overview(),
         }
     if topic == "all":  # every topic in full (a check of the documentation reads them at once)
-        return {"version": __version__, "topics": [{"topic": k, **v} for k, v in FEATURES.items()]}
-    entry = FEATURES.get(topic)
-    if entry is None:
+        return {"version": __version__, "topics": [_topic(k, gui) for k in FEATURES]}
+    if topic not in FEATURES:
         raise ToolError(
-            422, "invalid_input", f"unknown topic; use one of: {', '.join(FEATURES)}, or all"
+            422,
+            "invalid_input",
+            f"unknown topic; use one of: {', '.join(FEATURES)}, or all. To find a place in the "
+            "GUI give a question or a label instead",
         )
-    return {"version": __version__, "topic": topic, **entry}
+    return {"version": __version__, **_topic(topic, gui)}
+
+
+def guide_label(label: str, gui: GuiMap) -> dict[str, Any]:
+    """Whether the GUI has something of this name, and where."""
+    places = gui.label(label)
+    if not places:
+        return {
+            "version": __version__,
+            "found": False,
+            "label": label,
+            "note": (
+                "not found: no view, tab, button or field has this fixed name; a name that comes "
+                "from the data (a look, a persona, a flow, a machine) is not listed here"
+            ),
+            "similar": [p.shown() for p in gui.search(label, limit=3)],
+        }
+    out: dict[str, Any] = {
+        "version": __version__,
+        "found": True,
+        "places": [p.shown() for p in places[: gui_map.MAX_PLACES]],
+    }
+    if len(places) > gui_map.MAX_PLACES:
+        out["further_places"] = len(places) - gui_map.MAX_PLACES
+    if places[0].kind == "view":
+        out["controls"] = gui.controls_of(places[0].view)
+    return out
+
+
+def guide_question(question: str, gui: GuiMap) -> dict[str, Any]:
+    """The places that fit a question: those of the concept it is about and those whose name in
+    the GUI fits, in turn (either alone misses questions the other one answers)."""
+    asked = set(gui_map.words(question))
+    hits = {
+        k: sum(any(gui_map.alike(a, w) for w in gui_map.words(f"{k} {v['words']}")) for a in asked)
+        for k, v in FEATURES.items()
+    }
+    best = max(hits, key=lambda k: hits[k])
+    about = [gui.place(ref) for ref in FEATURES[best]["places"]] if hits[best] else []
+    turns = zip_longest(about, gui.search(question))
+    places = list(dict.fromkeys(p for pair in turns for p in pair if p))
+    if not places:
+        return {
+            "version": __version__,
+            "found": False,
+            "note": "not found: nothing in the GUI fits this question; say so, name no button",
+            "topics": list(FEATURES),
+        }
+    out: dict[str, Any] = {"version": __version__, "found": True}
+    if hits[best]:
+        out["about"] = f"{FEATURES[best]['title']}: {FEATURES[best]['text']}"
+    out["places"] = [p.shown() for p in places[: gui_map.MAX_PLACES]]
+    return out
 
 
 class TopcoatService:
@@ -520,10 +652,16 @@ class TopcoatService:
         if unknown:
             raise ToolError(422, "invalid_input", f"unknown input: {', '.join(sorted(unknown))}")
         for key, val in tool_input.items():
-            if not isinstance(val, str) or len(val) > 100:
+            limit = max(100, schema["properties"][key].get("maxLength", 100))
+            if not isinstance(val, str) or len(val) > limit:
                 raise ToolError(422, "invalid_input", f"{key} must be a short text")
         if capability == GUIDE_CAPABILITY:
-            return _ok(guide(tool_input.get("topic", "")))
+            gui = gui_map.load(self.settings.proto_root)
+            if tool_input.get("label", "").strip():
+                return _ok(guide_label(tool_input["label"], gui))
+            if tool_input.get("question", "").strip():
+                return _ok(guide_question(tool_input["question"], gui))
+            return _ok(guide(tool_input.get("topic", ""), gui))
         if capability != STATE_CAPABILITY:
             raise ToolError(404, "unknown_capability", f"no such capability: {capability}")
         what = tool_input.get("what", "")
