@@ -70,7 +70,11 @@ export function FilesPage({
   const [readerError, setReaderError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  // what the last "Try again" found out, and about which node
+  const [checked, setChecked] = useState<{
+    node: string;
+    text: string;
+  } | null>(null);
   const [wanted, setWanted] = useState<ShowRequest | null>(null);
   const markRef = useRef<HTMLDivElement | null>(null);
 
@@ -108,7 +112,8 @@ export function FilesPage({
   const problem = (tree?.key === key ? tree.problem : null) ?? failure;
   // without its node there is nothing to load: say so instead of waiting
   const offline =
-    (node !== undefined && !node.connected) || problem?.offline === true;
+    (repo !== undefined && node !== undefined && !node.connected) ||
+    problem?.offline === true;
 
   const run = useCallback(
     async (
@@ -127,12 +132,15 @@ export function FilesPage({
         ...input,
       });
       if (!r.ok) {
-        const message = r.error?.message ?? r.error?.code ?? t("files.failed");
+        const gone = r.error?.code === "node_offline";
+        const message = gone
+          ? t("errors.node_offline")
+          : (r.error?.message ?? r.error?.code ?? t("files.failed"));
         return {
           ok: false,
           message,
           notCloned: /not cloned yet/i.test(message),
-          offline: r.error?.code === "node_offline",
+          offline: gone,
         };
       }
       return { ok: true, out: (r.output ?? {}) as Record<string, unknown> };
@@ -168,6 +176,7 @@ export function FilesPage({
       after = next;
     }
     setTree({ key: listed, files: all, problem: null });
+    setChecked(null); // it is back: the next time offline starts without an old check
   }, [run, nodeId, repoKey]);
   useEffect(() => {
     // fetched after this render, not inside it; an answer for an earlier repository is ignored
@@ -175,14 +184,31 @@ export function FilesPage({
     void Promise.resolve().then(loadTree);
   }, [loadTree]);
 
+  // The hub refused although the list calls the node connected (a session that is not ready yet, or
+  // a drop the list has not heard of). `connected` may never change then, so each new report of the
+  // node asks once more.
+  const reported = useRef(node);
+  useEffect(() => {
+    const before = reported.current;
+    if (before === node) return;
+    reported.current = node;
+    const stayed =
+      before?.id === node?.id && before?.connected && node?.connected;
+    if (stayed && problem?.offline && !checking)
+      void Promise.resolve().then(loadTree);
+  }, [node, problem, checking, loadTree]);
+
   /** Asks for the node again. A node that is back changes `nodes`, and its tree loads by itself. */
   async function retry() {
     if (checking) return;
     setChecking(true);
     const answered = await refreshNodes();
+    const time = new Date().toLocaleTimeString(i18n.resolvedLanguage);
+    setChecked({
+      node: node?.id ?? "",
+      text: answered ? t("files.checkedAt", { time }) : t("files.failed"),
+    });
     if (nodeId) await loadTree(); // the list called it connected: only a call can tell
-    if (answered)
-      setCheckedAt(new Date().toLocaleTimeString(i18n.resolvedLanguage));
     setChecking(false);
   }
 
@@ -422,18 +448,15 @@ export function FilesPage({
       </header>
       {offline && node && (
         <div className="files-offline" role="status">
-          <p>
-            {t("files.nodeOffline", { name: node.name })}
-            {checkedAt && (
-              <span className="muted">
-                {" "}
-                {t("files.checkedAt", { time: checkedAt })}
-              </span>
+          <p>{t("files.nodeOffline", { name: node.name })}</p>
+          <div className="files-retry">
+            <button type="button" onClick={() => void retry()}>
+              {checking ? t("files.checking") : t("files.retry")}
+            </button>
+            {checked?.node === node.id && (
+              <span className="muted">{checked.text}</span>
             )}
-          </p>
-          <button type="button" onClick={() => void retry()}>
-            {checking ? t("files.checking") : t("files.retry")}
-          </button>
+          </div>
         </div>
       )}
       {problem && !problem.offline && (
@@ -455,8 +478,11 @@ export function FilesPage({
           )}
         </p>
       )}
-      <div className="files-panes" hidden={offline && !reader}>
-        <div className="files-treepane">
+      <div
+        className={`files-panes${offline ? " files-reader-only" : ""}`}
+        hidden={offline && !reader}
+      >
+        <div className="files-treepane" hidden={offline}>
           <input
             type="search"
             className="files-filter"

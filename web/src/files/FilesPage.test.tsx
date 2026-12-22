@@ -42,6 +42,11 @@ const LISTED = () =>
     capability: "repo.list",
     output: { files: ["README.md", "src/main.py"] },
   });
+const refused = () =>
+  jsonResponse(
+    { detail: { code: "node_offline", message: "node is not connected" } },
+    409,
+  );
 const ROUTES = {
   "GET /api/dev/repos": { repos: [REPO], modes: [], templates: [] },
   "POST /api/nodes/n1/capabilities/repo.list": LISTED,
@@ -124,17 +129,7 @@ describe("FilesPage", () => {
     const mock = mockFetch({
       ...ROUTES,
       "POST /api/nodes/n1/capabilities/repo.list": () =>
-        gone
-          ? jsonResponse(
-              {
-                detail: {
-                  code: "node_offline",
-                  message: "node is not connected",
-                },
-              },
-              409,
-            )
-          : LISTED(),
+        gone ? refused() : LISTED(),
     });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     requestShow({ path: "README.md", from: 5, to: 7 });
@@ -152,5 +147,99 @@ describe("FilesPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Erneut versuchen" }));
     expect(await screen.findByText("line 6")).toBeTruthy();
     expect(screen.queryByText(/ist offline/)).toBeNull();
+  });
+
+  it("loads by itself when a node the list calls connected answers again", async () => {
+    let gone = true;
+    const mock = mockFetch({
+      ...ROUTES,
+      "POST /api/nodes/n1/capabilities/repo.list": () =>
+        gone ? refused() : LISTED(),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const lists = () =>
+      mock.calls.filter((c) => c.url.includes("repo.list")).length;
+    // each report of the node is a new object, still connected
+    const page = () => (
+      <FilesPage
+        api={api}
+        nodes={[{ ...NODE }]}
+        refreshNodes={async () => true}
+      />
+    );
+    const { rerender } = render(page());
+    await screen.findByText(/ist offline/);
+    expect(lists()).toBe(1); // a refusal alone does not ask again and again
+
+    gone = false;
+    rerender(page());
+    expect(await screen.findByText("README.md")).toBeTruthy();
+    rerender(page());
+    await screen.findByText("README.md");
+    expect(lists()).toBe(2); // and a tree that is there is not loaded for every report
+  });
+
+  it("says when the check itself failed", async () => {
+    const mock = mockFetch(ROUTES);
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(
+      <FilesPage
+        api={api}
+        nodes={[{ ...NODE, connected: false }]}
+        refreshNodes={async () => false}
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Erneut versuchen" }),
+    );
+    expect(await screen.findByText("Das hat nicht geklappt.")).toBeTruthy();
+    expect(screen.queryByText(/Zuletzt geprüft/)).toBeNull();
+  });
+
+  it("hides the tree but keeps an open file while the node is offline, and forgets the old check", async () => {
+    const mock = mockFetch(ROUTES);
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const page = (connected: boolean) => (
+      <FilesPage
+        api={api}
+        nodes={[{ ...NODE, connected }]}
+        refreshNodes={async () => true}
+      />
+    );
+    const { rerender } = render(page(true));
+    fireEvent.click(await screen.findByText("README.md"));
+    await screen.findByText("line 6");
+
+    rerender(page(false));
+    expect(screen.queryByRole("tree")).toBeNull();
+    expect(screen.getByText("line 6")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Erneut versuchen" }));
+    await screen.findByText(/Zuletzt geprüft um/);
+
+    rerender(page(true));
+    expect(await screen.findByRole("tree")).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(
+        mock.calls.filter((c) => c.url.includes("repo.list")),
+      ).toHaveLength(2),
+    );
+    await screen.findAllByTestId("files-row");
+    rerender(page(false));
+    await screen.findByText(/ist offline/);
+    expect(screen.queryByText(/Zuletzt geprüft/)).toBeNull();
+  });
+
+  it("says in the person's language that the node left when a file is opened", async () => {
+    const mock = mockFetch({
+      ...ROUTES,
+      "POST /api/nodes/n1/capabilities/repo.read": refused,
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(
+      <FilesPage api={api} nodes={[NODE]} refreshNodes={async () => true} />,
+    );
+    fireEvent.click(await screen.findByText("README.md"));
+    expect(await screen.findByText("Der Node ist offline.")).toBeTruthy();
+    expect(screen.queryByText("node is not connected")).toBeNull();
   });
 });

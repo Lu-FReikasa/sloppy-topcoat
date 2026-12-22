@@ -18,14 +18,15 @@
   margin: 0;
   font-size: 1rem;
 }
-.files-offline {
+.files-offline p {
+  margin: 0 0 0.5rem;
+}
+/* the button first: what the check found stands behind it, so it does not move under the pointer */
+.files-retry {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
-}
-.files-offline p {
-  margin: 0;
 }
 .files-panes {
   display: grid;
@@ -34,7 +35,11 @@
   flex: 1;
   min-height: 0;
 }
-.files-panes[hidden] {
+.files-panes.files-reader-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+.files-panes[hidden],
+.files-treepane[hidden] {
   display: none;
 }
 @media (max-width: 40rem) {
