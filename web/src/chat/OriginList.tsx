@@ -16,7 +16,8 @@ export function originLabel(t: TFunction, o: AnswerOrigin): string {
     : t(`origins.${o.from}`);
 }
 
-const isAddress = (item: string): boolean => /^https?:\/\//.test(item);
+/** An address the hub cut ("…") leads nowhere: it stays text. */
+const isAddress = (item: string): boolean => /^https?:\/\/.*[^…]$/.test(item);
 
 /** Where the statements of an answer come from, under it instead of as marks inside it. */
 export function OriginList({ origins }: { origins: readonly AnswerOrigin[] }) {

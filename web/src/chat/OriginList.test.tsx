@@ -41,6 +41,12 @@ describe("OriginList", () => {
     expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["https://example.org/a"]);
   });
 
+  it("does not link an address the hub cut", () => {
+    render(<OriginList origins={[{ from: "web", items: ["https://example.org/a-long-pa…"], more: 0 }]} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("https://example.org/a-long-pa…")).toBeTruthy();
+  });
+
   it("shows nothing where the hub listed nothing, and nothing under a report card", () => {
     const { container } = render(<OriginList origins={originsOf(answer({ report: null }))} />);
     expect(container.innerHTML).toBe("");
