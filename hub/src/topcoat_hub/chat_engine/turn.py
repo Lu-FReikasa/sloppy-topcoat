@@ -143,6 +143,8 @@ class Turn:
     accepted_question: str = ""
     # a "ja bitte" to an offer to explain: answered without a check, told what the yes agreed to
     accepted_hint: str = ""
+    # the routing decision: the answer needs a look at what is stored here (secretary.Route.looks)
+    looks: bool = False
     # where the conversation was started (a desktop window, conversation_context.py)
     context: dict[str, Any] | None = None
     # the state-changing actions this user may have proposed in this conversation's scope

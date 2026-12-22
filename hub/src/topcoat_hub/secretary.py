@@ -95,7 +95,7 @@ def routing_schema(desk: Any = None) -> dict[str, Any]:
     form: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "action": {"enum": ["answer", "hand_on", "status"]},
+            "action": {"enum": ["answer", "look", "hand_on", "status"]},
             "to": {"enum": to or ["none"]},
             "topic": {"type": "string", "maxLength": TOPIC_CHARS},
             "questions": {
@@ -134,11 +134,13 @@ def routing_prompt(desk: Any = None) -> str:
         lines.append(f"- {key}: {c.purpose('en')} Typical tasks: {tasks}.")
     lines += [
         "",
-        'You read yourself, so this is always "answer" and never handed on: whether you can see or '
-        "read something, what stands in a sheet, an Akte, a task, a note, the wiki or this "
-        "conversation.",
+        "You can look things up yourself in what is stored here: chord sheets, Akten with their "
+        "topics and tasks, notes, the wiki. To see, find, read, list or explain one of these is "
+        '"look", never handed on, and never answered from memory.',
         "",
-        'Answer with one JSON object. "action": "answer" when you can answer from what you know, '
+        'Answer with one JSON object. "action": "look" when the answer needs something stored '
+        'here (see above); "answer" when you can answer from what you know or from this '
+        "conversation, "
         "or when the task would change something (the conversation then prepares it as an order "
         "that waits for the person's click, D142); "
         '"hand_on" when an employee\'s contract covers the task and it only reads; "status" when '
@@ -157,7 +159,7 @@ def routing_prompt(desk: Any = None) -> str:
 
 @dataclass(frozen=True)
 class Route:
-    action: str  # answer | hand_on
+    action: str  # answer | look | hand_on | status
     to: str = ""
     topic: str = ""
     questions: tuple[str, ...] = ()
@@ -174,6 +176,12 @@ class Route:
     @property
     def hands_on(self) -> bool:
         return self.action == "hand_on" and self.to in targets() and bool(self.topic.strip())
+
+    @property
+    def looks(self) -> bool:
+        """The answer needs a look at what is stored here, before anything is said (live
+        2026-12-22: four sheets were named from memory, and the one asked for "did not exist")."""
+        return self.action == "look"
 
     @property
     def asks_status(self) -> bool:
