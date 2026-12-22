@@ -81,9 +81,10 @@ type Server struct {
 	next  int
 	procs map[int]*process
 	ports map[int]time.Time // handed out by /port, not used by a start yet
-	// starting counts starts past the checks whose process is not in procs yet: MaxProcesses
-	// holds for concurrent starts too.
-	starting int
+	// starting has the ports of starts past the checks whose process is not in procs yet:
+	// MaxProcesses holds for concurrent starts too.
+	starting map[int]struct{}
+	listen   func() (net.Listener, error) // on a free port the system picks (tests use a fake)
 }
 
 type process struct {
@@ -108,7 +109,9 @@ func New(opts Options) (*Server, error) {
 	if opts.Memory == nil {
 		opts.Memory = memory
 	}
-	return &Server{opts: opts, log: opts.Logger, procs: map[int]*process{}, ports: map[int]time.Time{}}, nil
+	return &Server{opts: opts, log: opts.Logger, procs: map[int]*process{}, ports: map[int]time.Time{},
+		starting: map[int]struct{}{},
+		listen:   func() (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") }}, nil
 }
 
 // Handler is the part's HTTP API (served on its Unix socket only), with the status path of parts.
@@ -152,23 +155,56 @@ func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) port(w http.ResponseWriter, _ *http.Request) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	port, err := s.newPort()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	_ = ln.Close()
+	writeJSON(w, map[string]int{"port": port})
+}
+
+// newPort picks a free port no other start holds. The system only knows the ports something listens
+// on: it may name one again that was handed out a moment ago, or that a llama-server which is still
+// starting has not bound yet.
+func (s *Server) newPort() (int, error) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	now := time.Now()
 	for p, at := range s.ports {
 		if now.Sub(at) > time.Minute {
 			delete(s.ports, p)
 		}
 	}
-	s.ports[port] = now
-	s.mu.Unlock()
-	writeJSON(w, map[string]int{"port": port})
+	for {
+		ln, err := s.listen()
+		if err != nil {
+			return 0, err
+		}
+		// open until a port is found, so that the system does not name this one again
+		defer func() { _ = ln.Close() }()
+		port := ln.Addr().(*net.TCPAddr).Port
+		if !s.held(port) {
+			s.ports[port] = now
+			return port, nil
+		}
+	}
+}
+
+// held says whether a start has the port: one still to come, one in flight or a server. The caller
+// holds s.mu.
+func (s *Server) held(port int) bool {
+	if _, ok := s.ports[port]; ok {
+		return true
+	}
+	if _, ok := s.starting[port]; ok {
+		return true
+	}
+	for _, p := range s.procs {
+		if p.port == port {
+			return true
+		}
+	}
+	return false
 }
 
 // StartRequest is POST /start.
@@ -204,7 +240,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	if len(s.procs)+s.starting >= MaxProcesses {
+	if len(s.procs)+len(s.starting) >= MaxProcesses {
 		s.mu.Unlock()
 		s.refuse(w, "start", fmt.Errorf("the part runs %d servers already", MaxProcesses))
 		return
@@ -217,12 +253,12 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	delete(s.ports, port)
 	s.next++
 	id := s.next
-	s.starting++
+	s.starting[port] = struct{}{}
 	s.mu.Unlock()
 	started := false
 	defer func() {
 		s.mu.Lock()
-		s.starting--
+		delete(s.starting, port)
 		s.mu.Unlock()
 		if !started {
 			_ = os.Remove(keyFile)

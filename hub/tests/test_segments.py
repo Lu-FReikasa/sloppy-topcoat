@@ -204,6 +204,8 @@ def test_what_the_running_summary_does_not_cover_yet_is_handed_over_as_it_was_sa
 def test_the_work_state_of_a_chat_tells_what_the_background_still_does(
     client: TestClient, world
 ) -> None:
+    # the summary after the answer would run beside this test: the states are set by hand here
+    client.app.state.settings.chat_digest_enabled = False
     conv = new_conv(client)
     chat_once(client, "Wo läuft Plex?", conv)
     digester = client.app.state.digester
@@ -212,7 +214,6 @@ def test_the_work_state_of_a_chat_tells_what_the_background_still_does(
     def state() -> str:
         return client.get(f"/api/conversations/{conv}/background", headers=AUTH).json()["state"]
 
-    digester._pending.pop(cid, None)  # a chat queued after the answer is not what is looked at
     assert state() == "idle"
     digester._active[cid] = A_ID
     assert state() == "running"

@@ -428,6 +428,119 @@ func TestConcurrentStartsStayWithinMaxProcesses(t *testing.T) {
 	}
 }
 
+// fakeListener is a listener on a port the test names; nothing is bound.
+type fakeListener struct {
+	net.Listener
+	port int
+}
+
+func (l fakeListener) Addr() net.Addr { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: l.port} }
+func (l fakeListener) Close() error   { return nil }
+
+// The system names a port again as soon as nothing listens on it: the part must not hand out one
+// that another start still has, from the hand-out until its server is gone (#586).
+func TestAPortIsHandedOutToOneStartOnly(t *testing.T) {
+	f := setup(t)
+	var named []int // what the system names next
+	f.srv.listen = func() (net.Listener, error) {
+		if len(named) == 0 {
+			return nil, errors.New("no port left")
+		}
+		p := named[0]
+		named = named[1:]
+		return fakeListener{port: p}, nil
+	}
+	want := func(when string, port int, names ...int) {
+		t.Helper()
+		named = names
+		if got, err := f.client.FreePort(); err != nil || got != port {
+			t.Fatalf("%s: got port %d (%v), want %d", when, got, err, port)
+		}
+	}
+	entered, gate := make(chan struct{}), make(chan struct{})
+	f.srv.opts.Start = func(context.Context, string, []string, string, io.Writer) (proc.Process, error) {
+		close(entered)
+		<-gate
+		return &fakeServer{srv: &http.Server{}, done: make(chan struct{})}, nil // has not bound its port
+	}
+
+	want("the first", 40001, 40001)
+	want("handed out, not started", 40002, 40001, 40001, 40002)
+
+	type result struct {
+		p   proc.Process
+		err error
+	}
+	started := make(chan result, 1)
+	key := nodeKey(t)
+	go func() {
+		p, err := f.client.Starter()(context.Background(), f.bin, f.args(40001, key), "", io.Discard)
+		started <- result{p, err}
+	}()
+	select {
+	case <-entered:
+	case r := <-started:
+		t.Fatalf("the start ended early: %v", r.err)
+	}
+	want("start in flight", 40003, 40001, 40003)
+	close(gate)
+	r := <-started
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	want("server running, port not bound yet", 40004, 40001, 40004)
+
+	if err := r.p.Stop(time.Second); err != nil {
+		t.Fatal(err)
+	}
+	<-r.p.Done() // the node has seen the end
+	want("server gone", 40001, 40001)
+}
+
+// A start that fails gives its port back, and a search that finds no port ends with an error, keeps
+// nothing open and does not block the next one.
+func TestAPortComesBackAfterAFailedStartOrSearch(t *testing.T) {
+	f := setup(t)
+	open, left := 0, 0 // listeners not closed yet; how many more the system gives
+	f.srv.listen = func() (net.Listener, error) {
+		if left == 0 {
+			return nil, errors.New("no port left")
+		}
+		left--
+		open++
+		return countedListener{fakeListener{port: 40001}, &open}, nil
+	}
+	f.srv.opts.Start = func(context.Context, string, []string, string, io.Writer) (proc.Process, error) {
+		return nil, errors.New("does not run")
+	}
+	key := nodeKey(t)
+	for _, when := range []string{"the first", "after a failed start"} {
+		left = 1
+		if got, err := f.client.FreePort(); err != nil || got != 40001 {
+			t.Fatalf("%s: got port %d (%v)", when, got, err)
+		}
+		left = 3 // the system has only the port that is handed out
+		if got, err := f.client.FreePort(); err == nil || !strings.Contains(err.Error(), "no port left") {
+			t.Fatalf("%s: got port %d (%v) with none left", when, got, err)
+		}
+		if open != 0 {
+			t.Fatalf("%s: %d listeners stay open", when, open)
+		}
+		if _, err := f.client.Starter()(context.Background(), f.bin, f.args(40001, key), "", io.Discard); err == nil ||
+			!strings.Contains(err.Error(), "does not run") {
+			t.Fatalf("%s: the start: %v", when, err)
+		}
+	}
+}
+
+// countedListener counts down when it is closed.
+type countedListener struct {
+	fakeListener
+	open *int
+}
+
+func (l countedListener) Close() error { *l.open--; return nil }
+
 // skipOffLinux: the part runs only in a Linux container and runner.part is a unix:///path socket;
 // a Windows node never drives one (its temp paths are no such URL, and bind fails on long ones).
 func skipOffLinux(t *testing.T) {

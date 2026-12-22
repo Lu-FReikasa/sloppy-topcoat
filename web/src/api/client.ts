@@ -8,7 +8,11 @@ import type {
   SheetPatch,
   SheetResearchJob,
   SheetSummary,
+  SheetScopeState,
+  SheetVersion,
+  SheetVersionDetail,
   SheetViewParams,
+  TrashedSheet,
 } from "../sheets/types";
 import type { ThemeManifest } from "../desktop/theme";
 import type { AktenBoard, TurnFiling } from "../akten/types";
@@ -770,6 +774,79 @@ export class ApiClient {
     );
   }
 
+  /** Every version of a sheet, newest first, without the texts. */
+  sheetHistory(id: string): Promise<{ versions: SheetVersion[] }> {
+    return this.request<{ versions: SheetVersion[] }>(
+      "GET",
+      `/api/sheets/${encodeURIComponent(id)}/history`,
+    );
+  }
+
+  /** One version with its text and what changed to it from `against` (left out: the one before). */
+  sheetVersion(
+    id: string,
+    number: number,
+    against?: number,
+  ): Promise<SheetVersionDetail> {
+    const qs = against === undefined ? "" : `?against=${against}`;
+    return this.request<SheetVersionDetail>(
+      "GET",
+      `/api/sheets/${encodeURIComponent(id)}/history/${number}${qs}`,
+    );
+  }
+
+  /** The sheet says again what it said in that version. `baseVersion`: the newest one shown. */
+  sheetRestore(
+    id: string,
+    number: number,
+    baseVersion: number,
+  ): Promise<SheetDetail> {
+    return this.request<SheetDetail>(
+      "POST",
+      `/api/sheets/${encodeURIComponent(id)}/history/${number}/restore`,
+      { base_version: baseVersion },
+    );
+  }
+
+  /** The person's scope for sheet changes (D150). */
+  sheetScope(): Promise<SheetScopeState> {
+    return this.request<SheetScopeState>("GET", "/api/sheet-scope");
+  }
+
+  /** The click that gives it. */
+  async giveSheetScope(): Promise<SheetScopeState> {
+    return this.request<SheetScopeState>(
+      "POST",
+      "/api/sheet-scope",
+      undefined,
+      await this.card("sheet_scope", "sheets"),
+    );
+  }
+
+  revokeSheetScope(): Promise<SheetScopeState> {
+    return this.request<SheetScopeState>("POST", "/api/sheet-scope/revoke");
+  }
+
+  sheetTrash(): Promise<{ sheets: TrashedSheet[] }> {
+    return this.request<{ sheets: TrashedSheet[] }>("GET", "/api/sheets/trash");
+  }
+
+  /** Undo a deletion. */
+  sheetUndelete(id: string): Promise<SheetDetail> {
+    return this.request<SheetDetail>(
+      "POST",
+      `/api/sheets/trash/${encodeURIComponent(id)}/restore`,
+    );
+  }
+
+  /** Delete a sheet of the trash for good, with its history. */
+  sheetPurge(id: string): Promise<void> {
+    return this.request<void>(
+      "DELETE",
+      `/api/sheets/trash/${encodeURIComponent(id)}`,
+    );
+  }
+
   /** The sheet against one of its sources (by index) or another sheet of the person (an older or
    *  newer version of the song): what differs from `id` to the other. */
   sheetCompare(
@@ -1381,7 +1458,8 @@ export class ApiClient {
     );
   }
 
-  /** Send a message and stream the answer. Aborting `signal` is the stop button. */
+  /** Send a message and stream the answer. Aborting `signal` only stops reading: the hub goes on
+   *  (`stopAnswer`, `stopConversation`). */
   sendMessage(
     id: string,
     content: string,
@@ -1450,6 +1528,15 @@ export class ApiClient {
     return this.request<ChatMessage>(
       "POST",
       `/api/chat/messages/${messageId}/stop`,
+    );
+  }
+
+  /** Stop the answer of a conversation for a reader that does not know its message yet (a model
+   *  loads, the prompt is read). 409 `not_running` while the hub has not registered it. */
+  stopConversation(id: string): Promise<{ stopped: boolean }> {
+    return this.request<{ stopped: boolean }>(
+      "POST",
+      `/api/conversations/${encodeURIComponent(id)}/stop`,
     );
   }
 

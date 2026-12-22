@@ -18,7 +18,7 @@ export interface Target {
   props: Record<string, string>;
 }
 
-/** One thing that waits for the person (hub GET /api/overview). `title` says what the click does,
+/** One thing that is open for the person (hub GET /api/overview). `title` says what the click does,
  *  in the person's language; the thing itself stands under the field of its `kind`. */
 export interface WaitingItem {
   kind:
@@ -106,7 +106,12 @@ export interface RunningData {
 }
 
 export interface OverviewData {
+  /** What holds work up: a card, a question back, a finished change. The only group with a number. */
   waiting: WaitingItem[];
+  /** Failures and reminders, until they were seen. */
+  notices: WaitingItem[];
+  /** The offer of a new case, what the memory asks: nothing waits for an answer. */
+  suggestions: WaitingItem[];
   done: InboxItem[];
   reports: ReportTopic[];
 }

@@ -5,6 +5,7 @@ into them — a search query or a URL leaves the network, so it never carries pr
 The node enforces the other half (no private addresses, only http/https, size limits)."""
 
 import re
+import uuid
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -13,7 +14,7 @@ from urllib.parse import urlsplit, urlunsplit
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import screen_reads
+from topcoat_hub import internal_names, screen_reads
 from topcoat_hub.config import Settings
 from topcoat_hub.models import Node, User
 from topcoat_hub.redaction import private_kinds
@@ -34,21 +35,30 @@ MAX_IMAGE_SEARCHES = 3  # per run
 # the network like a web.fetch, so it is held to the same origin rule
 REPORT_IMAGE = "research.report.image"
 
-# (host names, user names, own domains) that must not appear in anything sent to the internet
-PrivateNames = Callable[[], Awaitable[tuple[Iterable[str], Iterable[str], Iterable[str]]]]
+# for the person who calls: (host names, user names, own domains) that must not appear in anything
+# sent to the internet
+PrivateNames = Callable[
+    [uuid.UUID | None], Awaitable[tuple[Iterable[str], Iterable[str], Iterable[str]]]
+]
 
 
 def private_names_of(
     sessionmaker: async_sessionmaker[AsyncSession], settings: Settings
 ) -> PrivateNames:
-    """The names that are the operator's: every node's name, every user's name, the own domains
-    (``TOPCOAT_REDACT_DOMAINS``)."""
+    """The names that are the operator's: every node's name, the machines behind the nodes and the
+    hosts the person's results name (:mod:`topcoat_hub.internal_names`), every user's name, the own
+    domains (``TOPCOAT_REDACT_DOMAINS``)."""
+    domains = [d for d in settings.redact_domains.split(",") if d.strip()]
+    results = internal_names.ResultHosts(domains)
 
-    async def names() -> tuple[Iterable[str], Iterable[str], Iterable[str]]:
+    async def names(
+        user_id: uuid.UUID | None,
+    ) -> tuple[Iterable[str], Iterable[str], Iterable[str]]:
         async with sessionmaker() as db:
-            hosts = list(await db.scalars(select(Node.name)))
+            hosts = set(await db.scalars(select(Node.name)))
+            hosts |= await internal_names.read(db, results, user_id)
             users = list(await db.scalars(select(User.name)))
-        return hosts, users, [d for d in settings.redact_domains.split(",") if d.strip()]
+        return hosts, users, domains
 
     return names
 
@@ -63,16 +73,29 @@ def outgoing_text(capability: str, tool_input: dict[str, Any]) -> str:
     return str(tool_input.get(key) or "")
 
 
-async def guard(capability: str, tool_input: dict[str, Any], names: PrivateNames | None) -> None:
+async def guard(
+    capability: str,
+    tool_input: dict[str, Any],
+    names: PrivateNames | None,
+    user_id: uuid.UUID | None = None,
+) -> None:
     """Refuse an input that would put private data on the internet (the same detection as the
     redaction layer of E3-02: secrets, IP and MAC addresses, e-mail addresses, the names of the
-    operator's machines and users, private domain names). The refusal goes back to the model, which
-    can ask again without them."""
+    operator's machines and users, private domain names), in whatever way they are written. The
+    refusal goes back to the model, which can ask again without them. ``user_id``: the person whose
+    results may have named further machines."""
     text = outgoing_text(capability, tool_input)
     if not text:
         return
-    hosts, users, domains = await names() if names else ((), (), ())
+    hosts, users, domains = await names(user_id) if names else ((), (), ())
     kinds = private_kinds(text, hosts, users, domains)
+    plain = internal_names.plain(text)
+    if plain != text:
+        kinds += [k for k in private_kinds(plain, hosts, users, domains) if k not in kinds]
+    if "host" not in kinds and internal_names.named(plain, hosts):
+        kinds.append("host")
+    if "ip" not in kinds and internal_names.lan_address(plain):
+        kinds.append("ip")
     if capability in (FETCH, IMAGE):
         # a public page address often carries a long id (product, article): that alone is not a
         # secret; labelled secrets (token=, key=, user:password@) still fire their own rules
@@ -87,13 +110,15 @@ async def guard(capability: str, tool_input: dict[str, Any], names: PrivateNames
         )
 
 
-def make_guard(names: PrivateNames | None) -> Callable[[str, dict[str, Any]], Awaitable[None]]:
+def make_guard(
+    names: PrivateNames | None,
+) -> Callable[[str, dict[str, Any], uuid.UUID], Awaitable[None]]:
     """The guard as ``ToolService`` runs it for every call, whoever makes it (the agent, the chat
     check, the REST API): a web capability's input is checked, any other passes."""
 
-    async def check(capability: str, tool_input: dict[str, Any]) -> None:
+    async def check(capability: str, tool_input: dict[str, Any], user_id: uuid.UUID) -> None:
         if capability in GUARDED:
-            await guard(capability, tool_input, names)
+            await guard(capability, tool_input, names, user_id)
 
     return check
 

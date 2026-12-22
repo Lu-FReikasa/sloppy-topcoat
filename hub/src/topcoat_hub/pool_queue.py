@@ -84,6 +84,7 @@ class PoolQueue:
     ``queue_of`` gives the places of a node (a :class:`JobQueue` that nothing waits in: the places
     are only taken with :meth:`JobQueue.try_acquire` and given back with ``release``). A grant
     holds the place for the asker: it must release it on that node when the request is over.
+    ``queue_of`` only looks the queue up: it must not change it (a change calls :meth:`poke`).
     """
 
     def __init__(
@@ -101,8 +102,6 @@ class PoolQueue:
         self._clock = clock
         self._waiting: dict[int, Seeker] = {}
         self._seq = 0
-        self._granting = False
-        self._again = False
 
     # --- the view ------------------------------------------------------------------------
 
@@ -140,22 +139,7 @@ class PoolQueue:
         self._grant()
 
     def _grant(self) -> None:
-        # looking up the places of a node can change its capacity, which calls poke() again: that
-        # call only asks for another round, the round in progress is never entered twice
-        if self._granting:
-            self._again = True
-            return
-        self._granting = True
-        try:
-            while True:
-                self._again = False
-                self._grant_round()
-                if not self._again:
-                    return
-        finally:
-            self._granting = False
-
-    def _grant_round(self) -> None:
+        # one round is enough: it only takes places, so nobody passed over can start after it
         for seq, seeker in list(self._waiting.items()):
             if seeker.future.done():  # its asker gave up
                 del self._waiting[seq]
