@@ -21,7 +21,9 @@ depends_on: str | Sequence[str] | None = None
 
 _ADD = """
 UPDATE {table}
-SET tool_scope = jsonb_set(tool_scope::jsonb, '{{groups}}', (tool_scope::jsonb -> 'groups') || '"project"'::jsonb)
+SET tool_scope = jsonb_set(
+    tool_scope::jsonb, '{{groups}}', (tool_scope::jsonb -> 'groups') || '"project"'::jsonb
+)
 WHERE tool_scope IS NOT NULL
   AND jsonb_typeof(tool_scope::jsonb -> 'groups') = 'array'
   AND NOT (tool_scope::jsonb -> 'groups') ? 'project'
