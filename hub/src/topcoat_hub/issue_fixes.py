@@ -32,14 +32,21 @@ import re
 import shutil
 import time
 import uuid
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 
-from topcoat_hub import build_info, code_symbols, draft_checks, failure_print, fix_selftest
+from topcoat_hub import (
+    build_info,
+    code_symbols,
+    draft_checks,
+    failure_print,
+    fix_selftest,
+    ruff_fix,
+)
 from topcoat_hub.agent_tests import ENDED_WITHOUT_RESULT
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.gateway import may_wake
@@ -773,6 +780,36 @@ def compact_edits(
     return out
 
 
+async def _ruff_fixed(
+    edits: list[dict[str, str]],
+    new_files: list[dict[str, str]],
+    done: dict[str, str],
+    live: Mapping[str, str | None],
+) -> list[dict[str, str]]:
+    """The draft with ruff's safe fixes and its format (#983): a new file gets them in its text, an
+    edited one as one more edit. ``done`` holds the files as the draft leaves them and is kept in
+    step. A file whose live text ruff would change too is left alone: only the draft's own lines
+    are the draft's to mend."""
+    out = list(edits)
+    new = {f["path"]: f for f in new_files}
+    for path, text in list(done.items()):
+        if path in new:
+            better = await ruff_fix.fixed(path, draft_checks.tidy(path, text)[0])
+            new[path]["content"] = done[path] = better
+            continue
+        before = live.get(path)
+        better = await ruff_fix.fixed(path, text)
+        if better == text or before is None or await ruff_fix.fixed(path, before) != before:
+            continue
+        edit = _one_edit(path, text, better)
+        if text.count(edit["old"]) == 1 and not code_symbols.MASKED.search(
+            edit["old"] + edit["new"]
+        ):
+            out.append(edit)
+            done[path] = better
+    return out
+
+
 def check_edits(
     edits: list[dict[str, str]], files: dict[str, str | None], *, first: int = 1
 ) -> tuple[list[dict[str, str]], list[str], dict[str, str | None]]:
@@ -1204,6 +1241,8 @@ class FixService:
                 new_files[:] = [f for f in new_files if f["path"] not in unused]
                 done = {p: t for p, t in done.items() if p not in unused}
                 log.info("fix check: new file(s) nothing imports left out: %s", ", ".join(unused))
+
+            edits = await _ruff_fixed(edits, new_files or [], done, files)
 
             async def read_more(more: list[str]) -> dict[str, str | None]:
                 return await self.read_live(user_id, more)
