@@ -1930,7 +1930,6 @@ async def list_fixes(
     from topcoat_hub.issue_fixes import fix_view
 
     fixes = services(request).fixes
-    await fixes.sync_rollouts()  # an outcome the host wrote while the hub restarted
     # the settled plan of the investigation, which "Plan umsetzen" carries out in steps
     plan = await services(request).project_runs.issue_plan(user.uuid, node_id)
     # the person's probe mandate: whether the investigation may try (issue_probes.py, D83)
@@ -1977,7 +1976,6 @@ async def live_fixes(request: Request, user: CurrentUser = Depends(api_user)) ->
     from topcoat_hub.issue_fixes import fix_view
 
     fixes = services(request).fixes
-    await fixes.sync_rollouts()
     out = []
     store = _store(request)
     for f in await fixes.live_fixes(user.uuid):

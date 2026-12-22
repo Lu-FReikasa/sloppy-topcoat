@@ -13,9 +13,9 @@ from topcoat_hub.api.memory import question_view
 from topcoat_hub.api.overview_answers import OverviewCount, OverviewOut
 from topcoat_hub.api.project import _set_view as change_set_view
 from topcoat_hub.auth import CurrentUser, api_user
-from topcoat_hub.inbox import InboxStore, item_view
+from topcoat_hub.inbox import item_view
 from topcoat_hub.issue_fixes import fix_view
-from topcoat_hub.models import InboxItem, User
+from topcoat_hub.models import InboxItem, Project, User
 from topcoat_hub.overview_titles import lang_of
 from topcoat_hub.project_shapes import node_view
 from topcoat_hub.services import services
@@ -31,17 +31,23 @@ async def _look(request: Request, user: CurrentUser) -> None:
 
 
 async def _waiting(
-    request: Request, db: AsyncSession, user: CurrentUser, lang: str, kept: list[InboxItem]
+    request: Request,
+    db: AsyncSession,
+    user: CurrentUser,
+    lang: str,
+    kept: list[InboxItem],
+    akten: dict[str, Project],
 ) -> list[overview.Waiting]:
     state = services(request)
     return await overview.waiting(
         db,
         user.uuid,
         lang,
+        kept,
+        akten,
         proposals=getattr(state, "proposals", None),
         # only an admin rolls a fix out (D104)
         fixes=getattr(state, "fixes", None) if user.is_admin else None,
-        kept=kept,
     )
 
 
@@ -82,8 +88,9 @@ async def read_overview(
     async with services(request).sessionmaker() as db:
         person = await db.get(User, user.uuid)
         lang = lang_of((person.language if person else None) or language)
-        kept = await InboxStore(db, user.uuid).open_items()
-        entries = await _waiting(request, db, user, lang, kept)
+        kept = await overview.kept_items(db, user.uuid)
+        akten = await overview.item_akten(db, user.uuid, kept)
+        entries = await _waiting(request, db, user, lang, kept, akten)
         waiting = [
             {
                 "kind": e.kind,
@@ -101,7 +108,7 @@ async def read_overview(
         ]
         return {
             "waiting": waiting,
-            "done": overview.done(kept, lang),
+            "done": overview.done(kept, akten, lang),
             "reports": overview.reports(kept),
         }
 
@@ -112,5 +119,6 @@ async def count(request: Request, user: CurrentUser = Depends(api_user)) -> dict
     its own."""
     await _look(request, user)
     async with services(request).sessionmaker() as db:
-        kept = await InboxStore(db, user.uuid).open_items()
-        return {"waiting": len(await _waiting(request, db, user, "en", kept))}
+        kept = await overview.kept_items(db, user.uuid)
+        akten = await overview.item_akten(db, user.uuid, kept)
+        return {"waiting": len(await _waiting(request, db, user, "en", kept, akten))}

@@ -1489,11 +1489,69 @@ async def test_the_overview_lists_the_waiting_fix_and_its_issue_closes_once_live
         (tmp_path / "done" / f"{fix.id}.json").write_text(
             json.dumps({"state": "live", "build": "643dde6-overlay+fix-1", "message": "ok"})
         )
+        assert await service.sync_rollouts() == 1
         assert _waiting_fixes(client) == []
     finally:
         client.app.state.fixes = before
     closed = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
     assert closed.status == "done"
+
+
+@pytest.mark.asyncio
+async def test_reads_leave_a_roll_out_outcome_alone_and_the_loop_takes_it_in(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A live outcome closes the issue, so loading a page must not take it in; the hub's own loop
+    does, also after a look that failed."""
+    issue = await _issue(client)
+    service = _service(client, FakeTools(), spool=tmp_path)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service._set(fix.id, state="queued", rollout={"state": "queued"})
+    (tmp_path / "done").mkdir()
+    (tmp_path / "done" / f"{fix.id}.json").write_text(json.dumps({"state": "live"}))
+    store = ProjectStore(client.app.state.sessionmaker)
+    status = (await store.get_node(USER, issue.id)).status
+    before = client.app.state.fixes
+    client.app.state.fixes = service
+    try:
+        fixes = ("project/fixes", f"project/nodes/{issue.id}/fixes")
+        for path in (*fixes, "overview", "overview/count"):
+            assert client.get(f"/api/{path}", headers=AUTH).status_code == 200
+    finally:
+        client.app.state.fixes = before
+    assert (await service.get(USER, fix.id)).state == "queued"
+    assert (await store.get_node(USER, issue.id)).status == status != "done"
+
+    looked = service.sync_rollouts
+    calls = 0
+
+    async def fails_once() -> int:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OSError("the spool is away")
+        return await looked()
+
+    monkeypatch.setattr(fx, "ROLLOUT_POLL_PAUSE", 0.01)
+    monkeypatch.setattr(service, "sync_rollouts", fails_once)
+    loop = asyncio.create_task(service.follow_rollouts())
+    try:
+        for _ in range(1000):
+            if (await service.get(USER, fix.id)).state == "live":
+                break
+            await asyncio.sleep(0.01)
+    finally:
+        loop.cancel()
+        await asyncio.gather(loop, return_exceptions=True)
+    assert calls >= 2
+    assert (await store.get_node(USER, issue.id)).status == "done"
+
+
+def test_the_hub_runs_the_loop_over_the_outcomes(client: TestClient) -> None:
+    async def running() -> set[str]:
+        return {getattr(t.get_coro(), "__qualname__", "") for t in asyncio.all_tasks()}
+
+    assert "FixService.follow_rollouts" in client.portal.call(running)
 
 
 @pytest.mark.asyncio
