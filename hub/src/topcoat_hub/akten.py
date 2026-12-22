@@ -690,43 +690,67 @@ class TurnFilings:
         *,
         by: str = "person",
         suggest: bool = False,
-        keep_decided: bool = False,
-    ) -> dict[str, Any] | None:
+    ) -> dict[str, Any]:
         """File the turn in the place ``project_id`` (``None``: nowhere, which also undoes a
         filing). With ``suggest`` the place is only suggested (the routing under the bar): no
-        Verlauf line until the person confirms. The orders of the turn go along. With
-        ``keep_decided`` a turn that is settled already (:func:`is_decided`) is left as it is:
-        ``None``."""
+        Verlauf line until the person confirms. The orders of the turn go along."""
         async with self.sm() as db:
-            await self._turn(db, user_id, conversation_id, message_id)
-            if keep_decided:
-                now = await db.scalar(
-                    select(TurnFiling)
-                    .where(TurnFiling.user_id == user_id, TurnFiling.message_id == message_id)
-                    .with_for_update()
+            return await self._file(
+                db, user_id, conversation_id, message_id, project_id, by, suggest
+            )
+
+    async def file_undecided(
+        self,
+        user_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        message_id: int,
+        project_id: uuid.UUID | None,
+    ) -> dict[str, Any] | None:
+        """:meth:`file` by the hub, only while nobody settled the turn (:func:`is_decided`, read
+        under the row's lock): ``None`` when it is left as it is."""
+        async with self.sm() as db:
+            row = await db.scalar(
+                select(TurnFiling)
+                .where(TurnFiling.user_id == user_id, TurnFiling.message_id == message_id)
+                .with_for_update()
+            )
+            if row is not None and is_decided(row):
+                return None
+            return await self._file(
+                db, user_id, conversation_id, message_id, project_id, "routing", False
+            )
+
+    async def _file(
+        self,
+        db: AsyncSession,
+        user_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        message_id: int,
+        project_id: uuid.UUID | None,
+        by: str,
+        suggest: bool,
+    ) -> dict[str, Any]:
+        await self._turn(db, user_id, conversation_id, message_id)
+        before = await self._place(db, user_id, message_id)
+        project = None
+        if project_id is None:
+            row = await self._put(db, user_id, conversation_id, message_id, state=NONE, by=by)
+            await self._detach_orders(db, user_id, before, conversation_id, message_id, by)
+        else:
+            project = await self._open_place(db, user_id, project_id)
+            state = SUGGESTED if suggest else FILED
+            row = await self._put(
+                db, user_id, conversation_id, message_id,
+                state=state, project_id=project.id, by=by,
+            )  # fmt: skip
+            if state == FILED:
+                await self._line(db, user_id, project, conversation_id, message_id, by)
+                await self._attach_orders(
+                    db, user_id, project, conversation_id, message_id, by, before
                 )
-                if now is not None and is_decided(now):
-                    return None
-            before = await self._place(db, user_id, message_id)
-            project = None
-            if project_id is None:
-                row = await self._put(db, user_id, conversation_id, message_id, state=NONE, by=by)
-                await self._detach_orders(db, user_id, before, conversation_id, message_id, by)
-            else:
-                project = await self._open_place(db, user_id, project_id)
-                state = SUGGESTED if suggest else FILED
-                row = await self._put(
-                    db, user_id, conversation_id, message_id,
-                    state=state, project_id=project.id, by=by,
-                )  # fmt: skip
-                if state == FILED:
-                    await self._line(db, user_id, project, conversation_id, message_id, by)
-                    await self._attach_orders(
-                        db, user_id, project, conversation_id, message_id, by, before
-                    )
-            ablage = await self._ablage_title(db, project)
-            await db.commit()
-            return _view(row, project, ablage)
+        ablage = await self._ablage_title(db, project)
+        await db.commit()
+        return _view(row, project, ablage)
 
     async def propose(
         self,

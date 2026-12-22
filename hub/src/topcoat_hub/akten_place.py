@@ -1,10 +1,11 @@
 """Where a turn of the conversation belongs (D138 step 5): one short question of its own to the
 routing's model, asked beside the routing, so nobody waits longer for it.
 
-It was a part of the routing form first. Measured 2026-12-22 with the 9B on the 173 scripted turns
-of ``scripts/dev/akten-cases``: 68 % right as six more fields of that form, 78 % as a question of
-its own, 81 % when the model first writes down what the message is about. A small model decides
-one thing at a time better than five.
+It was a part of the routing form first. Measured 2026-12-22 on the 173 scripted turns of
+``scripts/dev/akten-cases``: as six more fields of that form the 9B had 72 % right, as a question of
+its own, where it first writes down what the message is about, 83 %. A small model decides one
+thing at a time better than five. The same question to Qwen4-35B-A3B: 92 % (95 % on the half the
+wording was not made on), which is over the bar, so that model files (:mod:`akten_sorter`).
 """
 
 import logging

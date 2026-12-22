@@ -197,7 +197,7 @@ async def test_under_the_bar_the_routing_only_suggests_and_the_click_files(
 ) -> None:
     client.app.state.settings.secretary_routing = True
     client.app.state.settings.akten_file_turns = False
-    # a model under the bar (measured 55 %): it suggests, the default bar names gemma only
+    # a model under the bar (measured 55 %): it suggests
     _, backup, _ = await _shelf(store)
     seen = _routing(monkeypatch, lambda d: _answer(d, d.akten[0].title, model="gpt-oss-20b"))
     conv = _chat(client)
@@ -236,6 +236,7 @@ async def test_above_the_bar_the_turn_is_filed_and_its_order_goes_into_the_akte(
 ) -> None:
     client.app.state.settings.secretary_routing = True
     client.app.state.settings.akten_file_turns = False  # the per-model bar decides
+    client.app.state.settings.akten_file_models = "gemma"
     _, backup, _ = await _shelf(store)
     fake = QueueFake(client.app.state.sessionmaker)
     monkeypatch.setattr(client.app.state.agents, "start", fake.start)
