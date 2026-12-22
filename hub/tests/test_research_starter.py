@@ -64,6 +64,7 @@ def test_the_chats_thorough_research_starts_through_the_one_starter(
         continues=None,
         checked=False,
         written="",
+        sources={},
         message_id=None,
         research_job=False,
     )
