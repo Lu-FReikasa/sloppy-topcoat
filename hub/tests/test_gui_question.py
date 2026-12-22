@@ -90,3 +90,32 @@ def test_an_order_without_a_task_takes_the_words_of_the_message(
     for said in (secretary.Route("hand_on", to="admin"), secretary.Route("answer")):
         got = answer._settled_route(turn, said)
         assert got is not None and got.looks  # "look yourself" is never told from memory either
+
+
+def test_the_person_keeps_a_question_whatever_was_decided(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    turn: Any = SimpleNamespace(last_user_text="")
+
+    def settled(text: str, decision: secretary.Route | None) -> secretary.Route:
+        turn.last_user_text = text
+        got = answer._settled_route(turn, decision)
+        assert got is not None
+        return got
+
+    to_admin = secretary.Route("hand_on", to="admin", topic="web")
+    monkeypatch.setattr(answer, "_open_order", lambda _turn: None)
+    # the employee named is the one it is not to go to
+    not_admin = "Gib das nicht an die Verwaltung weiter: warum ist web langsam?"
+    assert settled(not_admin, to_admin).looks
+    assert settled(not_admin, secretary.Route("answer")).looks
+    # a change is prepared by the chat, a look would only read
+    change = secretary.Route("answer", changes=True)
+    assert settled("Mach das selbst, gib es nicht weiter", change) == change
+    # told not to do it itself
+    assert settled("Schau nicht selbst nach, gib es an die Verwaltung", to_admin).hands_on
+    # the answer to the hub's questions about an order
+    order = SimpleNamespace(to="admin", said="Why is web slow?", questions=("Which host?",))
+    monkeypatch.setattr(answer, "_open_order", lambda _turn: order)
+    assert settled("Gib es nicht weiter, schau selbst nach", None).looks
+    assert settled("Bitte selbst herausfinden", None).hands_on  # the employee goes on

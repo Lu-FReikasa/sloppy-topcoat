@@ -340,6 +340,7 @@ def test_a_model_that_writes_json_in_the_answer_still_gets_the_tags_through() ->
     ("written", "shown"),
     [
         ("Drei Aufgaben [live E1, E2, E3].", "Drei Aufgaben [live]."),
+        (f"Alles läuft [live {', '.join(f'E{i}' for i in range(1, 15))}].", "Alles läuft [live]."),
         ("Die Tonart ist Am.\n\n[Basis: E1, E2]", "Die Tonart ist Am.\n\n"),
         ("Das steht im Code [E7, E11].", "Das steht im Code."),
         ("[E7]Dust in the [Am]wind", "[E7]Dust in the [Am]wind"),  # chords of a sheet
@@ -349,6 +350,24 @@ def test_a_model_that_writes_json_in_the_answer_still_gets_the_tags_through() ->
 def test_the_references_of_a_check_never_reach_the_person(written: str, shown: str) -> None:
     f = chat.CheckedFilter()  # as it streams: one character after the other
     assert "".join(f.feed(c) for c in written) + f.flush() == shown
+
+
+def test_the_hub_checks_the_citations_the_person_no_longer_sees(client: TestClient, world) -> None:
+    """The references go from the answer, not from the hub's check of it (citation_check.py)."""
+    _, _, model = world
+    script_check(client)
+    more = "The rest of the log says nothing else about it. " * 8
+    model.stream_text_fn = lambda _req: f"The limit is under 'Settings > Me' [live E1, E2]. {more}"
+    conv = new_conv(client)
+    _, events, _ = ask_with(client, conv, "Was ist mit web los?", "on")
+    assert "'Settings > Me' [live]." in events[-1][1]["message"]["content"]
+
+    def reviews() -> list[dict[str, Any]]:
+        return client.get(f"/api/conversations/{conv}/reviews", headers=AUTH).json()
+
+    eventually(lambda: bool(reviews()))
+    [review] = reviews()
+    assert review["verdict"] == "hint" and "E2" in json.dumps(review["findings"])
 
 
 def test_the_task_of_a_check_names_the_language_of_the_question() -> None:
