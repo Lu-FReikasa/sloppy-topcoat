@@ -171,6 +171,15 @@ def reminder_candidate(project: Project, node: ProjectNode, reminder: ProjectRem
     )
 
 
+def _overdue_line(
+    akte: str, number: str, title: str, due: datetime | None, confidential: bool, local: datetime
+) -> str:
+    """One line of the digest. A task of a confidential Akte is told by its number (D65, D138)."""
+    name = f"{akte} {number}" if confidential else f"{akte} {number}: {title}"
+    day = due.astimezone(local.tzinfo).date().isoformat() if due else "?"
+    return f"{name} (due {day})"
+
+
 async def due_reminders(
     sessionmaker: async_sessionmaker[AsyncSession], now: datetime, limit: int = BATCH
 ) -> list[tuple[uuid.UUID, uuid.UUID, datetime]]:
@@ -337,12 +346,7 @@ class ReminderTick:
                     .limit(DIGEST_LINES)
                 )
             ).all()
-            lines = [
-                # a task of a confidential Akte is named by its number only (D65, D138)
-                (f"{p} {n}" if secret else f"{p} {n}: {t}")
-                + f" (due {d.astimezone(local.tzinfo).date().isoformat()})"
-                for p, n, t, d, secret in rows
-            ]
+            lines = [_overdue_line(*row, local) for row in rows]
             if count > len(lines):
                 lines.append(f"… and {count - len(lines)} more")
             _, new = await InboxStore(db, user_id).add(

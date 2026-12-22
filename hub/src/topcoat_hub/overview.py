@@ -87,7 +87,6 @@ async def passed_fixes(db: AsyncSession, fixes: Any, user_id: uuid.UUID) -> list
     the issue is closed or gone."""
     from topcoat_hub.issue_fixes import base_refusal
 
-    await fixes.sync_rollouts()
     rows = await fixes.waiting(user_id)
     if not rows:
         return []
