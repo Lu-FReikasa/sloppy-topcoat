@@ -10,7 +10,15 @@ from typing import Any
 
 import pytest
 
-from topcoat_hub.gateway import Candidate, Gateway, GatewayError, _NodeView, background_work
+from topcoat_hub.gateway import (
+    PLACED_SECONDS,
+    Candidate,
+    Gateway,
+    GatewayError,
+    _NodeView,
+    background_work,
+)
+from topcoat_hub.job_log import _CONTEXT, set_job_context
 from topcoat_hub.node_policy import NodePolicy
 
 NODE = uuid.uuid4()
@@ -79,6 +87,7 @@ def gateway(node: FakeNode, limit: int | None = 1) -> Gateway:
     gw._policy = NodePolicy(max_loaded={"node-amd": limit} if limit else {})
     gw._busy, gw._busy_seq, gw._last_used, gw._leases = {}, 0, {}, {}
     gw._loads, gw._load_done, gw._room_locks, gw._room_left = {}, {}, {}, {}
+    gw._placed = {}
     gw._pinned_waits, gw._no_fill_nodes, gw._legacy_nodes = {}, set(), set()
     return gw
 
@@ -107,7 +116,8 @@ async def test_two_models_at_once_keep_to_the_nodes_limit() -> None:
     assert isinstance(second, GatewayError) and second.code == "node_holds_other_model"
     assert second.retry_after == 30  # it is told to come back, not that it failed for good
     assert node.sent == [("models.load", "big-a")] and node.peak == 1
-    # the load is over but no heartbeat shows it yet: it still counts, and is idle now
+    # the load is over but no heartbeat shows it yet: it still counts, and goes once it was used
+    gw._placed.clear()
     await gw.ensure_loaded(CAND, "big-b")
     assert node.sent[1:] == [("models.unload", "big-a"), ("models.load", "big-b")]
     assert node.peak == 1 and gw._busy == {} and gw._loads == {}
@@ -145,6 +155,56 @@ async def test_two_loads_do_not_count_on_the_same_free_memory() -> None:
     assert first is None and third is None  # what fits beside the first still loads
     assert isinstance(second, GatewayError) and second.code == "node_memory_full"
     assert node.sent == [("models.load", "big-a"), ("models.load", "small")]
+
+
+@pytest.mark.asyncio
+async def test_memory_of_a_model_unloaded_for_the_count_limit_is_free_for_the_next() -> None:
+    node = FakeNode(free_mb=9000, sizes={"old": 5000, "tiny": 100, "big-a": 8000, "small": 3000})
+    node.held = {"old", "tiny"}
+    node.heartbeat()
+    gw = gateway(node, limit=2)
+    gw._last_used = {("node-amd", "old"): 1.0, ("node-amd", "tiny"): 2.0}
+    # big-a fits as it is, "old" goes for the limit: 9000 + 5000 - 8000 stay free
+    first = asyncio.create_task(gw.ensure_loaded(CAND, "big-a"))
+    await turns()
+    node.free_mb = 14_000
+    assert await together(node, gw.ensure_loaded(CAND, "small")) == [None]
+    await first
+    assert node.sent == [
+        ("models.unload", "old"), ("models.load", "big-a"),
+        ("models.unload", "tiny"), ("models.load", "small"),
+    ]  # fmt: skip
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("seen", [False, True], ids=["before the heartbeat", "after it"])
+async def test_a_model_loaded_for_a_chat_stays_until_the_chat_used_it(seen: bool) -> None:
+    """A chat loads its model, then builds its prompt. Another request in between must not take
+    the place; the chat's own memory search may."""
+    node = FakeNode()
+    node.release.set()
+    gw = gateway(node)
+    mine = set_job_context(conversation_id=uuid.uuid4())
+    await gw.ensure_loaded(CAND, "chat-model")
+    if seen:
+        node.heartbeat()
+    other = set_job_context(conversation_id=uuid.uuid4())
+    for ask in (gw.ensure_loaded, background_work(gw.ensure_loaded)):
+        with pytest.raises(GatewayError) as refused:
+            await ask(CAND, "other")
+        assert refused.value.code == "node_holds_other_model"
+    assert node.sent == [("models.load", "chat-model")]
+    _CONTEXT.reset(other)
+    await gw.ensure_loaded(CAND, "embedder")
+    assert node.sent[1:] == [("models.unload", "chat-model"), ("models.load", "embedder")]
+    # a request that never comes does not keep the place for good
+    node.heartbeat()
+    at, asker = gw._placed[("node-amd", "embedder")]
+    gw._placed[("node-amd", "embedder")] = (at - PLACED_SECONDS, asker)
+    set_job_context(conversation_id=uuid.uuid4())
+    await gw.ensure_loaded(CAND, "other")
+    assert node.sent[-1] == ("models.load", "other")
+    _CONTEXT.reset(mine)
 
 
 @pytest.mark.asyncio
