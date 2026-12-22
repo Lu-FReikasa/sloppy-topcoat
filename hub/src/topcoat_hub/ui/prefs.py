@@ -58,6 +58,8 @@ DEFAULT_PREFS: dict[str, Any] = {
     "look": DEFAULT_LOOK,
     "colours": {},
     "desktop": DEFAULT_DESKTOP,
+    # the planning functions of the Akten page (calendar, Gantt, templates, reminders, estimates)
+    "planning": False,
     "assistant_name": "",
 }
 
@@ -178,6 +180,7 @@ def effective(stored: Any) -> dict[str, Any]:
         else DEFAULT_LOOK,
         "colours": sanitize_colours(stored.get("colours")),
         "desktop": sanitize_desktop(stored.get("desktop")),
+        "planning": stored.get("planning") is True,
         "assistant_name": _assistant_name(stored.get("assistant_name")) or "",
     }
 
@@ -220,6 +223,10 @@ def apply_patch(stored: Any, patch: dict[str, Any]) -> dict[str, Any]:
         if len(colours) > MAX_TUNED_THEMES:
             raise PrefsError(f"colours: at most {MAX_TUNED_THEMES} themes")
         current["colours"] = colours
+    if "planning" in patch:
+        if not isinstance(patch["planning"], bool):
+            raise PrefsError("planning is true or false")
+        current["planning"] = patch["planning"]
     if "desktop" in patch:
         if not isinstance(patch["desktop"], dict):
             raise PrefsError("desktop must be an object")
