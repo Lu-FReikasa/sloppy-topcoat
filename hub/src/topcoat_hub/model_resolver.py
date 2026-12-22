@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from topcoat_hub import model_facts, node_chain
+from topcoat_hub.gateway import may_wake
 from topcoat_hub.job_log import job_context
 from topcoat_hub.node_policy import ALL_NODES, AUTO, ROLES, SAME_AS_ANSWER, AppRow, Entry
 
@@ -114,6 +115,13 @@ class Choice:
         return f"{self.model}@{self.node}" if self.node else self.model
 
 
+def _hand_on_targets() -> dict[str, str]:
+    """The employees the secretary hands work to (Sheets has no row of its own: D149)."""
+    from topcoat_hub import secretary  # late: secretary reaches the chat engine
+
+    return secretary.targets()
+
+
 class ModelResolver:
     def __init__(self, gateway: "Gateway") -> None:
         self.gateway = gateway
@@ -173,12 +181,17 @@ class ModelResolver:
         # work of no application (a script, the API) is the chat's, as a conversation without one
         key = role if role in ("check", "background") else (application or "chat")
         row = self.gateway.policy.applications.get(key)
+        if (row is None or not row.decides) and key in _hand_on_targets():
+            # an employee without a row of its own (Sheets) works on the employees' row (D149)
+            key, row = "project", self.gateway.policy.applications.get("project")
         return (key, row) if row is not None and row.decides else None
 
     def house_entries(self, role: str, application: str | None) -> list[Entry]:
         """``(node, house model)`` for the work, or empty without house models. Background work goes
         to the workers first, then to the other nodes; everything else only to the nodes that are
-        no worker. A row that names nodes keeps its order and leaves out the rest."""
+        no worker. A row that names nodes keeps its order and leaves out the rest; a worker it
+        names comes last, the fallback when its other nodes are busy or away (issue 2.72, Lu
+        2026-12-19: the laptop answers the chat when node-amd is gaming)."""
         policy = self.gateway.policy
         house = policy.house
         if not house:
@@ -188,7 +201,7 @@ class ModelResolver:
         key = role if role in ("check", "background") else (application or "chat")
         named = policy.row_nodes(key)
         if named:
-            main = [n for n in named if n in main]
+            main = [n for n in named if n in main] + [n for n in named if n in workers]
         nodes = [*workers, *main] if role == "background" else main
         return [(n, house[n]) for n in nodes]
 
@@ -326,6 +339,22 @@ class ModelResolver:
         skip = set(avoid)
         if skip:
             chain = [(n, m) for n, m in chain if n not in skip] or chain
+        if role == "agent" and (application or "chat") != "chat" and may_wake() and chain:
+            # work the chat handed on, or a run the person started, wakes the first node of its
+            # row instead of falling to the next one that is awake (D149); timers never do
+            node, model = chain[0]
+            sleeping = getattr(
+                self.gateway, "_sleeping_house_nodes", None
+            )  # a stand-in may lack it
+            asleep = await sleeping(model, node) if sleeping is not None else []
+            if any(n.name == node for n in asleep) and not self.gateway.wake_failed_lately(node):
+                return Choice(
+                    model,
+                    node,
+                    f"the first of {where}: {node} is asleep and is woken",
+                    min_context=need,
+                    **_why("wake_first", where, node=node),
+                )
         if chain:
             # a part of a research team: the node with the fewest agent runs (#354 step 5)
             spread = bool(job_context().part) and role == "agent"

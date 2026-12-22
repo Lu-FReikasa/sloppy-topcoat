@@ -168,6 +168,8 @@ describe("the open node as a side panel (#179)", () => {
     // (the fake hub still lists the node, so its row takes it; on the hub the tree does)
     // the focus moves in an effect after the panel is gone: under load that can be a tick later
     const tree = screen.getByRole("region", { name: "Tree" });
-    await waitFor(() => expect(tree.contains(document.activeElement)).toBe(true));
+    await waitFor(() =>
+      expect(tree.contains(document.activeElement)).toBe(true),
+    );
   });
 });

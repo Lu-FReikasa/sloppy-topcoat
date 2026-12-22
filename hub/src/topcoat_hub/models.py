@@ -2012,7 +2012,10 @@ class ProjectMandate(Base):
 
     __tablename__ = "project_mandates"
     __table_args__ = (
-        CheckConstraint("branch LIKE 'topcoat/%'", name="ck_project_mandates_branch"),
+        CheckConstraint(
+            "branch LIKE 'topcoat/%' OR (target = 'akten' AND branch = '')",
+            name="ck_project_mandates_branch",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

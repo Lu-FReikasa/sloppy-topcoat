@@ -139,7 +139,7 @@ describe("the answer", () => {
     await type("Next question");
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe(
-      "Die Maschine für dieses Modell (node-amd) wurde geweckt, ist aber nicht rechtzeitig online gekommen. Versuch es gleich noch einmal.",
+      "Der Node für dieses Modell (node-amd) wurde geweckt, ist aber nicht rechtzeitig online gekommen. Versuch es gleich noch einmal.",
     );
   });
 
@@ -163,10 +163,10 @@ describe("the answer", () => {
     const error = {
       code: "node_taken",
       message:
-        "lu-pc was taken by its owner before the answer began; send it again",
+        "node-amd was taken by its owner before the answer began; send it again",
     };
     expect(failedText(error, t)).toBe(
-      "lu-pc wurde belegt (Spiel oder Pause), bevor die Antwort begann. Schick die Nachricht noch einmal: eine andere Maschine antwortet.",
+      "node-amd wurde belegt (Spiel oder Pause), bevor die Antwort begann. Schick die Nachricht noch einmal: ein anderer Node antwortet.",
     );
     expect(failedText({ code: "node_taken", message: "" }, t)).toBe(
       t("talk.failed"),

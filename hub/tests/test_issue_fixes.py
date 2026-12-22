@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 import uuid
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -191,6 +192,7 @@ class FakeTools:
         self.log = log
         self.edit_fails = edit_fails
         self.node = uuid.uuid4()
+        self.head = "643dde6abcde"  # the commit the workshop copy stands on
         self.sessions = MagicMock()
         self.sessions.is_connected.return_value = True
 
@@ -201,7 +203,7 @@ class FakeTools:
         self.calls.append(("invoke", cap, data))
         out: dict[str, Any] = {}
         if cap == "repo.status":
-            out = {"clean": True, "head": "643dde6abcde", "branch": "topcoat/live"}
+            out = {"clean": True, "head": self.head, "branch": "topcoat/live"}
         elif cap == "repo.diff":
             out = {"diff": DIFF, "truncated": False, "masked": 0}
         elif cap == "repo.test_start":
@@ -468,6 +470,80 @@ async def test_a_roll_out_onto_a_changed_base_is_refused_before_the_spool(
     assert (await service.get(USER, fix.id)).state == "passed"  # it can be made again
 
 
+async def _no_sleep(_: float) -> None:
+    return None
+
+
+async def _passed(client: TestClient, service: fx.FixService) -> Any:
+    issue = await _issue(client)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    assert (await service.get(USER, fix.id)).state == "passed"
+    return issue, fix
+
+
+@pytest.mark.asyncio
+async def test_a_deploy_makes_a_passed_fix_on_the_old_build_again(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = FakeTools()
+    service = _service(client, tools)
+    service.sleep = _no_sleep
+    issue, fix = await _passed(client, service)
+    monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
+    tools.head = "9f00aa1bcdef"  # the deploy moved the workshop's live code too
+    assert await service.rebuild_stale(delay=0) == 1
+    await asyncio.gather(*service._tasks)
+    old = await service.get(USER, fix.id)
+    assert old.state == "discarded" and "made again on 9f00aa1-overlay" in (old.error or "")
+    [copy] = [f for f in await service.of_issue(USER, issue.id) if f.id != fix.id]
+    # the same content, tested again in the workshop; the roll-out is still the person's click
+    assert copy.content_hash == fix.content_hash and copy.state == "passed"
+    assert copy.decided_by == USER
+    # made once: the copy is the newest fix of its issue
+    assert await service.rebuild_stale(delay=0) == 0
+    # the hook on a node's connect looks once per hub process
+    assert await service.rebuild_once() == 0 and service._rebuilt
+
+
+@pytest.mark.asyncio
+async def test_a_current_or_settled_passed_fix_is_not_made_again(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = _service(client, FakeTools())
+    service.sleep = _no_sleep
+    issue, fix = await _passed(client, service)
+    monkeypatch.setattr(fx.build_info, "BUILD", "643dde6-overlay")  # the build it was made on
+    assert await service.rebuild_stale(delay=0) == 0
+    monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
+    store = ProjectStore(client.app.state.sessionmaker)
+    node = await store.get_node(USER, issue.id)
+    await store.update_node(USER, issue.id, revision=node.revision, status="done")
+    assert await service.rebuild_stale(delay=0) == 0
+    assert (await service.get(USER, fix.id)).state == "passed"
+
+
+@pytest.mark.asyncio
+async def test_a_passed_fix_left_for_days_or_of_a_blocked_issue_is_not_made_again(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = _service(client, FakeTools())
+    service.sleep = _no_sleep
+    issue, fix = await _passed(client, service)
+    monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
+    later = fx._now() + fx.REBUILD_MAX_AGE + timedelta(hours=1)
+    monkeypatch.setattr(fx, "_now", lambda: later)
+    assert await service.rebuild_stale(delay=0) == 0
+    monkeypatch.undo()
+    monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
+    store = ProjectStore(client.app.state.sessionmaker)
+    node = await store.get_node(USER, issue.id)
+    await store.update_node(USER, issue.id, revision=node.revision, status="blocked")
+    assert await service.rebuild_stale(delay=0) == 0
+    assert (await service.get(USER, fix.id)).state == "passed"
+
+
 @pytest.mark.asyncio
 async def test_a_passed_fix_goes_to_the_spool_and_the_outcome_comes_back(
     client: TestClient, tmp_path: Path
@@ -494,6 +570,8 @@ async def test_a_passed_fix_goes_to_the_spool_and_the_outcome_comes_back(
     manifest = json.loads((req / "manifest.json").read_text())
     assert manifest["label"] == f"fix-{issue.number}" and manifest["base_commit"] == "643dde6abcde"
     assert (req / "READY").exists() and "b/topcoat_hub/x.py" in (req / "fix.patch").read_text()
+    # the request appears whole by one rename: no staging directory is left beside it
+    assert [p.name for p in (tmp_path / "request").iterdir()] == [str(fix.id)]
     assert manifest["left_out"] == ["hub/tests/test_x.py"]
     (tmp_path / "done").mkdir()
     (tmp_path / "done" / f"{fix.id}.json").write_text(
@@ -577,7 +655,7 @@ async def test_a_new_file_of_a_draft_must_not_exist_yet(client: TestClient) -> N
 
     service = _service(client, Reading())
     # a test file that exists gets the next free name (1.15): no refusal, the draft is renamed
-    old = [{"path": "hub/tests/test_old.py", "content": "x"}]
+    old = [{"path": "hub/tests/test_old.py", "content": "X = 1\n"}]
     assert (await service.verify(USER, [], old))[1] == []
     assert old[0]["path"] == "hub/tests/test_old_2.py"
     # any other file that exists is still refused: the write would replace it
@@ -585,7 +663,7 @@ async def test_a_new_file_of_a_draft_must_not_exist_yet(client: TestClient) -> N
         USER, [], [{"path": "hub/src/topcoat_hub/x.py", "content": "x"}]
     )
     assert "exists already" in problem
-    new = [{"path": "hub/tests/test_new.py", "content": "x"}]
+    new = [{"path": "hub/tests/test_new.py", "content": "X = 1\n"}]
     assert (await service.verify(USER, [], new))[1] == []
 
 
@@ -1240,6 +1318,35 @@ async def test_a_line_longer_than_a_part_leaves_the_file_unread(client: TestClie
     assert await service.read_live(USER, ["web/dist/app.js"]) == {}
 
 
+@pytest.mark.asyncio
+async def test_a_live_search_names_each_matching_file_once(client: TestClient) -> None:
+    """The test step's examples (2.56) find the tests that import a module with repo.search."""
+    asked: list[Any] = []
+
+    class Searching(FakeTools):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap != "repo.search":
+                return await super().invoke(caller, node, cap, data)
+            asked.append(data)
+            text = (
+                "hub/tests/test_a.py:3:from x import y\nhub/tests/test_a.py:9:y\nhub/tests/b.py:1:z"
+            )
+            return {"ok": True, "output": {"text": text, "matches": 3}}
+
+    service = _service(client, Searching())
+    found = await service.search_live(USER, "x(\\.y| import .*y)", "hub/tests")
+    assert found == ["hub/tests/test_a.py", "hub/tests/b.py"]
+    assert asked[0]["regex"] is True and asked[0]["path"] == "hub/tests"
+
+    class Failing(FakeTools):
+        async def invoke(self, caller: Caller, node: uuid.UUID, cap: str, data: Any) -> Any:
+            if cap == "repo.search":
+                return {"ok": False, "error": {"message": "busy"}}
+            return await super().invoke(caller, node, cap, data)
+
+    assert await _service(client, Failing()).search_live(USER, "x", "hub/tests") == []
+
+
 def test_an_edit_on_a_masked_line_is_named_before_the_workshop() -> None:
     # live 2026-12-11: the node masks secret-like lines; the masked text matched the hub's copy,
     # failed in the workshop, and written back it would put the marker into the code
@@ -1273,6 +1380,25 @@ def test_spaces_at_line_ends_go_and_a_later_edit_still_fits_exactly() -> None:
         assert text.count(e["old"]) == 1
         text = text.replace(e["old"], e["new"], 1)
     assert text == state[path] == "def a():\n    x = 2\n\n    return x\n"
+
+
+def test_an_en_dash_in_an_edit_goes_and_a_later_edit_still_fits() -> None:
+    """RUF002 (live 2026-12-15): the dash is replaced in the lines the edit writes, and a later edit
+    that quotes such a line quotes it as it now stands."""
+    path = "hub/src/topcoat_hub/x.py"
+    live = {path: "def a():\n    return 1\n"}
+    edits = [
+        {"path": path, "old": "    return 1\n", "new": "    # rows 1\u20133\n    return 1\n"},
+        {"path": path, "old": "    # rows 1\u20133\n", "new": "    # rows 1\u20134\n"},
+    ]
+    fitted, problems, after = fx.check_edits(edits, live)
+    assert problems == []
+    tidied, state = fx.tidy_edits(fitted, live, after)
+    text = live[path] or ""
+    for e in tidied:
+        assert text.count(e["old"]) == 1
+        text = text.replace(e["old"], e["new"], 1)
+    assert text == state[path] == "def a():\n    # rows 1-4\n    return 1\n"
 
 
 def test_the_quick_check_runs_the_tests_of_what_a_draft_edits() -> None:
@@ -1327,3 +1453,68 @@ async def test_the_self_test_scope_replaces_the_click_until_it_is_revoked(
     after = await service.create(USER, issue.id, uuid.uuid4(), "y", GOOD["edits"], [])
     assert await service.self_test() is None
     assert (await service.get(USER, after.id)).state == "draft"
+
+
+@pytest.mark.asyncio
+async def test_approvals_list_the_waiting_fix_and_its_issue_closes_once_live(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Akten "Wartet auf dich": a fix that passed is listed with its issue; ``current`` says whether
+    the click can roll it out on the code that runs. Once the host reports it live, its issue is
+    done and the list is empty (2.65/2.66 stayed in_review while live, 2026-12-18)."""
+    issue = await _issue(client)
+    (tmp_path / "request").mkdir()
+    service = _service(client, FakeTools(), spool=tmp_path)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    before = client.app.state.fixes
+    client.app.state.fixes = service
+    try:
+        monkeypatch.setattr(fx.build_info, "BUILD", "9f00aa1-overlay")
+        stale = client.get("/api/project/approvals", headers=AUTH).json()
+        [item] = [f for f in stale["fixes"] if f["id"] == str(fix.id)]
+        assert item["current"] is False and item["why"] == "base_changed"
+        assert item["issue"]["number"] == issue.number
+        assert item["issue"]["project_id"] == str(issue.project_id)
+
+        monkeypatch.setattr(fx.build_info, "BUILD", "643dde6-overlay")
+        [item] = [
+            f
+            for f in client.get("/api/project/approvals", headers=AUTH).json()["fixes"]
+            if f["id"] == str(fix.id)
+        ]
+        assert item["current"] is True and "why" not in item
+        await service.rollout(ADMIN, fix.id, item["diff_sha256"])
+        (tmp_path / "done").mkdir()
+        (tmp_path / "done" / f"{fix.id}.json").write_text(
+            json.dumps({"state": "live", "build": "643dde6-overlay+fix-1", "message": "ok"})
+        )
+        after = client.get("/api/project/approvals", headers=AUTH).json()
+        assert all(f["id"] != str(fix.id) for f in after["fixes"])
+    finally:
+        client.app.state.fixes = before
+    closed = await ProjectStore(client.app.state.sessionmaker).get_node(USER, issue.id)
+    assert closed.status == "done"
+
+
+@pytest.mark.asyncio
+async def test_approvals_leave_out_a_passed_draft_whose_issue_has_a_live_fix(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An older draft that passed is no decision once another fix of the same issue runs."""
+    issue = await _issue(client)
+    service = _service(client, FakeTools(), spool=tmp_path)
+    older = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, older.id)
+    await asyncio.gather(*service._tasks)
+    live = await service.create(USER, issue.id, None, "y", GOOD["edits"], GOOD["files"])
+    await service._set(live.id, state="live")
+    monkeypatch.setattr(fx.build_info, "BUILD", "643dde6-overlay")
+    before = client.app.state.fixes
+    client.app.state.fixes = service
+    try:
+        listed = client.get("/api/project/approvals", headers=AUTH).json()["fixes"]
+    finally:
+        client.app.state.fixes = before
+    assert all(f["issue_id"] != str(issue.id) for f in listed)

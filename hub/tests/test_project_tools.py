@@ -14,7 +14,14 @@ from tests.conftest import TEST_DB_URL
 from tests.users import make_user
 from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.project_store import ProjectStore
-from topcoat_hub.project_tools import CORE, META_SPECS, PROJECT_NODE_ID, SPECS, ProjectTools
+from topcoat_hub.project_tools import (
+    CHAT_LATER,
+    CORE,
+    META_SPECS,
+    PROJECT_NODE_ID,
+    SPECS,
+    ProjectTools,
+)
 from topcoat_hub.tools import Caller, ToolError
 
 EXPECTED = {
@@ -80,9 +87,21 @@ def store(client: TestClient) -> ProjectStore:
     return ProjectStore(client.app.state.sessionmaker)
 
 
-async def test_only_the_project_application_is_offered_the_tools(tools: ProjectTools) -> None:
+async def test_only_the_project_application_and_the_chat_are_offered_the_tools(
+    tools: ProjectTools,
+) -> None:
     assert await tools.offer(Caller(DEV_ADMIN_ID, True, "gui")) == []
-    assert await tools.offer(Caller(DEV_ADMIN_ID, True, "agent", application="chat")) == []
+    assert await tools.offer(Caller(DEV_ADMIN_ID, True, "agent", application="research")) == []
+    # the one chat works in the Akten too (2026-12-19), as a group loaded on request (D147)
+    chat = await tools.offer(Caller(DEV_ADMIN_ID, True, "agent", application="chat"))
+    # there the planning tools wait behind project.more.* (census 2026-12-19)
+    in_chat = (set(CORE) - set(CHAT_LATER)) | set(META_SPECS)
+    assert {t["capability"] for t in chat} == in_chat
+    # a check of the free chat names no application but prepares its writes: it has them; a run
+    # without an application that would write directly (a task from the API) does not
+    free = Caller(DEV_ADMIN_ID, True, "agent", stage_writes=True)
+    assert {t["capability"] for t in await tools.offer(free)} == in_chat
+    assert await tools.offer(Caller(DEV_ADMIN_ID, True, "agent")) == []
     offered = await tools.offer(planner())
     # the core tier with its schemas and the two tools that reach the rest (04d, tiers)
     assert {t["capability"] for t in offered} == set(CORE) | set(META_SPECS)

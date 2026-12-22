@@ -61,7 +61,7 @@ describe("Overview (one row per machine)", () => {
     render(<Overview nodes={[makeNode()]} loaded error={null} />);
     const table = screen.getByRole("table");
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
-      "Maschine",
+      "Node",
       "Zustand",
       "CPU",
       "GPU",
@@ -103,7 +103,7 @@ describe("Overview by node kind", () => {
     expect(within(row).getByText("Werkzeuge: dns, web")).toBeTruthy();
     // compact: no GPU or VRAM columns, the version instead
     expect(within(tools).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
-      "Maschine",
+      "Node",
       "Zustand",
       "CPU",
       "RAM",

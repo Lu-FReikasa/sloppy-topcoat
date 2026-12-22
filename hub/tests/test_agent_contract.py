@@ -307,7 +307,8 @@ def test_only_the_assistant_is_the_secretary_and_it_hands_on_reading_only() -> N
     sec = contracts["assistant"]
     assert sec.secretary["reports"] == "when_asked"
     hands_on = sec.hands_on()
-    assert set(hands_on) == {"research", "dev", "admin"}
+    # Sheets takes the larger reworks of a chord sheet (Lu, 2026-12-20)
+    assert set(hands_on) == {"research", "dev", "admin", "sheets"}
     for target, type_ in hands_on.items():
         spec = messages.check_edge(type_, "assistant", target)  # a listed edge
         # a hand-on starts a task of the other application, never a mandate or a staged change
@@ -317,7 +318,7 @@ def test_only_the_assistant_is_the_secretary_and_it_hands_on_reading_only() -> N
 
 
 def test_the_employees_report_back_to_the_secretary() -> None:
-    for app in ("research", "dev", "admin"):
+    for app in ("research", "dev", "admin", "sheets"):
         for kind in ("result", "failure", "clarification"):
             messages.check_edge(f"{app}.{kind}", app, "assistant")
     assert messages.responsibility("assistant", "en") == agent_contract.get("assistant").purpose()
@@ -333,7 +334,7 @@ def test_the_secretary_says_what_it_hands_on_and_never_knows_in_words() -> None:
         assert not _TECHNICAL.search(text.replace("Topcoat", "")), _TECHNICAL.search(text)
         view = agent_contract.view("assistant", lang)
         assert view["persona"] == "butler" and view["reports"] == "when_asked"
-        assert len(view["hands_on"]) == 3 and view["never_knows"]
+        assert len(view["hands_on"]) == 4 and view["never_knows"]
     assert "never_knows" not in agent_contract.view("dev", "en")
 
 

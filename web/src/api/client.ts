@@ -595,9 +595,7 @@ export class ApiClient {
 
   /** The traffic light of each answer: the verdict of its second look by message id, and the
    *  answers that still wait for it. */
-  reviewLights(
-    conversationId: string,
-  ): Promise<{
+  reviewLights(conversationId: string): Promise<{
     lights: Record<string, "ok" | "hint" | "error">;
     waiting: number[];
   }> {
@@ -1790,6 +1788,19 @@ export class ApiClient {
     );
   }
 
+  /** The click on the Akten scope card of an Ablage (hub project_mandates AKTEN, D146). */
+  async giveAktenScope(
+    ablageId: string,
+    body: { days: number; text: string },
+  ): Promise<{ mandate: ProjectMandate }> {
+    return this.request(
+      "POST",
+      `/api/project/projects/${encodeURIComponent(ablageId)}/akten-scope`,
+      body,
+      await this.card("akten_scope", ablageId),
+    );
+  }
+
   revokeProjectMandate(id: string): Promise<{ mandate: ProjectMandate }> {
     return this.request(
       "POST",
@@ -2040,6 +2051,11 @@ export class ApiClient {
       "POST",
       `/api/project/fixes/${encodeURIComponent(id)}/apply`,
     );
+  }
+
+  /** What waits for the person's click: fixes to roll out and change sets (Akten, "Waiting for you"). */
+  projectApprovals(): Promise<import("../project/types").Approvals> {
+    return this.request("GET", "/api/project/approvals");
   }
 
   /** The roll-out click names the print of the diff the card showed (`diff_sha256`). */

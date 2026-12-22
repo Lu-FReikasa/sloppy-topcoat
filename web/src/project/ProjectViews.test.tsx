@@ -286,9 +286,8 @@ describe("the board", () => {
     const api = fakeApi({ project: project(), nodes: TASKS });
     await open(api);
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
-    fireEvent.change(screen.getByLabelText("Move Topcoat 1 to"), {
-      target: { value: "in_review" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Move Topcoat 1 to" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "In review" }));
     await waitFor(() =>
       expect(api.updateProjectNode).toHaveBeenCalledWith("t1", {
         revision: 1,
@@ -316,16 +315,16 @@ describe("the board", () => {
         zone="UTC"
         onMove={onMove}
         onOpen={() => undefined}
-        onLimit={() => undefined}
       />,
     );
     const column = screen.getByRole("region", { name: "In review" });
     expect(within(column).getByRole("status").textContent).toContain(
       "over the limit",
     );
-    fireEvent.change(within(column).getAllByRole("combobox")[0]!, {
-      target: { value: "done" },
-    });
+    fireEvent.click(
+      within(column).getAllByRole("button", { name: /^Move .* to$/ })[0]!,
+    );
+    fireEvent.click(within(column).getByRole("menuitem", { name: "Done" }));
     expect(onMove).toHaveBeenCalledWith(
       expect.objectContaining({ id: "t2" }),
       "done",
@@ -344,7 +343,6 @@ describe("the board", () => {
         zone="UTC"
         onMove={onMove}
         onOpen={onOpen}
-        onLimit={() => undefined}
       />,
     );
     const card = screen.getByText("Write plan").closest("li") as HTMLElement;
@@ -377,6 +375,36 @@ describe("the board", () => {
     expect(onMove).toHaveBeenCalledTimes(1);
   });
 
+  it("opens the card's menu on a right-click and offers only the other columns", () => {
+    const onMove = vi.fn();
+    render(
+      <BoardView
+        tasks={TASKS}
+        limits={{}}
+        selectedId={null}
+        now={new Date()}
+        zone="UTC"
+        onMove={onMove}
+        onOpen={() => undefined}
+      />,
+    );
+    const card = screen.getByText("Write plan").closest("li") as HTMLElement;
+    expect(within(card).queryByRole("combobox")).toBeNull();
+    fireEvent.contextMenu(card);
+    const menu = within(card).getByRole("menu");
+    const own = TASKS.find((n) => n.id === "t1")!.status!;
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((b) => b.textContent),
+    ).not.toContain(i18n.t(`project.taskStatuses.${own}`));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Blocked" }));
+    expect(onMove).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "t1" }),
+      "blocked",
+    );
+  });
+
   it("does not move a card dropped on its own column", () => {
     const onMove = vi.fn();
     render(
@@ -388,7 +416,6 @@ describe("the board", () => {
         zone="UTC"
         onMove={onMove}
         onOpen={() => undefined}
-        onLimit={() => undefined}
       />,
     );
     const card = screen.getByText("Write plan").closest("li") as HTMLElement;

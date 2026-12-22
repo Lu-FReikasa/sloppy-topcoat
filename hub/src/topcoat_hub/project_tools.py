@@ -20,19 +20,21 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import project_refs, task_run
 from topcoat_hub.message_service import MessageService
-from topcoat_hub.models import ProjectNode, ProjectRelation, ProjectReminder, User
+from topcoat_hub.models import AgentTask, ProjectNode, ProjectRelation, ProjectReminder, User
 from topcoat_hub.project_base import user_zone
 from topcoat_hub.project_changes import READ_ONLY
 from topcoat_hub.project_changesets import (
     EXAMPLES,
     MAX_OPERATIONS,
     SCHEMAS,
+    ChangeSetError,
     ChangeSetStore,
     SetError,
     operation_item_schema,
     plan_checked,
 )
 from topcoat_hub.project_events import Actor
+from topcoat_hub.project_mandates import clean_reason
 from topcoat_hub.project_plan import (
     PLAN_DESCRIPTION,
     PLAN_SCHEMA,
@@ -53,10 +55,26 @@ from topcoat_hub.project_store import Conflict, Invalid, NotFound, ProjectError,
 from topcoat_hub.project_write_tools import WRITE_NAMES, WRITE_SPECS, run_write
 from topcoat_hub.project_write_tools import preview as write_preview
 from topcoat_hub.research_profile import DEPTH_GUIDE
+from topcoat_hub.scope_dates import names_a_date, op_sets_dates, set_dates
 from topcoat_hub.task_run import run_of
 from topcoat_hub.tools import Caller, ToolError
 
 APPLICATION = "project"
+# the one chat reads and works in the Akten too (2026-12-19, step 2 of D147): its runs get these
+# tools as a group loaded on request; its writes are prepared as cards (stage_writes) or made under
+# an Akten scope (D146), like the Projekte chat's
+CHAT_APPLICATION = "chat"
+TOOL_APPLICATIONS = frozenset({APPLICATION, CHAT_APPLICATION})
+
+
+def may_use(caller: Caller) -> bool:
+    """Whether the caller is offered the project tools: the project agent, the one chat, and a run
+    of the free chat, whose checks name no application but prepare their writes (stage_writes); a
+    run without an application that would write directly (a task from the API) never."""
+    if caller.application in TOOL_APPLICATIONS:
+        return True
+    return caller.application is None and caller.stage_writes
+
 
 # A run started from a project's page writes on its own inside the scope the person confirmed on
 # the start card (D83): that one project, no deletes (no tool deletes), until the run ends. These
@@ -84,6 +102,26 @@ NODE_ARGS = ("node_id", "other_id", "parent_id")
 SCOPE_REFUSAL = (
     "this run may only change the project it was started for (the scope confirmed on its start "
     "card)"
+)
+# what an Akten scope of the Ablage applies without a card (D146): changes inside one open Akte.
+# Not relations (they write into a second project), not orders or requests (they reach an
+# employee), never STRUCTURE.
+SCOPED_WRITES = frozenset(
+    {
+        "project.node.create",
+        "project.node.update",
+        "project.node.complete",
+        "project.node.claim",
+        "project.node.reschedule",
+        "project.label.add",
+        "project.label.detach",
+        "project.reminder.add",
+        "project.report.add",
+    }
+)
+REASON_HINT = (
+    " Optional `reason`: one sentence why. When the Akte's Ablage has an Akten scope (D146), a "
+    "change with a reason is applied at once instead of waiting for a click."
 )
 # nodes per page of project.get: a page must fit the observation the model reads in one turn
 PROJECT_PAGE = 12
@@ -419,6 +457,11 @@ CORE = (
     "project.report.add",
 )
 EXTENDED = tuple(name for name in SPECS if name not in CORE)
+# the planning tools of the Akten application: in the one chat they wait behind project.more.*
+# (census 2026-12-19: about 1,700 of the 6,600 tokens the Akten group cost there); the chat mostly
+# reads, adds a task or hands the work to an application
+CHAT_LATER = ("project.changeset.propose", "project.plan.propose", "project.batch.propose")
+MORE_NAMES = (*EXTENDED, *CHAT_LATER)
 MORE_HELP = "project.more.help"
 MORE_RUN = "project.more.run"
 META_SPECS: dict[str, dict[str, Any]] = {
@@ -426,17 +469,27 @@ META_SPECS: dict[str, dict[str, Any]] = {
         "description": "The less common project tools are not listed with their schema. Without "
         "a name this lists them (name and what it does); with a name it shows that tool's input "
         "schema. Use project.more.run to call one.",
-        "schema": _schema({"name": {"enum": list(EXTENDED)}}, []),
+        "schema": _schema({"name": {"enum": list(MORE_NAMES)}}, []),
     },
     MORE_RUN: {
         "description": "Call one of the less common project tools by name with its input (see "
         "project.more.help). It behaves exactly like calling that tool directly: in a chat the "
         "change is prepared, not made.",
         "schema": _schema(
-            {"name": {"enum": list(EXTENDED)}, "args": {"type": "object"}}, ["name", "args"]
+            {"name": {"enum": list(MORE_NAMES)}, "args": {"type": "object"}}, ["name", "args"]
         ),
     },
 }
+# the optional reason of D146, said where the model reads the tool (copies: WRITE_SPECS stays as is)
+for _name in SCOPED_WRITES:
+    SPECS[_name] = {**SPECS[_name], "description": SPECS[_name]["description"] + REASON_HINT}
+for _name in PROPOSE:
+    SPECS[_name] = {
+        **SPECS[_name],
+        "description": SPECS[_name]["description"]
+        + " When the Akte's Ablage has an Akten scope (D146), a set with a `reason` (or a "
+        "`summary`) that archives nothing is applied at once.",
+    }
 SPECS_ALL = {**SPECS, **META_SPECS}
 
 
@@ -450,10 +503,11 @@ def _entry(name: str, spec: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def tool_entries() -> list[dict[str, Any]]:
+def tool_entries(chat: bool = False) -> list[dict[str, Any]]:
     """The tools as the agent is offered them (the same shape as the other virtual tools): the core
-    tiers and the two that reach the rest."""
-    return [_entry(name, SPECS[name]) for name in CORE] + [
+    tiers and the two that reach the rest; the one chat gets the planning tools through them."""
+    core = [n for n in CORE if not (chat and n in CHAT_LATER)]
+    return [_entry(name, SPECS[name]) for name in core] + [
         _entry(name, spec) for name, spec in META_SPECS.items()
     ]
 
@@ -525,8 +579,10 @@ class ProjectTools:
         }
 
     async def offer(self, caller: Caller) -> list[dict[str, Any]]:
-        """The tools, for the project agent only."""
-        return tool_entries() if caller.application == APPLICATION else []
+        """The tools, for the project agent and the one chat (``TOOL_APPLICATIONS``)."""
+        if not may_use(caller):
+            return []
+        return tool_entries(chat=caller.application != APPLICATION)
 
     async def _resolve_refs(
         self, caller: Caller, capability: str, tool_input: dict[str, Any]
@@ -556,8 +612,9 @@ class ProjectTools:
     async def run_tool(
         self, caller: Caller, capability: str, tool_input: dict[str, Any]
     ) -> dict[str, Any]:
-        if caller.application != APPLICATION or capability not in SPECS_ALL:
+        if not may_use(caller) or capability not in SPECS_ALL:
             raise ToolError(404, "unknown_capability", f"no such capability: {capability}")
+        tool_input, reason = _take_reason(capability, tool_input)
         tool_input = await self._resolve_refs(caller, capability, tool_input)
         if capability == PLAN_TOOL:  # every problem of a plan at once, not the first one
             tool_input = repair_plan(tool_input)
@@ -572,12 +629,16 @@ class ProjectTools:
         if capability == MORE_HELP:
             return {
                 "ok": True,
-                "output": _more_help(tool_input.get("name")),
+                "output": _more_help(
+                    tool_input.get("name"), chat=caller.application != APPLICATION
+                ),
                 "at": None,
                 "bytes": 0,
             }
         if capability == MORE_RUN:
             capability, tool_input = tool_input["name"], tool_input["args"]
+            tool_input, inner = _take_reason(capability, tool_input)
+            reason = reason or inner
             try:
                 jsonschema.validate(tool_input, SPECS[capability]["schema"])
             except jsonschema.ValidationError as exc:
@@ -603,14 +664,16 @@ class ProjectTools:
             elif capability == BATCH_TOOL:
                 output = await self._batch(store, caller, tool_input)
             elif capability in PROPOSE:
-                output = await self._propose(store, caller, tool_input)
+                output = await self._propose(store, caller, tool_input, reason)
             elif capability == FIND_TOOL:
                 output = await self._find(store, caller, tool_input)
             elif capability in READ_SPECS:
                 zone = await user_zone(self.sm, caller.user_id, self.hub_timezone)
                 output = await run_read(store, caller.user_id, capability, tool_input, zone=zone)
             elif structure or (caller.stage_writes and capability not in READ_ONLY):
-                output = await self._stage(store, caller, capability, tool_input)
+                output = await self._scoped_or_staged(
+                    store, caller, capability, tool_input, reason, structure
+                )
             elif capability in WRITE_NAMES:
                 zone = await user_zone(self.sm, caller.user_id, self.hub_timezone)
                 output = await run_write(store, caller.user_id, capability, tool_input, zone=zone)
@@ -704,11 +767,13 @@ class ProjectTools:
         )
 
     async def _propose(
-        self, store: ProjectStore, caller: Caller, args: dict[str, Any]
+        self, store: ProjectStore, caller: Caller, args: dict[str, Any], reason: str = ""
     ) -> dict[str, Any]:
-        """Check a set, try it, keep it for the person's click. Never staged, never applied here."""
+        """Check a set, try it, keep it for the person's click. Applied here only under an Akten
+        scope of the Ablage (D146), with a reason (``reason`` or the set's summary)."""
+        sets = ChangeSetStore(self.sm, self.hub_timezone)
         try:
-            row = await ChangeSetStore(self.sm, self.hub_timezone).propose(
+            row = await sets.propose(
                 caller.user_id,
                 uuid.UUID(args["project_id"]),
                 args["operations"],
@@ -719,6 +784,11 @@ class ProjectTools:
             )
         except SetError as exc:
             raise ToolError(422, "invalid_input", str(exc)) from exc
+        scoped = await self._apply_set_under_scope(
+            store, caller, sets, row, reason or clean_reason(args.get("summary"))
+        )
+        if scoped is not None:
+            return scoped
         out: dict[str, Any] = {
             "proposed": True,
             "applied": False,
@@ -745,6 +815,108 @@ class ProjectTools:
                 "put its complete new text into `body`",
             }
         return out
+
+    async def _apply_set_under_scope(
+        self, store: ProjectStore, caller: Caller, sets: ChangeSetStore, row: Any, reason: str
+    ) -> dict[str, Any] | None:
+        """Apply a just proposed set when the Akte's Ablage has an Akten scope (D146): every
+        operation stays inside the Akte and none archives a node, and the agent gave a reason.
+        None leaves the set waiting for the click, as without a scope."""
+        mandate = await store.akten_scope_for(caller.user_id, row.project_id)
+        if mandate is None or not reason or any(op.get("op") == "archive" for op in row.operations):
+            return None
+        if any(op_sets_dates(op) for op in row.operations) and not names_a_date(
+            await self._person_text(caller)
+        ):
+            return None  # 2.73: a date the person did not name is seen on the card first
+        actor = Actor("agent", agent_task_id=caller.task_id, change_set_id=row.id)
+        try:
+            await sets.apply(caller.user_id, row.id, actor=actor)
+        except ChangeSetError as exc:
+            raise ToolError(exc.status, exc.code, exc.message) from exc
+        await store.use_akten_scope(
+            caller.user_id, mandate.id, row.project_id, what="change_set", reason=reason,
+            payload={"change_set": str(row.id), "operations": len(row.operations)},
+        )  # fmt: skip
+        return {
+            "applied": True,
+            "change_set_id": str(row.id),
+            "operations": len(row.operations),
+            "note": "Applied at once under the Akten scope of this Ablage (D146); the Verlauf "
+            "keeps it with your reason. Say what you changed.",
+        }
+
+    async def _scoped_or_staged(
+        self,
+        store: ProjectStore,
+        caller: Caller,
+        capability: str,
+        args: dict[str, Any],
+        reason: str,
+        structure: bool,
+    ) -> dict[str, Any]:
+        """A writing call of a chat run: made at once under an Akten scope of the Ablage (D146)
+        when it stays inside one open Akte and carries a reason; otherwise prepared for the click.
+        The tool's own checks run either way; STRUCTURE always waits for the click (D138)."""
+        if structure or capability not in SCOPED_WRITES:
+            return await self._stage(store, caller, capability, args)
+        project_id = await _project_of(store, caller.user_id, args)
+        mandate = await store.akten_scope_for(caller.user_id, project_id)
+        if mandate is None or project_id is None:
+            return await self._stage(store, caller, capability, args)
+        if not reason:
+            # a refusal, not a note: live 2026-12-19 a 9B model read the note as "wait for the
+            # click" and never gave the reason; an error with the exact retry is acted on
+            raise ToolError(
+                422,
+                "reason_required",
+                "this Akte's Ablage has an Akten scope (D146): call the same tool again with the "
+                "same input plus `reason` (one sentence why, from what the person said); it is "
+                "then applied at once",
+            )
+        invented = set_dates(capability, args)
+        left_out: list[str] = []
+        if invented and not names_a_date(await self._person_text(caller)):
+            # 2.73: nobody sees a card under a scope, so a date the person did not name is left
+            # out of a new task; a change that is about its date waits for the click
+            if capability != "project.node.create":
+                return await self._stage(store, caller, capability, args)
+            args = {k: v for k, v in args.items() if k not in invented}
+            left_out = invented
+        agent_store = ProjectStore(
+            self.sm, Actor("agent", agent_task_id=caller.task_id), self.hub_timezone
+        )
+        if capability in WRITE_NAMES:
+            zone = await user_zone(self.sm, caller.user_id, self.hub_timezone)
+            done = await run_write(agent_store, caller.user_id, capability, args, zone=zone)
+        else:
+            done = await _dispatch(agent_store, caller, capability, args, self.agents)
+        await agent_store.use_akten_scope(
+            caller.user_id, mandate.id, project_id, what=capability, reason=reason
+        )
+        out = {
+            "applied": True,
+            "under_scope": True,
+            "result": done,
+            "note": "Applied at once under the Akten scope of this Ablage (D146); the Verlauf "
+            "keeps it with your reason. Say what you changed.",
+        }
+        if left_out:
+            out["left_out"] = {
+                "fields": left_out,
+                "why": "the person named no date or deadline, so none was set. Do not name one "
+                "in your answer; ask whether the task needs a deadline.",
+            }
+        return out
+
+    async def _person_text(self, caller: Caller) -> str:
+        """What the person wrote themselves for this run (their chat messages, AgentTask
+        .person_text); empty when the run has none."""
+        if caller.task_id is None:
+            return ""
+        async with self.sm() as db:
+            task = await db.get(AgentTask, caller.task_id)
+        return (task.person_text or "") if task is not None else ""
 
     async def _plan_checked_single(self, capability: str, args: dict[str, Any]) -> dict[str, Any]:
         """``args`` of a single task create or rewrite after the checks of a plan, with the
@@ -865,12 +1037,13 @@ class ProjectTools:
         }
 
 
-def _more_help(name: str | None) -> dict[str, Any]:
+def _more_help(name: str | None, chat: bool = False) -> dict[str, Any]:
     if name is not None:
         spec = SPECS[name]
         return {"name": name, "description": spec["description"], "input_schema": spec["schema"]}
+    listed = MORE_NAMES if chat else EXTENDED  # the Akten application has the planning tools
     return {
-        "tools": [{"name": n, "does": _first_line(SPECS[n]["description"])} for n in EXTENDED],
+        "tools": [{"name": n, "does": _first_line(SPECS[n]["description"])} for n in listed],
         "how": "Call project.more.run with name and args; project.more.help with a name shows "
         "the schema of that tool.",
     }
@@ -907,6 +1080,17 @@ async def _preview(
         return {"target": node_view(node, project.title)["ref"], "fields": fields}
     project = await store.get_project(user_id, uuid.UUID(args["project_id"]))
     return {"target": project.title, "fields": fields}
+
+
+def _take_reason(capability: str, tool_input: Any) -> tuple[Any, str]:
+    """Split the optional ``reason`` (D146) off a call's input; the tool's schema never sees it.
+    A tool whose own schema has a ``reason`` (close, reopen, merge) keeps it."""
+    spec = SPECS_ALL.get(capability) or {}
+    own = "reason" in (spec.get("schema") or {}).get("properties", {})
+    if own or not isinstance(tool_input, dict) or "reason" not in tool_input:
+        return tool_input, ""
+    rest = {k: v for k, v in tool_input.items() if k != "reason"}
+    return rest, clean_reason(tool_input["reason"])
 
 
 async def _project_of(

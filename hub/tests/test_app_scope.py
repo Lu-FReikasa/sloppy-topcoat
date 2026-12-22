@@ -48,13 +48,15 @@ def ceiling(client: TestClient, application: str | None) -> dict[str, Any]:
 
 def test_the_built_in_applications_keep_to_what_they_need(client: TestClient) -> None:
     chat = ceiling(client, "chat")
-    assert chat["groups"] == ["notes", "wiki", "sheets"] and chat["internet"] is True
+    assert chat["groups"] == ["notes", "project", "wiki", "sheets"] and chat["internet"] is True
     assert ceiling(client, "research")["groups"] == ["notes", "wiki"]
     dev = ceiling(client, "dev")
     assert sorted(dev["groups"]) == ["github", "notes", "trace", "wiki", "workshop"]
     assert dev["internet"] is False
     admin = ceiling(client, "admin")
     assert "docker" in admin["groups"] and "workshop" not in admin["groups"]
+    # a program keeps its own tools whatever its choice of groups (2.70: Sheets stood at [])
+    assert ceiling(client, "sheets")["groups"] == ["sheets"]
     # an application that does not exist allows nothing; no application: only the grants
     assert ceiling(client, "nowhere") == app_scope.NOTHING
     assert ceiling(client, None)["groups"] is None

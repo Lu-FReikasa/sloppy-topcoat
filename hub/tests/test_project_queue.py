@@ -391,3 +391,38 @@ def test_another_persons_chain_cannot_be_stopped(client: TestClient) -> None:
 
 def test_the_time_in_the_stats_is_an_iso_string() -> None:
     assert datetime(2026, 10, 29, tzinfo=UTC).isoformat().startswith("2026-10-29")
+
+
+async def test_a_chat_check_of_the_verwaltung_gets_no_send_tool_a_background_run_does(
+    client: TestClient,
+) -> None:
+    """Census 2026-12-19: admin.message.send (about 740 tokens) was in every Verwaltung chat check,
+    which answers no request; its proposals are the chat's cards."""
+    sm = client.app.state.sessionmaker
+    ids = {}
+    async with sm() as db:
+        for origin in ("chat", "tasks"):
+            ids[origin] = uuid.uuid4()
+            db.add(AgentTask(id=ids[origin], user_id=DEV_ADMIN_ID, prompt="p", title="t",
+                             origin=origin, application="admin"))  # fmt: skip
+        await db.commit()
+    messages = MessageTools(sm)
+
+    def admin_run(task_id: uuid.UUID) -> Caller:
+        return Caller(DEV_ADMIN_ID, False, "agent", application="admin", task_id=task_id)
+
+    assert await messages.offer(admin_run(ids["chat"])) == []
+    caps = [t["capability"] for t in await messages.offer(admin_run(ids["tasks"]))]
+    assert caps == ["admin.message.send"]
+
+
+async def test_sheets_answers_an_order_with_its_own_send_tool(client: TestClient) -> None:
+    """Live 2026-12-20: the hand-over to Sheets failed with KeyError 'sheets' (no message kinds)."""
+    messages = MessageTools(client.app.state.sessionmaker)
+    run = Caller(DEV_ADMIN_ID, False, "agent", application="sheets")  # no task yet: offered
+    [send] = [t for t in await messages.offer(run) if t["capability"] == "sheets.message.send"]
+    assert send["input_schema"]["properties"]["kind"]["enum"] == [
+        "result",
+        "failure",
+        "clarification",
+    ]

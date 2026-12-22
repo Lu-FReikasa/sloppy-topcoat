@@ -12,7 +12,10 @@ node="${2:-}"
 ssh -o ConnectTimeout=5 -o BatchMode=yes "$host" true 2>/dev/null && exit 0
 hubhost="${TOPCOAT_OVERLAY_HOST:-}"
 rdir="${TOPCOAT_OVERLAY_DIR:-topcoat}"
-if [ -n "$node" ] && [ -n "$hubhost" ]; then
+# The hub still counts a machine that just suspended as connected for about a minute and answers
+# 409 already_online: ask again every 30 seconds while waiting.
+wake() {
+  [ -n "$node" ] && [ -n "$hubhost" ] || return 0
   echo "$host asleep: asking the hub to wake node $node"
   # shellcheck disable=SC2087  # $node is expanded here on purpose, the rest on the hub host
   ssh "$hubhost" sh -s <<EOF || echo "wake request failed; waiting anyway"
@@ -24,11 +27,14 @@ id="\$(curl -sk -H "Authorization: Bearer \$tok" https://127.0.0.1:8443/api/node
 curl -sk -o /dev/null -w "wake: HTTP %{http_code}\n" -X POST -H "Authorization: Bearer \$tok" \
   "https://127.0.0.1:8443/api/nodes/\$id/wake"
 EOF
-fi
+}
+wake
 for _ in $(seq 1 36); do
   ssh -o ConnectTimeout=5 -o BatchMode=yes "$host" true 2>/dev/null && { echo " awake"; exit 0; }
   printf '.'
   sleep 5
+  i=$((${i:-0} + 1))
+  [ $((i % 6)) -eq 0 ] && wake
 done
 echo " $host did not answer within 3 minutes" >&2
 exit 1

@@ -26,6 +26,13 @@ WORKSHOP = "workshop"
 # selftest: apply and test the drafts of one issue (fix_selftest.py, D144); a mandate of its own
 SELFTEST = "selftest"
 ACTIONS = (*ORDER_ACTIONS, "probe", WORKSHOP, SELFTEST)
+# akten: the standing scope of one Ablage (D146): agents edit the entries of its open Akten and add
+# reports without a card, each change with a reason. Target "akten", no repository, no branch; the
+# mandate's project is the Ablage. Never one of the dev actions above.
+AKTEN = "akten"
+AKTEN_ACTIONS = ("akte_edit", "akte_report")
+AKTEN_DAYS = 30
+REASON_MAX = 300
 DEFAULT_DAYS = 14
 MAX_DAYS = 90
 BRANCH_PREFIX = "topcoat/"
@@ -51,7 +58,9 @@ def mandate_view(m: ProjectMandate, now: datetime | None = None) -> dict[str, An
         "last_used_at": m.last_used_at.isoformat() if m.last_used_at else None,
         "state": state,
         # what the card says a mandate does not cover, so the page never has to guess
-        "not_covered": [
+        "not_covered": AKTEN_NOT_COVERED
+        if m.target == AKTEN
+        else [
             "other branches",
             "other repositories",
             "merging",
@@ -59,6 +68,14 @@ def mandate_view(m: ProjectMandate, now: datetime | None = None) -> dict[str, An
             "deploying",
         ],
     }
+
+
+AKTEN_NOT_COVERED = [
+    "deleting or archiving entries",
+    "creating, moving, closing, reopening or merging Akten",
+    "other Ablagen",
+    "closed Akten",
+]
 
 
 def active(m: ProjectMandate, now: datetime | None = None) -> bool:
@@ -232,6 +249,103 @@ class MandateMixin(StoreBase):
             )
             await db.commit()
             return mandate
+
+
+class AktenScopeMixin(StoreBase):
+    """The standing scope of one Ablage (D146). Made only by the person's click
+    (``api/mandates.py``); an agent tool only finds and uses it."""
+
+    async def create_akten_scope(
+        self, user_id: uuid.UUID, ablage_id: uuid.UUID, *, text: str = "", days: int = AKTEN_DAYS
+    ) -> ProjectMandate:
+        if not 1 <= days <= MAX_DAYS:
+            raise Invalid(f"a scope runs 1 to {MAX_DAYS} days")
+        async with self._sessionmaker() as db:
+            ablage = await get_project(db, user_id, ablage_id, lock=True)
+            if ablage.parent_id is not None:
+                raise Invalid("an Akten scope belongs to an Ablage, not to an Akte")
+            now = clock.hub_now()
+            mandate = ProjectMandate(
+                id=uuid.uuid4(), user_id=user_id, application="project", project_id=ablage.id,
+                target=AKTEN, actions=list(AKTEN_ACTIONS), repo="", branch="", push=False,
+                text=text.strip()[:2000], expires_at=now + timedelta(days=days),
+            )  # fmt: skip
+            db.add(mandate)
+            await db.flush()
+            await self._record(
+                db, user_id, ablage, "mandate.created",
+                payload={
+                    "mandate": str(mandate.id), "target": AKTEN, "actions": mandate.actions,
+                    "expires_at": mandate.expires_at.isoformat(),
+                },
+            )  # fmt: skip
+            await db.commit()
+            await db.refresh(mandate)
+            return mandate
+
+    async def akten_scope_for(
+        self, user_id: uuid.UUID, project_id: uuid.UUID | None
+    ) -> ProjectMandate | None:
+        """The active scope that covers a write into this project: the project is an open Akte
+        (its parent is an Ablage) and that Ablage has an active Akten scope. None otherwise."""
+        if project_id is None:
+            return None
+        async with self._sessionmaker() as db:
+            try:
+                akte = await get_project(db, user_id, project_id)
+            except NotFound:
+                return None
+            if akte.parent_id is None or akte.status == "closed" or akte.trashed_at:
+                return None
+            ablage = await get_project(db, user_id, akte.parent_id)
+            if ablage.parent_id is not None:  # deeper than an Akte: not covered (D138)
+                return None
+            rows = await db.scalars(
+                select(ProjectMandate)
+                .where(
+                    owned(ProjectMandate, user_id),
+                    ProjectMandate.application == "project",
+                    ProjectMandate.project_id == ablage.id,
+                    ProjectMandate.target == AKTEN,
+                )
+                .order_by(ProjectMandate.created_at.desc())
+            )
+            now = clock.hub_now()
+            return next((m for m in rows if active(m, now)), None)
+
+    async def use_akten_scope(
+        self,
+        user_id: uuid.UUID,
+        mandate_id: uuid.UUID,
+        akte_id: uuid.UUID,
+        *,
+        what: str,
+        reason: str,
+        payload: dict[str, Any] | None = None,
+    ) -> None:
+        """Count one use and write it into the Akte's Verlauf with the agent's reason."""
+        async with self._sessionmaker() as db:
+            mandate = await _mandate(db, user_id, mandate_id, lock=True)
+            if not active(mandate) or mandate.target != AKTEN:
+                raise Invalid("the Akten scope is revoked or expired")
+            akte = await get_project(db, user_id, akte_id, lock=True)
+            mandate.uses += 1
+            mandate.last_used_at = clock.hub_now()
+            await self._record(
+                db, user_id, akte, "mandate.used",
+                payload={"mandate": str(mandate.id), "what": what, "uses": mandate.uses,
+                         **(payload or {})},
+                reason=reason,
+            )  # fmt: skip
+            await db.commit()
+
+
+def clean_reason(value: Any) -> str:
+    """The agent's reason for a write under an Akten scope: one sentence, trimmed; empty when
+    missing or not text."""
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split())[:REASON_MAX]
 
 
 async def _mandate(

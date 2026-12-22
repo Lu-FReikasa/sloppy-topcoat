@@ -31,7 +31,7 @@ def store(client: TestClient) -> ProjectStore:
 class TestRegistry:
     def test_every_type_starts_with_its_sending_application(self) -> None:
         reg = messages.load()
-        assert len(reg.types) == 26
+        assert len(reg.types) == 29  # sheets.result, .failure, .clarification (2026-12-20)
         for spec in reg.types.values():
             assert spec.name.split(".")[0] in spec.senders
             assert spec.trust in messages.TRUSTS and spec.effect in messages.EFFECTS
@@ -428,7 +428,7 @@ class TestStore:
 class TestRoutes:
     def test_the_registry_is_readable(self, client: TestClient) -> None:
         body = client.get("/api/project/messages/registry", headers=AUTH).json()
-        assert len(body["types"]) == 26 and "dev" in body["responsibilities"]
+        assert len(body["types"]) == 29 and "sheets" in body["responsibilities"]
         request = next(t for t in body["types"] if t["type"] == "project.request")
         assert request["from"] == ["project"] and request["to"] == ["research", "dev", "admin"]
 
@@ -489,3 +489,20 @@ class TestRoutes:
             f"/api/project/chains/{chain.id}",
         ):
             assert client.get(path, headers=other).status_code == 404, path
+
+
+def test_an_order_of_the_chat_carries_its_brief() -> None:
+    """D149: the chat writes what an order needs; the request's text shows it to the employee."""
+    payload = {
+        "topic": "x",
+        "brief": {
+            "goal": "g",
+            "scope": "s",
+            "instructions": ["i"],
+            "keep": ["k"],
+            "examples": [{"before": "a", "after": "b"}],
+        },
+    }
+    messages.validate("assistant.request", "assistant", "sheets", payload)
+    body = messages.body_of("assistant.request", payload)
+    assert "**Goal**" in body and "**Keep as it is**" in body and "a → b" in body

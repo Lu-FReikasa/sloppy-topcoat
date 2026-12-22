@@ -15,7 +15,17 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "host health, disks, load, what runs where (inventory), a log search over everything and, "
         "where the operator released them, the files of the host (read, search, media metadata) "
         "and the Windows read checks",
-        ("system.", "disk.", "health.", "logs.", "inventory.", "files.", "media.", "windows."),
+        (
+            "system.",
+            "disk.",
+            "health.",
+            "logs.",
+            "inventory.",
+            "files.",
+            "media.",
+            "windows.",
+            "unraid.",
+        ),
     ),
     ("network", "network devices, clients and alerts (Omada)", ("omada.",)),
     ("monitors", "monitors and certificates (Uptime Kuma)", ("kuma.",)),
@@ -58,7 +68,8 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     (
         "project",
-        "the user's projects (Projekte): projects, topics, tasks, reports and requests",
+        "the user's Akten (case files in Ablagen): their topics, tasks, reports and orders; a "
+        "change waits for the person's click unless the Ablage has an Akten scope",
         ("project.",),
     ),
     (
@@ -66,7 +77,11 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Topcoat's own wiki: its pages, checked against the code (read only)",
         ("wiki.",),
     ),
-    ("sheets", "the user's chord sheets (read only)", ("sheets.",)),
+    (
+        "sheets",
+        "the user's chord sheets (read; a change is a sheet_edit proposal for a click)",
+        ("sheets.",),
+    ),
     (
         "infra",
         "the infrastructure knowledge base: checked pages on hosts, services, rules and "
@@ -91,6 +106,7 @@ WEB = "web"
 # tool away but the web)
 HUB_VIEWS = (
     "topcoat", "github", "knowledge", "trace", "messages", "wiki", "sheets", "models", "kb",
+    "project",  # the Akten (2026-12-19: the one chat works in them)
 )  # fmt: skip
 SELECTABLE = tuple(k for k in KEYS if k != WEB)
 
@@ -188,10 +204,20 @@ _TOPIC_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("monitors", re.compile(r"\b(?:uptime[ -]?kuma|kuma|monitor\w*)\b", re.I)),
     (
         "reach",
-        re.compile(r"\b(?:dns|ping\w*|ports?|zertifikat\w*|certificates?|certs?|tls|ssl)\b", re.I),
+        re.compile(
+            r"\b(?:dns|ping\w*|ports?|zertifikat\w*|certificates?|certs?|tls|ssl|internet\w*|"
+            r"speed ?test\w*|bandbreite|bandwidth)\b",
+            re.I,
+        ),
     ),
     ("identity", re.compile(r"\b(?:keycloak|sso|single sign[ -]?on|anmeldegruppe\w*)\b", re.I)),
     ("screen", re.compile(r"\b(?:bildschirm\w*|screens?|fenster)\b", re.I)),
+    (
+        "project",
+        re.compile(
+            r"\b(?:akten?|ablagen?|aufgaben?|projekte?|tasks?|case files?|to-?dos?)\b", re.I
+        ),
+    ),
     (
         "github",
         re.compile(

@@ -404,6 +404,11 @@ class KbStore:
         await self.db.flush()
         return change, warnings
 
+    async def check(self, edits: list[Edit]) -> tuple[list[_Planned], list[str]]:
+        """What :meth:`apply` would write, each page with the one it replaces, checked as for a
+        write (a proposal, kb_proposals.py); nothing is written. Raises KbError as apply does."""
+        return await self._plan(edits)
+
     async def _plan(self, edits: list[Edit]) -> tuple[list[_Planned], list[str]]:
         """Every edit checked (header, name, secrets, duplicates, deletions, aliases) before
         anything is written; an unchanged page is left out."""

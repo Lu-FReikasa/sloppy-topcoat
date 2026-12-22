@@ -187,6 +187,19 @@ def title_of(name: str, payload: dict[str, Any], language: str = "en") -> str:
     return get(name).label(language)
 
 
+def _brief_lines(brief: dict[str, Any]) -> list[str]:
+    """What the chat wrote into an order for its employee (D149), in the order the brief has."""
+    out = _lines("Goal", [brief["goal"]] if brief.get("goal") else [])
+    out += _lines("Scope", [brief["scope"]] if brief.get("scope") else [])
+    out += _lines("Instructions", brief.get("instructions"))
+    out += _lines("Keep as it is", brief.get("keep"))
+    out += _lines(
+        "Examples", [f"{e['before']} → {e['after']}" for e in brief.get("examples") or []]
+    )
+    out += _lines("Acceptance", brief.get("acceptance"))
+    return out
+
+
 def body_of(name: str, payload: dict[str, Any]) -> str:
     """The text of a message as the page and the knowledge base read it, written by code from the
     payload (Markdown). Data only: whatever the payload says is shown, never acted on."""
@@ -202,6 +215,7 @@ def body_of(name: str, payload: dict[str, Any]) -> str:
             if k in payload
         ]
         out += _lines("Wanted", extra)
+        out += _brief_lines(payload.get("brief") or {})
     elif name == "project.order":
         spec = payload.get("spec") or {}
         out += [f"{payload.get('action')} on {payload.get('repo')}, branch {payload.get('branch')}"]

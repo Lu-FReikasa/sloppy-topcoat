@@ -102,14 +102,14 @@ describe("a block step that waits for a busy node", () => {
     const wait = describeActivity({
       event: "activity",
       what: "node_wait",
-      data: { node: "lu-pc", state: "busy_gaming" },
+      data: { node: "node-amd", state: "busy_gaming" },
     } as unknown as BlockRunStep);
-    expect(wait).toEqual({ key: "parked", values: { node: "lu-pc", state: "busy_gaming" } });
+    expect(wait).toEqual({ key: "parked", values: { node: "node-amd", state: "busy_gaming" } });
     const moved = describeActivity({
       event: "activity",
       what: "node_moved",
-      data: { node: "lu-pc" },
+      data: { node: "node-amd" },
     } as unknown as BlockRunStep);
-    expect(moved).toEqual({ key: "moved", values: { node: "lu-pc" } });
+    expect(moved).toEqual({ key: "moved", values: { node: "node-amd" } });
   });
 });

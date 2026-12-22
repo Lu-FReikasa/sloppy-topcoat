@@ -93,6 +93,40 @@ def unused_loop_variables(path: str, tree: ast.Module) -> list[str]:
     return found
 
 
+def unused_locals(path: str, tree: ast.Module) -> list[str]:
+    """A local variable assigned but never read (ruff F841): the gate refuses it; ``_name`` is the
+    house form."""
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        assigned: dict[str, int] = {}
+        declared: set[str] = set()
+        for child in ast.walk(node):
+            if isinstance(child, ast.Assign):
+                for target in child.targets:
+                    if isinstance(target, ast.Name):
+                        assigned[target.id] = child.lineno
+            elif isinstance(child, ast.AnnAssign) and child.value is not None:
+                if isinstance(child.target, ast.Name):
+                    assigned[child.target.id] = child.lineno
+            elif isinstance(child, (ast.Global, ast.Nonlocal)):
+                declared.update(child.names)
+        read: set[str] = set()
+        for child in ast.walk(node):
+            if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
+                read.add(child.id)
+        for name, lineno in assigned.items():
+            if name.startswith("_") or name in declared:
+                continue
+            if name not in read:
+                found.append(
+                    f"{path}:{lineno}: local variable {name} is assigned but never used: "
+                    f"use it, drop the assignment or name it _{name}"
+                )
+    return found
+
+
 def nested_withs(path: str, tree: ast.Module) -> list[str]:
     """A ``with`` whose whole body is another ``with`` of the same kind (ruff SIM117): the gate
     wants one ``with a, b:`` (live 2026-12-16, 2.58: a test's nested ``with`` cost a round)."""
@@ -107,6 +141,39 @@ def nested_withs(path: str, tree: ast.Module) -> list[str]:
                 "write one with statement with both contexts"
             )
     return found
+
+
+def nested_ifs(path: str, tree: ast.Module) -> list[str]:
+    """An ``if`` whose whole body is another ``if`` without ``else`` (ruff SIM102): the gate
+    wants one ``if a and b:`` instead of nesting."""
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.If) or node.orelse or len(node.body) != 1:
+            continue
+        if _is_main_guard(node):
+            continue
+        inner = node.body[0]
+        if isinstance(inner, ast.If) and not inner.orelse:
+            found.append(
+                f"{path}:{node.lineno}: an if whose whole body is another if: "
+                "join the two conditions with and"
+            )
+    return found
+
+
+def _is_main_guard(node: ast.If) -> bool:
+    """True for ``if __name__ == "__main__":``."""
+    test = node.test
+    return (
+        isinstance(test, ast.Compare)
+        and isinstance(test.left, ast.Name)
+        and test.left.id == "__name__"
+        and len(test.ops) == 1
+        and isinstance(test.ops[0], ast.Eq)
+        and len(test.comparators) == 1
+        and isinstance(test.comparators[0], ast.Constant)
+        and test.comparators[0].value == "__main__"
+    )
 
 
 def _async_names(tree: ast.Module) -> set[str]:
@@ -269,6 +336,45 @@ async def shadowed_exceptions(path: str, tree: ast.Module, read: Read) -> list[s
     return found
 
 
+def ruff_problems(path: str, text: str) -> list[str]:
+    """The findings of this module that the workshop's ruff refuses as surely (B025, UP031, B007,
+    SIM117): a draft with one of them cannot pass the gate, so the hub's last check before the
+    workshop refuses it too (issue_fixes.verify). The other findings are heuristics: they only ask
+    for a mend (fix_steps.settle_static) and never stop a draft."""
+    if not path.endswith(".py"):
+        return []
+    tree = _tree(text)
+    if tree is None:
+        return []
+    found = duplicate_excepts(path, tree) + percent_formats(path, tree)
+    return (
+        found
+        + unused_loop_variables(path, tree)
+        + nested_withs(path, tree)
+        + nested_ifs(path, tree)
+        + unused_locals(path, tree)
+    )
+
+
+def new_ruff_problems(path: str, text: str, before: str | None) -> list[str]:
+    """:func:`ruff_problems` the draft added (one the file had before, any line, is not its)."""
+    return _added(ruff_problems(path, text), ruff_problems(path, before) if before else [])
+
+
+def _added(now: list[str], old: list[str]) -> list[str]:
+    known: dict[str, int] = {}
+    for p in old:
+        known[_without_line(p)] = known.get(_without_line(p), 0) + 1
+    out: list[str] = []
+    for p in now:
+        key = _without_line(p)
+        if known.get(key, 0) > 0:
+            known[key] -= 1
+            continue
+        out.append(p)
+    return out
+
+
 async def lint_problems(path: str, text: str, read: Read) -> list[str]:
     """Every finding of this module in one Python file of a draft."""
     if not path.endswith(".py"):
@@ -278,6 +384,8 @@ async def lint_problems(path: str, text: str, read: Read) -> list[str]:
         return []
     found = duplicate_excepts(path, tree) + percent_formats(path, tree)
     found += unused_loop_variables(path, tree) + nested_withs(path, tree)
+    found += nested_ifs(path, tree)
+    found += unused_locals(path, tree)
     found += await shadowed_exceptions(path, tree, read)
     return found + await unawaited_calls(path, tree, read)
 
@@ -289,14 +397,4 @@ def _without_line(problem: str) -> str:
 async def new_lint_problems(path: str, text: str, before: str | None, read: Read) -> list[str]:
     """The findings the draft added: one the file had before (same message, any line) is not its."""
     old = await lint_problems(path, before, read) if before else []
-    known: dict[str, int] = {}
-    for p in old:
-        known[_without_line(p)] = known.get(_without_line(p), 0) + 1
-    out: list[str] = []
-    for p in await lint_problems(path, text, read):
-        key = _without_line(p)
-        if known.get(key, 0) > 0:
-            known[key] -= 1
-            continue
-        out.append(p)
-    return out
+    return _added(await lint_problems(path, text, read), old)

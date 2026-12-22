@@ -50,8 +50,15 @@ tok="\$(grep -E '^TOPCOAT_DEV_ADMIN_TOKEN=' "\$HOME/$rdir/deploy/hub.env" | head
 id="\$(curl -sk -H "Authorization: Bearer \$tok" https://127.0.0.1:8443/api/nodes \
   | python3 -c 'import json,sys; print(next((n["id"] for n in json.load(sys.stdin) if n.get("name")=="$node"),""))')"
 [ -n "\$id" ] || { echo "no node named $node"; exit 1; }
-curl -sk -o /dev/null -w "wake: HTTP %{http_code}\n" -X POST -H "Authorization: Bearer \$tok" \
-  "https://127.0.0.1:8443/api/nodes/\$id/wake"
+# a host that just fell asleep is still "connected" for about a minute: the hub answers 409
+# already_online then, so ask again until it sees the node gone (2026-12-18)
+for try in 1 2 3 4 5 6; do
+  code="\$(curl -sk -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer \$tok" \
+    "https://127.0.0.1:8443/api/nodes/\$id/wake")"
+  echo "wake: HTTP \$code"
+  [ "\$code" = 409 ] || break
+  sleep 15
+done
 EOF
   else
     echo "test host does not answer (set TOPCOAT_CI_NODE in .dev/hosts.env to wake it through the hub)"

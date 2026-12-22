@@ -683,7 +683,7 @@ def test_a_cut_answer_moves_the_run_off_its_node_and_the_row_avoids_it(
     unloaded the model under memory pressure (``cut``), and the whole run failed. It moves now,
     also when it is no part of a research team, and the row is asked without the node it left."""
     cut = ModelFailure(
-        "the node ended the answer: interrupted", code="model_error", reason="cut", node="lu-pc"
+        "the node ended the answer: interrupted", code="model_error", reason="cut", node="node-amd"
     )
     model = use(client, cut, tool("vm-docker", "system.info"), finish("ok"))
     asked: list[frozenset[str]] = []
@@ -695,8 +695,10 @@ def test_a_cut_answer_moves_the_run_off_its_node_and_the_row_avoids_it(
     model.row_model = row_model  # type: ignore[attr-defined]
     t = wait_for(client, start(client).json()["id"], "done")
     assert t["summary"] == "ok"
-    assert [s["data"]["moved_from"] for s in t["steps"] if s["data"].get("moved_from")] == ["lu-pc"]
-    assert asked == [frozenset({"lu-pc"})]
+    assert [s["data"]["moved_from"] for s in t["steps"] if s["data"].get("moved_from")] == [
+        "node-amd"
+    ]
+    assert asked == [frozenset({"node-amd"})]
     assert model.models[1] == "big@node-nvidia"  # the next turn goes where the row now says
 
 

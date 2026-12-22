@@ -1,0 +1,191 @@
+"""Changes to a chord sheet that the assistant proposes (issue 2.56, D15/D83): a corrected
+passage, a transposition, a capo. The assistant reads sheets (``sheet_tools.py``) and never writes
+them. A change is a proposal of the kind ``sheet_edit``: the hub makes the changes on the sheet as
+it is (``sheets/edits.py``) and shows the result on the card as a diff. Only the person's click
+saves it. At the click the sheet must still be the text the proposal was made from (its hash), and
+the changes are made again on it: a sheet changed in between is not overwritten. There is no
+approval for future changes (CLAUDE.md, D83)."""
+
+import difflib
+import hashlib
+import uuid
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from topcoat_hub.sheets.edits import apply_edit
+from topcoat_hub.sheets.store import SheetError, SheetStore
+
+SHEET_EDIT = "sheet_edit"  # the proposal kind
+CAPABILITY = "sheets.edit"  # the name the card and the model use
+NODE = "sheets"  # the sheets' place in the list of proposable actions (no real node)
+# the main chat's checks name no application (they prepare their writes for a click), as the sheet
+# tools allow (sheet_tools.APPLICATIONS); a sheet_edit always waits for the person's click
+APPLICATIONS = ("chat", "sheets", None)
+MAX_EDITS = 20
+PREVIEW_LINES = 120
+CONTEXT_LINES = 2
+DESCRIPTION = (
+    "Propose changes to one chord sheet (read it with sheets.read first). Each edit is one of: "
+    '{"kind": "replace", "old": "<text exactly as in the sheet, once>", "new": "<new text>"}, '
+    '{"kind": "transpose", "semitones": <int>} (moves the sound), '
+    '{"kind": "capo", "capo": <0..12>} (the sound stays, the shapes change). '
+    "Nothing is saved until the person clicks: the card shows the diff. "
+    "Say in the proposal's reason what the person asked for."
+)
+SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["id", "edits"],
+    "properties": {
+        "id": {"type": "string", "format": "uuid"},
+        "edits": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": MAX_EDITS,
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["kind"],
+                "properties": {
+                    "kind": {"enum": ["replace", "transpose", "capo"]},
+                    "old": {"type": "string", "minLength": 1, "maxLength": 2000},
+                    "new": {"type": "string", "maxLength": 2000},
+                    "semitones": {"type": "integer", "minimum": -11, "maximum": 11},
+                    "capo": {"type": "integer", "minimum": 0, "maximum": 12},
+                },
+            },
+        },
+    },
+}
+
+_TEXTS: dict[str, dict[str, str]] = {
+    "en": {
+        "effect": "The sheet \u201c{title}\u201d is saved with the changes the diff shows. Nothing "
+        "else changes.",
+        "who_notices": "Only you: the sheet opens with the new text from now on.",
+        "way_back": "Change it back in Sheets by hand, or ask for the opposite change.",
+    },
+    "de": {
+        "effect": "Das Sheet \u201e{title}\u201c wird mit den Änderungen gespeichert, die der Diff "
+        "zeigt. Sonst ändert sich nichts.",
+        "who_notices": "Nur du: das Sheet öffnet ab jetzt mit dem neuen Text.",
+        "way_back": "In Sheets von Hand zurückändern, oder die umgekehrte Änderung erbitten.",
+    },
+}
+
+
+def offered(application: str | None) -> list[dict[str, Any]]:
+    """The entry in the list of proposable actions, in the chat and in Sheets."""
+    if application not in APPLICATIONS:
+        return []
+    return [
+        {
+            "node_id": "",
+            "node": NODE,
+            "capability": CAPABILITY,
+            "kind": SHEET_EDIT,
+            "description": DESCRIPTION,
+            "input_schema": SCHEMA,
+        }
+    ]
+
+
+def texts(title: str, language: str | None) -> dict[str, str]:
+    """The card's fixed sentences in the person's language; only the reason is the model's."""
+    lang = "de" if language == "de" else "en"
+    return {k: v.format(title=title) for k, v in _TEXTS[lang].items()}
+
+
+def digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+@dataclass
+class Prepared:
+    """A proposed change as the hub checked it: the sheet, the hash of the text it was made
+    from, the diff for the card, or why it is refused."""
+
+    sheet_id: str = ""
+    title: str = ""
+    base: str = ""
+    preview: str = ""
+    why: str = ""
+
+
+def edited(content: str, edits: list[dict[str, Any]]) -> str:
+    """``content`` with every edit made in order. Raises ValueError (apply_edit's reason)."""
+    for i, edit in enumerate(edits, 1):
+        try:
+            content = apply_edit(content, edit)
+        except ValueError as exc:
+            raise ValueError(f"Änderung {i}: {exc}") from exc
+    return content
+
+
+def diff(old: str, new: str, title: str) -> str:
+    lines = list(
+        difflib.unified_diff(
+            old.splitlines(),
+            new.splitlines(),
+            f"{title} (now)",
+            f"{title} (proposed)",
+            n=CONTEXT_LINES,
+            lineterm="",
+        )
+    )
+    if len(lines) > PREVIEW_LINES:
+        lines = [*lines[:PREVIEW_LINES], f"… {len(lines) - PREVIEW_LINES} more lines"]
+    return "\n".join(lines)
+
+
+async def prepare(
+    sm: async_sessionmaker[AsyncSession], user_id: uuid.UUID, args: dict[str, Any]
+) -> Prepared:
+    """Make the proposed changes on the person's sheet as it is (nothing is saved); the diff."""
+    try:
+        sheet_id = uuid.UUID(str(args.get("id") or ""))
+    except ValueError:
+        return Prepared(why=f"{CAPABILITY}: id is not a sheet's id")
+    async with sm() as db:
+        try:
+            row = await SheetStore(db, user_id).get(sheet_id)
+        except SheetError as exc:
+            return Prepared(why=f"{CAPABILITY}: {exc.message}")
+        old, title = row.chordpro, row.title
+    try:
+        new = edited(old, list(args.get("edits") or []))
+    except ValueError as exc:
+        return Prepared(why=f"{CAPABILITY}: {exc}")
+    if new == old:
+        return Prepared(why=f"{CAPABILITY}: the sheet would stay as it is, nothing would change")
+    return Prepared(str(sheet_id), title, digest(old), diff(old, new, title))
+
+
+async def apply(
+    sm: async_sessionmaker[AsyncSession], user_id: uuid.UUID, args: dict[str, Any]
+) -> dict[str, Any]:
+    """Save a confirmed proposal, after the click. The sheet must still be the text the proposal
+    was made from, and the changes are made again on it."""
+    async with sm() as db:
+        store = SheetStore(db, user_id)
+        try:
+            row = await store.get(uuid.UUID(str(args.get("id") or "")))
+        except (SheetError, ValueError):
+            return _refused("not_found", "the sheet is gone: nothing saved")
+        if digest(row.chordpro) != args.get("base"):
+            return _refused("stale", "the sheet changed since the proposal: not saved; ask again")
+        try:
+            new = edited(row.chordpro, list(args.get("edits") or []))
+            await store.update(row.id, text=new)
+        except SheetError as exc:  # a ValueError too: first
+            return _refused(exc.code, exc.message)
+        except ValueError as exc:
+            return _refused("invalid", str(exc))
+        await db.commit()
+        return {"ok": True, "output": {"sheet": str(row.id), "title": row.title}}
+
+
+def _refused(code: str, message: str) -> dict[str, Any]:
+    return {"ok": False, "error": {"code": code, "message": message}}

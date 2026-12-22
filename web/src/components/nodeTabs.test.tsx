@@ -160,7 +160,7 @@ describe("node page tabs", () => {
       ["consideration", heading("Rücksicht auf lokale Nutzung"), "maintenance"],
       ["energy", heading("Energieprofil"), "maintenance"],
       ["config", heading("Konfiguration"), "maintenance"],
-      ["update", heading("Update"), "maintenance"],
+      ["update", heading("Aktualisierung"), "maintenance"],
       ["rename", heading("Name"), "maintenance"],
     ];
     expect(expected.map(([what, find]) => [what, panelsWith(find)])).toEqual(

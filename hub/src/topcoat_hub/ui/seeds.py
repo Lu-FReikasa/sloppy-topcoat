@@ -230,8 +230,10 @@ BUILTIN_TEMPLATES: list[dict[str, Any]] = [
     ),
     # Topcoat's own wiki: read and release its pages; no assistant of its own
     _program("wiki", 1, "Wiki", "W", 27, ["page.wiki"], _NO_TOOLS),
-    # chord sheets (the research profile "sheets" finds them); no assistant of its own
-    _program("sheets", 1, "Sheets", "♪", 28, ["page.sheets"], _NO_TOOLS),
+    # chord sheets (the research profile "sheets" finds them); revision 2 (2026-12-20): an
+    # employee of the main chat for larger reworks of a sheet; its
+    # contract (proto/agents/sheets.json) gives its tools
+    _program("sheets", 2, "Sheets", "♪", 28, ["page.sheets"], _contract_agent()),
     _program("incognito", 1, "Incognito", "?", 60, ["page.incognito"], _NO_TOOLS),
     # D127 V5 (#438): talking with the assistant has a place of its own; its conversations are
     # chats (the chat's assistant answers), kept apart by their channel

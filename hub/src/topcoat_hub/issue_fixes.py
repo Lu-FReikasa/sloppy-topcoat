@@ -29,10 +29,11 @@ import hashlib
 import json
 import logging
 import re
+import shutil
 import time
 import uuid
 from collections.abc import Awaitable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,7 @@ from sqlalchemy import select
 from topcoat_hub import build_info, code_symbols, draft_checks, failure_print, fix_selftest
 from topcoat_hub.agent_tests import ENDED_WITHOUT_RESULT
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
+from topcoat_hub.gateway import may_wake
 from topcoat_hub.models import AgentTask, IssueFix, Node, ProjectNode, User
 from topcoat_hub.tools import Caller, ToolError
 
@@ -49,6 +51,10 @@ log = logging.getLogger(__name__)
 LIVE_REPO = "sloppy-topcoat-local"
 LIVE_TOPIC = "live"
 WAKE_WAITS = 40  # times 3 s: how long a woken dev node may take to offer the workshop
+REBUILD_DELAY = 30.0  # s after the first connect, so the other nodes are back too (A8)
+REBUILD_POLL = 30.0  # s between two tries while another fix holds the workshop
+REBUILD_MAX_AGE = timedelta(days=3)  # an older passed fix is not made again by itself
+REBUILD_WAITS = 240  # tries, two hours: a whole suite takes about fourteen minutes
 # web/src since 2026-11-20 (the maintainer: Topcoat fixes its own GUI too); the roll-out builds it
 # on the hub host (deploy/fix-overlay/hub-fix-overlay.sh), package files stay out of reach
 ALLOWED = ("hub/", "proto/", "docs/", "web/src/")
@@ -177,7 +183,8 @@ def tidy_edits(
     after: dict[str, str | None],
 ) -> tuple[list[dict[str, str]], dict[str, str | None]]:
     """The edits without spaces at the ends of the lines they write (ruff W291/W293; live
-    2026-12-11: a blank line with spaces in 2.48 cost a workshop run). A later edit of the same
+    2026-12-11: a blank line with spaces in 2.48 cost a workshop run) and without the characters
+    ruff calls ambiguous (draft_checks.mechanical_line). A later edit of the same
     file that quotes such a line in its old text quotes it as the earlier edit now writes it (live
     2026-12-11: the spaces were taken out after the check, and that edit no longer occurred in the
     workshop's file). ``(edits, files after them)``; unchanged when they would not fit exactly."""
@@ -192,16 +199,20 @@ def tidy_edits(
         old = e.get("old")
         if old is not None and dirty:
             old = "".join(
-                (ln.rstrip(" \t\n") + "\n" if ln.endswith("\n") else ln.rstrip(" \t"))
-                if ln.rstrip("\n") in dirty
-                else ln
+                draft_checks.mechanical(path, ln) if ln.rstrip("\n") in dirty else ln
                 for ln in old.splitlines(keepends=True)
             )
-        dirty.update(ln for ln in e["new"].splitlines() if ln != ln.rstrip(" \t"))
-        tidied.append(
-            {**e, **({"old": old} if old is not None else {}),
-             "new": draft_checks.without_trailing_spaces(e["new"])}
-        )  # fmt: skip
+        live_lines = set((live.get(path) or "").splitlines())
+        new = "".join(
+            ln if ln.rstrip("\n") in live_lines else draft_checks.mechanical(path, ln)
+            for ln in e["new"].splitlines(keepends=True)
+        )
+        dirty.update(
+            ln
+            for ln in e["new"].splitlines()
+            if ln not in live_lines and ln != draft_checks.mechanical_line(path, ln)
+        )
+        tidied.append({**e, **({"old": old} if old is not None else {}), "new": new})
     if tidied == edits:
         return edits, after
     state = dict(live)
@@ -873,6 +884,7 @@ class FixService:
         self._following: set[uuid.UUID] = set()  # fixes whose test run is followed now
         self.waker: Any = None  # async (node_id, model) -> number of packets
         self.sleep: Any = asyncio.sleep  # replaceable in tests
+        self._rebuilt = False  # Akten A8: stale passed fixes are made again once per process
         self._selftest_lock = asyncio.Lock()
         self._suite = asyncio.Lock()  # one whole test suite at a time (see _apply)
 
@@ -1052,6 +1064,17 @@ class FixService:
             raise FixError(404, "not_found", "no such fix")
         return row
 
+    async def waiting(self, user_id: uuid.UUID) -> list[IssueFix]:
+        """The fixes that passed the workshop and wait for the person's roll-out click."""
+        async with self.sessionmaker() as db:
+            return list(
+                await db.scalars(
+                    select(IssueFix)
+                    .where(IssueFix.user_id == user_id, IssueFix.state == "passed")
+                    .order_by(IssueFix.updated_at.desc())
+                )
+            )
+
     async def live_fixes(self, user_id: uuid.UUID) -> list[IssueFix]:
         async with self.sessionmaker() as db:
             return list(
@@ -1204,7 +1227,7 @@ class FixService:
         all of them when no workshop is there, is left out."""
         caller = Caller(user_id, True, "agent", application="dev")
         try:
-            node = await self._dev_node(caller)
+            node = await self._live_node(caller)
         except Exception as exc:
             log.warning("fix check: no workshop to read from, nothing is checked (%s)", exc)
             return {}
@@ -1217,13 +1240,28 @@ class FixService:
                 log.warning("fix check: %s could not be read, it is not checked (%s)", path, exc)
         return files
 
+    async def search_live(self, user_id: uuid.UUID, pattern: str, path: str) -> list[str]:
+        """The files under ``path`` of the live code with a line that matches the extended regular
+        expression ``pattern`` (``repo.search``), in the order found; [] when no workshop is there
+        or the search fails (a caller reads on without)."""
+        caller = Caller(user_id, True, "agent", application="dev")
+        args = {"repo": LIVE_REPO, "query": pattern, "path": path, "regex": True}
+        try:
+            node = await self._live_node(caller)
+            out = await self._read(caller, node, "repo.search", args)
+        except Exception as exc:
+            log.warning("live search %r under %s: nothing found (%s)", pattern, path, exc)
+            return []
+        lines = str(out.get("text") or "").splitlines() if isinstance(out, dict) else []
+        return list(dict.fromkeys(ln.split(":", 1)[0] for ln in lines if ":" in ln))
+
     async def outline_live(self, user_id: uuid.UUID, path: str) -> list[dict[str, Any]]:
         """The workshop's map of ``path`` in the live code (``repo.outline``, plan step 1.11): its
         files with their named places and lines; [] when no workshop or a node without the
         capability is there (it needs a node release, D123) or the node does not switch it on."""
         caller = Caller(user_id, True, "agent", application="dev")
         try:
-            node = await self._dev_node(caller)
+            node = await self._live_node(caller)
             # #396: a dev node whose config does not switch repo.outline on (one paired before the
             # capability existed) is not asked: the call could only be refused, and every refusal
             # was an audit row (95 capability_disabled in three weeks)
@@ -1287,6 +1325,14 @@ class FixService:
         if not offers:
             raise FixError(409, "no_workshop", "no connected dev node offers the workshop")
         return uuid.UUID(str(offers[0]["node_id"]))
+
+    async def _live_node(self, caller: Caller) -> uuid.UUID:
+        """The workshop to read the live code from, woken when it sleeps and the work running now
+        may wake a node (live 2026-12-17, 2.65: a fix run the person started while the dev node
+        slept read nothing, so its fix check checked nothing). A timer's work does not wake it."""
+        if may_wake():
+            return await self._workshop(caller)
+        return await self._dev_node(caller)
 
     async def _workshop(self, caller: Caller) -> uuid.UUID:
         """The dev node with the workshop, woken when it sleeps: a sleeping node offers no tools,
@@ -1837,6 +1883,111 @@ class FixService:
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
 
+    # -- made again after a deploy (Akten A8, 2026-12-18) --
+
+    async def rebuild_once(self) -> int:
+        """``rebuild_stale`` on the first node connect after the start; later connects do nothing
+        (a deploy restarts the hub, so each build looks once)."""
+        if self._rebuilt:
+            return 0
+        self._rebuilt = True
+        return await self.rebuild_stale()
+
+    async def rebuild_stale(self, *, delay: float = REBUILD_DELAY) -> int:
+        """After a deploy the fixes that passed on an older build can no longer be rolled out
+        (``base_changed``). Each is made again on the code that runs: the same edits and files as
+        a new draft, applied in the workshop as the person who applied the first one. The content
+        is the one that person already sent to the workshop, so no new decision is taken here; the
+        roll-out stays the person's click on the new, tested diff. A copy that does not fit or goes
+        red takes the usual way (the repair rounds). Waits ``delay`` seconds first, so the other
+        nodes are back after the restart; the workshop is woken when it sleeps (Lu, 2026-12-18)."""
+        async with self.sessionmaker() as db:
+            passed = list(
+                await db.scalars(
+                    select(IssueFix).where(IssueFix.state == "passed").order_by(IssueFix.updated_at)
+                )
+            )
+
+        # the label does not matter for "base_changed": a passed fix on the running build is no
+        # candidate, and no wait is taken without one (most connects find nothing)
+        def stale(f: IssueFix) -> bool:
+            refusal = base_refusal(build_info.BUILD, f.base_commit or "", "")
+            return refusal is not None and refusal[0] == "base_changed"
+
+        passed = [f for f in passed if stale(f)]
+        if not passed:
+            return 0
+        await self.sleep(delay)
+        made = 0
+        for fix in passed:
+            try:
+                copy = await self._remake(fix)
+            except Exception:  # one fix never stops the others
+                log.exception("fix %s: could not be made again", fix.id)
+                continue
+            if copy is None:
+                continue
+            made += 1
+            await self._apply_when_free(
+                Caller(copy.decided_by or copy.user_id, True, "gui"), copy.id
+            )
+        return made
+
+    async def _remake(self, fix: IssueFix) -> IssueFix | None:
+        """The new draft for a passed ``fix`` on an older build, or None when it is not one to make
+        again: the build is current or unknown, nobody applied it, its issue is settled, or the
+        issue already has a newer fix on its way."""
+        if fix.decided_by is None:
+            return None
+        async with self.sessionmaker() as db:
+            issue = await db.get(ProjectNode, fix.issue_id)
+            user = await db.get(User, fix.decided_by)
+            others = list(
+                await db.scalars(
+                    select(IssueFix).where(IssueFix.issue_id == fix.issue_id, IssueFix.id != fix.id)
+                )
+            )
+        if issue is None or user is None or user.role != "admin":
+            return None
+        # a blocked issue waits for the person; a fix nobody took for days is no longer the one
+        # (live 2026-12-18: two passed fixes of 12-10 no longer fitted the code at all)
+        if issue.status in ("done", "dropped", "blocked"):
+            return None
+        if fix.updated_at is not None and _now() - fix.updated_at > REBUILD_MAX_AGE:
+            return None
+        refusal = base_refusal(build_info.BUILD, fix.base_commit or "", f"fix-{issue.number}")
+        if refusal is None or refusal[0] != "base_changed":
+            return None
+        busy = ("draft", "applying", "testing", "queued", "live")
+        if any(o.state in busy or (o.state == "passed" and o.created_at > fix.created_at)
+               for o in others):  # fmt: skip
+            return None
+        copy = await self.create(
+            fix.user_id, fix.issue_id, fix.run_id, fix.summary, list(fix.edits or []),
+            list(fix.files or []),
+        )  # fmt: skip
+        copy = await self._set(copy.id, decided_by=fix.decided_by)
+        await self._set(
+            fix.id,
+            state="discarded",
+            error=f"made again on {build_info.BUILD.split(' ', 1)[0]} as {copy.id}"[:2000],
+        )
+        log.info("fix %s: made again as %s on the running build", fix.id, copy.id)
+        return copy
+
+    async def _apply_when_free(self, caller: Caller, fix_id: uuid.UUID) -> None:
+        """Apply a draft as soon as the workshop takes it (one apply at a time)."""
+        for _ in range(REBUILD_WAITS):
+            try:
+                await self.apply(caller, fix_id)
+                return
+            except FixError as exc:
+                if exc.code != "busy":
+                    log.info("fix %s: not applied: %s", fix_id, exc)
+                    return
+            await self.sleep(REBUILD_POLL)
+        log.info("fix %s: the workshop stayed busy; the draft waits for a click", fix_id)
+
     # -- roll-out (D104) --
 
     def _spool(self) -> Path | None:
@@ -1917,10 +2068,17 @@ class FixService:
         }
 
         def write() -> None:
-            request.mkdir(parents=True, exist_ok=True)
-            (request / "fix.patch").write_text(patch, encoding="utf-8")
-            (request / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-            (request / "READY").write_text("", encoding="utf-8")  # the host acts on this file
+            # the host's path unit watches request/ only (inotify on the glob's parent): a directory
+            # that appears empty and gets READY a moment later is never seen. So the request is
+            # written under a hidden name (the glob's `*` skips it) and appears whole by one rename.
+            staging = request.parent / f".{request.name}.tmp"
+            shutil.rmtree(staging, ignore_errors=True)
+            staging.mkdir(parents=True)
+            (staging / "fix.patch").write_text(patch, encoding="utf-8")
+            (staging / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            (staging / "READY").write_text("", encoding="utf-8")  # the host acts on this file
+            shutil.rmtree(request, ignore_errors=True)
+            staging.rename(request)
 
         await asyncio.to_thread(write)
         return await self._set(
@@ -1945,6 +2103,8 @@ class FixService:
                 continue
             outcome = str(result.get("state") or "")
             state = {"live": "live", "rolled_back": "rolled_back"}.get(outcome, "refused")
+            if state == "live":
+                await self._issue_done(fix)
             await self._set(
                 fix.id,
                 state=state,
@@ -1955,6 +2115,23 @@ class FixService:
             )
             done += 1
         return done
+
+    async def _issue_done(self, fix: IssueFix) -> None:
+        """A fix that runs on the hub closes its issue: it no longer waits for anyone. An issue the
+        person closed or dropped meanwhile stays as it is."""
+        from topcoat_hub.project_errors import ProjectError
+        from topcoat_hub.project_events import SYSTEM
+        from topcoat_hub.project_store import ProjectStore
+
+        store = ProjectStore(self.sessionmaker).with_actor(SYSTEM)
+        try:
+            issue = await store.get_node(fix.user_id, fix.issue_id)
+            if issue.status in ("todo", "in_progress", "in_review", "blocked"):
+                await store.update_node(
+                    fix.user_id, issue.id, revision=issue.revision, status="done"
+                )
+        except ProjectError:
+            log.info("fix %s is live, its issue could not be closed", fix.id)
 
     async def _infra(self, fix_id: uuid.UUID, message: str) -> None:
         await self._set(fix_id, state="draft", error=f"infra: {message}"[:2000])

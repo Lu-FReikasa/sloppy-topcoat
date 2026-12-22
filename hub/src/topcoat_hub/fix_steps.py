@@ -26,7 +26,15 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from topcoat_hub import code_rules, code_symbols, draft_checks, draft_lint, interfaces
+from topcoat_hub import (
+    code_rules,
+    code_symbols,
+    draft_checks,
+    draft_lint,
+    fix_examples,
+    interfaces,
+    module_cards,
+)
 from topcoat_hub.blocks.builtin import MAX_FIX_STEPS
 from topcoat_hub.issue_fixes import (
     MAX_EDITS,
@@ -238,8 +246,9 @@ def parse_plan(text: str, *, repair: bool = False) -> tuple[Plan | None, list[st
     # models' (live 2026-11-21: the plan of issue 2.10 needed ten small steps)
     steps, merged = merge_new_files(steps)
     limit = MAX_GIVEN_STEPS if doc.get("given") is True else MAX_FIX_STEPS
-    if len(raw) - merged > limit:
-        problems.append(f"at most {limit} steps")
+    count = len(raw) - merged
+    if count > limit:
+        problems.append(too_many_steps(steps, limit, count))
     test = doc.get("test") if isinstance(doc.get("test"), dict) else {}
     test_path = str(test.get("path") or "").strip()
     test_do = " ".join(str(test.get("do") or "").split())
@@ -551,6 +560,22 @@ async def settle_test(plan: Plan, raw: dict[str, Any], read: "Read") -> str:
 
 
 _NEW_FILE = re.compile(r"\bnew\s+(?:file|module)\b|\bneue[sn]?\s+(?:datei|modul)\b", re.I)
+
+
+def too_many_steps(steps: list[Step], limit: int, count: int) -> str:
+    """The refusal of a plan over the limit, with what to join (live 2026-12-18, 2.56: "at most 6
+    steps" alone was refused twice in a row; the planner was not told which steps to fold)."""
+    per_file: dict[str, list[int]] = {}
+    for s in steps:
+        per_file.setdefault(s.path, []).append(s.n)
+    shared = [f"{p} (steps {', '.join(map(str, ns))})" for p, ns in per_file.items() if len(ns) > 1]
+    how = (
+        "join steps on one file whose places are near each other (one class, functions side by "
+        "side) into one step that names them all: " + "; ".join(shared)
+        if shared
+        else "join steps that belong together into one, or leave a part for a later issue"
+    )
+    return f"at most {limit} steps, the plan has {count}: {how}"
 
 
 def merge_new_files(steps: list[Step]) -> tuple[list[Step], int]:
@@ -875,6 +900,35 @@ def data_shapes(path: str, text: str) -> list[str]:
     return out
 
 
+_NAMED_TEST = re.compile(r"\bhub/tests/test_\w+\.py\b")
+
+
+def named_tests(question: str) -> list[str]:
+    """The existing test files the issue names (``Dateien: …, hub/tests/test_x.py``), in order."""
+    return list(dict.fromkeys(_NAMED_TEST.findall(question or "")))
+
+
+async def _helper_cards(path: str, text: str, read: "Read") -> str:
+    """The signatures of the helpers a test file imports from other test modules (``from
+    tests.test_secretary import _hand_on``): live 2026-12-20 (issue 2.77) the test step saw the
+    names in the head of the file but not what they take and give, and built its own setup."""
+    wanted = {
+        where: names
+        for module, names in module_cards.hub_uses(path, text).items()
+        if module.startswith(f"{module_cards.TESTS}.")
+        and (where := module_cards.module_path(module)) is not None
+    }
+    if not wanted:
+        return ""
+    found = await read(list(wanted))
+    lines = [
+        f"{where}: {line}"
+        for where, names in wanted.items()
+        for line in module_cards.lines_for(where, found.get(where) or "", names)
+    ]
+    return "\n".join(lines)
+
+
 def nearest_tests(path: str) -> list[str]:
     """The existing test files that belong to ``path`` by name."""
     if path.startswith("web/src/") and path.endswith((".ts", ".tsx")):
@@ -885,7 +939,13 @@ def nearest_tests(path: str) -> list[str]:
     return []
 
 
-async def test_context(plan: "Plan", state: dict[str, str | None], read: "Read") -> str:
+async def test_context(
+    plan: "Plan",
+    state: dict[str, str | None],
+    read: "Read",
+    search: fix_examples.Search | None = None,
+    question: str = "",
+) -> str:
     """What the test step is shown besides the changes (live 2026-12-10: tests of 2.28, 2.31 and
     2.32 called a function with the wrong arguments, imported a fake from the module under test
     and built objects in the wrong type, because the step saw none of it): the signatures of the
@@ -915,7 +975,9 @@ async def test_context(plan: "Plan", state: dict[str, str | None], read: "Read")
             if got:
                 outlined.append((step.path, cls))
                 parts.append(f"### Outline of {cls} in {step.path} (as the steps left it)\n{got}")
-    cands = [c for p in changed for c in nearest_tests(p) if c != plan.test_path]
+    # a test file the issue names comes first: its setup is the one the issue means (2.77)
+    near = [c for p in changed for c in nearest_tests(p)]
+    cands = [c for c in dict.fromkeys([*named_tests(question), *near]) if c != plan.test_path]
     if cands:
         found = await read(cands)
         for cand in cands:
@@ -927,11 +989,36 @@ async def test_context(plan: "Plan", state: dict[str, str | None], read: "Read")
                     "helpers; import a helper from a test file (tests.<name>), never from the "
                     f"module under test\n{head}"
                 )
+                cards = await _helper_cards(cand, existing, read)
+                if cards:
+                    parts.append(
+                        f"### What the helpers {cand} imports from other test files take and "
+                        f"give (use them, do not build the setup yourself)\n{cards}"
+                    )
                 break
+    steps = [(s.path, s.symbol, s.where) for s in plan.steps]
+    parts += await fix_examples.example_sections(
+        steps, state, read, search, nearest_tests, plan.test_path
+    )
     return "\n\n".join(parts)
 
 
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
+
+
+def test_step_text(plan: Plan, total: int) -> str:
+    """What the last step, the new test file, is told to do."""
+    how = (
+        'A vitest file of the GUI: import { describe, expect, it } from "vitest", '
+        "render with @testing-library/react, import the changed module by its relative "
+        "path; test what the steps changed. The workshop runs ESLint and the type check "
+        "first: never the type any, no import you do not use; build test data in the "
+        "real type (`{ ... } as unknown as WorkCard`, importing the type), never as "
+        "Record<string, unknown> where a typed prop is expected (live 2026-12-10: 2.31)."
+        if plan.test_path.startswith("web/")
+        else "Import from topcoat_hub, plain pytest functions; test what the steps changed."
+    )
+    return f"Step {total} of {total}: the NEW test file {plan.test_path}\n{plan.test_do}\n{how}"
 
 
 def check_step_answer(
@@ -1014,7 +1101,8 @@ async def settle_static(
         found = await draft_checks.attribute_problems(files, read_now, before=original)
         found += await draft_checks.import_problems(files, read_now)
         for path, text in files.items():
-            found += draft_checks.new_name_problems(path, text, original.get(path))
+            known = await draft_checks.importable_names(path, text, files, read_now)
+            found += draft_checks.new_name_problems(path, text, original.get(path), known)
             found += await draft_lint.new_lint_problems(path, text, original.get(path), read_now)
             if not draft_checks.is_test_file(path):
                 found += code_rules.new_problems(path, text, original.get(path))
@@ -1114,6 +1202,19 @@ async def _one_step(
     return result, problems, model, 2
 
 
+REFUSED_ANSWER = "Planer-Antwort (abgelehnt): "
+MAX_REFUSED_ANSWER = 8000
+
+
+def _refused_answer(answer: str) -> str:
+    """A refused plan as the log keeps it: the whole answer, up to 8000 characters (issue 2.67:
+    the error line shows only its first 600)."""
+    text = answer.strip()
+    if len(text) > MAX_REFUSED_ANSWER:
+        text = text[:MAX_REFUSED_ANSWER] + f" … ({len(text) - MAX_REFUSED_ANSWER} more characters)"
+    return REFUSED_ANSWER + text
+
+
 async def run_steps(
     ask: Ask,
     read: Read,
@@ -1121,6 +1222,7 @@ async def run_steps(
     plan_answer: str,
     planner: str,
     base: tuple[list[dict[str, str]], list[dict[str, str]]] | None = None,
+    search: fix_examples.Search | None = None,
 ) -> Outcome:
     """The plan of ``issue_steps`` (``plan_answer``, written by ``planner``) carried out step by
     step. ``ask(program, inputs)`` runs ``issue_steps`` or ``fix_step`` and gives its answer and
@@ -1185,6 +1287,8 @@ async def run_steps(
         files = await read_state({s.path for s in plan.steps} | {plan.test_path})
         problems = plan_problems(plan, files)
     out.log.append(f"Plan ({planner or '?'}): " + ("ok" if not problems else "; ".join(problems)))
+    if problems:  # the whole refused answer in the run's log, the error line stays short (2.67)
+        out.log.append(_refused_answer(plan_answer))
     if problems:  # one new plan, told why
         again = (
             f"{question}\n\nDEIN LETZTER PLAN WURDE ABGELEHNT: {'; '.join(problems)}\n"
@@ -1201,6 +1305,8 @@ async def run_steps(
             f"Plan, 2. Versuch ({planner or '?'}): "
             + ("ok" if not problems else "; ".join(problems))
         )
+        if problems:
+            out.log.append(_refused_answer(answer))
     if plan is None or problems:
         out.failed = "der Plan passt nicht zum Code: " + "; ".join(problems)
         if plan is None:  # what it answered instead (live 2026-11-19: "the plan has no steps")
@@ -1312,20 +1418,8 @@ async def run_steps(
     inputs = {
         "task": task,
         "plan": overview,
-        "step": (
-            f"Step {total} of {total}: the NEW test file {plan.test_path}\n{plan.test_do}\n"
-            + (
-                'A vitest file of the GUI: import { describe, expect, it } from "vitest", '
-                "render with @testing-library/react, import the changed module by its relative "
-                "path; test what the steps changed. The workshop runs ESLint and the type check "
-                "first: never the type any, no import you do not use; build test data in the "
-                "real type (`{ ... } as unknown as WorkCard`, importing the type), never as "
-                "Record<string, unknown> where a typed prop is expected (live 2026-12-10: 2.31)."
-                if plan.test_path.startswith("web/")
-                else "Import from topcoat_hub, plain pytest functions; test what the steps changed."
-            )
-        ),
-        "code": await test_context(plan, state, read),
+        "step": test_step_text(plan, total),
+        "code": await test_context(plan, state, read, search, question),
         "done": done_text(),
         "hint": "",
     }

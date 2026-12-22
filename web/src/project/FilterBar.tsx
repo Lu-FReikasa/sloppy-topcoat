@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
@@ -36,6 +36,9 @@ export function FilterBar({
   onPickView,
   onSaveView,
   onDeleteView,
+  leading,
+  menuTop,
+  menuBottom,
 }: {
   api: ApiClient;
   filter: string;
@@ -47,6 +50,11 @@ export function FilterBar({
   onPickView: (view: ProjectSavedView) => void;
   onSaveView: (title: string) => void;
   onDeleteView: (view: ProjectSavedView) => void;
+  /** A2: what stands before the search in the one row (the "+ New" of the Akte). */
+  leading?: ReactNode;
+  /** A2: the top and the end of the "View" menu (the layouts; the board's column limits). */
+  menuTop?: ReactNode;
+  menuBottom?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState(filter);
@@ -66,99 +74,125 @@ export function FilterBar({
       setHelp("");
     }
   };
+  // A2 (2026-12-18d): one row: "+ New" · search · "View ▾" (layout, sort, saved views, save)
   return (
     <div className="project-filterbar">
-      <form onSubmit={submit} className="project-bar">
-        <input
-          aria-label={t("project.filterLabel")}
-          placeholder={t("project.filterPlaceholder")}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={1000}
-        />
-        <button type="submit">{t("project.filterApply")}</button>
-        <button
-          type="button"
-          onClick={() => {
-            setText("");
-            setPicked("");
-            onApply("", "");
-          }}
-          disabled={!filter && !text && !sort}
-        >
-          {t("project.filterClear")}
-        </button>
-        <button type="button" onClick={showHelp} aria-expanded={help !== null}>
-          {t("project.filterHelp")}
-        </button>
-      </form>
+      <div className="project-headrow">
+        {leading}
+        <form onSubmit={submit} className="project-search">
+          <input
+            type="search"
+            aria-label={t("project.filterLabel")}
+            placeholder={t("project.filterPlaceholder")}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={1000}
+          />
+          {/* Enter applies; the button stays for screen readers and the keyboard */}
+          <button type="submit" className="sr-only">
+            {t("project.filterApply")}
+          </button>
+          {(filter || text || sort) && (
+            <button
+              type="button"
+              className="project-search-clear"
+              aria-label={t("project.filterClear")}
+              title={t("project.filterClear")}
+              onClick={() => {
+                setText("");
+                setPicked("");
+                onApply("", "");
+              }}
+            >
+              ×
+            </button>
+          )}
+          <button
+            type="button"
+            className="project-search-help"
+            onClick={showHelp}
+            aria-expanded={help !== null}
+            aria-label={t("project.filterHelp")}
+            title={t("project.filterHelp")}
+          >
+            ?
+          </button>
+        </form>
+        <details className="project-viewmenu">
+          <summary>{t("project.viewMenu")}</summary>
+          <div className="project-viewmenu-body">
+            {menuTop}
+            <label>
+              {t("project.sortLabel")}
+              <select
+                value={
+                  SORTS.includes(sort as (typeof SORTS)[number]) ? sort : ""
+                }
+                onChange={(e) => onApply(filter, e.target.value)}
+              >
+                {SORTS.map((s) => (
+                  <option key={s || "default"} value={s}>
+                    {t(`project.sorts.${s || "default"}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("project.savedViews")}
+              <select
+                value={picked}
+                onChange={(e) => {
+                  setPicked(e.target.value);
+                  const v = views.find((x) => x.id === e.target.value);
+                  if (v) {
+                    setText(v.filter);
+                    onPickView(v);
+                  }
+                }}
+              >
+                <option value="">{t("project.noSavedView")}</option>
+                {views.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {viewName(v, t)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {chosen && !chosen.builtin && (
+              <button type="button" onClick={() => onDeleteView(chosen)}>
+                {t("project.deleteView")}
+              </button>
+            )}
+            <form
+              className="project-bar"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!title.trim()) return;
+                onSaveView(title.trim());
+                setTitle("");
+              }}
+            >
+              <input
+                aria-label={t("project.viewName")}
+                placeholder={t("project.viewName")}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={80}
+              />
+              <button type="submit" disabled={!title.trim()}>
+                {t("project.saveView")}
+              </button>
+            </form>
+            {menuBottom}
+          </div>
+        </details>
+      </div>
       {error && (
         <p role="alert" className="project-error">
           {t("project.filterError", { message: error })}
         </p>
       )}
       {help !== null && <pre className="project-help">{help}</pre>}
-      <div className="project-bar">
-        <label>
-          {t("project.sortLabel")}
-          <select
-            value={SORTS.includes(sort as (typeof SORTS)[number]) ? sort : ""}
-            onChange={(e) => onApply(filter, e.target.value)}
-          >
-            {SORTS.map((s) => (
-              <option key={s || "default"} value={s}>
-                {t(`project.sorts.${s || "default"}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t("project.savedViews")}
-          <select
-            value={picked}
-            onChange={(e) => {
-              setPicked(e.target.value);
-              const v = views.find((x) => x.id === e.target.value);
-              if (v) {
-                setText(v.filter);
-                onPickView(v);
-              }
-            }}
-          >
-            <option value="">{t("project.noSavedView")}</option>
-            {views.map((v) => (
-              <option key={v.id} value={v.id}>
-                {viewName(v, t)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {chosen && !chosen.builtin && (
-          <button type="button" onClick={() => onDeleteView(chosen)}>
-            {t("project.deleteView")}
-          </button>
-        )}
-      </div>
-      <form
-        className="project-bar"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!title.trim()) return;
-          onSaveView(title.trim());
-          setTitle("");
-        }}
-      >
-        <input
-          aria-label={t("project.viewName")}
-          placeholder={t("project.viewName")}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          maxLength={80}
-        />
-        <button type="submit" disabled={!title.trim()}>
-          {t("project.saveView")}
-        </button>
-      </form>
     </div>
   );
 }

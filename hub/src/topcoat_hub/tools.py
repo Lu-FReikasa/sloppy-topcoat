@@ -29,11 +29,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
     folder_releases,
+    kb_proposals,
     memory_filter,
     node_actions,
     screen_look,
     screen_reads,
     search_gate,
+    sheet_proposals,
 )
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.auth import CurrentUser
@@ -404,6 +406,10 @@ class ToolService:
                         "input_schema": folder_releases.SCHEMA,
                     }
                 )
+        # a change of the infrastructure knowledge base, Administration only (D145 B3)
+        out.extend(kb_proposals.offered(caller.application))
+        # a change of one of the person's chord sheets, in the chat and in Sheets (issue 2.56)
+        out.extend(sheet_proposals.offered(caller.application))
         return out
 
     async def node_presence(self, caller: Caller) -> tuple[list[str], list[tuple[str, bool]]]:

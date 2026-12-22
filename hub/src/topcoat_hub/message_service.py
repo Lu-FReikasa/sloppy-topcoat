@@ -8,6 +8,7 @@ Every step is a line of the Akte. Nothing here asks a model; the result is writt
 stored evidence (``message_result.py``).
 """
 
+import contextlib
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -33,7 +34,7 @@ from topcoat_hub.project_store import ProjectStore
 # the grant that allows a request to each application
 ACTION_OF = {"research": "request_report", "dev": "request_report", "admin": "read_released"}
 # the applications whose agents answer through ``<app>.message.send``
-ANSWERING = ("research", "dev", "admin")
+ANSWERING = ("research", "dev", "admin", "sheets")  # sheets: larger reworks (2026-12-20)
 INBOX = {"en": "Inbox", "de": "Eingang"}  # the system project for what nobody asked for
 SECRETARY = "assistant"  # a request of the secretary (D112): its answer goes back to it, unreviewed
 
@@ -62,8 +63,13 @@ def may_ask(sender: str, target: str) -> bool:
     return (f"{sender}.request", sender, target) in messages.edges()
 
 
-RESULT_OF = {"research": "research.result", "dev": "dev.result", "admin": "admin.result"}
-FAILURE_OF = {"research": "research.failure", "dev": "dev.failure", "admin": "admin.failure"}
+# built from proto/messages/registry.json: every employee with a <app>.result / <app>.failure type
+RESULT_OF = {
+    name.split(".", 1)[0]: name for name in messages.load().types if name.endswith(".result")
+}
+FAILURE_OF = {
+    name.split(".", 1)[0]: name for name in messages.load().types if name.endswith(".failure")
+}
 # a reviewer run reads and judges; its one write is the verdict, and nothing reaches beyond it
 REVIEW_CAPABILITIES = ("project.node.get", "project.summary", "project.review.submit")
 FLAG_ROUND = 4  # a chain of this many rounds or more is flagged (a hint, never a limit)
@@ -434,6 +440,28 @@ class MessageService:
             if task is None:
                 return
             db.expunge_all()
+        try:
+            await self._file_end(user_id, request, task, event, evidence)
+        except Exception as exc:  # filing must never leave the request (and its order) running
+            log.exception("request %s: filing the end of task %s failed", request.id, task_id)
+            with contextlib.suppress(Exception):
+                await self._as(SYSTEM).set_message_state(
+                    user_id,
+                    request.id,
+                    "failed",
+                    reason=f"filing the answer failed: {type(exc).__name__}",
+                )
+                await self._tell_secretary(user_id, request, "failed")
+
+    async def _file_end(
+        self,
+        user_id: uuid.UUID,
+        request: ProjectNode,
+        task: Any,
+        event: str,
+        evidence: list[Any],
+    ) -> None:
+        """File what an ended task brought: its result, a context-full retry, or its failure."""
         summary = str((task.diagnosis or {}).get("summary") or task.summary or "").strip()
         if event == "done" and summary and request.target_app == "dev":
             await self.deliver_dev_result(
