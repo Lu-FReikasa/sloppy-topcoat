@@ -23,7 +23,7 @@ from tests.test_sheet_scope import (
     waits,
 )
 from tests.test_sheet_scope import finish as propose
-from topcoat_hub import secretary, sheet_scope
+from topcoat_hub import secretary, sheet_scope, voice_agent
 from topcoat_hub import sheet_follow_up as follow
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.models import (
@@ -189,6 +189,9 @@ def test_follow_ups_go_on_while_each_was_about_the_sheet(client: TestClient) -> 
         ([("user", f"Zeig mir {TITLE} und Africa")], "more than one"),
         ([("user", ASK), ("assistant", "Africa hat übrigens Kapo 1.")], "more than one"),
         ([("user", ASK), ("user", "Wie warm ist der Server?")], "about something else"),
+        ([("user", f"Vergleich {TITLE} mit Rosanna")], "more than one"),  # "Rosanna (Live)"
+        ([("user", ASK), ("user", f"Nein, nicht {TITLE}")], "does not settle"),
+        ([("user", f"Was steht in {TITLE} und dem anderen?")], "does not settle"),
         ([("user", ASK), *[("assistant", "…")] * follow.RECENT], "names no sheet"),  # long ago
     ],
 )
@@ -197,6 +200,7 @@ def test_a_follow_up_waits_when_the_sheet_is_not_clear(
 ) -> None:
     sheet = run(client, _sheet, client)
     run(client, _sheet, client, OTHER)
+    run(client, _sheet, client, "{title: Rosanna (Live)}\n[C]Text\n")
     allow_wide(client)
     assert waits(client, follow_up(client, sheet, before), sheet) and why in NOTES[0]
 
@@ -263,6 +267,7 @@ def test_a_follow_up_covers_only_the_kind_it_names(client: TestClient) -> None:
         "transpose it up 2 semitones",
         "Setz im Sheet den Kapo auf 2",
         "streich die erste Zeile",
+        "delete the last two lines",
         "Now change the last chord to F#m",
         "Ersetze „Welt“ durch „Erde“",
         "Kannst du den Kapo auf 3 setzen?",
@@ -279,6 +284,12 @@ def test_a_plain_follow_up_is_understood(text: str) -> None:
         "Setz bei Rosanna den Kapo auf 3",
         "Capo 3 for Rosanna",
         "in „Rosanna“ Kapo 3",
+        # which of several: maybe the next one of the setlist
+        "setz im zweiten Lied den Kapo auf 2",
+        "Setz im nächsten Song den Kapo auf 2",
+        "change the capo of the second one to 2",
+        "setz beim letzten den Kapo auf 2",
+        "setz den Kapo in dem letzten auf 2",
         # the sheet itself, several, a new one
         "lösch es",
         "lösch das Lied",
@@ -475,6 +486,20 @@ def test_only_the_signed_in_persons_message_is_kept_on_an_order(
     assert handed.order.asked_message_id == (asked if from_person else None)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"Sheets soll bei {TITLE} den Kapo auf 2 setzen?",
+        f"Have Sheets set the capo of {TITLE} to 2?",
+        f"Have Sheets got the key change in {TITLE}?",
+    ],
+)
+def test_a_question_about_sheets_is_no_order(text: str) -> None:
+    assert not sheet_scope.asked_kinds(follow.spoken_to_the_chat(text), TITLE)
+    told = follow.spoken_to_the_chat(f"Sheets soll bei {TITLE} den Kapo auf 2 setzen.")
+    assert sheet_scope.asked_kinds(told, TITLE) == {"capo"}
+
+
 # --- spoken requests ------------------------------------------------------------------------------
 
 
@@ -491,6 +516,7 @@ def test_a_spoken_request_is_saved_and_its_card_shows_what_was_heard(client: Tes
     task = spoken(client, sheet, ASK)
     [card] = cards(client, task)
     assert card["status"] == "executed" and card["result"]["scope"]["heard"] == ASK
+    assert not voice_agent.ends_in_yes(f"{ASK}, bitte. Danke!")  # a courtesy is no yes
     assert "misheard" in sheet_scope.saved_line([card])
     # what was typed is not "heard"
     chat = run(client, _chat, client, f"Setz bei {TITLE} den Kapo auf 3")
@@ -506,6 +532,9 @@ def test_a_spoken_request_is_saved_and_its_card_shows_what_was_heard(client: Tes
     [
         "ja mach das",
         f"{ASK} ja mach das",  # the voice hands a request on together with the yes to it
+        f"{ASK}. Okay.",
+        f"{ASK}. Mach das bitte.",
+        f"{ASK} klar gerne",
         "Setz bei Hold den Kapo auf 2",  # misheard: no sheet of that name
         f"{TITLE} ist ein schönes Lied",
         f"Lösch das Sheet {TITLE}",

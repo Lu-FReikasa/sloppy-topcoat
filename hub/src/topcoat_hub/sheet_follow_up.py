@@ -45,9 +45,11 @@ _TO_SHEETS = re.compile(
 
 
 def spoken_to_the_chat(message: str) -> str:
-    """The message with "let Sheets ..." read as a request to the chat; any other as it is."""
+    """The message with "let Sheets ..." read as a request to the chat; any other as it is. So is
+    a question about Sheets ("Sheets soll ...?", "Have Sheets set ...?"): "could you ...?" may end
+    with that sign, these may not."""
     found = _TO_SHEETS.match(message)
-    if found is None:
+    if found is None or re.match(r"[^.!?\n]*\?", message[found.end() :]):
         return message
     return ("could you " if found["en"] else "kannst du ") + message[found.end() :]
 
@@ -105,6 +107,37 @@ _QUOTED_PLACE = re.compile(
     re.I,
 )
 
+# "the second one", "im nächsten Song", "der letzte": which of several, so maybe another sheet
+_WHICH = re.compile(
+    r"(?:erst|zweit|dritt|viert|fünft|letzt|vorletzt|nächst)e[nrms]?|first|second|third|fourth|"
+    r"fifth|last|next",
+    re.I,
+)
+# "not Hold the Line", "Hold the Line and the other one": naming the sheet settles nothing then
+_NOT_ONLY = re.compile(
+    r"\b(?:nicht|kein\w*|statt|anstatt|außer|ander(?:e|en|er|es|em)|not|instead|except|other|"
+    r"another)\b",
+    re.I,
+)
+
+
+def _counts_sheets(words: list[str]) -> bool:
+    """Whether an ordinal among ``words`` counts something else than a part of the text ("the first
+    three lines"): what it counts may be the sheets of a setlist."""
+    for i, word in enumerate(words):
+        if not _WHICH.fullmatch(word):
+            continue
+        rest = (w for w in words[i + 1 :] if not re.fullmatch(_NUMBER, w, re.I))
+        what = next((w for w in rest if not _WHICH.fullmatch(w)), "")
+        if what == "¤" or not sheet_scope.NAMES_KIND["replace"].fullmatch(what):
+            return True
+    return False
+
+
+def _main_title(title: str) -> str:
+    """The title as people say it: "Africa" for "Africa (Live)" and "Africa - Toto"."""
+    return re.split(r"\s*[(\[/:]|\s+[-\u2013\u2014]\s+", title.strip(), maxsplit=1)[0]
+
 
 def follow_up_kinds(message: str) -> frozenset[str]:
     """The kinds of edits a message that names no sheet plainly asks for; none when it is no such
@@ -116,7 +149,8 @@ def follow_up_kinds(message: str) -> frozenset[str]:
     if _QUOTED_PLACE.search(text) or sheet_scope.deletes_a_sheet(text):
         return frozenset()
     text = _IT.sub(lambda m: "im §" if m[0].lower().startswith("im ") else "§", text)
-    if any(not _known(w) for w in re.findall(r"[^\W_]+|§|¤", _CHORD.sub(" ", text))):
+    words = re.findall(r"[^\W_]+|§|¤", _CHORD.sub(" ", text))
+    if any(not _known(w) for w in words) or _counts_sheets(words):
         return frozenset()
     return sheet_scope.kinds_of(text, _asks)
 
@@ -193,7 +227,12 @@ async def only_sheet(
     ).all()
     talk = "\n".join(m.content for m in recent)
     place = {str(v).lower() for v in ((chat.context or {}).get("props") or {}).values()}
-    if any(str(i) in place or sheet_scope.names(talk, title) for i, title in others):
+    if any(
+        str(i) in place
+        or sheet_scope.names(talk, title)
+        or sheet_scope.names(talk, _main_title(title))
+        for i, title in others
+    ):
         raise sheet_scope.NotCovered("the chat is about more than one sheet")
     runs = await db.scalars(
         select(AgentTask.id).where(
@@ -207,6 +246,8 @@ async def only_sheet(
     if any(which != str(sheet.id) for which, _ in touched):
         raise sheet_scope.NotCovered("the chat is about more than one sheet")
     before = said[0]
+    if _NOT_ONLY.search(before.content):
+        raise sheet_scope.NotCovered("the person's message before does not settle on one sheet")
     if not sheet_scope.names(before.content, sheet.title) and not any(
         before.created_at <= at <= message.created_at for _, at in touched
     ):
