@@ -669,11 +669,23 @@ backups. Fix each: `chmod o-r FILE` or put the directory in `HIDE_PATHS`. The no
 masks most credentials in the output as well, but it is the second line of defence. Processes
 and their command lines are visible (`ps`), the journal too (group `systemd-journal`).
 
-**Local sockets.** The unit lets the command open netlink sockets only (`ss`, `ip`), no Unix socket: the
-connection to the node is handed to it open. Programs that ask a service over D-Bus (`systemctl status`,
-`loginctl`) therefore say that they cannot connect; `journalctl` reads the files itself and works, and
-`service.*` answers for services. After an update of the script run it once more on each server; `audit` says
-whether the installed unit is the current one.
+**Local sockets.** The unit lets the command open netlink sockets only (`ss`, `ip`), no Unix socket (nor a
+`socketpair`): the connection to the node is handed to it open. What asks a service over D-Bus therefore says
+that it cannot connect. `journalctl` reads the files itself and works. Instead of:
+
+| Command | Use |
+|---|---|
+| `systemctl status`, `show`, `is-active`, `--failed` | `service.status`, `service.failed` |
+| `systemctl cat`, `list-unit-files`, `is-enabled` | `cat /etc/systemd/system/…`, `systemctl --root=/ list-unit-files` (or `is-enabled`) |
+| `systemctl list-units`, `list-timers`, `loginctl`, `busctl`, `networkctl`, `localectl`, `systemd-analyze blame` | no replacement in the shell; `ps`, `ip` and `journalctl` show part of it |
+| `hostnamectl`, `timedatectl`, `resolvectl` | `cat /etc/os-release`, `date`, `cat /run/systemd/resolve/resolv.conf` |
+| `ifconfig` | `ip addr` |
+| `systemd-analyze verify`, a Python script that uses `asyncio` | not in this shell |
+
+**After an update of the script** run it once more on each server, with the same `NODE_GROUP`, `READ_GROUPS` and
+`HIDE_PATHS` as before: a run without them goes back to the defaults, and the directories of an earlier
+`HIDE_PATHS` are visible again. `audit` says whether the installed unit is the current one and, if not, prints the
+command with the settings that are installed.
 
 **Switch it on (GUI, node page → config; or `PUT /api/nodes/{id}/config`):** in `tools` add
 `"shell_socket": "/run/topcoat-readshell.sock"`, and add `"shell.read"` to the node's
@@ -683,8 +695,8 @@ logs the command in its journal.
 
 **Way back:** remove `"shell.read"` from the capabilities (nothing can run it any more), then
 `sudo bash setup-readshell.sh uninstall` (removes units and wrapper; `userdel topcoat-ro` removes
-the user). UNVERIFIED on real hardware: the units were written for systemd 249+ and tested in the
-cloud only against the protocol (manual check).
+the user). UNVERIFIED on real hardware: the units were written for systemd 249+ and tested in containers
+(Ubuntu 22.04 with systemd 249, 24.04 with systemd 255), not yet on a server.
 
 ### 10. Windows read capabilities (`windows.*`)
 
