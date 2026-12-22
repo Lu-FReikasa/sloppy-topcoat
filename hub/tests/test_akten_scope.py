@@ -501,3 +501,15 @@ async def test_a_new_task_under_the_scope_passes_the_checks_of_a_plan(client: Te
     _give_scope(client, ablage)
     out = await _create_task(client, akte, reason="fehlt")
     assert "- [ ] Kabel bestellen" in out["result"]["body"]
+
+
+async def test_a_chat_run_without_the_stage_mark_still_only_prepares(client: TestClient) -> None:
+    _, akte = await _ablage_with_akte(client)
+    unmarked = Caller(DEV_ADMIN_ID, False, "agent", application="chat", task_id=uuid.uuid4())
+    out = await ProjectTools(client.app.state.sessionmaker).run_tool(
+        unmarked,
+        "project.node.create",
+        {"project_id": str(akte), "kind": "task", "title": "Kabel bestellen"},
+    )
+    assert out["output"]["staged"] is True
+    assert not await _events(client, akte, "node.created")
