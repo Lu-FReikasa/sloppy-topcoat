@@ -271,6 +271,34 @@ def test_an_unsolicited_message_of_a_marked_run_marks_the_inbox(client: TestClie
     assert _call(client, lambda db: screen_reads.project_marked(db, DEV_ADMIN_ID, inbox))
 
 
+def test_an_order_that_joins_an_akte_brings_the_mark_of_its_entries(client: TestClient) -> None:
+    """The line that names the run stays in the project the entry was written in; the mark goes
+    by the entry as well, so the project it lies in now is marked."""
+    from topcoat_hub import akten
+    from topcoat_hub.models import Order, Project
+    from topcoat_hub.project_events import Actor
+    from topcoat_hub.project_store import ProjectStore
+
+    def moved(task: uuid.UUID) -> uuid.UUID:
+        source, akte = _project(client), _project(client)
+        store = ProjectStore(client.app.state.sessionmaker, Actor("agent", agent_task_id=task))
+
+        async def work(db: Any) -> None:
+            node = await store.create_node(DEV_ADMIN_ID, source, kind="task", title="an entry")
+            order = Order(user_id=DEV_ADMIN_ID, target="research", message_id=node.id, topic="t")
+            target = await db.get(Project, akte)
+            assert await akten._move_chain(db, DEV_ADMIN_ID, order, target, Actor("person")) == 1
+            await db.commit()
+
+        _call(client, work)
+        return akte
+
+    marked, plain = moved(_marked_task(client)), moved(_plain_task(client))
+    assert _call(client, lambda db: screen_reads.project_marked(db, DEV_ADMIN_ID, marked))
+    assert not _call(client, lambda db: screen_reads.project_marked(db, DEV_ADMIN_ID, plain))
+    assert not _call(client, lambda db: screen_reads.project_marked(db, OTHER, marked))
+
+
 def test_a_result_with_too_many_ids_counts_as_marked(client: TestClient, monkeypatch) -> None:
     """A long list is not cut off unread: past the bound it counts as marked."""
     plain = _project(client)
