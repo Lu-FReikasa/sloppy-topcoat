@@ -4837,7 +4837,7 @@
       "restored": "Restored from no. {{n}}",
       "author": {
         "person": "You",
-        "agent": "Assistant, confirmed by you",
+        "agent": "{{assistantName}}, confirmed by you",
         "research": "Research",
         "hub": "Topcoat"
       },
