@@ -713,6 +713,7 @@ textarea {
 .checks label,
 label.check {
   display: flex;
+  flex-direction: row; /* also in a .form, whose labels stand above their field */
   align-items: center;
   gap: 0.5rem;
   padding: 0.15rem 0;
