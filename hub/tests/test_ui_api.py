@@ -42,17 +42,15 @@ def test_the_admin_is_offered_everything_the_hub_ships(client: TestClient) -> No
     # the programs of the desktop, by position
     assert list(by_key(b)) == [
         "chat",
-        "voice",
-        "research",
+        "research",  # an employee: offered, but without views it has no window
         "project",
-        "wiki",
         "sheets",
-        "dev",
-        "files",
-        "incognito",
+        "wiki",
         "admin",
+        "dev",
         "settings",
     ]
+    assert [k for k, w in by_key(b).items() if not w["modules"]] == ["research"]
     assert b["prefs"]["hue"] == 140 and b["prefs"]["desktop"]["open"] == ["chat"]
     assert "limits" not in b
     modules = {m["id"]: m for m in b["modules"]}
@@ -67,8 +65,8 @@ def test_the_admin_is_offered_everything_the_hub_ships(client: TestClient) -> No
 def test_a_person_without_a_profile_gets_the_default_one(client: TestClient, user_b: dict) -> None:
     b = boot(client, user_b["h"])
     assert b["access"]["profile"] == "default" and b["access"]["admin"] is False
-    # the admin programs are not even listed; Inbox, Incognito and Settings are everybody's
-    assert list(by_key(b)) == ["chat", "research", "incognito", "settings"]
+    # the admin programs are not even listed; Settings is everybody's
+    assert list(by_key(b)) == ["chat", "research", "project", "wiki", "settings"]
     modules = {m["id"]: m for m in b["modules"]}
     assert modules["page.chat"]["allowed"] is True
     assert modules["page.overview"]["allowed"] is False  # an admin page
@@ -266,7 +264,7 @@ def test_templates_are_created_changed_duplicated_and_deleted(client: TestClient
         "title": "My room",
         "icon": "@",
         "modules": ["page.chat", "page.memory"],
-        "position": 50,
+        "position": 55,
     }
     r = client.put("/api/ui/templates/my-room", headers=AUTH, json=body)
     assert r.status_code == 201 and r.json()["rev"] == 1 and r.json()["builtin"] is False
@@ -275,19 +273,16 @@ def test_templates_are_created_changed_duplicated_and_deleted(client: TestClient
     )
     assert r.status_code == 200 and r.json()["rev"] == 2 and r.json()["title"] == "My other room"
     keys = [t["key"] for t in client.get("/api/ui/templates", headers=AUTH).json()["templates"]]
-    # position 50: between Development (40) and Incognito (60)
+    # position 55: between Homelab (50) and Development (60)
     assert keys == [
         "chat",
-        "voice",
         "research",
         "project",
-        "wiki",
         "sheets",
-        "dev",
-        "files",
-        "my-room",
-        "incognito",
+        "wiki",
         "admin",
+        "my-room",
+        "dev",
         "settings",
     ]
     r = client.post("/api/ui/templates/dev/duplicate", headers=AUTH, json={"key": "dev-2"})
@@ -326,6 +321,8 @@ def test_a_built_in_workspace_cannot_be_changed_or_deleted(client: TestClient) -
     ("key", "body", "code"),
     [
         ("Bad Key", {"title": "x", "modules": []}, "key"),
+        # a program of an earlier navigation: its old links lead to the area that has its views
+        ("files", {"title": "x", "modules": []}, "key_taken"),
         ("ok", {"title": " ", "modules": []}, "title"),
         ("ok", {"title": "x", "modules": ["page.nope"]}, "modules"),
         ("ok", {"title": "x", "modules": ["page.chat", "page.chat"]}, "modules"),
@@ -339,10 +336,10 @@ def test_a_template_that_makes_no_sense_is_refused(
     client: TestClient, key: str, body: dict, code: str
 ) -> None:
     r = client.put(f"/api/ui/templates/{key}", headers=AUTH, json=body)
-    assert r.status_code in (404, 422)
-    if r.status_code == 422 and isinstance(r.json()["detail"], dict):
+    assert r.status_code in (404, 409, 422)
+    if r.status_code != 404 and isinstance(r.json()["detail"], dict):
         assert r.json()["detail"]["code"] == code
-    assert len(client.get("/api/ui/templates", headers=AUTH).json()["templates"]) == 11
+    assert len(client.get("/api/ui/templates", headers=AUTH).json()["templates"]) == 8
 
 
 # --- the admin: profiles and people --------------------------------------------------------------
@@ -393,7 +390,7 @@ def test_the_default_profile_can_be_moved(client: TestClient, user_b: dict) -> N
     }
     assert [n for n, p in profiles.items() if p["default"]] == ["kids"]
     # the programs everybody has stay; of the others only what the new default allows
-    assert list(by_key(boot(client, user_b["h"]))) == ["chat", "incognito", "settings"]
+    assert list(by_key(boot(client, user_b["h"]))) == ["chat", "settings"]
 
 
 @pytest.mark.parametrize(

@@ -14,7 +14,7 @@
     "signInFailed": "The sign-in did not work ({{code}}). Please try again."
   },
   "header": {
-    "overview": "Machines",
+    "overview": "Nodes",
     "addNode": "Add node",
     "logout": "Sign out",
     "models": "Models",
@@ -25,26 +25,26 @@
     "memory": "Memory",
     "tasks": "Tasks",
     "project": "Cases",
-    "knowledge": "Knowledge",
+    "knowledge": "Notes",
     "instructions": "Instructions",
     "inventory": "Inventory",
     "identity": "Identity",
-    "library": "Library",
+    "library": "Results",
     "scheduling": "Responsibilities",
     "repos": "Repositories",
-    "workshop": "Workshop",
+    "workshop": "Work",
     "files": "Files",
     "care": "Maintenance",
     "params": "Parameters",
     "programs": "Flows",
     "themes": "Themes",
     "releases": "Releases",
-    "wiki": "Wiki",
+    "wiki": "Handbook",
     "sources": "Knowledge sources",
     "archive": "Archive",
     "themeWorkshop": "Theme workshop",
     "sheets": "Sheets",
-    "kb": "Knowledge base"
+    "kb": "Infrastructure"
   },
   "connection": {
     "connecting": "Connecting …",
@@ -1555,7 +1555,7 @@
     "checkProgress": "{{steps}} steps, {{calls}} calls",
     "checkOpen": "open",
     "noTask": "No task open",
-    "noTaskHint": "A task opens from the inbox or from a check in a chat."
+    "noTaskHint": "A task opens from the Overview or from a check in a chat."
   },
   "proposal": {
     "heading": "Proposed changes",
@@ -1595,7 +1595,7 @@
     "preview": "The change that will be committed"
   },
   "knowledge": {
-    "heading": "Knowledge",
+    "heading": "Notes",
     "intro": "Your own notes and documentation, indexed from Markdown and text folders on a tool node. The assistant searches them as documents ([doc]); it never reads files whose names suggest credentials.",
     "transitional": "No embedding model is configured yet: the search matches words and word stems, not meaning (TOPCOAT_EMBEDDING_MODEL).",
     "search": "Search the notes",
@@ -1973,7 +1973,8 @@
       "logsFailed": "The logs could not be read.",
       "preparing": "Preparing …",
       "close": "Close"
-    }
+    },
+    "noneHere": "This node reports no inventory: it has no capability inventory.snapshot, or an admin has not allowed it."
   },
   "export": {
     "copy": "Copy as Markdown",
@@ -2045,7 +2046,7 @@
   "handoff": {
     "open": "Open task",
     "running": "The task is running.",
-    "done": "Done. The report is in the library.",
+    "done": "Done. The report is in the results.",
     "failed": "The task did not finish."
   },
   "review": {
@@ -2479,7 +2480,8 @@
     "clone": "Clone",
     "legacy": "Registered for work on GitHub branches (old). To edit and test, make a local clone.",
     "confirmRemoveLocal": "Delete the local repository “{{name}}” in its workshop? It cannot be undone.",
-    "noDevNode": "No dev node can hold local repositories yet."
+    "noDevNode": "No dev node can hold local repositories yet.",
+    "openFiles": "Read files"
   },
   "files": {
     "heading": "Files",
@@ -2571,7 +2573,9 @@
     "wiki": "Wiki",
     "start": "Start",
     "sheets": "Sheets",
-    "voice": "Voice"
+    "voice": "Voice",
+    "homelab": "Homelab",
+    "knowledge": "Knowledge"
   },
   "shell": {
     "unreachable": "The hub cannot be reached",
@@ -2653,12 +2657,6 @@
       "mail": "E-mail drafts",
       "image": "Image editing",
       "chords": "Chord sheets (PDF)"
-    },
-    "tab": {
-      "distribution": "Distribution",
-      "measurements": "Measurements",
-      "rights": "Rights & profiles",
-      "people": "People"
     }
   },
   "inbox": {
@@ -2708,7 +2706,7 @@
     "context": "Quoted from the conversation",
     "withheld": "Kept back",
     "withheldNone": "Nothing was kept back.",
-    "sendHint": "Sending sends exactly this request. The answer comes back as a summary in your inbox; it is not written into this conversation.",
+    "sendHint": "Sending sends exactly this request. The answer comes back as a summary on your Overview; it is not written into this conversation.",
     "send": "Send",
     "discard": "Discard",
     "listTitle": "Hand-overs",
@@ -3278,8 +3276,8 @@
       "page": "Wiki page",
       "pageHint": "Hub Aufbau~abc.md"
     },
-    "labDigest": "Lab digest in my inbox",
-    "labDigestHelp": "Every hour while nobody chats and once at night the hub reads the logs, health and monitors of the machines you may read, and puts what is new in your inbox (held back in the quiet hours).",
+    "labDigest": "Lab digest on my Overview",
+    "labDigestHelp": "Every hour while nobody chats and once at night the hub reads the logs, health and monitors of the machines you may read, and puts what is new on your Overview (held back in the quiet hours).",
     "labDigestHubOff": "The lab digest is switched off for the whole hub.",
     "inAblage": "In area",
     "newAblage": "none: a new area",
@@ -3379,7 +3377,7 @@
     }
   },
   "shelf": {
-    "heading": "Library",
+    "heading": "Results",
     "intro": "The documents of every application: research reports and the reports of tasks. A document opens in a window of its own; there it can be taken into the wiki. Old conversations are in the archive.",
     "search": "Search by title",
     "kindOf": {
@@ -3394,7 +3392,7 @@
     "document": "Document",
     "noDocument": "This window names no document.",
     "deleted": "The document was deleted. You can close this window.",
-    "introOwn": "The documents {{app}} made: research reports and the reports of tasks. A document opens in a window of its own; there it can be taken into the wiki. Old conversations are in the archive (Start)."
+    "unread": "Unread"
   },
   "program": {
     "title": "Frame & tools",
@@ -3471,7 +3469,7 @@
         "parked": "waiting for {{node}} ({{state}}): the step goes on when it is free"
       }
     },
-    "filed": "Filed in the library: {{ids}}",
+    "filed": "Filed in the results: {{ids}}",
     "palette": "Add a block",
     "add": "Add block: {{kind}}",
     "addHint": "Click to add after the selected block, or drag it to a place between blocks",
@@ -4201,14 +4199,14 @@
       "call": "Call the assistant to this window (AltGr+C)",
       "changesWaiting": "Confirm {{count}} prepared change(s)",
       "orderWaiting": "An order waits for you",
-      "none": "No assistant figure is installed. An admin can install or enable one under Administration › Plug-ins."
+      "none": "No assistant figure is installed. An admin can install or enable one under Settings › Plug-ins."
     }
   },
   "commands": {
     "newChat": "New chat"
   },
   "wiki": {
-    "title": "Wiki",
+    "title": "Handbook",
     "empty": "The wiki has no pages yet. A case's document becomes a page with \"Take into the wiki\".",
     "pick": "Pick a page on the left.",
     "tree": "Pages",
@@ -4295,17 +4293,33 @@
       "general": "General",
       "client": "Desktop client",
       "assistant": "Assistant",
-      "apps": "Applications",
+      "apps": "Frame and tools",
       "memory": "Memory",
-      "household": "Household"
+      "household": "Household",
+      "appearance": "Appearance",
+      "approvals": "Approvals",
+      "distribution": "Distribution",
+      "measurements": "Measurements",
+      "parameters": "Parameters",
+      "flows": "Flows",
+      "applications": "Applications",
+      "task_kinds": "Kinds of work",
+      "plugins": "Plug-ins",
+      "rights": "Rights and profiles",
+      "access": "Access",
+      "identities": "Identities",
+      "sources": "Knowledge sources",
+      "maintenance": "Maintenance",
+      "themes": "Themes"
     },
     "intro": {
-      "general": "Language, look and how the chat list looks.",
+      "general": "Language, how Topcoat opens in the browser and how the chat list looks.",
       "client": "What only this desktop client knows: keys, backdrop, windows. It is kept on this computer, not on the hub.",
       "assistant": "How the assistant answers you: form of address, quality, voice and your rules.",
       "apps": "Each application: its frame, what it may use, which sensitive memories it sees, and what it knows itself.",
       "memory": "What the assistant knows about you. \"Keep in the core\" puts a note into every answer.",
-      "household": "Basics for everyone in this household."
+      "household": "Basics for everyone in this household.",
+      "appearance": "The look and its colours. They apply to you on every device."
     },
     "item": {
       "language": "Language",
@@ -4329,7 +4343,6 @@
       "household": "Household",
       "shell": "Interface in the browser"
     },
-    "appearance": "Appearance",
     "languageHint": "Applies to you on every device.",
     "core": "What the AI gets up front",
     "coreHint": "Read only: the key terms of your latest chats and the core, exactly as a new chat gets it.",
@@ -4337,34 +4350,33 @@
     "open": "Settings of {{app}}",
     "shellNav": "Navigation (sidebar, one page)",
     "shellWindows": "Windows (like the desktop client)",
-    "shellHint": "Applies to this browser only. The desktop client always shows windows."
+    "shellHint": "Applies to this browser only. The desktop client always shows windows.",
+    "system": "System"
   },
   "webShell": {
     "menu": "Open navigation",
     "navigation": "Navigation",
-    "applications": "Applications",
-    "system": "System",
     "toWindows": "Window view",
     "moved": "This page has moved or does not exist."
   },
   "research": {
-    "title": "Research",
-    "heading": "Research",
-    "intro": "One question, one thorough research: the assistant searches the web and your notes, checks its draft and revises it. The report lands in the shelf.",
+    "title": "New research",
+    "heading": "New research",
+    "intro": "One question, one thorough research: the assistant searches the web and your notes, checks its draft and revises it. The report lands in the results.",
     "question": "What should be researched?",
     "placeholder": "e.g. Which local models make short pixel-art animations?",
-    "howLong": "This takes a few minutes. You can go on working; the report goes to the shelf, and here you see how far it is.",
+    "howLong": "This takes a few minutes. You can go on working; the report goes to the results, and here you see how far it is.",
     "start": "Start research",
     "runs": "Running and recent research",
     "running": "running …",
-    "done": "Done. The report is in the shelf.",
+    "done": "Done. The report is in the results.",
     "failed": "Did not finish: {{why}}",
     "stopped": "Stopped.",
     "openReport": "Open report",
     "stop": "Stop",
     "again": "Try again",
     "remove": "Remove from the list",
-    "shelfHint": "All reports are under Shelf › Research.",
+    "shelfHint": "All reports are under Results.",
     "why": {
       "no_valid_action": "the model gave no usable answer {{n}} times in a row",
       "cut_off": "the model's answer was cut off at its length limit {{n}} times in a row"
@@ -4438,7 +4450,7 @@
   },
   "researchOffer": {
     "start": "Start as research",
-    "started": "Research started – its progress follows below, the report goes to Research › Shelf."
+    "started": "Research started – its progress follows below, the report goes to Results."
   },
   "chatOrigin": {
     "toolsButton": "Tools",
@@ -4885,7 +4897,7 @@
     },
     "problem": {
       "busy": "The machine for live talk is busy right now (paused, a game, or another live talk). Try again later.",
-      "gpuMissing": "The machine for live talk does not see its graphics card, so the voice model cannot run there. Its page under Machines says what is wrong.",
+      "gpuMissing": "The machine for live talk does not see its graphics card, so the voice model cannot run there. Its page under Nodes says what is wrong.",
       "micDenied": "The microphone is not allowed. Allow it for this page in the browser (or in the desktop client) and try again.",
       "nothingHeard": "Nothing was heard. Hold the key while you speak.",
       "tooLong": "That was too long for one message. Keep it under a minute.",
@@ -5056,7 +5068,8 @@
     "filterHint": "Name contains …",
     "filtered": "Hidden by the filter: {{count}}",
     "rowMenu": "Actions for {{model}}",
-    "showMore": "Show more ({{count}})"
+    "showMore": "Show more ({{count}})",
+    "inventory": "Inventory"
   },
   "nodeVoice": {
     "heading": "Voice",
@@ -5242,7 +5255,7 @@
     "releases": "Live folder releases",
     "noReleases": "No folder is released right now.",
     "lasting": "Read without a release",
-    "lastingIntro": "The folders saved on each machine (Machines › machine › reading files) and the fixed Windows checks. Agents may read these for every task, as long as they stay saved.",
+    "lastingIntro": "The folders saved on each machine (Nodes › machine › reading files) and the fixed Windows checks. Agents may read these for every task, as long as they stay saved.",
     "noLasting": "No machine has folders or Windows checks switched on.",
     "noFolders": "No folders saved.",
     "windowsOn": "Windows checks are on (fixed read-only scripts of the node).",
@@ -5256,14 +5269,14 @@
     "denyFolders": "Folder names",
     "denyFiles": "File names",
     "denyLinux": "Linux folders",
-    "openAll": "All releases and access in Files",
+    "openAll": "All releases and access in Settings",
     "openConversation": "Open the conversation"
   },
   "machineFiles": {
-    "title": "Machines",
+    "title": "Files on nodes",
     "heading": "Folders on a machine",
     "node": "Machine",
-    "none": "No machine has folders saved for reading. Save one under Machines › machine › reading files.",
+    "none": "No machine has folders saved for reading. Save one under Nodes › machine › reading files.",
     "noFolders": "This machine names no saved folders.",
     "readOnly": "read only",
     "search": "Search this folder",
@@ -5275,7 +5288,7 @@
     "unavailable": "not available now"
   },
   "kb": {
-    "title": "Knowledge base",
+    "title": "Infrastructure",
     "hint": "The checked description of the servers, networks and services: what Administration works from. Every change is kept with a reason and can be put back (like a git log). Secrets never go here.",
     "filter": "Filter by name, title or alias",
     "newPage": "New page",

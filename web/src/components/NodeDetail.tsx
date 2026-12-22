@@ -26,6 +26,7 @@ import type {
   Resident,
   ResidentUpdate,
 } from "../types";
+import { InventoryPage } from "../inventory/InventoryPage";
 import { BenchmarkSection } from "./BenchmarkSection";
 import { NodeConfigForm } from "./NodeConfigForm";
 import { DownloadDialog, DownloadList } from "./Downloads";
@@ -141,7 +142,7 @@ function DetailBody({
     rememberTab(next);
   }
 
-  // issue #176: four tabs; each panel stays mounted (hidden) so a half-filled form survives a
+  // issue #176: tabs; each panel stays mounted (hidden) so a half-filled form survives a
   // switch, and the sections load as they did before
   return (
     <>
@@ -176,6 +177,10 @@ function DetailBody({
           <VoiceSection voice={node.voice} />
         </TabPanel>
       )}
+      {/* read from the hub only while it is looked at: it is asked again every half minute */}
+      <TabPanel name="inventory" current={tab}>
+        {tab === "inventory" && <InventoryPage api={api} nodeId={node.id} />}
+      </TabPanel>
       <TabPanel name="history" current={tab}>
         {!isTools && (
           <TransferList api={api} nodeId={node.id} events={node.events} />

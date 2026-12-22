@@ -47,14 +47,13 @@ document.getElementById("save").textContent = T.save;
 
 // words: what one may type in either language
 const PROGRAMS = [
-  { key: "chat", name: "Chat", words: "chat posteingang inbox" },
-  { key: "research", name: de ? "Recherche" : "Research", words: "research recherche web wissen" },
-  { key: "dev", name: de ? "Entwicklung" : "Development", words: "dev development entwicklung code repo werkstatt" },
-  { key: "project", name: de ? "Projekte" : "Projects", words: "project projects projekte aufgaben tasks" },
-  { key: "admin", name: de ? "Verwaltung" : "Administration", words: "admin administration verwaltung maschinen machines modelle models" },
-  { key: "files", name: de ? "Dateien" : "Files", words: "files dateien ablage" },
-  { key: "incognito", name: de ? "Inkognito" : "Incognito", words: "incognito inkognito privat private" },
-  { key: "settings", name: de ? "Einstellungen" : "Settings", words: "settings einstellungen persona anweisungen instructions" },
+  { key: "chat", name: "Start", words: "start chat übersicht overview posteingang inbox archiv archive inkognito incognito privat private stimme voice" },
+  { key: "project", name: de ? "Akten" : "Cases", words: "cases akten projekte projects aufgaben tasks ergebnisse results bibliothek library recherche research" },
+  { key: "sheets", name: "Sheets", words: "sheets blätter songs lieder" },
+  { key: "wiki", name: de ? "Wissen" : "Knowledge", words: "knowledge wissen wiki handbuch handbook notizen notes infrastruktur infrastructure" },
+  { key: "admin", name: "Homelab", words: "homelab administration verwaltung nodes maschinen machines modelle models" },
+  { key: "dev", name: de ? "Entwicklung" : "Development", words: "dev development entwicklung code repo werkstatt workshop dateien files releases" },
+  { key: "settings", name: de ? "Einstellungen" : "Settings", words: "settings einstellungen gedächtnis memory persona anweisungen instructions freigaben approvals system" },
 ];
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 

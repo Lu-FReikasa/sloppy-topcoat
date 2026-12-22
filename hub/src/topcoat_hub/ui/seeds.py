@@ -1,8 +1,10 @@
 """The programs and profiles that come with the hub (D60, D70, docs/DESKTOP.md).
 
-A built-in workspace is a **program** of the desktop: Chat, Research, Development and Administration
-(the applications of docs/PLATFORM.md), and Inbox, Incognito and Settings, which every person has.
-Its ``modules`` are its views in the order of its navigation, ``open`` the view it starts with,
+A built-in workspace is a **program** of the desktop, one of the seven areas of the navigation
+(#182): Start, Projects, Sheets, Knowledge, Homelab, Development and Settings, which every person
+has. Every view stands in one area only. Research is an employee without an area: its row carries
+the contract, and its views are in Projects. A program's ``modules`` are its views in the order of
+its navigation, ``open`` the view it starts with,
 ``agent`` the ceiling of its tools (app_scope.py), taken from the program's contract
 (``proto/agents/<key>.json``, D118) by :func:`builtin_templates`. It is kept by the code,
 re-written at a start when its revision here is newer than the stored one or its contract changed
@@ -149,132 +151,103 @@ def _program(
     }
 
 
-# built-in templates that are no longer offered: removed on start (the inbox is the Overview of
-# Start now)
-RETIRED_BUILTINS = ("inbox",)
+# built-in templates that are no longer offered: removed on start. Where their views went is in
+# proto/ui/moved.json (ui/moved.py); nobody may take their keys, old links still name them
+RETIRED_BUILTINS = ("inbox", "files", "voice", "incognito")
 
+# The seven areas (#182, #183). A view that needs the admin role may stand in an area everybody
+# has: the web shows a person only the views they may open (Access.module_allowed).
 BUILTIN_TEMPLATES: list[dict[str, Any]] = [
     _program(
-        # 2026-11-13 (the maintainer): "Chat" was the wrong name for the place where it all
-        # starts; chats happen at every window. The program keeps its key (its conversations,
-        # its inbox items) and is called Start; the taskbar's start button opens it, on the
-        # overview of all applications.
+        # "Chat" was the wrong name for the place where it all starts; chats happen at every
+        # window. The program keeps its key (its conversations, its inbox items) and is called
+        # Start; the taskbar's start button opens it, on the overview of all applications.
         "chat",
-        17,
+        18,
         "Start",
         "tc",
         10,
-        # the side rail of Chat, top to bottom: the overview (with everything that waits), chat,
-        # handovers, the shelf (with the archive of every conversation), the memory and the
-        # settings. (A task opens from the overview or a check in a chat, a view without a place in
-        # the rail.)
-        [
-            # 2026-11-12 (the desktop plan, phase 6): one chat per application is gone from the
-            # rail; a new talk starts at the application's window (Clipper, AltGr+C), and every
-            # conversation is in the archive (Ablage, tab chats). Incognito is its own program.
-            # 2026-11-12 (phase 4): the memory and the frame of an application are in Settings >
-            # Applications; the ⚙ in the title bar leads there
-            "page.home",
-            "page.chat",
-            "page.handovers",
-            # 2026-11-13 (the maintainer): the Ablage holds the documents, the archive the old
-            # conversations of every application, each in a view of its own
-            "page.library",
-            "page.archive",
-        ],
+        # The archive, incognito and voice become parts of the chat itself later (the archive as
+        # its search, incognito as an option of a new chat, voice as its microphone); until then
+        # each is a view here. The hand-overs have no entry: a link still opens them.
+        ["page.home", "page.chat", "page.archive", "page.incognito", "page.voice"],
         _contract_agent(frame=FRAMES["chat"]),  # the contract of the assistant
         title_key="workspace.start",
     ),
     _program(
+        # no area of its own: an employee with a contract. Without modules the navigation, the
+        # commands and the taskbar leave it out; profiles still say who may use it
         "research",
-        11,
+        12,
         "Research",
         "~",
-        20,
-        # 2026-11-13: researching is the first view (a research of its own, its report in the
-        # shelf); the notes' search and the shelf follow
-        ["page.research", "page.knowledge", "page.library"],
-        # the wiki too (revision 11, 2026-11-18): a research about Topcoat reads its documentation
+        15,
+        [],
+        # the wiki too (2026-11-18): a research about Topcoat reads its documentation
         _contract_agent(frame=FRAMES["research"]),
     ),
     _program(
-        "dev",
-        16,
-        "Development",
-        "{}",
-        40,
-        ["page.workshop", "page.repos", "page.library"],
-        # the wiki too (revision 16, 2026-11-17): the task runs survey the code it describes
-        _contract_agent(frame=FRAMES["dev"]),
-        "admin",
-    ),
-    # revision 2 (D139, #892): the Access view beside the reader; revision 3: a machine's folders
-    _program(
-        "files",
-        3,
-        "Files",
-        "[]",
-        45,
-        ["page.files", "page.machine-files", "page.file-access"],
-        _NO_TOOLS,
-        "admin",
-    ),
-    _program(
         "project",
-        11,
+        12,
         "Projects",
         "#",
-        25,
-        ["page.project"],
+        20,
+        # the results are the one library of the hub; a new research starts beside them
+        ["page.project", "page.library", "page.research"],
         # no internet, no machines: the project tools of the hub, the notes and the wiki (released
         # pages, read only: the project agent compares the wiki with the repository)
         _contract_agent(frame=FRAMES["project"]),
     ),
-    # Topcoat's own wiki: read and release its pages; no assistant of its own
-    _program("wiki", 1, "Wiki", "W", 27, ["page.wiki"], _NO_TOOLS),
-    # chord sheets (the research profile "sheets" finds them); revision 2 (2026-12-20): an
-    # employee of the main chat for larger reworks of a sheet; its
-    # contract (proto/agents/sheets.json) gives its tools
-    _program("sheets", 2, "Sheets", "♪", 28, ["page.sheets"], _contract_agent()),
-    _program("incognito", 1, "Incognito", "?", 60, ["page.incognito"], _NO_TOOLS),
-    # D127 V5 (#438): talking with the assistant has a place of its own; its conversations are
-    # chats (the chat's assistant answers), kept apart by their channel
-    _program("voice", 1, "Voice", ")))", 15, ["page.voice"], _NO_TOOLS),
+    # chord sheets (the research profile "sheets" finds them), and an employee of the main chat
+    # for larger reworks of a sheet; its contract (proto/agents/sheets.json) gives its tools
+    _program("sheets", 3, "Sheets", "♪", 30, ["page.sheets"], _contract_agent()),
+    # Topcoat's own wiki, what the hub knows of the infrastructure and the notes' search; no
+    # assistant of its own
+    _program(
+        "wiki",
+        2,
+        "Knowledge",
+        "W",
+        40,
+        ["page.wiki", "page.kb", "page.knowledge"],
+        _NO_TOOLS,
+        title_key="workspace.knowledge",
+    ),
     _program(
         "admin",
-        13,
+        14,
+        # the employee is still called Administration (hand-overs, reports); the area is Homelab
         "Administration",
         "**",
-        90,
-        # a few pages that belong together are one view with tabs: the machines with the
-        # inventory and releases, the models with their distribution, measurements and parameters,
-        # the applications with their kinds of work and who may use them, access with the people,
-        # API keys and identities. Phase 4 (2026-11-12): the knowledge sources are a view of their
-        # own, maintenance keeps the care runs, the budget and the fixed rules; the memory of
-        # Administration is in Settings > Applications like every application's
-        [
-            "page.overview",  # machines: nodes, inventory, releases
-            "page.models",  # tabs: catalogue, distribution, measurements, parameters
-            "page.applications",  # tabs: applications, kinds of work, rights and profiles
-            "page.programs",  # the flows (block programs)
-            "layout.workspaces",  # access: people, API keys, identities
-            "page.sources",  # knowledge: sources and uploads
-            "page.care",  # maintenance: care runs, budget, fixed rules
-            "page.themes",
-        ],
+        50,
+        # what an admin sets up for the hub (distribution, flows, rights, sources, maintenance …)
+        # is in Settings, under System
+        ["page.overview", "page.models", "page.machine-files"],
         # the server groups, no internet (the contract does not list it; before the ceiling came
         # from the contract the internet switch was left open here)
         _contract_agent(frame=FRAMES["admin"]),
         "admin",
+        title_key="workspace.homelab",
+    ),
+    _program(
+        "dev",
+        17,
+        "Development",
+        "{}",
+        60,
+        ["page.workshop", "page.repos", "page.releases"],
+        # the wiki too (revision 16, 2026-11-17): the task runs survey the code it describes
+        _contract_agent(frame=FRAMES["dev"]),
+        "admin",
     ),
     _program(
         "settings",
-        2,
+        3,
         "Settings",
         "::",
         95,
-        # one view since phase 4: sections General, Desktop client, Assistant, Applications,
-        # Memory, Household, with a search over every option (web/src/settings)
+        # one view with sections, the System ones for admins, and a search over every option
+        # (web/src/settings)
         ["page.settings"],
         _NO_TOOLS,
     ),
@@ -325,6 +298,9 @@ BUILTIN_PROFILES: list[dict[str, Any]] = [
         "grants": [
             ("workspace", "chat", "allow"),
             ("workspace", "research", "allow"),
+            # where the results, a new research and the notes are
+            ("workspace", "project", "allow"),
+            ("workspace", "wiki", "allow"),
         ],
     },
     {

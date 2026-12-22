@@ -18,6 +18,10 @@ beforeAll(() => {
 const view = (id) => map.views.find((v) => v.id === id);
 const names = (id, kind) => view(id).controls.filter((c) => !kind || c.kind === kind).map((c) => c.key);
 
+/** The controls of a section of Settings that is a page of its own. */
+const controlsOf = (tab, kind) =>
+  view("page.settings").controls.filter((c) => c.tab === tab && (!kind || c.kind === kind)).map((c) => c.key);
+
 describe("the GUI map", () => {
   it("is the one in proto/ui/gui-map.json (else: npm run gui-map)", () => {
     const stored = readFileSync(resolve(process.cwd(), "../proto/ui/gui-map.json"), "utf8").replace(/\r\n/g, "\n");
@@ -50,7 +54,8 @@ describe("the GUI map", () => {
 
   it("gives tabs and the sections of Settings an address that opens them", () => {
     for (const v of map.views)
-      for (const tab of v.tabs ?? []) expect(input.resolveHome(tab.link)).toEqual({ module: v.id, props: { tab: tab.key } });
+      for (const tab of v.tabs ?? []) expect(input.resolveHome(tab.link)).toEqual({ module: v.id, props: { section: tab.key } });
+    expect(view("page.settings").tabs.find((x) => x.key === "flows")).toMatchObject({ en: "Flows", admin: true });
     const memory = view("page.settings").controls.find((c) => c.key === "settingsApp.item.memory-notes");
     expect(input.resolveHome(memory.link)).toEqual({ module: "page.settings", props: { section: "memory" } });
   });
@@ -63,15 +68,15 @@ describe("the GUI map", () => {
   it("lists what a page shows in its own mode only", () => {
     // Maintenance and Settings draw the same component; the rules are edited in Settings
     expect(names("page.settings")).toContain("instructions.rules.heading");
-    expect(names("page.care")).not.toContain("instructions.rules.heading");
+    expect(controlsOf("maintenance")).not.toContain("instructions.rules.heading");
   });
 
   it("takes the names of generated tabs from the type of their key, and nothing beside them", () => {
-    expect(names("page.node", "tab").sort()).toEqual(["history", "maintenance", "models", "rights"].map((k) => `nodeTabs.${k}`));
+    expect(names("page.node", "tab").sort()).toEqual(["history", "inventory", "maintenance", "models", "rights"].map((k) => `nodeTabs.${k}`));
   });
 
   it("names what a helper draws by the text it is called with, not by a text of the same name outside", () => {
     // triSelect(value, onChange, t("…")) in the chat policy, beside a `label` of the levels
-    expect(names("page.models", "choice")).toEqual(expect.arrayContaining(["chatPolicy.field.second_look", "chatPolicy.field.recall"]));
+    expect(controlsOf("parameters", "choice")).toEqual(expect.arrayContaining(["chatPolicy.field.second_look", "chatPolicy.field.recall"]));
   });
 });

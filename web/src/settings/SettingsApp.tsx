@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { APPLICATIONS } from "../chat/applications";
@@ -15,34 +15,58 @@ import { MemoryPage } from "../memory/MemoryPage";
 import { inClient, setShellChoice, useWantsNav } from "../webshell/shell";
 import { useLook } from "./lookContext";
 import { ThemeColours } from "./ThemeColours";
-import { SECTIONS, SETTINGS, isSection, searchSettings, type SectionKey } from "./registry";
+import {
+  SECTIONS,
+  SETTINGS,
+  SYSTEM_SECTIONS,
+  isSection,
+  searchSettings,
+  settingLabel,
+  type SectionKey,
+} from "./registry";
 import { useTabList } from "../components/useTabList";
+
+/** A section that is a page of its own (render.tsx). */
+export interface SettingsPage {
+  key: SectionKey;
+  /** The module whose right decides whether the person has it. */
+  module: string;
+  render: () => ReactNode;
+}
 
 interface Props {
   api: ApiClient;
   /** The applications the person has (the programs of the bootstrap); Settings › Applications
    *  lists those that have an assistant. */
   workspaces: readonly Workspace[];
+  /** The sections that are a page of their own (render.tsx), those the person may open. */
+  pages?: readonly SettingsPage[];
   /** Where to open: a section, an application of "apps", an option to jump to. */
   section?: string;
   app?: string;
   focus?: string;
 }
 
-/** Settings as one application (the desktop plan, phase 4): six sections, a search over every
- *  option, a jump to one (`focus`, from the search or the palette). The pages it is made of are the
+const NO_PAGES: readonly SettingsPage[] = [];
+
+/** Settings as one application (the desktop plan, phase 4): what is the person's, then under
+ *  "System" what an admin sets up for the hub (#183), a search over every option, a jump to one (`focus`, from the search or the palette). The pages it is made of are the
  *  ones that existed before, each showing only its part here. A jump from outside (the ⚙ of a
  *  window, the palette) mounts it anew (render.tsx keys it by section, app and focus). */
-export function SettingsApp({ api, workspaces, section, app, focus }: Props) {
+export function SettingsApp({ api, workspaces, pages = NO_PAGES, section, app, focus }: Props) {
   const tabList = useTabList();
   const { t } = useTranslation();
   const inClient = clientConfig() !== null;
-  const sections = SECTIONS.filter((s) => s !== "client" || inClient);
+  const has = (s: SectionKey) => pages.some((p) => p.key === s);
+  const sections: SectionKey[] = SECTIONS.filter((s) => (s === "client" ? inClient : s === "approvals" ? has(s) : true));
+  const system: SectionKey[] = SYSTEM_SECTIONS.filter(has);
   const apps = useMemo(
     () => workspaces.filter((w) => (APPLICATIONS as readonly string[]).includes(w.key)),
     [workspaces],
   );
-  const [shown, setShown] = useState<SectionKey>(() => (isSection(section) ? section : "general"));
+  const [shown, setShown] = useState<SectionKey>(() =>
+    isSection(section) && [...sections, ...system].includes(section) ? section : "general",
+  );
   const [shownApp, setShownApp] = useState<string | null>(app ?? null);
   // the option to jump to; a new object each time, so the same option can be asked for twice
   const [target, setTarget] = useState<{ id: string } | null>(focus ? { id: focus } : null);
@@ -73,35 +97,41 @@ export function SettingsApp({ api, workspaces, section, app, focus }: Props) {
   }, [target, shown, shownApp]);
 
   const found = useMemo(
-    () => searchSettings(query, t).filter((e) => sections.includes(e.section)),
-    [query, t, sections],
+    () => searchSettings(query, t).filter((e) => [...sections, ...system].includes(e.section)),
+    [query, t, sections, system],
   );
   const go = (id: string) => {
     const entry = SETTINGS.find((e) => e.id === id);
     if (!entry) return;
     setQuery("");
     setShown(entry.section);
-    setTarget({ id });
+    // a page has no option to jump to
+    setTarget(entry.module ? null : { id });
   };
+  const page = pages.find((p) => p.key === shown);
   const currentApp = shownApp && apps.some((w) => w.key === shownApp) ? shownApp : (apps[0]?.key ?? null);
+
+  const entry = (s: SectionKey) => (
+    <button
+      key={s}
+      type="button"
+      aria-current={shown === s ? "page" : undefined}
+      className={shown === s ? "active" : undefined}
+      onClick={() => {
+        setShown(s);
+        setQuery("");
+      }}
+    >
+      {t(`settingsApp.section.${s}`)}
+    </button>
+  );
 
   return (
     <div className="settings-app">
       <nav className="settings-nav" aria-label={t("settingsApp.nav")}>
-        {sections.map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-current={shown === s ? "page" : undefined}
-            className={shown === s ? "active" : undefined}
-            onClick={() => {
-              setShown(s);
-              setQuery("");
-            }}
-          >
-            {t(`settingsApp.section.${s}`)}
-          </button>
-        ))}
+        {sections.map(entry)}
+        {system.length > 0 && <p className="settings-nav-head">{t("settingsApp.system")}</p>}
+        {system.map(entry)}
       </nav>
       <div className="settings-body" ref={body}>
         <div className="settings-search">
@@ -120,7 +150,7 @@ export function SettingsApp({ api, workspaces, section, app, focus }: Props) {
               {found.map((e) => (
                 <li key={e.id}>
                   <button type="button" className="linklike" onClick={() => go(e.id)}>
-                    {t(`settingsApp.item.${e.id}`)}
+                    {t(settingLabel(e))}
                   </button>{" "}
                   <span className="muted small">{t(`settingsApp.section.${e.section}`)}</span>
                 </li>
@@ -129,9 +159,19 @@ export function SettingsApp({ api, workspaces, section, app, focus }: Props) {
             </ul>
           )}
         </div>
-        <h1>{t(`settingsApp.section.${shown}`)}</h1>
-        <p className="muted small">{t(`settingsApp.intro.${shown}`)}</p>
+        {page ? (
+          // a page brings its own heading; its chunk is loaded on first use (#509)
+          <div className="settings-page" key={page.key}>
+            <Suspense fallback={<p className="muted ws-loading">{t("app.loading")}</p>}>{page.render()}</Suspense>
+          </div>
+        ) : (
+          <>
+            <h1>{t(`settingsApp.section.${shown}`)}</h1>
+            <p className="muted small">{t(`settingsApp.intro.${shown}`)}</p>
+          </>
+        )}
         {shown === "general" && <General api={api} />}
+        {shown === "appearance" && <Appearance api={api} />}
         {shown === "client" && <ClientSettings />}
         {shown === "assistant" && (
           <>
@@ -189,7 +229,7 @@ export function SettingsApp({ api, workspaces, section, app, focus }: Props) {
   );
 }
 
-/** Language, look and its colours (#840), and the chat list: what used to be in the name menu and on top of "Me". */
+/** Language, the shell of the browser and the chat list: what used to be in the name menu and on top of "Me". */
 function General({ api }: { api: ApiClient }) {
   const { t } = useTranslation();
   const look = useLook();
@@ -200,25 +240,31 @@ function General({ api }: { api: ApiClient }) {
         <LanguageSwitch onSave={look?.onSaveLanguage} />
         <p className="muted small">{t("settingsApp.languageHint")}</p>
       </section>
-      {look && (
-        <section className="card form">
-          <h2>{t("settingsApp.appearance")}</h2>
-          <div data-setting="look">
-            <span>{t("desktop.look")}</span>
-            <ThemeGallery
-              api={api}
-              themes={look.themes}
-              current={look.theme.key}
-              onPick={look.onTheme}
-              testId="look-gallery"
-            />
-          </div>
-          <ThemeColours look={look} />
-        </section>
-      )}
       {!inClient() && <ShellSwitch />}
       <ChatSettings api={api} part="chatlist" />
     </>
+  );
+}
+
+/** The look and its colours (#840). */
+function Appearance({ api }: { api: ApiClient }) {
+  const { t } = useTranslation();
+  const look = useLook();
+  if (!look) return null;
+  return (
+    <section className="card form">
+      <div data-setting="look">
+        <span>{t("desktop.look")}</span>
+        <ThemeGallery
+          api={api}
+          themes={look.themes}
+          current={look.theme.key}
+          onPick={look.onTheme}
+          testId="look-gallery"
+        />
+      </div>
+      <ThemeColours look={look} />
+    </section>
   );
 }
 

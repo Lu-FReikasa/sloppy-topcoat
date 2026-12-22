@@ -63,8 +63,8 @@ does not fit its schema is answered with the allowed keys and one valid example.
 Four **roles** — `answer`, `agent`, `background`, `check` — each an ordered list of
 `(node, model)`; the model may be `auto` (the largest model on that node still fast enough for the
 role, by measured speed). An application may have its own lists. `model_resolver.resolve()` is the
-only code that answers the question and returns the reason. Settings: page *Administration → Models
-and roles*; stored in `hub_settings.node_policy`.
+only code that answers the question and returns the reason. Settings: page *Settings ›
+Distribution*; stored in `hub_settings.node_policy`.
 
 The hub says only what a use *needs* (`min_context_length`); everyday work gets that floor, and heavy
 work (research, Development, tasks, block programs) adds `fill`, so the node grows the context as far
@@ -94,7 +94,7 @@ summary build fresh prompts from the database and do not continue the author's c
 
 ## Machines, nodes and what they show
 
-A node is a program on a machine. *Administration → Machines* shows the physical machines, each
+A node is a program on a machine. *Homelab › Nodes* shows the physical machines, each
 with the utilisation of its CPU and GPU (a graph with the last half hour) and its RAM and VRAM
 (bars); virtual machines hang below the host they run on, and the tool, dev and compute nodes below
 the machine they run on. A node belongs to the machine its name points at (`tools-alpha` runs on
@@ -113,7 +113,7 @@ knowledge source "Akten", so a later question finds it.
 
 ## The desktop
 
-Programs (Chat, Research, Development, Administration, Projects, Incognito, Settings) are built-in
+Areas (Start, Cases, Sheets, Knowledge, Homelab, Development, Settings) are built-in
 workspace templates (`hub/.../ui/seeds.py`); each lists its views. Start's rail: the Overview, the chats of
 every application, incognito, hand-overs, settings, shelf, memory. A chat window is one calm view
 (`talk/TalkPage`): stop, answer again, continue, effort, internet, export. Details of the look are

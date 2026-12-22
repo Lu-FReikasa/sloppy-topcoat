@@ -136,7 +136,7 @@ describe("ShelfPage", () => {
       "GET /api/artifacts": { artifacts: [], unread: 0 },
       "GET /api/reports": { reports: [] },
     });
-    render(<ShelfPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} application="dev" />);
+    render(<ShelfPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
     await screen.findByText(/Noch keine Dokumente/);
     expect(screen.queryByRole("button", { name: "Chats" })).toBeNull();
     expect(mock.calls.some((c) => c.url.startsWith("/api/conversations"))).toBe(false);

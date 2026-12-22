@@ -18,6 +18,9 @@ def test_every_built_in_program_is_a_valid_manifest(client: TestClient) -> None:
         assert plugins.problems(m) == [], (m["id"], plugins.problems(m))
         if "persona" in m:  # a shipped persona plug-in is no program (#20, #38)
             continue
+        if not m["views"]:  # Research: an employee without a window, so nothing opens it
+            assert m["id"] == "research" and m["commands"] == [] and m["menus"]["tray"] == []
+            continue
         assert m["commands"][0]["action"] == {"kind": "open_program", "program": m["id"]}
 
 

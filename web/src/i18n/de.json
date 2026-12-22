@@ -25,26 +25,26 @@
     "memory": "Gedächtnis",
     "tasks": "Aufgaben",
     "project": "Akten",
-    "knowledge": "Wissen",
+    "knowledge": "Notizen",
     "instructions": "Anweisungen",
     "inventory": "Inventar",
     "identity": "Identitäten",
-    "library": "Bibliothek",
+    "library": "Ergebnisse",
     "scheduling": "Zuständigkeiten",
     "repos": "Repositories",
-    "workshop": "Werkstatt",
+    "workshop": "Arbeit",
     "files": "Dateien",
     "care": "Wartung",
     "params": "Parameter",
     "programs": "Flows",
     "themes": "Themes",
     "releases": "Releases",
-    "wiki": "Wiki",
+    "wiki": "Handbuch",
     "sources": "Wissensquellen",
     "archive": "Archiv",
     "themeWorkshop": "Theme-Werkstatt",
     "sheets": "Sheets",
-    "kb": "Wissensbasis"
+    "kb": "Infrastruktur"
   },
   "connection": {
     "connecting": "Verbinde …",
@@ -1555,7 +1555,7 @@
     "checkProgress": "{{steps}} Schritte, {{calls}} Aufrufe",
     "checkOpen": "öffnen",
     "noTask": "Keine Aufgabe geöffnet",
-    "noTaskHint": "Eine Aufgabe öffnet sich aus dem Posteingang oder aus einer Prüfung in einem Chat."
+    "noTaskHint": "Eine Aufgabe öffnet sich aus der Übersicht oder aus einer Prüfung in einem Chat."
   },
   "proposal": {
     "heading": "Vorgeschlagene Änderungen",
@@ -1595,7 +1595,7 @@
     "preview": "Die Änderung, die committet wird"
   },
   "knowledge": {
-    "heading": "Wissen",
+    "heading": "Notizen",
     "intro": "Deine eigenen Notizen und Dokumentation, indexiert aus Markdown- und Textordnern auf einem Tool-Node. Der Assistent durchsucht sie als Dokumente ([doc]); Dateien, deren Name nach Zugangsdaten klingt, liest er nie.",
     "transitional": "Es ist noch kein Embedding-Modell eingerichtet: die Suche findet Wörter und Wortstämme, keine Bedeutung (TOPCOAT_EMBEDDING_MODEL).",
     "search": "Notizen durchsuchen",
@@ -1973,7 +1973,8 @@
       "logsFailed": "Die Logs konnten nicht gelesen werden.",
       "preparing": "Wird vorbereitet …",
       "close": "Schließen"
-    }
+    },
+    "noneHere": "Dieser Node meldet kein Inventar: Ihm fehlt die Fähigkeit inventory.snapshot, oder ein Admin hat sie nicht freigegeben."
   },
   "export": {
     "copy": "Als Markdown kopieren",
@@ -2045,7 +2046,7 @@
   "handoff": {
     "open": "Aufgabe öffnen",
     "running": "Die Aufgabe läuft.",
-    "done": "Fertig. Der Bericht liegt in der Bibliothek.",
+    "done": "Fertig. Der Bericht liegt in den Ergebnissen.",
     "failed": "Die Aufgabe ist nicht fertig geworden."
   },
   "review": {
@@ -2479,7 +2480,8 @@
     "clone": "Klonen",
     "legacy": "Für Arbeit auf GitHub-Branches eingetragen (alt). Zum Bearbeiten und Testen lege einen lokalen Klon an.",
     "confirmRemoveLocal": "Das lokale Repository „{{name}}“ in seiner Werkstatt löschen? Das lässt sich nicht rückgängig machen.",
-    "noDevNode": "Noch kann kein Entwicklungs-Node lokale Repositories aufnehmen."
+    "noDevNode": "Noch kann kein Entwicklungs-Node lokale Repositories aufnehmen.",
+    "openFiles": "Dateien lesen"
   },
   "files": {
     "heading": "Dateien",
@@ -2571,7 +2573,9 @@
     "wiki": "Wiki",
     "start": "Start",
     "sheets": "Sheets",
-    "voice": "Stimme"
+    "voice": "Stimme",
+    "homelab": "Homelab",
+    "knowledge": "Wissen"
   },
   "shell": {
     "unreachable": "Der Hub ist nicht erreichbar",
@@ -2653,12 +2657,6 @@
       "mail": "E-Mail-Entwürfe",
       "image": "Bildbearbeitung",
       "chords": "Akkordblätter (PDF)"
-    },
-    "tab": {
-      "distribution": "Verteilung",
-      "measurements": "Messungen",
-      "rights": "Rechte & Profile",
-      "people": "Personen"
     }
   },
   "inbox": {
@@ -2708,7 +2706,7 @@
     "context": "Zitate aus dem Chat",
     "withheld": "Zurückgehalten",
     "withheldNone": "Nichts wurde zurückgehalten.",
-    "sendHint": "Gesendet wird genau diese Anfrage. Die Antwort kommt als Zusammenfassung in deinen Posteingang; sie wird nicht in diesen Chat geschrieben.",
+    "sendHint": "Gesendet wird genau diese Anfrage. Die Antwort kommt als Zusammenfassung in deine Übersicht; sie wird nicht in diesen Chat geschrieben.",
     "send": "Senden",
     "discard": "Verwerfen",
     "listTitle": "Übergaben",
@@ -3278,8 +3276,8 @@
       "page": "Wiki-Seite",
       "pageHint": "Hub Aufbau~abc.md"
     },
-    "labDigest": "Labor-Übersicht in meinem Posteingang",
-    "labDigestHelp": "Stündlich, solange niemand chattet, und einmal nachts liest der Hub Logs, Zustand und Monitore der Nodes, die du lesen darfst, und legt Neues in deinen Posteingang (in den Ruhezeiten zurückgehalten).",
+    "labDigest": "Labor-Bericht in meiner Übersicht",
+    "labDigestHelp": "Stündlich, solange niemand chattet, und einmal nachts liest der Hub Logs, Zustand und Monitore der Nodes, die du lesen darfst, und legt Neues in deine Übersicht (in den Ruhezeiten zurückgehalten).",
     "labDigestHubOff": "Die Labor-Übersicht ist für den ganzen Hub ausgeschaltet.",
     "inAblage": "In Ablage",
     "newAblage": "keine: neue Ablage",
@@ -3379,7 +3377,7 @@
     }
   },
   "shelf": {
-    "heading": "Bibliothek",
+    "heading": "Ergebnisse",
     "intro": "Die Dokumente aller Anwendungen: Recherche-Berichte und Berichte von Aufgaben. Ein Dokument öffnet sich in einem eigenen Fenster und lässt sich dort ins Wiki übernehmen. Alte Chats liegen im Archiv.",
     "search": "Nach Titel suchen",
     "kindOf": {
@@ -3394,7 +3392,7 @@
     "document": "Dokument",
     "noDocument": "Dieses Fenster nennt kein Dokument.",
     "deleted": "Das Dokument wurde gelöscht. Du kannst das Fenster schließen.",
-    "introOwn": "Die Dokumente, die {{app}} angelegt hat: Recherche-Berichte und Berichte von Aufgaben. Ein Dokument öffnet sich in einem eigenen Fenster und lässt sich dort ins Wiki übernehmen. Alte Chats liegen im Archiv (Start)."
+    "unread": "Ungelesen"
   },
   "program": {
     "title": "Rahmen & Werkzeuge",
@@ -3471,7 +3469,7 @@
         "parked": "wartet auf {{node}} ({{state}}): der Schritt geht weiter, sobald sie frei ist"
       }
     },
-    "filed": "In der Bibliothek: {{ids}}",
+    "filed": "In den Ergebnissen: {{ids}}",
     "palette": "Block hinzufügen",
     "add": "Block hinzufügen: {{kind}}",
     "addHint": "Klicken fügt ihn nach dem gewählten Block ein; ziehen Sie ihn an eine Stelle zwischen Blöcken",
@@ -4201,14 +4199,14 @@
       "call": "Assistenten an dieses Fenster holen (AltGr+C)",
       "changesWaiting": "{{count}} vorbereitete Änderung(en) bestätigen",
       "orderWaiting": "Auftrag wartet auf dich",
-      "none": "Es ist keine Assistenten-Figur installiert. Ein Admin kann eine unter Verwaltung › Plug-ins installieren oder einschalten."
+      "none": "Es ist keine Assistenten-Figur installiert. Ein Admin kann eine unter Einstellungen › Plug-ins installieren oder einschalten."
     }
   },
   "commands": {
     "newChat": "Neuer Chat"
   },
   "wiki": {
-    "title": "Wiki",
+    "title": "Handbuch",
     "empty": "Das Wiki hat noch keine Seiten. Ein Dokument einer Akte wird mit „Ins Wiki übernehmen“ zur Seite.",
     "pick": "Links eine Seite wählen.",
     "tree": "Seiten",
@@ -4295,17 +4293,33 @@
       "general": "Allgemein",
       "client": "Desktop-Client",
       "assistant": "Assistent",
-      "apps": "Anwendungen",
+      "apps": "Rahmen und Werkzeuge",
       "memory": "Gedächtnis",
-      "household": "Haushalt"
+      "household": "Haushalt",
+      "appearance": "Aussehen",
+      "approvals": "Freigaben",
+      "distribution": "Verteilung",
+      "measurements": "Messungen",
+      "parameters": "Parameter",
+      "flows": "Flows",
+      "applications": "Anwendungen",
+      "task_kinds": "Arten von Aufgaben",
+      "plugins": "Plug-ins",
+      "rights": "Rechte und Profile",
+      "access": "Zugang",
+      "identities": "Identitäten",
+      "sources": "Wissensquellen",
+      "maintenance": "Wartung",
+      "themes": "Themes"
     },
     "intro": {
-      "general": "Sprache, Aussehen und wie die Chatliste aussieht.",
+      "general": "Sprache, wie Topcoat im Browser aussieht und wie die Chatliste aussieht.",
       "client": "Was nur dieser Desktop-Client kennt: Tasten, Hintergrund, Fenster. Es liegt auf diesem Rechner, nicht auf dem Hub.",
       "assistant": "Wie der Assistent dir antwortet: Anrede, Qualität, Stimme und deine Regeln.",
       "apps": "Jede Anwendung: ihr Rahmen, was sie nutzen darf, welche heiklen Erinnerungen sie sieht, und was sie selbst weiß.",
       "memory": "Was der Assistent über dich weiß. „Im Kern festhalten“ sorgt dafür, dass eine Notiz in jeder Antwort steht.",
-      "household": "Grundlagen für alle in diesem Haushalt."
+      "household": "Grundlagen für alle in diesem Haushalt.",
+      "appearance": "Die Optik und ihre Farben. Sie gelten für dich auf jedem Gerät."
     },
     "item": {
       "language": "Sprache",
@@ -4329,7 +4343,6 @@
       "household": "Haushalt",
       "shell": "Oberfläche im Browser"
     },
-    "appearance": "Aussehen",
     "languageHint": "Gilt für dich auf jedem Gerät.",
     "core": "Was die KI vorab bekommt",
     "coreHint": "Nur lesbar: die Begriffe deiner letzten Chats und der Kern, genau wie ein neuer Chat ihn bekommt.",
@@ -4337,34 +4350,33 @@
     "open": "Einstellungen von {{app}}",
     "shellNav": "Navigation (Leiste links, eine Seite)",
     "shellWindows": "Fenster (wie der Desktop-Client)",
-    "shellHint": "Gilt nur für diesen Browser. Der Desktop-Client zeigt immer Fenster."
+    "shellHint": "Gilt nur für diesen Browser. Der Desktop-Client zeigt immer Fenster.",
+    "system": "System"
   },
   "webShell": {
     "menu": "Navigation öffnen",
     "navigation": "Navigation",
-    "applications": "Anwendungen",
-    "system": "System",
     "toWindows": "Fenster-Ansicht",
     "moved": "Diese Seite ist umgezogen oder existiert nicht."
   },
   "research": {
-    "title": "Recherchieren",
-    "heading": "Recherchieren",
-    "intro": "Eine Frage, eine gründliche Recherche: Der Assistent sucht im Web und in deinen Notizen, prüft seinen Entwurf und überarbeitet ihn. Der Bericht landet in der Bibliothek.",
+    "title": "Neue Recherche",
+    "heading": "Neue Recherche",
+    "intro": "Eine Frage, eine gründliche Recherche: Der Assistent sucht im Web und in deinen Notizen, prüft seinen Entwurf und überarbeitet ihn. Der Bericht landet in den Ergebnissen.",
     "question": "Was soll recherchiert werden?",
     "placeholder": "z. B. Welche lokalen Modelle erzeugen kurze Animationen im Pixel-Look?",
-    "howLong": "Das dauert einige Minuten. Du kannst weiterarbeiten; der Bericht kommt in die Bibliothek, und hier siehst du, wie weit sie ist.",
+    "howLong": "Das dauert einige Minuten. Du kannst weiterarbeiten; der Bericht kommt in die Ergebnisse, und hier siehst du, wie weit sie ist.",
     "start": "Recherche starten",
     "runs": "Laufende und letzte Recherchen",
     "running": "läuft …",
-    "done": "Fertig. Der Bericht liegt in der Bibliothek.",
+    "done": "Fertig. Der Bericht liegt in den Ergebnissen.",
     "failed": "Nicht fertig geworden: {{why}}",
     "stopped": "Abgebrochen.",
     "openReport": "Bericht öffnen",
     "stop": "Abbrechen",
     "again": "Noch einmal versuchen",
     "remove": "Aus der Liste nehmen",
-    "shelfHint": "Alle Berichte stehen unter Bibliothek › Recherchen.",
+    "shelfHint": "Alle Berichte stehen unter Ergebnisse.",
     "why": {
       "no_valid_action": "das Modell hat {{n}}-mal hintereinander keine brauchbare Antwort gegeben",
       "cut_off": "die Antwort des Modells wurde {{n}}-mal hintereinander an der Längengrenze abgeschnitten"
@@ -4438,7 +4450,7 @@
   },
   "researchOffer": {
     "start": "Als Recherche starten",
-    "started": "Recherche gestartet – der Fortschritt steht unten, der Bericht kommt in Recherche › Bibliothek."
+    "started": "Recherche gestartet – der Fortschritt steht unten, der Bericht kommt in die Ergebnisse."
   },
   "chatOrigin": {
     "toolsButton": "Werkzeuge",
@@ -5056,7 +5068,8 @@
     "filterHint": "Name enthält …",
     "filtered": "Vom Filter ausgeblendet: {{count}}",
     "rowMenu": "Aktionen für {{model}}",
-    "showMore": "Mehr zeigen ({{count}})"
+    "showMore": "Mehr zeigen ({{count}})",
+    "inventory": "Inventar"
   },
   "nodeVoice": {
     "heading": "Stimme",
@@ -5256,11 +5269,11 @@
     "denyFolders": "Ordnernamen",
     "denyFiles": "Dateinamen",
     "denyLinux": "Linux-Ordner",
-    "openAll": "Alle Freigaben und Zugriffe in Dateien",
+    "openAll": "Alle Freigaben und Zugriffe in den Einstellungen",
     "openConversation": "Gespräch öffnen"
   },
   "machineFiles": {
-    "title": "Rechner",
+    "title": "Dateien auf Nodes",
     "heading": "Ordner auf einem Rechner",
     "node": "Rechner",
     "none": "Auf keinem Rechner sind Ordner zum Lesen gespeichert. Speichere einen unter Nodes › Rechner › Dateien lesen.",
@@ -5275,7 +5288,7 @@
     "unavailable": "gerade nicht erreichbar"
   },
   "kb": {
-    "title": "Wissensbasis",
+    "title": "Infrastruktur",
     "hint": "Die geprüfte Beschreibung der Server, Netze und Dienste: das, womit die Verwaltung arbeitet. Jede Änderung wird mit Grund aufgehoben und lässt sich zurückholen (wie ein git log). Geheimnisse gehören nie hierher.",
     "filter": "Nach Name, Titel oder Alias filtern",
     "newPage": "Neue Seite",

@@ -2,7 +2,7 @@
 // with preview pictures (images of the theme named preview:wide|narrow|overlay, made with fake data
 // by `npm run theme-previews`, D114) shows them; any other theme, the built-in ones among them, a
 // sketch drawn from its data (where the taskbar stands, how windows are laid out, the colours of its
-// base and its own colour variables). Settings › Appearance picks a theme with it; Administration ›
+// base and its own colour variables). Settings › Appearance picks a theme with it; Settings ›
 // Themes puts its actions under each card.
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -194,7 +194,7 @@ interface Props {
   current?: string;
   /** Choose a theme by clicking its picture (Settings); without it the cards are not buttons. */
   onPick?: (key: string) => void;
-  /** What stands under a card (Administration › Themes: change, workshop, copy, delete). */
+  /** What stands under a card (Settings › Themes: change, workshop, copy, delete). */
   actions?: (theme: ThemeManifest) => ReactNode;
   testId?: string;
 }

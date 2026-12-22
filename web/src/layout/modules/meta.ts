@@ -2,6 +2,7 @@
 // what it is called, whether it needs the admin role or a tool group, and how big a free-floating
 // shell makes it by default. What a module *renders* is in `render.tsx`; this file has no React so
 // that the tests and the hub's manifest (`proto/ui/modules.json`) can be compared with it.
+import moved from "../../../../proto/ui/moved.json";
 import { docOfLibraryId } from "../../desktop/docs";
 import type { Route } from "../../route";
 
@@ -65,7 +66,7 @@ export const MODULES: readonly ModuleMeta[] = [
   page("page.scheduling", "header.scheduling", "scheduling", { admin: true }),
   { id: "page.applications", titleKey: "applications.title", kind: "page", admin: true },
   { id: "page.task_kinds", titleKey: "taskKinds.title", kind: "page", admin: true },
-  // the registry of data plug-ins (D105): a tab of the applications
+  // the registry of data plug-ins (D105)
   { id: "page.plugins", titleKey: "plugins.title", kind: "page", admin: true },
   page("page.releases", "header.releases", "releases", { admin: true }),
   page("page.params", "header.params", "params", { admin: true }),
@@ -80,7 +81,7 @@ export const MODULES: readonly ModuleMeta[] = [
   // D139 item 1: the saved folders of a node, read only through its files.* (no workshop needed)
   { id: "page.machine-files", titleKey: "machineFiles.title", kind: "page", admin: true },
   page("page.care", "header.care", "care", { admin: true }),
-  // D145: the infrastructure knowledge base, a tab of the overview
+  // D145: the infrastructure knowledge base
   { id: "page.kb", titleKey: "header.kb", kind: "page", admin: true },
   { id: "page.sources", titleKey: "header.sources", kind: "page", admin: true, needs: "notes" },
   page("page.access", "header.access", "access", { admin: true }),
@@ -98,37 +99,68 @@ export function moduleMeta(id: string): ModuleMeta | undefined {
   return BY_ID.get(id);
 }
 
-/** Modules that became part of another one: a saved desktop, a theme and an old link still name them. */
-const MOVED: Readonly<Record<string, string>> = { "page.inbox": "page.home" };
+interface MovedProgram {
+  program: string;
+  module: string;
+  others?: Record<string, string>;
+}
+interface MovedTab {
+  module: string;
+  section?: string;
+}
+
+/** Where the programs, views and tabs of an earlier navigation are now (proto/ui/moved.json, #182):
+ *  a saved desktop, a theme and an old link still name them. The hub reads the same file. */
+const MOVED: {
+  programs: Record<string, MovedProgram>;
+  views: Record<string, string>;
+  sections: Record<string, string>;
+  unlisted: Record<string, string>;
+  tabs: Record<string, Record<string, MovedTab>>;
+} = moved;
 
 /** The module that shows today what `id` showed when it was written down. */
 export function currentModule(id: string): string {
-  return MOVED[id] ?? id;
+  return MOVED.views[id] ?? id;
 }
+
+/** A program that has no place in the navigation any more, and where its views went. */
+export function movedProgram(key: string): MovedProgram | undefined {
+  return Object.hasOwn(MOVED.programs, key) ? MOVED.programs[key] : undefined;
+}
+
+/** Views no program lists, with the view they are opened from. */
+export const UNLISTED: Readonly<Record<string, string>> = MOVED.unlisted;
 
 export const KNOWN_MODULES: ReadonlySet<string> = new Set(MODULES.map((m) => m.id));
 
 type Props = Record<string, string | number | boolean | null>;
 
-/** Pages no program lists because they are a part of another view, beside the tabs that
- *  `TAB_OF` (desktop/state.ts) knows: their address opens that view there. */
+/** Pages no program lists because they are a part of another view: their address opens that view
+ *  there. */
 const PART_OF: Record<string, { module: string; props: Props }> = {
   "page.chat.research": { module: "page.chat", props: {} },
   "page.chat.dev": { module: "page.chat", props: {} },
   "page.chat.admin": { module: "page.chat", props: {} },
   "page.chat.project": { module: "page.chat", props: {} },
-  "page.program": { module: "page.settings", props: { section: "apps" } },
-  "page.memory": { module: "page.settings", props: { section: "memory" } },
-  "page.instructions": { module: "page.settings", props: { section: "assistant" } },
-  "page.params": { module: "page.models", props: { tab: "params" } },
-  "page.identity": { module: "layout.workspaces", props: { tab: "identity" } },
-  "page.task_kinds": { module: "page.applications", props: { tab: "task_kinds" } },
-  "page.plugins": { module: "page.applications", props: { tab: "plugins" } },
+  // each node's page has its own
+  "page.inventory": { module: "page.overview", props: {} },
+  ...Object.fromEntries(
+    Object.entries(MOVED.sections).map(([id, section]) => [id, { module: "page.settings", props: { section } }]),
+  ),
 };
 
 /** The view that shows a page no program lists, or undefined. */
 export function partOf(id: string): { module: string; props: Props } | undefined {
   return PART_OF[id];
+}
+
+/** A view at a tab it once had, as the view that shows it now; any other as it is. */
+export function tabMoved(module: string, props: Props): { module: string; props: Props } {
+  const to = typeof props.tab === "string" ? MOVED.tabs[module]?.[props.tab] : undefined;
+  if (!to) return { module, props };
+  const { tab: _gone, ...rest } = props;
+  return { module: to.module, props: to.section ? { ...rest, section: to.section } : rest };
 }
 
 /** The address of a view by its module (`#/v/file-access`), optionally at one of its tabs or, in
@@ -141,19 +173,25 @@ export function moduleHref(id: string, part?: string): string {
 function viewOfName(name: string, part?: string): { module: string; props: Props } | null {
   const meta = BY_ID.get(currentModule(`page.${name}`)) ?? BY_ID.get(name);
   if (!meta || meta.needsProps) return null;
+  const tab = part ? tabMoved(meta.id, { tab: part }) : null;
+  if (tab && !("tab" in tab.props)) return tab;
   const home = PART_OF[meta.id];
   if (home) return home;
   if (!part) return { module: meta.id, props: {} };
   return { module: meta.id, props: { [meta.id === "page.settings" ? "section" : "tab"]: part } };
 }
 
-/** The module and props an address stands for, or null: the workspaces themselves, and the bare
+/** The module and props an address stands for, or null: the workspaces of today, and the bare
  *  address (`#/`), which names no page and keeps the workspace the person used last. Retired
  *  addresses (bookmarks of pages that became a tab or a section) lead to their new home; an
  *  address nobody knows leads to the Overview, which says so (`moved`). */
 export function routeToModule(route: Route): { module: string; props: Props; moved?: true } | null {
   switch (route.view) {
-    case "w":
+    case "w": {
+      // a program that left the navigation (`#/w/research`): the view it opened on
+      const to = route.key ? movedProgram(route.key) : undefined;
+      return to ? { module: to.module, props: {} } : null;
+    }
     case "start":
       return null;
     case "unknown":

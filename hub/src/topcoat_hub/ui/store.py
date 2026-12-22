@@ -22,7 +22,7 @@ from topcoat_hub.models import (
     UiTemplate,
     User,
 )
-from topcoat_hub.ui import prefs
+from topcoat_hub.ui import moved, prefs
 from topcoat_hub.ui.access import clean_agent
 from topcoat_hub.ui.manifest import Manifest
 
@@ -120,6 +120,8 @@ class TemplateStore:
             raise UiError(422, "key", "a key is lower case letters, digits and dashes, at most 40")
         if await self.get(key) is not None:
             raise UiError(409, "key_taken", f"there is a workspace {key} already")
+        if key in moved.programs():  # its old links and windows lead elsewhere
+            raise UiError(409, "key_taken", f"{key} was a workspace of Topcoat, its links move on")
         row = UiTemplate(
             key=key,
             owner_id=SYSTEM_ID,

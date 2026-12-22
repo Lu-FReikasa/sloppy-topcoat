@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
+import { requestOpen } from "../layout/intent";
 import type { DevRepo, DevRepoList } from "../types";
 import { CloneLocal, LocalRepoCard, NewLocalRepo } from "./LocalRepos";
 import { PushPanel } from "./PushPanel";
@@ -127,6 +128,11 @@ export function DevRepos({ api }: Props) {
     <section className="dev-repos">
       <h1>{t("repos.heading")}</h1>
       <p>{t("repos.intro")}</p>
+      <p>
+        <button type="button" onClick={() => requestOpen({ module: "page.files", props: {} })}>
+          {t("repos.openFiles")}
+        </button>
+      </p>
       {error && (
         <p className="error" role="alert">
           {error}

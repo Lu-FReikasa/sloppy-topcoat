@@ -114,6 +114,40 @@ describe("the desktop state", () => {
     expect(settle(stored, PROGRAMS, known).views.chat?.module).toBe("page.nope");
   });
 
+  it("keeps the windows of an earlier navigation, each in the area that shows its view now (#182)", () => {
+    const areas: ProgramInfo[] = [
+      { key: "chat", modules: ["page.home", "page.chat", "page.incognito", "page.voice"], first: "page.home" },
+      { key: "project", modules: ["page.project", "page.library", "page.research"], first: "page.project" },
+      { key: "admin", modules: ["page.overview", "page.models"], first: "page.overview" },
+      { key: "settings", modules: ["page.settings"], first: "page.settings" },
+    ];
+    const view = (module: string) => ({ module, props: {} });
+    const old: DesktopState = {
+      open: ["voice", "admin", "research", "incognito", "files"],
+      minimised: ["voice"],
+      focus: "incognito",
+      maximised: "research",
+      views: { research: view("page.library"), admin: view("page.programs"), files: view("page.file-access") },
+    };
+    expect(settle(old, areas, known)).toEqual({
+      open: ["chat", "admin", "project", "settings"],
+      minimised: [],
+      focus: "chat",
+      maximised: "project",
+      views: {
+        chat: view("page.incognito"),
+        project: view("page.library"),
+        settings: { module: "page.settings", props: { section: "approvals" } },
+      },
+    });
+    // the area's own window says what it shows
+    const both: DesktopState = { ...EMPTY, open: ["project", "research"], focus: "research", views: { project: view("page.project") } };
+    expect(settle(both, areas, known)).toMatchObject({ open: ["project"], focus: "project", views: { project: view("page.project") } });
+    // a chat stands in any program, and a view opened from a list stays
+    const kept = { ...EMPTY, open: ["admin", "project"], views: { admin: view("page.node"), project: view("page.chat") } };
+    expect(settle(kept, areas, known).views).toEqual(kept.views);
+  });
+
   it("finds the program a view belongs in", () => {
     expect(programFor(PROGRAMS, "page.board", null)).toBe("inbox");
     expect(programFor(PROGRAMS, "page.chat", null)).toBe("chat");
@@ -195,7 +229,7 @@ describe("the overlay (the desktop client)", () => {
 
 describe("a solo window (the desktop client)", () => {
   it("reads its program from the address and nothing else", () => {
-    expect(soloOf("?solo=research")).toBe("research");
+    expect(soloOf("?solo=dev")).toBe("dev");
     expect(soloOf("?solo=Research")).toBeNull();
     expect(soloOf("?solo=../x")).toBeNull();
     expect(soloOf("")).toBeNull();
@@ -233,6 +267,18 @@ describe("a solo window (the desktop client)", () => {
   it("leads to the section of Settings for the memory and the instructions, which no program lists", () => {
     expect(viewFor("page.memory", {})).toEqual({ module: "page.settings", props: { section: "memory" } });
     expect(viewFor("page.instructions", {})).toEqual({ module: "page.settings", props: { section: "assistant" } });
+  });
+  it("opens where the view of a program that left the navigation is now (#182)", () => {
+    const at = (key: string, module?: string) => {
+      const search = module ? soloHref(key, { module, props: {} }).split("#")[0]! : `?solo=${key}`;
+      return [soloOf(search), soloViewOf(search)?.module, soloViewOf(search)?.props];
+    };
+    expect(at("voice")).toEqual(["chat", "page.voice", {}]);
+    expect(at("files")).toEqual(["dev", "page.files", {}]);
+    expect(at("files", "page.machine-files")).toEqual(["admin", "page.machine-files", {}]);
+    expect(at("files", "page.file-access")).toEqual(["settings", "page.settings", { section: "approvals" }]);
+    expect(at("research", "page.knowledge")).toEqual(["wiki", "page.knowledge", {}]);
+    expect(at("research", "page.library")).toEqual(["project", "page.library", {}]);
   });
   it("changes its own view without opening anything", () => {
     const before = soloState("chat", {});

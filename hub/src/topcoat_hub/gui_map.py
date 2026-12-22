@@ -220,7 +220,8 @@ class GuiMap:
                     t["link"],
                     _way(*en, t["en"]),
                     _way(*de, t["de"]),
-                    admin,
+                    admin or t.get("admin", False),
+                    words=t.get("words", ""),
                 )
             )
         names = {c["key"]: c for c in view.get("controls", ())}
@@ -238,7 +239,7 @@ class GuiMap:
                     c.get("link") or (tab["link"] if tab else link),
                     _way(*en, *(x["en"] for x in around)),
                     _way(*de, *(x["de"] for x in around)),
-                    admin,
+                    admin or bool(tab and tab.get("admin")),
                     help=says.get("en", ""),
                     words=c.get("words", ""),
                     texts=(says.get("de", ""),),
