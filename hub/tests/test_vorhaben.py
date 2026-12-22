@@ -179,6 +179,8 @@ async def test_without_the_grant_the_decomposition_is_a_change_set(client: TestC
     _, large, coord, _ = await _setup(client, grant=None)
     out = await coord.decompose(USER, large.id, asker(ANSWER), read)
     assert out["filed"] == [] and out["change_set"]
+    row = await coord.changesets.get(USER, uuid.UUID(out["change_set"]))
+    assert row.title == f"Sub-tasks of {large.number}"  # no language chosen: English
     assert (await coord.view(USER, large.id))["subtasks"] == []
 
 
@@ -274,7 +276,47 @@ async def test_a_failure_twice_replans_its_branch_once_then_blocks(client: TestC
             InboxItem.source_ref == str(after["s4"].node.id),
         )))  # fmt: skip
     assert len(rows) == 1 and rows[0].kind == "fix_blocked"
-    assert "Teilaufgabe blockiert" in rows[0].title
+    assert rows[0].title.startswith("Sub-task blocked: ")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("language", "set_title", "blocked", "why"),
+    [
+        ("de", "Teilaufgaben von", "Teilaufgabe blockiert:", "eine Einstellung in der Verwaltung"),
+        ("en", "Sub-tasks of", "Sub-task blocked:", "a setting in Administration"),
+    ],
+)
+async def test_a_large_task_speaks_the_language_of_its_person(
+    client: TestClient, language: str, set_title: str, blocked: str, why: str
+) -> None:
+    """The title of the change set and the inbox item were German for everyone."""
+    from sqlalchemy import select, update
+
+    from topcoat_hub.models import InboxItem, User
+
+    async with client.app.state.sessionmaker() as db:
+        await db.execute(update(User).where(User.id == USER).values(language=language))
+        await db.commit()
+    _, large, coord, _ = await _setup(client, grant=None)
+    out = await coord.decompose(USER, large.id, asker(ANSWER), read)
+    row = await coord.changesets.get(USER, uuid.UUID(out["change_set"]))
+    assert row.title == f"{set_title} {large.number}"
+    _, large, coord, _ = await _setup(client)
+    setting = sub("a1", layer="admin", files=[], symbols=[], new_files=[],
+                  accept=["person: set"])  # fmt: skip
+    answer = json.dumps({"summary": "x", "subtasks": [setting]})
+    await coord.decompose(USER, large.id, asker(answer), read)
+    assert (await coord.tick(USER, large.id)).blocked == ["a1"]
+    [item] = await coord.items(USER, large)
+    async with client.app.state.sessionmaker() as db:
+        found = await db.scalar(
+            select(InboxItem).where(
+                InboxItem.user_id == USER, InboxItem.source_ref == str(item.node.id)
+            )
+        )
+    assert found.title == f"{blocked} {item.node.number} {item.node.title}"
+    assert found.summary == why
 
 
 @pytest.mark.asyncio

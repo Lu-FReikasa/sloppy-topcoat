@@ -14458,11 +14458,25 @@
       "title": "Done",
       "type": "array"
      },
+     "notices": {
+      "items": {
+       "$ref": "#/components/schemas/WaitingItem"
+      },
+      "title": "Notices",
+      "type": "array"
+     },
      "reports": {
       "items": {
        "$ref": "#/components/schemas/ReportTopic"
       },
       "title": "Reports",
+      "type": "array"
+     },
+     "suggestions": {
+      "items": {
+       "$ref": "#/components/schemas/WaitingItem"
+      },
+      "title": "Suggestions",
       "type": "array"
      },
      "waiting": {
@@ -14475,6 +14489,8 @@
     },
     "required": [
      "waiting",
+     "notices",
+     "suggestions",
      "done",
      "reports"
     ],
@@ -26578,7 +26594,7 @@
    },
    "WaitingItem": {
     "additionalProperties": false,
-    "description": "One thing that waits for the person. ``title`` says what a click does; the thing itself\nstands under one of the last fields, by ``kind``.",
+    "description": "One thing that is open for the person. ``title`` says what a click does; the thing itself\nstands under one of the last fields, by ``kind``.",
     "properties": {
      "akte": {
       "anyOf": [
@@ -37749,7 +37765,7 @@
   },
   "/api/overview/count": {
    "get": {
-    "description": "The number beside \"Overview\" in the navigation: the length of the list, never a count of\nits own.",
+    "description": "The number beside \"Overview\" in the navigation: the length of the group that waits, never a\ncount of its own.",
     "operationId": "count_api_overview_count_get",
     "responses": {
      "200": {

@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.responses import Response
 
-from topcoat_hub import chat, chat_images, chat_tools, local_tools
+from topcoat_hub import chat, chat_images, chat_tools, local_tools, secretary
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.chat_engine import answer as steps
 from topcoat_hub.chat_engine import wake
@@ -356,6 +356,14 @@ async def pipeline_events(
         if earlier is not None:  # a follow-up without a check still sees what was read (1.3)
             room = min(max(budget // 3, 0) * chat.CHARS_PER_TOKEN, chat_tools.EARLIER_CHARS)
             notes = chat_tools.earlier_block(earlier, room) + notes
+        # a follow-up sees what the employees found for this conversation (D112, D65 amended)
+        room = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
+        notes = (
+            await secretary.results_block(
+                services(request).sessionmaker, user.uuid, turn.conversation_id, room
+            )
+            + notes
+        )
         core_text = await steps._core_text(request, user, turn, context_length)
         upstream: Upstream | None = None
         for attempt in (0, 1):

@@ -17,8 +17,8 @@ from a chat that read the screen (D131) or whose internet switch is off. One run
 answer; a press on an answer whose check has ended replaces it.
 
 When every part has ended, a short turn of the conversation's model reads the parts' results
-(the second look's verdict and findings, the orders' summaries after the private-data filter of
-D65) and words the verdict in one or two sentences in the person's language (D140 point 5,
+(the second look's verdict and findings, the orders' summaries with their secrets masked)
+and words the verdict in one or two sentences in the person's language (D140 point 5,
 :func:`word_verdict`). It has :data:`VERDICT_SECONDS`; when it fails or times out the card shows
 the parts without a verdict line, never a text of the hub's own.
 
@@ -150,13 +150,14 @@ async def view(
     db: AsyncSession, user_id: uuid.UUID, run: CheckRun, language: str = "en"
 ) -> dict[str, Any]:
     """The check as its card shows it: each part with its state and, when it is done, what came
-    of it (the order's summary through the private-data filter of D65; the second look's verdict
-    and findings). No ids of the projects behind the orders."""
+    of it (the order's whole summary, secrets masked, D112; the second look's verdict and
+    findings; nothing of an order whose Akte is confidential). No ids of the projects behind the
+    orders."""
     from topcoat_hub.models import ChatReview
 
     orders = await _orders_of(db, user_id, run)
     store = secretary.OrderStore(db, user_id)
-    names: tuple[list[str], list[str], list[str]] | None = None
+    closed = await secretary._confidential(db, user_id, list(orders.values()))
     stale = _stale(run, datetime.now(UTC))
     parts = []
     for part in run.parts or []:
@@ -171,13 +172,11 @@ async def view(
             "review": None,
         }
         order = orders.get(part.get("order_id") or "")
-        if order is not None and order.status == "done":
+        if order is not None and order.status == "done" and order.id not in closed:
             result = await store.result_of(order)
             if result is not None:
-                if names is None:
-                    names = await secretary._private_names(db)
                 form = result_forms.for_secretary(
-                    result.message_type or "", result.payload or {}, *names, language
+                    result.message_type or "", result.payload or {}, language
                 )
                 out["summary"] = form.summary
                 out["withheld"] = list(form.withheld)
