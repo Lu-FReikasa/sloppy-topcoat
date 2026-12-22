@@ -555,6 +555,31 @@ def test_reading_a_sheet_is_no_order_to_sheets() -> None:
         got = secretary.parse_route({**state, "topic": no_task})
         # no order yet: the chat fills in the message's own words (answer._settled_route)
         assert got is not None and (got.action, got.to, got.topic) == ("hand_on", "admin", "")
+    told = secretary.parse_route(state, "Meine Server laufen heute richtig ruhig, das freut mich.")
+    assert told is not None and told.action == "answer" and not told.hands_on
+
+
+@pytest.mark.parametrize(
+    ("text", "tells"),
+    [
+        ("Meine Server laufen heute richtig ruhig, das freut mich.", True),
+        ("Puh, langer Tag. Der PC war heute echt laut.", True),
+        ("Ich hab gestern endlich den neuen Switch eingebaut, sieht super aus.", True),
+        ("I finally moved the NAS into the new rack yesterday.", True),
+        ("What a day, the server room was really hot.", True),
+        ("Was für ein Tag, der Server war richtig laut.", True),
+        ("Plattenplatz auf dem NAS", False),
+        ("Schau bitte nach, ob auf meinen Servern irgendwo die Platte voll läuft.", False),
+        ("Der Server ist heute langsam. Woran liegt das?", False),
+        ("Mich würde interessieren, wie voll die Platten auf dem NAS sind", False),
+        ("Sag mir mal wie es den Servern gerade so geht", False),
+        ("is everything on the servers running as it should", False),
+        ("I want to know how full the disks are", False),
+        ("Lass die Verwaltung einmal einen Status Check machen.", False),
+    ],
+)
+def test_telling_something_about_a_machine_is_no_order(text: str, tells: bool) -> None:
+    assert secretary.only_tells(text) is tells
 
 
 @pytest.mark.parametrize(
@@ -885,7 +910,7 @@ def test_in_chat_a_refused_hand_on_says_so_instead_of_handed(
     status, events, _ = ask_with(client, _chat(client), "Have research compare two backup tools")
     assert status == 200 and events[-1][0] == "done"
     done = events[-1][1]["message"]["content"]
-    assert "could not hand this on" in done and "too many tasks" in done
+    assert "could not hand this" in done and "too many tasks" in done
     assert "I handed this" not in done
 
 
@@ -1269,3 +1294,12 @@ async def test_an_order_to_sheets_is_not_done_without_a_prepared_change(
     assert (await _order(client, handed)).status == "failed"
     said = [m.content for m in await _messages(client, conv)]
     assert len(said) == 1 and "could not finish" in said[0]
+
+
+def test_a_full_queue_is_told_in_the_persons_words() -> None:
+    from topcoat_hub.chat_engine.answer import not_handed_on
+
+    reason = "the agent queue refused it: too many tasks are running; wait or cancel one"
+    busy = not_handed_on("de", reason, "Verwaltung")
+    assert "queue" not in busy and "in ein paar Minuten" in busy and "Verwaltung" in busy
+    assert "(no node)" in not_handed_on("en", "no node", "Administration")
