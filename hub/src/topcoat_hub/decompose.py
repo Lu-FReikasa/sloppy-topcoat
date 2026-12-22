@@ -145,10 +145,15 @@ def _path_ok(path: str) -> bool:
     )
 
 
+def _criterion(text: str) -> tuple[str, str]:
+    """``(kind, what)`` of a criterion: "Test : x" is a test like "test:x"."""
+    kind, _, rest = text.partition(":")
+    return kind.strip().lower(), rest.strip()
+
+
 def _accept_problem(text: str) -> str:
-    kind, sep, rest = text.partition(":")
-    kind, rest = kind.strip().lower(), rest.strip()
-    if not sep or kind not in ACCEPT_KINDS or not rest:
+    kind, rest = _criterion(text)
+    if kind not in ACCEPT_KINDS or not rest:
         return f"{text!r} is not one of {', '.join(k + ':…' for k in ACCEPT_KINDS)}"
     if kind == "test" and not _TEST.match(rest):
         return f"{text!r}: a test is hub/tests/<file>.py or web/src/<file>.test.tsx (::name)"
@@ -268,8 +273,8 @@ def _is_test(path: str) -> bool:
 
 def _test_files(sub: Subtask) -> list[str]:
     """The files its ``test:`` criteria name (only the well-formed ones)."""
-    rests = [a.partition(":")[2].strip() for a in sub.accept if a.lower().startswith("test:")]
-    return list(dict.fromkeys(t.partition("::")[0] for t in rests if _TEST.match(t)))
+    tests = [rest for kind, rest in map(_criterion, sub.accept) if kind == "test"]
+    return list(dict.fromkeys(t.partition("::")[0] for t in tests if _TEST.match(t)))
 
 
 def _accept_problems(sub: Subtask) -> list[str]:
@@ -278,10 +283,10 @@ def _accept_problems(sub: Subtask) -> list[str]:
     problems = [f"{name}: {why}" for a in sub.accept if (why := _accept_problem(a))]
     if not sub.accept:
         problems.append(f"{name}: it has no acceptance criterion")
-    elif sub.layer in MACHINE_LAYERS and all(a.lower().startswith("person:") for a in sub.accept):
+    elif sub.layer in MACHINE_LAYERS and all(_criterion(a)[0] == "person" for a in sub.accept):
         problems.append(
-            f"{name}: only a person can accept it; a {sub.layer} sub-task needs a criterion a "
-            "machine can check (test:, endpoint: or screenshot:)"
+            f"{name}: only a person can accept it; a sub-task of layer {sub.layer} needs a "
+            "criterion a machine can check (test:, endpoint: or screenshot:)"
         )
     if (
         sub.layer in CODE_LAYERS
@@ -368,7 +373,7 @@ async def check(
             if path not in texts:
                 problems.append(f"{name}: {path} (accept) could not be read")
                 continue
-            later = next((s.id for s in subs if path in s.new_files), "")
+            later = next((s.id for s in by_id.values() if path in s.new_files), "")
             problems.append(
                 f"{name}: its test {path} does not exist when it runs"
                 + (
