@@ -54,7 +54,13 @@ def routing_says(client: TestClient, node: FakeNode, **said: Any) -> None:
 
 def queue(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> QueueFake:
     fake = QueueFake(client.app.state.sessionmaker)
-    monkeypatch.setattr(client.app.state.agents, "start", fake.start)
+    real = client.app.state.agents.start
+
+    async def start(*args: Any, **kw: Any) -> Any:
+        """Only orders wait in the queue; the chat's own check (no application) runs."""
+        return await (fake.start if kw.get("application") else real)(*args, **kw)
+
+    monkeypatch.setattr(client.app.state.agents, "start", start)
     return fake
 
 
@@ -127,16 +133,13 @@ async def test_a_finished_order_is_told_as_finished(client: TestClient, employee
 
 # --- "look yourself, do not hand it on" ----------------------------------------------------------
 
-NOT_ON = "the hub hands on what the routing model says, also when the person forbids it"
-
 
 @pytest.mark.parametrize(
     ("text", "handed"),
     [
         ("Find out why web is slow.", ["admin"]),
-        known_fault("Look yourself, do not hand it on: why is web slow?", [], reason=NOT_ON),
-        known_fault("Schau selbst nach, gib es nicht weiter: warum ist web langsam?", [],
-                    reason=NOT_ON),
+        ("Look yourself, do not hand it on: why is web slow?", []),
+        ("Schau selbst nach, gib es nicht weiter: warum ist web langsam?", []),
     ],
 )  # fmt: skip
 def test_what_the_person_keeps_in_the_chat_is_not_handed_on(
@@ -200,10 +203,8 @@ def test_the_place_of_a_button_is_read_in_the_guide(
     [
         ("admin", "What is the status of vm-docker?"),
         ("admin", "Is everything all right at home?"),
-        known_fault("chat", "What is the status of vm-docker?",
-                    reason="the chat starts a check itself, and its check has no server tool"),
-        known_fault("chat", "Is everything all right at home?",
-                    reason="the chat answers the state of the machines from memory"),
+        ("chat", "What is the status of vm-docker?"),
+        ("chat", "Is everything all right at home?"),
     ],
 )  # fmt: skip
 def test_the_state_of_the_machines_is_read_on_a_machine(
@@ -214,7 +215,8 @@ def test_the_state_of_the_machines_is_read_on_a_machine(
 ) -> None:
     """Whoever does it (the chat's own check, or Administration on its order): a server tool ran."""
     _, machine, node = world
-    routing_says(client, node, action="answer", needs="machines")
+    # "to" is never empty: the form enforces an employee
+    routing_says(client, node, action="answer", needs="machines", to="admin")
     use_native_model(client, tool("vm-docker", "docker.ps"), finish("web runs.", FINDINGS))
     said(client, new_conv(client, application=application), text)
-    eventually(lambda: bool(machine.capability_calls), timeout=2)
+    eventually(lambda: bool(machine.capability_calls), timeout=15)  # an order takes a few steps
