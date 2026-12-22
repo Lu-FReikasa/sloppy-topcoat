@@ -634,6 +634,36 @@ Both need `playwright` or `playwright-core` (`npm i -g playwright-core`; with `N
 `npm root -g`). Neither is a CI job.
 
 
+## GUI census: every view as a picture, a list and findings
+
+The layout checks look at a few pages closely; `web/scripts/gui-census.mjs` looks at all of them once. It
+walks the GUI map (`proto/ui/gui-map.json`), so a new page is in it without a change here, opens each view
+and each of its tabs in the overlay and in the navigation shell, at two window sizes and in both languages
+(about 480 captures in two minutes), and writes to `gui-census/`:
+
+- `<view>--<shell>-<size>-<language>.png` and `.txt`: the picture; the findings and the tree of the controls;
+- `summary.md`: findings by kind and by view, each once with the variants that have it, and the views that
+  could not be opened; `views.json` holds all of it as data.
+
+Findings are: a view that fails or stays at "Loading …", sideways scrolling and nested scroll areas, cut text,
+controls on top of each other, a view that is three quarters empty, text that is not in the GUI's language
+(the other language, a bare key, a text in no catalogue). They are hints for a reader, not a gate: the
+script does not fail on them and CI does not run it.
+
+```
+cd web && npm run build && npm run gui-census
+VIEWS=project,models SIZES=1366x768 LANGS=de SHELLS=overlay OUT=/tmp/census npm run gui-census
+```
+
+The faked hub answers from `web/scripts/lib/census-data.mjs`: hand-written data where size matters (an Akte
+with 84 entries, long titles, an offline node), for everything else a sample in the shape of the hub's
+contract (`proto/api/openapi.json`). When a page needs more than the shape (an object the contract leaves open),
+it shows up as failed: add the missing part to `DETAILS` there. A view without an address needs an item in `ITEMS`;
+`census.test.mjs` fails until it has one.
+
+`scripts/dev/gui-census.sh` runs the same census against the maintainer's hub, reading only: every write of the
+page is answered or refused in the browser. That output holds real data and stays outside the repository.
+
 ## Your own checks
 
 Manual checks for your own hardware and services belong in your local copy, not in the repository.

@@ -1,270 +1,334 @@
-// GUI census: every application of the navigation shell, every view in it and every tab of a view,
-// each as a screenshot, a compact tree of what a person can perceive and operate
-// (lib/snapshot-page.mjs, the same tree browser.snapshot gives the agents) and the layout audit
-// (lib/audit-page.mjs). Plus one summary line per view, so a reader (a person, Claude, a local
-// model) sees where the GUI is crowded without looking at every picture.
+// GUI census: every view of the GUI map (proto/ui/gui-map.json) and every tab in it, in the desktop
+// overlay and the browser's navigation shell, at several window sizes and in both languages. For each:
+// a picture, the tree of what a person can perceive and operate (lib/snapshot-page.mjs, the same tree
+// browser.snapshot gives the agents) and what is wrong with it (lib/census-page.mjs: overflow, cut
+// text, empty area; lib/census.mjs: untranslated text). One summary.md over all of it, so a reader (a
+// person, Claude, a local model) sees where to look without opening every picture.
 //
-//   BASE=https://127.0.0.1:18443 TC_TOKEN=<dev token> OUT=<dir> node web/scripts/gui-census.mjs
+//   npm run build && npm run gui-census                        the faked hub (lib/census-data.mjs)
+//   BASE=https://127.0.0.1:18443 TC_TOKEN=<dev token> npm run gui-census       a running hub
 //
-// scripts/dev/gui-census.sh does that against the live hub: it forwards the hub's port over ssh and
-// reads the token there, so it is never written to disk.
+// scripts/dev/gui-census.sh does the second against the live hub: it forwards the hub's port over ssh
+// and reads the token there, so it is never written to disk.
 //
-// It only looks. The clicks are navigation: an application link, a view in the shell's navigation,
-// a `role=tab`. Nothing that saves, starts or deletes is pressed (tabs whose name says so are
-// skipped). The output holds real data of the hub (names, hosts): keep OUT outside the repo.
+// It only looks. The clicks are navigation (a tab, a section of a view); a control whose name says
+// that it acts is not pressed, and nothing but reads reaches the hub: the page's own writes (which
+// windows are open) are answered here, any other is refused. With a running hub the output holds its
+// real data (names, hosts): keep OUT outside the repo.
 //
-// SIZE=1920x1080, LANG_GUI=de, APPS=projects,wiki limits the applications, MAX_TABS=8 per view,
-// CHANNEL=msedge (default; "chromium" for Playwright's own), SHOTS=0 skips the pictures.
+// OUT=gui-census, SIZES=1920x1080,1366x768, LANGS=de,en, SHELLS=overlay,nav, LOOK=terminal (faked hub),
+// VIEWS=project,settings limits the views, SHOTS=0 skips the pictures, MAX_TABS=12 per row of tabs,
+// OPEN="page.node=#/nodes/<id>;…" opens items of a running hub, DEEP="project=Topcoat>Board>2.66;…"
+// clicks these texts one after the other, each captured. DIST=<dir> another build, PARALLEL=4 pages at a
+// time, CHANNEL=msedge an installed browser, CHROMIUM=<path> a browser binary.
 import fs from "node:fs";
 import path from "node:path";
-import { auditInPage } from "./lib/audit-page.mjs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { fakeAnswer, fakeRead, ITEMS } from "./lib/census-data.mjs";
+import { censusInPage } from "./lib/census-page.mjs";
+import { inEnglish, summaryOf, targetsOf, textsIn, translationCheck } from "./lib/census.mjs";
+import { serve } from "./lib/fake-hub.mjs";
 import { snapshotInPage } from "./lib/snapshot-page.mjs";
 
-const base = (process.env.BASE ?? "").replace(/\/$/, "");
-const token = process.env.TC_TOKEN ?? "";
-if (!base || !token) {
-  console.error(
-    "BASE and TC_TOKEN are needed (scripts/dev/gui-census.sh sets both)",
-  );
+const env = process.env;
+const list = (v, sep = ",") => (v ?? "").split(sep).filter(Boolean);
+const web = fileURLToPath(new URL("..", import.meta.url));
+const read = (p) => JSON.parse(fs.readFileSync(path.join(web, p), "utf8"));
+
+const live = !!env.BASE;
+if (live && !env.TC_TOKEN) {
+  console.error("BASE needs TC_TOKEN (scripts/dev/gui-census.sh sets both)");
   process.exit(2);
 }
-const out = process.env.OUT ?? "gui-census";
-const [w, h] = (process.env.SIZE ?? "1920x1080").split("x").map(Number);
-const lang = process.env.LANG_GUI ?? "de";
-const onlyApps = (process.env.APPS ?? "").split(",").filter(Boolean);
-const maxTabs = Number(process.env.MAX_TABS ?? 8);
-const shots = process.env.SHOTS !== "0";
-const channel = process.env.CHANNEL ?? "msedge";
+const token = env.TC_TOKEN ?? "t";
+const out = env.OUT ?? "gui-census";
+const SIZES = list(env.SIZES ?? "1920x1080,1366x768").map((s) => s.split("x").map(Number));
+const LANGS = list(env.LANGS ?? "de,en");
+const SHELLS = list(env.SHELLS ?? "overlay,nav");
+const look = env.LOOK ?? "terminal";
+const maxTabs = Number(env.MAX_TABS ?? 12);
+const shots = env.SHOTS !== "0";
 // a tab whose name says it acts is not navigation
-const ACTING =
-  /^(l[öo]sch|delete|start|run|send|senden|speichern|save|apply|anwenden|einspielen|roll)/i;
+const ACTING = /^(l[öo]sch|delete|start\b|run|send|senden|speichern|save|apply|anwenden|einspielen|roll|\+|new|neu)/i;
+const LOADING = /^(lade|loading)\b.{0,20}…$/i;
+// what the desktop client puts into the page before it starts (overlay-check.mjs, overlay.rs), and its
+// dark tint over a busy desktop, so the pictures look as they do for a person
+const CLIENT = { version: "0.2.0", key: "ctrl+alt+Space", allKey: "AltGr+F", clipperKey: "ctrl+alt+C", effect: "blur", screens: 2 };
+const DESK_CSS = `html.tc-overlay{background:linear-gradient(rgba(8,10,14,.59),rgba(8,10,14,.59)),
+  repeating-linear-gradient(35deg,#3a6ea5 0 80px,#d98c3f 80px 160px,#6aa84f 160px 240px,#ece9e2 240px 320px) !important}`;
 
-const LIMITS = { minTarget: 40, minFont: 12, minContrast: 4.5, maxPerCheck: 5 };
-const CHECKS = ["clipped_text", "overlap", "inner_scroll", "page_scroll"];
+const pairs = (text, value) =>
+  Object.fromEntries(list(text, ";").map((e) => [e.slice(0, e.indexOf("=")), value(e.slice(e.indexOf("=") + 1))]));
+const items = live ? pairs(env.OPEN, (href) => ({ item: href })) : ITEMS;
+const DEEP = pairs(env.DEEP, (v) => v.split(">"));
+const { targets, closed } = targetsOf(read("../proto/ui/gui-map.json"), items, list(env.VIEWS));
+for (const t of targets) if (!t.item) t.steps = DEEP[t.view.replace(/^page\./, "")] ?? DEEP[t.view] ?? [];
+const catalogues = { en: read("src/i18n/en.json"), de: read("src/i18n/de.json") };
+const untranslated = translationCheck(catalogues);
+const english = inEnglish(catalogues);
 
-// playwright or playwright-core, whichever is there (not a dependency of the web package, like the
-// overlay checks)
-let chromium;
-for (const name of ["playwright", "playwright-core"]) {
-  chromium = (await import(name).catch(() => null))?.chromium;
-  if (chromium) break;
-}
-if (!chromium) {
-  console.error("gui-census needs `playwright` or `playwright-core`");
+const require = createRequire(import.meta.url);
+function loadPlaywright() {
+  for (const name of ["playwright", "playwright-core"])
+    try {
+      return require(require.resolve(name, { paths: [web, "/opt/node22/lib/node_modules", ...list(env.NODE_PATH, path.delimiter)] }));
+    } catch {
+      /* try the next one */
+    }
+  console.error("gui-census needs `playwright` or `playwright-core` (`npm ci` installs it) and a Chromium");
   process.exit(2);
 }
-const browser = await chromium.launch(
-  channel === "chromium" ? {} : { channel },
-);
-const ctx = await browser.newContext({
-  viewport: { width: w, height: h },
-  ignoreHTTPSErrors: true, // the hub's own certificate, reached through a forwarded port
-  locale: lang,
-});
-await ctx.addInitScript(
-  ([tok, l]) => {
-    localStorage.setItem("topcoat.devToken", tok);
-    localStorage.setItem("topcoat.shell", "nav");
-    localStorage.setItem("topcoat.language", l);
-  },
-  [token, lang],
-);
-const page = await ctx.newPage();
-fs.mkdirSync(out, { recursive: true });
-
-const boot = await (
-  await fetch(`${base}/api/ui/bootstrap`, {
-    headers: { Authorization: `Bearer ${token}` },
-  }).catch((e) => {
-    console.error(
-      `hub not reached: ${e.message} (self-signed? NODE_TLS_REJECT_UNAUTHORIZED=0)`,
-    );
-    process.exit(1);
-  })
-).json();
-console.log(
-  `workspaces: ${(boot.workspaces ?? []).map((ws) => ws.key).join(", ")}`,
-);
-const apps = (boot.workspaces ?? [])
-  .filter((ws) => !onlyApps.length || onlyApps.includes(ws.key))
-  .sort((a, b) => a.position - b.position);
+const launch = { args: ["--no-sandbox"] };
+if (env.CHROMIUM) launch.executablePath = env.CHROMIUM;
+else if (env.CHANNEL) launch.channel = env.CHANNEL;
 
 const slug = (s) =>
-  String(s)
-    .toLowerCase()
-    .replace(/[^a-z0-9äöüß]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 40) || "x";
-
-const settle = async () => {
-  await page
-    .waitForLoadState("networkidle", { timeout: 8000 })
-    .catch(() => undefined);
-  await page.waitForTimeout(600);
-};
+  String(s).toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "x";
 
 const rows = [];
-async function capture(app, view, tab) {
-  const name = [app.key, view, tab].filter(Boolean).map(slug).join("--");
-  // the snapshot's scope is a ref: register the shell's main area under one (the navigation on the
-  // left is the same in every view and would only repeat)
-  const scoped = await page.evaluate(() => {
-    const main = document.querySelector(".ws-main");
-    if (!main) return false;
-    window.__tcRefs ??= new Map();
-    window.__tcRefs.set("main", main);
-    return true;
+const missed = new Set(closed.map((v) => `${v}: opens only at an item, and none is given (${live ? "OPEN" : "ITEMS in lib/census-data.mjs"})`));
+
+/** One view in one variant, on a page of its own: opened by its address, then tab by tab. */
+async function visit(ctx, base, target, { shell, w, h, lang }) {
+  const page = await ctx.newPage();
+  const variant = `${shell}-${w}x${h}-${lang}`;
+  const key = [target.view.replace(/^page\./, ""), target.item].filter(Boolean).join(" @");
+  const errors = [];
+  const data = [];
+  let prefs = null;
+  let pending = 0;
+  let loads = 0;
+  let last = Date.now();
+  page.on("pageerror", (e) => errors.push({ kind: "error", at: "page", what: e.message.split("\n")[0].slice(0, 200) }));
+  page.on("console", (m) => {
+    if (/Content Security Policy/i.test(m.text())) errors.push({ kind: "error", at: "page", what: m.text().split("\n")[0].slice(0, 200) });
   });
-  const snap = await page.evaluate(snapshotInPage, {
-    scope: scoped ? "main" : undefined,
-    layout: false,
-    maxNodes: 1500,
-  });
-  const audit =
-    (
-      await page
-        .evaluate(auditInPage, { checks: CHECKS, opts: LIMITS })
-        .catch(() => null)
-    )?.violations ?? [];
-  const count = (re) => snap.nodes.filter((n) => re.test(n.role)).length;
-  const row = {
-    name,
-    app: app.title,
-    view: view ?? "",
-    tab: tab ?? "",
-    buttons: count(/^button$/),
-    fields: count(/^(textbox|searchbox|spinbutton|checkbox|radio|slider)$/),
-    selects: count(/^(combobox|listbox)$/),
-    links: count(/^link$/),
-    text: snap.nodes
-      .filter((n) => n.role === "text")
-      .reduce((s, n) => s + n.name.length, 0),
-    nodes: snap.shown + snap.omitted,
-    findings: audit.length,
+  // code and answers alike: a page loads its chunk first and asks the hub after that
+  const stream = (r) => r.url().includes("/api/stream");
+  const over = (r) => {
+    if (stream(r)) return;
+    pending--;
+    last = Date.now();
   };
-  rows.push(row);
-  const lines = snap.nodes.map(
-    (n) =>
-      `${"  ".repeat(Math.min(n.d ?? 0, 12))}${n.role} "${n.name}"${n.state ? ` ${JSON.stringify(n.state)}` : ""}`,
-  );
-  const head = `# ${row.app} / ${row.view} / ${row.tab}\n# ${row.buttons} buttons, ${row.fields} fields, ${row.selects} selects, ${row.text} chars of text\n`;
-  const auditText = audit.length
-    ? `\n# audit\n${audit.map((a) => `- ${JSON.stringify(a)}`).join("\n")}\n`
-    : "";
-  fs.writeFileSync(
-    path.join(out, `${name}.txt`),
-    head + lines.join("\n") + "\n" + auditText,
-  );
-  if (shots) await page.screenshot({ path: path.join(out, `${name}.png`) });
-  console.log(
-    `${name}: ${row.buttons}b ${row.fields}f ${row.selects}s ${row.findings} findings`,
-  );
-}
-
-async function tabsOf(app, view) {
-  const tabs = page.locator(".ws-main [role='tab']");
-  const n = Math.min(await tabs.count(), maxTabs);
-  const names = [];
-  for (let i = 0; i < n; i++)
-    names.push(((await tabs.nth(i).textContent()) ?? "").trim());
-  for (let i = 0; i < names.length; i++) {
-    if (!names[i] || ACTING.test(names[i])) continue;
-    if (i > 0) {
-      const clicked = await tabs
-        .nth(i)
-        .click({ timeout: 2000 })
-        .then(
-          () => true,
-          () => false,
-        );
-      if (!clicked) continue;
-      await settle();
+  page.on("request", (r) => (stream(r) ? undefined : pending++));
+  page.on("requestfinished", over);
+  page.on("requestfailed", over);
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const at = new URL(request.url()).pathname;
+    if (at === "/api/stream") return route.continue();
+    const answer = (body, status = 200) =>
+      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    try {
+      if (request.method() !== "GET") {
+        if (at !== "/api/ui/prefs") {
+          const read = live ? undefined : fakeRead(at);
+          return await (read ? answer(read) : answer({ detail: "the census only reads" }, 403));
+        };
+        prefs = { ...prefs, ...request.postDataJSON() };
+        return await answer(prefs);
+      }
+      if (at === "/api/ui/prefs" && prefs) return await answer(prefs);
+      let body;
+      if (live) {
+        const res = await route.fetch();
+        if (!res.ok() || !/json/.test(res.headers()["content-type"] ?? "")) return await route.fulfill({ response: res });
+        body = await res.json();
+        // the census opens each view alone, whatever is open on the person's own desktop
+        if (at === "/api/ui/bootstrap") body.prefs = { ...body.prefs, desktop: { open: [], minimised: [], focus: null, maximised: null, views: {} } };
+        if (at === "/api/me") body.language = lang;
+      } else body = fakeAnswer(at, { lang, look });
+      if (body === undefined) return await answer({ detail: "not found" }, 404);
+      if (at === "/api/ui/bootstrap") prefs = body.prefs;
+      data.push(...textsIn(body));
+      return await answer(body);
+    } catch {
+      return undefined; // the page was closed meanwhile
     }
-    await capture(app, view, names[i]);
-  }
-  return names.length;
-}
+  });
+  const settle = async () => {
+    last = Date.now();
+    for (const end = Date.now() + 10_000; Date.now() < end; await page.waitForTimeout(50))
+      if (!pending && Date.now() - last > 300 && (Date.now() > end - 8000 || !(await page.getByText(LOADING).filter({ visible: true }).count()))) return;
+  };
+  const scope = target.view.startsWith("shell.") ? "body" : shell === "overlay" ? ".dt-focused .ws-page, .dt-focused .ws-failed" : ".ws-page, .ws-failed";
 
-// Deeper steps per application: texts of things to open one after the other (an Akte, a card), each
-// captured. DEEP=project=Akte: Topcoat>2.66;wiki=… replaces the default.
-const DEEP = Object.fromEntries(
-  // the board sits in the "View" menu since Akten A2; the second click closes the menu again
-  (process.env.DEEP ?? "project=Ablage: Topcoat>Ansicht ▾>Board>Ansicht ▾>2.66")
-    .split(";")
-    .filter(Boolean)
-    .map((e) => [
-      e.slice(0, e.indexOf("=")),
-      e.slice(e.indexOf("=") + 1).split(">"),
-    ]),
-);
-async function deeper(app) {
-  for (const label of DEEP[app.key] ?? []) {
-    // a control with exactly that name first, else any text that is exactly it
-    const main = page.locator(".ws-main");
-    const byRole = main
-      .getByRole("button", { name: label, exact: true })
-      .first();
-    const target = (await byRole.count())
-      ? byRole
-      : main.getByText(label, { exact: true }).first();
-    const clicked = await target.click({ timeout: 4000 }).then(
-      () => true,
-      () => false,
+  const capture = async (labels) => {
+    const tab = labels.map(english);
+    const m = await page.evaluate(censusInPage, { scope, perKind: 8 });
+    if (!m) return missed.add(`${key}: nothing is drawn (${variant})`);
+    const snap = await page.evaluate(
+      ([fn, sel]) => {
+        const el = [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).pop();
+        window.__tcRefs = new Map([["view", el]]);
+        return new Function(`return (${fn})`)()({ scope: "view", layout: true, maxNodes: 1500 });
+      },
+      [snapshotInPage.toString(), scope],
     );
-    if (!clicked) {
-      console.log(`${app.key}: "${label}" not found, deeper steps end`);
+    const findings = [...errors.splice(0), ...m.findings.filter((f) => f.kind !== "empty" || scope !== "body"), ...untranslated(lang, m.texts, data.join("\n"))];
+    const count = (re) => snap.nodes.filter((n) => re.test(n.role)).length;
+    const name = [slug(target.view.replace(/^page\./, "")), target.item, ...tab.map(slug), variant].filter(Boolean).join("--");
+    rows.push({
+      name, variant, key: [key, ...tab].join(" / "), app: target.view, view: target.item, tab: tab.join(" / "),
+      buttons: count(/^(button|menuitem)$/),
+      fields: count(/^(textbox|searchbox|spinbutton|checkbox|radio|slider|switch)$/),
+      selects: count(/^(combobox|listbox)$/),
+      links: count(/^link$/),
+      disabled: m.disabled, empty: m.empty, findings, more: m.more,
+      controls: snap.nodes
+        .filter((n) => /^(button|menuitem|tab|link|textbox|searchbox|spinbutton|checkbox|radio|slider|switch|combobox|listbox)$/.test(n.role))
+        .map(({ role, name: label, state, box }) => ({ role, name: label, state, box })),
+    });
+    const tree = snap.nodes.map((n) => `${"  ".repeat(Math.min(n.d, 12))}${n.role} "${n.name}"${n.state ? ` ${JSON.stringify(n.state)}` : ""}`);
+    if (snap.omitted) tree.push(`… ${snap.omitted} more`);
+    const wrong = findings.map((f) => `- ${f.kind} ${f.at}: ${f.what}`);
+    fs.writeFileSync(path.join(out, `${name}.txt`), [`# ${[key, ...tab].join(" / ")} (${variant})`, "", "# findings", ...wrong, "", "# tree", ...tree, ""].join("\n"));
+    if (shots) await page.screenshot({ path: path.join(out, `${name}.png`) });
+  };
+
+  // the rows of tabs in the view, and the list of sections some views have on their left
+  const tabRows = () =>
+    page.evaluate((sel) => {
+      const view = [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).pop();
+      // a tree of pages is a <nav> too: only a flat list counts
+      return [...(view?.querySelectorAll('[role="tablist"], nav') ?? [])].map((row) =>
+        [...row.querySelectorAll(row.tagName === "NAV" ? ":scope > button" : '[role="tab"]')]
+          .filter((b) => b.checkVisibility() && !b.disabled)
+          .map((b) => ({ name: b.textContent.replace(/\s+/g, " ").trim(), on: b.getAttribute("aria-selected") === "true" || !!b.getAttribute("aria-current") })),
+      );
+    }, scope);
+  const press = async (name) => {
+    const tab = page.locator('.ws-page [role="tab"], .ws-page nav > button').filter({ visible: true }).and(page.getByText(name, { exact: true })).first();
+    await tab.click({ timeout: 5000 });
+    await settle();
+  };
+  const open = async () => {
+    // the number makes it another page: a change behind the "#" alone would not load it again
+    await page.goto(`${base}/?${shell === "overlay" ? "overlay=1&screen=s1&" : ""}census=${++loads}${target.href}`);
+    await page.waitForSelector(scope, { timeout: 10_000 }).catch(() => undefined);
+    await settle();
+    if (shell === "overlay") await page.addStyleTag({ content: DESK_CSS }).catch(() => undefined);
+  };
+  const tabs = async (above, seen) => {
+    const found = (await tabRows()).map((row) => row.filter((t) => t.name && !seen.has(t.name) && !ACTING.test(t.name) && !data.includes(t.name)).slice(0, maxTabs));
+    for (const t of found.flat()) seen.add(t.name);
+    // the inner rows first: a click on an outer tab takes them away
+    for (const row of found.reverse())
+      for (const { name } of row.filter((t) => !t.on)) {
+        const clicked = await (async () => {
+          // a tab that failed took the row of tabs with it
+          if (await page.locator(".ws-failed").count()) {
+            await open();
+            for (const outer of above) await press(outer);
+          }
+          await press(name);
+        })().then(() => true, () => false);
+        if (!clicked) {
+          missed.add(`${key} / ${[...above, name].join(" / ")}: the tab cannot be clicked (${variant})`);
+          continue;
+        }
+        await capture([...above, name]);
+        if (above.length < 1) await tabs([...above, name], seen);
+      }
+  };
+
+  // which page is drawn; undefined on a hub whose GUI does not say it yet
+  const moduleShown = () =>
+    page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).pop()?.dataset.module, scope);
+
+  try {
+    await open();
+    const shown = await moduleShown();
+    // a page may be a section of another view (the memory in Settings); Start is where an address leads
+    // that has no place in any program
+    if (shown === "page.home" && target.view !== "page.home") {
+      missed.add(`${key}: ${target.href} leads to Start (${variant})`);
       return;
     }
-    await settle();
-    await capture(app, label, null);
+    // an item that is opened by clicks counts from the last of them
+    if (!target.item || !target.steps.length) await capture([]);
+    for (const [i, step] of target.steps.entries()) {
+      const view = page.locator(scope).last();
+      const named = (exact) => view.getByRole("button", { name: step, exact, includeHidden: true }).first();
+      const tries = [named(true), view.getByText(step, { exact: true }).first(), named(false)];
+      let clicked = false;
+      for (const at of tries) {
+        if (clicked || !(await at.count())) continue;
+        // a control in a closed menu: open the menu, and close it again
+        const menu = await at.evaluateHandle((el) => el.closest("details:not([open])"));
+        const flip = (el) => el && (el.open = !el.open);
+        await menu.evaluate(flip);
+        clicked = await at.click({ timeout: 2000 }).then(() => true, () => false);
+        await menu.evaluate(flip).catch(() => undefined);
+      }
+      if (!clicked) {
+        missed.add(`${key}: "${step}" not found, the steps end there (${variant})`);
+        break;
+      }
+      await settle();
+      if (!target.item) await capture(target.steps.slice(0, i + 1));
+    }
+    const at = target.steps.length && target.item ? await moduleShown() : target.view;
+    if (at === undefined || at === target.view) {
+      if (target.item && target.steps.length) await capture([]);
+    } else missed.add(`${key}: ${target.steps.join(" > ")} leads to ${at} (${variant})`);
+    if (!target.item && !target.steps.length && scope !== "body") await tabs([], new Set());
+  } finally {
+    await page.close();
   }
 }
 
-for (const app of apps) {
-  await page.goto(`${base}/#/w/${encodeURIComponent(app.key)}`);
-  await settle();
-  const viewButtons = page.locator(".ws-nav-views button");
-  const views = [];
-  for (let i = 0; i < (await viewButtons.count()); i++)
-    views.push(((await viewButtons.nth(i).textContent()) ?? "").trim());
-  if (!views.length) {
-    if (!(await tabsOf(app, null))) await capture(app, null, null);
-    await deeper(app);
-    continue;
-  }
-  for (let i = 0; i < views.length; i++) {
-    const clicked = await viewButtons
-      .nth(i)
-      .click({ timeout: 3000 })
-      .then(
-        () => true,
-        () => false,
-      );
-    if (!clicked) continue;
-    await settle();
-    if (!(await tabsOf(app, views[i]))) await capture(app, views[i], null);
-  }
+fs.mkdirSync(out, { recursive: true });
+const browser = await loadPlaywright().chromium.launch(launch);
+const server = live ? null : await serve(env.DIST ?? path.join(web, "dist"));
+const base = live ? env.BASE.replace(/\/$/, "") : `http://127.0.0.1:${server.address().port}`;
+const started = Date.now();
+try {
+  for (const shell of SHELLS)
+    for (const [w, h] of SIZES)
+      for (const lang of LANGS) {
+        const ctx = await browser.newContext({
+          viewport: { width: w, height: h },
+          ignoreHTTPSErrors: true, // the hub's own certificate, reached through a forwarded port
+          locale: lang,
+          reducedMotion: "reduce",
+        });
+        await ctx.addInitScript(
+          ([tok, l, s, client, faked]) => {
+            localStorage.setItem("topcoat.devToken", tok);
+            localStorage.setItem("topcoat.language", l);
+            localStorage.setItem("topcoat.shell", s === "overlay" ? "windows" : s);
+            if (s === "overlay") window.topcoatClient = Object.assign(window.topcoatClient || {}, { config: client });
+            // the faked hub's live stream: open and silent, so the page is "connected"
+            const real = window.fetch;
+            if (faked)
+              window.fetch = (at, init) =>
+                String(at?.url ?? at).includes("/api/stream") ? Promise.resolve(new Response(new ReadableStream({}), { headers: { "content-type": "text/event-stream" } })) : real(at, init);
+          },
+          [token, lang, shell, CLIENT, !live],
+        );
+        // the frame around the views is one of its own
+        const jobs = [...targets];
+        if (!list(env.VIEWS).length) jobs.unshift({ view: shell === "overlay" ? "shell.windows" : "shell.nav", item: "", href: "#/v/home", steps: [] });
+        const worker = async () => {
+          for (let t = jobs.shift(); t; t = jobs.shift())
+            await visit(ctx, base, t, { shell, w, h, lang }).catch((e) => missed.add(`${t.view}: ${String(e.message).split("\n")[0]}`));
+        };
+        await Promise.all(Array.from({ length: Number(env.PARALLEL ?? 4) }, worker));
+        await ctx.close();
+        console.log(`${shell} ${w}x${h} ${lang}: ${rows.length} captures, ${Math.round((Date.now() - started) / 1000)} s`);
+      }
+} finally {
+  await browser.close();
+  server?.close();
 }
-await browser.close();
 
-const heavy = [...rows].sort(
-  (a, b) =>
-    b.buttons + b.fields + b.selects - (a.buttons + a.fields + a.selects),
-);
-const table = (rs) =>
-  [
-    "| view | buttons | fields | selects | links | text chars | audit |",
-    "|---|---:|---:|---:|---:|---:|---:|",
-    ...rs.map(
-      (r) =>
-        `| ${[r.app, r.view, r.tab].filter(Boolean).join(" / ")} | ${r.buttons} | ${r.fields} | ${r.selects} | ${r.links} | ${r.text} | ${r.findings} |`,
-    ),
-  ].join("\n");
+const order = new Map(["shell.nav", "shell.windows", ...targets.map((t) => t.view)].map((v, i) => [v, i]));
+rows.sort((a, b) => order.get(a.app) - order.get(b.app));
+fs.writeFileSync(path.join(out, "views.json"), JSON.stringify(rows, null, 1));
 fs.writeFileSync(
   path.join(out, "summary.md"),
-  `# GUI census ${new Date().toISOString().slice(0, 16)} (${w}x${h}, ${lang})\n\n` +
-    `${rows.length} views. Files per view: \`<name>.txt\` (tree + audit)${shots ? ", `<name>.png`" : ""}.\n\n` +
-    `## The 10 with the most controls\n\n${table(heavy.slice(0, 10))}\n\n## All\n\n${table(rows)}\n`,
+  summaryOf(rows, { title: `GUI census ${new Date().toISOString().slice(0, 16)} (${live ? "running hub" : "faked hub"})`, missed: [...missed] }),
 );
-fs.writeFileSync(path.join(out, "views.json"), JSON.stringify(rows, null, 1));
-console.log(`${rows.length} views -> ${out}/summary.md`);
+console.log(`${rows.length} captures -> ${path.join(out, "summary.md")}`);
