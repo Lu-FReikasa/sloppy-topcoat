@@ -21298,6 +21298,23 @@
     "title": "SheetCreate",
     "type": "object"
    },
+   "SheetHistory": {
+    "additionalProperties": false,
+    "properties": {
+     "versions": {
+      "items": {
+       "$ref": "#/components/schemas/SheetVersion"
+      },
+      "title": "Versions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "versions"
+    ],
+    "title": "SheetHistory",
+    "type": "object"
+   },
    "SheetList": {
     "additionalProperties": false,
     "properties": {
@@ -21398,6 +21415,10 @@
       ],
       "title": "Updated At"
      },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     },
      "version_note": {
       "title": "Version Note",
       "type": "string"
@@ -21422,6 +21443,7 @@
      "capo_view",
      "view_transpose",
      "version_note",
+     "version",
      "sources",
      "report_id",
      "updated_at",
@@ -21430,6 +21452,22 @@
      "source_list"
     ],
     "title": "SheetOut",
+    "type": "object"
+   },
+   "SheetRestore": {
+    "additionalProperties": false,
+    "description": "``base_version``: the sheet's version the person was looking at when they chose.",
+    "properties": {
+     "base_version": {
+      "minimum": 1.0,
+      "title": "Base Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "base_version"
+    ],
+    "title": "SheetRestore",
     "type": "object"
    },
    "SheetSource": {
@@ -21532,6 +21570,10 @@
       ],
       "title": "Updated At"
      },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     },
      "version_note": {
       "title": "Version Note",
       "type": "string"
@@ -21551,6 +21593,7 @@
      "capo_view",
      "view_transpose",
      "version_note",
+     "version",
      "sources",
      "report_id",
      "updated_at",
@@ -21559,9 +21602,26 @@
     "title": "SheetSummary",
     "type": "object"
    },
+   "SheetTrash": {
+    "additionalProperties": false,
+    "properties": {
+     "sheets": {
+      "items": {
+       "$ref": "#/components/schemas/TrashedSheet"
+      },
+      "title": "Sheets",
+      "type": "array"
+     }
+    },
+    "required": [
+     "sheets"
+    ],
+    "title": "SheetTrash",
+    "type": "object"
+   },
    "SheetUpdate": {
     "additionalProperties": false,
-    "description": "Only the fields that are present change. ``capo`` keeps the sound (other shapes);\n``transpose`` rewrites the sheet in another key; ``view_transpose`` only remembers the\ntransposition the sheet opens with (the chords stay as stored, 0 is the original key).",
+    "description": "Only the fields that are present change. ``capo`` keeps the sound (other shapes);\n``transpose`` rewrites the sheet in another key; ``view_transpose`` only remembers the\ntransposition the sheet opens with (the chords stay as stored, 0 is the original key).\n\n``base_version`` is the sheet's ``version`` the change was made on: when the sheet has moved on\nthe change is refused (409 ``sheet_changed``). A new ``text`` replaces the whole sheet, so it\nmust name one. ``reason`` goes into the history.",
     "properties": {
      "artist": {
       "anyOf": [
@@ -21574,6 +21634,18 @@
        }
       ],
       "title": "Artist"
+     },
+     "base_version": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Base Version"
      },
      "capo": {
       "anyOf": [
@@ -21622,6 +21694,12 @@
        }
       ],
       "title": "Instrument"
+     },
+     "reason": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Reason",
+      "type": "string"
      },
      "text": {
       "anyOf": [
@@ -21683,6 +21761,265 @@
      }
     },
     "title": "SheetUpdate",
+    "type": "object"
+   },
+   "SheetVersion": {
+    "additionalProperties": false,
+    "description": "One version of a sheet: what it said (the text only in :class:`SheetVersionOut`), who wrote\nit, when and why.",
+    "properties": {
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "at": {
+      "title": "At",
+      "type": "string"
+     },
+     "author": {
+      "enum": [
+       "person",
+       "agent",
+       "research",
+       "restore",
+       "hub"
+      ],
+      "title": "Author",
+      "type": "string"
+     },
+     "capo": {
+      "title": "Capo",
+      "type": "integer"
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversation Id"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "message_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message Id"
+     },
+     "number": {
+      "title": "Number",
+      "type": "integer"
+     },
+     "proposal_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Proposal Id"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "restored_from": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Restored From"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "version_note": {
+      "title": "Version Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "number",
+     "title",
+     "artist",
+     "key",
+     "capo",
+     "version_note",
+     "author",
+     "reason",
+     "restored_from",
+     "conversation_id",
+     "message_id",
+     "proposal_id",
+     "at"
+    ],
+    "title": "SheetVersion",
+    "type": "object"
+   },
+   "SheetVersionOut": {
+    "additionalProperties": false,
+    "description": "A version with its text and the lines that differ from the version ``against`` (a unified\ndiff; the first version is compared with nothing).",
+    "properties": {
+     "against": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Against"
+     },
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "at": {
+      "title": "At",
+      "type": "string"
+     },
+     "author": {
+      "enum": [
+       "person",
+       "agent",
+       "research",
+       "restore",
+       "hub"
+      ],
+      "title": "Author",
+      "type": "string"
+     },
+     "capo": {
+      "title": "Capo",
+      "type": "integer"
+     },
+     "chordpro": {
+      "title": "Chordpro",
+      "type": "string"
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversation Id"
+     },
+     "diff": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Diff",
+      "type": "array"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "message_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message Id"
+     },
+     "number": {
+      "title": "Number",
+      "type": "integer"
+     },
+     "proposal_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Proposal Id"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "restored_from": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Restored From"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "version_note": {
+      "title": "Version Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "number",
+     "title",
+     "artist",
+     "key",
+     "capo",
+     "version_note",
+     "author",
+     "reason",
+     "restored_from",
+     "conversation_id",
+     "message_id",
+     "proposal_id",
+     "at",
+     "chordpro",
+     "against",
+     "diff"
+    ],
+    "title": "SheetVersionOut",
     "type": "object"
    },
    "SimilarIssue": {
@@ -24757,6 +25094,118 @@
      "nodes"
     ],
     "title": "Trash",
+    "type": "object"
+   },
+   "TrashedSheet": {
+    "additionalProperties": false,
+    "properties": {
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "capo": {
+      "title": "Capo",
+      "type": "integer"
+     },
+     "capo_view": {
+      "title": "Capo View",
+      "type": "boolean"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "deleted_at": {
+      "title": "Deleted At",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "instrument": {
+      "title": "Instrument",
+      "type": "string"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "report_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Report Id"
+     },
+     "sources": {
+      "title": "Sources",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     },
+     "version_note": {
+      "title": "Version Note",
+      "type": "string"
+     },
+     "view_transpose": {
+      "title": "View Transpose",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "artist",
+     "instrument",
+     "key",
+     "capo",
+     "capo_view",
+     "view_transpose",
+     "version_note",
+     "version",
+     "sources",
+     "report_id",
+     "updated_at",
+     "created_at",
+     "deleted_at"
+    ],
+    "title": "TrashedSheet",
     "type": "object"
    },
    "Turn": {
@@ -44837,8 +45286,103 @@
     "summary": "Update Setlist"
    }
   },
+  "/api/sheets/trash": {
+   "get": {
+    "description": "The deleted sheets, the one deleted last first.",
+    "operationId": "list_trash_api_sheets_trash_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SheetTrash"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Trash"
+   }
+  },
+  "/api/sheets/trash/{sheet_id}": {
+   "delete": {
+    "description": "Delete a sheet of the trash for good, with its history.",
+    "operationId": "purge_sheet_api_sheets_trash__sheet_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sheet_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Sheet Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Purge Sheet"
+   }
+  },
+  "/api/sheets/trash/{sheet_id}/restore": {
+   "post": {
+    "description": "Undo a deletion: the sheet is back as it was, with its history.",
+    "operationId": "undelete_sheet_api_sheets_trash__sheet_id__restore_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sheet_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Sheet Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SheetOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Undelete Sheet"
+   }
+  },
   "/api/sheets/{sheet_id}": {
    "delete": {
+    "description": "Put a sheet into the trash (``/trash``), where it can be taken back.",
     "operationId": "delete_sheet_api_sheets__sheet_id__delete",
     "parameters": [
      {
@@ -45084,6 +45628,179 @@
      }
     },
     "summary": "Compare Sheet"
+   }
+  },
+  "/api/sheets/{sheet_id}/history": {
+   "get": {
+    "description": "Every version of the sheet, newest first: who wrote it, when and why.",
+    "operationId": "sheet_history_api_sheets__sheet_id__history_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sheet_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Sheet Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SheetHistory"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sheet History"
+   }
+  },
+  "/api/sheets/{sheet_id}/history/{number}": {
+   "get": {
+    "description": "One version with its text, and what changed to it from the version ``against`` (left out:\nthe version before it).",
+    "operationId": "sheet_version_api_sheets__sheet_id__history__number__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sheet_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Sheet Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Number",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "against",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2147483647,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Against"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SheetVersionOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sheet Version"
+   }
+  },
+  "/api/sheets/{sheet_id}/history/{number}/restore": {
+   "post": {
+    "description": "The sheet says again what it said in that version; the restore is a new version.",
+    "operationId": "restore_version_api_sheets__sheet_id__history__number__restore_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sheet_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Sheet Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Number",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SheetRestore"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SheetOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Restore Version"
    }
   },
   "/api/stream": {

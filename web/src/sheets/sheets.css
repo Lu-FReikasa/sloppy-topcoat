@@ -482,6 +482,66 @@
   padding: 0.25rem 0;
 }
 
+/* the history of a sheet: one entry per change, its diff under it */
+.sheet-history ol,
+.sheets-trash {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sheet-history li,
+.sheets-trash li {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.sheet-history-head,
+.sheet-history-actions,
+.sheets-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+}
+
+.sheet-history-reason,
+.sheet-history-facts {
+  margin: 0.2rem 0;
+  overflow-wrap: anywhere;
+}
+
+.sheet-history-change {
+  margin-top: 0.5rem;
+}
+
+/* chord lines wrap instead of scrolling sideways, like the ChordPro tab */
+.sheet-history-change pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sheets-trash li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+}
+
+.sheets-trash li > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sheets-undo {
+  margin: 0 0 0.75rem;
+}
+
+.sheets-trash-open {
+  align-self: start;
+  margin-top: 0.75rem;
+}
+
 .sheet-compare table {
   border-collapse: collapse;
   width: 100%;

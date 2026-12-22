@@ -4650,7 +4650,6 @@
     "resetKeyTitle": "Zurück zur Originaltonart ({{key}})",
     "transposedFrom": "{{n}} von {{key}}",
     "delete": "Löschen",
-    "deleteConfirm": "Das Sheet „{{title}}“ löschen? Der Bericht bleibt in der Bibliothek.",
     "cancel": "Abbrechen",
     "flow": "Ablauf des Songs",
     "repeat": "Wiederholung",
@@ -4661,6 +4660,7 @@
       "sheet": "Sheet",
       "sources": "Quellen ({{n}})",
       "versions": "Versionen ({{n}})",
+      "history": "Verlauf ({{n}})",
       "chordpro": "ChordPro"
     },
     "kind": {
@@ -4777,7 +4777,7 @@
       "up": "Nach oben",
       "down": "Nach unten",
       "remove": "Aus der Setliste entfernen",
-      "missing": "Sheet gelöscht",
+      "missing": "Sheet im Papierkorb",
       "position": "{{name}} · {{n}} von {{total}}",
       "print": "Drucken oder PDF",
       "side": "Setlist",
@@ -4804,6 +4804,41 @@
       "from": "Was sich von der Version vom {{when}} zur offenen geändert hat:",
       "older": "Das ist eine ältere Version des Songs.",
       "openInUse": "Die verwendete Version öffnen"
+    },
+    "history": {
+      "hint": "Jede Änderung an diesem Sheet, die neueste zuerst. Wiederherstellen holt den Text eines Eintrags als neuen Eintrag zurück; nichts geht verloren.",
+      "entry": "Nr. {{n}}",
+      "now": "jetzt",
+      "start": "Der Text, als der Verlauf begann",
+      "restored": "Wiederhergestellt aus Nr. {{n}}",
+      "author": {
+        "person": "Du",
+        "agent": "Assistent, von dir bestätigt",
+        "research": "Recherche",
+        "hub": "Topcoat"
+      },
+      "chat": "Chat öffnen",
+      "show": "Änderung zeigen",
+      "showText": "Text zeigen",
+      "restore": "Wiederherstellen",
+      "compareLabel": "Vergleichen mit",
+      "againstBefore": "Diese Änderung",
+      "againstNow": "Gegen jetzt",
+      "text": "Text",
+      "sameText": "Akkorde und Text sind gleich.",
+      "changed": "Das Sheet wurde inzwischen geändert, deshalb wurde nichts wiederhergestellt. Die Liste ist jetzt aktuell; bitte neu wählen."
+    },
+    "trash": {
+      "open": "Papierkorb ({{n}})",
+      "title": "Papierkorb",
+      "hint": "Gelöschte Sheets bleiben mit ihrem Verlauf hier, bis du sie endgültig löschst.",
+      "empty": "Der Papierkorb ist leer.",
+      "deleted": "gelöscht am {{when}}",
+      "restore": "Zurücklegen",
+      "purge": "Endgültig löschen",
+      "purgeConfirm": "Das Sheet „{{title}}“ mit seinem Verlauf endgültig löschen? Das lässt sich nicht rückgängig machen.",
+      "moved": "„{{title}}“ ist im Papierkorb.",
+      "undo": "Rückgängig"
     }
   },
   "images": {

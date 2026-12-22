@@ -33,7 +33,10 @@ function ConfirmDialog({
       className="confirm-backdrop"
       role="presentation"
       onKeyDown={(e) => {
-        if (e.key === "Escape") onAnswer(false);
+        if (e.key !== "Escape") return;
+        // the key answers this question only: a dialog under it (the sheets' trash) stays open
+        e.stopPropagation();
+        onAnswer(false);
       }}
     >
       <div className="confirm-dialog" role="alertdialog" aria-modal="true" aria-label={message}>
