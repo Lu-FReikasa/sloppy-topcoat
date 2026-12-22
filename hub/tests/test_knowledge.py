@@ -443,6 +443,45 @@ def test_the_periodic_run_indexes_every_source(client: TestClient, world: dict[s
     assert search(client, "cooling of the server rack")[0]["path"] == "new.md"
 
 
+def test_after_a_switch_of_the_embedder_a_source_whose_node_is_away_keeps_its_state(
+    client: TestClient, world: dict[str, Any]
+) -> None:
+    source = indexed(client, world)
+    app = client.app
+    embedder = FlakyEmbedder()  # another model than the one that made the vectors
+    embedder.up = True
+    app.state.knowledge = KnowledgeService(
+        app.state.sessionmaker, app.state.tools, embedder, app.state.settings
+    )
+    app.state.embedder = embedder
+
+    def state() -> dict[str, Any]:
+        return dict(client.get("/api/knowledge/sources", headers=AUTH).json()[0])
+
+    assert state()["embedded"] == 0
+    world["node"].close()
+    node_id = uuid.UUID(world["node_id"])
+
+    def gone() -> None:
+        assert not app.state.tools.sessions.is_connected(node_id)
+
+    eventually(gone)
+    client.portal.call(app.state.knowledge.embedder_switched)
+    client.portal.call(app.state.knowledge.wait, uuid.UUID(source["id"]))
+    after = state()
+    assert (after["status"], after["error"]) == ("ready", None)
+    assert after["embedded"] == source["chunks"]
+
+
+def test_after_a_switch_of_the_embedder_a_connected_source_is_indexed_again(
+    client: TestClient, world: dict[str, Any]
+) -> None:
+    source = indexed(client, world)
+    world["docs"].files["new.md"] = "# New\n\nA note about the cooling of the server rack."
+    client.portal.call(client.app.state.knowledge.embedder_switched)
+    eventually(lambda: _has_files(client, source["id"], 4))
+
+
 def _has_files(client: TestClient, source_id: str, n: int) -> None:
     s = client.get(f"/api/knowledge/sources/{source_id}", headers=AUTH).json()
     assert s["status"] == "ready" and s["files"] == n, s

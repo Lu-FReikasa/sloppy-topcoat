@@ -175,6 +175,7 @@ export function MachineFiles({
         setError(a.message);
         return;
       }
+      setError(null); // the node came back: what an earlier try said is over
       const listed = Array.isArray(a.out.roots)
         ? (a.out.roots as { path?: unknown; available?: unknown }[])
         : [];
