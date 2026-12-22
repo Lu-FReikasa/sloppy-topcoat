@@ -884,9 +884,12 @@ class TurnFilings:
             )
         )
 
-    async def waits_on_card(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> bool:
-        """Does a create card of this conversation still wait? Then the next turn makes no second
-        one for the same subject (live 2026-12-20: two cards for one topic)."""
+    async def waits_on_card(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, before: int | None = None
+    ) -> bool:
+        """Does a create card of this conversation (before the message ``before``) still wait? Then
+        the next turn makes no second one for the same subject (live 2026-12-20: two cards for one
+        topic)."""
         async with self.sm() as db:
             found = await db.scalar(
                 select(TurnFiling.id)
@@ -896,6 +899,7 @@ class TurnFilings:
                     TurnFiling.conversation_id == conversation_id,
                     TurnFiling.state == PROPOSED,
                     ProjectChangeSet.status == "pending",
+                    *([TurnFiling.message_id < before] if before is not None else []),
                 )
                 .limit(1)
             )

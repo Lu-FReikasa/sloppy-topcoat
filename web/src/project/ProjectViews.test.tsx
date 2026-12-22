@@ -37,7 +37,7 @@ const TASKS: ProjectNode[] = [
 ];
 
 async function open(api: ReturnType<typeof fakeApi>) {
-  render(<ProjectPage api={api as unknown as ApiClient} />);
+  render(<ProjectPage api={api as unknown as ApiClient} planning />);
   fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
   await screen.findByRole("heading", { name: "Topcoat", level: 2 });
 }
@@ -149,6 +149,7 @@ describe("ProjectPage views", () => {
       next_after: null,
     });
     await open(api);
+    fireEvent.click(screen.getByRole("button", { name: /^View/ }));
     fireEvent.change(screen.getByLabelText("Saved views"), {
       target: { value: "v1" },
     });
@@ -160,7 +161,7 @@ describe("ProjectPage views", () => {
     // a board now, with the limit from the view
     expect(screen.getByRole("region", { name: "In review" })).toBeTruthy();
     expect(
-      (screen.getByLabelText("In review: WIP limit") as HTMLInputElement).value,
+      (screen.getByLabelText("In review: Column limit") as HTMLInputElement).value,
     ).toBe("2");
     fireEvent.change(screen.getByLabelText("Name of the view"), {
       target: { value: "Mine" },
