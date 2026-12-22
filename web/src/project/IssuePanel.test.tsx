@@ -90,7 +90,7 @@ describe("the person gives the plan (Plan vorgeben)", () => {
       steps: [
         {
           path: "web/src/project/ListView.tsx",
-          anchor: "hasChildren: boolean;",
+          symbol: "ListView",
           do: "childCount",
         },
       ],

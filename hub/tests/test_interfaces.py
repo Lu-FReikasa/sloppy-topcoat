@@ -145,9 +145,8 @@ PLAN = json.dumps(
         "steps": [
             {
                 "path": SERVICE,
-                "anchor": "        return parse(node)",
+                "symbol": "FixService.wake",
                 "do": "ask the waker first",
-                "after": [],
             }
         ],
         "test": {"path": "hub/tests/test_svc_wake.py", "do": "the waker is asked"},
