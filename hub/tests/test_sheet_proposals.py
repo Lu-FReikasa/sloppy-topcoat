@@ -379,7 +379,16 @@ def test_a_save_by_hand_at_the_moment_of_the_click_is_not_overwritten(client: Te
     async def both() -> dict:
         async with sm() as db:  # the save by hand holds the row, not committed yet
             await SheetStore(db, DEV_ADMIN_ID).update(sheet, text=SONG.replace("Welt", "Leute"))
-            click = asyncio.create_task(sp.apply(sm, DEV_ADMIN_ID, dict(p.input)))
+            click = asyncio.create_task(
+                sp.apply(
+                    sm,
+                    DEV_ADMIN_ID,
+                    dict(p.input),
+                    reason=p.reason,
+                    proposal_id=p.id,
+                    task_id=p.task_id,
+                )
+            )
             await asyncio.sleep(0.3)
             await db.commit()
         return await click

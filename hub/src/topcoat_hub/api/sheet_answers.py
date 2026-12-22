@@ -4,7 +4,7 @@ research jobs and a comparison of two sheets.
 A sheet's ``view`` is the rendered sheet (``sheets.render.render``: sections, lines, chords per
 instrument) and stays a loose map, like the ``against`` of a comparison (a sheet or a source)."""
 
-from typing import Any
+from typing import Any, Literal
 
 from topcoat_hub.api.answers import Answer
 
@@ -19,6 +19,7 @@ class SheetSummary(Answer):
     capo_view: bool
     view_transpose: int
     version_note: str
+    version: int
     sources: int
     report_id: str | None
     updated_at: str | None
@@ -27,6 +28,46 @@ class SheetSummary(Answer):
 
 class SheetList(Answer):
     sheets: list[SheetSummary]
+
+
+class TrashedSheet(SheetSummary):
+    deleted_at: str
+
+
+class SheetTrash(Answer):
+    sheets: list[TrashedSheet]
+
+
+class SheetVersion(Answer):
+    """One version of a sheet: what it said (the text only in :class:`SheetVersionOut`), who wrote
+    it, when and why."""
+
+    number: int
+    title: str
+    artist: str
+    key: str | None
+    capo: int
+    version_note: str
+    author: Literal["person", "agent", "research", "restore", "hub"]
+    reason: str
+    restored_from: int | None
+    conversation_id: str | None
+    message_id: int | None
+    proposal_id: str | None
+    at: str
+
+
+class SheetHistory(Answer):
+    versions: list[SheetVersion]
+
+
+class SheetVersionOut(SheetVersion):
+    """A version with its text and the lines that differ from the version ``against`` (a unified
+    diff; the first version is compared with nothing)."""
+
+    chordpro: str
+    against: int | None
+    diff: list[str]
 
 
 class SheetSource(Answer):
