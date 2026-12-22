@@ -32,14 +32,21 @@ import re
 import shutil
 import time
 import uuid
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 
-from topcoat_hub import build_info, code_symbols, draft_checks, failure_print, fix_selftest
+from topcoat_hub import (
+    build_info,
+    code_symbols,
+    draft_checks,
+    failure_print,
+    fix_selftest,
+    ruff_fix,
+)
 from topcoat_hub.agent_tests import ENDED_WITHOUT_RESULT
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.gateway import may_wake
@@ -643,12 +650,17 @@ def verbatim(text: str, old: str) -> str | None:
     return exact + "\n" if old.endswith("\n") else exact
 
 
+# a string whose prefix does nothing: an f-string without a placeholder, u"…"
+_IDLE_PREFIX = re.compile(r"""[fF][rR]?["'][^{]*$|[uU]["']""")
+
+
 def mended(old: str, new: str) -> str:
     """``new`` with each line restored that is a line of ``old`` with one to three of its first
     non-space characters lost, when that line of ``old`` is not in ``new`` otherwise. Live
     2026-11-21 (issue 2.10): a step that deleted a function kept the comment line below it as
     ``** The nodes …`` instead of ``/** The nodes …``, and the GUI did not parse. A line changed on
-    purpose does not lose its first characters only."""
+    purpose does not lose its first characters only, but for a string prefix that did nothing (ruff
+    F541, UP025: put back, each check of the draft took it out again with one more edit)."""
     old_lines = old.splitlines()
     new_lines = new.splitlines()
     kept = set(new_lines)
@@ -665,6 +677,7 @@ def mended(old: str, new: str) -> str:
                     and orig.endswith(line.lstrip())
                     and line.lstrip() == body[lost:]
                     and not body[:lost].isspace()
+                    and not (lost == 1 and _IDLE_PREFIX.match(body))
                     and line[: len(line) - len(line.lstrip())] in (indent, "")
                 ):
                     line = orig
@@ -811,6 +824,39 @@ def compact_edits(
             return None
         if before != now:
             out.append(_one_edit(path, before, now))
+    return out
+
+
+async def _ruff_fixed(
+    edits: list[dict[str, str]],
+    new_files: list[dict[str, str]],
+    done: dict[str, str],
+    live: Mapping[str, str | None],
+) -> list[dict[str, str]]:
+    """The draft with ruff's safe fixes and its format (#983): a new file gets them in its text, an
+    edited one as one more edit. ``done`` holds the files as the draft leaves them and is kept in
+    step. A file whose live text ruff would change too is left alone: only the draft's own lines
+    are the draft's to mend."""
+    out = list(edits)
+    new = {f["path"]: f for f in new_files}
+    for path, text in list(done.items()):
+        if path in new:
+            better = await ruff_fix.fixed(path, draft_checks.tidy(path, text)[0])
+            new[path]["content"] = done[path] = better
+            continue
+        before = live.get(path)
+        better = await ruff_fix.fixed(path, text)
+        if better == text or before is None or await ruff_fix.fixed(path, before) != before:
+            continue
+        edit = _one_edit(path, text, better)
+        if (
+            text.count(edit["old"]) == 1
+            and not code_symbols.MASKED.search(edit["old"] + edit["new"])
+            # an edit the next check would write otherwise (check_edits) is not one to keep
+            and mended(edit["old"], edit["new"]) == edit["new"]
+        ):
+            out.append(edit)
+            done[path] = better
     return out
 
 
@@ -1245,6 +1291,8 @@ class FixService:
                 new_files[:] = [f for f in new_files if f["path"] not in unused]
                 done = {p: t for p, t in done.items() if p not in unused}
                 log.info("fix check: new file(s) nothing imports left out: %s", ", ".join(unused))
+
+            edits = await _ruff_fixed(edits, new_files or [], done, files)
 
             async def read_more(more: list[str]) -> dict[str, str | None]:
                 return await self.read_live(user_id, more)
