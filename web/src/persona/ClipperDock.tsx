@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient, ChatEvent } from "../api/client";
 import { asOrder, minSteps, progressOf, stepsAfter, StepBar, summarize } from "../chat/ActivityTimeline";
 import { Markdown } from "../chat/Markdown";
+import { OriginList } from "../chat/OriginList";
 import { PreparedChanges } from "../chat/PreparedChanges";
 import { requestOpen } from "../layout/intent";
 import type { PropValue } from "../layout/types";
@@ -388,6 +389,7 @@ export function ClipperDock({
             {s.bubbles.map((b) => (
               <li key={b.id} className={`clipper-pixel-line is-${b.who}${b.failed ? " is-failed" : ""}`}>
                 {b.who === "clipper" ? <Markdown text={b.text} /> : b.text}
+                {b.origins && <OriginList origins={b.origins} />}
               </li>
             ))}
             {s.running && s.answer && (

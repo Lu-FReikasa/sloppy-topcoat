@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from topcoat_hub.handover import HandoverService
     from topcoat_hub.identity import IdentityService
     from topcoat_hub.incognito import IncognitoService
+    from topcoat_hub.infra_map_service import InfraMapService
     from topcoat_hub.inventory import InventoryService
     from topcoat_hub.issue_fixes import FixService
     from topcoat_hub.knowledge import KnowledgeService
@@ -116,6 +117,7 @@ class Services(State):
     memory: MemoryService
     knowledge: KnowledgeService
     inventory: InventoryService
+    infra_map: InfraMapService  # D154
     identity: IdentityService
     topcoat_self: TopcoatService
     devrepos: DevRepoStore

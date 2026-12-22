@@ -1,4 +1,5 @@
-import type { ChatMessage, ConversationDetail, ReportCard } from "../types";
+import type { AnswerOrigin, ChatMessage, ConversationDetail, ReportCard } from "../types";
+import { originsOf } from "./OriginList";
 import { formatFull } from "./time";
 
 /** The words the export needs, from the catalogue (so the file is in the user's language). */
@@ -11,6 +12,9 @@ export interface ExportLabels {
   impact: string;
   rollback: string;
   incomplete: string;
+  /** What a line of origins is about ("Checked just now"), and "+3 more". */
+  origin: (origin: AnswerOrigin) => string;
+  more: (n: number) => string;
 }
 
 function reportText(card: ReportCard, l: ExportLabels): string {
@@ -39,7 +43,12 @@ function body(m: ChatMessage, l: ExportLabels): string | null {
   if (m.kind === "progress") return null; // a transient line, not part of the conversation
   if (m.kind === "report" && m.report) return reportText(m.report, l);
   const text = m.content.trim();
-  return text === "" ? null : text;
+  if (text === "") return null;
+  const origins = originsOf(m).map((o) => {
+    const items = [...o.items, ...(o.more > 0 ? [l.more(o.more)] : [])].join(" · ");
+    return `- ${l.origin(o)}${items ? `: ${items}` : ""}`;
+  });
+  return origins.length > 0 ? `${text}\n\n${origins.join("\n")}` : text;
 }
 
 /** The conversation as Markdown: a title, then every message under who wrote it and when. Only

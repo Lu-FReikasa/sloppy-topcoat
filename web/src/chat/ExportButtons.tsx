@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ConversationDetail } from "../types";
 import { conversationToMarkdown, exportFileName, type ExportLabels } from "./exportMarkdown";
+import { originLabel } from "./OriginList";
 
 /** "Export" menu of the open conversation: copy or download it as Markdown. Nothing leaves the
  *  browser. */
@@ -20,6 +21,8 @@ export function ExportButtons({ conversation }: { conversation: ConversationDeta
       impact: t("export.impact"),
       rollback: t("export.rollback"),
       incomplete: t("export.incomplete"),
+      origin: (o) => originLabel(t, o),
+      more: (n) => t("origins.more", { n }),
     };
     return conversationToMarkdown(conversation, labels, i18n.language, t("chat.untitled"));
   }

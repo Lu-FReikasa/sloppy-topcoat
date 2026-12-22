@@ -1289,10 +1289,14 @@ class MessageService:
             )
         spec = node.payload or {}
         steps = "\n".join(f"- {s}" for s in spec.get("steps") or [])
-        await person.create_node(
+        task = await person.create_node(
             user_id, node.project_id, kind="task", title=str(spec.get("title", node.title))[:200],
             body=f"{spec.get('why', '')}\n\n{steps}".strip(),
         )  # fmt: skip
+        async with self.store._sessionmaker() as db:
+            screen = await screen_reads.nodes_marked(db, user_id, node.project_id)
+        if screen is None or node.id in screen:  # the task has the proposal's words (D131)
+            await self._mark_node(user_id, task)
         return await person.set_message_state(
             user_id, node.id, "accepted", reason="accepted by the person"
         )

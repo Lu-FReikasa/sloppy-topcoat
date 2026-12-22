@@ -28,10 +28,25 @@ type installedReporter interface{ Installed() bool }
 // transcriberSource is the capability that carries the speech-to-text engine.
 type transcriberSource interface{ Transcriber() voice.Transcriber }
 
-// hookVoice tells a new dialogue engine how to free the GPU and when to send the inventory.
+// hookVoice tells a new dialogue engine how to free the GPU, and both voice engines when to send the
+// inventory: a state change of the dialogue, or extra voices whose installation ended.
 func (a *Agent) hookVoice(reg *capability.Registry) {
 	if reg == nil {
 		return
+	}
+	report := func() {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			a.sendInventory(ctx)
+		}()
+	}
+	if c, ok := reg.Get(CapVoiceSpeak); ok {
+		if src, ok := c.(speakerSource); ok {
+			if h, ok := src.Speaker().(interface{ SetChanged(func()) }); ok {
+				h.SetChanged(report)
+			}
+		}
 	}
 	c, ok := reg.Get(CapVoiceDialogue)
 	src, isSrc := c.(dialogueSource)
@@ -39,13 +54,7 @@ func (a *Agent) hookVoice(reg *capability.Registry) {
 		return
 	}
 	if w, ok := src.Dialoguer().(warmEngine); ok {
-		w.SetHooks(a.giveGPUToVoice, func() {
-			go func() { // a state change of the dialogue: the Maschinen page shows what runs now
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				defer cancel()
-				a.sendInventory(ctx)
-			}()
-		})
+		w.SetHooks(a.giveGPUToVoice, report)
 	}
 }
 
@@ -53,6 +62,13 @@ func (a *Agent) hookVoice(reg *capability.Registry) {
 // made a new engine): the new one cannot see it, so it would start a second model on the card and
 // let the node reload its residents next to it.
 func closeVoice(reg *capability.Registry) {
+	if c, ok := reg.Get(CapVoiceSpeak); ok { // the processes of the extra voices
+		if src, ok := c.(speakerSource); ok {
+			if cl, ok := src.Speaker().(interface{ Close() }); ok {
+				cl.Close()
+			}
+		}
+	}
 	c, ok := reg.Get(CapVoiceDialogue)
 	src, isSrc := c.(dialogueSource)
 	if !ok || !isSrc {
