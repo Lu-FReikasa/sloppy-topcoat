@@ -15,7 +15,7 @@ import (
 // (TOPCOAT_UNRAID_EMHTTP). A slow share was a guess before: whether a parity check, a rebuild or the
 // mover runs, and which disk is hot, slow or has errors, could not be read at all.
 //
-// var.ini also holds a CSRF token, the licence GUID and the owner of the licence: only the fields
+// var.ini also holds a CSRF token, the license GUID and the owner of the license: only the fields
 // named below are read, nothing else of the file leaves the node.
 // UNVERIFIED on real hardware: the meaning of the diskload.ini columns (taken as read and write
 // bytes per second, then cumulative reads and writes) and the unit of mdResyncDb (KiB).
@@ -105,7 +105,7 @@ func unraidResync(arr map[string]any) map[string]any {
 func unraidArray(o Options) fn {
 	return fn{
 		name: "unraid.array",
-		desc: "The Unraid array of this host as its web UI shows it: array state, a running parity check or rebuild with progress and speed, the last check (time, errors), whether the mover runs, and per disk its state, colour, temperature, read/write/error counts, spun down, fill level and current read/write rate. Start here when shares are slow.",
+		desc: "The Unraid array of this host as its web UI shows it: array state, a running parity check or rebuild with progress and speed, the last check (time, errors), whether the mover runs, and per disk its state, color, temperature, read/write/error counts, spun down, fill level and current read/write rate. Start here when shares are slow.",
 		schema: `{"type":"object","additionalProperties":false,"properties":{` +
 			`"disk":{"type":"string","maxLength":32,"description":"only this disk (e.g. disk1, parity, cache)"}}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
