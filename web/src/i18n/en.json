@@ -1932,10 +1932,9 @@
       "current": "Current",
       "stale": "Old",
       "offline": "Offline: last known",
-      "never": "Not read yet",
-      "unavailable": "Not offered"
+      "never": "Not read yet"
     },
-    "unavailable": "This node does not offer the inventory: {{reason}}",
+    "unavailable": "{{name}} does not offer an inventory",
     "offlineLastKnown": "The node is not connected. What is shown is the last known state, it may have changed.",
     "staleNotice": "The last look is old. What is shown may have changed since.",
     "sectionFailed": "{{section}} could not be read at the last look ({{reason}}). The list shows what was known before.",

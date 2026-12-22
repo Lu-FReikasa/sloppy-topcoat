@@ -87,10 +87,23 @@ describe("InventoryPage", () => {
     expect(screen.getByTestId("inventory-container").textContent).toContain("plex");
   });
 
-  it("explains a node that does not offer the inventory", async () => {
-    show([node({ status: "unavailable", error: "inventory.snapshot is not switched on for this node", collected_at: null, age_seconds: null, current: false, containers: [], services: [], compose: [] })]);
-    expect((await screen.findByTestId("inventory-unavailable")).textContent).toContain("not switched on");
-    expect(screen.getByTestId("inventory-verdict").textContent).toBe("Nicht angeboten");
+  it("names a node without an inventory in one line below the others, without the hub's English reason", async () => {
+    const none = { status: "unavailable", error: "inventory.snapshot is not switched on for this node", collected_at: null, age_seconds: null, current: false, containers: [], services: [], compose: [] } as const;
+    const mock = show(
+      [node({ ...none, node: { id: "n0", name: "alpha" }, containers: [], services: [], compose: [] }), node()],
+      { "POST /api/inventory/nodes/n0/refresh": node({ node: { id: "n0", name: "alpha" } }) },
+    );
+    const line = await screen.findByTestId("inventory-unavailable");
+    expect(line.textContent).toContain("alpha bietet kein Inventar an");
+    expect(line.textContent).not.toContain("not switched on");
+    const card = screen.getByTestId("inventory-node");
+    expect(card.textContent).toContain("vm-docker1");
+    expect(card.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // once an admin switched it on, the node can still be read at once and becomes a card
+    fireEvent.click(within(line).getByRole("button", { name: "Jetzt lesen" }));
+    await waitFor(() => expect(screen.getAllByTestId("inventory-node")).toHaveLength(2));
+    expect(screen.queryByTestId("inventory-unavailable")).toBeNull();
+    expect(mock.calls.some((c) => c.url === "/api/inventory/nodes/n0/refresh")).toBe(true);
   });
 
   it("reads a node on demand", async () => {
