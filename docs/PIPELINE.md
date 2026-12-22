@@ -82,6 +82,8 @@ A draft that does not fit the code, or a red workshop test after "Übernehmen un
 by itself (`issue_fixes.next_draft`), with what went wrong and the code at the failing place. It stops, and tells the
 person through the inbox, after `AUTO_RETRIES` (2) failed drafts in a row, or when the same failure comes twice
 (`failure_print.py`). The next drafts keep the model the person pinned *(#278)*.
+There is one open notice per issue: a later stop takes the place of the one before, and it goes by itself once the
+issue is closed, a newer draft exists or the person discarded the failed one (`inbox.settle_stopped`).
 
 A red draft that was whole is not planned anew but **repaired round by round** (`issue_repair`, `fix_repair.py`):
 up to `REPAIR_ROUNDS` (5) red whole drafts in a row (refused plans before them do not count), stopping when the same
