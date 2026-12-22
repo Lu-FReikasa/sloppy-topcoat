@@ -485,6 +485,19 @@ their `*.onnx.json`, placed by hand or downloaded with `models.download` and `ta
 written for that binary (before 2026-11-17, e.g. `a60bfb135881`): newer voice configs use phonemes it
 cannot read.
 
+**Extra voices** (additive). `config.tools.voice.extra_voices: ["pokka", "tinyvoca"]` installs speech engines next to
+Piper; `voice.speak` then takes their voices as well (`pokka-de`, `pokka-en-gb-f`, ..., `tinyvoca-f01`,
+`tinyvoca-f01-fast` (the same voice 15 % faster), `tinyvoca-f02`, `tinyvoca-m10`) and the inventory lists them once they
+are installed. Piper's first voice stays the node's default. The engines exist only as Python packages, so the node
+sets up a private environment for each below `<data dir>/runtime-voice/extra`: a pinned uv build, its own Python, wheels
+only, from a lock file with hashes that is compiled into the node; the model files come from one pinned Hugging Face
+commit and are checked by SHA-256 (`<data dir>/voice-models/extra`). The hosts are `github.com`, `pypi.org`,
+`files.pythonhosted.org`, `download.pytorch.org` and `huggingface.co`; nothing but the download requests goes out, and
+the running engine is offline. An engine runs as **one resident process** that speaks JSON lines on stdin and stdout (**no
+socket, no port**), starts with the first text and stops after 10 minutes without one. Pokka
+often says a short sentence several times; the worker keeps the first whole saying (it is cut at the long pause after it). The model of `tinyvoca` is
+*Kartoffel-TinyVoca-Small* by Sebastian Bodza (CC-BY-4.0), that of `pokka` is `bgub/pokka` (Apache-2.0).
+
 ### Live dialogue (D127, #250)
 `config.tools.voice.dialogue {enabled, device?: auto|gpu|cpu|<device name>}` (with `tools.voice.enabled`) adds the
 capability `voice.dialogue`, assigned per node like every capability. It is **not invoked**: a conversation with a
@@ -1381,6 +1394,7 @@ starts or its config changes: restart the node after editing it. The new names a
 | `omada.events` / `omada.audit_logs` / `omada.alerts` | `site?`, `limit?`, `match?`, `since?` (default 1d), `until?` | as above plus `since`, `until`; the window goes to the controller as `filters.timeStart/timeEnd` |
 | `match` (every list) | text, alternatives with `\|`, any case; a MAC with colons is also looked for with dashes | the list is read page by page (at most 3000 rows); only rows with a string field containing the text: `matched`, `scanned`, a `note` when nothing matched |
 | `omada.firmware` | `site?`, `device_mac` | the latest firmware the controller knows for that device |
+| `omada.topology` | `site?` | `devices[]` (mac, name, type, model, clients, `uplink {mac, port?, speed_mbit?}`; an uplink whose other end the controller does not list keeps its mac), `networks[]` (name, vlan), `profiles[]` (name, `native_vlan?`, `tagged_vlans[]`), `ports[]` (switch, port, name, profile), `notes[]`: the parts that could not be read. Subnets are left out: the controller only knows them when it is also the router. `GET /openapi/v2/{omadacId}/sites/{siteId}/topology`, `lan-networks`, `lan-profiles`, `switches/{mac}` (5.15) |
 | `github.read` | the hub's own GitHub tool's input, unchanged: `what` (prs/pr/pr_files/pr_comments/pr_checks/issues/issue/file/commits/branches/search_code), `repo?`, `number?`, `state?`, `path?`, `ref?`, `query?`, `find?`, `page?`, `start_line?`, `end_line?` | the hub tool's answer, unchanged (`repo`, `note`: texts are data; the shaped PRs, issues, file text, commits, branches or hits); secret-looking text and every configured token masked |
 
 Uptime Kuma: `GET /metrics`, HTTP basic auth with any user name and the API key as the password,
@@ -1635,6 +1649,10 @@ Hub API (read-only): `GET /api/inventory`, `GET /api/inventory/nodes/{id}`,
 `read_at`, and the rows (`containers`, `services`, derived `compose`) with `state`, `since`, `gone`.
 The chat's tool `inventory.list {query?, kind?, node?, state?, include_gone?, limit?}` reads the same
 store and never asks a node; its answer lists `caveats` for nodes that are offline, stale or not read.
+
+The infrastructure map (D154, admin only): `GET /api/infra-map` answers from the last good reads,
+`POST /api/infra-map/refresh` reads `omada.topology`, `omada.devices` and `omada.clients` first (at most once per 20 s).
+`sources[]` says per part `ok|stale|failed|offline|never|switched_off|not_offered` and how old it is.
 
 ### Signed updates (E2-06, ARCHITECTURE D50)
 Only the maintainer's signing key makes a build installable; the hub distributes, the node and the

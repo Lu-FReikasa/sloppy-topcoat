@@ -1,7 +1,8 @@
 /** Clipper at a window (the desktop plan, phase 5a): the conversation as speech bubbles. This file
  *  is the arithmetic: which event of the hub's answer stream makes which bubble, and Clipper's mood. */
 import type { ChatEvent } from "../api/client";
-import type { ActivityItem, ChatMessage } from "../types";
+import type { ActivityItem, AnswerOrigin, ChatMessage } from "../types";
+import { originsOf } from "../chat/OriginList";
 import { APPLICATIONS, DEFAULT_APPLICATION } from "../chat/applications";
 import type { Mood } from "./figures";
 
@@ -9,6 +10,8 @@ export interface Bubble {
   id: string;
   who: "me" | "clipper";
   text: string;
+  /** Where the statements of an answer come from, listed under it. */
+  origins?: AnswerOrigin[];
   failed?: boolean;
 }
 
@@ -100,6 +103,7 @@ export function bubblesOf(messages: readonly ChatMessage[]): Bubble[] {
         id: `m${m.id}`,
         who: m.role === "user" ? ("me" as const) : ("clipper" as const),
         text: m.content,
+        origins: originsOf(m),
         failed: m.status === "error",
       })),
   );
@@ -189,7 +193,13 @@ export function dockReduce(s: DockState, a: DockAction): DockState {
             last: ev.message.status === "error" ? "error" : "done",
             bubbles: keep([
               ...s.bubbles,
-              { id: nextId(), who: "clipper", text: ev.message.content || s.answer, failed: ev.message.status === "error" },
+              {
+                id: nextId(),
+                who: "clipper",
+                text: ev.message.content || s.answer,
+                origins: originsOf(ev.message),
+                failed: ev.message.status === "error",
+              },
             ]),
           };
         case "stopped":
