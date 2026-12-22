@@ -36,6 +36,7 @@ from typing import Any, Protocol
 from topcoat_hub import decompose as dc
 from topcoat_hub import project_scope
 from topcoat_hub.project_mandates import WORKSHOP, active
+from topcoat_hub.task_run import run_of
 
 log = logging.getLogger(__name__)
 
@@ -91,9 +92,10 @@ def scope_text(number: str, title: str, repo: str, language: str = "de") -> str:
 # --- the sub-task in its node -------------------------------------------------------------------
 
 
-def run_for(sub: dc.Subtask) -> dict[str, Any]:
+def run_for(sub: dc.Subtask, large: Any) -> dict[str, Any]:
     """How a sub-task's node is run (task_run.py): research and the person's layers write a
-    report, the others are investigated as an issue of Development."""
+    report, the others are investigated as an issue of Development; each on the models the person
+    chose for the ``large`` task (#985)."""
     if sub.layer == "research":
         run: dict[str, Any] = {"application": "research", "result": ["Bericht"]}
     elif sub.layer in PERSON_LAYERS:
@@ -102,6 +104,8 @@ def run_for(sub: dc.Subtask) -> dict[str, Any]:
         run = {"application": "dev", "program": "issue_investigate", "result": ["Diagnose"]}
     if sub.files:
         run["files"] = list(sub.files)
+    if models := run_of(large).models:
+        run["models"] = dict(models)
     return run
 
 
@@ -534,7 +538,7 @@ class Coordinator:
                 title=s.title or s.id,
                 body=body_of(s, large.number, replanned=replanned),
                 parent_id=large.id,
-                fields={"run": run_for(s)},
+                fields={"run": run_for(s, large)},
                 depends_on=[ids[d] for d in s.depends_on if d in ids],
             )
             ids[sid] = node.id
@@ -623,11 +627,13 @@ class Coordinator:
         """Ask ``decompose`` once for the branch below ``failed``; close the old nodes and file the
         new ones. False when the answer does not pass the check."""
         branch = branch_ids(items, failed.spec.id)
-        kept = {i.spec.id: i.node.id for i in items if i.spec.id not in branch}
+        stay = [i for i in items if i.spec.id not in branch]
+        kept = {i.spec.id: i.node.id for i in stay}
         hint = replan_hint(items, branch, why)
         task = f"{large.title}\n\n{large.body}"
         out = await dc.decompose(ask, read, task, "", self.contract, hint=hint,
-                                 outside=set(kept), taken={i.spec.id for i in items})  # fmt: skip
+                                 outside={i.spec.id: i.spec for i in stay},
+                                 taken={i.spec.id for i in items})  # fmt: skip
         if out.decomposition is None:
             return False
         for i in items:
@@ -697,6 +703,6 @@ def operations(
         ops.append({
             "op": "create_node", "local": local[sid], "kind": "task", "title": s.title or s.id,
             "body": body_of(s, large.number), "parent": str(large.id), "depends_on": deps,
-            "run": run_for(s),
+            "run": run_for(s, large),
         })  # fmt: skip
     return ops
