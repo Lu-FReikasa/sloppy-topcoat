@@ -97,8 +97,11 @@ click) is always planned anew: a repair changes the draft it is given, and that 
 
 **The workshop's own faults are not the draft's.** A node that is away, asleep or too slow, unsaved changes in the
 workshop, too many test runs at once, or a run whose database did not start leaves the draft waiting with the reason
-(`infra: ...`); no model is asked and nothing is counted. A workshop that a restart left in the middle of a draft or a
-try goes back to the live code at the next connect or draft, unless it holds changes that are not that draft's.
+(`infra: ...`); no model is asked and nothing counts as a failed draft. Each try has a branch of its own
+(`...-2`, `...-3`). With a self-test scope the draft is tried again when a node connects and when another draft got
+through. A test run that broke off (silent or running too long, lost with the node, no database) can also be the draft's
+doing, so after three such runs the draft waits for a click. A workshop that a restart left in the middle of a draft or
+a try goes back to the live code at the next connect or draft, unless it holds changes that are not that draft's.
 
 A repair may also extend an existing test file that the failure names (a fake that must learn what the change asks of
 it), as long as no assertion goes. A new service class that nothing outside the tests builds is refused before any run
