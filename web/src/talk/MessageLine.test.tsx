@@ -64,12 +64,12 @@ describe("MessageLine", () => {
     expect(document.activeElement).toBe(more);
   });
 
-  it("shows the time and the number of the message", () => {
+  it("shows the time, and no number of the database", () => {
     setup();
     expect(document.querySelector("time")?.getAttribute("datetime")).toBe(
       "2026-10-23T18:36:20Z",
     );
-    expect(screen.getByText("#1692")).toBeTruthy();
+    expect(screen.queryByText("#1692")).toBeNull();
   });
 
   it("copies the reference the hub signed for this message", async () => {

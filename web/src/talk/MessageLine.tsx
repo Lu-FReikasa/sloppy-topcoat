@@ -64,7 +64,6 @@ export function MessageLine({
   return (
     <div className="message-line">
       <MessageTime at={message.created_at} />
-      <span className="message-number">#{message.id}</span>
       {children}
       {/* Escape on "⋯" or on what it opens closes them and gives the focus back to "⋯". In the desktop
           overlay Esc is the client's key; while they are open and the focus is on one of them it
