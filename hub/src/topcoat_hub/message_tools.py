@@ -641,20 +641,10 @@ class MessageTools:
 
     async def _sheet_edit_of(self, caller: Caller) -> bool:
         """Whether this run proposed a change to a chord sheet (a card that waits for the click)."""
-        from topcoat_hub.models import AgentProposal
-        from topcoat_hub.sheet_proposals import SHEET_EDIT
+        from topcoat_hub import sheet_proposals
 
         async with self.sm() as db:
-            found = await db.scalar(
-                select(func.count())
-                .select_from(AgentProposal)
-                .where(
-                    AgentProposal.user_id == caller.user_id,
-                    AgentProposal.task_id == caller.task_id,
-                    AgentProposal.kind == SHEET_EDIT,
-                )
-            )
-        return bool(found)
+            return await sheet_proposals.carded(db, caller.user_id, caller.task_id)
 
     async def run_tool(
         self, caller: Caller, capability: str, tool_input: dict[str, Any]
