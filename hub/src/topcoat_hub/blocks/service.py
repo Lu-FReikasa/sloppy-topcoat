@@ -844,6 +844,8 @@ class LiveBlockRun:
     # taken off the person's list by hand (#622); still found by id until its time is up, so a
     # chat that watches it still writes its report line
     hidden: bool = False
+    # ended by :meth:`BlockService.stop`, not by the hub going down (which leaves the same status)
+    stopped: bool = False
 
     @property
     def result(self) -> RunResult:
@@ -1027,6 +1029,7 @@ class BlockService:
         run = self.get(user_id, run_id)
         if run is None or run.finished or run.task is None:
             return False
+        run.stopped = True
         run.task.cancel()
         await asyncio.wait({run.task}, timeout=wait)
         return True

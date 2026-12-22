@@ -477,6 +477,17 @@ decision goes to the route of the thing's own card, with that route's checks (D1
 
 `GET /api/overview/count` returns `{"waiting": n}`, the length of that same list.
 
+`GET /api/overview/running?language=` returns what runs now (`overview_running.py`), asked for every
+few seconds by the open page:
+
+- **`running`**: the person's own work: `task` (an agent task; a coordinator with its checks is one),
+  `program` (a research or another block program), `fix` (applied, tested or rolled out), `digest`
+  (notes from chats). `nodes` are the machines it works on. When it waits, `reason` says for what:
+  `node` (a place on one machine, `ahead` before it), `pool` (the first free of `nodes`) or `machine`.
+  `stop` names what ends it (`task`: `/api/agent/tasks/{id}/cancel`, `program`:
+  `/api/research/runs/{id}/stop`), null when it cannot be ended from here.
+- **`machines`**: one line per compute node (state, loaded models, busy) for an admin, else empty.
+
 Titles come from `overview_titles.py` in the person's language (their setting, else `language`): what
 a click does ("Hold the Line: remove 3 lines"), never an internal name. An entry of a confidential
 Akte says only the Akte's name (D65, D138), also for an action whose run works in that Akte and for

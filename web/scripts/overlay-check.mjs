@@ -24,7 +24,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSON_ROUTES, serve, watchCsp } from "./lib/fake-hub.mjs";
-import { overviewData } from "./lib/overview-data.mjs";
+import { overviewData, runningData } from "./lib/overview-data.mjs";
 import { overlayAudit } from "./lib/overlay-audit.mjs";
 
 const require = createRequire(import.meta.url);
@@ -175,6 +175,7 @@ try {
             let body = JSON_ROUTES[path];
             if (path === "/api/me") body = { ...body, language: lang };
             if (scene.overview && path === "/api/overview") body = overviewData(lang);
+            if (scene.overview && path === "/api/overview/running") body = runningData(lang);
             if (scene.overview && path === "/api/overview/count") body = { waiting: overviewData(lang).waiting.length };
             if (path === "/api/ui/bootstrap")
               body = {
@@ -220,7 +221,7 @@ try {
             const lines = await page
               .waitForSelector(".home-line", { timeout: 5000 })
               .then(() => page.locator(".home-line").count(), () => 0);
-            if (lines < 20) problems.push(`${where}: the Overview shows ${lines} lines, at least 20 expected`);
+            if (lines < 24) problems.push(`${where}: the Overview shows ${lines} lines, at least 24 expected`);
             if (scene.unfold) await page.locator(".home-line").first().click();
             // the card has the width of its entry (a trusted card resets its own alignment)
             if (scene.unfold) {

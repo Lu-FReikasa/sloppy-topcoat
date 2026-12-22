@@ -194,6 +194,8 @@
         {"key":"home.show","kind":"button","en":"Show","de":"Zeigen"},
         {"key":"home.seen","kind":"button","en":"Seen","de":"Gesehen"},
         {"key":"home.showAkte","kind":"button","en":"Open the case","de":"Akte öffnen"},
+        {"key":"home.running","kind":"section","en":"Running now","de":"Läuft gerade"},
+        {"key":"home.stop","kind":"button","en":"Stop","de":"Stopp"},
         {"key":"home.done","kind":"section","en":"Done","de":"Fertig"},
         {"key":"home.allRead","kind":"button","en":"Mark all as read","de":"Alle als gelesen markieren"},
         {"key":"home.showAll","kind":"button","en":"Show all {{count}}","de":"Alle {{count}} zeigen"},
