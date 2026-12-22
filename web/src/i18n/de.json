@@ -1917,6 +1917,87 @@
     "pushChange": "Änderung in {{name}} prüfen und pushen",
     "pushReadOnly": "{{name}} ist schreibgeschützt: Setz den Modus unter Repositories auf test-branch, um zu pushen."
   },
+  "infra": {
+    "backToList": "Node-Liste",
+    "title": "Infrastruktur-Karte",
+    "view": "Ansicht",
+    "views": {
+      "cabling": "Verkabelung",
+      "hosts": "Hosts und VMs",
+      "networks": "Netze"
+    },
+    "refresh": "Jetzt einlesen",
+    "filter": "Ein VLAN hervorheben",
+    "loadError": "Die Karte konnte nicht geladen werden: {{message}}",
+    "empty": "Es wurde noch nichts eingelesen.",
+    "noSource": "Kein verbundener Node bietet die Omada-Anbindung an, deshalb fehlen Verkabelung und Clients.",
+    "part": {
+      "topology": "Verkabelung und VLANs",
+      "devices": "Switches und Access Points",
+      "clients": "Clients"
+    },
+    "source": {
+      "not_offered": "{{part}}: Der Stand von Node {{node}} kennt {{capability}} noch nicht. Eine Aktualisierung des Nodes bringt es mit.",
+      "switched_off": "{{part}}: {{capability}} ist für Node {{node}} nicht eingeschaltet. Das geht auf der Seite des Nodes.",
+      "offline": "{{part}}: Node {{node}} ist nicht verbunden.",
+      "failed": "{{part}}: konnte nicht gelesen werden ({{reason}}).",
+      "stale": "{{part}}: Der letzte Stand ist alt."
+    },
+    "lastKnown": "{{part}}: Stand von vor {{minutes}} Minuten.",
+    "truncated": "{{part}}: Die Liste ist länger als eine Antwort, es fehlen Einträge.",
+    "note": "Omada: {{note}}",
+    "kind": {
+      "switch": "Switch",
+      "ap": "Access Point",
+      "gateway": "Router",
+      "controller": "Netzwerk-Controller",
+      "host": "Rechner",
+      "vm": "VM",
+      "container": "Container",
+      "client": "Client"
+    },
+    "state": {
+      "online": "Online",
+      "offline": "Offline",
+      "unknown": "Nicht bekannt, ob es läuft"
+    },
+    "port": "Port {{port}}",
+    "wifi": "WLAN",
+    "unknownHost": "Host an Port {{port}}",
+    "clients": "Clients: {{count}}",
+    "overWifi": "über WLAN",
+    "overCable": "über Kabel",
+    "unplaced": "Anschluss nicht bekannt",
+    "unplacedHint": "Ausgeschaltet oder vom Controller nicht gesehen.",
+    "noHosts": "Es sind noch keine Rechner bekannt.",
+    "noAddress": "Keine Adresse bekannt",
+    "noGuests": "Keine VMs bekannt",
+    "guests": "Gäste: {{count}}",
+    "subnet": "etwa {{subnet}}",
+    "subnetUnknown": "Subnetz nicht bekannt",
+    "subnetHint": "Geschätzt aus den Adressen in diesem VLAN",
+    "members": "Mitglieder: {{count}}",
+    "details": "Details",
+    "close": "Schließen",
+    "show": "Zeigen",
+    "fact": {
+      "kind": "Art",
+      "host": "Läuft auf",
+      "ip": "IP-Adresse",
+      "mac": "MAC-Adresse",
+      "services": "Topcoat-Dienste",
+      "vlans": "VLANs",
+      "link": "Verbunden mit"
+    },
+    "profile": "Port-Profil {{name}}",
+    "inferred": "Das hat Topcoat aus der MAC-Adresse und dem Switch-Port geschlossen, niemand hat es eingetragen.",
+    "warnings": "Einen Blick wert",
+    "warning": {
+      "uplink_unknown": "{{name}} hängt an einem Gerät, das der Controller nicht auflistet ({{other}}).",
+      "vm_elsewhere": "{{name}} ist als VM auf {{other}} eingetragen, hängt aber an einem anderen Switch-Port.",
+      "address_elsewhere": "{{name}} hat die Adresse {{other}} aus einem anderen VLAN, als der Controller angibt. Bei einem Router ist das normal."
+    }
+  },
   "inventory": {
     "heading": "Inventar",
     "intro": "Was auf deinen Nodes läuft: Docker-Container, Compose-Projekte und systemd-Dienste. Der Hub liest jeden Node nach Zeitplan; jeder Block sagt, wie alt sein Stand ist. Logs lesen ändert nichts; ein Neustart läuft erst, wenn du ihn auf einer Karte bestätigst, die genau sagt, was er tut.",

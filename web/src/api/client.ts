@@ -16,6 +16,7 @@ import type {
 } from "../sheets/types";
 import type { ThemeManifest } from "../desktop/theme";
 import type { AktenBoard, TurnFiling } from "../akten/types";
+import type { InfraMapView } from "../infra/types";
 import type { WorkshopTurnResult } from "../desktop/workshop";
 import type { ProjectBatch } from "../project/types";
 import type {
@@ -3697,6 +3698,18 @@ export class ApiClient {
 
   knowledgeStatus(): Promise<KnowledgeStatus> {
     return this.request<KnowledgeStatus>("GET", "/api/knowledge/status");
+  }
+
+  // --- the infrastructure map: what hangs where (D154) -------------------------------------------
+
+  /** The map from the last good reads. */
+  infraMap(): Promise<InfraMapView> {
+    return this.request<InfraMapView>("GET", "/api/infra-map");
+  }
+
+  /** Reads the sources (read-only, at most once per few seconds), then the map. */
+  refreshInfraMap(): Promise<InfraMapView> {
+    return this.request<InfraMapView>("POST", "/api/infra-map/refresh");
   }
 
   // --- inventory: what runs on which node (E3-10) ---------------------------------------------

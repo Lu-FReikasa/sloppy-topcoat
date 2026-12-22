@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { ActivityPanel, useActivity } from "./ActivityPanel";
@@ -8,6 +8,8 @@ import { MachinesEditor } from "./MachinesEditor";
 import { isComputeNode } from "./ModelCatalogue";
 import type { MachinesView, NodeMetricPoint, NodeSummary } from "../types";
 import { usePoll } from "../data/usePoll";
+
+const InfraMap = lazy(() => import("../infra/InfraMap").then((m) => ({ default: m.InfraMap })));
 
 interface Props {
   nodes: NodeSummary[];
@@ -27,6 +29,7 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
   const [adding, setAdding] = useState(false);
   const [machines, setMachines] = useState<MachinesView | null>(null);
   const [arranging, setArranging] = useState(false);
+  const [onMap, setOnMap] = useState(false);
   const { view: activity, failed, reload } = useActivity(api);
 
   useEffect(() => {
@@ -71,6 +74,9 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
         <h1>{t("overview.heading")}</h1>
         {canAdd && api && (
           <div className="overview-actions">
+            <button type="button" onClick={() => setOnMap((v) => !v)}>
+              {t(onMap ? "infra.backToList" : "infra.title")}
+            </button>
             {machines && (
               <button type="button" onClick={() => setArranging(true)}>
                 {t("machines.arrange")}
@@ -107,41 +113,49 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
           onSaved={setMachines}
         />
       )}
-      {!loaded && !error && <p className="muted">{t("app.loading")}</p>}
-      {loaded && nodes.length === 0 && (
-        <p className="empty">{t("overview.empty")}</p>
+      {onMap && api ? (
+        <Suspense fallback={<p className="muted">{t("app.loading")}</p>}>
+          <InfraMap api={api} />
+        </Suspense>
+      ) : (
+        <>
+          {!loaded && !error && <p className="muted">{t("app.loading")}</p>}
+          {loaded && nodes.length === 0 && (
+            <p className="empty">{t("overview.empty")}</p>
+          )}
+          {computeRows.length > 0 && (
+            <section className="node-group" aria-labelledby="node-group-compute">
+              <h2 id="node-group-compute">
+                {t("overview.groupCompute")} <span className="muted">({compute.length})</span>
+              </h2>
+              <MachineTable
+                rows={computeRows}
+                metrics={metrics}
+                activity={activity}
+                api={canAdd ? api : undefined}
+                onChanged={reload}
+                caption={t("overview.groupCompute")}
+              />
+            </section>
+          )}
+          {toolsRows.length > 0 && (
+            <section className="node-group node-group-tools" aria-labelledby="node-group-tools">
+              <h2 id="node-group-tools">
+                {t("overview.groupTools")} <span className="muted">({tools.length})</span>
+              </h2>
+              <MachineTable
+                kind="tools"
+                rows={toolsRows}
+                metrics={metrics}
+                activity={activity}
+                caption={t("overview.groupTools")}
+              />
+            </section>
+          )}
+          <WaitingWork activity={activity} />
+          {activity && <ActivityPanel view={activity} />}
+        </>
       )}
-      {computeRows.length > 0 && (
-        <section className="node-group" aria-labelledby="node-group-compute">
-          <h2 id="node-group-compute">
-            {t("overview.groupCompute")} <span className="muted">({compute.length})</span>
-          </h2>
-          <MachineTable
-            rows={computeRows}
-            metrics={metrics}
-            activity={activity}
-            api={canAdd ? api : undefined}
-            onChanged={reload}
-            caption={t("overview.groupCompute")}
-          />
-        </section>
-      )}
-      {toolsRows.length > 0 && (
-        <section className="node-group node-group-tools" aria-labelledby="node-group-tools">
-          <h2 id="node-group-tools">
-            {t("overview.groupTools")} <span className="muted">({tools.length})</span>
-          </h2>
-          <MachineTable
-            kind="tools"
-            rows={toolsRows}
-            metrics={metrics}
-            activity={activity}
-            caption={t("overview.groupTools")}
-          />
-        </section>
-      )}
-      <WaitingWork activity={activity} />
-      {activity && <ActivityPanel view={activity} />}
     </section>
   );
 }
