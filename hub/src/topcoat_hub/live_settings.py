@@ -154,6 +154,13 @@ PARAMS: tuple[Param, ...] = (
         unit="ms",
     ),
     _p(
+        "voice_pronunciation",
+        "voice",
+        "bool",
+        "Respell English computing words (Backup, Terabyte, Cache) for a German Piper voice, "
+        "which reads them by German rules otherwise. The chat keeps the normal spelling.",
+    ),
+    _p(
         "research_quick_seconds",
         "research",
         "float",
