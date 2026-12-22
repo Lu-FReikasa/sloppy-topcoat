@@ -64,7 +64,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::guide::{self, Draw, Guides, Launch, Screen, Seen, Target, WindowRef};
-use crate::protocol::{Bounds, Desktop, Window};
+use crate::protocol::{Bounds, Desktop, Window, EARLY};
 use crate::rules::Rules;
 use crate::win::{control_type, describe, parse_handle, process_name, stacked, Uia};
 
@@ -283,7 +283,10 @@ impl WinScreen<'_> {
                 Some(c) => c,
                 None => {
                     let c = self.uia.private_check(&w.handle);
-                    checks.insert(w.handle.clone(), (now, c.clone()));
+                    // not decided yet: asked again on the next tick (that costs no walk)
+                    if c != EARLY {
+                        checks.insert(w.handle.clone(), (now, c.clone()));
+                    }
                     c
                 }
             };

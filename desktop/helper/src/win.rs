@@ -18,6 +18,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, Read, Write};
 use std::sync::Arc;
+use std::time::Instant;
 
 use windows::core::{w, BOOL, PCWSTR, PWSTR};
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
@@ -74,8 +75,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::guide::Guides;
-use crate::private_walk::{has_marker, Control, Unread};
-use crate::protocol::{serve, Bounds, Desktop, Element, TreeNode, Window, CLEAR, PRIVATE, UNKNOWN};
+use crate::private_walk::{has_marker, Control, FirstLooks, Unread};
+use crate::protocol::{
+    serve, Bounds, Desktop, Element, TreeNode, Window, CHROMIUM_CLASS, CLEAR, EARLY, PRIVATE,
+    UNKNOWN,
+};
 use crate::registry::{RegKey, RegValue, MAX_SUBKEYS, MAX_VALUES};
 use crate::rules::Rules;
 use crate::tree_read::{window_tree, Cached};
@@ -219,6 +223,8 @@ pub(crate) struct Uia {
     guides: Arc<Guides>,
     /// the windows asked for their tree before (Desktop::first_read)
     seen: RefCell<HashSet<String>>,
+    /// the Chromium-based windows looked through for a private-window marker
+    looks: RefCell<FirstLooks>,
     /// the browsers whose Topcoat extension is connected (#322), filled by browser_win's thread
     pub(crate) browsers: Arc<crate::browser::Browsers>,
 }
@@ -233,6 +239,7 @@ impl Uia {
             rules: Rules::new(&[]),
             guides,
             seen: RefCell::new(HashSet::new()),
+            looks: RefCell::new(FirstLooks::new(SETTLE)),
             browsers: Arc::default(),
         })
     }
@@ -827,8 +834,20 @@ impl Desktop for Uia {
                 Some(line) if self.rules.private_command_line(&line) => return PRIVATE.into(),
                 Some(_) => {}
             }
+            let window = (hwnd.0 as usize, pid);
+            // a class that cannot be read may be that one
+            let class = class_name(hwnd);
+            let chromium = class.is_empty() || class.eq_ignore_ascii_case(CHROMIUM_CLASS);
+            if chromium && self.looks.borrow().waiting(window, Instant::now()) {
+                return EARLY.into();
+            }
             match self.private_control(hwnd) {
                 Some(true) => PRIVATE.into(),
+                Some(false)
+                    if chromium && !self.looks.borrow_mut().counts(window, Instant::now()) =>
+                {
+                    EARLY.into()
+                }
                 Some(false) => CLEAR.into(),
                 None => UNKNOWN.into(),
             }
@@ -876,7 +895,11 @@ impl Desktop for Uia {
     }
 
     fn settle(&self) {
-        std::thread::sleep(SETTLE);
+        // a sleep can end a little early on Windows; `looks` measures the same time
+        let start = Instant::now();
+        while let Some(left) = SETTLE.checked_sub(start.elapsed()).filter(|d| !d.is_zero()) {
+            std::thread::sleep(left);
+        }
     }
 
     fn guides(&self) -> &Guides {
