@@ -69,3 +69,28 @@ export const overviewData = (lang) => ({
     { topic: "restart", nodes: ["node-amd"], items: ["l1"], findings: [finding("node-amd", { component: "web", event: "oom_killed" })] },
   ],
 });
+
+// What `GET /api/overview/running` answers: work on a machine, work that waits (for one machine, for
+// any), work that cannot be stopped, and the compute nodes of an admin.
+const RUNNING = {
+  de: ["Tarife der drei Anbieter für die Wärmepumpe vergleichen", "Den Fix für 2.65 Das Fenster springt testen", "Warum startet web auf vm-docker neu?", "Notizen aus 3 Chats ziehen"],
+  en: ["Compare the tariffs of the three suppliers for the heat pump", "Test the fix for 2.65 The window jumps", "Why does web restart on vm-docker?", "Take notes from 3 chats"],
+};
+export const runningData = (lang) => ({
+  running: RUNNING[lang].map((title, i) => ({
+    kind: ["program", "fix", "task", "digest"][i],
+    ref_id: `r${i}`,
+    title,
+    application: ["research", "dev", "admin", "chat"][i],
+    since: i === 3 ? null : ago([12, 2, 1][i]),
+    nodes: i === 0 ? ["node-amd", "node-nvidia"] : [],
+    reason: [null, null, { code: "node", node: "node-nvidia", ahead: 2 }, { code: "machine" }][i],
+    akte: i === 1 ? AKTE : null,
+    open: i === 3 ? {} : { module: "page.tasks", props: { id: `r${i}` } },
+    stop: i % 2 ? null : { kind: "task", id: `r${i}` },
+  })),
+  machines: [
+    { name: "node-amd", state: "available", models: ["qwen3.6-35b-a3b-mit-einem-langen-namen-q4_k_m"], busy: true },
+    { name: "node-nvidia", state: "busy_gaming", models: [], busy: false },
+  ],
+});

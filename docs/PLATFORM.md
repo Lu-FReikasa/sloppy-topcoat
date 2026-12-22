@@ -203,6 +203,11 @@ not shown, and when all are empty one line says that nothing is open.
   questions of the memory and of an employee, newest first, and below them failures. A line says what happens ("Hold the Line:
   remove 3 lines"), not which capability does it. A click opens the card below the line, with the
   same button and the same checks as everywhere (D15, D83).
+- **Running now**: the work itself (agent tasks, researches and other programs, a fix in the
+  workshop, the notes taken from chats), with its machine and since when; what waits says for what
+  ("waits for node-amd, 1 before it"). "Stop" ends it where that is possible. A status somebody set
+  is never shown as running: an Akte is open or closed. Below it an admin sees one line per compute
+  node: its state and the models it holds.
 - **Done**: results the person has not read yet. A click opens the thing and marks it read.
 - **Reports of the machines**: one line per topic, to be unfolded.
 

@@ -1,5 +1,5 @@
 import type { IssueFix, ProjectChangeSet, ProjectNode } from "../project/types";
-import type { AgentProposal, CoreProposal, InboxItem, MemoryQuestion } from "../types";
+import type { AgentProposal, CoreProposal, InboxItem, MemoryQuestion, NodeState } from "../types";
 
 /** A fix that passed the workshop and can be rolled out on the code that runs. */
 export interface WaitingFix extends IssueFix {
@@ -58,6 +58,45 @@ export interface ReportTopic {
   nodes: string[];
   items: string[];
   findings: ReportLine[];
+}
+
+/** For what a piece of work waits: a place on one machine, the first free of several, or any that can
+ *  take it. `ahead`: how many are served before it. */
+export interface RunningReason {
+  code: "node" | "pool" | "machine";
+  node?: string | null;
+  nodes?: string[] | null;
+  ahead?: number | null;
+}
+
+/** One piece of work that goes on now (hub GET /api/overview/running). */
+export interface RunningItem {
+  kind: "task" | "program" | "fix" | "digest";
+  ref_id: string;
+  title: string;
+  application: string;
+  since: string | null;
+  /** The machines it works on now. */
+  nodes: string[];
+  reason: RunningReason | null;
+  akte: { id: string; title: string } | null;
+  open: { module?: string; props?: Record<string, string> };
+  /** What ends it; null when it cannot be ended from here. */
+  stop: { kind: "task" | "program"; id: string } | null;
+}
+
+/** A compute node; the hub names them to an admin only. */
+export interface MachineLine {
+  name: string;
+  state: NodeState;
+  /** The models it holds now. */
+  models: string[];
+  busy: boolean;
+}
+
+export interface RunningData {
+  running: RunningItem[];
+  machines: MachineLine[];
 }
 
 export interface OverviewData {

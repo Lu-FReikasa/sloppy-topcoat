@@ -677,6 +677,10 @@ class RunService:
 
     # --- a task that names a block program (project_programs.py) --------------------------------
 
+    def program_runs(self) -> dict[uuid.UUID, Any]:
+        """The program runs of this process that go on, by the task that stands for each."""
+        return dict(self._programs)
+
     async def _program(self, name: str) -> tuple[dict[str, Any] | None, str | None]:
         """The program a task's run uses for ``name``: the copy the admin bound to that function
         (D115, X3; :mod:`topcoat_hub.blocks.bindings`) or the built-in; and why a binding could
