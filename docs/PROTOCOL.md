@@ -1637,6 +1637,10 @@ Hub API (read-only): `GET /api/inventory`, `GET /api/inventory/nodes/{id}`,
 The chat's tool `inventory.list {query?, kind?, node?, state?, include_gone?, limit?}` reads the same
 store and never asks a node; its answer lists `caveats` for nodes that are offline, stale or not read.
 
+The infrastructure map (D154, admin only): `GET /api/infra-map` answers from the last good reads,
+`POST /api/infra-map/refresh` reads `omada.topology`, `omada.devices` and `omada.clients` first (at most once per 20 s).
+`sources[]` says per part `ok|stale|failed|offline|never|switched_off|not_offered` and how old it is.
+
 ### Signed updates (E2-06, ARCHITECTURE D50)
 Only the maintainer's signing key makes a build installable; the hub distributes, the node and the
 updater verify. All of this is additive in v1.

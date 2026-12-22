@@ -7531,6 +7531,404 @@
     "title": "InboxListing",
     "type": "object"
    },
+   "InfraEntry": {
+    "additionalProperties": false,
+    "description": "One device, machine or client; ``inferred``: its kind or host is the map's conclusion.",
+    "properties": {
+     "host": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Host"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "inferred": {
+      "title": "Inferred",
+      "type": "boolean"
+     },
+     "ips": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Ips",
+      "type": "array"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/InfraLink"
+      },
+      "title": "Links",
+      "type": "array"
+     },
+     "machine": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Machine"
+     },
+     "macs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Macs",
+      "type": "array"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nodes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Nodes",
+      "type": "array"
+     },
+     "online": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Online"
+     },
+     "vlans": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Vlans",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "name",
+     "online",
+     "host",
+     "inferred",
+     "model",
+     "macs",
+     "ips",
+     "vlans",
+     "links",
+     "nodes",
+     "machine"
+    ],
+    "title": "InfraEntry",
+    "type": "object"
+   },
+   "InfraLink": {
+    "additionalProperties": false,
+    "properties": {
+     "native_vlan": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Native Vlan"
+     },
+     "port": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Port"
+     },
+     "profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile"
+     },
+     "speed_mbit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Speed Mbit"
+     },
+     "ssid": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ssid"
+     },
+     "tagged_vlans": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Tagged Vlans",
+      "type": "array"
+     },
+     "to": {
+      "title": "To",
+      "type": "string"
+     },
+     "wireless": {
+      "title": "Wireless",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "to",
+     "port",
+     "wireless",
+     "ssid",
+     "speed_mbit",
+     "profile",
+     "native_vlan",
+     "tagged_vlans"
+    ],
+    "title": "InfraLink",
+    "type": "object"
+   },
+   "InfraMap": {
+    "additionalProperties": false,
+    "properties": {
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/InfraEntry"
+      },
+      "title": "Entries",
+      "type": "array"
+     },
+     "networks": {
+      "items": {
+       "$ref": "#/components/schemas/InfraNetwork"
+      },
+      "title": "Networks",
+      "type": "array"
+     },
+     "sources": {
+      "items": {
+       "$ref": "#/components/schemas/InfraSource"
+      },
+      "title": "Sources",
+      "type": "array"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/InfraWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+     }
+    },
+    "required": [
+     "entries",
+     "networks",
+     "warnings",
+     "sources"
+    ],
+    "title": "InfraMap",
+    "type": "object"
+   },
+   "InfraNetwork": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "subnet": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subnet"
+     },
+     "vlan": {
+      "title": "Vlan",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "vlan",
+     "name",
+     "subnet"
+    ],
+    "title": "InfraNetwork",
+    "type": "object"
+   },
+   "InfraSource": {
+    "additionalProperties": false,
+    "properties": {
+     "age_seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age Seconds"
+     },
+     "capability": {
+      "title": "Capability",
+      "type": "string"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "part": {
+      "title": "Part",
+      "type": "string"
+     },
+     "read_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Read At"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "truncated": {
+      "title": "Truncated",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "node",
+     "part",
+     "capability",
+     "state",
+     "error",
+     "read_at",
+     "age_seconds",
+     "truncated",
+     "notes"
+    ],
+    "title": "InfraSource",
+    "type": "object"
+   },
+   "InfraWarning": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "entry": {
+      "title": "Entry",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "other": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Other"
+     }
+    },
+    "required": [
+     "code",
+     "entry",
+     "name",
+     "other"
+    ],
+    "title": "InfraWarning",
+    "type": "object"
+   },
    "InternetNode": {
     "additionalProperties": false,
     "properties": {
@@ -34111,6 +34509,44 @@
      }
     },
     "summary": "Send"
+   }
+  },
+  "/api/infra-map": {
+   "get": {
+    "description": "The map from the last good reads; asks no node.",
+    "operationId": "get_map_api_infra_map_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InfraMap"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Map"
+   }
+  },
+  "/api/infra-map/refresh": {
+   "post": {
+    "description": "Read the sources now (read-only, at most once per few seconds), then the map.",
+    "operationId": "refresh_map_api_infra_map_refresh_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InfraMap"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Refresh Map"
    }
   },
   "/api/inventory": {
