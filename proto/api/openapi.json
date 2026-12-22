@@ -2850,6 +2850,17 @@
       ],
       "title": "Line"
      },
+     "moved": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Moved"
+     },
      "near": {
       "anyOf": [
        {

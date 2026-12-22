@@ -333,6 +333,7 @@ export const TRUSTED_CSS = `
 }
 .trusted .change-text {
   min-width: 0;
+  white-space: pre-wrap;
 }
 /* a narrow card: the words under their mark, over the whole width (behind the rules it changes) */
 @container (max-width: 30rem) {

@@ -92,6 +92,7 @@ class ChangeNote(Answer):
     old_kind: str | None = None
     old_chords: str | None = None
     new_chords: str | None = None
+    moved: str | None = None  # the chords of the new line that stand in another place
     part: str | None = None
     kind: str | None = None
     line: int | None = None

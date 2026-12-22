@@ -63,7 +63,7 @@ def test_the_three_changes_of_the_draft_are_said_one_by_one() -> None:
     ("old", "new", "want"),
     [
         ("[Am]neun [F]zehn", "[Am]neun [F]elf", {"what": "text", "new": "neun elf"}),
-        ("[Am]neun [F]zehn", "[Am]neun ze[F]hn", {"what": "place", "new_chords": "Am F"}),
+        ("[Am]neun [F]zehn", "[Am]neun ze[F]hn", {"what": "place", "new_chords": "F"}),
         ("[Am]neun [F]zehn", "[Am]neun  [F]zehn", {"what": "spacing"}),
         ("[Am]neun [F]zehn", "[Am]neun [G]elf", {"what": "both", "old_chords": "Am F"}),
         ("[Am]neun [F]zehn", "[Am]neun [F]ze[G]hn", {"what": "chords", "new_chords": "Am F G"}),
@@ -81,6 +81,45 @@ def test_each_kind_of_change_is_one_note(old: str, new: str, want: dict[str, Any
     assert len(c["notes"]) == 1, c["notes"]
     assert want.items() <= c["notes"][0].items(), c["notes"]
     assert c["complete"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "what", "moved"),
+    [
+        # a chord that crosses a word that stayed, between two corrected ones
+        ("[C]eins zwei [G]drei", "[C][G]ens zwei drie", "both", "G"),
+        ("[Am]neun [F]zehn", "[Am]neun ze[F]lf", "both", "F"),
+        ("[C]eins [G]zwei", "eins [C]zwei[D]", "chords", "C D"),
+        ("[C]eins [G]zwei drei", "eins [G]zwei [D]drei", "chords", "D"),
+        ("[C]eins zwei [G]drei", "eins [C]zwei [F]und [G]drei", "both", "C"),
+        ("[C]eins [G]zwei", "[C]eins z[G]wei", "place", None),
+        # nothing moved: a chord came, or went, or the words around it did
+        ("[C]eins [G]zwei", "[C]eins [G]zwei [D]", "both", None),
+        ("[C]eins [G]zwei", "[C]eins zwei", "chords", None),
+        ("[C]eins [G]zwei", "[C]eins [G]neu zwei", "text", None),
+        ("[C]eins [G]zwei", "[C]eins neu [G]zwei", "text", None),
+        ("[C]eins zwei [G]drei", "[C]ganz andere viele [G]drei", "text", None),
+        ("[C] [G]", "[C]   [G]", "spacing", None),
+        ("[C]eins und [G]zwei", "[C]ein und [G]drei", "text", None),
+    ],
+)
+def test_a_chord_in_another_place_is_said(old: str, new: str, what: str, moved: str | None) -> None:
+    song = "{title: x}\n{key: C}\n{start_of_verse: A}\n[C]Anfang\n%s\n{end_of_verse}\n"
+    (note,) = change(song % old, song % new)["notes"]
+    assert (note["what"], note.get("moved")) == (what, moved), note
+    if what == "place":
+        assert note["new_chords"] == "G"  # the first one stands where it stood
+
+
+def test_some_of_several_alike_chords_are_named_by_the_whole_line() -> None:
+    old = SONG.replace("[F]sieben [G]acht", "[G]sieben [C]und [G]acht")
+    c = change(old, old.replace("[G]sieben [C]und", "[D]sieben [E]und"))
+    assert [(n["old_chords"], n["new_chords"]) for n in c["notes"]] == [("G C G", "D E G")]
+
+
+def test_the_repeat_of_a_changed_part_is_not_counted_as_the_same() -> None:
+    c = replaced("sieben", "nichts")
+    assert c["same_parts"] == 3  # the hint and both verses
 
 
 def test_one_of_several_alike_chords_is_named_by_its_place() -> None:
