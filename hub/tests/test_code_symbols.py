@@ -67,7 +67,7 @@ def test_json_key_paths_markdown_headings_css_rules() -> None:
     en = _read("web/src/i18n/en.json")
     key = _one("web/src/i18n/en.json", en, "issues.sameFailure")
     assert '"sameFailure"' in en.splitlines()[key.start]
-    block = _one("web/src/i18n/en.json", en, "inbox.kind")
+    block = _one("web/src/i18n/en.json", en, "home.topic")
     assert block.lines > 5
     md = "# Title\n\nintro\n\n## Setup\n\nsteps\n\n### Detail\n\nx\n\n## Use\n\ny\n"
     setup = _one("docs/x.md", md, "Setup")
