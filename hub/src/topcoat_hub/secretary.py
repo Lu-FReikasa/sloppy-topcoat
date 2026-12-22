@@ -187,15 +187,28 @@ class Route:
         return self.action == "status"
 
 
-# a sentence that asks or wants something: a question word in front, or a word that sends someone
+# a sentence that asks or wants something: a question word or the verb in front ("läuft auf dem NAS
+# noch alles", many leave the question mark out), or a word that sends someone
 _ASKS = re.compile(
-    r"\?|(?:^|[.!;:\n]\s*)(?:(?:und|aber|also|hey|hi|hallo|moin|okay|ok|so|and|but|hello)\W+)*"
+    r"\?|(?:^|[.!;:\n]\s?)(?:(?:und|aber|also|hey|hi|hallo|moin|okay|ok|so|and|but|hello)\W{1,3})*"
     r"(?:wie|was(?!\s+für\s+ein)|wer|wo|wann|warum|wieso|weshalb|welche\w*|wie\s*viele?|kannst|"
-    r"könntest|how|what(?!\s+a\b)|who|where|when|why|which|is|are|does|do|did|can|could)\b|"
+    r"könntest|ist|sind|war|waren|läuft|laufen|hat|haben|gibt|geht|funktioniert|"
+    r"how|what(?!\s+a\b)|who|where|when|why|which|is|are|was(?!\s+für\s+ein)|were|has|have|does|do|did|can|"
+    r"could|any)\b|"
+    r"\bwie\s(?:viel\w*|voll|warm|heiß|hoch|lange?|oft|gut)\b|"
+    r"\bhow\s(?:full|much|many|long|hot|warm|often|well)\b|"
     r"\b(?:schaue?|gucke?|siehe?|prüfe?|überprüfe?|checke?|kontrolliere?|zeige?|sage?|nenne?|gib|"
     r"liste|finde?|suche?|untersuche?|lies|miss|frage?|analysiere?|ermittle?|lass|mach|kümmere?|"
-    r"bitte(?!\s*schön)|ob|wissen|interessier\w*|soll(?:te|ten|st|t|en)?|"
+    r"bitte(?!\s*schön)|ob|wissen|interessier\w*|brauche?|status|überblick|overview|soll(?:te|ten|st|t|en)?|"
     r"look|check|show|tell|list|find|search|examine|investigate|please|whether|want|need|let)\b",
+    re.I,
+)
+# a told sentence has someone or a verb in it; without one it is a long headword ("free space on
+# all of my servers")
+_TELLS = re.compile(
+    r"\b(?:ich|wir|ist|sind|bin|war|waren|läuft|laufen|lief|liefen|hat|hab|habe|haben|hatte\w*|geht|"
+    r"ging|macht|i|we|is|are|was|were|has|have|had|runs?|ran|went|works?|worked|looks?|feels?|"
+    r"got)\b",
     re.I,
 )
 TELLS_FROM_WORDS = 5  # shorter is a headword ("disk space on the NAS"), and that is a question
@@ -204,7 +217,11 @@ TELLS_FROM_WORDS = 5  # shorter is a headword ("disk space on the NAS"), and tha
 def only_tells(text: str) -> bool:
     """The person tells something and asks for nothing ("my servers run quietly today, nice").
     Live 2026-12-22: such talk went to Administration as an order to document the noise."""
-    return len(text.split()) >= TELLS_FROM_WORDS and not _ASKS.search(text)
+    # one blank or line break between two words: a pasted run of blank lines took 46 s in _ASKS
+    said = re.sub(r"\s+", lambda gap: "\n" if "\n" in gap[0] else " ", text.strip())
+    if len(said.split()) < TELLS_FROM_WORDS or _ASKS.search(said):
+        return False
+    return bool(_TELLS.search(said))
 
 
 def parse_route(raw: Any, said: str = "") -> Route | None:
