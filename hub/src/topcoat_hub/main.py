@@ -393,6 +393,7 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
     s.voice.background_after = lambda: s.settings.voice_background_after_seconds
     s.voice.hold_ms = lambda: s.settings.voice_route_hold_ms
     s.voice.pause_ms = lambda: s.settings.voice_pause_ms
+    s.voice.pronunciation = lambda: s.settings.voice_pronunciation
     s.voice.bus = s.bus
     # no fill reload of a model while someone talks (D127, speed and residency)
     s.gateway.voice_talking = s.voice.talking

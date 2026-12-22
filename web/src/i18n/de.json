@@ -1357,7 +1357,8 @@
       "block_agent_wait_seconds": "Sekunden, die ein Agentenblock auf einen freien Agentenlauf der Person wartet, bevor er mit no_place scheitert.",
       "voice_background_after_seconds": "Sekunden, die die Live-Stimme auf den ersten Satz einer Antwort wartet; danach läuft die Antwort im Hintergrund weiter und wird angesagt, wenn sie fertig ist (0 = immer warten).",
       "voice_route_hold_ms": "Millisekunden, die die Live-Stimme die Antwort des Sprachmodells zurückhält, während sie entscheidet, ob der Agent die Äußerung übernimmt (0 = nicht zurückhalten: beide können antworten).",
-      "voice_pause_ms": "Millisekunden Stille, nach denen eine Äußerung der Person in der Live-Stimme zu Ende ist."
+      "voice_pause_ms": "Millisekunden Stille, nach denen eine Äußerung der Person in der Live-Stimme zu Ende ist.",
+      "voice_pronunciation": "Englische Computerwörter (Backup, Terabyte, Cache) für eine deutsche Piper-Stimme so umschreiben, dass sie richtig ausgesprochen werden. Im Chat bleibt die normale Schreibweise."
     },
     "saveBar": "Ungespeicherte Änderungen",
     "discard": "Verwerfen",
