@@ -3,7 +3,9 @@
 A whole suite that is red on the live code makes every draft red: its repair then changes code that
 was right, and after a few rounds the drafts of every issue stop. So the red tests of a draft's
 whole suite that stand in files the draft does not write run once more, on the live code the draft
-was made from. A test that fails there with the same words is not the draft's.
+was made from. A test that fails there with the same words is not the draft's. The draft passes only
+when every red test is such a test and its run shows no error that the live code's run does not
+show: the words of a summary line ("the hub said no") can hide another reason.
 
 It is only ever an excuse for a test that has nothing to do with the issue: a test the issue or its
 plan names is what the draft has to turn green. Whatever is not clear (a list that was cut, a node
@@ -29,21 +31,62 @@ MAX_FILES = 4  # test files run on the live code; more red files are something l
 _LINE = re.compile(
     r"^(FAILED|ERROR) (?:hub/)?(tests/[^\s\[:]+\.py)(::.+?)?(?: - (.*))?$", re.MULTILINE
 )
+# how the workshop's script (deploy/workshop/pytest/run-tests.sh) lists the errors of a red run; an
+# image from before this list also cuts the summary lines at 80 characters, and excuses nothing
+ERRORS_MARK = "=== the errors behind them, asserts too (times seen)"
+MAX_ERRORS = 12  # lines of that list; a full one may be cut
+MAX_ERROR_CHARS = 300  # of one line
+_ERROR = re.compile(r"^(?:E +)?((?:[A-Za-z_.]*(?:Error|Exception): |assert ).*)$")
+# what differs between two runs of the same failure
+_VARIES = re.compile(
+    r"\b0x[0-9a-f]+\b|\bpopen-gw\d+/|"
+    r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
+    re.I,
+)
 _COUNT = re.compile(r"\b(\d+) (?:failed|errors?)\b")
 _ENDED = re.compile(r"^.*\b\d+ (?:passed|failed|errors?)\b.* in \d.*$", re.MULTILINE)
 
 
 def red_tests(output: str) -> dict[str, str]:
     """The red tests of a run of the hub's tests: ``FAILED tests/test_x.py::test_y`` -> what it
-    said. Empty when the list is not whole (it names fewer tests than
-    the summary counts)."""
-    found = {
-        f"{kind} {file}{name}": " ".join(said.split())
-        for kind, file, name, said in _LINE.findall(output)
-    }
+    said ("" when pytest cut it). Empty when the list is not whole (it names fewer tests than the
+    summary counts)."""
+    found: dict[str, str] = {}
+    for kind, file, name, said in _LINE.findall(output):
+        said = "" if said.rstrip().endswith("...") else _same(said)
+        found.setdefault(f"{kind} {file}{name}", said)
     ended = _ENDED.findall(output)
     counted = sum(int(n) for n in _COUNT.findall(ended[-1])) if ended else 0
     return found if counted and len(found) == counted else {}
+
+
+def _tests_ran(output: str) -> bool:
+    """Whether a test passed: a suite that stopped at a file it could not import ran none."""
+    ended = _ENDED.findall(output)
+    return bool(ended) and re.search(r"\b[1-9]\d* passed\b", ended[-1]) is not None
+
+
+def _same(text: str) -> str:
+    """``text`` without what differs between two runs of the same failure."""
+    return " ".join(_VARIES.sub("", text).split())
+
+
+def new_errors(output: str, live: str) -> bool:
+    """Whether the red run ``output`` shows an error the run of the live code does not show, or
+    may (its list is missing or cut)."""
+    if ERRORS_MARK not in output:
+        return True
+    listed = [
+        re.sub(r"^\s*\d+ ", "", ln)
+        for ln in output.rsplit(ERRORS_MARK, 1)[1].splitlines()
+        if ln.strip()
+    ]
+    if len(listed) >= MAX_ERRORS or any(len(ln.encode()) >= MAX_ERROR_CHARS for ln in listed):
+        return True
+    there = {
+        _same(m[1]) for ln in live.splitlines() if (m := _ERROR.match(re.sub(r"^\s*\d+ ", "", ln)))
+    }
+    return any(_same(ln) not in there for ln in listed)
 
 
 def file_of(test: str) -> str:
@@ -70,14 +113,14 @@ async def without_the_draft(
     about: str,
 ) -> tuple[list[str], bool]:
     """``(tests, all)``: the red tests of ``output`` (a whole suite of a draft made from the commit
-    ``base``) that are red on the live code too, and whether that is every one of them. ``written``:
-    the files the draft writes; ``about``: the text of the issue and its plan."""
+    ``base``) that are red on the live code too, and whether they explain the whole red run.
+    ``written``: the files the draft writes; ``about``: the text of the issue and its plan."""
     from topcoat_hub.issue_fixes import FixError
 
     red = red_tests(output)
     mine = set(written)
     files = list(dict.fromkeys(file_of(t) for t in red))
-    if not red or not base or len(files) > MAX_FILES or mine & set(files):
+    if not red or not base or not _tests_ran(output) or len(files) > MAX_FILES or mine & set(files):
         return [], False
     if any(named_in(t, about) for t in red):
         return [], False
@@ -91,4 +134,7 @@ async def without_the_draft(
         return [], False
     there = red_tests(live)
     known = [t for t, said in red.items() if said and there.get(t) == said]
-    return [t.split(" ", 1)[1] for t in known], len(known) == len(red)
+    every = len(known) == len(red)
+    if every and new_errors(output, live):
+        return [], False  # one of them fails for the draft's reason, and nothing says which
+    return [t.split(" ", 1)[1] for t in known], every

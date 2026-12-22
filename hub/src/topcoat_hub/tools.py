@@ -36,6 +36,7 @@ from topcoat_hub import (
     screen_reads,
     search_gate,
     sheet_proposals,
+    sheet_scope,
     work_repo,
 )
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
@@ -411,6 +412,8 @@ class ToolService:
         out.extend(kb_proposals.offered(caller.application))
         # a change of one of the person's chord sheets, in the chat and in Sheets (issue 2.56)
         out.extend(sheet_proposals.offered(caller.application))
+        # the standing scope for those changes (D150): proposed here, given only by the click
+        out.extend(sheet_scope.offered(caller.application))
         return out
 
     async def node_presence(self, caller: Caller) -> tuple[list[str], list[tuple[str, bool]]]:

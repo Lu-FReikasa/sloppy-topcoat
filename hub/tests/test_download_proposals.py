@@ -293,4 +293,5 @@ def test_a_check_of_a_chat_may_propose_the_cancel(client: TestClient, gpu) -> No
     assert [(a["node"], a["capability"]) for a in actions] == [
         ("vm-docker", "models.cancel_download"),
         ("sheets", "sheets.edit"),
+        ("sheets", "sheets.scope"),  # the scope for such changes (D150)
     ]
