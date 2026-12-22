@@ -19,13 +19,23 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import String, and_, case, cast, delete, func, or_, select
+from sqlalchemy import String, and_, case, cast, delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import work_repo
-from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.memory_store import MemoryStore
-from topcoat_hub.models import Conversation, InboxItem, IssueFix, Order, Project, ProjectNode
+from topcoat_hub.models import (
+    AgentTask,
+    Conversation,
+    Handover,
+    InboxItem,
+    IssueFix,
+    Order,
+    Project,
+    ProjectEvent,
+    ProjectNode,
+)
+from topcoat_hub.project_messages import RETRIED_KEY
 from topcoat_hub.review_store import ReviewStore
 
 DEFAULT_APPLICATION = "chat"
@@ -37,6 +47,10 @@ ERROR_KINDS = frozenset(
     {"task_failed", "handover_failed", "review_error", "review_hint", "lab_finding", "order_failed"}
 )
 RECENT_TASKS = timedelta(days=14)
+# the tasks a person started are told from here on (#1009): without it the first look would list
+# every task of the two weeks before it at once
+TASKS_TOLD_SINCE = datetime(2026, 12, 22, 20, 0, tzinfo=UTC)
+TASKS_SHOWN = 60
 # a mistake the second look found is worth an item while it is fresh (2026-11-13: the inbox held
 # 150 notes of the second look, most about answers of days ago)
 RECENT_REVIEWS = timedelta(days=7)
@@ -460,13 +474,7 @@ async def sources(
             )
 
     reviews = list(await ReviewStore(db, user_id).unseen())
-    task_rows = [
-        t
-        for t in await AgentStore(db, user_id).list(limit=60, origin=None)
-        if t.deadline_at is not None
-        and t.status in ("done", "failed")
-        and (t.finished_at is None or t.finished_at >= _now() - RECENT_TASKS)
-    ]
+    task_rows = await _own_tasks(db, user_id)
     apps = await _applications(
         db,
         user_id,
@@ -505,6 +513,46 @@ async def sources(
         out[c.kind].append(c)
     out.update(await _akte_orders(db, user_id))
     return out
+
+
+async def _own_tasks(db: AsyncSession, user_id: uuid.UUID) -> list[AgentTask]:
+    """The ended tasks nothing else tells of (#1009): the person started them, or a chat handed them
+    to the queue (origin ``tasks``; a check of an answer, a step of a program and the hub's own
+    work have other origins, and a canceled task is neither done nor failed). Left out is what is
+    told where it belongs: a task of an Akte's node or message, a hand-over."""
+    rows = (
+        await db.scalars(
+            select(AgentTask)
+            .where(
+                AgentTask.user_id == user_id,
+                AgentTask.origin == "tasks",
+                AgentTask.parent_id.is_(None),
+                AgentTask.status.in_(("done", "failed")),
+                AgentTask.finished_at >= max(_now() - RECENT_TASKS, TASKS_TOLD_SINCE),
+                ~exists().where(ProjectNode.task_id == AgentTask.id),
+                ~exists().where(Handover.task_id == AgentTask.id),
+            )
+            .order_by(AgentTask.finished_at.desc(), AgentTask.id)
+        )
+    ).all()
+    if not rows:
+        return []
+    # a node names its last try only: the ones before it stand in the Akte's lines (a run) or in
+    # the message's own record (an order that was started again)
+    ids = [str(t.id) for t in rows]
+    task_of_line = ProjectEvent.payload["task_id"].astext
+    earlier = set(
+        await db.scalars(
+            select(task_of_line).where(ProjectEvent.user_id == user_id, task_of_line.in_(ids))
+        )
+    )
+    for retried in await db.scalars(
+        select(ProjectNode.stats[RETRIED_KEY]).where(
+            ProjectNode.user_id == user_id, ProjectNode.stats.has_key(RETRIED_KEY)
+        )
+    ):
+        earlier |= {retried.get("auto"), *retried.get("manual", [])}
+    return [t for t in rows if str(t.id) not in earlier][:TASKS_SHOWN]
 
 
 def _akte_ref(akte: Project) -> dict[str, Any]:
