@@ -17,7 +17,8 @@ its id.
 
 | table | what it holds |
 |---|---|
-| `sheets` | one sheet: `title`, `artist`, `instrument` (`guitar` / `piano`), `key`, `capo` (0-12), `capo_view`, `view_transpose` (-11..11), `version_note`, `chordpro` (the stored text), `sources` (what a research found, each as ChordPro of its own), `report_id` (the research report in the Ablage) |
+| `sheets` | one sheet: `title`, `artist`, `instrument` (`guitar` / `piano`), `key`, `capo` (0-12), `capo_view`, `view_transpose` (-11..11), `version_note`, `chordpro` (the stored text), `version` (the number of that text in its history), `deleted_at` (set: in the trash), `sources` (what a research found, each as ChordPro of its own), `report_id` (the research report in the Ablage) |
+| `sheet_versions` | the history: every text a sheet had (`number`, `title`, `artist`, `key`, `capo`, `version_note`, `chordpro`), with `author`, `reason`, `at`, `restored_from`, and the `conversation_id`, `message_id` and `proposal_id` it came from |
 | `setlists` | the order of songs for one evening: `name` |
 | `setlist_items` | one song of a setlist, in `position` order: `sheet_id`, `newest` |
 
@@ -34,7 +35,24 @@ the newest version of a song is the one in use (library, setlists, stage, print)
 key (maintainer decision on #617: keep it in the web until setlists grow). `setlist_items.newest` is stored
 as the GUI sends it; the hub does not resolve it. The hub uses the same grouping in one place only
 (`store.song_key`): when a sheet is deleted, setlist items that name it move to the newest other version
-of its song, and only the last version of a song leaves the setlists.
+of its song. The items of a song's last version stay on it while it is in the trash (the setlist shows
+"Sheet in the trash" and skips it) and go only when it is deleted for good.
+
+**History and trash.** Not to be confused with the versions above, which are sheets of their own: the
+history is the texts *one* sheet had. The GUI calls it "History" ("Verlauf") and its entries "No. 3".
+
+- Every write of a sheet's text goes through `SheetStore`, which writes the `sheet_versions` row in the same
+  transaction: a new or pasted sheet and a PATCH (`person`), a confirmed proposal of the assistant (`agent`,
+  with the proposal, its reason, the chat and the message), a research (`research`), a restore (`restore`),
+  a migration or a script like `scripts/dev/sheets_retidy.py` (`hub`). A change that leaves the text, title,
+  artist, key, capo and note as they are writes nothing; `instrument`, `capo_view` and `view_transpose` are
+  view choices and have no history.
+- Versions are never edited. A restore is a new version with the old content.
+- A change names the version it was made on (`base_version`) and is refused with `409 sheet_changed` when
+  the sheet has moved on. A new `text` and a restore must name one; the smaller changes are made on the sheet as
+  it is when they name none. Saves of one sheet wait for each other (row lock), so two at once cannot both win.
+- Deleting puts a sheet into the trash, where nothing but the trash routes finds it. It comes back with
+  its history, or is deleted for good by the person. Nothing empties the trash by itself.
 
 **Limits.** A sheet text is at most 100 000 characters (`MAX_TEXT`); a setlist holds at most 200 songs
 (`MAX_ITEMS`), a person at most 500 setlists (`MAX_SETLISTS`).

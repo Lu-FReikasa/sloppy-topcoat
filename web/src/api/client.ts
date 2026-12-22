@@ -8,7 +8,10 @@ import type {
   SheetPatch,
   SheetResearchJob,
   SheetSummary,
+  SheetVersion,
+  SheetVersionDetail,
   SheetViewParams,
+  TrashedSheet,
 } from "../sheets/types";
 import type { ThemeManifest } from "../desktop/theme";
 import type { AktenBoard, TurnFiling } from "../akten/types";
@@ -769,6 +772,60 @@ export class ApiClient {
     return this.request<void>(
       "DELETE",
       `/api/sheets/${encodeURIComponent(id)}`,
+    );
+  }
+
+  /** Every version of a sheet, newest first, without the texts. */
+  sheetHistory(id: string): Promise<{ versions: SheetVersion[] }> {
+    return this.request<{ versions: SheetVersion[] }>(
+      "GET",
+      `/api/sheets/${encodeURIComponent(id)}/history`,
+    );
+  }
+
+  /** One version with its text and what changed to it from `against` (left out: the one before). */
+  sheetVersion(
+    id: string,
+    number: number,
+    against?: number,
+  ): Promise<SheetVersionDetail> {
+    const qs = against === undefined ? "" : `?against=${against}`;
+    return this.request<SheetVersionDetail>(
+      "GET",
+      `/api/sheets/${encodeURIComponent(id)}/history/${number}${qs}`,
+    );
+  }
+
+  /** The sheet says again what it said in that version. `baseVersion`: the newest one shown. */
+  sheetRestore(
+    id: string,
+    number: number,
+    baseVersion: number,
+  ): Promise<SheetDetail> {
+    return this.request<SheetDetail>(
+      "POST",
+      `/api/sheets/${encodeURIComponent(id)}/history/${number}/restore`,
+      { base_version: baseVersion },
+    );
+  }
+
+  sheetTrash(): Promise<{ sheets: TrashedSheet[] }> {
+    return this.request<{ sheets: TrashedSheet[] }>("GET", "/api/sheets/trash");
+  }
+
+  /** Undo a deletion. */
+  sheetUndelete(id: string): Promise<SheetDetail> {
+    return this.request<SheetDetail>(
+      "POST",
+      `/api/sheets/trash/${encodeURIComponent(id)}/restore`,
+    );
+  }
+
+  /** Delete a sheet of the trash for good, with its history. */
+  sheetPurge(id: string): Promise<void> {
+    return this.request<void>(
+      "DELETE",
+      `/api/sheets/trash/${encodeURIComponent(id)}`,
     );
   }
 
