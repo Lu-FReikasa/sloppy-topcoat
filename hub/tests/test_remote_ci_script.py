@@ -115,3 +115,15 @@ def test_fmt_formats_what_is_left_when_the_last_changed_file_is_deleted(
     assert done.returncode == 0, done.stderr
     assert "formatted: src/topcoat_hub/pools.py" in done.stdout
     assert "ruff format src/topcoat_hub/pools.py" in ran
+
+
+@pytest.mark.parametrize("mode", ["reset", "changed"])
+def test_the_first_run_ships_the_tree_without_a_file_deleted_but_not_staged(
+    repo: Path, run: Run, tmp_path: Path, mode: str
+) -> None:
+    (repo / "web/a.ts").unlink()
+    done, _ = run(mode)
+    assert done.returncode == 0, done.stderr
+    shipped = tmp_path / "home" / "tc-ci" / "src"
+    assert (shipped / "hub/src/topcoat_hub/pools.py").exists()
+    assert not (shipped / "web/a.ts").exists()
