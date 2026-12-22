@@ -220,6 +220,23 @@ async function deeper(app) {
   }
 }
 
+// The start page belongs to no application: its link stands above them.
+if (!onlyApps.length || onlyApps.includes("overview")) {
+  const start = { key: "overview", title: "Overview" };
+  await page.goto(`${base}/`);
+  await settle();
+  const link = page.locator(".ws-nav-overview").first();
+  if (
+    await link.click({ timeout: 4000 }).then(
+      () => true,
+      () => false,
+    )
+  ) {
+    await settle();
+    await capture(start, null, null);
+  } else console.log("no link to the overview");
+}
+
 for (const app of apps) {
   await page.goto(`${base}/#/w/${encodeURIComponent(app.key)}`);
   await settle();
