@@ -1,0 +1,121 @@
+"""Questions about where something is in the interface are answered from the GUI map."""
+
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from topcoat_hub import gui_question, secretary, tool_loading
+from topcoat_hub.chat_engine import answer
+from topcoat_hub.chat_tools import check_need
+
+
+@pytest.mark.parametrize(
+    ("text", "yes"),
+    [
+        ("Wo ist der Knopf, mit dem ich ein neues Sheet anlege?", True),
+        ("Wie benenne ich einen Node um?", True),
+        ("Wo bestätige ich eine Änderung an einem Sheet?", True),
+        ("Where do I change the language of the interface?", True),
+        ("Wo finde ich die Einstellungen?", True),
+        ("Benenne den Node node-b in node-c um", False),
+        ("Wie voll sind die Platten auf node-b?", False),
+        ("Wo laufen meine Container?", False),
+        ("Welche Sheets habe ich mit Kapo?", False),
+        ("Wie ändere ich die Tonart von C nach D auf der Gitarre?", False),
+        ("Wie kann ich einen Node umbenennen?", True),
+        ("Wo sehe ich meine Freigaben?", True),
+        ("Wo ist der Reiter Docker?", True),
+        ("Where is the button for a new sheet?", True),
+        # the same words about the person's things, another program, code or the world outside
+        ("Wo finde ich das Sheet Wonderwall?", False),
+        ("Wo habe ich zuletzt an der Akte Optane gearbeitet?", False),
+        ("Wo kaufe ich Karten für das Konzert?", False),
+        ("Wo liegen die Einstellungen von Plex auf node-b?", False),
+        ("Wo ist der Schalter für das Licht im Flur?", False),
+        ("Where can I find the tabs for Wonderwall?", False),
+        ("Where do I see the memory usage of node-b?", False),
+        ("Where is the save button rendered in the code?", False),
+        ("How do I delete a node in a linked list?", False),
+        ("How do I change the theme in VS Code?", False),
+    ],
+)
+def test_a_question_about_the_interface_is_recognised(text: str, yes: bool) -> None:
+    assert gui_question.asks_gui(text) is yes
+    if yes:
+        assert check_need(text, self_tool=True) == "check"
+
+
+def test_the_guide_is_there_from_the_first_step() -> None:
+    tools: list[dict[str, Any]] = [{"capability": f"sheets.t{i}"} for i in range(20)]
+    ask = "Wo ist der Knopf für ein neues Sheet?"
+    assert "topcoat" in (tool_loading.initial(ask, tools) or set())
+    assert "topcoat" not in (tool_loading.initial("Welche Lieder habe ich?", tools) or set())
+
+
+def test_it_is_looked_up_and_never_handed_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Live 2026-12-22: "Wie benenne ich einen Node um?" became an order to Administration with
+    two questions, and "where is the button" was answered from the list of sheets."""
+    monkeypatch.setattr(answer, "_open_order", lambda _turn: None)
+    turn: Any = SimpleNamespace(
+        last_user_text="Wie benenne ich einen Node um?",
+        looks=True,
+        release_asked=False,
+        released=[],
+        scope={"groups": ["topcoat", "notes"]},
+    )
+    order = secretary.Route("hand_on", to="admin", topic="Rename a node")
+    for decision in (order, None):
+        got = answer._settled_route(turn, decision)
+        assert got is not None and got.looks and not got.hands_on
+    assert "topcoat.guide" in answer._focus_notes(turn)
+    # an employee the person names gets the question; Development has no guide to call
+    turn.last_user_text = "Frag die Verwaltung, wo der Reiter Docker ist."
+    got = answer._settled_route(turn, order)
+    assert got is not None and got.hands_on
+    turn.last_user_text = "Where is the button for a new sheet?"
+    turn.scope = {"groups": ["workshop", "github"]}
+    assert "topcoat.guide" not in answer._focus_notes(turn)
+
+
+def test_an_order_without_a_task_takes_the_words_of_the_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(answer, "_open_order", lambda _turn: None)
+    turn: Any = SimpleNamespace(last_user_text="What is the status of vm-docker?")
+    got = answer._settled_route(turn, secretary.Route("hand_on", to="admin"))
+    assert got is not None and got.hands_on and got.topic == "What is the status of vm-docker?"
+    # unless the person keeps it in the chat
+    turn.last_user_text = "Look yourself, do not hand it on: what is the status of vm-docker?"
+    for said in (secretary.Route("hand_on", to="admin"), secretary.Route("answer")):
+        got = answer._settled_route(turn, said)
+        assert got is not None and got.looks  # "look yourself" is never told from memory either
+
+
+def test_the_person_keeps_a_question_whatever_was_decided(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    turn: Any = SimpleNamespace(last_user_text="")
+
+    def settled(text: str, decision: secretary.Route | None) -> secretary.Route:
+        turn.last_user_text = text
+        got = answer._settled_route(turn, decision)
+        assert got is not None
+        return got
+
+    to_admin = secretary.Route("hand_on", to="admin", topic="web")
+    monkeypatch.setattr(answer, "_open_order", lambda _turn: None)
+    # the employee named is the one it is not to go to
+    not_admin = "Gib das nicht an die Verwaltung weiter: warum ist web langsam?"
+    assert settled(not_admin, to_admin).looks
+    assert settled(not_admin, secretary.Route("answer")).looks
+    # a change is prepared by the chat, a look would only read
+    change = secretary.Route("answer", changes=True)
+    assert settled("Mach das selbst, gib es nicht weiter", change) == change
+    # told not to do it itself
+    assert settled("Schau nicht selbst nach, gib es an die Verwaltung", to_admin).hands_on
+    # the answer to the hub's questions about an order
+    order = SimpleNamespace(to="admin", said="Why is web slow?", questions=("Which host?",))
+    monkeypatch.setattr(answer, "_open_order", lambda _turn: order)
+    assert settled("Gib es nicht weiter, schau selbst nach", None).looks
+    assert settled("Bitte selbst herausfinden", None).hands_on  # the employee goes on

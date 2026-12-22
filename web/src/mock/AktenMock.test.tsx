@@ -23,7 +23,7 @@ describe("AktenMock (D138 step 4)", () => {
     expect(screen.getByText("Belongs in Media › Jellyfin?")).toBeTruthy();
     expect(screen.getByText("Not filed")).toBeTruthy();
     expect(screen.getByRole("group", { name: "New Akte?" })).toBeTruthy();
-    for (const col of ["New", "In progress", "Waiting for you", "Done"])
+    for (const col of ["New", "Open", "Waiting for you", "Done"])
       expect(
         screen.getByRole("heading", { name: new RegExp(`^${col}`) }),
       ).toBeTruthy();

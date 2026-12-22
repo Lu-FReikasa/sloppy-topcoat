@@ -224,16 +224,16 @@ def test_an_open_memory_question_becomes_an_urgent_item_and_settles_with_its_ans
     assert read_titles() == {"Where do you live?"}
 
 
-def test_the_inbox_is_a_page_of_chat_and_not_a_program_of_its_own(
+def test_the_inbox_is_part_of_the_overview_and_no_page_of_its_own(
     client: TestClient,
 ) -> None:
-    """The inbox belongs to Start (key chat): its pages are in that workspace, after the overview
-    of the applications, and the desktop has no program of its own for it."""
+    """What the inbox holds stands on the Overview, the first page of Start (key chat, #946)."""
     r = client.get("/api/ui/bootstrap", headers=AUTH).json()
     programs = {ws["key"]: ws for ws in r["workspaces"]}
     assert "inbox" not in programs
-    assert programs["chat"]["modules"][:3] == ["page.home", "page.inbox", "page.chat"]
+    assert programs["chat"]["modules"][:2] == ["page.home", "page.chat"]
     for ws in r["workspaces"]:
+        assert "page.inbox" not in ws["modules"]
         assert ws["open"] == ws["modules"][:1]  # each program starts with its first view
     assert r["prefs"]["desktop"]["open"] == ["chat"]
 

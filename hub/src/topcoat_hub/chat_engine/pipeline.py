@@ -16,6 +16,7 @@ from fastapi.responses import Response
 from topcoat_hub import chat, chat_images, chat_tools, local_tools
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.chat_engine import answer as steps
+from topcoat_hub.chat_engine import wake
 from topcoat_hub.chat_engine.common import (
     _error,
 )
@@ -182,7 +183,7 @@ async def pipeline_events(
             async for chunk in events:
                 yield chunk
         return
-    issue = steps._issue_request(turn)
+    issue = steps._issue_request(turn, await steps._issue_project(request))
     if issue is not None:
         # "Problem: …" files an issue (the person's own command, no model); a complaint in
         # Projekte gets a card that files it on a click (project_issues.py)
@@ -190,6 +191,15 @@ async def pipeline_events(
         outcome.set_result(None)
         async with contextlib.aclosing(steps._issue_events(request, user, turn, *issue)) as events:
             async for chunk in events:
+                yield chunk
+        return
+    waking = await wake.asked(request, user, turn)
+    if waking is not None:
+        # "weck node-b": the person's own command, no model
+        await replace_old_answer(state, user, turn)
+        outcome.set_result(None)
+        async with contextlib.aclosing(wake.events(request, user, turn, waking)) as said:
+            async for chunk in said:
                 yield chunk
         return
     offline = await steps._offline_line(request, user, turn, tools)

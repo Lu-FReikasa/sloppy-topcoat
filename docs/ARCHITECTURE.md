@@ -76,7 +76,7 @@
 
 ### Web GUI (React + Vite + TypeScript)
 - Served by the hub. Responsive layout (desktop first, usable on phone later).
-- A desktop of programs (Inbox, Chat, Research, Development, Administration, Projects,
+- A desktop of programs (Start, Chat, Research, Development, Administration, Projects,
   Incognito, Settings) with a taskbar, a command palette and keys, drawn by a theme (D70, D106,
   [THEMES.md](THEMES.md)). The pages of each program are described in [PLATFORM.md](PLATFORM.md).
 - UI strings through i18n: English is the default, German is fully supported; the language

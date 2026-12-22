@@ -387,6 +387,15 @@ async def test_the_reading_tools_answer_compactly(store: ProjectStore, tools: Pr
     assert "Web 3" in [n["ref"] for n in agenda["upcoming"]["nodes"]]
     full = (await run(caller(), "project.node.get", {"node_id": str(t["css"].id)}))["output"]
     assert full["node"]["ref"] == "Web 2" and full["node"]["labels"] == []
+    assert "entries_under_it" not in full
+    # a topic with no text of its own is not empty: what hangs under it is said first
+    topic = await store.create_node(DEV_ADMIN_ID, web.id, kind="topic", title="Issues")
+    for title in ("Button dead", "List jumps"):
+        await store.create_node(DEV_ADMIN_ID, web.id, kind="task", title=title, parent_id=topic.id)
+    got = (await run(caller(), "project.node.get", {"node_id": str(topic.id)}))["output"]
+    assert next(iter(got)) == "entries_under_it" and got["node"]["body"] in ("", None)
+    assert got["entries_under_it"]["total"] == 2
+    assert [e["title"] for e in got["entries_under_it"]["entries"]] == ["Button dead", "List jumps"]
     assert [(r["kind"], r["other"]["ref"]) for r in full["relations"]] == [("blocked_by", "Ops 1")]
     summary = (await run(caller(), "project.summary", {"project_id": str(web.id)}))["output"]
     assert summary["summary"].startswith("# Web")
