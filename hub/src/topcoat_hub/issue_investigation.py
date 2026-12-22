@@ -17,13 +17,14 @@ runs' tool calls."""
 import asyncio
 import difflib
 import json
+import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from topcoat_hub import code_symbols
+from topcoat_hub import code_symbols, named_tests
 from topcoat_hub.blocks.builtin import MAX_PROBES
 from topcoat_hub.fix_steps import (
     anchor_lines,
@@ -34,6 +35,8 @@ from topcoat_hub.fix_steps import (
     tests_out_of_steps,
 )
 from topcoat_hub.issue_fixes import _json_object
+
+log = logging.getLogger(__name__)
 
 MAX_ROUNDS = 6
 # Rounds after MAX_ROUNDS that only exist while the hub refuses a written plan: the lead corrects
@@ -665,6 +668,76 @@ async def second_look(
     )
 
 
+async def _named_first(
+    named: named_tests.RunNamed, question: str, findings: list[str], out: Investigation
+) -> bool:
+    """The test the issue calls red, before any model is asked. True: it is green, the issue is
+    solved and ``out`` says so. A red run is the first finding, and so are green runs of a test
+    that fails only now and then; an unclear run is a log line."""
+    try:
+        got = await named(question)
+    except Exception:  # a help, never a reason for the investigation to fail
+        log.warning("the test an issue names was not run", exc_info=True)
+        return False
+    if got is None:
+        return False
+    tests = ", ".join(got.tests)
+    if got.state == "green" and got.flaky:
+        findings.append(
+            f"## Der im Issue genannte Test auf dem heutigen Code: {got.runs}-mal grün\n{tests}\n"
+            "Laut Issue ist er nur manchmal rot. Grüne Läufe sind ein Hinweis, kein Beweis: "
+            "„schon gelöst“ gilt nur mit der Stelle im Code, die den Fehler verhindert."
+        )
+        out.log.append(
+            f"Vor der Untersuchung: {tests} lief {got.runs}-mal grün; der Test ist nur manchmal "
+            "rot, das beweist nichts"
+        )
+        return False
+    if got.state == "green":
+        out.solved = True
+        out.outcome = "solved_unreviewed"
+        out.text = named_tests.green_text(got)
+        out.log.append(f"Vor der Untersuchung: {tests} lief grün, schon gelöst")
+        return True
+    if got.state == "red":
+        findings.append(
+            f"## Der im Issue genannte Test auf dem heutigen Code: rot\n{tests}\n"
+            f"{got.output[-ANSWER_CHARS:]}"
+        )
+        out.log.append(f"Vor der Untersuchung: {tests} ist auf dem heutigen Code rot")
+        return False
+    why = " ".join(got.output.split())[-200:]
+    out.log.append(f"Vor der Untersuchung: {tests} lief ohne klares Ergebnis ({why or '-'})")
+    return False
+
+
+# a check point that says what the fix must leave as it is ("a running task still gets 409")
+_STAYS = re.compile(
+    r"\b(?:still|stays?|remains?|keeps?|continues?|unchanged|(?-i:weiter)|weiterhin|bleib\w*|"
+    r"nach wie vor|immer noch|unverändert\w*|wie bisher)\b",
+    re.I,
+)
+MAX_STAYS = 3
+STAYS_HEAD = "Also assert what must stay true with the fix: "
+
+
+def keep_true(report: dict[str, Any], raw: dict[str, Any]) -> None:
+    """The report's check points that say what must stay true, into the order of the plan's test
+    (#980): a draft that breaks one then fails on behaviour in the workshop. Live (DF8): the
+    report said "a running task still gets 409", its draft took exactly that away, and only a lint
+    error stopped it."""
+    test = raw.get("test")
+    if not isinstance(test, dict) or not str(test.get("do") or "").strip():
+        return
+    do = str(test["do"])
+    checks = [c for c in report.get("checks") or [] if isinstance(c, str) and _STAYS.search(c)]
+    stays = list(dict.fromkeys(" ".join(c.split())[:300] for c in checks))[:MAX_STAYS]
+    new = [c for c in stays if c not in do]
+    if new:
+        head = "; " if STAYS_HEAD in do else f"\n{STAYS_HEAD}"
+        test["do"] = do.rstrip() + head + "; ".join(new)
+
+
 async def investigate(
     ask: Ask,
     read: Read,
@@ -675,15 +748,19 @@ async def investigate(
     outline: Outline | None = None,
     budget_seconds: float = 0.0,
     places: Callable[[], int] | None = None,
+    named: named_tests.RunNamed | None = None,
 ) -> Investigation:
     """The rounds of an issue's investigation; ``start`` is what ``issue_investigate`` read.
     ``review``: a plan that fits the code gets the second look (``review_plan``) before it is
     taken; a refusal of it is a refused plan like any other.
     ``try_run``: the workshop tries of the person's probe mandate (issue_probes.py), or ``None``
     when there is none (then a question to "try" goes to Development).
-    ``outline``: the workshop's map of a file (``repo.outline``) for round 0, or ``None``."""
+    ``outline``: the workshop's map of a file (``repo.outline``) for round 0, or ``None``.
+    ``named``: runs the test the issue calls red before anything else (named_tests.py, #980)."""
     out = Investigation()
     findings = [f"## Zu Beginn gelesen (Code, live)\n{start.strip() or '(nichts)'}"]
+    if named is not None and await _named_first(named, question, findings, out):
+        return out
     stop = await _area_round(ask, read, question, findings, out, outline)
     if stop:
         return _outside(out, stop, findings)
@@ -821,6 +898,7 @@ async def investigate(
                 continue
             # a test file among the steps is the plan's test (the hub moves it, no round lost)
             raw = tests_out_of_steps({k: report.get(k) for k in ("summary", "steps", "test")})
+            keep_true(report, raw)
             report["steps"], report["test"] = raw.get("steps"), raw.get("test")
             # a plan whose steps all lie in desktop/ or node/ ends here: repair rounds cannot move
             # it into the pipeline (live 2026-11-23, 3.2.3.2.1: steps in desktop/src-tauri)

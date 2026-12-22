@@ -117,7 +117,8 @@ class Settings(BaseSettings):
     # (nine turns in ten, scripts/dev/akten_routing.py); any other model only suggests the place
     # and the person confirms with one click. ``akten_file_models``: the models that passed, comma
     # separated, each a model name or a family (model_profiles.family_of). When the chat runs on
-    # another model, one of these files the turn afterwards, once it is loaded and free
+    # another model, one of these files the turn afterwards, once it is loaded and free; a turn
+    # that just ended may wake the node whose house model it is, if that fell asleep by itself
     # (akten_sorter.py). Measured 2026-12-22 on 173 turns: Qwen4-35B-A3B 92 %, Gemma 4 26B 83 %,
     # Qwen3.5-9B 83 %. TOPCOAT_AKTEN_FILE_TURNS=true files with every model.
     akten_file_models: str = "qwen4-35b-a3b-ud-iq4_xs"
