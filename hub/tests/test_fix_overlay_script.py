@@ -15,7 +15,19 @@ SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "fix-overlay" / "hub-f
 
 FAKE_DOCKER = """#!/usr/bin/env bash
 echo "docker $*" >> "$FAKE_LOG"
-case "$*" in *pg_dump*) echo DUMP ;; esac
+case "$*" in
+  *pg_dump*) [ -n "${FAKE_DUMP_FAIL:-}" ] && exit 1; echo DUMP ;;
+  # like the real one: --list reads only the start of a dump, so it does not notice a cut
+  *pg_restore*--list*) ;;
+  *pg_restore*) [ -z "${FAKE_DUMP_CUT:-}" ] || exit 1 ;;
+  *" stop hub") [ -z "${FAKE_LATE:-}" ] || mv "$FAKE_LATE" "$FAKE_SPOOL/request/" ;;
+  # the database is where the newest migration of an overlay that was started left it
+  *psql*) cat "$FAKE_LOG.rev" 2>/dev/null || echo r1 ;;
+  *" up -d "*)
+    if [ -e ../overlay/migrations/versions/r2.py ] && [ -z "${FAKE_NO_MIGRATE:-}" ]; then
+      echo r2 > "$FAKE_LOG.rev"
+    fi ;;
+esac
 # the GUI's build: writes index.html into the directory mounted as /out, or fails on FAKE_BUILD_FAIL
 if [ "${1:-}" = run ]; then
   [ -n "${FAKE_BUILD_FAIL:-}" ] && { echo "error TS2304: x"; exit 1; }
@@ -250,3 +262,99 @@ def test_a_fix_made_on_another_base_is_refused_with_the_reason(box: dict[str, Pa
     out = outcome(box, rid)
     assert out["state"] == "refused" and out["message"].startswith("base changed: the hub runs")
     assert (box["top"] / "overlay" / "topcoat_hub" / "x.py").read_text() == "a = 1\n"
+
+
+MIGRATION = """diff --git a/migrations/versions/r2.py b/migrations/versions/r2.py
+new file mode 100644
+--- /dev/null
++++ b/migrations/versions/r2.py
+@@ -0,0 +1 @@
++revision: str = "r2"
+"""
+
+
+@pytest.fixture
+def migrated(box: dict[str, Path]) -> dict[str, Path]:
+    versions = box["top"] / "overlay" / "migrations" / "versions"
+    versions.mkdir(parents=True)
+    (versions / "r1.py").write_text('revision: str = "r1"\n')
+    return box
+
+
+def starts(box: dict[str, Path]) -> int:
+    return box["log"].read_text().count(" up -d ")
+
+
+def test_a_failed_fix_that_migrated_leaves_the_hub_stopped_with_the_restore_commands(
+    migrated: dict[str, Path],
+) -> None:
+    """The code before refuses a database that is ahead of it: the outcome names the dump and the
+    commands, and a request that waits behind it does not start the hub either."""
+    box = migrated
+    first, second = sorted([queue(box, MIGRATION), queue(box, MIGRATION)])
+    run(box, FAKE_DOWN="643dde6-overlay+fix-1.9.3")
+    out = outcome(box, first)
+    [dump] = (box["top"] / "backup").iterdir()
+    assert out["state"] == "rolled_back" and str(dump) in out["message"]
+    assert "from r1 to r2" in out["output"]
+    assert f"--create --exit-on-error < {dump} &&\n" in out["output"]
+    assert "TOPCOAT_OVERLAY_BUILD=643dde6-overlay docker compose" in out["output"]
+    assert not (box["top"] / "overlay" / "migrations" / "versions" / "r2.py").exists()
+    assert starts(box) == 1 and " stop hub" in box["log"].read_text()
+    waiting = outcome(box, second)
+    assert waiting["state"] == "refused" and "stopped until its database" in waiting["message"]
+
+
+def test_a_failed_fix_whose_migration_did_not_run_goes_back_by_itself(
+    migrated: dict[str, Path],
+) -> None:
+    rid = queue(migrated, MIGRATION)
+    run(migrated, FAKE_DOWN="643dde6-overlay+fix-1.9.3", FAKE_NO_MIGRATE="1")
+    out = outcome(migrated, rid)
+    assert out["state"] == "rolled_back" and "runs 643dde6-overlay again" in out["message"]
+    assert starts(migrated) == 2 and "pg_restore -U" not in out["output"]
+
+
+def test_the_dump_before_a_fix_is_private_and_kept_per_run(migrated: dict[str, Path]) -> None:
+    backup = migrated["top"] / "backup"
+    backup.mkdir()
+    old = backup / "topcoat-before-643dde6-overlay+fix-1.9.3.dump"
+    old.write_text("earlier")
+    rid = queue(migrated, MIGRATION)  # its manifest says "no migrations": the patch decides
+    run(migrated)
+    assert outcome(migrated, rid)["state"] == "live"
+    assert old.read_text() == "earlier"
+    [dump] = [d for d in backup.iterdir() if d != old]
+    assert dump.stat().st_mode & 0o077 == 0
+    # the overlay itself stays readable for the hub's container user
+    new = migrated["top"] / "overlay" / "migrations" / "versions" / "r2.py"
+    assert new.stat().st_mode & 0o004
+
+
+def test_a_request_queued_meanwhile_does_not_start_the_stopped_hub(
+    migrated: dict[str, Path], tmp_path: Path
+) -> None:
+    """The path unit starts the script again as long as a request waits: none may be left."""
+    late = queue(migrated, MIGRATION)
+    requests = migrated["spool"] / "request"
+    (requests / late).rename(tmp_path / late)
+    queue(migrated, MIGRATION)
+    run(
+        migrated,
+        FAKE_DOWN="643dde6-overlay+fix-1.9.3",
+        FAKE_LATE=str(tmp_path / late),
+        FAKE_SPOOL=str(migrated["spool"]),
+    )
+    assert outcome(migrated, late)["state"] == "refused"
+    assert list(requests.iterdir()) == [] and starts(migrated) == 1
+
+
+@pytest.mark.parametrize("fault", ["FAKE_DUMP_FAIL", "FAKE_DUMP_CUT"])
+def test_a_fix_with_a_migration_is_refused_without_a_usable_dump(
+    migrated: dict[str, Path], fault: str
+) -> None:
+    rid = queue(migrated, MIGRATION)
+    run(migrated, **{fault: "1"})
+    out = outcome(migrated, rid)
+    assert out["state"] == "refused" and "could not be dumped" in out["message"]
+    assert starts(migrated) == 0 and list((migrated["top"] / "backup").iterdir()) == []
