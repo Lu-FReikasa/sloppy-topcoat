@@ -112,15 +112,17 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
     [token, onUnauthorized],
   );
 
-  const refreshNodes = useCallback(() => {
-    api.listNodes().then(
+  const refreshNodes = useCallback((): Promise<boolean> => {
+    return api.listNodes().then(
       (nodes) => {
         setNodesError(null);
         dispatch({ type: "nodes_loaded", nodes });
+        return true;
       },
       (err: unknown) => {
-        if (err instanceof UnauthorizedError) return;
-        setNodesError(describeError(toActionError(err), t, i18n));
+        if (!(err instanceof UnauthorizedError))
+          setNodesError(describeError(toActionError(err), t, i18n));
+        return false;
       },
     );
   }, [api, t, i18n]);

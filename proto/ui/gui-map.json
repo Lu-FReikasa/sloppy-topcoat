@@ -1953,6 +1953,8 @@
         {"key":"files.heading","kind":"section","en":"Files","de":"Dateien"},
         {"key":"files.repo","kind":"choice","en":"Repository","de":"Repository","section":"files.heading"},
         {"key":"files.reload","kind":"button","en":"Reload","de":"Neu laden","section":"files.heading"},
+        {"key":"files.checking","kind":"button","en":"Checking …","de":"Prüfe …","section":"files.heading"},
+        {"key":"files.retry","kind":"button","en":"Try again","de":"Erneut versuchen","section":"files.heading"},
         {"key":"files.sync","kind":"button","en":"Fetch","de":"Abrufen","section":"files.heading"},
         {"key":"files.filter","kind":"field","en":"Filter files …","de":"Dateien filtern …","section":"files.heading"},
         {"key":"files.copyPath","kind":"button","en":"Copy path","de":"Pfad kopieren","section":"files.heading"},
