@@ -1837,8 +1837,11 @@ DECOMPOSE: dict[str, Any] = {
                 f"At most {MAX_SUBTASK_FILES} existing files per sub-task, taken from the map; "
                 "name the places by symbols from the map, never by lines. A new file lies under "
                 "the paths of its layer and does not exist yet; a test is a new file. Every "
-                "sub-task has at least one acceptance criterion a machine can check (a test, an "
-                "endpoint, a screenshot of a route) or one the person checks (person:). "
+                "sub-task that changes code has at least one acceptance criterion a machine can "
+                "check (a test, an endpoint, a screenshot of a route); docs, admin and research "
+                "may have only one the person checks (person:). A test: names a file that exists "
+                "or a new file of the same sub-task or of one it depends on. Running tests that "
+                "exist is no sub-task, it is the acceptance of the others. "
                 "depends_on names only ids of this answer, and the sub-tasks form no cycle: the "
                 "store before the api that uses it, the api before the GUI that calls it."
             ),
