@@ -35,7 +35,9 @@ from typing import Any, Protocol
 
 from topcoat_hub import decompose as dc
 from topcoat_hub import project_scope
+from topcoat_hub.project_changesets import one_transaction
 from topcoat_hub.project_mandates import WORKSHOP, active
+from topcoat_hub.task_run import run_of
 
 log = logging.getLogger(__name__)
 
@@ -91,9 +93,10 @@ def scope_text(number: str, title: str, repo: str, language: str = "de") -> str:
 # --- the sub-task in its node -------------------------------------------------------------------
 
 
-def run_for(sub: dc.Subtask) -> dict[str, Any]:
+def run_for(sub: dc.Subtask, large: Any) -> dict[str, Any]:
     """How a sub-task's node is run (task_run.py): research and the person's layers write a
-    report, the others are investigated as an issue of Development."""
+    report, the others are investigated as an issue of Development; each on the models the person
+    chose for the ``large`` task (#985)."""
     if sub.layer == "research":
         run: dict[str, Any] = {"application": "research", "result": ["Bericht"]}
     elif sub.layer in PERSON_LAYERS:
@@ -102,6 +105,8 @@ def run_for(sub: dc.Subtask) -> dict[str, Any]:
         run = {"application": "dev", "program": "issue_investigate", "result": ["Diagnose"]}
     if sub.files:
         run["files"] = list(sub.files)
+    if models := run_of(large).models:
+        run["models"] = dict(models)
     return run
 
 
@@ -518,23 +523,26 @@ class Coordinator:
         known: dict[str, uuid.UUID],
         *,
         replanned: str = "",
+        store: Any = None,
     ) -> list[Any]:
         """File ``subs`` as child task nodes of ``large``, in an order that files a dependency
-        first; ``known`` maps spec ids outside ``subs`` to their nodes."""
+        first; ``known`` maps spec ids outside ``subs`` to their nodes. ``store``: the caller's
+        transaction, when the filing is part of one."""
+        store = store or self.store
         ids = dict(known)
         by_id = {s.id: s for s in subs}
         order = dc.topological([(s.id, s.depends_on) for s in subs]) or [s.id for s in subs]
         created: list[Any] = []
         for sid in order:
             s = by_id[sid]
-            node = await self.store.create_node(
+            node = await store.create_node(
                 user_id,
                 large.project_id,
                 kind="task",
                 title=s.title or s.id,
                 body=body_of(s, large.number, replanned=replanned),
                 parent_id=large.id,
-                fields={"run": run_for(s)},
+                fields={"run": run_for(s, large)},
                 depends_on=[ids[d] for d in s.depends_on if d in ids],
             )
             ids[sid] = node.id
@@ -623,20 +631,24 @@ class Coordinator:
         """Ask ``decompose`` once for the branch below ``failed``; close the old nodes and file the
         new ones. False when the answer does not pass the check."""
         branch = branch_ids(items, failed.spec.id)
-        kept = {i.spec.id: i.node.id for i in items if i.spec.id not in branch}
+        stay = [i for i in items if i.spec.id not in branch]
+        kept = {i.spec.id: i.node.id for i in stay}
         hint = replan_hint(items, branch, why)
         task = f"{large.title}\n\n{large.body}"
         out = await dc.decompose(ask, read, task, "", self.contract, hint=hint,
-                                 outside=set(kept), taken={i.spec.id for i in items})  # fmt: skip
+                                 outside={i.spec.id: i.spec for i in stay},
+                                 taken={i.spec.id for i in items})  # fmt: skip
         if out.decomposition is None:
             return False
-        for i in items:
-            if i.spec.id in branch:
-                await self.store.update_node(
-                    user_id, i.node.id, revision=i.node.revision, status="dropped"
-                )
-        await self.file(user_id, large, out.decomposition.subtasks, kept,
-                        replanned=", ".join(branch))  # fmt: skip
+        # one transaction: a failure in between must not leave the branch closed and empty
+        async with one_transaction(self.store) as store:
+            for i in items:
+                if i.spec.id in branch:
+                    await store.update_node(
+                        user_id, i.node.id, revision=i.node.revision, status="dropped"
+                    )
+            await self.file(user_id, large, out.decomposition.subtasks, kept,
+                            replanned=", ".join(branch), store=store)  # fmt: skip
         return True
 
     async def _block(self, user_id: uuid.UUID, item: Item, why: str) -> None:
@@ -697,6 +709,6 @@ def operations(
         ops.append({
             "op": "create_node", "local": local[sid], "kind": "task", "title": s.title or s.id,
             "body": body_of(s, large.number), "parent": str(large.id), "depends_on": deps,
-            "run": run_for(s),
+            "run": run_for(s, large),
         })  # fmt: skip
     return ops

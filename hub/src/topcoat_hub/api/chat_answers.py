@@ -277,8 +277,10 @@ class BoardCard(Answer):
 
 
 class AktenBoard(Answer):
-    """The Akten beside the conversation (D138): new, in progress, waiting for you, done."""
+    """The Akten beside the conversation (D138): new, in progress, waiting for you, done; and the
+    Ablagen (``areas``), which a turn can be filed in as well."""
 
+    areas: list[BoardCard]
     new: list[BoardCard]
     working: list[BoardCard]
     waiting: list[BoardCard]

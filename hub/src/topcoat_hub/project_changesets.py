@@ -30,7 +30,7 @@ import hashlib
 import json
 import re
 import uuid
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -43,10 +43,16 @@ from topcoat_hub import clock, task_run
 from topcoat_hub.models import Node, ProjectChangeSet, ProjectEvent
 from topcoat_hub.project_base import Invalid, ProjectError, get_project, owned
 from topcoat_hub.project_events import Actor, EventLog
+from topcoat_hub.project_mandates import ScopeRefused
 from topcoat_hub.project_store import ProjectStore
 
 MAX_OPERATIONS = 100
 PENDING, APPLIED, REFUSED, FAILED = "pending", "applied", "refused", "failed"
+# the result of a single change that a restart of the hub cut off
+CUT_OFF = {
+    "error": "unknown",
+    "message": "the hub restarted while this was running: the outcome is unknown, please check",
+}
 LOCAL = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 UUID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -753,6 +759,15 @@ class _SharedMaker:
         return cm()
 
 
+@asynccontextmanager
+async def one_transaction(store: ProjectStore) -> AsyncIterator[ProjectStore]:
+    """``store`` with every change made inside the block in one transaction: committed at its end,
+    rolled back when anything in it raises."""
+    async with store._sessionmaker() as db:
+        yield ProjectStore(_SharedMaker(_Shared(db)), store.actor, store.default_zone)  # type: ignore[arg-type]
+        await db.commit()
+
+
 @dataclass
 class OpResult:
     index: int
@@ -763,6 +778,7 @@ class OpResult:
     # status), so the person reads the new text instead of a line kind (live 2026-11-14)
     change: dict[str, list[Any]] = field(default_factory=dict)
     ref: str | None = None  # the node's reference ("Topcoat 1.5")
+    projects: set[uuid.UUID] = field(default_factory=set)  # whose Verlauf got a line
     node_id: uuid.UUID | None = None
 
     @property
@@ -844,6 +860,7 @@ async def run_operations(
             {"kind": e.kind, "node": e.node_ref, "payload": e.payload}
             for e in shared.added[before:]
         ]
+        result.projects = {e.project_id for e in shared.added[before:]}
         result.ref = next((line["node"] for line in result.lines if line["node"]), None)
         results.append(result)
     return results, names
@@ -1099,9 +1116,12 @@ def view(row: ProjectChangeSet) -> dict[str, Any]:
 async def _mark_applied(
     db: AsyncSession, set_id: uuid.UUID, chosen: set[int], dropped: dict[int, Any], ops: int
 ) -> None:
-    await db.execute(
+    """Part of the set's own transaction. Only a set this click still holds is marked: when its
+    claim was taken away meanwhile (a second hub process that started and swept it), another click
+    may have applied it, so nothing of this one stays."""
+    marked = await db.execute(
         update(ProjectChangeSet)
-        .where(ProjectChangeSet.id == set_id)
+        .where(ProjectChangeSet.id == set_id, ProjectChangeSet.status == "running")
         .values(
             status=APPLIED,
             applied=sorted(chosen),
@@ -1109,6 +1129,22 @@ async def _mark_applied(
             result={"operations": ops, "dropped": {str(k): v for k, v in dropped.items()}},
         )
     )
+    if marked.rowcount != 1:  # type: ignore[attr-defined]
+        raise ChangeSetError(409, "decided", "this change set was decided elsewhere meanwhile")
+
+
+# the check and the count of an Akten scope's use, given the store of the set's transaction and the
+# projects the set wrote to
+ScopeUse = Callable[[ProjectStore, set[uuid.UUID]], Awaitable[None]]
+
+
+async def _use_scope(
+    scope: ScopeUse | None, db: AsyncSession, actor: Actor, zone: str, results: list[OpResult]
+) -> None:
+    """Let the scope a set is applied under check and count it, before the commit (D146)."""
+    if scope is not None:
+        inside = ProjectStore(_SharedMaker(_Shared(db)), actor, zone)  # type: ignore[arg-type]
+        await scope(inside, set().union(*(r.projects for r in results)))
 
 
 class ChangeSetError(Exception):
@@ -1361,6 +1397,20 @@ class ChangeSetStore:
         if taken.rowcount != 1:
             raise ChangeSetError(409, "decided", "this change set was already decided")
 
+    async def _unclaim(self, user_id: uuid.UUID, row: ProjectChangeSet) -> None:
+        """A claimed set that was not applied after all waits for the person's click again."""
+        async with self.sm() as db:
+            await db.execute(
+                update(ProjectChangeSet)
+                .where(
+                    ProjectChangeSet.id == row.id,
+                    ProjectChangeSet.user_id == user_id,
+                    ProjectChangeSet.status == "running",
+                )
+                .values(status=PENDING)
+            )
+            await db.commit()
+
     async def apply(
         self,
         user_id: uuid.UUID,
@@ -1368,10 +1418,13 @@ class ChangeSetStore:
         selection: list[int] | None = None,
         *,
         actor: Actor | None = None,
+        scope: ScopeUse | None = None,
     ) -> ProjectChangeSet:
         """Apply the ticked operations (all when ``selection`` is None) in one transaction, all or
         nothing. An item that needs a name created by an unticked item is dropped and said so.
-        ``actor`` is the person's click unless an Akten scope applies it for the agent (D146)."""
+        ``actor`` is the person's click unless an Akten scope applies it for the agent (D146);
+        ``scope`` then checks and counts the use in the same transaction, given the projects the
+        set wrote to. Its ScopeRefused rolls everything back and the set waits again."""
         row = await self.get(user_id, set_id)
         if is_call(row):
             raise ChangeSetError(422, "single_change", "a single change is applied as a call")
@@ -1402,17 +1455,26 @@ class ChangeSetStore:
                     },
                 )  # fmt: skip
                 await _mark_applied(db, row.id, chosen, dropped, len(results))
+                await _use_scope(scope, db, actor, self.default_zone, results)
                 await db.commit()
+        except ScopeRefused:
+            await self._unclaim(user_id, row)
+            raise
         except (SetError, ProjectError) as exc:
             reason = getattr(exc, "reason", str(exc))
             index = getattr(exc, "index", None)
             await self._finish(
-                user_id, row, FAILED, {"error": reason, "operation": index}, "changeset.refused"
-            )
+                user_id, row, FAILED, {"error": reason, "operation": index}, "changeset.refused",
+                actor=actor,
+            )  # fmt: skip
             raise ChangeSetError(
                 409 if "revision" in str(exc) else 422, "not_applied",
                 f"nothing was applied: {exc}",
             ) from exc  # fmt: skip
+        except Exception:
+            # a database error rolled everything back: the set must not stay "running" for ever
+            await self._unclaim(user_id, row)
+            raise
         return await self.get(user_id, set_id)
 
     async def refuse(self, user_id: uuid.UUID, set_id: uuid.UUID) -> ProjectChangeSet:
@@ -1429,6 +1491,7 @@ class ChangeSetStore:
         result: dict[str, Any],
         kind: str,
         applied: list[int] | None = None,
+        actor: Actor | None = None,
     ) -> None:
         """Record the decision. ``kind`` is the line in the Akte, empty for a set of one call:
         the tool that ran writes its own lines, and a refused call wrote none before (D43)."""
@@ -1438,7 +1501,7 @@ class ChangeSetStore:
         async with self.sm() as db:
             if kind and row.project_id is not None:
                 project = await get_project(db, user_id, row.project_id, lock=True)
-                actor = Actor("person", agent_task_id=row.task_id, change_set_id=row.id)
+                actor = actor or Actor("person", agent_task_id=row.task_id, change_set_id=row.id)
                 await EventLog.record(
                     db, user_id, project, kind, actor=actor,
                     payload={"change_set": str(row.id), **result},
@@ -1449,3 +1512,26 @@ class ChangeSetStore:
                 .values(**values, decided_at=clock.hub_now())
             )
             await db.commit()
+
+
+async def sweep_interrupted(sessionmaker: async_sessionmaker[AsyncSession]) -> int:
+    """At startup: a set that was being applied when the hub died. A set of operations is applied
+    and marked in one transaction, so one that still says "running" changed nothing: it waits for
+    the click again. A single change runs through its tool, which may have written already: it ends
+    as failed with "the outcome is unknown", and nothing runs it again."""
+    async with sessionmaker() as db:
+        rows = list(
+            await db.scalars(
+                select(ProjectChangeSet)
+                .where(ProjectChangeSet.status == "running")
+                .with_for_update()
+            )
+        )
+        for row in rows:
+            if is_call(row):
+                row.status, row.decided_at = FAILED, clock.hub_now()
+                row.result = dict(CUT_OFF)
+            else:
+                row.status = PENDING
+        await db.commit()
+    return len(rows)

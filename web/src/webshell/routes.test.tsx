@@ -10,7 +10,7 @@ import { jsonResponse, mockFetch } from "../test/mockFetch";
 /** The built-in programs of the hub (hub/src/topcoat_hub/ui/seeds.py), the person last used Sheets. */
 function boot() {
   const b = bootstrap([
-    workspace("chat", ["page.home", "page.inbox", "page.chat", "page.handovers", "page.library", "page.archive"], {
+    workspace("chat", ["page.home", "page.chat", "page.handovers", "page.library", "page.archive"], {
       title: "Start",
       position: 10,
     }),
@@ -51,7 +51,7 @@ async function load(address: string, b = boot()) {
     "GET /api/nodes": [],
     "GET /api/stream": () => new Promise<Response>(() => undefined),
     "GET /api/ui/bootstrap": slow(b),
-    "GET /api/inbox/counts": { unread: 0, urgent: 0, applications: {} },
+    "GET /api/overview/count": { waiting: 0 },
   });
   vi.stubGlobal("fetch", mock.fetch);
   render(<App />);
@@ -92,8 +92,8 @@ const ROUTES: Record<string, Shown> = {
   "#/w": { hash: "#/w/sheets", crumb: "Sheets" },
   "#/w/wiki": { hash: "#/w/wiki", crumb: "Wiki" },
   "#/talk": { hash: "#/w/chat", crumb: "Start › Chat" },
-  // retired: the menu of everything is Start's overview of the applications
-  "#/more": { hash: "#/w/chat", crumb: "Start › Applications" },
+  // retired: the menu of everything
+  "#/more": { hash: "#/w/chat", crumb: "Start › Overview" },
   "#/archive": { hash: "#/w/chat", crumb: "Start › Archive" },
   "#/nodes": { hash: "#/w/admin", crumb: "Administration › Machines", tab: "Machines" },
   "#/admin/nodes": { hash: "#/w/admin", crumb: "Administration › Machines", tab: "Machines" },
@@ -132,9 +132,11 @@ const ROUTES: Record<string, Shown> = {
   "#/v/overview/releases": { hash: "#/w/admin", crumb: "Administration › Machines", tab: "Releases" },
   "#/v/settings/memory": { hash: "#/w/settings", crumb: "Settings", tab: "Memory" },
   "#/v/params": { hash: "#/w/admin", crumb: "Administration › Models", tab: "Parameters" },
-  "#/v/nowhere": { hash: "#/w/chat", crumb: "Start › Applications", moved: true },
+  // a view that became part of another one
+  "#/v/inbox": { hash: "#/w/chat", crumb: "Start › Overview" },
+  "#/v/nowhere": { hash: "#/w/chat", crumb: "Start › Overview", moved: true },
   // nobody knows it: Start, with a note
-  "#/nowhere": { hash: "#/w/chat", crumb: "Start › Applications", moved: true },
+  "#/nowhere": { hash: "#/w/chat", crumb: "Start › Overview", moved: true },
 };
 
 describe("an address loaded fresh in the navigation shell shows the page it names", () => {

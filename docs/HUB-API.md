@@ -316,7 +316,7 @@ globs to the fixed exclude list):
 
 | capability | input | output |
 |---|---|---|
-| `docs.list` | `root?` (one of `docs_roots`, optional with a single root), `limit?` (≤ 1500, default 500), `after?` (path cursor) | `files[]` (`path` relative with `/`, `size`, `mtime`), `total`, `excluded` (a count, never names), `truncated`, `next_after`, `walk_limited` |
+| `docs.list` | `root?` (one of `docs_roots`, optional with a single root), `limit?` (≤ 1500, default 500), `after?` (path cursor) | `files[]` (`path` relative with `/`, `size`, `mtime`, `too_large` only on a file over 1 MiB, which `docs.read` refuses), `total`, `excluded` (a count, never names), `truncated`, `next_after`, `walk_limited` |
 | `docs.read` | `root?`, `path`, `offset?` | one page (≤ 24 KiB, cut at a line and at a character): `path`, `offset`, `size`, `mtime`, `content` (secrets masked), `masked`, `next_offset` (null at the end) |
 
 Only `.md`, `.markdown`, `.txt`; links are never followed and nothing outside the root is read;
@@ -338,7 +338,7 @@ while `TOPCOAT_EMBEDDING_MODEL` is unset the word-hashing stand-in is used (the 
 
 | route | |
 |---|---|
-| `GET /api/knowledge/sources` | the sources the caller may search (own and shared); `root`/`error` only for the owner |
+| `GET /api/knowledge/sources` | the sources the caller may search (own and shared); `root`/`error` only for the owner. `error` on a `ready` source names the files that could not be read and were skipped |
 | `POST /api/knowledge/sources` | admin (dev token): `{name, node, root?, visibility}`; asks the node once (`docs.list`), 404 `unknown_node`, 422 `root_refused`; indexing starts in the background |
 | `GET /api/knowledge/sources/{id}` | one source; the owner also gets `blocked_files` (`path`, `rules`, `chunks`: what the secret filter held back) |
 | `POST /api/knowledge/sources/{id}/reindex`, `DELETE …` | admin, owner only |
@@ -463,6 +463,42 @@ Passwort" and "Das Passwort ist abgelaufen" pass) — notes, answers and everyth
 keep the strict rule; every other rule is unchanged. What the filter held back is reported, never
 silent: `blocked_files`, `GET /api/knowledge/status` and, for a section the directory pointed at,
 `directory.withheld = [{path, rule}]` in a search.
+
+### The Overview: one list of what waits (#946)
+
+`GET /api/overview?language=` returns three lists, all the caller's own (D20). It is read only: a
+decision goes to the route of the thing's own card, with that route's checks (D15, D83).
+
+- **`waiting`**: everything that waits for the person, read from where it lives (`overview.py`):
+  `proposal` (an agent's change), `release` (an order, a request or an unasked suggestion between the
+  applications), `change_set`, `fix` (passed, and the click can roll it out: made on the code that
+  runs, not a change of the security core; admins only), `question` (one an employee filed in an
+  Akte), `memory_question`, `memory_proposal`, then `notice` (a failure or a reminder the inbox's
+  table keeps until the person says "seen"). Decisions come first, the newest first in each part.
+  The list is never cut. Each entry holds the thing itself under one field, in the shape its card
+  reads.
+- **`done`**: what ended and was not looked at yet.
+- **`reports`**: the machines' findings, one entry per topic; they never count as waiting.
+
+`GET /api/overview/count` returns `{"waiting": n}`, the length of that same list.
+
+`GET /api/overview/running?language=` returns what runs now (`overview_running.py`), asked for every
+few seconds by the open page:
+
+- **`running`**: the person's own work: `task` (an agent task; a coordinator with its checks is one),
+  `program` (a research or another block program), `fix` (applied, tested or rolled out), `digest`
+  (notes from chats). `nodes` are the machines it works on. When it waits, `reason` says for what:
+  `node` (a place on one machine, `ahead` before it), `pool` (the first free of `nodes`) or `machine`.
+  `stop` names what ends it (`task`: `/api/agent/tasks/{id}/cancel`, `program`:
+  `/api/research/runs/{id}/stop`), null when it cannot be ended from here.
+- **`machines`**: one line per compute node (state, loaded models, busy) for an admin, else empty.
+
+Titles come from `overview_titles.py` in the person's language (their setting, else `language`): what
+a click does ("Hold the Line: remove 3 lines"), never an internal name. An entry of a confidential
+Akte says only the Akte's name (D65, D138), also for an action whose run works in that Akte and for
+a result; nothing the inbox kept of a deleted Akte is listed. A new kind of waiting thing gets an
+entry in `overview.py`, a title, and a test in `tests/test_overview.py` that makes it, finds it and
+decides it.
 
 ### The lab digest (ARCHITECTURE D133 stage 2)
 
@@ -681,7 +717,7 @@ capability call). Then, in any order, each request with an `id` of the client's 
 | `{"type": "speak", "id", "text" (1–8000 characters), "conversation_id"?, "incognito"?: bool}` | per piece `{"type": "audio", "id", "seq", "format": "wav", "text", "bytes"}` and right behind it one **binary frame** with that WAV; at the end `{"type": "spoken", "id", "pieces"}` |
 | `{"type": "cancel", "id"?}` (no `id`: everything; barge-in) | `{"type": "cancelled", "id"}` per request it stopped |
 | `{"type": "ping"}` | `{"type": "pong"}` |
-| | `{"type": "error", "id", "code", "message"}`: `no_voice_node`, `too_long`, `not_listening`, `invalid_input`, `busy`, or the code of the capability call (`not_granted`, `node_offline`, `timeout`, …). The socket stays open. |
+| | `{"type": "error", "id", "code", "message"}`: `no_voice_node`, `too_long`, `not_listening`, `invalid_input`, `busy`, `error` (an unexpected failure of this one recording or answer; the next is served), or the code of the capability call (`not_granted`, `node_offline`, `timeout`, …). The socket stays open. |
 
 A recording holds at most 2.5 MB of WAV (about 78 s at 16 kHz); more is refused with `too_long`
 and nothing is sent to the node. Speech requests are spoken **one after the other in the order

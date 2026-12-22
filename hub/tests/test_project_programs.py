@@ -622,6 +622,42 @@ async def test_a_program_the_hub_stops_on_shutdown_is_not_judged_as_failed(
     assert now.status == "in_progress" and task.status == "running"  # left for the requeue
 
 
+@pytest.mark.asyncio
+async def test_a_program_the_person_stops_ends_its_task_and_frees_its_node(
+    client: TestClient,
+) -> None:
+    """Stop on the Overview (#946): the end was taken for a shutdown, so the task stayed "running"
+    and its node in progress until the next restart, which started the program again."""
+    runs = client.app.state.project_runs
+    fake = FakeBlocks(RunResult(status="stopped"))
+    start = fake.start
+
+    def started(*args: Any) -> FakeRun:
+        run = start(*args)
+        run.stopped = True  # type: ignore[attr-defined]  # what BlockService.stop leaves on it
+        return run
+
+    fake.start = started  # type: ignore[method-assign]
+    runs.blocks = fake
+
+    async def page(user_id: uuid.UUID, path: str) -> str:
+        return "text"
+
+    runs._page_text = page
+    store = ProjectStore(client.app.state.sessionmaker)
+    project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Seite", body=BODY, fields={"run": RUN}
+    )
+    await runs.create_batch(USER, project.id, [node.id], max_runs=2)
+    await _settle(runs)
+    async with client.app.state.sessionmaker() as db:
+        now = await db.scalar(select(ProjectNode).where(ProjectNode.id == node.id))
+        task = await db.get(AgentTask, now.task_id)
+    assert (task.status, task.stop_reason) == ("canceled", "canceled")
+    assert now.status == "blocked" and task.id not in runs.program_runs()
+
+
 def test_the_second_look_reads_a_long_page_in_portions_that_fit() -> None:
     from topcoat_hub.project_runs import LOOK_ROWS, look_portions
 
@@ -1183,3 +1219,86 @@ async def test_a_program_that_read_the_screen_leaves_its_task_marked(client: Tes
             task_id = (await db.get(ProjectNode, node.id)).task_id
             marks.append(await screen_reads.task_marked(db, USER, task_id))
     assert marks == [True, False]
+
+
+async def _program_node(client: TestClient) -> tuple[Any, Any]:
+    """The run service with a program that ends well, and a task that names it."""
+    runs = client.app.state.project_runs
+    runs.second_look = FakeLook()
+    runs.reviser = None
+    child = await _child_with_read(client, "x = 0.0")
+    runs.blocks = FakeBlocks(
+        RunResult(
+            status="ok",
+            vars={"rows": ['{"Aussage": "a", "Befund": "b", "Beleg": "E1"}']},
+            collected_tasks={"rows": [[child]]},
+        )
+    )
+
+    async def page(user_id: uuid.UUID, path: str) -> str:
+        return "text"
+
+    runs._page_text = page
+    store = ProjectStore(client.app.state.sessionmaker)
+    project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Hub Aufbau", body=BODY, fields={"run": RUN}
+    )
+    return runs, node
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("breaks", ["filing", "judging", "filing, and the database once more"])
+async def test_a_result_that_cannot_be_filed_ends_the_run_and_frees_its_node(
+    client: TestClient, monkeypatch: Any, breaks: str
+) -> None:
+    """The error was neither caught nor logged: the step stayed "in progress" and refused every
+    new start until a restart."""
+    runs, node = await _program_node(client)
+    monkeypatch.setattr("topcoat_hub.project_runs.UNFILED_PAUSES", (0.0, 0.0))
+    real_end, ends = runs._end_program, []
+
+    async def boom(*a: Any, **k: Any) -> None:
+        raise RuntimeError("QueuePool limit reached")
+
+    async def flaky_end(*a: Any, **k: Any) -> None:
+        ends.append(a)
+        if len(ends) == 1:
+            raise RuntimeError("QueuePool limit reached")
+        await real_end(*a, **k)
+
+    real_verdict = runs._verdict
+
+    async def verdict(user_id: Any, n: Any, task_id: Any, event: str) -> Any:
+        if event == "done":
+            raise RuntimeError("no verdict")
+        return await real_verdict(user_id, n, task_id, event)
+
+    if breaks == "judging":  # the run is stored as done already, its node is not
+        monkeypatch.setattr(runs, "_verdict", verdict)
+    else:
+        monkeypatch.setattr(runs, "_finish_program", boom)
+    if breaks.endswith("once more"):
+        monkeypatch.setattr(runs, "_end_program", flaky_end)
+    task = await runs.start_node(USER, node.id)
+    await _settle(runs)
+    async with client.app.state.sessionmaker() as db:
+        row, run = await db.get(ProjectNode, node.id), await db.get(AgentTask, task.id)
+    assert run.status == "failed" and "could not be filed" in run.error
+    assert row.status == "blocked" and task.id not in runs._programs
+    monkeypatch.undo()
+    await runs.start_node(USER, node.id)  # and it can be started again
+    await _settle(runs)
+    async with client.app.state.sessionmaker() as db:
+        assert (await db.get(ProjectNode, node.id)).status == "in_review"
+
+
+@pytest.mark.asyncio
+async def test_a_double_click_starts_a_step_once(client: TestClient) -> None:
+    runs, node = await _program_node(client)
+    out = await asyncio.gather(
+        runs.start_node(USER, node.id), runs.start_node(USER, node.id), return_exceptions=True
+    )
+    await _settle(runs)
+    assert sorted(type(x).__name__ for x in out) == ["AgentTask", "RunError"]
+    assert len(runs.blocks.started) == 1

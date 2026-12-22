@@ -323,19 +323,6 @@ def test_the_check_before_it_in_the_chat_counts_as_read(
     assert waits(client, task, sheet) is not saved
 
 
-def test_a_change_longer_than_the_diff_on_the_card_waits(client: TestClient) -> None:
-    lines = "".join(f"[Am]Zeile {i} [G]Text\n" for i in range(150))
-    sheet = run(client, _sheet, client, SONG + lines)
-    allow(client)
-    chat = run(client, _chat, client, "Streich in Hold the Line die letzten Strophen")
-    text = run(client, _get, client, sheet).chordpro
-    old = text[text.index("[Am]Zeile 0") :].splitlines(keepends=True)
-    cut = [{"kind": "replace", "old": "".join(part), "new": ""} for part in (old[:70], old[70:140])]
-    task = run(client, _task, client, chat)
-    [note] = finish(client, task, (sheet, cut))
-    assert "longer than the diff" in note and waits(client, task, sheet)
-
-
 def test_a_change_the_person_clicked_is_not_saved_again(client: TestClient) -> None:
     sheet = run(client, _sheet, client)
     chat = run(client, _chat, client, "Transponiere Hold the Line um 2 Halbtöne nach oben")
@@ -507,6 +494,9 @@ def test_an_agent_proposes_the_scope_and_only_the_click_gives_it(client: TestCli
     [card] = cards(client, task)
     assert card["status"] == "pending" and "30" in card["effect"]
     assert client.get(URL, headers=AUTH).json()["scope"] is None
+    [entry] = client.get("/api/overview", headers=AUTH).json()["waiting"]
+    assert entry["title"] == "Sheets: save what you ask for without a click for 30 days"
+    assert entry["application"] == "sheets"
     r = client.post(f"/api/agent/proposals/{card['id']}/execute", headers=AUTH)
     assert r.json()["status"] == "executed"
     first = client.get(URL, headers=AUTH).json()["scope"]

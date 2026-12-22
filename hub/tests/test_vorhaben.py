@@ -43,7 +43,7 @@ def sub(sid: str, **kw: Any) -> dict[str, Any]:
         "layer": "store",
         "files": ["hub/src/topcoat_hub/project_store.py"],
         "symbols": ["ProjectStore.add"],
-        "new_files": [],
+        "new_files": [f"hub/tests/test_{sid}.py"],
         "accept": [f"test:hub/tests/test_{sid}.py"],
         "depends_on": [],
     }
@@ -58,7 +58,8 @@ ANSWER = json.dumps({
             depends_on=["s1"]),
         sub("s3", layer="api", files=["hub/src/topcoat_hub/api/project.py"], symbols=["router"],
             depends_on=["s2"]),
-        sub("r1", layer="research", files=[], symbols=[], accept=["person: gelesen"]),
+        sub("r1", layer="research", files=[], symbols=[], new_files=[],
+            accept=["person: gelesen"]),
     ],
 })  # fmt: skip
 
@@ -130,9 +131,9 @@ def test_branch_scope_text_and_the_spec_in_the_body() -> None:
     assert back == s
     assert vh.spec_of("x", "no spec here") is None
     research = vh.body_of(dc.Subtask("r", "R", "g", "research"), "1")
-    assert vh.run_for(dc.Subtask("r", "R", "g", "research"))["application"] == "research"
+    assert vh.run_for(dc.Subtask("r", "R", "g", "research"), None)["application"] == "research"
     assert "Art: issue" not in research
-    assert vh.run_for(s) == {
+    assert vh.run_for(s, None) == {
         "application": "dev",
         "program": "issue_investigate",
         "result": ["Diagnose"],
@@ -179,6 +180,25 @@ async def test_without_the_grant_the_decomposition_is_a_change_set(client: TestC
     out = await coord.decompose(USER, large.id, asker(ANSWER), read)
     assert out["filed"] == [] and out["change_set"]
     assert (await coord.view(USER, large.id))["subtasks"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("grant", ["free", None])
+async def test_the_sub_tasks_run_on_the_models_of_the_large_task(
+    client: TestClient, grant: str | None
+) -> None:
+    """#985: the person chose the models for the large task; its sub-tasks lost them."""
+    store, large, coord, _ = await _setup(client, grant=grant)
+    models = {"planner": "coder@node-nvidia", "coder": "coder@node-nvidia"}
+    run = {"application": "dev", "models": models}
+    large = await store.update_node(USER, large.id, revision=large.revision, fields={"run": run})
+    out = await coord.decompose(USER, large.id, asker(ANSWER), read)
+    if grant:
+        runs = [(await store.get_node(USER, uuid.UUID(n))).run for n in out["filed"]]
+    else:
+        row = await coord.changesets.get(USER, uuid.UUID(out["change_set"]))
+        runs = [op["run"] for op in row.operations]
+    assert len(runs) == 4 and all(r["models"] == models for r in runs)
 
 
 @pytest.mark.asyncio
@@ -255,6 +275,34 @@ async def test_a_failure_twice_replans_its_branch_once_then_blocks(client: TestC
         )))  # fmt: skip
     assert len(rows) == 1 and rows[0].kind == "fix_blocked"
     assert "Teilaufgabe blockiert" in rows[0].title
+
+
+@pytest.mark.asyncio
+async def test_a_replan_that_fails_half_way_leaves_the_branch_as_it_was(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The old sub-tasks were closed one by one before the new ones were stored: a failure in
+    between left the branch empty."""
+    _, large, coord, pipe = await _setup(client)
+    await coord.decompose(USER, large.id, asker(ANSWER), read)
+    items = {i.spec.id: i for i in await coord.items(USER, large)}
+    pipe.by_node[str(items["s1"].node.id)] = [failed_fix(), failed_fix()]
+    new = json.dumps({"summary": "neu", "subtasks": [sub("s4"), sub("s5", depends_on=["s4"])]})
+    create, made = ProjectStore.create_node, []
+
+    async def second_fails(self: ProjectStore, *a: Any, **kw: Any) -> Any:
+        made.append(kw["title"])
+        if len(made) == 2:
+            raise RuntimeError("connection lost")
+        return await create(self, *a, **kw)
+
+    monkeypatch.setattr(ProjectStore, "create_node", second_fails)
+    with pytest.raises(RuntimeError):
+        await coord.tick(USER, large.id, asker(new), read)
+    monkeypatch.undo()
+    assert {i.spec.id for i in await coord.items(USER, large)} == set(items)
+    assert (await coord.tick(USER, large.id, asker(new), read)).replanned == ["s1"]
+    assert {i.spec.id for i in await coord.items(USER, large)} == {"s4", "s5", "r1"}
 
 
 @pytest.mark.asyncio

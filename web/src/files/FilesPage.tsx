@@ -31,11 +31,13 @@ interface Reader {
 interface Problem {
   text: string;
   notCloned: boolean;
+  /** The hub could not reach the node, although the node list still called it connected. */
+  offline?: boolean;
 }
 
 type Answer =
   | { ok: true; out: Record<string, unknown> }
-  | { ok: false; message: string; notCloned: boolean };
+  | { ok: false; message: string; notCloned: boolean; offline: boolean };
 
 /** The file reader (read only): the folder tree of a repository next to a text reader, both fed
  *  by the dev node's read capabilities (`repo.list`, `repo.read`, `repo.search`). The development
@@ -43,9 +45,12 @@ type Answer =
 export function FilesPage({
   api,
   nodes,
+  refreshNodes,
 }: {
   api: ApiClient;
   nodes: NodeSummary[];
+  /** Asks the hub for the nodes again; false when it did not answer. */
+  refreshNodes: () => Promise<boolean>;
 }) {
   const { t, i18n } = useTranslation();
   const [repos, setRepos] = useState<DevRepo[] | null>(null);
@@ -64,6 +69,12 @@ export function FilesPage({
   const [failure, setFailure] = useState<Problem | null>(null);
   const [readerError, setReaderError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  // what the last "Try again" found out, and about which node
+  const [checked, setChecked] = useState<{
+    node: string;
+    text: string;
+  } | null>(null);
   const [wanted, setWanted] = useState<ShowRequest | null>(null);
   const markRef = useRef<HTMLDivElement | null>(null);
 
@@ -99,6 +110,10 @@ export function FilesPage({
   const key = `${nodeId ?? ""}|${repoKey}`;
   const files = tree?.key === key ? tree.files : null;
   const problem = (tree?.key === key ? tree.problem : null) ?? failure;
+  // without its node there is nothing to load: say so instead of waiting
+  const offline =
+    (repo !== undefined && node !== undefined && !node.connected) ||
+    problem?.offline === true;
 
   const run = useCallback(
     async (
@@ -106,17 +121,26 @@ export function FilesPage({
       input: Record<string, unknown>,
     ): Promise<Answer> => {
       if (!nodeId || !repoKey)
-        return { ok: false, message: "offline", notCloned: false };
+        return {
+          ok: false,
+          message: t("errors.node_offline"),
+          notCloned: false,
+          offline: true,
+        };
       const r = await api.runCapability(nodeId, capability, {
         repo: repoKey,
         ...input,
       });
       if (!r.ok) {
-        const message = r.error?.message ?? r.error?.code ?? t("files.failed");
+        const gone = r.error?.code === "node_offline";
+        const message = gone
+          ? t("errors.node_offline")
+          : (r.error?.message ?? r.error?.code ?? t("files.failed"));
         return {
           ok: false,
           message,
           notCloned: /not cloned yet/i.test(message),
+          offline: gone,
         };
       }
       return { ok: true, out: (r.output ?? {}) as Record<string, unknown> };
@@ -138,7 +162,11 @@ export function FilesPage({
         setTree({
           key: listed,
           files: [],
-          problem: { text: a.message, notCloned: a.notCloned },
+          problem: {
+            text: a.message,
+            notCloned: a.notCloned,
+            offline: a.offline,
+          },
         });
         return;
       }
@@ -148,12 +176,41 @@ export function FilesPage({
       after = next;
     }
     setTree({ key: listed, files: all, problem: null });
+    setChecked(null); // it is back: the next time offline starts without an old check
   }, [run, nodeId, repoKey]);
   useEffect(() => {
     // fetched after this render, not inside it; an answer for an earlier repository is ignored
     // by its key
     void Promise.resolve().then(loadTree);
   }, [loadTree]);
+
+  // The hub refused although the list calls the node connected (a session that is not ready yet, or
+  // a drop the list has not heard of). `connected` may never change then, so each new report of the
+  // node asks once more.
+  const reported = useRef(node);
+  useEffect(() => {
+    const before = reported.current;
+    if (before === node) return;
+    reported.current = node;
+    const stayed =
+      before?.id === node?.id && before?.connected && node?.connected;
+    if (stayed && problem?.offline && !checking)
+      void Promise.resolve().then(loadTree);
+  }, [node, problem, checking, loadTree]);
+
+  /** Asks for the node again. A node that is back changes `nodes`, and its tree loads by itself. */
+  async function retry() {
+    if (checking) return;
+    setChecking(true);
+    const answered = await refreshNodes();
+    const time = new Date().toLocaleTimeString(i18n.resolvedLanguage);
+    setChecked({
+      node: node?.id ?? "",
+      text: answered ? t("files.checkedAt", { time }) : t("files.failed"),
+    });
+    if (nodeId) await loadTree(); // the list called it connected: only a call can tell
+    setChecking(false);
+  }
 
   const root = useMemo(() => buildTree(files ?? []), [files]);
   const rows = useMemo(
@@ -230,7 +287,7 @@ export function FilesPage({
       ? repos.find((r) => r.name.toLowerCase() === wanted.repo?.toLowerCase())
       : undefined;
     if (named && named.name !== repoKey) return; // not switched yet
-    if (files === null) return; // its tree is not there yet
+    if (files === null || offline) return; // its tree is not there yet
     let live = true;
     // after this render, not inside it
     void Promise.resolve().then(() => {
@@ -254,7 +311,7 @@ export function FilesPage({
     return () => {
       live = false;
     };
-  }, [wanted, repos, repoKey, files, root, openFile, t]);
+  }, [wanted, repos, repoKey, files, offline, root, openFile, t]);
 
   useEffect(() => {
     markRef.current?.scrollIntoView?.({ block: "center" });
@@ -389,7 +446,20 @@ export function FilesPage({
           {t("files.reload")}
         </button>
       </header>
-      {problem && (
+      {offline && node && (
+        <div className="files-offline" role="status">
+          <p>{t("files.nodeOffline", { name: node.name })}</p>
+          <div className="files-retry">
+            <button type="button" onClick={() => void retry()}>
+              {checking ? t("files.checking") : t("files.retry")}
+            </button>
+            {checked?.node === node.id && (
+              <span className="muted">{checked.text}</span>
+            )}
+          </div>
+        </div>
+      )}
+      {problem && !problem.offline && (
         <p className="error" role="alert">
           {problem.notCloned ? t("files.notSynced") : problem.text}{" "}
           {problem.notCloned && (
@@ -408,8 +478,11 @@ export function FilesPage({
           )}
         </p>
       )}
-      <div className="files-panes">
-        <div className="files-treepane">
+      <div
+        className={`files-panes${offline ? " files-reader-only" : ""}`}
+        hidden={offline && !reader}
+      >
+        <div className="files-treepane" hidden={offline}>
           <input
             type="search"
             className="files-filter"
@@ -426,7 +499,9 @@ export function FilesPage({
             aria-label={t("files.heading")}
             onKeyDown={onKey}
           >
-            {files === null && <p className="muted">{t("files.loading")}</p>}
+            {files === null && !offline && !problem && (
+              <p className="muted">{t("files.loading")}</p>
+            )}
             {files !== null && rows.length === 0 && !problem && (
               <p className="muted">{t("files.empty")}</p>
             )}

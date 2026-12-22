@@ -76,6 +76,13 @@ def test_the_topcoat_group_is_a_selectable_group_with_its_own_capabilities() -> 
         "Wo finde ich meine Einstellungen?",
         "Welche Werkzeuge habe ich in meinen Chats an?",
         "Where do I find the settings in this app?",
+        # the place of a control (review of #1000: none of them reached the guide)
+        "Where is the button to rename a node?",
+        "Wo ist der Knopf, um einen Node umzubenennen?",
+        "Wo bestätige ich eine Änderung an einem Sheet?",
+        "Where do I confirm a sheet change?",
+        "Wie benenne ich einen Node um?",
+        "Wo finde ich das Archiv?",
     ],
 )
 def test_questions_about_topcoat_itself_start_a_look_when_the_tool_is_on(text: str) -> None:
@@ -89,6 +96,10 @@ def test_questions_about_topcoat_itself_start_a_look_when_the_tool_is_on(text: s
         "Schreibe ein Gedicht über den Herbst",
         "Was ist die Hauptstadt von Peru?",
         "Erkläre Kubernetes",
+        "Wo liegt Lissabon?",
+        "Where can I buy good coffee?",
+        "Wie ändere ich meine Ernährung?",
+        "Wo spielt die Band heute Abend?",
     ],
 )
 def test_other_questions_are_not_taken_for_questions_about_topcoat(text: str) -> None:

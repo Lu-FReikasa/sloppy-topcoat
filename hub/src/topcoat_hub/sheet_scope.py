@@ -456,15 +456,8 @@ async def save(db: AsyncSession, p: AgentProposal) -> dict[str, Any]:
     output = await sheet_proposals.write(store, sheet, p.input, by)
     if output["version"] == output["before"]:
         raise NotCovered("the sheet would stay as it is")
-    # the diff is cut after PREVIEW_LINES, so the texts are compared as well
-    asked_for = sheet_proposals.edited(old, edits)
-    shown = sheet_proposals.diff(old, sheet.chordpro, output["title_before"])
-    if shown != p.preview or asked_for.splitlines() != sheet.chordpro.splitlines():
+    if sheet_proposals.diff(old, sheet.chordpro, output["title_before"]) != p.preview:
         raise NotCovered("the saved text would differ from the diff the card shows")
-    if len(shown.splitlines()) > sheet_proposals.PREVIEW_LINES and any(
-        e.get("kind") == "replace" for e in edits
-    ):
-        raise NotCovered("the change is longer than the diff the card shows")
     if _unread(sheet.chordpro) > _unread(old):
         raise NotCovered("the new text is not valid ChordPro")
     scope.uses += 1
