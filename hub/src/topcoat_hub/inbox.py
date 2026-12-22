@@ -375,7 +375,7 @@ async def sources(
         )
 
     if proposals is not None:
-        for p in await proposals.pending(user_id):
+        for p in await proposals.pending_in(db, user_id):
             out["proposal"].append(
                 Candidate(
                     "proposal",

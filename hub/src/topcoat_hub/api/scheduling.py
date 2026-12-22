@@ -32,7 +32,7 @@ from topcoat_hub.api.scheduling_answers import (
 )
 from topcoat_hub.auth import CurrentUser, require_admin
 from topcoat_hub.chat_store import get_hub_setting, set_hub_setting
-from topcoat_hub.db import get_db
+from topcoat_hub.db import get_db, release
 from topcoat_hub.gateway import PRIORITY_IDLE, GatewayError, interactive_work, spawn
 from topcoat_hub.house_residents import keep_house_resident
 from topcoat_hub.model_facts import PROOF_KEY
@@ -132,6 +132,7 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 
 async def standing_roles(state: Any, db: AsyncSession) -> dict[str, str | None]:
     """The model each standing task of the hub uses (a ``model@node`` pin is kept)."""
+    await release(db)  # each of these reads in a session of its own
     chat_model = await state.gateway.resolver.default_model()
     routed = {task: await state.memory.routed_model(task) for task in ("chat", "checker", "care")}
     return {

@@ -21,6 +21,14 @@ def make_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(engine, expire_on_commit=False)
 
 
+async def release(db: AsyncSession) -> None:
+    """Give the connection of a session back before calling something that opens a session of its
+    own. A request that holds one connection and waits for a second stops the hub as soon as every
+    connection of the pool is held like that. The rows read so far stay, and the session takes a
+    connection again when it is used; what it changed is saved."""
+    await db.commit()
+
+
 async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
     """FastAPI dependency yielding a session bound to the app's engine."""
     async with services(request).sessionmaker() as session:

@@ -19,6 +19,7 @@ from topcoat_hub import (
 from topcoat_hub.chat_store import (
     ChatStore,
 )
+from topcoat_hub.db import release
 from topcoat_hub.models import (
     Conversation,
     Message,
@@ -117,6 +118,7 @@ async def _defaults(db: AsyncSession, request: Request, store: ChatStore) -> dic
         "internet": settings.internet if settings else True,
         "persona_id": str(settings.persona_id) if settings and settings.persona_id else None,
     }
+    await release(db)  # the resolver reads the nodes in a session of its own
     return {
         "user": user,
         "hub": {
