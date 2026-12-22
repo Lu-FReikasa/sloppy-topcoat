@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { mockFetch } from "../test/mockFetch";
-import { AkteProposal, TurnChip } from "./TurnAkte";
+import { AkteProposal, chipsToShow, TurnChip } from "./TurnAkte";
 import type { AktenBoard as Board, TurnFiling } from "./types";
 
 afterEach(cleanup);
@@ -35,7 +35,10 @@ function filing(over: Partial<TurnFiling> = {}): TurnFiling {
   };
 }
 
+const HOMELAB = "b4c0ffee-0000-4000-8000-000000000004";
+
 const BOARD: Board = {
+  areas: [{ id: HOMELAB, title: "Homelab", ablage: null, change_set_id: null }],
   new: [
     {
       id: null,
@@ -84,7 +87,7 @@ describe("TurnChip", () => {
     });
   });
 
-  it("refiles a filed turn into another open Akte or into none", async () => {
+  it("refiles a filed turn into an Ablage, another open Akte or none", async () => {
     const { api, calls } = client({
       [PUT]: filing({ project_id: MEDIA, title: "Jellyfin" }),
     });
@@ -99,22 +102,56 @@ describe("TurnChip", () => {
     expect(screen.getByText("Filed in Homelab › Backup")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "File elsewhere" }));
     const select = await screen.findByRole("combobox", {
-      name: "Choose an Akte",
+      name: "Choose a place",
     });
     await waitFor(() =>
       expect((select as HTMLSelectElement).disabled).toBe(false),
     );
-    // the Akte it is in is not offered again; "No Akte" is
+    // the Akte it is in is not offered again; "Nowhere" is
     const labels = [...(select as HTMLSelectElement).options].map(
       (o) => o.text,
     );
-    expect(labels).toEqual(["Choose an Akte", "Media › Jellyfin", "No Akte"]);
+    expect(labels).toEqual([
+      "Choose a place",
+      "Homelab",
+      "Media › Jellyfin",
+      "Nowhere",
+    ]);
     fireEvent.change(select, { target: { value: MEDIA } });
     await waitFor(() =>
       expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
         project_id: MEDIA,
       }),
     );
+  });
+
+  it("takes a filing the hub made back with one click, not one the person made", async () => {
+    const { api, calls } = client({
+      [PUT]: filing({ state: "none", project_id: null }),
+    });
+    const { rerender } = render(
+      <TurnChip
+        api={api}
+        conversationId={CONV}
+        filing={filing()}
+        onChanged={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
+        project_id: null,
+      }),
+    );
+    rerender(
+      <TurnChip
+        api={api}
+        conversationId={CONV}
+        filing={filing({ by: "person" })}
+        onChanged={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
   it("says when filing failed", async () => {
@@ -129,6 +166,36 @@ describe("TurnChip", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "File here" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+});
+
+describe("chipsToShow", () => {
+  const at = (id: number, project: string | null, state = "filed") =>
+    [
+      id,
+      filing({
+        message_id: id,
+        project_id: project,
+        state: state as TurnFiling["state"],
+      }),
+    ] as const;
+
+  it("shows a place where the conversation moves to it, and always the newest", () => {
+    const filings = new Map([
+      at(1, BACKUP),
+      at(2, BACKUP),
+      at(3, null, "none"),
+      at(4, BACKUP),
+      at(5, MEDIA),
+      at(6, MEDIA),
+    ]);
+    expect([...chipsToShow([1, 2, 3, 4, 5, 6], filings)]).toEqual([1, 5, 6]);
+  });
+
+  it("keeps a create card out, which says its place itself", () => {
+    const filings = new Map([at(1, BACKUP), at(2, null, "proposed")]);
+    expect([...chipsToShow([1, 2], filings)]).toEqual([1]);
+    expect(chipsToShow([], new Map()).size).toBe(0);
   });
 });
 

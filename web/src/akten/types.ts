@@ -1,6 +1,6 @@
 // D138 step 5: the Akten of the one conversation with Clipper (hub: akten.py, api/chat.py).
 
-/** Where one turn is filed: in an Akte (``filed``), only suggested by the routing under the
+/** Where one turn is filed: in an Ablage or an Akte (``filed``), only suggested by the routing under the
  *  measured bar (``suggested``), waiting on a create card the person clicks (``proposed``), or in
  *  none. ``title`` is the Akte's title, or the proposed title of a new one. */
 export interface TurnFiling {
@@ -23,6 +23,8 @@ export interface BoardCard {
 }
 
 export interface AktenBoard {
+  /** the Ablagen, places of their own for a turn no single Akte covers */
+  areas: BoardCard[];
   new: BoardCard[];
   working: BoardCard[];
   waiting: BoardCard[];

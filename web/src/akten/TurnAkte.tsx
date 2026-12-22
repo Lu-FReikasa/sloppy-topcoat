@@ -65,11 +65,35 @@ export function useTurnFilings(
 
 const NONE: Map<number, TurnFiling> = new Map();
 
+/** The answers that show where they are filed: the newest one, and each one where the
+ *  conversation moved to another place. The same line under every answer said nothing new.
+ *  ``ids``: the messages of the conversation, oldest first. */
+export function chipsToShow(
+  ids: readonly number[],
+  filings: Map<number, TurnFiling>,
+): Set<number> {
+  const show = new Set<number>();
+  let before: string | null = null;
+  let newest: number | null = null;
+  for (const id of ids) {
+    const f = filings.get(id);
+    if (!f || f.state === "proposed") continue;
+    newest = id;
+    const at = f.state === "filed" ? f.project_id : null;
+    if (at !== null && at !== before) show.add(id);
+    // a turn in no place ("thanks") does not end the stay in one
+    if (at !== null) before = at;
+  }
+  if (newest !== null) show.add(newest);
+  return show;
+}
+
 function place(filing: TurnFiling): string {
   return filing.ablage ? `${filing.ablage} › ${filing.title}` : filing.title;
 }
 
-/** The open Akten to choose from, read when the picker opens; the turn can also go into none. */
+/** The Ablagen and open Akten to choose from, read when the picker opens; the turn can also go
+ *  into none. */
 function Picker({
   api,
   current,
@@ -82,16 +106,22 @@ function Picker({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState<BoardCard[] | null>(null);
+  const [open, setOpen] = useState<{
+    areas: BoardCard[];
+    akten: BoardCard[];
+  } | null>(null);
   useEffect(() => {
     let alive = true;
     const load = async (): Promise<void> => {
       try {
         const b = await api.aktenBoard();
         if (alive)
-          setOpen([...b.working, ...b.waiting].filter((c) => c.id !== null));
+          setOpen({
+            areas: b.areas,
+            akten: [...b.working, ...b.waiting].filter((c) => c.id !== null),
+          });
       } catch {
-        if (alive) setOpen([]);
+        if (alive) setOpen({ areas: [], akten: [] });
       }
     };
     void load();
@@ -99,6 +129,19 @@ function Picker({
       alive = false;
     };
   }, [api]);
+  const group = (label: string, cards: BoardCard[]) => {
+    const others = cards.filter((c) => c.id !== current);
+    if (others.length === 0) return null;
+    return (
+      <optgroup label={label}>
+        {others.map((c) => (
+          <option key={c.id} value={c.id ?? ""}>
+            {c.ablage ? `${c.ablage} › ${c.title}` : c.title}
+          </option>
+        ))}
+      </optgroup>
+    );
+  };
   return (
     <span className="akten-picker">
       <select
@@ -111,13 +154,8 @@ function Picker({
         }}
       >
         <option value="">{t("akten.choose")}</option>
-        {(open ?? [])
-          .filter((c) => c.id !== current)
-          .map((c) => (
-            <option key={c.id} value={c.id ?? ""}>
-              {c.ablage ? `${c.ablage} › ${c.title}` : c.title}
-            </option>
-          ))}
+        {group(t("akten.areas"), open?.areas ?? [])}
+        {group(t("akten.cases"), open?.akten ?? [])}
         {current !== null && <option value="-">{t("akten.noAkte")}</option>}
       </select>
       <button type="button" className="akten-link" onClick={onCancel}>
@@ -191,13 +229,25 @@ export function TurnChip({
       <div className="akten-chip akten-chip-filed" data-testid="akten-chip">
         <span>{t("akten.filedIn", { place: place(filing) })}</span>
         {picker || (
-          <button
-            type="button"
-            className="akten-link"
-            onClick={() => setPicking(true)}
-          >
-            {t("akten.refile")}
-          </button>
+          <>
+            {filing.by === "routing" && (
+              // filed by itself: one click takes it back, with the order it handed on
+              <button
+                type="button"
+                className="akten-link"
+                onClick={() => void file(null)}
+              >
+                {t("akten.undo")}
+              </button>
+            )}
+            <button
+              type="button"
+              className="akten-link"
+              onClick={() => setPicking(true)}
+            >
+              {t("akten.refile")}
+            </button>
+          </>
         )}
         {error}
       </div>
