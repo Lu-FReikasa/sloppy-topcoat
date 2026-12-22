@@ -7,7 +7,7 @@ A message carries ``images`` only when pictures were sent with it, and a convers
 verification, memory references, report and activity) stays loose. The routes that stream an
 answer (send, regenerate, continue, attach) answer server-sent events, not JSON."""
 
-from typing import Any
+from typing import Any, Literal
 
 from topcoat_hub.api.answers import Answer
 
@@ -97,6 +97,13 @@ class ConversationDetail(ConversationOut):
     messages: list[MessageOut]
 
 
+class WorkStep(Answer):
+    """What an order at work is doing right now (``order_steps.py``)."""
+
+    code: Literal["queued", "waking", "loading", "reading", "writing", "working"]
+    node: str | None
+
+
 class WorkCard(Answer):
     """A task the secretary handed on in this conversation (``secretary._card``)."""
 
@@ -113,6 +120,8 @@ class WorkCard(Answer):
     direct_conversation_id: str | None
     # the task whose folder release card stands on the work card (D137), or none
     release_for: str | None = None
+    # the step of an order at work, or none
+    step: WorkStep | None = None
 
 
 class DirectTalk(Answer):

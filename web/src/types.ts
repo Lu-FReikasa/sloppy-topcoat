@@ -407,6 +407,11 @@ export interface WorkCard {
   direct_conversation_id: string | null;
   /** The task whose card (folder release, change of a sheet or page) stands on this work card. */
   release_for?: string | null;
+  /** What an order at work is doing right now, and on which node (null when it is not at work). */
+  step?: {
+    code: "queued" | "waking" | "loading" | "reading" | "writing" | "working";
+    node: string | null;
+  } | null;
 }
 
 export interface ChatMessage {
