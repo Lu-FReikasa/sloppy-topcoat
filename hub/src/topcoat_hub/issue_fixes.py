@@ -46,6 +46,7 @@ from topcoat_hub import (
     failure_print,
     fix_selftest,
     ruff_fix,
+    work_repo,
 )
 from topcoat_hub.agent_tests import ENDED_WITHOUT_RESULT
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
@@ -55,7 +56,7 @@ from topcoat_hub.tools import Caller, ToolError
 
 log = logging.getLogger(__name__)
 
-LIVE_REPO = "sloppy-topcoat-local"
+LIVE_REPO = work_repo.LIVE_REPO
 LIVE_TOPIC = "live"
 PROBE_PREFIX = "topcoat/probe-"  # the branch of an investigation's tries (issue_probes.py)
 WAKE_WAITS = 40  # times 3 s: how long a woken dev node may take to offer the workshop
@@ -588,6 +589,8 @@ def rollout_refusal(f: IssueFix) -> tuple[str, str] | None:
     """Why the click cannot roll this fix out, read from its own diff: it changes the security core,
     its diff is not whole, or it changes files the overlay cannot carry. ``None`` when it can (the
     code that runs is checked by :func:`base_refusal`)."""
+    if work_repo.is_eval((f.tests or {}).get("repo")):
+        return "measuring", "the fix belongs to a measuring case, not to the code the hub runs"
     core = core_paths(f.diff)
     if core:
         return (
@@ -1010,8 +1013,8 @@ def edit_problems(edits: list[dict[str, str]], files: dict[str, str | None]) -> 
 
 
 class FixService:
-    """Drafts, the workshop steps, the tests, the roll-out. One apply at a time (the workshop has
-    one scratch copy per repository)."""
+    """Drafts, the workshop steps, the tests, the roll-out. One apply at a time per repository (the
+    workshop has one scratch copy of each)."""
 
     def __init__(self, sessionmaker: Any, tools: Any, settings: Any) -> None:
         self.sessionmaker = sessionmaker
@@ -1019,7 +1022,7 @@ class FixService:
         self.settings = settings
         self.runs: Any = None  # RunService, for the next iteration after a red test (main.py)
         self.bus: Any = None  # EventBus, to tell the inbox (main.py)
-        self._lock = asyncio.Lock()
+        self._locks: dict[str, asyncio.Lock] = {}
         self._tasks: set[asyncio.Future[Any]] = set()
         self._following: set[uuid.UUID] = set()  # fixes whose test run is followed now
         self.waker: Any = None  # async (node_id, model) -> number of packets
@@ -1027,6 +1030,19 @@ class FixService:
         self._rebuilt = False  # Akten A8: stale passed fixes are made again once per process
         self._selftest_lock = asyncio.Lock()
         self._suite = asyncio.Lock()  # one whole test suite at a time (see _apply)
+
+    @property
+    def _lock(self) -> asyncio.Lock:
+        """The scratch copy of the repository the work running now is about (work_repo.py)."""
+        return self._locks.setdefault(work_repo.current(), asyncio.Lock())
+
+    async def _repo_of(self, fix: IssueFix) -> str:
+        """The repository of a fix: the one its tests ran in, else the one its issue names."""
+        ran_in = (fix.tests or {}).get("repo")
+        if work_repo.is_eval(ran_in):
+            return str(ran_in)
+        async with self.sessionmaker() as db:
+            return work_repo.repo_of(await db.get(ProjectNode, fix.issue_id))
 
     # -- the self-test scope (fix_selftest.py, D144) --
 
@@ -1040,6 +1056,10 @@ class FixService:
     async def self_test(self, *, retry_infra: bool = False) -> IssueFix | None:
         """Apply the oldest waiting draft whose issue has an active scope (one at a time, like
         the click). A draft that does not qualify keeps waiting for the person's click."""
+        with work_repo.working_on(LIVE_REPO):  # also after a measuring case's fix ended
+            return await self._self_test(retry_infra)
+
+    async def _self_test(self, retry_infra: bool) -> IssueFix | None:
         async with self._selftest_lock:
             if self._lock.locked():
                 return None  # the end of the running apply looks again
@@ -1076,6 +1096,8 @@ class FixService:
             user = await db.get(User, fix.user_id)
         if issue is None or issue.user_id != fix.user_id or user is None or user.role != "admin":
             return None
+        if work_repo.repo_of(issue) != LIVE_REPO:
+            return None  # the scopes are about the live code
         mandate = await store.find_mandate(
             fix.user_id,
             issue.project_id,
@@ -1253,7 +1275,7 @@ class FixService:
         parts: list[str] = []
         start = 1
         for _ in range(100):  # 40,000 lines at most
-            args = {"repo": LIVE_REPO, "path": path, "start_line": start}
+            args = {"repo": work_repo.current(), "path": path, "start_line": start}
             try:
                 out = await self._read(caller, node, "repo.read", args)
             except FixError as first:
@@ -1389,7 +1411,7 @@ class FixService:
         expression ``pattern`` (``repo.search``), in the order found; [] when no workshop is there
         or the search fails (a caller reads on without)."""
         caller = Caller(user_id, True, "agent", application="dev")
-        args = {"repo": LIVE_REPO, "query": pattern, "path": path, "regex": True}
+        args = {"repo": work_repo.current(), "query": pattern, "path": path, "regex": True}
         try:
             node = await self._live_node(caller)
             out = await self._read(caller, node, "repo.search", args)
@@ -1414,7 +1436,9 @@ class FixService:
                 for t in await self.tools.usable_tools(caller)
             ):
                 return []
-            out = await self._read(caller, node, "repo.outline", {"repo": LIVE_REPO, "path": path})
+            out = await self._read(
+                caller, node, "repo.outline", {"repo": work_repo.current(), "path": path}
+            )
         except Exception:
             log.info("fix check: no outline of %s", path, exc_info=True)
             return []
@@ -1540,10 +1564,11 @@ class FixService:
         if content_hash(fix.edits, fix.files) != fix.content_hash:
             await self._set(fix.id, state="refused", error="the fix does not match its hash")
             raise FixError(409, "content_changed", "the fix does not match its hash: not applied")
-        if self._lock.locked():
-            raise FixError(409, "busy", "another fix is being applied; try again in a minute")
-        fix = await self._set(fix.id, state="applying", decided_by=caller.user_id, error=None)
-        task = asyncio.ensure_future(self._apply(caller, fix))
+        with work_repo.working_on(await self._repo_of(fix)):
+            if self._lock.locked():
+                raise FixError(409, "busy", "another fix is being applied; try again in a minute")
+            fix = await self._set(fix.id, state="applying", decided_by=caller.user_id, error=None)
+            task = asyncio.ensure_future(self._apply(caller, fix))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         # another draft may wait for the workshop this one had; one the workshop kept waiting is
@@ -1604,7 +1629,7 @@ class FixService:
         code" read that draft. Nothing is lost: a draft's text is in its row. Changes that are not
         that draft's stay where they are, and so do changes on a draft's branch after its commit:
         the hub writes nothing there any more. The caller holds ``_lock``: no draft is at work."""
-        repo = {"repo": LIVE_REPO}
+        repo = {"repo": work_repo.current()}
         status = await self._read(caller, node, "repo.status", repo)
         branch = str(status.get("branch") or "")
         changed = {str(c).split(" ", 1)[-1] for c in status.get("changed") or []}
@@ -1634,7 +1659,7 @@ class FixService:
         for path in changed:
             inside: list[str] = []
             if path.endswith("/"):
-                args = {"repo": LIVE_REPO, "path": path.rstrip("/"), "limit": 1000}
+                args = {"repo": work_repo.current(), "path": path.rstrip("/"), "limit": 1000}
                 with contextlib.suppress(FixError, ToolError):
                     out = await self._read(caller, node, "repo.list", args)
                     inside = [] if out.get("next_after") else list(out.get("files") or [])
@@ -1655,8 +1680,9 @@ class FixService:
             return
         caller = Caller(last.decided_by, True, "gui")
         try:
-            async with self._lock:
-                await self.tidy_workshop(caller, await self._dev_node(caller))
+            with work_repo.working_on(await self._repo_of(last)):
+                async with self._lock:
+                    await self.tidy_workshop(caller, await self._dev_node(caller))
         except Exception as exc:  # not there yet: the next connect looks again
             log.info("fixes: the workshop was not looked at (%s)", exc)
 
@@ -1685,7 +1711,7 @@ class FixService:
         if issue is None:
             raise FixError(404, "not_found", "the issue is gone")
         node = await self._workshop(caller)
-        repo = {"repo": LIVE_REPO}
+        repo = {"repo": work_repo.current()}
         status = await self.tidy_workshop(caller, node)
         if not status.get("clean", False):
             raise FixError(
@@ -1712,6 +1738,8 @@ class FixService:
                 await self._run(caller, node, fix, "repo.write", {**repo, **f})
             diff = await self._read(caller, node, "repo.diff", repo)
             text = str(diff.get("diff") or "")
+            # a measuring case's fix says so for good: it is never rolled out (rollout_refusal)
+            measured = {"repo": work_repo.current()} if work_repo.measuring() else {}
             notes = []
             if diff.get("truncated"):
                 notes.append("the diff was cut")
@@ -1742,6 +1770,7 @@ class FixService:
                         "quick": ", ".join(batch),
                         "started_at": _now().isoformat(),
                         "notes": notes,
+                        **measured,
                         **broken,
                     },
                 )
@@ -1786,6 +1815,7 @@ class FixService:
                     # what makes the recorded diff not whole (the roll-out reads it)
                     "notes": notes,
                     **broken,
+                    **measured,
                     **({"quick": f"{', '.join(quick)}: passed"} if quick else {}),
                 },
             )
@@ -1832,14 +1862,17 @@ class FixService:
                 caller,
                 node,
                 "repo.test_status",
-                {"repo": LIVE_REPO, "job_id": job, "wait_seconds": 15},
+                {"repo": work_repo.current(), "job_id": job, "wait_seconds": 15},
             )
             if not out.get("running") or time.monotonic() - started >= TEST_POLL_LIMIT:
                 return out
             if stop_at and stop_at in str(out.get("log") or ""):
                 with contextlib.suppress(FixError, ToolError):  # it then only runs on unread
                     await self._read(
-                        caller, node, "repo.test_cancel", {"repo": LIVE_REPO, "job_id": job}
+                        caller,
+                        node,
+                        "repo.test_cancel",
+                        {"repo": work_repo.current(), "job_id": job},
                     )
                 return {**out, "running": False, "state": "failed"}
             rest = TEST_POLL_PAUSE - (time.monotonic() - asked)
@@ -2212,7 +2245,8 @@ class FixService:
             except FixError:
                 self._following.discard(fix.id)
                 continue
-            task = asyncio.ensure_future(self._follow(caller, fix.id, node, job))
+            with work_repo.working_on(await self._repo_of(fix)):
+                task = asyncio.ensure_future(self._follow(caller, fix.id, node, job))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
 
@@ -2244,6 +2278,8 @@ class FixService:
         # the label does not matter for "base_changed": a passed fix on the running build is no
         # candidate, and no wait is taken without one (most connects find nothing)
         def stale(f: IssueFix) -> bool:
+            if work_repo.is_eval((f.tests or {}).get("repo")):
+                return False  # a measuring case stands on its own old base
             refusal = base_refusal(build_info.BUILD, f.base_commit or "", "")
             return refusal is not None and refusal[0] == "base_changed"
 

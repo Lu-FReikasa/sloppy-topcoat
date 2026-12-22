@@ -48,6 +48,7 @@ from topcoat_hub import (
     report_class,
     screen_reads,
     theme_preview,
+    work_repo,
 )
 from topcoat_hub import project_programs as programs
 from topcoat_hub import project_revise as revise
@@ -589,6 +590,30 @@ class RunService:
         ``iterate``: a further iteration (project_iterations.py, prepared by ``begin``); a task
         that is done or in review may then run again."""
         node, _project = await self._store.load(user_id, node_id)
+        with work_repo.working_on(work_repo.repo_of(node)):  # kept by all this run starts
+            return await self._start_loaded(
+                user_id,
+                node,
+                batch_id,
+                retry=retry,
+                model=model,
+                iterate=iterate,
+                program=program,
+                parent_run=parent_run,
+            )
+
+    async def _start_loaded(
+        self,
+        user_id: uuid.UUID,
+        node: ProjectNode,
+        batch_id: uuid.UUID | None,
+        *,
+        retry: bool,
+        model: str | None,
+        iterate: bool,
+        program: str | None,
+        parent_run: uuid.UUID | None,
+    ) -> AgentTask:
         if node.kind != "task":
             raise RunError("only a task can be run")
         closed = ("in_progress", "dropped") if iterate else ("in_progress", "done", "dropped")
@@ -733,6 +758,7 @@ class RunService:
     ) -> Any:
         # only a marked run names the mark: the program services of the tests take no more
         marked: dict[str, Any] = {"screen_read": True} if screen_read else {}
+        program = work_repo.in_program(program)
         if name not in BINDABLE or not hasattr(self.blocks, "program_for"):
             return self.blocks.start(user, program, inputs, **marked)  # a service without bindings
         return self.blocks.start(user, program, inputs, function=name, note=note, **marked)
@@ -1924,7 +1950,8 @@ class RunService:
         fixes = self.fixes
 
         async def read(paths: list[str]) -> dict[str, str | None]:
-            return await fixes.read_live(user_id, paths)
+            with work_repo.working_on(work_repo.repo_of(node)):
+                return await fixes.read_live(user_id, paths)
 
         await fix_steps.settle_test(plan, plan_raw, read)  # a test file that exists: a free name
         files = await read(sorted({s.path for s in plan.steps} | {plan.test_path}))
