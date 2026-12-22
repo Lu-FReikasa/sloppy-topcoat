@@ -288,6 +288,9 @@ export const TRUSTED_CSS = `
   margin: 0.15rem 0 0;
   padding-left: 1rem;
 }
+.trusted .dialog-actions + details {
+  margin-top: 0.75rem;
+}
 .trusted .dialog-actions {
   display: flex;
   flex-wrap: wrap;
