@@ -38,7 +38,14 @@ from topcoat_hub.job_queue import (
 )
 from topcoat_hub.live import STREAM_LOST, ActionTimeout, NodeOffline, NodeReadOnly, NodeSessions
 from topcoat_hub.model_facts import PROOF_KEY, proven_kinds
-from topcoat_hub.models import HubSetting, Node, NodeBenchmark, NodeInventory, NodeSpeed
+from topcoat_hub.models import (
+    HubSetting,
+    Node,
+    NodeBenchmark,
+    NodeEvent,
+    NodeInventory,
+    NodeSpeed,
+)
 from topcoat_hub.node_policy import ALL_NODES, EMBED, POLICY_KEY, SAME_AS_ANSWER, NodePolicy
 from topcoat_hub.pool_queue import PoolQueue, QueueFull
 from topcoat_hub.protocol import envelope
@@ -126,6 +133,10 @@ def embedding_work() -> Iterator[None]:
         _EMBEDDING.reset(token)
 
 
+# A node says that it goes to sleep, then its connection ends: the models are unloaded first, and a
+# frozen machine is noticed by the missing pong (up to 40 s). A connection that ends later than this
+# after the word ended for another reason.
+ASLEEP_WITHIN = timedelta(minutes=3)
 WAKE_FAILED_SECONDS = 600.0  # after a wake that timed out, work goes on without that node
 CLAIM_SECONDS = 120.0  # how long a part's claim on a node counts before its first turn runs
 _CONTEXT_KEYS = ("application", "conversation_id", "message_id", "task_id")
@@ -1474,6 +1485,31 @@ class Gateway:
         """Whether a wake of ``name`` timed out within ``WAKE_FAILED_SECONDS``."""
         at = self._wake_failed.get(name)
         return at is not None and time.monotonic() - at < WAKE_FAILED_SECONDS
+
+    async def fell_asleep_by_itself(self, name: str) -> bool:
+        """Whether the offline node ``name`` went to sleep by its own idle rule
+        (``power.sleep_after_idle_seconds``): the last thing it said before its connection ended
+        was ``sleeping`` with the reason ``idle``. ``False`` when a person put it to sleep, and when
+        the hub does not know why it is gone (shut down, no network, the hub was off)."""
+        async with self.sessionmaker() as db:
+            rows = await db.execute(
+                select(NodeEvent.kind, NodeEvent.data, NodeEvent.received_at)
+                .join(Node, Node.id == NodeEvent.node_id)
+                # ``error``: the machine refused to sleep, the node says so
+                .where(
+                    Node.name == name,
+                    NodeEvent.kind.in_(("connected", "disconnected", "sleeping", "error")),
+                )
+                .order_by(NodeEvent.id.desc())
+                .limit(2)
+            )
+            last = rows.all()
+        if [r.kind for r in last] != ["disconnected", "sleeping"]:
+            return False
+        gone, said = last
+        return said.data.get("reason") == "idle" and (
+            gone.received_at - said.received_at <= ASLEEP_WITHIN
+        )
 
     async def _sleeping_house_nodes(self, model: str, pin: str | None) -> list[_NodeView]:
         """Offline nodes whose house model is ``model`` (and that the pin allows)."""
