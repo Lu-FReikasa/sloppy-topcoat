@@ -183,8 +183,10 @@ class OpenOrder:
     said: str  # the message the order came from
 
 
-# the whole message takes the order back
+# the message takes the order back: as a whole, or it opens with words that can mean nothing else
 _TAKE_BACK = re.compile(
+    r"^\s*(?:(?:nein|nee|ach|no|ok|okay)[\s,.!]+)*(?:vergiss (?:es|das)|forget (?:it|that)|"
+    r"never ?mind|stopp?)\s*[,.;:!-]|^\s*(?:nein|nee|no)[\s,]+(?:danke|thanks|thank you)[\s.!]*$|"
     r"^\s*(?:(?:nein|nee|ach|no|ok|okay)[\s,.!]+)*(?:stopp?|abbrechen|brich(?: das)? ab|"
     r"vergiss (?:es|das)|lass (?:es|das|gut sein|es sein|das sein)|doch nicht|cancel(?: it)?|"
     r"forget (?:it|that)|never ?mind)(?:\s+(?:bitte|please|danke|thanks|doch nicht))?[\s.!]*$",

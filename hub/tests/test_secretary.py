@@ -6,6 +6,7 @@ test_project_queue (the real task table, the employee's work done by the test)."
 
 import json
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -473,6 +474,18 @@ def test_in_chat_an_employee_named_by_the_person_gets_the_task(
     assert fake.calls[0]["application"] == "admin"
 
 
+@pytest.mark.parametrize(("changes", "handed"), [(False, False), (True, True)])
+def test_a_question_to_sheets_by_name_is_no_order(changes: bool, handed: bool) -> None:
+    """An order to Sheets ends in a change or fails, so "ask Sheets which capo" is looked up."""
+    from topcoat_hub.chat_engine import answer
+
+    turn: Any = SimpleNamespace(
+        history=[("user", "x")], last_user_text="Frag Sheets, welcher Kapo bei Halo ist"
+    )
+    got = answer._settled_route(turn, secretary.Route("look", "sheets", "Kapo", changes=changes))
+    assert got is not None and got.hands_on is handed and got.looks is not handed
+
+
 def test_in_chat_a_settled_order_goes_out_with_its_brief(
     client: TestClient,
     world,  # noqa: F811
@@ -544,7 +557,14 @@ def test_reading_a_sheet_is_no_order_to_sheets() -> None:
         ("Such mal in meinen Notizen nach dem WLAN-Kabel", True),
         ("Was steht im Wiki zum Thema Backup?", True),
         ("Which sheets do I have by Queen?", True),
+        ("Show me the note about the router", True),
         ("Wie lege ich eine Notiz an?", False),
+        # everyday words, not the person's own things
+        ("Which songs did Queen write?", False),
+        ("In most cases what helps?", False),
+        # a change is never turned into a look
+        ("Such im Sheet Halo nach X und ersetze es durch Y", False),
+        ("Schreib im Sheet Halo den Refrain neu, was meinst du?", False),
         ("Lösche die Notiz zum WLAN-Kabel", False),
         ("Was ist der Unterschied zwischen RAID 5 und RAID 6?", False),
     ],
@@ -575,6 +595,26 @@ def test_a_question_about_something_stored_is_looked_up_first(
     monkeypatch.setattr(secretary, "route", route)
     _, events, _ = ask_with(client, _chat(client), "Do you know Night Song by the Test Band?")
     assert events[0][1].get("checking") == checking
+
+
+def test_a_yes_to_an_offer_keeps_the_offer_when_the_routing_says_look(
+    client: TestClient,
+    world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ "ja bitte" to "shall I explain …?" is answered, not looked up as a question of its own."""
+    client.app.state.settings.secretary_routing = True
+
+    async def route(*_: Any, **__: Any) -> Any:
+        return secretary.Route("look")
+
+    monkeypatch.setattr(secretary, "route", route)
+    _, _, node = world
+    node.stream_text_fn = lambda req: "web läuft. Soll ich dir erklären, wie du die Logs liest?"
+    conv = _chat(client)
+    ask_with(client, conv, "Was macht der Container web gerade?", "off")
+    _, events, _ = ask_with(client, conv, "ja bitte")
+    assert events[0][1].get("checking") is None
 
 
 def test_in_chat_an_ask_for_a_release_card_is_not_handed_on(
@@ -630,7 +670,6 @@ async def test_a_dev_answer_comes_back_unreviewed_too(client: TestClient) -> Non
 async def test_a_reading_dev_answer_is_filed_from_its_evidence(client: TestClient) -> None:
     """2.30: a dev answer without a branch goes the way of research; its findings must still fit
     dev.result (claim, quote, path; no source_url, no coverage), or the filing is refused."""
-    from types import SimpleNamespace
 
     fake = QueueFake(client.app.state.sessionmaker)
     conv = await _conversation(client, DEV_ADMIN_ID)
