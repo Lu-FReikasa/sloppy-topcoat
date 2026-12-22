@@ -37,7 +37,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 
 from topcoat_hub import (
     build_info,
@@ -185,9 +186,16 @@ def repairable(fix: Any) -> bool:
     return not outdated(fix) and not str(getattr(fix, "error", "") or "").startswith(_NOT_WHOLE)
 
 
+def tested(fix: Any) -> bool:
+    """Whether the workshop tested the draft: ``tests`` of a measuring case's draft names its
+    repository from the start (:meth:`FixService.create`), and that alone is no test."""
+    return bool(set(fix.tests or {}) - {"repo"})
+
+
 # how the feedback the hub writes itself after a red draft begins
 FEEDBACK_FAILED = "Der Fix scheiterte: "
 FEEDBACK_REPAIR = "Reparatur des roten Entwurfs: "
+TIDY_EVAL_AGE = timedelta(days=1)  # how long a measuring repository is looked at after a restart
 KIND_BLOCKED = "fix_blocked"  # the inbox item when the automatic drafts stop
 TEST_POLL_LIMIT = 60 * 60  # seconds (wall clock) the hub follows a test run
 # a node that answers repo.test_status at once (no long poll) is asked again after this pause at
@@ -1053,10 +1061,10 @@ class FixService:
         return self._locks.setdefault(work_repo.current(), asyncio.Lock())
 
     async def _repo_of(self, fix: IssueFix) -> str:
-        """The repository of a fix: the one its tests ran in, else the one its issue names."""
-        ran_in = (fix.tests or {}).get("repo")
-        if work_repo.is_eval(ran_in):
-            return str(ran_in)
+        """The repository of a fix: the one it was written for, else the one its issue names."""
+        written_for = (fix.tests or {}).get("repo")
+        if work_repo.is_eval(written_for):
+            return str(written_for)
         async with self.sessionmaker() as db:
             return work_repo.repo_of(await db.get(ProjectNode, fix.issue_id))
 
@@ -1112,7 +1120,7 @@ class FixService:
             user = await db.get(User, fix.user_id)
         if issue is None or issue.user_id != fix.user_id or user is None or user.role != "admin":
             return None
-        if work_repo.repo_of(issue) != LIVE_REPO:
+        if await self._repo_of(fix) != LIVE_REPO:
             return None  # the scopes are about the live code
         mandate = await store.find_mandate(
             fix.user_id,
@@ -1172,6 +1180,13 @@ class FixService:
             state="draft",
         )
         async with self.sessionmaker() as db:
+            repo = work_repo.current()
+            if repo == LIVE_REPO:
+                repo = work_repo.repo_of(await db.get(ProjectNode, issue_id))
+            if repo != LIVE_REPO:
+                # from the start and for good, whatever the issue names later: a measuring case's
+                # fix is applied in its own repository only and never rolled out (rollout_refusal)
+                row.tests = {"repo": repo}
             # an older draft of the same issue is no longer the one to apply
             for old in await db.scalars(
                 select(IssueFix).where(
@@ -1201,7 +1216,8 @@ class FixService:
             raise FixError(404, "not_found", "no such issue")
         edits, files, problems = fix_from_diff(diff)
         if not problems:
-            edits, problems = await self.verify(caller.user_id, edits, files)
+            with work_repo.working_on(work_repo.repo_of(issue)):
+                edits, problems = await self.verify(caller.user_id, edits, files)
         if problems:
             raise FixError(422, "bad_diff", "; ".join(problems)[:1500])
         size = sum(len(e["old"]) + len(e["new"]) for e in edits) + sum(
@@ -1684,23 +1700,33 @@ class FixService:
 
     async def _tidy_after_restart(self) -> None:
         """A node connected: a workshop left in the middle of a draft goes back to the live code
-        now, not at the next draft, so the runs until then read the code the hub runs."""
+        now, not at the next draft, so the runs until then read the code the hub runs. Each
+        repository has a scratch copy of its own, so each is looked at; a measuring case's only
+        for a day (:data:`TIDY_EVAL_AGE`): it is taken away when its measurement is over."""
+        repo = IssueFix.tests["repo"].astext
         async with self.sessionmaker() as db:
-            last = await db.scalar(
-                select(IssueFix)
-                .where(IssueFix.branch.is_not(None), IssueFix.decided_by.is_not(None))
-                .order_by(IssueFix.updated_at.desc())
-                .limit(1)
+            newest = list(
+                await db.scalars(
+                    select(IssueFix)
+                    .where(
+                        IssueFix.branch.is_not(None),
+                        IssueFix.decided_by.is_not(None),
+                        or_(repo.is_(None), IssueFix.updated_at > _now() - TIDY_EVAL_AGE),
+                    )
+                    .ext(distinct_on(repo))
+                    .order_by(repo, IssueFix.updated_at.desc())
+                )
             )
-        if last is None or self._lock.locked():
-            return
-        caller = Caller(last.decided_by, True, "gui")
-        try:
-            with work_repo.working_on(await self._repo_of(last)):
-                async with self._lock:
-                    await self.tidy_workshop(caller, await self._dev_node(caller))
-        except Exception as exc:  # not there yet: the next connect looks again
-            log.info("fixes: the workshop was not looked at (%s)", exc)
+        for last in newest:
+            caller = Caller(last.decided_by, True, "gui")
+            with work_repo.working_on(work_repo.named((last.tests or {}).get("repo"))):
+                if self._lock.locked():
+                    continue
+                try:
+                    async with self._lock:
+                        await self.tidy_workshop(caller, await self._dev_node(caller))
+                except Exception as exc:  # not there yet: the next connect looks again
+                    log.info("fixes: %s was not looked at (%s)", work_repo.current(), exc)
 
     async def _start_quick(
         self,
@@ -1754,7 +1780,7 @@ class FixService:
                 await self._run(caller, node, fix, "repo.write", {**repo, **f})
             diff = await self._read(caller, node, "repo.diff", repo)
             text = str(diff.get("diff") or "")
-            # a measuring case's fix says so for good: it is never rolled out (rollout_refusal)
+            # the fix keeps saying which repository it is about (create)
             measured = {"repo": work_repo.current()} if work_repo.measuring() else {}
             notes = []
             if diff.get("truncated"):
@@ -2062,7 +2088,7 @@ class FixService:
                     # the drafts before it were judged then (live 2026-12-16, 2.56/2.58: a new
                     # start got no repair, "7 drafts failed in a row" counted the evening before)
                     break
-            elif f.state != "discarded" or f.error or f.tests:
+            elif f.state != "discarded" or f.error or tested(f):
                 # a failed draft the person discarded starts the count again: they looked at it
                 # and asked for a new start (live 2026-12-11: "11 drafts failed in a row" kept a
                 # fresh run on another model from getting a single repair); a draft the hub set

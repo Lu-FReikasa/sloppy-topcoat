@@ -38,6 +38,7 @@ from topcoat_hub import (
     restart_target,
     sheet_proposals,
     sheet_scope,
+    work_repo,
 )
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
@@ -595,6 +596,8 @@ class ProposalService:
         tool_input = item.get("input")
         if not isinstance(tool_input, dict):
             return None, f"{cap}: the input is not an object"
+        if (other := work_repo.refusal(cap, tool_input)) is not None:
+            return None, f"{cap}: {other}"
         try:
             jsonschema.Draft202012Validator(tool["input_schema"]).validate(tool_input)
         except jsonschema.ValidationError as exc:

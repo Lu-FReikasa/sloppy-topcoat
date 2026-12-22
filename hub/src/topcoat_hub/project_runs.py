@@ -2036,9 +2036,16 @@ class RunService:
 
     # -- a brief for Claude (B1, claude_brief.py) --
 
-    async def check_brief(self, user_id: uuid.UUID, text: str) -> claude_brief.Check:
+    async def check_brief(
+        self, user_id: uuid.UUID, text: str, node_id: uuid.UUID | None = None
+    ) -> claude_brief.Check:
         """The brief held against its rules and the live code: every place is read from the
-        workshop's live branch (none is read when there is no workshop: then no place resolves)."""
+        workshop's live branch (none is read when there is no workshop: then no place resolves).
+        ``node_id``: its issue, for a check outside a run (a run knows its repository)."""
+        if node_id is not None:
+            node, _project = await self._store.load(user_id, node_id)
+            with work_repo.working_on(work_repo.repo_of(node)):
+                return await self.check_brief(user_id, text)
         files: dict[str, str | None] = {}
         wanted = claude_brief.paths(text)[: claude_brief.MAX_PLACES]
         if wanted and self.fixes is not None:
@@ -2075,7 +2082,7 @@ class RunService:
         if not project_issues.is_issue(node):
             raise RunError("only an issue has a brief")
         text = claude_brief.normalized(text, node.title)
-        checked = await self.check_brief(user_id, text)
+        checked = await self.check_brief(user_id, text, node_id)
         if not checked.ready:
             return None, checked
         report = await ProjectStore(self._sessionmaker, self._store.actor).create_node(
@@ -2126,7 +2133,9 @@ class RunService:
         for older in reversed(await self.fixes.of_issue(user_id, node.id) if repair else []):
             if older.state == "failed" and issue_fixes.outdated(older):
                 break  # its edits do not fit the code: nothing to build on
-            if older.state == "discarded" or (older.state == "failed" and not older.tests):
+            if older.state == "discarded" or (
+                older.state == "failed" and not issue_fixes.tested(older)
+            ):
                 continue
             if older.state == "failed" and await self.fixes.program_of(older) in (
                 programs.STEPS_PROGRAM,
