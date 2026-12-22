@@ -1497,7 +1497,9 @@ class ProposalService:
         async with self.sessionmaker() as db:
             user = await db.get(User, caller.user_id)
         who = user.name if user is not None else str(caller.user_id)
-        author = f"agent:admin, bestätigt von {who}"
+        language = user.language if user is not None else None
+        confirmed = "bestätigt von" if language == "de" else "confirmed by"
+        author = f"agent:admin, {confirmed} {who}"
         return await kb_proposals.apply(
             self.sessionmaker, caller.user_id, args, reason=reason, author=author
         )
