@@ -16,9 +16,12 @@
 #   4. a patch of the GUI: typecheck and build of web-src in a throw-away node container (its
 #      package files are not part of any patch), the new build replaces web-dist of the copy;
 #      nothing is swapped when it fails;
-#   5. dumps the database when the patch changes migrations;
+#   5. dumps the database when the patch changes migrations (one file per run, mode 600);
 #   6. swaps the copy in, recreates the hub with the new build name and waits for its health;
-#   7. goes back to the overlay before (and recreates again) when the hub does not answer;
+#   7. goes back to the overlay before (and recreates again) when the hub does not answer. If the
+#      fix had migrated the database by then, the code before would refuse to start: the hub stays
+#      stopped, the log and the outcome carry the commands that restore the dump and start it, and
+#      requests that still wait are refused;
 #   8. writes done/<id>.json (state live | rolled_back | refused, build, message, the log's end).
 #
 # Installed once (deploy/fix-overlay/install.sh): this file as /usr/local/sbin/topcoat-fix-overlay
@@ -52,6 +55,26 @@ healthy() {
 recreate() { # recreate <build>
   (cd "$dir/deploy" && TOPCOAT_OVERLAY_BUILD="$1" "${compose[@]}" up -d --force-recreate hub) >>"$log_file" 2>&1
 }
+
+# the database's migration revision; empty when it cannot be asked
+database_revision() {
+  (cd "$dir/deploy" && "${compose[@]}" exec -T db psql -U topcoat topcoat -tAc 'select version_num from alembic_version') 2>/dev/null | tr -d '[:space:]' || true
+}
+
+overlay_knows_revision() { # <revision>
+  grep -rqsE "^revision *(: *str *)?= *[\"']$1[\"']" "$dir/overlay/migrations/versions"
+}
+
+# The commands that bring the database back to <dump> and start the hub as <build>. The restore
+# drops and recreates the database: --clean alone leaves the newer schema's tables behind, which
+# breaks the restore and the next migration.
+restore_commands() { # restore_commands <dump> <build>
+  printf '  cd %q\n' "$dir/deploy"
+  printf '  %s exec -T db pg_restore -U topcoat -d postgres --clean --if-exists --create --exit-on-error < %q\n' "${compose[*]}" "$1"
+  printf '  TOPCOAT_OVERLAY_BUILD=%q %s up -d --force-recreate hub\n' "$2" "${compose[*]}"
+}
+
+stopped=""  # set once the hub waits for its database to be restored: nothing may start it
 
 finish() { # finish <id> <state> <build> <message>
   local id="$1" state="$2" build="$3" message="$4"
@@ -163,15 +186,21 @@ build_web() { # build_web <overlay copy>: web-src typechecked and built, web-dis
 }
 
 one() { # one <request dir>
-  local req="$1" id manifest base label migrations web cur new_build
+  local req="$1" id manifest base label migrations web cur new_build dump="" rev_before="" rev_after="" owner
   id="$(basename "$req")"
   [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { rm -rf "$req"; return; }
   : >"$log_file"
+  if [ -n "$stopped" ]; then
+    finish "$id" refused "" "the hub is stopped until its database is restored: roll this fix out again afterwards"
+    rm -rf "$req"; return
+  fi
   manifest="$req/manifest.json"
   base="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["base_commit"])' "$manifest" 2>/dev/null || true)"
   label="$(python3 -c 'import json,re,sys;l=json.load(open(sys.argv[1]))["label"];print(l if re.fullmatch(r"[A-Za-z0-9.-]{1,40}",l) else "")' "$manifest" 2>/dev/null || true)"
   migrations="$(python3 -c 'import json,sys;print("1" if json.load(open(sys.argv[1])).get("migrations") else "0")' "$manifest" 2>/dev/null || echo 0)"
-  # the patch decides, not only the manifest: a change of web-src is always built
+  # the patch decides, not only the manifest: a change of web-src is always built, and one of the
+  # migrations always dumped
+  grep -q '^diff --git a/migrations/' "$req/fix.patch" 2>/dev/null && migrations=1
   web=0
   grep -q '^diff --git a/web-src/' "$req/fix.patch" 2>/dev/null && web=1
   if [ -z "$label" ] || [ ! -f "$req/fix.patch" ]; then
@@ -225,14 +254,25 @@ one() { # one <request dir>
   chmod -R a+rX "$dir/overlay.new"
   if [ "$migrations" = 1 ]; then
     say "migrations change: dump first"
-    mkdir -p "$dir/backup"
-    (cd "$dir/deploy" && "${compose[@]}" exec -T db pg_dump -U topcoat -Fc topcoat) >"$dir/backup/topcoat-before-$new_build.dump"
+    # what root makes here is the deploy user's, like the overlay: the backup rules prune it
+    owner="$(stat -c %U:%G "$dir/overlay")"
+    [ -d "$dir/backup" ] || { mkdir -m 0700 "$dir/backup"; chown "$owner" "$dir/backup"; }
+    dump="$dir/backup/topcoat-before-$new_build-$(date +%Y%m%d-%H%M%S).dump"
+    if ! (umask 077; cd "$dir/deploy" && "${compose[@]}" exec -T db pg_dump -U topcoat -Fc topcoat >"$dump.part") 2>>"$log_file" \
+        || [ ! -s "$dump.part" ] \
+        || ! (cd "$dir/deploy" && "${compose[@]}" exec -T db pg_restore --list) <"$dump.part" >/dev/null 2>>"$log_file"; then
+      rm -rf "$dump.part" "$dir/overlay.new"
+      finish "$id" refused "$cur" "the database could not be dumped before its migration: nothing was changed (see the output)"
+      rm -rf "$req"; return
+    fi
+    mv "$dump.part" "$dump"
+    chown "$owner" "$dump"
+    rev_before="$(database_revision)"
   fi
   rm -rf "$dir/overlay.old"
   mv "$dir/overlay" "$dir/overlay.old"
   mv "$dir/overlay.new" "$dir/overlay"
-  recreate "$new_build"
-  if healthy; then
+  if recreate "$new_build" && healthy; then
     say "live: $new_build"
     finish "$id" live "$new_build" "the hub runs $new_build"
   else
@@ -241,11 +281,22 @@ one() { # one <request dir>
     rm -rf "$dir/overlay.failed"
     mv "$dir/overlay" "$dir/overlay.failed"
     mv "$dir/overlay.old" "$dir/overlay"
-    recreate "${cur}"
-    if healthy; then
+    if [ -n "$dump" ]; then
+      # stop it before asking: it may be in the middle of its migrations
+      (cd "$dir/deploy" && "${compose[@]}" stop hub) >>"$log_file" 2>&1 || true
+      rev_after="$(database_revision)"
+      if [ -n "$rev_after" ] && [ "$rev_after" != "$rev_before" ] && ! overlay_knows_revision "$rev_after"; then
+        stopped=1
+        say "THE HUB IS STOPPED: the fix moved the database from ${rev_before:-no revision} to $rev_after, which $cur refuses to start on. To go back, restore the dump from before the fix (what was written since then is lost):"
+        restore_commands "$dump" "$cur" | tee -a "$log_file" >&2
+        finish "$id" rolled_back "$cur" "the hub did not answer with the fix, which had migrated the database; it was stopped until the dump $dump is restored (commands in the output)"
+        rm -rf "$req"; return
+      fi
+    fi
+    if recreate "$cur" && healthy; then
       finish "$id" rolled_back "$cur" "the hub did not answer with the fix; it runs $cur again"
     else
-      finish "$id" rolled_back "$cur" "the hub did not answer with the fix, nor after going back: look at it by hand"
+      finish "$id" rolled_back "$cur" "the hub did not answer with the fix, nor after going back: look at it by hand${dump:+; the database dump from before the fix is $dump}"
     fi
   fi
   rm -rf "$req"
