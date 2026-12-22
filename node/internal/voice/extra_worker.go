@@ -62,19 +62,18 @@ type extraProcess struct {
 	timer  *time.Timer
 	closed bool // for good: a new config made a new engine
 
-	// only the holder of turn uses these. owes: the worker has not answered everything yet, and due
-	// is when it must have said something. Both outlive a caller that went away, so a worker that
-	// hangs is ended even when every caller leaves before the time is up.
+	// only the holder of turn uses these. owes: the worker has not answered yet, and due is when it
+	// must have. Both outlive a caller that went away, so a worker that hangs is ended even when
+	// every caller leaves before the time is up. It is asked again only once it owes nothing: texts
+	// nobody waits for any more never pile up in its pipe.
 	nextID int
 	owes   bool
 	due    time.Time
 }
 
-// expect starts the clock for an answer, unless an earlier one is still owed.
+// expect starts the clock for the next answer.
 func (p *extraProcess) expect(limit time.Duration) {
-	if !p.owes {
-		p.owes, p.due = true, time.Now().Add(limit)
-	}
+	p.owes, p.due = true, time.Now().Add(limit)
 }
 
 // take waits for the worker: it speaks one text at a time.
@@ -116,9 +115,13 @@ func (p *extraProcess) speak(ctx context.Context, idle time.Duration, ask extraA
 		p.drop(pipe)
 		return nil, fmt.Errorf("%w: %w: %s", ErrWorker, err, pipe.stderr())
 	}
-	answer, err := p.wait(ctx, pipe, func(a extraAnswer) bool { return a.ID == ask.ID })
+	answer, err := p.wait(ctx, pipe)
 	if err != nil {
 		return nil, err
+	}
+	if answer.ID != ask.ID { // never another text's sound
+		p.drop(pipe)
+		return nil, fmt.Errorf("%w: it answered %d instead of %d", ErrWorker, answer.ID, ask.ID)
 	}
 	if answer.Error != "" {
 		return nil, fmt.Errorf("%w: %s", ErrWorker, answer.Error)
@@ -126,8 +129,9 @@ func (p *extraProcess) speak(ctx context.Context, idle time.Duration, ask extraA
 	return base64.StdEncoding.DecodeString(answer.WAV)
 }
 
-// running returns the worker, started and loaded when there is none. A caller that goes away while it
-// loads gets the error and the worker: the next text finds it loaded.
+// running returns the worker, started when there is none, once it is loaded and has answered what a
+// caller that went away had asked. A caller that goes away here gets the error and the worker: the
+// next text finds it further on.
 func (p *extraProcess) running(ctx context.Context) (*extraPipe, error) {
 	p.mu.Lock()
 	pipe, closed := p.pipe, p.closed
@@ -139,6 +143,11 @@ func (p *extraProcess) running(ctx context.Context) (*extraPipe, error) {
 		return nil, errClosed
 	}
 	if pipe != nil {
+		if p.owes {
+			if _, err := p.wait(ctx, pipe); err != nil {
+				return pipe, err
+			}
+		}
 		return pipe, nil
 	}
 	pipe, err := p.start()
@@ -153,45 +162,37 @@ func (p *extraProcess) running(ctx context.Context) (*extraPipe, error) {
 	}
 	p.pipe = pipe
 	p.mu.Unlock()
-	p.owes = false
 	p.expect(extraLoadTimeout)
-	if _, err := p.wait(ctx, pipe, func(a extraAnswer) bool { return a.Ready }); err != nil {
+	if _, err := p.wait(ctx, pipe); err != nil {
 		return pipe, err
 	}
 	return pipe, nil
 }
 
-// wait returns the first answer that fits. The answer to a text whose caller went away is skipped by
-// the next one; a worker that says nothing until p.due is ended.
-func (p *extraProcess) wait(ctx context.Context, pipe *extraPipe, fits func(extraAnswer) bool) (extraAnswer, error) {
+// wait returns the answer the worker owes; one that says nothing until p.due is ended.
+func (p *extraProcess) wait(ctx context.Context, pipe *extraPipe) (extraAnswer, error) {
 	t := time.NewTimer(time.Until(p.due))
 	defer t.Stop()
-	for {
-		var a extraAnswer
-		var ok bool
+	var a extraAnswer
+	var ok bool
+	select {
+	case a, ok = <-pipe.answers:
+	case <-ctx.Done():
+		return extraAnswer{}, ctx.Err()
+	case <-t.C:
 		select {
-		case a, ok = <-pipe.answers:
-		case <-ctx.Done():
-			return extraAnswer{}, ctx.Err()
-		case <-t.C:
-			select {
-			case a, ok = <-pipe.answers: // it answered in time, only nobody was there to read it
-			default:
-				p.drop(pipe)
-				return extraAnswer{}, fmt.Errorf("%w: no answer in time", ErrWorker)
-			}
-		}
-		if !ok {
+		case a, ok = <-pipe.answers: // it answered in time, only nobody was there to read it
+		default:
 			p.drop(pipe)
-			return extraAnswer{}, fmt.Errorf("%w: it ended: %s", ErrWorker, pipe.stderr())
+			return extraAnswer{}, fmt.Errorf("%w: no answer in time", ErrWorker)
 		}
-		if fits(a) {
-			p.owes = false
-			return a, nil
-		}
-		p.due = time.Now().Add(extraSpeakTimeout) // it works: the next text gets its full time
-		t.Reset(extraSpeakTimeout)
 	}
+	if !ok {
+		p.drop(pipe)
+		return extraAnswer{}, fmt.Errorf("%w: it ended: %s", ErrWorker, pipe.stderr())
+	}
+	p.owes = false
+	return a, nil
 }
 
 func (p *extraProcess) drop(pipe *extraPipe) {
