@@ -17,7 +17,7 @@ class CheckPart(Answer):
     question: str
     state: str  # running | done | failed
     reason: str | None
-    summary: str | None  # an order's result through the private-data filter (D65)
+    summary: str | None  # an order's result whole, secrets masked (D112)
     withheld: list[str]
     review: CheckReview | None
 

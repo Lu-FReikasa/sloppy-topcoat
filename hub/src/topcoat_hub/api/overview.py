@@ -32,16 +32,16 @@ async def _look(request: Request, user: CurrentUser) -> None:
         state.bus.publish("inbox", {"_user": user.id})
 
 
-async def _waiting(
+async def _open_things(
     request: Request,
     db: AsyncSession,
     user: CurrentUser,
     lang: str,
     kept: list[InboxItem],
     akten: dict[str, Project],
-) -> list[overview.Waiting]:
+) -> dict[str, list[overview.Waiting]]:
     state = services(request)
-    return await overview.waiting(
+    return await overview.open_things(
         db,
         user.uuid,
         lang,
@@ -96,25 +96,28 @@ async def read_overview(
         lang = await _language(db, user, language)
         kept = await overview.kept_items(db, user.uuid)
         akten = await overview.item_akten(db, user.uuid, kept)
-        entries = await _waiting(request, db, user, lang, kept, akten)
+        groups = await _open_things(request, db, user, lang, kept, akten)
         await release(db)  # a card reads the names it shows in a session of its own
-        waiting = [
-            {
-                "kind": e.kind,
-                "ref_id": e.ref_id,
-                "title": e.title,
-                "summary": e.summary,
-                "application": e.application,
-                "created_at": e.created_at.isoformat() if e.created_at else None,
-                "expires_at": e.expires_at,
-                "akte": e.akte,
-                "open": e.open,
-                **await _card(request, user, e),
-            }
-            for e in entries
-        ]
+        listed = {
+            group: [
+                {
+                    "kind": e.kind,
+                    "ref_id": e.ref_id,
+                    "title": e.title,
+                    "summary": e.summary,
+                    "application": e.application,
+                    "created_at": e.created_at.isoformat() if e.created_at else None,
+                    "expires_at": e.expires_at,
+                    "akte": e.akte,
+                    "open": e.open,
+                    **await _card(request, user, e),
+                }
+                for e in entries
+            ]
+            for group, entries in groups.items()
+        }
         return {
-            "waiting": waiting,
+            **listed,
             "done": overview.done(kept, akten, lang),
             "reports": overview.reports(kept),
         }
@@ -122,13 +125,14 @@ async def read_overview(
 
 @router.get("/count", response_model=OverviewCount)
 async def count(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, int]:
-    """The number beside "Overview" in the navigation: the length of the list, never a count of
-    its own."""
+    """The number beside "Overview" in the navigation: the length of the group that waits, never a
+    count of its own."""
     await _look(request, user)
     async with services(request).sessionmaker() as db:
         kept = await overview.kept_items(db, user.uuid)
         akten = await overview.item_akten(db, user.uuid, kept)
-        return {"waiting": len(await _waiting(request, db, user, "en", kept, akten))}
+        groups = await _open_things(request, db, user, "en", kept, akten)
+        return {"waiting": len(groups[overview.WAITING])}
 
 
 @router.get("/running", response_model=OverviewRunning, response_model_exclude_unset=True)
