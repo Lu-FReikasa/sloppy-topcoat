@@ -62,6 +62,8 @@ def _asleep(
 
     def offline() -> None:
         assert client.get(f"/api/nodes/{node_id}", headers=AUTH).json()["connected"] is False
+        # stored a moment after the session is gone; the hub reads it to tell why the node left
+        assert _events(client, node_id, "disconnected")
 
     eventually(offline)
     return node_id, key
