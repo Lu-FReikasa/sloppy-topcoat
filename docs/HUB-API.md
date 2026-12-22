@@ -464,23 +464,26 @@ keep the strict rule; every other rule is unchanged. What the filter held back i
 silent: `blocked_files`, `GET /api/knowledge/status` and, for a section the directory pointed at,
 `directory.withheld = [{path, rule}]` in a search.
 
-### The Overview: one list of what waits (#946)
+### The Overview: what is open, what is done (#946)
 
-`GET /api/overview?language=` returns three lists, all the caller's own (D20). It is read only: a
-decision goes to the route of the thing's own card, with that route's checks (D15, D83).
+`GET /api/overview?language=` returns five lists, all the caller's own (D20). It is read only: a
+decision goes to the route of the thing's own card, with that route's checks (D15, D83). The first
+three are what is open, read from where it lives (`overview.py`), the newest first and never cut;
+each entry holds the thing itself under one field, in the shape its card reads.
 
-- **`waiting`**: everything that waits for the person, read from where it lives (`overview.py`):
-  `proposal` (an agent's change), `release` (an order, a request or an unasked suggestion between the
-  applications), `change_set`, `fix` (passed, and the click can roll it out: made on the code that
-  runs, not a change of the security core; admins only), `question` (one an employee filed in an
-  Akte), `memory_question`, `memory_proposal`, then `notice` (a failure or a reminder the inbox's
-  table keeps until the person says "seen"). Decisions come first, the newest first in each part.
-  The list is never cut. Each entry holds the thing itself under one field, in the shape its card
-  reads.
+- **`waiting`**: what holds work up: `proposal` (an agent's change), `release` (an order, a request
+  or an unasked suggestion between the applications), `change_set`, `fix` (passed, and the click can
+  roll it out: made on the code that runs, not a change of the security core; admins only),
+  `question` (one an employee filed in an Akte), and a `notice` that an order has a question back
+  when the question itself is not filed.
+- **`notices`**: `notice`, a failure or a reminder the inbox's table keeps until the person says
+  "seen".
+- **`suggestions`**: `memory_question`, `memory_proposal`, and a `change_set` that only creates an
+  Akte (`project.create`).
 - **`done`**: what ended and was not looked at yet.
 - **`reports`**: the machines' findings, one entry per topic; they never count as waiting.
 
-`GET /api/overview/count` returns `{"waiting": n}`, the length of that same list.
+`GET /api/overview/count` returns `{"waiting": n}`, the length of `waiting`; nothing else is counted.
 
 `GET /api/overview/running?language=` returns what runs now (`overview_running.py`), asked for every
 few seconds by the open page:
@@ -496,9 +499,9 @@ few seconds by the open page:
 Titles come from `overview_titles.py` in the person's language (their setting, else `language`): what
 a click does ("Hold the Line: remove 3 lines"), never an internal name. An entry of a confidential
 Akte says only the Akte's name (D65, D138), also for an action whose run works in that Akte and for
-a result; nothing the inbox kept of a deleted Akte is listed. A new kind of waiting thing gets an
-entry in `overview.py`, a title, and a test in `tests/test_overview.py` that makes it, finds it and
-decides it.
+a result; nothing the inbox kept of a deleted Akte is listed. A new kind of open thing gets an
+entry in `overview.py` with its group, a title, and a test in `tests/test_overview.py` that makes it,
+finds it and decides it.
 
 ### The lab digest (ARCHITECTURE D133 stage 2)
 
