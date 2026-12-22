@@ -895,7 +895,11 @@ impl Desktop for Uia {
     }
 
     fn settle(&self) {
-        std::thread::sleep(SETTLE);
+        // a sleep can end a little early on Windows; `looks` measures the same time
+        let start = Instant::now();
+        while let Some(left) = SETTLE.checked_sub(start.elapsed()).filter(|d| !d.is_zero()) {
+            std::thread::sleep(left);
+        }
     }
 
     fn guides(&self) -> &Guides {
