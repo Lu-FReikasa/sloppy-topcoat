@@ -63,8 +63,14 @@ def compare(old: str, new: str, view: View = View()) -> dict[str, Any]:
         "notes": notes,
         "same_fields": [f for f in FIELDS if _field(a, f) == _field(b, f) and _named(a, f)],
         "same_parts": sum(1 for p in parts if p["state"] == "same"),
-        "complete": exact and (bool(notes) or old == new),
+        "complete": exact and _same_order(a, b) and (bool(notes) or old == new),
     }
+
+
+def _same_order(a: Sheet, b: Sheet) -> bool:
+    """Whether the further facts of the head (``meta``) that both have stand in the same order: no
+    note names another order."""
+    return [k for k in a.meta if k in b.meta] == [k for k in b.meta if k in a.meta]
 
 
 def _shown(sheet: Sheet, view: View, sounding: bool) -> dict[str, Any]:
@@ -152,9 +158,14 @@ def _pair_changed[T](
     n, m = len(old), len(new)
     if n * m > MAX_CELLS:
         both = min(n, m)
-        rest: list[Pair] = [(i, None) for i in old[both:]]
+        rest: list[Pair] = []
+        for i, j in zip(old[:both], new[:both], strict=True):
+            # nothing in common (or of two kinds, as a line and a comment): no note of a changed
+            # line or part could say what went and what came
+            rest += [(i, j)] if likeness(a[i], b[j]) > 0 else [(i, None), (None, j)]
+        rest += [(i, None) for i in old[both:]]
         rest += [(None, j) for j in new[both:]]
-        return [*zip(old[:both], new[:both], strict=True), *rest]
+        return rest
     # best[i][j]: how alike the rest from i and j can be made, keeping the order
     best = [[0.0] * (m + 1) for _ in range(n + 1)]
     like = [[likeness(a[i], b[j]) for j in new] for i in old]
@@ -210,7 +221,9 @@ def _head_notes(
         out.append(_note("changed", "shift", count=shift, **keys))
     for name in FIELDS:
         if _field(a, name) != _field(b, name) and not (name == "key" and follows):
-            was, now = (str(s[name] or "") for s in (before, after))
+            # the capo as the sheet has it: the piano's view shows none
+            sides = (a.capo, b.capo) if name == "capo" else (before[name], after[name])
+            was, now = (str(side or "") for side in sides)
             out.append(_note("changed", "field", field=name, old=was, new=now))
     for name in sorted(a.meta.keys() | b.meta.keys()):
         old, new = a.meta.get(name), b.meta.get(name)

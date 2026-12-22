@@ -60,10 +60,11 @@ history is the texts *one* sheet had. The GUI calls it "History" ("Verlauf") and
 answers with data, not sentences: the fields, parts, repeats, lines, chords and comments that changed, a
 transposition of the whole song as one note (the lines are then compared after the move), and what stayed the
 same. With another capo the chords are named as they sound. The GUI puts it into words
-(`web/src/shell/changeWords.ts`), so the list on an approval card is never the model's. `complete: false` means
-that the reader cannot tell the two texts apart although they differ; the GUI then says so and shows the text
-diff. The approval card, the sheet's window (`#/sheets/{id}/proposal/{proposal}`) and the history draw the same
-answer. A proposed change is shown with "not saved yet"; the stage and the print never show marks.
+(`web/src/shell/changeWords.ts`), so the list on an approval card is never the model's. `complete: false`
+means that something differs which no note names (a line the reader skips, another order of the facts in the
+head); the GUI then says so and shows the text diff. The approval card, the sheet's window
+(`#/sheets/{id}/proposal/{proposal}`) and the history draw the same answer. A proposed change is shown with
+"not saved yet"; the stage and the print never show marks.
 
 **The scope for changes the person asks for** ([D150](decisions/D150.md)). With one click under Settings > Approvals the
 person lets the chat save a change to an existing sheet at once, for 30 days, when their own typed message asks
