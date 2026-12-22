@@ -7,7 +7,7 @@ const MODULES = JSON.parse(
 ).modules;
 
 const AREAS = [
-  ["chat", "workspace.start", "tc", ["page.home", "page.chat", "page.archive", "page.incognito", "page.voice"]],
+  ["chat", "workspace.start", "tc", ["page.home", "page.running", "page.chat", "page.archive", "page.incognito", "page.voice"]],
   ["project", "workspace.project", "#", ["page.project", "page.library", "page.research"]],
   ["sheets", "workspace.sheets", "♪", ["page.sheets"]],
   ["wiki", "workspace.knowledge", "W", ["page.wiki", "page.kb", "page.knowledge"]],

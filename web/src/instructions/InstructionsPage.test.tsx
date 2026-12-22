@@ -394,6 +394,21 @@ describe("InstructionsPage", () => {
     ).toBeNull();
   });
 
+  it("suggests the voices of the nodes in the persona form", async () => {
+    setup(core(), {
+      "GET /api/nodes": [
+        { id: "a", name: "node-a", voice: { speak: { installed: true, voices: ["piper-one", "pokka-de"] } } },
+        { id: "b", name: "node-b", voice: { speak: { installed: true, voices: ["pokka-de"] } } },
+        { id: "c", name: "node-c", voice: null },
+      ],
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Neue Persona aus Bausteinen" }));
+    await waitFor(() => {
+      const names = [...document.querySelectorAll("#persona-voices option")].map((o) => o.getAttribute("value"));
+      expect(names).toEqual(["piper-one", "pokka-de"]);
+    });
+  });
+
   it("builds a personal persona from blocks", async () => {
     const mock = setup(core(), { "POST /api/personas": persona({ id: "n", name: "Navigator" }) });
     await screen.findByText("Stimme (Persona)");

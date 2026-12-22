@@ -106,7 +106,7 @@ func TestOnlyConfiguredConnectorsAreOffered(t *testing.T) {
 		t.Errorf("kuma only: %q", got)
 	}
 	got := names(Options{Connectors: &Connectors{Omada: &OmadaConfig{URL: "http://x", OmadaID: "o", ClientID: "c", ClientSecret: "s"}}})
-	want := "omada.alerts,omada.audit_logs,omada.clients,omada.devices,omada.events,omada.firmware,omada.sites"
+	want := "omada.alerts,omada.audit_logs,omada.clients,omada.devices,omada.events,omada.firmware,omada.sites,omada.topology"
 	if got != want {
 		t.Errorf("omada only: %q, want %q", got, want)
 	}
@@ -443,6 +443,7 @@ func (f *fakeOmada) handler() http.Handler {
 			return
 		}
 		p := strings.TrimPrefix(r.URL.Path, "/openapi/v1/oid123")
+		p = strings.Replace(p, "/openapi/v2/oid123", "v2:", 1)
 		if res, ok := f.override[p]; ok {
 			reply(0, "Success.", res)
 			return
@@ -658,8 +659,8 @@ func TestConnectorCapabilitiesTakeFiltersOnly(t *testing.T) {
 			}
 		}
 	}
-	if n != 8 {
-		t.Errorf("%d connector capabilities, want 8", n)
+	if n != 9 {
+		t.Errorf("%d connector capabilities, want 9", n)
 	}
 }
 

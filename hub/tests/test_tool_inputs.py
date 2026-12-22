@@ -1,7 +1,18 @@
 """Inputs a model gets slightly wrong are put right before the call (live Verwaltung data
 2026-12-06: docker.logs with lines 1000 and with a pattern)."""
 
-from topcoat_hub.tool_inputs import blank_text, events_fix, fit_numbers, logs_reroute, until_fix
+from fastapi.testclient import TestClient
+
+from tests.test_agent import finish, start, tool, use, wait_for
+from tests.test_tools import tools_node
+from topcoat_hub.tool_inputs import (
+    blank_text,
+    events_fix,
+    fit_numbers,
+    logs_reroute,
+    until_fix,
+    wildcard_fix,
+)
 
 LOGS_SCHEMA = {
     "type": "object",
@@ -187,3 +198,44 @@ def test_an_until_the_tool_does_not_take_is_left_out_with_a_note() -> None:
     assert out == {} and "x" * 41 not in notes[0]
     out, notes = until_fix("media.history", {"until": ["2026-12-07"]}, old)
     assert out == {} and "not a time" in notes[0]
+
+
+SEARCH = {"properties": {"pattern": {"type": "string"}, "regex": {"type": "boolean"}}}
+
+
+def test_a_wildcard_pattern_is_read_as_the_regular_expression_it_is() -> None:
+    out, notes = wildcard_fix("logs.search", {"pattern": ".*", "level": "error"}, SEARCH)
+    assert out == {"pattern": ".*", "level": "error", "regex": True}
+    assert "regex=true" in notes[0]
+    assert wildcard_fix("logs.search", {"pattern": "MDE:.+mkv"}, SEARCH)[0]["regex"] is True
+
+
+def test_a_plain_or_deliberate_pattern_stays() -> None:
+    for call in (
+        {"pattern": "error 5.0"},
+        {"pattern": ".*", "regex": False},
+        {"pattern": "a\\.*"},
+        {"pattern": "(.*"},  # no regular expression
+        {"pattern": "a{99999999999999999999}.*"},  # re raises OverflowError here, not re.error
+        {"pattern": "(" * 3000 + ".*" + ")" * 3000},  # and RecursionError here
+        {"level": "error"},
+        # regex would also change how files.search reads the terms in all
+        {"pattern": "error.*", "all": ["film (1080p)"]},
+    ):
+        assert wildcard_fix("logs.search", call, SEARCH) == (call, [])
+    call = {"pattern": ".*"}  # a tool without regex
+    assert wildcard_fix("files.list", call, {"properties": {"pattern": {}}}) == (call, [])
+    assert wildcard_fix("files.list", call, None) == (call, [])
+
+
+def test_the_node_gets_a_wildcard_search_as_a_regular_expression(
+    client: TestClient, connect
+) -> None:
+    _, node = tools_node(client, connect, "tools-a", files=True)
+    node.capability_answers["logs.search"] = {"matches": [], "total_matches": 0}
+    use(client, tool("tools-a", "logs.search", pattern=".*"), finish())
+    t = wait_for(client, start(client).json()["id"], "done")
+    calls = [c["input"] for c in node.capability_calls if c["capability"] == "logs.search"]
+    assert calls == [{"pattern": ".*", "regex": True}]
+    obs = next(s["data"] for s in t["steps"] if s["kind"] == "observation")
+    assert "set regex=true for .*" in obs["text"]

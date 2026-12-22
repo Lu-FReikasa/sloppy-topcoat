@@ -22,6 +22,7 @@ const AktenMock = lazy(() =>
 );
 import type { ApiClient } from "../../api/client";
 import { OverviewPage } from "../../home/OverviewPage";
+import { RunningPage } from "../../home/RunningPage";
 import type { Action } from "../../state/store";
 import { TalkPage } from "../../talk/TalkPage";
 import type { Me, NodeSummary, ToolScope } from "../../types";
@@ -198,6 +199,8 @@ export function renderModule(
   switch (id) {
     case "page.home":
       return <OverviewPage api={api} tick={ctx.inboxTick} />;
+    case "page.running":
+      return <RunningPage api={api} tick={ctx.inboxTick} />;
     case "page.incognito":
       return <IncognitoPage api={api} />;
     case "page.voice":

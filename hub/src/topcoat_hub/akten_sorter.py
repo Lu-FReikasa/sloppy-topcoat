@@ -34,6 +34,7 @@ from topcoat_hub import akten, akten_place
 from topcoat_hub.chat_review import BLOCKED_STATES
 from topcoat_hub.clock import hub_now
 from topcoat_hub.gateway import GatewayError, asked_by_person, background_work, spawn
+from topcoat_hub.job_log import set_job_context
 from topcoat_hub.models import Conversation, Message, TurnFiling
 from topcoat_hub.project_base import NotFound
 from topcoat_hub.reaction import emoji_for
@@ -130,6 +131,10 @@ class AktenSorter:
 
     @background_work
     async def _work(self) -> None:
+        # whoever kicked the queue started this: the turns need not be theirs
+        set_job_context(
+            user_id=None, conversation_id=None, message_id=None, task_id=None, program_id=None
+        )
         try:
             while self._waiting and not self._stopped:
                 self._again = False
@@ -148,6 +153,11 @@ class AktenSorter:
                     return
                 message_id = min(self._waiting)
                 turn = self._waiting[message_id]
+                set_job_context(
+                    user_id=turn.user_id,
+                    conversation_id=turn.conversation_id,
+                    message_id=message_id,
+                )
                 try:
                     settled = await self._settled(model, message_id, turn)
                 except Exception:  # this turn's own trouble: it must not hold up the others

@@ -43,6 +43,7 @@ from topcoat_hub.api import handovers as handovers_api
 from topcoat_hub.api import identity as identity_api
 from topcoat_hub.api import inbox as inbox_api
 from topcoat_hub.api import incognito as incognito_api
+from topcoat_hub.api import infra_map as infra_map_api
 from topcoat_hub.api import inventory as inventory_api
 from topcoat_hub.api import kb as kb_api
 from topcoat_hub.api import knowledge as knowledge_api
@@ -91,6 +92,7 @@ from topcoat_hub.github_access import GitHubService
 from topcoat_hub.handover import HandoverService
 from topcoat_hub.identity import IdentityService
 from topcoat_hub.incognito import IncognitoService
+from topcoat_hub.infra_map_service import InfraMapService
 from topcoat_hub.inventory import InventoryService
 from topcoat_hub.issue_fixes import FixService
 from topcoat_hub.job_log import JobLog
@@ -144,6 +146,7 @@ from topcoat_hub.updates import UpdateStore, parse_keys
 from topcoat_hub.voice import VoiceService
 from topcoat_hub.wake import UdpWakeSender, demand_waker
 from topcoat_hub.wiki_tools import WikiTools
+from topcoat_hub.work_signal import WorkSignal
 
 log = logging.getLogger(__name__)
 
@@ -208,6 +211,7 @@ async def wire_nodes(app: FastAPI, settings: Settings) -> None:
     s.nodes.transfers = s.transfers
     s.scheduling_log = SchedulingLog()
     s.gateway = Gateway(s.sessionmaker, s.sessions, settings)
+    s.gateway.on_work = WorkSignal(lambda: s.bus.publish("work", {}))
     s.gateway.job_log = JobLog(s.sessionmaker)
     s.gateway.residents = ResidentKeeper(s.gateway)  # D129
     await s.gateway.load_policy()
@@ -273,6 +277,8 @@ async def wire_knowledge(app: FastAPI, settings: Settings) -> asyncio.Task[None]
         settings,
         s.bus.publish,
     )
+    # the infrastructure map: what hangs where, from the connectors and the nodes (D154)
+    s.infra_map = InfraMapService(s.sessionmaker, s.tools, s.sessions)
     # who is in which group and which group opens which app, read from Keycloak (E3-12)
     s.identity = IdentityService(s.sessionmaker, s.tools, settings)
     # Topcoat as a read-only tool of the assistant: guide, own chats and settings, servers
@@ -680,6 +686,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(personas_api.router)
     app.include_router(tools_api.router)
     app.include_router(inventory_api.router)
+    app.include_router(infra_map_api.router)
     app.include_router(identity_api.router)
     app.include_router(agent_api.router)
     app.include_router(artifacts_api.router)

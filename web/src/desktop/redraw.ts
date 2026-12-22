@@ -10,6 +10,7 @@ type Field = keyof ModuleCtx;
 /** What each view reads of the module context besides `api` and `me` (layout/modules/render.tsx). */
 const READS: Record<string, readonly Field[]> = {
   "page.home": ["inboxTick"],
+  "page.running": ["inboxTick"],
   "page.handovers": ["inboxTick"],
   "page.project": ["inboxTick"],
   "page.tasks": ["tick"],

@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeNode } from "../test/fixtures";
+import { ApiClient } from "../api/client";
+import { mockFetch } from "../test/mockFetch";
 import { Overview } from "./Overview";
 
 describe("Overview (one row per machine)", () => {
@@ -120,5 +122,22 @@ describe("Overview by node kind", () => {
     expect(within(row).queryByRole("meter")).toBeNull();
     expect(row.textContent).not.toContain("GB");
     expect(row.textContent).not.toContain("llama-8b");
+  });
+});
+
+describe("Overview and the infrastructure map", () => {
+  it("shows the map in place of the list, for an admin", async () => {
+    const empty = { entries: [], networks: [], warnings: [], sources: [] };
+    const mock = mockFetch({ "GET /api/infra-map": empty, "POST /api/infra-map/refresh": empty });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const { unmount } = render(<Overview nodes={[makeNode()]} loaded error={null} api={api} canAdd />);
+    fireEvent.click(screen.getByRole("button", { name: "Infrastruktur-Karte" }));
+    expect(await screen.findByText(/Kein verbundener Node bietet die Omada-Anbindung an/)).toBeTruthy();
+    expect(screen.queryByTestId("machine-table")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Node-Liste" }));
+    expect(screen.getByTestId("machine-table")).toBeTruthy();
+    unmount();
+    render(<Overview nodes={[makeNode()]} loaded error={null} api={api} />);
+    expect(screen.queryByRole("button", { name: "Infrastruktur-Karte" })).toBeNull();
   });
 });
