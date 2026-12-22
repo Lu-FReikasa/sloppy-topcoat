@@ -9,12 +9,13 @@ import shutil
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import ModuleType
 
 import pytest
 
-from topcoat_hub import project_issues, work_repo
+from topcoat_hub import issue_fixes, project_issues, work_repo
 
 DEV = Path(__file__).resolve().parents[2] / "scripts" / "dev"
 
@@ -318,7 +319,18 @@ def test_cases_stand_beside_the_live_repository(
 @posix
 @pytest.mark.parametrize(
     "name",
-    ["", "sloppy-topcoat-local", "topcoat-eval-", "topcoat-eval-../x", "topcoat-eval-A", "x/y"],
+    [
+        *(
+            "",
+            "sloppy-topcoat-local",
+            "topcoat-eval-",
+            "topcoat-eval-../x",
+            "topcoat-eval-A",
+            "x/y",
+        ),
+        *("topcoat-eval-a-", "topcoat-eval--a", "topcoat-eval-a b", "topcoat-eval-*", "*", ".."),
+        *("topcoat-eval-a\nb", "topcoat-eval-" + "a" * 41),
+    ],
 )
 def test_only_a_measuring_repository_is_loaded(
     history: tuple[Path, str, str], tmp_path: Path, name: str
@@ -327,7 +339,47 @@ def test_only_a_measuring_repository_is_loaded(
     ws = Workshop(tmp_path, repo)
     eval_repo.bundle(_case(base, fix), base, ws.bundles / "sloppy-topcoat-local.bundle", repo)
     assert ws.swap("load", name).returncode == 2
+    assert not work_repo.is_eval(name) and not cases.is_repo_name(name)  # one rule everywhere
     assert _git("rev-parse", "main", cwd=ws.live) == fix
+
+
+@posix
+def test_a_link_in_a_repositorys_place_is_removed_not_followed(
+    history: tuple[Path, str, str], tmp_path: Path
+) -> None:
+    repo, base, fix = history
+    ws = Workshop(tmp_path, repo)
+    eval_repo.bundle(_case(base, fix), base, ws.bundles / f"{NAME}.bundle", repo)
+    clone = ws.dir / "sloppy-topcoat-local"
+    (ws.dir / NAME).symlink_to(clone)
+    (ws.live.parent / f"{NAME}.git").symlink_to(ws.live)
+    (ws.dir / f".eval-new-{NAME}.git").symlink_to(ws.live)
+    assert ws.swap("load", NAME).returncode == 0
+    assert ws.refs(NAME) == f"refs/heads/main {base}"
+    assert _git("rev-parse", "main", cwd=ws.live) == fix
+    assert _git("rev-parse", "HEAD", cwd=clone) == fix
+
+
+@posix
+@pytest.mark.skipif(shutil.which("flock") is None, reason="flock (util-linux)")
+def test_a_load_waits_for_the_one_before_it(history: tuple[Path, str, str], tmp_path: Path) -> None:
+    repo, base, fix = history
+    ws = Workshop(tmp_path, repo)
+    eval_repo.bundle(_case(base, fix), base, ws.bundles / f"{NAME}.bundle", repo)
+    holder = subprocess.Popen(
+        ["flock", str(ws.dir / ".eval-lock"), "sh", "-c", "echo held; read _"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )
+    assert holder.stdout is not None and holder.stdout.readline() == b"held\n"
+    with ThreadPoolExecutor(1) as pool:
+        second = pool.submit(ws.swap, "load", NAME)
+        with pytest.raises(TimeoutError):
+            second.result(timeout=1)
+        assert not (ws.live.parent / f"{NAME}.git").exists()
+        holder.communicate(b"\n")
+        assert second.result(timeout=60).returncode == 0
+    assert ws.refs(NAME) == f"refs/heads/main {base}"
 
 
 @posix
@@ -500,8 +552,25 @@ def test_new_repositories_get_the_live_ones_template(monkeypatch) -> None:  # ty
         "n1",
         "pytest",
     )
-    with pytest.raises(SystemExit):
-        runner.add_repos(["sloppy-topcoat-local"])
+    for bad in ("sloppy-topcoat-local", "topcoat-eval-DF1_1"):  # the hub runs no issue on it
+        with pytest.raises(SystemExit):
+            runner.add_repos([bad])
+
+
+def test_run_takes_no_other_repository(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    hub = FakeHub(cases.CASES["DF1"].base)
+    monkeypatch.setattr(runner, "api", hub)
+    with pytest.raises(SystemExit, match="measuring repository"):
+        runner.main(["run", "DF1", "m@n", "--project", "p", "--repo", "sloppy-topcoat-local"])
+    assert hub.calls == []  # no workshop step in the live repository
+
+
+def test_a_draft_whose_test_runs_keep_breaking_off_is_not_applied_for_ever() -> None:
+    fix = {"id": "f1", "error": "infra: the tests ended lost", "tests": {"broken": 2}}
+    assert runner.may_apply(fix, {"f1": 2})
+    fix["tests"] = {"broken": 3}
+    assert not runner.may_apply(fix, {"f1": 3})
+    assert runner.BROKEN_RUNS == issue_fixes.AUTO_RETRIES
 
 
 # --- a round: several lanes at once ---------------------------------------------------------------
@@ -539,6 +608,32 @@ def test_nodes_run_side_by_side_and_a_failed_lane_stops_no_other() -> None:
         ("DF1", ["b@node-nvidia"]),
         ("DF2", ["a@node-amd", "a@node-amd"]),
         ("DF3", ["b@node-nvidia"]),
+    ]
+
+
+def test_no_lane_starts_on_a_node_that_still_works_for_the_one_before(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    states = ["testing", "failed"]
+    monkeypatch.setattr(runner, "POLL", 0)
+    monkeypatch.setattr(runner, "run_busy", lambda run_id: False)
+    monkeypatch.setattr(runner, "api", lambda *a: {"fixes": [{"state": states.pop(0)}]})
+    result = {"task": "t1", "runs": [{"id": "r1"}]}
+    runner.wait_until_idle(result, 1)
+    assert states == []  # it looked until the test run had ended
+    monkeypatch.setattr(runner, "run_busy", lambda run_id: True)
+    monkeypatch.setattr(runner, "api", lambda *a: {"fixes": []})
+    started = []
+
+    def one(lane, beside):  # type: ignore[no-untyped-def]
+        started.append(lane.case.key)
+        if lane.case.key == "DF1":
+            runner.wait_until_idle(result, -1)
+        return Path()
+
+    lanes = runner.lanes_of(["DF1=a@node-amd", "DF2=a@node-amd", "DF3=b@node-nvidia"])
+    failed = runner.run_round(lanes, one)
+    assert sorted(started) == ["DF1", "DF3"]
+    assert failed == [
+        "DF2 on a@node-amd: not started, task t1 ran out of time and is still at work"
     ]
 
 

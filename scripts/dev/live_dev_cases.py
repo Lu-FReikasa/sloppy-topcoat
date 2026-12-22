@@ -15,7 +15,8 @@ of the live repository. Then ``eval_repo.py push CASE --lanes N`` (the maintaine
 into them, before every round.
 
 ``round`` runs several lanes at once: lanes on different nodes side by side, lanes on the same node one
-after the other. The n-th lane of a case takes the case's n-th repository. The workshop still runs one
+after the other (after a lane that ran out of time the next one waits until its work in the hub has
+ended). The n-th lane of a case takes the case's n-th repository. The workshop still runs one
 whole test suite at a time.
 
 ``run`` (on the hub host, next to hubapi.py; token from hub.env, never printed) does what a person does with
@@ -90,6 +91,7 @@ FIX_BUSY = ("applying", "testing")
 POLL = 10.0
 LEAKS = ("github", "wiki", "memory")
 INFRA_TRIES = 20  # a draft the workshop kept waiting is applied again this many times
+BROKEN_RUNS = 2  # and not after more test runs of it broke off (hub: issue_fixes.AUTO_RETRIES)
 _LANE = re.compile(r"^[A-Za-z0-9._:/+-]+@[A-Za-z0-9._-]+$")
 
 
@@ -414,7 +416,7 @@ def known_repos() -> list[dict[str, Any]]:
 def add_repos(names: list[str]) -> None:
     """Make measuring repositories known to the hub: on the dev node of the live repository and with its
     test template. Each starts with an empty first commit; ``eval_repo.py push`` puts the case in."""
-    if bad := [n for n in names if not n.startswith(dev_cases.EVAL_PREFIX)]:
+    if bad := [n for n in names if not dev_cases.is_repo_name(n)]:
         sys.exit(f"a measuring repository is named {dev_cases.EVAL_PREFIX}<case>-<n>, not {bad}")
     known = {str(r.get("name")): r for r in known_repos()}
     live = known.get(LIVE_REPO)
@@ -582,9 +584,31 @@ def run(
     return path
 
 
+class StillWorking(Exception):
+    """A lane ran out of time and its work goes on in the hub: its node is not free."""
+
+
+def wait_until_idle(result: dict[str, Any], minutes: float) -> None:
+    """After a lane that ran out of time: wait until the hub has ended its runs and test runs. The
+    next lane of the node would share the node with them and count their calls as its own."""
+    deadline = time.time() + minutes * 60
+    while True:
+        fixes = api("GET", f"/api/project/nodes/{result['task']}/fixes").get("fixes") or []
+        if not any(f["state"] in FIX_BUSY for f in fixes) and not any(
+            run_busy(r["id"]) for r in result["runs"]
+        ):
+            return
+        if time.time() > deadline:
+            raise StillWorking(f"task {result['task']} ran out of time and is still at work")
+        time.sleep(POLL)
+
+
 def may_apply(fix: dict[str, Any], applied: dict[str, int]) -> bool:
     """A draft is applied once, and again while the workshop only kept it waiting (another lane had
-    its test runs)."""
+    its test runs). Not when its own test runs keep breaking off: the draft may be why, and every
+    further run would hold up the suites of the other lanes."""
+    if int((fix.get("tests") or {}).get("broken") or 0) > BROKEN_RUNS:
+        return False
     times = applied.get(fix["id"], 0)
     waits = str(fix.get("error") or "").startswith("infra:")
     return times == 0 or (waits and times < INFRA_TRIES)
@@ -616,17 +640,24 @@ def lanes_of(specs: list[str]) -> list[Lane]:
 
 def run_round(lanes: list[Lane], one: Callable[[Lane, list[str]], Path]) -> list[str]:
     """Every lane through ``one(lane, the other lanes' models)``: the nodes side by side, the lanes of
-    a node one after the other. Returns what went wrong; a lane that fails stops no other."""
+    a node one after the other. Returns what went wrong; a lane that fails stops no other, but the
+    lanes behind one that is :class:`StillWorking` are not started."""
     by_node: dict[str, list[Lane]] = {}
     for lane in lanes:
         by_node.setdefault(lane.node, []).append(lane)
     failed: list[str] = []
 
     def of_node(mine: list[Lane]) -> None:
+        busy = ""
         for lane in mine:
+            if busy:
+                failed.append(f"{lane.case.key} on {lane.model}: not started, {busy}")
+                continue
             beside = [o.model for o in lanes if o.node != lane.node]
             try:
                 one(lane, beside)
+            except StillWorking as exc:  # measured, but its node is not free
+                busy = str(exc)
             except (Exception, SystemExit) as exc:  # run() ends a refused lane with sys.exit
                 failed.append(f"{lane.case.key} on {lane.model}: {exc}")
 
@@ -874,6 +905,8 @@ def run_lanes(a: argparse.Namespace) -> int:
             sys.exit("the lane is MODEL@NODE")
         case = dev_cases.case(a.case)
         lanes = [Lane(case, a.lane, a.repo or dev_cases.repo_name(case))]
+        if not dev_cases.is_repo_name(lanes[0].repo):  # before the first workshop step in it
+            sys.exit(f"--repo takes a measuring repository ({dev_cases.EVAL_PREFIX}...)")
     else:
         lanes = lanes_of(a.lanes)
     allow = {x.strip() for x in a.allow.split(",") if x.strip()}
@@ -890,7 +923,12 @@ def run_lanes(a: argparse.Namespace) -> int:
         base = lane.case.base or a.base
         if a.cmd == "run":
             base = a.base or lane.case.base
-        return run(lane.case, lane.model, a.project, base, a.minutes, allow, lane.repo, beside)
+        path = run(lane.case, lane.model, a.project, base, a.minutes, allow, lane.repo, beside)
+        if a.cmd == "round":
+            result = json.loads(path.read_text())
+            if result["timed_out"]:
+                wait_until_idle(result, a.minutes)
+        return path
 
     if a.cmd == "run":
         one(lanes[0], [])
