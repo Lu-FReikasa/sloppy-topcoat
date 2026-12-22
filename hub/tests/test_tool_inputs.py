@@ -216,6 +216,8 @@ def test_a_plain_or_deliberate_pattern_stays() -> None:
         {"pattern": ".*", "regex": False},
         {"pattern": "a\\.*"},
         {"pattern": "(.*"},  # no regular expression
+        {"pattern": "a{99999999999999999999}.*"},  # re raises OverflowError here, not re.error
+        {"pattern": "(" * 3000 + ".*" + ")" * 3000},  # and RecursionError here
         {"level": "error"},
         # regex would also change how files.search reads the terms in all
         {"pattern": "error.*", "all": ["film (1080p)"]},

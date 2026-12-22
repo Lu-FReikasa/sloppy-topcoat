@@ -21,8 +21,8 @@ Since node build 0.2.23, docker.logs failed on ``lines: 1000`` (the node takes a
   read-only log, never anything another call could not show.
 * ``wildcard_fix``: a ``pattern`` with ``.*`` or ``.+`` for a tool that reads it as plain text
   unless ``regex`` is true (live U5 u-v1222: four logs.search calls with ``.*`` read 2000 lines of a
-  log full of errors, matched none, and the answer said there were none). No log line holds those
-  characters by themselves, so the call is made with ``regex: true``, which the model may set
+  log full of errors, matched none, and the answer said there were none). Hardly any log line holds
+  those characters by themselves, so the call is made with ``regex: true``, which the model may set
   itself. An explicit ``regex: false`` and a pattern that is no regular expression stay, and so
   does a files.search with ``all``: ``regex`` counts for those terms too, so "film (1080p)" would
   match nothing (the node reads a ``.*`` in the pattern as a regular expression there anyway).
@@ -313,7 +313,7 @@ def wildcard_fix(
         return call_input, []
     try:
         re.compile(pattern)
-    except re.error:
+    except (re.error, OverflowError, RecursionError):  # the last two: a huge count, deep nesting
         return call_input, []
     note = f"{capability} reads pattern as plain text unless regex is true; set regex=true for .*"
     return {**call_input, "regex": True}, [note]
