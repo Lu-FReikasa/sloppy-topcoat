@@ -1395,3 +1395,77 @@ def test_a_live_dialogue_that_fails_unexpectedly_says_it_is_over(
         ws.send_text(json.dumps({"type": "live", "id": "l1", "rate": 16000}))
         ended = ws.receive_json()
     assert (ended["type"], ended["id"], ended["error"]["code"]) == ("live_ended", "l1", "error")
+
+
+def test_a_dialogue_that_fails_before_it_began_is_stopped_and_frees_its_conversation(
+    client: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The client hears live_ended, so it must be over on the node too, and the next one starts."""
+    from topcoat_hub.voice_dialogue import LiveDialogue
+
+    node = voice_node(client, connect, dialogue=True)
+    monkeypatch.setattr(LiveDialogue, "begin", _fails_once_method(LiveDialogue.begin))
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    live = {"type": "live", "rate": 16000, "conversation_id": conv["id"]}
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({**live, "id": "l1"}))
+        assert live_messages(ws, "live_ended")[-1]["error"]["code"] == "error"
+
+        def stopped_on_node() -> None:
+            assert node.cancels == [node.dialogues[0]["stream_id"]]
+
+        eventually(stopped_on_node)
+        ws.send_text(json.dumps({**live, "id": "l2"}))
+        assert live_messages(ws, "live_audio")[-1]["id"] == "l2"
+
+
+def _fails_once_method(real: Any) -> Any:
+    once = _fails_once(real)
+
+    async def method(self: Any, *args: Any) -> Any:
+        return await once(self, *args)
+
+    return method
+
+
+def test_nothing_more_is_spoken_once_the_client_left() -> None:
+    """The speaker ends with the socket: what still waits must not cost the node a synthesis."""
+    from types import SimpleNamespace
+
+    from topcoat_hub.api import voice as voice_api
+
+    spoken: list[str] = []
+    speaking = asyncio.Event()
+
+    class Service:
+        async def voice_of(self, *_: Any) -> None:
+            return None
+
+        async def speak(self, _caller: Any, part: str, _voice: Any) -> bytes:
+            spoken.append(part)
+            speaking.set()
+            await asyncio.sleep(0.01)
+            return WAV_OUT
+
+    class Gone:
+        async def send_text(self, _text: str) -> None:
+            raise WebSocketDisconnect(1006)
+
+    async def scenario() -> bool:
+        session = voice_api.VoiceSession(
+            Gone(),  # type: ignore[arg-type]
+            Service(),  # type: ignore[arg-type]
+            SimpleNamespace(user_id=uuid.uuid4()),  # type: ignore[arg-type]
+            SimpleNamespace(id="u"),  # type: ignore[arg-type]
+        )
+        speaker = asyncio.create_task(session._speaker())
+        for text_ in ("Eins.", "Zwei.", "Drei."):
+            await session._speak(text_, {"text": text_})
+        await asyncio.wait_for(speaking.wait(), 2)
+        speaker.cancel()
+        await asyncio.wait({speaker}, timeout=1)
+        return speaker.cancelled()
+
+    assert asyncio.run(scenario())
+    assert spoken == ["Eins."]
