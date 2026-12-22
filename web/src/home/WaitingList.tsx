@@ -19,7 +19,7 @@ interface Props {
   onOpen?: (target: Target) => void;
 }
 
-/** Everything that waits for the person, one line each; a click opens the thing's card under its
+/** One group of open things, one line each; a click opens the thing's card under its
  *  line, where it is decided. The Overview and the Akten page both show this list. The open entry
  *  stays until it is closed, also once it is decided: the outcome is said where the click was, and
  *  the lines do not move under the pointer. */
