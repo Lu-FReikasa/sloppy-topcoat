@@ -672,7 +672,8 @@ async def _named_first(
     named: named_tests.RunNamed, question: str, findings: list[str], out: Investigation
 ) -> bool:
     """The test the issue calls red, before any model is asked. True: it is green, the issue is
-    solved and ``out`` says so. A red run is the first finding; an unclear one a log line."""
+    solved and ``out`` says so. A red run is the first finding, and so are green runs of a test
+    that fails only now and then; an unclear run is a log line."""
     try:
         got = await named(question)
     except Exception:  # a help, never a reason for the investigation to fail
@@ -681,11 +682,22 @@ async def _named_first(
     if got is None:
         return False
     tests = ", ".join(got.tests)
+    if got.state == "green" and got.flaky:
+        findings.append(
+            f"## Der im Issue genannte Test auf dem heutigen Code: {got.runs}-mal grün\n{tests}\n"
+            "Laut Issue ist er nur manchmal rot. Grüne Läufe sind ein Hinweis, kein Beweis: "
+            "„schon gelöst“ gilt nur mit der Stelle im Code, die den Fehler verhindert."
+        )
+        out.log.append(
+            f"Vor der Untersuchung: {tests} lief {got.runs}-mal grün; der Test ist nur manchmal "
+            "rot, das beweist nichts"
+        )
+        return False
     if got.state == "green":
         out.solved = True
         out.outcome = "solved_unreviewed"
         out.text = named_tests.green_text(got)
-        out.log.append(f"Vor der Untersuchung: {tests} lief {got.runs}-mal grün, schon gelöst")
+        out.log.append(f"Vor der Untersuchung: {tests} lief grün, schon gelöst")
         return True
     if got.state == "red":
         findings.append(

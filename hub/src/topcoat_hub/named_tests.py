@@ -4,7 +4,9 @@ Live (DF8): an issue described a fault that was fixed already, and named the tes
 it. Two investigations read the code for half an hour, explained the fault anew and planned a
 change of code that was right. The test itself answers the question in minutes: it runs in the
 workshop first, several times when the issue says it fails now and then. Green, the investigation
-ends as solved with that run as its evidence; red, the failure is the first finding.
+ends as solved with that run as its evidence; red, the failure is the first finding. A test that
+fails only now and then proves nothing by green runs (red once in ten, it passes three times in a
+row in 73 of 100 cases): they are a finding too, and the investigation goes on.
 
 Nothing is written and no branch changes: ``repo.test_start`` copies the live code and runs one
 existing test file in the copy, which needs no mandate. When the workshop is not on a clean
@@ -64,7 +66,9 @@ _GREEN = re.compile(r"\b(?:green|pass(?:es|ed|ing)?|grün\w*)\b", re.I)
 _FLAKY = re.compile(
     r"\bflak\w+|\bsometimes\b|\bintermittent\w*|\bsporadi\w+|\bnow and then\b|\brace\b|"
     r"\bmanchmal\b|\bgelegentlich\b|\bab und zu\b|\bhin und wieder\b|\bunzuverlässig\w*|"
-    r"\beinmal\s+rot\b|\bzweite[rn]?\s+(?:Versuch|Lauf)\b|\b(?:second|next)\s+(?:try|run)\b",
+    r"\boccasional\w*|\brandom\w*|\brarely\b|\bonce\b|\bunstable\b|\bfrom time to time\b|"
+    r"\bmitunter\b|\bselten\w*|\bzufällig\w*|\bab und an\b|\bnicht immer\b|\binstabil\w*|"
+    r"\beinmal\b|\bzweite[rn]?\s+(?:Versuch|Lauf)\b|\b(?:second|next)\s+(?:try|run)\b",
     re.I,
 )
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -78,6 +82,7 @@ class Named:
 
     tests: list[str] = field(default_factory=list)  # "tests/test_x.py::test_name"
     state: str = ""  # "green", "red", or "" (nothing clear)
+    flaky: bool = False  # the issue says it fails only now and then: green runs prove nothing
     runs: int = 0
     commit: str = ""
     output: str = ""  # the end of the run that decided
@@ -155,7 +160,8 @@ async def run_named(
     out = Named(tests=[f"{f.removeprefix('hub/')}::{n}" for f, ns in found.items() for n in ns])
     names = [n for ns in found.values() for n in ns]
     paths = [f.removeprefix("hub/") for f in found]
-    wanted = FLAKY_RUNS if _FLAKY.search(text) else 1
+    out.flaky = _FLAKY.search(text) is not None
+    wanted = FLAKY_RUNS if out.flaky else 1
     # not the person's hand: the rules for an agent's test run hold (screen_reads)
     caller = Caller(user_id, True, "agent", application="dev")
     try:
@@ -205,13 +211,10 @@ async def _one_run(
 GREEN_TEXT = (
     "**Schon gelöst:** {tests} läuft auf dem heutigen Code grün.\n\n"
     "Das Issue nennt diesen Test als rot. Der Hub hat ihn vor jeder Planung in der Werkstatt "
-    "laufen lassen: {runs} grün{commit}.{flaky}\n\n"
+    "laufen lassen: grün{commit}.\n\n"
     "```\n{output}\n```\n\n"
     "_Kein Plan. Stimmt das, kann das Issue geschlossen werden; sonst eine Rückmeldung, was "
     "noch fehlt: die nächste Untersuchung plant dann ohne diesen Schritt._"
-)
-FLAKY_NOTE = (
-    " Der Test war laut Issue nur manchmal rot; grüne Läufe sind dann ein Hinweis, kein Beweis."
 )
 
 
@@ -219,8 +222,6 @@ def green_text(got: Named) -> str:
     """The report of an issue whose named test is green."""
     return GREEN_TEXT.format(
         tests=", ".join(f"`{t}`" for t in got.tests),
-        runs="einmal" if got.runs == 1 else f"{got.runs}-mal hintereinander",
         commit=f" (Commit {got.commit[:12]})" if got.commit else "",
-        flaky=FLAKY_NOTE if got.runs > 1 else "",
         output="\n".join(got.output.splitlines()[-3:]),
     )

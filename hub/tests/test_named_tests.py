@@ -171,11 +171,24 @@ def runner(shop: Shop) -> nt.RunNamed:
 @pytest.mark.asyncio
 async def test_a_green_named_test_ends_the_investigation_as_solved_without_a_plan() -> None:
     asker = Asker({})  # no model is asked at all
-    inv = await ii.investigate(asker, read, DF8, "", named=runner(Shop(GREEN, GREEN, GREEN)))
+    inv = await ii.investigate(asker, read, ONCE, "", named=runner(Shop(GREEN)))
     assert inv.solved and inv.outcome == "solved_unreviewed" and inv.failed == ""
     assert inv.plan is None and inv.draft is None and asker.calls == []
-    assert inv.text.startswith("**Schon gelöst:**") and "3-mal hintereinander grün" in inv.text
-    assert "kein Beweis" in inv.text and "2 passed" in inv.text
+    assert inv.text.startswith("**Schon gelöst:**") and "2 passed" in inv.text
+
+
+@pytest.mark.asyncio
+async def test_green_runs_of_a_flaky_test_are_a_finding_and_no_end() -> None:
+    # a race passes three times on code that still has the fault (DF5 has DF8's text)
+    asker = Asker({"investigate_round": [report()]})
+    inv = await ii.investigate(asker, read, DF8, "", named=runner(Shop(GREEN, GREEN, GREEN)))
+    assert not inv.solved and inv.plan is not None
+    findings = asker.calls[0][1]["findings"]
+    assert "3-mal grün" in findings and "kein Beweis" in findings
+    # however the issue says "now and then"
+    for how in ("fails occasionally", "failed once in CI", "fails randomly", "ist selten rot"):
+        got = await nt.run_named(Shop(GREEN, GREEN, GREEN), USER, f"`{FILE}::{NAME}` {how}.", live)
+        assert got is not None and got.flaky and got.runs == 3, how
 
 
 @pytest.mark.asyncio
