@@ -110,7 +110,13 @@ export function useWorkCards(
     const offEvents = events.subscribe((ev) => {
       if (ev.event === "order_changed") {
         if (conversationOf(ev.data) === conversationId) void look();
-      } else if (isOpen.current && STEP_EVENTS.has(ev.event)) soon();
+      } else if (
+        // an employee may answer first and propose in its finish, a turn later: the order is over
+        // by then, and its card still has to show the proposal
+        ev.event === "agent_proposal" ||
+        (isOpen.current && STEP_EVENTS.has(ev.event))
+      )
+        soon();
     });
     // what the hub sent while the stream was down is lost
     const offConnect = events.onConnect(() => void look());
