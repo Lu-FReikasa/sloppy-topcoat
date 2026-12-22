@@ -23,6 +23,10 @@
   justify-self: stretch;
   margin: 0;
 }
+/* its things were decided and no entry is left open */
+.home-block:has(> .home-list:only-child:empty) {
+  display: none;
+}
 .home-head {
   display: flex;
   flex-wrap: wrap;
