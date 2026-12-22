@@ -273,7 +273,7 @@ export function renderModule(
     case "page.instructions":
       return <InstructionsPage api={api} />;
     case "page.settings": {
-      // the sections that are pages of their own (#183): the approvals, and for an admin what
+      // the sections that are pages of their own (#183): the folders of the approvals, and what
       // belongs to the whole hub; a person gets those they may open
       const pages = offered(win, [
         {

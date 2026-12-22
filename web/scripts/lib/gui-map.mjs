@@ -614,12 +614,13 @@ export function buildGuiMap({ src, en, de, modules, moduleHref, homeOf, resolveH
     if (home && home.module !== m.id) continue; // a tab or a section of that view: listed there
     // the sections of Settings that are pages of their own (render.tsx, settings/registry.ts)
     const tabs = spec.tabs.map((x) => {
-      const says = settings.find((s) => s.module && s.section === x.key);
+      const says = settings.find((s) => (s.module || s.needs) && s.section === x.key);
       if (!says) throw new Error(`${m.id}: the page ${x.key} is not in settings/registry.ts`);
       return {
         key: x.key,
         module: x.module,
-        ...texts(`settingsApp.section.${x.key}`),
+        // the part of a section that everyone has goes by its own name
+        ...texts(says.needs ? `settingsApp.item.${says.id}` : `settingsApp.section.${x.key}`),
         link: moduleHref(m.id, x.key),
         ...(modules.find((y) => y.id === x.module).admin ? { admin: true } : {}),
         words: says.words,
@@ -631,7 +632,7 @@ export function buildGuiMap({ src, en, de, modules, moduleHref, homeOf, resolveH
     ];
     if (m.id === "page.settings")
       found.unshift(
-        ...settings.filter((s) => !s.module).map((s) => ({
+        ...settings.filter((s) => !s.module && !s.needs).map((s) => ({
           key: `settingsApp.item.${s.id}`,
           kind: "setting",
           ...texts(`settingsApp.item.${s.id}`),

@@ -13,6 +13,7 @@ import { InstructionsPage } from "../instructions/InstructionsPage";
 import type { Workspace } from "../layout/types";
 import { MemoryPage } from "../memory/MemoryPage";
 import { inClient, setShellChoice, useWantsNav } from "../webshell/shell";
+import { SheetScopeCard } from "../shell/SheetScopeCard";
 import { AssistantName } from "./AssistantName";
 import { useLook } from "./lookContext";
 import { ThemeColours } from "./ThemeColours";
@@ -40,7 +41,8 @@ interface Props {
   /** The applications the person has (the programs of the bootstrap); Settings › Applications
    *  lists those that have an assistant. */
   workspaces: readonly Workspace[];
-  /** The sections that are a page of their own (render.tsx), those the person may open. */
+  /** The sections that are a page of their own (render.tsx), those the person may open. The one of
+   *  the approvals stands below what every person has there. */
   pages?: readonly SettingsPage[];
   /** Where to open: a section, an application of "apps", an option to jump to. */
   section?: string;
@@ -59,7 +61,7 @@ export function SettingsApp({ api, workspaces, pages = NO_PAGES, section, app, f
   const { t } = useTranslation();
   const inClient = clientConfig() !== null;
   const has = (s: SectionKey) => pages.some((p) => p.key === s);
-  const sections: SectionKey[] = SECTIONS.filter((s) => (s === "client" ? inClient : s === "approvals" ? has(s) : true));
+  const sections: SectionKey[] = SECTIONS.filter((s) => s !== "client" || inClient);
   const system: SectionKey[] = SYSTEM_SECTIONS.filter(has);
   const apps = useMemo(
     () => workspaces.filter((w) => (APPLICATIONS as readonly string[]).includes(w.key)),
@@ -105,8 +107,10 @@ export function SettingsApp({ api, workspaces, pages = NO_PAGES, section, app, f
   }, [target, shown, shownApp]);
 
   const found = useMemo(
-    () => searchSettings(query, t).filter((e) => [...sections, ...system].includes(e.section)),
-    [query, t, sections, system],
+    () => searchSettings(query, t).filter(
+      (e) => [...sections, ...system].includes(e.section) && (!e.needs || pages.some((p) => p.module === e.needs)),
+    ),
+    [query, t, sections, system, pages],
   );
   const go = (id: string) => {
     const entry = SETTINGS.find((e) => e.id === id);
@@ -116,7 +120,8 @@ export function SettingsApp({ api, workspaces, pages = NO_PAGES, section, app, f
     // a page has no option to jump to
     setTarget(entry.module ? null : { id });
   };
-  const page = pages.find((p) => p.key === shown);
+  const own = pages.find((p) => p.key === shown);
+  const page = shown === "approvals" ? undefined : own;
   const currentApp = shownApp && apps.some((w) => w.key === shownApp) ? shownApp : (apps[0]?.key ?? null);
 
   const entry = (s: SectionKey) => (
@@ -192,6 +197,16 @@ export function SettingsApp({ api, workspaces, pages = NO_PAGES, section, app, f
               <p className="muted small">{t("settingsApp.coreHint")}</p>
               <InstructionsPage api={api} parts={["recent", "preview"]} />
             </details>
+          </>
+        )}
+        {shown === "approvals" && (
+          <>
+            <SheetScopeCard api={api} />
+            {own && (
+              <div data-setting="approvals-folders">
+                <Suspense fallback={<p className="muted ws-loading">{t("app.loading")}</p>}>{own.render()}</Suspense>
+              </div>
+            )}
           </>
         )}
         {shown === "apps" && (
