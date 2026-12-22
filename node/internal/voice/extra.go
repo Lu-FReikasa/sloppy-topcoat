@@ -101,6 +101,9 @@ type Extra struct {
 	pins   extraEngine
 	proc   extraProcess
 
+	gone context.Context // done once Close was called: ends a running installation
+	quit context.CancelFunc
+
 	hook    sync.Mutex // guards changed
 	changed func()
 }
@@ -119,6 +122,7 @@ func NewExtra(engine, dataDir string) (*Extra, error) {
 	uv.Manifest, uv.Executables = UvPins(), []string{"uv"}
 	x := &Extra{Engine: engine, DataDir: dataDir, Threads: extraThreads(runtime.NumCPU()), IdleAfter: extraIdle,
 		Exec: RealExec, Uv: uv, HTTP: http.DefaultClient, BaseURL: hf.DefaultBaseURL, python: pins.Python, pins: e}
+	x.gone, x.quit = context.WithCancel(context.Background())
 	x.proc.start = x.launch
 	return x, nil
 }
@@ -172,11 +176,23 @@ func (x *Extra) Voices() []string {
 	return out
 }
 
+// installing lets one installation run at a time: a new tools config makes a new Extra for the same
+// folders while the old one may still be filling them.
+var installing sync.Mutex
+
 // Install sets up the environment and fetches the model. The node calls it when the engine is
 // switched on in config.tools.voice.extra_voices, never a read-only capability.
 func (x *Extra) Install(ctx context.Context) error {
 	if !x.Installed() {
 		defer x.installed() // new voices, or none: either way the hub learns what is there now
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(x.gone, cancel)()
+	installing.Lock()
+	defer installing.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if !marked(x.modelDir()) {
 		if err := x.fetchModel(ctx); err != nil {
@@ -327,8 +343,11 @@ func (x *Extra) Speak(ctx context.Context, text, voice string) ([]byte, error) {
 		Speaker: v.Speaker, Language: v.Language, Speed: v.Speed})
 }
 
-// Close stops the engine's process.
-func (x *Extra) Close() { x.proc.close() }
+// Close stops the engine's process and an installation that still runs.
+func (x *Extra) Close() {
+	x.quit()
+	x.proc.close()
+}
 
 // Speakers offers the voices of several engines as one Speaker. The first engine's first voice is
 // the node's default, so Piper stays it; Installed is the first engine's too.

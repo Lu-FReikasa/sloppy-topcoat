@@ -50,3 +50,4 @@ def test_sentences_are_split_but_not_at_abbreviations(worker: ModuleType) -> Non
     ]
     whole = "Am 18. Dezember kam z. B. Dr. Muster vorbei."
     assert worker.sentences(whole) == [whole]
+    assert worker.sentences("Hr. Muster ist da.") == ["Hr. Muster ist da."]

@@ -27,7 +27,7 @@ TAIL = 0.1
 SENTENCE_PAUSE = 0.22
 _SENTENCE_END = re.compile(
     r"(?<=[^\W\d_]{2}[.!?])(?<!\bDr\.)(?<!\bNr\.)(?<!\bSt\.)(?<!\bca\.)(?<!\bMr\.)(?<!\bMrs\.)"
-    r"(?<!\bProf\.)(?<!\bbzw\.)(?<!\binkl\.)\s+(?=[A-ZÄÖÜ\d])"
+    r"(?<!\bHr\.)(?<!\bFr\.)(?<!\bStr\.)(?<!\bProf\.)(?<!\bbzw\.)(?<!\binkl\.)\s+(?=[A-ZÄÖÜ\d])"
 )
 
 
