@@ -16234,6 +16234,10 @@
     "additionalProperties": false,
     "description": "A person's choices (``ui/prefs.effective``).",
     "properties": {
+     "assistant_name": {
+      "title": "Assistant Name",
+      "type": "string"
+     },
      "colours": {
       "additionalProperties": {
        "additionalProperties": {
@@ -16269,7 +16273,8 @@
      "hue",
      "look",
      "colours",
-     "desktop"
+     "desktop",
+     "assistant_name"
     ],
     "title": "Prefs",
     "type": "object"
@@ -16277,6 +16282,17 @@
    "PrefsBody": {
     "additionalProperties": false,
     "properties": {
+     "assistant_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assistant Name"
+     },
      "colours": {
       "anyOf": [
        {

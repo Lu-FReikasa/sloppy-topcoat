@@ -16,7 +16,6 @@ export type Mood = "idle" | "thinking" | "working" | "done" | "error" | "waiting
 
 export const MOODS: readonly Mood[] = ["idle", "thinking", "working", "done", "error", "waiting"];
 
-type Texts = { en?: string; de?: string };
 type Lines = { en: string[]; de: string[] };
 
 export interface FigureLayer {
@@ -46,7 +45,6 @@ export interface FigureData {
   /** The key of the persona it belongs to. */
   persona: string;
   name: string;
-  label?: Texts;
   width: number;
   height: number;
   layers: FigureLayer[];
@@ -86,7 +84,6 @@ export function figuresOf(manifests: readonly unknown[]): FigureData[] {
         plugin: m.id,
         persona: String(p.key ?? m.id),
         name: String(p.name ?? m.id),
-        label: p.label as Texts | undefined,
         width: fig.width,
         height: fig.height,
         layers: Array.isArray(fig.layers) ? (fig.layers as FigureLayer[]) : [],
@@ -188,12 +185,6 @@ export function queueLineOf(figure: FigureData, seed: number, n: number, lang: s
   const line = lines.length > 0 ? (lines[Math.abs(seed) % lines.length] ?? "") : "";
   // the ticket placeholder: matches "{{n}}" and "{{ n }}", not "{n}" or "{{count}}"
   return line.replace(/\{\{\s*n\s*\}\}/g, String(n));
-}
-
-/** What a screen reader says for it. */
-export function labelOf(figure: FigureData, lang: string): string {
-  const l = figure.label;
-  return (lang.startsWith("de") ? l?.de : l?.en) ?? l?.en ?? l?.de ?? figure.name;
 }
 
 interface MoodInput {

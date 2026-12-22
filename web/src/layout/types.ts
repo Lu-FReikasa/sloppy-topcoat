@@ -89,6 +89,8 @@ export interface UiPrefs {
    *  with its own. Older hubs leave it out. */
   colours?: Record<string, TunedValues | null>;
   desktop: DesktopPrefs;
+  /** What the person calls the assistant; empty = the default. Older hubs leave it out. */
+  assistant_name?: string;
 }
 
 export interface UiBootstrap {

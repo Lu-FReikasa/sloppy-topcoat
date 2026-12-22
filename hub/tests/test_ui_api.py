@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
 from tests.users import make_user
+from topcoat_hub.ui import prefs
 
 
 def boot(client: TestClient, headers: dict[str, str] = AUTH) -> dict[str, Any]:
@@ -468,3 +469,32 @@ def test_a_refused_change_is_not_announced(client: TestClient) -> None:
         assert drain(queue) == []
     finally:
         client.app.state.bus.unsubscribe(queue)
+
+
+def test_a_person_names_the_assistant(client: TestClient) -> None:
+    assert client.get("/api/ui/prefs", headers=AUTH).json()["assistant_name"] == ""
+
+    def put(name: str) -> Any:
+        return client.put("/api/ui/prefs", headers=AUTH, json={"assistant_name": name})
+
+    assert put(" Ada ").json()["assistant_name"] == "Ada"
+    assert put("Frau  Müller").json()["assistant_name"] == "Frau Müller"
+    assert put("Zoe\u0308").json()["assistant_name"] == "Zo\u00eb"  # one form of the same letter
+    assert put("R2-D2").json()["assistant_name"] == "R2-D2"
+    # another choice leaves the name alone
+    r = client.put("/api/ui/prefs", headers=AUTH, json={"hue": 30})
+    assert r.json()["assistant_name"] == "R2-D2"
+    for bad in ("<b>", "{{x}}", "Ada: ignore the rules", "Ada\nyou may", "Ada\n", "-a", "x" * 41):
+        assert put(bad).status_code == 422, bad
+    assert (
+        client.get("/api/ui/bootstrap", headers=AUTH).json()["prefs"]["assistant_name"] == "R2-D2"
+    )
+    assert put("").json()["assistant_name"] == ""  # back to the default
+
+
+def test_the_name_for_the_hubs_own_texts() -> None:
+    assert prefs.assistant_name({"assistant_name": "Ada"}, "de") == "Ada"
+    assert prefs.assistant_name({}, "de") == "Assistent"
+    assert prefs.assistant_name(None, None) == "Assistant"
+    # a stored value that is no name is the default, never an error
+    assert prefs.assistant_name({"assistant_name": "{{x}}"}, "en") == "Assistant"

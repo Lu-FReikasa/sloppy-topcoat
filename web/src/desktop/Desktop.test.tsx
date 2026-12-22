@@ -118,8 +118,8 @@ describe("Desktop", () => {
     await screen.findByRole("region", { name: "Archive" });
     fireEvent.keyDown(window, { key: "c", code: "KeyC", ctrlKey: true, altKey: true });
     const dock = await screen.findByTestId("clipper-dock");
-    expect(dock.getAttribute("aria-label")).toBe("Clipper an Archive");
-    const box = within(dock).getByLabelText("Frag Clipper …");
+    expect(dock.getAttribute("aria-label")).toBe("Assistent an Archive");
+    const box = within(dock).getByLabelText("Nachricht an Assistent …");
     fireEvent.change(box, { target: { value: "Was liegt hier?" } });
     // the perch's one-line field sends with Enter, as a form does
     fireEvent.submit(box.closest("form")!);
@@ -161,11 +161,12 @@ describe("Desktop", () => {
     act(() => hubEvents.publish({ event: "ui_plugins", data: JSON.stringify({ key: "clipper" }) }));
     await waitFor(() => expect(screen.queryByTestId("clipper-dock")).toBeNull());
     // switched on again (or rolled back to a version with other lines): he is back at the window
-    const persona = CLIPPER_MANIFEST.persona as { name: string };
-    offered = [{ ...CLIPPER_MANIFEST, version: "1.1.0", persona: { ...persona, name: "Klammer" } }];
+    const persona = CLIPPER_MANIFEST.persona as { lines: Record<string, unknown> };
+    const lines = Object.fromEntries(Object.keys(persona.lines).map((mood) => [mood, { en: ["Back."], de: ["Zurück."] }]));
+    offered = [{ ...CLIPPER_MANIFEST, version: "1.1.0", persona: { ...persona, lines } }];
     act(() => hubEvents.publish({ event: "ui_plugins", data: JSON.stringify({ key: "clipper" }) }));
     const dock = await screen.findByTestId("clipper-dock");
-    expect(dock.getAttribute("aria-label")).toBe("Klammer an Archive");
+    expect(within(dock).getByText("Zurück.")).toBeTruthy();
   });
 
   it("hears AltGr+C as soon as the window in front is on screen, not only a moment later (#73)", async () => {
@@ -184,7 +185,7 @@ describe("Desktop", () => {
     );
     try {
       await waitFor(() => expect(pressed).toBe(true));
-      expect((await screen.findByTestId("clipper-dock")).getAttribute("aria-label")).toBe("Clipper an Archive");
+      expect((await screen.findByTestId("clipper-dock")).getAttribute("aria-label")).toBe("Assistent an Archive");
     } finally {
       seen.disconnect();
     }
