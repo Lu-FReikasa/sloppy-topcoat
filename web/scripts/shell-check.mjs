@@ -10,7 +10,8 @@
 // - in the narrow layout every control of the memory page, the instructions page with its persona
 //   questionnaire and the Machines table is a touch target of at least 40 px (touch.css, #601; the
 //   old `npm run layout` measured these until #208).
-// - the first-run dialog of a new person lies above the page, whatever the page positions (#1002).
+// - the first-run dialog of a new person lies above the page, in the navigation shell, the
+//   desktop and the overlay (#1002).
 //
 //   npm run build && npm run shell-layout      (needs the `playwright` package and a Chromium)
 //
@@ -214,6 +215,9 @@ function withTargetPages(boot) {
   return { ...boot, modules, workspaces };
 }
 
+// the desktop of the first-run check: the memory page is the open program
+const MEMORY_DESK = { open: ["memory"], minimised: [], focus: "memory", maximised: null, views: {} };
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? undefined, args: ["--no-sandbox"] });
 const server = await serve(dist);
 const base = `http://127.0.0.1:${server.address().port}/`;
@@ -235,7 +239,7 @@ try {
         if (path === "/api/stream") return route.fulfill({ status: 200, contentType: "text/event-stream", body: "" });
         let body = NODE_ROUTES[path] ?? JSON_ROUTES[path];
         if (path === "/api/me") body = { ...body, name: NAME, language: lang };
-        if (path === "/api/ui/bootstrap") body = withTargetPages({ ...body, prefs: { ...body.prefs, look } });
+        if (path === "/api/ui/bootstrap") body = withTargetPages({ ...body, prefs: { ...body.prefs, look, ...(firstRun && { desktop: MEMORY_DESK }) } });
         if (path === "/api/personas" && firstRun) body = { ...body, wizard: { state: null, show: true, banner: false } };
         return route.fulfill({ status: body === undefined ? 404 : 200, contentType: "application/json", body: JSON.stringify(body ?? {}) });
       });
@@ -341,17 +345,37 @@ try {
           for (const t of await page.evaluate(smallTargets, 40)) fail(`${where} ${p.key}`, t);
         }
 
-      // a new person's first page: the questionnaire opens by itself, before the page in the document
+      // a new person's first page: the questionnaire opens by itself. It stands before the page (nav
+      // shell), the programs (desktop) and the taskbar (overlay) in the document, so its z-index alone
+      // keeps it on top. The desktop is looked at from 760 px up, with
+      // the memory page as its saved open program.
       firstRun = true;
-      for (const hash of ["#/settings", "#/w/memory"]) {
+      const FIRST_RUN = [
+        { shell: "nav", query: "", hash: "#/w/chat", ready: ".talk-composer" },
+        { shell: "nav", query: "", hash: "#/w/memory", ready: ".memory-item" },
+        ...(narrow
+          ? []
+          : [
+              { shell: "windows", query: "", hash: "", ready: ".dt-program .memory-item" },
+              { shell: "windows", query: "?overlay=1&screen=s1", hash: "", ready: ".dt-program .memory-item" },
+            ]),
+      ];
+      for (const f of FIRST_RUN) {
+        const name = f.shell === "nav" ? `nav ${f.hash}` : f.query ? "overlay" : "desktop";
+        // init scripts run in the order they were added: this one wins over the shell set above
+        await ctx.addInitScript((shell) => localStorage.setItem("topcoat.shell", shell), f.shell);
         await page.goto("about:blank"); // a changed hash alone does not start the app again
-        await page.goto(`${base}${hash}`);
-        const opened = await page.waitForSelector("[role='dialog'] input[type='radio']", { timeout: 10000 }).then(() => true, () => false);
-        await page.waitForTimeout(250); // the page behind it draws its controls
-        await shot(`first-run-${hash.replace(/\W+/g, "")}`);
+        await page.goto(`${base}${f.query}${f.hash}`);
+        const shown = (sel) => page.waitForSelector(sel, { timeout: 10000 }).then(() => true, () => false);
+        const opened = await shown("[role='dialog'] input[type='radio']");
+        // the page's own chunk and data: what it positions must be there before looking
+        const ready = await shown(f.ready);
+        await page.waitForTimeout(100);
+        await shot(`first-run-${name.replace(/\W+/g, "-")}`);
         runs++;
-        if (!opened) fail(`${where} first run ${hash}`, "the questionnaire does not open");
-        else for (const el of await page.evaluate(overDialog)) fail(`${where} first run ${hash}`, `${el} lies over the dialog`);
+        if (!opened) fail(`${where} first run ${name}`, "the questionnaire does not open");
+        else if (!ready) fail(`${where} first run ${name}`, `the page behind it never shows ${f.ready}`);
+        else for (const el of await page.evaluate(overDialog)) fail(`${where} first run ${name}`, `${el} lies over the dialog`);
       }
       await ctx.close();
     }
