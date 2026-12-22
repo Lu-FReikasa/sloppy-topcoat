@@ -13,6 +13,7 @@ import { InstructionsPage } from "../instructions/InstructionsPage";
 import type { Workspace } from "../layout/types";
 import { MemoryPage } from "../memory/MemoryPage";
 import { inClient, setShellChoice, useWantsNav } from "../webshell/shell";
+import { SheetScopeCard } from "../shell/SheetScopeCard";
 import { useLook } from "./lookContext";
 import { ThemeColours } from "./ThemeColours";
 import { SECTIONS, SETTINGS, isSection, searchSettings, type SectionKey } from "./registry";
@@ -29,7 +30,7 @@ interface Props {
   focus?: string;
 }
 
-/** Settings as one application (the desktop plan, phase 4): six sections, a search over every
+/** Settings as one application (the desktop plan, phase 4): its sections, a search over every
  *  option, a jump to one (`focus`, from the search or the palette). The pages it is made of are the
  *  ones that existed before, each showing only its part here. A jump from outside (the ⚙ of a
  *  window, the palette) mounts it anew (render.tsx keys it by section, app and focus). */
@@ -145,6 +146,7 @@ export function SettingsApp({ api, workspaces, section, app, focus }: Props) {
             </details>
           </>
         )}
+        {shown === "approvals" && <SheetScopeCard api={api} />}
         {shown === "apps" && (
           <div data-setting="apps">
             {apps.length === 0 ? (

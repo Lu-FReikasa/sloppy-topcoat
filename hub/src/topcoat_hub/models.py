@@ -2736,9 +2736,10 @@ class SheetRow(Base):
 
 class SheetVersionRow(Base):
     """One version of a sheet: the whole text then, who wrote it (``person``, ``agent``: a proposal
-    the person confirmed, ``research``, ``restore``, ``hub``: a migration or a maintenance script),
-    why, and the chat, message and proposal it came from. Immutable: a restore is a new version
-    (``restored_from``). Personal (D20): written in the transaction that writes the sheet, only by
+    the person confirmed or their scope covers, ``research``, ``restore``, ``hub``: a migration or
+    a maintenance script), why, and the chat, message and proposal it came from. Immutable: a
+    restore is a new version (``restored_from``). Personal (D20): written in the
+    transaction that writes the sheet, only by
     :class:`topcoat_hub.sheets.store.SheetStore`."""
 
     __tablename__ = "sheet_versions"
@@ -2776,6 +2777,37 @@ class SheetVersionRow(Base):
         CheckConstraint(
             "author IN ('person', 'agent', 'research', 'restore', 'hub')",
             name="ck_sheet_versions_author",
+        ),
+    )
+
+
+class SheetScopeRow(Base):
+    """The person's standing scope for sheet changes (D150): made by their click, in force until
+    ``expires_at`` or ``revoked_at``, at most one not taken back per person. ``uses`` counts the
+    changes saved under it. Personal (D20): only through :mod:`topcoat_hub.sheet_scope`."""
+
+    __tablename__ = "sheet_scopes"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    # the agent's proposal whose card was clicked; None: the click in Settings
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("agent_proposals.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    uses: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index(
+            "uq_sheet_scopes_user",
+            "user_id",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
         ),
     )
 
