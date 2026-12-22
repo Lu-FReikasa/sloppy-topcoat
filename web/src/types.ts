@@ -369,7 +369,7 @@ export interface CheckPart {
   question: string;
   state: "running" | "done" | "failed";
   reason: string | null;
-  /** An order's result through the private-data filter (D65). */
+  /** An order's whole result, secrets masked (D112). */
   summary: string | null;
   withheld: string[];
   /** The second look's verdict and findings. */
