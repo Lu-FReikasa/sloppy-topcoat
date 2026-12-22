@@ -102,6 +102,7 @@ class ChangeNote(Answer):
     side: Literal["after", "before"] | None = None
     near: str | None = None
     near_kind: str | None = None
+    lines: list[dict[str, Any]] | None = None  # a new or deleted part: every line of it, as shown
 
 
 class SheetChange(Answer):

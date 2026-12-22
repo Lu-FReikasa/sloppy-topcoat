@@ -192,6 +192,8 @@ export interface ChangeNote {
   side?: "after" | "before";
   near?: string;
   near_kind?: string;
+  /** A new or deleted part: every line of it, in the chord names the card uses. */
+  lines?: SheetLine[];
 }
 
 /** The sheet on one side of a change, as the person sees it. */

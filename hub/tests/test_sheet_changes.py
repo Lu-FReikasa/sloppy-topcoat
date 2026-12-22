@@ -197,6 +197,48 @@ def test_a_long_run_of_changes_pairs_no_line_with_a_comment_and_no_part_with_a_r
     assert ("added", "repeat") in [(n["op"], n["what"]) for n in c["notes"]]
 
 
+def _written(lines: list[dict[str, Any]]) -> list[str]:
+    return [
+        f"{{comment: {ln['comment']}}}"
+        if "comment" in ln
+        else "".join(
+            ("" if g["chord"] is None else f"[{g['chord']}]") + g["text"] for g in ln["segments"]
+        )
+        for ln in lines
+    ]
+
+
+def test_a_new_and_a_deleted_part_carry_every_line_of_theirs() -> None:
+    lines = [
+        "{comment: leise}",
+        "[Am]eins  zwei[N.C.]",
+        "[F] [C]",
+        *(f"[G]w{n}" for n in range(3000)),
+    ]
+    part = "\n".join(["{start_of_bridge: Neu}", *lines, "{end_of_bridge}", ""])
+    with_part = SONG.replace("{start_of_verse: Strophe 2}", part + "{start_of_verse: Strophe 2}")
+    for old, new, op in ((SONG, with_part, "added"), (with_part, SONG, "removed")):
+        c = change(old, new)
+        (note,) = c["notes"]
+        assert (note["op"], note["count"]) == (op, len(lines))
+        assert _written(note["lines"]) == lines and c["complete"]
+
+
+def test_a_deleted_part_of_a_song_that_moved_is_named_after_the_move() -> None:
+    from topcoat_hub.sheets import chordpro
+
+    gone = SONG.replace("{start_of_verse: Strophe 2}\n[Am]neun [F]zehn\n{end_of_verse}\n", "")
+    up = chordpro.write(chordpro.parse(stored_text(gone, "x")).transpose(2))
+    shift, note = changes.compare(stored_text(SONG, "x"), up)["notes"]
+    assert (shift["what"], note["op"]) == ("shift", "removed")
+    assert _written(note["lines"]) == ["[Bm]neun [G]zehn"]
+
+
+def test_a_repeat_carries_no_lines() -> None:
+    (note,) = change(SONG, SONG.replace("{chorus: Refrain}\n", ""))["notes"]
+    assert note["what"] == "repeat" and "lines" not in note
+
+
 def test_every_line_of_both_texts_is_in_the_pairs() -> None:
     new = SONG.replace("[C]vier fünf [G]sechs", "[D]ganz\n[E]neue\n[C]Zeilen").replace("acht", "8")
     c = change(SONG, new)
@@ -217,5 +259,5 @@ def test_a_huge_change_is_still_answered_quickly() -> None:
     old, new = song("a"), song("b")
     began = time.monotonic()
     c = changes.compare(old, new)
-    assert time.monotonic() - began < 5
+    assert time.monotonic() - began < 15  # about 2 s alone, more on a busy machine
     assert len(c["notes"]) >= 1
