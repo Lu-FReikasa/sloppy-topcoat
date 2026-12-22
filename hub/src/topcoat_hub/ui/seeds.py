@@ -158,7 +158,7 @@ BUILTIN_TEMPLATES: list[dict[str, Any]] = [
         # its inbox items) and is called Start; the taskbar's start button opens it, on the
         # overview of all applications.
         "chat",
-        16,
+        17,
         "Start",
         "tc",
         10,

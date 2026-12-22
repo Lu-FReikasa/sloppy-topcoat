@@ -90,12 +90,32 @@ _HOWTO = re.compile(
 _SELF_NAME = re.compile(
     r"\b(topcoat|dieser hub|diese app|diese oberfl[äa]che|this hub|this app|this interface)\b", re.I
 )
+_GUI_PART = (
+    r"(?:kn[oö]pf\w*|button\w*|schaltfl[äa]che\w*|reiter|tabs?|men[üu]\w*|schalter|ansicht|menus?)"
+)
+_GUI_THING = (
+    r"(?:sheets?|setlist\w*|akten?|ablagen?|nodes?|freigaben?|karten?|cards?|themes?|chats?|"
+    r"ged[äa]chtnis\w*|memory|wiki|bibliothek|library|archiv\w*|archive|[üu]bergaben?|"
+    r"handovers?|approvals?|vorschl[äa]g\w*|proposals?)"
+)
+_GUI_DOES = (
+    r"(?:benenne|nenne|l[öo]sche|verschiebe|[öo]ffne|best[äa]tige|schlie[ßs]+e|[äa]ndere|"
+    r"stelle|schalte|rename|delete|move|open|confirm|approve|close|change|switch)"
+)
 _SELF_OWN = re.compile(
     r"\b(meine[nr]?|mein|my)\s+(einstellung\w*|settings?|chats?|unterhaltung\w*|konversation\w*|"
     r"conversations?|konfiguration\w*|config\w*|werkzeug\w*|tools?|nodes?|server\w*)\b"
     r"|\b(welche|was)\b[^.?!]{0,30}\b(funktion\w*|features?|kann (?:topcoat|ich|man)|men[üu]\w*)\b"
     r"|\bwo (?:finde|stelle|kann ich)\b[^.?!]{0,40}\b(ein|find\w*|[äa]nder\w*)\b"
-    r"|\bwhere (?:do i|can i|is|are)\b[^.?!]{0,40}\b(setting\w*|switch\w*|find|change)\b",
+    r"|\bwhere (?:do i|can i|is|are)\b[^.?!]{0,40}\b(setting\w*|switch\w*|find|change)\b"
+    # the place of a control or of something Topcoat has ("Wo bestätige ich eine Änderung an einem
+    # Sheet?", "Wie benenne ich einen Node um?"): the GUI map answers it (topcoat.guide)
+    rf"|\bwo\b[^.?!]{{0,60}}\b{_GUI_PART}\b"
+    rf"|\bwhere\b[^.?!]{{0,60}}\b{_GUI_PART}\b"
+    rf"|\bwo \w+ (?:ich|man)\b[^.?!]{{0,60}}\b{_GUI_THING}\b"
+    rf"|\bwhere (?:do|can|could) (?:i|you)\b[^.?!]{{0,60}}\b{_GUI_THING}\b"
+    rf"|\b(?:wie|how) (?:{_GUI_DOES} (?:ich|man)|(?:do|can) i (?:{_GUI_DOES}))\b"
+    rf"[^.?!]{{0,60}}\b{_GUI_THING}\b",
     re.I,
 )
 

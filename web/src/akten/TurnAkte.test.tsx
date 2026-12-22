@@ -1,15 +1,23 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
+import { createHubEvents } from "../data/hubEvents";
 import i18n from "../i18n";
 import { mockFetch } from "../test/mockFetch";
-import { AkteProposal, chipsToShow, TurnChip } from "./TurnAkte";
+import {
+  AkteProposal,
+  chipsToShow,
+  TurnChip,
+  useTurnFilings,
+} from "./TurnAkte";
 import type { AktenBoard as Board, TurnFiling } from "./types";
 
 afterEach(cleanup);
@@ -259,4 +267,29 @@ describe("AkteProposal", () => {
     );
     expect(container.innerHTML).toBe("");
   });
+});
+
+it("reads the places again when the hub filed a turn of this conversation on its own", async () => {
+  const events = createHubEvents();
+  let state: TurnFiling["state"] = "suggested";
+  const conversationAkten = vi.fn(() =>
+    Promise.resolve({
+      filings: [filing({ state })],
+    }),
+  );
+  const api = { conversationAkten } as unknown as ApiClient;
+  const { result } = renderHook(() => useTurnFilings(api, "c1", "v", events));
+  await waitFor(() => expect(result.current.filings.get(7)?.state).toBe("suggested"));
+  state = "filed";
+  const told = (conversation_id: string) =>
+    act(() =>
+      events.publish({
+        event: "turn_filed",
+        data: JSON.stringify({ conversation_id, message_id: 7 }),
+      }),
+    );
+  told("another");
+  expect(conversationAkten).toHaveBeenCalledTimes(1);
+  told("c1");
+  await waitFor(() => expect(result.current.filings.get(7)?.state).toBe("filed"));
 });

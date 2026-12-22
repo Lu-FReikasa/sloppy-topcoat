@@ -1741,6 +1741,16 @@ async def _settle(
             )
             await db.commit()
             await db.refresh(row)
+        state = services(request)
+        if (
+            turn.application == "chat"
+            and turn.continues is None
+            and not turn.from_hub
+            and row.status != "error"
+            and state.settings.secretary_routing
+        ):
+            # a measured model gives the turn its place when it is free (D138 step 5)
+            state.akten_sorter.after_turn(user.uuid, turn.conversation_id, row.id)
         return message_view(row)
 
 

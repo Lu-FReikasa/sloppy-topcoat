@@ -4,14 +4,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
-import { aktenChanged, type BoardCard, type TurnFiling } from "./types";
+import { hubEvents, type HubEvents } from "../data/hubEvents";
+import { aktenChanged, turnFiledIn, type BoardCard, type TurnFiling } from "./types";
 
 /** The filings of one conversation by message id; reads again when ``version`` changes (a new
- *  answer finished). */
+ *  answer finished) and when the hub filed a turn of it on its own. */
 export function useTurnFilings(
   api: ApiClient | undefined,
   conversationId: string | undefined,
   version: string,
+  events: HubEvents = hubEvents,
 ): {
   filings: Map<number, TurnFiling>;
   changed: (filing: TurnFiling) => void;
@@ -43,6 +45,14 @@ export function useTurnFilings(
       alive = false;
     };
   }, [api, conversationId, version, kick]);
+  useEffect(() => {
+    if (!conversationId) return;
+    return events.subscribe((ev) => {
+      if (turnFiledIn(ev) !== conversationId) return;
+      setKick((k) => k + 1);
+      aktenChanged();
+    });
+  }, [events, conversationId]);
   const changed = useCallback((filing: TurnFiling) => {
     setRead((now) =>
       now

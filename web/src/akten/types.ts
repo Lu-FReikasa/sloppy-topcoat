@@ -1,4 +1,5 @@
 // D138 step 5: the Akten of the one conversation with Clipper (hub: akten.py, api/chat.py).
+import type { SseEvent } from "../api/sse";
 
 /** Where one turn is filed: in an Ablage or an Akte (``filed``), only suggested by the routing under the
  *  measured bar (``suggested``), waiting on a create card the person clicks (``proposed``), or in
@@ -36,4 +37,15 @@ export const AKTEN_CHANGED = "topcoat:akten-changed";
 
 export function aktenChanged(): void {
   window.dispatchEvent(new Event(AKTEN_CHANGED));
+}
+
+/** The conversation whose turn the hub just filed on its own (hub: akten_sorter.py), else null. */
+export function turnFiledIn(ev: SseEvent): string | null {
+  if (ev.event !== "turn_filed") return null;
+  try {
+    const data = JSON.parse(ev.data) as { conversation_id?: unknown };
+    return typeof data.conversation_id === "string" ? data.conversation_id : null;
+  } catch {
+    return null;
+  }
 }
