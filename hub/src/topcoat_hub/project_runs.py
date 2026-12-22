@@ -141,7 +141,8 @@ async def unfinished_blockers(
 OUTCOME_TEXT = {
     "solved_confirmed": "already solved: the places stand in the live code and a second look "
     "by another model confirmed it",
-    "solved_unreviewed": "already solved: the places stand in the live code (no second look)",
+    "solved_unreviewed": "already solved: the report shows the places in the live code or the "
+    "green run of the test the issue names (no second look)",
     "plan_checked": "report and plan written; the plan fits the live code and a second look by "
     "another model confirmed it",
     "plan_unreviewed": "report and plan written; the plan fits the live code, but the second look "
@@ -1603,7 +1604,7 @@ class RunService:
         report of the issue's previous
         investigation, if there is one (live 2026-11-21: a refused plan files no result, so the
         next iteration asked everything again and ran out of rounds)."""
-        from topcoat_hub import issue_investigation
+        from topcoat_hub import issue_investigation, named_tests
 
         async with self._sessionmaker() as db:
             node = await db.scalar(select(ProjectNode).where(ProjectNode.task_id == task_id))
@@ -1648,6 +1649,13 @@ class RunService:
         budget = float(
             getattr(getattr(self.blocks, "settings", None), "programs_time_budget_seconds", 0) or 0
         )
+
+        async def named(text: str) -> named_tests.Named | None:
+            offline = await self._project_marked(user_id, node.project_id)
+            return await named_tests.run_named(self.fixes, user_id, text, read, offline=offline)
+
+        # only the issue's first investigation: a person who asks again after "solved" (or after a
+        # plan) is not answered with the same green test a second time
         inv = await issue_investigation.investigate(
             ask,
             read,
@@ -1658,6 +1666,7 @@ class RunService:
             outline=outline,
             budget_seconds=budget,
             places=lambda: self.blocks.free_places(user_id),
+            named=None if previous else named,
         )
         if inv.title or inv.checks:
             await self._brief_issue(user_id, node.id, inv.title, inv.checks)
