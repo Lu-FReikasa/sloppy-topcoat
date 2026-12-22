@@ -278,6 +278,7 @@ def test_an_order_that_joins_an_akte_brings_the_mark_of_its_entries(client: Test
     from topcoat_hub.models import Order, Project
     from topcoat_hub.project_events import Actor
     from topcoat_hub.project_store import ProjectStore
+    from topcoat_hub.project_templates import TemplateStore
 
     def moved(task: uuid.UUID) -> uuid.UUID:
         source, akte = _project(client), _project(client)
@@ -297,6 +298,19 @@ def test_an_order_that_joins_an_akte_brings_the_mark_of_its_entries(client: Test
     assert _call(client, lambda db: screen_reads.project_marked(db, DEV_ADMIN_ID, marked))
     assert not _call(client, lambda db: screen_reads.project_marked(db, DEV_ADMIN_ID, plain))
     assert not _call(client, lambda db: screen_reads.project_marked(db, OTHER, marked))
+    # entry by entry (an Akte that is read) the answer is the same
+    assert _call(client, lambda db: screen_reads.nodes_marked(db, DEV_ADMIN_ID, marked))
+    assert not _call(client, lambda db: screen_reads.nodes_marked(db, DEV_ADMIN_ID, plain))
+    # a copy of the project is looked up through the project it was made from
+    templates = TemplateStore(client.app.state.sessionmaker)
+    for source, expected in ((marked, True), (plain, False)):
+        copy = client.portal.call(
+            lambda source=source: templates.duplicate(DEV_ADMIN_ID, source, title=f"{source} copy")
+        )
+        found = _call(
+            client, lambda db, copy=copy: screen_reads.project_marked(db, DEV_ADMIN_ID, copy)
+        )
+        assert found is expected
 
 
 def test_a_result_with_too_many_ids_counts_as_marked(client: TestClient, monkeypatch) -> None:
