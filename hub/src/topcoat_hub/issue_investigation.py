@@ -450,7 +450,9 @@ def _place(st: dict[str, Any], at: str) -> str:
     """Where a step of the plan's JSON works: its symbol (1.10) or its anchor line."""
     symbol = str(st.get("symbol") or "").strip()
     if symbol:
-        return f"{st.get('where') or 'in'} `{symbol}`"
+        near = str(st.get("near") or "").strip()
+        beside = f", after `{near}`" if near and st.get("where") == "new" else ""
+        return f"{st.get('where') or 'in'} `{symbol}`{beside}"
     if st.get("where") == "end":
         return "end"
     return f"{at} `{st.get('anchor')}`"

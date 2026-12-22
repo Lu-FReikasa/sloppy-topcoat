@@ -500,34 +500,51 @@ def creates_symbol(step: Step, text: str) -> bool:
     return bool(step.near) or _NEW_WORD.search(step.do or "") is not None
 
 
-# "new function `x`", "Neue Methode A.x"; "def x(", "class X"; "x = ...", "X: int = ..."
-_DECLARES = (
-    r"\b(?:new|neue[nrsm]?)\s+(?:\w+\s+){{0,2}}?(?:\w*function|\w*funktion|method|methode|class|"
-    r"klasse|constant|konstante|helper|helfer|component|komponente|variable|type|typ)\s+"
+# "new function `x`", "add a helper x", "Neue Methode A.x"; not "add a call to the function x"
+_MAKES = (
+    r"\b(?:new|neue[nrsm]?|adds?|creates?|introduces?|defines?|füge)\s+"
+    r"(?:(?!(?:calls?|uses?|imports?|to|of|in|into|for|from|with|zu|zur|zum|von|aus|für)\b)"
+    r"\w+\s+){{0,3}}?"
+    r"(?:\w*function|\w*funktion|method|methode|class|klasse|constant|konstante|helper|helfer|"
+    r"component|komponente|variable|type|typ)\s+"
     r"(?:named\s+|called\s+|namens\s+)?`?{owner}{name}\b"
-    r"|\b(?:def|class|function|const)\s+{name}\b"
+)
+# the code itself, which names no class: "def x(", "class X:", "x = ...", "X: int = ..."
+_MAKES_CODE = (
+    r"\bdef\s+{name}\s*\(|\bclass\s+{name}\s*[(:{{]|\bfunction\s+{name}\s*\([^)\n]{{0,200}}\)\s*[:{{]"
     r"|(?<![\w.]){name}`?\s*(?::[^=\n]{{1,60}})?\s=(?!=)"
 )
 
 
-def made_by(step: Step, name: str, earlier: list[Step]) -> Step | None:
+def _makes(do: str, name: str, *, code: bool = True) -> bool:
+    """Whether a step's ``do`` declares ``name`` as new; ``code``: written as code counts too."""
+    head, _, last = name.strip().rpartition(".")
+    # a bare name may be declared as any class's; "A.run" is not what "new method B.run" makes
+    owner = rf"(?:{re.escape(head)}\.)?" if head else r"(?:\w+\.)*"
+    pattern = _MAKES + ("|" + _MAKES_CODE if code else "")
+    return bool(re.search(pattern.format(name=re.escape(last), owner=owner), do, re.I))
+
+
+def made_by(step: Step, name: str, text: str, earlier: list[Step]) -> Step | None:
     """The earlier step of the same file that adds ``name`` as new code (#982): its own new symbol,
-    or a name its ``do`` declares. Live: step 2 made the function ``named_tests``, step 3 went
-    "after named_tests", and the plan was refused three times for a symbol it makes itself."""
+    a name its ``do`` declares, or the new class ``name`` is in. Live: step 2 made the function
+    ``named_tests``, step 3 went "after named_tests", and the plan was refused three times for a
+    symbol it makes itself."""
     head, _, last = name.strip().rpartition(".")
     if not last:
         return None
-    # a bare name may be declared as any class's; "A.run" is not what "new method B.run" makes
-    owner = rf"(?:{re.escape(head)}\.)?" if head else r"(?:\w+\.)*"
-    declares = re.compile(_DECLARES.format(name=re.escape(last), owner=owner), re.I)
+    # "in `def run_tool(self)` ..." is no declaration when the file has a run_tool in some class
+    code = not head or not code_symbols.find(step.path, text, last)[0]
     for s in reversed(earlier):
         if s.path != step.path or s.n >= step.n:
             continue
         made_head, _, made_last = s.creates.rpartition(".")
         if made_last == last and (made_head == head or not made_head or not head):
             return s
-        if declares.search(s.do):
+        if _makes(s.do, name, code=code):
             return s
+    if head and not code_symbols.find(step.path, text, head)[0]:
+        return made_by(step, head, text, earlier)
     return None
 
 
@@ -539,7 +556,7 @@ def settle_created(step: Step, text: str, earlier: list[Step]) -> bool:
     for name in filter(None, names):
         if code_symbols.find(step.path, text, name)[0]:
             return False
-        maker = made_by(step, name, earlier)
+        maker = made_by(step, name, text, earlier)
         if maker is not None:
             if name == step.near:
                 step.creates, step.symbol, step.where = step.symbol, name, "after"
@@ -552,7 +569,9 @@ def settle_same_last_part(step: Step, text: str) -> str:
     """``Inventory.run_tool`` for ``InventoryService.run_tool`` (#982): a dotted name the file does
     not have means the one symbol with the same last part; the note for the log, or "". Not when
     the class named (or one it is a short form of) is another class of the file: then the method
-    of that name is somebody else's (live 1.10: ``BlockService.ask`` for ``HubBlockPorts.ask``)."""
+    of that name is somebody else's (live 1.10: ``BlockService.ask`` for ``HubBlockPorts.ask``).
+    ``Knowledge`` is still short for ``KnowledgeService`` beside a ``KnowledgeError``. Not when the
+    step says it adds that name either: "new method Cache.get" is not ``Inventory.get``."""
     if (
         "." not in step.symbol
         or step.where == "new"
@@ -562,6 +581,8 @@ def settle_same_last_part(step: Step, text: str) -> str:
         return ""
     if code_symbols.find(step.path, text, step.symbol)[0]:
         return ""
+    if _makes(step.do, step.symbol, code=False):
+        return ""
     head, _, last = step.symbol.rpartition(".")
     every = code_symbols.symbols(step.path, text)
     same = [s.name for s in every if s.name.rsplit(".", 1)[-1] == last]
@@ -569,8 +590,8 @@ def settle_same_last_part(step: Step, text: str) -> str:
         return ""
     owner = same[0].rpartition(".")[0]
     short = head.rsplit(".", 1)[-1].lower()
-    others = [s.name for s in every if s.name != owner and s.kind in ("class", "component")]
-    if any(short in o.lower() for o in others):
+    others = [s.name.lower() for s in every if s.name != owner and s.kind in ("class", "component")]
+    if short in others or (not owner.lower().startswith(short) and any(short in o for o in others)):
         return ""
     note = f"Schritt {step.n} ({step.path}): {step.symbol!r} gibt es nicht, genommen: {same[0]!r}"
     step.symbol = same[0]
@@ -676,8 +697,12 @@ def too_many_steps(steps: list[Step], limit: int, count: int) -> str:
 
 _CODE_SPAN = re.compile(r"`[^`]*`")
 _WORD = re.compile(r"[^\W\d][\w.]*")
+# "the same change as in step 3", "as in step 3"; not "call the helper as defined in step 1"
 _SAME_AS = re.compile(
-    r"\b(?:same|dasselbe|dieselbe|gleiche[rs]?|wie|as|like)\b[^.;]{0,30}?\b(?:step|schritt)\s+(\d+)",
+    r"(?:\b(?:same|identical|dasselbe|dieselben?|gleiche[nrs]?)\s+"
+    r"(?:(?:change|edit|fix|line|thing|änderung|anpassung|zeile)\s+)?(?:as|like|wie)\s+"
+    r"|^\W*(?:(?:do|make|apply|exactly|just|genau|genauso)\s+)*(?:as|like|wie)\s+)"
+    r"(?:(?:in|for|of|bei|the)\s+){0,2}(?:step|schritt)\s+(\d+)",
     re.I,
 )
 SAME_WORDS = 3  # fewer words left than this say too little to call two changes the same

@@ -202,3 +202,68 @@ def test_a_symbol_no_earlier_step_makes_stays_refused() -> None:
         plan({"symbol": "named_tests"}, {"symbol": "parse", "do": "new function named_tests"})
     )
     assert problems and "no symbol 'named_tests'" in problems[0]
+
+
+def test_a_step_that_uses_what_another_made_is_no_repeat_of_it() -> None:
+    dos = [
+        "register the tool as named in step 1",
+        "call the helper like the one of step 2 is called",
+        "use the same helper as step 1 for the page",
+        "add a store method, see step 2",
+        "add the route as step 2 adds the words",
+        "write the wiki page about step 1",
+        "log what step 1 refused",
+    ]
+    _, [problem] = fs.parse_plan(json.dumps(repeated_plan(dos)))
+    assert problem.startswith("at most 6 steps, the plan has 9")
+
+
+def one_step(code: str, *steps: dict[str, Any]) -> tuple[fs.Plan, list[str]]:
+    p, problems = fs.parse_plan(plan(*steps))
+    assert p is not None, problems
+    return p, fs.plan_problems(p, {PATH: code, "hub/tests/test_x_new.py": None})
+
+
+def test_a_short_class_name_is_taken_beside_the_error_class_of_that_name() -> None:
+    # knowledge.py and github_access.py: `Knowledge.run_tool`, with a KnowledgeError in the file
+    code = (
+        "class KnowledgeError(Exception):\n    pass\n\n\n"
+        "class KnowledgeService:\n    def run_tool(self):\n        return 1\n"
+    )
+    p, problems = one_step(code, {"symbol": "Knowledge.run_tool", "do": "name a new error text"})
+    assert problems == [] and p.steps[0].symbol == "KnowledgeService.run_tool"
+    _, problems = one_step(code, {"symbol": "KnowledgeError.run_tool", "do": "name the inputs"})
+    assert problems and "no symbol 'KnowledgeError.run_tool'" in problems[0]
+
+
+def test_a_new_method_is_not_taken_for_another_classs_method_of_that_name() -> None:
+    code = "class Inventory:\n    def get(self):\n        return 1\n"
+    p, problems = one_step(code, {"symbol": "Cache.get", "do": "new method Cache.get in the cache"})
+    assert problems == [] and p.notes == []
+    assert (p.steps[0].creates, p.steps[0].where) == ("Cache.get", "end")
+    # the same for a step after the method of a class the plan adds
+    made = {"symbol": "Cache", "where": "new", "near": "Inventory", "do": "keeps the answers"}
+    p, problems = one_step(code, made, {"symbol": "Cache.get", "where": "after", "do": "drop old"})
+    assert problems == [] and p.notes == [] and p.steps[1].symbol == "Cache.get"
+
+
+def test_code_quoted_from_the_file_declares_nothing() -> None:
+    code = "class InventoryService:\n    def run_tool(self):\n        return 1\n"
+    first = {"symbol": "run_tool", "do": "in `def run_tool(self)` drop the key"}
+    do = "in `def run_tool(self)` name the inputs"
+    p, problems = one_step(code, first, {"symbol": "Inventory.run_tool", "do": do})
+    assert problems == [] and p.steps[1].symbol == "InventoryService.run_tool"
+
+
+def test_the_usual_ways_to_say_that_a_step_adds_a_name() -> None:
+    later = {"symbol": "named_tests", "where": "after", "do": "say when it is solved"}
+    for do, made in (
+        ("Add a small helper function `named_tests`", True),
+        ("Create the function named_tests(text)", True),
+        ("Füge die Funktion `named_tests` hinzu", True),
+        ("add a call to the function `named_tests`", False),
+        ("add a parameter for function named_tests", False),
+        ("work in class named_tests", False),
+    ):
+        _, problems = settled(plan({"symbol": "parse", "where": "after", "do": do}, later))
+        assert (problems == []) is made, do
