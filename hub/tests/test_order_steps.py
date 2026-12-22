@@ -81,6 +81,8 @@ async def test_a_card_follows_the_machine_that_is_woken_and_loads(client: TestCl
     assert await _step(client, conv, gateway) == {"code": "working", "node": None}
     await _set_status(client, task_id, "queued")  # held in the hub, on no machine's list
     assert await _step(client, conv, gateway) == {"code": "queued", "node": None}
+    await _set_status(client, task_id, "done")  # the run ended and the order never heard of it
+    assert await _step(client, conv, gateway) is None
 
 
 async def test_a_sheet_order_reads_until_it_has_read_and_then_writes(client: TestClient) -> None:
@@ -117,7 +119,7 @@ async def test_the_page_hears_of_an_order_only_when_the_change_can_be_read(
 ) -> None:
     heard: list[dict[str, Any]] = []
     monkeypatch.setattr(order_events, "on_change", heard.append)
-    conv, task_id, _ = await _ordered(client, "research")
+    conv, _task, _ = await _ordered(client, "research")
     assert [h["status"] for h in heard] == ["queued", "running"]
     assert {h["conversation_id"] for h in heard} == {str(conv)}
     assert {h["_user"] for h in heard} == {str(DEV_ADMIN_ID)}
