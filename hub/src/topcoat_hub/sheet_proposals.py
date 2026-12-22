@@ -251,21 +251,6 @@ def _made(old: str, p: AgentProposal, title: str) -> str | None:
         return None
 
 
-async def carded(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID | None) -> bool:
-    """Whether this run put a sheet change on a card (also one that a newer card replaced: a card
-    of a sheet has no deadline of its own)."""
-    found = await db.scalar(
-        select(AgentProposal.id)
-        .where(
-            AgentProposal.user_id == user_id,
-            AgentProposal.task_id == task_id,
-            AgentProposal.kind == SHEET_EDIT,
-        )
-        .limit(1)
-    )
-    return found is not None
-
-
 async def _origin(
     db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID | None
 ) -> tuple[uuid.UUID | None, int | None]:
@@ -286,6 +271,21 @@ async def _origin(
     if message is not None:
         return message.conversation_id, message.id
     return task.conversation_id, None
+
+
+async def carded(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID | None) -> bool:
+    """Whether this run put a sheet change on a card (also one that a newer card replaced: a card
+    of a sheet has no deadline of its own)."""
+    found = await db.scalar(
+        select(AgentProposal.id)
+        .where(
+            AgentProposal.user_id == user_id,
+            AgentProposal.task_id == task_id,
+            AgentProposal.kind == SHEET_EDIT,
+        )
+        .limit(1)
+    )
+    return found is not None
 
 
 async def apply(
