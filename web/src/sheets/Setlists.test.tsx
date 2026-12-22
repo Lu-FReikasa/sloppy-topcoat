@@ -14,6 +14,7 @@ const sheet = (id: string, title: string, artist = "Example Band"): SheetSummary
   capo_view: true,
   view_transpose: 0,
   version_note: "",
+  version: 1,
   sources: 0,
   report_id: null,
   updated_at: "2026-11-20T09:00:00Z",
@@ -90,6 +91,21 @@ describe("Setlists", () => {
     expect(loads).toHaveBeenCalledTimes(1); // no reload while a change is still on its way
     answers[1]!(true);
     await waitFor(() => expect(loads).toHaveBeenCalledTimes(2));
+  });
+
+  it("reads the setlists again with the sheets: a deleted or restored one moves items on the hub", async () => {
+    let items: SetlistItem[] = [{ sheet_id: "gone", newest: false }];
+    const gig = (): Setlist => ({ id: "L1", name: "Gig", items, updated_at: null, created_at: null });
+    const api = { setlists: () => Promise.resolve({ setlists: [gig()] }) } as unknown as ApiClient;
+    window.localStorage.setItem("topcoat.sheets.setlist", "L1");
+    const page = (list: SheetSummary[]) => (
+      <Setlists api={api} list={list} onOpen={() => undefined} onPlay={() => undefined} onPrint={() => undefined} onError={() => undefined} />
+    );
+    const { rerender } = render(page([]));
+    expect((await screen.findByTestId("setlist-items")).textContent).toMatch(/Sheet (in the trash|im Papierkorb)/);
+    items = [{ sheet_id: "a", newest: false }];
+    rerender(page([sheet("a", "Song A")]));
+    expect(await screen.findByRole("link", { name: "Song A" })).toBeTruthy();
   });
 
   it("a sorted or searched view keeps the stored order and plays from the song's own position", async () => {

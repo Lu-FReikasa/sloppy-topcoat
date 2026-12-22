@@ -14,6 +14,8 @@ export interface SheetSummary {
   /** Semitones the sheet opens transposed by (per person, remembered; 0 = the original key). */
   view_transpose: number;
   version_note: string;
+  /** The number of its text in the sheet's history: a change made on an older one is refused. */
+  version: number;
   sources: number;
   report_id: string | null;
   updated_at: string | null;
@@ -119,6 +121,38 @@ export interface SheetPatch {
   view_transpose?: number;
   title?: string;
   artist?: string;
+  /** The `version` the change was made on; refused (409 sheet_changed) when the sheet moved on. */
+  base_version?: number;
+}
+
+/** One entry of a sheet's history, without its text. */
+export interface SheetVersion {
+  number: number;
+  title: string;
+  artist: string;
+  key: string | null;
+  capo: number;
+  version_note: string;
+  /** agent: a proposal the person confirmed; hub: a migration or a maintenance script. */
+  author: "person" | "agent" | "research" | "restore" | "hub";
+  reason: string;
+  restored_from: number | null;
+  conversation_id: string | null;
+  message_id: number | null;
+  proposal_id: string | null;
+  at: string;
+}
+
+export interface SheetVersionDetail extends SheetVersion {
+  chordpro: string;
+  /** The version `diff` starts from; null: the first one, compared with nothing. */
+  against: number | null;
+  diff: string[];
+}
+
+/** A deleted sheet, until it is taken back or deleted for good. */
+export interface TrashedSheet extends SheetSummary {
+  deleted_at: string;
 }
 
 /** A song of a setlist, named by one of its sheets. It plays the version in use of that song
