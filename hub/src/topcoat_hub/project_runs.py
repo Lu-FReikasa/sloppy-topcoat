@@ -48,6 +48,7 @@ from topcoat_hub import (
     report_class,
     screen_reads,
     theme_preview,
+    work_repo,
 )
 from topcoat_hub import project_programs as programs
 from topcoat_hub import project_revise as revise
@@ -589,6 +590,30 @@ class RunService:
         ``iterate``: a further iteration (project_iterations.py, prepared by ``begin``); a task
         that is done or in review may then run again."""
         node, _project = await self._store.load(user_id, node_id)
+        with work_repo.working_on(work_repo.repo_of(node)):  # kept by all this run starts
+            return await self._start_loaded(
+                user_id,
+                node,
+                batch_id,
+                retry=retry,
+                model=model,
+                iterate=iterate,
+                program=program,
+                parent_run=parent_run,
+            )
+
+    async def _start_loaded(
+        self,
+        user_id: uuid.UUID,
+        node: ProjectNode,
+        batch_id: uuid.UUID | None,
+        *,
+        retry: bool,
+        model: str | None,
+        iterate: bool,
+        program: str | None,
+        parent_run: uuid.UUID | None,
+    ) -> AgentTask:
         if node.kind != "task":
             raise RunError("only a task can be run")
         closed = ("in_progress", "dropped") if iterate else ("in_progress", "done", "dropped")
@@ -733,6 +758,7 @@ class RunService:
     ) -> Any:
         # only a marked run names the mark: the program services of the tests take no more
         marked: dict[str, Any] = {"screen_read": True} if screen_read else {}
+        program = work_repo.in_program(program)
         if name not in BINDABLE or not hasattr(self.blocks, "program_for"):
             return self.blocks.start(user, program, inputs, **marked)  # a service without bindings
         return self.blocks.start(user, program, inputs, function=name, note=note, **marked)
@@ -960,7 +986,7 @@ class RunService:
             id=uuid.uuid4(),
             user_id=user.uuid,
             prompt=prompt,
-            title=f"[project task: {node.title}]"[:200],
+            title=node.title[:200],
             via=programs.VIA,
             origin=ORIGIN,
             application=target,
@@ -1924,7 +1950,8 @@ class RunService:
         fixes = self.fixes
 
         async def read(paths: list[str]) -> dict[str, str | None]:
-            return await fixes.read_live(user_id, paths)
+            with work_repo.working_on(work_repo.repo_of(node)):
+                return await fixes.read_live(user_id, paths)
 
         await fix_steps.settle_test(plan, plan_raw, read)  # a test file that exists: a free name
         files = await read(sorted({s.path for s in plan.steps} | {plan.test_path}))
@@ -2009,9 +2036,16 @@ class RunService:
 
     # -- a brief for Claude (B1, claude_brief.py) --
 
-    async def check_brief(self, user_id: uuid.UUID, text: str) -> claude_brief.Check:
+    async def check_brief(
+        self, user_id: uuid.UUID, text: str, node_id: uuid.UUID | None = None
+    ) -> claude_brief.Check:
         """The brief held against its rules and the live code: every place is read from the
-        workshop's live branch (none is read when there is no workshop: then no place resolves)."""
+        workshop's live branch (none is read when there is no workshop: then no place resolves).
+        ``node_id``: its issue, for a check outside a run (a run knows its repository)."""
+        if node_id is not None:
+            node, _project = await self._store.load(user_id, node_id)
+            with work_repo.working_on(work_repo.repo_of(node)):
+                return await self.check_brief(user_id, text)
         files: dict[str, str | None] = {}
         wanted = claude_brief.paths(text)[: claude_brief.MAX_PLACES]
         if wanted and self.fixes is not None:
@@ -2048,7 +2082,7 @@ class RunService:
         if not project_issues.is_issue(node):
             raise RunError("only an issue has a brief")
         text = claude_brief.normalized(text, node.title)
-        checked = await self.check_brief(user_id, text)
+        checked = await self.check_brief(user_id, text, node_id)
         if not checked.ready:
             return None, checked
         report = await ProjectStore(self._sessionmaker, self._store.actor).create_node(
@@ -2099,7 +2133,9 @@ class RunService:
         for older in reversed(await self.fixes.of_issue(user_id, node.id) if repair else []):
             if older.state == "failed" and issue_fixes.outdated(older):
                 break  # its edits do not fit the code: nothing to build on
-            if older.state == "discarded" or (older.state == "failed" and not older.tests):
+            if older.state == "discarded" or (
+                older.state == "failed" and not issue_fixes.tested(older)
+            ):
                 continue
             if older.state == "failed" and await self.fixes.program_of(older) in (
                 programs.STEPS_PROGRAM,

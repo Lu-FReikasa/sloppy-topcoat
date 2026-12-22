@@ -362,6 +362,8 @@ async def get_conversation(
         if conv is None:
             raise _http(404, "not_found", "unknown conversation")
         messages = await store.messages(conversation_id)
+        hidden = services(request).runs.hidden(conversation_id)
+        messages = [m for m in messages if m.id not in hidden]
         pictures = await chat_images.ChatImageStore(db, user.uuid).of_messages(
             [m.id for m in messages if m.role == "user"]
         )
@@ -412,7 +414,8 @@ async def conversation_orders(
         if await ChatStore(db, user.uuid).get_conversation(conversation_id) is None:
             raise _http(404, "not_found", "unknown conversation")
     lang = await _card_language(request, user, language)
-    return await secretary.cards(services(request).sessionmaker, user.uuid, conversation_id, lang)
+    s = services(request)
+    return await secretary.cards(s.sessionmaker, user.uuid, conversation_id, lang, s.gateway)
 
 
 @router.get("/conversations/{conversation_id}/akten", response_model=TurnFilings)
@@ -511,7 +514,9 @@ async def retry_order(
         order = await secretary.OrderStore(db, user.uuid).get(order_id)
         conversation_id = order.conversation_id if order else None
     if conversation_id is not None:
-        for card in await secretary.cards(s.sessionmaker, user.uuid, conversation_id, lang):
+        for card in await secretary.cards(
+            s.sessionmaker, user.uuid, conversation_id, lang, s.gateway
+        ):
             if card.get("id") == str(order_id):
                 return card
     raise _http(404, "not_found", "unknown order")

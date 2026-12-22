@@ -36,6 +36,12 @@ log = logging.getLogger(__name__)
 
 RECALL_MAX_TOKENS = 400  # at most this much of the prompt goes to memory notes
 
+# the events with a stored message of the new answer: a regenerate's old answer goes with the first
+# one. Not with a ``delta``: text can be taken back (``discard``: a lead-in before a tool call, a
+# made-up card), and a stop after that would leave neither answer. A run that ends without these
+# events (a stop in the middle of the text, a stored error) is settled in ``_end_run``
+KEPT_EVENTS = ("event: bubble\n", "event: report\n", "event: done\n")
+
 
 async def pipeline(
     request: Request,
@@ -53,6 +59,8 @@ async def pipeline(
             pipeline_events(request, user, turn, tools, outcome)
         ) as events:
             async for chunk in events:
+                if chunk.startswith(KEPT_EVENTS):
+                    await replace_old_answer(services(request), user, turn)
                 yield chunk
     except asyncio.CancelledError:
         if not outcome.done():  # stopped before the model answered: the reader gets the end
@@ -175,7 +183,6 @@ async def pipeline_events(
     state = services(request)
     emoji = await steps._reaction_for(request, turn)
     if emoji is not None:
-        await replace_old_answer(state, user, turn)
         outcome.set_result(None)
         async with contextlib.aclosing(
             steps._reaction_events(request, user, turn, emoji)
@@ -187,7 +194,6 @@ async def pipeline_events(
     if issue is not None:
         # "Problem: …" files an issue (the person's own command, no model); a complaint in
         # Projekte gets a card that files it on a click (project_issues.py)
-        await replace_old_answer(state, user, turn)
         outcome.set_result(None)
         async with contextlib.aclosing(steps._issue_events(request, user, turn, *issue)) as events:
             async for chunk in events:
@@ -196,7 +202,6 @@ async def pipeline_events(
     waking = await wake.asked(request, user, turn)
     if waking is not None:
         # "weck node-b": the person's own command, no model
-        await replace_old_answer(state, user, turn)
         outcome.set_result(None)
         async with contextlib.aclosing(wake.events(request, user, turn, waking)) as said:
             async for chunk in said:
@@ -206,7 +211,6 @@ async def pipeline_events(
     if offline is not None:
         # the person asks for a node that is not connected (yet): one plain line, no check on
         # another machine and no model (#844)
-        await replace_old_answer(state, user, turn)
         outcome.set_result(None)
         async with contextlib.aclosing(steps._offline_events(request, user, turn, offline)) as said:
             async for chunk in said:
@@ -219,8 +223,6 @@ async def pipeline_events(
     )  # the record of the model requests of this answer (SCH-03 step 3); the row of the table
     try:
         turn.placement = await reserve(state, turn)
-        # the new answer has its place: a regenerate's old answer goes now, not before (C1)
-        await replace_old_answer(state, user, turn)
         route = turn.placement.route
         context_length = turn.placement.context_length or state.settings.chat_default_context_tokens
         budget = chat.prompt_budget(context_length)
@@ -350,9 +352,7 @@ async def pipeline_events(
             notes = turn.segment_block[:cap] + notes
         notes = await steps._second_look_block(request, user, turn) + notes
         notes += turn.accepted_hint  # last, next to the person's "ja": what it agreed to
-        earlier = await chat_tools.earlier_check(
-            services(request).sessionmaker, user.uuid, turn.conversation_id
-        )
+        earlier = await steps._earlier_check(request, user, turn)
         if earlier is not None:  # a follow-up without a check still sees what was read (1.3)
             room = min(max(budget // 3, 0) * chat.CHARS_PER_TOKEN, chat_tools.EARLIER_CHARS)
             notes = chat_tools.earlier_block(earlier, room) + notes

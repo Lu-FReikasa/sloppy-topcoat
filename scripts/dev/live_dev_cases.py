@@ -1,13 +1,23 @@
 #!/usr/bin/env python3
 """The Development test cases DF1-DF8 (issue #552): one case per call, judged by rules, never by a model.
 
-    live_dev_cases.py run CASE MODEL@NODE --project TEST_PROJECT_ID [--base SHA] [--minutes 30] [--allow wiki,...]
+    live_dev_cases.py repos NAME [NAME ...]
+    live_dev_cases.py run CASE MODEL@NODE --project TEST_PROJECT_ID [--repo NAME] [--base SHA] [--minutes 30]
+                          [--allow wiki,...]
+    live_dev_cases.py round CASE=MODEL@NODE [CASE=MODEL@NODE ...] --project TEST_PROJECT_ID [as run]
     live_dev_cases.py judge RESULT.json [--checkout PATH]
     live_dev_cases.py table RESULT.json [RESULT.json ...]
     live_dev_cases.py calibrate [CASE ...] [--checkout PATH] [--main REV]
 
-Before ``run``: ``eval_repo.py push CASE`` (the maintainer's PC) puts the case's base into the workshop in
-place of the live repository; after the round ``eval_repo.py restore`` puts the live one back.
+Every lane works in a measuring repository of its own, ``topcoat-eval-<case>-<n>``; the live one is not
+touched (#979). ``repos`` (on the hub host, once per name) makes them known to the hub, with the test template
+of the live repository. Then ``eval_repo.py push CASE --lanes N`` (the maintainer's PC) puts the case's base
+into them, before every round.
+
+``round`` runs several lanes at once: lanes on different nodes side by side, lanes on the same node one
+after the other (after a lane that ran out of time the next one waits until its work in the hub has
+ended). The n-th lane of a case takes the case's n-th repository. The workshop still runs one
+whole test suite at a time.
 
 ``run`` (on the hub host, next to hubapi.py; token from hub.env, never printed) does what a person does with
 an issue: ``repo.sync`` and ``repo.start`` in the workshop (it refuses when the workshop is not at the case's
@@ -21,8 +31,8 @@ repository is registered (the GitHub reader reads those), when the run user has 
 investigation reads them) or memory notes that name the case's file or symbol; ``--allow`` takes the
 risk for one of them and the result says so. Afterwards every tool call of the round is read from the
 database: a ``web.*``, ``github.*``, ``wiki.*`` or ``memory.*`` call marks the run ``leaked``, and so does an
-origin whose ``main`` left the base or that got another branch (an overlay deploy during the round imports the live
-code; topcoat-live-import refuses that while a case is loaded, once the dev node has the new script).
+origin whose ``main`` left the base or that got another branch. In a round, a call of a task that names no
+model counts against every lane that ran at that moment.
 
 ``judge`` (a full clone with the toolchains: uv and Postgres for the hub, npm for the web, Go for the node)
 puts the last draft on the base in a throw-away worktree, runs the case's regression set on it, then adds the
@@ -51,7 +61,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -70,7 +82,7 @@ CTX.check_hostname, CTX.verify_mode = (
 )  # the hub host's loopback, the hub's own CA
 
 REPOS_API = "/api/dev/repos"  # the hub's registered repositories (api/dev_repos.py)
-LIVE_REPO = "sloppy-topcoat-local"  # what the issue pipeline reads (hub: issue_fixes.LIVE_REPO)
+LIVE_REPO = "sloppy-topcoat-local"  # only its test template is read here (hub: work_repo.LIVE_REPO)
 ISSUE_RUN = {"application": "dev", "program": "issue_investigate", "result": ["Diagnose"]}
 PLANNED = ("plan_checked", "plan_unreviewed")
 SOLVED = ("solved_confirmed", "solved_unreviewed")
@@ -78,6 +90,9 @@ BUSY = ("queued", "running")
 FIX_BUSY = ("applying", "testing")
 POLL = 10.0
 LEAKS = ("github", "wiki", "memory")
+INFRA_TRIES = 20  # a draft the workshop kept waiting is applied again this many times
+BROKEN_RUNS = 2  # and not after more test runs of it broke off (hub: issue_fixes.AUTO_RETRIES)
+_LANE = re.compile(r"^[A-Za-z0-9._:/+-]+@[A-Za-z0-9._-]+$")
 
 
 # --- the hub's API ---------------------------------------------------------------------------------------------------
@@ -139,11 +154,13 @@ def dev_node() -> str:
     return str(dev[0]["id"])
 
 
-def step(node: str, capability: str, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+def step(
+    node: str, repo: str, capability: str, extra: dict[str, Any] | None = None
+) -> dict[str, Any]:
     res = api(
         "POST",
         f"/api/nodes/{node}/capabilities/{capability}",
-        {"input": {"repo": LIVE_REPO, **(extra or {})}},
+        {"input": {"repo": repo, **(extra or {})}},
     )
     if not res.get("ok"):
         sys.exit(f"{capability} failed: {json.dumps(res.get('error'))}")
@@ -356,11 +373,19 @@ def node_body(project: str, node_id: str) -> str:
     return next((str(n.get("body") or "") for n in nodes if n["id"] == node_id), "")
 
 
-def metrics(since: str, until: str) -> dict[str, Any]:
-    """Every agent task of the run user in the round's window (run it while nothing else runs): model calls,
-    prompt tokens and the tools used. UNVERIFIED on the live hub: the program runs of an investigation are
-    found by time, not by a link."""
+def metrics(since: str, until: str, others: Iterable[str] = ()) -> dict[str, Any]:
+    """Every agent task of the run user in the lane's window (run it while nothing else runs): model calls,
+    prompt tokens and the tools used. ``others``: the other lanes of the round; a task that was asked for
+    one of them is not this lane's (every role of a lane's run is asked for ``MODEL@NODE``). A task without
+    a model counts here too, so no leak is missed. UNVERIFIED on the live hub: the program runs of an
+    investigation are found by time and model, not by a link."""
     window = f"created_at >= '{since}' and created_at <= '{until}'"
+    names = sorted(set(others))
+    if bad := [n for n in names if not _LANE.match(n)]:
+        raise SystemExit(f"not a lane: {bad}")
+    if names:
+        listed = ", ".join(f"'{n}'" for n in names)
+        window += f" and coalesce(model, '') not in ({listed})"
     scope = f"task_id in (select id from agent_tasks where {window})"
     row = psql(
         "select count(*), coalesce(round(avg((data->>'tokens')::int)),0), coalesce(max((data->>'tokens')::int),0), "
@@ -379,20 +404,52 @@ def metrics(since: str, until: str) -> dict[str, Any]:
     }
 
 
-def origin_branches() -> list[dict[str, Any]]:
-    return list(api("GET", f"{REPOS_API}/{LIVE_REPO}/branches").get("branches") or [])
+def origin_branches(repo: str) -> list[dict[str, Any]]:
+    return list(api("GET", f"{REPOS_API}/{repo}/branches").get("branches") or [])
 
 
-def preflight(case: dev_cases.Case, base: str, allow: set[str]) -> str:
-    node = dev_node()
-    step(node, "repo.sync")
-    step(node, "repo.start", {"topic": "live"})
-    head = str(step(node, "repo.status").get("head") or "")
-    branches = [str(b.get("name")) for b in origin_branches()]
-    problems = workshop_problems(head, base, branches)
+def known_repos() -> list[dict[str, Any]]:
     repos = api("GET", REPOS_API)
-    repos = repos.get("repos", repos) if isinstance(repos, dict) else repos
-    external = sum(1 for r in repos or [] if r.get("kind") == "external")
+    return list((repos.get("repos") if isinstance(repos, dict) else repos) or [])
+
+
+def add_repos(names: list[str]) -> None:
+    """Make measuring repositories known to the hub: on the dev node of the live repository and with its
+    test template. Each starts with an empty first commit; ``eval_repo.py push`` puts the case in."""
+    if bad := [n for n in names if not dev_cases.is_repo_name(n)]:
+        sys.exit(f"a measuring repository is named {dev_cases.EVAL_PREFIX}<case>-<n>, not {bad}")
+    known = {str(r.get("name")): r for r in known_repos()}
+    live = known.get(LIVE_REPO)
+    if live is None:
+        sys.exit(f"the hub does not know {LIVE_REPO}: its test template is needed")
+    for name in names:
+        if name in known:
+            print(f"{name}: known already")
+            continue
+        api(
+            "POST",
+            f"{REPOS_API}/local",
+            {
+                "name": name,
+                "node_id": live.get("node_id"),
+                "test_template": live.get("test_template") or "none",
+                "title": "Measuring case",
+            },
+        )
+        print(f"{name}: created; load a case into it (eval_repo.py push)")
+
+
+def preflight(case: dev_cases.Case, base: str, allow: set[str], repo: str) -> str:
+    repos = known_repos()
+    if repo not in {r.get("name") for r in repos}:
+        sys.exit(f"not run: the hub does not know {repo} (live_dev_cases.py repos {repo})")
+    node = dev_node()
+    step(node, repo, "repo.sync")
+    step(node, repo, "repo.start", {"topic": "live"})
+    head = str(step(node, repo, "repo.status").get("head") or "")
+    branches = [str(b.get("name")) for b in origin_branches(repo)]
+    problems = workshop_problems(head, base, branches)
+    external = sum(1 for r in repos if r.get("kind") == "external")
     wiki = sum(
         len(s.get("pages") or []) for s in api("GET", "/api/wiki/pages").get("sections") or []
     )
@@ -407,9 +464,19 @@ def preflight(case: dev_cases.Case, base: str, allow: set[str]) -> str:
 
 
 def run(
-    case: dev_cases.Case, lane: str, project: str, base: str, minutes: float, allow: set[str]
+    case: dev_cases.Case,
+    lane: str,
+    project: str,
+    base: str,
+    minutes: float,
+    allow: set[str],
+    repo: str = "",
+    others: Iterable[str] = (),
 ) -> Path:
-    preflight(case, base, allow)
+    """One lane. ``repo``: its measuring repository (default: the case's first); ``others``: the lanes
+    of the same round that run beside it."""
+    repo = repo or dev_cases.repo_name(case)
+    preflight(case, base, allow, repo)
     started = time.time()
     since = datetime.now(UTC).isoformat()
     deadline = started + minutes * 60
@@ -419,7 +486,12 @@ def run(
     task = api(
         "POST",
         f"/api/project/projects/{project}/nodes",
-        {"kind": "task", "title": dev_cases.title_of(case.text), "body": body, "run": ISSUE_RUN},
+        {
+            "kind": "task",
+            "title": dev_cases.title_of(case.text),
+            "body": body,
+            "run": {**ISSUE_RUN, "repo": repo},
+        },
     )
     nid = task["id"]
     result: dict[str, Any] = {
@@ -428,11 +500,14 @@ def run(
         "level": case.level,
         "lane": lane,
         "base": base,
+        "repo": repo,
+        "beside": sorted(set(others)),
         "task": nid,
         "allowed_leaks": sorted(allow),
         "runs": [],
     }
-    print(f"{case.key} on {lane}: task {nid}", flush=True)
+    tag = f"  {case.key} {lane}"
+    print(f"{case.key} on {lane} in {repo}: task {nid}", flush=True)
 
     def iterate(program: str) -> dict[str, Any]:
         started_run = api(
@@ -444,29 +519,29 @@ def run(
         result["runs"].append(rec)
         if rec.get("result"):
             result.setdefault("texts", []).append(node_body(project, rec["result"]["id"]))
-        print(f"  {program}: {rec['status']} outcome={rec.get('outcome')}", flush=True)
+        print(f"{tag}: {program}: {rec['status']} outcome={rec.get('outcome')}", flush=True)
         return rec
 
     inv = iterate("issue_investigate")
     result["outcome"] = inv.get("outcome")
     if inv.get("outcome") in PLANNED and not inv.get("timed_out"):
         plan = iterate("issue_plan")
-        applied: set[str] = set()
+        applied: dict[str, int] = {}  # draft -> how often
         while (
             time.time() < deadline
         ):  # every draft applied; the hub's next drafts come as further runs
             fixes = api("GET", f"/api/project/nodes/{nid}/fixes").get("fixes") or []
             busy = any(f["state"] in FIX_BUSY for f in fixes)
             fresh = sorted(
-                (f for f in fixes if f["state"] == "draft" and f["id"] not in applied),
+                (f for f in fixes if f["state"] == "draft" and may_apply(f, applied)),
                 key=lambda f: f.get("created_at") or "",
             )
             running = run_busy(plan["id"])
             if fresh and not busy:
                 newest = fresh[-1]
                 api("POST", f"/api/project/fixes/{newest['id']}/apply")
-                applied.add(newest["id"])
-                print(f"  applied draft {newest['id']}", flush=True)
+                applied[newest["id"]] = applied.get(newest["id"], 0) + 1
+                print(f"{tag}: applied draft {newest['id']}", flush=True)
             elif not busy and not running:
                 break
             time.sleep(POLL)
@@ -487,7 +562,7 @@ def run(
     result["seconds"] = round(time.time() - started, 1)
     result["timed_out"] = time.time() > deadline
     try:
-        result["metrics"] = metrics(since, datetime.now(UTC).isoformat())
+        result["metrics"] = metrics(since, datetime.now(UTC).isoformat(), others)
         result["leaked"] = leaked_tools(result["metrics"]["tools_used"])
     except (
         OSError,
@@ -495,8 +570,8 @@ def run(
     ) as exc:  # no database at hand: numbers and audit missing
         result["metrics"] = {"error": str(exc)}
         result["leaked"] = None
-    # the origin itself: an overlay deploy during the round would have put the live code (the fix) in it
-    moved = origin_problems(origin_branches(), base)
+    # the origin itself: nothing but this lane's drafts may have reached it
+    moved = origin_problems(origin_branches(repo), base)
     if moved:
         result["leaked"] = [*(result["leaked"] or []), *moved]
     OUT.mkdir(parents=True, exist_ok=True)
@@ -507,6 +582,88 @@ def run(
         f"leaked={result['leaked']}, {result['seconds']} s"
     )
     return path
+
+
+class StillWorking(Exception):
+    """A lane ran out of time and its work goes on in the hub: its node is not free."""
+
+
+def wait_until_idle(result: dict[str, Any], minutes: float) -> None:
+    """After a lane that ran out of time: wait until the hub has ended its runs and test runs. The
+    next lane of the node would share the node with them and count their calls as its own."""
+    deadline = time.time() + minutes * 60
+    while True:
+        fixes = api("GET", f"/api/project/nodes/{result['task']}/fixes").get("fixes") or []
+        if not any(f["state"] in FIX_BUSY for f in fixes) and not any(
+            run_busy(r["id"]) for r in result["runs"]
+        ):
+            return
+        if time.time() > deadline:
+            raise StillWorking(f"task {result['task']} ran out of time and is still at work")
+        time.sleep(POLL)
+
+
+def may_apply(fix: dict[str, Any], applied: dict[str, int]) -> bool:
+    """A draft is applied once, and again while the workshop only kept it waiting (another lane had
+    its test runs). Not when its own test runs keep breaking off: the draft may be why, and every
+    further run would hold up the suites of the other lanes."""
+    if int((fix.get("tests") or {}).get("broken") or 0) > BROKEN_RUNS:
+        return False
+    times = applied.get(fix["id"], 0)
+    waits = str(fix.get("error") or "").startswith("infra:")
+    return times == 0 or (waits and times < INFRA_TRIES)
+
+
+@dataclass(frozen=True)
+class Lane:
+    case: dev_cases.Case
+    model: str  # MODEL@NODE
+    repo: str
+
+    @property
+    def node(self) -> str:
+        return self.model.rsplit("@", 1)[1]
+
+
+def lanes_of(specs: list[str]) -> list[Lane]:
+    """``CASE=MODEL@NODE`` of a round, each with a repository of its own."""
+    lanes: list[Lane] = []
+    for spec in specs:
+        key, _, model = spec.partition("=")
+        if not _LANE.match(model):
+            sys.exit(f"a lane of a round is CASE=MODEL@NODE, not {spec!r}")
+        case = dev_cases.case(key)
+        n = 1 + sum(lane.case.key == case.key for lane in lanes)
+        lanes.append(Lane(case, model, dev_cases.repo_name(case, n)))
+    return lanes
+
+
+def run_round(lanes: list[Lane], one: Callable[[Lane, list[str]], Path]) -> list[str]:
+    """Every lane through ``one(lane, the other lanes' models)``: the nodes side by side, the lanes of
+    a node one after the other. Returns what went wrong; a lane that fails stops no other, but the
+    lanes behind one that is :class:`StillWorking` are not started."""
+    by_node: dict[str, list[Lane]] = {}
+    for lane in lanes:
+        by_node.setdefault(lane.node, []).append(lane)
+    failed: list[str] = []
+
+    def of_node(mine: list[Lane]) -> None:
+        busy = ""
+        for lane in mine:
+            if busy:
+                failed.append(f"{lane.case.key} on {lane.model}: not started, {busy}")
+                continue
+            beside = [o.model for o in lanes if o.node != lane.node]
+            try:
+                one(lane, beside)
+            except StillWorking as exc:  # measured, but its node is not free
+                busy = str(exc)
+            except (Exception, SystemExit) as exc:  # run() ends a refused lane with sys.exit
+                failed.append(f"{lane.case.key} on {lane.model}: {exc}")
+
+    with ThreadPoolExecutor(max_workers=len(by_node)) as pool:
+        list(pool.map(of_node, by_node.values()))
+    return failed
 
 
 # --- judge (a full clone with the toolchains) ------------------------------------------------------------------------
@@ -741,20 +898,71 @@ def calibrate(keys: list[str], checkout: Path, main: str) -> bool:
     return sound
 
 
+def run_lanes(a: argparse.Namespace) -> int:
+    """``run`` and ``round``."""
+    if a.cmd == "run":
+        if not _LANE.match(a.lane):
+            sys.exit("the lane is MODEL@NODE")
+        case = dev_cases.case(a.case)
+        lanes = [Lane(case, a.lane, a.repo or dev_cases.repo_name(case))]
+        if not dev_cases.is_repo_name(lanes[0].repo):  # before the first workshop step in it
+            sys.exit(f"--repo takes a measuring repository ({dev_cases.EVAL_PREFIX}...)")
+    else:
+        lanes = lanes_of(a.lanes)
+    allow = {x.strip() for x in a.allow.split(",") if x.strip()}
+    if allow - set(LEAKS):
+        sys.exit(f"--allow takes {', '.join(LEAKS)}")
+    for lane in lanes:
+        # in a round --base is the control's: every other case has its own
+        if not lane.case.base and not a.base:
+            sys.exit(
+                f"{lane.case.key} has no fixed base: give --base (the one eval_repo.py loaded)"
+            )
+
+    def one(lane: Lane, beside: list[str]) -> Path:
+        base = lane.case.base or a.base
+        if a.cmd == "run":
+            base = a.base or lane.case.base
+        path = run(lane.case, lane.model, a.project, base, a.minutes, allow, lane.repo, beside)
+        if a.cmd == "round":
+            result = json.loads(path.read_text())
+            if result["timed_out"]:
+                wait_until_idle(result, a.minutes)
+        return path
+
+    if a.cmd == "run":
+        one(lanes[0], [])
+        return 0
+    failed = run_round(lanes, one)
+    for why in failed:
+        print(f"not measured: {why}", file=sys.stderr)
+    return 1 if failed else 0
+
+
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("repos")
+    n.add_argument("names", nargs="+", metavar="NAME")
     r = sub.add_parser("run")
     r.add_argument("case")
     r.add_argument("lane", help="MODEL@NODE")
-    r.add_argument("--project", required=True, help="the TEST project's id")
-    r.add_argument("--base", help="DF8 only: main at the round's start (as given to eval_repo.py)")
-    r.add_argument("--minutes", type=float, default=30)
     r.add_argument(
-        "--allow",
-        default="",
-        help=f"comma list of {', '.join(LEAKS)}: run anyway, noted in the result",
+        "--repo", default="", help="its measuring repository (default: the case's first)"
     )
+    many = sub.add_parser("round")
+    many.add_argument("lanes", nargs="+", metavar="CASE=MODEL@NODE")
+    for s in (r, many):
+        s.add_argument("--project", required=True, help="the TEST project's id")
+        s.add_argument(
+            "--base", help="DF8 only: main at the round's start (as given to eval_repo.py)"
+        )
+        s.add_argument("--minutes", type=float, default=30)
+        s.add_argument(
+            "--allow",
+            default="",
+            help=f"comma list of {', '.join(LEAKS)}: run anyway, noted in the result",
+        )
     j = sub.add_parser("judge")
     j.add_argument("result", type=Path)
     j.add_argument("--checkout", type=Path, default=ROOT)
@@ -765,17 +973,10 @@ def main(argv: list[str]) -> int:
     c.add_argument("--checkout", type=Path, default=ROOT)
     c.add_argument("--main", default="origin/main", help="DF8's base: a main that holds DF5's fix")
     a = p.parse_args(argv)
-    if a.cmd == "run":
-        case = dev_cases.case(a.case)
-        if "@" not in a.lane:
-            sys.exit("the lane is MODEL@NODE")
-        base = a.base or case.base
-        if not base:
-            sys.exit(f"{case.key} has no fixed base: give --base (the one eval_repo.py loaded)")
-        allow = {x.strip() for x in a.allow.split(",") if x.strip()}
-        if allow - set(LEAKS):
-            sys.exit(f"--allow takes {', '.join(LEAKS)}")
-        run(case, a.lane, a.project, base, a.minutes, allow)
+    if a.cmd == "repos":
+        add_repos(a.names)
+    elif a.cmd in ("run", "round"):
+        return run_lanes(a)
     elif a.cmd == "judge":
         result = judge(a.result, a.checkout)
         print(table([result]))
