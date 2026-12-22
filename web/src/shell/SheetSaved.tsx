@@ -10,6 +10,8 @@ interface SheetWrite {
   title: string;
   version: number;
   before: number;
+  /** what was heard, when the request was spoken: the person did not write it */
+  heard?: string;
 }
 
 /** The write of a saved sheet change; null for one that is not saved or was saved before the hub
@@ -20,7 +22,13 @@ export function sheetWrite(p: AgentProposal): SheetWrite | null {
     typeof out.sheet === "string" &&
     typeof out.version === "number" &&
     typeof out.before === "number"
-    ? { sheet: out.sheet, title: String(out.title ?? ""), version: out.version, before: out.before }
+    ? {
+        sheet: out.sheet,
+        title: String(out.title ?? ""),
+        version: out.version,
+        before: out.before,
+        heard: p.result?.scope?.heard,
+      }
     : null;
 }
 
@@ -86,6 +94,7 @@ export function SheetSaved({
         {t("sheetScope.saved", { n: version, title: saved.title })}
         {underScope && ` ${t("sheetScope.underScope")}`}
       </p>
+      {saved.heard && <p>{t("sheetScope.heard", { text: saved.heard })}</p>}
       {now === "here" && (
         <div className="dialog-actions">
           <button type="button" disabled={busy} onClick={() => void undo()}>

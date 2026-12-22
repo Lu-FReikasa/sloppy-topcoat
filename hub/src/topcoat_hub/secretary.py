@@ -35,12 +35,12 @@ from datetime import UTC, datetime
 from typing import Any
 
 import jsonschema
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import agent_contract, folder_releases, kb_proposals, result_forms, sheet_proposals
 from topcoat_hub.config import get_settings
-from topcoat_hub.models import AgentProposal, Node, Order, Project, ProjectNode, User
+from topcoat_hub.models import AgentProposal, Message, Node, Order, Project, ProjectNode, User
 
 log = logging.getLogger(__name__)
 
@@ -346,6 +346,7 @@ class OrderStore:
         report_when_done: bool,
         chat_message_id: int | None = None,
         project_id: uuid.UUID | None = None,
+        asked_message_id: int | None = None,
     ) -> Order:
         order = Order(
             user_id=self.user_id,
@@ -357,6 +358,7 @@ class OrderStore:
             report_when_done=report_when_done,
             chat_message_id=chat_message_id,
             project_id=project_id,
+            asked_message_id=asked_message_id,
         )
         self.db.add(order)
         await self.db.flush()
@@ -489,6 +491,7 @@ async def hand_on(
     model: str | None = None,
     project_id: uuid.UUID | None = None,
     brief: dict[str, Any] | None = None,
+    from_person: bool = False,
 ) -> HandedOn:
     """Hand a routed reading task on: an ``assistant.request`` in the Secretary project, queued
     for the employee at once (no click: the contract hands on only to reading, D112), and an
@@ -496,7 +499,8 @@ async def hand_on(
     wait for nothing). ``service`` is a :class:`topcoat_hub.message_service.MessageService`.
     Raises ``ValueError`` for a decision the contract does not allow. ``model``: ``model@node``
     when the conversation is pinned to a node; the worker's run keeps that pin (or its row refuses
-    it, naming the pin), instead of a model of the worker's own row."""
+    it, naming the pin), instead of a model of the worker's own row. ``from_person``: the signed-in
+    person's message is being answered, so the order remembers which one it was (D150)."""
     from topcoat_hub import messages
     from topcoat_hub.message_service import Actor
 
@@ -538,6 +542,16 @@ async def hand_on(
             user_id, node.id, "failed", reason=reason
         )
     async with service.store._sessionmaker() as db:
+        asked = None
+        if from_person and conversation_id is not None and chat_message_id is not None:
+            asked = await db.scalar(
+                select(func.max(Message.id)).where(
+                    Message.user_id == user_id,
+                    Message.conversation_id == conversation_id,
+                    Message.role == "user",
+                    Message.id < chat_message_id,
+                )
+            )
         order = await OrderStore(db, user_id).add(
             conversation_id=conversation_id,
             target=decision.to,
@@ -547,6 +561,7 @@ async def hand_on(
             report_when_done=decision.report_when_done,
             chat_message_id=chat_message_id,
             project_id=akte,
+            asked_message_id=asked,
         )
         await db.commit()
         await db.refresh(order)
@@ -596,6 +611,14 @@ _WAITS = {
 }
 
 
+_SAVED = {  # the person's scope for sheet changes covered it (D150)
+    "en": "The change is saved, as you allowed for sheet changes you ask for; the card of this "
+    "order shows it with an undo.",
+    "de": "Die Änderung ist gespeichert, wie du es für verlangte Sheet-Änderungen erlaubt hast; "
+    "die Karte dieses Auftrags zeigt sie mit Rückgängig.",
+}
+
+
 async def answered(
     sessionmaker: async_sessionmaker[AsyncSession],
     user_id: uuid.UUID,
@@ -637,8 +660,11 @@ async def answered(
                 )
             else:
                 report = await _report_text(db, order, result, language)
-            if order.status == "done" and (await store.release_tasks([order])).get(order.id):
-                report += "\n\n" + _WAITS[language if language in _WAITS else "en"]
+            task = (await store.release_tasks([order])).get(order.id)
+            if order.status == "done" and task is not None:
+                saved = await sheet_proposals.saved_at_once(db, user_id, task)
+                says = _SAVED if saved else _WAITS
+                report += "\n\n" + says[language if language in says else "en"]
             order.reported_at = datetime.now(UTC)
         await db.commit()
         await db.refresh(order)

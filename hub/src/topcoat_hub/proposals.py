@@ -803,7 +803,8 @@ class ProposalService:
         key the model wrote into the item is replaced, never read."""
         offered = any(t.get("kind") == sheet_proposals.SHEET_EDIT for t in proposable)
         async with self.sessionmaker() as db:
-            scoped = await sheet_scope.active(db, caller.user_id) is not None
+            scope = await sheet_scope.active(db, caller.user_id)
+            scoped = scope is not None and scope.covers >= sheet_scope.WIDER
         for item in items:
             item["_scoped"] = scoped
             item.pop("_sheet", None)
@@ -878,7 +879,7 @@ class ProposalService:
             node_name=sheet_proposals.NODE,
             kind=sheet_scope.SHEET_SCOPE,
             capability=cap,
-            input={"days": sheet_scope.DAYS},
+            input={"days": sheet_scope.DAYS, "covers": sheet_scope.WIDER},
             evidence=[],
             preview="",
             status="pending",
@@ -1555,7 +1556,7 @@ class ProposalService:
                     task_id=task_id,
                 )
             elif kind == sheet_scope.SHEET_SCOPE:
-                scope = await sheet_scope.give(self.sessionmaker, caller.user_id, pid)
+                scope = await sheet_scope.click(self.sessionmaker, caller.user_id, pid, tool_input)
                 run = {"ok": True, "output": scope}
             elif node_id is None:  # refused before the claim; kept for the types
                 raise ToolError(409, "content_changed", "the proposal names no node: not run")
