@@ -44,6 +44,23 @@ _DEMAND = re.compile(
     r"(?:not|never|nicht|nie|stay|remain|keep|still|weiter\w*|bleiben)\b|\bbleib\w*\b",
     re.I,
 )
+# A red word next to a test's name is often about something else ("test_x is green although the
+# save fails"), and running such a test green would end the issue as solved. So the red word must
+# stand in the test's own clause, and the clause must not deny it. Too strict is harmless: the
+# investigation then goes on as it did without this step. A comma between two test names lists them.
+_CLAUSE = re.compile(
+    r"[;()]|,(?!\s*(?:and\s+|und\s+)?[\s`'\"]*(?:::)?test_)|"
+    r"\b(?:although|though|but|while|whereas|when|because|since|that|"
+    r"obwohl|aber|während|wenn|weil|dass|sondern)\b",
+    re.I,
+)
+_DENIED = re.compile(
+    r"\b(?:not|never|no longer|cannot|nicht|nie|kein\w*|should|must|would|expected|soll\w*|"
+    r"muss|müssen|würde\w*|erwartet\w*|covers?|deckt)\b|n['\u2019]t\b|"
+    r"\b(?:without|ohne)\s+(?:\w+\s+)?(?:fix|change|patch|änderung)\b",
+    re.I,
+)
+_GREEN = re.compile(r"\b(?:green|pass(?:es|ed|ing)?|grün\w*)\b", re.I)
 _FLAKY = re.compile(
     r"\bflak\w+|\bsometimes\b|\bintermittent\w*|\bsporadi\w+|\bnow and then\b|\brace\b|"
     r"\bmanchmal\b|\bgelegentlich\b|\bab und zu\b|\bhin und wieder\b|\bunzuverlässig\w*|"
@@ -70,13 +87,24 @@ class Named:
 RunNamed = Callable[[str], Awaitable[Named | None]]
 
 
+def _called_red(clause: str) -> bool:
+    """Does the clause (without the test names in it) say red, and neither deny it nor say green?
+    "failed once and passed on the second run" says both and means a flaky test."""
+    if not _RED.search(clause) or _DENIED.search(clause):
+        return False
+    return not _GREEN.search(clause) or _FLAKY.search(clause) is not None
+
+
 def red_names(text: str) -> tuple[list[str], list[str]]:
     """``(files, names)``: the test functions a sentence of ``text`` calls red, and every hub test
     file the text names, where they may stand."""
     names: list[str] = []
     for sentence in _SENTENCE.split(text or ""):
-        if _RED.search(_NAME.sub(" ", _FILE.sub(" ", sentence))) and not _DEMAND.search(sentence):
-            names += _NAME.findall(_FILE.sub(" ", sentence))
+        if _DEMAND.search(sentence):
+            continue
+        for clause in _CLAUSE.split(_FILE.sub(" ", sentence)):
+            if _called_red(_NAME.sub(" ", clause)):
+                names += _NAME.findall(clause)
     files = [f"hub/{m}" for m in _FILE.findall(text or "")]
     return list(dict.fromkeys(files)), list(dict.fromkeys(names))
 

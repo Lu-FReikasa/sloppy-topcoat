@@ -78,11 +78,29 @@ def test_only_a_test_the_text_calls_red_counts() -> None:
     # the name and the file in two sentences
     assert nt.red_names(f"See {FILE}. There {NAME} is flaky.") == ([FILE], [NAME])
     for text in (
+        f"In CI schlägt `{FILE}::{NAME}` fehl.",
+        f"FAILED {FILE}::{NAME} - assert 1 == 2",
+        f"Red test: `{FILE}::{NAME}`",
+        f"{FILE}::{NAME} failed once and passed on the second run.",
+        f"When I run {FILE}::{NAME} it fails.",
+    ):
+        assert nt.red_names(text) == ([FILE], [NAME]), text
+    # a list: all of them count, or a green rest would stand for the red one
+    assert nt.red_names(f"`{FILE}::{NAME}`, `{FILE}::test_other` fail.")[1] == [NAME, "test_other"]
+    for text in (
         f"Copy the setup of `{FILE}::{NAME}`.",  # a pattern
         f"`{FILE}::{NAME}` must not fail afterwards.",  # a condition for the fix
         f"`{FILE}::{NAME}` darf nicht rot werden.",
         f"The run fails with 409. Add a case next to `{NAME}` in {FILE}.",
         "test_failed_runs_are_red in a name is no claim",
+        # something else fails; the test is green and would "solve" the issue
+        f"`{FILE}::{NAME}` is green although the save fails with 500.",
+        f"`{FILE}::{NAME}` passes, but the button is broken.",
+        f"`{FILE}::{NAME}` doesn't catch that the save fails.",
+        f"`{FILE}::{NAME}` ist grün, obwohl das Speichern fehlschlägt.",
+        f"The save fails with 500 (see {FILE}::{NAME} for the setup).",
+        f"`{FILE}::{NAME}` is no longer red, the page is still empty.",
+        f"Der neue Test `{FILE}::{NAME}` soll ohne den Fix rot sein.",
     ):
         assert nt.red_names(text)[1] == [], text
 
