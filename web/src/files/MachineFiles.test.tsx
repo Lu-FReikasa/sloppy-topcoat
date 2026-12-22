@@ -326,10 +326,12 @@ describe("a place a card opened (D139)", () => {
     setup("server:\n  port: 8080\n");
     await waitFor(() =>
       expect(screen.getByTestId("machine-suggestion").textContent).toContain(
-        "nicht mehr in der Datei",
+        "(vorher Zeile 5) ist nicht mehr in der Datei",
       ),
     );
     expect(screen.queryByTestId("machine-marked")).toBeNull();
+    const beside = screen.getByTestId("machine-suggestion").textContent;
+    expect(beside).not.toContain("Die Zeilen jetzt");
   });
 
   it("never reads the path on another machine when its own is away", async () => {
@@ -338,6 +340,28 @@ describe("a place a card opened (D139)", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(PATH);
     await button("D:\\Logs");
     expect(mock.calls.some((c) => c.url.endsWith("files.read"))).toBe(false);
+  });
+
+  it("does not go back to the place when the machine returns", async () => {
+    openPlace(place);
+    const mock = mockFetch({
+      [LIST]: ok({ roots: [{ path: "D:\\Logs", available: true }] }),
+      [READ]: ok({ content: FILE, next_offset: null }),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const { rerender } = render(<MachineFiles api={api} nodes={nodes} />);
+    await screen.findByTestId("machine-marked");
+    const reads = () =>
+      mock.calls.filter((c) => c.url.endsWith("files.read")).length;
+    const before = reads();
+    const away = nodes.map((n) => ({ ...n, connected: false }));
+    rerender(<MachineFiles api={api} nodes={away} />);
+    expect(screen.getByRole("alert").textContent).toContain(PATH);
+    const lists = mock.calls.length;
+    rerender(<MachineFiles api={api} nodes={nodes} />);
+    await waitFor(() => expect(mock.calls.length).toBeGreaterThan(lists));
+    expect(reads()).toBe(before);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("goes to the node's page for a setting, and nowhere for anything else", () => {

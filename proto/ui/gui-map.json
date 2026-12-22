@@ -210,8 +210,6 @@
         {"key":"issues.undo","kind":"button","en":"Undo","de":"Rückgängig"},
         {"key":"issues.text","kind":"field","en":"The problem","de":"Das Problem"},
         {"key":"issues.file","kind":"button","en":"File as issue","de":"Als Issue anlegen"},
-        {"key":"report.releaseHeading","kind":"section","en":"Folder release","de":"Ordnerfreigabe"},
-        {"key":"report.proposalsHeading","kind":"section","en":"Proposed changes","de":"Vorgeschlagene Änderungen"},
         {"key":"researchOffer.start","kind":"button","en":"Start as research","de":"Als Recherche starten"},
         {"key":"images.open","kind":"button","en":"Show the image whole","de":"Bild ganz zeigen"},
         {"key":"images.close","kind":"button","en":"Close","de":"Schließen"},
@@ -376,8 +374,6 @@
         {"key":"issues.undo","kind":"button","en":"Undo","de":"Rückgängig"},
         {"key":"issues.text","kind":"field","en":"The problem","de":"Das Problem"},
         {"key":"issues.file","kind":"button","en":"File as issue","de":"Als Issue anlegen"},
-        {"key":"report.releaseHeading","kind":"section","en":"Folder release","de":"Ordnerfreigabe"},
-        {"key":"report.proposalsHeading","kind":"section","en":"Proposed changes","de":"Vorgeschlagene Änderungen"},
         {"key":"header.library","kind":"link","en":"Library","de":"Bibliothek"},
         {"key":"handoff.open","kind":"link","en":"Open task","de":"Aufgabe öffnen"},
         {"key":"voice.page.details","kind":"section","en":"Details of the live talk (admin)","de":"Details des Live-Gesprächs (Admin)"}
@@ -2025,9 +2021,10 @@
         {"key":"machineFiles.moreEntries","kind":"button","en":"More entries","de":"Weitere Einträge","section":"machineFiles.heading"},
         {"key":"files.copyPath","kind":"button","en":"Copy path","de":"Pfad kopieren","section":"machineFiles.heading"},
         {"key":"machineFiles.suggestion","kind":"section","en":"Suggested change","de":"Vorgeschlagene Änderung"},
+        {"key":"machineFiles.suggestionOldGone","kind":"section","en":"The lines before","de":"Die Zeilen vorher"},
         {"key":"machineFiles.suggestionOld","kind":"section","en":"The lines now","de":"Die Zeilen jetzt"},
-        {"key":"machineFiles.suggestionNew","kind":"section","en":"The lines instead","de":"Die Zeilen stattdessen"},
-        {"key":"machineFiles.suggestionCopy","kind":"button","en":"Copy the new lines","de":"Neue Zeilen kopieren","section":"machineFiles.suggestionNew"},
+        {"key":"machineFiles.suggestionNew","kind":"section","en":"Suggested lines","de":"Vorgeschlagene Zeilen"},
+        {"key":"machineFiles.suggestionCopy","kind":"button","en":"Copy the suggested lines","de":"Vorgeschlagene Zeilen kopieren","section":"machineFiles.suggestionNew"},
         {"key":"machineFiles.suggestionClose","kind":"button","en":"Hide the suggestion","de":"Vorschlag ausblenden","section":"machineFiles.suggestionNew"},
         {"key":"machineFiles.readOn","kind":"button","en":"Read on","de":"Weiterlesen","section":"machineFiles.heading"}
       ]

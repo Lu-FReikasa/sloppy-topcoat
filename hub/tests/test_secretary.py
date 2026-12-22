@@ -978,8 +978,13 @@ async def test_the_employees_release_card_reaches_the_chat_and_its_release_the_c
     assert cards[0]["release_for"] == str(employee_task)
     listed = client.get(f"/api/conversations/{conv}/orders", headers=AUTH).json()
     assert listed[0]["release_for"] == str(employee_task)
-    # a change of a sheet waits on the work card too (live 2026-12-20), an action on a machine not
-    for kind, shown in (("sheet_edit", str(employee_task)), ("node_action", None)):
+    # a change of a sheet waits on the work card too (live 2026-12-20), and so does a place to open
+    # (D139), an action on a machine not
+    for kind, shown in (
+        ("sheet_edit", str(employee_task)),
+        ("open_place", str(employee_task)),
+        ("node_action", None),
+    ):
         async with sm() as db:
             await db.execute(
                 update(AgentProposal)

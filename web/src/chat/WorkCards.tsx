@@ -19,8 +19,13 @@ export const CARD_REFRESH_MS = 10_000;
 export const CARD_REFRESH_MAX_MS = 120_000;
 const NONE: WorkCard[] = [];
 /** What an employee may put before the person right on the work card: a folder release (D137) and
- *  changes inside the hub. An action on a machine stays on the task's page. */
-const CARD_KINDS = ["folder_release", "sheet_edit", "kb_change"] as const;
+ *  changes inside the hub, and the place of a fix to open (D139). An action on a machine stays on the task's page. */
+const CARD_KINDS = [
+  "folder_release",
+  "sheet_edit",
+  "kb_change",
+  "open_place",
+] as const;
 
 /** The work cards of a conversation (D112, #37): what the secretary handed on in it. Asked again
  *  when the conversation moves (`tick`), when a card changed it (`kick`: "try again" opened a
