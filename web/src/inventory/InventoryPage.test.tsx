@@ -106,6 +106,17 @@ describe("InventoryPage", () => {
     expect(mock.calls.some((c) => c.url === "/api/inventory/nodes/n0/refresh")).toBe(true);
   });
 
+  it("answers a click on a node that still offers no inventory", async () => {
+    const none = node({ status: "unavailable", error: "not switched on", collected_at: null, age_seconds: null, current: false, containers: [], services: [], compose: [] });
+    show([none], { "POST /api/inventory/nodes/n1/refresh": none });
+    const line = await screen.findByTestId("inventory-unavailable");
+    const status = within(line).getByRole("status");
+    expect(status.textContent).toBe("");
+    fireEvent.click(within(line).getByRole("button", { name: "Jetzt lesen" }));
+    await waitFor(() => expect(status.textContent).toContain("Weiterhin keins"));
+    expect(status.textContent).toContain("inventory.snapshot");
+  });
+
   it("reads a node on demand", async () => {
     const mock = show([node()], {
       "POST /api/inventory/nodes/n1/refresh": node({

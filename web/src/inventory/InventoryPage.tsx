@@ -101,6 +101,7 @@ function NodeInventory({
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
+  const [stillNone, setStillNone] = useState(false);
   const [logsFor, setLogsFor] = useState<Target | null>(null);
   const [changeFor, setChangeFor] = useState<Target | null>(null);
   const v = verdict(n);
@@ -108,8 +109,11 @@ function NodeInventory({
 
   async function refresh() {
     setBusy(true);
+    setStillNone(false);
     try {
-      onChanged(await api.refreshInventory(n.node.id));
+      const updated = await api.refreshInventory(n.node.id);
+      setStillNone(!offers(updated));
+      onChanged(updated);
     } catch (err) {
       fail(err);
     } finally {
@@ -162,6 +166,8 @@ function NodeInventory({
       <p className="inventory-none muted" data-testid="inventory-unavailable">
         <span>{t("inventory.unavailable", { name: n.node.name })}</span>
         {refreshButton}
+        {/* without this the click would change nothing a person can see */}
+        <span role="status">{stillNone ? t("inventory.stillUnavailable") : ""}</span>
       </p>
     );
 
