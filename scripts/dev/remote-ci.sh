@@ -92,7 +92,7 @@ ship_full() {
 ship_delta() {
   local now prev all gone have
   now="$(mktemp)"; prev="$(mktemp)"; all="$(mktemp)"; gone="$(mktemp)"; have="$(mktemp)"
-  { git diff --name-only origin/main; git ls-files --others --exclude-standard; } | grep -v '^nul$' | sort -u > "$now"
+  { git diff --name-only origin/main; git ls-files --others --exclude-standard; } | sed '/^nul$/d' | sort -u > "$now"
   ssh "$host" "cat ~/$dir/manifest 2>/dev/null || true" > "$prev"
   # what was shipped last time is sent again, so a file that went back to origin/main is restored
   sort -u "$now" "$prev" > "$all"
@@ -115,7 +115,7 @@ ship_delta() {
 if [ "$mode" = "reset" ] || ! ssh "$host" "test -f ~/$dir/manifest"; then
   ship_full
   CHANGED_FILE="$(mktemp)"
-  { git diff --name-only origin/main; git ls-files --others --exclude-standard; } | grep -v '^nul$' | sort -u > "$CHANGED_FILE"
+  { git diff --name-only origin/main; git ls-files --others --exclude-standard; } | sed '/^nul$/d' | sort -u > "$CHANGED_FILE"
   ssh "$host" "cat > ~/$dir/manifest" < "$CHANGED_FILE"
   [ "$mode" = "reset" ] && { echo "tree shipped"; exit 0; }
   ship_delta   # the first run may already have uncommitted changes the full tar did not see
