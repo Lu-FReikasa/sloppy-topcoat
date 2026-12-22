@@ -12,7 +12,7 @@ _REQUEST = re.compile(r"^\[(?:request|order) from \S+ in the project (?P<name>.*
 # the headers that name a task or a project; what follows them is written for the model
 _NAMED = re.compile(
     r"^\[(?:project task: |project [0-9a-f]{8}-[0-9a-f-]{27}: "
-    r"|review of a message in the project |sorting run for the project )(?P<name>.*)$"
+    r"|review of a message in the project |(?:sorting|planner) run for the project )(?P<name>.*)$"
 )
 _HUB_NOTE = re.compile(r"^\[(?:Message from the hub|Nachricht vom Hub)\b[^\]\n]*(?:\]\s*|…?$)")
 # the hub's note names the research it is about (research_chat.SUMMARY_NOTE)

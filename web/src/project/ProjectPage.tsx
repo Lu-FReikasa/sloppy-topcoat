@@ -144,15 +144,16 @@ export function ProjectPage({
   }, [api]);
 
   // opened from an inbox item: in the project, on the entry
-  const { setSelected } = tree;
+  const { setSelected, setLayout } = tree;
   const { open } = detail;
   useEffect(() => {
     if (!openProject) return;
     void Promise.resolve().then(() => {
       setSelected(openProject);
+      setLayout("list");
       open(openNode ?? null);
     });
-  }, [openProject, openNode, setSelected, open]);
+  }, [openProject, openNode, setSelected, setLayout, open]);
 
   const select = (id: string) => {
     tree.select(id);
@@ -466,6 +467,7 @@ export function ProjectPage({
             )}
             <TrashPage
               api={api}
+              projects={projects}
               tick={tick}
               onError={fail}
               onChanged={(m) => {

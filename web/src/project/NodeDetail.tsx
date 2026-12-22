@@ -434,6 +434,7 @@ export function NodeDetail({
       <RelationsEditor
         api={api}
         node={node}
+        projects={projects}
         onChanged={onChanged}
         onError={onError}
       />

@@ -2794,7 +2794,7 @@
     "notAssigned": "Nicht zugeordnet",
     "pageSettings": "Einstellungen",
     "planningSwitch": "Planung",
-    "planningHelp": "Zeigt Kalender, Gantt, Vorlagen, Erinnerungen, Schätzungen, Beginn und Ende sowie Spaltenlimits. Ausgeschaltet bleibt alles Eingetragene gespeichert, und schon gesetzte Erinnerungen kommen weiter an.",
+    "planningSwitchHelp": "Zeigt Kalender, Gantt, Vorlagen, Erinnerungen, Schätzungen, Beginn und Ende sowie Spaltenlimits. Ausgeschaltet bleibt alles Eingetragene gespeichert, und schon gesetzte Erinnerungen kommen weiter an.",
     "dueFold": "Fälligkeit und Priorität",
     "title": "Akten",
     "loading": "Ablagen und Akten werden geladen …",

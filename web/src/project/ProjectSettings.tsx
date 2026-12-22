@@ -125,7 +125,7 @@ export function ProjectSettings({
           />
           {t("project.planningSwitch")}
         </label>
-        <p className="project-muted">{t("project.planningHelp")}</p>
+        <p className="project-muted">{t("project.planningSwitchHelp")}</p>
       </div>
       <form className="project-form" onSubmit={saveZone}>
         <label>
