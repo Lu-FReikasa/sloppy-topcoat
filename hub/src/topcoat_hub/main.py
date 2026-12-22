@@ -372,6 +372,13 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
         log.info("live settings: %d value(s) from the database applied", applied)
 
 
+def wire_akten(s: Services, settings: Settings) -> None:
+    """D138 step 5: a measured model files the turns once it is free (no timer, never a wake)."""
+    s.akten_sorter = AktenSorter(s.sessionmaker, s.gateway, settings, s.bus)
+    s.gateway.free_listeners.append(lambda: s.akten_sorter.kick())
+    s.sessions.on_connect.append(lambda: s.akten_sorter.kick())
+
+
 async def wire_chat(app: FastAPI, settings: Settings) -> None:
     """Incognito, voice, programs, answers, reviews, digests, memory care."""
     s = services_of(app)
@@ -417,10 +424,6 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
         s.reviewer,
         settings,
     )
-    # D138 step 5: a measured model files the turns once it is free (no timer, never a wake)
-    s.akten_sorter = AktenSorter(s.sessionmaker, s.gateway, settings, s.bus)
-    s.gateway.free_listeners.append(lambda: s.akten_sorter.kick())
-    s.sessions.on_connect.append(lambda: s.akten_sorter.kick())
     s.segments = SegmentService(s.sessionmaker, settings)
     s.memory_care = MemoryCare(
         s.sessionmaker,
@@ -450,6 +453,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         embedder_watch = await wire_knowledge(app, settings)
         await wire_agents(app, settings)
         await wire_chat(app, settings)
+        wire_akten(services_of(app), settings)
         engine = s.engine
         scheduler = None
         if settings.memory_consolidation_interval_seconds > 0:

@@ -1,7 +1,7 @@
 """The turns of the conversation find their place by themselves (D138 step 5).
 
 The chat's own model only suggests a place while a person waits for the answer
-(:mod:`topcoat_hub.akten_place`): it is right in 83 % of the turns. A larger model that passed the
+(:mod:`topcoat_hub.akten_place`): right in 83 % of the turns. A larger model that passed the
 bar of nine in ten (setting ``akten_file_models``) is asked the same question afterwards and files
 the turn. Nobody waits for it:
 
@@ -161,10 +161,9 @@ class AktenSorter:
             return False
         place = desk.place(akten_place.settled(text, answer, desk))
         try:
-            filed = await akten.TurnFilings(self.sm).file(
-                user_id, conversation_id, message_id, place.id if place is not None else None,
-                by="routing", keep_decided=True,
-            )  # fmt: skip
+            filed = await akten.TurnFilings(self.sm).file_undecided(
+                user_id, conversation_id, message_id, place.id if place is not None else None
+            )
         except NotFound:
             return True  # deleted, or the place was closed meanwhile
         except IntegrityError:

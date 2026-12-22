@@ -113,8 +113,10 @@ def test_reading_work_goes_at_once_as_the_secretarys_order(
     use_native_model(client)
     fake = QueueFake(client.app.state.sessionmaker)
     monkeypatch.setattr(client.app.state.agents, "start", fake.start)
-    # this world has no notes: without the Akten tools (2026-12-19) the chat has none and hands on
-    monkeypatch.setattr(client.app.state.agents.tools, "project", None)
+    # this world has no notes: without the Akten tools (2026-12-19) and the hub's view of the
+    # models (2026-12-22, the group of topcoat.guide) the chat has none and hands on
+    for tool in ("project", "downloads", "fit"):
+        monkeypatch.setattr(client.app.state.agents.tools, tool, None)
     node.tool_call_fn = lambda req: {
         "__name": "hand_over",
         "to": "admin",
