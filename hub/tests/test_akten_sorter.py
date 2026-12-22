@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from topcoat_hub import akten
-from topcoat_hub.akten_sorter import TRIES, AktenSorter
+from topcoat_hub.akten_sorter import KEEP, TRIES, AktenSorter
 from topcoat_hub.chat_review import BLOCKED_STATES
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.clock import hub_now
@@ -232,3 +232,48 @@ async def test_a_deleted_conversation_is_dropped(client: TestClient) -> None:
     w.sorter.after_turn(DEV_ADMIN_ID, uuid.uuid4(), w.answers[0])
     await w.rest()
     assert w.gateway.asked == [] and w.sorter._waiting == {}
+
+
+async def test_a_turn_that_waited_too_long_keeps_its_suggestion(client: TestClient) -> None:
+    """The model comes back after days: only what a restart would pick up as well is filed."""
+    w = await World(client, {"One": KEY, "Two": KEY}).build("One", "Two")
+    loaded, w.gateway.loaded = w.gateway.loaded, {}
+    w.turn(0)
+    w.turn(1)
+    await w.rest()
+    w.sorter._waiting[w.answers[0]].since -= KEEP
+    w.gateway.loaded = loaded
+    w.sorter.kick()
+    await w.rest()
+    assert await w.places() == {1: ("filed", "Backup S")} and w.sorter._waiting == {}
+
+
+async def test_one_turn_in_trouble_does_not_hold_up_the_others(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = await World(client, {"One": KEY, "Two": KEY}).build("One", "Two")
+    file = akten.TurnFilings.file_undecided
+
+    async def broken(self: Any, user: Any, conv: Any, message_id: int, *args: Any) -> Any:
+        if message_id == w.answers[0]:
+            raise RuntimeError("this turn cannot be written")
+        return await file(self, user, conv, message_id, *args)
+
+    monkeypatch.setattr(akten.TurnFilings, "file_undecided", broken)
+    w.turn(0)
+    w.turn(1)
+    await w.rest()
+    assert await w.places() == {1: ("filed", "Backup S")} and w.sorter._waiting == {}
+
+
+async def test_a_turn_filed_in_a_confidential_akte_leaves_the_summary(client: TestClient) -> None:
+    """The chat's summary may be written before the turn is filed: the digest looks again."""
+    w = await World(client, {"One": KEY, "Two": "ablage-homelab-s"}).build("One", "Two")
+    await w.store.set_confidential(DEV_ADMIN_ID, w.akte.id, revision=w.akte.revision, on=True)
+    queued: list[uuid.UUID] = []
+    w.sorter.digester = SimpleNamespace(after_answer=lambda _user, conv: queued.append(conv))
+    w.turn(0)
+    w.turn(1)
+    await w.rest()
+    assert await w.places() == {0: ("filed", "Backup S"), 1: ("filed", "Homelab S")}
+    assert queued == [w.conv]

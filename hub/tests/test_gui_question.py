@@ -23,6 +23,21 @@ from topcoat_hub.chat_tools import check_need
         ("Wo laufen meine Container?", False),
         ("Welche Sheets habe ich mit Kapo?", False),
         ("Wie ändere ich die Tonart von C nach D auf der Gitarre?", False),
+        ("Wie kann ich einen Node umbenennen?", True),
+        ("Wo sehe ich meine Freigaben?", True),
+        ("Wo ist der Reiter Docker?", True),
+        ("Where is the button for a new sheet?", True),
+        # the same words about the person's things, another program, code or the world outside
+        ("Wo finde ich das Sheet Wonderwall?", False),
+        ("Wo habe ich zuletzt an der Akte Optane gearbeitet?", False),
+        ("Wo kaufe ich Karten für das Konzert?", False),
+        ("Wo liegen die Einstellungen von Plex auf node-b?", False),
+        ("Wo ist der Schalter für das Licht im Flur?", False),
+        ("Where can I find the tabs for Wonderwall?", False),
+        ("Where do I see the memory usage of node-b?", False),
+        ("Where is the save button rendered in the code?", False),
+        ("How do I delete a node in a linked list?", False),
+        ("How do I change the theme in VS Code?", False),
     ],
 )
 def test_a_question_about_the_interface_is_recognised(text: str, yes: bool) -> None:
@@ -47,12 +62,20 @@ def test_it_is_looked_up_and_never_handed_on(monkeypatch: pytest.MonkeyPatch) ->
         looks=True,
         release_asked=False,
         released=[],
+        scope={"groups": ["topcoat", "notes"]},
     )
     order = secretary.Route("hand_on", to="admin", topic="Rename a node")
     for decision in (order, None):
         got = answer._settled_route(turn, decision)
         assert got is not None and got.looks and not got.hands_on
     assert "topcoat.guide" in answer._focus_notes(turn)
+    # an employee the person names gets the question; Development has no guide to call
+    turn.last_user_text = "Frag die Verwaltung, wo der Reiter Docker ist."
+    got = answer._settled_route(turn, order)
+    assert got is not None and got.hands_on
+    turn.last_user_text = "Where is the button for a new sheet?"
+    turn.scope = {"groups": ["workshop", "github"]}
+    assert "topcoat.guide" not in answer._focus_notes(turn)
 
 
 def test_an_order_without_a_task_takes_the_words_of_the_message(
