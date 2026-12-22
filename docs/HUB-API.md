@@ -498,7 +498,8 @@ each entry holds the thing itself under one field, in the shape its card reads.
 - **`done`**: what ended and was not looked at yet.
 - **`reports`**: the machines' findings, one entry per topic; they never count as waiting.
 
-`GET /api/overview/count` returns `{"waiting": n}`, the length of `waiting`; nothing else is counted.
+`GET /api/overview/count` returns `{"waiting": n, "notices": n}`, the lengths of these two groups. The navigation
+shows the first as a number and the second as a dot, never as a number.
 
 `GET /api/overview/running?language=` returns what runs now (`overview_running.py`), asked for every
 few seconds by the open page:
@@ -984,9 +985,12 @@ no title); a body that breaks the field limits is FastAPI's plain 422.
   proposal}` for a `sheet_edit` of the person (else `404`). `state`: `open`, `changed` (the sheet moved on, the click
   would be refused), `gone`, `saved` (`version` is the entry it made) or `closed`. It reads only; the click stays
   `POST /api/agent/proposals/{id}/execute`, with its own checks.
-- **Scope for changes** ([D150](decisions/D150.md)). `GET /api/sheet-scope` → `{scope: {id, created_at, expires_at,
-  revoked_at, uses, last_used_at} | null, days}`. `POST /api/sheet-scope` → the same with a new scope that replaces the
-  old one (the signed-in person only, card nonce `sheet_scope` for `sheets`); `POST /api/sheet-scope/revoke` → `scope: null`.
+- **Scope for changes** ([D150](decisions/D150.md)). `GET /api/sheet-scope` → `{scope: {id, covers, created_at, expires_at,
+  revoked_at, uses, last_used_at} | null, days, covers}`; `covers` says which cases a scope covers (1: a typed message
+  that names the sheet; 2: also follow-ups, orders to Sheets and spoken requests), outside `scope` those of a new one.
+  `POST /api/sheet-scope {covers?: 1|2}` → the same with a new scope that replaces the old one (the signed-in person
+  only; `covers` is what the clicked card named, 1 when left out; card nonce `sheet_scope` for `sheets`, with
+  `covers: 2` for `sheets:2`); `POST /api/sheet-scope/revoke` → `scope: null`.
 - **Trash.** `GET /api/sheets/trash` → `{sheets: [summary + deleted_at]}`; `POST /api/sheets/trash/{id}/restore` →
   the sheet, back with its history; `DELETE /api/sheets/trash/{id}` → `204`, gone for good with its history.
 - **Compare.** `GET /api/sheets/{id}/compare?source=n` (index into `source_list`) or `?other={sheet id}`

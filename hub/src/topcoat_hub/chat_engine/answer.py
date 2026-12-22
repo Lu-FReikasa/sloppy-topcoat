@@ -994,6 +994,13 @@ def _undecided(waiting: list[Any], offered: list[dict[str, Any]]) -> list[Any]:
     return [*waiting, *(p for p in offered if p.get("status") == "pending")]
 
 
+def _with_offered(card: dict[str, Any], task_id: Any, offered: list[dict[str, Any]]) -> Any:
+    """The report card with the check's proposals; when all are saved under the scope already
+    (D150) it says so: there is no click to ask for."""
+    decided = {} if _undecided([], offered) else {"proposals_decided": True}
+    return {**card, "proposals_for": str(task_id), **decided}
+
+
 def _waiting_cards_line(offered: list[dict[str, Any]]) -> str:
     """The line the closing answer gets when the check left proposals that wait for the person's
     click: the card is shown under the answer, so the answer points at it in one line instead of
@@ -2146,6 +2153,7 @@ async def _reading_order(
         handed = await secretary.hand_on(
             service, user.uuid, user.is_admin, turn.conversation_id, decision,
             chat_message_id=turn.message_id, model=turn.pinned, project_id=akte,
+            from_person=user.is_person,
         )  # fmt: skip
     except (ValueError, ProjectError) as exc:
         return not_handed_on("de" if de else "en", str(exc), name)
@@ -2988,6 +2996,7 @@ async def _secretary_events(
                 model=turn.pinned,  # the worker's run keeps the pin (not a stand-in of the answer)
                 project_id=filed,  # D138 step 5: the order goes into the Akte the turn is filed in
                 brief=brief,
+                from_person=user.is_person,
             )  # fmt: skip
         except _AskFirst as ask:
             text = say["brief_ask"].format(who=who) + "\n" + "\n".join(f"- {q}" for q in ask.asked)
@@ -3654,7 +3663,7 @@ async def _checked_answer(
         if card is not None and check.task_id is not None:
             offered = await _task_proposals(state, user.uuid, check.task_id)
             if offered:  # the card shows them with their buttons (their state is read live)
-                card = {**card, "proposals_for": str(check.task_id)}
+                card = _with_offered(card, check.task_id, offered)
         if card is not None:
             row = await _new_message(
                 request,

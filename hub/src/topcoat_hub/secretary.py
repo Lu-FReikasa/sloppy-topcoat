@@ -50,7 +50,7 @@ from topcoat_hub import (
     sheet_proposals,
     waiting_claims,
 )
-from topcoat_hub.models import AgentProposal, Order, Project, ProjectNode, User
+from topcoat_hub.models import AgentProposal, Message, Order, Project, ProjectNode, User
 
 log = logging.getLogger(__name__)
 
@@ -361,6 +361,7 @@ class OrderStore:
         report_when_done: bool,
         chat_message_id: int | None = None,
         project_id: uuid.UUID | None = None,
+        asked_message_id: int | None = None,
     ) -> Order:
         order = Order(
             user_id=self.user_id,
@@ -372,6 +373,7 @@ class OrderStore:
             report_when_done=report_when_done,
             chat_message_id=chat_message_id,
             project_id=project_id,
+            asked_message_id=asked_message_id,
         )
         self.db.add(order)
         await self.db.flush()
@@ -518,6 +520,7 @@ async def hand_on(
     model: str | None = None,
     project_id: uuid.UUID | None = None,
     brief: dict[str, Any] | None = None,
+    from_person: bool = False,
 ) -> HandedOn:
     """Hand a routed reading task on: an ``assistant.request`` in the Secretary project, queued
     for the employee at once (no click: the contract hands on only to reading, D112), and an
@@ -525,7 +528,8 @@ async def hand_on(
     wait for nothing). ``service`` is a :class:`topcoat_hub.message_service.MessageService`.
     Raises ``ValueError`` for a decision the contract does not allow. ``model``: ``model@node``
     when the conversation is pinned to a node; the worker's run keeps that pin (or its row refuses
-    it, naming the pin), instead of a model of the worker's own row."""
+    it, naming the pin), instead of a model of the worker's own row. ``from_person``: the signed-in
+    person's message is being answered, so the order remembers which one it was (D150)."""
     from topcoat_hub import messages
     from topcoat_hub.message_service import Actor
 
@@ -567,6 +571,16 @@ async def hand_on(
             user_id, node.id, "failed", reason=reason
         )
     async with service.store._sessionmaker() as db:
+        asked = None
+        if from_person and conversation_id is not None and chat_message_id is not None:
+            asked = await db.scalar(
+                select(func.max(Message.id)).where(
+                    Message.user_id == user_id,
+                    Message.conversation_id == conversation_id,
+                    Message.role == "user",
+                    Message.id < chat_message_id,
+                )
+            )
         order = await OrderStore(db, user_id).add(
             conversation_id=conversation_id,
             target=decision.to,
@@ -576,6 +590,7 @@ async def hand_on(
             report_when_done=decision.report_when_done,
             chat_message_id=chat_message_id,
             project_id=akte,
+            asked_message_id=asked,
         )
         await db.commit()
         await db.refresh(order)
@@ -618,6 +633,14 @@ _WAITS = {
 }
 
 
+_SAVED = {  # the person's scope for sheet changes covered it (D150)
+    "en": "The change is saved, as you allowed for sheet changes you ask for; the card of this "
+    "order shows it with an undo.",
+    "de": "Die Änderung ist gespeichert, wie du es für verlangte Sheet-Änderungen erlaubt hast; "
+    "die Karte dieses Auftrags zeigt sie mit Rückgängig.",
+}
+
+
 async def answered(
     sessionmaker: async_sessionmaker[AsyncSession],
     user_id: uuid.UUID,
@@ -651,9 +674,8 @@ async def answered(
         ):
             user = await db.get(User, user_id)
             language = (user.language if user else None) or "en"
-            waits = order.status == "done" and bool(
-                (await store.release_tasks([order])).get(order.id, (None, False))[1]
-            )
+            task, open_ = (await store.release_tasks([order])).get(order.id) or (None, False)
+            waits = open_ and order.status == "done"
             if akte is not None and akte.confidential:
                 report = f"**{_plain(akte.title)}** · " + _pointer_text(order, language)
             elif akte is not None:  # one line names the Akte it belongs to
@@ -662,8 +684,11 @@ async def answered(
                 )
             else:
                 report = await _report_text(db, order, result, language, waits)
-            if waits:
-                report += "\n\n" + _WAITS[language if language in _WAITS else "en"]
+            if order.status == "done" and task is not None:
+                saved = await sheet_proposals.saved_at_once(db, user_id, task)
+                if waits or saved:
+                    says = _WAITS if waits else _SAVED
+                    report += "\n\n" + says[language if language in says else "en"]
             order.reported_at = datetime.now(UTC)
         await db.commit()
         await db.refresh(order)
@@ -812,16 +837,22 @@ async def status_lines(
     person) with its employee, its task and its state, newest first. Words only, no ids."""
     lang = "de" if language == "de" else "en"
     say = _SAY[lang]
+    from topcoat_hub import screen_reads
+
     async with sessionmaker() as db:
         store = OrderStore(db, user_id)
         orders = await store.listed(conversation_id)
         briefs: dict[uuid.UUID, str] = {}
         waiting = await store.waiting(orders)
         closed = await _confidential(db, user_id, orders)
+        marked = conversation_id is not None and await screen_reads.conversation_marked(
+            db, user_id, conversation_id
+        )
         for o in orders:
             done = o.status == "done" and o.id not in closed
             result = await store.result_of(o) if done else None
-            if result is not None:
+            # its state only: the line is an answer without the mark (D131), the card has the rest
+            if result is not None and (marked or not await _order_marked(db, user_id, o)):
                 briefs[o.id] = result_forms.for_secretary(
                     result.message_type or "", _payload(result, o.id in waiting, lang), lang
                 ).brief
@@ -874,7 +905,8 @@ async def kurzlage_lines(db: AsyncSession, user_id: uuid.UUID, akte_id: uuid.UUI
         state = say["card"] if o.id in waiting else say.get(o.status, o.status)
         line = f"- {_title(o.target, 'en')}: {topic} — {state}"
         result = await store.result_of(o) if o.status == "done" else None
-        if result is not None:
+        # like status_lines: a run that read the screen gives its state only (D131)
+        if result is not None and not await _order_marked(db, user_id, o):
             form = result_forms.for_secretary(
                 result.message_type or "", _payload(result, o.id in waiting, "en")
             )
