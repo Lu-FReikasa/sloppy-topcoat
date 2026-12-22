@@ -21,7 +21,11 @@ export function arrange(messages: ChatMessage[]): Arranged[] {
       held.push(m); // until its answer is there
       return;
     }
-    if (says(m) && messages[i + 1]?.kind === "report") return;
+    // the "looking now" bubble goes only once the answer itself stands behind the card: the hub may
+    // also write the answer INTO that bubble (an issue it offers to file), and then nothing follows
+    const next = messages[i + 2];
+    if (says(m) && messages[i + 1]?.kind === "report" && next && says(next))
+      return;
     out.push({ message: m });
     if (!says(m) || m.status === "running" || !held.length) {
       return;
