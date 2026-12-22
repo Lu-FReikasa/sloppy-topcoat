@@ -1877,7 +1877,7 @@
   },
   "report": {
     "proposalsHeading": "Vorgeschlagene Änderungen",
-    "proposalsIntro": "Eine wartende Änderung wird erst geschrieben, wenn du auf ihrer Karte auf „Ausführen“ klickst. Jede wird einzeln entschieden und kann abgelehnt werden.",
+    "proposalsIntro": "Eine wartende Änderung wird erst geschrieben, wenn du sie auf ihrer Karte bestätigst. Jede wird einzeln entschieden und kann abgelehnt werden.",
     "releaseHeading": "Ordnerfreigabe",
     "releaseIntro": "Es wird nichts gelesen, bevor du auf der Karte „Ordner freigeben“ klickst; du kannst sie auch ablehnen.",
     "title": "Bericht",
