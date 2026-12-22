@@ -82,7 +82,9 @@ fi
 ship_full() {
   local list
   list="$(mktemp)"
-  git ls-files --cached --others --exclude-standard -z | grep -zv '^nul$' > "$list"
+  # a tracked file whose deletion is not staged is still listed; tar would fail on it (its message is hidden)
+  git ls-files --cached --others --exclude-standard -z | grep -zv '^nul$' \
+    | while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then printf '%s\0' "$f"; fi; done > "$list"
   ssh "$host" "mkdir -p ~/$dir && docker run --rm -v ~/$dir:/w alpine rm -rf /w/src /w/manifest && mkdir -p ~/$dir/src"
   tar --null -T "$list" -cf - 2>/dev/null | ssh "$host" "tar -xmf - -C ~/$dir/src"
   ssh "$host" "cd ~/$dir/src && git init -q -b main && git add -A && git -c user.email=ci@example.lan -c user.name=ci commit -qm ci && : > ~/$dir/manifest"
@@ -92,7 +94,7 @@ ship_full() {
 ship_delta() {
   local now prev all gone have
   now="$(mktemp)"; prev="$(mktemp)"; all="$(mktemp)"; gone="$(mktemp)"; have="$(mktemp)"
-  { git diff --name-only origin/main; git ls-files --others --exclude-standard; } | grep -v '^nul$' | sort -u > "$now"
+  { git diff --name-only origin/main; git ls-files --others --exclude-standard; } | sed '/^nul$/d' | sort -u > "$now"
   ssh "$host" "cat ~/$dir/manifest 2>/dev/null || true" > "$prev"
   # what was shipped last time is sent again, so a file that went back to origin/main is restored
   sort -u "$now" "$prev" > "$all"
@@ -115,7 +117,7 @@ ship_delta() {
 if [ "$mode" = "reset" ] || ! ssh "$host" "test -f ~/$dir/manifest"; then
   ship_full
   CHANGED_FILE="$(mktemp)"
-  { git diff --name-only origin/main; git ls-files --others --exclude-standard; } | grep -v '^nul$' | sort -u > "$CHANGED_FILE"
+  { git diff --name-only origin/main; git ls-files --others --exclude-standard; } | sed '/^nul$/d' | sort -u > "$CHANGED_FILE"
   ssh "$host" "cat > ~/$dir/manifest" < "$CHANGED_FILE"
   [ "$mode" = "reset" ] && { echo "tree shipped"; exit 0; }
   ship_delta   # the first run may already have uncommitted changes the full tar did not see
@@ -127,7 +129,8 @@ scp -q "$here/remote-hub-tests.sh" "$host:$dir/remote-hub-tests.sh"
 uvrun() { # uvrun <shell command inside the hub directory>
   ssh "$host" "mkdir -p ~/$dir/venv ~/$dir/uvcache && $INHIBIT docker run --rm -v ~/$dir/src:/src -v ~/$dir/venv:/venv -v ~/$dir/uvcache:/uvcache -e UV_PROJECT_ENVIRONMENT=/venv -e UV_CACHE_DIR=/uvcache -e UV_LINK_MODE=copy -w /src/hub tc-ci-uv bash -c 'uv sync --quiet --frozen; $1'"
 }
-hub_py_changed() { grep '^hub/.*\.py$' "$CHANGED_FILE" | while IFS= read -r f; do [ -e "$f" ] && printf '%s\n' "${f#hub/}"; done; }
+# sed and if, not grep and &&: no match, or a deleted file as the last one, would end the script (pipefail)
+hub_py_changed() { sed -n '/^hub\/.*\.py$/p' "$CHANGED_FILE" | while IFS= read -r f; do if [ -e "$f" ]; then printf '%s\n' "${f#hub/}"; fi; done; }
 
 case "$mode" in
   lint)
@@ -153,9 +156,10 @@ case "$mode" in
           for t in hub/tests/test_${stem}*.py; do [ -e "$t" ] && sel="$sel ${t#hub/}"; done ;;
       esac
     done < "$CHANGED_FILE"
-    sel="$(printf '%s\n' $sel | sort -u | tr '\n' ' ')"
-    if [ -z "$sel" ]; then
-      if ! grep -q '^hub/' "$CHANGED_FILE"; then echo "nothing under hub/ changed: no hub test to run"; exit 0; fi
+    if [ -n "$sel" ]; then
+      sel="$(printf '%s\n' $sel | sort -u | tr '\n' ' ')"
+    else
+      if ! grep -q '^hub/' "$CHANGED_FILE"; then echo "nothing under hub/ changed: no hub test picked (some read proto/, scripts/ or web/: name them or run all)"; exit 0; fi
       echo "no test is named after the changed files; running everything"
     fi
     # shellcheck disable=SC2086

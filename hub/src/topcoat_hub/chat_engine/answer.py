@@ -879,6 +879,13 @@ def _undecided(waiting: list[Any], offered: list[dict[str, Any]]) -> list[Any]:
     return [*waiting, *(p for p in offered if p.get("status") == "pending")]
 
 
+def _with_offered(card: dict[str, Any], task_id: Any, offered: list[dict[str, Any]]) -> Any:
+    """The report card with the check's proposals; when all are saved under the scope already
+    (D150) it says so: there is no click to ask for."""
+    decided = {} if _undecided([], offered) else {"proposals_decided": True}
+    return {**card, "proposals_for": str(task_id), **decided}
+
+
 def _waiting_cards_line(offered: list[dict[str, Any]]) -> str:
     """The line the closing answer gets when the check left proposals that wait for the person's
     click: the card is shown under the answer, so the answer points at it in one line instead of
@@ -1271,7 +1278,7 @@ async def _write_events(
                     user.uuid,
                     project.id,
                     plan.operations,
-                    title=f"Aufgaben neu geschrieben: {', '.join(plan.touched)}"[:200],
+                    title=project_write.set_title(lang, plan),
                     summary=turn.last_user_text[:500],
                     task_id=draft_id,
                     agent_plan=True,
@@ -2893,7 +2900,11 @@ async def _start_handoff(
     try:
         task = await state.agents.start(
             user,
-            chat_tools.task_prompt(turn.last_user_text, turn.task_history or turn.history),
+            chat_tools.task_prompt(
+                turn.last_user_text,
+                turn.task_history or turn.history,
+                language=turn.chosen_language,
+            ),
             # a pinned conversation's task keeps the pin (the row of the application still wins
             # and refuses with the pin as the reason); otherwise the row picks the model
             turn.pinned,
@@ -3296,10 +3307,12 @@ async def _checked_answer(
             turn.last_user_text,
             for_task,
             turn.application,
-            hub_language(turn.language, turn.last_user_text),
+            turn.chosen_language,
         )
     else:
-        task_text = chat_tools.task_prompt(turn.last_user_text, for_task, focus)
+        task_text = chat_tools.task_prompt(
+            turn.last_user_text, for_task, focus, turn.chosen_language
+        )
     task_text += _focus_notes(turn)
     if turn.segment_block:
         # the summary of the closed part of the chat: a check that follows up on it needs it too
@@ -3501,9 +3514,7 @@ async def _checked_answer(
         if card is not None and check.task_id is not None:
             offered = await _task_proposals(state, user.uuid, check.task_id)
             if offered:  # the card shows them with their buttons (their state is read live)
-                card = {**card, "proposals_for": str(check.task_id)}
-                if not _undecided([], offered):  # saved under the scope (D150): no click to ask for
-                    card["proposals_decided"] = True
+                card = _with_offered(card, check.task_id, offered)
         if card is not None:
             row = await _new_message(
                 request,
