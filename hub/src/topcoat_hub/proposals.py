@@ -521,6 +521,35 @@ class ProposalService:
                         )
                     )
                 }
+            # the nodes are asked with no database connection in hand (#1032); what comes of it is
+            # stored below, in one transaction
+            made: list[AgentProposal] = []
+            items = raw[: self.settings.proposals_max_per_task]
+            node_says = await self._release_refusals(caller, items, proposable)
+            await self._kb_prepare(caller, items, proposable)
+            await self._sheet_prepare(caller, items, proposable)
+            await self._place_prepare(caller, items, proposable)
+            for i, item in enumerate(items):
+                p, why = self._check(
+                    caller, task_id, item, proposable, evidence, evidence_tags, language
+                )
+                if p is not None and i in node_says:
+                    p, why = None, node_says[i]
+                if p is None:
+                    notes.append(f"a proposal was dropped: {why}")
+                    continue
+                if p.node_id is not None:
+                    p.target = await restart_target.collect(
+                        self.tools, caller, p.node_id, p.capability, p.input
+                    )
+                    if p.target is not None:  # the hash covers what the card shows
+                        p.content_hash = content_hash(p)
+                made.append(p)
+            if len(raw) > self.settings.proposals_max_per_task:
+                notes.append(
+                    f"only {self.settings.proposals_max_per_task} proposals are kept per task"
+                )
+            async with self.sessionmaker() as db:
                 # a new diagnosis replaces what an earlier run of this task had put forward
                 await db.execute(
                     update(AgentProposal)
@@ -531,33 +560,7 @@ class ProposalService:
                     )
                     .values(status="expired")
                 )
-                made: list[AgentProposal] = []
-                items = raw[: self.settings.proposals_max_per_task]
-                node_says = await self._release_refusals(caller, items, proposable)
-                await self._kb_prepare(caller, items, proposable)
-                await self._sheet_prepare(caller, items, proposable)
-                await self._place_prepare(caller, items, proposable)
-                for i, item in enumerate(items):
-                    p, why = self._check(
-                        caller, task_id, item, proposable, evidence, evidence_tags, language
-                    )
-                    if p is not None and i in node_says:
-                        p, why = None, node_says[i]
-                    if p is None:
-                        notes.append(f"a proposal was dropped: {why}")
-                        continue
-                    if p.node_id is not None:
-                        p.target = await restart_target.collect(
-                            self.tools, caller, p.node_id, p.capability, p.input
-                        )
-                        if p.target is not None:  # the hash covers what the card shows
-                            p.content_hash = content_hash(p)
-                    db.add(p)
-                    made.append(p)
-                if len(raw) > self.settings.proposals_max_per_task:
-                    notes.append(
-                        f"only {self.settings.proposals_max_per_task} proposals are kept per task"
-                    )
+                db.add_all(made)
                 replaced = await self._replace_older(db, made)
                 await db.commit()
                 for p in replaced:  # their cards are open somewhere: the page asks again
