@@ -35,6 +35,12 @@ def is_internal(title: str) -> bool:
     return any(p.match(line) for p in (_REQUEST, _NAMED, _HUB_NOTE, _RETRY, _GOAL))
 
 
+def is_request(prompt: str) -> bool:
+    """Whether a task was started for a request or an order of an Akte
+    (``message_service.request_prompt``)."""
+    return bool(_REQUEST.match(prompt.lstrip().partition("\n")[0]))
+
+
 def asked(text: str) -> str:
     """The text without the hub's words around it; empty when nothing else is in it."""
     text = text.strip()

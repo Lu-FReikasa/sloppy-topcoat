@@ -502,6 +502,10 @@ each entry holds the thing itself under one field, in the shape its card reads.
 - **`suggestions`**: `memory_question`, `memory_proposal`, and a `change_set` that only creates an
   Akte (`project.create`).
 - **`done`**: what ended and was not looked at yet.
+
+  The end of a task is told in `notices` (failed) or `done` when the person started it or a chat
+  handed it to the queue. A task of an Akte's order, a hand-over and the steps of a program are not:
+  they are told where they belong. A run started on the page of an Akte names its Akte.
 - **`reports`**: the machines' findings, one entry per topic; they never count as waiting.
 
 `GET /api/overview/count` returns `{"waiting": n, "notices": n}`, the lengths of these two groups. The navigation
