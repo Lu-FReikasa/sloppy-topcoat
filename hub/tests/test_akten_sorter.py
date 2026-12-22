@@ -7,17 +7,20 @@ and the Verlauf are the real ones on the test database."""
 import asyncio
 import json
 import uuid
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from topcoat_hub import akten
 from topcoat_hub.akten_sorter import TRIES, AktenSorter
 from topcoat_hub.chat_review import BLOCKED_STATES
 from topcoat_hub.chat_store import ChatStore
-from topcoat_hub.models import DEV_ADMIN_ID
+from topcoat_hub.clock import hub_now
+from topcoat_hub.models import DEV_ADMIN_ID, Conversation, TurnFiling
 from topcoat_hub.project_store import ProjectStore
 
 
@@ -206,6 +209,17 @@ async def test_a_restart_picks_up_what_was_only_suggested(client: TestClient) ->
     assert await w.sorter.catch_up() == 1
     await w.rest()
     assert await w.places() == {1: ("filed", "Backup S")}
+    # not an old one, and not one of a test chat
+    async with w.sm() as db:
+        await db.execute(sa.update(TurnFiling).values(state="suggested", by="routing"))
+        await db.execute(sa.update(TurnFiling).values(created_at=hub_now() - timedelta(days=2)))
+        await db.commit()
+    assert await w.sorter.catch_up() == 0
+    async with w.sm() as db:
+        await db.execute(sa.update(TurnFiling).values(created_at=hub_now()))
+        await db.execute(sa.update(Conversation).values(title="TEST x"))
+        await db.commit()
+    assert await w.sorter.catch_up() == 0
     # with no measured model nothing waits
     w.sorter.settings.akten_file_models = ""
     assert await w.sorter.catch_up() == 0
