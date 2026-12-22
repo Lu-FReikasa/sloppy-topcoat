@@ -2884,7 +2884,9 @@ async def _start_handoff(
     try:
         task = await state.agents.start(
             user,
-            chat_tools.task_prompt(turn.last_user_text, turn.task_history or turn.history),
+            chat_tools.task_prompt(
+                turn.last_user_text, turn.task_history or turn.history, language=turn.language
+            ),
             # a pinned conversation's task keeps the pin (the row of the application still wins
             # and refuses with the pin as the reason); otherwise the row picks the model
             turn.pinned,
@@ -3287,10 +3289,10 @@ async def _checked_answer(
             turn.last_user_text,
             for_task,
             turn.application,
-            hub_language(turn.language, turn.last_user_text),
+            turn.language,
         )
     else:
-        task_text = chat_tools.task_prompt(turn.last_user_text, for_task, focus)
+        task_text = chat_tools.task_prompt(turn.last_user_text, for_task, focus, turn.language)
     task_text += _focus_notes(turn)
     if turn.segment_block:
         # the summary of the closed part of the chat: a check that follows up on it needs it too

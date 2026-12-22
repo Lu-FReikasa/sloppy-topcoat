@@ -384,6 +384,42 @@ def test_the_task_of_a_check_names_the_language_of_the_question() -> None:
         assert chat.language_of_task(task) == language
 
 
+@pytest.mark.parametrize(
+    ("setting", "question", "language"),
+    [
+        ("de", "Status vom NAS", "German"),
+        ("en", "Status of the NAS", "English"),
+        ("en", "When was Plex updated?", "English"),
+        ("en", "I was wondering about Plex", "English"),
+        ("de", "When was Plex updated?", "English"),  # the question decides where it can
+        ("en", "Welche Tonart hat das Sheet?", "German"),
+        ("de", "Plex", None),  # no hint at all: nothing is said, as before
+        ("de", "What is the status of the NAS? Answer in German.", None),
+    ],
+)
+def test_the_report_of_a_check_is_in_the_language_of_the_person(
+    setting: str, question: str, language: str | None
+) -> None:
+    order = SimpleNamespace(
+        goal="", window="24h", result="diagnosis", target="node-a", tools=["host"], brief=""
+    )
+    for task in (
+        chat_tools.task_prompt(question, [], language=setting),
+        chat_tools.order_prompt(order, question, [], "admin", setting),
+    ):
+        if language is None:
+            assert "the language of the question" not in task
+        else:
+            assert f"Write the summary, the claims and the advice in {language}," in task
+
+
+def test_a_check_is_told_the_setting_of_the_person(client: TestClient, world) -> None:
+    client.put("/api/me/language", headers=AUTH, json={"language": "de"})
+    scripted = script_check(client)
+    ask_with(client, new_conv(client), "Status vom NAS", "on")
+    assert "the advice in German," in scripted.calls[0][1]["content"]
+
+
 def test_a_message_in_another_language_is_named_right_before_it() -> None:
     assert "answer in English" in chat.other_language_note("de", "Which key does the sheet have?")
     assert "answer in English" in chat.other_language_note("de", "Has Plex crashed?")
