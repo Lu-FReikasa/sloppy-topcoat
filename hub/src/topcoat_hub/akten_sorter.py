@@ -5,8 +5,11 @@ The chat's own model only suggests a place while a person waits for the answer
 bar of nine in ten (setting ``akten_file_models``) is asked the same question afterwards and files
 the turn. Nobody waits for it:
 
-* it runs only where that model is **already loaded** on a node that background work may use and
-  that does nothing else now. Filing wakes no machine and loads no model;
+* it runs only where that model is **loaded** on a node that background work may use and that does
+  nothing else now. Filing loads no model;
+* a turn that just ended may wake the node whose house model that is (2026-12-22): the node
+  loads the model itself when it comes up. Only a turn that needs the question does, and only at
+  its end: a restart of the hub, a freed place or a node that connects wakes nothing;
 * until such a model is there, the turn keeps the suggestion and waits. A place that frees, or a
   node that connects, starts the waiting turns (:meth:`AktenSorter.kick`; there is no timer);
 * what the person decided stays: a turn filed, moved or undone by hand is never touched, nor one
@@ -14,6 +17,7 @@ the turn. Nobody waits for it:
 * the turns are taken in their order, because a turn usually stays where the one before it is.
 """
 
+import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
@@ -27,9 +31,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub import akten, akten_place
 from topcoat_hub.chat_review import BLOCKED_STATES
 from topcoat_hub.clock import hub_now
-from topcoat_hub.gateway import background_work, spawn
+from topcoat_hub.gateway import GatewayError, asked_by_person, background_work, spawn
 from topcoat_hub.models import Conversation, Message, TurnFiling
 from topcoat_hub.project_base import NotFound
+from topcoat_hub.reaction import emoji_for
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +46,9 @@ TRIES = 3  # then the turn keeps its suggestion
 # the last messages the question sees, each cut: as the routing sees them (chat_engine.answer)
 HISTORY = 4
 HISTORY_CHARS = 300
+# how long a woken node gets to load its house model, and how often that is looked at
+LOAD_SECONDS = 300.0
+LOAD_POLL_SECONDS = 3.0
 
 
 @dataclass
@@ -68,12 +76,14 @@ class AktenSorter:
         self._waiting: dict[int, _Turn] = {}  # by the answer's message id, which is their order
         self._running = False
         self._again = False
+        self._fresh = False  # a turn just ended: the next look may wake a node
         self._stopped = False
 
     def after_turn(self, user_id: uuid.UUID, conversation_id: uuid.UUID, message_id: int) -> None:
         """An answer of the conversation is finished: its turn waits for its place."""
         if self.settings.akten_file_models.strip():
             self._waiting.setdefault(message_id, _Turn(user_id, conversation_id, hub_now()))
+            self._fresh = True
             self.kick()
 
     async def catch_up(self) -> int:
@@ -121,10 +131,13 @@ class AktenSorter:
         try:
             while self._waiting and not self._stopped:
                 self._again = False
+                fresh, self._fresh = self._fresh, False
                 self._drop_old()
                 if not self._waiting:
                     return
                 model = await self._model()
+                if model is None and fresh:
+                    model = await self._woken()
                 if model is None:
                     if self._again:
                         continue
@@ -169,8 +182,52 @@ class AktenSorter:
                     return f"{m['id']}@{entry['node']}"
         return None
 
-    async def _settled(self, model: str, message_id: int, turn: _Turn) -> bool:
-        """Ask for the place of one turn and file it. ``False``: no usable answer, try again."""
+    def _asleep(self) -> list[str]:
+        """``model@node`` of the nodes that hold a measured model loaded as their house model,
+        when background work may use them. Not one whose last wake failed a moment ago."""
+        policy, allowed = self.gateway.policy, self.gateway.background_allowed()
+        return [
+            f"{model}@{node}"
+            for node, model in policy.house.items()
+            if akten.passed_bar(self.settings, model)
+            and policy.keeps_house_loaded(node)
+            and (allowed is None or node in allowed)
+            and not self.gateway.wake_failed_lately(node)
+        ]
+
+    async def _woken(self) -> str | None:
+        """Wake a sleeping node for the turns that need the question, and wait until its house
+        model is loaded and free. ``None``: there is none, it did not come, or it has other work
+        (the place that frees starts the turns then)."""
+        needed = False
+        for message_id, turn in list(self._waiting.items()):
+            question = await self._question(message_id, turn)
+            if question is None:
+                self._waiting.pop(message_id, None)
+            elif emoji_for(question[0]) is None:  # a mere "thanks" waits for the next occasion
+                needed = True
+        if not needed:
+            return None
+        for requested in self._asleep():
+            if not await self.gateway.offline_nodes(requested):
+                continue  # it is up: busy, in a game or still loading
+            try:
+                with asked_by_person():  # the person's turn, not a timer
+                    await self.gateway.route(requested)
+            except GatewayError as exc:
+                log.info("akten: %s was not woken (%s)", requested, exc.code)
+                continue
+            deadline = asyncio.get_running_loop().time() + LOAD_SECONDS
+            while not self._stopped:
+                model = await self._model()
+                if model is not None or asyncio.get_running_loop().time() >= deadline:
+                    return model
+                await asyncio.sleep(LOAD_POLL_SECONDS)
+        return None
+
+    async def _question(self, message_id: int, turn: _Turn) -> tuple[str, str, akten.Desk] | None:
+        """What the model is asked for this turn: the message, the turns before it and the places.
+        ``None``: nothing to ask (it is settled, gone, or the person has no place yet)."""
         user_id, conversation_id = turn.user_id, turn.conversation_id
         async with self.sm() as db:
             row = await db.scalar(
@@ -179,14 +236,20 @@ class AktenSorter:
                 )
             )
             if row is not None and akten.is_decided(row):
-                return True
+                return None
             said = await _said(db, user_id, conversation_id, message_id)
             if said is None:
-                return True  # the conversation or the message is gone
+                return None  # the conversation or the message is gone
             desk = await akten.desk(db, user_id, conversation_id, before=message_id)
-        if not desk.keys:
+        return (*said, desk) if desk.keys else None
+
+    async def _settled(self, model: str, message_id: int, turn: _Turn) -> bool:
+        """Ask for the place of one turn and file it. ``False``: no usable answer, try again."""
+        user_id, conversation_id = turn.user_id, turn.conversation_id
+        question = await self._question(message_id, turn)
+        if question is None:
             return True
-        text, history = said
+        text, history, desk = question
         answer = await akten_place.ask(self.gateway, model, text, history, desk)
         if answer is None:
             return False
