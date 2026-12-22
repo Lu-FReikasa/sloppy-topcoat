@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH, TEST_DB_URL
-from tests.test_chat_tools import ask_with, world  # noqa: F401 - the fixture
+from tests.test_chat_tools import ask_with, script_check, world  # noqa: F401 - the fixture
 from tests.test_project_queue import QueueFake
 from tests.users import make_user
 from topcoat_hub import akten, akten_place, secretary
@@ -857,3 +857,32 @@ async def test_what_the_person_filed_while_the_answer_was_written_stays(
         [filing] = _filings(client, conv)
         assert (filing["state"], filing["by"]) == ("filed", "person")
         assert filing["project_id"] == str(media.id)
+
+
+async def test_a_turn_that_looked_something_up_waits_under_its_first_message(
+    client: TestClient,
+    world,  # noqa: F811
+    store: ProjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live 2026-12-22: "I'll take a look" is a message of its own, the answer another one. The
+    turn's place hangs on the first; the last one was given to the sorter, which dropped it."""
+    client.app.state.settings.secretary_routing = True
+    await _shelf(store)
+    script_check(client)
+    look = secretary.Route("look", topic="Why did web stop")
+    _routing(monkeypatch, lambda d: (_answer(d, "Backup F"), look))
+    given: list[int] = []
+    monkeypatch.setattr(
+        client.app.state.akten_sorter,
+        "after_turn",
+        lambda _user, _conv, message: given.append(message),
+    )
+    conv = _chat(client)
+    status, events, _ = ask_with(client, conv, "Prüf mal meine Container")
+    assert status == 200 and any(e == "tools_done" for e, _ in events)
+    [filing] = _filings(client, conv)
+    messages = client.get(f"/api/conversations/{conv}", headers=AUTH).json()["messages"]
+    said = [m["id"] for m in messages if m["role"] == "assistant"]
+    assert len(said) > 1  # the look and the answer
+    assert given == [filing["message_id"]] == said[:1]

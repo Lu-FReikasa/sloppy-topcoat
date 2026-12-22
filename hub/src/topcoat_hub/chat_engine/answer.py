@@ -1687,7 +1687,7 @@ async def _launch(
         run,
         body,
         save=lambda r, text: _save_partial(request, user, turn, text),
-        finalize=lambda r: _settle(request, user, turn, r),
+        finalize=lambda r: _end_run(request, user, turn, r),
     )
     return run
 
@@ -1712,6 +1712,21 @@ async def _save_partial(request: Request, user: CurrentUser, turn: Turn, text: s
             .values(content=prefix + text)
         )
         await db.commit()
+
+
+async def _end_run(
+    request: Request, user: CurrentUser, turn: Turn, run: AnswerRun
+) -> dict[str, Any] | None:
+    """The last message in its final state, and the turn waits for its place (D138 step 5): a
+    measured model files it when it is free. The turn is known by its first message
+    (``run_key``); an answer that looks something up ends with another one."""
+    message = await _settle(request, user, turn, run)
+    state = services(request)
+    failed = message is not None and message.get("status") == "error"
+    own = turn.application == "chat" and turn.continues is None and not turn.from_hub
+    if turn.run_key and own and not failed and state.settings.secretary_routing:
+        state.akten_sorter.after_turn(user.uuid, turn.conversation_id, turn.run_key)
+    return message
 
 
 async def _settle(
@@ -1742,16 +1757,6 @@ async def _settle(
             )
             await db.commit()
             await db.refresh(row)
-        state = services(request)
-        if (
-            turn.application == "chat"
-            and turn.continues is None
-            and not turn.from_hub
-            and row.status != "error"
-            and state.settings.secretary_routing
-        ):
-            # a measured model gives the turn its place when it is free (D138 step 5)
-            state.akten_sorter.after_turn(user.uuid, turn.conversation_id, row.id)
         return message_view(row)
 
 
