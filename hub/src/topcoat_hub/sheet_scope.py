@@ -33,8 +33,6 @@ from topcoat_hub.sheets.store import By, SheetStore
 DAYS = 30
 SHEET_SCOPE = "sheet_scope"  # the proposal kind
 CAPABILITY = "sheets.scope"  # the name the card and the model use
-NONCE = "sheet_scope"  # the card nonce of the click in Settings; its target is NONCE_TARGET
-NONCE_TARGET = "sheets"
 MAX_ASK = 600  # a longer message carries more than a request (pasted text)
 
 DESCRIPTION = (
