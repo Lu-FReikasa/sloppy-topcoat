@@ -45088,6 +45088,8 @@
       "name": "number",
       "required": true,
       "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
        "title": "Number",
        "type": "integer"
       }
@@ -45099,6 +45101,7 @@
       "schema": {
        "anyOf": [
         {
+         "maximum": 2147483647,
          "minimum": 1,
          "type": "integer"
         },
@@ -45155,6 +45158,8 @@
       "name": "number",
       "required": true,
       "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
        "title": "Number",
        "type": "integer"
       }

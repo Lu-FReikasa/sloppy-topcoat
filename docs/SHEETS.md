@@ -36,7 +36,8 @@ key (maintainer decision on #617: keep it in the web until setlists grow). `setl
 as the GUI sends it; the hub does not resolve it. The hub uses the same grouping in one place only
 (`store.song_key`): when a sheet is deleted, setlist items that name it move to the newest other version
 of its song. The items of a song's last version stay on it while it is in the trash (the setlist shows
-"Sheet in the trash" and skips it) and go only when it is deleted for good.
+"Sheet in the trash" and skips it) until a version of the song comes back or a new one is added, which they
+then play. They go only when the song's last sheet is deleted for good.
 
 **History and trash.** Not to be confused with the versions above, which are sheets of their own: the
 history is the texts *one* sheet had. The GUI calls it "History" ("Verlauf") and its entries "No. 3".

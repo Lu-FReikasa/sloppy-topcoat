@@ -93,6 +93,21 @@ describe("Setlists", () => {
     await waitFor(() => expect(loads).toHaveBeenCalledTimes(2));
   });
 
+  it("reads the setlists again with the sheets: a deleted or restored one moves items on the hub", async () => {
+    let items: SetlistItem[] = [{ sheet_id: "gone", newest: false }];
+    const gig = (): Setlist => ({ id: "L1", name: "Gig", items, updated_at: null, created_at: null });
+    const api = { setlists: () => Promise.resolve({ setlists: [gig()] }) } as unknown as ApiClient;
+    window.localStorage.setItem("topcoat.sheets.setlist", "L1");
+    const page = (list: SheetSummary[]) => (
+      <Setlists api={api} list={list} onOpen={() => undefined} onPlay={() => undefined} onPrint={() => undefined} onError={() => undefined} />
+    );
+    const { rerender } = render(page([]));
+    expect((await screen.findByTestId("setlist-items")).textContent).toMatch(/Sheet (in the trash|im Papierkorb)/);
+    items = [{ sheet_id: "a", newest: false }];
+    rerender(page([sheet("a", "Song A")]));
+    expect(await screen.findByRole("link", { name: "Song A" })).toBeTruthy();
+  });
+
   it("a sorted or searched view keeps the stored order and plays from the song's own position", async () => {
     // the evening's order: 1 Zebra (Alpha Band), 2 Moon (Beta Band), 3 Apple (Beta Band)
     const list = [sheet("z", "Zebra Song", "Alpha Band"), sheet("m", "Moon Song", "Beta Band"), sheet("p", "Apple Song", "Beta Band")];

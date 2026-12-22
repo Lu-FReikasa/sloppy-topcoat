@@ -199,6 +199,11 @@ def test_a_change_is_seen_as_a_diff_and_restored(client: TestClient) -> None:
     assert [v["number"] for v in versions] == [4, 3, 2, 1]
     assert (versions[0]["author"], versions[0]["restored_from"]) == ("restore", 1)
     assert _version(client, sid, 4)["chordpro"] == _version(client, sid, 1)["chordpro"]
+    for number, against in ((9, 1), (1, 9)):  # no such version
+        url = f"/api/sheets/{sid}/history/{number}?against={against}"
+        assert client.get(url, headers=AUTH).status_code == 404
+    for url in (f"history/{2**31}", f"history/1?against={2**31}"):  # more than the column holds
+        assert client.get(f"/api/sheets/{sid}/{url}", headers=AUTH).status_code == 422
     # what it already says is not written again
     r = client.post(f"/api/sheets/{sid}/history/1/restore", headers=AUTH, json={"base_version": 4})
     assert r.json()["version"] == 4 and len(_history(client, sid)) == 4
@@ -296,6 +301,26 @@ def test_a_setlist_plays_whichever_version_of_the_song_comes_back(client: TestCl
     assert _items(client, setlist) == [b]
     assert client.post(f"/api/sheets/trash/{a}/restore", headers=AUTH).status_code == 200
     assert _items(client, setlist) == [a]
+
+
+def test_a_song_keeps_its_place_in_a_setlist_while_any_sheet_of_it_is_left(
+    client: TestClient,
+) -> None:
+    song = SONG.replace("Probe", f"Left {uuid.uuid4().hex[:6]}")
+    a, b = _create(client, song)["id"], _create(client, song)["id"]
+    setlist = client.post(
+        "/api/sheets/setlists", headers=AUTH, json={"name": "Gig", "items": [{"sheet_id": a}]}
+    ).json()["id"]
+    for sid in (a, b):
+        client.delete(f"/api/sheets/{sid}", headers=AUTH)
+    assert _items(client, setlist) == [b]
+    # one of the two goes for good: the other can still come back, so the place waits on it
+    assert client.delete(f"/api/sheets/trash/{b}", headers=AUTH).status_code == 204
+    assert _items(client, setlist) == [a]
+    # the song pasted again is played, not "in the trash"; another song's place stays
+    assert _items(client, setlist) == [a] and _create(client)["id"] not in _items(client, setlist)
+    new = _create(client, song)["id"]
+    assert _items(client, setlist) == [new]
 
 
 def test_a_sheet_is_deleted_for_good_only_from_the_trash(client: TestClient) -> None:

@@ -184,6 +184,8 @@ class SheetStore:
         report_id: uuid.UUID | None = None,
         by: By = By(),
     ) -> SheetRow:
+        """A new sheet, its version 1. A setlist whose sheet of this song is in the trash plays
+        the new one."""
         _check_instrument(instrument)
         sheet = read(text, fmt, title, artist)
         row = SheetRow(
@@ -197,6 +199,7 @@ class SheetStore:
         )
         self._store(row, sheet)
         await self._save(row, by)
+        await self._take_items(row)
         return row
 
     async def update(
@@ -332,27 +335,36 @@ class SheetStore:
         name another deleted version of its song play this one."""
         row = await self.get(sheet_id, lock=True, trashed=True)
         row.deleted_at = None
-        key = song_key(row.title, row.artist)
-        same = [s.id for s in await self.trash() if song_key(s.title, s.artist) == key]
-        await self._move_items(same, row.id)
+        await self._take_items(row)
         await self.db.flush()
         return row
 
     async def purge(self, sheet_id: uuid.UUID) -> None:
-        """Delete a sheet of the trash for good, with its history and its places in setlists."""
+        """Delete a sheet of the trash for good, with its history. Its places in setlists go to
+        another version of the song, if need be one in the trash; else they go with it."""
         row = await self.get(sheet_id, lock=True, trashed=True)
-        await self._hand_on_items(row)
+        if not await self._hand_on_items(row):
+            await self._hand_on_items(row, await self.trash())
         await self.db.delete(row)
         await self.db.flush()
 
-    async def _hand_on_items(self, row: SheetRow) -> None:
-        key = song_key(row.title, row.artist)
-        others = [
-            s for s in await self.sheets() if s.id != row.id and song_key(s.title, s.artist) == key
-        ]
+    async def _hand_on_items(self, row: SheetRow, among: Sequence[SheetRow] | None = None) -> bool:
+        """Setlist items of ``row`` go to the newest other version of its song ``among`` these
+        sheets (left out: the ones not in the trash); whether there is one."""
+        others = self._same_song(row, await self.sheets() if among is None else among)
         if others:
             newest = max(others, key=lambda s: (s.created_at, str(s.id)))
             await self._move_items([row.id], newest.id)
+        return bool(others)
+
+    async def _take_items(self, row: SheetRow) -> None:
+        """Setlist items that name a version of this song in the trash play ``row``."""
+        await self._move_items([s.id for s in self._same_song(row, await self.trash())], row.id)
+
+    @staticmethod
+    def _same_song(row: SheetRow, among: Sequence[SheetRow]) -> list[SheetRow]:
+        key = song_key(row.title, row.artist)
+        return [s for s in among if s.id != row.id and song_key(s.title, s.artist) == key]
 
     async def _move_items(self, from_ids: Sequence[uuid.UUID], to_id: uuid.UUID) -> None:
         if from_ids:
