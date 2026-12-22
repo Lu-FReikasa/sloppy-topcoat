@@ -2060,6 +2060,14 @@
       "close": "Close"
     }
   },
+  "origins": {
+    "live": "Checked just now",
+    "doc": "From the knowledge base",
+    "notes": "From your notes",
+    "web": "From the web",
+    "assumption": "Assumed, not checked",
+    "more": "+{{n}} more"
+  },
   "export": {
     "copy": "Copy as Markdown",
     "download": "Download .md",
