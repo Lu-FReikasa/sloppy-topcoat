@@ -1521,11 +1521,15 @@ EARLIER_TASK_CHARS = 2500  # what a new check is told about it
 
 
 async def earlier_check(
-    sessionmaker: async_sessionmaker[AsyncSession], user_id: uuid.UUID, conversation_id: Any
+    sessionmaker: async_sessionmaker[AsyncSession],
+    user_id: uuid.UUID,
+    conversation_id: Any,
+    *,
+    before: int | None = None,
 ) -> CheckResult | None:
-    """The newest check of this conversation that left evidence, or None. A follow-up question
-    ("in welchem Format?") was answered from the earlier answer's text alone (live 2026-11-10/11):
-    the files that check had read were no longer in the prompt."""
+    """The newest check of this conversation (before the message ``before``) that left evidence, or
+    None. A follow-up question ("in welchem Format?") was answered from the earlier answer's text
+    alone (live 2026-11-10/11): the files that check had read were no longer in the prompt."""
     from sqlalchemy import select
 
     from topcoat_hub.models import Message
@@ -1540,6 +1544,7 @@ async def earlier_check(
                     Message.conversation_id == conversation_id,
                     Message.user_id == user_id,
                     Message.agent_task_id.is_not(None),
+                    *([Message.id < before] if before is not None else []),
                 )
                 .order_by(Message.id.desc())
                 .limit(3)
