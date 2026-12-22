@@ -3122,6 +3122,15 @@ async def _local_result(
         return f"not retrieved: {exc.message}"
 
 
+def _language_line(turn: Turn) -> str:
+    """The language of the question, named right before it when it is not the person's own; a
+    language the person asked for, in their instructions or earlier in the chat, stands."""
+    said = [text for role, text in turn.history if role == "user"]
+    return chat.other_language_note(
+        turn.language, turn.last_user_text, [turn.user_prompt or "", *said]
+    )
+
+
 async def _local_answer(
     request: Request,
     user: CurrentUser,
@@ -3158,7 +3167,8 @@ async def _local_answer(
     notes = await _brief_block(request, user, turn) + chat.notes_context(
         [n.prompt_line() for n in recalled]
     )
-    prompt = chat.build_prompt(system, turn.history, budget, notes + chat.check_context(block))
+    notes += chat.check_context(block) + _language_line(turn)
+    prompt = chat.build_prompt(system, turn.history, budget, notes)
     payload: dict[str, Any] = {
         "model": turn.requested,
         "messages": prompt.messages,
@@ -3525,8 +3535,7 @@ async def _checked_answer(
             cap = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
             notes = turn.segment_block[:cap] + notes
         notes = review + notes
-        notes += chat.check_context(block)
-        notes += chat.other_language_note(turn.language, turn.last_user_text)
+        notes += chat.check_context(block) + _language_line(turn)
         prompt = chat.build_prompt(system, turn.history, budget, notes)
         payload: dict[str, Any] = {
             "model": turn.requested,

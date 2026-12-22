@@ -386,10 +386,68 @@ def test_the_task_of_a_check_names_the_language_of_the_question() -> None:
 
 def test_a_message_in_another_language_is_named_right_before_it() -> None:
     assert "answer in English" in chat.other_language_note("de", "Which key does the sheet have?")
+    assert "answer in English" in chat.other_language_note("de", "Has Plex crashed?")
     assert "answer in German" in chat.other_language_note("en", "Welche Tonart hat das Sheet?")
+    assert "answer in German" in chat.other_language_note("en", "Was macht Plex?")
     # nothing to say in the person's own language, or when the words leave it open
     assert chat.other_language_note("de", "Welche Tonart hat das Sheet?") == ""
     assert chat.other_language_note("de", "docker ps") == ""
+
+
+@pytest.mark.parametrize(
+    ("setting", "question"),
+    [
+        ("de", "Status vom NAS"),
+        ("de", "Check mal Plex"),
+        ("de", "Backup Do 14 Uhr"),
+        ("de", "Fehler: connection refused with status 1"),
+        ("de", "Such das Lied What a Wonderful World"),
+        ("de", "Spiel The Wall"),
+        ("en", "When was Plex updated?"),
+        ("en", "I was wondering about Plex"),
+        ("en", "Did a disk die last night?"),
+        ("en", "Find MIT licensed projects"),
+        ("en", "List songs by Motörhead"),
+    ],
+)
+def test_a_word_both_languages_use_never_names_the_wrong_one(setting: str, question: str) -> None:
+    assert chat.other_language_note(setting, question) == ""
+
+
+def test_a_language_the_person_asked_for_stands() -> None:
+    question = "What is the status of the NAS?"
+    assert chat.other_language_note("de", question)
+    assert chat.other_language_note("de", f"{question} Answer in German.") == ""
+    assert chat.other_language_note("de", question, ["Antworte immer auf Deutsch."]) == ""
+
+
+def test_the_answer_after_a_look_is_told_the_language_of_the_question(
+    client: TestClient, world
+) -> None:
+    _, _, model = world
+    client.put("/api/me/language", headers=AUTH, json={"language": "de"})
+    script_check(client)
+    line = "(The next message is in English: answer in English.)\n"
+    question = "What is wrong with web?"
+    ask_with(client, new_conv(client), question, "on")
+    assert sent_messages(model)[-1]["content"].endswith(line + question)
+    # the person asked for German earlier in the chat: that stands
+    conv = new_conv(client)
+    ask_with(client, conv, "Please always answer in German.", "off")
+    ask_with(client, conv, question, "on")
+    last = sent_messages(model)[-1]["content"]
+    assert last.endswith(question) and line not in last
+
+
+def test_the_answer_after_the_hubs_own_read_is_told_it_too(client: TestClient, world) -> None:
+    _, _, model = world
+    client.put("/api/me/language", headers=AUTH, json={"language": "de"})
+    model.tool_call_fn = lambda _req: {"__name": "node_state", "what": "nodes"}
+    question = "How are my machines doing?"
+    ask_with(client, new_conv(client), question)
+    last = sent_messages(model)[-1]["content"]
+    assert "[E1] node_state (live)" in last
+    assert last.endswith("(The next message is in English: answer in English.)\n" + question)
 
 
 # --- doubt, a slow stand-in machine ----------------------------------------------------------
