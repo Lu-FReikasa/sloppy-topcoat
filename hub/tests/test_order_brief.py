@@ -128,7 +128,15 @@ def test_the_message_after_the_questions_goes_on_with_the_order() -> None:
         assert found is not None, reply
         assert (found.to, found.said) == ("dev", "Mach das Theme schöner")
         assert found.questions == ("Welche Animationen?", "Welche Farben?")
-    for reply in ("Vergiss es", "nein, lass gut sein", "stop", "Wie spät ist es?"):
+    for reply in (
+        "Vergiss es",
+        "nein, lass gut sein",
+        "stop",
+        "Wie spät ist es?",
+        "Vergiss es, hat sich erledigt",
+        "Never mind, thanks",
+        "nein danke",
+    ):
         assert open_order(_talk(reply), LEADS) is None, reply
     assert open_order([("user", "a"), ("assistant", "Hallo"), ("user", "ja")], LEADS) is None
 
