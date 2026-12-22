@@ -31,6 +31,7 @@ from topcoat_hub.models import ProjectMandate, ProjectNode, User
 from topcoat_hub.project_base import Invalid, ProjectError
 from topcoat_hub.project_events import SYSTEM, Actor
 from topcoat_hub.project_store import ProjectStore
+from topcoat_hub.sheet_proposals import SHEET_ORDER
 
 # the grant that allows a request to each application
 ACTION_OF = {"research": "request_report", "dev": "request_report", "admin": "read_released"}
@@ -100,6 +101,8 @@ def request_prompt(project_ref: str, node: ProjectNode) -> str:
             "dev.message.send (reply_to as above): the summary, the branch, and for each point of "
             "the acceptance whether it is met. Do not claim what you did not run."
         )
+    elif app == "sheets":  # answered with a change, never with a message that says it is made
+        lines.append(SHEET_ORDER)
     elif app in ANSWERING:
         lines.append(
             f"When you are done, answer with {app}.message.send (reply_to as above): your summary, "

@@ -369,26 +369,26 @@
   },
   "hostRead": {
     "heading": "Dateien auf diesem Rechner lesen",
-    "intro": "Die Ordner, aus denen der Assistent auf diesem Rechner Dateien lesen darf. Er kann sie auflisten und Textdateien lesen, Passwörter und Schlüssel sind verdeckt, und er schreibt nie. Nichts ist lesbar, bevor Sie hier einen Ordner speichern. Dateien, die nach Geheimnissen aussehen (Schlüssel, .env-Dateien, Zugangsdaten, Browserprofile), bleiben auch innerhalb eines Ordners gesperrt. Der Node liest mit den Rechten seines eigenen Dienstkontos: Was dieses Konto nicht lesen darf, bleibt unlesbar, bis Sie das Recht auf dem Rechner vergeben (siehe Node-Installationsanleitung, Abschnitt 10a).",
+    "intro": "Die Ordner, aus denen der Assistent auf diesem Rechner Dateien lesen darf. Er kann sie auflisten und Textdateien lesen, Passwörter und Schlüssel sind verdeckt, und er schreibt nie. Nichts ist lesbar, bevor du hier einen Ordner speicherst. Dateien, die nach Geheimnissen aussehen (Schlüssel, .env-Dateien, Zugangsdaten, Browserprofile), bleiben auch innerhalb eines Ordners gesperrt. Der Node liest mit den Rechten seines eigenen Dienstkontos: Was dieses Konto nicht lesen darf, bleibt unlesbar, bis du das Recht auf dem Rechner vergibst (siehe Node-Installationsanleitung, Abschnitt 10a).",
     "none": "Kein Ordner ist freigegeben: Der Assistent kann auf diesem Rechner keine Datei lesen.",
     "remove": "{{path}} entfernen",
     "removeShort": "Entfernen",
     "addLabel": "Ordner freigeben (absoluter Pfad)",
     "add": "Hinzufügen",
-    "suggestions": "Vorschläge (nichts ist freigegeben, bevor Sie speichern):",
+    "suggestions": "Vorschläge (nichts ist freigegeben, bevor du speicherst):",
     "suggest": {
       "logs": "Logordner von Topcoat selbst"
     },
-    "profileNote": "Der Profilordner eines Benutzers bleibt gesperrt, solange Sie nicht gezielt einen seiner Ordner hinzufügen.",
-    "profileWarning": "Das ist ein ganzes Benutzerprofil (Browserdaten, Schlüssel, Post). Wählen Sie nach Möglichkeit einen Unterordner.",
+    "profileNote": "Der Profilordner eines Benutzers bleibt gesperrt, solange du nicht gezielt einen seiner Ordner hinzufügst.",
+    "profileWarning": "Das ist ein ganzes Benutzerprofil (Browserdaten, Schlüssel, Post). Wähle nach Möglichkeit einen Unterordner.",
     "save": "Ordner speichern",
-    "saveNote": "Das Speichern eines Ordners erlaubt für diesen Node auch Capability-Aufrufe (capability.invoke), die die beiden Lesefunktionen brauchen. Entfernen Sie alle Ordner, um das Lesen wieder auszuschalten.",
+    "saveNote": "Das Speichern eines Ordners erlaubt für diesen Node auch Capability-Aufrufe (capability.invoke), die die beiden Lesefunktionen brauchen. Entferne alle Ordner, um das Lesen wieder auszuschalten.",
     "saved": "Gespeichert. Der Node übernimmt die Änderung beim nächsten Melden.",
     "problem": {
-      "empty": "Geben Sie einen Ordner ein.",
-      "notAbsolute": "Verwenden Sie einen absoluten Pfad wie /var/log/app oder C:\\ProgramData\\app.",
+      "empty": "Gib einen Ordner ein.",
+      "notAbsolute": "Nimm einen absoluten Pfad wie /var/log/app oder C:\\ProgramData\\app.",
       "unc": "Netzwerkpfade (UNC) und Gerätepfade werden nicht angenommen.",
-      "filesystemRoot": "Ein ganzes Laufwerk oder die Wurzel des Dateisystems kann nicht freigegeben werden; nennen Sie einen Ordner.",
+      "filesystemRoot": "Ein ganzes Laufwerk oder die Wurzel des Dateisystems kann nicht freigegeben werden; nenne einen Ordner.",
       "dots": "Ein Pfad mit .- oder ..-Segmenten wird nicht angenommen.",
       "stream": "Ein Pfad mit Doppelpunkt nach dem Laufwerksbuchstaben (ein Datenstrom) wird nicht angenommen.",
       "tooLong": "Der Pfad ist zu lang (höchstens 512 Zeichen).",
@@ -402,9 +402,9 @@
       "plexPlaceholder": "/…/Plug-in Support/Databases/com.plexapp.plugins.library.db",
       "jellyfinPlaceholder": "/…/data/jellyfin.db",
       "save": "Datenbanken speichern",
-      "saveNote": "Das Speichern einer Datei schaltet media.history für diesen Node ein und erlaubt auch Capability-Aufrufe (capability.invoke), die es braucht. Leeren Sie beide Felder, um es auszuschalten.",
+      "saveNote": "Das Speichern einer Datei schaltet media.history für diesen Node ein und erlaubt auch Capability-Aufrufe (capability.invoke), die es braucht. Leere beide Felder, um es auszuschalten.",
       "problem": {
-        "notFile": "Verwenden Sie den absoluten Linux-Pfad der Datenbankdatei, beginnend mit /.",
+        "notFile": "Nimm den absoluten Linux-Pfad der Datenbankdatei, beginnend mit /.",
         "unc": "Netzwerkpfade (UNC) und Gerätepfade werden nicht angenommen.",
         "dots": "Ein Pfad mit .- oder ..-Segmenten wird nicht angenommen.",
         "tooLong": "Der Pfad ist zu lang (höchstens 512 Zeichen).",
@@ -412,7 +412,7 @@
       }
     },
     "windowsHeading": "Windows-Prüfungen",
-    "windowsHint": "Ereignisprotokoll, Dienste, Treiber, Datenträger, Netzwerk, Autostart und mehr: feste Nur-Lese-Skripte des Node. Niemand kann ihm einen Befehl mitgeben. Aus, bis Sie sie einschalten.",
+    "windowsHint": "Ereignisprotokoll, Dienste, Treiber, Datenträger, Netzwerk, Autostart und mehr: feste Nur-Lese-Skripte des Node. Niemand kann ihm einen Befehl mitgeben. Aus, bis du sie einschaltest.",
     "windowsToggle": "Windows-Lesechecks (windows.*) für diesen Node einschalten"
   },
   "config": {
@@ -537,7 +537,7 @@
     },
     "problem": {
       "release": "Die Version hat die Form b11223.",
-      "emptyModel": "Benennen Sie jeden Modelleintrag oder entfernen Sie ihn.",
+      "emptyModel": "Benenne jeden Modelleintrag oder entferne ihn.",
       "emptyRule": "Ein überwachtes Programm hat keinen Wert.",
       "duplicate": "Das Modell {{model}} steht doppelt drin."
     }
@@ -3478,7 +3478,7 @@
     "filed": "In der Bibliothek: {{ids}}",
     "palette": "Block hinzufügen",
     "add": "Block hinzufügen: {{kind}}",
-    "addHint": "Klicken fügt ihn nach dem gewählten Block ein; ziehen Sie ihn an eine Stelle zwischen Blöcken",
+    "addHint": "Klicken fügt ihn nach dem gewählten Block ein; zieh ihn an eine Stelle zwischen Blöcken",
     "selected": "Gewählter Block",
     "moveUp": "Hoch",
     "moveDown": "Runter",
@@ -3489,7 +3489,7 @@
     "undo": "Rückgängig",
     "keys": "Tasten auf einem Block: Alt+Hoch oder Runter verschiebt ihn, Alt+Rechts steckt ihn in den Block davor, Alt+Links holt ihn heraus, Strg+D verdoppelt, Entf entfernt. Eine Verschiebung, die eine Variable vor ihrer Entstehung oder mit falschem Typ läse, wird abgelehnt.",
     "refused": "Nicht ausgeführt: {{why}}",
-    "noSelection": "Klicken Sie einen Block an (oder gehen Sie mit Tab hin), um seine Felder zu ändern.",
+    "noSelection": "Klick einen Block an (oder geh mit Tab hin), um seine Felder zu ändern.",
     "block": "Block: {{kind}}",
     "unset": "nicht gesetzt",
     "pick": "Welches Modell",
@@ -3644,11 +3644,22 @@
     "noModels": "kein Modell im Pool",
     "suggest": "Vorschlag: {{model}} auf {{node}} antwortet besser ({{score}} % in den allgemeinen Suiten, {{current}}, das Anwendungen ohne eigene Einstellung jetzt nutzen, hat {{currentScore}} %).",
     "suggestUnrated": "Vorschlag: {{model}} auf {{node}} ({{score}} % in den allgemeinen Suiten); {{current}}, das Anwendungen ohne eigene Einstellung jetzt nutzen, ist nicht vollständig bewertet.",
-    "suggestHint": "Legen Sie es für eine Anwendung in der Tabelle der Anwendungen fest.",
+    "suggestHint": "Leg es für eine Anwendung in der Tabelle der Anwendungen fest.",
     "setting": "Einstellung",
     "useFor": "Nutzen für {{function}}",
     "giveBack": "Schlichtes Modell für {{function}}",
-    "inUse": "in Gebrauch für {{function}}"
+    "inUse": "in Gebrauch für {{function}}",
+    "suite": {
+      "answer": "Kurze Antworten",
+      "json": "Feste Form (JSON)",
+      "review": "Falsche Aussage erkennen",
+      "instruct": "Anweisungen befolgen",
+      "reason": "Rechnen und Schließen",
+      "context": "Fakten in langem Text",
+      "tools": "Werkzeug wählen und ausfüllen",
+      "german": "Deutsch",
+      "review2": "Feine Fehler erkennen"
+    }
   },
   "measurements": {
     "title": "Alltagsmessungen",
@@ -3694,7 +3705,7 @@
       "background": "Hintergrund"
     },
     "kindHint": {
-      "answer": "Die Antwort, die Sie im Chat lesen.",
+      "answer": "Die Antwort, die du im Chat liest.",
       "work": "Längere Arbeit, die im Hintergrund läuft. Noch nicht eigens gekennzeichnet.",
       "second_look": "Ein zweites Modell liest die Antworten des Chats.",
       "background": "Zusammenfassungen, Pflege des Gedächtnisses, Notizen."
@@ -3784,7 +3795,7 @@
   },
   "secondLook": {
     "title": "Wie der zweite Blick die Antworten beurteilt hat",
-    "hint": "Ein zweites Modell liest die Antworten des Chats. Hier sehen Sie für die letzten {{days}} Tage, wie oft es nichts fand (grün), etwas Kleines (orange) oder etwas Falsches (rot), je Anwendung und Modell. Nur Zahlen. Der Hub wechselt wegen ihnen nie ein Modell.",
+    "hint": "Ein zweites Modell liest die Antworten des Chats. Hier siehst du für die letzten {{days}} Tage, wie oft es nichts fand (grün), etwas Kleines (orange) oder etwas Falsches (rot), je Anwendung und Modell. Nur Zahlen. Der Hub wechselt wegen ihnen nie ein Modell.",
     "none": "Keine zweiten Blicke in diesem Zeitraum.",
     "looks": "Blicke",
     "green": "Grün",
@@ -5201,18 +5212,21 @@
     "refile": "Anders ablegen",
     "suggested": "Gehört zu {{place}}?",
     "fileHere": "Hier ablegen",
-    "otherAkte": "Andere Akte …",
+    "otherAkte": "Woanders …",
     "notFiled": "Nicht abgelegt",
     "file": "Ablegen …",
-    "choose": "Akte wählen",
-    "noAkte": "Keine Akte",
+    "choose": "Ort wählen",
+    "noAkte": "Nirgends",
     "cancel": "Abbrechen",
     "newAkte": "Neue Akte?",
     "title": "Titel",
     "ablage": "Ablage",
     "create": "Anlegen",
     "notNow": "Nicht jetzt",
-    "failed": "Das hat nicht geklappt. Versuch es noch einmal."
+    "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
+    "undo": "Rückgängig",
+    "areas": "Ablagen",
+    "cases": "Offene Akten"
   },
   "fileAccess": {
     "title": "Zugriff",
