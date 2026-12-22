@@ -10,7 +10,7 @@ from tests.conftest import AUTH, TEST_DB_URL
 from tests.fakenode import FakeNode, eventually, pair, tools_inventory
 from tests.users import make_user
 from topcoat_hub import infra_map, infra_map_service, machines
-from topcoat_hub.infra_map import NodeFacts
+from topcoat_hub.infra_map import NodeFacts, mac_of
 
 SWITCH, AP = "AA-BB-CC-DD-EE-01", "AA-BB-CC-DD-EE-02"
 
@@ -199,6 +199,14 @@ def test_a_controller_that_runs_on_a_machine_leaves_it_its_place() -> None:
     m = build([client_row(mac, 5, ip="10.0.0.5")], nodes=[node], topology=topology)
     assert m["by"]["m:alpha"]["links"][0]["port"] == 5
     assert m["by"]["d:11:22:33:44:55:66"]["host"] == "m:alpha"
+    # a machine without a node, found by its name
+    setting = {"machines": [{"key": "nas", "name": "NAS"}]}
+    m = build([client_row(mac, 5, name="nas")], setting, topology=topology)
+    assert (m["by"]["m:nas"]["links"][0]["port"], m["by"]["m:nas"]["macs"]) == (5, [mac_of(mac)])
+    assert m["by"]["d:11:22:33:44:55:66"]["host"] == "m:nas"
+    # any other name leaves it an entry of its own
+    m = build([client_row(mac, 5, name="oc200")], setting, topology=topology)
+    assert m["by"]["d:11:22:33:44:55:66"]["links"][0]["port"] == 5
 
 
 @pytest.mark.parametrize("junk", [None, {}, {"devices": "x", "ports": [1]}, {"devices": [{}]}])

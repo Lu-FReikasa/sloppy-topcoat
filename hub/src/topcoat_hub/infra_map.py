@@ -207,6 +207,14 @@ def _uplinks(b: _Build, topology: Any) -> None:
         _connect(entry, b.link(to, _int(up.get("port")), speed_mbit=speed))
 
 
+def _leave_card(b: _Build, mac: str, machine: Entry) -> None:
+    """A controller with a machine's address is a program on it: the card is the machine's."""
+    device = b.by_mac.get(mac)
+    if device is not None and device.kind == "controller":
+        device.host, device.inferred = machine.id, True
+        b.by_mac[mac] = machine
+
+
 def _machines(
     b: _Build, view: dict[str, Any], nodes: dict[str, NodeFacts], seen: set[str]
 ) -> dict[str, Entry]:
@@ -226,11 +234,7 @@ def _machines(
             machine=m["key"],
         )
         for mac in entry.macs:
-            device = b.by_mac.get(mac)
-            if device is not None and device.kind == "controller":
-                # the controller is a program on this machine: the network card is the machine's
-                device.host, device.inferred = entry.id, True
-                b.by_mac[mac] = entry
+            _leave_card(b, mac, entry)
         b.add(entry)
         if not seen.intersection(entry.macs):  # one seen by its card is never found by a name too
             names[m["name"].casefold()] = names[m["key"]] = entry
@@ -250,14 +254,15 @@ def _clients(b: _Build, clients: Any, machines: dict[str, Entry]) -> None:
             continue
         name = _text(row.get("name")) or _text(row.get("hostName")) or mac
         entry = b.by_mac.get(mac)
-        if entry is None:
+        if entry is None or entry.kind == "controller":
             # a machine without a node, or whose node does not report the card in use (a container
             # on a NAS, a card without Wake-on-LAN): by name
             called = [str(row.get(k) or "").casefold() for k in ("name", "hostName")]
-            entry = next((machines[c] for c in called if c in machines), None)
-            if entry is not None:
-                entry.macs.append(mac)
-                b.by_mac[mac] = entry
+            machine = next((machines[c] for c in called if c in machines), None)
+            if machine is not None:
+                _leave_card(b, mac, machine)
+                machine.macs.append(mac)
+                b.by_mac[mac] = entry = machine
         if entry is None:
             kind = _kind_of(mac)
             entry = b.add(Entry(f"c:{mac}", kind, name, inferred=kind != "client", macs=[mac]))

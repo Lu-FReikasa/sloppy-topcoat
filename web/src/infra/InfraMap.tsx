@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { usePoll } from "../data/usePoll";
-import { cabling, CARD_W, type Card } from "./layout";
+import { cabling, CARD_W, carrier, type Card } from "./layout";
 import type { MachinesView } from "../types";
 import type { InfraEntry, InfraLink, InfraMapView, InfraNetwork, InfraSource } from "./types";
 
@@ -337,7 +337,8 @@ function litCards(cards: Card[], at: Map<string, Card>, vlan: number | null): Se
 /** The machines, each with the virtual machines and programs on it. */
 function Hosts({ entries, ...rest }: Shared) {
   const { t } = useTranslation();
-  const guests = (id: string) => entries.filter((e) => e.host === id);
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const guests = (id: string) => entries.filter((e) => e.id !== id && carrier(e, byId).id === id);
   const hosts = entries
     .filter((e) => e.kind === "host")
     .sort((a, b) => guests(b.id).length - guests(a.id).length || nameOf(a, t).localeCompare(nameOf(b, t)));

@@ -23,9 +23,11 @@ export interface Card {
   h: number;
 }
 
-/** The entry that stands for `e` on the cabling: its host, for a guest whose host is known. */
-function carrier(e: InfraEntry, byId: Map<string, InfraEntry>): InfraEntry {
-  return (e.host ? byId.get(e.host) : undefined) ?? e;
+/** The entry that stands for `e` on the cabling: its host, for a guest whose host is known. A program
+ *  on a virtual machine stands with the machine below that one, or it would be on no card at all. */
+export function carrier(e: InfraEntry, byId: Map<string, InfraEntry>): InfraEntry {
+  const host = e.host ? byId.get(e.host) : undefined;
+  return host ? carrier(host, byId) : e;
 }
 
 /** Whether following `id` upwards comes back to `id` (two devices that name each other). */
@@ -52,7 +54,8 @@ export function cabling(
   const used = new Set(entries.flatMap((e) => e.links.map((l) => l.to)));
   for (const e of entries) {
     const up = e.links.find((l) => byId.has(l.to));
-    if (carrier(e, byId) !== e) push(guests, e.host as string, e);
+    const on = carrier(e, byId);
+    if (on !== e) push(guests, on.id, e);
     else if (!up && !used.has(e.id) && !(isDevice(e) && e.online)) unplaced.push(e);
     else if (up && e.kind === "client") push(groups, up.to, e);
     else own.push(e);
