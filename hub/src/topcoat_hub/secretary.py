@@ -197,13 +197,13 @@ def parse_route(raw: Any) -> Route | None:
     except jsonschema.ValidationError:
         return None
     topic = " ".join(str(raw["topic"]).split())[:TOPIC_CHARS]
+    if topic.casefold().strip(".") in ("any", "none", "keine"):
+        topic = ""  # no task named: the caller takes the message's own words
     action, to = _action(raw), raw["to"]
     if action == "answer" and raw["needs"] == "machines" and not raw["changes"]:
         # the state of a machine is never answered from memory. The chat has no tools for the
-        # machines (review of #999), so it goes to the employee whose contract covers them; a
-        # decision that names no task is looked into with what the hub knows itself
-        task = topic.casefold().strip(".") not in ("", "any", "none", "keine")
-        action, to = ("hand_on", MACHINES) if task and MACHINES in targets() else ("look", to)
+        # machines (review of #999), so it goes to the employee whose contract covers them
+        action, to = ("hand_on", MACHINES) if MACHINES in targets() else ("look", to)
     return Route(
         action=action,
         changes=raw["changes"] is True,

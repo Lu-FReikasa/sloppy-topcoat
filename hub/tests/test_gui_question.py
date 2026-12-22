@@ -53,3 +53,16 @@ def test_it_is_looked_up_and_never_handed_on(monkeypatch: pytest.MonkeyPatch) ->
         got = answer._settled_route(turn, decision)
         assert got is not None and got.looks and not got.hands_on
     assert "topcoat.guide" in answer._focus_notes(turn)
+
+
+def test_an_order_without_a_task_takes_the_words_of_the_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(answer, "_open_order", lambda _turn: None)
+    turn: Any = SimpleNamespace(last_user_text="What is the status of vm-docker?")
+    got = answer._settled_route(turn, secretary.Route("hand_on", to="admin"))
+    assert got is not None and got.hands_on and got.topic == "What is the status of vm-docker?"
+    # unless the person keeps it in the chat
+    turn.last_user_text = "Look yourself, do not hand it on: what is the status of vm-docker?"
+    got = answer._settled_route(turn, secretary.Route("hand_on", to="admin"))
+    assert got is not None and got.looks
