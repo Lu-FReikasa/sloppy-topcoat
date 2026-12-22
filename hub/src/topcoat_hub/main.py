@@ -375,7 +375,7 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
 
 def wire_akten(s: Services, settings: Settings) -> None:
     """D138 step 5: a measured model files the turns once it is free (no timer, never a wake)."""
-    s.akten_sorter = AktenSorter(s.sessionmaker, s.gateway, settings, s.bus)
+    s.akten_sorter = AktenSorter(s.sessionmaker, s.gateway, settings, s.bus, s.digester)
     s.gateway.free_listeners.append(lambda: s.akten_sorter.kick())
     s.sessions.on_connect.append(lambda: s.akten_sorter.kick())
 

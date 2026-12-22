@@ -17,7 +17,7 @@ the turn. Nobody waits for it:
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -34,7 +34,9 @@ from topcoat_hub.project_base import NotFound
 log = logging.getLogger(__name__)
 
 EVENT = "turn_filed"  # on the live stream: the page reads the places of the conversation again
-KEEP = timedelta(days=1)  # how far back a restart picks up turns that are only suggested
+# a turn older than this keeps its suggestion, after a restart and while the hub runs: a model
+# loaded again after days would else file all of them at once
+KEEP = timedelta(days=1)
 TRIES = 3  # then the turn keeps its suggestion
 # the last messages the question sees, each cut: as the routing sees them (chat_engine.answer)
 HISTORY = 4
@@ -45,17 +47,24 @@ HISTORY_CHARS = 300
 class _Turn:
     user_id: uuid.UUID
     conversation_id: uuid.UUID
+    since: datetime
     tries: int = 0
 
 
 class AktenSorter:
     def __init__(
-        self, sessionmaker: async_sessionmaker[AsyncSession], gateway: Any, settings: Any, bus: Any
+        self,
+        sessionmaker: async_sessionmaker[AsyncSession],
+        gateway: Any,
+        settings: Any,
+        bus: Any,
+        digester: Any = None,
     ) -> None:
         self.sm = sessionmaker
         self.gateway = gateway
         self.settings = settings
         self.bus = bus
+        self.digester = digester
         self._waiting: dict[int, _Turn] = {}  # by the answer's message id, which is their order
         self._running = False
         self._again = False
@@ -64,7 +73,7 @@ class AktenSorter:
     def after_turn(self, user_id: uuid.UUID, conversation_id: uuid.UUID, message_id: int) -> None:
         """An answer of the conversation is finished: its turn waits for its place."""
         if self.settings.akten_file_models.strip():
-            self._waiting.setdefault(message_id, _Turn(user_id, conversation_id))
+            self._waiting.setdefault(message_id, _Turn(user_id, conversation_id, hub_now()))
             self.kick()
 
     async def catch_up(self) -> int:
@@ -75,7 +84,12 @@ class AktenSorter:
             return 0
         async with self.sm() as db:
             rows = await db.execute(
-                select(TurnFiling.message_id, TurnFiling.user_id, TurnFiling.conversation_id)
+                select(
+                    TurnFiling.message_id,
+                    TurnFiling.user_id,
+                    TurnFiling.conversation_id,
+                    TurnFiling.created_at,
+                )
                 .join(Conversation, Conversation.id == TurnFiling.conversation_id)
                 .where(
                     Conversation.title.not_like("TEST%"),
@@ -84,8 +98,8 @@ class AktenSorter:
                     TurnFiling.created_at > hub_now() - KEEP,
                 )
             )
-            for message_id, user_id, conversation_id in rows:
-                self._waiting.setdefault(message_id, _Turn(user_id, conversation_id))
+            for message_id, user_id, conversation_id, since in rows:
+                self._waiting.setdefault(message_id, _Turn(user_id, conversation_id, since))
         self.kick()
         return len(self._waiting)
 
@@ -107,6 +121,9 @@ class AktenSorter:
         try:
             while self._waiting and not self._stopped:
                 self._again = False
+                self._drop_old()
+                if not self._waiting:
+                    return
                 model = await self._model()
                 if model is None:
                     if self._again:
@@ -114,7 +131,12 @@ class AktenSorter:
                     return
                 message_id = min(self._waiting)
                 turn = self._waiting[message_id]
-                if await self._settled(model, message_id, turn):
+                try:
+                    settled = await self._settled(model, message_id, turn)
+                except Exception:  # this turn's own trouble: it must not hold up the others
+                    log.exception("akten: turn %d could not be filed", message_id)
+                    settled = False
+                if settled:
                     self._waiting.pop(message_id, None)
                     continue
                 turn.tries += 1
@@ -125,6 +147,10 @@ class AktenSorter:
             log.exception("akten: filing the turns stopped")
         finally:
             self._running = False
+
+    def _drop_old(self) -> None:
+        oldest = hub_now() - KEEP
+        self._waiting = {m: t for m, t in self._waiting.items() if t.since > oldest}
 
     async def _model(self) -> str | None:
         """``model@node`` of a model that passed the bar and can answer now, else ``None``."""
@@ -174,6 +200,10 @@ class AktenSorter:
         except IntegrityError:
             return False  # filed at the same moment by someone else: look again
         if filed is not None:
+            if place is not None and place.confidential and self.digester is not None:
+                # the chat's summary may already hold this turn: the digest drops it, as after
+                # the person's click (api/chat.py file_turn)
+                self.digester.after_answer(user_id, conversation_id)
             self.bus.publish(
                 EVENT,
                 {

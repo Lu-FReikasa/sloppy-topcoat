@@ -421,7 +421,11 @@ class HandedOn:
 async def secretary_project(service: Any, user_id: uuid.UUID) -> uuid.UUID:
     """The person's system project "Secretary" (``Sekretariat`` in German) where the hand-ons are
     filed as messages: made on first use, found again afterwards."""
-    store = service.store
+    return await waiting_room(service.store, user_id)
+
+
+async def waiting_room(store: Any, user_id: uuid.UUID) -> uuid.UUID:
+    """:func:`secretary_project` for a caller that has only the project store."""
     async with store._sessionmaker() as db:
         user = await db.get(User, user_id)
         language = (user.language if user else None) or "en"
@@ -431,7 +435,7 @@ async def secretary_project(service: Any, user_id: uuid.UUID) -> uuid.UUID:
     from topcoat_hub.message_service import SYSTEM
 
     title = PROJECT_TITLE.get(language, PROJECT_TITLE["en"])
-    return (await service._as(SYSTEM).create_project(user_id, title=title)).id
+    return (await store.with_actor(SYSTEM).create_project(user_id, title=title)).id
 
 
 async def hand_on(
