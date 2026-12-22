@@ -14,6 +14,7 @@ chat and the agent use one definition of an unbacked claim.
 import re
 from dataclasses import dataclass
 
+from topcoat_hub import waiting_claims
 from topcoat_hub.chat import strip_markers, strip_references
 
 # a fenced or inline block that holds only a capability name: ```bash repo.test_status```
@@ -169,12 +170,16 @@ def review(
     """The answer as it may be stored. ``checked``: a server check ran in this turn, so its
     claims are backed by what it found. ``language``: ``de`` or anything else for English.
     ``written``: see :func:`unbacked_advice`. ``recorded``: the hub has the change on record
-    (saved, or waiting on a card) and has said so itself, so no claim is marked here."""
+    (saved, or waiting on a card) and has said so itself; only a claim it did not read as one
+    ("I sent the message") is marked."""
     lang = "de" if language == "de" else "en"
     if _CALL_AS_TEXT.search(text) or _MARKUP.search(text):
         return Review(_REPLACED[lang], "tool_markup")
     stripped = _FAKE_BUTTON.sub("", text)
-    if stripped != text or (claimed_actions(stripped) and not recorded):
+    claims = claimed_actions(stripped)
+    if recorded:
+        claims = [c for c in claims if not waiting_claims.claimed(c)]
+    if stripped != text or claims:
         # an action that cannot have happened, or a button that is only text: said plainly
         body = re.sub(r"\n{3,}", "\n\n", stripped).rstrip()
         return Review(f"{body}\n\n_{_NOT_DONE[lang]}_", "claimed_action")
