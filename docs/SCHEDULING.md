@@ -135,7 +135,8 @@ not pinned waits in the block port up to `block_room_wait_seconds` (default 10 m
 free of this row's work even when a run is pinned to it, `context_full`) fails the step at once, and
 the task's status line names the model, the node and the gateway's reason.
 
-**A sleeping node is a wait for a batch (#948).** Background work wakes no node (#947). A batch run of a
+**A sleeping node is a wait for a batch (#948).** Background work wakes no node (#947; only the end of a
+chat turn may, for its filing, D138). A batch run of a
 project task that only sleeping nodes could answer stays `queued` and starts once one of them is on, at
 most `background_node_wait_seconds` later (default 12 h, 0 = no wait); meanwhile it does not count
 towards `agent_max_active_per_user`. Stopping its batch calls it off, pausing background work or a hub
