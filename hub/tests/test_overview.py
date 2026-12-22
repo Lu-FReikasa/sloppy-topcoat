@@ -27,6 +27,8 @@ from tests.test_sheet_proposals import _add, _sheet, _text, propose
 from tests.users import make_user
 from topcoat_hub import clock, inbox, issue_fixes, overview, overview_titles
 from topcoat_hub.agent_store import AgentStore
+from topcoat_hub.akten import TurnFilings
+from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.message_service import MessageService, request_prompt
 from topcoat_hub.models import (
@@ -421,6 +423,107 @@ async def test_a_run_on_the_page_of_an_akte_is_told_with_its_akte(
     assert every(look(client)) == [] and look(client)["done"] == []
     await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
     assert every(look(client)) == [] and look(client)["done"] == []
+
+
+async def _handed_on(client: TestClient, **task: Any) -> tuple[uuid.UUID, int]:
+    """A chat and its turn that handed a request to the queue, whose task has ended."""
+    async with client.app.state.sessionmaker() as db:
+        chats = ChatStore(db, DEV_ADMIN_ID)
+        chat = (await chats.create_conversation("Pumps", application="chat")).id
+        await db.commit()
+    task_id = await _failed_task(
+        client, "Write a report on page 4", conversation_id=chat, error="broke on page 4", **task
+    )
+    async with client.app.state.sessionmaker() as db:
+        turn = await ChatStore(db, DEV_ADMIN_ID).add_message(
+            chat, "assistant", "I'm handing this over", kind="handoff", agent_task_id=task_id
+        )
+        await db.commit()
+        return chat, turn.id
+
+
+async def _confide(client: TestClient, project_id: uuid.UUID) -> None:
+    async with client.app.state.sessionmaker() as db:
+        (await db.get(Project, project_id)).confidential = True
+        await db.commit()
+
+
+def _told(client: TestClient) -> str:
+    return json.dumps([look(client), client.get("/api/inbox", headers=AUTH).json()])
+
+
+@pytest.mark.parametrize("looked_before", [False, True])
+@pytest.mark.parametrize("status", ["failed", "done"])
+async def test_a_task_of_a_filed_turn_is_told_with_its_akte(
+    client: TestClient, store: ProjectStore, looked_before: bool, status: str
+) -> None:
+    """The turn is filed before the task ends or, by the person or the sorter, long after."""
+    project = await akte(store)
+    await _confide(client, project.id)
+    chat, turn = await _handed_on(client, status=status, summary="it is on page 4")
+    if looked_before:
+        assert "page 4" in _told(client)
+    filings = TurnFilings(client.app.state.sessionmaker)
+    await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+    told = _told(client)
+    assert "Heat pump" in told and "page 4" not in told
+    # nothing is left to change, or every look would tell the open pages to look again
+    assert not await inbox.sync(client.app.state.sessionmaker, DEV_ADMIN_ID)
+
+    await filings.file(DEV_ADMIN_ID, chat, turn, None)  # taken out again: a task like any other
+    assert "page 4" in _told(client) and "Heat pump" not in _told(client)
+    await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+    assert "page 4" not in _told(client)
+
+    # the filing goes with the chat, what the entry belongs to does not
+    assert client.delete(f"/api/conversations/{chat}", headers=AUTH).status_code == 204
+    told = _told(client)
+    assert "Heat pump" in told and "page 4" not in told
+    assert not await inbox.sync(client.app.state.sessionmaker, DEV_ADMIN_ID)
+
+
+async def test_a_task_of_a_filed_turn_goes_with_its_akte(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    chat, turn = await _handed_on(client)
+    done_chat, done_turn = await _handed_on(client, status="done", summary="it is on page 4")
+    filings = TurnFilings(client.app.state.sessionmaker)
+    await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+    await filings.file(DEV_ADMIN_ID, done_chat, done_turn, project.id)
+    assert len(look(client)["notices"]) == len(look(client)["done"]) == 1
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    assert every(look(client)) == [] and look(client)["done"] == []
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
+    for _ in range(2):
+        assert every(look(client)) == [] and look(client)["done"] == []
+        assert client.get("/api/inbox", headers=AUTH).json()["items"] == []
+
+
+async def test_an_akte_made_confidential_later_closes_what_its_run_said(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    run = {"scope": {"project": str(project.id)}, "application": "project"}
+    await _failed_task(client, "Sum it up", **run, error="it broke on page 4")
+    (notice,) = look(client)["notices"]
+    assert "page 4" in notice["summary"]
+    # read, but a failure stays until it is settled, and a read item is not renewed
+    post(client, f"/api/inbox/{notice['ref_id']}/open")
+    await _confide(client, project.id)
+    told = _told(client)
+    assert "Heat pump" in told and "page 4" not in told and "Sum it up" not in told
+
+
+async def test_a_failure_does_not_drop_out_behind_newer_results(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(inbox, "TASKS_SHOWN", 2)
+    await _failed_task(client, "Compare two heat pumps")
+    for n in range(3):
+        await _failed_task(client, f"Read manual {n}", status="done")
+    for _ in range(2):
+        assert [e["title"] for e in look(client)["notices"]] == ["Failed: Compare two heat pumps"]
 
 
 async def test_the_task_of_an_order_does_not_come_back_when_its_akte_is_deleted(

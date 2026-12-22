@@ -30,10 +30,12 @@ from topcoat_hub.models import (
     Handover,
     InboxItem,
     IssueFix,
+    Message,
     Order,
     Project,
     ProjectEvent,
     ProjectNode,
+    TurnFiling,
 )
 from topcoat_hub.project_messages import RETRIED_KEY
 from topcoat_hub.review_store import ReviewStore
@@ -51,6 +53,7 @@ RECENT_TASKS = timedelta(days=14)
 # every task of the two weeks before it at once
 TASKS_TOLD_SINCE = datetime(2026, 12, 22, 20, 0, tzinfo=UTC)
 TASKS_SHOWN = 60
+TASK_KINDS = ("task_failed", "task_done")
 # a mistake the second look found is worth an item while it is fresh (2026-11-13: the inbox held
 # 150 notes of the second look, most about answers of days ago)
 RECENT_REVIEWS = timedelta(days=7)
@@ -498,13 +501,13 @@ async def sources(
             ref={"module": "page.chat", "props": {"id": str(r.conversation_id)}},
         )
         out.setdefault(c.kind, []).append(c)
-    akten = await _run_akten(db, user_id, task_rows)
+    places, akten = await _task_akten(db, user_id, task_rows)
     for t in task_rows:
         failed = t.status == "failed"
         ref: dict[str, Any] = {"module": "page.tasks", "props": {"id": str(t.id)}}
         title, text = t.title or "Task", (t.error if failed else t.summary) or ""
-        if (akte_id := _run_akte(t)) is not None:  # a run the person started on an Akte's page
-            akte = akten.get(akte_id)
+        if t.id in places:
+            akte = akten.get(places[t.id])
             if akte is None:
                 continue  # deleted for good
             ref["akte"] = {"id": str(akte.id), "title": akte.title}
@@ -565,6 +568,9 @@ async def _own_tasks(db: AsyncSession, user_id: uuid.UUID) -> list[AgentTask]:
     # the hub's own header says it as well, and still does when the node and its lines were deleted
     # for good: what an Akte's order did must not come back then
     own = [t for t in rows if str(t.id) not in earlier and not task_titles.is_request(t.prompt)]
+    # the failed ones first: one must not drop out behind many newer results, or its item would be
+    # settled unread (as in _akte_orders)
+    own.sort(key=lambda t: t.status != "failed")
     return own[:TASKS_SHOWN]
 
 
@@ -576,14 +582,90 @@ def _run_akte(task: AgentTask) -> uuid.UUID | None:
         return None
 
 
-async def _run_akten(
+async def _task_akten(
     db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[AgentTask]
-) -> dict[uuid.UUID, Project]:
-    ids = {i for t in tasks if (i := _run_akte(t)) is not None}
+) -> tuple[dict[uuid.UUID, uuid.UUID | None], dict[uuid.UUID | None, Project]]:
+    """The Akte each task belongs to, for those that belong to one, and these Akten by id: the one
+    whose page a run was started on, or the one the turn is filed in that handed the task to the
+    queue. An Akte that was deleted for good is missing among the Akten."""
+    places: dict[uuid.UUID, uuid.UUID | None] = {
+        t.id: akte for t in tasks if (akte := _run_akte(t)) is not None
+    }
+    chats = {t.id: t.conversation_id for t in tasks if t.id not in places}
+    if of_chat := {c for c in chats.values() if c is not None}:
+        filed = await db.execute(
+            select(Message.agent_task_id, TurnFiling.project_id)
+            .join(TurnFiling, TurnFiling.message_id == Message.id)
+            .where(
+                Message.user_id == user_id,
+                Message.conversation_id.in_(of_chat),
+                Message.agent_task_id.in_(list(chats)),
+                TurnFiling.user_id == user_id,
+                TurnFiling.state == "filed",
+            )
+        )
+        # no project any more: the filing outlives an Akte that was deleted for good
+        places |= {task: akte for task, akte in filed if task is not None}
+    if left := [str(t) for t, chat in chats.items() if chat is None]:
+        # the filing goes with a deleted chat: what the item already names still holds
+        kept = await db.execute(
+            select(InboxItem.source_ref, InboxItem.ref["akte"]["id"].astext).where(
+                InboxItem.user_id == user_id,
+                InboxItem.source_type == "agent_task",
+                InboxItem.source_ref.in_(left),
+                InboxItem.ref.has_key("akte"),
+            )
+        )
+        places |= {uuid.UUID(task): uuid.UUID(akte) for task, akte in kept if task and akte}
+    ids = {akte for akte in places.values() if akte is not None}
     if not ids:
-        return {}
+        return places, {}
     rows = await db.scalars(select(Project).where(Project.user_id == user_id, Project.id.in_(ids)))
-    return {p.id: p for p in rows}
+    return places, {p.id: p for p in rows}
+
+
+async def _refresh_task_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Keep the open items of ended tasks in step with their Akte: a turn that is filed (or filed
+    elsewhere) after its task ended, an Akte that is made confidential, renamed or deleted for good
+    later. ``add`` renews neither where an item belongs nor one that was read. True when an item
+    changed."""
+    items = {
+        uuid.UUID(i.source_ref): i
+        for i in await db.scalars(
+            select(InboxItem).where(
+                InboxItem.user_id == user_id,
+                InboxItem.kind.in_(TASK_KINDS),
+                InboxItem.source_type == "agent_task",
+                InboxItem.source_ref.is_not(None),
+                InboxItem.resolved_at.is_(None),
+                or_(InboxItem.read_at.is_(None), InboxItem.urgent.is_(True)),
+            )
+        )
+        if i.source_ref
+    }
+    if not items:
+        return False
+    tasks = await db.scalars(
+        select(AgentTask).where(AgentTask.user_id == user_id, AgentTask.id.in_(list(items)))
+    )
+    places, akten = await _task_akten(db, user_id, tasks.all())
+    changed = False
+    for task_id, item in items.items():
+        title, summary = item.title, item.summary
+        ref = {k: v for k, v in (item.ref or {}).items() if k != "akte"}
+        if task_id in places:
+            akte = akten.get(places[task_id])
+            if akte is None:
+                InboxStore._resolve(item, handled_elsewhere=True)
+                changed = True
+                continue
+            ref["akte"] = {"id": str(akte.id), "title": akte.title}
+            if akte.confidential:
+                title, summary = akte.title[:200], ""
+        if (item.title, item.summary, item.ref) != (title, summary, ref):
+            item.title, item.summary, item.ref = title, summary, ref
+            changed = True
+    return changed
 
 
 def _akte_ref(akte: Project) -> dict[str, Any]:
@@ -700,5 +782,6 @@ async def sync(
         changed = bool(await store.retire(RETIRED_KINDS)) or changed
         changed = bool(await store.settle_stopped()) or changed
         changed = await _refresh_order_items(db, user_id) or changed
+        changed = await _refresh_task_items(db, user_id) or changed
         await db.commit()
     return changed
