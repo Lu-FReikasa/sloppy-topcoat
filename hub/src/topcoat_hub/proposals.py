@@ -1491,6 +1491,9 @@ class ProposalService:
             if p.kind == node_actions.NODE_ACTION and not caller.admin:
                 # model actions act on the whole node (D134 8.1); the card stays for an admin
                 raise ProposalError(403, "admin_only", "only an admin confirms a node action")
+            if p.kind == place_proposals.OPEN_PLACE and not caller.admin:
+                # the pages it opens are an admin's (the card has no deadline: the role may be gone)
+                raise ProposalError(403, "admin_only", "only an admin opens a place on a machine")
             # the knowledge base and the sheets live in the hub: no node
             nodeless = p.kind in HUB_KINDS
             if content_hash(p) != p.content_hash or (p.node_id is None and not nodeless):

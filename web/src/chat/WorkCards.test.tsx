@@ -325,6 +325,39 @@ describe("WorkCardView with a folder release (D137)", () => {
     expect(await screen.findAllByTestId("proposal")).toHaveLength(1);
   });
 
+  it("shows a place to open as a suggestion, never as a change that was made", async () => {
+    const mock = mockFetch({
+      [`GET /api/agent/tasks/${TASK}/proposals`]: [
+        proposal({
+          kind: "open_place",
+          capability: "files.show",
+          input: {
+            place: "file",
+            path: "/srv/web/config.yml",
+            from: 5,
+            to: 5,
+            old: "  size: 10",
+            new: "  size: 20",
+          },
+          preview: "-  size: 10\n+  size: 20",
+          expires_at: null,
+        }),
+      ],
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(
+      <WorkCardView
+        api={api}
+        card={card({ status: "done", release_for: TASK })}
+      />,
+    );
+    expect(await screen.findAllByTestId("proposal")).toHaveLength(1);
+    const said = screen.getByTestId("task-proposals").textContent ?? "";
+    expect(said).toContain("Nur ein Vorschlag: Es wurde nichts geändert.");
+    expect(said).toContain("Die vorgeschlagene Änderung: Du machst sie selbst");
+    expect(said).not.toContain("Ausführen");
+  });
+
   it("shows the employee's release card on the work card, and only that card", async () => {
     const mock = mockFetch({
       [`GET /api/agent/tasks/${TASK}/proposals`]: [

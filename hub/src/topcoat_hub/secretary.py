@@ -38,7 +38,14 @@ import jsonschema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import agent_contract, folder_releases, kb_proposals, result_forms, sheet_proposals
+from topcoat_hub import (
+    agent_contract,
+    folder_releases,
+    kb_proposals,
+    place_proposals,
+    result_forms,
+    sheet_proposals,
+)
 from topcoat_hub.config import get_settings
 from topcoat_hub.models import AgentProposal, Node, Order, Project, ProjectNode, User
 
@@ -48,7 +55,12 @@ APPLICATION = "assistant"
 REQUEST = "assistant.request"
 # the cards an order may put on its work card in the chat; an action on a machine stays on the
 # task's page
-CARD_KINDS = (folder_releases.FOLDER_RELEASE, kb_proposals.KB_CHANGE, sheet_proposals.SHEET_EDIT)
+CARD_KINDS = (
+    folder_releases.FOLDER_RELEASE,
+    kb_proposals.KB_CHANGE,
+    sheet_proposals.SHEET_EDIT,
+    place_proposals.OPEN_PLACE,  # opens a place, changes nothing (D139 item 4)
+)
 PROJECT_TITLE = {"en": "Secretary", "de": "Sekretariat"}
 TOPIC_CHARS = 300
 QUESTION_CHARS = 500

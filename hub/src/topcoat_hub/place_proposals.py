@@ -22,7 +22,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from topcoat_hub import folder_releases
+from topcoat_hub import desktop_guide, folder_releases
 
 OPEN_PLACE = "open_place"  # the proposal kind
 CAPABILITY = "files.show"  # the name the card and the model use
@@ -31,17 +31,18 @@ APPLICATIONS = ("admin",)
 SETTINGS = "node_settings"
 MAX_TEXT = 4000
 PAGE_BYTES = 49_152  # the most one files.read returns
+MASK = "«masked:"  # what files.read shows in place of a secret
 MAX_PAGES = 12  # a configuration file is small; a place further in is not looked for
 
 DESCRIPTION = (
     "Take the person to a fix they make themselves, in a file of this node that you may only read "
     "(D139). Give the file's full path, `old`: the lines to change, whole lines copied exactly "
     "from files.read (enough of them that they stand in the file only once), and `new`: the lines "
-    "instead (empty to remove them; to add lines, repeat the old ones with yours). The person's "
-    "click opens the file at those lines with your suggestion beside them; nothing is changed. For "
-    f'a setting of the Topcoat node itself give {{"place": "{SETTINGS}", "new": "<which setting, '
-    "which value>\"}} instead: the click opens the node's settings page. Say in the proposal's "
-    "reason what the change repairs."
+    "instead (empty to remove them; to add lines, repeat the old ones with yours; never a line "
+    "whose secret is masked). The person's click opens the file at those lines with your "
+    "suggestion beside them; nothing is changed. For a setting of the Topcoat node itself give "
+    f'{{"place": "{SETTINGS}", "new": "<which setting, which value>"}} instead: the click opens '
+    "the node's settings page. Say in the proposal's reason what the change repairs."
 )
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -150,6 +151,20 @@ def _path(value: Any) -> str:
     return folder_releases.normal_path(path) if re.match(r"[A-Za-z]:", path) else path
 
 
+def _unfit(new: str, old: str = "", path: str = "") -> str:
+    """Why the suggestion must not be put on a card, or "". The person copies it into a real file:
+    it holds nothing the card cannot show, and no mask in the place of a secret."""
+    if MASK in new:
+        return (
+            "`new` holds a masked secret («masked:…»), which would overwrite the real one; "
+            "leave that line out of `old` and `new`"
+        )
+    # a tab is a part of a file's lines; a character `old` has too was in the file before
+    if desktop_guide.hidden(path) or desktop_guide.hidden(new) - set(old) - {"\t", "\n"}:
+        return "`path` or `new` holds characters nobody can see (control or zero-width ones)"
+    return ""
+
+
 async def _read(invoke: Invoke, path: str) -> tuple[str, str]:
     """``(text, "")`` of the file from its start, or ``("", why)``."""
     text, offset = "", 0
@@ -176,12 +191,16 @@ async def prepare(invoke: Invoke, args: dict[str, Any]) -> Prepared:
             return Prepared(why=f"{CAPABILITY}: `new` must say which setting and which value")
         if args.get("path") or args.get("old"):
             return Prepared(why=f"{CAPABILITY}: {SETTINGS} takes neither `path` nor `old`")
+        if unfit := _unfit(new):
+            return Prepared(why=f"{CAPABILITY}: {unfit}")
         return Prepared(input={"place": SETTINGS, "new": new}, preview=new)
     path, old = _path(args.get("path")), "\n".join(_block(str(args.get("old") or "")))
     if not path or not old:
         return Prepared(why=f"{CAPABILITY}: a file needs `path` and `old` (the lines as they are)")
     if old == new:
         return Prepared(why=f"{CAPABILITY}: `old` and `new` are the same")
+    if unfit := _unfit(new, old, path):
+        return Prepared(why=f"{CAPABILITY}: {unfit}")
     text, error = await _read(invoke, path)
     if error:
         # the node's words are data: quoted, never the hub's own sentence

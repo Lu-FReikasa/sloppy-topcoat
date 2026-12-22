@@ -159,6 +159,8 @@ export function MachineFiles({
   // the place a card of Administration opened (D139 item 4), with its suggestion
   const [place, setPlace] = useState<MachinePlace | null>(null);
   const markRef = useRef<HTMLDivElement | null>(null);
+  // the place that was read: a machine that comes back must not take the person there again
+  const placeRead = useRef<MachinePlace | null>(null);
 
   const run = useCallback(
     async (
@@ -227,11 +229,12 @@ export function MachineFiles({
   // the machine is not this one when it is gone or reads no files any more: never its neighbour
   const placeAway = place !== null && id !== place.nodeId;
   useEffect(() => {
-    if (!place || placeAway) return;
+    if (!place || placeAway || placeRead.current === place) return;
     const wanted = place;
     const ticket = ++latest.current;
     async function load(): Promise<void> {
       setBusy(true);
+      setError(null);
       let text = "";
       let next: number | null = 0;
       for (let page = 0; page < PLACE_PAGES && next !== null; page++) {
@@ -251,6 +254,7 @@ export function MachineFiles({
         if (locate(linesOf(text), wanted)) break;
       }
       setBusy(false);
+      placeRead.current = wanted;
       setReader({ path: wanted.path, text, next, from: 0 });
     }
     void load();
@@ -642,10 +646,21 @@ function Suggestion({
       <h2>{t("machineFiles.suggestion")}</h2>
       {moved && (
         <p className="warn-text small" role="status">
-          {t("machineFiles.placeMoved", { from: place.from, to: place.to })}
+          {t("machineFiles.placeMoved", {
+            where:
+              place.from === place.to
+                ? t("openPlace.line", { from: place.from })
+                : t("openPlace.lines", { from: place.from, to: place.to }),
+          })}
         </p>
       )}
-      <h3>{t("machineFiles.suggestionOld")}</h3>
+      <h3>
+        {t(
+          moved
+            ? "machineFiles.suggestionOldGone"
+            : "machineFiles.suggestionOld",
+        )}
+      </h3>
       <pre className="files-code machine-text">{place.old}</pre>
       <h3>{t("machineFiles.suggestionNew")}</h3>
       {place.new ? (

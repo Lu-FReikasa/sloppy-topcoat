@@ -1880,6 +1880,8 @@
     "proposalsIntro": "Nothing is written until you click Run on a card. Each change is decided on its own and can be refused.",
     "releaseHeading": "Folder release",
     "releaseIntro": "Nothing is read until you click “Release folder” on the card; you can also refuse it.",
+    "placeHeading": "Suggested change",
+    "placeIntro": "Only a suggestion: nothing has been changed. The button opens the place, and you make the change yourself.",
     "title": "Report",
     "summary": "Summary",
     "findings": "Findings",
@@ -5256,12 +5258,13 @@
     "placeAway": "{{path}} cannot be shown: its machine is not connected or reads no files now.",
     "suggestion": "Suggested change",
     "suggestionOld": "The lines now",
-    "suggestionNew": "The lines instead",
+    "suggestionOldGone": "The lines before",
+    "suggestionNew": "Suggested lines",
     "suggestionRemove": "Nothing: remove the lines.",
-    "suggestionNote": "Files only reads. Make the change in your own editor on the machine.",
-    "suggestionCopy": "Copy the new lines",
+    "suggestionNote": "Only a suggestion: nothing has been changed. Files only reads, so make the change in your own editor on the machine.",
+    "suggestionCopy": "Copy the suggested lines",
     "suggestionClose": "Hide the suggestion",
-    "placeMoved": "These lines (they were {{from}} to {{to}}) are not in the file any more: it changed since the suggestion was made."
+    "placeMoved": "The lines to change (before: {{where}}) are not in the file any more: it changed since the suggestion was made."
   },
   "openPlace": {
     "suggestion": "The change it suggests: you make it yourself",

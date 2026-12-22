@@ -138,6 +138,11 @@ def test_the_card_holds_the_place_as_the_hub_found_it(client: TestClient, reader
         ({"path": PATH, "new": "x"}, "needs `path` and `old`"),
         ({"place": pp.SETTINGS, "new": " "}, "which setting"),
         ({"place": pp.SETTINGS, "path": PATH, "new": "x"}, "takes neither"),
+        # the person copies `new` into the file: no mask over a real secret, nothing unseen
+        ({"path": PATH, "old": "  size: 10", "new": "  key: «masked:secret_key»"}, "masked secret"),
+        ({"path": PATH, "old": "  size: 10", "new": "  size: 1\u202e0"}, "nobody can see"),
+        ({"path": "/srv/web/\u202econfig.yml", "old": "  size: 10", "new": ""}, "nobody can see"),
+        ({"place": pp.SETTINGS, "new": "port\u200b 1"}, "nobody can see"),
     ],
 )
 def test_a_place_the_person_would_not_find_makes_no_card(
@@ -231,3 +236,62 @@ def test_find_takes_whole_lines_and_ignores_line_ends_and_trailing_blanks() -> N
     assert pp.find("ab\nabc", "ab") == [1]
     assert pp.find("  a", "a") == []  # the indent is a part of the line
     assert pp.find("a", "\n") == []
+
+
+def test_a_tab_and_what_the_file_already_holds_are_no_hidden_characters() -> None:
+    assert pp._unfit("\tsize: 20", "\tsize: 10", PATH) == ""
+    assert pp._unfit("a\u200bc", "a\u200bb", PATH) == ""
+    assert pp._unfit("a\u200bc", "ab", PATH) != ""
+
+
+def test_from_the_finish_of_a_run_to_the_card(client: TestClient, reader) -> None:
+    """The whole way: the draft check, the stored card, and the page's view without a
+    deadline."""
+    from tests.test_folder_releases import a_task
+
+    task = a_task(client, None)
+    proposals = client.app.state.proposals
+    good = {"path": PATH, "old": "  port: 8080", "new": "  port: 8081"}
+    item = {"node": "node-amd", "capability": pp.CAPABILITY, "input": good, "reason": "taken"}
+    bad = {**item, "input": {**good, "old": "  port: 1"}}
+    said = call(client, proposals.precheck, caller(), task, [dict(item), bad], {})
+    assert len(said) == 1 and "`old` is not in" in said[0]
+    assert call(client, proposals.create_from_finish, caller(), task, [dict(item)], {}) == []
+    # outside what the run was offered it makes no card
+    notes = call(
+        client, proposals.create_from_finish, caller(), a_task(client, None), [item], {}, allowed=[]
+    )
+    assert len(notes) == 1 and "not an action" in notes[0]
+
+    r = client.get("/api/agent/proposals/pending", headers=AUTH)
+    assert r.status_code == 200, r.text
+    (card,) = [c for c in r.json() if c["kind"] == pp.OPEN_PLACE]
+    assert (card["status"], card["expires_at"]) == ("pending", None)
+
+
+def test_a_machine_card_keeps_its_deadline(client: TestClient, reader) -> None:
+    from topcoat_hub.proposals import view
+
+    p, _ = propose(client, path=PATH, old="  port: 8080", new="  port: 8081")
+    assert view(p)["expires_at"] is None
+    p.kind = "capability"
+    assert view(p)["expires_at"] is not None
+
+
+def test_only_its_owner_and_only_an_admin_opens_it(client: TestClient, reader) -> None:
+    from topcoat_hub.proposals import ProposalError
+
+    p, _ = propose(client, path=PATH, old="  port: 8080", new="  port: 8081")
+    call(client, _store, client, p)
+    execute = client.app.state.proposals.execute
+    for who, code in (
+        (Caller(uuid.uuid4(), True, "gui"), "not_found"),
+        (Caller(DEV_ADMIN_ID, False, "gui"), "admin_only"),
+        (Caller(DEV_ADMIN_ID, True, "agent"), "gui_only"),
+    ):
+        with pytest.raises(ProposalError) as exc:
+            call(client, execute, who, p.id)
+        assert exc.value.code == code
+    assert click(client, p)["status"] == "executed"  # none of them used the card up
+    again = client.post(f"/api/agent/proposals/{p.id}/execute", headers=AUTH)
+    assert again.status_code == 409  # one click, once
