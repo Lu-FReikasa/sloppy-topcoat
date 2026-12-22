@@ -19,7 +19,6 @@ from topcoat_hub.chat_store import get_hub_setting, set_hub_setting
 from topcoat_hub.live import NodeSessions
 from topcoat_hub.models import SYSTEM_ID, Node, NodeInventory
 from topcoat_hub.tools import Caller, ToolError, ToolService, enabled, offered
-from topcoat_hub.wake import wake_addresses
 
 log = logging.getLogger(__name__)
 
@@ -153,7 +152,7 @@ class InfraMapService:
                 )
             ).all()
         facts = [
-            infra_map.NodeFacts(name, self.sessions.is_connected(node_id), wake_addresses(inv))
+            infra_map.NodeFacts(name, self.sessions.is_connected(node_id), infra_map.cards(inv))
             for node_id, name, inv in rows
         ]
         reads, parts = [], []
