@@ -19,6 +19,7 @@ topcoat-node version
   `node.json` (hub_url, node_id), `node.key` and the pinned hub CA `hub-ca.pem` to the data
   dir (mode 0600). Trust options: `--ca-fingerprint` (pin, as printed by the GUI), `--ca-file`
   (own CA), neither (system trust store); `--insecure-http` allows `http://` for tests only.
+  `--force` pairs again; a dev node then deletes its workshop's copies at the next start.
 - Before every connect `run` signs a single-use hub nonce with `node.key` (no shared secret).
   The name defaults to the sanitized hostname.
 - `run` keeps a WebSocket session to `<hub>/api/node/ws` until SIGINT/SIGTERM

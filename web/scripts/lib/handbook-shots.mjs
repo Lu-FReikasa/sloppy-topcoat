@@ -1,9 +1,14 @@
 // The pictures of the handbook pages: how each one is reached, and which state of a window it shows.
 import { createHash } from "node:crypto";
 import { SHEET_ID } from "./handbook-data.mjs";
+import { REPORT_ID, WIKI_ID } from "./handbook-documents.mjs";
+
+// an empty desktop opens no document from its address, so the list opens it
+const OPEN_REPORT = `.shelf-list a[href$="${REPORT_ID}"]`;
 
 /** By view and by the name the picture has in proto/ui/handbook/<view>.json: the address, what is
- *  pressed there (role and catalogue key), the list whose first real entry is chosen, and what must stand there before the picture is taken. */
+ *  pressed there (role and catalogue key, or as `click` selectors where the name is no fixed text), the
+ *  list whose first real entry is chosen, and what must stand there before the picture is taken. */
 export const SHOTS = {
   "page.sheets": {
     library: { href: "#/v/sheets", ready: "[data-testid=sheets-list]" },
@@ -12,6 +17,17 @@ export const SHOTS = {
     history: { href: `#/sheets/${SHEET_ID}`, press: [["tab", "sheets.tab.history"]], ready: ".sheet-tabs" },
     setlists: { href: "#/v/sheets", choose: "sheets.setlists.choose", ready: "[data-testid=sheets-list]" },
     print: { href: "#/v/sheets", press: [["button", "sheets.print.list"]], ready: "[role=dialog]" },
+  },
+  "page.wiki": { page: { href: `#/wiki/${WIKI_ID}`, ready: "[data-testid=wiki-open]" } },
+  "page.library": { list: { href: "#/v/library", ready: ".shelf-list" } },
+  "page.document": {
+    report: { href: "#/v/library", click: [OPEN_REPORT], ready: "[data-testid=report-paper]" },
+    comments: { href: "#/v/library", click: [OPEN_REPORT, "[role=tab]:nth-of-type(3)"], ready: "[data-testid=report-comments]" },
+  },
+  "page.research": { runs: { href: "#/v/research", ready: "[data-testid=research-run]" } },
+  "page.kb": {
+    page: { href: "#/v/kb", click: [".kb-list button"], ready: "[data-testid=kb-view]" },
+    history: { href: "#/v/kb", press: [["button", "kb.allChanges"]], click: ["[data-testid=kb-change] summary"], ready: "[data-testid=kb-change] details[open]" },
   },
 };
 

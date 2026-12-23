@@ -71,7 +71,8 @@ type Transcript struct {
 // Transcriber turns speech into text (whisper.cpp; fakes in tests).
 type Transcriber interface {
 	Models() []string
-	Transcribe(ctx context.Context, wav []byte, model, language string) (Transcript, error)
+	// words: names and terms that may come up, so that they are spelled right ("" for none).
+	Transcribe(ctx context.Context, wav []byte, model, language, words string) (Transcript, error)
 }
 
 // Speaker turns text into speech (Piper; fakes in tests).

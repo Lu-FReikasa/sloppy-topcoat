@@ -48,7 +48,8 @@ func (transcribeCap) InputSchema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","additionalProperties":false,"required":["audio_base64"],
 "properties":{"audio_base64":{"type":"string","minLength":1,"maxLength":3400000,"description":"a WAV file, base64"},
 "model":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$","description":"default: the first model of the node"},
-"language":{"type":"string","pattern":"^(auto|[a-z]{2,3})$","description":"default auto"}}}`)
+"language":{"type":"string","pattern":"^(auto|[a-z]{2,3})$","description":"default auto"},
+"words":{"type":"string","maxLength":600,"description":"names and terms that may come up, separated by commas: they are then spelled right"}}}`)
 }
 
 func (c transcribeCap) Invoke(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
@@ -56,6 +57,7 @@ func (c transcribeCap) Invoke(ctx context.Context, input json.RawMessage) (json.
 		Audio    string `json:"audio_base64"`
 		Model    string `json:"model"`
 		Language string `json:"language"`
+		Words    string `json:"words"`
 	}
 	if err := strictDecode(input, &in); err != nil {
 		return nil, err
@@ -73,7 +75,10 @@ func (c transcribeCap) Invoke(ctx context.Context, input json.RawMessage) (json.
 	if !isWAV(wav) {
 		return nil, ErrBadAudio
 	}
-	tr, err := c.t.Transcribe(ctx, wav, in.Model, in.Language)
+	if n := utf8.RuneCountInString(in.Words); n > MaxTextRunes {
+		return nil, fmt.Errorf("words %w: %d characters, at most %d", ErrTooLong, n, MaxTextRunes)
+	}
+	tr, err := c.t.Transcribe(ctx, wav, in.Model, in.Language, in.Words)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +158,7 @@ type FakeTranscriber struct{ Text, Language string }
 func (FakeTranscriber) Models() []string { return []string{"fake-whisper"} }
 
 // Transcribe implements Transcriber.
-func (f FakeTranscriber) Transcribe(_ context.Context, wav []byte, model, _ string) (Transcript, error) {
+func (f FakeTranscriber) Transcribe(_ context.Context, wav []byte, model, _, _ string) (Transcript, error) {
 	if model != "" && model != "fake-whisper" {
 		return Transcript{}, fmt.Errorf("%w: %q", ErrUnknownModel, model)
 	}

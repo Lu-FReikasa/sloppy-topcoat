@@ -94,6 +94,8 @@ export interface UiPrefs {
   planning?: boolean;
   /** What the person calls the assistant; empty = the default. Older hubs leave it out. */
   assistant_name?: string;
+  /** the voice spoken answers use; "" = the node's own */
+  voice?: string;
 }
 
 export interface UiBootstrap {

@@ -15,6 +15,7 @@ import { MemoryPage } from "../memory/MemoryPage";
 import { inClient, setShellChoice, useWantsNav } from "../webshell/shell";
 import { SheetScopeCard } from "../shell/SheetScopeCard";
 import { AssistantName } from "./AssistantName";
+import { VoiceChoice } from "./VoiceChoice";
 import { useLook } from "./lookContext";
 import { ThemeColours } from "./ThemeColours";
 import {
@@ -188,6 +189,7 @@ export function SettingsApp({ api, workspaces, pages = NO_PAGES, section, app, f
           <>
             <InstructionsPage api={api} parts={["proposals"]} />
             <AssistantName api={api} />
+            <VoiceChoice api={api} />
             <ChatSettings api={api} part="assistant" />
             <InstructionsPage api={api} parts={["persona", "rules"]} />
             <details className="settings-advanced card" data-setting="assistant-core">

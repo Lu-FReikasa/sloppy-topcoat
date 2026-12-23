@@ -751,6 +751,73 @@ async def test_a_mistake_in_a_filed_answer_is_told_with_its_akte(
     assert summary() == ""
 
 
+async def test_a_late_spoken_answer_is_told_with_the_akte_its_turn_is_filed_in(
+    client: TestClient, store: ProjectStore
+) -> None:
+    sm = client.app.state.sessionmaker
+    project = await akte(store)
+    chat, turn = await _handed_on(client, status="canceled")
+    late = {"content": "It is on page 4.", "message_id": turn}
+    await client.app.state.voice.tell_later(DEV_ADMIN_ID, chat, "Which page?", late, "en")
+    assert "page 4" in _told(client)
+    filings = TurnFilings(sm)
+    await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+    [item] = look(client)["done"]
+    assert item["ref"]["akte"]["title"] == "Heat pump" and "page 4" in item["summary"]
+    assert not await inbox.sync(sm, DEV_ADMIN_ID)
+
+    await _confide(client, project.id)
+    told = _told(client)
+    assert "Heat pump" in told and "page 4" not in told and "Which page" not in told
+    await filings.file(DEV_ADMIN_ID, chat, turn, None)  # taken out again
+    assert "page 4" in _told(client) and "Heat pump" not in _told(client)
+    await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+    assert "page 4" not in _told(client)
+
+    # the filing goes with the chat, what the entry belongs to does not
+    assert client.delete(f"/api/conversations/{chat}", headers=AUTH).status_code == 204
+    told = _told(client)
+    assert "Heat pump" in told and "page 4" not in told
+    assert not await inbox.sync(sm, DEV_ADMIN_ID)
+
+    # nor does it come back once that Akte is deleted as well
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    assert "page 4" not in _told(client)
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
+    assert "page 4" not in _told(client)
+
+
+async def test_a_late_spoken_answer_goes_with_its_akte(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    chat, turn = await _handed_on(client, status="canceled")
+    late = {"content": "It is on page 4.", "message_id": turn}
+    await client.app.state.voice.tell_later(DEV_ADMIN_ID, chat, "Which page?", late, "en")
+    await TurnFilings(client.app.state.sessionmaker).file(DEV_ADMIN_ID, chat, turn, project.id)
+    assert len(look(client)["done"]) == 1
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    assert look(client)["done"] == []
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
+    for _ in range(2):
+        assert look(client)["done"] == []
+        assert client.get("/api/inbox", headers=AUTH).json()["items"] == []
+
+
+async def test_the_list_of_the_inbox_names_a_confidential_akte_and_nothing_of_it(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store, "Doctor")
+    for kind in ("project_reminder", "fix_blocked"):
+        _in_akte(project, kind=kind, title="Blood test", summary="Which one?")
+    add_item(kind="project_reminder", title="Call the installer")
+    await _confide(client, project.id)
+    items = client.get("/api/inbox", headers=AUTH).json()["items"]
+    assert sorted((i["title"], i["summary"]) for i in items) == [
+        ("Call the installer", ""), ("Doctor", ""), ("Doctor", ""),
+    ]  # fmt: skip
+
+
 async def test_nothing_of_a_deleted_akte_waits(client: TestClient, store: ProjectStore) -> None:
     project = await akte(store)
     reminder = _in_akte(project, kind="project_reminder", title="Call the installer")

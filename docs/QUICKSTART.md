@@ -185,7 +185,8 @@ Notes:
 - `--data-dir` holds the node identity (`node.json`, the private key `node.key`, the pinned hub
   CA `hub-ca.pem`), the cached config and the offline event queue. Without it the default is `/var/lib/topcoat-node` (root) or
   `~/.local/state/topcoat-node` on Linux, `%ProgramData%\topcoat-node` on Windows.
-- Pairing again into the same data dir needs `--force`.
+- Pairing again into the same data dir needs `--force`. A dev node then deletes the copies in its workshop
+  ([INSTALL-NODE.md](INSTALL-NODE.md), section 11).
 - Stop the node with `Ctrl+C`. It runs in the foreground; for a service use `install`
   ([INSTALL-NODE.md](INSTALL-NODE.md)).
 - Optional: shape the fake hardware with `--fake-profile node/fake-profile.example.json`

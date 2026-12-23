@@ -33,6 +33,8 @@ def test_the_texts_of_a_window_name_only_controls_it_has(name: str) -> None:
     for e in page.entries():
         assert bool(e.en) == bool(e.de), f"{e.key}: one language only"
         assert e.en or controls[e.key].get("help"), f"{e.key}: no sentence"
+        # the guide cuts a longer one, and its end would be missing
+        assert len(e.en) <= gui_map._HELP_CHARS, f"{e.key}: too long for the guide"
 
 
 def view(**controls: str) -> dict[str, Any]:

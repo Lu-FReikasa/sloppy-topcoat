@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -353,5 +354,65 @@ func TestRoleMustBeGpuToolsOrDev(t *testing.T) {
 		if code != 2 || !strings.Contains(errOut, "--role must be gpu, tools or dev") {
 			t.Errorf("%s: %d %q", cmd, code, errOut)
 		}
+	}
+}
+
+// Pairing again gives a dev node a new id; the copies of its workshop belong to the old one.
+func TestPairAgainNamesTheWorkshopCopies(t *testing.T) {
+	ids := []string{"3f0c2a4e-8a51-4b7e-9a0e-1f2d3c4b5a60", "3f0c2a4e-8a51-4b7e-9a0e-1f2d3c4b5a61"}
+	srv := hubtlstest.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"node_id":"` + ids[0] + `"}`))
+		ids = append(ids[1:], ids[0])
+	}), "127.0.0.1")
+	old := ids[0]
+	dir, custom := filepath.Join(t.TempDir(), "d"), filepath.Join(t.TempDir(), "elsewhere")
+	pair := func(extra ...string) string {
+		t.Helper()
+		code, out, errOut := runCmd(context.Background(), append([]string{"pair", "--hub", srv.URL, "--code", "ABCD-1234", "--name", "node-test",
+			"--data-dir", dir, "--ca-fingerprint", hubtls.Fingerprint(srv.CA.Raw)}, extra...)...)
+		if code != 0 {
+			t.Fatalf("%d %s %s", code, out, errOut)
+		}
+		return out
+	}
+	if out := pair(); strings.Contains(out, "uncommitted") {
+		t.Fatalf("a first pairing has no copies: %s", out)
+	}
+	for _, clone := range []string{filepath.Join(dir, "workshop", "app"), filepath.Join(custom, "site")} {
+		if err := os.MkdirAll(filepath.Join(clone, ".git"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(clone, ".git", "config"), []byte("[user]\n\temail = workshop@topcoat.invalid\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := json.Marshal(map[string]any{"tools": map[string]any{"workshop": map[string]any{"dir": custom}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SaveConfig("h", cfg, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	out := pair("--force")
+	for _, want := range []string{"earlier pairing: app\n", "earlier pairing: site\n", "uncommitted work", custom} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q is missing in %s", want, out)
+		}
+	}
+	for _, ws := range []string{filepath.Join(dir, "workshop"), custom} {
+		if b, err := os.ReadFile(filepath.Join(ws, ".node")); err != nil || strings.TrimSpace(string(b)) != old {
+			t.Errorf("%s belongs to %q, %v", ws, b, err)
+		}
+	}
+	// without node.json no --force is needed, and the copies go all the same: they are named too
+	if err := os.Remove(filepath.Join(dir, store.IdentityFile)); err != nil {
+		t.Fatal(err)
+	}
+	if out := pair(); !strings.Contains(out, "earlier pairing: app\n") {
+		t.Errorf("the copies are not named in %s", out)
 	}
 }

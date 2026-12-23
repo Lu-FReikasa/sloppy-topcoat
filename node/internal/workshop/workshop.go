@@ -58,6 +58,9 @@ func specOf(ctx context.Context) (Spec, bool) {
 type Options struct {
 	// Dir is where the clones live (created when missing).
 	Dir string
+	// NodeID is the id of this pairing; copies made under another one are deleted at the start
+	// (owner.go). Empty = not looked at (tests).
+	NodeID string
 	// AllowedHosts are the only hosts a repository URL may name (default github.com).
 	AllowedHosts []string
 	// MaxRepoMB bounds the size of a clone (default protocol.DefaultWorkshopRepoMB).
@@ -85,6 +88,9 @@ type Workshop struct {
 	o    Options
 	dir  string
 	home string // an empty HOME for git, so no user config is read
+
+	// Deleted names the copies of an earlier pairing that New deleted (for the log).
+	Deleted []string
 
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex // one operation at a time per repository
@@ -122,6 +128,12 @@ func New(o Options) (*Workshop, error) {
 	w := &Workshop{o: o, dir: o.Dir, home: filepath.Join(o.Dir, ".home"), locks: map[string]*sync.Mutex{}, bg: context.Background(), runs: map[string]*testRun{}}
 	for _, d := range []string{w.dir, w.home} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
+			return nil, fmt.Errorf("workshop: %w", err)
+		}
+	}
+	if o.NodeID != "" {
+		var err error
+		if w.Deleted, err = adopt(w.dir, o.NodeID); err != nil {
 			return nil, fmt.Errorf("workshop: %w", err)
 		}
 	}
