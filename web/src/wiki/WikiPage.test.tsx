@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { mockFetch } from "../test/mockFetch";
@@ -96,6 +96,22 @@ describe("WikiPage", () => {
     expect(link.getAttribute("href")).toBe("#/wiki/p1");
     expect(link.getAttribute("aria-current")).toBe("page");
     expect(screen.queryByText(/Freigegeben|Freigeben/)).toBeNull();
+  });
+
+  it("moves the focus to the way back when a page is opened, and to that page again on the way back", async () => {
+    // a window draws the view anew for each address: three of them, one after the other
+    show({});
+    fireEvent.click(await screen.findByRole("link", { name: "B12 Projekte: Läufe" }));
+    cleanup();
+    show({}, "p1");
+    const back = await screen.findByRole("link", { name: "Alle Seiten" });
+    expect(back.getAttribute("href")).toBe("#/wiki");
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    fireEvent.click(back);
+    cleanup();
+    show({});
+    const page = await screen.findByRole("link", { name: "B12 Projekte: Läufe" });
+    await waitFor(() => expect(document.activeElement).toBe(page));
   });
 
   it("says that the wiki is empty", async () => {

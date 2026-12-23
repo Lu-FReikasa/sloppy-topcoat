@@ -697,6 +697,7 @@
         {"key":"wiki.expand","kind":"button","en":"Open {{folder}}","de":"{{folder}} öffnen"},
         {"key":"wiki.rename","kind":"button","en":"Rename folder {{folder}}","de":"Ordner {{folder}} umbenennen"},
         {"key":"wiki.search","kind":"field","en":"Search pages","de":"Seiten suchen"},
+        {"key":"wiki.back","kind":"link","en":"All pages","de":"Alle Seiten","section":"wiki.title"},
         {"key":"wiki.order","kind":"button","en":"Folder and categories","de":"Ordner und Kategorien"},
         {"key":"wiki.folder","kind":"field","en":"Folder","de":"Ordner"},
         {"key":"wiki.pageTitle","kind":"field","en":"Title","de":"Titel"},

@@ -130,15 +130,17 @@ export function ApiAccess({ api, origin = window.location.origin }: Props) {
                   </td>
                   <td>{formatDateTime(k.created_at, locale) ?? "–"}</td>
                   <td>{formatDateTime(k.last_used_at, locale) ?? t("node.never")}</td>
-                  <td className="row-actions">
-                    <button
-                      type="button"
-                      className="danger"
-                      aria-label={t("access.revokeKey", { name: k.name })}
-                      onClick={() => void revoke(k)}
-                    >
-                      {t("access.revoke")}
-                    </button>
+                  <td>
+                    <div className="actions">
+                      <button
+                        type="button"
+                        className="danger"
+                        aria-label={t("access.revokeKey", { name: k.name })}
+                        onClick={() => void revoke(k)}
+                      >
+                        {t("access.revoke")}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

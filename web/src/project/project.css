@@ -324,6 +324,110 @@
   font-size: 0.85rem;
 }
 
+/* the tree of an Akte by its own width: beside the list of Akten and a window's own navigation it is
+   a narrow column even on a laptop, and the titles were what gave way (0 px at 1280) */
+.project-entries {
+  container: entries / inline-size;
+}
+
+.project-entries .project-name {
+  min-width: 8rem;
+}
+
+/* the long badge of the assistant gives way before the row leaves the page */
+.project-entries .app-badge {
+  min-width: 3rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-entries > li {
+  padding-left: calc(var(--depth, 0) * 1.25rem);
+}
+
+/* priority, due time and labels: part of the row's line, or a line of their own (below) */
+.project-meta {
+  display: contents;
+}
+
+/* too narrow for one line: the title has the first one, all that is said about it stands below */
+@container entries (max-width: 40rem) {
+  .project-entries > li {
+    padding-left: calc(var(--depth, 0) * 0.6rem);
+  }
+
+  .project-entries .project-row,
+  .project-entries .project-open {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: 0.1rem 0.35rem;
+  }
+
+  .project-entries .project-row {
+    align-items: start;
+  }
+
+  .project-entries .project-open {
+    padding: 0;
+  }
+
+  .project-entries .project-open > :nth-child(n + 4) {
+    margin-inline-start: 0;
+    white-space: normal;
+  }
+
+  /* on several lines a pill's round ends run into its text */
+  .project-entries .app-badge {
+    border-radius: 0.5rem;
+  }
+
+  .project-entries .project-open > :nth-child(n + 4),
+  .project-entries .project-meta {
+    grid-column: 3;
+    justify-self: start;
+    max-width: 100%;
+  }
+
+  .project-entries .project-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.1rem 0.5rem;
+  }
+
+  .project-entries .project-meta:empty {
+    display: none;
+  }
+
+  .project-entries .project-name {
+    min-width: 0;
+  }
+
+  .project-entries .project-number {
+    min-width: 0;
+  }
+
+  /* no fold arrow, no "done" box: no room kept for them */
+  .project-entries span.project-toggle {
+    min-width: 0.75rem;
+  }
+
+  .project-entries .project-donespace {
+    min-width: 0;
+  }
+
+  /* still read aloud */
+  .project-entries .project-kind {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .project-head {
   display: flex;
   justify-content: space-between;
@@ -336,6 +440,11 @@
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
+}
+
+/* under the field they act on */
+label + .project-actions {
+  margin-top: 0.5rem;
 }
 
 .project-actions > [role="alert"],
@@ -826,6 +935,8 @@
 }
 
 .project-extra {
+  /* a fieldset is never narrower than its longest line unless it is told to be */
+  min-width: 0;
   margin: 0.75rem 0;
   padding: 0.5rem 0.6rem;
   border: 1px solid color-mix(in srgb, currentColor 20%, transparent);

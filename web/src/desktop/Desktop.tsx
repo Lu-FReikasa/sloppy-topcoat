@@ -29,6 +29,7 @@ import { APPLICATIONS } from "../chat/applications";
 import { LookContext, type LookControls } from "../settings/lookContext";
 import {
   barInset,
+  cascadeSteps,
   firstBox,
   loadBoxes,
   onScreens,
@@ -670,6 +671,11 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     if (top) setStack((s) => [...s.filter((k) => k !== top), top]);
   }
 
+  // the places of the windows nobody has moved yet: kept while the program is open
+  const [steps, setSteps] = useState(() => cascadeSteps({}, state.open));
+  const stepsNow = cascadeSteps(steps, state.open);
+  if (stepsNow !== steps) setSteps(stepsNow);
+
   const nestAspect = size.w > 0 && size.h > 0 ? (size.w * primary.w) / (size.h * primary.h) : 16 / 9;
   // a new program splits the place of the one that was in front before it (the stack's top that is
   // in the tree already)
@@ -1093,7 +1099,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     {drawn.map((key, i) => {
       const program = programs.find((p) => p.key === key);
       const info = infos.find((p) => p.key === key);
-      const own = overlay ? (boxes[key] ?? firstBox(i, primary)) : null;
+      const own = overlay ? (boxes[key] ?? firstBox(steps[key] ?? i, primary)) : null;
       const big = key === maxi && !only;
       // the overlay maximises a program on the screen it stands on, not over all of them
       const tiledHere = placed.get(key);
