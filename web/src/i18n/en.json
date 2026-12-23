@@ -3780,24 +3780,6 @@
     },
     "noMeasurements": "No requests in the last seven days."
   },
-  "taskKinds": {
-    "title": "Kinds of work",
-    "hint": "The kinds of work the hub tells apart. Only loads are figures here; choosing models by kind is not active yet.",
-    "kind": {
-      "answer": "Chat answer",
-      "work": "Work (tools, coordinator, requests from others)",
-      "second_look": "Second look",
-      "background": "Background"
-    },
-    "kindHint": {
-      "answer": "The answer you read in the chat.",
-      "work": "Longer work that runs in the background. Not labelled separately yet.",
-      "second_look": "A second model reads the answers of the chat.",
-      "background": "Summaries, care of the memory, notes."
-    },
-    "loads": "Loads in the last seven days",
-    "noLabel": "not labelled yet"
-  },
   "plugins": {
     "title": "Plug-ins",
     "hint": "Applications as data (manifests): install, update, roll back, switch off or remove one while the hub runs. Every version is kept. A plug-in can narrow the tools of its program, never widen them; switched off or removed, it narrows nothing and the program has all of its own tools again. Built-in programs are registered here and cannot be removed.",
@@ -4457,7 +4439,6 @@
       "parameters": "Parameters",
       "flows": "Flows",
       "applications": "Applications",
-      "task_kinds": "Kinds of work",
       "plugins": "Plug-ins",
       "rights": "Rights and profiles",
       "access": "Access",
