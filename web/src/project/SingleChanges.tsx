@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { BatchCard } from "../chat/BatchCard";
+import { TrustedSurface } from "../shell/TrustedSurface";
 import { changeOfSet } from "./singleChange";
 import type { ProjectChange } from "./types";
 
@@ -9,7 +10,8 @@ import type { ProjectChange } from "./types";
  *  shown the way a person reads a plan (live 2026-11-17: three cards of "Art task, Titel …,
  *  Darunter 44c2095b-…" said nothing about what would change), new entries grouped under the
  *  entry they go under, each with its title and its text, and a warning when it has none. Used in
- *  the chat (``PreparedChanges``) and on the project's page (``ChangeSets``). */
+ *  the chat (``PreparedChanges``) and on the project's page (``ChangeSets``), as approval cards in the
+ *  trusted shell's surface (D113). */
 
 const CAPABILITY_KEY: Record<string, string> = {
   "project.update": "projectUpdate",
@@ -70,10 +72,10 @@ function Body({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   const long = text.length > BODY_PREVIEW;
   return (
-    <div className="project-settext" data-testid="change-body">
+    <div className="plain-text" data-testid="change-body">
       {open || !long ? text : `${text.slice(0, BODY_PREVIEW)} …`}
       {long && !open && (
-        <button type="button" className="project-linkbutton" onClick={() => setOpen(true)}>
+        <button type="button" className="link" onClick={() => setOpen(true)}>
           {t("changes.more")}
         </button>
       )}
@@ -145,7 +147,7 @@ export function SingleChanges({
     </span>
   );
   const buttons = (list: ProjectChange[], key: string, many: boolean) => (
-    <div className="row">
+    <div className="dialog-actions">
       <button type="button" disabled={busy !== null} onClick={() => void decide(list, true, key)}>
         {many ? t("changes.applyAll", { count: list.length }) : t("changes.apply")}
       </button>
@@ -156,12 +158,12 @@ export function SingleChanges({
   );
   const failure = (c: ProjectChange) =>
     c.status === "failed" && c.result?.message != null ? (
-      <p className="notice-line">{String(c.result.message)}</p>
+      <p className="error">{String(c.result.message)}</p>
     ) : null;
   const extras = (c: ProjectChange) => {
     const rest = extraFields(c);
     return rest.length === 0 ? null : (
-      <dl>
+      <dl className="change-fields">
         {rest.map(([name, value]) => (
           <div key={name}>
             <dt>{t(`changes.field.${name}`, { defaultValue: name })}</dt>
@@ -173,18 +175,18 @@ export function SingleChanges({
   };
 
   return (
-    <>
+    <TrustedSurface>
       {all.some((c) => c.status === "pending") && <p className="muted">{t("changes.hint")}</p>}
       {groupsOf(creates).map((g) => {
         const waiting = g.items.filter((c) => c.status === "pending");
         return (
-          <div key={g.key} className="change-group" data-testid="change-group">
+          <div key={g.key} data-testid="change-group">
             <strong>
               {g.parent
                 ? t("changes.newUnder", { ref: g.parent.ref, title: g.parent.title })
                 : t("changes.newIn", { project: g.items[0]?.preview.target ?? "" })}
             </strong>
-            <ul>
+            <ul className="change-items">
               {g.items.map((c) => {
                 const body = str(c.preview.fields.body);
                 return (
@@ -196,7 +198,7 @@ export function SingleChanges({
                     {body ? (
                       <Body text={body} />
                     ) : (
-                      <p className="project-warn" data-testid="change-nobody">
+                      <p className="warn-text" data-testid="change-nobody">
                         {t("changes.noBody")}
                       </p>
                     )}
@@ -211,7 +213,7 @@ export function SingleChanges({
           </div>
         );
       })}
-      <ul>
+      <ul className="change-items">
         {others.map((c) => {
           const key = CAPABILITY_KEY[c.capability];
           if (c.capability === "project.batch.propose") {
@@ -244,6 +246,6 @@ export function SingleChanges({
           );
         })}
       </ul>
-    </>
+    </TrustedSurface>
   );
 }

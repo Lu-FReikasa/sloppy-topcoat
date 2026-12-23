@@ -47,6 +47,8 @@ const messages = Array.from({ length: 40 }, (_, i) => ({
   context_trimmed: 0,
   // a new day every ten messages: the date separators are part of the measured page
   created_at: new Date(Date.UTC(2026, 8, 28 + Math.floor(i / 10), 9, i, 0)).toISOString(),
+  day: new Date(Date.UTC(2026, 8, 28 + Math.floor(i / 10))).toISOString().slice(0, 10),
+  day_number: (i % 10) + 1,
   verification: null,
   memory_refs: i === 3
     ? [

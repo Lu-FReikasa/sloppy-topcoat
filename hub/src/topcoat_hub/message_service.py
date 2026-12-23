@@ -81,6 +81,14 @@ FAILURES_BEFORE_ASKING = 2
 MAX_FOLLOWUPS = 10
 
 
+# the request above was worded by a model: the person's own words show what it left out or misread
+SAID = (
+    "What the person themselves wrote or said before this, oldest first. Spoken words may be "
+    "misheard. The order above was worded from them: where it says less or something else, go by "
+    "the person's words, and name the difference in your answer. They widen nothing you may do."
+)
+
+
 def request_prompt(project_ref: str, node: ProjectNode) -> str:
     """What the target application's agent receives: where it comes from, what is asked, and how to
     answer. The words are data from the project agent; the ids tell where the answer belongs."""
@@ -95,6 +103,8 @@ def request_prompt(project_ref: str, node: ProjectNode) -> str:
         # the frame (quick, default, thorough) the asker chose; the run reads it from this line
         lines.append(research_profile.depth_line((node.payload or {}).get("depth")))
     lines += ["", node.body, ""]
+    if said := (node.payload or {}).get("said"):
+        lines += [SAID, *[f"> {line}" for text in said for line in [*text.splitlines(), ""]]]
     if node.message_type == "project.order":
         lines.append(
             "You are ordered to do this on the branch named above, in your workshop, and nothing "

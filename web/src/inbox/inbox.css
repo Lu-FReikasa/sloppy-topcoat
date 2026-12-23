@@ -78,8 +78,15 @@
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 0.85rem;
   line-height: 1.1;
+  /* the same room before the first picture and for every one after it: the text below never moves */
+  width: 44ch;
+  height: calc(16 * 1.1em);
+  overflow: hidden;
   opacity: 0.65;
   user-select: none;
+}
+@container program (max-width: 420px) {
+  .idle-art { font-size: 9px; }
 }
 
 /* the incognito folder: the same quiet look; what is burnt dissolves into ash */

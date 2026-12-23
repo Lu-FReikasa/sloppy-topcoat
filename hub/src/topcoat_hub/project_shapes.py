@@ -115,7 +115,8 @@ def message_view(n: ProjectNode) -> dict[str, Any]:
         "round": n.round,
         "state": n.msg_state,
         "task_id": str(n.task_id) if n.task_id else None,
-        "payload": n.payload,
+        # without the person's words that went along with an order: they are for the employee
+        "payload": n.payload and {k: v for k, v in n.payload.items() if k != "said"},
         "schema_version": n.schema_version,
         "trust": n.trust,
         "stats": n.stats,

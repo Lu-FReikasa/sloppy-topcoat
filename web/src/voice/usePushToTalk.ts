@@ -7,7 +7,7 @@ import { WsVoiceLink } from "./link";
 /** The voice parts a page uses; tests provide fakes, the app the real ones (made from the api). */
 export const VoiceDepsContext = createContext<((api: ApiClient) => VoiceDeps) | null>(null);
 
-function realDeps(api: ApiClient): VoiceDeps {
+export function realDeps(api: ApiClient): VoiceDeps {
   const { url, token } = api.voiceSocket();
   return { link: new WsVoiceLink(url, token), mic: new WebMicrophone(), player: new WebPlayer() };
 }
