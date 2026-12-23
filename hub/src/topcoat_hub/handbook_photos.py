@@ -9,9 +9,9 @@ node holds little, and joins them. No node action is new: ``browser.open`` on th
 (``deploy/workshop/browser/handbook.mjs`` is the other side).
 
 It is read-only, in a container without network, so it runs without a click; a text of the
-handbook always needs one (the maintainer, 2026-12-22). A picture is stored only when it shows the window the
-hub's own GUI map describes. The work stops as soon as somebody needs the machine, and what did not
-come is asked for again half a day later.
+handbook always needs one (D107). A picture is stored only when it shows the window the hub's own
+GUI map describes. The work stops as soon as somebody needs the machine, and what did not come is
+asked for again half a day later.
 
 UNVERIFIED on real hardware: the browser's side ran outside its image only."""
 
@@ -89,9 +89,19 @@ class HandbookPhotos:
         self._asked: dict[tuple[str, str], datetime] = {}  # view, language
         self._rest_until: datetime | None = None
         self._running = asyncio.Lock()
+        self._task: asyncio.Task[None] | None = None
+
+    def start(self) -> None:
+        if self.settings.handbook_pictures_tick_seconds > 0:
+            self._task = asyncio.create_task(self.scheduler())
+
+    async def stop(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
 
     async def scheduler(self) -> None:
-        while True:
+        while True:  # stop() cancels it when the hub stops
             await asyncio.sleep(self.settings.handbook_pictures_tick_seconds)
             try:
                 await self.tick()
