@@ -66,6 +66,15 @@ export const SHOTS = {
   },
   "page.workshop": { change: { href: "#/v/workshop", click: ["[data-testid=workshop-repo]:last-of-type .dialog-actions button:nth-of-type(2)", "[data-testid=workshop-repo]:last-of-type .diff"], ready: ".diff" } },
   "page.files": { file: { href: "#/v/files", click: ["[data-testid=files-row]", "[data-testid=files-row]:nth-of-type(3)", ".files-readerhead code"], ready: "[data-testid=files-line]" } },
+  // the last click brings the lower part of a long section into view
+  "page.settings": {
+    assistant: { href: "#/v/settings/assistant", ready: "[data-setting=assistant-name]" },
+    look: { href: "#/v/settings/appearance", ready: "[data-testid=look-gallery]" },
+    persona: { href: "#/v/settings/assistant", click: ["[data-setting=assistant-persona] h2", "[data-testid=persona-card] strong"], ready: ".persona-section" },
+    rules: { href: "#/v/settings/assistant", click: ["[data-setting=assistant-rules] .core-add textarea"], ready: "[data-testid=core-item]" },
+    memory: { href: "#/v/settings/memory", click: ["[data-testid=memory-item]:last-child .memory-text"], ready: "[data-testid=memory-item]" },
+    tags: { href: "#/v/settings/memory", press: [["tab", "memory.tabs.tags"]], click: ["[data-testid=tag-node] [data-testid=tag-node] .linklike:last-child", "[data-testid=tag-edit] input"], ready: "[data-testid=tag-edit]" },
+  },
   "page.sheets": {
     library: { href: "#/v/sheets", ready: "[data-testid=sheets-list]" },
     new: { href: "#/v/sheets", press: [["button", "sheets.new.open"]], ready: "[role=dialog]" },
