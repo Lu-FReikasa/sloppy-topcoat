@@ -634,6 +634,17 @@ async def _screen_task(sm: Any, project_id: uuid.UUID | None = None) -> uuid.UUI
         return task.id
 
 
+def _mark(client: TestClient, change: Any, name: str = "app") -> None:
+    """Change the mark of the copy of ``name`` on the (only) dev node."""
+
+    async def go() -> None:
+        async with client.app.state.sessionmaker() as db:
+            node_id = await db.scalar(select(Node.id))
+        await client.app.state.devrepos.note_worktree(DEV_ADMIN_ID, node_id, name, change)
+
+    client.portal.call(go)
+
+
 def _waits_for_the_click(client: TestClient, node: Any, out: MandatePush) -> None:
     """Nothing went out; the card stays open, says why, and the click on it pushes."""
     assert (out.pushed, out.stopped, out.code, out.attempts) == (
@@ -664,9 +675,7 @@ def test_a_marked_copy_waits_for_the_click(
 ) -> None:
     node, make, push, uses, _, _ = push_world
     _, mandate_id = make()
-    client.portal.call(
-        client.app.state.devrepos.note_worktree, DEV_ADMIN_ID, "app", lambda _: state
-    )
+    _mark(client, lambda _: state)
     out = push(mandate_id)
     if waits:
         assert uses(mandate_id) == 0
@@ -680,8 +689,7 @@ def test_a_confirmed_push_keeps_the_mark_on_its_branch(push_world, client: TestC
     the branch, so the next push of that branch waits for the click again."""
     node, make, push, _, _, _ = push_world
     _, mandate_id = make()
-    devrepos = client.app.state.devrepos
-    client.portal.call(devrepos.note_worktree, DEV_ADMIN_ID, "app", lambda _: {"changed": True})
+    _mark(client, lambda _: {"changed": True})
     pushed = node.capability_answers["repo.push"]
     node.capability_answers["repo.push"] = {
         "error": {"code": "capability_failed", "message": "it moved"}
@@ -690,12 +698,7 @@ def test_a_confirmed_push_keeps_the_mark_on_its_branch(push_world, client: TestC
     url = f"/api/agent/proposals/{out.proposal['id']}"
     done = client.post(f"{url}/execute", headers=AUTH, json={"hash": out.proposal["hash"]})
     assert done.json()["status"] == "failed", done.text
-    client.portal.call(
-        devrepos.note_worktree,
-        DEV_ADMIN_ID,
-        "app",
-        lambda st: worktree_after(st, "repo.reset", {}, {"clean": True}, False),
-    )
+    _mark(client, lambda st: worktree_after(st, "repo.reset", {}, {"clean": True}, False))
     node.capability_answers["repo.push"] = pushed
     node.execute_calls.clear()
     _waits_for_the_click(client, node, push(mandate_id))
@@ -721,15 +724,14 @@ def test_a_push_that_stays_in_the_workshop_goes_on(
                         user_id=DEV_ADMIN_ID, kind="local", node_id=node_id, upstream_id=app.id,
                         name="app-local", full_name="", default_branch="trunk",
                         mode="test-branch", test_template="make-check", token_enc="",
-                        screen_read_worktree={"changed": True},
                     )
                 )  # fmt: skip
             else:
                 app.kind, app.node_id = "local", node_id
-                app.screen_read_worktree = {"changed": True}
             await db.commit()
 
     client.portal.call(localize)
+    _mark(client, lambda _: {"changed": True}, "app-local" if clone else "app")
     out = push(mandate_id)
     assert out.pushed, out
     sent = node.execute_calls[-1]
@@ -775,9 +777,7 @@ def test_the_page_card_of_a_marked_copy_says_so_in_the_persons_language(
         return made.json()["effect"]
 
     assert "read your screen" not in card()
-    client.portal.call(
-        client.app.state.devrepos.note_worktree, DEV_ADMIN_ID, "app", lambda _: {"changed": True}
-    )
+    _mark(client, lambda _: {"changed": True})
     assert "read your screen" in card()
     engine = create_engine(TEST_DB_URL)
     try:

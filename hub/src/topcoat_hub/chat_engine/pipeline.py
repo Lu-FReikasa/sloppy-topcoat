@@ -283,6 +283,24 @@ async def pipeline_events(
             room = max(budget // 3, 0) * chat.CHARS_PER_TOKEN
             report = await steps._report_block(request, user, turn, room)
         asks = "off" if report else tools
+        if bool(route.candidates) and await steps.asks_for_servers(request, user, turn, asks):
+            outcome.set_result(None)
+            async with contextlib.aclosing(
+                steps._local_answer(
+                    request,
+                    user,
+                    turn,
+                    route,
+                    local_tools.SERVERS,
+                    "{}",
+                    context_length,
+                    budget,
+                    recalled,
+                )
+            ) as looked:
+                async for chunk in looked:
+                    yield chunk
+            return
         # The secretary decides who does the task, by the contracts (D112, issue #36).
         decision = await steps._secretary_route(request, user, turn, asks, bool(route.candidates))
         if decision is not None:

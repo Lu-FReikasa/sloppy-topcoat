@@ -262,12 +262,14 @@ def test_the_status_says_whether_a_node_can_listen_and_speak(
         "transcribe": False,
         "speak": False,
         "dialogue": False,
+        "asleep": None,
     }
     voice_node(client, connect)
     assert client.get("/api/voice", headers=AUTH).json() == {
         "transcribe": True,
         "speak": True,
         "dialogue": False,
+        "asleep": None,
     }
     assert client.get("/api/voice").status_code == 401
 
@@ -1583,6 +1585,27 @@ def test_the_recogniser_gets_the_names_that_may_come_up(client: TestClient, conn
         assert ws.receive_json()["text"] == "wie spät ist es"
     sent = node.capability_calls[-1]["input"]
     assert "Topcoat" in sent["words"] and "voice" in sent["words"]
+
+
+def test_words_with_control_characters_never_reach_the_node(
+    client: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    caps = json.loads(json.dumps(VOICE_CAPS))
+    caps[0]["input_schema"]["properties"]["words"] = {
+        "type": "string",
+        "maxLength": 600,
+        "not": {"pattern": "[\\x00-\\x1f\\x7f-\\x9f]"},  # as the node declares it
+    }
+    node = voice_node(client, connect, caps=caps)
+    monkeypatch.setattr("topcoat_hub.voice.word_list", lambda _nodes: "Topcoat, attic\n")
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "listen", "id": "u1", "rate": 16000}))
+        ws.send_bytes(b"\x10\x00" * 1600)
+        ws.send_text(json.dumps({"type": "end", "id": "u1"}))
+        answer = ws.receive_json()
+    assert (answer["type"], answer["code"]) == ("error", "invalid_input")
+    assert not node.capability_calls
 
 
 def test_the_word_list_is_bounded_and_never_taken_for_speech() -> None:

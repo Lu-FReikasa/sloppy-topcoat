@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import AUTH
 from tests.test_dev_workshop import ADMIN_ID, _runner, dev_node, repos  # noqa: F401
 from tests.test_tools import audit_rows, set_config
 from topcoat_hub import screen_reads
@@ -188,6 +189,61 @@ def test_a_new_branch_leaves_the_copy_clean_and_a_failed_change_still_marks(
     assert call("agent", "repo.test", {"repo": "app"})["ok"] is True
 
 
+def test_every_dev_node_has_a_mark_of_its_own(
+    client: TestClient,
+    connect: Any,
+    repos: Any,  # noqa: F811
+) -> None:
+    from topcoat_hub.tools import Caller
+
+    first, _, call = _calls(client, connect, repos)
+    second, _ = dev_node(client, connect, "dev-beta")
+    devrepos, tools = client.app.state.devrepos, client.app.state.tools
+    caller = Caller(user_id=ADMIN_ID, admin=True, via="agent")
+
+    def marked() -> tuple[bool, bool]:
+        async def go() -> tuple[bool, bool]:
+            return (
+                await devrepos.worktree_marked(ADMIN_ID, uuid.UUID(first), "app"),
+                await devrepos.worktree_marked(ADMIN_ID, uuid.UUID(second), "app"),
+            )
+
+        return client.portal.call(go)
+
+    def edit_on_second() -> None:
+        async def go() -> None:
+            args = {"repo": "app", "path": "VERSION"}
+            await tools.invoke(caller, uuid.UUID(second), "repo.edit", args, offline=True)
+
+        client.portal.call(go)
+
+    edit_on_second()
+    assert marked() == (False, True)
+    assert call("agent", "repo.test", {"repo": "app"})["ok"] is True  # the first copy is clean
+    # a new branch or a reset on the first node says nothing about the copy on the second
+    assert call("agent", "repo.start", {"repo": "app", "topic": "new"})["ok"] is True
+    assert call("gui", "repo.reset", {"repo": "app"})["ok"] is True
+    assert marked() == (False, True)
+
+
+def test_a_name_that_is_added_again_finds_the_mark_of_its_copy(
+    client: TestClient,
+    connect: Any,
+    repos: Any,  # noqa: F811
+) -> None:
+    from topcoat_hub.tools import ToolError
+
+    _, _, call = _calls(client, connect, repos)
+    assert call("agent", "repo.write", {"repo": "app", "path": "a.py", "content": "x"}, True)["ok"]
+    assert client.delete("/api/dev/repos/app", headers=AUTH).status_code == 204
+    repos("app", "acme/app", "test-branch", "pytest")
+    with pytest.raises(ToolError) as refused:
+        call("agent", "repo.test", {"repo": "app"})
+    assert refused.value.code == screen_reads.WORKTREE_REFUSED_CODE
+    assert call("gui", "repo.reset", {"repo": "app"})["ok"] is True  # clean from here on
+    assert call("agent", "repo.test", {"repo": "app"})["ok"] is True
+
+
 # --- the runs pass their mark on changes ---------------------------------------------------------
 
 
@@ -224,7 +280,7 @@ def test_a_confirmed_change_a_marked_run_proposed_marks_the_copy(
                 uuid.uuid4(), "a" * 64, task_id,
             )  # fmt: skip
             assert out["ok"] is True
-            return await devrepos.worktree_marked(ADMIN_ID, "app")
+            return await devrepos.worktree_marked(ADMIN_ID, uuid.UUID(node_id), "app")
 
         return client.portal.call(go)
 

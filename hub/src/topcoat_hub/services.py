@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from topcoat_hub.folder_releases import FolderReleases
     from topcoat_hub.gateway import Gateway
     from topcoat_hub.github_access import GitHubService
+    from topcoat_hub.handbook_photos import HandbookPhotos
     from topcoat_hub.handover import HandoverService
     from topcoat_hub.identity import IdentityService
     from topcoat_hub.incognito import IncognitoService
@@ -147,6 +148,7 @@ class Services(State):
     segments: SegmentService
     memory_care: MemoryCare
     lab_digests: LabDigests
+    handbook_photos: HandbookPhotos
     queue_watch: QueueWatch
     report_index: ReportIndex
     # only when their setting is on (see the module text)

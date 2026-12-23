@@ -66,7 +66,6 @@ export const MODULES: readonly ModuleMeta[] = [
   page("page.model", "layout.module.model", "model", { admin: true, props: ["name"], needsProps: true }),
   page("page.scheduling", "header.scheduling", "scheduling", { admin: true }),
   { id: "page.applications", titleKey: "applications.title", kind: "page", admin: true },
-  { id: "page.task_kinds", titleKey: "taskKinds.title", kind: "page", admin: true },
   // the registry of data plug-ins (D105)
   { id: "page.plugins", titleKey: "plugins.title", kind: "page", admin: true },
   page("page.releases", "header.releases", "releases", { admin: true }),
@@ -156,11 +155,18 @@ export function partOf(id: string): { module: string; props: Props } | undefined
   return PART_OF[id];
 }
 
-/** A view at a tab it once had, as the view that shows it now; any other as it is. */
+/** The prop that names a part of a view: a section of Settings, a tab of any other. */
+const partProp = (module: string) => (module === "page.settings" ? "section" : "tab");
+
+/** A view at a tab (in Settings: a section) it once had, as the view that shows it now; any other
+ *  as it is. */
 export function tabMoved(module: string, props: Props): { module: string; props: Props } {
-  const to = typeof props.tab === "string" ? MOVED.tabs[module]?.[props.tab] : undefined;
+  const prop = partProp(module);
+  const part = props[prop];
+  const tabs = MOVED.tabs[module];
+  const to = typeof part === "string" && tabs && Object.hasOwn(tabs, part) ? tabs[part] : undefined;
   if (!to) return { module, props };
-  const { tab: _gone, ...rest } = props;
+  const { [prop]: _gone, ...rest } = props;
   return { module: to.module, props: to.section ? { ...rest, section: to.section } : rest };
 }
 
@@ -174,12 +180,12 @@ export function moduleHref(id: string, part?: string): string {
 function viewOfName(name: string, part?: string): { module: string; props: Props } | null {
   const meta = BY_ID.get(currentModule(`page.${name}`)) ?? BY_ID.get(name);
   if (!meta || meta.needsProps) return null;
-  const tab = part ? tabMoved(meta.id, { tab: part }) : null;
-  if (tab && !("tab" in tab.props)) return tab;
+  const asked: Props = part ? { [partProp(meta.id)]: part } : {};
+  const now = tabMoved(meta.id, asked);
+  if (now.props !== asked) return now;
   const home = PART_OF[meta.id];
   if (home) return home;
-  if (!part) return { module: meta.id, props: {} };
-  return { module: meta.id, props: { [meta.id === "page.settings" ? "section" : "tab"]: part } };
+  return now;
 }
 
 /** The module and props an address stands for, or null: the workspaces of today, and the bare

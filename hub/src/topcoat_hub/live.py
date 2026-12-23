@@ -89,6 +89,8 @@ class NodeSession:
     _send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # set once the node has its config: from then on an action reaches a node that can run it
     ready: asyncio.Event = field(default_factory=asyncio.Event)
+    # the node said that its machine goes to sleep; until it says that the sleep failed
+    going_to_sleep: bool = False
 
     async def send(self, message: dict[str, Any]) -> None:
         if message.get("v") != self.version:

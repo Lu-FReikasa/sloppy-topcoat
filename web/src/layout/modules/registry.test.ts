@@ -137,6 +137,12 @@ describe("every address of a page (old bookmarks, links in pages) leads to a vie
     expect(at("#/w/research")).toEqual({ module: "page.research", props: {} });
     expect(at("#/w/files")).toEqual({ module: "page.files", props: {} });
     expect(at("#/w/dev")).toBeNull();
+    // "Kinds of work" left Settings: each address it ever had leads to the flows
+    const flows = { module: "page.settings", props: { section: "flows" } };
+    for (const old of ["#/v/task_kinds", "#/v/settings/task_kinds", "#/v/applications/task_kinds"]) {
+      expect(at(old), old).toEqual(flows);
+    }
+    expect(at("#/v/settings/plugins")).toEqual({ module: "page.settings", props: { section: "plugins" } });
     // every module the file names exists
     const named = [
       ...Object.values(moved.programs).map((p) => p.module),
