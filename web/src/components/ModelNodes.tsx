@@ -82,7 +82,7 @@ export function ModelNodes({ api, name, nodes, onChanged, onTransferCreated }: P
         <p className="muted">{t("model.noNodes")}</p>
       ) : (
         <div className="table-wrap">
-          <table className="models">
+          <table className="models model-nodes">
             <thead>
               <tr>
                 <th>{t("model.colNode")}</th>
@@ -130,62 +130,64 @@ export function ModelNodes({ api, name, nodes, onChanged, onTransferCreated }: P
                         </span>
                       )}
                     </td>
-                    <td className="row-actions">
-                      {offline && <span className="muted small">{t("catalogue.offline")} </span>}
-                      {info ? (
-                        <>
+                    <td>
+                      <div className="actions">
+                        {offline && <span className="muted small">{t("catalogue.offline")} </span>}
+                        {info ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={disabled}
+                              aria-label={t(info.loaded ? "catalogue.unloadOn" : "catalogue.loadOn", label)}
+                              onClick={() => void run(n, info.loaded ? "models.unload" : "models.load")}
+                            >
+                              {info.loaded ? t("detail.unload") : t("detail.load")}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={disabled}
+                              aria-label={t("model.copyFrom", label)}
+                              onClick={() => setDialog({ node: n, mode: "to", move: false, model: info })}
+                            >
+                              {t("transfer.copy")}
+                            </button>
+                            {info.own !== false && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={disabled || info.loaded}
+                                  aria-label={t("model.moveFrom", label)}
+                                  onClick={() =>
+                                    setDialog({ node: n, mode: "to", move: true, model: info })
+                                  }
+                                >
+                                  {t("transfer.move")}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="danger"
+                                  disabled={disabled || info.loaded}
+                                  aria-label={t("model.deleteFrom", label)}
+                                  onClick={() => void run(n, "models.delete")}
+                                >
+                                  {t("detail.delete")}
+                                </button>
+                              </>
+                            )}
+                          </>
+                        ) : (
                           <button
                             type="button"
                             disabled={disabled}
-                            aria-label={t(info.loaded ? "catalogue.unloadOn" : "catalogue.loadOn", label)}
-                            onClick={() => void run(n, info.loaded ? "models.unload" : "models.load")}
+                            aria-label={t("model.copyHereAria", label)}
+                            onClick={() =>
+                              setDialog({ node: n, mode: "from", move: false, model: anyInfo })
+                            }
                           >
-                            {info.loaded ? t("detail.unload") : t("detail.load")}
+                            {t("model.copyHere")}
                           </button>
-                          <button
-                            type="button"
-                            disabled={disabled}
-                            aria-label={t("model.copyFrom", label)}
-                            onClick={() => setDialog({ node: n, mode: "to", move: false, model: info })}
-                          >
-                            {t("transfer.copy")}
-                          </button>
-                          {info.own !== false && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={disabled || info.loaded}
-                                aria-label={t("model.moveFrom", label)}
-                                onClick={() =>
-                                  setDialog({ node: n, mode: "to", move: true, model: info })
-                                }
-                              >
-                                {t("transfer.move")}
-                              </button>
-                              <button
-                                type="button"
-                                className="danger"
-                                disabled={disabled || info.loaded}
-                                aria-label={t("model.deleteFrom", label)}
-                                onClick={() => void run(n, "models.delete")}
-                              >
-                                {t("detail.delete")}
-                              </button>
-                            </>
-                          )}
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={disabled}
-                          aria-label={t("model.copyHereAria", label)}
-                          onClick={() =>
-                            setDialog({ node: n, mode: "from", move: false, model: anyInfo })
-                          }
-                        >
-                          {t("model.copyHere")}
-                        </button>
-                      )}
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

@@ -153,23 +153,10 @@ class DevRepoStore:
         ``ref`` is the repository as the caller named it (name, id or ``owner/name``)."""
         if not isinstance(ref, str) or not ref:
             raise ToolError(422, "repo_needed", "name the repository in `repo`")
-        row = await self.find(user_id, ref)
+        row = await self.workshop_row(user_id, ref)
         if row is None:
             names = ", ".join(r.name for r in await self.list(user_id)) or "none registered"
             raise ToolError(422, "unknown_repo", f"no such repository; registered: {names}")
-        if row.kind != "local":
-            # D76: once an external repository has a local clone, the clone is where its code
-            # is read and changed (the node's own copy of the remote may be old)
-            clone = next(
-                (
-                    r
-                    for r in await self.list(user_id)
-                    if r.kind == "local" and r.upstream_id == row.id
-                ),
-                None,
-            )
-            if clone is not None:
-                row = clone
         if row.kind == "local":
             # D76: the origin is in the workshop of its dev node; the node clones from there
             return {
@@ -206,15 +193,20 @@ class DevRepoStore:
             "token": token,
         }
 
-    async def worktree_marked(self, user_id: uuid.UUID, name: str) -> bool:
+    async def worktree_marked(
+        self, user_id: uuid.UUID, name: str, branch: str | None = None
+    ) -> bool:
         """Does the scratch copy of the person's repository ``name`` hold code of a run that read
-        the screen (D131, #477)?"""
+        the screen (D131, #477)? ``branch`` is the branch the node just said the copy is on; it
+        counts instead of the one the hub remembers."""
         async with self.sessionmaker() as db:
             state = await db.scalar(
                 select(DevRepo.screen_read_worktree).where(
                     DevRepo.user_id == user_id, DevRepo.name == name
                 )
             )
+            if state and branch:
+                state = {**state, "current": branch}
             return screen_reads.worktree_marked(state)
 
     async def note_worktree(
@@ -244,6 +236,17 @@ class DevRepoStore:
                 select(DevRepo).where(DevRepo.user_id == user_id).order_by(DevRepo.name)
             )
             return list(rows)
+
+    async def workshop_row(self, user_id: uuid.UUID, ref: str) -> DevRepo | None:
+        """The repository the workshop works on for ``ref``: once an external repository has a
+        local clone (D76), the clone is where its code is read, changed and pushed (the node's own
+        copy of the remote may be old)."""
+        row = await self.find(user_id, ref)
+        if row is None or row.kind == "local":
+            return row
+        rows = await self.list(user_id)
+        clone = (r for r in rows if r.kind == "local" and r.upstream_id == row.id)
+        return next(clone, row)
 
     async def find(self, user_id: uuid.UUID, ref: str) -> DevRepo | None:
         """By id, name or ``owner/name`` (case does not matter, a GitHub URL or a bare repository
