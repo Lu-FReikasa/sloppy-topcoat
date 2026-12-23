@@ -293,7 +293,7 @@ function handbookAnswer(path, lang) {
   if (!page) return undefined;
   const said = (text) => text.replaceAll("{{assistantName}}", lang === "de" ? "Assistent" : "Assistant").replace(/\{\{\w+\}\}/g, "…");
   return {
-    ...appWindow(page.view, lang), link: APP_VIEWS.get(page.view).link, admin: false, about: said(page.about[lang]), picture: null, undescribed: [],
+    ...appWindow(page.view, lang), link: APP_VIEWS.get(page.view).link, admin: APP_VIEWS.get(page.view).admin, about: said(page.about[lang]), picture: null, undescribed: [],
     groups: page.groups.map((g) => ({
       title: said(g.title[lang]),
       picture: null,

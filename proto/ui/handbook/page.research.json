@@ -1,0 +1,86 @@
+{
+  "view": "page.research",
+  "about": {
+    "en": "A thorough research on one question. The assistant searches the web and your notes, checks its draft, revises it and writes a report. That takes a few minutes; you can close the window meanwhile.",
+    "de": "Eine gründliche Recherche zu einer Frage. Der Assistent sucht im Web und in deinen Notizen, prüft seinen Entwurf, überarbeitet ihn und schreibt einen Bericht. Das dauert einige Minuten; das Fenster kannst du solange schließen."
+  },
+  "picture": {
+    "name": "runs",
+    "shows": {
+      "en": "A running research and one that is done.",
+      "de": "Eine laufende Recherche und eine fertige."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Start a research",
+        "de": "Eine Recherche starten"
+      },
+      "controls": [
+        {
+          "key": "research.question",
+          "label": {
+            "en": "What should be researched?",
+            "de": "Was soll recherchiert werden?"
+          },
+          "en": "What you want to know, in your own words, up to 2000 characters. If you name the address of a web page, the research may read that page.",
+          "de": "Was du wissen willst, in deinen Worten, bis zu 2000 Zeichen. Nennst du die Adresse einer Webseite, darf die Recherche diese Seite lesen."
+        },
+        {
+          "key": "research.start",
+          "label": {
+            "en": "Start research",
+            "de": "Recherche starten"
+          },
+          "en": "Starts the research in the background. The list below the field shows how far it is.",
+          "de": "Startet die Recherche im Hintergrund. Die Liste unter dem Feld zeigt, wie weit sie ist."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Running and recent research",
+        "de": "Laufende und letzte Recherchen"
+      },
+      "controls": [
+        {
+          "key": "research.openReport",
+          "label": {
+            "en": "Open report",
+            "de": "Bericht öffnen"
+          },
+          "en": "Opens the finished report in a window of its own. It also stays in the results.",
+          "de": "Öffnet den fertigen Bericht in einem eigenen Fenster. Er bleibt auch in den Ergebnissen."
+        },
+        {
+          "key": "research.stop",
+          "label": {
+            "en": "Stop",
+            "de": "Abbrechen"
+          },
+          "en": "Ends a running research before it is done. It cannot be continued, only started anew.",
+          "de": "Beendet eine laufende Recherche vorzeitig. Sie lässt sich nicht fortsetzen, nur neu starten."
+        },
+        {
+          "key": "research.again",
+          "label": {
+            "en": "Try again",
+            "de": "Noch einmal versuchen"
+          },
+          "en": "Puts the question of a failed research back into the field. You can change it there; it starts when you press Start research.",
+          "de": "Setzt die Frage einer gescheiterten Recherche wieder ins Feld. Dort kannst du sie ändern; los geht es erst mit „Recherche starten“."
+        },
+        {
+          "key": "research.remove",
+          "label": {
+            "en": "Remove from the list",
+            "de": "Aus der Liste nehmen"
+          },
+          "en": "Takes a research that has ended off this list. Its report stays in the results. Without the button it leaves the list about half an hour after it ended.",
+          "de": "Nimmt eine beendete Recherche aus dieser Liste. Ihr Bericht bleibt in den Ergebnissen. Ohne den Knopf verschwindet sie etwa eine halbe Stunde nach ihrem Ende von selbst."
+        }
+      ]
+    }
+  ]
+}
