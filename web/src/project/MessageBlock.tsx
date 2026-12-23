@@ -35,9 +35,9 @@ const ON_PAGE = {
 const ON_CARD: Record<keyof typeof ON_PAGE, string> = {
   facts: "proposal-facts",
   note: "muted small",
-  ok: "notice",
+  ok: "ok-text",
   bad: "error",
-  payload: "change-fields",
+  payload: "change-fields message-fields",
   text: "plain-text",
 };
 

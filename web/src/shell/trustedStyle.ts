@@ -96,6 +96,9 @@ export function colours(c: Palette): string {
 .trusted .warn-text {
   color: ${c.warn};
 }
+.trusted .ok-text {
+  color: ${c.ok};
+}
 .trusted .badge-guide-done {
   color: ${c.ok};
 }
@@ -454,6 +457,10 @@ export const TRUSTED_CSS = `
   gap: 0.5rem;
   margin: 0.15rem 0;
 }
+/* a message's fields go by their own names: the longest stays whole, in typewriter letters too */
+.trusted dl.message-fields > div {
+  grid-template-columns: 10em minmax(0, 1fr);
+}
 .trusted dl.change-fields dd {
   margin: 0;
 }
@@ -478,7 +485,8 @@ export const TRUSTED_CSS = `
   .trusted .change-ops label.check {
     flex-wrap: wrap;
   }
-  .trusted dl.change-fields > div {
+  .trusted dl.change-fields > div,
+  .trusted dl.message-fields > div {
     grid-template-columns: 1fr;
     gap: 0;
   }
