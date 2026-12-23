@@ -69,8 +69,8 @@
             "en": "Today",
             "de": "Heute"
           },
-          "en": "The open tasks of all your cases that are due today or late.",
-          "de": "Die offenen Aufgaben aller deiner Akten, die heute fällig oder überfällig sind."
+          "en": "The tasks of all your cases that are due today or late and not done yet.",
+          "de": "Die Aufgaben aller deiner Akten, die heute fällig oder überfällig und noch nicht erledigt sind."
         }
       ]
     },
@@ -95,8 +95,8 @@
             "en": "Export (JSON)",
             "de": "Exportieren (JSON)"
           },
-          "en": "Saves the whole case as one JSON file on your computer, with its history. Entries in the trash are not in it, but the history still names them.",
-          "de": "Speichert die ganze Akte als eine JSON-Datei auf deinem Rechner, samt Verlauf. Einträge aus dem Papierkorb fehlen, der Verlauf nennt sie aber noch."
+          "en": "Saves this one area or case as a JSON file on your computer, with its history. The cases of an area and entries in the trash are not in it, and Topcoat cannot read the file back in.",
+          "de": "Speichert diese eine Ablage oder Akte als JSON-Datei auf deinem Rechner, samt Verlauf. Die Akten einer Ablage und Einträge aus dem Papierkorb fehlen darin, und Topcoat kann die Datei nicht wieder einlesen."
         },
         {
           "key": "project.exportZip",
@@ -104,8 +104,8 @@
             "en": "Export (Markdown, zip)",
             "de": "Exportieren (Markdown, zip)"
           },
-          "en": "Saves the case as a zip of Markdown files on your computer: one per entry, one for the history. It reads without Topcoat, but cannot be read in again.",
-          "de": "Speichert die Akte als Zip mit Markdown-Dateien auf deinem Rechner: eine je Eintrag, eine für den Verlauf. Lesbar ist das ohne Topcoat, wieder einlesen lässt es sich nicht."
+          "en": "Saves this one area or case as a zip of Markdown files on your computer, readable without Topcoat: an overview, the entries and the history, plus the JSON export. It cannot be read back in.",
+          "de": "Speichert diese eine Ablage oder Akte als Zip mit Markdown-Dateien auf deinem Rechner, lesbar ohne Topcoat: Übersicht, Einträge und Verlauf, dazu der JSON-Export. Wieder einlesen lässt es sich nicht."
         },
         {
           "key": "project.close",
@@ -229,8 +229,8 @@
             "en": "Give the Akten scope",
             "de": "Akten-Freigabe erteilen"
           },
-          "en": "Lets agents change entries and add reports in the open cases of this area without a click each time. Deleting, closing and moving are not covered. Only an area has this.",
-          "de": "Lässt Agenten in den offenen Akten dieser Ablage Einträge ändern und Berichte ergänzen, ohne jedes Mal zu fragen. Löschen, Abschließen und Verschieben gehören nicht dazu. Das gibt es nur bei einer Ablage."
+          "en": "Lets agents change entries and add reports in the open cases of this area without a click each time. Deleting or archiving entries and closing or moving cases are not covered. Only an area has this.",
+          "de": "Lässt Agenten in den offenen Akten dieser Ablage Einträge ändern und Berichte ergänzen, ohne jedes Mal zu fragen. Einträge löschen oder archivieren und Akten abschließen oder verschieben gehört nicht dazu. Das gibt es nur bei einer Ablage."
         },
         {
           "key": "project.mandateRevoke",
@@ -238,8 +238,8 @@
             "en": "Revoke",
             "de": "Widerrufen"
           },
-          "en": "Ends this permission at once; from then on every change needs your click again. What was done under it stays.",
-          "de": "Beendet diese Freigabe sofort; danach braucht jede Änderung wieder deinen Klick. Was unter ihr geschehen ist, bleibt."
+          "en": "Ends this permission at once; from then on agents need your click again for what it covered. What was done under it stays.",
+          "de": "Beendet diese Freigabe sofort; danach brauchen Agenten für alles, was sie abdeckte, wieder deinen Klick. Was unter ihr geschehen ist, bleibt."
         }
       ]
     },
@@ -262,8 +262,8 @@
             "en": "Filter",
             "de": "Filter"
           },
-          "en": "Finds entries of this case by words in their title or text, or by their number. Filter rules such as \"status = blocked\" work too. Enter starts it.",
-          "de": "Findet Einträge dieser Akte nach Wörtern im Titel oder Text oder nach ihrer Nummer. Auch Filterregeln wie „status = blocked“ gehen. Enter startet die Suche."
+          "en": "Finds entries of this case by words in their title or text, or by a number such as 2.1. Filter rules such as \"status = blocked\" work too. Enter starts it.",
+          "de": "Findet Einträge dieser Akte nach Wörtern im Titel oder Text oder nach einer Nummer wie 2.1. Auch Filterregeln wie „status = blocked“ gehen. Enter startet die Suche."
         },
         {
           "key": "project.filterApply",
@@ -280,8 +280,8 @@
             "en": "Clear",
             "de": "Zurücksetzen"
           },
-          "en": "Empties the search and the sorting, so the case shows as a tree again.",
-          "de": "Leert Suche und Sortierung; die Akte steht dann wieder als Baum da."
+          "en": "Empties the search and the sorting; the list then shows the case as a tree again.",
+          "de": "Leert Suche und Sortierung; die Liste zeigt die Akte dann wieder als Baum."
         },
         {
           "key": "project.filterHelp",
@@ -290,7 +290,7 @@
             "de": "Filter-Syntax"
           },
           "en": "Shows how to write filter rules: the fields, the signs and examples.",
-          "de": "Zeigt, wie man Filterregeln schreibt: die Felder, die Zeichen und Beispiele."
+          "de": "Zeigt, wie man Filterregeln schreibt: die Felder, die Zeichen und Beispiele. Die Erklärung selbst gibt es nur auf Englisch."
         },
         {
           "key": "project.viewMenu",
@@ -414,8 +414,8 @@
             "en": "Quick add",
             "de": "Schnell anlegen"
           },
-          "en": "Makes a task from one line, for example \"Pay the invoice *money !3 tomorrow 17:00\": *label, !priority, date. Without a time it is due at the end of the day.",
-          "de": "Macht aus einer Zeile eine Aufgabe, zum Beispiel „Rechnung zahlen *Geld !3 morgen 17:00“: *Label, !Priorität, Termin. Ohne Uhrzeit ist sie am Ende des Tages fällig."
+          "en": "Makes a task from one line, for example \"Pay the invoice *money !3 tomorrow 17:00\": *label, !priority, date. A date without a time means the end of that day.",
+          "de": "Macht aus einer Zeile eine Aufgabe, zum Beispiel „Rechnung zahlen *Geld !3 morgen 17:00“: *Label, !Priorität, Termin. Ein Datum ohne Uhrzeit meint das Ende des Tages."
         },
         {
           "key": "project.kind",
@@ -432,8 +432,8 @@
             "en": "Report kind",
             "de": "Berichtsart"
           },
-          "en": "What sort of report it is: note, question, decision, document or fact. Decisions, documents and facts also go into the knowledge base.",
-          "de": "Was für ein Bericht es ist: Notiz, Frage, Entscheidung, Dokument oder Fakt. Entscheidungen, Dokumente und Fakten kommen auch in die Wissensbasis."
+          "en": "What sort of report it is: note, question, decision, document or fact. The last three also go into the knowledge base, but never from a confidential case.",
+          "de": "Was für ein Bericht es ist: Notiz, Frage, Entscheidung, Dokument oder Fakt. Die letzten drei kommen auch in die Wissensbasis, aber nie aus einer vertraulichen Akte."
         },
         {
           "key": "project.below",
@@ -501,8 +501,8 @@
             "en": "Status",
             "de": "Status"
           },
-          "en": "Changes the status at once, without \"Save\". Save other changes to the entry first, or they are lost.",
-          "de": "Ändert den Status sofort, ohne „Speichern“. Speichere andere Änderungen am Eintrag vorher, sonst gehen sie verloren."
+          "en": "Changes the status at once, without \"Save\". Save other changes first, or they are lost. A repeating task set to \"Done\" here does not come back; tick it or use \"Mark done\" for that.",
+          "de": "Ändert den Status sofort, ohne „Speichern“. Speichere andere Änderungen vorher, sonst gehen sie verloren. Eine Aufgabe mit Wiederholung kommt nicht wieder, wenn du hier „Erledigt“ wählst; hake sie dafür ab oder nimm „Als erledigt markieren“."
         },
         {
           "key": "project.save",
@@ -644,8 +644,8 @@
             "en": "Milestone",
             "de": "Meilenstein"
           },
-          "en": "Marks the task as a milestone; the Gantt then shows a diamond instead of a bar.",
-          "de": "Macht die Aufgabe zu einem Meilenstein; im Gantt steht dann eine Raute statt eines Balkens."
+          "en": "Marks the task as a milestone; the Gantt then shows a diamond instead of a bar. It needs a due date or an end date.",
+          "de": "Macht die Aufgabe zu einem Meilenstein; im Gantt steht dann eine Raute statt eines Balkens. Dafür braucht sie eine Fälligkeit oder ein Ende."
         },
         {
           "key": "project.favorite",
@@ -662,8 +662,8 @@
             "en": "Repeat",
             "de": "Wiederholung"
           },
-          "en": "Whether the task comes back after it is done, and in which unit: minutes to years. It counts once you press \"Save\".",
-          "de": "Ob die Aufgabe nach dem Erledigen wiederkommt, und in welcher Einheit: Minuten bis Jahre. Es gilt, sobald du „Speichern“ drückst."
+          "en": "Whether the task comes back once you tick it or use \"Mark done\", and in which unit: minutes to years. It counts once you press \"Save\".",
+          "de": "Ob die Aufgabe nach dem Abhaken oder „Als erledigt markieren“ wiederkommt, und in welcher Einheit: Minuten bis Jahre. Es gilt, sobald du „Speichern“ drückst."
         },
         {
           "key": "project.repeatEvery",
@@ -1430,8 +1430,8 @@
             "en": "Show decided ones ({{count}})",
             "de": "Entschiedene anzeigen ({{count}})"
           },
-          "en": "Shows the change sets you have already applied or refused as well.",
-          "de": "Zeigt auch die Änderungssätze, die du schon angewendet oder abgelehnt hast."
+          "en": "Also shows the change sets that are settled: applied, refused, replaced or failed.",
+          "de": "Zeigt auch die Änderungssätze, die abgeschlossen sind: angewendet, abgelehnt, ersetzt oder fehlgeschlagen."
         }
       ]
     },
@@ -1491,8 +1491,8 @@
             "en": "Save as template",
             "de": "Als Vorlage speichern"
           },
-          "en": "Keeps the build of this case as a template: topics, tasks, labels, relations and the distance between the dates. Reports, status and history are left out.",
-          "de": "Hält den Aufbau dieser Akte als Vorlage fest: Themen, Aufgaben, Labels, Beziehungen und die Abstände der Termine. Berichte, Status und Verlauf bleiben weg."
+          "en": "Keeps this case as a template: topics and tasks with their texts, labels, relations and the distance between dates. Reports, status, ticks in checklists and history are left out.",
+          "de": "Hält diese Akte als Vorlage fest: Themen und Aufgaben mit ihren Texten, Labels, Beziehungen und die Abstände der Termine. Berichte, Status, Häkchen in Checklisten und Verlauf bleiben weg."
         },
         {
           "key": "project.templateName",
@@ -1527,8 +1527,8 @@
             "en": "Create the case",
             "de": "Akte anlegen"
           },
-          "en": "Creates the new case and opens it. It does not go into an area but stands in the list on its own.",
-          "de": "Legt die neue Akte an und öffnet sie. Sie kommt in keine Ablage, sondern steht für sich in der Liste."
+          "en": "Creates the case from the template and opens it. It belongs to no area: the list shows it as an area of its own.",
+          "de": "Legt die Akte aus der Vorlage an und öffnet sie. Sie gehört zu keiner Ablage, sondern steht in der Liste selbst als Ablage."
         },
         {
           "key": "project.deleteTemplate",
