@@ -59,8 +59,6 @@ export function VoicePage({ api, isAdmin, id }: Props) {
   const transcript = useRef<HTMLDivElement>(null);
   // the transcript shows its end (it follows new lines); set by the person's own scrolling
   const atEnd = useRef(true);
-  // a Talk key pressed again while its conversation is still being made starts nothing more
-  const making = useRef(false);
 
   const fail = useCallback(
     (err: unknown) => {
@@ -141,19 +139,15 @@ export function VoicePage({ api, isAdmin, id }: Props) {
     }
   }
 
-  async function talk() {
+  function talk() {
     if (talking || current) {
       live.toggle();
       return;
     }
-    if (making.current) return;
-    making.current = true;
-    try {
+    live.toggle(async () => {
       const made = await create();
-      if (made) live.startWith({ conversationId: made, language });
-    } finally {
-      making.current = false;
-    }
+      return made ? { conversationId: made, language } : null;
+    });
   }
 
   // the figure of the talk's persona, else the first one offered, as at a window (Clipper)
@@ -230,7 +224,7 @@ export function VoicePage({ api, isAdmin, id }: Props) {
             className={`voice-talk primary voice-talk-${live.state}`}
             aria-pressed={talking}
             disabled={!live.available}
-            onClick={() => void talk()}
+            onClick={talk}
           >
             <span className="voice-talk-sign" aria-hidden="true" />
             {talking ? t("voice.page.stop") : t("voice.page.talk")}

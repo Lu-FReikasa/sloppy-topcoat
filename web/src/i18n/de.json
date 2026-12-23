@@ -5145,6 +5145,10 @@
       "start": "Live-Gespräch beginnen",
       "startHint": "Live mit dem Assistenten reden: Sprich jederzeit, auch in seine Antwort hinein",
       "stop": "Live-Gespräch beenden",
+      "asleep": "{{node}} schläft, und das Gespräch braucht ihn. Jetzt wecken?",
+      "wake": "Wecken und starten",
+      "dontWake": "Nicht jetzt",
+      "waking": "{{node}} wird geweckt, danach startet das Gespräch …",
       "headphones": "Live: Nimm wenn möglich Kopfhörer, das Mikrofon hört auch deine Lautsprecher.",
       "state": {
         "connecting": "Das Live-Gespräch startet …",

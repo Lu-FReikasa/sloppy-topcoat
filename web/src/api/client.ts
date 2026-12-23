@@ -1051,6 +1051,8 @@ export class ApiClient {
     transcribe: boolean;
     speak: boolean;
     dialogue?: boolean;
+    /** the sleeping node a live talk would wake first */
+    asleep?: string | null;
   }> {
     return this.request("GET", "/api/voice");
   }

@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub import origin_marks
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.inbox import Candidate, InboxStore
+from topcoat_hub.models import Node
 from topcoat_hub.personas import PersonaStore
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import MAX_INPUT_BYTES, Caller, ToolError, ToolService
@@ -158,6 +159,8 @@ class Availability:
     transcribe: bool
     speak: bool
     dialogue: bool = False  # a live dialogue with a full-duplex model (#251)
+    # the sleeping node a talk would wake first (its name); None: nothing has to be woken
+    asleep: str | None = None
 
     def view(self) -> dict[str, bool]:
         return {"transcribe": self.transcribe, "speak": self.speak, "dialogue": self.dialogue}
@@ -224,13 +227,15 @@ class VoiceService:
     async def available(self, caller: Caller) -> Availability:
         usable = {e["capability"] for e in await self.tools.usable_tools(caller)}
         listens, speaks = TRANSCRIBE in usable, SPEAK in usable
-        if self.route() == CASCADE:  # a talk is asked for by a person: it may wake its node
-            live = (listens and speaks) or await self._asleep(caller) is not None
-        else:
-            live = DIALOGUE in usable
-        return Availability(listens, speaks, live)
+        if self.route() != CASCADE:
+            return Availability(listens, speaks, DIALOGUE in usable)
+        if listens and speaks:
+            return Availability(listens, speaks, True)
+        # a talk is asked for by a person: it may wake its node
+        node = await self._asleep(caller)
+        return Availability(listens, speaks, node is not None, node.name if node else None)
 
-    async def _asleep(self, caller: Caller) -> uuid.UUID | None:
+    async def _asleep(self, caller: Caller) -> Node | None:
         """A sleeping node that can listen and speak and that the hub can wake."""
         if self.waker is None or self.wake_timeout() <= 0:
             return None
@@ -245,11 +250,11 @@ class VoiceService:
         woken and awaited, at most ``wake_timeout`` seconds."""
         if await self._hears_and_speaks(caller):
             return True
-        node_id = await self._asleep(caller)
-        if node_id is None or self.waker is None:
+        node = await self._asleep(caller)
+        if node is None or self.waker is None:
             return False
         try:
-            if not await self.waker(node_id, "voice"):
+            if not await self.waker(node.id, "voice"):
                 return False
         except OSError as exc:
             log.warning("voice: a node could not be woken: %s", exc)

@@ -50,7 +50,8 @@ function setup({
   list = [VOICE],
   dialogue = true,
   isAdmin = false,
-}: { list?: Conversation[]; dialogue?: boolean; isAdmin?: boolean } = {}) {
+  asleep = null,
+}: { list?: Conversation[]; dialogue?: boolean; isAdmin?: boolean; asleep?: string | null } = {}) {
   const link = new FakeVoiceLink();
   const mic = new FakeMicrophone();
   const mock = mockFetch({
@@ -60,7 +61,7 @@ function setup({
     "POST /api/conversations": { ...VOICE, id: "v2", title: "" },
     "GET /api/personas": PERSONAS,
     ...offersClipper,
-    "GET /api/voice": { transcribe: true, speak: true, dialogue },
+    "GET /api/voice": { transcribe: !asleep, speak: !asleep, dialogue, asleep },
   });
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
   render(
@@ -78,6 +79,22 @@ async function talkKey(): Promise<HTMLButtonElement> {
 }
 
 describe("Voice page (D127 V5)", () => {
+  it("asks before it wakes a sleeping node, and starts the talk on the yes", async () => {
+    const { link, mock } = setup({ list: [], asleep: "node-nvidia" });
+    fireEvent.click(await talkKey());
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("node-nvidia schläft");
+    expect(link.lives).toHaveLength(0);
+    // "not now": nothing starts and no empty conversation is left behind
+    fireEvent.click(screen.getByRole("button", { name: "Nicht jetzt" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(mock.calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.click(await talkKey());
+    fireEvent.click(await screen.findByRole("button", { name: "Wecken und starten" }));
+    await waitFor(() => expect(link.lives).toHaveLength(1));
+    expect(link.lives.at(-1)?.opts.conversationId).toBe("v2");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
   it("lists the voice conversations only and shows the transcript with who said it", async () => {
     const { mock } = setup();
     expect(await screen.findByText("Zwei Termine.")).toBeTruthy();

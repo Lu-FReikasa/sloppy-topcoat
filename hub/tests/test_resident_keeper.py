@@ -120,9 +120,11 @@ async def test_after_a_lease_only_a_recent_ready_counts() -> None:
 async def test_a_pinned_run_waiting_for_room_holds_the_node() -> None:
     gw, sent = fake_gateway()
     k = keeper(gw, HOUSE)
-    gw._pinned_waits["node-amd"] = 1
+    gw._pinned_waits["node-amd", "coder"] = 1
     assert await k.on_ready(NODE, {"model": "house"}) is False
     gw._pinned_waits.clear()
+    # a run that waits for the resident itself: its reload is what the run waits for
+    gw._pinned_waits["node-amd", "house"] = 1
     assert await k.on_ready(NODE, {"model": "house"}) is True
     assert len(sent) == 1
 

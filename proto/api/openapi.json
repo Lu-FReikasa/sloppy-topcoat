@@ -49010,7 +49010,7 @@
   },
   "/api/voice": {
    "get": {
-    "description": "Whether push to talk can work for this person now: the client shows its key only then.",
+    "description": "Whether push to talk can work for this person now: the client shows its key only then.\n``asleep`` names the sleeping node a live talk would wake: the client asks before it does.",
     "operationId": "status_api_voice_get",
     "responses": {
      "200": {
@@ -49018,7 +49018,17 @@
        "application/json": {
         "schema": {
          "additionalProperties": {
-          "type": "boolean"
+          "anyOf": [
+           {
+            "type": "boolean"
+           },
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
          },
          "title": "Response Status Api Voice Get",
          "type": "object"
