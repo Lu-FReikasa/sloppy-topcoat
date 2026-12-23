@@ -237,7 +237,7 @@ else{window.location.assign('?client=hide');}})(window.topcoatClient);";
     thread::spawn(move || {
         thread::sleep(LEAVE_FALLBACK);
         if app.state::<Overlay>().shown.load(Ordering::SeqCst) == asked && is_shown(&app) {
-            hide(&app);
+            hide_unseen(&app);
         }
     });
 }
@@ -249,9 +249,9 @@ pub fn hide(app: &AppHandle) {
     let _ = app.global_shortcut().unregister(esc());
 }
 
-/// Hide without the theme's leaving (another program took the focus). The window shows its last
-/// frame when it comes back, before the page can start its arrival: the page paints an empty one
-/// first. Waits for that, so never call it on the main thread.
+/// Hide windows whose page did not play the theme's leaving (another program took the focus, Esc
+/// went to the page of another screen). A window shows its last frame when it comes back, before
+/// the page can start its arrival: the page paints an empty one first. Waits for that, so never call it on the main thread.
 /// UNVERIFIED on real hardware.
 fn hide_unseen(app: &AppHandle) {
     const JS: &str =
@@ -477,7 +477,14 @@ fn ensure_shown(app: &AppHandle) -> Result<(), String> {
 /// What the page in window `from` asked of the client (`nav::client_cmd`).
 fn on_client(app: &AppHandle, from: &str, cmd: nav::ClientCmd) {
     match cmd {
-        nav::ClientCmd::Hide => hide(app),
+        nav::ClientCmd::Hide => {
+            // Esc asks the page in front alone: the pages of the other screens played no leaving
+            if shown(app).len() > 1 {
+                hide_unseen(app);
+            } else {
+                hide(app);
+            }
+        }
         nav::ClientCmd::HeraldShow => {
             if let Some(h) = app.get_webview_window(HERALD) {
                 place_herald(app, &h);
@@ -613,7 +620,9 @@ fn follow(app: &AppHandle, hub: &url::Url, label: &str, to: &url::Url) -> bool {
             if let Err(e) = app.opener().open_url(to.as_str(), None::<&str>) {
                 eprintln!("the browser could not open {to}: {e}");
             }
-            hide(app); // the page in the browser would sit under the overlay
+            // the page in the browser would sit under the overlay; not on this thread, it waits
+            let app = app.clone();
+            thread::spawn(move || hide_unseen(&app));
             false
         }
         nav::OverlayRoute::Block => false,
@@ -670,7 +679,7 @@ fn watch(app: &AppHandle, w: &WebviewWindow) {
             // not inside the window's own event: hiding waits for it
             tauri::async_runtime::spawn(async move {
                 if is_shown(&app) {
-                    hide(&app);
+                    hide_unseen(&app);
                 }
             });
         }
