@@ -326,9 +326,9 @@ class Handoff:
         """What the person had heard by ``at``: the pieces of which at least half was played."""
         return " ".join(text for start, end, text in self._times if (start + end) / 2 <= at)
 
-    def saying(self, at: float) -> str:
-        """The pieces that play around ``at``."""
-        return " ".join(text for _, _, text in around(self._times, at))
+    def saying(self, at: float, to: float = 0.0) -> str:
+        """The pieces that play around ``at``, or from there until ``to``."""
+        return " ".join(text for _, _, text in around(self._times, at, to))
 
     def shift(self, since: float, by: float) -> None:
         """The player stood still for ``by`` seconds from ``since`` on: the rest plays later."""
