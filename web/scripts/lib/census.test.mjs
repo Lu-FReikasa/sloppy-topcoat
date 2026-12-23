@@ -28,7 +28,8 @@ describe("the invented hub", () => {
     const known = new Set(boot.modules.map((m) => m.id));
     expect(boot.workspaces.length).toBeGreaterThan(3);
     for (const w of boot.workspaces) {
-      expect(w.modules.length, w.key).toBeGreaterThan(0);
+      // Research is an assistant without an area of its own (D151)
+      if (w.key !== "research") expect(w.modules.length, w.key).toBeGreaterThan(0);
       for (const m of w.modules) expect(known.has(m), m).toBe(true);
     }
   });

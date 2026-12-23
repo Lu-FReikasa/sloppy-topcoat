@@ -28,7 +28,7 @@ import { TalkPage } from "../../talk/TalkPage";
 import type { Me, NodeSummary, ToolScope } from "../../types";
 import type { PropValue, UiBootstrap } from "../types";
 import { requestOpen } from "../intent";
-import { Tabbed, type TabSpec } from "./Tabbed";
+import type { SettingsPage } from "../../settings/SettingsApp";
 import { lazyPage } from "./lazyPage";
 // The stylesheets of the lazy pages stay in the main sheet, in the order they had before #509:
 // a chunk's CSS is added after touch.css and the theme sheets and would win over them.
@@ -181,8 +181,8 @@ function ChatWindow({
   return talk;
 }
 
-/** The tabs of a view the person may use (a page whose module is not allowed is left out). */
-function offered(win: WindowCtx, tabs: TabSpec[]): TabSpec[] {
+/** The parts of a view the person may use (a page whose module is not allowed is left out). */
+function offered(win: WindowCtx, tabs: SettingsPage[]): SettingsPage[] {
   const allowed = new Map(
     (win.boot?.modules ?? []).map((m) => [m.id, m.allowed]),
   );
@@ -218,36 +218,7 @@ export function renderModule(
         />
       );
     case "page.applications":
-      // the applications with what belongs to them: the kinds of work they take, who may use
-      // them (the templates and the profiles that grant them; phase 4, from Access)
-      return (
-        <Tabbed
-          initial={str(props.tab)}
-          tabs={offered(win, [
-            {
-              key: "applications",
-              module: "page.applications",
-              render: () => <ApplicationsPage api={api} />,
-            },
-            {
-              key: "task_kinds",
-              module: "page.task_kinds",
-              render: () => <TaskKindsPage api={api} />,
-            },
-            {
-              key: "plugins",
-              module: "page.plugins",
-              render: () => <PluginsPage api={api} />,
-            },
-            {
-              key: "rights",
-              module: "layout.workspaces",
-              labelKey: "layout.tab.rights",
-              render: () => <WorkspacesAdmin api={api} boot={win.boot} part="apps" />,
-            },
-          ])}
-        />
-      );
+      return <ApplicationsPage api={api} />;
     case "page.task_kinds":
       return <TaskKindsPage api={api} />;
     case "page.plugins":
@@ -283,13 +254,7 @@ export function renderModule(
     case "page.tasks":
       return <TasksPage api={api} taskId={str(props.id)} tick={ctx.tick} />;
     case "page.library":
-      return (
-        <ShelfPage
-          api={api}
-          tick={ctx.tick}
-          application={win.workspace}
-        />
-      );
+      return <ShelfPage api={api} tick={ctx.tick} />;
     case "page.archive":
       return <ArchivePage api={api} application={win.workspace} />;
     case "page.document":
@@ -318,52 +283,122 @@ export function renderModule(
       );
     case "page.instructions":
       return <InstructionsPage api={api} />;
-    case "page.settings":
+    case "page.settings": {
+      // the sections that are pages of their own (#183): the folders of the approvals, and what
+      // belongs to the whole hub; a person gets those they may open
+      const pages = offered(win, [
+        {
+          key: "approvals",
+          module: "page.file-access",
+          render: () => <AccessPage api={api} nodes={nodes} />,
+        },
+        {
+          // which model works where: the pools and who does what
+          key: "distribution",
+          module: "page.scheduling",
+          render: () => (
+            <>
+              <PoolsPanel api={api} />
+              <SchedulingPage api={api} />
+            </>
+          ),
+        },
+        {
+          // how well and how fast: bench, everyday measurements, model changes, second look
+          key: "measurements",
+          module: "page.scheduling",
+          render: () => (
+            <>
+              <BenchPanel api={api} />
+              <MeasurementsPanel api={api} />
+              <ModelSwitchesPanel api={api} />
+              <QualityPanel api={api} />
+            </>
+          ),
+        },
+        {
+          key: "parameters",
+          module: "page.params",
+          render: () => (
+            <>
+              <ToolModes api={api} />
+              <ParamsPage api={api} />
+            </>
+          ),
+        },
+        {
+          key: "flows",
+          module: "page.programs",
+          render: () => <ProgramsPage api={api} />,
+        },
+        {
+          key: "applications",
+          module: "page.applications",
+          render: () => <ApplicationsPage api={api} />,
+        },
+        {
+          key: "task_kinds",
+          module: "page.task_kinds",
+          render: () => <TaskKindsPage api={api} />,
+        },
+        {
+          key: "plugins",
+          module: "page.plugins",
+          render: () => <PluginsPage api={api} />,
+        },
+        {
+          // the areas and the profiles that grant them
+          key: "rights",
+          module: "layout.workspaces",
+          render: () => <WorkspacesAdmin api={api} boot={win.boot} part="apps" />,
+        },
+        {
+          // who signs in and with what: the people and their profile, the API keys
+          key: "access",
+          module: "layout.workspaces",
+          render: () => (
+            <>
+              <WorkspacesAdmin api={api} boot={win.boot} part="people" />
+              <ApiAccess api={api} />
+            </>
+          ),
+        },
+        {
+          key: "identities",
+          module: "page.identity",
+          render: () => <IdentityPage api={api} isAdmin={ctx.isAdmin} />,
+        },
+        {
+          key: "sources",
+          module: "page.sources",
+          render: () => <SourcesPage api={api} me={me} />,
+        },
+        {
+          key: "maintenance",
+          module: "page.care",
+          render: () => <CarePage api={api} />,
+        },
+        {
+          key: "themes",
+          module: "page.themes",
+          render: () => <ThemesPage api={api} />,
+        },
+      ]);
       return (
         <SettingsApp
           key={`${str(props.section) ?? ""}|${str(props.app) ?? ""}|${str(props.focus) ?? ""}`}
           api={api}
           workspaces={win.boot?.workspaces ?? []}
+          pages={pages}
           section={str(props.section)}
           app={str(props.app)}
           focus={str(props.focus)}
         />
       );
+    }
     case "page.overview":
       return (
-        <Tabbed
-          initial={str(props.tab)}
-          tabs={offered(win, [
-            {
-              key: "machines",
-              module: "page.overview",
-              render: () => (
-                <Overview
-                  api={api}
-                  nodes={nodes}
-                  loaded={ctx.nodesLoaded}
-                  error={ctx.nodesError}
-                  canAdd={ctx.isAdmin}
-                />
-              ),
-            },
-            {
-              key: "inventory",
-              module: "page.inventory",
-              render: () => <InventoryPage api={api} />,
-            },
-            {
-              key: "releases",
-              module: "page.releases",
-              render: () => <ReleasesPage api={api} />,
-            },
-            {
-              key: "kb",
-              module: "page.kb",
-              render: () => <KnowledgeBasePage api={api} />,
-            },
-          ])}
-        />
+        <Overview api={api} nodes={nodes} loaded={ctx.nodesLoaded} error={ctx.nodesError} canAdd={ctx.isAdmin} />
       );
     case "page.node": {
       const nodeId = str(props.id);
@@ -378,59 +413,12 @@ export function renderModule(
     }
     case "page.models":
       return (
-        <Tabbed
-          initial={str(props.tab)}
-          tabs={offered(win, [
-            {
-              key: "models",
-              module: "page.models",
-              render: () => (
-                <ModelCatalogue
-                  api={api}
-                  nodes={nodes}
-                  loaded={ctx.nodesLoaded}
-                  error={ctx.nodesError}
-                  onChanged={ctx.refreshNodes}
-                />
-              ),
-            },
-            {
-              // which model works where: the pools and who does what
-              key: "scheduling",
-              module: "page.scheduling",
-              labelKey: "layout.tab.distribution",
-              render: () => (
-                <>
-                  <PoolsPanel api={api} />
-                  <SchedulingPage api={api} />
-                </>
-              ),
-            },
-            {
-              // how well and how fast: bench, everyday measurements, model changes, second look
-              key: "measurements",
-              module: "page.scheduling",
-              labelKey: "layout.tab.measurements",
-              render: () => (
-                <>
-                  <BenchPanel api={api} />
-                  <MeasurementsPanel api={api} />
-                  <ModelSwitchesPanel api={api} />
-                  <QualityPanel api={api} />
-                </>
-              ),
-            },
-            {
-              key: "params",
-              module: "page.params",
-              render: () => (
-                <>
-                  <ToolModes api={api} />
-                  <ParamsPage api={api} />
-                </>
-              ),
-            },
-          ])}
+        <ModelCatalogue
+          api={api}
+          nodes={nodes}
+          loaded={ctx.nodesLoaded}
+          error={ctx.nodesError}
+          onChanged={ctx.refreshNodes}
         />
       );
     case "page.model": {
@@ -493,29 +481,10 @@ export function renderModule(
       return <ApiAccess api={api} />;
     case "layout.workspaces":
       return (
-        <Tabbed
-          initial={str(props.tab)}
-          tabs={offered(win, [
-            {
-              // who signs in: the people and their profile (the applications are under
-              // Applications since phase 4)
-              key: "people",
-              module: "layout.workspaces",
-              labelKey: "layout.tab.people",
-              render: () => <WorkspacesAdmin api={api} boot={win.boot} part="people" />,
-            },
-            {
-              key: "keys",
-              module: "page.access",
-              render: () => <ApiAccess api={api} />,
-            },
-            {
-              key: "identity",
-              module: "page.identity",
-              render: () => <IdentityPage api={api} isAdmin={ctx.isAdmin} />,
-            },
-          ])}
-        />
+        <>
+          <WorkspacesAdmin api={api} boot={win.boot} part="apps" />
+          <WorkspacesAdmin api={api} boot={win.boot} part="people" />
+        </>
       );
     default:
       return null;

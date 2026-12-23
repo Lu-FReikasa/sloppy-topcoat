@@ -7,7 +7,7 @@ The figure is an input slot, never the model's work: a figure the task carries (
 ``figure`` block with the manifest's figure object: pixel layers, or a sprite sheet stored as an
 asset of the persona's household template) goes into the draft as it is; without one the draft has
 none. Generating a figure is #340 (the image step). Installing the draft is the person's click in
-the registry (Administration > Applications > Plug-ins); nothing here stores or installs it.
+the registry (Settings > Plug-ins); nothing here stores or installs it.
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ _PROP_KEY = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 _FIGURE = re.compile(r"```figure\s*\n(.*?)\n```", re.S)
 MAX_LINT = 12
 INSTALL = (
-    "_Ein Entwurf: installiert ist er erst nach deinem Klick unter Administration > Anwendungen > "
-    "Plug-ins (Manifest einfügen, prüfen, installieren)._"
+    "_Ein Entwurf: installiert ist er erst nach deinem Klick unter Einstellungen > Plug-ins "
+    "(Manifest einfügen, prüfen, installieren)._"
 )
 
 

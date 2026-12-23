@@ -3,9 +3,9 @@
  */
 import type { ModelInfo } from "../types";
 
-export type NodeTab = "models" | "history" | "rights" | "maintenance";
+export type NodeTab = "models" | "inventory" | "history" | "rights" | "maintenance";
 
-const ALL_TABS: readonly NodeTab[] = ["models", "history", "rights", "maintenance"];
+const ALL_TABS: readonly NodeTab[] = ["models", "inventory", "history", "rights", "maintenance"];
 
 /** A tool or dev node holds no models: no Models tab, and its page opens on what it offers. */
 export function nodeTabs(isTools: boolean): NodeTab[] {

@@ -3962,8 +3962,34 @@ pre.diff {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  position: sticky;
-  top: 0;
+}
+/* the list and the section scroll on their own: an admin's list is higher than a window, and as one
+   page its last entries came only after the end of the section */
+@media (min-width: 40.01rem) {
+  .ws-page:has(> .settings-app) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .settings-app {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .settings-nav,
+  .settings-body {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .settings-nav button {
+    flex: none;
+  }
+  .settings-body {
+    align-content: start;
+    /* room for a focus ring and the mark of an option */
+    padding: 0.3rem 0.35rem;
+  }
 }
 .settings-nav button {
   text-align: left;
@@ -3978,6 +4004,15 @@ pre.diff {
   color: var(--text);
   border-left-color: var(--accent);
   background: var(--surface);
+}
+.settings-nav-head {
+  margin: 0.75rem 0 0.15rem;
+  padding: 0 0.6rem;
+  font-size: 0.8em;
+  color: var(--muted);
+}
+.settings-page {
+  min-width: 0;
 }
 .settings-body {
   display: grid;
@@ -4017,9 +4052,12 @@ pre.diff {
     grid-template-columns: minmax(0, 1fr);
   }
   .settings-nav {
-    position: static;
     flex-direction: row;
     flex-wrap: wrap;
+  }
+  .settings-nav-head {
+    flex-basis: 100%;
+    margin: 0.35rem 0 0;
   }
 }
 

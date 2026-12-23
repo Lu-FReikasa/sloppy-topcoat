@@ -29,7 +29,7 @@ describe("reminders and time", () => {
       await screen.findByRole("button", { name: "Settings" }),
     );
     const box = (await screen.findByLabelText(
-      "Lab digest in my inbox",
+      "Lab digest on my Overview",
     )) as HTMLInputElement;
     expect(box.checked).toBe(true);
     fireEvent.click(box);

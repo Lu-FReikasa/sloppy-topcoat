@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub import chat, memory_care, memory_filter, memory_subject, node_chain
 from topcoat_hub.background import current
 from topcoat_hub.config import Settings
+from topcoat_hub.db import release
 from topcoat_hub.embedding import Embedder, EmbeddingError, _fold
 from topcoat_hub.gateway import Gateway, GatewayError, background_work, spawn
 from topcoat_hub.knowledge_rules import keywords
@@ -604,6 +605,7 @@ class MemoryService:
                 floor = (
                     max(self.embedder.recall_min, 0.3) if transitional else self.embedder.recall_min
                 )
+                await release(db)
                 try:
                     vec = (await self.embedder.embed([ask]))[0]
                     vec_hits = [
@@ -875,6 +877,7 @@ class MemoryService:
                         False  # asked for outright: it stays, however the model heard it
                     )
                 candidates.append(cand)
+            await release(db)  # so far only the log of what the filter refused
             vectors = await self._embed([c.text for c in candidates])
             for cand, vec in zip(candidates, vectors, strict=True):
                 cand.vec = vec
@@ -1412,6 +1415,10 @@ class MemoryService:
         correct the others (its quote must be verbatim in that message). Returns the verdict
         and, when the model was asked in vain, the signature to remember (so an unchanged
         doubt does not cost tokens again and again)."""
+        # only the consolidation decides, conflict by conflict: what it changed for the ones
+        # before is complete, and nothing of this one is written yet (a source opens a session of
+        # its own)
+        await release(store.db)
         evidence = [e for source in self._sources() for e in await source.gather(group)]
         verdict = judge(group, evidence)
         if verdict is not None or model is None or stats is None:
@@ -1426,6 +1433,7 @@ class MemoryService:
             for q in await store.questions("open")
         ):
             return None, sig
+        await release(store.db)
         verdict = await self._ask_model(group, evidence, messages, model, stats)
         return verdict, None if verdict else sig
 
@@ -1593,6 +1601,7 @@ class MemoryService:
             )
             if len(notes) != 2:
                 continue
+            await release(store.db)  # the question before this one is settled
             relation, kept, ask = await self._compare(notes, model, stats)
             if kept is not None:
                 other = notes[1] if kept is notes[0] else notes[0]
@@ -1972,6 +1981,7 @@ class MemoryService:
         async with self.sessionmaker() as db:
             store = MemoryStore(db, user_id)
             stale = await store.needing_embedding(self.embedder.id)
+            await release(db)  # the embedder may be a model on a node (#1032)
             if stale:
                 try:
                     vectors = await self.embedder.embed([i.text for i in stale])
@@ -2068,6 +2078,7 @@ class MemoryService:
                 stats["blocked"] += 1
                 log.warning("memory: refused a corrected text (%s) for item %s", reason, item.id)
                 return None
+            await release(store.db)
             return text, (await self._embed([text]))[0]
 
         def why(entry: dict[str, Any], default: str) -> str:
@@ -2083,6 +2094,7 @@ class MemoryService:
             if len(fresh) < 2 or any(n.status not in ("active", "disputed") for n in fresh):
                 return
             fresh = sorted(fresh, key=lambda n: n.created_at)
+            await release(store.db)  # the entries of the plan before this one stand on their own
             relation, kept, ask = await self._compare(fresh, model, stats)
             if kept is not None:  # only other words: no dispute, no question
                 other = fresh[1] if kept is fresh[0] else fresh[0]

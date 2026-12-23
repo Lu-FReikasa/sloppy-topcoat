@@ -99,8 +99,10 @@ def test_the_inbox_says_what_continues(client: TestClient) -> None:
     task("check the containers")
     r = resumer(client, StubAgents())
     client.portal.call(r.handle, *online("n1", name="node-tools"))
-    (item,) = client.get("/api/inbox", headers=AUTH).json()["items"]
-    assert item["kind"] == "tasks_resumed" and item["application"] == "admin"
+    items = client.get("/api/inbox", headers=AUTH).json()["items"]
+    # the stub continues nothing, so the failed task still stands beside the note
+    (item,) = [i for i in items if i["kind"] == "tasks_resumed"]
+    assert item["application"] == "admin"
     assert item["urgent"] is False
     assert "node-tools" in item["title"] and "check the containers" in item["summary"]
 

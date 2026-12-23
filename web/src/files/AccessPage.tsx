@@ -33,7 +33,7 @@ function reads(node: NodeSummary): boolean {
 }
 
 /**
- * Files › Access (D139 item 5): one page for what the agents may read. The person's live folder
+ * Settings › Approvals (D139 item 5): one page for what the agents may read. The person's live folder
  * releases on every node with "end now" (D137), per node what agents read without a release (the
  * node's folders and the Windows checks), and what is never readable whatever a card says (the deny
  * list of `proto/files/release-deny.json`, the node's own additions, the places D137 never
@@ -106,11 +106,11 @@ export function AccessPage({
   });
   return (
     <div className="page file-access" data-testid="file-access">
-      <h1>{t("fileAccess.title")}</h1>
+      <h2>{t("fileAccess.title")}</h2>
       <p className="muted">{t("fileAccess.intro")}</p>
 
       <section aria-labelledby="fa-releases">
-        <h2 id="fa-releases">{t("fileAccess.releases")}</h2>
+        <h3 id="fa-releases">{t("fileAccess.releases")}</h3>
         <p className="muted small">{t("folderRelease.intro")}</p>
         {releases.data !== undefined && live.length === 0 && (
           <p className="muted">{t("fileAccess.noReleases")}</p>
@@ -169,7 +169,7 @@ export function AccessPage({
       </section>
 
       <section aria-labelledby="fa-lasting">
-        <h2 id="fa-lasting">{t("fileAccess.lasting")}</h2>
+        <h3 id="fa-lasting">{t("fileAccess.lasting")}</h3>
         <p className="muted small">{t("fileAccess.lastingIntro")}</p>
         {reading.length === 0 && (
           <p className="muted">{t("fileAccess.noLasting")}</p>
@@ -180,7 +180,7 @@ export function AccessPage({
           const extra = nodeDenyOf(d);
           return (
             <article key={n.id} className="file-access-node">
-              <h3>
+              <h4>
                 <button
                   type="button"
                   className="link"
@@ -190,7 +190,7 @@ export function AccessPage({
                 >
                   {n.name}
                 </button>
-              </h3>
+              </h4>
               {roots.length > 0 ? (
                 <ul className="host-roots">
                   {roots.map((p) => (
@@ -214,7 +214,7 @@ export function AccessPage({
       </section>
 
       <section aria-labelledby="fa-never">
-        <h2 id="fa-never">{t("fileAccess.never")}</h2>
+        <h3 id="fa-never">{t("fileAccess.never")}</h3>
         <p className="muted small">{t("fileAccess.neverIntro")}</p>
         <ul>
           <li>{t("fileAccess.neverPlaces")}</li>
@@ -223,15 +223,15 @@ export function AccessPage({
         </ul>
         <details>
           <summary>{t("fileAccess.denyList")}</summary>
-          <h3 className="small">{t("fileAccess.denyFolders")}</h3>
+          <h4 className="small">{t("fileAccess.denyFolders")}</h4>
           <p>
             <code>{deny.dir_names.join(", ")}</code>
           </p>
-          <h3 className="small">{t("fileAccess.denyFiles")}</h3>
+          <h4 className="small">{t("fileAccess.denyFiles")}</h4>
           <p>
             <code>{deny.file_globs.join(", ")}</code>
           </p>
-          <h3 className="small">{t("fileAccess.denyLinux")}</h3>
+          <h4 className="small">{t("fileAccess.denyLinux")}</h4>
           <p>
             <code>{deny.never_linux.join(", ")}</code>
           </p>

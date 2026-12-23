@@ -29,8 +29,14 @@ export function blockProgramTitle(p: { name: string; title: string; builtin: boo
 const PROGRAM_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** Shipped programs whose title key is not `workspace.<key>` (ui/seeds.py, `title_key=`): the
- *  program `chat` is called Start, while `workspace.chat` names the application of a conversation. */
-export const SHIPPED_TITLE_KEY: Record<string, string> = { chat: "workspace.start" };
+ *  program `chat` is called Start, while `workspace.chat` names the application of a conversation;
+ *  the areas Homelab and Knowledge are the programs `admin` (the employee Administration) and
+ *  `wiki`. */
+export const SHIPPED_TITLE_KEY: Record<string, string> = {
+  chat: "workspace.start",
+  admin: "workspace.homelab",
+  wiki: "workspace.knowledge",
+};
 
 /** The title of a program (an application of the desktop, issue #181): by its `title_key`, else,
  *  for one that ships, by its shipped key (`workspace.<key>` unless SHIPPED_TITLE_KEY says other),

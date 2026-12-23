@@ -30,8 +30,8 @@ _REPORT = re.compile(
 )
 
 ACKNOWLEDGEMENTS = {
-    "de": "Das gebe ich als Aufgabe ab. Das Ergebnis liegt danach in der Bibliothek.",
-    "en": "I'm handing this over as a task. The result will be in the library.",
+    "de": "Das gebe ich als Aufgabe ab. Es steht danach in den Ergebnissen.",
+    "en": "I'm handing this over as a task. You will find it in Results.",
 }
 
 
