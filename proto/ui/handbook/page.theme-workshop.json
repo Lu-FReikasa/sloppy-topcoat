@@ -77,7 +77,7 @@
             "en": "Back",
             "de": "Zurück"
           },
-          "en": "Takes the last change back, one at a time, up to 60. After you open the workshop again, the earlier steps are gone.",
+          "en": "Undoes the last change, one at a time, up to 60. After you open the workshop again, the earlier steps are gone.",
           "de": "Nimmt die letzte Änderung zurück, eine nach der anderen, bis zu 60. Nach einem neuen Öffnen der Werkstatt sind die früheren Schritte weg."
         },
         {
