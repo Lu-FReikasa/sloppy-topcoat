@@ -67,6 +67,32 @@
     },
     {
       "title": {
+        "en": "What runs beside the chat",
+        "de": "Was neben dem Chat läuft"
+      },
+      "controls": [
+        {
+          "key": "chatNow.count",
+          "label": {
+            "en": "{{count}} things running",
+            "de": "{{count}} Sachen laufen"
+          },
+          "en": "Folds or unfolds what runs now besides this chat's own answer, above the message box. What the hub does by itself is not counted.",
+          "de": "Klappt über dem Eingabefeld auf oder zu, was gerade außer der Antwort dieses Chats läuft. Was der Hub von sich aus macht, zählt nicht mit."
+        },
+        {
+          "key": "chatNow.more",
+          "label": {
+            "en": "{{count}} more",
+            "de": "noch {{count}}"
+          },
+          "en": "Shows all of the running work, with \"Stop\" where it can be stopped. Two lines stand there otherwise.",
+          "de": "Zeigt alle laufenden Arbeiten, mit „Stopp“, wo sich eine stoppen lässt. Sonst stehen dort zwei Zeilen."
+        }
+      ]
+    },
+    {
+      "title": {
         "en": "When an answer is missing or not enough",
         "de": "Wenn eine Antwort fehlt oder nicht reicht"
       },
@@ -376,15 +402,15 @@
     },
     {
       "title": {
-        "en": "Filing in a case",
-        "de": "In einer Akte ablegen"
+        "en": "Which case a message belongs to",
+        "de": "Zu welcher Akte eine Nachricht gehört"
       },
       "controls": [
         {
           "key": "akten.fileHere",
           "label": {
-            "en": "File here",
-            "de": "Hier ablegen"
+            "en": "Continue here",
+            "de": "Hier weiterführen"
           },
           "en": "Files this question and its answer in the suggested place, with an order that came from it. Without your click Topcoat may do so by itself within a day, or choose another place.",
           "de": "Legt diese Frage und ihre Antwort am vorgeschlagenen Ort ab, samt einem Auftrag, der daraus entstanden ist. Ohne deinen Klick kann Topcoat das innerhalb eines Tages selbst tun oder einen anderen Ort wählen."
@@ -401,17 +427,17 @@
         {
           "key": "akten.file",
           "label": {
-            "en": "File…",
-            "de": "Ablegen …"
+            "en": "Continue in an Akte …",
+            "de": "Unter einer Akte weiterführen …"
           },
-          "en": "Lets you choose an area or an open case for a question and answer that are filed nowhere.",
-          "de": "Lässt dich eine Ablage oder eine offene Akte für eine Frage und Antwort wählen, die nirgends abgelegt sind."
+          "en": "Lets you choose the area or open case this question and answer continue in, when they continue in none.",
+          "de": "Lässt dich die Ablage oder offene Akte wählen, unter der diese Frage und Antwort weiterlaufen, wenn sie unter keiner laufen."
         },
         {
           "key": "akten.refile",
           "label": {
-            "en": "File elsewhere",
-            "de": "Anders ablegen"
+            "en": "Continue elsewhere",
+            "de": "Woanders weiterführen"
           },
           "en": "Lets you choose another place for this question and answer, or none.",
           "de": "Lässt dich für diese Frage und Antwort einen anderen Ort wählen, oder gar keinen."
@@ -422,8 +448,8 @@
             "en": "Choose a place",
             "de": "Ort wählen"
           },
-          "en": "The places to file in: your areas and open cases. A click on one files at once; \"Nowhere\" takes the filing back.",
-          "de": "Die Orte zum Ablegen: deine Ablagen und offenen Akten. Die Auswahl legt sofort ab; „Nirgends“ nimmt das Ablegen zurück."
+          "en": "Your areas and open cases. Choosing one files the question and answer there at once or, coming from \"Note in an Akte …\", only notes the message there. \"Nowhere\" takes the filing back.",
+          "de": "Deine Ablagen und offenen Akten. Die Auswahl legt Frage und Antwort sofort dort ab oder vermerkt dort nur die Nachricht, wenn du von „In einer Akte vermerken …“ kommst. „Nirgends“ nimmt das Ablegen zurück."
         },
         {
           "key": "akten.undo",
@@ -451,6 +477,24 @@
           },
           "en": "Creates no case. If the card names an area (\"Ablage\"), the question and answer are filed there instead.",
           "de": "Legt keine Akte an. Steht auf der Karte eine Ablage, kommen Frage und Antwort stattdessen dorthin."
+        },
+        {
+          "key": "akten.note",
+          "label": {
+            "en": "Note in an Akte …",
+            "de": "In einer Akte vermerken …"
+          },
+          "en": "Has a case refer to this message as evidence. The message is not filed there, and any number of cases can refer to it.",
+          "de": "Lässt eine Akte auf diese Nachricht als Beleg verweisen. Abgelegt wird sie dort nicht, und beliebig viele Akten können auf sie verweisen."
+        },
+        {
+          "key": "akten.unnote",
+          "label": {
+            "en": "Remove the note in {{title}}",
+            "de": "Vermerk in {{title}} entfernen"
+          },
+          "en": "The case no longer refers to this message. The message stays, and so do both entries in the history of the case.",
+          "de": "Die Akte verweist nicht länger auf diese Nachricht. Die Nachricht bleibt, und im Verlauf der Akte bleiben beide Einträge stehen."
         }
       ]
     },
@@ -664,6 +708,14 @@
     "openPlace.againSettings": "obvious",
     "proposal.running": "obvious",
     "sheetChange.applying": "obvious",
+    "chatNow.less": "obvious",
+    "home.step.loading": "obvious",
+    "home.step.waking": "obvious",
+    "running.end.done": "obvious",
+    "running.end.failed": "obvious",
+    "running.end.stopped": "obvious",
+    "running.nothing": "obvious",
+    "running.percent": "obvious",
     "changes.apply": "elsewhere",
     "changes.batch.start": "elsewhere",
     "changes.refuse": "elsewhere",
@@ -672,6 +724,7 @@
     "guide.showMe": "elsewhere",
     "guide.skip": "elsewhere",
     "guide.stop": "elsewhere",
+    "home.stop": "elsewhere",
     "openPlace.open": "elsewhere",
     "openPlace.openSettings": "elsewhere",
     "project.applySelected": "elsewhere",
