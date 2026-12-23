@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { CASE_ID, ENTRY_ID, ISSUE_ID, LARGE_ID, ROUNDS_ID, WORK_CASE_ID } from "./handbook-cases.mjs";
 import { CHAT_ID } from "./handbook-chat.mjs";
 import { SHEET_ID } from "./handbook-data.mjs";
+import { MODEL } from "./handbook-homelab.mjs";
 import { REPORT_ID, WIKI_ID } from "./handbook-documents.mjs";
 import { TASK_ID } from "./handbook-start.mjs";
 
@@ -38,6 +39,19 @@ export const SHOTS = {
     large: { href: `#/project/${WORK_CASE_ID}/${LARGE_ID}`, click: ["[data-testid=workshop-scope]"], ready: ".subtask-stages" },
     iterations: { href: `#/project/${WORK_CASE_ID}/${ROUNDS_ID}`, click: [".project-iterations textarea"], ready: ".project-iteration-list" },
   },
+  "page.overview": {
+    list: { href: "#/v/overview", ready: "[data-testid=machine-table]" },
+    add: { href: "#/v/overview", press: [["button", "header.addNode"]], ready: "[data-testid=pair-code]" },
+    arrange: { href: "#/v/overview", press: [["button", "machines.arrange"]], ready: "[data-testid=machines-list]" },
+    map: { href: "#/v/overview", press: [["button", "infra.title"]], ready: "[data-testid=infra-card-switch]" },
+  },
+  "page.models": {
+    list: { href: "#/v/models", click: [`[data-testid="catalogue-row-${MODEL}"] button`], ready: "[data-testid=model-stored]" },
+    copy: { href: "#/v/models", click: [`[data-testid="catalogue-row-${MODEL}"] button`, "[data-testid=model-stored] ~ td .actions button:nth-of-type(2)"], ready: ".transfer-targets input" },
+  },
+  "page.model": { model: { href: `#/admin/models/${MODEL}`, ready: ".transfers" } },
+  "page.releases": { build: { href: "#/v/releases", click: [".release-builds button", ".release-sign input"], ready: ".release-sign" } },
+  "page.machine-files": { file: { href: "#/v/machine-files", click: [".machine-row", "[data-testid=machine-entry]"], ready: ".machine-text" } },
   "page.sheets": {
     library: { href: "#/v/sheets", ready: "[data-testid=sheets-list]" },
     new: { href: "#/v/sheets", press: [["button", "sheets.new.open"]], ready: "[role=dialog]" },
