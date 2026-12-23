@@ -78,7 +78,12 @@ def definitions(keys: set[str]) -> list[dict[str, Any]]:
                 "Look at all servers at once (read only, a few seconds) and get a verdict: is "
                 "everything normal, what is new, what is known. Use it for 'are all servers "
                 "running', 'how are my servers', 'is everything fine'. It explains no cause.",
-                {},
+                {
+                    "details": {
+                        "type": "boolean",
+                        "description": "true only when the person asks which known issues are open",
+                    }
+                },
             )
         )
     if "host" in keys:

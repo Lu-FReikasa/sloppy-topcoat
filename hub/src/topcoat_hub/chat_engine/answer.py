@@ -3416,7 +3416,9 @@ async def asks_for_servers(request: Request, user: CurrentUser, turn: Turn, tool
     return not chat_tools.names_a_node(turn.last_user_text, await _machines(state, available))
 
 
-async def _servers_text(state: Any, user: CurrentUser, turn: Turn, caller: Caller) -> str:
+async def _servers_text(
+    state: Any, user: CurrentUser, turn: Turn, caller: Caller, details: bool
+) -> str:
     """The look at every server of the chat's scope, as the verdict the model words."""
     available = await _server_tools(state, user, turn)
 
@@ -3436,7 +3438,8 @@ async def _servers_text(state: Any, user: CurrentUser, turn: Turn, caller: Calle
         store = LabDigestStore(db, user.uuid, admin=user.is_admin and not user.via_key)
         digests = await store.newest(scope=_scope_pairs(available))
     known = servers_check.known_since(digests, datetime.now(UTC))
-    return servers_check.text(found, known, asleep, [n for n in away if n not in asleep])
+    offline = [n for n in away if n not in asleep]
+    return servers_check.text(found, known, asleep, offline, details)
 
 
 async def _local_result(
@@ -3464,7 +3467,7 @@ async def _local_result(
         return await _lab_digest_text(state, user, args, turn.decide_available)
     caller = replace(Caller.of(user, "agent"), application=turn.application, scope=turn.scope)
     if name == local_tools.SERVERS:
-        return await _servers_text(state, user, turn, caller)
+        return await _servers_text(state, user, turn, caller, args.get("details") is True)
     try:
         if name == local_tools.NODE_STATE:
             data = await state.agents.tools.invoke(

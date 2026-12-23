@@ -90,7 +90,10 @@ async def test_what_is_known_for_long_is_no_news_and_what_is_new_is() -> None:
     known = servers_check.known_since(digests, NOW)
     said = servers_check.text(found, known, [], [])
     assert said.startswith("VERDICT: 1 new thing(s)")
-    assert '"Scan"' in said.split("Known for longer")[0] and "since 2026-12-18" in said
+    assert '"Scan"' in said and "x.service" not in said and "unchanged, no alarm: 1 issue" in said
+    # the person asks which ones
+    said = servers_check.text(found, known, [], [], details=True)
+    assert "x.service" in said and "since 2026-12-18" in said
     known = {unit: "2026-12-18", scan: "2026-12-18"}
     assert "everything looks normal, nothing new" in servers_check.text(found, known, [], [])
 
