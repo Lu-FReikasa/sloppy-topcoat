@@ -340,7 +340,8 @@ more than 20 lines. Shorten instead of listing; shrink the list with `--update`.
 the local fix pipeline's drafts (`fix_steps.settle_static`), where only what a draft added counts.
 
 CI (`.github/workflows/ci.yml`) runs the same: hub (ruff, mypy, migrations up/check/down, pytest
-against a `pgvector/pgvector:pg16` service), node (vet, `go test -race`, golangci-lint,
+against a `pgvector/pgvector:pg16` service; two jobs run one half of the tests each, `pytest --part 1/2` and
+`--part 2/2`, and the required check `hub (ruff + pytest)` is green only when both are), node (vet, `go test -race`, golangci-lint,
 cross-compile `linux/amd64` and `windows/amd64` with `CGO_ENABLED=0`), web (eslint, tsc,
 vitest, build, and the layout checks `shell-layout` and `sheets-layout` in Chromium, see "Layout
 checks in CI") and the integration test. A job of its own (`advisories`) checks the packages for known
