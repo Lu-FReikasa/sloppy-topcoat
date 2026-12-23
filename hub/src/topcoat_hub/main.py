@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from topcoat_hub import (
     __version__,
     agent_contract,
+    clock,
     folder_releases,
     hub_log,
     node_rename,
@@ -155,6 +156,7 @@ log = logging.getLogger(__name__)
 async def wire_base(app: FastAPI, settings: Settings) -> None:
     """Settings, database, protocol schemas, live events, limits, updates, TLS."""
     s = services_of(app)
+    clock.set_hub_zone(settings.hub_timezone)
     engine = make_engine(settings.database_url)
     hub_log.install()  # recent warnings for issues reported from the running hub
     s.settings = settings
@@ -393,19 +395,27 @@ def wire_akten(s: Services, settings: Settings) -> None:
     s.sessions.on_connect.append(lambda: s.akten_sorter.kick())
 
 
-async def wire_chat(app: FastAPI, settings: Settings) -> None:
-    """Incognito, voice, programs, answers, reviews, digests, memory care."""
-    s = services_of(app)
-    s.incognito = IncognitoService(s.gateway, s.tools, s.sessionmaker, settings)
-    s.voice = VoiceService(s.sessionmaker, s.tools)
-    # the live voice hands what needs knowledge or a tool to the agent of the chat (#253)
-    s.voice.answer = lambda user, conv, text: chat.voice_turn(app, user, conv, text)
+def _wire_voice(app: FastAPI, s: Services) -> None:
+    """The live voice asks the agent of the chat (#253) and stops an answer the person cuts off."""
+    s.voice.answer = lambda user, conv, text, **kw: chat.voice_turn(app, user, conv, text, **kw)
+    s.voice.stop_answer = lambda user_id, message_id: s.runs.stop(user_id, message_id)
+    s.voice.route = lambda: s.settings.voice_route
+    s.voice.waker = s.gateway.waker  # a talk wakes the node that listens and speaks
+    s.voice.wake_timeout = lambda: s.settings.wake_timeout_seconds
     # read when a hand-over starts, so a change of the live setting reaches the next one
     s.voice.background_after = lambda: s.settings.voice_background_after_seconds
     s.voice.hold_ms = lambda: s.settings.voice_route_hold_ms
     s.voice.pause_ms = lambda: s.settings.voice_pause_ms
     s.voice.pronunciation = lambda: s.settings.voice_pronunciation
     s.voice.bus = s.bus
+
+
+async def wire_chat(app: FastAPI, settings: Settings) -> None:
+    """Incognito, voice, programs, answers, reviews, digests, memory care."""
+    s = services_of(app)
+    s.incognito = IncognitoService(s.gateway, s.tools, s.sessionmaker, settings)
+    s.voice = VoiceService(s.sessionmaker, s.tools)
+    _wire_voice(app, s)
     # no fill reload of a model while someone talks (D127, speed and residency)
     s.gateway.voice_talking = s.voice.talking
     s.blocks = BlockService(s.gateway, s.agents, s.sessionmaker, settings)

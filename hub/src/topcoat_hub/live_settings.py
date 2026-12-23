@@ -125,6 +125,15 @@ PARAMS: tuple[Param, ...] = (
         unit="s",
     ),
     _p(
+        "voice_route",
+        "voice",
+        "enum",
+        "Who answers in a live conversation: cascade = the assistant alone (what you say becomes "
+        "text, its answer is spoken); hold = a speech model talks along and hands questions to the "
+        "assistant (needs a node with tools.voice.dialogue).",
+        choices=("cascade", "hold"),
+    ),
+    _p(
         "voice_background_after_seconds",
         "voice",
         "float",

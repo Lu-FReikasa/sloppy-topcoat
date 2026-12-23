@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FakeMicrophone, FakePlayer, FakeVoiceLink } from "./fake";
 import { VoiceError } from "./link";
-import { DIAG_KEPT, LiveTalk } from "./live";
+import { DIAG_KEPT, LiveTalk, LOOK_AGAIN_MS } from "./live";
 import { testWav } from "./level";
 
 function setup() {
@@ -57,6 +57,30 @@ describe("live mode", () => {
     expect(link.lives.at(-1)!.ended).toBe("cancelled");
   });
 
+  it("has the page look again after a line: the question and its answer are stored a moment later", async () => {
+    const { link, talk, said } = setup();
+    talk.start();
+    await settle();
+    vi.useFakeTimers();
+    try {
+      link.lives[0]!.handlers.onSaid?.("person", "Hallo?");
+      expect(said).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(LOOK_AGAIN_MS[1]);
+      expect(said).toHaveBeenCalledTimes(3);
+      // the answer is done: the page shows it, also when it was never followed
+      link.agentAnswer({ firstWordMs: 900, filler: false, card: false });
+      expect(said).toHaveBeenCalledTimes(4);
+      link.lives[0]!.handlers.onSaid?.("person", "Und?");
+      const { handlers } = link.lives[0]!;
+      talk.dispose();
+      handlers.onSaid?.("person", "zu spät"); // was on its way when the page closed
+      vi.advanceTimersByTime(60_000);
+      expect(said).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("tells the page when a line of the transcript was written, and stops everything on dispose", async () => {
     const { link, mic, player, talk, said } = setup();
     talk.start();
@@ -67,6 +91,46 @@ describe("live mode", () => {
     expect(mic.on).toBe(false);
     expect(player.stops).toBe(1);
     expect(link.lives[0]!.ended).toBe("cancelled");
+  });
+
+  it("holds, goes on with or drops the answer when the hub says so", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const { link, player, talk } = setup();
+      talk.start();
+      await vi.advanceTimersByTimeAsync(0);
+      link.frame("Der Termin ist morgen.", testWav(2000, 0.5));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(talk.state.speaker).toBe("assistant");
+      link.playback("pause");
+      expect(player.paused).toBe(true);
+      expect(talk.state.speaker).toBeNull();
+      await vi.advanceTimersByTimeAsync(3000);
+      link.playback("resume"); // it was only an echo: the second half is heard now
+      expect(player.paused).toBe(false);
+      expect(player.stops).toBe(0);
+      expect(talk.state.speaker).toBe("assistant");
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(talk.state.speaker).toBeNull();
+      link.playback("pause");
+      link.playback("stop"); // it was the person
+      expect(player.stops).toBe(1);
+      expect(player.paused).toBe(false);
+      talk.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets the loudspeaker go when the connection drops while it is held", async () => {
+    const { link, player, talk } = setup();
+    talk.start();
+    await settle();
+    link.playback("pause");
+    link.lives[0]!.handlers.onEnded(new VoiceError("closed", "the connection to the hub ended"));
+    expect(talk.state.state).toBe("off");
+    expect(player.paused).toBe(false); // else the next talk is silent
+    talk.dispose();
   });
 
   it("plays the agent's answer like the model's voice and keeps how it went until it ends (#253)", async () => {

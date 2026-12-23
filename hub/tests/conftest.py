@@ -130,6 +130,9 @@ def settings(clean_db: str, tmp_path: Path) -> Settings:
         # the question flow keeps its tests; the hub's own decision has its own
         # (test_memory_strict_rules.py)
         memory_auto_settle=False,
+        # the tests of the speech model in front of the agent; the route without it has its own
+        # (test_voice_cascade.py)
+        voice_route="hold",
         knowledge_reindex_seconds=0,
         self_tool_enabled=False,  # on only in the tests of the Topcoat tool
         inventory_interval_seconds=0,  # tests read the inventory themselves

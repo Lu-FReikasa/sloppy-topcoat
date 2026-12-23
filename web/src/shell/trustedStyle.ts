@@ -120,6 +120,7 @@ export function colours(c: Palette): string {
   color: ${c.onAccent};
 }
 .trusted input,
+.trusted select,
 .trusted textarea {
   border: 1px solid ${c.border};
   background: ${c.bg};
@@ -131,6 +132,18 @@ export function colours(c: Palette): string {
 }
 .trusted fieldset {
   border: 1px solid ${c.border};
+}
+.trusted .plain-text {
+  border-left: 3px solid ${c.border};
+  background: ${c.code};
+}
+.trusted .app-badge.is-write {
+  background: ${c.accent};
+  border-color: ${c.accent};
+  color: ${c.onAccent};
+}
+.trusted table.grants tr {
+  border-bottom: 1px solid ${c.border};
 }
 .trusted::selection,
 .trusted *::selection {
@@ -156,6 +169,7 @@ export function colours(c: Palette): string {
 .trusted a:focus-visible,
 .trusted button:focus-visible,
 .trusted input:focus-visible,
+.trusted select:focus-visible,
 .trusted textarea:focus-visible,
 .trusted summary:focus-visible {
   outline: 2px solid ${c.accent};
@@ -245,7 +259,17 @@ export const TRUSTED_CSS = `
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+/* the state beside the title is never squeezed: with no room for both it goes below */
+.trusted .detail-head > h3 {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.trusted .detail-head > span {
+  flex: none;
+  max-width: 100%;
 }
 .trusted .badge {
   display: inline-block;
@@ -359,6 +383,7 @@ export const TRUSTED_CSS = `
   min-height: 40px;
 }
 .trusted input,
+.trusted select,
 .trusted textarea {
   width: 100%;
   min-width: 0;
@@ -373,7 +398,8 @@ export const TRUSTED_CSS = `
   display: block;
   resize: vertical;
 }
-.trusted input[type="checkbox"] {
+.trusted input[type="checkbox"],
+.trusted input[type="radio"] {
   flex: none;
   width: 18px;
   height: 18px;
@@ -387,6 +413,123 @@ export const TRUSTED_CSS = `
   margin: 0.75rem 0 0;
   padding: 0.4rem 0.75rem 0.75rem;
   border-radius: 8px;
+}
+/* prepared changes: each operation or new entry with what it writes */
+.trusted .change-ops,
+.trusted .change-items,
+.trusted .batch-tasks {
+  margin: 0.5rem 0;
+  padding-left: 1.6rem;
+}
+.trusted .change-items {
+  padding-left: 0;
+  list-style: none;
+}
+.trusted .change-ops > li,
+.trusted .change-items > li {
+  margin: 0 0 0.75rem;
+}
+.trusted .batch-tasks > li {
+  margin: 0.3rem 0;
+}
+.trusted .change-ops label.check {
+  margin: 0;
+  font-size: 1rem;
+}
+.trusted .change-ops label.check > strong {
+  flex: none;
+  max-width: 100%;
+}
+.trusted .change-ops label.check > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.trusted .batch-tasks > li > .app-badge {
+  margin-left: 0.4rem;
+}
+.trusted .plain-text {
+  max-height: 16rem;
+  margin: 0.2rem 0;
+  padding: 0.4rem 0.55rem;
+  overflow: auto;
+  font: inherit;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+}
+.trusted dl.change-fields {
+  margin: 0.3rem 0;
+}
+.trusted dl.change-fields > div {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 0.5rem;
+  margin: 0.15rem 0;
+}
+.trusted dl.change-fields dd {
+  margin: 0;
+}
+.trusted .app-badge {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+.trusted button.link {
+  display: block;
+}
+@container (max-width: 30rem) {
+  .trusted .badge {
+    border-radius: 8px;
+    white-space: normal;
+  }
+  .trusted .app-badge {
+    border-radius: 8px;
+  }
+  .trusted .change-ops label.check {
+    flex-wrap: wrap;
+  }
+  .trusted dl.change-fields > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+/* the grants of a project agent: what, and how far */
+.trusted table.grants {
+  width: 100%;
+  margin: 0.5rem 0;
+  border-collapse: collapse;
+  overflow-wrap: break-word; /* a column is never narrower than its longest word */
+}
+.trusted table.grants th,
+.trusted table.grants td {
+  padding: 0.3rem 0.4rem;
+  text-align: start;
+}
+/* the longest grant is read in full, in typewriter letters too */
+.trusted table.grants th:last-child {
+  width: 19rem;
+}
+/* no room for the three beside each other: application, action and grant below each other */
+@container (max-width: 40rem) {
+  .trusted table.grants,
+  .trusted table.grants tbody,
+  .trusted table.grants tr,
+  .trusted table.grants td {
+    display: block;
+  }
+  .trusted table.grants thead {
+    display: none;
+  }
+  .trusted table.grants tr {
+    padding: 0.3rem 0;
+  }
+  .trusted table.grants td {
+    padding: 0.1rem 0;
+  }
+  .trusted table.grants td:first-child {
+    font-weight: 600;
+  }
 }
 .trusted legend {
   padding: 0 0.3rem;
@@ -451,6 +594,7 @@ export const TRUSTED_CSS = `
 .trusted a:focus-visible,
 .trusted button:focus-visible,
 .trusted input:focus-visible,
+.trusted select:focus-visible,
 .trusted textarea:focus-visible,
 .trusted summary:focus-visible {
   outline-offset: 2px;

@@ -1357,6 +1357,7 @@
       "block_agent_wait_seconds": "Sekunden, die ein Agentenblock auf einen freien Agentenlauf der Person wartet, bevor er mit no_place scheitert.",
       "voice_background_after_seconds": "Sekunden, die die Live-Stimme auf den ersten Satz einer Antwort wartet; danach läuft die Antwort im Hintergrund weiter und wird angesagt, wenn sie fertig ist (0 = immer warten).",
       "voice_route_hold_ms": "Millisekunden, die die Live-Stimme die Antwort des Sprachmodells zurückhält, während sie entscheidet, ob der Agent die Äußerung übernimmt (0 = nicht zurückhalten: beide können antworten).",
+      "voice_route": "Wer im Live-Gespräch antwortet: der Assistent allein (cascade) oder ein Sprachmodell, das mitredet und Fragen an ihn weitergibt (hold).",
       "voice_pause_ms": "Millisekunden Stille, nach denen eine Äußerung der Person in der Live-Stimme zu Ende ist.",
       "voice_pronunciation": "Englische Computerwörter (Backup, Terabyte, Cache) für eine deutsche Piper-Stimme so umschreiben, dass sie richtig ausgesprochen werden. Im Chat bleibt die normale Schreibweise."
     },
@@ -1796,7 +1797,7 @@
     }
   },
   "persona": {
-    "heading": "Stimme (Persona)",
+    "heading": "Persona (Ton und Stil)",
     "intro": "Wie der Assistent klingt. Eine Persona wird aus Bausteinen gebaut, nie von einem Modell erfunden; ihr Text darf 400 Token des Kerns belegen.",
     "defaultLabel": "Persona für neue Chats",
     "defaultNote": "Bestehende Chats behalten ihre; im Chat kannst du sie wechseln.",
@@ -1848,7 +1849,7 @@
       "exampleEn": "Beispielsatz (Englisch)",
       "humorNote": "Bei Fehlern, Störungen und Risiko ist der Humor immer aus.",
       "voice": "Stimme",
-      "voiceHint": "Für Push-to-Talk: der Name einer Stimme der Sprachausgabe auf dem Node (zum Beispiel de_DE-thorsten-medium oder pokka-de); das Feld schlägt die Stimmen deiner Nodes vor. Leer: die eigene Stimme des Nodes."
+      "voiceHint": "Nur wenn diese Persona anders sprechen soll als die Stimme aus Einstellungen › Assistent › Stimme: der Name einer Stimme deiner Nodes (zum Beispiel de_DE-thorsten-medium). Leer: deine eingestellte Stimme."
     },
     "verdict": {
       "helped": "Hat geholfen",
@@ -4488,7 +4489,7 @@
       "assistant-quality": "Qualität neuer Chats",
       "assistant-internet": "Internet in neuen Chats",
       "assistant-proposals": "Vorschläge des Assistenten",
-      "assistant-persona": "Stimme (Persona)",
+      "assistant-persona": "Persona (Ton und Stil)",
       "assistant-rules": "Deine Regeln und Stile",
       "assistant-advanced": "System-Prompt und Temperatur",
       "assistant-core": "Was die KI vorab bekommt",
@@ -4498,7 +4499,8 @@
       "memory-switch": "Gedächtnis an oder aus",
       "memory-notes": "Notizen über dich",
       "household": "Haushalt",
-      "shell": "Oberfläche im Browser"
+      "shell": "Oberfläche im Browser",
+      "assistant-voice": "Stimme"
     },
     "languageHint": "Gilt für dich auf jedem Gerät.",
     "core": "Was die KI vorab bekommt",
@@ -5142,9 +5144,9 @@
     "live": {
       "label": "Live",
       "start": "Live-Gespräch beginnen",
-      "startHint": "Live mit dem Sprachmodell reden: ihr könnt beide gleichzeitig sprechen",
+      "startHint": "Live mit dem Assistenten reden: Sprich jederzeit, auch in seine Antwort hinein",
       "stop": "Live-Gespräch beenden",
-      "headphones": "Live: nimm wenn möglich Kopfhörer, das Modell hört auch deine Lautsprecher.",
+      "headphones": "Live: Nimm wenn möglich Kopfhörer, das Mikrofon hört auch deine Lautsprecher.",
       "state": {
         "connecting": "Das Live-Gespräch startet …",
         "on": "Das Live-Gespräch läuft"
@@ -5187,8 +5189,8 @@
       "you": "Du",
       "talk": "Sprechen",
       "stop": "Beenden",
-      "unavailable": "Gerade hält kein Node Live-Gespräche für dich: Dafür braucht es einen Node mit eingeschaltetem Sprachmodell.",
-      "ready": "Drück Sprechen und leg los. Ihr könnt beide gleichzeitig reden.",
+      "unavailable": "Gerade hält kein Node Live-Gespräche für dich: Dafür braucht es einen Node, auf dem Sprache eingeschaltet ist.",
+      "ready": "Drück Sprechen und leg los. Du kannst jederzeit dazwischenreden.",
       "startHint": "Drück Sprechen: Ein neues Sprachgespräch mit der Persona oben beginnt.",
       "speaker": {
         "you": "Du sprichst",
@@ -5509,13 +5511,13 @@
     }
   },
   "akten": {
-    "filedIn": "Abgelegt in {{place}}",
-    "refile": "Anders ablegen",
+    "filedIn": "Läuft unter {{place}}",
+    "refile": "Woanders weiterführen",
     "suggested": "Gehört zu {{place}}?",
-    "fileHere": "Hier ablegen",
+    "fileHere": "Hier weiterführen",
     "otherAkte": "Woanders …",
-    "notFiled": "Nicht abgelegt",
-    "file": "Ablegen …",
+    "notFiled": "Läuft unter keiner Akte",
+    "file": "Unter einer Akte weiterführen …",
     "choose": "Ort wählen",
     "noAkte": "Nirgends",
     "cancel": "Abbrechen",
@@ -5527,7 +5529,9 @@
     "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
     "undo": "Rückgängig",
     "areas": "Ablagen",
-    "cases": "Offene Akten"
+    "cases": "Offene Akten",
+    "note": "In einer Akte vermerken …",
+    "unnote": "Vermerk in {{title}} entfernen"
   },
   "fileAccess": {
     "title": "Ordner auf deinen Rechnern",
@@ -5652,5 +5656,22 @@
       "failed": "gescheitert",
       "stopped": "gestoppt"
     }
+  },
+  "chatNow": {
+    "count_one": "{{count}} Sache läuft",
+    "count": "{{count}} Sachen laufen",
+    "more_one": "noch {{count}}",
+    "more": "noch {{count}}",
+    "less": "weniger",
+    "waits": "wartet"
+  },
+  "voiceChoice": {
+    "heading": "Stimme",
+    "label": "Wer vorliest und im Live-Gespräch spricht",
+    "default": "Voreinstellung des Nodes",
+    "hint": "Gilt ab der nächsten gesprochenen Antwort, nur für dich. Hat die Persona eines Chats eine eigene Stimme, spricht dort diese.",
+    "listen": "Probe hören",
+    "speaking": "Spricht …",
+    "sample": "Hallo, so klinge ich. Das Backup läuft, und auf dem Server sind noch zwei Terabyte frei."
   }
 }

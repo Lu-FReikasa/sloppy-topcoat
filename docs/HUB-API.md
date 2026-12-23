@@ -779,6 +779,16 @@ action, approval cards stay click or key (D15, D83); the socket has no message t
 
 #### Live dialogue (D127, #251)
 
+**Who answers** is the live setting `voice_route`. `cascade` (default): the agent of the chat alone. No speech model is
+opened; `ready.dialogue` is true when a node offers `voice.transcribe` and `voice.speak`, or sleeps and can be woken:
+starting a talk wakes it and waits (`wake_timeout_seconds`), looking at the page wakes nothing; a `conversation_id` is needed
+(else `live_ended` with `needs_chat`, also for `incognito`). Every utterance is a chat turn whose sentences come as
+`agent_audio`, there is no `live_audio`, `warm` does nothing. One more message goes to the client:
+`{"type": "playback", "id", "action": "pause"\|"resume"\|"stop"}`: the person speaks into the answer, so hold the
+player where it is, let it go on (it was an echo or a "mhm"), or empty it (also when the talk ends). Its `diag` events:
+`start` (`route`), `utterance` (`route`: `agent`, `quiet`, `echo`, `backchannel`, `artefact`, `unread`; `read_ms`),
+`answer` (`first_word_ms`, …) and `end`. `hold` is the rest of this section:
+
 The same socket holds a **live dialogue** with a node's full-duplex speech model (`voice.dialogue`,
 docs/PROTOCOL.md "Live dialogue"): both talk at once, as people do. Push to talk stays next to it.
 
@@ -788,7 +798,7 @@ docs/PROTOCOL.md "Live dialogue"): both talk at once, as people do. Push to talk
 | then **binary frames**: the microphone, raw 16-bit LE mono samples at `rate`, as they come (while no `listen` recording is open) | per frame of the model `{"type": "live_audio", "id", "seq", "format": "wav", "text", "bytes"}` and right behind it one **binary frame** with that WAV (133 ms, the model's own rate); `text` is what it began to say in it |
 | | `{"type": "said", "id", "who": "person"\|"assistant", "text"}` per line of the transcript the hub wrote into the conversation. **One line per turn** (D127 *One conversation* V3, #438): the model's words become one line when the person next says something whisper can read, the person's cuts are joined while nobody answered between them (written once the model has answered with 3 words or more), and a model turn under 3 words or a transcript that is only noise is not written |
 | | **One answer per utterance** (D127 *One conversation* V2, #438): where the agent can take an utterance (a transcript reader, a conversation, not incognito), the model's frames are **held** from the person's pause until the hub knows the route, at most the live setting `voice_route_hold_ms` (2500; 0 = no hold). The agent's route drops them; Haru's route sends them in order without the silent ones (`live_audio` then comes a little later than it was made). An utterance whose route comes after the hold stays Haru's. The pause that ends an utterance is the live setting `voice_pause_ms` (700). |
-| | **admins only** (D127 *One conversation* V4, #438): `{"type": "diag", "id", "event", "dialogue", …}`, never any spoken text. `start`: `node`, `model`, `voice` (a name, or `default`: the node's first Piper voice when it offers `voice.speak` too, else the model's own), `voice_missing`, `speak_node` (where the agent's answers are spoken), `one_voice` (that node is the dialogue's own, so both speak in the same Piper voice), `load_ms`, `transcript`, `hold_ms` (0 when nothing is held). `utterance` per cut of the person: `n`, `speech_ms`, `route` (`haru` / `agent` / `none`), `reason` (`small_talk`, `no_agent`, `wake`, `rule:<pattern>`, `confirm:<pattern>`: a spoken "yes, do it" right after an utterance that named something for the agent but did not go there, which is handed over with it, `timeout`: the route came after the hold and the utterance stayed Haru's, `no_transcript`, `empty`, `artefact`: what whisper writes for noise), `held_ms` (how long Haru's answer was held for it), `carried_ms` (only when the utterance began with a piece too short to be one, said before a pause of up to 2.5 s), `whisper_ms`, `words`, for the agent `first_word_ms`, `filler`, `background`, `error`, and Haru's frames since the last one, `haru_passed` / `haru_dropped`. `end`: `frames`, `passed`, `dropped`, `skipped_silent`, `utterances`, `skipped`, `fragments` (Haru turns under 3 words and noise transcripts not written), `lost` (pieces too short to be an utterance that no speech followed), `seconds`, `error`, and how evenly Haru's frames after the first reached the hub: `frame_ms` (the last frame's length), `gap_mean_ms` / `gap_max_ms` (between two frames), `late_frames` (came more than 20 ms later than the previous frame lasts), `lag_max_ms` (how far the stream fell behind real time at most: the lead a player needs). The web client adds a line of its own after `end`, `player`: `frames`, `underruns` (the audio ran dry after it had begun, pauses where nothing was sent included), `gap_max_ms`. The hub logs the same as one line each (`voice dialogue <event> key=value …`) for every person. |
+| | **admins only** (D127 *One conversation* V4, #438): `{"type": "diag", "id", "event", "dialogue", …}`, never any spoken text. `start`: `node`, `model`, `voice` (a name, or `default`: the node's first Piper voice when it offers `voice.speak` too, else the model's own), `voice_missing`, `speak_node` (where the agent's answers are spoken), `one_voice` (that node is the dialogue's own, so both speak in the same Piper voice), `load_ms`, `transcript`, `hold_ms` (0 when nothing is held). `utterance` per cut of the person: `n`, `speech_ms`, `route` (`haru` / `agent` / `none`), `reason` (`small_talk`, `no_agent`, `wake`, `rule:<pattern>`, `confirm:<pattern>`: a spoken "yes, do it" right after an utterance that named something for the agent but did not go there, which is handed over with it, `timeout`: the route came after the hold and the utterance stayed Haru's, `no_transcript`, `empty`, `artefact`: what whisper writes for noise, `echo`: what the agent's voice was saying), `held_ms` (how long Haru's answer was held for it), `carried_ms` (only when the utterance began with a piece too short to be one, said before a pause of up to 2.5 s), `whisper_ms`, `words`, for the agent `first_word_ms`, `filler`, `background`, `error`, and Haru's frames since the last one, `haru_passed` / `haru_dropped`. `end`: `frames`, `passed`, `dropped`, `skipped_silent`, `utterances`, `skipped`, `fragments` (Haru turns under 3 words and noise transcripts not written), `lost` (pieces too short to be an utterance that no speech followed), `seconds`, `error`, and how evenly Haru's frames after the first reached the hub: `frame_ms` (the last frame's length), `gap_mean_ms` / `gap_max_ms` (between two frames), `late_frames` (came more than 20 ms later than the previous frame lasts), `lag_max_ms` (how far the stream fell behind real time at most: the lead a player needs). The web client adds a line of its own after `end`, `player`: `frames`, `underruns` (the audio ran dry after it had begun, pauses where nothing was sent included), `gap_max_ms`. The hub logs the same as one line each (`voice dialogue <event> key=value …`) for every person. |
 | `{"type": "live_end", "id"}` (hang up: the model answers what it heard) or `{"type": "cancel", "id"}` (at once) | `{"type": "live_ended", "id", "frames", "error"?: {"code", "message"}}`: `no_voice_node`, `busy` (one dialogue per conversation and socket; or the node is paused, gaming, yielded), `not_found`, `timeout`, `node_offline`, or the node's code |
 | `{"type": "warm", "language"?: "de" (default)…, "conversation_id"?}` (the Voice page opened) | nothing; the node a live dialogue would take loads its model in the persona's voice and keeps it warm (`dialogue_warm`, at most once per node every 30 s); a person without a dialogue node gets no answer either. `live_ended` may carry `gpu_missing`: the node sees no GPU right now |
 
@@ -959,6 +969,22 @@ in Research. Open it there."), a reference that holds one is left out. The findi
 text of the conversation; the model that answers the next message gets them as quoted data
 (`secretary.results_block`: the three newest finished orders of the conversation, at most 9000 characters and a
 quarter of the prompt budget). An order of a confidential Akte is in none of these.
+
+### Numbers of messages, and Akten that refer to them
+
+Migration `md01_message_day_numbers`: every message of a conversation carries `day` (a date in the person's time zone)
+and `day_number`, its number among the person's own messages of that day over all their chats, from 1 again the next
+day ("23.12. #14"). It is a name to point with, not a key; a report of a check has none (`null`).
+
+A message belongs to no Akte; Akten refer to it, any number of them. `PUT` and `DELETE
+/api/conversations/{id}/messages/{message_id}/noted/{project_id}` (204; 404 for a message or Akte that is not the
+person's) add and take back such a reference, each as a line of the Akte's Verlauf (`message.noted`, `message.unnoted`).
+`GET /api/conversations/{id}/akten` lists them as `noted` (`message_id`, `project_id`, `title`, `ablage`) beside
+`filings`, which say where a turn and its orders continue (D138).
+
+An order the person's message led to carries their own words as `said` in its `assistant.request` (at most three of
+their last messages; one for Research, and one when a turn of the conversation is in a confidential Akte or
+such an Akte refers to a message of it). The employee reads them beside the order, which a model worded; the page and the search show the order alone.
 
 ### Work cards and "talk to the employee directly" (D112, issue #37)
 

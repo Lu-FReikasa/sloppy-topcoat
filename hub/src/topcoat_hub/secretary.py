@@ -50,7 +50,15 @@ from topcoat_hub import (
     sheet_proposals,
     waiting_claims,
 )
-from topcoat_hub.models import AgentProposal, Message, Order, Project, ProjectNode, User
+from topcoat_hub.models import (
+    AgentProposal,
+    Message,
+    Order,
+    Project,
+    ProjectNode,
+    TurnFiling,
+    User,
+)
 
 log = logging.getLogger(__name__)
 
@@ -383,6 +391,38 @@ class OrderStore:
         stmt = select(Order).where(Order.user_id == self.user_id, Order.id == order_id)
         return await self.db.scalar(stmt.with_for_update() if lock else stmt)
 
+    async def reports_since(
+        self, conversation_id: uuid.UUID, since: datetime
+    ) -> list[tuple[datetime, str]]:
+        """What finished orders reported into the conversation after ``since``: (when, the text of
+        the message). One whose message is not written yet is left for the next look."""
+        out: list[tuple[datetime, str]] = []
+        for at in await self.db.scalars(
+            select(Order.reported_at)
+            .where(
+                Order.user_id == self.user_id,
+                Order.conversation_id == conversation_id,
+                Order.reported_at > since,
+            )
+            .order_by(Order.reported_at)
+        ):
+            text = await self.db.scalar(
+                select(Message.content)
+                .where(
+                    Message.user_id == self.user_id,
+                    Message.conversation_id == conversation_id,
+                    Message.role == "assistant",
+                    Message.model.is_(None),  # the hub wrote it, it is no answer of the chat
+                    Message.created_at >= at,
+                )
+                .order_by(Message.id)
+                .limit(1)
+            )
+            if at is None or text is None:
+                break
+            out.append((at, text))
+        return out
+
     async def of_message(self, message_id: uuid.UUID) -> Order | None:
         return await self.db.scalar(
             select(Order).where(Order.user_id == self.user_id, Order.message_id == message_id)
@@ -545,6 +585,10 @@ async def hand_on(
         payload["questions"] = list(decision.questions)
     if decision.report_when_done:
         payload["report_when_done"] = True
+    if from_person and (
+        said := await _said_before(service, user_id, conversation_id, chat_message_id, decision.to)
+    ):
+        payload["said"] = said
     if brief:  # what the chat settled before it handed on (D149)
         payload["brief"] = brief
     messages.validate(type_, APPLICATION, decision.to, payload)  # MessageError is a ValueError
@@ -599,6 +643,53 @@ async def hand_on(
         await db.commit()
         await db.refresh(order)
     return HandedOn(order, node, reason)
+
+
+SAID_CHARS = 1500  # of each of the person's messages that go along (assistant.request ``said``)
+
+
+async def _said_before(
+    service: Any,
+    user_id: uuid.UUID,
+    conversation_id: uuid.UUID | None,
+    chat_message_id: int | None,
+    employee: str,
+) -> list[str]:
+    """The person's own last messages up to the answer that hands on, oldest first, so that the
+    employee can tell when the order misses what was asked. Three, because the order often follows
+    a "yes" to an offer. One only where more would carry too far: Research, which goes to the
+    internet with what it reads, and a conversation with a turn in a confidential Akte, or with a
+    message such an Akte refers to."""
+    from topcoat_hub import akten
+
+    if conversation_id is None or chat_message_id is None:
+        return []
+    async with service.store._sessionmaker() as db:
+        confidential: Any = await db.scalar(
+            select(TurnFiling.id)
+            .join(Project, Project.id == TurnFiling.project_id)
+            .where(
+                TurnFiling.user_id == user_id,
+                TurnFiling.conversation_id == conversation_id,
+                Project.confidential,
+            )
+            .limit(1)
+        )
+        if confidential is None:
+            confidential = await akten.noted_confidential(db, user_id, conversation_id)
+        rows = await db.scalars(
+            select(Message.content)
+            .where(
+                Message.user_id == user_id,
+                Message.conversation_id == conversation_id,
+                Message.role == "user",
+                Message.kind == "say",
+                Message.id < chat_message_id,
+            )
+            .order_by(Message.id.desc())
+            .limit(1 if employee == "research" or confidential else 3)
+        )
+        return [text.strip()[:SAID_CHARS] for text in rows if text.strip()][::-1]
 
 
 async def _conversation_marked(

@@ -25,7 +25,7 @@ import re
 import struct
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -38,7 +38,9 @@ from topcoat_hub.inbox import Candidate, InboxStore
 from topcoat_hub.personas import PersonaStore
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import MAX_INPUT_BYTES, Caller, ToolError, ToolService
+from topcoat_hub.ui.store import PrefsStore
 from topcoat_hub.voice_agent import Floor, Handoff, Play
+from topcoat_hub.voice_cascade import CascadeDialogue, Wires, heard_back, start_cascade
 from topcoat_hub.voice_dialogue import (
     DIALOGUE,
     MIN_PAUSE_MS,
@@ -65,6 +67,13 @@ MAX_WAV_BYTES = 2_500_000
 WAV_HEADER_BYTES = 44
 MAX_PCM_BYTES = MAX_WAV_BYTES - WAV_HEADER_BYTES
 MAX_PIECE_CHARS = 600
+MAX_WORDS_CHARS = 600
+# the terms of Topcoat and of a home lab that the recogniser does not know by itself
+SPOKEN_WORDS = (
+    "Topcoat", "Nodes", "Node", "Container", "Docker", "Backup", "Update", "Cache", "Logs",
+    "Terabyte", "Proposals", "Sheet", "Akte", "Plex", "Jellyfin",
+)  # fmt: skip
+_KIND = re.compile(r"^(?:tools|node|dev)-")  # "tools-attic" is called "attic"
 # what one ``speak`` request may hold: a long answer, not a book
 MAX_SPEAK_CHARS = 8000
 MIN_RATE, MAX_RATE = 8000, 48000
@@ -85,6 +94,10 @@ LATER_FAILED = {
 }
 
 VOICE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+# who answers in a live conversation (live setting ``voice_route``): the agent of the chat alone, or
+# a full-duplex speech model in front of it (D127)
+CASCADE, HOLD = "cascade", "hold"
+WAKE_LOOK_EVERY = 1.0  # seconds between two looks whether a woken node is there
 LANGUAGE = re.compile(r"^(auto|[a-z]{2,3})$")
 # at most one warm-up of a node's dialogue model this often (the Voice page opened again and again)
 WARM_EVERY = 30.0
@@ -158,16 +171,51 @@ class Availability:
         return {"transcribe": self.transcribe, "speak": self.speak, "dialogue": self.dialogue}
 
 
+def word_list(nodes: Iterable[str]) -> str:
+    """What may come up in a spoken question, for the recogniser: without it "Nodes" was heard as
+    "Nudels" and "Topcoat" as "Topgut" (measured 2026-12-23). At most ``MAX_WORDS_CHARS``."""
+    said = ", ".join(SPOKEN_WORDS)
+    for name in dict.fromkeys(_KIND.sub("", n) for n in sorted(nodes)):
+        if len(said) + len(name) + 3 > MAX_WORDS_CHARS:
+            break
+        said += f", {name}"
+    return f"{said}."
+
+
+def only_words(text: str, words: str) -> bool:
+    """Whether ``text`` is nothing but a stretch of the word list: three or more of its entries in
+    its order, from one of Topcoat's own terms on; it may break off inside a later name. Entries,
+    not words: "living-room-pc" is one name and a full answer. Machine names alone are an answer
+    too ("attic, cellar, garage")."""
+    said = re.findall(r"\w+", text.lower())
+    listed = [re.findall(r"\w+", entry.lower()) for entry in words.split(",")]
+    for first in range(len(SPOKEN_WORDS)):
+        shortest = sum(len(entry) for entry in listed[first : first + 3])
+        rest = [w for entry in listed[first:] for w in entry]
+        if len(said) >= shortest and rest[: len(said)] == said:
+            return True
+    return False
+
+
 class VoiceService:
     def __init__(self, sessionmaker: async_sessionmaker[AsyncSession], tools: ToolService) -> None:
         self.sessionmaker = sessionmaker
         self.tools = tools
         # the live dialogues going on: one per conversation (#251)
-        self.live: dict[str, LiveDialogue] = {}
+        self.live: dict[str, LiveDialogue | CascadeDialogue] = {}
+        # who answers (main wires the live setting ``voice_route``)
+        self.route: Callable[[], str] = lambda: HOLD
+        # wakes a sleeping node: (node id, what for) -> packets sent (main wires wake.demand_waker)
+        self.waker: Callable[[uuid.UUID, str], Awaitable[int]] | None = None
+        self.wake_timeout: Callable[[], float] = lambda: 0.0
+        # stop the answer that is being written into a message (main wires chat_runs)
+        self.stop_answer: Callable[[uuid.UUID, int], Awaitable[Any]] | None = None
+        # talks of the route ``cascade`` that are starting (they may wait for a node to wake)
+        self._starting: set[str] = set()
         self._watchers: set[asyncio.Task[None]] = set()
         # the text agent of the chat for the live voice (#253): (user, conversation, utterance) ->
         # its answer as events (main wires api/chat.voice_turn); None = Haru answers everything
-        self.answer: Callable[[Any, uuid.UUID, str], AsyncIterator[tuple[str, Any]]] | None = None
+        self.answer: Callable[..., AsyncIterator[tuple[str, Any]]] | None = None
         # seconds without a first sentence after which a spoken answer goes on in the background
         # (D127; main wires the live setting ``voice_background_after_seconds``; 0 = never)
         self.background_after: Callable[[], float] = lambda: BACKGROUND_AFTER
@@ -189,6 +237,9 @@ class VoiceService:
         """Is a live dialogue running anywhere (the gateway reloads no model for a fill then)?"""
         return any(not d.ended.is_set() for d in self.live.values())
 
+    async def node_for(self, caller: Caller, capability: str) -> uuid.UUID | None:
+        return await self._node(caller, capability)
+
     async def _node(
         self, caller: Caller, capability: str, prefer: uuid.UUID | None = None
     ) -> uuid.UUID | None:
@@ -206,7 +257,43 @@ class VoiceService:
 
     async def available(self, caller: Caller) -> Availability:
         usable = {e["capability"] for e in await self.tools.usable_tools(caller)}
-        return Availability(TRANSCRIBE in usable, SPEAK in usable, DIALOGUE in usable)
+        listens, speaks = TRANSCRIBE in usable, SPEAK in usable
+        if self.route() == CASCADE:  # a talk is asked for by a person: it may wake its node
+            live = (listens and speaks) or await self._asleep(caller) is not None
+        else:
+            live = DIALOGUE in usable
+        return Availability(listens, speaks, live)
+
+    async def _asleep(self, caller: Caller) -> uuid.UUID | None:
+        """A sleeping node that can listen and speak and that the hub can wake."""
+        if self.waker is None or self.wake_timeout() <= 0:
+            return None
+        return await self.tools.asleep_with(caller, {TRANSCRIBE, SPEAK})
+
+    async def _hears_and_speaks(self, caller: Caller) -> bool:
+        usable = {e["capability"] for e in await self.tools.usable_tools(caller)}
+        return {TRANSCRIBE, SPEAK} <= usable
+
+    async def rouse(self, caller: Caller) -> bool:
+        """Someone wants to talk: whether nodes that listen and speak are up. When none is, one is
+        woken and awaited, at most ``wake_timeout`` seconds."""
+        if await self._hears_and_speaks(caller):
+            return True
+        node_id = await self._asleep(caller)
+        if node_id is None or self.waker is None:
+            return False
+        try:
+            if not await self.waker(node_id, "voice"):
+                return False
+        except OSError as exc:
+            log.warning("voice: a node could not be woken: %s", exc)
+            return False
+        until = time.monotonic() + self.wake_timeout()
+        while time.monotonic() < until:
+            if await self._hears_and_speaks(caller):
+                return True
+            await asyncio.sleep(WAKE_LOOK_EVERY)
+        return False
 
     async def _call(
         self,
@@ -255,14 +342,31 @@ class VoiceService:
         if not LANGUAGE.match(language):
             raise VoiceError("invalid_input", "the language must be auto or a language code")
         audio = base64.b64encode(wav(pcm, rate)).decode("ascii")
+        node, words = await self._words(caller)
         out = await self._call(
             caller,
             TRANSCRIBE,
-            {"audio_base64": audio, "language": language},
+            {"audio_base64": audio, "language": language, **({"words": words} if words else {})},
             wait_seconds=TRANSCRIBE_TIMEOUT,
             max_input_bytes=TRANSCRIBE_INPUT_BYTES,
+            prefer=node,
         )
-        return {"text": str(out.get("text", "")).strip(), "language": str(out.get("language", ""))}
+        text = str(out.get("text", "")).strip()
+        if words and only_words(text, words):
+            text = ""  # silence: the recogniser gave its own word list back
+        return {"text": text, "language": str(out.get("language", ""))}
+
+    async def _words(self, caller: Caller) -> tuple[uuid.UUID | None, str]:
+        """The node that listens and the word list it gets: Topcoat's own words and the names of
+        the machines this person may use. ``""`` for a node that does not take one yet."""
+        tools = await self.tools.usable_tools(caller)
+        first = next((t for t in tools if t["capability"] == TRANSCRIBE), None)
+        if first is None:
+            return None, ""
+        node = uuid.UUID(first["node_id"])
+        if "words" not in (first["input_schema"].get("properties") or {}):
+            return node, ""
+        return node, word_list({t["node"] for t in tools})
 
     def _said(self, text: str, voice: str | None) -> str:
         """``text`` as ``voice`` gets it, with the pronunciation aid when that is on."""
@@ -310,7 +414,8 @@ class VoiceService:
 
     async def voice_of(self, user_id: uuid.UUID, conversation_id: uuid.UUID | None) -> str | None:
         """The voice of the persona this conversation speaks with (else of the person's default
-        persona); ``None`` = the node's own voice. Only what this user may read (D20)."""
+        persona), else the one the person chose for themselves (ui.prefs); ``None`` =
+        the node's own voice. Only what this user may read (D20)."""
         async with self.sessionmaker() as db:
             personas = PersonaStore(db, user_id)
             persona = None
@@ -325,6 +430,8 @@ class VoiceService:
             if persona is None:
                 persona = await personas.default()
             name = (persona.defaults or {}).get("voice") if persona is not None else None
+            if not name:
+                name = (await PrefsStore(db, user_id).get())["voice"]
         return name if isinstance(name, str) and VOICE_NAME.match(name) else None
 
     # --- the live dialogue (#251) ---------------------------------------------------------------
@@ -340,6 +447,8 @@ class VoiceService:
         conversation's persona (D127 speed plan: the Voice page opened). Nothing is answered; the
         node keeps the model for its warm time. At most one warm-up per node every WARM_EVERY
         seconds. Returns whether one was sent."""
+        if self.route() == CASCADE:
+            return False  # no speech model takes part
         node_id = await self._node(caller, DIALOGUE)
         session = self.tools.sessions.get(node_id) if node_id is not None else None
         if node_id is None or session is None:
@@ -377,18 +486,32 @@ class VoiceService:
         on_agent_audio: Play | None = None,
         on_agent_answer: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
         on_diag: Diag | None = None,
-    ) -> LiveDialogue:
-        """Open a live dialogue on a node that offers ``voice.dialogue`` to this person, in the
-        role of the conversation's persona. A voice the node lacks is dropped (its own speaks)."""
+        on_playback: Callable[[str], Awaitable[None]] | None = None,
+    ) -> LiveDialogue | CascadeDialogue:
+        """Open a live dialogue: with the agent of the chat alone (route ``cascade``), or on a node
+        that offers ``voice.dialogue`` to this person, in the role of the conversation's persona. A
+        voice the node lacks is dropped (its own speaks)."""
         if not MIN_RATE <= rate <= MAX_RATE:
             raise DialogueError("invalid_input", "the sample rate is out of range")
         key = caller_key(caller, conversation_id)
-        if key in self.live:
+        if key in self.live or key in self._starting:
             raise DialogueError("busy", "this conversation already has a live dialogue")
         if conversation_id is not None and not incognito:
             async with self.sessionmaker() as db:
                 if await ChatStore(db, caller.user_id).get_conversation(conversation_id) is None:
                     raise DialogueError("not_found", "there is no such conversation")
+        if self.route() == CASCADE:
+            wires = Wires(on_said, on_agent_audio, on_agent_answer, on_playback, on_diag)
+            chat_id = None if incognito else conversation_id
+            if key in self.live or key in self._starting:  # one began since the look above
+                raise DialogueError("busy", "this conversation already has a live dialogue")
+            self._starting.add(key)
+            try:
+                talk = await start_cascade(self, caller, user, chat_id, rate, language, wires)
+                self._keep(key, talk)
+            finally:
+                self._starting.discard(key)
+            return talk
         node_id = await self._node(caller, DIALOGUE)
         session = self.tools.sessions.get(node_id) if node_id is not None else None
         if session is None:
@@ -423,7 +546,15 @@ class VoiceService:
         live_now: list[LiveDialogue] = []
 
         def muted() -> bool:
-            return any(h.muted() for h in current)
+            # an answer plays on after its hand-over is done
+            return any(h.muted() for h in current) or time.monotonic() < floor.until
+
+        async def frame(seq: int, pcm: bytes, text: str, at: int) -> None:
+            floor.queue(len(pcm) / 2 / at if at else 0.0)
+            await on_frame(seq, pcm, text, at)
+
+        def echo(text: str, began: float, ended: float) -> bool:
+            return heard_back(text, began, ended, floor.played)
 
         def live() -> bool:
             return bool(live_now) and not live_now[0].ended.is_set()
@@ -438,7 +569,7 @@ class VoiceService:
                 return await self.speak(caller, piece, options.get("voice"), node=node_id)
 
             async def told(asked: str, out: dict[str, Any]) -> None:
-                await self._tell_later(caller.user_id, conv, asked, out, language)
+                await self.tell_later(caller.user_id, conv, asked, out, language)
 
             handoff = Handoff(
                 lambda said: answer(user, conv, said),
@@ -459,9 +590,7 @@ class VoiceService:
                 if handoff.later is None:
                     current.remove(handoff)
             if handoff.later is not None:
-                watch = asyncio.create_task(self._announce_later(handoff, current, on_agent_answer))
-                self._later.add(watch)
-                watch.add_done_callback(self._later.discard)
+                self.announce_later(handoff, on_agent_answer, current)
             return out
 
         self.live[key] = placeholder = LiveDialogue(  # holds the place while the model loads
@@ -476,12 +605,13 @@ class VoiceService:
                     language,
                     conversation_id,
                     incognito,
-                    on_frame,
+                    frame,
                     on_said,
                     write,
                     read if has_reader else None,
                     agent=agent if handing_over else None,
                     muted=muted,
+                    echo=echo,
                     node=str(node_id),
                     speak_node=str(speaker) if speaker is not None else "",
                     voice_missing="voice" in options and "voice" not in attempt,
@@ -497,16 +627,31 @@ class VoiceService:
                         log.info("dialogue voice %s missing, the model's own speaks", attempt)
                         continue
                     raise
-                self.live[key] = dialogue
                 live_now[:] = [dialogue]
-                watch = asyncio.create_task(self._forget_when_ended(key, dialogue))
-                self._watchers.add(watch)
-                watch.add_done_callback(self._watchers.discard)
+                self._keep(key, dialogue)
                 return dialogue
             raise DialogueError("error", "the dialogue did not start")
         finally:
             if self.live.get(key) is placeholder:
                 del self.live[key]
+
+    def beside(self, work: Coroutine[Any, Any, None]) -> None:
+        """Work next to a talk that ends with it."""
+        task = asyncio.create_task(work)
+        self._later.add(task)
+        task.add_done_callback(self._later.discard)
+
+    def announce_later(
+        self,
+        handoff: Handoff,
+        on_answer: Callable[[dict[str, Any]], Awaitable[None]] | None,
+        current: list[Handoff] | None = None,
+    ) -> None:
+        """Wait beside the talk for an answer that went on in the background."""
+        waiting = current if current is not None else []
+        watch = asyncio.create_task(self._announce_later(handoff, waiting, on_answer))
+        self._later.add(watch)
+        watch.add_done_callback(self._later.discard)
 
     async def _announce_later(
         self,
@@ -526,7 +671,7 @@ class VoiceService:
             if handoff in current:
                 current.remove(handoff)
 
-    async def _tell_later(
+    async def tell_later(
         self,
         user_id: uuid.UUID,
         conversation_id: uuid.UUID,
@@ -561,7 +706,14 @@ class VoiceService:
         if self.bus is not None:
             self.bus.publish("inbox", {"_user": str(user_id)})
 
-    async def _forget_when_ended(self, key: str, dialogue: LiveDialogue) -> None:
+    def _keep(self, key: str, dialogue: LiveDialogue | CascadeDialogue) -> None:
+        """The live dialogue of a conversation, until it ends."""
+        self.live[key] = dialogue
+        watch = asyncio.create_task(self._forget_when_ended(key, dialogue))
+        self._watchers.add(watch)
+        watch.add_done_callback(self._watchers.discard)
+
+    async def _forget_when_ended(self, key: str, dialogue: LiveDialogue | CascadeDialogue) -> None:
         await dialogue.ended.wait()
         if self.live.get(key) is dialogue:
             del self.live[key]

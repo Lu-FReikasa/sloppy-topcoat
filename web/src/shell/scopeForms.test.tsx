@@ -1,14 +1,17 @@
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { fireEvent, render, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { AktenScopeCard } from "../project/AktenScopeCard";
+import { ChangeSetCard } from "../project/ChangeSets";
 import { IssuePanel } from "../project/IssuePanel";
 import { MessageBlock } from "../project/MessageBlock";
-import { AskAgent } from "../project/ProjectForms";
+import { AskAgent, ScopeEditor } from "../project/ProjectForms";
+import { SingleChanges } from "../project/SingleChanges";
 import { SubtaskView } from "../project/SubtaskView";
-import type { ProjectNode } from "../project/types";
+import { TrashPage } from "../project/TrashPage";
+import type { ProjectChange, ProjectChangeSet, ProjectNode } from "../project/types";
 import { drawTrustedSurfacesInPlace } from "./TrustedSurface";
 
 /** The one trusted surface that holds `words`, once it is drawn. */
@@ -33,7 +36,7 @@ const issue = (over: object) => ({
   allowSelfTests: vi.fn(async () => ({})),
 });
 
-/** Every form whose click gives a scope: how it is drawn, what it says, its click and the call. */
+/** Every form whose click gives a scope, and the cards of prepared changes: how it is drawn, what it says, its click and the call. */
 const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: ShadowRoot) => void; call: ReturnType<typeof vi.fn>; with: unknown[] }][] = [
   ["Akten scope", () => {
     const api = { projectMandates: vi.fn(async () => ({ mandates: [] })), giveAktenScope: vi.fn(async () => ({})) };
@@ -78,6 +81,21 @@ const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: Shadow
       with: ["Tidy up"],
     };
   }],
+  ["grants of the project agent", () => {
+    const save = vi.fn();
+    return {
+      ui: <ScopeEditor scope={{ dev: { create_prototype: "free" } }} onSave={save} />,
+      words: "Never allowed: pushing",
+      click: (r) => {
+        const row = [...r.querySelectorAll("select")].filter((s) => s.value === "free");
+        expect(row).toHaveLength(1);
+        fireEvent.change(row[0]!, { target: { value: "confirm" } });
+        fireEvent.click(button(r, "Save grants"));
+      },
+      call: save,
+      with: [{ dev: { create_prototype: "confirm" } }],
+    };
+  }],
   ["workshop scope", () => {
     const large = { id: "lt", number: "3", title: "T", branch: "topcoat/v-3", state: "blocked", scope: null, scope_text: { en: "Not covered: merge" } };
     const sub = { id: "s1", number: "3.1", title: "S", layer: "web", state: "waiting", next: "", goal: "", files: [], new_files: [], accept: [], result: null, depends_on: [] };
@@ -113,9 +131,42 @@ const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: Shadow
       with: ["t1"],
     };
   }],
+  ["change set", () => {
+    const api = { applyProjectChangeSet: vi.fn(async () => ({})) };
+    const line = (index: number) => ({ index, op: "create_node", target: null, lines: [], ref: null });
+    const set = {
+      id: "c1", status: "pending", title: "Plan", summary: "Two entries", result: null, dependants: {},
+      operations: [{ op: "create_node", kind: "task", title: "First" }, { op: "create_node", kind: "task", title: "Second", body: "The whole text" }],
+      preview: [line(0), line(1)],
+    } as unknown as ProjectChangeSet;
+    return {
+      ui: <ChangeSetCard api={api as unknown as ApiClient} set={set} onDecided={noop} onError={noop} />,
+      words: "The whole text",
+      click: (r) => {
+        fireEvent.click(r.querySelector("input[type=checkbox]")!);
+        fireEvent.click(button(r, i18n.t("project.applySelected")));
+      },
+      call: api.applyProjectChangeSet,
+      with: ["c1", [1]],
+    };
+  }],
+  ["single change", () => {
+    const api = { applyProjectChangeSet: vi.fn(async () => ({ id: "c2", operations: [], preview: [], status: "applied" })) };
+    const change = {
+      id: "c2", capability: "project.node.create", input: {}, status: "pending", result: null,
+      preview: { target: "Topcoat", fields: { title: "New entry", body: "What it says" } },
+    } as unknown as ProjectChange;
+    return {
+      ui: <SingleChanges api={api as unknown as ApiClient} changes={[change]} onDecided={noop} onError={noop} />,
+      words: "What it says",
+      click: (r) => fireEvent.click(button(r, i18n.t("changes.apply"))),
+      call: api.applyProjectChangeSet,
+      with: ["c2"],
+    };
+  }],
 ];
 
-describe("the forms that give a scope are drawn in the trusted surface (D113)", () => {
+describe("the forms and cards that wait for a click are drawn in the trusted surface (D113)", () => {
   beforeEach(async () => {
     drawTrustedSurfacesInPlace(false);
     await i18n.changeLanguage("en");
@@ -130,5 +181,22 @@ describe("the forms that give a scope are drawn in the trusted surface (D113)", 
     expect(container.textContent).not.toContain(form.words);
     form.click(root);
     await waitFor(() => expect(form.call).toHaveBeenCalledWith(...form.with));
+  });
+
+  it("deletes for good only after the title is typed into the form in the surface", async () => {
+    const api = {
+      projectTrash: vi.fn(async () => ({ projects: [{ id: "p9", title: "Old" }], nodes: [] })),
+      purgeProject: vi.fn(async () => undefined),
+    };
+    const { container, findByRole } = render(
+      <TrashPage api={api as unknown as ApiClient} projects={[]} tick={0} onChanged={noop} onError={noop} />,
+    );
+    fireEvent.click(await findByRole("button", { name: `${i18n.t("project.deleteForGood")}: Old` }));
+    const root = await surface(container, i18n.t("project.purgeConfirm", { title: "Old" }));
+    expect(button(root, i18n.t("project.deleteForGood")).disabled).toBe(true);
+    fill(root, "input", "Old");
+    fireEvent.click(within(root as unknown as HTMLElement).getByLabelText(i18n.t("project.purgeAll")));
+    fireEvent.click(button(root, i18n.t("project.deleteForGood")));
+    await waitFor(() => expect(api.purgeProject).toHaveBeenCalledWith("p9", "Old", "remove_everything"));
   });
 });

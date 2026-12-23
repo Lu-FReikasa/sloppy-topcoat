@@ -37,7 +37,7 @@ describe("InstructionsPage", () => {
     expect(screen.queryByTestId("budget-total")).toBeNull();
     expect(screen.queryByText("Stick to evidence.")).toBeNull();
     expect(screen.getByTestId("core-preview").textContent).toContain("System rules (fixed)");
-    expect(screen.getByRole("heading", { name: "Stimme (Persona)" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Persona (Ton und Stil)" })).toBeTruthy();
   });
 
   it("shows the latest chats as key terms, newest first, and nothing without chats", async () => {
@@ -362,8 +362,8 @@ describe("InstructionsPage", () => {
       },
       library({ own: [own], default_id: "o1" }),
     );
-    await screen.findByText("Stimme (Persona)");
-    const section = screen.getByRole("region", { name: "Stimme (Persona)" });
+    await screen.findByText("Persona (Ton und Stil)");
+    const section = screen.getByRole("region", { name: "Persona (Ton und Stil)" });
     expect(within(section).getAllByTestId("persona-card")).toHaveLength(3);
     expect(within(section).getByTestId("persona-default").closest("li")?.textContent).toContain(
       "Eigener Text",
@@ -411,7 +411,7 @@ describe("InstructionsPage", () => {
 
   it("builds a personal persona from blocks", async () => {
     const mock = setup(core(), { "POST /api/personas": persona({ id: "n", name: "Navigator" }) });
-    await screen.findByText("Stimme (Persona)");
+    await screen.findByText("Persona (Ton und Stil)");
     fireEvent.click(screen.getByRole("button", { name: "Neue Persona aus Bausteinen" }));
     const form = screen.getByRole("form", { name: "Persona bearbeiten" });
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Navigator" } });
@@ -437,7 +437,7 @@ describe("InstructionsPage", () => {
 
   it("an admin can also write a shared template", async () => {
     const mock = setup(core({ admin: true }), { "POST /api/personas": BUTLER });
-    await screen.findByText("Stimme (Persona)");
+    await screen.findByText("Persona (Ton und Stil)");
     fireEvent.click(screen.getByRole("button", { name: "Neue Vorlage (alle Nutzer)" }));
     const form = screen.getByRole("form", { name: "Persona bearbeiten" });
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Lotse" } });

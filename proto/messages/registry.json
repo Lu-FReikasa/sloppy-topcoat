@@ -1688,6 +1688,14 @@
             "type": "string",
             "maxLength": 40
           },
+          "said": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 1500
+            },
+            "maxItems": 3
+          },
           "report_when_done": {
             "type": "boolean"
           },
