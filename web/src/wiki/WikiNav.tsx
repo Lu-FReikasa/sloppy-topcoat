@@ -1,7 +1,8 @@
 import { useMemo, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { wikiHref } from "../route";
-import type { WikiPage, WikiTree } from "../types";
+import type { HandbookWindow, WikiPage, WikiTree } from "../types";
+import { APP_FOLDER, appPageId } from "./app";
 import { buildWikiTree, countPages, pageFilter, type WikiFolder } from "./tree";
 
 const CLOSED_KEY = "topcoat.wiki.closed";
@@ -26,6 +27,8 @@ function saveClosed(closed: Set<string>): void {
 
 interface Props {
   tree: WikiTree;
+  /** The windows of the GUI with a page, in a folder of their own that nobody moves or renames. */
+  app: HandbookWindow[];
   /** The open page. */
   id?: string;
   /** A page dragged onto a folder. */
@@ -36,7 +39,7 @@ interface Props {
 
 /** The wiki's pages like the file explorer: folders that open and close, pages to drag onto a
  *  folder, a search and the categories as filters above. */
-export function WikiNav({ tree, id, onMove, onRenameFolder }: Props) {
+export function WikiNav({ tree, app, id, onMove, onRenameFolder }: Props) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
@@ -46,6 +49,13 @@ export function WikiNav({ tree, id, onMove, onRenameFolder }: Props) {
   const filtering = search.trim() !== "" || chosen.length > 0;
   const root = useMemo(() => buildWikiTree(tree, pageFilter(search, chosen)), [tree, search, chosen]);
   const byId = useMemo(() => new Map(tree.sections.flatMap((s) => s.pages).map((p) => [p.id, p])), [tree]);
+  const appName = (w: HandbookWindow) => (w.area === w.title ? w.title : `${w.area} › ${w.title}`);
+  const appPages = useMemo(() => {
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    // these pages carry no category
+    return chosen.length > 0 ? [] : app.filter((w) => words.every((x) => `${t("wiki.app.folder")} ${w.area} ${w.title}`.toLowerCase().includes(x)));
+  }, [app, search, chosen, t]);
+  const appOpen = filtering || !closed.has(APP_FOLDER);
   const categories = tree.categories ?? [];
 
   const toggle = (path: string) =>
@@ -176,11 +186,42 @@ export function WikiNav({ tree, id, onMove, onRenameFolder }: Props) {
           })}
         </div>
       )}
-      {root.folders.length === 0 && filtering ? (
+      {root.folders.length === 0 && appPages.length === 0 && filtering ? (
         <p className="muted small">{t("wiki.noMatch")}</p>
       ) : (
         <ul className="wiki-tree" role="tree" aria-label={t("wiki.folders")}>
           {root.folders.map((f) => folderRow(f, 0))}
+          {appPages.length > 0 && (
+            <li role="treeitem" aria-expanded={appOpen} aria-label={t("wiki.app.folder")}>
+              <div className="wiki-folder">
+                <button
+                  type="button"
+                  className="wiki-folder-toggle"
+                  onClick={() => toggle(APP_FOLDER)}
+                  aria-label={t(appOpen ? "wiki.collapse" : "wiki.expand", { folder: t("wiki.app.folder") })}
+                >
+                  <span aria-hidden="true">{appOpen ? "▾" : "▸"}</span> <span aria-hidden="true">📁</span> {t("wiki.app.folder")}
+                  <span className="wiki-count muted">{appPages.length}</span>
+                </button>
+              </div>
+              {appOpen && (
+                <ul role="group">
+                  {appPages.map((w) => (
+                    <li key={w.view} role="treeitem" aria-label={appName(w)}>
+                      <a
+                        className="wiki-app-link"
+                        href={wikiHref(appPageId(w.view))}
+                        aria-current={appPageId(w.view) === id ? "page" : undefined}
+                        draggable={false}
+                      >
+                        <span aria-hidden="true">📄</span> {appName(w)}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          )}
         </ul>
       )}
       {root.folders.length > 0 && <p className="muted small wiki-hint">{t("wiki.moveHint")}</p>}

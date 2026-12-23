@@ -67,6 +67,8 @@ import type {
   ProjectScope,
 } from "../project/types";
 import type {
+  HandbookPage,
+  HandbookWindow,
   MachinesView,
   ActivityItem,
   ActivityView,
@@ -931,6 +933,15 @@ export class ApiClient {
       "GET",
       `/api/wiki/pages/${encodeURIComponent(id)}${q}`,
     );
+  }
+
+  /** The windows of the GUI that have a handbook page. */
+  handbook(language: "en" | "de"): Promise<{ pages: HandbookWindow[] }> {
+    return this.request<{ pages: HandbookWindow[] }>("GET", `/api/handbook?language=${language}`);
+  }
+
+  handbookPage(view: string, language: "en" | "de"): Promise<HandbookPage> {
+    return this.request<HandbookPage>("GET", `/api/handbook/${encodeURIComponent(view)}?language=${language}`);
   }
 
   wikiUpdatePage(id: string, patch: WikiPagePatch): Promise<WikiPage> {
