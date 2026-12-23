@@ -57,7 +57,6 @@ export function KnowledgePage({ api, me, mode = "user" }: Props) {
   if (care) {
     return (
       <section className="knowledge">
-        <h2>{t("care.knowledge")}</h2>
         <p className="muted small">{t("care.knowledgeIntro")}</p>
         {error && (
           <p className="error" role="alert">
@@ -127,16 +126,15 @@ function Search({ api, fail }: { api: ApiClient; fail: (e: unknown) => void }) {
       onSubmit={(e) => void run(e)}
       data-testid="knowledge-search"
     >
-      <label>
-        <span>{t("knowledge.search")}</span>
+      <div className="knowledge-ask">
         <input
+          type="search"
           value={q}
           maxLength={300}
+          aria-label={t("knowledge.search")}
           placeholder={t("knowledge.searchPlaceholder")}
           onChange={(e) => setQ(e.target.value)}
         />
-      </label>
-      <div className="dialog-actions">
         <button type="submit" className="primary" disabled={busy || !q.trim()}>
           {t("knowledge.searchButton")}
         </button>

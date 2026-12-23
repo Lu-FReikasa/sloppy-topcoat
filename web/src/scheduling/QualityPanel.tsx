@@ -61,35 +61,37 @@ export function QualityPanel({ api }: { api: ApiClient }) {
       {view.rows.length === 0 ? (
         <p className="muted small">{t("secondLook.none")}</p>
       ) : (
-        <table className="plain">
-          <thead>
-            <tr>
-              <th>{t("measurements.application")}</th>
-              <th>{t("measurements.model")}</th>
-              <th>{t("secondLook.looks")}</th>
-              <th>{t("secondLook.green")}</th>
-              <th>{t("secondLook.orange")}</th>
-              <th>{t("secondLook.red")}</th>
-              <th>{t("secondLook.share")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {view.rows.map((r) => (
-              <tr key={`${r.application}|${r.model}`} className={r.below_floor ? "bad" : undefined}>
-                <td>{r.application}</td>
-                <td>{r.model}</td>
-                <td>{r.looks}</td>
-                <td>{r.ok}</td>
-                <td>{r.hint}</td>
-                <td>{r.error}</td>
-                <td>
-                  {r.ok_share === null ? "–" : `${Math.round(r.ok_share * 100)} %`}
-                  {r.below_floor && <strong> {t("secondLook.belowFloor")}</strong>}
-                </td>
+        <div className="table-wrap">
+          <table className="plain">
+            <thead>
+              <tr>
+                <th>{t("measurements.application")}</th>
+                <th>{t("measurements.model")}</th>
+                <th>{t("secondLook.looks")}</th>
+                <th>{t("secondLook.green")}</th>
+                <th>{t("secondLook.orange")}</th>
+                <th>{t("secondLook.red")}</th>
+                <th>{t("secondLook.share")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {view.rows.map((r) => (
+                <tr key={`${r.application}|${r.model}`} className={r.below_floor ? "bad" : undefined}>
+                  <td>{r.application}</td>
+                  <td>{r.model}</td>
+                  <td>{r.looks}</td>
+                  <td>{r.ok}</td>
+                  <td>{r.hint}</td>
+                  <td>{r.error}</td>
+                  <td>
+                    {r.ok_share === null ? "–" : `${Math.round(r.ok_share * 100)} %`}
+                    {r.below_floor && <strong> {t("secondLook.belowFloor")}</strong>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {applications.map((app) => (
         <p key={app}>

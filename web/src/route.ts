@@ -176,8 +176,6 @@ export function modelHref(name: string): string {
 
 export const schedulingHref = "#/admin/scheduling";
 
-export const settingsHref = "#/settings";
-
 export const memoryHref = "#/memory";
 
 export const instructionsHref = "#/instructions";
