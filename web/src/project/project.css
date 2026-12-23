@@ -1067,105 +1067,6 @@ label + .project-actions {
   opacity: 0.6;
 }
 
-.project-set {
-  margin: 0.75rem 0;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-radius: 6px;
-}
-
-.project-set header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.4rem;
-  align-items: baseline;
-}
-
-.project-set h3 {
-  margin: 0;
-}
-
-.project-setsummary {
-  margin: 0.4rem 0;
-}
-
-.project-setops {
-  margin: 0.5rem 0;
-  padding-left: 1.6rem;
-  text-align: left;
-}
-
-.project-setops > li {
-  margin: 0 0 0.75rem;
-}
-
-/* checkbox, verb and title on one line that wraps under the title, never centred */
-.project-setops label.project-sethead {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  align-items: baseline;
-  justify-items: start;
-  gap: 0.5rem;
-  text-align: left;
-  width: 100%;
-}
-
-.project-setverb {
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.project-settitle {
-  overflow-wrap: anywhere;
-}
-
-.project-setneeded {
-  margin: 0.1rem 0 0;
-  font-size: 0.8rem;
-}
-
-.project-setdetail {
-  margin: 0.3rem 0 0;
-  text-align: left;
-}
-
-.project-setdetail > p {
-  margin: 0 0 0.25rem;
-}
-
-.project-setchange > div {
-  display: grid;
-  grid-template-columns: 5rem minmax(0, 1fr);
-  gap: 0.5rem;
-  margin: 0.15rem 0;
-}
-
-.project-setchange dt {
-  opacity: 0.7;
-}
-
-.project-setchange dd {
-  margin: 0;
-}
-
-.project-settext {
-  margin: 0.2rem 0;
-  padding: 0.4rem 0.55rem;
-  max-height: 16rem;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: inherit;
-  font-size: 0.85rem;
-  border-left: 3px solid color-mix(in srgb, currentColor 30%, transparent);
-  background: color-mix(in srgb, currentColor 5%, transparent);
-}
-
-.project-setold {
-  opacity: 0.7;
-}
-
 .project-warn {
   color: var(--warn, #b58100);
 }
@@ -1178,13 +1079,6 @@ label + .project-actions {
   cursor: pointer;
   color: inherit;
   opacity: 0.8;
-}
-
-.project-setlines {
-  margin: 0.1rem 0 0.4rem;
-  padding-left: 1rem;
-  list-style: none;
-  font-size: 0.8rem;
 }
 
 /* --- PPH-04 04i: calendar and Gantt ------------------------------------------------------------- */
