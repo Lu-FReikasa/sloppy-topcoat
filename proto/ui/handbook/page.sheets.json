@@ -1,0 +1,801 @@
+{
+  "view": "page.sheets",
+  "about": {
+    "en": "Your chord sheets: the chords of a song over its lyrics, for guitar or piano and in the key you need. Here you find and open songs, put them in order for an evening, and show them large on stage or on paper. You change the text of a sheet by asking {{assistantName}} in the chat; every change stands in the sheet's history.",
+    "de": "Deine Akkordblätter: die Akkorde eines Songs über seinem Text, für Gitarre oder Klavier und in der Tonart, die du brauchst. Hier findest und öffnest du Songs, ordnest sie für einen Abend und zeigst sie groß auf der Bühne oder auf Papier. Den Text eines Sheets änderst du im Gespräch mit {{assistantName}}; jede Änderung steht im Verlauf des Sheets."
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "The library",
+        "de": "Die Bibliothek"
+      },
+      "controls": [
+        {
+          "key": "sheets.new.open",
+          "label": {
+            "en": "New sheet …",
+            "de": "Neues Sheet …"
+          },
+          "en": "Opens a window with two ways to a new sheet: let the assistant research a song, or paste a text you already have.",
+          "de": "Öffnet ein Fenster mit zwei Wegen zu einem neuen Sheet: einen Song recherchieren lassen oder einen Text einfügen, den du schon hast."
+        },
+        {
+          "key": "sheets.filter.search",
+          "label": {
+            "en": "Search songs",
+            "de": "Songs suchen"
+          },
+          "en": "Shows only the songs that match what you type. Enter opens the first one; / or Ctrl+F brings you here from the list.",
+          "de": "Zeigt nur die Songs, die zu deiner Eingabe passen. Enter öffnet den ersten; mit / oder Strg+F kommst du aus der Liste hierher."
+        },
+        {
+          "key": "sheets.sort.label",
+          "label": {
+            "en": "Sort",
+            "de": "Sortierung"
+          },
+          "en": "Orders the list by title, by artist or with the newest first. This browser remembers the choice.",
+          "de": "Ordnet die Liste nach Titel, nach Interpret oder mit den neuesten zuerst. Dieser Browser merkt sich die Wahl."
+        },
+        {
+          "key": "sheets.filter.artist",
+          "label": {
+            "en": "Artist",
+            "de": "Interpret"
+          },
+          "en": "Shows only the songs of one artist. It is there once your sheets have more than one artist.",
+          "de": "Zeigt nur die Songs eines Interpreten. Die Auswahl gibt es, sobald deine Sheets mehr als einen Interpreten haben."
+        },
+        {
+          "key": "sheets.print.list",
+          "label": {
+            "en": "Print these songs or save them as a PDF …",
+            "de": "Diese Songs drucken oder als PDF sichern …"
+          },
+          "en": "Offers the songs the list shows right now for printing. A search or an artist you picked limits what is offered.",
+          "de": "Bietet die Songs zum Drucken an, die die Liste gerade zeigt. Eine Suche oder ein gewählter Interpret grenzt die Auswahl ein."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "New sheet",
+        "de": "Neues Sheet"
+      },
+      "controls": [
+        {
+          "key": "sheets.research.song",
+          "label": {
+            "en": "Song",
+            "de": "Song"
+          },
+          "en": "The song to look for. Without it the research cannot start.",
+          "de": "Der Song, der gesucht wird. Ohne ihn startet die Recherche nicht."
+        },
+        {
+          "key": "sheets.research.artist",
+          "label": {
+            "en": "Artist",
+            "de": "Interpret"
+          },
+          "en": "Whose version you mean. Helps when several songs share the title.",
+          "de": "Wessen Fassung du meinst. Hilft, wenn mehrere Songs so heißen."
+        },
+        {
+          "key": "sheets.instrumentLabel",
+          "label": {
+            "en": "Instrument",
+            "de": "Instrument"
+          },
+          "en": "Whether the new sheet is meant for guitar or for piano.",
+          "de": "Ob das neue Sheet für Gitarre oder für Klavier gedacht ist."
+        },
+        {
+          "key": "sheets.research.wish",
+          "label": {
+            "en": "Wish (e.g. original, easy, live)",
+            "de": "Wunsch (z. B. Original, einfach, live)"
+          },
+          "en": "What matters to you in your own words, for example an easy version.",
+          "de": "Was dir wichtig ist, in deinen Worten, zum Beispiel eine einfache Fassung."
+        },
+        {
+          "key": "sheets.research.start",
+          "label": {
+            "en": "Research",
+            "de": "Recherchieren"
+          },
+          "en": "Starts a search on the web for this song. It runs in the background: the list shows it while it runs, and the finished sheet appears there.",
+          "de": "Startet eine Suche im Internet nach diesem Song. Sie läuft im Hintergrund: Die Liste zeigt sie, solange sie läuft, und das fertige Sheet erscheint dort."
+        },
+        {
+          "key": "sheets.paste.open",
+          "label": {
+            "en": "Paste a sheet …",
+            "de": "Sheet einfügen …"
+          },
+          "en": "Opens the fields for a sheet you already have as text.",
+          "de": "Öffnet die Felder für ein Sheet, das du schon als Text hast."
+        },
+        {
+          "key": "sheets.paste.songTitle",
+          "label": {
+            "en": "Title",
+            "de": "Titel"
+          },
+          "en": "The name the sheet gets in the list.",
+          "de": "Der Name, unter dem das Sheet in der Liste steht."
+        },
+        {
+          "key": "sheets.paste.text",
+          "label": {
+            "en": "Chords over lyrics, or ChordPro",
+            "de": "Akkorde über Text, oder ChordPro"
+          },
+          "en": "The song itself: lines of chords above the lyrics, or ChordPro with the chords in square brackets.",
+          "de": "Der Song selbst: Akkordzeilen über dem Text oder ChordPro mit den Akkorden in eckigen Klammern."
+        },
+        {
+          "key": "sheets.paste.format",
+          "label": {
+            "en": "Format",
+            "de": "Format"
+          },
+          "en": "Says which of the two forms the pasted text has.",
+          "de": "Sagt, welche der beiden Formen der eingefügte Text hat."
+        },
+        {
+          "key": "sheets.paste.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the text as a sheet of its own and opens it.",
+          "de": "Speichert den Text als eigenes Sheet und öffnet es."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "The open sheet",
+        "de": "Das offene Sheet"
+      },
+      "controls": [
+        {
+          "key": "sheets.stage.open",
+          "label": {
+            "en": "Stage mode",
+            "de": "Bühnenmodus"
+          },
+          "en": "Shows the song large and in full screen, without the rest of the app.",
+          "de": "Zeigt den Song groß und im Vollbild, ohne den Rest der App."
+        },
+        {
+          "key": "sheets.instrument.guitar",
+          "label": {
+            "en": "Guitar",
+            "de": "Gitarre"
+          },
+          "en": "Shows the chords for guitar. Only the view changes, nothing is saved.",
+          "de": "Zeigt die Akkorde für Gitarre. Nur die Ansicht ändert sich, gespeichert wird nichts."
+        },
+        {
+          "key": "sheets.instrument.piano",
+          "label": {
+            "en": "Piano",
+            "de": "Klavier"
+          },
+          "en": "Shows the chords for piano, as they sound. Only the view changes, nothing is saved.",
+          "de": "Zeigt die Akkorde für Klavier, so wie sie klingen. Nur die Ansicht ändert sich, gespeichert wird nichts."
+        },
+        {
+          "key": "sheets.showCapo",
+          "label": {
+            "en": "Show capo shapes",
+            "de": "Griffe mit Kapo zeigen"
+          },
+          "en": "Shows the shapes you play with the capo on. The sheet remembers the choice. The button is there while you see the guitar chords of a sheet with a capo.",
+          "de": "Zeigt die Griffe, die du mit Kapo spielst. Das Sheet merkt sich die Wahl. Den Knopf gibt es, solange du die Gitarrenakkorde eines Sheets mit Kapo siehst."
+        },
+        {
+          "key": "sheets.showSounding",
+          "label": {
+            "en": "Show sounding chords",
+            "de": "Klingende Akkorde zeigen"
+          },
+          "en": "Shows the chords as they sound instead of the shapes for the capo. The sheet remembers the choice.",
+          "de": "Zeigt die Akkorde, wie sie klingen, statt der Griffe mit Kapo. Das Sheet merkt sich die Wahl."
+        },
+        {
+          "key": "sheets.down",
+          "label": {
+            "en": "A semitone down",
+            "de": "Einen Halbton tiefer"
+          },
+          "en": "Shows all chords a semitone lower (−). The sheet opens in this key from then on, on stage and in print too. The stored text stays as it is.",
+          "de": "Zeigt alle Akkorde einen Halbton tiefer (−). Das Sheet öffnet sich ab dann in dieser Tonart, auch auf der Bühne und im Druck. Der gespeicherte Text bleibt, wie er ist."
+        },
+        {
+          "key": "sheets.up",
+          "label": {
+            "en": "A semitone up",
+            "de": "Einen Halbton höher"
+          },
+          "en": "Shows all chords a semitone higher (+). The sheet opens in this key from then on, on stage and in print too. The stored text stays as it is.",
+          "de": "Zeigt alle Akkorde einen Halbton höher (+). Das Sheet öffnet sich ab dann in dieser Tonart, auch auf der Bühne und im Druck. Der gespeicherte Text bleibt, wie er ist."
+        },
+        {
+          "key": "sheets.resetKey",
+          "label": {
+            "en": "Original key",
+            "de": "Originaltonart"
+          },
+          "en": "Takes your transposition back: the sheet shows its own key again.",
+          "de": "Nimmt deine Transposition zurück: Das Sheet zeigt wieder seine eigene Tonart."
+        },
+        {
+          "key": "sheets.collapse",
+          "label": {
+            "en": "Collapse repeats",
+            "de": "Wiederholungen kürzen"
+          },
+          "en": "Shows a part that repeats as one short line, so the song takes less room.",
+          "de": "Zeigt einen Teil, der sich wiederholt, als eine kurze Zeile. So braucht der Song weniger Platz."
+        },
+        {
+          "key": "sheets.print.open",
+          "label": {
+            "en": "Print or PDF",
+            "de": "Drucken oder PDF"
+          },
+          "en": "Opens the print window for this song, in the key and for the instrument you see.",
+          "de": "Öffnet das Druckfenster für diesen Song, in der Tonart und für das Instrument, die du gerade siehst."
+        },
+        {
+          "key": "sheets.research.openReport",
+          "label": {
+            "en": "Report",
+            "de": "Bericht"
+          },
+          "en": "Opens the report of the research that found this sheet.",
+          "de": "Öffnet den Bericht der Recherche, die dieses Sheet gefunden hat."
+        },
+        {
+          "key": "sheets.delete",
+          "label": {
+            "en": "Delete",
+            "de": "Löschen"
+          },
+          "en": "Moves the sheet to the trash at once, without asking. The list then offers an undo.",
+          "de": "Legt das Sheet sofort in den Papierkorb, ohne nachzufragen. Die Liste bietet danach an, es rückgängig zu machen."
+        },
+        {
+          "key": "sheets.versionsTab.openInUse",
+          "label": {
+            "en": "Open the version in use",
+            "de": "Die verwendete Version öffnen"
+          },
+          "en": "Shown on an older version of a song: leads to the newest one, which the list, setlists, stage and print use.",
+          "de": "Steht bei einer älteren Version eines Songs: führt zur neuesten, die Liste, Setlisten, Bühne und Druck verwenden."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "The tabs of a sheet",
+        "de": "Die Reiter eines Sheets"
+      },
+      "controls": [
+        {
+          "key": "sheets.tab.sheet",
+          "label": {
+            "en": "Sheet",
+            "de": "Sheet"
+          },
+          "en": "The song with its chords over the lyrics.",
+          "de": "Der Song mit den Akkorden über dem Text."
+        },
+        {
+          "key": "sheets.tab.sources",
+          "label": {
+            "en": "Sources ({{n}})",
+            "de": "Quellen ({{n}})"
+          },
+          "en": "The pages a research took the song from. A pasted sheet has none.",
+          "de": "Die Seiten, aus denen eine Recherche den Song hat. Ein eingefügtes Sheet hat keine."
+        },
+        {
+          "key": "sheets.tab.versions",
+          "label": {
+            "en": "Versions ({{n}})",
+            "de": "Versionen ({{n}})"
+          },
+          "en": "Other sheets of the same song. The tab is there when a song has more than one.",
+          "de": "Andere Sheets desselben Songs. Den Reiter gibt es, wenn ein Song mehr als eines hat."
+        },
+        {
+          "key": "sheets.compare",
+          "label": {
+            "en": "Compare",
+            "de": "Vergleichen"
+          },
+          "en": "Shows how a source or another version differs from the open sheet in key, flow, chords and lyrics.",
+          "de": "Zeigt, worin sich eine Quelle oder eine andere Version vom offenen Sheet unterscheidet: Tonart, Ablauf, Akkorde und Text."
+        },
+        {
+          "key": "sheets.tab.history",
+          "label": {
+            "en": "History ({{n}})",
+            "de": "Verlauf ({{n}})"
+          },
+          "en": "Every change of this sheet, the newest first, with who made it and why.",
+          "de": "Jede Änderung dieses Sheets, die neueste zuerst: wer sie gemacht hat und warum."
+        },
+        {
+          "key": "sheets.tab.chordpro",
+          "label": {
+            "en": "ChordPro",
+            "de": "ChordPro"
+          },
+          "en": "The song as text in the ChordPro format, with the chords as you see them now, for copying into other programs.",
+          "de": "Der Song als Text im Format ChordPro, mit den Akkorden, wie du sie gerade siehst, zum Kopieren in andere Programme."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "The history",
+        "de": "Der Verlauf"
+      },
+      "controls": [
+        {
+          "key": "sheets.history.show",
+          "label": {
+            "en": "Show the change",
+            "de": "Änderung zeigen"
+          },
+          "en": "Shows what this entry changed.",
+          "de": "Zeigt, was dieser Eintrag geändert hat."
+        },
+        {
+          "key": "sheets.history.showText",
+          "label": {
+            "en": "Show the text",
+            "de": "Text zeigen"
+          },
+          "en": "Shows the text the history began with.",
+          "de": "Zeigt den Text, mit dem der Verlauf begann."
+        },
+        {
+          "key": "sheets.history.againstBefore",
+          "label": {
+            "en": "This change",
+            "de": "Diese Änderung"
+          },
+          "en": "Compares the entry with the one before it.",
+          "de": "Vergleicht den Eintrag mit dem davor."
+        },
+        {
+          "key": "sheets.history.againstNow",
+          "label": {
+            "en": "Against now",
+            "de": "Gegen jetzt"
+          },
+          "en": "Compares the entry with the sheet as it is now: this is what restoring it would change.",
+          "de": "Vergleicht den Eintrag mit dem Sheet von jetzt: Genau das würde das Wiederherstellen ändern."
+        },
+        {
+          "key": "sheets.history.restore",
+          "label": {
+            "en": "Restore",
+            "de": "Wiederherstellen"
+          },
+          "en": "Brings the text of this entry back at once, as a new entry on top. The entries in between stay.",
+          "de": "Holt den Text dieses Eintrags sofort zurück, als neuen Eintrag ganz oben. Die Einträge dazwischen bleiben."
+        },
+        {
+          "key": "sheets.history.chat",
+          "label": {
+            "en": "Open the chat",
+            "de": "Chat öffnen"
+          },
+          "en": "Opens the conversation in which the change was made.",
+          "de": "Öffnet das Gespräch, in dem die Änderung entstand."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "A change {{assistantName}} proposes",
+        "de": "Eine Änderung, die {{assistantName}} vorschlägt"
+      },
+      "controls": [
+        {
+          "key": "sheetChange.view.changes",
+          "label": {
+            "en": "Changes",
+            "de": "Änderungen"
+          },
+          "en": "Shows the song with the changed places marked.",
+          "de": "Zeigt den Song mit den geänderten Stellen markiert."
+        },
+        {
+          "key": "sheetChange.view.before",
+          "label": {
+            "en": "Before",
+            "de": "Vorher"
+          },
+          "en": "Shows the song as it was before the change.",
+          "de": "Zeigt den Song, wie er vor der Änderung war."
+        },
+        {
+          "key": "sheetChange.view.after",
+          "label": {
+            "en": "After",
+            "de": "Nachher"
+          },
+          "en": "Shows the song as it would be with the change.",
+          "de": "Zeigt den Song, wie er mit der Änderung wäre."
+        },
+        {
+          "key": "sheetChange.apply",
+          "label": {
+            "en": "Apply",
+            "de": "Übernehmen"
+          },
+          "en": "Saves the change in the sheet. Nothing is saved before this click, unless you allowed sheet changes under Settings, Approvals.",
+          "de": "Speichert die Änderung im Sheet. Vor diesem Klick wird nichts gespeichert, außer du hast Änderungen an Sheets unter Einstellungen, Freigaben erlaubt."
+        },
+        {
+          "key": "proposal.refuse",
+          "label": {
+            "en": "Refuse",
+            "de": "Ablehnen"
+          },
+          "en": "Turns the change down. The sheet stays as it is.",
+          "de": "Lehnt die Änderung ab. Das Sheet bleibt, wie es ist."
+        },
+        {
+          "key": "sheetScope.undo",
+          "label": {
+            "en": "Undo",
+            "de": "Rückgängig"
+          },
+          "en": "Shown after a change was saved, as long as the sheet has not changed since: brings back the text from before it.",
+          "de": "Steht da, wenn eine Änderung gespeichert ist und sich das Sheet seitdem nicht geändert hat: holt den Text von davor zurück."
+        },
+        {
+          "key": "sheetChange.view.openSheet",
+          "label": {
+            "en": "Open the sheet",
+            "de": "Das Sheet öffnen"
+          },
+          "en": "Leaves the proposal and opens the sheet as it is stored.",
+          "de": "Verlässt den Vorschlag und öffnet das Sheet, wie es gespeichert ist."
+        },
+        {
+          "key": "sheetChange.openHistory",
+          "label": {
+            "en": "Open the history",
+            "de": "Verlauf öffnen"
+          },
+          "en": "Shown after a change was saved: opens the sheet at its history.",
+          "de": "Steht da, wenn eine Änderung gespeichert ist: öffnet das Sheet bei seinem Verlauf."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Setlists",
+        "de": "Setlisten"
+      },
+      "controls": [
+        {
+          "key": "sheets.setlists.choose",
+          "label": {
+            "en": "Choose a setlist",
+            "de": "Setliste wählen"
+          },
+          "en": "Picks the setlist you see. This browser remembers it.",
+          "de": "Wählt die Setliste, die du siehst. Dieser Browser merkt sie sich."
+        },
+        {
+          "key": "sheets.setlists.new",
+          "label": {
+            "en": "New setlist",
+            "de": "Neue Setliste"
+          },
+          "en": "Asks for a name and makes an empty setlist.",
+          "de": "Fragt nach einem Namen und legt eine leere Setliste an."
+        },
+        {
+          "key": "sheets.setlists.name",
+          "label": {
+            "en": "Name of the setlist",
+            "de": "Name der Setliste"
+          },
+          "en": "The name of the setlist. Changing it renames the setlist when you leave the field or press Enter.",
+          "de": "Der Name der Setliste. Änderst du ihn, heißt die Setliste so, sobald du das Feld verlässt oder Enter drückst."
+        },
+        {
+          "key": "sheets.setlists.side",
+          "label": {
+            "en": "Setlist",
+            "de": "Setlist"
+          },
+          "en": "Shows or hides the setlist beside the open song.",
+          "de": "Blendet die Setliste neben dem offenen Song ein oder aus."
+        },
+        {
+          "key": "sheets.setlists.add",
+          "label": {
+            "en": "Add \"{{title}}\"",
+            "de": "„{{title}}“ hinzufügen"
+          },
+          "en": "Puts the open song at the end of the setlist. Open a sheet first.",
+          "de": "Hängt den offenen Song an das Ende der Setliste. Öffne dafür zuerst ein Sheet."
+        },
+        {
+          "key": "sheets.setlists.up",
+          "label": {
+            "en": "Move up",
+            "de": "Nach oben"
+          },
+          "en": "Moves the song one place up (↑). It is saved at once. Dragging the row works too.",
+          "de": "Schiebt den Song einen Platz nach oben (↑). Das wird sofort gespeichert. Du kannst die Zeile auch ziehen."
+        },
+        {
+          "key": "sheets.setlists.down",
+          "label": {
+            "en": "Move down",
+            "de": "Nach unten"
+          },
+          "en": "Moves the song one place down (↓). It is saved at once.",
+          "de": "Schiebt den Song einen Platz nach unten (↓). Das wird sofort gespeichert."
+        },
+        {
+          "key": "sheets.setlists.remove",
+          "label": {
+            "en": "Remove from the setlist",
+            "de": "Aus der Setliste entfernen"
+          },
+          "en": "Takes the song out of the setlist (×). The sheet itself stays.",
+          "de": "Nimmt den Song aus der Setliste (×). Das Sheet selbst bleibt."
+        },
+        {
+          "key": "sheets.setlists.search",
+          "label": {
+            "en": "Search the setlist",
+            "de": "In der Setliste suchen"
+          },
+          "en": "Shows only the songs of this setlist that match. While you search, the order cannot be changed.",
+          "de": "Zeigt nur die passenden Songs dieser Setliste. Solange du suchst, lässt sich die Reihenfolge nicht ändern."
+        },
+        {
+          "key": "sheets.setlists.view",
+          "label": {
+            "en": "View",
+            "de": "Ansicht"
+          },
+          "en": "Lists the songs in setlist order, by title or by artist. The setlist keeps its order; stage and print follow it.",
+          "de": "Listet die Songs in der Reihenfolge der Setliste, nach Titel oder nach Interpret. Die Setliste behält ihre Reihenfolge; Bühne und Druck folgen ihr."
+        },
+        {
+          "key": "sheets.setlists.play",
+          "label": {
+            "en": "Play on stage",
+            "de": "Auf der Bühne spielen"
+          },
+          "en": "Opens the first song in stage mode; the arrows there go through the setlist.",
+          "de": "Öffnet den ersten Song im Bühnenmodus; die Pfeile dort gehen durch die Setliste."
+        },
+        {
+          "key": "sheets.setlists.playFrom",
+          "label": {
+            "en": "Play on stage from this song",
+            "de": "Ab diesem Lied auf der Bühne spielen"
+          },
+          "en": "Opens this song in stage mode (▶); the arrows there go through the setlist from here.",
+          "de": "Öffnet diesen Song im Bühnenmodus (▶); die Pfeile dort gehen von hier aus durch die Setliste."
+        },
+        {
+          "key": "sheets.setlists.print",
+          "label": {
+            "en": "Print or PDF",
+            "de": "Drucken oder PDF"
+          },
+          "en": "Offers the songs of the setlist for printing, in its order.",
+          "de": "Bietet die Songs der Setliste zum Drucken an, in ihrer Reihenfolge."
+        },
+        {
+          "key": "sheets.setlists.delete",
+          "label": {
+            "en": "Delete setlist",
+            "de": "Setliste löschen"
+          },
+          "en": "Deletes the setlist after a question. This cannot be undone. Its sheets stay.",
+          "de": "Löscht die Setliste nach einer Rückfrage. Das lässt sich nicht rückgängig machen. Ihre Sheets bleiben."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Stage mode",
+        "de": "Bühnenmodus"
+      },
+      "controls": [
+        {
+          "key": "sheets.stage.prev",
+          "label": {
+            "en": "Previous song",
+            "de": "Vorheriges Lied"
+          },
+          "en": "Goes to the song before this one (←). The left arrow key and Page Up do the same.",
+          "de": "Geht zum Song davor (←). Die linke Pfeiltaste und Bild auf tun dasselbe."
+        },
+        {
+          "key": "sheets.stage.next",
+          "label": {
+            "en": "Next song",
+            "de": "Nächstes Lied"
+          },
+          "en": "Goes to the song after this one (→). The right arrow key and Page Down do the same.",
+          "de": "Geht zum Song danach (→). Die rechte Pfeiltaste und Bild ab tun dasselbe."
+        },
+        {
+          "key": "sheets.stage.exit",
+          "label": {
+            "en": "Leave",
+            "de": "Verlassen"
+          },
+          "en": "Ends the stage mode. Esc does the same.",
+          "de": "Beendet den Bühnenmodus. Esc tut dasselbe."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Print or save as PDF",
+        "de": "Drucken oder als PDF sichern"
+      },
+      "controls": [
+        {
+          "key": "sheets.print.all",
+          "label": {
+            "en": "All",
+            "de": "Alle"
+          },
+          "en": "Picks every song in the list.",
+          "de": "Wählt alle Songs der Liste aus."
+        },
+        {
+          "key": "sheets.print.none",
+          "label": {
+            "en": "None",
+            "de": "Keine"
+          },
+          "en": "Picks none, so you can tick single songs.",
+          "de": "Wählt keinen aus, damit du einzelne Songs ankreuzen kannst."
+        },
+        {
+          "key": "sheets.print.up",
+          "label": {
+            "en": "Move {{title}} up",
+            "de": "{{title}} nach oben"
+          },
+          "en": "Prints this song earlier (↑). A setlist keeps its own order.",
+          "de": "Druckt diesen Song früher (↑). Eine Setliste behält ihre eigene Reihenfolge."
+        },
+        {
+          "key": "sheets.print.down",
+          "label": {
+            "en": "Move {{title}} down",
+            "de": "{{title}} nach unten"
+          },
+          "en": "Prints this song later (↓).",
+          "de": "Druckt diesen Song später (↓)."
+        },
+        {
+          "key": "sheets.print.paper",
+          "label": {
+            "en": "Paper",
+            "de": "Papier"
+          },
+          "en": "The size of the paper: A4 or Letter.",
+          "de": "Die Größe des Papiers: A4 oder Letter."
+        },
+        {
+          "key": "sheets.print.orientation",
+          "label": {
+            "en": "Orientation",
+            "de": "Ausrichtung"
+          },
+          "en": "Upright or landscape pages.",
+          "de": "Seiten im Hoch- oder Querformat."
+        },
+        {
+          "key": "sheets.print.start",
+          "label": {
+            "en": "Print",
+            "de": "Drucken"
+          },
+          "en": "Lays out one song per page and opens the print window of the browser. Choose “Save as PDF” there to keep the songs as a file.",
+          "de": "Setzt einen Song pro Seite und öffnet das Druckfenster des Browsers. Wähle dort „Als PDF speichern“, um die Songs als Datei zu behalten."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Trash",
+        "de": "Papierkorb"
+      },
+      "controls": [
+        {
+          "key": "sheets.trash.undo",
+          "label": {
+            "en": "Undo",
+            "de": "Rückgängig"
+          },
+          "en": "Takes the sheet you just deleted back out of the trash.",
+          "de": "Holt das eben gelöschte Sheet wieder aus dem Papierkorb."
+        },
+        {
+          "key": "sheets.trash.open",
+          "label": {
+            "en": "Trash ({{n}})",
+            "de": "Papierkorb ({{n}})"
+          },
+          "en": "Shows the deleted sheets. The button is there when the trash holds one.",
+          "de": "Zeigt die gelöschten Sheets. Den Knopf gibt es, wenn etwas im Papierkorb liegt."
+        },
+        {
+          "key": "sheets.trash.restore",
+          "label": {
+            "en": "Put back",
+            "de": "Zurücklegen"
+          },
+          "en": "Brings the sheet back with its history.",
+          "de": "Bringt das Sheet mit seinem Verlauf zurück."
+        },
+        {
+          "key": "sheets.trash.purge",
+          "label": {
+            "en": "Delete for good",
+            "de": "Endgültig löschen"
+          },
+          "en": "Deletes the sheet and its history after a question. This cannot be undone. Nothing empties the trash by itself.",
+          "de": "Löscht das Sheet und seinen Verlauf nach einer Rückfrage. Das lässt sich nicht rückgängig machen. Von selbst leert sich der Papierkorb nie."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "sheets.setlists.create": "obvious",
+    "sheets.cancel": "obvious",
+    "sheets.back": "obvious",
+    "sheets.print.close": "obvious",
+    "sheets.close": "obvious",
+    "confirm.yes": "obvious",
+    "confirm.no": "obvious",
+    "sheets.history.text": "obvious",
+    "sheets.research.openSheet": "obvious",
+    "sheets.print.title": "obvious",
+    "sheetChange.applying": "obvious",
+    "sheetChange.view.moved": "obvious",
+    "sheetChange.view.unchanged": "obvious",
+    "openPlace.again": "elsewhere",
+    "openPlace.againSettings": "elsewhere",
+    "folderRelease.end": "elsewhere",
+    "guide.stop": "elsewhere",
+    "guide.skip": "elsewhere",
+    "proposal.run": "elsewhere",
+    "folderRelease.release": "elsewhere",
+    "guide.showMe": "elsewhere",
+    "proposal.running": "elsewhere",
+    "openPlace.open": "elsewhere",
+    "openPlace.openSettings": "elsewhere",
+    "sheetScope.give": "elsewhere",
+    "sheetChange.look": "elsewhere"
+  }
+}

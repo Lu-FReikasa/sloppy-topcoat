@@ -5,7 +5,7 @@
 // 3. a sample built from the hub's API contract (proto/api/openapi.json), so a page that is new or
 //    asks for something else than yesterday gets an answer of the right shape without a change here.
 // Everything is invented. Texts a person would have written are German, whatever the GUI's language.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { JSON_ROUTES } from "./fake-hub.mjs";
 
 const repo = new URL("../../../", import.meta.url);
@@ -277,6 +277,30 @@ const DATA = {
   ...Object.fromEntries(MACHINES.map((m) => [`/api/nodes/${m.id}`, { ...fromContract(`/api/nodes/${m.id}`), ...m, config: {}, benchmarks: [], events: [] }])),
 };
 
+// the handbook of the GUI: the real pages (proto/ui/handbook), put together like the hub does it
+const HANDBOOK = Object.fromEntries(
+  readdirSync(new URL("proto/ui/handbook/", repo)).map((f) => {
+    const page = JSON.parse(read(`proto/ui/handbook/${f}`));
+    return [page.view, page];
+  }),
+);
+const APP_VIEWS = new Map(JSON.parse(read("proto/ui/gui-map.json")).views.map((v) => [v.id, v]));
+const appWindow = (view, lang) => ({ view, title: APP_VIEWS.get(view)[lang], area: APP_VIEWS.get(view)[lang] });
+
+function handbookAnswer(path, lang) {
+  if (path === "/api/handbook") return { pages: Object.keys(HANDBOOK).map((v) => appWindow(v, lang)) };
+  const page = HANDBOOK[path.slice("/api/handbook/".length)];
+  if (!page) return undefined;
+  const said = (text) => text.replaceAll("{{assistantName}}", lang === "de" ? "Assistent" : "Assistant").replace(/\{\{\w+\}\}/g, "…");
+  return {
+    ...appWindow(page.view, lang), link: APP_VIEWS.get(page.view).link, admin: false, about: said(page.about[lang]), undescribed: [],
+    groups: page.groups.map((g) => ({
+      title: said(g.title[lang]),
+      controls: g.controls.map((c) => ({ key: c.key, name: said(c.label[lang]), text: said(c[lang]) })),
+    })),
+  };
+}
+
 /** Addresses of views that only open at one item, by the id of the view in the GUI map: where the
  *  invented data has such an item. A view without an address and without an entry here is named in
  *  the summary as not opened. */
@@ -288,7 +312,7 @@ export const ITEMS = {
   "page.project": { akte: `#/project/${uuid(102)}`, board: { href: `#/project/${uuid(102)}`, steps: ["Board", ENTRIES[4].title] }, card: `#/project/${uuid(102)}/${OPEN_CARD}` },
   "page.chat": { long: "#/chat/long" },
   "page.sheets": { item: `#/sheets/${uuid(700)}` },
-  "page.wiki": { item: `#/wiki/${uuid(700)}` },
+  "page.wiki": { item: `#/wiki/${uuid(700)}`, app: "#/wiki/app%3Apage.sheets" },
 };
 
 /** The answer to a POST that only reads (a node's file list), or undefined. */
@@ -305,6 +329,7 @@ export function fakeAnswer(path, { lang, look }) {
     const desktop = { ...boot.prefs.desktop, open: [], focus: null };
     return { ...boot, themes: [], modules: MODULES, workspaces: PROGRAMS, prefs: { ...boot.prefs, look, desktop } };
   }
+  if (path.startsWith("/api/handbook")) return handbookAnswer(path, lang);
   const known = DATA[path] ?? JSON_ROUTES[path];
   if (known) return known;
   const shape = fromContract(path);

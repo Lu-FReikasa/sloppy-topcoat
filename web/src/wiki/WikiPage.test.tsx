@@ -61,6 +61,7 @@ function show(routes: Record<string, unknown>, id?: string) {
   const mock = mockFetch({
     "GET /api/wiki/pages": { sections: [{ name: "B Hub", pages: [PAGE] }] },
     "GET /api/wiki/pages/p1": DETAIL,
+    "GET /api/handbook?language=de": { pages: [] },
     ...routes,
   });
   render(<WikiPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} id={id} />);
@@ -187,5 +188,43 @@ describe("WikiPage", () => {
     await waitFor(() => expect(mock.calls.some((c) => c.method === "PATCH" && c.url === "/api/wiki/pages/p1")).toBe(true));
     const saved = mock.calls.find((c) => c.url === "/api/wiki/pages/p1" && c.method === "PATCH");
     expect(saved?.body).toEqual({ folder: "B Hub/Neu", title: PAGE.title, categories: ["Betrieb"] });
+  });
+
+  const SHEETS = { view: "page.sheets", title: "Sheets", area: "Sheets" };
+  const APP = { "GET /api/handbook?language=de": { pages: [SHEETS, { view: "page.node", title: "Node", area: "Homelab" }] } };
+
+  it("keeps the pages of the GUI in a folder that is searched but not renamed, also without own pages", async () => {
+    show({ ...APP, "GET /api/wiki/pages": { sections: [] } });
+    const tree = await screen.findByRole("tree");
+    const link = within(tree).getByRole("link", { name: "Sheets" });
+    expect(link.getAttribute("href")).toBe("#/wiki/app%3Apage.sheets");
+    expect(within(tree).getByRole("link", { name: "Homelab › Node" })).toBeTruthy();
+    expect(within(tree).queryByRole("button", { name: /umbenennen/ })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "homelab" } });
+    expect(within(tree).queryByRole("link", { name: "Sheets" })).toBeNull();
+    expect(within(tree).getByRole("link", { name: "Homelab › Node" })).toBeTruthy();
+  });
+
+  it("opens the page of a window with what its controls do, and asks the wiki for none", async () => {
+    const mock = show(
+      {
+        ...APP,
+        "GET /api/handbook/page.sheets?language=de": {
+          ...SHEETS,
+          link: "#/v/sheets",
+          admin: false,
+          about: "Deine Akkordblätter.",
+          groups: [{ title: "Papierkorb", controls: [{ key: "k", name: "Zurücklegen", text: "Bringt das Sheet zurück." }] }],
+          undescribed: ["Neu"],
+        },
+      },
+      "app:page.sheets",
+    );
+    const open = await screen.findByTestId("wiki-app");
+    expect(within(open).getByRole("term").textContent).toBe("Zurücklegen");
+    expect(within(open).getByRole("definition").textContent).toBe("Bringt das Sheet zurück.");
+    expect(within(open).getByRole("link", { name: "Dieses Fenster öffnen" }).getAttribute("href")).toBe("#/v/sheets");
+    expect(open.textContent).toContain("Noch nicht beschrieben (1)");
+    expect(mock.calls.some((c) => c.url.startsWith("/api/wiki/pages/"))).toBe(false);
   });
 });

@@ -4373,7 +4373,14 @@
     "expand": "{{folder}} öffnen",
     "collapse": "{{folder}} schließen",
     "failed": "Nicht gespeichert: {{error}}",
-    "folders": "Ordner"
+    "folders": "Ordner",
+    "app": {
+      "folder": "Die Oberfläche",
+      "open": "Dieses Fenster öffnen",
+      "comes": "Kommt mit Topcoat und passt zu der Version, die du benutzt.",
+      "admin": "Dieses Fenster sehen nur Admins.",
+      "undescribed": "Noch nicht beschrieben ({{count}})"
+    }
   },
   "client": {
     "mod": {

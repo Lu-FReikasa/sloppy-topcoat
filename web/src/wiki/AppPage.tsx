@@ -1,0 +1,97 @@
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { ApiClient } from "../api/client";
+import { describeError, toActionError } from "../errors";
+import type { HandbookPage } from "../types";
+import { Contents } from "./Contents";
+
+const headingId = (i: number): string => `app-group-${i}`;
+
+/** The handbook page of one window of the GUI: what it is for, how to open it and what its
+ *  controls do. The hub puts it together from the GUI map and the texts that come with it, so
+ *  there is nothing to edit, no version and no place to choose here. */
+export function AppPage({ api, view }: { api: ApiClient; view: string }) {
+  const { t, i18n } = useTranslation();
+  const language = i18n.language.startsWith("de") ? "de" : "en";
+  const [page, setPage] = useState<HandbookPage | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let current = true;
+    api.handbookPage(view, language).then(
+      (p) => {
+        if (!current) return;
+        setPage(p);
+        setError("");
+      },
+      (e) => current && setError(describeError(toActionError(e), t, i18n)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, view, language, t, i18n]);
+
+  // in a narrow window the list of pages stands above the page, often a whole screen of it
+  const article = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = article.current?.parentElement?.querySelector(".wiki-nav");
+    if (page && nav && article.current && article.current.getBoundingClientRect().top > nav.getBoundingClientRect().bottom)
+      article.current.scrollIntoView({ block: "start" });
+  }, [page]);
+
+  if (error)
+    return (
+      <article className="wiki-doc">
+        <p className="error" role="alert">
+          {error}
+        </p>
+      </article>
+    );
+  if (!page)
+    return (
+      <article className="wiki-doc">
+        <p className="muted">{t("app.loading")}</p>
+      </article>
+    );
+  return (
+    <>
+      <article ref={article} className="wiki-doc" data-testid="wiki-app">
+        <header className="wiki-head">
+          <h1>{page.title}</h1>
+          <p className="wiki-meta">
+            {t("wiki.app.comes")}
+            {page.admin && ` ${t("wiki.app.admin")}`}
+          </p>
+        </header>
+        <p>{page.about}</p>
+        {page.link && (
+          <p>
+            <a className="button" href={page.link}>
+              {t("wiki.app.open")}
+            </a>
+          </p>
+        )}
+        {page.groups.map((g, i) => (
+          <section key={g.title} className="wiki-app-group" aria-labelledby={headingId(i)}>
+            <h2 id={headingId(i)}>{g.title}</h2>
+            <dl>
+              {g.controls.map((c) => (
+                <div key={c.key}>
+                  <dt>{c.name}</dt>
+                  <dd>{c.text}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+        {page.undescribed.length > 0 && (
+          <details className="wiki-removed">
+            <summary>{t("wiki.app.undescribed", { count: page.undescribed.length })}</summary>
+            <p>{page.undescribed.join(" · ")}</p>
+          </details>
+        )}
+      </article>
+      <Contents items={page.groups.map((g, i) => ({ id: headingId(i), text: g.title }))} />
+    </>
+  );
+}
