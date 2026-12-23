@@ -7,9 +7,11 @@ context it knows itself: the time, the build that runs, the window and conversat
 runs that ended abnormally and the hub's own recent warnings (hub_log.py). The task then runs
 through its iterations like any other (project_iterations.py):
 
-1. ``issue_check`` (blocks/builtin.py): the cause in the code, with evidence, and a fix sketch;
-2. ``issue_fix``: the change as edits; one click of the person applies them in the workshop, the
-   tests run, and a passed fix can be rolled out to the hub (issue_fixes.py, D103, D104);
+1. ``issue_investigate`` (issue_investigation.py): the cause in the code, with evidence, and a
+   plan;
+2. ``issue_plan``: the plan carried out as edits; one click of the person applies them in the
+   workshop, the tests run, and a passed fix can be rolled out to the hub (issue_fixes.py,
+   D103, D104);
 3. the person says whether it works: done, or a further iteration with what still fails.
 
 Filing with a prefix is the person's own command, the same as a button: no model decides it, and
@@ -34,7 +36,6 @@ ISSUES_TOPIC = "Issues"
 DEFAULT_PROJECT = "Topcoat"
 # a new issue starts with the investigation (2026-11-19: "Ursache suchen" went into it)
 CHECK_PROGRAM = "issue_investigate"
-FIX_PROGRAM = "issue_fix"
 MAX_TITLE = 120  # a title the investigation writes
 FIRST_TITLE = 80  # the hub's first title, from the person's text (1.15)
 MAX_TEXT = 4000

@@ -7053,26 +7053,27 @@
    },
    "GivenStep": {
     "additionalProperties": false,
+    "description": "A step in the form ``plan_v2`` (proto/agents/outputs), the one the models write too.",
     "properties": {
-     "after": {
-      "items": {
-       "type": "integer"
-      },
-      "maxItems": 12,
-      "title": "After",
-      "type": "array"
-     },
-     "anchor": {
-      "default": "",
-      "maxLength": 2000,
-      "title": "Anchor",
-      "type": "string"
-     },
      "do": {
       "maxLength": 4000,
       "minLength": 1,
       "title": "Do",
       "type": "string"
+     },
+     "near": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Near",
+      "type": "string"
+     },
+     "needs": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 12,
+      "title": "Needs",
+      "type": "array"
      },
      "path": {
       "maxLength": 300,
@@ -7088,7 +7089,14 @@
      },
      "where": {
       "default": "in",
-      "maxLength": 10,
+      "enum": [
+       "in",
+       "before",
+       "after",
+       "end",
+       "new",
+       "file"
+      ],
       "title": "Where",
       "type": "string"
      }
@@ -40290,7 +40298,7 @@
   },
   "/api/project/issues/check-open": {
    "post": {
-    "description": "Every open issue without a result yet, as one batch of ``issue_check`` runs (the person's\napproval of the batch is this click).",
+    "description": "Every open issue without a result yet, as one batch of investigations (the person's\napproval of the batch is this click).",
     "operationId": "check_open_issues_api_project_issues_check_open_post",
     "requestBody": {
      "content": {
