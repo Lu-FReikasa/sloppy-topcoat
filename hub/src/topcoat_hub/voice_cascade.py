@@ -25,13 +25,15 @@ import contextlib
 import logging
 import re
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from topcoat_hub.voice_agent import Floor, Handoff
+from topcoat_hub.voice_agent import Floor, Handoff, Play
 from topcoat_hub.voice_dialogue import (
     MAX_WAITING_UTTERANCES,
+    MIN_PAUSE_MS,
     PAUSE_MS,
     Diag,
     DialogueError,
@@ -41,6 +43,10 @@ from topcoat_hub.voice_dialogue import (
     artefact,
     clean,
 )
+
+if TYPE_CHECKING:
+    from topcoat_hub.tools import Caller
+    from topcoat_hub.voice import VoiceService
 
 log = logging.getLogger(__name__)
 
@@ -293,7 +299,7 @@ class CascadeDialogue:
     playback: Playback
     on_answer: Callable[[dict[str, Any]], Awaitable[None]]
     stop_answer: StopAnswer
-    # an answer that went on in the background: told when it is ready (VoiceService._announce_later)
+    # an answer that went on in the background: told when it is ready (VoiceService.announce_later)
     follow_later: Callable[[Handoff], None]
     pause_ms: int = PAUSE_MS
     diag: Diag | None = None
@@ -430,7 +436,7 @@ class CascadeDialogue:
     # --- the person's utterances ----------------------------------------------------------------
 
     async def _read_all(self) -> None:
-        while True:
+        while True:  # until the talk ends (_end cancels it)
             pcm, ended_at = await self._waiting.get()
             try:
                 await self._utterance(pcm, ended_at)
@@ -513,3 +519,79 @@ class CascadeDialogue:
         if self.diag is not None:
             with contextlib.suppress(Exception):
                 await self.diag({"event": event, **fields})
+
+
+# --- a talk on the hub's services --------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Wires:
+    """What a talk sends to its client."""
+
+    on_said: Said
+    play: Play | None
+    on_answer: Callable[[dict[str, Any]], Awaitable[None]] | None
+    playback: Playback | None
+    diag: Diag | None = None
+
+
+async def start_cascade(
+    service: VoiceService,
+    caller: Caller,
+    user: Any,
+    conversation_id: uuid.UUID | None,
+    rate: int,
+    language: str,
+    wires: Wires,
+) -> CascadeDialogue:
+    """A live talk of ``user`` with the agent of the chat, in the voice of its persona."""
+    if conversation_id is None:
+        raise DialogueError("needs_chat", "a live conversation needs a chat it can be written into")
+    if wires.play is None or wires.on_answer is None or wires.playback is None:
+        raise DialogueError("error", "the client cannot play a live conversation")
+    can = await service.available(caller)
+    if service.answer is None or user is None or not (can.transcribe and can.speak):
+        raise DialogueError(
+            "no_voice_node",
+            "no connected node can listen and speak for you (switch on tools.voice on a node)",
+        )
+    play, on_answer, answer, floor = wires.play, wires.on_answer, service.answer, Floor()
+    # one node for the whole talk, so its voice does not change between two sentences
+    speaker = await service.node_for(caller, "voice.speak")
+
+    async def read(pcm: bytes, at: int, lang: str) -> str:
+        return (await service.transcribe(caller, pcm, at, lang))["text"]
+
+    async def speak(piece: str) -> bytes:
+        # read per piece: a voice chosen while the talk goes on speaks from then on (#619)
+        voice = await service.voice_of(caller.user_id, conversation_id)
+        return await service.speak(caller, piece, voice, node=speaker)
+
+    async def told(asked: str, out: dict[str, Any]) -> None:
+        await service.tell_later(caller.user_id, conversation_id, asked, out, language)
+
+    async def stop(message_id: int) -> None:
+        if service.stop_answer is not None:
+            await service.stop_answer(caller.user_id, message_id)
+
+    def make(heard: str | None) -> Handoff:
+        told_with = note(language, heard)
+
+        def ask(said: str) -> Any:
+            tools = "off" if small_talk(said) else "auto"
+            return answer(user, conversation_id, said, note=told_with, tools=tools)
+
+        handoff = Handoff(ask, speak, play, language, told=told, floor=floor)
+        handoff.background_after = max(0.0, float(service.background_after()))
+        handoff.live = lambda: not talk.ended.is_set()
+        handoff.filler_after, handoff.max_pieces = FILLER_AFTER, MAX_SPOKEN_PIECES
+        return handoff
+
+    def follow(handoff: Handoff) -> None:
+        service.announce_later(handoff, on_answer)
+
+    talk = CascadeDialogue(
+        rate, language, read, make, floor, wires.on_said, wires.playback, on_answer, stop, follow,
+        pause_ms=max(MIN_PAUSE_MS, int(service.pause_ms())), diag=wires.diag,
+    )  # fmt: skip
+    return talk
