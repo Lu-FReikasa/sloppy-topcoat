@@ -47,3 +47,17 @@ describe("the palette's ranking", () => {
     expect(names.findIndex((n) => n.includes("Rahmen und Werkzeuge der Anwendungen"))).toBeGreaterThan(0);
   });
 });
+
+describe("the palette's focus", () => {
+  it("goes back to a field in a shadow root when the palette closes", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    host.attachShadow({ mode: "open" }).innerHTML = "<input>";
+    const field = host.shadowRoot!.querySelector("input")!;
+    field.focus();
+    const { unmount } = render(<CommandPalette entries={settings} onClose={() => undefined} />);
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
+    unmount();
+    expect(host.shadowRoot!.activeElement).toBe(field);
+    host.remove();
+  });
+});
