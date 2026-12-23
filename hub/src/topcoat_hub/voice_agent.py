@@ -235,8 +235,8 @@ def card_of(message: dict[str, Any]) -> str | None:
     return ""
 
 
-# ("delta", text), ("discard", ""), ("report", a report message), ("order", ""), ("done", the
-# stored answer), ("error", why)
+# ("run", the message being written), ("delta", text), ("discard", ""), ("report", a report
+# message), ("order", ""), ("done", the stored answer), ("error", why)
 Answer = Callable[[str], AsyncIterator[tuple[str, Any]]]
 Speak = Callable[[str], Awaitable[bytes]]  # one piece -> its WAV in the persona's voice
 Play = Callable[[bytes, str, int], Awaitable[None]]  # WAV, text, seq -> to the client
@@ -281,7 +281,11 @@ class Handoff:
     live: Callable[[], bool] = lambda: True  # is the dialogue still going on?
     told: Later | None = None  # the dialogue is over: tell the person another way
     floor: Floor = field(default_factory=Floor)
+    filler_after: float | None = None  # None: FILLER_AFTER
+    max_pieces: int = 0  # sentences of the answer that are spoken, the rest is in the chat (0: all)
     background: bool = False  # the answer went on in the background
+    announcing: bool = False  # a late answer is being told now
+    message_id: int | None = None  # the chat's message that is being written
     later: asyncio.Task[dict[str, Any] | None] | None = None
     # what the answer brought so far
     _text: str = ""
@@ -290,12 +294,44 @@ class Handoff:
     _error: str | None = None
     _what: str | None = None
     _first: asyncio.Event = field(default_factory=asyncio.Event)
+    _parts: int = 0  # sentences of the answer spoken so far
+    _cut: bool = False  # there were more than ``max_pieces``
+    # when each piece plays at the client: (from, to, text)
+    _times: list[tuple[float, float, str]] = field(default_factory=list)
 
     def _lang(self) -> str:
         return self.language if self.language in FILLER else "en"
 
     def muted(self) -> bool:
         return time.monotonic() < self.mute_until
+
+    def heard(self, at: float) -> str:
+        """What the person had heard by ``at``: the pieces of which at least half was played."""
+        return " ".join(text for start, end, text in self._times if (start + end) / 2 <= at)
+
+    def saying(self, at: float) -> str:
+        """The pieces that play around ``at`` (the client plays a little later than it is sent)."""
+        return " ".join(
+            text for start, end, text in self._times if start < at + 1.0 and end > at - 0.5
+        )
+
+    def shift(self, since: float, by: float) -> None:
+        """The player stood still for ``by`` seconds from ``since`` on: the rest plays later."""
+        if self.played_until <= since:
+            return
+        self.played_until += by
+        self._times = [
+            (start + by if start >= since else start, end + by if end > since else end, text)
+            for start, end, text in self._times
+        ]
+
+    async def _speak_part(self, part: str, started: float) -> None:
+        """One sentence of the answer itself, as long as there is room for it."""
+        if self.max_pieces and self._parts >= self.max_pieces:
+            self._cut = True
+            return
+        self._parts += 1
+        await self._say(part, started)
 
     async def _say(
         self, text: str, started: float, counts: bool = True, aside: bool = False
@@ -311,7 +347,9 @@ class Handoff:
             return  # a sentence that was being voiced when the answer went to the background
         now = time.monotonic()
         # the client plays what it gets one after the other: Haru waits until all of it is heard
-        self.played_until = max(self.played_until, self.floor.until, now) + wav_seconds(audio)
+        begins = max(self.played_until, self.floor.until, now)
+        self.played_until = begins + wav_seconds(audio)
+        self._times.append((begins, self.played_until, text))
         self.floor.until = self.played_until
         if counts and self.first_word_ms is None:
             self.first_word_ms = int((now - started) * 1000)
@@ -333,7 +371,7 @@ class Handoff:
                 parts = pieces(self._text)  # the last of them may go on
                 for part in parts[self._done : max(len(parts) - 1, self._done)]:
                     waiting.cancel()
-                    await self._say(part, started)
+                    await self._speak_part(part, started)
                     if self.background:
                         break
                 self._done = max(self._done, len(parts) - 1)
@@ -345,6 +383,8 @@ class Handoff:
                     self._what = found
             elif kind == "order" and self._what is None:
                 self._what = ""  # a prepared order: it goes out only by a click (D142)
+            elif kind == "run":
+                self.message_id = int(value)
             elif kind == "done":
                 self._final = value if isinstance(value, dict) else {}
             elif kind == "error":
@@ -358,7 +398,9 @@ class Handoff:
         from topcoat_hub.voice import pieces
 
         for part in pieces(self._source())[self._done :]:
-            await self._say(part, started)
+            await self._speak_part(part, started)
+        if self._cut:
+            await self._say(DETAILS[self._lang()], started, counts=False)
         if self._error is not None and not self.spoken:
             await self._say(FAILED[self._lang()], started, counts=False)
         if self._what is not None:
@@ -381,7 +423,7 @@ class Handoff:
 
         async def filler() -> None:
             nonlocal filler_said
-            await asyncio.sleep(FILLER_AFTER)
+            await asyncio.sleep(FILLER_AFTER if self.filler_after is None else self.filler_after)
             if not self.spoken:
                 filler_said = True
                 await self._say(FILLER[self._lang()], started, counts=False)
@@ -449,6 +491,17 @@ class Handoff:
             await self.told(utterance, {"content": self._source(), **self._outcome(False)})
         return None
 
+    def announce(self, text: str) -> None:
+        """Tell something that is in the chat already (an employee's answer to an order)."""
+        self._final, self.background = {"content": text}, True
+        self.later = asyncio.create_task(self._announce_or_leave())
+
+    async def _announce_or_leave(self) -> dict[str, Any] | None:
+        try:
+            return await self._announce()
+        except _Gone:
+            return None  # the talk is over; the text is in the chat
+
     async def _announce(self) -> dict[str, Any]:
         """The late answer in the voice: a line that it is there, its first sentences, a pointer to
         the chat for the rest and the card to click."""
@@ -462,6 +515,7 @@ class Handoff:
                 raise _Gone
             self.mute_until = float("inf")
             self.first_word_ms = None
+            self.announcing = True
             try:
                 if self._error is not None and not parts:
                     await self._say(FAILED[lang], started, counts=False, aside=True)
@@ -476,4 +530,5 @@ class Handoff:
                     await self._say(line, started, counts=False, aside=True)
             finally:
                 self.mute_until = max(self.played_until, time.monotonic())
+                self.announcing = False
         return {**self._outcome(False), "background": "done"}

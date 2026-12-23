@@ -464,20 +464,13 @@ async def _ablage_marked(store: "WikiStore", kind: str, doc_id: uuid.UUID) -> bo
     conversation it was asked from?"""
     from topcoat_hub.models import Artifact
 
-    if kind == "report":
-        report = await store.db.get(Report, doc_id)
-        return report is not None and await screen_reads.report_marked(
-            store.db, store.user_id, report
-        )
-    art = await store.db.get(Artifact, doc_id)
-    if art is None or art.user_id != store.user_id:
-        return False
-    if art.task_id is not None and await screen_reads.task_marked(
-        store.db, store.user_id, art.task_id
-    ):
-        return True
-    return art.conversation_id is not None and await screen_reads.conversation_marked(
-        store.db, store.user_id, art.conversation_id
+    document: Report | Artifact | None = (
+        await store.db.get(Report, doc_id)
+        if kind == "report"
+        else await store.db.get(Artifact, doc_id)
+    )
+    return document is not None and await screen_reads.document_marked(
+        store.db, store.user_id, document
     )
 
 

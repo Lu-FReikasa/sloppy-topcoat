@@ -262,7 +262,17 @@ export const TRUSTED_CSS = `
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+/* the state beside the title is never squeezed: with no room for both it goes below */
+.trusted .detail-head > h3 {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.trusted .detail-head > span {
+  flex: none;
+  max-width: 100%;
 }
 .trusted .badge {
   display: inline-block;
@@ -391,7 +401,8 @@ export const TRUSTED_CSS = `
   display: block;
   resize: vertical;
 }
-.trusted input[type="checkbox"] {
+.trusted input[type="checkbox"],
+.trusted input[type="radio"] {
   flex: none;
   width: 18px;
   height: 18px;
@@ -433,7 +444,7 @@ export const TRUSTED_CSS = `
   max-width: 100%;
 }
 .trusted .change-ops label.check > span {
-  flex: 1 1 8rem;
+  flex: 1 1 12rem;
   min-width: 0;
 }
 .trusted .batch-tasks > li > .app-badge {
@@ -453,7 +464,7 @@ export const TRUSTED_CSS = `
 }
 .trusted dl.change-fields > div {
   display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
+  grid-template-columns: 10rem minmax(0, 1fr);
   gap: 0.5rem;
   margin: 0.15rem 0;
 }
