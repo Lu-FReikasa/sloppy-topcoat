@@ -88,13 +88,25 @@ export function LocalRepoCard({
 
   async function publish(b: DevBranch) {
     if (!upstream) return;
+    // the list may have been open for a while: the question says what the branch holds now
+    let now: DevBranch | undefined;
+    try {
+      const { branches: fresh } = await api.repoBranches(repo.id);
+      setBranches(fresh);
+      now = fresh.find((x) => x.name === b.name);
+    } catch (err) {
+      onError(err);
+      return;
+    }
+    const question = t("repos.confirmPublish", {
+      branch: b.name,
+      repo: repo.name,
+      name: upstream.full_name,
+    });
+    const marked = (now ?? b).screen_read;
     if (
       !await askConfirm(
-        t("repos.confirmPublish", {
-          branch: b.name,
-          repo: repo.name,
-          name: upstream.full_name,
-        }),
+        marked ? `${question}\n\n${t("repos.publishScreenRead")}` : question,
       )
     )
       return;

@@ -259,6 +259,61 @@ def test_branches_merge_publish_and_pull_are_the_persons_steps(
     assert r.status_code == 409 and r.json()["detail"]["code"] == "not_local"
 
 
+def test_the_branches_say_which_hold_work_of_a_run_that_read_the_screen(
+    client: TestClient, connect
+) -> None:
+    from topcoat_hub.tools import Caller
+
+    node_id, node = dev_node(client, connect)
+    client.post("/api/dev/repos/local", headers=AUTH, json={"name": "notes"})
+    names = ["main", "topcoat/todo", "topcoat/other", "feature"]
+    node.capability_answers["repo.branches"] = {
+        "repo": "notes",
+        "default_branch": "main",
+        # the hub's word counts, not the node's
+        "branches": [{"name": n, "screen_read": n == "topcoat/other"} for n in names],
+    }
+
+    def marked() -> list[str]:
+        got = client.get("/api/dev/repos/notes/branches", headers=AUTH).json()
+        assert [b["name"] for b in got["branches"]] == names
+        return [b["name"] for b in got["branches"] if b["screen_read"]]
+
+    def step(path: str, body: dict[str, str]) -> None:
+        r = client.post(f"/api/dev/repos/notes/{path}", headers=AUTH, json=body)
+        assert r.status_code in (200, 201), r.text
+
+    assert marked() == []
+    node.capability_answers["repo.commit"] = {"branch": "topcoat/todo", "kept": True}
+    admin = Caller(
+        user_id=uuid.UUID("00000000-0000-4000-8000-000000000001"), admin=True, via="agent"
+    )
+
+    async def commit() -> Any:
+        return await client.app.state.tools.invoke(
+            admin,
+            uuid.UUID(node_id),
+            "repo.commit",
+            {"repo": "notes", "message": "Add it"},
+            offline=True,
+        )
+
+    assert client.portal.call(commit)["ok"] is True
+    assert marked() == ["topcoat/todo"]
+    # a conflict takes nothing over, neither does a branch without the mark
+    node.capability_answers["workshop.merge"] = {"merged": False, "conflicts": ["a.py"]}
+    step("merge", {"branch": "topcoat/todo"})
+    step("branches", {"name": "feature"})
+    assert marked() == ["topcoat/todo"]
+    node.capability_answers["workshop.merge"] = {"merged": True, "into": "main"}
+    step("merge", {"branch": "topcoat/other"})
+    assert marked() == ["topcoat/todo"]
+    step("branches", {"name": "feature", "from": "topcoat/todo"})
+    assert marked() == ["topcoat/todo", "feature"]
+    step("merge", {"branch": "topcoat/todo"})
+    assert marked() == ["main", "topcoat/todo", "feature"]
+
+
 def test_a_removed_local_repository_is_deleted_in_its_workshop(client: TestClient, connect) -> None:
     _, node = dev_node(client, connect)
     client.post("/api/dev/repos/local", headers=AUTH, json={"name": "tmp"})

@@ -34153,7 +34153,7 @@
   },
   "/api/dev/repos/{ref}": {
    "delete": {
-    "description": "An external repository is forgotten here; a local one is deleted in its workshop too.",
+    "description": "An external repository is forgotten here; a local one is deleted in its workshop too. The\nperson's click, with its card nonce (D130).",
     "operationId": "remove_repo_api_dev_repos__ref__delete",
     "parameters": [
      {
