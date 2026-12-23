@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from tests import damaged
 from tests.conftest import AUTH
 from tests.fakenode import online_node
 from tests.test_chat import ask, chat_requests, new_conv, sse_events, use_model
@@ -362,6 +363,21 @@ def test_a_message_with_a_broken_image_is_refused_and_not_stored(
         json={"content": "x", "images": too_many},
     )
     assert r.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [damaged.png_with_an_empty_profile(), damaged.png_with_a_cut_exif()],
+    ids=["profile", "exif"],
+)
+def test_a_damaged_image_is_refused_in_both_kinds_of_chat(client: TestClient, raw: bytes) -> None:
+    from tests.test_incognito import new_tab
+
+    conv, tab = new_conv(client), new_tab(client, internet=False)
+    for chat in (f"/api/conversations/{conv}", f"/api/incognito/{tab}"):
+        body = {"content": "Look", "images": [b64(raw)]}
+        r = client.post(f"{chat}/messages", headers=AUTH, json=body)
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "bad_image"
 
 
 # --- incognito: in memory only (D63) -------------------------------------------------------------
