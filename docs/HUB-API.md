@@ -983,7 +983,8 @@ person's) add and take back such a reference, each as a line of the Akte's Verla
 `filings`, which say where a turn and its orders continue (D138).
 
 An order the person's message led to carries their own words as `said` in its `assistant.request` (at most three of
-their last messages; one for Research, and one when a turn of the conversation is in a confidential Akte). The employee
+their last messages; one for Research, and one when a turn of
+the conversation is in a confidential Akte or such an Akte refers to a message of it). The employee
 reads them beside the order, which a model worded; the page and the search show the order alone.
 
 ### Work cards and "talk to the employee directly" (D112, issue #37)

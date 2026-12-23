@@ -21,6 +21,8 @@ answer a chat when a model almost as good gives 200."""
 import asyncio
 import logging
 import re
+import time
+import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -35,9 +37,10 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-# how long a run waits for its first node to end a short question of the hub: 20 s at most
+# how long a run waits for its first node to end a short question of the hub: 20 s at most, counted
+# from its first wait on (a run asks for its model again before every turn)
 SIDE_WORK_PAUSE = 0.25
-SIDE_WORK_LOOKS = 80
+SIDE_WORK_SECONDS = 20.0
 
 # The slowest a model may be (measured tokens per second) to count as fast enough for a role. The
 # answer is what a person waits for; background work and the second look may take their time.
@@ -130,6 +133,7 @@ def _hand_on_targets() -> dict[str, str]:
 class ModelResolver:
     def __init__(self, gateway: "Gateway") -> None:
         self.gateway = gateway
+        self._waits_until: dict[uuid.UUID, float] = {}  # per run (_first_after_side_work)
 
     async def default_model(self) -> str:
         """The model for work that no row of the table decides: the best answering model the pools
@@ -354,12 +358,26 @@ class ModelResolver:
         the turn belongs, and went to a node ten times slower."""
         side_work = getattr(self.gateway, "only_side_work", None)  # a stand-in may lack it
         first = chain[0][0]
-        for _ in range(SIDE_WORK_LOOKS):
-            if side_work is None or got is None or got.node == first or not side_work(first):
+        until: float | None = None
+        while side_work and got is not None and got.node != first and side_work(first):
+            until = until or self._wait_until()
+            if time.monotonic() >= until:
                 break
             await asyncio.sleep(SIDE_WORK_PAUSE)
             got = await node_chain.pick(self.gateway, chain)
         return got
+
+    def _wait_until(self) -> float:
+        """When the current run stops waiting for its first node: one span for the whole run, or a
+        node with one short question after the other would hold up every turn of it."""
+        now = time.monotonic()
+        task = job_context().task_id
+        if task is None:
+            return now + SIDE_WORK_SECONDS
+        for old, until in list(self._waits_until.items()):
+            if now - until > 6 * 3600:
+                del self._waits_until[old]
+        return self._waits_until.setdefault(task, now + SIDE_WORK_SECONDS)
 
     async def resolve(
         self,

@@ -334,3 +334,51 @@ def test_a_run_waits_for_its_first_node_only_while_it_answers_a_short_question(
 
     monkeypatch.setattr(gateway, "_has_room", has_room)
     assert resolve(client, "agent", application=application).node == node
+
+
+def test_a_run_waits_once_for_its_first_node_not_before_every_turn(
+    client: TestClient, world, monkeypatch
+) -> None:
+    """The node answers one short question after the other: the run waits its span, then works on
+    the next node, and its later turns do not wait again."""
+    import time
+    import uuid
+
+    from topcoat_hub import model_resolver
+    from topcoat_hub.job_log import set_job_context
+
+    gateway = client.app.state.gateway
+    put_rows(client, project={"models": ["big", "small"], "nodes": ["node-amd", "node-laptop"]})
+    monkeypatch.setattr(model_resolver, "SIDE_WORK_PAUSE", 0.01)
+    monkeypatch.setattr(model_resolver, "SIDE_WORK_SECONDS", 0.3)
+    gateway._track("node-amd", "big", "place")
+    monkeypatch.setattr(gateway, "_has_room", lambda c: c.name != "node-amd")
+
+    async def turn() -> float:
+        started = time.monotonic()
+        got = await gateway.resolver.resolve("agent", application="project")
+        assert got.node == "node-laptop"
+        return time.monotonic() - started
+
+    async def run() -> tuple[float, float]:
+        set_job_context(task_id=uuid.uuid4())  # ends with this task
+        return await turn(), await turn()
+
+    first, second = client.portal.call(run)
+    assert first >= 0.3 and second < 0.2
+
+
+@pytest.mark.parametrize(
+    ("kind", "short"),
+    [("place", True), ("digest_summary", True), ("waking", False), ("block", False),
+     ("incognito", False), ("agent", False), ("load", False)],
+)  # fmt: skip
+def test_only_the_hubs_short_questions_are_side_work(
+    client: TestClient, world, kind: str, short: bool
+) -> None:
+    gateway = client.app.state.gateway
+    assert not gateway.only_side_work("node-amd")  # it does nothing
+    gateway._track("node-amd", "big", kind)
+    assert gateway.only_side_work("node-amd") is short
+    gateway._track("node-amd", "big", "chat")
+    assert not gateway.only_side_work("node-amd")

@@ -516,6 +516,7 @@ def test_an_order_carries_the_persons_own_words(
 ) -> None:
     from tests.test_secretary import _service
     from topcoat_hub.message_service import SAID, request_prompt
+    from topcoat_hub.project_shapes import message_view
 
     class Agents:
         async def start(self, *_a: Any, **_k: Any) -> Any:
@@ -540,7 +541,44 @@ def test_an_order_carries_the_persons_own_words(
     assert SAID in prompt and "> ja" in prompt and "Soll ich?" not in prompt
     if along == 3:
         assert "> nur die Backups\n> bitte" in prompt
-    assert "ja" not in handed.message.body.split()  # the page and the search keep the order alone
+    # the page and the search keep the order alone
+    assert "ja" not in handed.message.body.split()
+    shown = message_view(handed.message)["payload"]
+    assert shown == {k: v for k, v in handed.message.payload.items() if k != "said"}
+
+
+@pytest.mark.parametrize("how", ["filed", "noted", "open"])
+def test_a_confidential_akte_keeps_the_earlier_words_back(client: TestClient, how: str) -> None:
+    """One message goes along when a turn of the chat is in a confidential Akte, or when such an
+    Akte refers to one of its messages; an ordinary Akte changes nothing."""
+    from tests.test_secretary import _service
+    from topcoat_hub.akten import TurnFilings
+    from topcoat_hub.project_store import ProjectStore
+
+    maker = client.app.state.sessionmaker
+    chat = run(client, _chat, client)
+    asked = run(client, _say, client, chat, "Der Befund vom Arzt")
+    answer = run(client, _say, client, chat, "Gelesen.", "assistant")
+
+    async def place() -> None:
+        store = ProjectStore(maker)
+        akte = await store.create_project(DEV_ADMIN_ID, title=f"Akte {how}")
+        if how != "open":
+            await store.set_confidential(DEV_ADMIN_ID, akte.id, revision=akte.revision, on=True)
+        filings = TurnFilings(maker)
+        if how == "filed":
+            await filings.file(DEV_ADMIN_ID, chat, answer, akte.id)
+        else:
+            await filings.note(DEV_ADMIN_ID, chat, asked, akte.id, True)
+
+    client.portal.call(place)
+    run(client, _say, client, chat, "Wie voll ist node-b?")
+    last = run(client, _say, client, chat, "Ich gebe es weiter.", "assistant")
+    said = client.portal.call(
+        secretary._said_before, _service(client, None), DEV_ADMIN_ID, chat, last, "admin"
+    )
+    before = ["Der Befund vom Arzt"] if how == "open" else []
+    assert said == [*before, "Wie voll ist node-b?"]
 
 
 @pytest.mark.parametrize(

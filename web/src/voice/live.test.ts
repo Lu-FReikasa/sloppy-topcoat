@@ -71,7 +71,9 @@ describe("live mode", () => {
       link.agentAnswer({ firstWordMs: 900, filler: false, card: false });
       expect(said).toHaveBeenCalledTimes(4);
       link.lives[0]!.handlers.onSaid?.("person", "Und?");
+      const { handlers } = link.lives[0]!;
       talk.dispose();
+      handlers.onSaid?.("person", "zu spät"); // was on its way when the page closed
       vi.advanceTimersByTime(60_000);
       expect(said).toHaveBeenCalledTimes(5);
     } finally {
