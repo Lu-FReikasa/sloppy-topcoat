@@ -203,6 +203,32 @@ async def test_a_change_set_waits_and_is_applied_from_here(
     assert gone(client, row.id)
 
 
+async def test_the_inbox_project_is_called_what_the_akten_page_calls_it(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store, "Inbox")
+    row = await ChangeSetStore(client.app.state.sessionmaker).propose(
+        DEV_ADMIN_ID, project.id, TREE, title="A tree"
+    )
+    order = _in_akte(project, kind="order_failed", title="Inbox")
+    result = _in_akte(project, kind="task_done", title="Blood test compared", summary="Fine")
+    for lang, name in (("en", "Not assigned"), ("de", "Nicht zugeordnet")):
+        entry = waits(client, "change_set", row.id, lang)
+        assert entry["title"].startswith(f"{name}: ")
+        assert entry["akte"]["title"] == name
+        notice = waits(client, "notice", order, lang)
+        assert notice["title"].endswith(f": {name}")
+        assert notice["akte"]["title"] == name
+    [told] = [i for i in look(client)["done"] if i["id"] == result]
+    assert told["title"] == "Blood test compared"  # an item's own name stays
+    with create_engine(TEST_DB_URL).begin() as conn:
+        conn.execute(
+            text("UPDATE projects SET confidential = true WHERE id = :i"), {"i": project.id}
+        )
+    [told] = [i for i in look(client)["done"] if i["id"] == result]
+    assert (told["title"], told["summary"]) == ("Not assigned", "")
+
+
 async def test_the_offer_of_a_new_akte_is_a_suggestion(
     client: TestClient, store: ProjectStore
 ) -> None:

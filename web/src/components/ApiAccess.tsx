@@ -77,7 +77,7 @@ export function ApiAccess({ api, origin = window.location.origin }: Props) {
   const locale = i18n.language;
   return (
     <section>
-      <h1>{t("access.heading")}</h1>
+      <h2>{t("access.heading")}</h2>
       <p>{t("access.intro")}</p>
       <p>
         <span className="fact-label">{t("access.baseUrl")}:</span>{" "}
@@ -88,7 +88,7 @@ export function ApiAccess({ api, origin = window.location.origin }: Props) {
   -H "Authorization: Bearer <API key>" -H "Content-Type: application/json" \\
   -d '{"model": "<model>", "stream": true, "messages": [{"role": "user", "content": "Hallo"}]}'`}</pre>
 
-      <h2>{t("access.keys")}</h2>
+      <h3>{t("access.keys")}</h3>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -111,7 +111,7 @@ export function ApiAccess({ api, origin = window.location.origin }: Props) {
         <p className="muted">{t("access.noKeys")}</p>
       ) : (
         <div className="table-wrap">
-          <table className="models">
+          <table className="models api-keys">
             <thead>
               <tr>
                 <th>{t("access.colName")}</th>

@@ -234,39 +234,41 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
       {part !== "apps" && (
       <>
       <h2>{t("layout.admin.people")}</h2>
-      <table className="ws-admin-table">
-        <tbody>
-          {users.map((u) => (
-            <tr key={u.id}>
-              <td>
-                {u.name} {u.role === "admin" && <span className="badge">{t("layout.admin.adminRole")}</span>}
-              </td>
-              <td>
-                <select
-                  aria-label={t("layout.admin.profileOf", { name: u.name })}
-                  value={u.profile ?? ""}
-                  disabled={busy}
-                  onChange={(e) => void run(() => api.putUiUserProfile(u.id, e.target.value || null), t("layout.admin.saved"))}
-                >
-                  <option value="">{t("layout.admin.noProfile")}</option>
-                  {profiles.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </td>
-              <td>
-                {u.sessions > 0 && (
-                  <button type="button" disabled={busy} onClick={() => setConfirmEnd(u)}>
-                    {t("layout.admin.endSessions", { count: u.sessions })}
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="table-wrap">
+        <table className="ws-admin-table">
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.id}>
+                <td>
+                  {u.name} {u.role === "admin" && <span className="badge">{t("layout.admin.adminRole")}</span>}
+                </td>
+                <td>
+                  <select
+                    aria-label={t("layout.admin.profileOf", { name: u.name })}
+                    value={u.profile ?? ""}
+                    disabled={busy}
+                    onChange={(e) => void run(() => api.putUiUserProfile(u.id, e.target.value || null), t("layout.admin.saved"))}
+                  >
+                    <option value="">{t("layout.admin.noProfile")}</option>
+                    {profiles.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  {u.sessions > 0 && (
+                    <button type="button" disabled={busy} onClick={() => setConfirmEnd(u)}>
+                      {t("layout.admin.endSessions", { count: u.sessions })}
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {confirmEnd && (
         <p role="alertdialog" aria-label={t("layout.admin.confirmEndSessions", { name: confirmEnd.name })}>
           {t("layout.admin.confirmEndSessions", { name: confirmEnd.name })}{" "}
