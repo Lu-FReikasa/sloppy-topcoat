@@ -24,8 +24,8 @@
             "en": "Repository",
             "de": "Repository"
           },
-          "en": "The repository whose files you see. The choice is there only if there is more than one.",
-          "de": "Das Repository, dessen Dateien du siehst. Die Auswahl gibt es nur, wenn es mehrere gibt."
+          "en": "The repository whose files you see. An external one that has a local clone shows the files of the clone. The choice is there only if there is more than one.",
+          "de": "Das Repository, dessen Dateien du siehst. Ein externes mit lokalem Klon zeigt die Dateien des Klons. Die Auswahl gibt es nur, wenn es mehrere gibt."
         },
         {
           "key": "files.reload",
@@ -86,8 +86,8 @@
             "en": "Earlier lines",
             "de": "Frühere Zeilen"
           },
-          "en": "Adds the lines before the first one shown, up to 400 at a time. The button is there when the assistant opened a place further down.",
-          "de": "Ergänzt die Zeilen vor der ersten gezeigten, höchstens 400 auf einmal. Den Knopf gibt es, wenn der Assistent eine Stelle weiter unten geöffnet hat."
+          "en": "Adds up to 400 lines before the first one shown. It is there when the assistant opened a place further down. In files with long lines, some are missing then and the line numbers no longer fit.",
+          "de": "Ergänzt bis zu 400 Zeilen vor der ersten gezeigten. Den Knopf gibt es, wenn der Assistent eine Stelle weiter unten geöffnet hat. Bei Dateien mit langen Zeilen fehlen danach einige, und die Zeilennummern stimmen nicht mehr."
         },
         {
           "key": "files.later",
@@ -95,8 +95,8 @@
             "en": "More lines",
             "de": "Weitere Zeilen"
           },
-          "en": "Adds the next lines, up to 400 at a time. The button is there as long as the file goes on.",
-          "de": "Ergänzt die nächsten Zeilen, höchstens 400 auf einmal. Den Knopf gibt es, solange die Datei weitergeht."
+          "en": "Adds the next lines, up to 400 at a time. The button is there as long as the file goes on. In files with long lines, a line or two is missing where the parts meet.",
+          "de": "Ergänzt die nächsten Zeilen, höchstens 400 auf einmal. Den Knopf gibt es, solange die Datei weitergeht. Bei Dateien mit langen Zeilen fehlen dort, wo die Teile zusammenstoßen, ein bis zwei Zeilen."
         }
       ]
     }
