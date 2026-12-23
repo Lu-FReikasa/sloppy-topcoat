@@ -3,12 +3,12 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient, ResearchRun } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { requestOpen } from "../layout/intent";
-import { REPORT_PREFIX } from "../library/ReportsPage";
+import { docView } from "../desktop/docs";
 import { usePoll } from "../data/usePoll";
 
 const POLL_MS = 3000;
 
-/** Research › Recherchieren (the maintainer, 2026-11-13): the main task of the application in one
+/** Cases › New research (the maintainer, 2026-11-13): the main task of the application in one
  *  place. A question starts a research of its own (a thorough run, a check, a revision; minutes,
  *  not seconds); while it runs it shows how far it is; its report lands in the shelf
  *  (Ablage › Recherchen), one click away. Before, a research only started from a chat set to
@@ -70,8 +70,8 @@ export function ResearchPage({ api }: { api: ApiClient }) {
     }
   }
 
-  const openReport = (id: string) =>
-    requestOpen({ module: "page.library", props: { id: `${REPORT_PREFIX}${id}` }, program: "research" });
+  const openReport = (id: string, title: string) =>
+    requestOpen(docView("report", id, title));
 
   return (
     <section className="research-start">
@@ -126,7 +126,7 @@ export function ResearchPage({ api }: { api: ApiClient }) {
                 </p>
                 <div className="row-actions">
                   {r.report_id && (
-                    <button type="button" className="primary" onClick={() => openReport(r.report_id as string)}>
+                    <button type="button" className="primary" onClick={() => openReport(r.report_id as string, r.question)}>
                       {t("research.openReport")}
                     </button>
                   )}

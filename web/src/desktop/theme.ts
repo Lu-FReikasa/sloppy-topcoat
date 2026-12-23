@@ -199,7 +199,7 @@ export const BUILTIN_THEMES: readonly ThemeManifest[] = [
   {
     // the dashboard engine (D113, #41): the inbox, a chat, the running work and the machines at
     // one glance; a region shows only what the person may open (no machines for someone who is not
-    // an admin: the research there instead), and the ↗ of a pane opens its program over the grid
+    // an admin: a new research there instead), and the ↗ of a pane opens its program over the grid
     key: "dashboard",
     name: "Dashboard",
     base: "terminal",
@@ -214,8 +214,8 @@ export const BUILTIN_THEMES: readonly ThemeManifest[] = [
       "*": {
         inbox: ["chat:page.home"],
         chat: ["chat:page.chat"],
-        work: ["project:page.project", "chat:page.handovers"],
-        machines: ["admin:page.overview", "research:page.research"],
+        work: ["project:page.project"],
+        machines: ["admin:page.overview", "project:page.research"],
       },
     },
     layout: { kind: "tile" },

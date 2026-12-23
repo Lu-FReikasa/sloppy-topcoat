@@ -80,7 +80,7 @@ describe("ResearchPage", () => {
       "GET /api/research/runs": () => new Response(JSON.stringify({ runs }), { headers: { "Content-Type": "application/json" } }),
     });
     render(<ResearchPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
-    expect(await screen.findByText("Fertig. Der Bericht liegt in der Bibliothek.")).toBeTruthy();
+    expect(await screen.findByText("Fertig. Der Bericht liegt in den Ergebnissen.")).toBeTruthy();
     expect(screen.getByText("Abgebrochen.")).toBeTruthy();
     expect(screen.queryByText(/Nicht fertig geworden/)).toBeNull();
   });

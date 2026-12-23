@@ -12,19 +12,24 @@ import { shellChoice, wantsNav } from "./shell";
 function boot(): UiBootstrap {
   const b = bootstrap([
     workspace("chat", ["page.home", "page.library"], { icon: ">_", title: "Chat", position: 10 }),
-    workspace("research", ["page.library", "page.access"], { icon: "~", title: "Research", position: 20 }),
+    workspace("admin", ["page.library", "page.access"], { icon: "~", title: "Homelab", position: 20 }),
+    // an employee without an area: no entry
+    workspace("research", [], { icon: "~", title: "Research", position: 15 }),
     workspace("settings", ["page.access"], { icon: "::", title: "Settings", position: 95 }),
   ]);
   return { ...b, prefs: { hue: 140, look: "terminal", desktop: { open: [], minimised: [], focus: null, maximised: null, views: {} } } };
 }
 
-function show() {
+const DOC = "0a1b2c3d-0000-4000-8000-000000000001";
+
+function show(b = boot(), artifacts: unknown[] = []) {
   const mock = mockFetch({
-    "GET /api/ui/bootstrap": () => jsonResponse(boot()),
+    "GET /api/ui/bootstrap": () => jsonResponse(b),
     "GET /api/overview/count": { waiting: 3, notices: 4 },
     "GET /api/overview?language=de": { waiting: [], done: [], reports: [] },
     "GET /api/keys": [],
-    "GET /api/artifacts": { artifacts: [] },
+    "GET /api/artifacts": { artifacts },
+    "GET /api/reports": { reports: [] },
   });
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
   const ctx: ModuleCtx = {
@@ -65,27 +70,53 @@ describe("the web shell", () => {
     expect(wantsNav("")).toBe(false);
   });
 
-  it("lists the applications and the system apart, shows the views of the open one and moves between them", async () => {
+  it("lists the areas, shows the views of the open one and moves between them", async () => {
     show();
     const side = await screen.findByRole("navigation", { name: "Navigation" });
     await waitFor(() => expect(within(side).getByRole("button", { name: /Übersicht/ }).textContent).toContain("3"));
-    // the Overview is on top, not again under Chat; Research opened lists its two views under it
+    // the Overview is on top, not again under Chat; an area that is opened lists its two views under it
     expect(within(side).getAllByRole("button", { name: /Übersicht/ })).toHaveLength(1);
-    expect(within(side).queryByRole("button", { name: "Bibliothek" })).toBeNull();
-    fireEvent.click(within(side).getByRole("button", { name: /Research/ }));
-    await waitFor(() => expect(window.location.hash).toBe("#/w/research"));
-    expect(within(side).getByRole("button", { name: "Bibliothek" })).toBeTruthy();
-    expect(within(side).getByText("System")).toBeTruthy();
+    expect(within(side).queryByRole("button", { name: "Ergebnisse" })).toBeNull();
+    fireEvent.click(within(side).getByRole("button", { name: /Homelab/ }));
+    await waitFor(() => expect(window.location.hash).toBe("#/w/admin"));
+    expect(within(side).getByRole("button", { name: "Ergebnisse" })).toBeTruthy();
+    expect(within(side).queryByRole("button", { name: /Research/ })).toBeNull();
     // an application has its ⚙ to Settings; a view of Settings is one click away
-    fireEvent.click(screen.getByRole("button", { name: /Einstellungen von Research/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Einstellungen von Homelab/ }));
     await waitFor(() => expect(window.location.hash).toBe("#/w/settings"));
   });
 
   it("opens what a page asks for, in the program that has it", async () => {
     show();
     await screen.findByRole("navigation", { name: "Navigation" });
-    requestOpen({ module: "page.access", props: {}, program: "research" });
-    await waitFor(() => expect(window.location.hash).toBe("#/w/research"));
+    requestOpen({ module: "page.access", props: {}, program: "admin" });
+    await waitFor(() => expect(window.location.hash).toBe("#/w/admin"));
+  });
+
+  it("opens a document from the results, in the area that lists them", async () => {
+    show(
+      {
+        ...boot(),
+        ...bootstrap([
+          workspace("chat", ["page.home"], { title: "Start", position: 10 }),
+          workspace("project", ["page.library"], { title: "Cases", position: 20 }),
+        ]),
+      },
+      [{ id: DOC, kind: "report", title: "Why web restarts", task_id: "t1", conversation_id: null, unread: true, created_at: "2026-12-21T08:00:00Z", updated_at: "2026-12-21T08:00:00Z", application: "dev", auto: false }],
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Cases" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Why web restarts" }));
+    await waitFor(() => expect(document.querySelector(".ws-crumb")?.textContent).toContain("Dokument"));
+    expect(window.location.hash).toBe("#/w/project");
+  });
+
+  it("opens the document of a link also for a person without the area that lists the results", async () => {
+    window.location.hash = "#/w/chat";
+    show({ ...boot(), ...bootstrap([workspace("chat", ["page.home"], { title: "Start" })]) });
+    await screen.findByRole("navigation", { name: "Navigation" });
+    requestOpen({ module: "page.document", props: { kind: "artifact", id: DOC } });
+    await waitFor(() => expect(document.querySelector(".ws-crumb")?.textContent).toContain("Dokument"));
+    expect(window.location.hash).toBe("#/w/chat");
   });
 
   it("closes the user menu on Escape and on a click outside, the focus back on its button", async () => {

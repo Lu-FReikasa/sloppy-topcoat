@@ -45,7 +45,8 @@ const READS: Record<string, readonly Field[]> = {
   "page.memory": [],
   "page.knowledge": [],
   "page.instructions": [],
-  "page.settings": [],
+  // its sections include the approvals (the nodes) and the identities
+  "page.settings": ["nodes", "isAdmin"],
   "page.research": [],
   "page.scheduling": [],
   "page.releases": [],
@@ -80,10 +81,10 @@ export function sameCtx(module: string, a: ModuleCtx, b: ModuleCtx): boolean {
 }
 
 /** Does `module` see the same of the interface data? The preferences change with every focus and
- *  are not read by a page; what is offered (the modules) is, and the rights page reads it all. */
+ *  are not read by a page; what is offered (the modules) is, and the rights page, a section of Settings, reads it all. */
 export function sameBoot(module: string, a: UiBootstrap | null, b: UiBootstrap | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  if (module === "layout.workspaces") return false;
+  if (module === "layout.workspaces" || module === "page.settings") return false;
   return a.modules === b.modules && a.workspaces === b.workspaces;
 }

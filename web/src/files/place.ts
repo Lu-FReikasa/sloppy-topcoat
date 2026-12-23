@@ -1,5 +1,5 @@
 // "Open this place" on a machine (D139 item 4): a proposal card of Administration names a file of a
-// node, the lines to change and the lines instead. The click opens Files › Machines there, with the
+// node, the lines to change and the lines instead. The click opens Homelab › Files on nodes there, with the
 // suggestion beside the file. Nothing is changed. Kept until the page takes it, as in `bus.ts`.
 import { requestOpen } from "../layout/intent";
 

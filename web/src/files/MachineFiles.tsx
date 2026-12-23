@@ -121,7 +121,7 @@ function asHits(value: unknown): Hit[] {
 }
 
 /**
- * Files › Machines (D139 item 1): the folders saved for a node (`tools.read_roots`), browsed read
+ * Homelab › Files on nodes (D139 item 1): the folders saved for a node (`tools.read_roots`), browsed read
  * only through the node's own `files.list`, `files.read` and `files.search`, with the person's own
  * grants on the existing capability route. No new node action; never a D137 release (item 2: a
  * release belongs to an agent task). Nothing here writes.
@@ -419,7 +419,7 @@ export function MachineFiles({
           className="link"
           onClick={() => requestOpen({ module: "page.file-access", props: {} })}
         >
-          {t("fileAccess.title")}
+          {t("settingsApp.section.approvals")}
         </button>
       </header>
       {error && (

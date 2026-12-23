@@ -12,6 +12,8 @@ const POLL_MS = 30_000;
 
 interface Props {
   api: ApiClient;
+  /** Only this node's: the tab of its page. */
+  nodeId?: string;
 }
 
 /** How old a look is, in words a person reads at a glance. */
@@ -26,7 +28,7 @@ function ageText(seconds: number | null, t: TFunction): string {
 /** The inventory (E3-10): what runs on which node — containers, compose projects, services — and
  *  how old that knowledge is. A node that is offline, a look that is old and a source that could not
  *  be read are shown as such: the page never presents a stored look as the live state. */
-export function InventoryPage({ api }: Props) {
+export function InventoryPage({ api, nodeId }: Props) {
   const { t, i18n } = useTranslation();
   const [nodes, setNodes] = useState<InventoryNode[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,18 +50,19 @@ export function InventoryPage({ api }: Props) {
     load();
   }, [load]);
   usePoll(load, POLL_MS);
+  const shown = nodeId ? nodes?.filter((n) => n.node.id === nodeId) : nodes;
 
   return (
     <section className="inventory">
-      <h1>{t("inventory.heading")}</h1>
+      {!nodeId && <h1>{t("inventory.heading")}</h1>}
       <p className="muted">{t("inventory.intro")}</p>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {nodes && nodes.length === 0 && <p className="muted">{t("inventory.none")}</p>}
-      {nodes && [...nodes.filter(offers), ...nodes.filter((n) => !offers(n))].map((n) => (
+      {shown?.length === 0 && <p className="muted">{t(nodeId ? "inventory.noneHere" : "inventory.none")}</p>}
+      {shown && [...shown.filter(offers), ...shown.filter((n) => !offers(n))].map((n) => (
         <NodeInventory
           key={n.node.id}
           n={n}

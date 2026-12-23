@@ -16,27 +16,21 @@ import { appCounts, matches, shelfItems, type ShelfItem } from "./shelfModel";
 const GROUPS: DayGroup[] = ["today", "yesterday", "week", "older"];
 /** How many entries the list shows before "more". */
 const PAGE = 40;
-/** Windows that are no application of their own (Start): their Ablage shows every application. */
-const ALL_OF = new Set(["chat", "inbox", "settings"]);
-
 interface Props {
   api: ApiClient;
   tick?: number;
-  /** The application the window belongs to: its Ablage holds what that application made. */
-  application?: string;
 }
 
 function hrefOf(item: ShelfItem): string {
   return libraryHref(item.kind === "report" ? `${REPORT_PREFIX}${item.id}` : item.id);
 }
 
-/** The Ablage (2026-11-13): the documents an application made — its research reports and the
- *  reports of its tasks — newest first and grouped by day. The conversations are in the archive
- *  (a view of their own). A document opens in a window of its own (desktop/docs.ts), where it can
- *  be taken into the wiki. Start shows the documents of every application, with a filter. */
-export function ShelfPage({ api, tick = 0, application }: Props) {
+/** The results (#182): the documents every application made, research reports and the reports of
+ *  tasks, what nobody read yet first, then the rest newest first and grouped by day. The
+ *  conversations are in the archive (a view of their own). A document opens in a window of its own
+ *  (desktop/docs.ts), where it can be taken into the wiki. */
+export function ShelfPage({ api, tick = 0 }: Props) {
   const { t, i18n } = useTranslation();
-  const own = application && !ALL_OF.has(application) ? application : null;
   const [app, setApp] = useState("all");
   const [auto, setAuto] = useState(false);
   const [query, setQuery] = useState("");
@@ -59,19 +53,23 @@ export function ShelfPage({ api, tick = 0, application }: Props) {
 
   const loaded = reports !== null && artifacts !== null;
   const all = useMemo(
-    () => shelfItems(reports ?? [], artifacts ?? [], []).filter((i) => !own || i.application === own),
-    [reports, artifacts, own],
+    () => shelfItems(reports ?? [], artifacts ?? [], []),
+    [reports, artifacts],
   );
-  const filter = { app: own ? "all" : app, kind: "documents" as const, auto, query };
+  const filter = { app, kind: "documents" as const, auto, query };
   const shown = all.filter((i) => matches(i, filter));
   const hidden = all.filter((i) => i.auto && matches(i, { ...filter, auto: true })).length;
-  const apps = own ? [] : appCounts(all.filter((i) => auto || !i.auto), APPLICATIONS);
-  const page = shown.slice(0, limit);
+  const apps = appCounts(all.filter((i) => auto || !i.auto), APPLICATIONS);
+  const page = [...shown.filter((i) => i.unread), ...shown.filter((i) => !i.unread)].slice(0, limit);
   const now = new Date();
-  const groups = GROUPS.map((group) => ({
-    group,
-    items: page.filter((i) => dayGroup(i.updated, now) === group),
-  })).filter((g) => g.items.length > 0);
+  const groups = [
+    { group: "unread", title: t("shelf.unread"), items: page.filter((i) => i.unread) },
+    ...GROUPS.map((group) => ({
+      group,
+      title: t(`chat.group.${group}`),
+      items: page.filter((i) => !i.unread && dayGroup(i.updated, now) === group),
+    })),
+  ].filter((g) => g.items.length > 0);
 
   function open(e: MouseEvent, item: ShelfItem) {
     if (item.kind === "chat" || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
@@ -84,9 +82,7 @@ export function ShelfPage({ api, tick = 0, application }: Props) {
     <section className="shelf">
       <h1>{t("shelf.heading")}</h1>
       <p className="muted">
-        {own
-          ? t("shelf.introOwn", { app: t(`workspace.${own}`, { defaultValue: own }) })
-          : t("shelf.intro")}
+        {t("shelf.intro")}
       </p>
       <div className="shelf-bar">
         <input
@@ -137,24 +133,22 @@ export function ShelfPage({ api, tick = 0, application }: Props) {
       ) : shown.length === 0 ? (
         <p className="muted">{query ? t("shelf.noMatch") : t("shelf.empty")}</p>
       ) : (
-        groups.map(({ group, items }) => (
+        groups.map(({ group, title, items }) => (
           <div key={group}>
-            <h2>{t(`chat.group.${group}`)}</h2>
+            <h2>{title}</h2>
             <ul className="shelf-list">
               {items.map((item) => (
                 <li key={item.key} className={item.unread ? "shelf-unread" : undefined}>
-                  {!own && (
-                    <span
-                      className="archive-app"
-                      title={
-                        item.application
-                          ? t(`workspace.${item.application}`, { defaultValue: item.application })
-                          : undefined
-                      }
-                      style={{ ["--pg-hue" as string]: String(programHue(item.application ?? "")) }}
-                      aria-hidden="true"
-                    />
-                  )}
+                  <span
+                    className="archive-app"
+                    title={
+                      item.application
+                        ? t(`workspace.${item.application}`, { defaultValue: item.application })
+                        : undefined
+                    }
+                    style={{ ["--pg-hue" as string]: String(programHue(item.application ?? "")) }}
+                    aria-hidden="true"
+                  />
                   <span className="shelf-kind" aria-hidden="true" title={t(`shelf.kindOf.${item.kind}`)}>
                     {item.kind === "report" ? "📑" : "📄"}
                   </span>

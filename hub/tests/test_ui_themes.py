@@ -148,7 +148,7 @@ BOARD = {
         "columns": "minmax(16rem, 1fr) 2fr",
         "rows": "repeat(2, 1fr)",
     },
-    "views": {"*": {"inbox": ["chat:page.home"], "main": ["research:page.research"]}},
+    "views": {"*": {"inbox": ["chat:page.home"], "main": ["project:page.research"]}},
     "assets": ["asset:bg-1"],
 }
 
@@ -210,7 +210,7 @@ def test_a_v2_theme_is_saved_only_with_registered_views(client: TestClient) -> N
     # a view no plug-in has, a view of another program, a program that does not exist
     for views, wrong in (
         ({"*": {"main": ["chat:page.nothing"]}}, "'chat:page.nothing' is not a registered view"),
-        ({"*": {"main": ["research:page.home"]}}, "'research:page.home' is not a registered"),
+        ({"*": {"main": ["sheets:page.nope"]}}, "'sheets:page.nope' is not a registered"),
         ({"ghost": {"main": ["chat:page.home"]}}, "no registered program 'ghost'"),
     ):
         r = client.put("/api/ui/themes/board", headers=AUTH, json={**BOARD, "views": views})
@@ -219,8 +219,30 @@ def test_a_v2_theme_is_saved_only_with_registered_views(client: TestClient) -> N
         check = client.post("/api/ui/themes/check", headers=AUTH, json={**BOARD, "views": views})
         assert any(wrong in p for p in check.json()["problems"])
     # views per program: the program's own views
-    per = {**BOARD, "views": {"research": {"main": ["research:page.knowledge"]}}}
+    per = {**BOARD, "views": {"wiki": {"main": ["wiki:page.knowledge"]}}}
     assert client.put("/api/ui/themes/board", headers=AUTH, json=per).status_code == 200
+
+
+def test_a_theme_written_for_the_old_programs_places_the_views_where_they_are_now(
+    client: TestClient,
+) -> None:
+    views = {
+        "*": {
+            "inbox": ["chat:page.inbox", "chat:page.home", "files:page.files"],
+            "main": ["research:page.knowledge", "dev:page.library", "admin:page.programs"],
+        },
+        "research": {"main": ["research:page.research"]},  # has no window any more
+    }
+    r = client.put("/api/ui/themes/board", headers=AUTH, json={**BOARD, "views": views})
+    assert r.status_code == 201, r.text
+    assert r.json()["views"] == {
+        "*": {
+            "inbox": ["chat:page.home", "dev:page.files"],
+            "main": ["wiki:page.knowledge", "project:page.library", "settings:page.programs"],
+        }
+    }
+    check = client.post("/api/ui/themes/check", headers=AUTH, json={**BOARD, "views": views})
+    assert check.json()["problems"] == [] and len(check.json()["normalised"]) == 1
 
 
 def test_the_v2_example_of_the_guide_is_saved(client: TestClient) -> None:
