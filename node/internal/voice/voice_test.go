@@ -97,7 +97,7 @@ func TestWhisperRunsOncePerRequestAndReadsItsJSON(t *testing.T) {
 	if got := w.Models(); !slices.Equal(got, []string{"ggml-base"}) {
 		t.Fatalf("models %v", got)
 	}
-	tr, err := w.Transcribe(context.Background(), SilentWAV(100), "", "")
+	tr, err := w.Transcribe(context.Background(), SilentWAV(100), "", "", "Topcoat, node-b")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,10 +108,13 @@ func TestWhisperRunsOncePerRequestAndReadsItsJSON(t *testing.T) {
 		argAfter(seen, "-m") != filepath.Join(data, "voice-models", "stt", "ggml-base.bin") {
 		t.Fatalf("args %v", seen)
 	}
+	if argAfter(seen, "--prompt") != "Topcoat, node-b" {
+		t.Fatalf("the word list must reach whisper: %v", seen)
+	}
 	if _, err := os.Stat(tmpDir); !os.IsNotExist(err) {
 		t.Fatal("the audio must not stay on disk (D127)")
 	}
-	if _, err := w.Transcribe(context.Background(), SilentWAV(100), "ggml-large", ""); !errors.Is(err, ErrUnknownModel) {
+	if _, err := w.Transcribe(context.Background(), SilentWAV(100), "ggml-large", "", ""); !errors.Is(err, ErrUnknownModel) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -214,7 +217,7 @@ func TestTheCapabilitiesRunOnlyWhatIsInstalledAndNeverDownload(t *testing.T) {
 	write(t, filepath.Join(data, "voice-models", "stt", "ggml-base.bin"), []byte("x"))
 	write(t, filepath.Join(data, "voice-models", "tts", "de.onnx"), []byte("x"))
 	write(t, filepath.Join(data, "voice-models", "tts", "de.onnx.json"), []byte("{}"))
-	if _, err := NewWhisper(o).Transcribe(context.Background(), SilentWAV(100), "", ""); !errors.Is(err, ErrNotInstalled) {
+	if _, err := NewWhisper(o).Transcribe(context.Background(), SilentWAV(100), "", "", ""); !errors.Is(err, ErrNotInstalled) {
 		t.Fatalf("transcribe: %v", err)
 	}
 	if _, err := NewPiper(o).Speak(context.Background(), "Hallo", ""); !errors.Is(err, ErrNotInstalled) {
@@ -289,8 +292,11 @@ func TestWhisperFitsItsWindowToShortRecordingsAndDecodesGreedily(t *testing.T) {
 		return nil, os.WriteFile(argAfter(args, "-of")+".json", []byte(`{"transcription":[]}`), 0o600)
 	})
 	write(t, filepath.Join(data, "voice-models", "stt", "ggml-base.bin"), []byte("x"))
-	if _, err := w.Transcribe(context.Background(), SilentWAV(16000*2), "", "de"); err != nil {
+	if _, err := w.Transcribe(context.Background(), SilentWAV(16000*2), "", "de", ""); err != nil {
 		t.Fatal(err)
+	}
+	if slices.Contains(seen, "--prompt") {
+		t.Fatalf("no word list, no prompt: %v", seen)
 	}
 	if argAfter(seen, "-ac") != "384" || argAfter(seen, "-bs") != "1" || argAfter(seen, "-t") != "4" {
 		t.Fatalf("args %v", seen)
