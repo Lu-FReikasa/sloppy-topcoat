@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { TrustedSurface } from "../shell/TrustedSurface";
 import { nodeRef } from "./ablagen";
 import type { Project, ProjectPurgeMode, ProjectTrash } from "./types";
 
@@ -12,7 +13,8 @@ interface Target {
 
 /** The trash: what was moved there stays whole until the person deletes it for good, by typing its
  *  title. No agent has a tool for any of this. A project can leave its timeline behind (without the
- *  texts) or take everything with it; an entry always leaves the timeline. */
+ *  texts) or take everything with it; an entry always leaves the timeline. The form for that is drawn
+ *  in the trusted shell's surface (D113). */
 export function TrashPage({
   api,
   projects,
@@ -123,57 +125,68 @@ export function TrashPage({
         </>
       )}
       {purging && (
-        <form
-          className="project-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (typed !== purging.title) return;
-            void act(
-              () =>
-                purging.kind === "project"
-                  ? api.purgeProject(purging.id, typed, mode)
-                  : api.purgeProjectNode(purging.id, typed),
-              t("project.purged"),
-            );
-          }}
-        >
-          <p role="alert">
-            {t("project.purgeConfirm", { title: purging.title })}
-          </p>
-          <input
-            aria-label={t("project.purgeConfirm", { title: purging.title })}
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-          />
-          {purging.kind === "project" && (
-            <label>
-              {t("project.purgeMode")}
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value as ProjectPurgeMode)}
-              >
-                <option value="keep_timeline">{t("project.purgeKeep")}</option>
-                <option value="remove_everything">
+        <TrustedSurface>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (typed !== purging.title) return;
+              void act(
+                () =>
+                  purging.kind === "project"
+                    ? api.purgeProject(purging.id, typed, mode)
+                    : api.purgeProjectNode(purging.id, typed),
+                t("project.purged"),
+              );
+            }}
+          >
+            <p role="alert">
+              {t("project.purgeConfirm", { title: purging.title })}
+            </p>
+            <input
+              aria-label={t("project.purgeConfirm", { title: purging.title })}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+            {/* not a closed list: it would cut the choice on a narrow screen */}
+            {purging.kind === "project" && (
+              <fieldset>
+                <legend>{t("project.purgeMode")}</legend>
+                <label className="check">
+                  <input
+                    type="radio"
+                    name="purge-mode"
+                    checked={mode === "keep_timeline"}
+                    onChange={() => setMode("keep_timeline")}
+                  />
+                  {t("project.purgeKeep")}
+                </label>
+                <label className="check">
+                  <input
+                    type="radio"
+                    name="purge-mode"
+                    checked={mode === "remove_everything"}
+                    onChange={() => setMode("remove_everything")}
+                  />
                   {t("project.purgeAll")}
-                </option>
-              </select>
-            </label>
-          )}
-          <div className="project-actions">
-            <button type="submit" disabled={typed !== purging.title}>
-              {t("project.deleteForGood")}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPurging(null);
-                setTyped("");
-              }}
-            >
-              {t("project.cancel")}
-            </button>
-          </div>
-        </form>
+                </label>
+              </fieldset>
+            )}
+            <div className="dialog-actions">
+              <button type="submit" disabled={typed !== purging.title}>
+                {t("project.deleteForGood")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPurging(null);
+                  setTyped("");
+                }}
+              >
+                {t("project.cancel")}
+              </button>
+            </div>
+          </form>
+        </TrustedSurface>
       )}
     </section>
   );
