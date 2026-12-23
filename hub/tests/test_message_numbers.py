@@ -3,6 +3,7 @@
 The number is the person's own count over all their chats and begins again each day (in their time
 zone). A message may be noted in several Akten; what stands is the last line of each Verlauf."""
 
+import asyncio
 import uuid
 from datetime import UTC, date, datetime
 from typing import Any
@@ -63,6 +64,12 @@ async def test_the_numbers_go_on_over_all_chats_and_begin_again_the_next_day(
     clock.set_clock(lambda: datetime(2026, 7, 1, 22, 30, tzinfo=UTC))
     _, d = await _chat(client, user, ("user", {}))
     assert d[1:] == (date(2026, 7, 2), 1)
+
+
+async def test_messages_written_at_the_same_time_get_their_own_numbers(client: TestClient) -> None:
+    user, _ = make_user(TEST_DB_URL, "At once")
+    chats = await asyncio.gather(*(_chat(client, user, ("user", {})) for _ in range(6)))
+    assert sorted(m[2] for _, m in chats) == [1, 2, 3, 4, 5, 6]
 
 
 async def test_several_akten_refer_to_one_message(client: TestClient) -> None:

@@ -6,6 +6,7 @@ answers "not found", never the data. The GUI/API layer cannot forget the scoping
 has no other way to reach these tables (there is no query helper that takes a bare id).
 """
 
+import asyncio
 import hashlib
 import uuid
 from collections.abc import Sequence
@@ -32,6 +33,7 @@ from topcoat_hub.tool_groups import clean_scope
 TITLE_MAX = 200
 # kinds without a number of the day: a report is shown inside its answer, a progress line goes away
 UNNUMBERED = ("report", "progress")
+NUMBER_TRIES = 25  # half a second
 DEFAULT_TITLE = ""
 
 
@@ -293,6 +295,14 @@ class ChatStore:
         """The day it is for the person and the next number of it (Message.day_number)."""
         own = await self.db.scalar(select(User.timezone).where(User.id == self.user_id))
         day = clock.user_today(own)
+        # one at a time per person, held until the caller commits (which follows the insert). Asked
+        # for, never waited on in the database: the caller may hold the conversation's row, which
+        # the one before needs. After the last try two messages may share a number
+        lock = func.pg_try_advisory_xact_lock(func.hashtextextended(f"day:{self.user_id}", 0))
+        for _ in range(NUMBER_TRIES):
+            if await self.db.scalar(select(lock)):
+                break
+            await asyncio.sleep(0.02)
         last = await self.db.scalar(
             select(func.max(Message.day_number)).where(
                 Message.user_id == self.user_id, Message.day == day

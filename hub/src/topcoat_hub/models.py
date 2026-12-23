@@ -406,8 +406,8 @@ class Message(Base):
     activity: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # "23.12. #14": the person's messages of one day, counted over all their chats, from 1 again the
-    # next day. A name to point with, not a key: two messages stored at the same instant may share
-    # one. None for a report, which is shown inside its answer
+    # next day. A name to point with, not a key: two messages may share one when a third held
+    # the count up. None for a report, which is shown inside its answer
     day: Mapped[date | None] = mapped_column(Date)
     day_number: Mapped[int | None] = mapped_column(Integer)
 
