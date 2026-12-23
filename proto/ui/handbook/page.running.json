@@ -1,8 +1,8 @@
 {
   "view": "page.running",
   "about": {
-    "en": "Every piece of work that goes on right now, one line each: answers in the chat, tasks, researches and, for admins, what the hub does by itself. A line says what it waits for and on which machine it runs. What has just ended stands there for half a minute more. A click on a line opens the place where you can follow the work, if there is one.",
-    "de": "Jede Arbeit, die gerade läuft, je eine Zeile: Antworten im Chat, Aufgaben, Recherchen und für Admins auch, was der Hub von sich aus macht. In der Zeile steht, worauf sie wartet und auf welchem Rechner sie läuft. Was eben zu Ende ging, bleibt noch eine halbe Minute stehen. Ein Klick auf eine Zeile öffnet die Stelle, an der du die Arbeit verfolgen kannst, wenn es eine gibt."
+    "en": "Every piece of work that goes on right now, one line each: answers in the chat, tasks, researches, fixes in the workshop and notes taken from your chats; for admins also everything else the hub and the machines do. A line says what it waits for and on which machine it runs. A task that has just ended stands there for half a minute more. A click on a line opens the place where you can follow the work, if there is one.",
+    "de": "Jede Arbeit, die gerade läuft, je eine Zeile: Antworten im Chat, Aufgaben, Recherchen, Fixes in der Werkstatt und Notizen aus deinen Chats; für Admins auch alles andere, was der Hub und die Rechner tun. In der Zeile steht, worauf sie wartet und auf welchem Rechner sie läuft. Eine Aufgabe, die eben zu Ende ging, bleibt noch eine halbe Minute stehen. Ein Klick auf eine Zeile öffnet die Stelle, an der du die Arbeit verfolgen kannst, wenn es eine gibt."
   },
   "picture": {
     "name": "running",
@@ -24,8 +24,8 @@
             "en": "Stop",
             "de": "Stopp"
           },
-          "en": "Stops this piece of work at once, without asking. An answer in the chat keeps the text written so far. Work the hub does by itself has no such button.",
-          "de": "Stoppt diese Arbeit sofort und ohne Rückfrage. Eine Antwort im Chat behält den Text, der schon da ist. Bei Arbeit, die der Hub von sich aus macht, fehlt der Knopf."
+          "en": "Stops this piece of work at once, without asking. An answer in the chat keeps the text written so far. Work of the hub itself and a fix in the workshop have no such button.",
+          "de": "Stoppt diese Arbeit sofort und ohne Rückfrage. Eine Antwort im Chat behält den Text, der schon da ist. Bei Arbeit, die der Hub von sich aus macht, und bei einem Fix in der Werkstatt fehlt der Knopf."
         },
         {
           "key": "running.waits",

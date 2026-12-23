@@ -139,7 +139,7 @@
             "de": "Rückgängig"
           },
           "en": "Shown after a sheet change was saved, as long as the sheet has not changed since: brings back the text from before it.",
-          "de": "Steht da, wenn eine Änderung am Sheet gespeichert ist und es sich seitdem nicht geändert hat: holt den Text von davor zurück."
+          "de": "Steht da, wenn eine Änderung am Sheet gespeichert ist und sich das Sheet seitdem nicht geändert hat: holt den Text von davor zurück."
         },
         {
           "key": "sheetChange.openHistory",
@@ -429,8 +429,8 @@
             "en": "Later",
             "de": "Später"
           },
-          "en": "Puts the question about your notes aside. It is asked again only once something about them changes.",
-          "de": "Legt die Frage zu deinen Notizen beiseite. Sie kommt erst wieder, wenn sich an ihnen etwas ändert."
+          "en": "Puts the question aside until something about the notes changes. A note that is only assumed goes to the archive if nobody confirms it within about 30 days.",
+          "de": "Legt die Frage beiseite, bis sich an den Notizen etwas ändert. Eine nur angenommene Notiz kommt ins Archiv, wenn sie etwa 30 Tage lang niemand bestätigt."
         }
       ]
     },
@@ -517,8 +517,8 @@
             "en": "Stop",
             "de": "Stopp"
           },
-          "en": "Stops this piece of work at once, without asking. An answer in the chat keeps the text written so far. Work the hub does by itself has no such button.",
-          "de": "Stoppt diese Arbeit sofort und ohne Rückfrage. Eine Antwort im Chat behält den Text, der schon da ist. Bei Arbeit, die der Hub von sich aus macht, fehlt der Knopf."
+          "en": "Stops this piece of work at once, without asking. An answer in the chat keeps the text written so far. Work of the hub itself and a fix in the workshop have no such button.",
+          "de": "Stoppt diese Arbeit sofort und ohne Rückfrage. Eine Antwort im Chat behält den Text, der schon da ist. Bei Arbeit, die der Hub von sich aus macht, und bei einem Fix in der Werkstatt fehlt der Knopf."
         },
         {
           "key": "home.allRead",

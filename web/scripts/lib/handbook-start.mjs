@@ -13,7 +13,7 @@ const WORDS = {
     akte: "Backups that restore",
     waiting: ["tools-docker: restart the container photos", "Backups that restore: 3 new entries, 1 change", "How long should old photos be kept?"],
     restart: {
-      reason: "The container hangs since the import last night.",
+      reason: "The container has been hanging since the import last night.",
       effect: "Container photos is stopped (it gets up to 10 s to stop cleanly) and started again. Its service is unreachable meanwhile.",
       who_notices: "Everyone who uses photos: connections to it are cut for a few seconds.",
       way_back: "Nothing to undo: the container starts again by itself.",
@@ -22,9 +22,9 @@ const WORDS = {
     notes: ["The backup runs at 02:00", "The backup runs at 03:00"],
     question: "When does the backup run?",
     answer: "Answer in the chat “Setlist for Saturday”",
-    research: "Which switch fits a rack of 25 cm?",
+    research: "Which switch fits a rack 25 cm deep?",
     queued: "List what each machine must keep",
-    chore: "Take notes from chats",
+    digest: "Take notes from 2 chats",
     ended: "Check free space on every machine",
     done: ["Compare three backup tools", "Check free space on every machine", "Script for the database dump"],
     handovers: [
@@ -57,7 +57,7 @@ const WORDS = {
     answer: "Antwort im Chat „Setliste für Samstag“",
     research: "Welcher Switch passt in einen 25 cm tiefen Schrank?",
     queued: "Auflisten, was jeder Rechner aufheben muss",
-    chore: "Notizen aus Chats ziehen",
+    digest: "Notizen aus 2 Chats ziehen",
     ended: "Freien Speicherplatz auf allen Rechnern prüfen",
     done: ["Drei Backup-Werkzeuge vergleichen", "Freien Speicherplatz auf allen Rechnern prüfen", "Skript für den Datenbank-Dump"],
     handovers: [
@@ -80,7 +80,7 @@ function overview(say) {
   const akte = { id: uuid(102), title: say.akte };
   const open = (n, kind, application, title, minutes, o = {}) => ({ kind, ref_id: uuid(n), title, summary: "", application, created_at: ago(minutes), expires_at: null, akte: null, open: {}, ...o });
   const restart = {
-    id: uuid(801), task_id: TASK_ID, origin: "task", node: "tools-docker", kind: "node_capability", capability: "docker.restart", input: { container: "photos", timeout: 10 },
+    id: uuid(801), task_id: TASK_ID, origin: "task", node: "tools-docker", kind: "node_capability", capability: "docker.restart", input: { container: "photos", timeout_seconds: 10 },
     ...say.restart, evidence: [], preview: "", target: null, hash: "h", status: "pending", expires_at: ago(-24), created_at: ago(6), decided_at: null, result: null,
   };
   const question = {
@@ -118,7 +118,7 @@ function running(say) {
       work(840, "answer", "chat", say.answer, 0.2, { nodes: ["node-amd"], origin: "chat" }),
       work(841, "program", "research", say.research, 4, { nodes: ["node-nvidia"] }),
       work(842, "task", "admin", say.queued, 2, { reason: { code: "node", node: "node-nvidia", nodes: null, ahead: 0, before: say.research }, step: { code: "queued", node: null }, akte: { id: uuid(102), title: say.akte } }),
-      work(843, "digest", "", say.chore, 1, { nodes: ["node-nvidia"], open: {}, stop: null, origin: "hub" }),
+      work(843, "digest", "chat", say.digest, 1, { nodes: ["node-nvidia"], open: {}, stop: null, origin: "hub" }),
       work(844, "task", "admin", say.ended, 0.3, { step: null, stop: null, ended: "done" }),
     ],
     machines: [machine("node-amd", ["example-large"], true), machine("node-nvidia", ["example-small"], true)],
