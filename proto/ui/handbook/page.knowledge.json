@@ -1,0 +1,44 @@
+{
+  "view": "page.knowledge",
+  "about": {
+    "en": "The notes and documents the assistant can search when it answers you. You see which sources there are and how far they are indexed, and you can try what a search finds. Admins add and remove sources in the settings, under \"Knowledge sources\".",
+    "de": "Die Notizen und Dokumente, die der Assistent durchsuchen kann, wenn er dir antwortet. Du siehst, welche Quellen es gibt und wie weit sie eingelesen sind, und kannst ausprobieren, was eine Suche findet. Admins fügen Quellen in den Einstellungen unter „Wissensquellen“ hinzu und entfernen sie dort."
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Search and sources",
+        "de": "Suche und Quellen"
+      },
+      "controls": [
+        {
+          "key": "knowledge.search",
+          "label": {
+            "en": "Search the notes",
+            "de": "Notizen durchsuchen"
+          },
+          "en": "A question or a few words. The search covers all sources shared with everyone and your own.",
+          "de": "Eine Frage oder ein paar Wörter. Gesucht wird in allen Quellen, die für alle freigegeben sind, und in deinen eigenen."
+        },
+        {
+          "key": "knowledge.searchButton",
+          "label": {
+            "en": "Search",
+            "de": "Suchen"
+          },
+          "en": "Shows up to five passages that fit best, each with its file and source. Nothing is asked of the assistant.",
+          "de": "Zeigt bis zu fünf Textstellen, die am besten passen, jede mit Datei und Quelle. Der Assistent wird dabei nicht gefragt."
+        },
+        {
+          "key": "knowledge.showBlocked",
+          "label": {
+            "en": "Which files?",
+            "de": "Welche Dateien?"
+          },
+          "en": "Lists the files with passages the secret filter kept out of the search, and the rule each one met. The button is there only for your own sources, when something was kept out.",
+          "de": "Listet die Dateien auf, aus denen der Geheimnisfilter Textstellen aus der Suche herausgehalten hat, und die Regel, die jeweils gegriffen hat. Den Knopf gibt es nur bei deinen eigenen Quellen und nur, wenn etwas herausgehalten wurde."
+        }
+      ]
+    }
+  ]
+}
