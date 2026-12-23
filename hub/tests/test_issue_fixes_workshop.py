@@ -152,7 +152,7 @@ async def test_an_edit_the_draft_got_wrong_is_still_its_failure(client: TestClie
     await settled(service)
     assert (await service.get(USER, fix.id)).state == "failed"
     [started] = service.runs.started
-    assert started["program"] == "issue_fix"  # planned anew: a repair could not apply it either
+    assert started["program"] == "issue_steps"  # planned anew: a repair could not apply it either
 
 
 # --- a workshop left in the middle of a draft --------------------------------------------------
@@ -370,7 +370,7 @@ async def test_a_draft_that_does_not_fit_the_code_is_planned_anew(
     await service.refuse_draft(fix.id, why)
     await service.next_draft(await service.get(USER, fix.id), why)
     [started] = service.runs.started
-    assert started["program"] == ("issue_steps" if program == "issue_repair" else "issue_fix")
+    assert started["program"] == "issue_steps"
     row = await service.of_issue(USER, issue.id)
     assert not fx.repairable(row[-1]) and fx.repairable(row[0])
 

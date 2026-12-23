@@ -187,7 +187,8 @@ input[type="radio"]:checked::before { content: "(*)" / ""; }
 .ws-side { border-right-style: dashed; }
 .chat-window[data-app] { box-shadow: none; }
 .talk-user { background: none; color: var(--text); border: 1px dashed var(--accent); }
-.talk-msg ul { list-style-type: "* "; }
+/* not the lists that go without markers: they have no room for one */
+.talk-msg ul:not(.answer-origins, .report-evidence, .check-parts) { list-style-type: "* "; }
 summary::marker { content: "+ "; }
 details[open] > summary::marker { content: "- "; }
 .app-tag { border: 0; padding: 0; }
@@ -264,6 +265,8 @@ details[open] > summary::marker { content: "- "; }
 .dt-nav button { border: 0; padding-left: 0.5ch; }
 .dt-nav button::before { content: "  " / ""; white-space: pre; }
 .dt-nav button::after, .ws-nav-views button::before, .ws-nav-views button::after { content: none; }
+/* the views stand under their application: "button:not([class])" above took their indent */
+.ws-nav-views button { padding-left: 2rem; }
 .dt-nav button:hover::before { content: "- " / ""; }
 .dt-nav button[aria-current="page"] { background: var(--accent); color: var(--accent-text); }
 .dt-nav button[aria-current="page"]::before { content: "> " / ""; }

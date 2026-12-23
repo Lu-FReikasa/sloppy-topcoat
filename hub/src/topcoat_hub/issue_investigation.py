@@ -71,7 +71,7 @@ DISPUTE_HINT = (
     "views."
 )
 DISPUTED_HEAD = "## Einwände des Zweitchecks (vom Hub nicht bestätigt)"
-AROUND = 25  # lines before and after an anchor that the second look reads
+AROUND = 25  # lines before and after a step's place that the second look reads
 REVIEW_CODE_CHARS = 12_000
 SAME_QUESTION = 0.8  # a question this close to one asked before is not sent again
 ANSWER_CHARS = 4000  # of one probe's answer, in the findings
@@ -237,7 +237,7 @@ def report_text(report: dict[str, Any], plan: dict[str, Any] | None, problems: l
     ]
     steps = report.get("steps") or []
     rows = [
-        f"{i}. `{st.get('path')}` {_place(st, 'bei')}: {st.get('do')}"
+        f"{i}. `{st.get('path')}` {_place(st)}: {st.get('do')}"
         for i, st in enumerate(steps, 1)
         if isinstance(st, dict)
     ]
@@ -384,10 +384,10 @@ def wiki_excerpt(pages: list[tuple[str, str]], text: str, limit: int = WIKI_CHAR
 
 
 def plan_text(raw: dict[str, Any]) -> str:
-    """The plan as the second look reads it: numbered steps with anchor and change, then the
+    """The plan as the second look reads it: numbered steps with place and change, then the
     test."""
     rows = [
-        f"{i}. {st.get('path')} {_place(st, 'at')}: {st.get('do')}"
+        f"{i}. {st.get('path')} {_place(st)}: {st.get('do')}"
         for i, st in enumerate(raw.get("steps") or [], 1)
         if isinstance(st, dict)
     ]
@@ -407,8 +407,7 @@ def plan_signature(raw: dict[str, Any]) -> tuple[Any, ...]:
     steps = tuple(
         (
             str(st.get("path") or ""),
-            str(st.get("symbol") or "").strip()
-            or str(st.get("anchor") or "").strip().split("\n")[0],
+            str(st.get("symbol") or "").strip(),
             str(st.get("where") or ""),
         )
         for st in raw.get("steps") or []
@@ -449,21 +448,20 @@ def confirmed_objections(
     return sure
 
 
-def _place(st: dict[str, Any], at: str) -> str:
-    """Where a step of the plan's JSON works: its symbol (1.10) or its anchor line."""
+def _place(st: dict[str, Any]) -> str:
+    """Where a step of the plan's JSON works."""
+    where = str(st.get("where") or "in")
     symbol = str(st.get("symbol") or "").strip()
-    if symbol:
-        near = str(st.get("near") or "").strip()
-        beside = f", after `{near}`" if near and st.get("where") == "new" else ""
-        return f"{st.get('where') or 'in'} `{symbol}`{beside}"
-    if st.get("where") == "end":
-        return "end"
-    return f"{at} `{st.get('anchor')}`"
+    if not symbol:
+        return where
+    near = str(st.get("near") or "").strip()
+    beside = f", after `{near}`" if near and where == "new" else ""
+    return f"{where} `{symbol}`{beside}"
 
 
-def around_anchors(plan: Any, files: dict[str, str | None]) -> str:
-    """The code at each step (numbered lines), for the second look: a symbol's body, else the
-    lines around its anchor."""
+def around_places(plan: Any, files: dict[str, str | None]) -> str:
+    """The code at each step (numbered lines), for the second look: a symbol's body, or
+    when it is long the lines around its head."""
     parts: list[str] = []
     for s in plan.steps:
         text = files.get(s.path) or ""
@@ -474,7 +472,7 @@ def around_anchors(plan: Any, files: dict[str, str | None]) -> str:
             if len(found_symbols) == 1 and found_symbols[0].lines <= 2 * AROUND:
                 sym = found_symbols[0]
                 span = (max(sym.start - 5, 0), min(sym.end + 5, len(lines)))
-        found = anchor_lines(text, s.anchor.splitlines()[0] if s.anchor else "")
+        found = anchor_lines(text, s.anchor)
         if span is None and not found:
             continue
         lo, hi = span or (max(found[0] - AROUND, 0), min(found[0] + AROUND + 1, len(lines)))
@@ -638,8 +636,8 @@ async def second_look(
     plan: Any,
     files: dict[str, str | None],
 ) -> Look:
-    """The anchors stand in the code; whether the places serve the checks is the second look's
-    question (another model, the code around each anchor). An objection blocks when the hub
+    """The symbols stand in the code; whether the places serve the checks is the second look's
+    question (another model, the code at each place). An objection blocks when the hub
     confirms it in the code; any other goes back to the lead once (DISPUTE_HINT)."""
     checks = "\n".join(f"- {c}" for c in report.get("checks") or [])
     verdict, reviewer = await ask(
@@ -647,7 +645,7 @@ async def second_look(
         {
             "question": question[-6000:] + "\n\nChecks:\n" + checks,
             "plan": plan_text(raw),
-            "code": around_anchors(plan, files),
+            "code": around_places(plan, files),
         },
     )
     said = _json_object(verdict or "") or {}
@@ -919,7 +917,7 @@ async def investigate(
                 files = await read(sorted({s.path for s in plan.steps} | {plan.test_path}))
                 problems = plan_problems(plan, files)
                 out.log += [f"Runde {rnd}: {note}" for note in plan.notes]
-                # the places as the hub settled them (a symbol's name, a line of a block)
+                # the places as the hub settled them (a symbol's name as the file has it)
                 settled_into(raw.get("steps"), plan)
             who = "Plan abgelehnt"
             looked = False  # the second look said yes

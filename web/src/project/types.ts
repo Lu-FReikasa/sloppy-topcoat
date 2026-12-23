@@ -234,13 +234,15 @@ export interface IssueFix {
 /** The settled plan of an issue's investigation (hub issue_investigation.py), carried out in steps. */
 export interface IssuePlan {
   summary: string;
-  /** a place is a symbol (Class.method, function, …) with where, or an anchor line (older plans) */
+  /** the form plan_v2: a place is a symbol (Class.method, function, …) with where; needs names the
+   *  earlier steps a step builds on */
   steps: {
     path: string;
     symbol?: string;
     where?: string;
-    anchor?: string;
+    near?: string;
     do: string;
+    needs?: number[];
   }[];
   test: { path: string; do: string };
 }
