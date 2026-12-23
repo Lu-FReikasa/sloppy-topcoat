@@ -158,7 +158,8 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, model, language, w
 	if !ok {
 		return Transcript{}, fmt.Errorf("%w: whisper.cpp", ErrNotInstalled)
 	}
-	tmp, err := os.MkdirTemp("", "topcoat-stt-")
+	removeLeftovers(2 * w.o.Timeout)
+	tmp, err := os.MkdirTemp("", requestDir)
 	if err != nil {
 		return Transcript{}, err
 	}
@@ -198,7 +199,25 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, model, language, w
 	return parseWhisperJSON(raw)
 }
 
-const argsFile = "args.txt"
+const (
+	requestDir = "topcoat-stt-" // + a random part: one directory per request
+	argsFile   = "args.txt"
+)
+
+// removeLeftovers removes the directories of requests that never ended because the node was killed
+// or lost power. No request runs as long as age, so one that is going on (here or in a second node
+// on this machine) is left alone.
+func removeLeftovers(age time.Duration) {
+	entries, _ := os.ReadDir(os.TempDir()) // best effort, like the removal after a request
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), requestDir) {
+			continue
+		}
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > age {
+			_ = os.RemoveAll(filepath.Join(os.TempDir(), e.Name()))
+		}
+	}
+}
 
 // writeArgs writes a whisper-cli response file: "@file" as the only argument makes it read its
 // arguments from there, one per line. Only the node's account can read the file, like the audio

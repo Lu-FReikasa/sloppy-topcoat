@@ -480,7 +480,8 @@ has its own output limit, every other capability keeps the default of 256 KiB + 
 sends more than 4 MiB). They run the pinned official builds of whisper.cpp (`b5454`; Linux CPU,
 Windows CPU or CUDA 12; no Vulkan build) and Piper (`2023.11.14-2`, the last standalone binary) as **one
 short process per request**: no server, no port; audio and whisper's arguments (`words` among
-them) are written to a temporary directory and removed after the request. The builds (up to about 685 MB) are installed in the background when `voice` is switched on;
+them) are written to a temporary directory and removed after the request (what a killed node left there goes with
+the next `voice.transcribe`). The builds (up to about 685 MB) are installed in the background when `voice` is switched on;
 the capabilities themselves never download and answer "not installed yet" until the build is there. Models: `<data dir>/voice-models/stt/*.bin` (whisper ggml) and `tts/*.onnx` with
 their `*.onnx.json`, placed by hand or downloaded with `models.download` and `target_kind` `stt` /
 `tts` (#109, see "Long-running actions"). Piper voices must come from a `rhasspy/piper-voices` revision
