@@ -16,7 +16,8 @@ STAND_INS = {
     # the "test machine" is a second home folder on this one
     "ssh": 'while [ "$1" = -o ]; do shift 2; done; shift; HOME="$FAKE_HOME" exec bash -c "$*"',
     "scp": "exit 0",
-    "docker": "exit 0",
+    # only the emptying of the old tree has an effect here
+    "docker": 'case "$*" in *"rm -rf /w/src"*) rm -rf "$FAKE_HOME"/tc-ci/{src,manifest} ;; esac',
     # every test, lint and format run goes through it: what would run is written down
     "systemd-inhibit": 'printf "%s\\n" "$*" >> "$RAN"',
 }
@@ -145,17 +146,19 @@ def test_a_file_that_reached_main_since_the_last_run_is_shipped(
     assert not (shipped / "web/a.ts").exists()
 
 
-def test_a_file_renamed_on_main_arrives_when_a_run_came_before_the_merge(
-    repo: Path, run: Run, tmp_path: Path
+@pytest.mark.parametrize("run_before_the_merge", [True, False])
+def test_a_file_renamed_on_main_has_only_its_new_name_after_the_merge(
+    repo: Path, run: Run, tmp_path: Path, run_before_the_merge: bool
 ) -> None:
-    """The run before the merge notes the new origin/main; the host then has only the old name."""
+    """A run before the merge notes the new origin/main while the host has only the old name."""
     run("reset")
     git(repo, "checkout", "-q", "-b", "feature")
     git(repo, "mv", "web/a.ts", "web/b.ts")
     git(repo, "commit", "-q", "-m", "renamed on main")
     git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     git(repo, "reset", "-q", "--hard", "main")
-    run("changed")
+    if run_before_the_merge:
+        run("changed")
     git(repo, "merge", "-q", "origin/main")
     done, _ = run("changed")
     assert done.returncode == 0, done.stderr
@@ -185,3 +188,20 @@ def test_a_fetch_during_a_run_does_not_hide_what_it_brought(
     assert done.returncode == 0, done.stderr
     shipped = tmp_path / "home" / "tc-ci" / "src"
     assert (shipped / "hub/src/topcoat_hub/pools.py").read_text() == "a = 3\n"
+
+
+@pytest.mark.parametrize("noted", [None, "0123456789" * 4])
+def test_without_a_commit_this_checkout_knows_the_whole_tree_goes_again(
+    repo: Path, run: Run, tmp_path: Path, noted: str | None
+) -> None:
+    """A tree shipped before the commit was noted, or from another clone."""
+    run("reset")
+    base = tmp_path / "home" / "tc-ci" / "base"
+    base.unlink()
+    if noted:
+        base.write_text(f"{noted}\n")
+    shipped = tmp_path / "home" / "tc-ci" / "src"
+    (shipped / "web/a.ts").write_text("a = 0\n")  # out of date, and in no list of changed files
+    done, _ = run("changed")
+    assert done.returncode == 0, done.stderr
+    assert (shipped / "web/a.ts").read_text() == "a = 1\n"
