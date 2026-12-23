@@ -74,6 +74,11 @@ export const SHOTS = {
     rules: { href: "#/v/settings/assistant", click: ["[data-setting=assistant-rules] .core-add textarea"], ready: "[data-testid=core-item]" },
     memory: { href: "#/v/settings/memory", click: ["[data-testid=memory-item]:last-child .memory-text"], ready: "[data-testid=memory-item]" },
     tags: { href: "#/v/settings/memory", press: [["tab", "memory.tabs.tags"]], click: ["[data-testid=tag-node] [data-testid=tag-node] .linklike:last-child", "[data-testid=tag-edit] input"], ready: "[data-testid=tag-edit]" },
+    pools: { href: "#/v/settings/distribution", click: ["[data-testid=pool-node-amd] input[type=number]"], ready: "[data-testid=pool-node-amd]" },
+    table: { href: "#/v/settings/distribution", click: ["[data-testid=row-chat] select"], ready: "[data-testid=row-chat]" },
+    bench: { href: "#/v/settings/measurements", ready: "[data-testid=bench-ratings]" },
+    policy: { href: "#/v/settings/parameters", click: ["[data-testid=chat-policy] input"], ready: "[data-testid=chat-policy]" },
+    flow: { href: "#/v/settings/flows", click: ["[data-testid=block-revise]"], ready: "[data-testid=block-editor]" },
   },
   "page.sheets": {
     library: { href: "#/v/sheets", ready: "[data-testid=sheets-list]" },

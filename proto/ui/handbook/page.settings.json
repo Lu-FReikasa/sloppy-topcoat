@@ -1275,6 +1275,968 @@
           "de": "Fragt nach und löscht dann die Notizen aller Anwendungen. Archivierte Notizen, Regeln und Stile bleiben. Du kannst jede Notiz wiederherstellen, bis gelöschte endgültig entfernt sind."
         }
       ]
+    },
+    {
+      "title": {
+        "en": "Distribution: models on each node",
+        "de": "Verteilung: Modelle je Node"
+      },
+      "picture": {
+        "name": "pools",
+        "shows": {
+          "en": "One node with its house model and the models applications may use.",
+          "de": "Ein Node mit seinem Hausmodell und den Modellen, die Anwendungen nutzen dürfen."
+        }
+      },
+      "controls": [
+        {
+          "key": "pools.search",
+          "label": {
+            "en": "Search models",
+            "de": "Modelle suchen"
+          },
+          "en": "Shows only models whose name or tags contain all the words. Models that are hidden keep their setting.",
+          "de": "Zeigt nur Modelle, deren Name oder Tags alle Wörter enthalten. Ausgeblendete Modelle behalten ihre Einstellung."
+        },
+        {
+          "key": "pools.addTag",
+          "label": {
+            "en": "Add tag …",
+            "de": "Tag hinzufügen …"
+          },
+          "en": "Shows only models that have this tag, such as a size or a family. With several tags, a model must have all of them.",
+          "de": "Zeigt nur Modelle mit diesem Tag, etwa einer Größe oder einer Familie. Bei mehreren Tags muss ein Modell alle haben."
+        },
+        {
+          "key": "pools.removeTag",
+          "label": {
+            "en": "Remove {{tag}}",
+            "de": "{{tag}} entfernen"
+          },
+          "en": "Takes this tag out of the filter. The models themselves do not change.",
+          "de": "Nimmt diesen Tag aus dem Filter. An den Modellen ändert sich nichts."
+        },
+        {
+          "key": "pools.house",
+          "label": {
+            "en": "House model",
+            "de": "Hausmodell"
+          },
+          "en": "The chat model this node does all text work with and keeps loaded. Once any node has one, nodes without one get no text work, and the models in the table of applications no longer count.",
+          "de": "Das Chatmodell, mit dem dieser Node alle Textarbeit macht und das geladen bleibt. Sobald ein Node eines hat, bekommen Nodes ohne eines keine Textarbeit, und die Modelle in der Tabelle der Anwendungen zählen nicht mehr."
+        },
+        {
+          "key": "pools.houseFirst",
+          "label": {
+            "en": "First",
+            "de": "Zuerst"
+          },
+          "en": "Puts this node first among those with a house model. That counts for work whose row names no nodes, once you save.",
+          "de": "Setzt diesen Node an die erste Stelle unter denen mit Hausmodell. Das gilt nach dem Speichern für Arbeit, deren Zeile keine Nodes nennt."
+        },
+        {
+          "key": "pools.worker",
+          "label": {
+            "en": "Worker for background work",
+            "de": "Worker für Hintergrundarbeit"
+          },
+          "en": "With a house model, background work such as summaries goes to this node first. Answers go there only if a row names the node or no other one is there.",
+          "de": "Mit Hausmodell geht Hintergrundarbeit wie Zusammenfassungen zuerst an diesen Node. Antworten gehen nur dorthin, wenn eine Zeile ihn nennt oder kein anderer da ist."
+        },
+        {
+          "key": "pools.onDemand",
+          "label": {
+            "en": "Load the house model only when work comes",
+            "de": "Hausmodell nur bei Bedarf laden"
+          },
+          "en": "The house model is loaded when work comes and unloaded when idle. Good for a PC you use yourself; the first answer then takes longer.",
+          "de": "Das Hausmodell wird geladen, wenn Arbeit kommt, und bei Leerlauf entladen. Gut für einen PC, den du selbst nutzt; die erste Antwort dauert dann länger."
+        },
+        {
+          "key": "pools.maxLoaded",
+          "label": {
+            "en": "Most models loaded at once",
+            "de": "Höchstens so viele Modelle gleichzeitig geladen"
+          },
+          "en": "From 1 to 16. When it is reached, the hub unloads an idle model before it loads another. Empty: only the memory sets the limit.",
+          "de": "Von 1 bis 16. Ist die Zahl erreicht, entlädt der Hub ein unbenutztes Modell, bevor er ein anderes lädt. Leer: Nur der Speicher setzt die Grenze."
+        },
+        {
+          "key": "pools.allOn",
+          "label": {
+            "en": "All on",
+            "de": "Alle an"
+          },
+          "en": "Ticks all models of this node, also those the filter hides. It counts once you save.",
+          "de": "Setzt den Haken bei allen Modellen dieses Nodes, auch bei denen, die der Filter ausblendet. Es gilt, sobald du speicherst."
+        },
+        {
+          "key": "pools.allOff",
+          "label": {
+            "en": "All off",
+            "de": "Alle aus"
+          },
+          "en": "Takes all ticks away, so you can pick a few. Saved without any tick, the node offers every model again, not none.",
+          "de": "Nimmt alle Haken weg, damit du einige wählen kannst. Ohne einen Haken gespeichert, bietet der Node wieder alle Modelle an, nicht keines."
+        },
+        {
+          "key": "pools.available",
+          "label": {
+            "en": "available",
+            "de": "verfügbar"
+          },
+          "en": "Whether applications may use this model on this node. The house model may always be used, also without the tick.",
+          "de": "Ob Anwendungen dieses Modell auf diesem Node nutzen dürfen. Das Hausmodell dürfen sie immer nutzen, auch ohne Haken."
+        },
+        {
+          "key": "pools.kindLabel",
+          "label": {
+            "en": "Kind",
+            "de": "Art"
+          },
+          "en": "What the model is for. The first entry shows what the hub found out. A choice of yours replaces that with one kind, on every node that has the model.",
+          "de": "Wofür das Modell da ist. Der erste Eintrag zeigt, was der Hub herausgefunden hat. Deine Wahl ersetzt das durch eine einzige Art, auf jedem Node mit diesem Modell."
+        },
+        {
+          "key": "pools.probe",
+          "label": {
+            "en": "Prove",
+            "de": "Prüfen"
+          },
+          "en": "Tests whether the model can call a tool and compute embeddings. For that it may be loaded. Save first: the test drops most unsaved changes in this card.",
+          "de": "Testet, ob das Modell ein Werkzeug aufrufen und Einbettungen berechnen kann. Dafür wird es vielleicht geladen. Speichere vorher: Der Test verwirft die meisten ungespeicherten Änderungen dieser Karte."
+        },
+        {
+          "key": "pools.save",
+          "label": {
+            "en": "Save pools",
+            "de": "Pools speichern"
+          },
+          "en": "Saves this card for all nodes. A new house model is then kept loaded, unless it is loaded only when work comes.",
+          "de": "Speichert diese Karte für alle Nodes. Ein neues Hausmodell bleibt dann geladen, außer es wird nur bei Bedarf geladen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Distribution: the table of applications",
+        "de": "Verteilung: die Tabelle der Anwendungen"
+      },
+      "picture": {
+        "name": "table",
+        "shows": {
+          "en": "The row of the chat: its priority, models and machines.",
+          "de": "Die Zeile des Chats: Priorität, Modelle und Nodes."
+        }
+      },
+      "controls": [
+        {
+          "key": "scheduling.priorityOf",
+          "label": {
+            "en": "Priority of {{name}}",
+            "de": "Priorität von {{name}}"
+          },
+          "en": "\"high\" moves the requests of this row one place forward in the queue, \"low\" one place back.",
+          "de": "„hoch“ rückt die Anfragen dieser Zeile in der Warteschlange einen Platz vor, „niedrig“ einen zurück."
+        },
+        {
+          "key": "scheduling.itemUp",
+          "label": {
+            "en": "Entry {{n}} of {{name}} up",
+            "de": "Eintrag {{n}} von {{name}} nach oben"
+          },
+          "en": "Moves this model or node one place up. The hub tries the list from the top.",
+          "de": "Rückt dieses Modell oder diesen Node einen Platz nach oben. Der Hub probiert die Liste von oben an."
+        },
+        {
+          "key": "scheduling.itemDown",
+          "label": {
+            "en": "Entry {{n}} of {{name}} down",
+            "de": "Eintrag {{n}} von {{name}} nach unten"
+          },
+          "en": "Moves this model or node one place down. \"all other machines\" has to stay last, or the table is not saved.",
+          "de": "Rückt dieses Modell oder diesen Node einen Platz nach unten. „alle übrigen Nodes“ muss am Ende stehen, sonst wird die Tabelle nicht gespeichert."
+        },
+        {
+          "key": "scheduling.itemRemove",
+          "label": {
+            "en": "Remove entry {{n}} of {{name}}",
+            "de": "Eintrag {{n}} von {{name}} entfernen"
+          },
+          "en": "Takes this model or node out of the row. A row without any leaves the choice to the hub.",
+          "de": "Nimmt dieses Modell oder diesen Node aus der Zeile. Eine Zeile ohne beides überlässt die Wahl dem Hub."
+        },
+        {
+          "key": "scheduling.itemType",
+          "label": {
+            "en": "Model for {{name}}",
+            "de": "Modell für {{name}}"
+          },
+          "en": "The name of a model; the field suggests those of your nodes. A name no node of the row has is accepted, but a warning stands there.",
+          "de": "Der Name eines Modells; das Feld schlägt die deiner Nodes vor. Ein Name, den kein Node der Zeile hat, wird angenommen, aber es steht eine Warnung da."
+        },
+        {
+          "key": "scheduling.itemAdd",
+          "label": {
+            "en": "Add model to {{name}}",
+            "de": "Modell zu {{name}} hinzufügen"
+          },
+          "en": "Puts the typed model at the end of the list. While any node has a house model, the models of the rows do not count.",
+          "de": "Setzt das eingetippte Modell ans Ende der Liste. Solange ein Node ein Hausmodell hat, zählen die Modelle der Zeilen nicht."
+        },
+        {
+          "key": "scheduling.itemPick",
+          "label": {
+            "en": "Add to {{name}}",
+            "de": "Zu {{name}} hinzufügen"
+          },
+          "en": "Adds a node to the row. Nodes that are not in the list are then not used for this work, unless \"all other machines\" stands there. In some rows it also offers the model of the answer.",
+          "de": "Fügt der Zeile einen Node hinzu. Nodes, die nicht in der Liste stehen, werden für diese Arbeit dann nicht genutzt, außer „alle übrigen Nodes“ steht da. In manchen Zeilen gibt es hier auch das Modell der Antwort."
+        },
+        {
+          "key": "scheduling.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves all rows of the table. It counts from the next request on.",
+          "de": "Speichert alle Zeilen der Tabelle. Es gilt ab der nächsten Anfrage."
+        },
+        {
+          "key": "scheduling.discard",
+          "label": {
+            "en": "Discard",
+            "de": "Verwerfen"
+          },
+          "en": "Drops all changes to the table you have not saved, without a question.",
+          "de": "Verwirft ohne Rückfrage alle Änderungen an der Tabelle, die du nicht gespeichert hast."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Distribution: background work, history and reset",
+        "de": "Verteilung: Hintergrundarbeit, Verlauf und Zurücksetzen"
+      },
+      "controls": [
+        {
+          "key": "scheduling.embeddingLabel",
+          "label": {
+            "en": "Embedding model (notes and knowledge search)",
+            "de": "Embedding-Modell (Notizen und Wissenssuche)"
+          },
+          "en": "The model that makes notes and documents searchable by meaning. \"Automatic\" takes the first bge-m3 a node offers.",
+          "de": "Das Modell, mit dem sich Notizen und Dokumente nach ihrem Sinn durchsuchen lassen. „Automatisch“ nimmt das erste bge-m3, das ein Node anbietet."
+        },
+        {
+          "key": "scheduling.saveRules",
+          "label": {
+            "en": "Save embedding model",
+            "de": "Einbettungsmodell speichern"
+          },
+          "en": "Saves only the embedding model. After a change, notes and documents are computed again in the background.",
+          "de": "Speichert nur das Embedding-Modell. Nach einer Änderung werden Notizen und Dokumente im Hintergrund neu berechnet."
+        },
+        {
+          "key": "scheduling.pauseFor",
+          "label": {
+            "en": "Pause: {{label}}",
+            "de": "Pause: {{label}}"
+          },
+          "en": "Stops all background work of the hub for this time, at once and for everybody. Loaded models stay loaded, and the chat goes on.",
+          "de": "Hält alle Hintergrundarbeit des Hubs für diese Zeit an, sofort und für alle. Geladene Modelle bleiben geladen, und der Chat läuft weiter."
+        },
+        {
+          "key": "scheduling.resume",
+          "label": {
+            "en": "Resume",
+            "de": "Fortsetzen"
+          },
+          "en": "Ends the pause before its time. The button is there only during a pause.",
+          "de": "Beendet die Pause vor der Zeit. Der Knopf ist nur während einer Pause da."
+        },
+        {
+          "key": "scheduling.manage.run.digest",
+          "label": {
+            "en": "Review chats",
+            "de": "Chats auswerten"
+          },
+          "en": "Summarises your own chats of the last two weeks that have no checked summary yet. Each one starts when a node is free.",
+          "de": "Fasst deine eigenen Chats der letzten zwei Wochen zusammen, die noch keine geprüfte Zusammenfassung haben. Jeder beginnt, wenn ein Node frei ist."
+        },
+        {
+          "key": "scheduling.manage.run.care",
+          "label": {
+            "en": "Care for memory",
+            "de": "Gedächtnis pflegen"
+          },
+          "en": "Has the model check your own notes now. Otherwise that happens by itself, once a night. A node has to be free for it.",
+          "de": "Lässt das Modell jetzt deine eigenen Notizen prüfen. Sonst geschieht das von selbst, einmal in der Nacht. Dafür muss ein Node frei sein."
+        },
+        {
+          "key": "scheduling.manage.run.consolidate",
+          "label": {
+            "en": "Tidy memory",
+            "de": "Gedächtnis aufräumen"
+          },
+          "en": "Merges your own notes that say the same. It is the button \"Tidy up now\" of the memory. A node has to be free for it.",
+          "de": "Führt deine eigenen Notizen zusammen, die dasselbe sagen. Es ist der Knopf „Jetzt aufräumen“ aus dem Gedächtnis. Dafür muss ein Node frei sein."
+        },
+        {
+          "key": "scheduling.policyHistory.showPauses",
+          "label": {
+            "en": "Show pauses",
+            "de": "Pausen zeigen"
+          },
+          "en": "Also lists when background work was paused or resumed. Otherwise these entries are hidden.",
+          "de": "Führt auch auf, wann die Hintergrundarbeit pausiert oder fortgesetzt wurde. Sonst sind diese Einträge ausgeblendet."
+        },
+        {
+          "key": "scheduling.policyHistory.reasonPlaceholder",
+          "label": {
+            "en": "Reason for a restore (optional)",
+            "de": "Grund fürs Wiederherstellen (optional)"
+          },
+          "en": "Your reason, up to 500 characters. Write it before you press \"Restore this state\"; it then stands in the history.",
+          "de": "Dein Grund, höchstens 500 Zeichen. Schreib ihn, bevor du „Diesen Stand wiederherstellen“ drückst; er steht dann in der Historie."
+        },
+        {
+          "key": "scheduling.policyHistory.restore",
+          "label": {
+            "en": "Restore this state",
+            "de": "Diesen Stand wiederherstellen"
+          },
+          "en": "Asks first, then brings back pools, house models, table and embedding model as they were right after this change. Open the page again to see the pools.",
+          "de": "Fragt nach und holt dann Pools, Hausmodelle, Tabelle und Embedding-Modell so zurück, wie sie direkt nach dieser Änderung waren. Öffne die Seite neu, um die Pools zu sehen."
+        },
+        {
+          "key": "scheduling.reset",
+          "label": {
+            "en": "Reset to hub configuration",
+            "de": "Auf Hub-Konfiguration zurücksetzen"
+          },
+          "en": "Asks first, then clears the whole page: table, pools, house models, limits, kinds and embedding model; a pause ends. The policy history can bring it back.",
+          "de": "Fragt nach und leert dann die ganze Seite: Tabelle, Pools, Hausmodelle, Grenzen, Arten und Embedding-Modell; eine Pause endet. Die Policy-Historie kann alles zurückholen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Measurements",
+        "de": "Messungen"
+      },
+      "picture": {
+        "name": "bench",
+        "shows": {
+          "en": "The bench: node, model, the tests to run and the last runs.",
+          "de": "Der Bench: Node, Modell, die Tests und die letzten Läufe."
+        }
+      },
+      "controls": [
+        {
+          "key": "bench.node",
+          "label": {
+            "en": "Node",
+            "de": "Node"
+          },
+          "en": "The node the test runs on. Only connected nodes with an available model are listed, and each does one test at a time.",
+          "de": "Der Node, auf dem der Test läuft. Es stehen nur verbundene Nodes mit einem verfügbaren Modell da, und jeder macht einen Test auf einmal."
+        },
+        {
+          "key": "bench.model",
+          "label": {
+            "en": "Model",
+            "de": "Modell"
+          },
+          "en": "The model to test. Only models that applications may use on this node are listed.",
+          "de": "Das Modell für den Test. Es stehen nur Modelle da, die Anwendungen auf diesem Node nutzen dürfen."
+        },
+        {
+          "key": "bench.variant",
+          "label": {
+            "en": "Setting",
+            "de": "Einstellung"
+          },
+          "en": "Tests the model with one setting changed, for example without thinking. Only results \"as every day\" count when models are compared.",
+          "de": "Testet das Modell mit einer geänderten Einstellung, etwa ohne Nachdenken. Beim Vergleich der Modelle zählen nur Ergebnisse „wie im Alltag“."
+        },
+        {
+          "key": "bench.cases",
+          "label": {
+            "en": "{{count}} cases",
+            "de": "{{count}} Fälle"
+          },
+          "en": "Takes this group of small questions into the test. Fixed rules judge the answers, no model does.",
+          "de": "Nimmt diese Gruppe kleiner Aufgaben in den Test. Über die Antworten urteilen feste Regeln, kein Modell."
+        },
+        {
+          "key": "bench.start",
+          "label": {
+            "en": "Start bench",
+            "de": "Bench starten"
+          },
+          "en": "Starts the test. The other models on this node are unloaded first, and real requests go before it. It also runs while background work is paused.",
+          "de": "Startet den Test. Vorher werden die anderen Modelle auf diesem Node entladen, und echte Anfragen gehen vor. Er läuft auch, während Hintergrundarbeit pausiert."
+        },
+        {
+          "key": "bench.stop",
+          "label": {
+            "en": "Stop",
+            "de": "Stoppen"
+          },
+          "en": "Stops this test. Groups that are finished keep their rating.",
+          "de": "Hält diesen Test an. Fertige Gruppen behalten ihre Bewertung."
+        },
+        {
+          "key": "bench.useFor",
+          "label": {
+            "en": "Use for {{function}}",
+            "de": "Nutzen für {{function}}"
+          },
+          "en": "Uses this tested setting from now on for the model's requests of this kind, on every node. It counts at once.",
+          "de": "Nutzt diese getestete Einstellung ab jetzt für Anfragen dieser Art an das Modell, auf jedem Node. Es gilt sofort."
+        },
+        {
+          "key": "bench.giveBack",
+          "label": {
+            "en": "Plain model for {{function}}",
+            "de": "Schlichtes Modell für {{function}}"
+          },
+          "en": "Takes the setting away again; the model then answers requests of this kind as it comes. It counts at once.",
+          "de": "Nimmt die Einstellung wieder weg; das Modell beantwortet Anfragen dieser Art dann wieder ohne sie. Es gilt sofort."
+        },
+        {
+          "key": "measurements.period",
+          "label": {
+            "en": "Period",
+            "de": "Zeitraum"
+          },
+          "en": "How many days the table below covers. Everyday measurements and model changes each have their own period.",
+          "de": "Wie viele Tage die Tabelle darunter umfasst. Alltagsmessungen und Modellwechsel haben je einen eigenen Zeitraum."
+        },
+        {
+          "key": "modelSwitches.choice",
+          "label": {
+            "en": "Choice of the first machine",
+            "de": "Wahl des ersten Nodes"
+          },
+          "en": "Which node answers first when several can. The new way prefers a loaded model that did well in the short-answer test. It counts at once, for all users.",
+          "de": "Welcher Node zuerst antwortet, wenn mehrere können. Die neue Art zieht ein geladenes Modell vor, das im Test „Kurze Antworten“ gut war. Es gilt sofort und für alle."
+        },
+        {
+          "key": "secondLook.floorOf",
+          "label": {
+            "en": "Floor of {{application}}",
+            "de": "Untergrenze von {{application}}"
+          },
+          "en": "The share of green looks, in percent, below which a model is marked red. The saved value stands there in grey. No model is switched because of it.",
+          "de": "Der Anteil grüner Blicke in Prozent, unter dem ein Modell rot markiert wird. Der gespeicherte Wert steht grau da. Gewechselt wird deswegen kein Modell."
+        },
+        {
+          "key": "secondLook.saveFloor",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the floor of this application. With an empty field it removes the floor, also if a grey value stands there.",
+          "de": "Speichert die Untergrenze dieser Anwendung. Bei leerem Feld entfernt es sie, auch wenn ein grauer Wert dasteht."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Parameters: how the agent talks to models",
+        "de": "Parameter: wie der Agent mit Modellen spricht"
+      },
+      "controls": [
+        {
+          "key": "agent.toolModes.model",
+          "label": {
+            "en": "Model name",
+            "de": "Modellname"
+          },
+          "en": "The name of a model that needs its own mode, without the node. The name is not checked.",
+          "de": "Der Name eines Modells, das einen eigenen Modus braucht, ohne den Node. Der Name wird nicht geprüft."
+        },
+        {
+          "key": "agent.toolModes.modeLabel",
+          "label": {
+            "en": "Mode",
+            "de": "Modus"
+          },
+          "en": "How the model asks for a tool: in its own way, or as JSON text any model can write. \"auto\" starts with the first and changes to JSON if that fails.",
+          "de": "Wie das Modell ein Werkzeug anfordert: auf seine eigene Art oder als JSON-Text, den jedes Modell schreiben kann. „auto“ beginnt mit der eigenen und wechselt zu JSON, wenn das scheitert."
+        },
+        {
+          "key": "agent.toolModes.add",
+          "label": {
+            "en": "Add",
+            "de": "Hinzufügen"
+          },
+          "en": "Puts the model with this mode into the list. It counts once you save.",
+          "de": "Setzt das Modell mit diesem Modus in die Liste. Es gilt, sobald du speicherst."
+        },
+        {
+          "key": "agent.toolModes.remove",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "Takes the model out of the list, so it uses the default again once you save.",
+          "de": "Nimmt das Modell aus der Liste; nach dem Speichern nutzt es wieder den Standard."
+        },
+        {
+          "key": "agent.toolModes.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the whole list. It counts from the next run on.",
+          "de": "Speichert die ganze Liste. Sie gilt ab dem nächsten Lauf."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Parameters: how the chat answers",
+        "de": "Parameter: wie der Chat antwortet"
+      },
+      "picture": {
+        "name": "policy",
+        "shows": {
+          "en": "The chat policy: one column for each quality.",
+          "de": "Die Chat-Richtlinie: eine Spalte je Qualität."
+        }
+      },
+      "controls": [
+        {
+          "key": "chatPolicy.level.fast",
+          "label": {
+            "en": "Fast",
+            "de": "Schnell"
+          },
+          "en": "The column for conversations with the quality \"Fast\". An empty field takes the value of \"Balanced\", if there is one.",
+          "de": "Die Spalte für Chats mit der Qualität „Schnell“. Ein leeres Feld nimmt den Wert von „Ausgewogen“, wenn dort einer steht."
+        },
+        {
+          "key": "chatPolicy.level.balanced",
+          "label": {
+            "en": "Balanced",
+            "de": "Ausgewogen"
+          },
+          "en": "The column for conversations with the quality \"Balanced\". Its values also fill empty fields of the other two columns.",
+          "de": "Die Spalte für Chats mit der Qualität „Ausgewogen“. Ihre Werte füllen auch leere Felder der beiden anderen Spalten."
+        },
+        {
+          "key": "chatPolicy.level.thorough",
+          "label": {
+            "en": "Thorough",
+            "de": "Gründlich"
+          },
+          "en": "The column for conversations with the quality \"Thorough\". An empty field takes the value of \"Balanced\", if there is one.",
+          "de": "Die Spalte für Chats mit der Qualität „Gründlich“. Ein leeres Feld nimmt den Wert von „Ausgewogen“, wenn dort einer steht."
+        },
+        {
+          "key": "chatPolicy.field.max_turns",
+          "label": {
+            "en": "Most turns of the model",
+            "de": "Höchstens Runden des Modells"
+          },
+          "en": "How many rounds the model may take when it checks something with tools for an answer, from 1 to 100.",
+          "de": "Wie viele Runden das Modell haben darf, wenn es für eine Antwort etwas mit Werkzeugen prüft, von 1 bis 100."
+        },
+        {
+          "key": "chatPolicy.field.max_tool_calls",
+          "label": {
+            "en": "Most tool calls",
+            "de": "Höchstens Werkzeugaufrufe"
+          },
+          "en": "How many tools the model may call for one answer, from 1 to 100. Checks of Windows machines get at least 12.",
+          "de": "Wie viele Werkzeuge das Modell für eine Antwort aufrufen darf, von 1 bis 100. Prüfungen von Windows-Rechnern bekommen mindestens 12."
+        },
+        {
+          "key": "chatPolicy.field.time_budget",
+          "label": {
+            "en": "Most seconds",
+            "de": "Höchstens Sekunden"
+          },
+          "en": "How long a check for one answer may take, from 10 to 1800 seconds. A slower node that steps in keeps its own limits.",
+          "de": "Wie lange eine Prüfung für eine Antwort dauern darf, von 10 bis 1800 Sekunden. Ein langsamerer Node, der einspringt, behält seine eigenen Grenzen."
+        },
+        {
+          "key": "chatPolicy.field.second_look",
+          "label": {
+            "en": "Second look at the answer",
+            "de": "Zweiter Blick auf die Antwort"
+          },
+          "en": "Whether a second model reads each answer again. By the hub's rule that happens only with \"Thorough\".",
+          "de": "Ob ein zweites Modell jede Antwort noch einmal liest. Nach der Regel des Hubs geschieht das nur bei „Gründlich“."
+        },
+        {
+          "key": "chatPolicy.field.recall",
+          "label": {
+            "en": "Look up notes about the person",
+            "de": "Notizen über die Person abrufen"
+          },
+          "en": "Off: no notes from the memory are looked up for an answer, for any user.",
+          "de": "Aus: Für eine Antwort werden keine Notizen aus dem Gedächtnis geholt, bei keinem Nutzer."
+        },
+        {
+          "key": "chatPolicy.field.write_memory",
+          "label": {
+            "en": "Write notes from the conversation",
+            "de": "Notizen aus dem Gespräch schreiben"
+          },
+          "en": "Off: new answers leave no notes in the memory and no summary of the chat, for any user.",
+          "de": "Aus: Neue Antworten hinterlassen keine Notizen im Gedächtnis und keine Zusammenfassung des Chats, bei keinem Nutzer."
+        },
+        {
+          "key": "chatPolicy.field.review",
+          "label": {
+            "en": "Read finished answers again in the background (Nachlese)",
+            "de": "Fertige Antworten im Hintergrund noch einmal lesen (Nachlese)"
+          },
+          "en": "Off: the hub no longer checks after an answer whether its sources say what it claims. No model takes part in that check.",
+          "de": "Aus: Der Hub prüft nach einer Antwort nicht mehr, ob ihre Quellen das Behauptete hergeben. An dieser Prüfung ist kein Modell beteiligt."
+        },
+        {
+          "key": "chatPolicy.field.reactions",
+          "label": {
+            "en": "Answer a plain thanks with an emoji",
+            "de": "Ein schlichtes Danke mit einem Emoji beantworten"
+          },
+          "en": "On: a plain \"thanks\" gets an emoji instead of a written answer. By the hub's rule, the single value \"reactions_enabled\" decides.",
+          "de": "An: Ein schlichtes „Danke“ bekommt ein Emoji statt einer geschriebenen Antwort. Nach der Regel des Hubs entscheidet der Einzelwert „reactions_enabled“."
+        },
+        {
+          "key": "chatPolicy.field.node",
+          "label": {
+            "en": "Machine that makes the answers",
+            "de": "Node, der die Antworten macht"
+          },
+          "en": "The name of the node for answers. It counts only if neither a row of the table nor a house model decides. The name is not checked.",
+          "de": "Der Name des Nodes für Antworten. Er gilt nur, wenn weder eine Zeile der Tabelle noch ein Hausmodell entscheidet. Der Name wird nicht geprüft."
+        },
+        {
+          "key": "chatPolicy.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the whole form, for all users. It counts from the next answer on.",
+          "de": "Speichert das ganze Formular, für alle Nutzer. Es gilt ab der nächsten Antwort."
+        },
+        {
+          "key": "chatPolicy.reset",
+          "label": {
+            "en": "Back to the hub's rules",
+            "de": "Zurück zu den Regeln des Hubs"
+          },
+          "en": "Empties the whole form and saves that at once, without a question. There is no way back.",
+          "de": "Leert das ganze Formular und speichert das sofort, ohne Rückfrage. Einen Weg zurück gibt es nicht."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Parameters: single values",
+        "de": "Parameter: einzelne Werte"
+      },
+      "controls": [
+        {
+          "key": "params.on",
+          "label": {
+            "en": "on",
+            "de": "an"
+          },
+          "en": "The value is switched on. A click on the tick changes it; it counts once you save in the bar at the bottom.",
+          "de": "Der Wert ist eingeschaltet. Ein Klick auf den Haken ändert ihn; es gilt, sobald du unten in der Leiste speicherst."
+        },
+        {
+          "key": "params.off",
+          "label": {
+            "en": "off",
+            "de": "aus"
+          },
+          "en": "The value is switched off. A click on the tick changes it; it counts once you save in the bar at the bottom.",
+          "de": "Der Wert ist ausgeschaltet. Ein Klick auf den Haken ändert ihn; es gilt, sobald du unten in der Leiste speicherst."
+        },
+        {
+          "key": "params.reset",
+          "label": {
+            "en": "Back to default",
+            "de": "Zurück zum Standard"
+          },
+          "en": "Puts this one value back at once, without a question and without \"Save\". The default is what the hub was started with.",
+          "de": "Setzt diesen einen Wert sofort zurück, ohne Rückfrage und ohne „Speichern“. Standard ist, womit der Hub gestartet wurde."
+        },
+        {
+          "key": "params.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves every value you changed. If one is not a number or not valid JSON, nothing is saved; one outside its range is refused alone.",
+          "de": "Speichert jeden Wert, den du geändert hast. Ist einer keine Zahl oder kein gültiges JSON, wird nichts gespeichert; einer außerhalb seines Bereichs wird allein abgelehnt."
+        },
+        {
+          "key": "params.discard",
+          "label": {
+            "en": "Discard",
+            "de": "Verwerfen"
+          },
+          "en": "Drops all changes you have not saved, without a question.",
+          "de": "Verwirft ohne Rückfrage alle Änderungen, die du nicht gespeichert hast."
+        },
+        {
+          "key": "params.preset.label",
+          "label": {
+            "en": "Preset (JSON)",
+            "de": "Voreinstellung (JSON)"
+          },
+          "en": "The text of a preset. Paste one here to put it back; \"Show preset\" overwrites what stands here.",
+          "de": "Der Text einer Voreinstellung. Füge hier eine ein, um sie zurückzuholen; „Voreinstellung anzeigen“ überschreibt, was hier steht."
+        },
+        {
+          "key": "params.preset.export",
+          "label": {
+            "en": "Show preset",
+            "de": "Voreinstellung anzeigen"
+          },
+          "en": "Writes the values that differ from the default into the field, so you can copy and keep them.",
+          "de": "Schreibt die Werte, die vom Standard abweichen, in das Feld, damit du sie kopieren und aufheben kannst."
+        },
+        {
+          "key": "params.preset.apply",
+          "label": {
+            "en": "Apply preset",
+            "de": "Voreinstellung einspielen"
+          },
+          "en": "Sets the values of the preset at once, without a question. Values it does not name stay as they are. If one is refused, none is set.",
+          "de": "Setzt die Werte der Voreinstellung sofort, ohne Rückfrage. Werte, die sie nicht nennt, bleiben. Wird einer abgelehnt, wird keiner gesetzt."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Flows: the blocks",
+        "de": "Flows: die Blöcke"
+      },
+      "picture": {
+        "name": "flow",
+        "shows": {
+          "en": "A flow and its blocks.",
+          "de": "Ein Flow und seine Blöcke."
+        }
+      },
+      "controls": [
+        {
+          "key": "blocksPage.runInstead",
+          "label": {
+            "en": "Runs",
+            "de": "Es läuft"
+          },
+          "en": "Which flow the hub really runs for this task: the one it brings, or a saved copy that fits. It counts from the next run on. Only four flows have this choice.",
+          "de": "Welchen Flow der Hub für diese Aufgabe wirklich ausführt: den mitgelieferten oder eine gespeicherte Kopie, die passt. Es gilt ab dem nächsten Lauf. Nur vier Flows haben diese Wahl."
+        },
+        {
+          "key": "blocksPage.add",
+          "label": {
+            "en": "Add block: {{kind}}",
+            "de": "Block hinzufügen: {{kind}}"
+          },
+          "en": "Adds a block of this kind after the selected one, or at the end. You can also drag it to its place. It changes only the text on this page until you save.",
+          "de": "Fügt einen Block dieser Art nach dem gewählten ein, sonst am Ende. Du kannst ihn auch an seine Stelle ziehen. Bis zum Speichern ändert sich nur der Text auf dieser Seite."
+        },
+        {
+          "key": "blocksPage.moveUp",
+          "label": {
+            "en": "Up",
+            "de": "Hoch"
+          },
+          "en": "Moves the selected block one place up. It is refused if the block would then read something that is not written yet.",
+          "de": "Rückt den gewählten Block einen Platz nach oben. Es wird abgelehnt, wenn er dann etwas läse, das noch nicht geschrieben ist."
+        },
+        {
+          "key": "blocksPage.moveDown",
+          "label": {
+            "en": "Down",
+            "de": "Runter"
+          },
+          "en": "Moves the selected block one place down. It is refused if another block needs its result before that.",
+          "de": "Rückt den gewählten Block einen Platz nach unten. Es wird abgelehnt, wenn ein anderer Block sein Ergebnis vorher braucht."
+        },
+        {
+          "key": "blocksPage.indent",
+          "label": {
+            "en": "Into the block before",
+            "de": "In den Block davor"
+          },
+          "en": "Puts the selected block at the end of the block before it, for example into a loop. That one must be able to hold blocks.",
+          "de": "Steckt den gewählten Block ans Ende des Blocks davor, etwa in eine Schleife. Der muss Blöcke enthalten können."
+        },
+        {
+          "key": "blocksPage.outdent",
+          "label": {
+            "en": "Out of its block",
+            "de": "Aus seinem Block heraus"
+          },
+          "en": "Takes the selected block out of the loop or branch it is in and puts it right after that.",
+          "de": "Holt den gewählten Block aus der Schleife oder dem Zweig, in dem er steckt, und setzt ihn direkt dahinter."
+        },
+        {
+          "key": "blocksPage.duplicate",
+          "label": {
+            "en": "Duplicate",
+            "de": "Verdoppeln"
+          },
+          "en": "Puts a copy right after the selected block. The copy writes its result under a new name.",
+          "de": "Setzt eine Kopie direkt hinter den gewählten Block. Die Kopie schreibt ihr Ergebnis unter einem neuen Namen."
+        },
+        {
+          "key": "blocksPage.remove",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "Removes the selected block with everything in it. It is refused if another block needs its result. \"Undo\" brings it back.",
+          "de": "Entfernt den gewählten Block mit allem darin. Es wird abgelehnt, wenn ein anderer Block sein Ergebnis braucht. „Rückgängig“ holt ihn zurück."
+        },
+        {
+          "key": "blocksPage.undo",
+          "label": {
+            "en": "Undo",
+            "de": "Rückgängig"
+          },
+          "en": "Undoes the last change made with the blocks, up to 50 of them. What you typed into the source after that is lost with it.",
+          "de": "Nimmt die letzte Änderung an den Blöcken zurück, bis zu 50 davon. Was du danach in den Quelltext getippt hast, geht dabei verloren."
+        },
+        {
+          "key": "blocksPage.field.askAs",
+          "label": {
+            "en": "Answers as",
+            "de": "Antwortet als"
+          },
+          "en": "Whether the model's answer is one text or a list of texts, which a later block can go through one by one.",
+          "de": "Ob die Antwort des Modells ein Text ist oder eine Liste von Texten, die ein späterer Block einzeln durchgehen kann."
+        },
+        {
+          "key": "blocksPage.field.rank",
+          "label": {
+            "en": "Rank",
+            "de": "Rang"
+          },
+          "en": "How the block picks its model: the best, fastest, largest, a loaded one, or the best rated in the bench. Not set, it is \"best\".",
+          "de": "Wonach der Block sein Modell wählt: das beste, schnellste, größte, ein geladenes oder das im Bench am besten bewertete. Nicht gesetzt heißt „best“."
+        },
+        {
+          "key": "blocksPage.field.suite",
+          "label": {
+            "en": "Suite",
+            "de": "Suite"
+          },
+          "en": "The bench test whose rating decides. The field is there only for the rank \"rated\". Not set, short answers count.",
+          "de": "Der Bench-Test, dessen Bewertung entscheidet. Das Feld gibt es nur beim Rang „rated“. Nicht gesetzt zählen kurze Antworten."
+        },
+        {
+          "key": "blocksPage.field.fixed",
+          "label": {
+            "en": "Fixed model",
+            "de": "Festes Modell"
+          },
+          "en": "The name of one model this block always uses. Empty, the rank decides.",
+          "de": "Der Name eines Modells, das dieser Block immer nimmt. Leer entscheidet der Rang."
+        },
+        {
+          "key": "blocksPage.field.exclusive",
+          "label": {
+            "en": "Alone on the card (unload the others first)",
+            "de": "Allein auf der Karte (die anderen vorher entladen)"
+          },
+          "en": "The other models on the node are unloaded before this block runs. If a node already has the model loaded or is empty, that one is taken.",
+          "de": "Vor diesem Block werden die anderen Modelle auf dem Node entladen. Hat ein Node das Modell schon geladen oder ist er leer, wird der genommen."
+        },
+        {
+          "key": "blocksPage.hookFrame",
+          "label": {
+            "en": "as the frame says",
+            "de": "wie der Rahmen sagt"
+          },
+          "en": "A number for this agent block, for example how often the same call may come before the run ends. Empty, the usual rule for its application counts.",
+          "de": "Eine Zahl für diesen Agenten-Block, etwa wie oft derselbe Aufruf kommen darf, bevor der Lauf endet. Leer gilt die übliche Regel seiner Anwendung."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Flows: source, saving and running",
+        "de": "Flows: Quelltext, Speichern und Ausführen"
+      },
+      "controls": [
+        {
+          "key": "blocksPage.source",
+          "label": {
+            "en": "Source",
+            "de": "Quelltext"
+          },
+          "en": "The same flow as text. What you change here changes the blocks above and the other way round. Choosing another flow drops unsaved changes without a question.",
+          "de": "Derselbe Flow als Text. Was du hier änderst, ändert die Blöcke oben und umgekehrt. Wählst du einen anderen Flow, gehen ungespeicherte Änderungen ohne Rückfrage verloren."
+        },
+        {
+          "key": "blocksPage.validate",
+          "label": {
+            "en": "Check",
+            "de": "Prüfen"
+          },
+          "en": "Asks the hub whether the flow could run, and names the first mistake. Nothing is saved or started.",
+          "de": "Fragt den Hub, ob der Flow laufen könnte, und nennt den ersten Fehler. Gespeichert oder gestartet wird nichts."
+        },
+        {
+          "key": "blocksPage.saveAs",
+          "label": {
+            "en": "Save as",
+            "de": "Speichern als"
+          },
+          "en": "The name to save under. The name of a saved flow overwrites it without a question; the name of one that comes with the hub is refused.",
+          "de": "Der Name zum Speichern. Der Name eines gespeicherten Flows überschreibt ihn ohne Rückfrage; der eines mitgelieferten wird abgelehnt."
+        },
+        {
+          "key": "blocksPage.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the flow if it is valid; there is room for 50. If the hub runs this copy for a task, the change counts from the next run on.",
+          "de": "Speichert den Flow, wenn er gültig ist; Platz ist für 50. Führt der Hub diese Kopie für eine Aufgabe aus, gilt die Änderung ab dem nächsten Lauf."
+        },
+        {
+          "key": "blocksPage.delete",
+          "label": {
+            "en": "Delete",
+            "de": "Löschen"
+          },
+          "en": "Deletes a flow saved here for good, without a question. While the hub runs it for a task, that is refused.",
+          "de": "Löscht einen hier gespeicherten Flow endgültig und ohne Rückfrage. Solange der Hub ihn für eine Aufgabe ausführt, wird das abgelehnt."
+        },
+        {
+          "key": "blocksPage.start",
+          "label": {
+            "en": "Start",
+            "de": "Starten"
+          },
+          "en": "Runs the flow as it stands on this page, also unsaved, for real: with your rights, on the nodes, and a report is filed if the flow says so.",
+          "de": "Führt den Flow so aus, wie er auf dieser Seite steht, auch ungespeichert, und zwar wirklich: mit deinen Rechten, auf den Nodes, und ein Bericht wird abgelegt, wenn der Flow das vorsieht."
+        },
+        {
+          "key": "blocksPage.stop",
+          "label": {
+            "en": "Stop",
+            "de": "Anhalten"
+          },
+          "en": "Ends this run. What it has filed until then stays.",
+          "de": "Beendet diesen Lauf. Was er bis dahin abgelegt hat, bleibt."
+        }
+      ]
     }
   ],
   "left_out": {
@@ -1305,6 +2267,7 @@
     "instructions.proposals.done": "elsewhere",
     "instructions.proposals.accept": "elsewhere",
     "instructions.proposals.edit": "elsewhere",
-    "instructions.proposals.reject": "elsewhere"
+    "instructions.proposals.reject": "elsewhere",
+    "pools.probing": "obvious"
   }
 }
