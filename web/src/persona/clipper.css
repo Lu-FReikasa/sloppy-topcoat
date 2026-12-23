@@ -627,6 +627,10 @@ html.tc-herald body {
   border: 2px solid #16191d;
   border-radius: 0;
 }
+/* the hint follows the ink of this box, whose cream ground is the same in every look */
+.clipper-mini-ask textarea::placeholder {
+  color: color-mix(in srgb, currentColor 75%, transparent);
+}
 .clipper-mini-ask button {
   padding: 2px 8px;
   font: inherit;
