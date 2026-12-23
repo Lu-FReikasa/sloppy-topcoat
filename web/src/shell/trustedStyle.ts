@@ -96,6 +96,9 @@ export function colours(c: Palette): string {
 .trusted .warn-text {
   color: ${c.warn};
 }
+.trusted .ok-text {
+  color: ${c.ok};
+}
 .trusted .badge-guide-done {
   color: ${c.ok};
 }
