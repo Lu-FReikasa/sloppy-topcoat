@@ -147,19 +147,29 @@ export function TrashPage({
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
             />
+            {/* not a closed list: it would cut the choice on a narrow screen */}
             {purging.kind === "project" && (
-              <label>
-                {t("project.purgeMode")}
-                <select
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value as ProjectPurgeMode)}
-                >
-                  <option value="keep_timeline">{t("project.purgeKeep")}</option>
-                  <option value="remove_everything">
-                    {t("project.purgeAll")}
-                  </option>
-                </select>
-              </label>
+              <fieldset>
+                <legend>{t("project.purgeMode")}</legend>
+                <label className="check">
+                  <input
+                    type="radio"
+                    name="purge-mode"
+                    checked={mode === "keep_timeline"}
+                    onChange={() => setMode("keep_timeline")}
+                  />
+                  {t("project.purgeKeep")}
+                </label>
+                <label className="check">
+                  <input
+                    type="radio"
+                    name="purge-mode"
+                    checked={mode === "remove_everything"}
+                    onChange={() => setMode("remove_everything")}
+                  />
+                  {t("project.purgeAll")}
+                </label>
+              </fieldset>
             )}
             <div className="dialog-actions">
               <button type="submit" disabled={typed !== purging.title}>
