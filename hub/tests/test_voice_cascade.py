@@ -49,13 +49,24 @@ def test_a_request_that_begins_like_it_is_no_wish_for_silence(said: str) -> None
 def test_small_talk_is_only_greetings_and_thanks_never_a_yes() -> None:
     assert all(
         small_talk(s)
-        for s in ("Hallo!", "Hallo, wie geht es dir heute?", "Vielen Dank", "good morning")
+        for s in (
+            "Guten Morgen",
+            "Bis morgen",
+            "Wie geht's?",
+            "Hallo!",
+            "Hallo, wie geht es dir heute?",
+            "Vielen Dank",
+            "good morning",
+        )
     )
     for said in (
         "Ja bitte.",
         "ja",
         "Hallo, wie spät ist es?",
         "danke, und was steht morgen an",
+        "Und morgen?",
+        "Und heute Abend?",
+        "Geht es?",
         "",
     ):
         assert not small_talk(said)
@@ -216,6 +227,23 @@ def test_an_echo_and_a_hum_let_the_voice_go_on_and_two_echoes_end_the_pausing() 
     run(talk, script)
     assert talk.routes == ["agent", "backchannel", "echo", "echo", "echo"]
     assert talk.said == ["Was steht an?"] and talk.stopped == []
+
+
+def test_an_echo_that_the_pause_cut_short_is_not_the_person() -> None:
+    line = "Capo drei wäre auch möglich, soll ich das ändern?"
+    talk = Talk({"Welcher Capo?": said_whole(line), "Nein, vier": said_whole("Gut.")}, seconds=30.0)
+
+    async def script() -> None:
+        await talk.person("Welcher Capo?")
+        await until(lambda: bool(talk.outs))
+        await talk.person("Capo drei", ms=600)  # what the held player let through
+        assert talk.actions == ["pause", "resume"] and talk.stopped == []
+        await talk.person("Nein, vier", ms=600)
+        await until(lambda: len(talk.outs) == 2)
+
+    run(talk, script)
+    assert talk.routes == ["agent", "echo", "agent"]
+    assert talk.said == ["Welcher Capo?", "Nein, vier"]
 
 
 def test_stop_only_silences_and_asks_nobody() -> None:
@@ -454,6 +482,12 @@ def test_a_talk_wakes_the_sleeping_node_that_listens_and_speaks(
             assert wake.sent
 
         eventually(woken)
+        packets = len(wake.sent)
+        with opened(cascade) as other:  # a second tap while the node wakes: refused at once
+            other.receive_json()
+            other.send_text(json.dumps({**live, "id": "l2"}))
+            assert messages_until(other, "live_ended")[-1]["error"]["code"] == "busy"
+        assert len(wake.sent) == packets
         second = connect(node_id, key)
         second.inventory = inventory
         second.handshake()

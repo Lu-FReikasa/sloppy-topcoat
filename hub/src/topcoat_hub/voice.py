@@ -171,11 +171,13 @@ class VoiceService:
         self.live: dict[str, LiveDialogue | CascadeDialogue] = {}
         # who answers (main wires the live setting ``voice_route``)
         self.route: Callable[[], str] = lambda: HOLD
-        # stop the answer that is being written into a message (main wires chat_runs)
         # wakes a sleeping node: (node id, what for) -> packets sent (main wires wake.demand_waker)
         self.waker: Callable[[uuid.UUID, str], Awaitable[int]] | None = None
         self.wake_timeout: Callable[[], float] = lambda: 0.0
+        # stop the answer that is being written into a message (main wires chat_runs)
         self.stop_answer: Callable[[uuid.UUID, int], Awaitable[Any]] | None = None
+        # talks of the route ``cascade`` that are starting (they may wait for a node to wake)
+        self._starting: set[str] = set()
         self._watchers: set[asyncio.Task[None]] = set()
         # the text agent of the chat for the live voice (#253): (user, conversation, utterance) ->
         # its answer as events (main wires api/chat.voice_turn); None = Haru answers everything
@@ -438,7 +440,7 @@ class VoiceService:
         if not MIN_RATE <= rate <= MAX_RATE:
             raise DialogueError("invalid_input", "the sample rate is out of range")
         key = caller_key(caller, conversation_id)
-        if key in self.live:
+        if key in self.live or key in self._starting:
             raise DialogueError("busy", "this conversation already has a live dialogue")
         if conversation_id is not None and not incognito:
             async with self.sessionmaker() as db:
@@ -447,10 +449,14 @@ class VoiceService:
         if self.route() == CASCADE:
             wires = Wires(on_said, on_agent_audio, on_agent_answer, on_playback, on_diag)
             chat_id = None if incognito else conversation_id
-            talk = await start_cascade(self, caller, user, chat_id, rate, language, wires)
-            if key in self.live:  # another one began while this one looked for its nodes
+            if key in self.live or key in self._starting:  # one began since the look above
                 raise DialogueError("busy", "this conversation already has a live dialogue")
-            self._keep(key, talk)
+            self._starting.add(key)
+            try:
+                talk = await start_cascade(self, caller, user, chat_id, rate, language, wires)
+                self._keep(key, talk)
+            finally:
+                self._starting.discard(key)
             return talk
         node_id = await self._node(caller, DIALOGUE)
         session = self.tools.sessions.get(node_id) if node_id is not None else None

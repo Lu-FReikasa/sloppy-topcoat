@@ -29,6 +29,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
 from topcoat_hub.secretary import OrderStore
@@ -189,12 +190,6 @@ _SMALL_TALK_CORE = frozenset(
         "hey",
         "moin",
         "servus",
-        "morgen",
-        "abend",
-        "nacht",
-        "geht",
-        "geht's",
-        "gehts",
         "danke",
         "dankeschön",
         "dank",
@@ -206,10 +201,6 @@ _SMALL_TALK_CORE = frozenset(
         "prima",
         "cool",
         "hello",
-        "morning",
-        "evening",
-        "night",
-        "doing",
         "thanks",
         "thank",
         "bye",
@@ -218,6 +209,9 @@ _SMALL_TALK_CORE = frozenset(
         "nice",
     ]
 )
+# a time of day is a greeting only right after one of these: "und morgen?" asks for something
+_TIMES = frozenset(["morgen", "tag", "abend", "nacht", "morning", "evening", "night"])
+_BEFORE_TIMES = frozenset(["guten", "gute", "good", "bis"])
 MAX_SMALL_TALK_WORDS = 7
 
 
@@ -230,7 +224,14 @@ def small_talk(text: str) -> bool:
     said = [w.casefold() for w in re.findall(r"[^\W_]+(?:'[^\W_]+)?", text)]
     if not said or len(said) > MAX_SMALL_TALK_WORDS:
         return False
-    return all(w in _SMALL_TALK for w in said) and any(w in _SMALL_TALK_CORE for w in said)
+    if not all(w in _SMALL_TALK for w in said):
+        return False
+    greets = [b in _BEFORE_TIMES for b, w in pairwise(["", *said]) if w in _TIMES]
+    if not all(greets):
+        return False
+    pairs = set(pairwise(said))
+    how = {("wie", "geht"), ("wie", "geht's"), ("wie", "gehts"), ("you", "doing")}
+    return bool(greets or pairs & how) or any(w in _SMALL_TALK_CORE for w in said)
 
 
 def backchannel(text: str) -> bool:
@@ -250,6 +251,13 @@ def echo_of(text: str, spoken: list[str]) -> bool:
         return False
     own = set(_words(" ".join(spoken)))
     return sum(1 for w in said if w in own) / len(said) >= ECHO_SHARE
+
+
+def part_of(text: str, piece: str) -> bool:
+    """Whether a transcript of one or two words stands like that in what the voice is saying."""
+    said, own = _words(text), _words(piece)
+    n = len(said)
+    return 0 < n < ECHO_WORDS and any(own[i : i + n] == said for i in range(len(own) - n + 1))
 
 
 NOTE = {
@@ -498,6 +506,10 @@ class CascadeDialogue:
         if began < until + ECHO_TAIL and echo_of(text, spoken):
             return "echo"
         over = began < until - OVERLAP_SLACK
+        # holding the player cuts an echo off after a word or two. Taken as the person's words, the
+        # voice would interrupt itself and ask itself for things (D15)
+        if over and speaker is not None and part_of(text, speaker.saying(began)):
+            return "echo"
         asked = bool(spoken) and spoken[-1].rstrip().endswith("?") and not thinking
         hums = all(w in _HUMS for w in _words(text))
         if backchannel(text) and (over or thinking or hums) and not asked:
