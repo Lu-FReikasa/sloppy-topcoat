@@ -1357,6 +1357,7 @@
       "block_agent_wait_seconds": "Sekunden, die ein Agentenblock auf einen freien Agentenlauf der Person wartet, bevor er mit no_place scheitert.",
       "voice_background_after_seconds": "Sekunden, die die Live-Stimme auf den ersten Satz einer Antwort wartet; danach läuft die Antwort im Hintergrund weiter und wird angesagt, wenn sie fertig ist (0 = immer warten).",
       "voice_route_hold_ms": "Millisekunden, die die Live-Stimme die Antwort des Sprachmodells zurückhält, während sie entscheidet, ob der Agent die Äußerung übernimmt (0 = nicht zurückhalten: beide können antworten).",
+      "voice_route": "Wer im Live-Gespräch antwortet: der Assistent allein (cascade) oder ein Sprachmodell, das mitredet und Fragen an ihn weitergibt (hold).",
       "voice_pause_ms": "Millisekunden Stille, nach denen eine Äußerung der Person in der Live-Stimme zu Ende ist.",
       "voice_pronunciation": "Englische Computerwörter (Backup, Terabyte, Cache) für eine deutsche Piper-Stimme so umschreiben, dass sie richtig ausgesprochen werden. Im Chat bleibt die normale Schreibweise."
     },
@@ -5142,9 +5143,9 @@
     "live": {
       "label": "Live",
       "start": "Live-Gespräch beginnen",
-      "startHint": "Live mit dem Sprachmodell reden: ihr könnt beide gleichzeitig sprechen",
+      "startHint": "Live mit dem Assistenten reden: Sprich jederzeit, auch in seine Antwort hinein",
       "stop": "Live-Gespräch beenden",
-      "headphones": "Live: nimm wenn möglich Kopfhörer, das Modell hört auch deine Lautsprecher.",
+      "headphones": "Live: Nimm wenn möglich Kopfhörer, das Mikrofon hört auch deine Lautsprecher.",
       "state": {
         "connecting": "Das Live-Gespräch startet …",
         "on": "Das Live-Gespräch läuft"
@@ -5187,8 +5188,8 @@
       "you": "Du",
       "talk": "Sprechen",
       "stop": "Beenden",
-      "unavailable": "Gerade hält kein Node Live-Gespräche für dich: Dafür braucht es einen Node mit eingeschaltetem Sprachmodell.",
-      "ready": "Drück Sprechen und leg los. Ihr könnt beide gleichzeitig reden.",
+      "unavailable": "Gerade hält kein Node Live-Gespräche für dich: Dafür braucht es einen Node, auf dem Sprache eingeschaltet ist.",
+      "ready": "Drück Sprechen und leg los. Du kannst jederzeit dazwischenreden.",
       "startHint": "Drück Sprechen: Ein neues Sprachgespräch mit der Persona oben beginnt.",
       "speaker": {
         "you": "Du sprichst",
