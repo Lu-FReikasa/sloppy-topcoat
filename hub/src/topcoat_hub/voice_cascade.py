@@ -525,7 +525,7 @@ class CascadeDialogue:
             await self._resume()
             return await self._report("utterance", n=self.utterances, route="unread")
         read_ms = int((self.clock() - started) * 1000)
-        route = self._route(text, began)
+        route = self._route(text, began, ended_at)
         if route == "echo":
             self.echoes += 1
         if route in ("agent", "quiet"):
@@ -538,14 +538,15 @@ class CascadeDialogue:
         await self.on_said("person", text)
         self._start(text, ended_at)
 
-    def _route(self, text: str, began: float) -> str:
+    def _route(self, text: str, began: float, ended: float) -> str:
         """What becomes of an utterance: ``agent``, ``quiet`` (the person wants silence), or why it
         is passed over: ``artefact``, ``echo``, ``backchannel``."""
         if artefact(text):
             return "artefact"
-        until = self.floor.until
+        until, last = self.floor.until, ended - LAST_SOUND
         if self._paused_at is not None:  # the voice stands still since then
             until += self.clock() - self._paused_at
+            last = min(last, self._paused_at)
         thinking = self._turn is not None and not self._turn.done()
         if wants_quiet(text) and (thinking or began < until + ECHO_TAIL):
             return "quiet"
@@ -554,8 +555,8 @@ class CascadeDialogue:
         if began < until + ECHO_TAIL and echo_of(text, spoken):
             return "echo"
         over = began < until - OVERLAP_SLACK
-        # one or two words are compared with the sentence that is playing
-        if began < until and speaker is not None and part_of(text, speaker.saying(began)):
+        # one or two words are compared with every sentence that played during the utterance
+        if began < until and speaker is not None and part_of(text, speaker.saying(began, last)):
             return "echo"
         asked = bool(spoken) and spoken[-1].rstrip().endswith("?") and not thinking
         hums = all(w in _HUMS for w in _words(text))

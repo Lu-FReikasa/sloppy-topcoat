@@ -273,9 +273,32 @@ def test_the_last_words_of_a_sentence_are_compared_until_it_ends() -> None:
         await talk.person("Wie viele?")
         await until(lambda: bool(talk.outs))
         end = talk.floor.until
-        assert talk.dialogue._route("4 Aufgaben", end - 0.3) == "echo"
-        assert talk.dialogue._route("5 Aufgaben", end - 0.3) == "agent"
-        assert talk.dialogue._route("4 Aufgaben", end + 0.1) == "agent"
+        assert talk.dialogue._route("4 Aufgaben", end - 0.3, end + 1.0) == "echo"
+        assert talk.dialogue._route("5 Aufgaben", end - 0.3, end + 1.0) == "agent"
+        assert talk.dialogue._route("4 Aufgaben", end + 0.1, end + 1.0) == "agent"
+
+    run(talk, script)
+
+
+def test_a_few_words_are_compared_with_every_sentence_that_played_meanwhile() -> None:
+    lines = ["Das Lied steht in G-Dur.", "Es hat vier Strophen.", "Möglich wäre Capo drei."]
+    talk = Talk({"Welcher Capo?": said_whole(*lines)}, seconds=10.0)
+
+    async def script() -> None:
+        await talk.person("Welcher Capo?")
+        await until(lambda: bool(talk.outs))
+        began = talk.floor.until - 30.0
+        route = talk.dialogue._route
+        assert route("Capo 3", began, began + 28.0) == "echo"
+        assert route("4 Strophen", began, began + 28.0) == "echo"
+        assert route("Capo 5", began, began + 28.0) == "agent"
+        assert route("Capo 3", began, began + 15.0) == "agent"  # not said yet
+        assert route("Capo 3", began + 21.0, began + 23.0) == "echo"
+        assert route("4 Strophen", began + 21.0, began + 23.0) == "agent"  # said before
+        # a player that is held says nothing more
+        talk.dialogue._paused_at = began + 5.0
+        assert route("Capo 3", began + 4.0, began + 28.0) == "agent"
+        talk.dialogue._paused_at = None
 
     run(talk, script)
 
