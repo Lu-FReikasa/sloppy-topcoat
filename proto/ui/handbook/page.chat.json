@@ -1,8 +1,8 @@
 {
   "view": "page.chat",
   "about": {
-    "en": "The conversation with an assistant: ask, let it look at your machines, notes and sheets, and decide on what it proposes. The window opens on a new chat, which is made only with your first message. The open conversations stand at the side of Start; older ones are in the archive. An answer goes on being written when you close the window. The cards that wait for a decision work as on the Overview and are described there.",
-    "de": "Das Gespräch mit einem Assistenten: frag, lass ihn deine Rechner, Notizen und Sheets ansehen und entscheide, was er vorschlägt. Das Fenster öffnet sich mit einem neuen Chat; angelegt wird er erst mit deiner ersten Nachricht. Die offenen Gespräche stehen am Rand von Start, ältere im Archiv. Eine Antwort wird weitergeschrieben, auch wenn du das Fenster schließt. Karten, die auf eine Entscheidung warten, funktionieren wie auf der Übersicht und sind dort beschrieben."
+    "en": "The conversation with an assistant: ask, let it look at your machines, notes and sheets, and decide on what it proposes. The window opens on a new chat, which is made only with your first message. The archive has every conversation; with windows, as in the overlay, the open ones also stand at the side of Start. An answer goes on being written when you close the window. The cards that wait for a decision work as on the Overview and are described there.",
+    "de": "Das Gespräch mit einem Assistenten: frag, lass ihn deine Rechner, Notizen und Sheets ansehen und entscheide, was er vorschlägt. Das Fenster öffnet sich mit einem neuen Chat; angelegt wird er erst mit deiner ersten Nachricht. Im Archiv stehen alle Gespräche; mit Fenstern, wie im Overlay, stehen die offenen auch am Rand von Start. Eine Antwort wird weitergeschrieben, auch wenn du das Fenster schließt. Karten, die auf eine Entscheidung warten, funktionieren wie auf der Übersicht und sind dort beschrieben."
   },
   "picture": {
     "name": "chat",
@@ -51,8 +51,8 @@
             "en": "Hold to talk",
             "de": "Gedrückt halten zum Sprechen"
           },
-          "en": "Records while you hold it (or Ctrl+Space). Letting go sends what you said at once, without showing it first; Esc drops it. One recording may take about a minute.",
-          "de": "Nimmt auf, solange du die Taste (oder Strg+Leertaste) hältst. Beim Loslassen geht das Gesagte sofort ab, ohne dass du es vorher siehst; Esc verwirft es. Eine Aufnahme darf etwa eine Minute dauern."
+          "en": "Records while you hold it (or Ctrl+Space). Letting go sends what you said at once, without showing it first; in the browser, Esc drops it. One recording may take about a minute.",
+          "de": "Nimmt auf, solange du die Taste (oder Strg+Leertaste) hältst. Beim Loslassen geht das Gesagte sofort ab, ohne dass du es vorher siehst; im Browser verwirft Esc die Aufnahme. Eine Aufnahme darf etwa eine Minute dauern."
         },
         {
           "key": "voice.live.label",
@@ -130,8 +130,8 @@
             "en": "Check",
             "de": "Prüfen"
           },
-          "en": "Has this answer checked: a model reads it again, and where it fits, Research looks up claims or Administration looks at the machines. Every part of the check only reads.",
-          "de": "Lässt diese Antwort prüfen: Ein Modell liest sie noch einmal, und wo es passt, schlägt die Recherche Behauptungen nach oder die Verwaltung sieht auf den Rechnern nach. Jeder Teil der Prüfung liest nur."
+          "en": "Has this answer checked: a model reads it again, and where it fits, Research looks claims up, Administration looks at the machines or Development at what went wrong. The check only reads.",
+          "de": "Lässt diese Antwort prüfen: Ein Modell liest sie noch einmal, und wo es passt, schlägt die Recherche Behauptungen nach, sieht die Verwaltung auf den Rechnern nach oder untersucht die Entwicklung, was schiefging. Die Prüfung liest nur."
         },
         {
           "key": "talk.evidence.open",
@@ -139,8 +139,8 @@
             "en": "Show the sources of this answer",
             "de": "Quellen dieser Antwort anzeigen"
           },
-          "en": "Unfolds what the answer rests on and what the second look said about it. A mark stands there only when there is something to say.",
-          "de": "Klappt auf, worauf sich die Antwort stützt und was die Zweitprüfung dazu gesagt hat. Die Marke steht nur da, wenn es etwas zu sagen gibt."
+          "en": "Shown when there is a second look or another node stepped in: unfolds that, and the notes of the memory the answer used.",
+          "de": "Steht da, wenn es eine Zweitprüfung gibt oder ein anderer Node eingesprungen ist: klappt das auf, dazu die Notizen aus dem Gedächtnis, die die Antwort genutzt hat."
         },
         {
           "key": "review.ok",
@@ -404,8 +404,8 @@
             "en": "File…",
             "de": "Ablegen …"
           },
-          "en": "Lets you choose the case for a question and answer that are filed nowhere yet.",
-          "de": "Lässt dich die Akte für eine Frage und Antwort wählen, die noch nirgends abgelegt sind."
+          "en": "Lets you choose an area or an open case for a question and answer that are filed nowhere.",
+          "de": "Lässt dich eine Ablage oder eine offene Akte für eine Frage und Antwort wählen, die nirgends abgelegt sind."
         },
         {
           "key": "akten.refile",
@@ -475,7 +475,7 @@
             "en": "Try again",
             "de": "Noch einmal versuchen"
           },
-          "en": "Starts an order that failed once more, from the beginning. Its card in the chat shows how it goes.",
+          "en": "Starts the failed order again, from the beginning. Its card in the chat shows how it goes.",
           "de": "Startet einen gescheiterten Auftrag noch einmal, von vorn. Seine Karte im Chat zeigt, wie es läuft."
         },
         {
