@@ -38,6 +38,9 @@ interface ClientGlobal {
   /** The key asks the overlay to go (a client from 0.1.1 on): the page plays the theme's leaving
    *  and then asks to hide; a page without it is hidden at once. */
   leave?: () => void;
+  /** The client is about to hide the overlay without a leaving (a client after 0.2.2): the page
+   *  paints nothing, so the next arrival does not start with this frame. */
+  conceal?: () => void;
 }
 
 function global(): ClientGlobal | null {
@@ -160,50 +163,88 @@ export function keyLabel(acc: string, t: T): string {
     .join("+");
 }
 
-/** The client's Clipper key and the herald's "open this task": the overlay's page answers both.
- *  A wish that came while the page was loading is taken now. */
+/** What the root shows of the overlay's coming and going: `gone` paints nothing. */
+export type OverlayMark = "arriving" | "leaving" | "gone" | null;
+
+/** Two frames: the empty page is painted before the client hides the window. */
+const PAINTED_MS = 40;
+/** A shown window whose client does not call `onShow` (before 0.1.1) appears after this long. */
+const NO_ARRIVAL_MS = 300;
+
 /** The overlay comes and goes with the theme's motion. `ms()` is the length of the leaving as it
- *  is now (0: it goes at once); `mark` puts the root's class (`arriving`, `leaving` or none). The
- *  leaving class is taken off a moment after the client hid the window, so an older client that
- *  never calls `onShow` cannot show an overlay that stayed faded out. Returns the way to stop. */
-export function installOverlayMotion(
-  ms: () => number,
-  mark: (state: "arriving" | "leaving" | null) => void,
-): () => void {
+ *  is now (0: it goes at once); `mark` puts the root's class. A hidden window keeps the last frame
+ *  it painted and shows it again before any script runs, so the page leaves an empty one behind
+ *  (`gone`) and stays so until the arrival starts. Returns the way to stop. */
+export function installOverlayMotion(ms: () => number, mark: (state: OverlayMark) => void): () => void {
   const c = global();
   if (!c) return () => undefined;
   const timers: number[] = [];
   const later = (fn: () => void, wait: number) => timers.push(window.setTimeout(fn, wait));
+  let now: OverlayMark = null;
+  const set = (state: OverlayMark) => {
+    now = state;
+    mark(state);
+  };
   let going = false;
   const onShow = () => {
     going = false;
     const wait = ms();
-    if (!wait) return mark(null);
-    mark("arriving");
-    later(() => mark(null), wait);
+    if (!wait) return set(null);
+    set("arriving");
+    later(() => {
+      if (now === "arriving") set(null);
+    }, wait);
+  };
+  const hide = () => {
+    clientCommand("hide");
+    later(() => {
+      going = false;
+    }, 150);
   };
   const leave = () => {
     if (going) return;
     going = true;
     const wait = ms();
-    mark(wait ? "leaving" : null);
+    if (!wait) {
+      set(null);
+      return hide();
+    }
+    set("leaving");
     later(() => {
-      clientCommand("hide");
+      if (!going) return; // shown again meanwhile
+      set("gone");
       later(() => {
-        going = false;
-        mark(null);
-      }, 150);
+        if (going) hide();
+      }, PAINTED_MS);
     }, wait);
   };
+  // the client hides the window itself (another program took the focus): no leaving to play
+  const conceal = () => {
+    if (ms()) set("gone");
+  };
+  const back = () => {
+    if (now !== "gone") return;
+    later(() => {
+      if (now === "gone" && !going) set(null);
+    }, NO_ARRIVAL_MS);
+  };
+  window.addEventListener("focus", back);
+  window.addEventListener("pointerdown", back);
   c.onShow = onShow;
   c.leave = leave;
+  c.conceal = conceal;
   return () => {
     timers.forEach((t) => window.clearTimeout(t));
+    window.removeEventListener("focus", back);
+    window.removeEventListener("pointerdown", back);
     if (c.onShow === onShow) delete c.onShow;
     if (c.leave === leave) delete c.leave;
+    if (c.conceal === conceal) delete c.conceal;
   };
 }
 
+/** The client's Clipper key and the herald's "open this task": the overlay's page answers both.
+ *  A wish that came while the page was loading is taken now. */
 export function installClientHandlers(attach: () => void, open: (o: { module: string; props: Record<string, string> }) => void): () => void {
   const c = global();
   if (!c) return () => undefined;

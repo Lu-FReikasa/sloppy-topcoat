@@ -904,6 +904,11 @@
 .dt-root[data-overlay-motion="zoom"].dt-leaving {
   animation: dt-zoom-out var(--dt-ms, 160ms) ease-in forwards;
 }
+/* the hidden overlay leaves an empty frame behind: the window shows its last one when it comes back,
+   before the arrival can start (client.ts, installOverlayMotion) */
+.dt-root.dt-overlay.dt-gone {
+  clip-path: inset(100%);
+}
 /* a window on its way out takes no more clicks */
 .dt-program.dt-closing {
   pointer-events: none;
