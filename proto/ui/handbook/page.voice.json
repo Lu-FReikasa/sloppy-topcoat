@@ -24,8 +24,26 @@
             "en": "Talk",
             "de": "Sprechen"
           },
-          "en": "Opens the microphone and starts the live talk in the open conversation, or in a new one if none is open. Use headphones if you can.",
-          "de": "Öffnet das Mikrofon und beginnt das Live-Gespräch im offenen Gespräch, oder in einem neuen, wenn keins offen ist. Nimm wenn möglich Kopfhörer."
+          "en": "Opens the microphone and starts the live talk in the open conversation, or in a new one. If its node is asleep, you are asked first whether to wake it. Use headphones if you can.",
+          "de": "Öffnet das Mikrofon und beginnt das Live-Gespräch im offenen Gespräch oder in einem neuen. Schläft der Node dafür, wirst du erst gefragt, ob er aufwachen soll. Nimm wenn möglich Kopfhörer."
+        },
+        {
+          "key": "voice.live.wake",
+          "label": {
+            "en": "Wake and start",
+            "de": "Wecken und starten"
+          },
+          "en": "Shown when the node for live talk is asleep: wakes it and starts the talk as soon as it is ready.",
+          "de": "Steht da, wenn der Node für Live-Gespräche schläft: weckt ihn und beginnt das Gespräch, sobald er bereit ist."
+        },
+        {
+          "key": "voice.live.dontWake",
+          "label": {
+            "en": "Not now",
+            "de": "Nicht jetzt"
+          },
+          "en": "Leaves the node asleep; no talk starts. Esc does the same.",
+          "de": "Lässt den Node schlafen; es beginnt kein Gespräch. Esc tut dasselbe."
         },
         {
           "key": "voice.page.stop",
