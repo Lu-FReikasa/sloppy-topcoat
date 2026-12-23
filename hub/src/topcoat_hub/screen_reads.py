@@ -94,9 +94,10 @@ def run_has_network(config: dict[str, Any] | None, capability: str, template: st
 
 # The workshop's scratch copy of a repository is shared by every run (#477, option a): a marked
 # run that changes it leaves code that may carry screen text, and a later unmarked run's test with
-# a network would run that code. The hub keeps a mark per repository (``dev_repos.
-# screen_read_worktree``): ``changed`` (uncommitted changes of a marked run), ``branches`` (work
-# branches a marked run committed to) and ``current`` (the branch the copy is on, when known).
+# a network would run that code. The hub keeps a mark per copy, that is per
+# node and repository name (``dev_worktrees.screen_read``): ``changed`` (uncommitted changes of a
+# marked run), ``branches`` (work branches a marked run committed to) and ``current`` (the branch
+# the copy is on, when known).
 WORKTREE_CHANGES = ("repo.write", "repo.edit", "repo.apply_patch", "repo.commit")
 # the runs of an agent or a program refused on a marked copy when their template has a network
 # (``repo.build_node`` is not: it fetches modules only for the default branch's files, then builds
