@@ -576,8 +576,8 @@ async def start_cascade(
         raise DialogueError("needs_chat", "a live conversation needs a chat it can be written into")
     if wires.play is None or wires.on_answer is None or wires.playback is None:
         raise DialogueError("error", "the client cannot play a live conversation")
-    can = await service.available(caller)
-    if service.answer is None or user is None or not (can.transcribe and can.speak):
+    up = await service.rouse(caller)
+    if service.answer is None or user is None or not up:
         raise DialogueError(
             "no_voice_node",
             "no connected node can listen and speak for you (switch on tools.voice on a node)",
