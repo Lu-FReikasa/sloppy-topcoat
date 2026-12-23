@@ -24,6 +24,7 @@ from topcoat_hub import research_profile, task_titles
 from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.build_info import BUILD
 from topcoat_hub.chat import hub_language
+from topcoat_hub.db import release
 from topcoat_hub.message_tools import _sections
 from topcoat_hub.models import JobRecord, Report
 from topcoat_hub.report_doc import ReportInput, build_document
@@ -354,6 +355,7 @@ async def file_for_task(
             await db.commit()
             return old
         if titler is not None:
+            await release(db)  # only read so far; a model may take minutes to name the report
             try:
                 made = await titler(
                     language, question, data.summary, [title for title, _ in sections]
