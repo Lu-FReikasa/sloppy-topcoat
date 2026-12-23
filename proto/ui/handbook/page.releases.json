@@ -1,7 +1,7 @@
 {
   "view": "page.releases",
   "about": {
-    "en": "Here you build new versions of Topcoat itself and hand them out. A build node does the work and signs nothing. You sign a version for the nodes in this page with your own key; a version of the hub is checked first and then rolled out. Each of these steps is your click. The page works only if releases are set up on the hub.",
+    "en": "Here you build new versions of Topcoat itself and hand them out. A build node does the work and signs nothing. You sign a version for the nodes on this page with your own key; a version of the hub is checked first and then rolled out. Each of these steps is your click. The page works only if releases are set up on the hub.",
     "de": "Hier baust du neue Versionen von Topcoat selbst und gibst sie heraus. Ein Build-Node macht die Arbeit und signiert nichts. Eine Version für die Nodes signierst du auf dieser Seite mit deinem eigenen Schlüssel; eine Version des Hubs wird erst geprüft und dann ausgerollt. Jeder dieser Schritte ist dein Klick. Die Seite arbeitet nur, wenn Releases auf dem Hub eingerichtet sind."
   },
   "picture": {
@@ -86,8 +86,8 @@
             "en": "Show what will be signed",
             "de": "Zeigen, was signiert wird"
           },
-          "en": "Shows version, commit, size and checksum of each file before you sign. Nothing is signed or published yet.",
-          "de": "Zeigt Version, Commit, Größe und Prüfsumme jeder Datei, bevor du signierst. Signiert oder veröffentlicht wird dabei noch nichts."
+          "en": "Shows the version, the commit, and the size and checksum of each file before you sign. Nothing is signed or published yet.",
+          "de": "Zeigt Version und Commit sowie Größe und Prüfsumme jeder Datei, bevor du signierst. Signiert oder veröffentlicht wird dabei noch nichts."
         },
         {
           "key": "releases.keyFile",
@@ -95,7 +95,7 @@
             "en": "Key file",
             "de": "Schlüsseldatei"
           },
-          "en": "The file with your signing key. It is read only in this page and is never sent; the hub accepts only keys it knows.",
+          "en": "The file with your signing key. This page reads it and never sends it; the hub accepts only keys it knows.",
           "de": "Die Datei mit deinem Signaturschlüssel. Sie wird nur auf dieser Seite gelesen und nie verschickt; der Hub nimmt nur Schlüssel an, die er kennt."
         },
         {
@@ -113,7 +113,7 @@
             "en": "Sign and publish",
             "de": "Signieren und veröffentlichen"
           },
-          "en": "Signs the version in this page and puts it on the channel. No node updates by itself: you start that on the page of each node. This page cannot take it back.",
+          "en": "Signs the version on this page and puts it on the channel. No node updates by itself: you start that on the page of each node. This page cannot take it back.",
           "de": "Signiert die Version auf dieser Seite und stellt sie in den Kanal. Kein Node aktualisiert sich von selbst: Das startest du auf der Seite jedes Nodes. Zurücknehmen lässt es sich hier nicht."
         }
       ]
