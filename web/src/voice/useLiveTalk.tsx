@@ -85,7 +85,10 @@ export function useLiveTalk(
   useLayoutEffect(() => {
     talkRef.current = talk;
   }, [talk]);
-  const [asleep, setAsleep] = useState<string | null>(null);
+  // the question belongs to the conversation of its click: in another one its yes would start the
+  // talk there (or, on the Voice page, make a second new one)
+  const [question, setQuestion] = useState<WakeAsked | null>(null);
+  const asleep = question && question.chat === target.conversationId ? question.node : null;
   const [waking, setWaking] = useState<string | null>(null);
   const prepared = useRef<Prepare | undefined>(undefined);
   const busy = useRef(false); // a second click while the first one is still being worked on
@@ -119,20 +122,27 @@ export function useLiveTalk(
         return;
       }
       void once(async () => {
+        const chat = targetRef.current.conversationId;
         const node = await sleepingNode(api);
+        if (targetRef.current.conversationId !== chat) return; // another one was opened meanwhile
         setWaking(null);
-        setAsleep(node);
+        setQuestion(node === null ? null : { node, chat });
         prepared.current = prepare;
         if (node === null) await start(prepare);
       });
     },
     answerWake: (yes) => {
-      setAsleep(null);
-      if (!yes) return;
+      setQuestion(null);
+      if (!yes || asleep === null) return;
       setWaking(asleep);
       void once(() => start(prepared.current));
     },
   };
+}
+
+interface WakeAsked {
+  node: string;
+  chat: string | undefined;
 }
 
 type Prepare = () => Promise<LiveTarget | null>;

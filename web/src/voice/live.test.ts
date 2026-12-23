@@ -93,6 +93,15 @@ describe("live mode", () => {
     expect(link.lives[0]!.ended).toBe("cancelled");
   });
 
+  it("starts nothing any more once its page has closed: nobody could end that talk", async () => {
+    const { link, mic, talk } = setup();
+    talk.dispose();
+    talk.start();
+    await settle();
+    expect(link.lives).toHaveLength(0);
+    expect(mic.on).toBe(false);
+  });
+
   it("holds, goes on with or drops the answer when the hub says so", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {

@@ -36,24 +36,51 @@ _STATE = re.compile(
     r"gut|gesund|wie geht|wie gewollt|rund|overview|up|running|fine|healthy|alright|doing)\b",
     re.I,
 )
-# a question about one thing, a cause, the past or a change needs more than this look
-_OTHER = re.compile(
-    r"\b(warum|wieso|weshalb|why|welche[rsnm]?|which|wie ?viele?|how (?:much|many)|gestern|nacht|"
-    r"yesterday|night|woche|week|logs?|fehler|errors?|containers?|updates?|version\w*|starte\w*|"
-    r"neustart\w*|restart\w*|stopp?e?\w*|install\w*|richte\w*|plan\w*|erklär\w*|explain|modelle?|"
-    r"models?)\b",
+_VERB = re.compile(
+    r"\b(laufen|läuft|sind|ist|geht|stehen|steht|status|stand|zustand|überblick|are|is|doing|"
+    r"overview)\b",
+    re.I,
+)
+# The rule answers instead of whoever would do the task, so the whole message must be this one
+# question: "Wecke alle Rechner, damit alles läuft", "Reboot all servers, ok?" and "… und ist das
+# Backup fertig?" would lose their order or their second question. Any other word leaves the
+# message to its normal way, which only costs time
+_WORD_LIST = """
+all alle allen aller alles meine meinen meiner unsere unseren unserer die der den dem das
+server servern rechner rechnern maschinen system systeme systemen
+status stand zustand überblick einen kurzen laufen läuft sind ist geht gehts stehen steht es
+online erreichbar in ordnung okay ok normal gut gesund wie gewollt rund
+gerade jetzt aktuell momentan derzeit zurzeit im moment heute noch wieder denn eigentlich so
+auf bei von über mit um
+hey hallo hi topcoat äh ähm hm mal bitte sag sage sagen zeig zeige zeigen gib geben mir uns
+kannst könntest du weißt ob schau schaue schauen guck nach
+my our the of servers machines systems how what s are is up and running fine healthy
+alright doing well overview an a right now currently at moment today still again please
+tell show give me us can could you do know if whether look everything
+"""
+_WORDS = frozenset(_WORD_LIST.split())
+# "Ok, …" after "Soll ich sie wecken?" is a yes, "Ist der Server online?" asks for one server, and
+# "Zeig mir alle Server, die online sind" for a list
+_NOT_THIS = re.compile(
+    r"^\W*(?:ok|okay|gut|alright|fine|well)\b(?=\W+\w)"
+    r"|\b(?:ist|läuft|geht)\s+(?:(?:denn|gerade|jetzt|mein|unser)\s+)*der\s+server\b"
+    r"|\b(?:zeige?|gib|show|give)\s+(?:(?:mir|uns|me|us|bitte|mal|please)\s+)*"
+    r"(?:alle|meine|unsere|die|all|my|our|the)\s+(?:(?:my|our|the)\s+)?"
+    r"(?:server|rechner|maschinen|systeme|servers|machines|systems)\b|\bwhat\s+are\b",
     re.I,
 )
 
 
 def asks(text: str) -> bool:
-    """Is the message the plain question whether all servers are fine?"""
+    """Is the message the plain question whether all servers are fine, and only that?"""
     text = text.strip()
     return (
         0 < len(text) <= QUESTION_MAX_CHARS
+        and all(word in _WORDS for word in re.findall(r"\w+", text.lower()))
         and _ALL.search(text) is not None
         and _STATE.search(text) is not None
-        and _OTHER.search(text) is None
+        and _VERB.search(text) is not None
+        and _NOT_THIS.search(text) is None
     )
 
 
@@ -146,7 +173,12 @@ def text(
                 odd.add(s.name)
             else:
                 old.append(f"{line} (since {since})")
-    unread = [f"- {s.name}: could not be read ({s.problem})" for s in servers if s.problem]
+    # the reason may come from the machine: quoted and cut like a finding
+    unread = [
+        f"- {s.name}: could not be read ({json.dumps(s.problem[:200], ensure_ascii=False)})"
+        for s in servers
+        if s.problem
+    ]
     unread += [f"- {name}: not reachable" for name in offline]
     lines = []
     if fresh or unread:

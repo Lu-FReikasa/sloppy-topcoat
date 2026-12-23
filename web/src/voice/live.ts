@@ -157,7 +157,7 @@ export class LiveTalk {
   }
 
   start(): void {
-    if (this.call) return;
+    if (this.call || this.disposed) return; // a start that was still prepared as the page closed
     this.speakers.silenced();
     this.deps.player.takeStats?.(); // the player's diagnostics count this dialogue only
     this.set({ state: "connecting", problem: null, agent: null, speaker: null, asked: false, diag: [] });

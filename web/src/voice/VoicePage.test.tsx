@@ -95,6 +95,31 @@ describe("Voice page (D127 V5)", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
+  it("takes the wake question back when another conversation is opened", async () => {
+    const { link, mock } = setup({ list: [], asleep: "node-nvidia" });
+    const made = () => mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations").length;
+    fireEvent.click(await talkKey());
+    await screen.findByRole("alertdialog");
+    fireEvent.click(screen.getByRole("button", { name: "Neues Sprachgespräch" }));
+    // a yes would still have made a conversation of its own next to the one that is open now
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(made()).toBe(1);
+    fireEvent.click(await talkKey());
+    fireEvent.click(await screen.findByRole("button", { name: "Wecken und starten" }));
+    await waitFor(() => expect(link.lives).toHaveLength(1));
+    expect(link.lives[0]!.opts.conversationId).toBe("v2");
+    expect(made()).toBe(1);
+  });
+
+  it("starts no talk when the page closes before the hub said whether a node sleeps", async () => {
+    const { link, mic } = setup();
+    fireEvent.click(await talkKey());
+    cleanup();
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(link.lives).toHaveLength(0);
+    expect(mic.on).toBe(false);
+  });
+
   it("lists the voice conversations only and shows the transcript with who said it", async () => {
     const { mock } = setup();
     expect(await screen.findByText("Zwei Termine.")).toBeTruthy();
