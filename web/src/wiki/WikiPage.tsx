@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { Markdown } from "../chat/Markdown";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
+import { wikiHref } from "../route";
 import type { HandbookWindow, ReportDiff, WikiPage as WikiPageRow, WikiPageDetail, WikiTree } from "../types";
 import { appView } from "./app";
 import { AppPage } from "./AppPage";
@@ -18,6 +19,12 @@ interface Props {
   /** The id of the open page. */
   id?: string;
 }
+
+/** The link between the tree and a page that was followed: its address, and the page it was on. A
+ *  narrow window shows the one or the other (wiki.css), so the link that had the focus is gone: the
+ *  way back gets it then, and on the way back the page that was open. Kept here because a window draws
+ *  the view anew for each address. */
+let followed: { to: string | null; from?: string } | null = null;
 
 /** Topcoat's own wiki: the pages by section on the left, the open page as a document (header with
  *  its version and origin, contents, sources apart), its versions and their diff. Pages come from
@@ -64,12 +71,37 @@ export function WikiPage({ api, id }: Props) {
     [api, reload, failed],
   );
 
+  const shell = useRef<HTMLElement>(null);
+  const back = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    // not yet where the link leads: the click may come before the effects of the view it was made in
+    if (followed?.to !== wikiHref(id)) return;
+    if (id) {
+      followed = null;
+      if (!back.current || getComputedStyle(back.current).display === "none") return;
+      back.current.focus({ preventScroll: true });
+      shell.current?.scrollIntoView?.({ block: "start" });
+    } else if (tree && (app.length > 0 || !appView(followed.from))) {
+      // (the pages of the GUI come with an answer of their own)
+      const href = wikiHref(followed.from);
+      followed = null;
+      const links = shell.current?.querySelectorAll<HTMLAnchorElement>(".wiki-tree a") ?? [];
+      [...links].find((a) => a.getAttribute("href") === href)?.focus();
+    }
+  }, [id, tree, app]);
+
   const empty = tree !== null && tree.sections.length === 0;
   const view = appView(id);
   return (
-    <section className="wiki-shell" data-testid="wiki">
-      <div className="wiki">
-      <nav className="wiki-nav" aria-label={t("wiki.tree")} data-testid="wiki-tree">
+    <section className="wiki-shell" data-testid="wiki" ref={shell}>
+      <div className={id ? "wiki has-page" : "wiki"}>
+      <nav className="wiki-nav" aria-label={t("wiki.tree")} data-testid="wiki-tree"
+        onClick={(e) => {
+          const link = (e.target as Element).closest(".wiki-tree a");
+          // with a key held the link opens elsewhere and this view stays
+          if (link && !e.ctrlKey && !e.metaKey && !e.shiftKey) followed = { to: link.getAttribute("href"), from: id };
+        }}
+      >
         <h1 className="wiki-nav-title">{t("wiki.title")}</h1>
         {error && (
           <p className="error" role="alert">
@@ -79,6 +111,11 @@ export function WikiPage({ api, id }: Props) {
         {empty && <p className="muted small">{t("wiki.empty")}</p>}
         {tree && (!empty || app.length > 0) && <WikiNav tree={tree} app={app} id={id} onMove={move} onRenameFolder={renameFolder} />}
       </nav>
+      {id && (
+        <a ref={back} className="wiki-back" href={wikiHref()} onClick={() => (followed = { to: wikiHref(), from: id })}>
+          <span aria-hidden="true">←</span> {t("wiki.back")}
+        </a>
+      )}
       {view ? (
         <AppPage key={view} api={api} view={view} />
       ) : id ? (

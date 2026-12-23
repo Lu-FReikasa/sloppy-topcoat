@@ -170,7 +170,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
         <summary>{t("handover.fullText")}</summary>
         <DossierFields dossier={h.dossier} />
       </details>
-      <div className="handover-actions">
+      <div className="actions">
         <button
           type="button"
           aria-expanded={file?.id === h.id}
@@ -188,7 +188,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
       </div>
       {file?.id === h.id && (
         <div className="handover-file" data-testid="handover-file">
-          <div className="handover-actions">
+          <div className="actions">
             <button
               type="button"
               onClick={() =>
@@ -280,7 +280,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
             </label>
           )}
           <p className="muted small">{t("handover.sendHint")}</p>
-          <div className="handover-actions">
+          <div className="actions">
             <button
               type="button"
               className="primary"
