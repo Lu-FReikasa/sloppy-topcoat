@@ -1,7 +1,7 @@
 // The dashboard engine (D113, #41): a grid of the theme's regions, each showing the registered
 // views the theme places in it, from several programs at once. This file holds what the engine
 // decides; Dashboard.tsx draws it.
-import { currentModule, moduleMeta } from "../layout/modules/meta";
+import { currentModule, moduleMeta, partOf, UNLISTED } from "../layout/modules/meta";
 import type { UiModuleInfo, Workspace } from "../layout/types";
 import { placedViews, regionNames, themeProblems, type ThemeManifest } from "./theme";
 
@@ -24,6 +24,11 @@ export function parseView(ref: string): BoardView | null {
   return { program: ref.slice(0, at), module: currentModule(ref.slice(at + 1)) };
 }
 
+/** Whether a program has a view: it lists it, it lists the view that one is opened from, or the
+ *  view is a section of its Settings (the same places the hub accepts, `unlisted_views`). */
+const has = (modules: readonly string[], view: string): boolean =>
+  [view, UNLISTED[view], partOf(view)?.module].some((m) => m !== undefined && modules.includes(m));
+
 /** The regions of a dashboard theme and what stands in each, for this person: a view whose program
  *  the person is not offered, which that program does not have, or which the person may not open
  *  (an admin page for someone else) is left out; so is a view that only opens on a record
@@ -41,7 +46,7 @@ export function boardRegions(
     const program = v ? byKey.get(v.program) : undefined;
     const meta = v ? moduleMeta(v.module) : undefined;
     return (
-      !!v && !!program?.modules.includes(v.module) && !!meta && !meta.needsProps && (modules.get(v.module)?.allowed ?? false)
+      !!v && !!program && has(program.modules, v.module) && !!meta && !meta.needsProps && (modules.get(v.module)?.allowed ?? false)
     );
   };
   return regionNames(theme).map((name) => ({

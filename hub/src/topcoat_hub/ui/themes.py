@@ -27,8 +27,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub.config import REPO_ROOT
 from topcoat_hub.models import UiTemplate, UiTheme
+from topcoat_hub.ui import moved
 from topcoat_hub.ui.assets import AssetStore, resolve_css
-from topcoat_hub.ui.manifest import MOVED
 
 BUILTIN = ("terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard", "terminal-single")
 MAX_CSS = 40_000
@@ -264,6 +264,11 @@ def normalise(doc: Any) -> tuple[Any, list[str]]:
             dropped = sorted(set(value) - keys)
             out[field] = {k: v for k, v in value.items() if k in keys}
             notes.append(f"{field}: left out {', '.join(dropped)}")
+    if "views" in out:
+        views = moved.theme_views(out["views"])
+        if views != out["views"]:
+            out["views"] = views
+            notes.append("views: written with the programs that hold them now")
     return out, notes
 
 
@@ -569,7 +574,7 @@ def v2_problems(doc: dict[str, Any], known: dict[str, set[str]] | None = None) -
                 continue
             for ref in refs:
                 plugin, _, view_id = ref.partition(":")
-                if MOVED.get(view_id, view_id) not in known.get(plugin, set()):
+                if view_id not in known.get(plugin, set()):
                     out.append(f"views.{program}.{region}: {ref!r} is not a registered view")
     return out
 
@@ -596,7 +601,8 @@ def theme_problems(doc: Any, known: dict[str, set[str]] | None = None) -> list[s
 async def known_views(db: AsyncSession) -> dict[str, set[str]]:
     """The view ids of every plug-in a theme may place views of, by plug-in key: the manifest in
     force of each enabled registered plug-in, and for a program that is not registered (an admin's
-    own) the manifest derived from its row, as the person is offered them (D105)."""
+    own) the manifest derived from its row, as the person is offered them (D105). Beside them the
+    views no navigation lists: the sections of Settings, the reader of a repository."""
     from topcoat_hub import plugin_registry
 
     active, registered = await plugin_registry.Registry(db).state()
@@ -604,8 +610,10 @@ async def known_views(db: AsyncSession) -> dict[str, set[str]]:
     manifests = plugin_registry.offered(
         templates, {t.key for t in templates}, active, registered, admin=True
     )
+    unlisted = moved.unlisted_views()
     return {
         str(m["id"]): {str(v["id"]) for v in m.get("views") or [] if isinstance(v, dict)}
+        | unlisted.get(str(m["id"]), set())
         for m in manifests
     }
 

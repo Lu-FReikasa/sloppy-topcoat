@@ -67,7 +67,7 @@ import {
   openProgram,
   overlayOf,
   overlayScreenOf,
-  programFor,
+  placeOf,
   saveOwnDesk,
   settle,
   setView,
@@ -78,7 +78,6 @@ import {
   soloViewOf,
   taskbarClick,
   toggleMaximise,
-  viewFor,
   viewOf,
   visible,
   withStart,
@@ -366,7 +365,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     const intent = takeIntent();
     if (!intent) return;
     // a program the window named shows the view; else the one that lists the page itself, else
-    // the view it is a tab of
+    // the one with the view it is a part of (placeOf)
     // a document of the Ablage opens in a window of its own, one per document
     if (intent.module === DOC_MODULE) {
       const kind = intent.props.kind === "report" ? "report" : "artifact";
@@ -379,10 +378,8 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       change((s) => setView(s, named, { module: intent.module, props: intent.props }));
       return;
     }
-    const direct = programFor(infos, intent.module, state.focus);
-    const view = direct ? { module: intent.module, props: intent.props } : viewFor(intent.module, intent.props);
-    const key = direct ?? programFor(infos, view.module, state.focus);
-    if (key) change((s) => setView(s, key, view));
+    const place = placeOf(infos, intent.module, intent.props, state.focus);
+    if (place) change((s) => setView(s, place.key, place.view));
     // only a new intent opens something; the state it changes is not a reason to look again
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, intentTick, infos]);

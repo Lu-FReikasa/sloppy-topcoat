@@ -21,8 +21,10 @@ from topcoat_hub.ui.manifest import ModuleInfo
 # tool groups a workspace may already name although no capability exists yet (the office, music and
 # image workspaces need them); they are kept in a template and reported as "planned"
 PLANNED_GROUPS = ("docs", "mail", "image", "chords")
-# the built-in programs every person has, whatever their profile says (docs/DESKTOP.md)
-EVERYONE = ("incognito", "settings")
+# the built-in program every person has, whatever their profile says (docs/DESKTOP.md)
+EVERYONE = ("settings",)
+# this view stands in Cases, but its calls want the right to the employee (api/research.py)
+RESEARCH_VIEW = "page.research"
 GROUP_KEYS = (*tool_groups.KEYS, *PLANNED_GROUPS)
 MODEL_ROLES = ("fast", "deep")
 
@@ -41,9 +43,9 @@ class Access:
             return True
         if template.requires_role is not None:
             return False
-        if template.builtin and template.key in EVERYONE:  # Incognito, Settings
+        if template.builtin and template.key in EVERYONE:
             return True
-        return template.key in self.workspaces and template.key not in self.denied_workspaces
+        return self._allows(template.key)
 
     def tool_allowed(self, group: str) -> bool:
         return self.admin or group not in self.denied_tools
@@ -51,7 +53,12 @@ class Access:
     def module_allowed(self, info: ModuleInfo) -> bool:
         if self.admin:
             return True
+        if info.id == RESEARCH_VIEW and not self._allows("research"):
+            return False
         return not info.admin and (info.needs is None or self.tool_allowed(info.needs))
+
+    def _allows(self, workspace: str) -> bool:
+        return workspace in self.workspaces and workspace not in self.denied_workspaces
 
     def view(self) -> dict[str, Any]:
         return {

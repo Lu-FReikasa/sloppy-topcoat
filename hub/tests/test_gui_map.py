@@ -63,10 +63,10 @@ def test_a_change_is_confirmed_on_its_card_in_the_chat(question: str) -> None:
             "#/v/settings/assistant",
         ),
         ("wo stelle ich die Sprache um", "Language", "#/v/settings/general"),
-        ("How do I add a node?", "Add node", "#/v/overview/machines"),
-        ("create an API key", "Create key", "#/v/layout.workspaces/keys"),
+        ("How do I add a node?", "Add node", "#/v/overview"),
+        ("create an API key", "Create key", "#/v/settings/access"),
         ("Songs drucken", "Print these songs or save them as a PDF …", "#/v/sheets"),
-        ("agent_max_turns", "agent_max_turns", "#/v/models/params"),
+        ("agent_max_turns", "agent_max_turns", "#/v/settings/parameters"),
     ],
 )
 def test_a_question_finds_the_control_with_its_link(question: str, label: str, link: str) -> None:
@@ -119,7 +119,7 @@ def test_the_way_to_a_name_has_to_lead_there() -> None:
 
 @pytest.mark.parametrize(
     ("name", "link"),
-    [("Administration", "#/w/admin"), ("Entwicklung", "#/w/dev"), ("Start", "#/w/chat")],
+    [("Homelab", "#/w/admin"), ("Entwicklung", "#/w/dev"), ("Start", "#/w/chat")],
 )
 def test_an_area_is_a_place(name: str, link: str) -> None:
     place = check(name)["places"][0]

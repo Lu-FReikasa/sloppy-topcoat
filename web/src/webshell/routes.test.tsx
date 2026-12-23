@@ -10,29 +10,16 @@ import { jsonResponse, mockFetch } from "../test/mockFetch";
 /** The built-in programs of the hub (hub/src/topcoat_hub/ui/seeds.py), the person last used Sheets. */
 function boot() {
   const b = bootstrap([
-    workspace("chat", ["page.home", "page.chat", "page.handovers", "page.library", "page.archive"], {
+    workspace("chat", ["page.home", "page.chat", "page.archive", "page.incognito", "page.voice"], {
       title: "Start",
       position: 10,
     }),
-    workspace("research", ["page.research", "page.knowledge", "page.library"], { title: "Research", position: 20 }),
-    workspace("project", ["page.project"], { title: "Projects", position: 25 }),
-    workspace("wiki", ["page.wiki"], { title: "Wiki", position: 27 }),
-    workspace("sheets", ["page.sheets"], { title: "Sheets", position: 28 }),
-    workspace("dev", ["page.workshop", "page.repos", "page.library"], { title: "Development", position: 40 }),
-    workspace(
-      "admin",
-      [
-        "page.overview",
-        "page.models",
-        "page.applications",
-        "page.programs",
-        "layout.workspaces",
-        "page.sources",
-        "page.care",
-        "page.themes",
-      ],
-      { title: "Administration", position: 90 },
-    ),
+    workspace("research", [], { title: "Research", position: 15 }),
+    workspace("project", ["page.project", "page.library", "page.research"], { title: "Projects", position: 20 }),
+    workspace("sheets", ["page.sheets"], { title: "Sheets", position: 30 }),
+    workspace("wiki", ["page.wiki", "page.kb", "page.knowledge"], { title: "Knowledge", position: 40 }),
+    workspace("admin", ["page.overview", "page.models", "page.machine-files"], { title: "Homelab", position: 50 }),
+    workspace("dev", ["page.workshop", "page.repos", "page.releases"], { title: "Development", position: 60 }),
     workspace("settings", ["page.settings"], { title: "Settings", position: 95 }),
   ]);
   b.prefs.desktop = { ...b.prefs.desktop!, open: ["sheets"], focus: "sheets" };
@@ -62,9 +49,6 @@ async function load(address: string, b = boot()) {
     crumb: document.querySelector(".ws-crumb > span")?.textContent ?? null,
     hash: window.location.hash,
     // read when asked: a page loads its own chunk on first use (#509)
-    get tab() {
-      return document.querySelector('.ws-main [role="tab"][aria-selected="true"]')?.textContent ?? null;
-    },
     get section() {
       return document.querySelector('.ws-main [aria-current="page"]')?.textContent ?? null;
     },
@@ -76,8 +60,8 @@ async function load(address: string, b = boot()) {
 interface Shown {
   hash: string;
   crumb: string;
-  /** The tab or the section of Settings the page opens on. */
-  tab?: string;
+  /** The section of Settings the page opens on. */
+  section?: string;
   /** What the page asked the hub for: the item the address names. */
   asks?: string;
   moved?: true;
@@ -90,48 +74,60 @@ const MOVED = "This page has moved or does not exist.";
 const ROUTES: Record<string, Shown> = {
   "#/": { hash: "#/w/sheets", crumb: "Sheets" },
   "#/w": { hash: "#/w/sheets", crumb: "Sheets" },
-  "#/w/wiki": { hash: "#/w/wiki", crumb: "Wiki" },
+  "#/w/wiki": { hash: "#/w/wiki", crumb: "Knowledge › Handbook" },
+  // programs that left the navigation (#182)
+  "#/w/research": { hash: "#/w/project", crumb: "Projects › New research" },
+  "#/w/files": { hash: "#/w/dev", crumb: "Development › Files" },
+  "#/w/incognito": { hash: "#/w/chat", crumb: "Start › Incognito" },
+  "#/w/voice": { hash: "#/w/chat", crumb: "Start › Voice" },
+  "#/w/inbox": { hash: "#/w/chat", crumb: "Start › Overview" },
   "#/talk": { hash: "#/w/chat", crumb: "Start › Chat" },
   // retired: the menu of everything
   "#/more": { hash: "#/w/chat", crumb: "Start › Overview" },
   "#/archive": { hash: "#/w/chat", crumb: "Start › Archive" },
-  "#/nodes": { hash: "#/w/admin", crumb: "Administration › Machines", tab: "Machines" },
-  "#/admin/nodes": { hash: "#/w/admin", crumb: "Administration › Machines", tab: "Machines" },
-  "#/admin/nodes/n1": { hash: "#/w/admin", crumb: "Administration › Node", asks: "/api/nodes/n1" },
-  "#/models": { hash: "#/w/admin", crumb: "Administration › Models", tab: "Models" },
-  "#/admin/models/m1": { hash: "#/w/admin", crumb: "Administration › Model" },
-  "#/access": { hash: "#/w/admin", crumb: "Administration › Access", tab: "API access" },
+  "#/nodes": { hash: "#/w/admin", crumb: "Homelab › Nodes" },
+  "#/admin/nodes": { hash: "#/w/admin", crumb: "Homelab › Nodes" },
+  "#/admin/nodes/n1": { hash: "#/w/admin", crumb: "Homelab › Node", asks: "/api/nodes/n1" },
+  "#/models": { hash: "#/w/admin", crumb: "Homelab › Models" },
+  "#/admin/models/m1": { hash: "#/w/admin", crumb: "Homelab › Model" },
+  "#/access": { hash: "#/w/settings", crumb: "Settings", section: "Access" },
   "#/repos": { hash: "#/w/dev", crumb: "Development › Repositories" },
-  "#/dev": { hash: "#/w/dev", crumb: "Development › Workshop" },
-  "#/care": { hash: "#/w/admin", crumb: "Administration › Maintenance" },
-  // retired pages that became a tab or a section
-  "#/scheduling": { hash: "#/w/admin", crumb: "Administration › Models", tab: "Distribution" },
-  "#/params": { hash: "#/w/admin", crumb: "Administration › Models", tab: "Parameters" },
-  "#/identity": { hash: "#/w/admin", crumb: "Administration › Access", tab: "Identity" },
-  "#/inventory": { hash: "#/w/admin", crumb: "Administration › Machines", tab: "Inventory" },
-  "#/releases": { hash: "#/w/admin", crumb: "Administration › Machines", tab: "Releases" },
-  "#/memory": { hash: "#/w/settings", crumb: "Settings", tab: "Memory" },
-  "#/instructions": { hash: "#/w/settings", crumb: "Settings", tab: "Assistant" },
-  "#/programs": { hash: "#/w/admin", crumb: "Administration › Flows" },
+  "#/dev": { hash: "#/w/dev", crumb: "Development › Work" },
+  "#/care": { hash: "#/w/settings", crumb: "Settings", section: "Maintenance" },
+  // retired pages that became a section or a view of their own
+  "#/scheduling": { hash: "#/w/settings", crumb: "Settings", section: "Distribution" },
+  "#/params": { hash: "#/w/settings", crumb: "Settings", section: "Parameters" },
+  "#/identity": { hash: "#/w/settings", crumb: "Settings", section: "Identities" },
+  "#/inventory": { hash: "#/w/admin", crumb: "Homelab › Nodes" },
+  "#/releases": { hash: "#/w/dev", crumb: "Development › Releases" },
+  "#/memory": { hash: "#/w/settings", crumb: "Settings", section: "Memory" },
+  "#/instructions": { hash: "#/w/settings", crumb: "Settings", section: "Assistant" },
+  "#/programs": { hash: "#/w/settings", crumb: "Settings", section: "Flows" },
   "#/chat": { hash: "#/w/chat", crumb: "Start › Chat" },
   "#/chat/c1": { hash: "#/w/chat", crumb: "Start › Chat", asks: "c1" },
-  "#/settings": { hash: "#/w/settings", crumb: "Settings", tab: "General" },
-  "#/knowledge": { hash: "#/w/research", crumb: "Research › Knowledge" },
-  "#/research": { hash: "#/w/research", crumb: "Research › Research" },
-  "#/project": { hash: "#/w/project", crumb: "Projects" },
+  "#/settings": { hash: "#/w/settings", crumb: "Settings", section: "General" },
+  "#/knowledge": { hash: "#/w/wiki", crumb: "Knowledge › Notes" },
+  "#/research": { hash: "#/w/project", crumb: "Projects › New research" },
+  "#/project": { hash: "#/w/project", crumb: "Projects › Cases" },
   "#/tasks": { hash: "#/w/chat", crumb: "Start › Tasks" },
   "#/tasks/t1": { hash: "#/w/chat", crumb: "Start › Tasks", asks: "t1" },
-  "#/library": { hash: "#/w/chat", crumb: "Start › Library" },
-  "#/wiki": { hash: "#/w/wiki", crumb: "Wiki" },
-  "#/wiki/p1": { hash: "#/w/wiki", crumb: "Wiki", asks: "/api/wiki/pages/p1" },
+  "#/library": { hash: "#/w/project", crumb: "Projects › Results" },
+  "#/library/report:0a1b2c3d": { hash: "#/w/project", crumb: "Projects › Document", asks: "0a1b2c3d" },
+  "#/wiki": { hash: "#/w/wiki", crumb: "Knowledge › Handbook" },
+  "#/wiki/p1": { hash: "#/w/wiki", crumb: "Knowledge › Handbook", asks: "/api/wiki/pages/p1" },
   "#/sheets/s1": { hash: "#/w/sheets", crumb: "Sheets", asks: "s1" },
   "#/handovers": { hash: "#/w/chat", crumb: "Start › Hand-overs" },
   "#/handovers/h1": { hash: "#/w/chat", crumb: "Start › Hand-overs" },
-  // the addresses of the GUI map: any view by its name, at a tab or a section, or at the view it is part of
-  "#/v/wiki": { hash: "#/w/wiki", crumb: "Wiki" },
-  "#/v/overview/releases": { hash: "#/w/admin", crumb: "Administration › Machines", tab: "Releases" },
-  "#/v/settings/memory": { hash: "#/w/settings", crumb: "Settings", tab: "Memory" },
-  "#/v/params": { hash: "#/w/admin", crumb: "Administration › Models", tab: "Parameters" },
+  // the addresses of the GUI map: any view by its name, at a section, or at the view it is part of
+  "#/v/wiki": { hash: "#/w/wiki", crumb: "Knowledge › Handbook" },
+  "#/v/settings/memory": { hash: "#/w/settings", crumb: "Settings", section: "Memory" },
+  "#/v/file-access": { hash: "#/w/settings", crumb: "Settings", section: "Approvals" },
+  "#/v/machine-files": { hash: "#/w/admin", crumb: "Homelab › Files on nodes" },
+  // the tabs views had before
+  "#/v/overview/releases": { hash: "#/w/dev", crumb: "Development › Releases" },
+  "#/v/overview/kb": { hash: "#/w/wiki", crumb: "Knowledge › Infrastructure" },
+  "#/v/models/measurements": { hash: "#/w/settings", crumb: "Settings", section: "Measurements" },
+  "#/v/applications/rights": { hash: "#/w/settings", crumb: "Settings", section: "Rights and profiles" },
   // a view that became part of another one
   "#/v/inbox": { hash: "#/w/chat", crumb: "Start › Overview" },
   "#/v/nowhere": { hash: "#/w/chat", crumb: "Start › Overview", moved: true },
@@ -155,7 +151,7 @@ describe("an address loaded fresh in the navigation shell shows the page it name
       const got = await load(address);
       expect(got.crumb).toBe(want.crumb);
       expect(got.hash).toBe(want.hash);
-      if (want.tab) await waitFor(() => expect(got.tab ?? got.section).toBe(want.tab));
+      if (want.section) await waitFor(() => expect(got.section).toBe(want.section));
       if (want.asks) await waitFor(() => expect(got.asked().some((u) => u.includes(want.asks ?? ""))).toBe(true));
       expect(got.moved).toBe(want.moved ? MOVED : null);
     });
@@ -165,7 +161,7 @@ describe("an address loaded fresh in the navigation shell shows the page it name
     await load("#/nowhere");
     expect(screen.getByText(MOVED)).toBeTruthy();
     const side = screen.getByRole("navigation", { name: "Navigation" });
-    fireEvent.click(within(side).getByRole("button", { name: /Wiki/ }));
+    fireEvent.click(within(side).getByRole("button", { name: /Knowledge/ }));
     await waitFor(() => expect(window.location.hash).toBe("#/w/wiki"));
     expect(screen.queryByText(MOVED)).toBeNull();
   });
@@ -188,7 +184,7 @@ describe("an address loaded fresh in the navigation shell shows the page it name
     await waitFor(() => expect(window.location.hash).toBe("#/w/sheets"));
     window.history.back();
     await waitFor(() => expect(window.location.hash).toBe("#/w/wiki"));
-    await waitFor(() => expect(document.querySelector(".ws-crumb > span")?.textContent).toBe("Wiki"));
+    await waitFor(() => expect(document.querySelector(".ws-crumb > span")?.textContent).toBe("Knowledge › Handbook"));
     window.history.forward();
     await waitFor(() => expect(window.location.hash).toBe("#/w/sheets"));
     await waitFor(() => expect(document.querySelector(".ws-crumb > span")?.textContent).toBe("Sheets"));

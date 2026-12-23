@@ -86,15 +86,12 @@ function api(over: Record<string, unknown> = {}) {
 }
 
 describe("the Ablage", () => {
-  it("of an application holds what it made, and a document opens a window of its own", async () => {
+  it("holds no conversation and nothing a flow made, and a document opens a window of its own", async () => {
     const a = api();
-    render(<ShelfPage api={a} application="research" />);
+    render(<ShelfPage api={a} />);
     const link = await screen.findByRole("link", { name: "Pixel-Animationen lokal" });
-    // the development report is not here, nor what a flow made by itself, nor any conversation
-    expect(screen.queryByText("Warum startet web neu?")).toBeNull();
     expect(screen.queryByText("Ziel: x")).toBeNull();
     expect(screen.queryByText("Proxmox backup")).toBeNull();
-    expect(screen.queryByRole("group", { name: "Anwendung" })).toBeNull();
     expect((a as unknown as { listConversations: ReturnType<typeof vi.fn> }).listConversations).not.toHaveBeenCalled();
     const seen = vi.fn();
     window.addEventListener(INTENT_EVENT, seen);
@@ -107,8 +104,8 @@ describe("the Ablage", () => {
     });
   });
 
-  it("of Start holds the documents of every application, and on request what flows made", async () => {
-    render(<ShelfPage api={api()} application="chat" />);
+  it("holds the documents of every application, and on request what flows made", async () => {
+    render(<ShelfPage api={api()} />);
     await screen.findByRole("link", { name: "Pixel-Animationen lokal" });
     expect(screen.getByRole("link", { name: "Warum startet web neu?" })).toBeTruthy();
     const apps = screen.getByRole("group", { name: "Anwendung" });
@@ -117,5 +114,15 @@ describe("the Ablage", () => {
     fireEvent.click(within(apps).getByRole("button", { name: /Alle/ }));
     fireEvent.click(screen.getByRole("checkbox"));
     expect(screen.getByRole("link", { name: "Ziel: x" })).toBeTruthy();
+  });
+
+  it("shows what nobody read yet first, also when something read is newer", async () => {
+    const reports = [
+      report({ id: "r1", title: "Read", unread: false, created_at: "2026-12-21T10:00:00Z", updated_at: "2026-12-21T10:00:00Z" }),
+      report({ id: "r2", title: "Unread", created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:00:00Z" }),
+    ];
+    render(<ShelfPage api={api({ reports: vi.fn().mockResolvedValue({ reports }), artifacts: vi.fn().mockResolvedValue({ artifacts: [] }) })} />);
+    await screen.findByRole("heading", { name: "Ungelesen" });
+    expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual(["Unread", "Read"]);
   });
 });

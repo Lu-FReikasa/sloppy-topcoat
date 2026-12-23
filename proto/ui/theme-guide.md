@@ -57,7 +57,7 @@ are refused); every version 2 theme names its engine. All other fields stay as a
     "rows": "repeat(2, 1fr)"
   },
   "views": {
-    "*": { "start": ["chat:page.home"], "main": ["research:page.research"] },
+    "*": { "start": ["chat:page.home"], "main": ["project:page.research"] },
     "dev": { "main": ["dev:page.workshop"] }
   },
   "assets": ["asset:bg-1"],
@@ -77,15 +77,15 @@ are refused); every version 2 theme names its engine. All other fields stay as a
 | `views` | program key or `*` → region → 1 to 8 views | the views that stand in a region when that program is shown; `*` for every program (and the one grid of `dashboard`). A program's own entry wins over `*` |
 | `assets` | `asset:<id>`, up to 64 | the theme's images as hub files (D114); never a URL or inline data |
 
-A view is written `<plug-in>:<view id>`: a view of a registered plug-in (D105, *Administration ›
-Applications › Plug-ins*), for example `chat:page.home`. When the theme is saved, the hub refuses a
+A view is written `<plug-in>:<view id>`: a view of a registered plug-in (D105, *Settings ›
+Plug-ins*), for example `chat:page.home`. When the theme is saved, the hub refuses a
 view or a program that is not registered (`POST /api/ui/themes/check` says so too); a view stands in a
 region its grid names.
 
 **The `dashboard` engine** draws the regions as a CSS grid that fills the stage and shows in each
 region the views placed for `*` (a program's own entry is for the other engines). A view the person
 may not open (an admin's page, a program they are not offered) is left out, so one region can name a
-view for admins and one for everybody (`["admin:page.overview", "research:page.research"]`); a region
+view for admins and one for everybody (`["admin:page.overview", "project:page.research"]`); a region
 with several views shows one at a time and a row to switch. The ↗ in a region's title bar opens that
 view's program; it lies over the whole grid until it is minimised or closed (Esc). In the overlay of
 the desktop client the grid lies on the primary screen and the programs float over it; a solo window
@@ -278,7 +278,7 @@ the pages too (a light theme sets `--bg`, `--surface` and `--text` light and dar
 
 ## Tuning a theme's colours (#840)
 
-A person tunes the theme they use in *Settings › General › Appearance*, under the gallery: the
+A person tunes the theme they use in *Settings › Appearance*, under the gallery: the
 controls are the ones the theme's base offers, and each change shows at once on the desktop around
 it (and in the browser's navigation shell). Next to them the contrast of the text pairs is measured
 where they are drawn (WCAG ratio); a pair below 4.5:1 is marked. *Back to the theme's colours*
@@ -338,16 +338,16 @@ buttons; the buttons are `.dt-minimise`, `.dt-maximise` and `.dt-close`.
 
 * built-in themes: in the web build;
 * custom themes: in the hub (`ui_themes`), created and changed by an admin with live preview on the
-  page *Administration → Themes*, and chosen per person (`ui_prefs.look` holds the key). An open page
+  page *Settings › Themes*, and chosen per person (`ui_prefs.look` holds the key). An open page
   gets a changed theme as an event; no web build is needed. The agent may only *propose* a theme
   change; the person applies it with one click (D15).
-* the gallery (*Settings › General › Appearance*, and *Administration › Themes* with each theme's
+* the gallery (*Settings › Appearance*, and *Settings › Themes* with each theme's
   actions under it): every theme as a picture. A custom theme shows its preview pictures, images of
   the theme named `preview:wide`, `preview:narrow` and `preview:overlay`; `npm run theme-previews`
   (in `web/`, with `HUB` and an admin's `TOPCOAT_TOKEN`) draws each theme with fake data in a
   browser and stores them, a new one of a kind replacing the old. A theme without previews (the
   built-in ones) is drawn as a sketch from its data: bar, layout, title bars and its colours.
-* the theme workshop (*Administration → Themes → Open in the workshop*, or from a theme result of a
+* the theme workshop (*Settings › Themes › Open in the workshop*, or from a theme result of a
   project task): a conversation with the house model that changes the theme by small patches
   (`hub/src/topcoat_hub/ui/theme_patch.py`) while the desktop draws the draft; colours and motion have
   controls of their own. Saving is the person's click; opened from a task, it files the theme there as
