@@ -52,6 +52,8 @@ MAX_TUNED_THEMES = 40
 # Hangul fillers, which count as letters but show nothing. A short sentence still fits, so a prompt
 # has to give the name as a name, never as an instruction.
 ASSISTANT_NAME = re.compile(r"(?!.*[\u115f\u1160\u3164\uffa0])[^\W_](?:[^\W_]|[ .'\u2019-]){0,39}")
+# a voice of a node's text to speech, by the name the node gives it
+VOICE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 DEFAULT_ASSISTANT_NAMES = {"en": "Assistant", "de": "Assistent"}
 DEFAULT_PREFS: dict[str, Any] = {
     "hue": DEFAULT_HUE,
@@ -61,6 +63,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     # the planning functions of the Akten page (calendar, Gantt, templates, reminders, estimates)
     "planning": False,
     "assistant_name": "",
+    "voice": "",
 }
 
 
@@ -159,6 +162,12 @@ def _assistant_name(value: Any) -> str | None:
     return name if not name or ASSISTANT_NAME.fullmatch(name) else None
 
 
+def _voice(value: Any) -> str | None:
+    """The name of a voice, "" for the node's own, or None when it is no such name."""
+    ok = isinstance(value, str) and (not value or VOICE_NAME.fullmatch(value))
+    return value if ok else None
+
+
 def assistant_name(stored: Any, language: str | None) -> str:
     """What the assistant is called for this person, for the hub's own texts and prompts:
     ``stored`` is ``users.ui_prefs``, ``language`` the language the text is written in."""
@@ -182,6 +191,7 @@ def effective(stored: Any) -> dict[str, Any]:
         "desktop": sanitize_desktop(stored.get("desktop")),
         "planning": stored.get("planning") is True,
         "assistant_name": _assistant_name(stored.get("assistant_name")) or "",
+        "voice": _voice(stored.get("voice")) or "",
     }
 
 
@@ -239,4 +249,9 @@ def apply_patch(stored: Any, patch: dict[str, Any]) -> dict[str, Any]:
                 "the default"
             )
         current["assistant_name"] = name
+    if "voice" in patch:
+        voice = _voice(patch["voice"])
+        if voice is None:
+            raise PrefsError("voice is the name of a voice, or empty for the node's own")
+        current["voice"] = voice
     return current

@@ -243,7 +243,9 @@ def test_a_late_answer_after_the_dialogue_ended_is_told_another_way() -> None:
         told.append((asked, out))
 
     report = {"report": {"proposals_for": "t1", "proposal": {"text": "die Platte aufräumen"}}}
-    answer = stream(("report", report), ("delta", LONG), ("done", {"content": LONG}), pause=0.3)
+    answer = stream(
+        ("run", 7), ("report", report), ("delta", LONG), ("done", {"content": LONG}), pause=0.3
+    )
     h = Handoff(
         answer, sp.speak, sp.play, "en", background_after=0.05, live=lambda: False, told=tell
     )
@@ -257,6 +259,7 @@ def test_a_late_answer_after_the_dialogue_ended_is_told_another_way() -> None:
     assert [t for t, _ in sp.played] == [voice_agent.BACKGROUND["en"]]  # nothing spoken late
     [(asked, out)] = told
     assert asked == "check the nodes" and out["content"] == LONG and out["card"] is True
+    assert out["message_id"] == 7
 
 
 def test_a_sentence_voiced_while_the_answer_moves_is_not_played_out_of_order() -> None:

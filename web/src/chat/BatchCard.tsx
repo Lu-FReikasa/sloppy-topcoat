@@ -62,10 +62,10 @@ export function BatchCard({
   }[];
 
   return (
-    <div className="batch-card" data-testid="batch-card" data-status={change.status}>
+    <div data-testid="batch-card" data-status={change.status}>
       <div>
         <strong>{t("changes.cap.projectBatch")}</strong>
-        {change.preview.target && <span> · {change.preview.target}</span>}
+        {change.preview.target && <span> · {change.preview.target}</span>}{" "}
         <span className="badge" data-testid="change-status">
           {t(`changes.status.${change.status}`)}
         </span>
@@ -97,7 +97,7 @@ export function BatchCard({
               max: change.preview.fields.max_runs,
             })}
           </p>
-          <div className="row">
+          <div className="dialog-actions">
             <button
               type="button"
               disabled={busy}
@@ -129,7 +129,7 @@ export function BatchCard({
             {t("changes.batch.runs", { runs: state.runs, max: state.max_runs })}
           </p>
           {state.stop_reason && (
-            <p className="notice-line small">
+            <p className="error small">
               {t("changes.batch.stopReason", { reason: state.stop_reason })}
             </p>
           )}
@@ -158,7 +158,7 @@ export function BatchCard({
                   </p>
                 )}
                 {task.reason && (
-                  <p className="notice-line small">
+                  <p className="error small">
                     {t("changes.batch.reason", { reason: task.reason })}
                   </p>
                 )}
@@ -169,7 +169,7 @@ export function BatchCard({
       )}
 
       {change.status === "failed" && change.result?.message != null && (
-        <p className="notice-line">{String(change.result.message)}</p>
+        <p className="error">{String(change.result.message)}</p>
       )}
     </div>
   );

@@ -142,7 +142,7 @@ func (w *Workshop) capSync() capability.Capability {
 					_ = os.RemoveAll(dir)
 					return nil, inputErr("the repository is %d MB, more than the %d MB this workshop keeps", mb, w.o.MaxRepoMB)
 				}
-				for _, kv := range [][2]string{{"user.name", "Topcoat Workshop"}, {"user.email", "workshop@topcoat.invalid"}} {
+				for _, kv := range [][2]string{{"user.name", "Topcoat Workshop"}, {"user.email", cloneEmail}} {
 					if _, err := w.git(ctx, dir, nil, "", "config", kv[0], kv[1]); err != nil {
 						return nil, err
 					}

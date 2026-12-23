@@ -535,3 +535,15 @@ def test_the_name_for_the_hubs_own_texts() -> None:
     assert prefs.assistant_name(None, None) == "Assistant"
     # a stored value that is no name is the default, never an error
     assert prefs.assistant_name({"assistant_name": "{{x}}"}, "en") == "Assistant"
+
+
+def test_the_voice_of_the_spoken_answers_is_a_choice_of_the_person(client: TestClient) -> None:
+    def put(voice: str) -> Any:
+        return client.put("/api/ui/prefs", headers=AUTH, json={"voice": voice})
+
+    assert client.get("/api/ui/prefs", headers=AUTH).json()["voice"] == ""
+    assert put("de_DE-thorsten-medium").json()["voice"] == "de_DE-thorsten-medium"
+    for bad in ("../evil", "a b", "-x", "x" * 129, "ok\n"):
+        assert put(bad).status_code == 422, bad
+    assert client.put("/api/ui/prefs", headers=AUTH, json={"hue": 30}).json()["voice"] != ""
+    assert put("").json()["voice"] == ""

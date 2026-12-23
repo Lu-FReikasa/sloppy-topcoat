@@ -298,9 +298,7 @@ describe("the trash", () => {
     fireEvent.change(field, { target: { value: "old project" } }); // not the same
     expect(go.disabled).toBe(true);
     fireEvent.change(field, { target: { value: "Old project" } });
-    fireEvent.change(screen.getByLabelText("What stays"), {
-      target: { value: "remove_everything" },
-    });
+    fireEvent.click(screen.getByLabelText("Remove everything, the timeline as well"));
     expect(go.disabled).toBe(false);
     fireEvent.click(go);
     await waitFor(() =>
