@@ -1,0 +1,51 @@
+{
+  "view": "page.running",
+  "about": {
+    "en": "Every piece of work that goes on right now, one line each: answers in the chat, tasks, researches and, for admins, what the hub does by itself. A line says what it waits for and on which machine it runs. What has just ended stands there for half a minute more. A click on a line opens the place where you can follow the work, if there is one.",
+    "de": "Jede Arbeit, die gerade läuft, je eine Zeile: Antworten im Chat, Aufgaben, Recherchen und für Admins auch, was der Hub von sich aus macht. In der Zeile steht, worauf sie wartet und auf welchem Rechner sie läuft. Was eben zu Ende ging, bleibt noch eine halbe Minute stehen. Ein Klick auf eine Zeile öffnet die Stelle, an der du die Arbeit verfolgen kannst, wenn es eine gibt."
+  },
+  "picture": {
+    "name": "running",
+    "shows": {
+      "en": "Work in progress, in the queue and in the background.",
+      "de": "Arbeit, die läuft, die wartet und die im Hintergrund geschieht."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "What you can do here",
+        "de": "Was du hier tun kannst"
+      },
+      "controls": [
+        {
+          "key": "home.stop",
+          "label": {
+            "en": "Stop",
+            "de": "Stopp"
+          },
+          "en": "Stops this piece of work at once, without asking. An answer in the chat keeps the text written so far. Work the hub does by itself has no such button.",
+          "de": "Stoppt diese Arbeit sofort und ohne Rückfrage. Eine Antwort im Chat behält den Text, der schon da ist. Bei Arbeit, die der Hub von sich aus macht, fehlt der Knopf."
+        },
+        {
+          "key": "running.waits",
+          "label": {
+            "en": "{{count}} things wait for you",
+            "de": "{{count}} Sachen warten auf dich"
+          },
+          "en": "Opens the Overview, where the things that wait for your decision are listed. The line is there only while something waits.",
+          "de": "Öffnet die Übersicht; dort steht, was auf deine Entscheidung wartet. Die Zeile gibt es nur, solange etwas wartet."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "home.retry": "obvious",
+    "running.end.done": "obvious",
+    "running.end.failed": "obvious",
+    "running.end.stopped": "obvious",
+    "home.step.loading": "obvious",
+    "home.step.waking": "obvious",
+    "running.percent": "obvious"
+  }
+}

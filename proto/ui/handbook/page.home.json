@@ -1,0 +1,571 @@
+{
+  "view": "page.home",
+  "about": {
+    "en": "What you should know at a glance: what waits for your decision, failures and reminders, suggestions, what runs now, what is done and what the machines reported. A click on a line that waits unfolds its card; the hub does nothing of what a card proposes before you click on it. The number beside \"Waiting for you\" counts only what waits for a decision or an answer from you.",
+    "de": "Was du auf einen Blick wissen solltest: was auf deine Entscheidung wartet, Fehler und Erinnerungen, Vorschläge, was gerade läuft, was fertig ist und was die Rechner gemeldet haben. Ein Klick auf eine wartende Zeile klappt ihre Karte auf; was eine Karte vorschlägt, tut der Hub erst nach deinem Klick darauf. Die Zahl neben „Wartet auf dich“ zählt nur, was auf eine Entscheidung oder Antwort von dir wartet."
+  },
+  "picture": {
+    "name": "overview",
+    "shows": {
+      "en": "The Overview: what waits for you, a reminder, a suggestion and what runs now.",
+      "de": "Die Übersicht: was auf dich wartet, eine Erinnerung, ein Vorschlag und was gerade läuft."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Actions the assistant proposes",
+        "de": "Aktionen, die der Assistent vorschlägt"
+      },
+      "picture": {
+        "name": "action",
+        "shows": {
+          "en": "A proposed action, unfolded: what happens, who notices it and the way back.",
+          "de": "Eine vorgeschlagene Aktion, aufgeklappt: was passiert, wer es merkt und wie es zurückgeht."
+        }
+      },
+      "controls": [
+        {
+          "key": "proposal.run",
+          "label": {
+            "en": "Run",
+            "de": "Ausführen"
+          },
+          "en": "Carries out exactly what the card shows, once. A card for an action on a machine runs out after a while; until when it is valid stands on it.",
+          "de": "Führt genau das aus, was auf der Karte steht, und das einmal. Eine Karte für eine Aktion auf einem Rechner läuft nach einer Weile ab; bis wann sie gilt, steht darauf."
+        },
+        {
+          "key": "proposal.refuse",
+          "label": {
+            "en": "Refuse",
+            "de": "Ablehnen"
+          },
+          "en": "Closes the card without doing what it proposes. The assistant may propose it again later.",
+          "de": "Schließt die Karte, ohne dass passiert, was sie vorschlägt. Der Assistent kann es später wieder vorschlagen."
+        },
+        {
+          "key": "openPlace.open",
+          "label": {
+            "en": "Open this place",
+            "de": "Stelle öffnen"
+          },
+          "en": "Opens the file at the lines the card names, with the suggestion beside them. The click changes nothing: you make the change yourself, in your own editor.",
+          "de": "Öffnet die Datei an den Zeilen, die auf der Karte stehen, mit dem Vorschlag daneben. Der Klick ändert nichts: Die Änderung machst du selbst, in deinem eigenen Editor."
+        },
+        {
+          "key": "openPlace.openSettings",
+          "label": {
+            "en": "Open the settings page",
+            "de": "Einstellungsseite öffnen"
+          },
+          "en": "Opens the settings page of the node the card names. The click changes nothing: you change the setting there yourself.",
+          "de": "Öffnet die Einstellungsseite des Nodes, der auf der Karte steht. Der Klick ändert nichts: Die Einstellung änderst du dort selbst."
+        },
+        {
+          "key": "folderRelease.release",
+          "label": {
+            "en": "Release folder",
+            "de": "Ordner freigeben"
+          },
+          "en": "Lets the assistant read this one folder for a short time, only for the next question in the conversation that asked. How long and how much stands on the card. It changes nothing in the folder.",
+          "de": "Lässt den Assistenten diesen einen Ordner kurze Zeit lesen, nur für die nächste Frage in dem Gespräch, aus dem die Bitte kam. Wie lange und wie viel, steht auf der Karte. Im Ordner ändert er nichts."
+        },
+        {
+          "key": "folderRelease.end",
+          "label": {
+            "en": "End now",
+            "de": "Jetzt beenden"
+          },
+          "en": "Ends the release of the folder before its time is up. What was already read stays in Topcoat.",
+          "de": "Beendet die Freigabe des Ordners vor der Zeit. Was schon gelesen wurde, bleibt in Topcoat."
+        },
+        {
+          "key": "guide.showMe",
+          "label": {
+            "en": "Show me",
+            "de": "Zeig es mir"
+          },
+          "en": "Starts a guide on the PC the card names: Topcoat frames one control after another on the screen, and you do each step yourself. Ctrl+Alt+Esc ends it at any time.",
+          "de": "Startet eine Anleitung auf dem PC, der auf der Karte steht: Topcoat rahmt dort ein Bedienelement nach dem anderen ein, und du machst jeden Schritt selbst. Strg+Alt+Esc beendet sie jederzeit."
+        },
+        {
+          "key": "guide.skip",
+          "label": {
+            "en": "Skip this step",
+            "de": "Diesen Schritt überspringen"
+          },
+          "en": "Goes on to the next step of the running guide without the current one.",
+          "de": "Geht in der laufenden Anleitung zum nächsten Schritt, ohne den jetzigen."
+        },
+        {
+          "key": "guide.stop",
+          "label": {
+            "en": "Stop",
+            "de": "Beenden"
+          },
+          "en": "Ends the running guide. What you have changed so far stays.",
+          "de": "Beendet die laufende Anleitung. Was du bis dahin geändert hast, bleibt."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Changes to a sheet",
+        "de": "Änderungen an einem Sheet"
+      },
+      "controls": [
+        {
+          "key": "sheetChange.apply",
+          "label": {
+            "en": "Apply",
+            "de": "Übernehmen"
+          },
+          "en": "Saves the change as a new version of the sheet. The button is missing when the sheet has changed since the card was made.",
+          "de": "Speichert die Änderung als neue Version des Sheets. Der Knopf fehlt, wenn sich das Sheet geändert hat, seit es die Karte gibt."
+        },
+        {
+          "key": "sheetChange.look",
+          "label": {
+            "en": "View in the sheet",
+            "de": "Im Sheet ansehen"
+          },
+          "en": "Opens the sheet with the proposed change marked in it. Nothing is saved by that.",
+          "de": "Öffnet das Sheet und zeigt die vorgeschlagene Änderung darin markiert. Gespeichert wird dabei nichts."
+        },
+        {
+          "key": "sheetScope.undo",
+          "label": {
+            "en": "Undo",
+            "de": "Rückgängig"
+          },
+          "en": "Shown after a sheet change was saved, as long as the sheet has not changed since: brings back the text from before it.",
+          "de": "Steht da, wenn eine Änderung am Sheet gespeichert ist und es sich seitdem nicht geändert hat: holt den Text von davor zurück."
+        },
+        {
+          "key": "sheetChange.openHistory",
+          "label": {
+            "en": "Open the history",
+            "de": "Verlauf öffnen"
+          },
+          "en": "Opens the sheet at its history, where every earlier version can be brought back.",
+          "de": "Öffnet das Sheet bei seinem Verlauf; dort lässt sich jede frühere Version zurückholen."
+        },
+        {
+          "key": "sheetScope.give",
+          "label": {
+            "en": "Allow for {{count}} days",
+            "de": "{{count}} Tage lang erlauben"
+          },
+          "en": "Lets the chat save changes to your existing sheets without a click each time, for as many days as the button says. The card lists what counts. You take it back under Settings, Approvals.",
+          "de": "Lässt den Chat Änderungen an deinen vorhandenen Sheets ohne einzelnen Klick speichern, so viele Tage, wie auf dem Knopf steht. Was dazu zählt, sagt die Karte. Zurücknehmen kannst du es unter Einstellungen, Freigaben."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Changes to a case",
+        "de": "Änderungen an einer Akte"
+      },
+      "controls": [
+        {
+          "key": "project.applySelected",
+          "label": {
+            "en": "Apply the ticked ones",
+            "de": "Angehakte anwenden"
+          },
+          "en": "Applies the ticked changes of the set to the case. If one of them fails, none is applied.",
+          "de": "Übernimmt die angehakten Änderungen des Satzes in die Akte. Scheitert eine davon, wird keine übernommen."
+        },
+        {
+          "key": "project.refuseSet",
+          "label": {
+            "en": "Refuse",
+            "de": "Ablehnen"
+          },
+          "en": "Drops the whole set of changes, ticked or not. The case stays as it is.",
+          "de": "Verwirft den ganzen Änderungssatz, angehakt oder nicht. Die Akte bleibt, wie sie ist."
+        },
+        {
+          "key": "changes.apply",
+          "label": {
+            "en": "Apply",
+            "de": "Übernehmen"
+          },
+          "en": "Carries out this one prepared change, as the card shows it.",
+          "de": "Führt diese eine vorbereitete Änderung aus, so wie sie auf der Karte steht."
+        },
+        {
+          "key": "changes.refuse",
+          "label": {
+            "en": "Discard",
+            "de": "Verwerfen"
+          },
+          "en": "Drops this one prepared change. Nothing is altered.",
+          "de": "Verwirft diese eine vorbereitete Änderung. Es ändert sich nichts."
+        },
+        {
+          "key": "changes.batch.start",
+          "label": {
+            "en": "Start the batch",
+            "de": "Batch starten"
+          },
+          "en": "Starts the tasks on the card, one after another in the order shown. The card also says how many runs that may take at most.",
+          "de": "Startet die Aufgaben auf der Karte, eine nach der anderen in der gezeigten Reihenfolge. Auf der Karte steht auch, wie viele Läufe das höchstens sein dürfen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Orders and questions",
+        "de": "Aufträge und Fragen"
+      },
+      "controls": [
+        {
+          "key": "home.answer",
+          "label": {
+            "en": "Your answer",
+            "de": "Deine Antwort"
+          },
+          "en": "Your answer to a question that was left for you in a case, up to 4000 characters.",
+          "de": "Deine Antwort auf eine Frage, die in einer Akte für dich hinterlassen wurde, höchstens 4000 Zeichen."
+        },
+        {
+          "key": "home.send",
+          "label": {
+            "en": "Send the answer",
+            "de": "Antwort senden"
+          },
+          "en": "Saves your answer with the question in the case. That starts no work by itself.",
+          "de": "Speichert deine Antwort bei der Frage in der Akte. Das allein stößt noch keine Arbeit an."
+        },
+        {
+          "key": "project.releaseOnce",
+          "label": {
+            "en": "Release this order only",
+            "de": "Nur diesen Auftrag freigeben"
+          },
+          "en": "Sends this one order to Development. It gives no permission for later orders.",
+          "de": "Schickt diesen einen Auftrag an die Entwicklung. Für spätere Aufträge ist damit nichts erlaubt."
+        },
+        {
+          "key": "project.mandateRelease",
+          "label": {
+            "en": "Release and give the mandate",
+            "de": "Freigeben und Mandat erteilen"
+          },
+          "en": "Sends the order. Later orders of the same case for the same repository and branch then go out without your click until the days are over or you revoke the mandate in the case. Admins only.",
+          "de": "Schickt den Auftrag ab. Spätere Aufträge derselben Akte für dasselbe Repository und denselben Branch gehen dann ohne deinen Klick raus, bis die Tage um sind oder du das Mandat in der Akte widerrufst. Nur für Admins."
+        },
+        {
+          "key": "project.mandateDays",
+          "label": {
+            "en": "Runs for (days)",
+            "de": "Läuft (Tage)"
+          },
+          "en": "How long the mandate for this branch runs, from 1 to 90 days.",
+          "de": "Wie lange das Mandat für diesen Branch läuft, 1 bis 90 Tage."
+        },
+        {
+          "key": "project.mandatePush",
+          "label": {
+            "en": "The hub may push this branch after an answer was accepted",
+            "de": "Der Hub darf diesen Branch pushen, wenn eine Antwort angenommen wurde"
+          },
+          "en": "Lets the hub push exactly this branch once an answer from Development was accepted. Switched off, it pushes nothing under the mandate.",
+          "de": "Damit darf der Hub genau diesen Branch pushen, sobald eine Antwort der Entwicklung angenommen wurde. Ausgeschaltet pusht er unter dem Mandat nichts."
+        },
+        {
+          "key": "project.mandateText",
+          "label": {
+            "en": "In your own words (optional)",
+            "de": "In deinen eigenen Worten (optional)"
+          },
+          "en": "A note of yours that is kept with the mandate. It changes nothing about what the mandate covers.",
+          "de": "Eine Notiz von dir, die beim Mandat steht. Was das Mandat umfasst, ändert sie nicht."
+        },
+        {
+          "key": "project.confirm",
+          "label": {
+            "en": "Confirm",
+            "de": "Bestätigen"
+          },
+          "en": "Sends the request from a case to the application it is meant for, which then starts to work on it.",
+          "de": "Schickt die Anfrage aus einer Akte an die Anwendung, für die sie gedacht ist; die macht sich dann an die Arbeit."
+        },
+        {
+          "key": "project.proposalAccept",
+          "label": {
+            "en": "Make a task of it",
+            "de": "Daraus eine Aufgabe machen"
+          },
+          "en": "Files the proposal as a new task in its case, with the reason and the steps.",
+          "de": "Legt den Vorschlag als neue Aufgabe in seiner Akte an, mit Grund und Schritten."
+        },
+        {
+          "key": "project.decline",
+          "label": {
+            "en": "Decline",
+            "de": "Ablehnen"
+          },
+          "en": "Turns down the order, request or proposal on the card. Nothing is sent and no task is made of it.",
+          "de": "Lehnt den Auftrag, die Anfrage oder den Vorschlag auf der Karte ab. Es wird nichts abgeschickt und keine Aufgabe daraus."
+        },
+        {
+          "key": "home.fix.rollout",
+          "label": {
+            "en": "Roll out onto the hub",
+            "de": "Auf den Hub einspielen"
+          },
+          "en": "Queues the fix shown on the card, whose tests passed in the workshop, for the hub. The hub restarts a few seconds later. Only admins get this card.",
+          "de": "Reiht den Fix auf der Karte, dessen Tests in der Werkstatt bestanden sind, für den Hub ein. Der Hub startet ein paar Sekunden später neu. Diese Karte bekommen nur Admins."
+        },
+        {
+          "key": "home.showAkte",
+          "label": {
+            "en": "Open the case",
+            "de": "Akte öffnen"
+          },
+          "en": "Opens the case this belongs to, at the question or order itself if there is one. For a proposal from a task it says \"Show\" instead.",
+          "de": "Öffnet die Akte, zu der das gehört, und zwar gleich bei der Frage oder dem Auftrag, wenn es einen gibt. Bei einem Vorschlag aus einer Aufgabe steht dort „Zeigen“."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Failures and reminders",
+        "de": "Fehler und Erinnerungen"
+      },
+      "controls": [
+        {
+          "key": "home.show",
+          "label": {
+            "en": "Show",
+            "de": "Zeigen"
+          },
+          "en": "Opens what the entry is about, for example the task that failed or the one a proposal comes from.",
+          "de": "Öffnet, worum es in dem Eintrag geht, zum Beispiel die gescheiterte Aufgabe oder die, aus der ein Vorschlag stammt."
+        },
+        {
+          "key": "home.seen",
+          "label": {
+            "en": "Seen",
+            "de": "Gesehen"
+          },
+          "en": "Takes the entry off the Overview. What it is about stays as it is.",
+          "de": "Nimmt den Eintrag aus der Übersicht. An der Sache selbst ändert das nichts."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Questions about your memory",
+        "de": "Fragen zu deinem Gedächtnis"
+      },
+      "picture": {
+        "name": "memory",
+        "shows": {
+          "en": "A question about two notes that contradict each other.",
+          "de": "Eine Frage zu zwei Notizen, die sich widersprechen."
+        }
+      },
+      "controls": [
+        {
+          "key": "memory.question.isRight",
+          "label": {
+            "en": "“{{text}}” is right",
+            "de": "„{{text}}“ stimmt"
+          },
+          "en": "Keeps this note. The other notes of the question are no longer used.",
+          "de": "Behält diese Notiz. Die anderen Notizen der Frage werden nicht mehr verwendet."
+        },
+        {
+          "key": "memory.question.none",
+          "label": {
+            "en": "None of them",
+            "de": "Keins davon"
+          },
+          "en": "Deletes all notes the question shows.",
+          "de": "Löscht alle Notizen, die in der Frage stehen."
+        },
+        {
+          "key": "memory.question.stillTrue",
+          "label": {
+            "en": "Yes, still true",
+            "de": "Ja, stimmt noch"
+          },
+          "en": "Confirms a note the assistant had only assumed, so it is used again from now on.",
+          "de": "Bestätigt eine Notiz, die der Assistent nur angenommen hatte; ab jetzt wird sie wieder verwendet."
+        },
+        {
+          "key": "memory.question.notTrue",
+          "label": {
+            "en": "Not true",
+            "de": "Stimmt nicht"
+          },
+          "en": "Deletes the note the assistant had only assumed.",
+          "de": "Löscht die Notiz, die der Assistent nur angenommen hatte."
+        },
+        {
+          "key": "memory.question.write",
+          "label": {
+            "en": "Or write what is true",
+            "de": "Oder schreib, was stimmt"
+          },
+          "en": "What is really true, as one sentence, up to 300 characters.",
+          "de": "Was wirklich stimmt, in einem Satz, höchstens 300 Zeichen."
+        },
+        {
+          "key": "memory.question.send",
+          "label": {
+            "en": "Send",
+            "de": "Senden"
+          },
+          "en": "Saves your sentence as a new note, which replaces all notes the question shows.",
+          "de": "Speichert deinen Satz als neue Notiz; sie ersetzt alle Notizen, die in der Frage stehen."
+        },
+        {
+          "key": "memory.question.later",
+          "label": {
+            "en": "Later",
+            "de": "Später"
+          },
+          "en": "Puts the question about your notes aside. It is asked again only once something about them changes.",
+          "de": "Legt die Frage zu deinen Notizen beiseite. Sie kommt erst wieder, wenn sich an ihnen etwas ändert."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Suggestions for your instructions",
+        "de": "Vorschläge zu deinen Anweisungen"
+      },
+      "controls": [
+        {
+          "key": "instructions.proposals.accept",
+          "label": {
+            "en": "Accept",
+            "de": "Annehmen"
+          },
+          "en": "Puts the proposal into effect, in your wording if you edited it first.",
+          "de": "Setzt den Vorschlag in Kraft, und zwar in deinem Wortlaut, wenn du ihn vorher bearbeitet hast."
+        },
+        {
+          "key": "instructions.proposals.edit",
+          "label": {
+            "en": "Edit first",
+            "de": "Erst bearbeiten"
+          },
+          "en": "Turns the proposal into a field, so you can change the wording first. Nothing is saved until you press \"Accept\".",
+          "de": "Macht aus dem Vorschlag ein Feld, damit du den Wortlaut vorher ändern kannst. Gespeichert wird erst mit „Annehmen“."
+        },
+        {
+          "key": "instructions.text",
+          "label": {
+            "en": "Text",
+            "de": "Text"
+          },
+          "en": "The wording of the proposed instruction, up to 1000 characters. The field is there after \"Edit first\".",
+          "de": "Der Wortlaut der vorgeschlagenen Anweisung, höchstens 1000 Zeichen. Das Feld gibt es nach „Erst bearbeiten“."
+        },
+        {
+          "key": "instructions.example",
+          "label": {
+            "en": "Example",
+            "de": "Beispiel"
+          },
+          "en": "A sample sentence in the style the assistant should write in. The field is there only when the proposal is about style.",
+          "de": "Ein Beispielsatz in dem Stil, in dem der Assistent schreiben soll. Das Feld gibt es nur, wenn es im Vorschlag um den Stil geht."
+        },
+        {
+          "key": "instructions.proposals.reject",
+          "label": {
+            "en": "Reject",
+            "de": "Ablehnen"
+          },
+          "en": "Turns the proposal down. The assistant does not make the same one again for 90 days.",
+          "de": "Lehnt den Vorschlag ab. Denselben macht der Assistent 90 Tage lang nicht wieder."
+        },
+        {
+          "key": "instructions.proposals.copy",
+          "label": {
+            "en": "Copy Markdown",
+            "de": "Markdown kopieren"
+          },
+          "en": "Copies the text proposed for a note file, so you can put it into the file yourself.",
+          "de": "Kopiert den Text, der für eine Notiz-Datei vorgeschlagen ist, damit du ihn selbst in die Datei einfügen kannst."
+        },
+        {
+          "key": "instructions.proposals.done",
+          "label": {
+            "en": "Done",
+            "de": "Erledigt"
+          },
+          "en": "Closes the hint that a note file may be out of date. The assistant never writes the file; that stays with you.",
+          "de": "Schließt den Hinweis, dass eine Notiz-Datei veraltet sein könnte. Der Assistent schreibt die Datei nie; das bleibt bei dir."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Running, done, reported",
+        "de": "Läuft, fertig, gemeldet"
+      },
+      "controls": [
+        {
+          "key": "home.stop",
+          "label": {
+            "en": "Stop",
+            "de": "Stopp"
+          },
+          "en": "Stops this piece of work at once, without asking. An answer in the chat keeps the text written so far. Work the hub does by itself has no such button.",
+          "de": "Stoppt diese Arbeit sofort und ohne Rückfrage. Eine Antwort im Chat behält den Text, der schon da ist. Bei Arbeit, die der Hub von sich aus macht, fehlt der Knopf."
+        },
+        {
+          "key": "home.allRead",
+          "label": {
+            "en": "Mark all as read",
+            "de": "Alle als gelesen markieren"
+          },
+          "en": "Clears the whole group \"Done\" or \"Reports of the machines\", also the lines not shown. The results and reports themselves are not deleted.",
+          "de": "Leert die ganze Gruppe „Fertig“ oder „Meldungen der Rechner“, auch die Zeilen, die gerade nicht zu sehen sind. Die Ergebnisse und Meldungen selbst werden nicht gelöscht."
+        },
+        {
+          "key": "home.showAll",
+          "label": {
+            "en": "Show all {{count}}",
+            "de": "Alle {{count}} zeigen"
+          },
+          "en": "Lists everything in the group \"Done\" instead of only the latest eight.",
+          "de": "Listet in der Gruppe „Fertig“ alles auf statt nur der neuesten acht Einträge."
+        },
+        {
+          "key": "home.look",
+          "label": {
+            "en": "Look into it",
+            "de": "Untersuchen"
+          },
+          "en": "Starts a task that looks into everything in the report this line comes from, and opens it. The task only reads; a repair comes as a card for you to decide.",
+          "de": "Startet eine Aufgabe, die allem in der Meldung nachgeht, aus der diese Zeile stammt, und öffnet sie. Die Aufgabe liest nur; eine Reparatur kommt als Karte, über die du entscheidest."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "home.retry": "obvious",
+    "sheetChange.applying": "obvious",
+    "proposal.running": "obvious",
+    "openPlace.againSettings": "obvious",
+    "openPlace.again": "obvious",
+    "changes.more": "obvious",
+    "chat.copied": "obvious",
+    "instructions.cancel": "obvious",
+    "running.end.done": "obvious",
+    "running.end.failed": "obvious",
+    "running.end.stopped": "obvious",
+    "home.step.loading": "obvious",
+    "home.step.waking": "obvious",
+    "running.percent": "obvious",
+    "changes.applyAll": "obvious",
+    "changes.refuseAll": "obvious"
+  }
+}

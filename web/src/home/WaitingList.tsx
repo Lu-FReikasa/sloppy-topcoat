@@ -90,7 +90,7 @@ export function WaitingList({ api, items, onOpen = requestOpen }: Props) {
             )}
             {module && item.kind !== "notice" && (
               <button type="button" className="linklike" onClick={() => onOpen({ module, props })}>
-                {t(item.akte ? "home.showAkte" : "home.show")}
+                {t(item.akte && module === "page.project" ? "home.showAkte" : "home.show")}
               </button>
             )}
           </Entry>

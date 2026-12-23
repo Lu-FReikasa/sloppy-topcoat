@@ -1,0 +1,90 @@
+{
+  "view": "page.tasks",
+  "about": {
+    "en": "One task of the assistant in detail: your question, what it found out and with which evidence, every step it took and the changes it proposes. A task opens from the Overview, from \"Running now\" or from a check in a chat; there is no list of all tasks.",
+    "de": "Eine Aufgabe des Assistenten im Einzelnen: deine Frage, was er herausgefunden hat und womit er es belegt, jeder Schritt und die Änderungen, die er vorschlägt. Eine Aufgabe öffnet sich aus der Übersicht, aus „Gerade läuft“ oder aus einer Prüfung in einem Chat; eine Liste aller Aufgaben gibt es nicht."
+  },
+  "picture": {
+    "name": "task",
+    "shows": {
+      "en": "A finished task with its diagnosis.",
+      "de": "Eine fertige Aufgabe mit ihrer Diagnose."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "The task",
+        "de": "Die Aufgabe"
+      },
+      "controls": [
+        {
+          "key": "agent.cancel",
+          "label": {
+            "en": "Cancel",
+            "de": "Abbrechen"
+          },
+          "en": "Stops the task at once. The steps it has taken stay, and it can go on later.",
+          "de": "Bricht die Aufgabe sofort ab. Die Schritte bis dahin bleiben, und sie kann später weiterlaufen."
+        },
+        {
+          "key": "agent.continue",
+          "label": {
+            "en": "Continue",
+            "de": "Weiter"
+          },
+          "en": "Lets a task go on that was cancelled, failed or stopped at a limit. Its steps stay; the diagnosis is written anew.",
+          "de": "Lässt eine Aufgabe weiterlaufen, die abgebrochen wurde, gescheitert ist oder an einer Grenze angehalten hat. Ihre Schritte bleiben; die Diagnose wird neu geschrieben."
+        },
+        {
+          "key": "agent.checkOpen",
+          "label": {
+            "en": "open",
+            "de": "öffnen"
+          },
+          "en": "Opens the check of one machine as a task of its own. A task has such checks when it looked at several machines.",
+          "de": "Öffnet die Prüfung eines einzelnen Rechners als eigene Aufgabe. Solche Prüfungen hat eine Aufgabe, die sich mehrere Rechner angesehen hat."
+        },
+        {
+          "key": "agent.back",
+          "label": {
+            "en": "All tasks",
+            "de": "Alle Aufgaben"
+          },
+          "en": "Leaves the open task. The window is empty then: open the next task from the Overview or from a check in a chat.",
+          "de": "Verlässt die offene Aufgabe. Das Fenster ist danach leer: Die nächste Aufgabe öffnest du aus der Übersicht oder aus einer Prüfung in einem Chat."
+        },
+        {
+          "key": "proposal.check",
+          "label": {
+            "en": "Check whether it helped",
+            "de": "Prüfen, ob es geholfen hat"
+          },
+          "en": "Shown after a proposed action was carried out: starts a new task that looks whether it helped, and opens it. The task only reads.",
+          "de": "Steht da, wenn eine vorgeschlagene Aktion ausgeführt wurde: startet eine neue Aufgabe, die nachsieht, ob es geholfen hat, und öffnet sie. Die Aufgabe liest nur."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "agent.canceling": "obvious",
+    "proposal.running": "obvious",
+    "sheetChange.applying": "obvious",
+    "openPlace.again": "obvious",
+    "openPlace.againSettings": "obvious",
+    "sheetChange.look": "elsewhere",
+    "sheetChange.apply": "elsewhere",
+    "proposal.refuse": "elsewhere",
+    "sheetChange.openHistory": "elsewhere",
+    "sheetScope.undo": "elsewhere",
+    "sheetScope.give": "elsewhere",
+    "openPlace.openSettings": "elsewhere",
+    "openPlace.open": "elsewhere",
+    "guide.showMe": "elsewhere",
+    "folderRelease.release": "elsewhere",
+    "proposal.run": "elsewhere",
+    "guide.skip": "elsewhere",
+    "guide.stop": "elsewhere",
+    "folderRelease.end": "elsewhere"
+  }
+}
