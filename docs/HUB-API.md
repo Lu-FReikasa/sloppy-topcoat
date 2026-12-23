@@ -779,6 +779,15 @@ action, approval cards stay click or key (D15, D83); the socket has no message t
 
 #### Live dialogue (D127, #251)
 
+**Who answers** is the live setting `voice_route`. `cascade` (default): the agent of the chat alone. No speech model is
+opened; `ready.dialogue` is true when a node offers `voice.transcribe` and `voice.speak`; a `conversation_id` is needed
+(else `live_ended` with `needs_chat`, also for `incognito`). Every utterance is a chat turn whose sentences come as
+`agent_audio`, there is no `live_audio`, `warm` does nothing. One more message goes to the client:
+`{"type": "playback", "id", "action": "pause"\|"resume"\|"stop"}`: the person speaks into the answer, so hold the
+player where it is, let it go on (it was an echo or a "mhm"), or empty it (also when the talk ends). Its `diag` events:
+`start` (`route`), `utterance` (`route`: `agent`, `quiet`, `echo`, `backchannel`, `artefact`, `unread`; `read_ms`),
+`answer` (`first_word_ms`, …) and `end`. `hold` is the rest of this section:
+
 The same socket holds a **live dialogue** with a node's full-duplex speech model (`voice.dialogue`,
 docs/PROTOCOL.md "Live dialogue"): both talk at once, as people do. Push to talk stays next to it.
 

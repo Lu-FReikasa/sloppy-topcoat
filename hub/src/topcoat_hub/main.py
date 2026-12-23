@@ -398,7 +398,9 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
     s.incognito = IncognitoService(s.gateway, s.tools, s.sessionmaker, settings)
     s.voice = VoiceService(s.sessionmaker, s.tools)
     # the live voice hands what needs knowledge or a tool to the agent of the chat (#253)
-    s.voice.answer = lambda user, conv, text: chat.voice_turn(app, user, conv, text)
+    s.voice.answer = lambda user, conv, text, **kw: chat.voice_turn(app, user, conv, text, **kw)
+    s.voice.route = lambda: s.settings.voice_route
+    s.voice.stop_answer = lambda user_id, message_id: s.runs.stop(user_id, message_id)
     # read when a hand-over starts, so a change of the live setting reaches the next one
     s.voice.background_after = lambda: s.settings.voice_background_after_seconds
     s.voice.hold_ms = lambda: s.settings.voice_route_hold_ms
