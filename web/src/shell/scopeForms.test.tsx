@@ -68,6 +68,34 @@ const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: Shadow
       with: ["t1", { days: 14, text: "", push: false }],
     };
   }],
+  ["request of an application", () => {
+    const api = { decideProjectRequest: vi.fn(async () => ({})) };
+    const node = {
+      ...task,
+      message: { type: "project.request", from: "project", to: "research", round: 1, state: "awaiting_click", payload: { topic: "Compare servers" } },
+    } as unknown as ProjectNode;
+    return {
+      ui: <MessageBlock api={api as unknown as ApiClient} node={node} onChanged={noop} onError={noop} />,
+      words: "Compare servers",
+      click: (r) => fireEvent.click(button(r, "Confirm")),
+      call: api.decideProjectRequest,
+      with: ["t1", true],
+    };
+  }],
+  ["proposal of an application", () => {
+    const api = { decideProjectProposal: vi.fn(async () => ({})) };
+    const node = {
+      ...task,
+      message: { type: "research.proposal", from: "research", to: "project", round: 1, trust: "foreign", state: "awaiting_click", payload: { title: "Check backups" } },
+    } as unknown as ProjectNode;
+    return {
+      ui: <MessageBlock api={api as unknown as ApiClient} node={node} onChanged={noop} onError={noop} />,
+      words: "Check backups",
+      click: (r) => fireEvent.click(button(r, "Make a task of it")),
+      call: api.decideProjectProposal,
+      with: ["t1", true],
+    };
+  }],
   ["run scope", () => {
     const send = vi.fn();
     return {
