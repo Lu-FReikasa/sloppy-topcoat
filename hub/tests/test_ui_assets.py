@@ -97,6 +97,16 @@ def test_a_damaged_image_is_refused(client: TestClient, raw: bytes) -> None:
     assert answer.status_code == 400 and answer.json()["detail"]["code"] == "bad_image"
 
 
+def test_an_animation_that_stands_still_too_long_is_refused(client: TestClient) -> None:
+    """Two equal frames of 11 minutes each: Pillow writes them as one, whose time does not fit."""
+    frame = b"\x21\xf9\x04\0\xff\xff\0\0" + b"\x2c\0\0\0\0\x01\0\x01\0\0" + b"\x02\x02\x44\x01\0"
+    one = b"GIF89a\x01\0\x01\0\x80\0\0" + b"\0\0\0\xff\xff\xff" + frame
+    assert assets.reencode(one + b";").frames == 1
+    assert client.put("/api/ui/themes/wall", headers=AUTH, json=WALL).status_code == 201
+    answer = _add(client, {"theme": "wall"}, one + frame + b";")
+    assert answer.status_code == 400 and answer.json()["detail"]["code"] == "bad_image"
+
+
 def test_limits_of_a_file(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(assets.AssetError) as exc:
         assets.reencode(_png((assets.MAX_SIDE + 1, 1)))
