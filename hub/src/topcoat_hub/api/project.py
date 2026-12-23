@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from topcoat_hub import card_nonce
 from topcoat_hub.agent_service import AgentError
@@ -626,8 +626,8 @@ class IterateBody(BaseModel):
     # the person's thumb on the version it continues (#43): up keeps its direction, down changes it
     rating: Literal["up", "down"] | None = None
     model: str | None = Field(default=None, max_length=200)
-    # an issue chooses its step: find the cause (issue_check), write the fix (issue_fix) or plan
-    # it as steps, one fresh run per place (issue_steps)
+    # an issue chooses its step: investigate it up to a plan, carry the plan out, or plan and fix in
+    # one run (issue_steps). issue_check and issue_fix are names for the first two (#605)
     program: str | None = Field(
         default=None,
         pattern="^issue_(check|fix|steps|investigate|plan|repair|brief|review|mockup)$",
@@ -672,15 +672,26 @@ async def iterate_node(
 
 
 class GivenStep(BaseModel):
+    """A step in the form ``plan_v2`` (proto/agents/outputs), the one the models write too."""
+
     model_config = ConfigDict(extra="forbid")
 
     path: str = Field(min_length=1, max_length=300)
-    # a place is a symbol (1.10) or, as before, an anchor line; fix_steps.parse_plan wants one
-    anchor: str = Field(default="", max_length=2000)
     symbol: str = Field(default="", max_length=300)
-    where: str = Field(default="in", max_length=10)
+    where: Literal["in", "before", "after", "end", "new", "file"] = "in"
+    near: str = Field(default="", max_length=300)  # where "new": the symbol it goes after
     do: str = Field(min_length=1, max_length=4000)
-    after: list[int] = Field(default_factory=list, max_length=12)
+    needs: list[int] = Field(default_factory=list, max_length=12)  # the steps it builds on
+
+    @model_validator(mode="before")
+    @classmethod
+    def _old_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "anchor" in data:
+                raise ValueError("a step has no anchor any more: name its place in symbol")
+            if "after" in data:
+                raise ValueError("a step has no after any more: name the earlier steps in needs")
+        return data
 
 
 class GivenTest(BaseModel):
@@ -873,7 +884,7 @@ class CheckIssuesBody(BaseModel):
 async def check_open_issues(
     body: CheckIssuesBody, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
-    """Every open issue without a result yet, as one batch of ``issue_check`` runs (the person's
+    """Every open issue without a result yet, as one batch of investigations (the person's
     approval of the batch is this click)."""
     from topcoat_hub import project_issues
 

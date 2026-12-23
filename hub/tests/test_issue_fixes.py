@@ -460,7 +460,7 @@ async def test_a_draft_that_failed_before_it_was_whole_is_planned_anew(client: T
     await service.refuse_draft(fix.id, why)
     await service.next_draft(await service.get(USER, fix.id), why)
     [started] = service.runs.started
-    assert started["program"] == "issue_fix"
+    assert started["program"] == "issue_steps"
     assert not fx.repairable(SimpleNamespace(edits=[], files=[], error="red"))
 
 
@@ -926,7 +926,7 @@ def test_a_plan_may_change_the_gui_with_a_vitest_file() -> None:
 
     doc = {
         "summary": "x",
-        "steps": [{"path": "web/src/project/ListView.tsx", "anchor": "a", "do": "b"}],
+        "steps": [{"path": "web/src/project/ListView.tsx", "symbol": "a", "do": "b"}],
         "test": {"path": "web/src/project/collapse.test.tsx", "do": "collapsed from 3"},
     }
     plan, problems = parse_plan(json.dumps(doc))

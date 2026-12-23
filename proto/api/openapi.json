@@ -7053,26 +7053,27 @@
    },
    "GivenStep": {
     "additionalProperties": false,
+    "description": "A step in the form ``plan_v2`` (proto/agents/outputs), the one the models write too.",
     "properties": {
-     "after": {
-      "items": {
-       "type": "integer"
-      },
-      "maxItems": 12,
-      "title": "After",
-      "type": "array"
-     },
-     "anchor": {
-      "default": "",
-      "maxLength": 2000,
-      "title": "Anchor",
-      "type": "string"
-     },
      "do": {
       "maxLength": 4000,
       "minLength": 1,
       "title": "Do",
       "type": "string"
+     },
+     "near": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Near",
+      "type": "string"
+     },
+     "needs": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 12,
+      "title": "Needs",
+      "type": "array"
      },
      "path": {
       "maxLength": 300,
@@ -7088,7 +7089,14 @@
      },
      "where": {
       "default": "in",
-      "maxLength": 10,
+      "enum": [
+       "in",
+       "before",
+       "after",
+       "end",
+       "new",
+       "file"
+      ],
       "title": "Where",
       "type": "string"
      }
@@ -7345,6 +7353,156 @@
      "volatile"
     ],
     "title": "HalflifeDays",
+    "type": "object"
+   },
+   "HandbookControl": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "name",
+     "text"
+    ],
+    "title": "HandbookControl",
+    "type": "object"
+   },
+   "HandbookGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "controls": {
+      "items": {
+       "$ref": "#/components/schemas/HandbookControl"
+      },
+      "title": "Controls",
+      "type": "array"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "controls"
+    ],
+    "title": "HandbookGroup",
+    "type": "object"
+   },
+   "HandbookList": {
+    "additionalProperties": false,
+    "properties": {
+     "pages": {
+      "items": {
+       "$ref": "#/components/schemas/HandbookWindow"
+      },
+      "title": "Pages",
+      "type": "array"
+     }
+    },
+    "required": [
+     "pages"
+    ],
+    "title": "HandbookList",
+    "type": "object"
+   },
+   "HandbookPage": {
+    "additionalProperties": false,
+    "properties": {
+     "about": {
+      "title": "About",
+      "type": "string"
+     },
+     "admin": {
+      "title": "Admin",
+      "type": "boolean"
+     },
+     "area": {
+      "title": "Area",
+      "type": "string"
+     },
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/HandbookGroup"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "link": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Link"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "undescribed": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Undescribed",
+      "type": "array"
+     },
+     "view": {
+      "title": "View",
+      "type": "string"
+     }
+    },
+    "required": [
+     "view",
+     "title",
+     "area",
+     "link",
+     "admin",
+     "about",
+     "groups",
+     "undescribed"
+    ],
+    "title": "HandbookPage",
+    "type": "object"
+   },
+   "HandbookWindow": {
+    "additionalProperties": false,
+    "description": "A window that has a page.",
+    "properties": {
+     "area": {
+      "title": "Area",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "view": {
+      "title": "View",
+      "type": "string"
+     }
+    },
+    "required": [
+     "view",
+     "title",
+     "area"
+    ],
+    "title": "HandbookWindow",
     "type": "object"
    },
    "HandoverFile": {
@@ -34307,6 +34465,103 @@
     "summary": "Revoke Release"
    }
   },
+  "/api/handbook": {
+   "get": {
+    "operationId": "list_windows_api_handbook_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "default": "en",
+       "enum": [
+        "en",
+        "de"
+       ],
+       "title": "Language",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HandbookList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Windows"
+   }
+  },
+  "/api/handbook/{view}": {
+   "get": {
+    "operationId": "read_window_api_handbook__view__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "view",
+      "required": true,
+      "schema": {
+       "title": "View",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "default": "en",
+       "enum": [
+        "en",
+        "de"
+       ],
+       "title": "Language",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HandbookPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Window"
+   }
+  },
   "/api/handovers": {
    "get": {
     "operationId": "listing_api_handovers_get",
@@ -40290,7 +40545,7 @@
   },
   "/api/project/issues/check-open": {
    "post": {
-    "description": "Every open issue without a result yet, as one batch of ``issue_check`` runs (the person's\napproval of the batch is this click).",
+    "description": "Every open issue without a result yet, as one batch of investigations (the person's\napproval of the batch is this click).",
     "operationId": "check_open_issues_api_project_issues_check_open_post",
     "requestBody": {
      "content": {
