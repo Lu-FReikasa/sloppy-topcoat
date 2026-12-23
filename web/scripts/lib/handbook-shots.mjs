@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { CASE_ID, ENTRY_ID, ISSUE_ID, LARGE_ID, ROUNDS_ID, WORK_CASE_ID } from "./handbook-cases.mjs";
 import { CHAT_ID } from "./handbook-chat.mjs";
 import { SHEET_ID } from "./handbook-data.mjs";
-import { COMPUTE_ID, MODEL, TOOLS_ID } from "./handbook-homelab.mjs";
+import { COMPUTE_ID, COPIED, MODEL, TOOLS_ID } from "./handbook-homelab.mjs";
 import { REPORT_ID, WIKI_ID } from "./handbook-documents.mjs";
 import { TASK_ID } from "./handbook-start.mjs";
 
@@ -47,7 +47,7 @@ export const SHOTS = {
   },
   "page.models": {
     list: { href: "#/v/models", click: [`[data-testid="catalogue-row-${MODEL}"] button`], ready: "[data-testid=model-stored]" },
-    copy: { href: "#/v/models", click: [`[data-testid="catalogue-row-${MODEL}"] button`, "[data-testid=model-stored] ~ td .actions button:nth-of-type(2)"], ready: ".transfer-targets input" },
+    copy: { href: "#/v/models", click: [`[data-testid="catalogue-row-${COPIED}"] button`, "[data-testid=model-stored] ~ td .actions button:nth-of-type(2)"], ready: ".transfer-targets input" },
   },
   "page.model": { model: { href: `#/admin/models/${MODEL}`, ready: ".transfers" } },
   // the last click also brings the lower part of a long tab into view

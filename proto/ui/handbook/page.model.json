@@ -33,8 +33,8 @@
             "en": "Unload",
             "de": "Entladen"
           },
-          "en": "Takes the model out of the memory at once, even in the middle of an answer. A node that keeps it ready then leaves it unloaded until you load it again; a request can still bring it back.",
-          "de": "Nimmt das Modell sofort aus dem Speicher, auch mitten in einer Antwort. Ein Node, der es bereithalten soll, lädt es danach erst wieder, wenn du es lädst; eine Anfrage kann es trotzdem zurückholen."
+          "en": "Takes the model out of the memory at once, even in the middle of an answer. It stays out until you load it or a request needs it; a node's house model also comes back when the node reconnects.",
+          "de": "Nimmt das Modell sofort aus dem Speicher, auch mitten in einer Antwort. Es bleibt draußen, bis du es lädst oder eine Anfrage es braucht; das Hausmodell eines Nodes kommt auch zurück, wenn sich der Node neu verbindet."
         },
         {
           "key": "transfer.copy",
@@ -104,8 +104,8 @@
             "en": "not enough space",
             "de": "nicht genug Platz"
           },
-          "en": "This node cannot be picked as the target: less disk space is free there than the model needs, with 1 GB to spare.",
-          "de": "Dieser Node lässt sich nicht als Ziel wählen: Dort ist weniger Plattenplatz frei, als das Modell mit 1 GB Reserve braucht."
+          "en": "This node cannot be the target: less disk space is free there than the model needs, with 1 GB to spare.",
+          "de": "Dieser Node kann nicht das Ziel sein: Dort ist weniger Plattenplatz frei, als das Modell mit 1 GB Reserve braucht."
         },
         {
           "key": "transfer.problem.noAction",
@@ -113,8 +113,8 @@
             "en": "transfers not allowed on this node",
             "de": "Übertragungen auf diesem Node nicht erlaubt"
           },
-          "en": "This node cannot be picked as the target: receiving models is not among the actions it may carry out.",
-          "de": "Dieser Node lässt sich nicht als Ziel wählen: Modelle zu empfangen gehört nicht zu den Aktionen, die er ausführen darf."
+          "en": "This node cannot be the target: receiving models is not among the actions it may carry out.",
+          "de": "Dieser Node kann nicht das Ziel sein: Modelle zu empfangen gehört nicht zu den Aktionen, die er ausführen darf."
         },
         {
           "key": "transfer.sourceProblem.noAction",

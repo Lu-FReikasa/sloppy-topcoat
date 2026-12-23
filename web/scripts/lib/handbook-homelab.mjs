@@ -9,6 +9,8 @@ const hash = (text) => text.repeat(64 / text.length);
 
 /** The model whose page is open in the pictures. */
 export const MODEL = "gemma-3-12b-q4_k_m";
+/** The model that is copied: the other node does not have it yet, or the hub would refuse the copy. */
+export const COPIED = "qwen3-30b-a3b-q4_k_m";
 
 const WORDS = {
   en: {
@@ -28,14 +30,15 @@ const LINES = ["backup started", "documents: 1204 files checked, 18 new", "photo
 function map(say) {
   const link = (to, port, o = {}) => ({ to, port, wireless: false, ssid: null, speed_mbit: 1000, profile: null, native_vlan: null, tagged_vlans: [], ...o });
   const entry = (id, kind, name, vlan, last, links, o = {}) => ({
-    id, kind, name, online: true, host: null, inferred: false, model: null, macs: [], ips: [`10.0.0.${last}`], vlans: [vlan], links, nodes: [], machine: null, ...o,
+    id, kind, name, online: true, host: null, inferred: false, model: null, macs: [], ips: [`10.0.0.${last}`], vlans: vlan ? [vlan] : [], links, nodes: [], machine: null, ...o,
   });
   const wifi = [link("ap", null, { wireless: true, ssid: "example", speed_mbit: null })];
   const part = (name) => ({ node: "tools-docker", part: name, capability: `omada.${name}`, state: "ok", error: null, read_at: ago(0), age_seconds: 5, truncated: false, notes: [] });
   return {
     entries: [
-      entry("switch", "switch", say.switch, 1, 2, []),
-      entry("ap", "ap", say.ap, 1, 3, [link("switch", 2, { native_vlan: 1, tagged_vlans: [30] })]),
+      // the hub knows VLANs of clients only
+      entry("switch", "switch", say.switch, null, 2, []),
+      entry("ap", "ap", say.ap, null, 3, [link("switch", 2, { native_vlan: 1, tagged_vlans: [30] })]),
       entry("node-amd", "host", "node-amd", 1, 11, [link("switch", 4)], { nodes: ["node-amd"] }),
       entry("node-nvidia", "host", "node-nvidia", 20, 12, [link("switch", 5)], { nodes: ["node-nvidia"] }),
       entry("docker", "vm", "docker", 20, 13, [link("switch", 5)], { host: "node-nvidia", nodes: ["tools-docker"] }),
