@@ -4,11 +4,11 @@ Dev wrote fixes at one place well (issues 2.5, 2.6) and failed at changes over s
 invented code, missing parts, an existing test file written as new). So the work is cut before
 anyone writes code:
 
-1. **Plan** (the program ``issue_steps``): steps as JSON, each a file, an *anchor* (one line that
-   stands in the file, e.g. a ``def`` line), what to do there and the steps it builds on, plus a
-   test in a new file. The hub checks every anchor against the live code (the file exists, the
-   line stands there exactly once) and asks for a new plan once, with the reason.
-2. **Steps** (the program ``fix_step``, one fresh run each): the code around the step's anchor as
+1. **Plan** (the form ``plan_v2``, whoever writes it: a run of ``issue_steps``, an investigation or
+   the person): steps as JSON, each a file, a *symbol* of it (code_symbols.py), what to do there
+   and the steps it builds on (``needs``), plus a test in a new file. The hub checks every symbol
+   against the live code and asks for a new plan once, with the reason.
+2. **Steps** (the program ``fix_step``, one fresh run each): the code of the step's symbol as
    the steps before left it (a *virtual* state: their edits applied to the live text), the plan and
    the diffs of the steps before. Its edits are checked on that state (:func:`check_edits`); a
    refused step runs once more with the reason and the real lines, then its edits are applied.
@@ -46,22 +46,39 @@ from topcoat_hub.issue_fixes import (
     parse_fix,
 )
 
-AROUND = 60  # lines of code on each side of a step's anchor
+AROUND = 60  # lines of code on each side of a step's place
 NOTHING = "NOTHING"  # a step's answer when its work is in the code already
 DONE_CHARS = 8000  # the diffs of the steps before, at most
 TASK_CHARS = 6000
-_NUMBERED = re.compile(r"^\s*\d+\s*[:|\t]\s?")  # "120: def x()" - a line number copied along
-# "147-148", "l. 120", "line 88": a line number given as the anchor (live 2026-11-23, 2.18.3)
-_LINE_NUMBER = re.compile(r"^\s*(?:l\.|lines?|zeilen?)?\s*\d+(?:\s*[-–]\s*\d+)?\s*$", re.I)  # noqa: RUF001
 WHERE = ("in", "before", "after", "end", "new", "file")
+NO_SYMBOL = ("end", "new", "file")  # places that need no symbol
 
 
 def _needs(s: dict[str, Any]) -> list[Any]:
-    """The steps a step builds on: ``needs`` (#237), or ``after`` as plans wrote it before.
-    Live 2026-11-27 (1.19): Qwen3-Coder read ``after`` as the position (like ``where: "after"``)
-    and wrote line numbers into it, so the field is called ``needs`` now."""
-    got = s.get("needs") if s.get("needs") is not None else s.get("after")
+    """The steps a step builds on (``needs``, #237)."""
+    got = s.get("needs")
     return got if isinstance(got, list) else []
+
+
+def current_form(doc: dict[str, Any]) -> dict[str, Any]:
+    """A stored plan in today's form (#605): plans from before 2026-11-28 name the steps a step
+    builds on in ``after``, and the hub wrote the ``anchor`` line it settled beside the symbol. A
+    step that has *only* an anchor keeps it: no symbol can be made of it without the file, so
+    :func:`parse_plan` refuses the plan and says what to give."""
+    raw = doc.get("steps")
+    if not isinstance(raw, list):
+        return doc
+    steps: list[Any] = []
+    for s in raw:
+        if isinstance(s, dict):
+            s = dict(s)
+            old = s.pop("after", None)
+            if s.get("needs") is None and isinstance(old, list) and old:
+                s["needs"] = old
+            if s.get("symbol") or s.get("where") in NO_SYMBOL:
+                s.pop("anchor", None)
+        steps.append(s)
+    return {**doc, "steps": steps}
 
 
 SYMBOL_AROUND = 10  # lines shown on each side of a symbol's body
@@ -73,9 +90,9 @@ MAX_SYMBOL_LINES = 80  # a symbol written anew whole (REPLACE SYMBOL) is at most
 class Step:
     n: int
     path: str
-    anchor: str  # a line of the file; for a symbol step the hub sets its first line
+    anchor: str  # a line of the file, set by the hub: the head line of the step's symbol
     do: str
-    after: list[int] = field(default_factory=list)
+    needs: list[int] = field(default_factory=list)  # the steps it builds on
     symbol: str = ""  # Class.method, function, JSON key path, heading, CSS selector (1.10)
     where: str = "in"  # in, before, after the symbol, the end of the file, "new" (see below), or
     # "file": the step writes the NEW file ``path`` whole (2026-12-12: a new module was refused)
@@ -145,7 +162,6 @@ def steps_in_order(doc: dict[str, Any]) -> dict[str, Any]:
             s["needs"] = [
                 renumber[int(a)] for a in _needs(s) if str(a).isdigit() and int(a) in renumber
             ]
-            s.pop("after", None)
         steps.append(s)
     return {**doc, "steps": steps}
 
@@ -154,7 +170,7 @@ def tests_out_of_steps(doc: dict[str, Any]) -> dict[str, Any]:
     """A step that writes a test file is the plan's test, not a step (live 2026-11-21, issue 2.10:
     gpt-oss put the new GUI test among the steps in four rounds, and named a Python test for a
     change of web/ only). The hub moves it: such steps leave the list (the others are numbered
-    again, their "after" follows), and the plan's test becomes the step's test when the plan has
+    again, their ``needs`` follow), and the plan's test becomes the step's test when the plan has
     none, or when every code step is in web/ and its test is not a GUI test. A step another step
     builds on stays where it is. The steps are put in order first (:func:`steps_in_order`)."""
     doc = steps_in_order(doc)
@@ -182,7 +198,6 @@ def tests_out_of_steps(doc: dict[str, Any]) -> dict[str, Any]:
             s["needs"] = [
                 renumber[int(a)] for a in _needs(s) if str(a).isdigit() and int(a) in renumber
             ]
-            s.pop("after", None)
     test = doc.get("test") if isinstance(doc.get("test"), dict) else {}
     test_path = str(test.get("path") or "").strip()
     code_paths = [str(s.get("path") or "") for s in kept if isinstance(s, dict)]
@@ -211,18 +226,14 @@ def parse_plan(text: str, *, repair: bool = False) -> tuple[Plan | None, list[st
             problems.append(f"step {n} is not an object")
             continue
         path = str(s.get("path") or "").strip()
-        # several lines are kept: plan_problems takes the first one that stands once (live
-        # 2026-11-19: the anchor of a call that spans three lines was refused)
-        lines = [_NUMBERED.sub("", ln).strip() for ln in str(s.get("anchor") or "").splitlines()]
-        anchor = "\n".join(ln for ln in lines if ln)
         symbol = " ".join(str(s.get("symbol") or "").split())
         where = str(s.get("where") or "in").strip().lower()
         where = {"inside": "in", "at": "in"}.get(where, where)
         near = " ".join(str(s.get("near") or "").split())
         do = " ".join(str(s.get("do") or "").split())
-        # a step that names itself is no error (live 2026-11-19, gpt-oss: step 1 "after": [1]);
+        # a step that names itself is no error (live 2026-11-19, gpt-oss: step 1 built on [1]);
         # a number no step has is a line number in the wrong field (#237), not a later step
-        after = [
+        needs = [
             int(a)
             for a in _needs(s)
             if str(a).isdigit() and int(a) != n and 1 <= int(a) <= len(raw)
@@ -231,19 +242,21 @@ def parse_plan(text: str, *, repair: bool = False) -> tuple[Plan | None, list[st
             problems.append(f"step {n}: {path!r} is not a file under {PLACES}")
         elif where not in WHERE:
             problems.append(f"step {n} ({path}): where is one of {', '.join(WHERE)}, not {where!r}")
-        elif (
-            not symbol and where not in ("end", "new", "file") and _LINE_NUMBER.match(anchor or "0")
-        ):
+        elif s.get("after") and s.get("needs") is None:
+            problems.append(
+                f"step {n} ({path}): the steps it builds on stand in needs, not in after"
+            )
+        elif not symbol and where not in NO_SYMBOL:
             problems.append(
                 f"step {n} ({path}): name the symbol the change is at (function, Class.method, "
-                "component, JSON key path, heading), not a line number"
+                "component, JSON key path, heading), not a line or a line number"
             )
         elif not do:
             problems.append(f"step {n} ({path}): it does not say what to do")
-        elif any(a >= n for a in after):
-            problems.append(f"step {n}: it builds on a step that comes later ({after})")
+        elif any(a >= n for a in needs):
+            problems.append(f"step {n}: it builds on a step that comes later ({needs})")
         else:
-            steps.append(Step(n, path, anchor, do, after, symbol, where, near))
+            steps.append(Step(n, path, "", do, needs, symbol, where, near))
     if not raw and not repair:
         problems.append("the plan has no steps")
     # a plan the person wrote ("given", RunService.given_plan) may be finer: the limit is the
@@ -411,55 +424,6 @@ def anchor_lines(text: str, anchor: str) -> list[int]:
     """The (0-based) lines of ``text`` that hold ``anchor``, compared without the indentation."""
     want = anchor.strip()
     return [i for i, line in enumerate(text.splitlines()) if want and want in line]
-
-
-def joined_anchor(text: str, anchor: str) -> str | None:
-    """A line for an anchor that joins several lines of the file into one (live 2026-11-19,
-    gpt-oss: ``start_node(user.uuid, node_id, ...)`` for a call over two lines): compared without
-    any whitespace, the anchor stands exactly once in the file; the first line of that span that
-    stands once on its own is taken. ``None`` when there is no such place."""
-    want = re.sub(r"\s+", "", anchor)
-    if len(want) < 12:
-        return None
-    lines = text.splitlines()
-    flat: list[str] = []
-    owner: list[int] = []  # the line of each character of the flat text
-    for i, line in enumerate(lines):
-        bare = re.sub(r"\s+", "", line)
-        flat.append(bare)
-        owner += [i] * len(bare)
-    joined = "".join(flat)
-    if joined.count(want) != 1:
-        return None
-    start = joined.index(want)
-    span = range(owner[start], owner[start + len(want) - 1] + 1)
-    for i in span:
-        line = lines[i].strip()
-        if line and len(anchor_lines(text, line)) == 1:
-            return line
-    return None
-
-
-CLOSE_ANCHOR = 0.8  # a line this like the anchor, and no other line near it, is the anchor
-CLOSE_GAP = 0.15
-
-
-def _one_close_line(anchor: str, lines: list[str]) -> str | None:
-    """The one line of the file that is clearly the anchor the model meant: at least
-    :data:`CLOSE_ANCHOR` alike, standing once, and the next best line clearly less alike. ``None``
-    when there is no such line or two are alike (then the model is asked)."""
-    want = anchor.strip()
-    if len(want) < 12:
-        return None
-    scored = sorted(
-        ((difflib.SequenceMatcher(None, want, ln).ratio(), ln) for ln in set(lines) if ln),
-        reverse=True,
-    )
-    if not scored or scored[0][0] < CLOSE_ANCHOR or lines.count(scored[0][1]) != 1:
-        return None
-    if len(scored) > 1 and scored[0][0] - scored[1][0] < CLOSE_GAP:
-        return None
-    return scored[0][1]
 
 
 def _head_line(lines: list[str], sym: code_symbols.Symbol) -> str:
@@ -764,14 +728,14 @@ def merge_new_files(steps: list[Step]) -> tuple[list[Step], int]:
     for old, holder in into.items():
         number[old] = number[holder]
     for s in kept:
-        s.after = sorted({number[a] for a in s.after if a in number} - {number[s.n]})
+        s.needs = sorted({number[a] for a in s.needs if a in number} - {number[s.n]})
         s.n = number[s.n]
     return kept, len(steps) - len(kept)
 
 
 def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
-    """What is wrong with the plan held against the live code: a file that is not there, an anchor
-    that does not stand in it exactly once, a "new" test file that exists."""
+    """What is wrong with the plan held against the live code: a file that is not there, a symbol
+    that does not name exactly one place in it, a "new" test file that exists."""
     problems: list[str] = []
     plan.notes = []
     # a step on a file that is not there writes it new, however the model marked it (live
@@ -811,34 +775,7 @@ def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
             plan.notes.append(note)
         if s.where == "new" or creates_symbol(s, text):
             settle_new(s, text)
-        if s.symbol or s.where == "end":
-            problem = settle_symbol(s, text)
-            if problem:
-                problems.append(problem)
-            continue
-        if "\n" in s.anchor:
-            # the lines as a block (two lines tell apart a line that stands three times, live
-            # 2026-11-19), else the first of them that stands once
-            block = joined_anchor(text, s.anchor)
-            once = [ln for ln in s.anchor.splitlines() if len(anchor_lines(text, ln)) == 1]
-            s.anchor = block or (once[0] if once else s.anchor.splitlines()[0])
-        found = anchor_lines(text, s.anchor)
-        if not found and (line := joined_anchor(text, s.anchor)) is not None:
-            s.anchor, found = line, anchor_lines(text, line)
-        stripped = [ln.strip() for ln in text.splitlines()]
-        if not found and (line := _one_close_line(s.anchor, stripped)) is not None:
-            # the anchor as the model remembered it, and one line of the file is clearly it (live
-            # 2026-11-21: `useState(new Set())` for `useState<Set<string>>(new Set())`, and a
-            # repair that anchored on the line its red draft had already changed): take that line
-            s.anchor, found = line, anchor_lines(text, line)
-        if len(found) != 1:
-            where = "is not in the file" if not found else f"stands {len(found)} times in it"
-            problem = f"step {s.n} ({s.path}): the anchor {s.anchor!r} {where}"
-            close = difflib.get_close_matches(s.anchor.strip(), stripped, n=2, cutoff=0.6)
-            if not found and close:  # live 2026-11-19: gpt-oss wrote a call it had not read
-                problem += "; the file has: " + " | ".join(repr(c) for c in close)
-            if found:
-                problem += "; give two or three consecutive lines as the anchor so they stand once"
+        if problem := settle_symbol(s, text):
             problems.append(problem)
     if files.get(plan.test_path) is not None:
         problems.append(f"the test file {plan.test_path} exists already; name a new one")
@@ -853,15 +790,13 @@ def excerpt(text: str, at: int, around: int = AROUND) -> str:
 
 
 def settled_into(raw_steps: Any, plan: Plan) -> None:
-    """The places as the hub settled them, written back into the plan's JSON steps: the anchor
-    line, and a symbol by the name the file has."""
+    """The places as the hub settled them, written back into the plan's JSON steps: a symbol by
+    the name the file has."""
     for st, settled in zip(raw_steps or [], plan.steps, strict=False):
-        if isinstance(st, dict):
-            st["anchor"] = settled.anchor
-            # a step that adds code keeps its new name: the plan is checked again before it is
-            # carried out, and a later step may be placed at that name (made_by)
-            if settled.symbol and not settled.creates:
-                st["symbol"], st["where"] = settled.symbol, settled.where
+        # a step that adds code keeps its new name: the plan is checked again before it is
+        # carried out, and a later step may be placed at that name (made_by)
+        if isinstance(st, dict) and settled.symbol and not settled.creates:
+            st["symbol"], st["where"] = settled.symbol, settled.where
 
 
 def code_at(text: str, step: Step, written: list[str]) -> str:
