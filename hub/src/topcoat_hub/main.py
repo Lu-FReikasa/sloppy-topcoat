@@ -467,6 +467,11 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
         settings,
         idle=lambda: s.memory.activity.idle_for(settings.lab_digest_quiet_seconds),
     )
+    wire_handbook_photos(s, settings)
+
+
+def wire_handbook_photos(s: Services, settings: Settings) -> None:
+    """D107: the pictures of the handbook pages, taken by the workshop browser."""
 
     async def nobody_needs(node_id: uuid.UUID) -> bool:
         """No chat, no work of the hub on this node, no fix in its workshop, and the node says
@@ -484,10 +489,10 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
             and await s.gateway.node_state(name) == "available"
         )
 
-    # D107: the pictures of the handbook pages, taken by the workshop browser
     s.handbook_photos = HandbookPhotos(
         s.sessionmaker, s.tools, settings, nobody_needs, s.fixes.workshop
     )
+    s.handbook_photos.start()
 
 
 async def _settle_unheard(state: Any, settings: Settings) -> None:
@@ -525,9 +530,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lab_digest_scheduler = None
         if settings.lab_digest_tick_seconds > 0:
             lab_digest_scheduler = asyncio.create_task(s.lab_digests.scheduler())
-        handbook_photographer = None
-        if settings.handbook_pictures_tick_seconds > 0:
-            handbook_photographer = asyncio.create_task(s.handbook_photos.scheduler())
         inventory_scheduler = None
         if settings.inventory_interval_seconds > 0:
             inventory_scheduler = asyncio.create_task(s.inventory.scheduler())
@@ -641,15 +643,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 inventory_scheduler.cancel()
                 await asyncio.gather(inventory_scheduler, return_exceptions=True)
             release_sweeper.cancel()
-            await asyncio.gather(release_sweeper, return_exceptions=True)
+            await asyncio.gather(release_sweeper, s.handbook_photos.stop(), return_exceptions=True)
             rollout_follower.cancel()
             await asyncio.gather(rollout_follower, return_exceptions=True)
             if lab_digest_scheduler is not None:
                 lab_digest_scheduler.cancel()
                 await asyncio.gather(lab_digest_scheduler, return_exceptions=True)
-            if handbook_photographer is not None:
-                handbook_photographer.cancel()
-                await asyncio.gather(handbook_photographer, return_exceptions=True)
             if retention_scheduler is not None:
                 retention_scheduler.cancel()
                 await asyncio.gather(retention_scheduler, return_exceptions=True)
