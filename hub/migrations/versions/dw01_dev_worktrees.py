@@ -6,7 +6,10 @@ Create Date: 2026-12-23
 
 ``dev_worktrees`` takes over from ``dev_repos.screen_read_worktree``. A mark that is there moves to
 the node of its repository; an external repository may have a copy on any node, so it moves to
-every one. The downgrade puts the marks of all copies of a repository together again.
+every one. ``current`` (the branch the last ``repo.start`` anywhere left) says nothing about a
+single copy when several dev nodes may have one: it stays behind then, and a copy whose branch is
+not known counts as marked while a branch is. The downgrade puts the marks of all copies of a
+repository together again.
 """
 
 import json
@@ -43,7 +46,10 @@ def upgrade() -> None:
     )
     op.execute(
         "INSERT INTO dev_worktrees (user_id, node_id, name, screen_read) "
-        "SELECT r.user_id, n.id, r.name, r.screen_read_worktree FROM dev_repos r "
+        "SELECT r.user_id, n.id, r.name, CASE WHEN r.node_id IS NULL AND "
+        "(SELECT count(*) FROM nodes d WHERE d.config->'roles' @> '\"dev\"'::jsonb) > 1 "
+        "THEN r.screen_read_worktree - 'current' ELSE r.screen_read_worktree END "
+        "FROM dev_repos r "
         "JOIN nodes n ON r.node_id IS NULL OR n.id = r.node_id "
         "WHERE jsonb_typeof(r.screen_read_worktree) = 'object'"
     )

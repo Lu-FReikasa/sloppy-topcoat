@@ -266,7 +266,7 @@ def test_a_removed_local_repository_is_deleted_in_its_workshop(client: TestClien
     devrepos = client.app.state.devrepos
     client.portal.call(devrepos.note_worktree, *copy, lambda _: {"changed": True})
     assert client.delete("/api/dev/repos/tmp", headers=AUTH).status_code == 204
-    assert client.portal.call(devrepos.worktree_marked, *copy) is False  # its copy is gone too
+    assert client.portal.call(devrepos.worktree_marked, *copy) is True  # until a new repo.start
     assert node.manage_calls[-1]["input"] == {"repo": "tmp", "confirm": True}
     assert "tmp" not in repos(client)
 

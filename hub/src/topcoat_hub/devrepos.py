@@ -604,11 +604,11 @@ class DevRepoStore:
             return fresh
 
     async def remove_local(self, caller: Any, ref: str) -> None:
-        """Delete a local repository in its workshop and here (it cannot be undone)."""
+        """Delete a local repository in its workshop and here (it cannot be undone). The mark of its
+        scratch copy stays (``DevWorktree``): the node answers ``removed`` also when files of the
+        copy could not be deleted. The first ``repo.start`` of a new repository clears it."""
         row = await self._local(caller.user_id, ref)
         await self._manage(
             caller, row.node_id, "workshop.remove", {"repo": row.name, "confirm": True}
         )
-        if row.node_id is not None:  # the node deleted its copy too, so nothing marked is left
-            await self.note_worktree(caller.user_id, row.node_id, row.name, lambda _: None)
         await self.remove(caller.user_id, row.name)

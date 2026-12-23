@@ -25,7 +25,8 @@ def test_the_mark_moves_to_the_copies_and_back(migrated_db: str) -> None:
                 conn.execute(
                     text(
                         "INSERT INTO nodes (id, name, os, arch, public_key, state, config,"
-                        " config_hash) VALUES (:i, :n, 'linux', 'amd64', :k, 'offline', '{}', '')"
+                        " config_hash) VALUES (:i, :n, 'linux', 'amd64', :k, 'offline',"
+                        " '{\"roles\": [\"dev\"]}', '')"
                     ),
                     {"i": n, "n": f"dw-{n.hex[:8]}", "k": n.hex},
                 )
@@ -58,7 +59,9 @@ def test_the_mark_moves_to_the_copies_and_back(migrated_db: str) -> None:
             ).all()
             got = {(r.name, r.node_id): r.screen_read for r in rows}
             # an external repository may have a copy on any node, a local one is on its own
-            want = {(f"ext-{tag}", n): STATE for n in nodes} | {(f"loc-{tag}", nodes[0]): STATE}
+            # node; which of the two copies is on ``current`` was never kept
+            ext = {k: v for k, v in STATE.items() if k != "current"}
+            want = {(f"ext-{tag}", n): ext for n in nodes} | {(f"loc-{tag}", nodes[0]): STATE}
             assert {k: v for k, v in got.items() if k[1] in nodes} == want
             assert not [k for k in got if k[0] == f"clean-{tag}"]
             conn.execute(
