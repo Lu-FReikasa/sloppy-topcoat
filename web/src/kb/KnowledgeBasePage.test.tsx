@@ -105,4 +105,17 @@ describe("KnowledgeBasePage", () => {
       "router-x",
     );
   });
+
+  it("puts commas between the pages a page depends on and is needed by", async () => {
+    const mock = mockFetch({
+      "GET /api/kb/pages": () => jsonResponse({ pages: [summary] }),
+      "GET /api/kb/pages/node-a": () =>
+        jsonResponse({ ...summary, depends_on: ["router-x", "node-b"], text, dependents: ["photos", "mail"] }),
+    });
+    render(<KnowledgeBasePage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "node-a" }));
+    const view = await screen.findByTestId("kb-view");
+    expect(view.textContent).toContain("router-x, node-b ");
+    expect(view.textContent).toContain("photos, mail");
+  });
 });

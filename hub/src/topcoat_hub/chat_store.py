@@ -6,17 +6,18 @@ answers "not found", never the data. The GUI/API layer cannot forget the scoping
 has no other way to reach these tables (there is no query helper that takes a bare id).
 """
 
+import asyncio
 import hashlib
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import agent_contract, screen_reads
+from topcoat_hub import agent_contract, clock, screen_reads
 from topcoat_hub.models import (
     HOUSEHOLD_ID,
     Conversation,
@@ -24,11 +25,15 @@ from topcoat_hub.models import (
     Message,
     Persona,
     PromptSnapshot,
+    User,
     UserSettings,
 )
 from topcoat_hub.tool_groups import clean_scope
 
 TITLE_MAX = 200
+# kinds without a number of the day: a report is shown inside its answer, a progress line goes away
+UNNUMBERED = ("report", "progress")
+NUMBER_TRIES = 25  # half a second
 DEFAULT_TITLE = ""
 
 
@@ -267,6 +272,8 @@ class ChatStore:
         }
         if await self._screen_read(meta):
             allowed["screen_read"] = True
+        if allowed.get("kind") not in UNNUMBERED:
+            allowed["day"], allowed["day_number"] = await self._next_of_day()
         msg = Message(
             conversation_id=conversation_id,
             user_id=self.user_id,
@@ -283,6 +290,25 @@ class ChatStore:
         )
         await self.db.refresh(msg)
         return msg
+
+    async def _next_of_day(self) -> tuple[date, int]:
+        """The day it is for the person and the next number of it (Message.day_number)."""
+        own = await self.db.scalar(select(User.timezone).where(User.id == self.user_id))
+        day = clock.user_today(own)
+        # one at a time per person, held until the caller commits (which follows the insert). Asked
+        # for, never waited on in the database: the caller may hold the conversation's row, which
+        # the one before needs. After the last try two messages may share a number
+        lock = func.pg_try_advisory_xact_lock(func.hashtextextended(f"day:{self.user_id}", 0))
+        for _ in range(NUMBER_TRIES):
+            if await self.db.scalar(select(lock)):
+                break
+            await asyncio.sleep(0.02)
+        last = await self.db.scalar(
+            select(func.max(Message.day_number)).where(
+                Message.user_id == self.user_id, Message.day == day
+            )
+        )
+        return day, (last or 0) + 1
 
     async def _screen_read(self, meta: dict[str, Any]) -> bool:
         """Does the text carry the screen-read mark (D131, #440): the caller says so (a dossier

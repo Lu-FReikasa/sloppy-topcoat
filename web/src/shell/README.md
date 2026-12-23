@@ -15,7 +15,9 @@ only what is drawn outside that root is out of a theme's reach. Where each part 
   (`project/MessageBlock.tsx`), the scope of an agent's run and the grants of a project agent (`AskAgent`
   and `ScopeEditor` in `project/ProjectForms.tsx`), the workshop scope (`project/SubtaskView.tsx`), an
   issue's tries and self-tests (`project/IssuePanel.tsx`).
-  A new one goes into `TrustedSurface` too, with a row in `scopeForms.test.tsx`; `trustedStyle.ts` has the
+  Prepared changes (`ChangeSetCard`, `SingleChanges`) and the form that deletes for good
+  (`project/TrashPage.tsx`) stand in it too.
+  A new one goes into `TrustedSurface` as well, with a row in `scopeForms.test.tsx`; `trustedStyle.ts` has the
   styles of its fields.
 - `Dialog` is drawn inside the views, under `.dt-root`: a theme's CSS reaches it.
 

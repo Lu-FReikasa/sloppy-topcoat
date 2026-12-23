@@ -189,6 +189,24 @@ CHORE_LABELS = frozenset(
 )
 
 
+# work that keeps a node for longer than a short question of the hub (Gateway.only_side_work): an
+# answer, a run, a block program, a benchmark, the writing of a report, a load, a wake
+LONG_WORK = frozenset(
+    {
+        "agent",
+        "bench",
+        "block",
+        "chat",
+        "edit",
+        "incognito",
+        "load",
+        "overview",
+        "revise",
+        "waking",
+    }
+)
+
+
 def chore_payload(payload: dict[str, Any], label: str, path: str) -> dict[str, Any]:
     """``payload`` with thinking switched off when ``label`` names a chore of the hub."""
     if (
@@ -1200,6 +1218,16 @@ class Gateway:
             if now - at > ttl:
                 self._leases.pop(task, None)
         return [(t, n, m) for t, (n, m, _at) in self._leases.items()]
+
+    def only_side_work(self, node: str) -> bool:
+        """``node`` works, but only on the hub's own short questions (where a turn belongs, a title,
+        a summary): no answer, no run, no model load. It is free again in seconds. The current
+        run's own lease does not count: between two of its turns the node works for nobody else."""
+        kinds = {b.get("kind") for b in self._busy.values() if b["node"] == node}
+        if not kinds or kinds & LONG_WORK:
+            return False
+        own = job_context().task_id
+        return not any(n == node and t != own for t, n, _m in self._live_leases())
 
     def agent_runs(self, node: str) -> int:
         """How many agent runs work on ``node`` now: those holding a lease there (between their

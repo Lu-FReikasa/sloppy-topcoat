@@ -15,18 +15,30 @@ Tests replace the clock with :func:`set_clock`.
 """
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DEFAULT_ZONE = "UTC"
 
 _clock: Callable[[], datetime] | None = None
+_hub_zone = DEFAULT_ZONE
 
 
 def set_clock(clock: Callable[[], datetime] | None) -> None:
     """Use ``clock`` as the source of 'now' (a test); None = the system clock."""
     global _clock
     _clock = clock
+
+
+def set_hub_zone(name: str) -> None:
+    """The zone of the installation, once at the start: for code that has no settings at hand."""
+    global _hub_zone
+    _hub_zone = name
+
+
+def user_today(user_zone: str | None) -> date:
+    """The day it is for a person (their zone, else the hub's)."""
+    return user_now(user_zone, _hub_zone).date()
 
 
 def hub_now() -> datetime:

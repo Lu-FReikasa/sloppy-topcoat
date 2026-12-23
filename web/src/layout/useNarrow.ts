@@ -10,10 +10,11 @@ function subscribe(cb: () => void): () => void {
   return () => mq.removeEventListener("change", cb);
 }
 
-function snapshot(): boolean {
+/** The same once, for a value that is only read at the start. */
+export function isNarrow(): boolean {
   return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(`(max-width: ${NARROW_PX - 1}px)`).matches;
 }
 
 export function useNarrow(): boolean {
-  return useSyncExternalStore(subscribe, snapshot, () => false);
+  return useSyncExternalStore(subscribe, isNarrow, () => false);
 }

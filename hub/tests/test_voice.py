@@ -19,7 +19,7 @@ from starlette.websockets import WebSocketDisconnect
 from tests.conftest import AUTH, DEV_TOKEN, TEST_DB_URL
 from tests.fakenode import FakeNode, eventually, pair, tools_inventory
 from tests.users import make_user
-from topcoat_hub.voice import MAX_PCM_BYTES, pieces, speakable, wav
+from topcoat_hub.voice import MAX_PCM_BYTES, only_words, pieces, speakable, wav, word_list
 from topcoat_hub.voice_pronunciation import respell
 
 WAV_OUT = b"RIFF-fake-wav"
@@ -314,6 +314,7 @@ def test_a_recording_becomes_its_transcript_and_nothing_of_it_is_kept(
         }
     call = node.capability_calls[-1]
     assert call["capability"] == "voice.transcribe" and call["input"]["language"] == "de"
+    assert "words" not in call["input"]  # a node that does not know the field would refuse it
     sent = base64.b64decode(call["input"]["audio_base64"])
     assert sent[:4] == b"RIFF" and len(sent) == 44 + 3 * 3200
     # audited without the audio and without what was said (D127)
@@ -531,6 +532,37 @@ def test_the_persona_of_the_chat_speaks_with_its_voice(client: TestClient, conne
         ).status_code
         == 422
     )
+
+
+def test_the_persons_own_choice_speaks_where_the_persona_has_no_voice(
+    client: TestClient, connect: Any
+) -> None:
+    node = voice_node(client, connect)
+    personas = [
+        client.post(
+            "/api/personas",
+            headers=AUTH,
+            json={"name": name, "components": {"free_text": "Du sprichst kurz."}},
+        ).json()["id"]
+        for name in ("Stumm", "Eigen")
+    ]
+    client.put(f"/api/personas/{personas[1]}", headers=AUTH, json={"voice": "pokka-de"})
+    client.put("/api/ui/prefs", headers=AUTH, json={"voice": "de_DE-thorsten"})
+    spoken = []
+    with opened(client) as ws:
+        ws.receive_json()
+        for persona in personas:
+            conv = client.post(
+                "/api/conversations", headers=AUTH, json={"persona_ref": persona}
+            ).json()["id"]
+            ws.send_text(
+                json.dumps({"type": "speak", "id": "s", "text": "Hallo.", "conversation_id": conv})
+            )
+            ws.receive_json()
+            ws.receive_bytes()
+            ws.receive_json()
+            spoken.append(node.capability_calls[-1]["input"].get("voice"))
+    assert spoken == ["de_DE-thorsten", "pokka-de"]
 
 
 def test_a_voice_changed_while_the_socket_is_open_speaks_the_next_answer(
@@ -1539,3 +1571,39 @@ def test_nothing_more_is_spoken_once_the_client_left() -> None:
 
     assert asyncio.run(scenario())
     assert spoken == ["Eins."]
+
+
+def test_the_recogniser_gets_the_names_that_may_come_up(client: TestClient, connect: Any) -> None:
+    caps = json.loads(json.dumps(VOICE_CAPS))
+    caps[0]["input_schema"]["properties"]["words"] = {"type": "string", "maxLength": 600}
+    node = voice_node(client, connect, caps=caps)
+    with opened(client) as ws:
+        ws.receive_json()
+        ws.send_text(json.dumps({"type": "listen", "id": "u1", "rate": 16000}))
+        ws.send_bytes(b"\x10\x00" * 1600)
+        ws.send_text(json.dumps({"type": "end", "id": "u1"}))
+        assert ws.receive_json()["text"] == "wie spät ist es"
+    sent = node.capability_calls[-1]["input"]
+    assert "Topcoat" in sent["words"] and "voice" in sent["words"]
+
+
+def test_the_word_list_is_bounded_and_never_taken_for_speech() -> None:
+    assert len(word_list([f"machine-{i}" for i in range(99)])) <= 600
+    words = word_list(["tools-attic", "node-attic", "cellar"])
+    assert words.count("attic") == 1 and "cellar" in words and "tools-" not in words
+    assert only_words("Topcoat, Nodes, Node, Container.", words)
+    assert not only_words("Topcoat", words)
+    assert not only_words("Welche Nodes sind online?", words)
+    assert not only_words("Docker Container Update", words)
+
+
+def test_an_answer_that_names_machines_is_not_taken_for_the_word_list() -> None:
+    words = word_list(["living-room-pc", "tools-attic", "tools-cellar", "tools-garage"])
+    for said in ("living-room-pc", "Living Room PC.", "Attic, cellar, garage."):
+        assert not only_words(said, words)
+    assert not only_words("Jellyfin, living-room-pc", words)
+    assert not only_words("Plex, Jellyfin, living-room", words)
+    assert only_words("Plex, Jellyfin, living-room-pc.", words)
+    # the recogniser can break off inside a name
+    assert only_words("Akte, Plex, Jellyfin, living", words)
+    assert only_words(words, words)
