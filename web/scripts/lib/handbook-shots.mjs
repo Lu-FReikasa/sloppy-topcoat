@@ -1,6 +1,6 @@
 // The pictures of the handbook pages: how each one is reached, and which state of a window it shows.
 import { createHash } from "node:crypto";
-import { CASE_ID, ENTRY_ID } from "./handbook-cases.mjs";
+import { CASE_ID, ENTRY_ID, ISSUE_ID, LARGE_ID, ROUNDS_ID, WORK_CASE_ID } from "./handbook-cases.mjs";
 import { CHAT_ID } from "./handbook-chat.mjs";
 import { SHEET_ID } from "./handbook-data.mjs";
 import { REPORT_ID, WIKI_ID } from "./handbook-documents.mjs";
@@ -33,6 +33,10 @@ export const SHOTS = {
     board: { href: `#/project/${CASE_ID}`, press: [["button", "project.viewBoard"]], ready: ".project-board" },
     entry: { href: `#/project/${CASE_ID}/${ENTRY_ID}`, ready: ".project-detail" },
     timeline: { href: `#/project/${CASE_ID}`, press: [["tab", "project.timelineTab"]], ready: ".project-event" },
+    // the click also brings the part of a long entry into view
+    issue: { href: `#/project/${WORK_CASE_ID}/${ISSUE_ID}`, click: [".project-fix-output summary"], ready: ".project-fix-output[open]" },
+    large: { href: `#/project/${WORK_CASE_ID}/${LARGE_ID}`, click: ["[data-testid=workshop-scope]"], ready: ".subtask-stages" },
+    iterations: { href: `#/project/${WORK_CASE_ID}/${ROUNDS_ID}`, click: [".project-iterations textarea"], ready: ".project-iteration-list" },
   },
   "page.sheets": {
     library: { href: "#/v/sheets", ready: "[data-testid=sheets-list]" },

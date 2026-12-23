@@ -209,8 +209,8 @@
             "en": "Start the batch",
             "de": "Batch starten"
           },
-          "en": "Starts the tasks on the card, one after another in the order shown. The card also says how many runs that may take at most.",
-          "de": "Startet die Aufgaben auf der Karte, eine nach der anderen in der gezeigten Reihenfolge. Auf der Karte steht auch, wie viele Läufe das höchstens sein dürfen."
+          "en": "Starts the tasks on the card, as many side by side as the nodes have room for; one that waits for another comes after it. The card also says how many runs that may take at most.",
+          "de": "Startet die Aufgaben auf der Karte, so viele nebeneinander, wie auf den Nodes Platz ist; eine, die auf eine andere wartet, kommt nach ihr. Auf der Karte steht auch, wie viele Läufe das höchstens sein dürfen."
         }
       ]
     },

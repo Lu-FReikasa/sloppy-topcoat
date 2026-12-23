@@ -803,6 +803,535 @@
     },
     {
       "title": {
+        "en": "Letting an agent do a task",
+        "de": "Eine Aufgabe von einem Agenten erledigen lassen"
+      },
+      "controls": [
+        {
+          "key": "project.runNode",
+          "label": {
+            "en": "Start",
+            "de": "Starten"
+          },
+          "en": "Starts an agent on this task. It needs an application and result columns under \"Execution\". The task then goes to \"In review\" or, with a reason in the history, to \"Blocked\".",
+          "de": "Setzt einen Agenten auf diese Aufgabe an. Dafür müssen unter „Ausführung“ Anwendung und Ergebnisspalten stehen. Danach steht sie auf „In Prüfung“ oder, mit dem Grund im Verlauf, auf „Blockiert“."
+        },
+        {
+          "key": "project.run.application",
+          "label": {
+            "en": "Application",
+            "de": "Anwendung"
+          },
+          "en": "Which application works on the task: Research, Development, Administration or Cases itself. Tasks for Administration run only for admins. It counts once you press \"Save\".",
+          "de": "Welche Anwendung die Aufgabe bearbeitet: Recherche, Entwicklung, Verwaltung oder die Akten selbst. Aufgaben für die Verwaltung laufen nur bei Admins. Es gilt, sobald du „Speichern“ drückst."
+        },
+        {
+          "key": "project.run.write",
+          "label": {
+            "en": "May propose changes (Development and Administration only)",
+            "de": "Darf Änderungen vorschlagen (nur Entwicklung und Verwaltung)"
+          },
+          "en": "Marks a task whose run may prepare changes. Each change still waits for your click.",
+          "de": "Kennzeichnet eine Aufgabe, deren Lauf Änderungen vorbereiten darf. Jede Änderung wartet trotzdem auf deinen Klick."
+        },
+        {
+          "key": "project.run.result",
+          "label": {
+            "en": "Result columns",
+            "de": "Ergebnisspalten"
+          },
+          "en": "The columns of the result table, separated by |, such as \"Finding | Evidence\". Without any, the task cannot be started.",
+          "de": "Die Spalten der Ergebnistabelle, getrennt durch |, zum Beispiel „Befund | Beleg“. Ohne sie lässt sich die Aufgabe nicht starten."
+        },
+        {
+          "key": "project.run.program",
+          "label": {
+            "en": "Program",
+            "de": "Programm"
+          },
+          "en": "The fixed program the run follows. Left empty, Topcoat picks one that fits the task; \"free\" lets an agent work without a fixed program.",
+          "de": "Das feste Programm, nach dem der Lauf arbeitet. Bleibt das Feld leer, wählt Topcoat eines, das zur Aufgabe passt; „free“ lässt einen Agenten ohne festes Programm arbeiten."
+        },
+        {
+          "key": "project.run.models",
+          "label": {
+            "en": "Model per role",
+            "de": "Modell je Rolle"
+          },
+          "en": "Which model takes which role in the program, as role=model or role=model@node, separated by commas. Roles you leave out follow the settings.",
+          "de": "Welches Modell welche Rolle im Programm übernimmt, als rolle=modell oder rolle=modell@node, getrennt durch Kommas. Für Rollen, die du weglässt, gelten die Einstellungen."
+        },
+        {
+          "key": "project.run.area",
+          "label": {
+            "en": "Part of the repository",
+            "de": "Bereich des Repositorys"
+          },
+          "en": "The folder of the code the task is about. Some programs cannot start without it, and the paths under \"Files\" start from there.",
+          "de": "Der Ordner im Code, um den es geht. Manche Programme starten ohne ihn nicht, und die Pfade unter „Dateien“ gehen von dort aus."
+        },
+        {
+          "key": "project.run.files",
+          "label": {
+            "en": "Files",
+            "de": "Dateien"
+          },
+          "en": "The files the program should read, separated by commas. With a folder in the list, the program chooses the files itself.",
+          "de": "Die Dateien, die das Programm lesen soll, getrennt durch Kommas. Steht ein Ordner dabei, sucht sich das Programm die Dateien selbst aus."
+        },
+        {
+          "key": "project.run.page",
+          "label": {
+            "en": "Handbook page",
+            "de": "Handbuch-Seite"
+          },
+          "en": "The page of the handbook that a checking program should read, by its file name in the knowledge base.",
+          "de": "Die Seite des Handbuchs, die ein prüfendes Programm lesen soll, mit ihrem Dateinamen in der Wissensbasis."
+        },
+        {
+          "key": "project.runBatch",
+          "label": {
+            "en": "Approve batch",
+            "de": "Batch freigeben"
+          },
+          "en": "Starts all tasks of the case set to \"To do\", after showing you the list, as many side by side as the nodes have room for. One that cannot be started stops the batch. More than 50 are refused.",
+          "de": "Startet alle Aufgaben der Akte, die auf „Offen“ stehen, nachdem du die Liste gesehen hast, so viele nebeneinander, wie auf den Nodes Platz ist. Eine Aufgabe, die nicht starten kann, hält den Batch an. Mehr als 50 lehnt der Hub ab."
+        },
+        {
+          "key": "project.ask",
+          "label": {
+            "en": "Ask the project agent",
+            "de": "Den Planungsagenten fragen"
+          },
+          "en": "What the project agent should plan, check or look up in this case. The answer appears on the page \"Tasks\".",
+          "de": "Was der Planungsagent in dieser Akte planen, prüfen oder nachsehen soll. Die Antwort erscheint auf der Seite „Aufgaben“."
+        },
+        {
+          "key": "project.send",
+          "label": {
+            "en": "Send to the agent",
+            "de": "An den Agenten senden"
+          },
+          "en": "Starts the project agent. Until this run ends, it may change the entries of this case without asking again; it deletes nothing, and every change stands in the history.",
+          "de": "Startet den Planungsagenten. Bis dieser Lauf endet, darf er die Einträge dieser Akte ohne weitere Rückfrage ändern; er löscht nichts, und jede Änderung steht im Verlauf."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "One task in several iterations",
+        "de": "Eine Aufgabe in mehreren Iterationen"
+      },
+      "picture": {
+        "name": "iterations",
+        "shows": {
+          "en": "A task with two versions of its result and the requirements for the next one.",
+          "de": "Eine Aufgabe mit zwei Fassungen ihres Ergebnisses und den Vorgaben für die nächste."
+        }
+      },
+      "controls": [
+        {
+          "key": "iterations.addRequirement",
+          "label": {
+            "en": "Add a requirement",
+            "de": "Vorgabe hinzufügen"
+          },
+          "en": "Something every further iteration of this task has to keep to, for example \"stay dark\".",
+          "de": "Etwas, woran sich jede weitere Iteration dieser Aufgabe halten muss, zum Beispiel „bleibt dunkel“."
+        },
+        {
+          "key": "iterations.add",
+          "label": {
+            "en": "Add",
+            "de": "Hinzufügen"
+          },
+          "en": "Adds the requirement at once. It holds from the next iteration on.",
+          "de": "Nimmt die Vorgabe sofort auf. Sie gilt ab der nächsten Iteration."
+        },
+        {
+          "key": "iterations.strike",
+          "label": {
+            "en": "Strike out: {{text}}",
+            "de": "Streichen: {{text}}"
+          },
+          "en": "Takes this requirement off the task at once. Versions that are already there do not change.",
+          "de": "Streicht diese Vorgabe sofort. Fassungen, die es schon gibt, ändern sich nicht."
+        },
+        {
+          "key": "iterations.ratingUp",
+          "label": {
+            "en": "Thumbs up: keep its direction",
+            "de": "Daumen hoch: die Richtung beibehalten"
+          },
+          "en": "Tells the next iteration that you like the version it starts from: it keeps the direction and changes only what you ask for. A second click takes the thumb back.",
+          "de": "Sagt der nächsten Iteration, dass dir die Fassung gefällt, von der sie ausgeht: Sie behält die Richtung und ändert nur, was du verlangst. Ein zweiter Klick nimmt den Daumen zurück."
+        },
+        {
+          "key": "iterations.ratingDown",
+          "label": {
+            "en": "Thumbs down: change its direction",
+            "de": "Daumen runter: die Richtung ändern"
+          },
+          "en": "Tells the next iteration that you do not like the version it starts from, so it should take another direction. A second click takes the thumb back.",
+          "de": "Sagt der nächsten Iteration, dass dir die Fassung nicht gefällt, von der sie ausgeht, und sie eine andere Richtung nehmen soll. Ein zweiter Klick nimmt den Daumen zurück."
+        },
+        {
+          "key": "iterations.feedback",
+          "label": {
+            "en": "Feedback for the next iteration",
+            "de": "Rückmeldung für die nächste Iteration"
+          },
+          "en": "What the next iteration should do differently. It goes into the run when you start the iteration.",
+          "de": "Was die nächste Iteration anders machen soll. Es geht in den Lauf ein, wenn du die Iteration startest."
+        },
+        {
+          "key": "iterations.continueFrom",
+          "label": {
+            "en": "Continue from",
+            "de": "Weiter mit"
+          },
+          "en": "Which version the next iteration starts from. Without a choice it is the newest.",
+          "de": "Von welcher Fassung die nächste Iteration ausgeht. Ohne Auswahl ist es die neueste."
+        },
+        {
+          "key": "iterations.keep",
+          "label": {
+            "en": "Keep the feedback as a requirement",
+            "de": "Rückmeldung als Vorgabe behalten"
+          },
+          "en": "Also makes your feedback a requirement, so that every later iteration keeps to it. Switched off, it counts for the next iteration only.",
+          "de": "Macht deine Rückmeldung zugleich zu einer Vorgabe, an die sich jede spätere Iteration hält. Ausgeschaltet gilt sie nur für die nächste Iteration."
+        },
+        {
+          "key": "iterations.next",
+          "label": {
+            "en": "Start next iteration",
+            "de": "Nächste Iteration starten"
+          },
+          "en": "Runs the task again with your feedback and the requirements. The new version is filed below the task; the earlier ones stay.",
+          "de": "Lässt die Aufgabe noch einmal laufen, mit deiner Rückmeldung und den Vorgaben. Die neue Fassung kommt unter die Aufgabe; die früheren bleiben."
+        },
+        {
+          "key": "iterations.goOnFromHere",
+          "label": {
+            "en": "Next iteration from this version",
+            "de": "Nächste Iteration aus dieser Fassung"
+          },
+          "en": "Stands on a result: runs its task again, starting from exactly this version, also when there are newer ones.",
+          "de": "Steht bei einem Ergebnis: lässt seine Aufgabe noch einmal laufen und geht dabei von genau dieser Fassung aus, auch wenn es neuere gibt."
+        },
+        {
+          "key": "iterations.openWorkshop",
+          "label": {
+            "en": "Open in the theme workshop",
+            "de": "In der Theme-Werkstatt öffnen"
+          },
+          "en": "Opens the theme of this result in the theme workshop, where you change it by hand. The button is there only when the result is a theme.",
+          "de": "Öffnet das Theme dieses Ergebnisses in der Theme-Werkstatt, wo du es von Hand änderst. Den Knopf gibt es nur, wenn das Ergebnis ein Theme ist."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Large tasks in sub-tasks",
+        "de": "Große Aufgaben in Teilaufgaben"
+      },
+      "picture": {
+        "name": "large",
+        "shows": {
+          "en": "A large task: its steps, their sub-tasks and the workshop scope.",
+          "de": "Eine große Aufgabe: ihre Schritte, deren Teilaufgaben und der Werkstatt-Umfang."
+        }
+      },
+      "controls": [
+        {
+          "key": "largeTask.decompose",
+          "label": {
+            "en": "Split into sub-tasks",
+            "de": "In Teilaufgaben zerlegen"
+          },
+          "en": "Lets a model split the task into at most eight sub-tasks. They wait for your yes under \"Change sets\", unless the grants of this case let the agent split tasks freely.",
+          "de": "Lässt ein Modell die Aufgabe in höchstens acht Teilaufgaben zerlegen. Sie warten unter „Änderungssätze“ auf dein Ja, außer die Freigaben der Akte erlauben dem Agenten das Zerlegen frei."
+        },
+        {
+          "key": "largeTask.scopeGive",
+          "label": {
+            "en": "Give the workshop scope",
+            "de": "Werkstatt-Umfang erteilen"
+          },
+          "en": "Lets the hub apply and test the drafts of these sub-tasks in the workshop for 14 days without a click each. Nothing reaches the running hub by that. For admins.",
+          "de": "Lässt den Hub die Entwürfe dieser Teilaufgaben 14 Tage lang ohne einzelnen Klick in der Werkstatt anwenden und testen. Auf den laufenden Hub kommt dadurch nichts. Für Admins."
+        },
+        {
+          "key": "largeTask.scopeRevoke",
+          "label": {
+            "en": "Revoke the workshop scope",
+            "de": "Werkstatt-Umfang widerrufen"
+          },
+          "en": "Ends this permission at once. Sub-tasks that change files do not start any more; what is already on the branch stays.",
+          "de": "Beendet diese Erlaubnis sofort. Teilaufgaben, die Dateien ändern, starten dann nicht mehr; was schon auf dem Zweig liegt, bleibt."
+        },
+        {
+          "key": "largeTask.tickButton",
+          "label": {
+            "en": "Go on",
+            "de": "Weiter"
+          },
+          "en": "Starts the sub-tasks that are ready, or plans a stuck one anew. The large task does not go on by itself: press it again when a step is done.",
+          "de": "Startet die Teilaufgaben, die bereit sind, oder plant eine festgefahrene neu. Von selbst geht es nicht weiter: Drück den Knopf wieder, wenn ein Schritt fertig ist."
+        },
+        {
+          "key": "largeTask.rolloutButton",
+          "label": {
+            "en": "Roll out the large task",
+            "de": "Vorhaben ausrollen"
+          },
+          "en": "Shown when every sub-task is done, but it does nothing yet: rolling out a whole large task is not built.",
+          "de": "Steht da, wenn alle Teilaufgaben fertig sind, tut aber noch nichts: Das Ausrollen einer ganzen großen Aufgabe ist noch nicht gebaut."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Issues: from a problem to its fix",
+        "de": "Issues: vom Problem zum Fix"
+      },
+      "picture": {
+        "name": "issue",
+        "shows": {
+          "en": "An issue with the plan for its fix and a draft that passed its tests.",
+          "de": "Ein Issue mit dem Plan für seinen Fix und einem Entwurf, der seine Tests bestanden hat."
+        }
+      },
+      "controls": [
+        {
+          "key": "issues.checkOpen",
+          "label": {
+            "en": "Check open issues",
+            "de": "Offene Issues prüfen"
+          },
+          "en": "Stands on the topic \"Issues\": looks for the cause of every open issue that has no result yet, as one batch.",
+          "de": "Steht beim Thema „Issues“: sucht für jedes offene Issue, das noch kein Ergebnis hat, die Ursache, alle zusammen als ein Batch."
+        },
+        {
+          "key": "issues.hint",
+          "label": {
+            "en": "A hint for the investigation (optional)",
+            "de": "Hinweis für die Untersuchung (optional)"
+          },
+          "en": "What you already know or suspect about the problem. The search for the cause starts with it.",
+          "de": "Was du über das Problem schon weißt oder vermutest. Die Suche nach der Ursache beginnt damit."
+        },
+        {
+          "key": "issues.draftFix",
+          "label": {
+            "en": "Draft a fix",
+            "de": "Fix entwerfen"
+          },
+          "en": "Looks for the cause in the code and on the machines and writes a plan for the fix. No code is changed yet; that starts with \"Carry out the plan\".",
+          "de": "Sucht die Ursache im Code und auf den Rechnern und schreibt einen Plan für den Fix. Code ändert sich dabei noch nicht; das beginnt mit „Plan umsetzen“."
+        },
+        {
+          "key": "issues.ownPlan",
+          "label": {
+            "en": "Give the plan",
+            "de": "Plan vorgeben"
+          },
+          "en": "Opens a field in which you write the plan yourself, instead of the model. If there is a plan already, you start from it.",
+          "de": "Öffnet ein Feld, in dem du den Plan selbst schreibst statt des Modells. Gibt es schon einen Plan, gehst du von ihm aus."
+        },
+        {
+          "key": "issues.ownPlanHelp",
+          "label": {
+            "en": "The plan as JSON: steps with a file (path), the symbol the change is at (symbol: a function, Class.method, a component, a JSON key path, a heading) and how (where: in, before, after, end, new, file), the change (do) and, when a step builds on earlier ones, their numbers (needs); and the new test. The hub checks it against the running code.",
+            "de": "Der Plan als JSON: Schritte mit Datei (path), dem Symbol an der Stelle (symbol: Funktion, Klasse.Methode, Komponente, JSON-Pfad, Überschrift) und der Lage (where: in, before, after, end, new, file), der Änderung (do) und, wenn ein Schritt auf früheren aufbaut, deren Nummern (needs); dazu der neue Test. Der Hub prüft ihn gegen den laufenden Code."
+          },
+          "en": "Your plan as JSON: which file and place, what changes there, and the new test. The example in the field shows the form.",
+          "de": "Dein Plan als JSON: welche Datei und Stelle, was sich dort ändert, und der neue Test. Das Beispiel im Feld zeigt die Form."
+        },
+        {
+          "key": "issues.ownPlanSave",
+          "label": {
+            "en": "Check and file the plan",
+            "de": "Plan prüfen und ablegen"
+          },
+          "en": "Checks your plan against the running code and files it as the plan of the issue. If something does not fit, it says what, and nothing is filed.",
+          "de": "Prüft deinen Plan gegen den laufenden Code und legt ihn als Plan des Issues ab. Passt etwas nicht, steht da, was, und abgelegt wird nichts."
+        },
+        {
+          "key": "issues.runPlan",
+          "label": {
+            "en": "Carry out the plan",
+            "de": "Plan umsetzen"
+          },
+          "en": "Lets a model write the changes of the plan as a draft. The draft changes no code until you press \"Apply and test\", or your scope for automatic tests does it.",
+          "de": "Lässt ein Modell die Änderungen des Plans als Entwurf schreiben. Der Entwurf ändert keinen Code, bis du „Übernehmen und testen“ drückst oder deine Freigabe zum Selbsttest das tut."
+        },
+        {
+          "key": "issues.probesAllow",
+          "label": {
+            "en": "Allow tries",
+            "de": "Versuche erlauben"
+          },
+          "en": "For 24 hours, lets the search for the cause write small test files in the workshop and run them. Every file is thrown away afterwards. The card is worded in German. For admins.",
+          "de": "Erlaubt der Suche nach der Ursache 24 Stunden lang, in der Werkstatt kleine Testdateien zu schreiben und laufen zu lassen. Jede wird danach verworfen. Für Admins."
+        },
+        {
+          "key": "issues.probesRevoke",
+          "label": {
+            "en": "Revoke tries",
+            "de": "Versuche widerrufen"
+          },
+          "en": "Ends the permission for such tries at once.",
+          "de": "Beendet die Erlaubnis für solche Versuche sofort."
+        },
+        {
+          "key": "issues.selfTestAllow",
+          "label": {
+            "en": "Test drafts automatically",
+            "de": "Entwürfe selbst testen lassen"
+          },
+          "en": "For 3 days, applies and tests every draft for this issue in the workshop without your click. Rolling out stays your click. For admins.",
+          "de": "Übernimmt und testet 3 Tage lang jeden Entwurf für dieses Issue ohne deinen Klick in der Werkstatt. Das Einspielen bleibt dein Klick. Für Admins."
+        },
+        {
+          "key": "issues.selfTestRevoke",
+          "label": {
+            "en": "Stop automatic tests",
+            "de": "Selbsttest beenden"
+          },
+          "en": "Ends the automatic tests at once. Later drafts wait for \"Apply and test\" again.",
+          "de": "Beendet den Selbsttest sofort. Spätere Entwürfe warten wieder auf „Übernehmen und testen“."
+        },
+        {
+          "key": "issues.apply",
+          "label": {
+            "en": "Apply and test",
+            "de": "Übernehmen und testen"
+          },
+          "en": "Puts the draft on a branch of its own in the workshop and runs the tests there. If they fail, the hub starts a next draft by itself, a few times at most. For admins.",
+          "de": "Bringt den Entwurf in der Werkstatt auf einen eigenen Zweig und lässt dort die Tests laufen. Scheitern sie, beginnt der Hub von selbst einen nächsten Entwurf, aber nur einige Male. Für Admins."
+        },
+        {
+          "key": "issues.reviewLocal",
+          "label": {
+            "en": "Review locally",
+            "de": "Lokal prüfen"
+          },
+          "en": "Lets a local model read the newest change that has a diff and list what looks wrong. It changes nothing and does not replace a careful review.",
+          "de": "Lässt ein lokales Modell die neueste Änderung mit einem Diff lesen und auflisten, was falsch aussieht. Es ändert nichts und ersetzt keine sorgfältige Prüfung."
+        },
+        {
+          "key": "issues.rolloutButton",
+          "label": {
+            "en": "Roll out to the hub",
+            "de": "Auf den Hub einspielen"
+          },
+          "en": "Installs the tested fix on the running hub, which restarts; if it does not come back, the version before returns by itself. Missing when the fix changes security files. For admins.",
+          "de": "Spielt den getesteten Fix auf den laufenden Hub ein, der dafür neu startet. Kommt der Hub nicht wieder, kehrt von selbst die Fassung davor zurück. Den Knopf gibt es nicht, wenn der Fix sicherheitsrelevante Dateien ändert. Für Admins."
+        },
+        {
+          "key": "issues.discard",
+          "label": {
+            "en": "Discard",
+            "de": "Verwerfen"
+          },
+          "en": "Sets this draft aside; it leaves the list for good. Drafts that are being tested or already run on the hub cannot be discarded.",
+          "de": "Legt diesen Entwurf beiseite; er verschwindet für immer aus der Liste. Entwürfe, die gerade getestet werden oder schon auf dem Hub laufen, lassen sich nicht verwerfen."
+        },
+        {
+          "key": "issues.works",
+          "label": {
+            "en": "It works",
+            "de": "Geht"
+          },
+          "en": "Marks the issue as done, once its fix runs on the hub and you have seen that it works.",
+          "de": "Markiert das Issue als erledigt, wenn sein Fix auf dem Hub läuft und du gesehen hast, dass es geht."
+        },
+        {
+          "key": "issues.stillFails",
+          "label": {
+            "en": "What still fails?",
+            "de": "Was geht noch nicht?"
+          },
+          "en": "What is still wrong although the fix runs. It also becomes a requirement for every further fix of this issue.",
+          "de": "Was trotz des Fixes noch nicht geht. Es wird auch zur Vorgabe für jeden weiteren Fix dieses Issues."
+        },
+        {
+          "key": "issues.notWorks",
+          "label": {
+            "en": "Does not work: next fix",
+            "de": "Geht nicht: nächster Fix"
+          },
+          "en": "Starts the next iteration with what still fails. The fix that runs on the hub stays there meanwhile.",
+          "de": "Startet die nächste Iteration mit dem, was noch nicht geht. Der Fix, der auf dem Hub läuft, bleibt so lange dort."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "A brief for Claude Code",
+        "de": "Ein Brief für Claude Code"
+      },
+      "controls": [
+        {
+          "key": "issues.briefDraft",
+          "label": {
+            "en": "Draft with the local model",
+            "de": "Mit dem lokalen Modell entwerfen"
+          },
+          "en": "Lets a local model write a brief on this issue that you can hand to Claude Code. Open it when the run is done.",
+          "de": "Lässt ein lokales Modell einen Brief zu diesem Issue schreiben, den du Claude Code geben kannst. Öffne ihn, wenn der Lauf fertig ist."
+        },
+        {
+          "key": "issues.mockupDraft",
+          "label": {
+            "en": "Draft a mockup",
+            "de": "Mockup entwerfen"
+          },
+          "en": "Lets a local model draw the screen the issue asks for as HTML, with pictures in both languages. They are filed below the issue.",
+          "de": "Lässt ein lokales Modell den Bildschirm, um den es im Issue geht, als HTML entwerfen, mit Bildern in beiden Sprachen. Sie liegen danach unter dem Issue."
+        },
+        {
+          "key": "issues.briefOpen",
+          "label": {
+            "en": "Open the brief",
+            "de": "Brief öffnen"
+          },
+          "en": "Opens the newest brief of this issue, or an empty form for one.",
+          "de": "Öffnet den neuesten Brief dieses Issues oder ein leeres Formular dafür."
+        },
+        {
+          "key": "issues.brief",
+          "label": {
+            "en": "Brief for Claude",
+            "de": "Brief für Claude"
+          },
+          "en": "The text of the brief. Changes are kept only when you press \"Copy\"; closing it drops them.",
+          "de": "Der Text des Briefs. Änderungen bleiben nur, wenn du „Kopieren“ drückst; beim Schließen gehen sie verloren."
+        },
+        {
+          "key": "issues.briefCheck",
+          "label": {
+            "en": "Check",
+            "de": "Prüfen"
+          },
+          "en": "Checks that every section is filled, no question is open and every place named is in the running code. \"Copy\" works only after that.",
+          "de": "Prüft, ob jeder Abschnitt gefüllt ist, keine Frage offen ist und jede genannte Stelle im laufenden Code steht. Erst danach geht „Kopieren“."
+        },
+        {
+          "key": "issues.briefCopy",
+          "label": {
+            "en": "Copy",
+            "de": "Kopieren"
+          },
+          "en": "Copies the checked brief to the clipboard and files it below the issue. Topcoat sends it nowhere; you take it to Claude Code yourself.",
+          "de": "Kopiert den geprüften Brief in die Zwischenablage und legt ihn unter dem Issue ab. Topcoat schickt ihn nirgendwohin; du bringst ihn selbst zu Claude Code."
+        }
+      ]
+    },
+    {
+      "title": {
         "en": "History, change sets and conversations",
         "de": "Verlauf, Änderungssätze und Gespräche"
       },
@@ -1236,6 +1765,8 @@
     "sheetScope.undo": "elsewhere",
     "wiki.open": "elsewhere",
     "wiki.takeOver": "elsewhere",
-    "wiki.takeOverConfirm": "elsewhere"
+    "wiki.takeOverConfirm": "elsewhere",
+    "largeTask.decomposing": "obvious",
+    "issues.briefClose": "obvious"
   }
 }
