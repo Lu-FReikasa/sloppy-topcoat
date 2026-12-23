@@ -2237,6 +2237,970 @@
           "de": "Beendet diesen Lauf. Was er bis dahin abgelegt hat, bleibt."
         }
       ]
+    },
+    {
+      "title": {
+        "en": "Approvals",
+        "de": "Freigaben"
+      },
+      "controls": [
+        {
+          "key": "fileAccess.openConversation",
+          "label": {
+            "en": "Open the conversation",
+            "de": "Gespräch öffnen"
+          },
+          "en": "Opens the conversation in which you released this folder.",
+          "de": "Öffnet das Gespräch, in dem du diesen Ordner freigegeben hast."
+        },
+        {
+          "key": "folderRelease.end",
+          "label": {
+            "en": "End now",
+            "de": "Jetzt beenden"
+          },
+          "en": "Ends the release of the folder before its time is up, without a question. What was already read stays in the conversation.",
+          "de": "Beendet die Freigabe des Ordners vor Ablauf der Zeit, ohne Rückfrage. Was schon gelesen wurde, bleibt im Gespräch."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Applications",
+        "de": "Anwendungen"
+      },
+      "controls": [
+        {
+          "key": "applications.tab.overview",
+          "label": {
+            "en": "Overview",
+            "de": "Überblick"
+          },
+          "en": "For admins: what the chosen application did in the last seven days and what it is set to.",
+          "de": "Für Admins: was die gewählte Anwendung in den letzten sieben Tagen getan hat und wie sie eingestellt ist."
+        },
+        {
+          "key": "applications.tab.measurements",
+          "label": {
+            "en": "Measurements",
+            "de": "Messwerte"
+          },
+          "en": "For admins: how the application did, for each model and node it ran on.",
+          "de": "Für Admins: wie die Anwendung abgeschnitten hat, für jedes Modell und jeden Node, auf dem sie lief."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Plug-ins",
+        "de": "Plug-ins"
+      },
+      "picture": {
+        "name": "plugins",
+        "shows": {
+          "en": "The versions of one plug-in, its changes, and the form to install or update one.",
+          "de": "Die Versionen eines Plug-ins, seine Änderungen und das Formular zum Installieren oder Aktualisieren."
+        }
+      },
+      "controls": [
+        {
+          "key": "plugins.disable",
+          "label": {
+            "en": "Switch off",
+            "de": "Abschalten"
+          },
+          "en": "For admins: takes the plug-in out of use at once, for everybody. Its versions stay, and \"Switch on\" brings it back. An update does not switch it on again.",
+          "de": "Für Admins: nimmt das Plug-in sofort außer Betrieb, für alle. Seine Versionen bleiben, „Einschalten“ bringt es zurück. Eine Aktualisierung schaltet es nicht wieder ein."
+        },
+        {
+          "key": "plugins.enable",
+          "label": {
+            "en": "Switch on",
+            "de": "Einschalten"
+          },
+          "en": "For admins: puts the plug-in back into use for everybody, in the version that is in force.",
+          "de": "Für Admins: nimmt das Plug-in für alle wieder in Betrieb, in der Version, die gerade gilt."
+        },
+        {
+          "key": "plugins.remove",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "For admins: deletes the plug-in with all its versions, after a question. It only comes back when someone installs it again. A built-in application has no such button.",
+          "de": "Für Admins: löscht das Plug-in mit allen Versionen, nach einer Rückfrage. Es kommt nur zurück, wenn jemand es neu installiert. Eine eingebaute Anwendung hat diesen Knopf nicht."
+        },
+        {
+          "key": "plugins.compare",
+          "label": {
+            "en": "Compare",
+            "de": "Vergleichen"
+          },
+          "en": "For admins: shows what differs between this version and the one in force. A second press closes the comparison.",
+          "de": "Für Admins: zeigt, was diese Version von der geltenden unterscheidet. Ein zweiter Druck schließt den Vergleich."
+        },
+        {
+          "key": "plugins.rollBack",
+          "label": {
+            "en": "Roll back to this",
+            "de": "Hierauf zurückrollen"
+          },
+          "en": "For admins: puts this older version in force at once, for everybody, without a question. The newer ones stay in the list, so you can go back to them the same way.",
+          "de": "Für Admins: setzt diese ältere Version sofort für alle in Kraft, ohne Rückfrage. Die neueren bleiben in der Liste, du kannst also auf demselben Weg zu ihnen zurück."
+        },
+        {
+          "key": "plugins.manifest",
+          "label": {
+            "en": "Manifest (JSON)",
+            "de": "Manifest (JSON)"
+          },
+          "en": "For admins: the description of the plug-in as JSON. A new \"id\" installs a plug-in; a known one updates it and needs a version number higher than every version in its list.",
+          "de": "Für Admins: die Beschreibung des Plug-ins als JSON. Eine neue „id“ installiert ein Plug-in; eine bekannte aktualisiert es und braucht eine Versionsnummer über allen in seiner Liste."
+        },
+        {
+          "key": "plugins.fromFile",
+          "label": {
+            "en": "From a file",
+            "de": "Aus einer Datei"
+          },
+          "en": "For admins: fills the manifest field from a file on your computer and replaces what stood there. Nothing is installed yet.",
+          "de": "Für Admins: füllt das Feld für das Manifest aus einer Datei auf deinem Rechner und ersetzt, was darin stand. Installiert wird dabei noch nichts."
+        },
+        {
+          "key": "plugins.installOrUpdate",
+          "label": {
+            "en": "Install or update",
+            "de": "Installieren oder aktualisieren"
+          },
+          "en": "For admins: checks the manifest and puts it in force for everybody at once. If something in it is not allowed, nothing changes and the reasons are listed.",
+          "de": "Für Admins: prüft das Manifest und setzt es sofort für alle in Kraft. Ist etwas darin nicht erlaubt, ändert sich nichts, und die Gründe werden aufgelistet."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Rights: applications",
+        "de": "Rechte: Anwendungen"
+      },
+      "picture": {
+        "name": "rights",
+        "shows": {
+          "en": "The applications and the profiles of the hub.",
+          "de": "Die Anwendungen und die Profile des Hubs."
+        }
+      },
+      "controls": [
+        {
+          "key": "layout.admin.edit",
+          "label": {
+            "en": "Edit",
+            "de": "Bearbeiten"
+          },
+          "en": "For admins: opens an application or a profile to change it. Built-in applications cannot be changed: duplicate one and edit the copy.",
+          "de": "Für Admins: öffnet eine Anwendung oder ein Profil zum Ändern. Eingebaute Anwendungen lassen sich nicht ändern: Kopiere eine und bearbeite die Kopie."
+        },
+        {
+          "key": "layout.admin.duplicate",
+          "label": {
+            "en": "Duplicate",
+            "de": "Kopieren"
+          },
+          "en": "For admins: makes a copy of the application with the same pages and tools, under a key that you type. Other people see the copy only once their profile offers it.",
+          "de": "Für Admins: legt eine Kopie der Anwendung mit denselben Seiten und Werkzeugen an, unter einem Schlüssel, den du eintippst. Andere sehen sie erst, wenn ihr Profil sie anbietet."
+        },
+        {
+          "key": "layout.admin.copyAs",
+          "label": {
+            "en": "Copy of {{key}} as",
+            "de": "Kopie von {{key}} als"
+          },
+          "en": "For admins: the key of the copy: lower-case letters, digits and dashes, at most 40 characters. It cannot be changed later.",
+          "de": "Für Admins: der Schlüssel der Kopie: Kleinbuchstaben, Ziffern und Bindestriche, höchstens 40 Zeichen. Er lässt sich später nicht ändern."
+        },
+        {
+          "key": "layout.admin.delete",
+          "label": {
+            "en": "Delete",
+            "de": "Löschen"
+          },
+          "en": "For admins: deletes the application after a question, or the profile at once without one. People with a deleted profile get the profile for those who have none.",
+          "de": "Für Admins: löscht die Anwendung nach einer Rückfrage, das Profil sofort und ohne. Wer ein gelöschtes Profil hatte, bekommt das Profil für Personen ohne eigenes."
+        },
+        {
+          "key": "layout.admin.newWorkspace",
+          "label": {
+            "en": "New application",
+            "de": "Neue Anwendung"
+          },
+          "en": "For admins: opens an empty form for an application of your own. It exists once you save it; others see it only when their profile offers it.",
+          "de": "Für Admins: öffnet ein leeres Formular für eine eigene Anwendung. Es gibt sie, sobald du speicherst; andere sehen sie erst, wenn ihr Profil sie anbietet."
+        },
+        {
+          "key": "layout.admin.key",
+          "label": {
+            "en": "Key",
+            "de": "Schlüssel"
+          },
+          "en": "For admins: the fixed short name of the application: lower-case letters, digits and dashes. The key of an application you already made replaces that one without a question.",
+          "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer schon angelegten eigenen Anwendung ersetzt diese ohne Rückfrage."
+        },
+        {
+          "key": "layout.admin.title",
+          "label": {
+            "en": "Application",
+            "de": "Anwendung"
+          },
+          "en": "For admins: the name people see, at most 80 characters.",
+          "de": "Für Admins: der Name, den alle sehen, höchstens 80 Zeichen."
+        },
+        {
+          "key": "layout.admin.icon",
+          "label": {
+            "en": "Icon",
+            "de": "Symbol"
+          },
+          "en": "For admins: the sign in front of the name, at most eight characters.",
+          "de": "Für Admins: das Zeichen vor dem Namen, höchstens acht Zeichen lang."
+        },
+        {
+          "key": "layout.admin.position",
+          "label": {
+            "en": "Position",
+            "de": "Reihenfolge"
+          },
+          "en": "For admins: the place of the application in the list, from 0 to 1000. The smallest number stands first.",
+          "de": "Für Admins: der Platz der Anwendung in der Liste, von 0 bis 1000. Die kleinste Zahl steht vorn."
+        },
+        {
+          "key": "layout.admin.adminOnly",
+          "label": {
+            "en": "admin only",
+            "de": "nur Admin"
+          },
+          "en": "For admins: only admins see the application, whatever the profile of the others offers.",
+          "de": "Für Admins: Nur Admins sehen die Anwendung, egal was das Profil der anderen anbietet."
+        },
+        {
+          "key": "layout.admin.allGroups",
+          "label": {
+            "en": "All tool groups",
+            "de": "Alle Werkzeuggruppen"
+          },
+          "en": "For admins: the chats of this application may use every kind of tool the person has. Switch it off to tick single groups; the internet has its own choice.",
+          "de": "Für Admins: Die Chats dieser Anwendung dürfen alle Werkzeuge nutzen, die die Person hat. Schalte es aus, um einzelne Gruppen anzukreuzen; das Internet hat eine eigene Auswahl."
+        },
+        {
+          "key": "layout.admin.internet",
+          "label": {
+            "en": "Internet",
+            "de": "Internet"
+          },
+          "en": "For admins: whether a new conversation in this application starts with the internet on or off. \"Off\" also keeps people from switching it on there.",
+          "de": "Für Admins: ob ein neues Gespräch in dieser Anwendung mit oder ohne Internet beginnt. „Aus“ verhindert auch, dass jemand es dort einschaltet."
+        },
+        {
+          "key": "layout.admin.memory",
+          "label": {
+            "en": "Memory",
+            "de": "Gedächtnis"
+          },
+          "en": "For admins: with \"incognito\" new conversations in this application use no notes and leave none.",
+          "de": "Für Admins: Mit „inkognito“ nutzen neue Gespräche in dieser Anwendung keine Notizen und hinterlassen keine."
+        },
+        {
+          "key": "layout.admin.modelRole",
+          "label": {
+            "en": "Model",
+            "de": "Modell"
+          },
+          "en": "For admins: is stored, but nothing reads it yet. Which model answers in an application is set under \"Distribution\".",
+          "de": "Für Admins: wird gespeichert, aber bisher von nichts gelesen. Welches Modell in einer Anwendung antwortet, stellst du unter „Verteilung“ ein."
+        },
+        {
+          "key": "layout.admin.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "For admins: saves the application or the profile. It counts for everybody at once.",
+          "de": "Für Admins: speichert die Anwendung oder das Profil. Es gilt sofort für alle."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Rights: profiles",
+        "de": "Rechte: Profile"
+      },
+      "controls": [
+        {
+          "key": "layout.admin.newProfile",
+          "label": {
+            "en": "New profile",
+            "de": "Neues Profil"
+          },
+          "en": "For admins: opens an empty form for a profile: which applications people see and which tools they do not get. Admins themselves are not limited by a profile.",
+          "de": "Für Admins: öffnet ein leeres Formular für ein Profil: welche Anwendungen jemand sieht und welche Werkzeuge nicht. Admins selbst schränkt kein Profil ein."
+        },
+        {
+          "key": "layout.admin.profileName",
+          "label": {
+            "en": "Name",
+            "de": "Name"
+          },
+          "en": "For admins: the name of the profile, at most 60 characters. It is fixed once saved. The name of a profile that exists replaces that one without a question.",
+          "de": "Für Admins: der Name des Profils, höchstens 60 Zeichen. Nach dem Speichern steht er fest. Der Name eines vorhandenen Profils ersetzt dieses ohne Rückfrage."
+        },
+        {
+          "key": "layout.admin.description",
+          "label": {
+            "en": "Description",
+            "de": "Beschreibung"
+          },
+          "en": "For admins: a line for the other admins about who the profile is for.",
+          "de": "Für Admins: eine Zeile für die anderen Admins, für wen das Profil gedacht ist."
+        },
+        {
+          "key": "layout.admin.defaultProfile",
+          "label": {
+            "en": "The profile of people who have none",
+            "de": "Das Profil für Personen ohne eigenes"
+          },
+          "en": "For admins: everybody without a profile of their own gets this one. To change it, tick it on another profile; taking the tick away here changes nothing.",
+          "de": "Für Admins: Alle ohne eigenes Profil bekommen dieses. Zum Ändern setzt du das Häkchen bei einem anderen Profil; es hier zu entfernen, ändert nichts."
+        },
+        {
+          "key": "layout.admin.takeAway",
+          "label": {
+            "en": "Take away: {{group}}",
+            "de": "Wegnehmen: {{group}}"
+          },
+          "en": "For admins: people with this profile do not get these tools, in any application.",
+          "de": "Für Admins: Wer dieses Profil hat, bekommt diese Werkzeuge nicht, in keiner Anwendung."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Access: people",
+        "de": "Zugang: Personen"
+      },
+      "controls": [
+        {
+          "key": "layout.admin.profileOf",
+          "label": {
+            "en": "Profile of {{name}}",
+            "de": "Profil von {{name}}"
+          },
+          "en": "For admins: which profile the person has. It is saved as soon as you choose. For an admin it has no effect.",
+          "de": "Für Admins: welches Profil die Person hat. Es ist gespeichert, sobald du wählst. Bei einem Admin wirkt es nicht."
+        },
+        {
+          "key": "layout.admin.endSessions",
+          "label": {
+            "en": "End sign-ins ({{count}})",
+            "de": "Anmeldungen beenden ({{count}})"
+          },
+          "en": "For admins: signs the person out of every browser, after a question; at your own name you too. API keys keep working. A changed role counts from the next sign-in.",
+          "de": "Für Admins: meldet die Person nach einer Rückfrage in allen Browsern ab, bei deinem Namen auch dich. API-Schlüssel gelten weiter. Eine geänderte Rolle gilt ab der nächsten Anmeldung."
+        },
+        {
+          "key": "layout.admin.endSessionsConfirm",
+          "label": {
+            "en": "End sign-ins",
+            "de": "Anmeldungen beenden"
+          },
+          "en": "For admins: answers the question with yes. The person has to sign in again everywhere.",
+          "de": "Für Admins: beantwortet die Rückfrage mit Ja. Die Person muss sich überall neu anmelden."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Access: API keys",
+        "de": "Zugang: API-Schlüssel"
+      },
+      "controls": [
+        {
+          "key": "access.newKeyName",
+          "label": {
+            "en": "Name of the new key (e.g. the program that uses it)",
+            "de": "Name des neuen Schlüssels (z. B. das Programm, das ihn nutzt)"
+          },
+          "en": "For admins: a name by which you recognise the key later, at most 100 characters.",
+          "de": "Für Admins: ein Name, an dem du den Schlüssel später erkennst, höchstens 100 Zeichen."
+        },
+        {
+          "key": "access.create",
+          "label": {
+            "en": "Create key",
+            "de": "Schlüssel anlegen"
+          },
+          "en": "For admins: makes a key with which a program works in your name. It opens no admin functions and cannot confirm a card for you. You see it in full only this once.",
+          "de": "Für Admins: legt einen Schlüssel an, mit dem ein Programm in deinem Namen arbeitet. Admin-Funktionen öffnet er nicht, und Karten kann er nicht für dich bestätigen. Du siehst ihn nur dieses eine Mal ganz."
+        },
+        {
+          "key": "pairing.copy",
+          "label": {
+            "en": "Copy",
+            "de": "Kopieren"
+          },
+          "en": "For admins: copies the new key to the clipboard. Do it before you leave the page: afterwards only its beginning is shown.",
+          "de": "Für Admins: kopiert den neuen Schlüssel in die Zwischenablage. Mach das, bevor du die Seite verlässt: Danach ist nur noch sein Anfang zu sehen."
+        },
+        {
+          "key": "access.revoke",
+          "label": {
+            "en": "Revoke",
+            "de": "Widerrufen"
+          },
+          "en": "For admins: makes the key useless at once, after a question. This cannot be undone; the program then needs a new key.",
+          "de": "Für Admins: macht den Schlüssel nach einer Rückfrage sofort wertlos. Das lässt sich nicht zurücknehmen; das Programm braucht dann einen neuen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Identities",
+        "de": "Identitäten"
+      },
+      "picture": {
+        "name": "identities",
+        "shows": {
+          "en": "People, groups and apps as the sign-in service knows them.",
+          "de": "Personen, Gruppen und Apps, wie der Anmeldedienst sie kennt."
+        }
+      },
+      "controls": [
+        {
+          "key": "identity.refresh",
+          "label": {
+            "en": "Read again",
+            "de": "Neu lesen"
+          },
+          "en": "For admins: asks the sign-in service again instead of showing what was read a short while ago. It changes nothing there.",
+          "de": "Für Admins: fragt den Anmeldedienst neu ab, statt zu zeigen, was vor Kurzem gelesen wurde. Dort ändert sich dadurch nichts."
+        },
+        {
+          "key": "identity.filter",
+          "label": {
+            "en": "Filter people",
+            "de": "Personen filtern"
+          },
+          "en": "For admins: shows only people whose user name, name or group contains what you type.",
+          "de": "Für Admins: zeigt nur Personen, deren Benutzername, Name oder Gruppe enthält, was du eintippst."
+        },
+        {
+          "key": "identity.readsGroups",
+          "label": {
+            "en": "Groups it reads",
+            "de": "Gruppen, die sie liest"
+          },
+          "en": "For admins: your note which groups this app looks at: paths that begin with \"/\", separated by commas. Entries without \"/\" are dropped. It changes nothing in the app or the sign-in service.",
+          "de": "Für Admins: deine Notiz, welche Gruppen diese App auswertet: Pfade, die mit „/“ beginnen, mit Kommas getrennt. Einträge ohne „/“ fallen weg. In der App und im Anmeldedienst ändert sich nichts."
+        },
+        {
+          "key": "identity.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "For admins: keeps the note about the groups for this app. An empty field removes it.",
+          "de": "Für Admins: speichert die Notiz über die Gruppen für diese App. Ein leeres Feld entfernt sie."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Knowledge sources: the list",
+        "de": "Wissensquellen: die Liste"
+      },
+      "picture": {
+        "name": "sources",
+        "shows": {
+          "en": "Two knowledge sources: a folder on a node and notes that were uploaded.",
+          "de": "Zwei Wissensquellen: ein Ordner auf einem Node und hochgeladene Notizen."
+        }
+      },
+      "controls": [
+        {
+          "key": "knowledge.showBlocked",
+          "label": {
+            "en": "Which files?",
+            "de": "Welche Dateien?"
+          },
+          "en": "For admins: lists the files that were left out and the rule that kept each one out. It never shows what is in them.",
+          "de": "Für Admins: listet die Dateien auf, die ausgelassen wurden, und die Regel dazu. Was darin steht, wird nie gezeigt."
+        },
+        {
+          "key": "knowledge.reindex",
+          "label": {
+            "en": "Index again",
+            "de": "Neu indexieren"
+          },
+          "en": "For admins: reads the changed files of the folder now and forgets the deleted ones. The hub also does this by itself from time to time. Uploaded files are not read again.",
+          "de": "Für Admins: liest die geänderten Dateien des Ordners jetzt ein und vergisst die gelöschten. Der Hub tut das von Zeit zu Zeit auch selbst. Hochgeladene Dateien werden nicht neu gelesen."
+        },
+        {
+          "key": "knowledge.delete",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "For admins: takes your source out of the search, after a question. A folder on a node stays as it is; notes that you uploaded are gone for good.",
+          "de": "Für Admins: nimmt deine Quelle nach einer Rückfrage aus der Suche. Ein Ordner auf einem Node bleibt, wie er ist; hochgeladene Notizen sind endgültig weg."
+        },
+        {
+          "key": "knowledge.uploadAdd",
+          "label": {
+            "en": "Add files",
+            "de": "Dateien hinzufügen"
+          },
+          "en": "For admins: adds more files to this source. A file with the name of an older one replaces it.",
+          "de": "Für Admins: fügt dieser Quelle weitere Dateien hinzu. Eine Datei mit dem Namen einer älteren ersetzt diese."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Knowledge sources: a new one",
+        "de": "Wissensquellen: eine neue"
+      },
+      "controls": [
+        {
+          "key": "knowledge.name",
+          "label": {
+            "en": "Name",
+            "de": "Name"
+          },
+          "en": "For admins: the name of the source, as it stands in the list.",
+          "de": "Für Admins: der Name der Quelle, wie er in der Liste steht."
+        },
+        {
+          "key": "knowledge.visibilityLabel",
+          "label": {
+            "en": "Who can search it",
+            "de": "Wer darf suchen"
+          },
+          "en": "For admins: whether only you or everybody finds something in this source. You cannot change it on this page afterwards.",
+          "de": "Für Admins: ob nur du oder alle in dieser Quelle etwas finden. Auf dieser Seite lässt sich das später nicht mehr ändern."
+        },
+        {
+          "key": "knowledge.uploadFiles",
+          "label": {
+            "en": "Files",
+            "de": "Dateien"
+          },
+          "en": "For admins: Markdown or text files (.md, .markdown, .txt) of up to 1 MiB each. Nothing is sent before you press \"Upload\".",
+          "de": "Für Admins: Markdown- oder Textdateien (.md, .markdown, .txt) mit je höchstens 1 MiB. Gesendet wird erst, wenn du „Hochladen“ drückst."
+        },
+        {
+          "key": "knowledge.uploadButton",
+          "label": {
+            "en": "Upload",
+            "de": "Hochladen"
+          },
+          "en": "For admins: makes the source and sends the files one after the other. If one is refused, the sending stops; those before it stay.",
+          "de": "Für Admins: legt die Quelle an und sendet die Dateien nacheinander. Wird eine abgelehnt, endet das Senden; die davor bleiben."
+        },
+        {
+          "key": "knowledge.node",
+          "label": {
+            "en": "Tool node",
+            "de": "Tool-Node"
+          },
+          "en": "For admins: the exact name of the tool node the folder is on.",
+          "de": "Für Admins: der genaue Name des Tool-Nodes, auf dem der Ordner liegt."
+        },
+        {
+          "key": "knowledge.root",
+          "label": {
+            "en": "Folder on the node",
+            "de": "Ordner auf dem Node"
+          },
+          "en": "For admins: the path of the folder. The configuration of the node must release it. Leave it empty if the node releases only one.",
+          "de": "Für Admins: der Pfad des Ordners. Die Konfiguration des Nodes muss ihn freigeben. Lass das Feld leer, wenn der Node nur einen freigibt."
+        },
+        {
+          "key": "knowledge.addButton",
+          "label": {
+            "en": "Add and index",
+            "de": "Hinzufügen und indexieren"
+          },
+          "en": "For admins: asks the node whether it may read the folder, adds the source and starts to read its files.",
+          "de": "Für Admins: fragt den Node, ob er den Ordner lesen darf, fügt die Quelle hinzu und beginnt, ihre Dateien einzulesen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Maintenance",
+        "de": "Wartung"
+      },
+      "picture": {
+        "name": "maintenance",
+        "shows": {
+          "en": "The care of the memory, with what its last run did.",
+          "de": "Die Pflege des Gedächtnisses, mit dem, was der letzte Lauf getan hat."
+        }
+      },
+      "controls": [
+        {
+          "key": "memory.care.runNow",
+          "label": {
+            "en": "Run care now",
+            "de": "Pflegelauf jetzt starten"
+          },
+          "en": "For admins: checks your own notes now instead of at night, with tools that only read. It needs a free node, and the memory must be switched on.",
+          "de": "Für Admins: prüft deine eigenen Notizen jetzt statt in der Nacht, mit Werkzeugen, die nur lesen. Es braucht einen freien Node und ein eingeschaltetes Gedächtnis."
+        },
+        {
+          "key": "memory.care.digestNow",
+          "label": {
+            "en": "Digest chats now",
+            "de": "Chats jetzt zusammenfassen"
+          },
+          "en": "For admins: has your own chats of the last two weeks without a checked summary summed up, at most 50. What they taught becomes unverified notes. Each chat waits for a quiet moment.",
+          "de": "Für Admins: lässt deine eigenen Chats der letzten zwei Wochen ohne geprüfte Zusammenfassung zusammenfassen, höchstens 50. Was sie ergeben, wird zu ungeprüften Notizen. Jeder Chat wartet auf einen ruhigen Moment."
+        },
+        {
+          "key": "memory.care.undoRestore",
+          "label": {
+            "en": "Bring back",
+            "de": "Zurückholen"
+          },
+          "en": "For admins: brings back the note that the care put into the archive or struck.",
+          "de": "Für Admins: holt die Notiz zurück, die die Pflege ins Archiv gelegt oder gestrichen hat."
+        },
+        {
+          "key": "memory.care.undoRevert",
+          "label": {
+            "en": "Undo the correction",
+            "de": "Korrektur rückgängig"
+          },
+          "en": "For admins: gives the note the text it had before the care corrected it. Its history keeps both.",
+          "de": "Für Admins: gibt der Notiz den Text zurück, den sie vor der Korrektur durch die Pflege hatte. Ihr Verlauf behält beide."
+        },
+        {
+          "key": "instructions.budget.context",
+          "label": {
+            "en": "Model context",
+            "de": "Kontext des Modells"
+          },
+          "en": "For admins: shows how the fixed part of a prompt fits a model with this much context. It is only a view and changes nothing.",
+          "de": "Für Admins: zeigt, wie der feste Teil der Anweisungen in ein Modell mit so viel Kontext passt. Es ist nur eine Ansicht und ändert nichts."
+        },
+        {
+          "key": "instructions.system.heading",
+          "label": {
+            "en": "Fixed rules",
+            "de": "Feste Regeln"
+          },
+          "en": "For admins: the rules every answer keeps, for everybody on this hub, one text per language, at most 3000 characters. Note down the old text first: this page has no way back to it.",
+          "de": "Für Admins: die Regeln, an die sich jede Antwort hält, für alle auf diesem Hub, ein Text je Sprache, höchstens 3000 Zeichen. Notiere dir vorher den alten Text: Zu ihm führt hier kein Weg zurück."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Themes: the list",
+        "de": "Themes: die Liste"
+      },
+      "picture": {
+        "name": "themes",
+        "shows": {
+          "en": "The form for a theme, here for a copy of \"Terminal\".",
+          "de": "Das Formular für ein Theme, hier für eine Kopie von „Terminal“."
+        }
+      },
+      "controls": [
+        {
+          "key": "themes.copy",
+          "label": {
+            "en": "Copy to change",
+            "de": "Kopieren und ändern"
+          },
+          "en": "For admins: opens a copy of the theme below the list. It exists only once you save it. If a theme already has the key of the copy, saving replaces that theme.",
+          "de": "Für Admins: öffnet unter der Liste eine Kopie des Themes. Es gibt sie erst, wenn du sie speicherst. Hat schon ein Theme den Schlüssel der Kopie, ersetzt das Speichern dieses Theme."
+        },
+        {
+          "key": "themes.edit",
+          "label": {
+            "en": "Change",
+            "de": "Ändern"
+          },
+          "en": "For admins: opens the theme below the list. What you had open there and not saved is gone.",
+          "de": "Für Admins: öffnet das Theme unter der Liste. Was dort offen und nicht gespeichert war, ist weg."
+        },
+        {
+          "key": "themeWorkshop.open",
+          "label": {
+            "en": "Open in the workshop",
+            "de": "In der Werkstatt öffnen"
+          },
+          "en": "For admins: opens the theme in the theme workshop, where you change it by talking about it. If this browser still has a draft of it, you see the draft.",
+          "de": "Für Admins: öffnet das Theme in der Theme-Werkstatt, wo du es im Gespräch änderst. Hat dieser Browser noch einen Entwurf davon, siehst du den Entwurf."
+        },
+        {
+          "key": "themes.delete",
+          "label": {
+            "en": "Delete",
+            "de": "Löschen"
+          },
+          "en": "For admins: deletes the theme after a question, for good. Everybody who uses it sees \"Terminal\" from then on.",
+          "de": "Für Admins: löscht das Theme nach einer Rückfrage, endgültig. Wer es nutzt, sieht ab dann „Terminal“."
+        },
+        {
+          "key": "themes.new",
+          "label": {
+            "en": "New theme",
+            "de": "Neues Theme"
+          },
+          "en": "For admins: opens the form for a new theme below the list. The hub holds at most 50 of your own.",
+          "de": "Für Admins: öffnet unter der Liste das Formular für ein neues Theme. Der Hub hält höchstens 50 eigene."
+        },
+        {
+          "key": "themeWorkshop.newTheme",
+          "label": {
+            "en": "New theme in the workshop",
+            "de": "Neues Theme in der Werkstatt"
+          },
+          "en": "For admins: opens the theme workshop for a new theme. The first time it begins empty; later this browser shows the last one you made this way again.",
+          "de": "Für Admins: öffnet die Theme-Werkstatt für ein neues Theme. Beim ersten Mal beginnt es leer; später zeigt dieser Browser wieder das letzte, das du so gebaut hast."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Themes: arrangement and taskbar",
+        "de": "Themes: Anordnung und Taskleiste"
+      },
+      "controls": [
+        {
+          "key": "themes.key",
+          "label": {
+            "en": "Key",
+            "de": "Schlüssel"
+          },
+          "en": "For admins: the fixed short name: a lower-case letter first, then letters, digits and dashes, at most 40 characters. The key of an own theme that exists replaces that theme.",
+          "de": "Für Admins: der feste Kurzname: erst ein Kleinbuchstabe, dann Buchstaben, Ziffern und Bindestriche, höchstens 40 Zeichen. Der Schlüssel eines vorhandenen eigenen Themes ersetzt dieses."
+        },
+        {
+          "key": "themes.name",
+          "label": {
+            "en": "Name",
+            "de": "Name"
+          },
+          "en": "For admins: the name people see under \"Appearance\", at most 60 characters.",
+          "de": "Für Admins: der Name, den alle unter „Aussehen“ sehen, höchstens 60 Zeichen."
+        },
+        {
+          "key": "themes.base",
+          "label": {
+            "en": "Starts from the style sheet of",
+            "de": "Beginnt mit dem Stylesheet von"
+          },
+          "en": "For admins: whose look the theme builds on. Your own style sheet comes on top of it. With \"none\" you start without any.",
+          "de": "Für Admins: auf welchem Aussehen das Theme aufbaut. Dein eigenes Stylesheet kommt obendrauf. Mit „keinem“ beginnst du ohne."
+        },
+        {
+          "key": "themes.layout",
+          "label": {
+            "en": "Arrangement of the applications",
+            "de": "Anordnung der Anwendungen"
+          },
+          "en": "For admins: how open applications share the screen in the browser. In the overlay each keeps the place you gave it; only \"Nested\" counts there too. A copy of \"Terminal Single\" ignores it.",
+          "de": "Für Admins: wie sich offene Anwendungen im Browser den Bildschirm teilen. Im Overlay behält jede den Platz, den du ihr gegeben hast; nur „Verschachtelt“ gilt auch dort. Eine Kopie von „Terminal Single“ beachtet es nicht."
+        },
+        {
+          "key": "themes.barPosition",
+          "label": {
+            "en": "Taskbar",
+            "de": "Taskleiste"
+          },
+          "en": "For admins: the edge of the screen the taskbar is on. When it is hidden, Ctrl+K still finds everything.",
+          "de": "Für Admins: der Rand des Bildschirms, an dem die Taskleiste liegt. Ist sie ausgeblendet, findet Strg+K weiterhin alles."
+        },
+        {
+          "key": "themes.items.start",
+          "label": {
+            "en": "Start button (palette)",
+            "de": "Startknopf (Palette)"
+          },
+          "en": "For admins: the button that opens the start page. Without a start page it opens the search, like Ctrl+K.",
+          "de": "Für Admins: der Knopf, der die Startseite öffnet. Ohne Startseite öffnet er die Suche, wie Strg+K."
+        },
+        {
+          "key": "themes.items.programs",
+          "label": {
+            "en": "Applications",
+            "de": "Anwendungen"
+          },
+          "en": "For admins: a button for each application.",
+          "de": "Für Admins: ein Knopf für jede Anwendung."
+        },
+        {
+          "key": "themes.items.clock",
+          "label": {
+            "en": "Clock (UTC)",
+            "de": "Uhr (UTC)"
+          },
+          "en": "For admins: the time with seconds. Despite its label it follows the time zone of the person who looks, not UTC.",
+          "de": "Für Admins: die Uhrzeit mit Sekunden. Anders als die Beschriftung sagt, folgt sie der Zeitzone der Person davor, nicht UTC."
+        },
+        {
+          "key": "themes.items.status",
+          "label": {
+            "en": "Connection",
+            "de": "Verbindung"
+          },
+          "en": "For admins: whether the hub can be reached, and next to it the work that is running.",
+          "de": "Für Admins: ob der Hub erreichbar ist, und daneben die laufende Arbeit."
+        },
+        {
+          "key": "themes.items.me",
+          "label": {
+            "en": "Person's menu",
+            "de": "Menü der Person"
+          },
+          "en": "For admins: the menu under your name, with settings, language and sign-out. Without the tick it still stands at the end of the bar.",
+          "de": "Für Admins: das Menü unter deinem Namen, mit Einstellungen, Sprache und Abmelden. Auch ohne Häkchen steht es am Ende der Leiste."
+        },
+        {
+          "key": "themes.up",
+          "label": {
+            "en": "{{part}} one place up",
+            "de": "{{part}} eine Stelle nach oben"
+          },
+          "en": "For admins: moves this part of the taskbar or this button of the title bar one place towards the start.",
+          "de": "Für Admins: rückt diesen Teil der Taskleiste oder diesen Knopf der Titelleiste eine Stelle nach vorn."
+        },
+        {
+          "key": "themes.down",
+          "label": {
+            "en": "{{part}} one place down",
+            "de": "{{part}} eine Stelle nach unten"
+          },
+          "en": "For admins: moves this part of the taskbar or this button of the title bar one place towards the end.",
+          "de": "Für Admins: rückt diesen Teil der Taskleiste oder diesen Knopf der Titelleiste eine Stelle nach hinten."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Themes: windows, motion and saving",
+        "de": "Themes: Fenster, Bewegung und Speichern"
+      },
+      "controls": [
+        {
+          "key": "themes.titlebar",
+          "label": {
+            "en": "Title bar of an application",
+            "de": "Titelleiste einer Anwendung"
+          },
+          "en": "For admins: whether each application has a bar with its name. Without it, its buttons are gone too.",
+          "de": "Für Admins: ob jede Anwendung eine Leiste mit ihrem Namen hat. Ohne sie fehlen auch ihre Knöpfe."
+        },
+        {
+          "key": "themes.buttonNames.minimise",
+          "label": {
+            "en": "Minimise",
+            "de": "Minimieren"
+          },
+          "en": "For admins: whether the title bar has the button that puts the application away without closing it.",
+          "de": "Für Admins: ob die Titelleiste den Knopf hat, der die Anwendung weglegt, ohne sie zu schließen."
+        },
+        {
+          "key": "themes.buttonNames.maximise",
+          "label": {
+            "en": "Maximise",
+            "de": "Maximieren"
+          },
+          "en": "For admins: whether the title bar has the button that gives the application the whole area.",
+          "de": "Für Admins: ob die Titelleiste den Knopf hat, der der Anwendung die ganze Fläche gibt."
+        },
+        {
+          "key": "themes.buttonNames.close",
+          "label": {
+            "en": "Close",
+            "de": "Schließen"
+          },
+          "en": "For admins: whether the title bar has the button that closes the application.",
+          "de": "Für Admins: ob die Titelleiste den Knopf hat, der die Anwendung schließt."
+        },
+        {
+          "key": "themes.motion",
+          "label": {
+            "en": "How an application appears",
+            "de": "Wie eine Anwendung erscheint"
+          },
+          "en": "For admins: the movement with which an application opens. Who asked their system for less motion sees none.",
+          "de": "Für Admins: die Bewegung, mit der sich eine Anwendung öffnet. Wer sein System um weniger Bewegung gebeten hat, sieht keine."
+        },
+        {
+          "key": "themes.motionClose",
+          "label": {
+            "en": "How an application closes or is minimised",
+            "de": "Wie eine Anwendung schließt oder minimiert wird"
+          },
+          "en": "For admins: the movement with which an application closes or is put away. With \"at once\" it is simply gone.",
+          "de": "Für Admins: die Bewegung, mit der eine Anwendung schließt oder weggelegt wird. Mit „sofort“ ist sie einfach weg."
+        },
+        {
+          "key": "themes.motionOverlay",
+          "label": {
+            "en": "How the overlay appears and goes",
+            "de": "Wie das Overlay erscheint und verschwindet"
+          },
+          "en": "For admins: the movement with which the overlay of the desktop client comes and goes.",
+          "de": "Für Admins: die Bewegung, mit der das Overlay des Desktop-Clients kommt und geht."
+        },
+        {
+          "key": "themes.motionMs",
+          "label": {
+            "en": "Duration (ms)",
+            "de": "Dauer (ms)"
+          },
+          "en": "For admins: how long each of these movements takes, from 0 to 2000 milliseconds.",
+          "de": "Für Admins: wie lange jede dieser Bewegungen dauert, von 0 bis 2000 Millisekunden."
+        },
+        {
+          "key": "themes.css",
+          "label": {
+            "en": "Style sheet",
+            "de": "Stylesheet"
+          },
+          "en": "For admins: your own rules for colours, borders and shapes, at most 40,000 characters. Rules that would load something from elsewhere are refused.",
+          "de": "Für Admins: deine eigenen Regeln für Farben, Rahmen und Formen, höchstens 40.000 Zeichen. Regeln, die etwas von anderswo laden würden, werden abgelehnt."
+        },
+        {
+          "key": "themes.live",
+          "label": {
+            "en": "Show on the desktop while editing",
+            "de": "Beim Bearbeiten auf dem Desktop zeigen"
+          },
+          "en": "For admins: draws your desktop with the theme while you edit it, as long as it has no mistakes. Only you see it. Leaving the page ends it.",
+          "de": "Für Admins: zeichnet deinen Desktop mit dem Theme, während du es bearbeitest, solange es keine Fehler hat. Nur du siehst das. Verlässt du die Seite, endet es."
+        },
+        {
+          "key": "themes.save",
+          "label": {
+            "en": "Save theme",
+            "de": "Theme speichern"
+          },
+          "en": "For admins: stores the theme for everybody to choose under \"Appearance\"; who already uses it sees the change at once. There is no way back to the old state.",
+          "de": "Für Admins: speichert das Theme, damit alle es unter „Aussehen“ wählen können; wer es schon nutzt, sieht die Änderung sofort. Einen Weg zurück zum alten Stand gibt es nicht."
+        },
+        {
+          "key": "themes.close",
+          "label": {
+            "en": "Close",
+            "de": "Schließen"
+          },
+          "en": "For admins: closes the form without a question. Changes you did not save are gone.",
+          "de": "Für Admins: schließt das Formular ohne Rückfrage. Was du nicht gespeichert hast, ist weg."
+        }
+      ]
     }
   ],
   "left_out": {
@@ -2268,6 +3232,11 @@
     "instructions.proposals.accept": "elsewhere",
     "instructions.proposals.edit": "elsewhere",
     "instructions.proposals.reject": "elsewhere",
-    "pools.probing": "obvious"
+    "pools.probing": "obvious",
+    "applications.back": "obvious",
+    "plugins.cancel": "obvious",
+    "layout.admin.cancel": "obvious",
+    "pairing.copied": "obvious",
+    "memory.care.running": "obvious"
   }
 }
