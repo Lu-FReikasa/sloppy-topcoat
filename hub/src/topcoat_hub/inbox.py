@@ -43,10 +43,20 @@ from topcoat_hub.review_store import ReviewStore
 DEFAULT_APPLICATION = "chat"
 # the groups of the list, in the order they are shown (D111)
 GROUPS = ("decide", "errors", "results")
+# the end of a research a person started on its page (research_notice.py)
+KIND_RESEARCH_DONE, KIND_RESEARCH_FAILED = "research_done", "research_failed"
 # kinds that report something that went wrong; they are errors whether or not they are urgent
 ERROR_KINDS = frozenset(
     # lab_finding: the lab digest's rules found something new (D133 stage 3)
-    {"task_failed", "handover_failed", "review_error", "review_hint", "lab_finding", "order_failed"}
+    {
+        "task_failed",
+        "handover_failed",
+        "review_error",
+        "review_hint",
+        "lab_finding",
+        "order_failed",
+        KIND_RESEARCH_FAILED,
+    }
 )
 RECENT_TASKS = timedelta(days=14)
 # the tasks a person started are told from here on (#1009): without it the first look would list

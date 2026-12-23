@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from topcoat_hub import research_chat, research_profile
+from topcoat_hub import research_chat, research_notice, research_profile
 from topcoat_hub.api.research_answers import (
     ResearchRemoved,
     ResearchRun,
@@ -90,14 +90,20 @@ def _view(run: LiveBlockRun, language: str = "") -> dict[str, Any]:
 @router.post("/runs", status_code=202, response_model=ResearchRun)
 async def start(body: StartBody, request: Request, user: CurrentUser = Depends(api_user)) -> Any:
     await may_research(request, user)
+    question = body.question.strip()
     try:
         run = await _service(request).start_function(
             user,
             research_chat.PROGRAM,
-            {"question": body.question.strip()},
+            {"question": question},
+            # the person wrote it here: a page they name may be fetched, as from a chat (#257)
+            person_text=question,
+            asked=True,
         )
     except BlockError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": exc.message}) from exc
+    state = services(request)
+    research_notice.watch(state.sessionmaker, state.bus, user.uuid, run)
     return _view(run, await _language(request, user))
 
 
