@@ -260,9 +260,13 @@ def test_branches_merge_publish_and_pull_are_the_persons_steps(
 
 
 def test_a_removed_local_repository_is_deleted_in_its_workshop(client: TestClient, connect) -> None:
-    _, node = dev_node(client, connect)
+    node_id, node = dev_node(client, connect)
     client.post("/api/dev/repos/local", headers=AUTH, json={"name": "tmp"})
+    copy = (uuid.UUID("00000000-0000-4000-8000-000000000001"), uuid.UUID(node_id), "tmp")
+    devrepos = client.app.state.devrepos
+    client.portal.call(devrepos.note_worktree, *copy, lambda _: {"changed": True})
     assert client.delete("/api/dev/repos/tmp", headers=AUTH).status_code == 204
+    assert client.portal.call(devrepos.worktree_marked, *copy) is False  # its copy is gone too
     assert node.manage_calls[-1]["input"] == {"repo": "tmp", "confirm": True}
     assert "tmp" not in repos(client)
 

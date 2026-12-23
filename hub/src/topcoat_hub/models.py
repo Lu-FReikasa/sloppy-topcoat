@@ -1401,9 +1401,25 @@ class DevRepo(Base):
     upstream_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("dev_repos.id", ondelete="SET NULL")
     )
-    # D131, #477: the workshop's scratch copy holds code of a run that read the screen
+
+
+class DevWorktree(Base):
+    """The scratch copy of a repository on one dev node (D52): the node keeps it below the
+    repository's name, also after the repository was removed on the hub. So the row hangs on the
+    name and the node, not on the ``dev_repos`` row, and a name that is added again finds it."""
+
+    __tablename__ = "dev_worktrees"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    node_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("nodes.id", ondelete="CASCADE"), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(String(100), primary_key=True)
+    # D131, #477: the copy holds code of a run that read the screen
     # (``screen_reads.worktree_marked``: ``changed``, ``branches``, ``current``); None = clean
-    screen_read_worktree: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    screen_read: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class UiTheme(Base):
