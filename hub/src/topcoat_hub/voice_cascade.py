@@ -28,8 +28,10 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from topcoat_hub.secretary import OrderStore
 from topcoat_hub.voice_agent import Floor, Handoff, Play
 from topcoat_hub.voice_dialogue import (
     MAX_WAITING_UTTERANCES,
@@ -64,6 +66,7 @@ OVERLAP_SLACK = 0.6
 ECHO_TAIL = 1.5
 ECHO_SHARE = 0.7
 ECHO_WORDS = 3  # fewer words are too few to tell an echo by
+ORDERS_EVERY = 3.0  # seconds between two looks for the answer of an employee
 LAST_WORD_SECONDS = 2.0  # for the stop and the diagnostics when a talk ends
 SPOKEN_KEPT = 12  # the pieces an echo is looked for in
 
@@ -116,6 +119,14 @@ _QUIET = re.compile(
 # among them: it may answer an offer.
 _SMALL_TALK = frozenset(
     [
+        "heute",
+        "denn",
+        "dir's",
+        "euch",
+        "mir",
+        "auch",
+        "there",
+        "today",
         "hallo",
         "hallöchen",
         "hi",
@@ -245,7 +256,8 @@ NOTE = {
     "de": (
         "\n\n[Hinweis vom Hub: Das ist ein gesprochenes Gespräch. Deine Antwort wird vorgelesen. "
         "Antworte wie ein Mensch am Telefon: das Wichtigste zuerst, ein kurzer erster Satz, "
-        "höchstens drei Sätze, außer die Person will es ausführlich. Keine Listen, "
+        "höchstens drei Sätze, außer die Person will es ausführlich. Sprich sie an, rede nie "
+        "über sie in der dritten Person. Keine Listen, "
         "Überschriften, Tabellen, Links oder Zeichen, die man nicht sprechen kann. Der Text der "
         "Person kommt aus einer Spracherkennung: Ist er unverständlich, frag in einem Satz "
         "nach.{heard}]"
@@ -253,7 +265,8 @@ NOTE = {
     "en": (
         "\n\n[Note from the hub: this is a spoken conversation. Your answer is read out. Answer "
         "as a person on the phone does: the main thing first, a short first sentence, three "
-        "sentences at most unless they want it in full. No lists, headings, tables, links or "
+        "sentences at most unless they want it in full. Speak to them, never "
+        "about them. No lists, headings, tables, links or "
         "signs that cannot be spoken. The person's text comes from speech recognition: if it makes "
         "no sense, ask back in one sentence.{heard}]"
     ),
@@ -491,6 +504,21 @@ class CascadeDialogue:
             return "backchannel"
         return "agent"
 
+    def announce(self, text: str) -> None:
+        """Say that something came into the chat that the person waits for."""
+        handoff = self.make(None)
+        handoff.announce(text)
+        self._recent = [*self._recent[-3:], handoff]
+        self._beside(handoff)
+
+    def _beside(self, handoff: Handoff) -> None:
+        """An answer that is told when it is there, while the talk goes on."""
+        if handoff.later is None:
+            return
+        self._background.append(handoff)
+        handoff.later.add_done_callback(lambda _t: self._background.remove(handoff))
+        self.follow_later(handoff)
+
     def _start(self, text: str, ended_at: float) -> None:
         if self._handoff is not None:
             self._pieces += self._handoff.seq
@@ -502,16 +530,15 @@ class CascadeDialogue:
     async def _answer(self, handoff: Handoff, text: str, ended_at: float) -> None:
         try:
             out = await handoff.run(text, ended_at)
-            if handoff.later is not None:
-                self._background.append(handoff)
-                handoff.later.add_done_callback(lambda _t: self._background.remove(handoff))
-                self.follow_later(handoff)
+            self._beside(handoff)
             await self.on_answer(out)
             await self._report("answer", n=self.utterances, **out)
         except asyncio.CancelledError:
             raise
         except Exception:
             log.exception("voice: an answer broke off")
+            with contextlib.suppress(Exception):  # the client must not wait for it for ever
+                await self.on_answer({"first_word_ms": None, "filler": False, "error": "failed"})
 
     async def _report(self, event: str, **fields: Any) -> None:
         """One event of the diagnostics: routes and timings, never what was said."""
@@ -594,4 +621,26 @@ async def start_cascade(
         rate, language, read, make, floor, wires.on_said, wires.playback, on_answer, stop, follow,
         pause_ms=max(MIN_PAUSE_MS, int(service.pause_ms())), diag=wires.diag,
     )  # fmt: skip
+    service.beside(_tell_orders(service, caller.user_id, conversation_id, talk))
     return talk
+
+
+async def _tell_orders(
+    service: VoiceService, user_id: uuid.UUID, conversation_id: uuid.UUID, talk: CascadeDialogue
+) -> None:
+    """What the chat handed to an employee comes back as a message of the conversation (D112,
+    D149): the voice says so while the talk goes on, else it would stay silent about it."""
+    since = datetime.now(UTC)
+    while not talk.ended.is_set():
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(talk.ended.wait(), ORDERS_EVERY)
+        try:
+            async with service.sessionmaker() as db:
+                reports = await OrderStore(db, user_id).reports_since(conversation_id, since)
+        except Exception as exc:  # the next look may work
+            log.info("voice: the orders of a talk were not read (%s)", exc)
+            continue
+        for at, text in reports:
+            since = max(since, at)
+            if not talk.ended.is_set():
+                talk.announce(text)

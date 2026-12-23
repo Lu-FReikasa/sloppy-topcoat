@@ -3476,6 +3476,13 @@ def same_results_stop(application: str | None, workshop: bool, settings: Any) ->
     return int(getattr(settings, "agent_same_results_stop", 0))
 
 
+# a check whose person waits in a spoken conversation
+SPOKEN_FOCUS = (
+    "The person asked this aloud and waits in silence for the answer. Look up only what it needs, "
+    "with as few calls as possible; common knowledge needs none."
+)
+
+
 def _focus_notes(turn: Turn) -> str:
     """What the check of this turn is told besides the question, each in brackets."""
     notes = [chat_tools.LOOK_FOCUS] if turn.looks else []
@@ -3488,6 +3495,8 @@ def _focus_notes(turn: Turn) -> str:
         notes.append(chat_tools.RELEASE_FOCUS)
     if turn.released:
         notes.append(chat_tools.released_line(turn.released))
+    if turn.spoken:
+        notes.append(SPOKEN_FOCUS)
     return "".join(f"\n\n({n})" for n in notes)
 
 
