@@ -13,7 +13,6 @@ export function CarePage({ api }: { api: ApiClient }) {
   const { t } = useTranslation();
   return (
     <section className="care">
-      <h1>{t("care.heading")}</h1>
       <p>{t("care.intro")}</p>
       <MemoryPage api={api} mode="care" />
       <InstructionsPage api={api} mode="care" />

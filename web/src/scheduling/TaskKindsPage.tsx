@@ -39,7 +39,6 @@ export function TaskKindsPage({ api }: { api: ApiClient }) {
 
   return (
     <section data-testid="task-kinds">
-      <h2>{t("taskKinds.title")}</h2>
       <p className="muted small">{t("taskKinds.hint")}</p>
       {error && (
         <p className="bad" role="alert">

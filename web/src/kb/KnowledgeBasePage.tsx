@@ -171,15 +171,19 @@ export function KnowledgeBasePage({ api }: { api: ApiClient }) {
 
   return (
     <section className="kb-page" data-testid="kb-page">
+      <h1>{t("kb.title")}</h1>
       <p className="muted small">{t("kb.hint")}</p>
-      <div className="row-actions">
+      {pages && pages.length > 0 && (
         <input
           type="search"
+          className="kb-filter"
           value={filter}
           placeholder={t("kb.filter")}
           aria-label={t("kb.filter")}
           onChange={(e) => setFilter(e.target.value)}
         />
+      )}
+      <div className="row-actions">
         <button
           type="button"
           onClick={() => {
@@ -210,24 +214,17 @@ export function KnowledgeBasePage({ api }: { api: ApiClient }) {
           {w}
         </p>
       ))}
-      <div
-        className="kb-layout"
-        style={{ display: "flex", gap: "1rem", alignItems: "flex-start" }}
-      >
-        <nav
-          className="kb-list"
-          style={{ minWidth: "14rem" }}
-          aria-label={t("kb.title")}
-        >
-          {pages?.length === 0 && (
-            <p className="muted small">{t("kb.empty")}</p>
-          )}
+      {pages?.length === 0 && mode.kind === "view" && (
+        <p className="empty">{t("kb.empty")}</p>
+      )}
+      <div className="kb-layout">
+        <nav className="kb-list" aria-label={t("kb.title")} hidden={!pages?.length}>
           {KINDS.map((kind) => {
             const ofKind = shown.filter((p) => p.kind === kind);
             if (!ofKind.length) return null;
             return (
               <div key={kind}>
-                <h4>{t(`kb.kind.${kind}`)}</h4>
+                <h3>{t(`kb.kind.${kind}`)}</h3>
                 <ul className="plain-list">
                   {ofKind.map((p) => (
                     <li key={p.name}>
@@ -255,7 +252,7 @@ export function KnowledgeBasePage({ api }: { api: ApiClient }) {
             );
           })}
         </nav>
-        <div className="kb-main" style={{ flex: 1, minWidth: 0 }}>
+        <div className="kb-main">
           {mode.kind === "edit" && (
             <div data-testid="kb-editor">
               <textarea
@@ -298,7 +295,7 @@ export function KnowledgeBasePage({ api }: { api: ApiClient }) {
           )}
           {mode.kind === "view" && selected && (
             <article data-testid="kb-view">
-              <h3>{selected.title}</h3>
+              <h2>{selected.title}</h2>
               <p className="muted small">
                 {t(`kb.kind.${selected.kind}`, { defaultValue: selected.kind })}{" "}
                 ·{" "}
@@ -378,11 +375,11 @@ export function KnowledgeBasePage({ api }: { api: ApiClient }) {
           )}
           {mode.kind === "history" && (
             <div data-testid="kb-history">
-              <h3>
+              <h2>
                 {allHistory || !selected
                   ? t("kb.allChanges")
                   : t("kb.historyOf", { name: selected.name })}
-              </h3>
+              </h2>
               <button type="button" onClick={() => setMode({ kind: "view" })}>
                 {t("kb.back")}
               </button>
@@ -413,11 +410,11 @@ export function KnowledgeBasePage({ api }: { api: ApiClient }) {
                       </summary>
                       {c.pages.map((p) => (
                         <div key={p.name}>
-                          <h5>
+                          <h3>
                             {p.name} v{p.version}
                             {p.deleted && ` · ${t("kb.deleted")}`}
                             {p.created && ` · ${t("kb.created")}`}
-                          </h5>
+                          </h3>
                           <pre className="report-diff">
                             {p.diff.map((line, n) => (
                               <div key={n} className={lineClass(line)}>
