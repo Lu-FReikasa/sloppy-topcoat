@@ -5127,6 +5127,10 @@
       "start": "Start a live talk",
       "startHint": "Talk live with the assistant: speak at any time, also into its answer",
       "stop": "End the live talk",
+      "asleep": "{{node}} is asleep, and the talk needs it. Wake it now?",
+      "wake": "Wake and start",
+      "dontWake": "Not now",
+      "waking": "{{node}} is waking up, the talk starts right after …",
       "headphones": "Live: use headphones if you can, the microphone also hears your speakers.",
       "state": {
         "connecting": "The live talk is starting …",
