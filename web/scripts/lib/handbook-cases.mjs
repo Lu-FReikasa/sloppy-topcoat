@@ -133,7 +133,7 @@ export function casesIn(lang) {
     heading(210, "2", say.topics[1]),
     entry(204, "2.1", say.tasks[3], { parent_id: uuid(210), status: "in_progress", priority: 3, progress: 33, body: say.body, due_at: ago(-50), labels: [label(0)] }),
     entry(205, "2.2", say.tasks[4], { parent_id: uuid(210), status: "blocked", priority: 1, labels: [label(1)] }),
-    entry(206, "2.3", say.tasks[5], { parent_id: uuid(210), status: "todo", priority: 1, due_at: ago(-200) }),
+    entry(206, "2.3", say.tasks[5], { parent_id: uuid(210), status: "todo", priority: 1, due_at: ago(-190) }),
     heading(220, "3", say.topics[2]),
     report(221, "3.1", say.reports[0], "decision"),
     report(222, "3.2", say.reports[1], "question"),
