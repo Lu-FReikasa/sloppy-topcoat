@@ -25,7 +25,7 @@ import re
 import struct
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -38,6 +38,7 @@ from topcoat_hub.inbox import Candidate, InboxStore
 from topcoat_hub.personas import PersonaStore
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import MAX_INPUT_BYTES, Caller, ToolError, ToolService
+from topcoat_hub.ui.store import PrefsStore
 from topcoat_hub.voice_agent import Floor, Handoff, Play
 from topcoat_hub.voice_cascade import CascadeDialogue, Wires, start_cascade
 from topcoat_hub.voice_dialogue import (
@@ -66,6 +67,13 @@ MAX_WAV_BYTES = 2_500_000
 WAV_HEADER_BYTES = 44
 MAX_PCM_BYTES = MAX_WAV_BYTES - WAV_HEADER_BYTES
 MAX_PIECE_CHARS = 600
+MAX_WORDS_CHARS = 600
+# the terms of Topcoat and of a home lab that the recogniser does not know by itself
+SPOKEN_WORDS = (
+    "Topcoat", "Nodes", "Node", "Container", "Docker", "Backup", "Update", "Cache", "Logs",
+    "Terabyte", "Proposals", "Sheet", "Akte", "Plex", "Jellyfin",
+)  # fmt: skip
+_KIND = re.compile(r"^(?:tools|node|dev)-")  # "tools-attic" is called "attic"
 # what one ``speak`` request may hold: a long answer, not a book
 MAX_SPEAK_CHARS = 8000
 MIN_RATE, MAX_RATE = 8000, 48000
@@ -161,6 +169,32 @@ class Availability:
 
     def view(self) -> dict[str, bool]:
         return {"transcribe": self.transcribe, "speak": self.speak, "dialogue": self.dialogue}
+
+
+def word_list(nodes: Iterable[str]) -> str:
+    """What may come up in a spoken question, for the recogniser: without it "Nodes" was heard as
+    "Nudels" and "Topcoat" as "Topgut" (measured 2026-12-23). At most ``MAX_WORDS_CHARS``."""
+    said = ", ".join(SPOKEN_WORDS)
+    for name in dict.fromkeys(_KIND.sub("", n) for n in sorted(nodes)):
+        if len(said) + len(name) + 3 > MAX_WORDS_CHARS:
+            break
+        said += f", {name}"
+    return f"{said}."
+
+
+def only_words(text: str, words: str) -> bool:
+    """Whether ``text`` is nothing but a stretch of the word list: three or more of its entries in
+    its order, from one of Topcoat's own terms on; it may break off inside a later name. Entries,
+    not words: "living-room-pc" is one name and a full answer. Machine names alone are an answer
+    too ("attic, cellar, garage")."""
+    said = re.findall(r"\w+", text.lower())
+    listed = [re.findall(r"\w+", entry.lower()) for entry in words.split(",")]
+    for first in range(len(SPOKEN_WORDS)):
+        shortest = sum(len(entry) for entry in listed[first : first + 3])
+        rest = [w for entry in listed[first:] for w in entry]
+        if len(said) >= shortest and rest[: len(said)] == said:
+            return True
+    return False
 
 
 class VoiceService:
@@ -308,14 +342,31 @@ class VoiceService:
         if not LANGUAGE.match(language):
             raise VoiceError("invalid_input", "the language must be auto or a language code")
         audio = base64.b64encode(wav(pcm, rate)).decode("ascii")
+        node, words = await self._words(caller)
         out = await self._call(
             caller,
             TRANSCRIBE,
-            {"audio_base64": audio, "language": language},
+            {"audio_base64": audio, "language": language, **({"words": words} if words else {})},
             wait_seconds=TRANSCRIBE_TIMEOUT,
             max_input_bytes=TRANSCRIBE_INPUT_BYTES,
+            prefer=node,
         )
-        return {"text": str(out.get("text", "")).strip(), "language": str(out.get("language", ""))}
+        text = str(out.get("text", "")).strip()
+        if words and only_words(text, words):
+            text = ""  # silence: the recogniser gave its own word list back
+        return {"text": text, "language": str(out.get("language", ""))}
+
+    async def _words(self, caller: Caller) -> tuple[uuid.UUID | None, str]:
+        """The node that listens and the word list it gets: Topcoat's own words and the names of
+        the machines this person may use. ``""`` for a node that does not take one yet."""
+        tools = await self.tools.usable_tools(caller)
+        first = next((t for t in tools if t["capability"] == TRANSCRIBE), None)
+        if first is None:
+            return None, ""
+        node = uuid.UUID(first["node_id"])
+        if "words" not in (first["input_schema"].get("properties") or {}):
+            return node, ""
+        return node, word_list({t["node"] for t in tools})
 
     def _said(self, text: str, voice: str | None) -> str:
         """``text`` as ``voice`` gets it, with the pronunciation aid when that is on."""
@@ -363,7 +414,8 @@ class VoiceService:
 
     async def voice_of(self, user_id: uuid.UUID, conversation_id: uuid.UUID | None) -> str | None:
         """The voice of the persona this conversation speaks with (else of the person's default
-        persona); ``None`` = the node's own voice. Only what this user may read (D20)."""
+        persona), else the one the person chose for themselves (ui.prefs); ``None`` =
+        the node's own voice. Only what this user may read (D20)."""
         async with self.sessionmaker() as db:
             personas = PersonaStore(db, user_id)
             persona = None
@@ -378,6 +430,8 @@ class VoiceService:
             if persona is None:
                 persona = await personas.default()
             name = (persona.defaults or {}).get("voice") if persona is not None else None
+            if not name:
+                name = (await PrefsStore(db, user_id).get())["voice"]
         return name if isinstance(name, str) and VOICE_NAME.match(name) else None
 
     # --- the live dialogue (#251) ---------------------------------------------------------------
