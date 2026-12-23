@@ -227,6 +227,7 @@ export class LiveTalk {
     if (this.call !== call) return;
     this.call = null;
     this.deps.mic.stop();
+    this.deps.player.resume(); // the connection may have dropped while it was held
     this.speakers.silenced();
     this.follow();
     // the diagnostics stay readable after the dialogue ended; the next one starts them afresh. An
