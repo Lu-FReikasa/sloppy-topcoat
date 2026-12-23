@@ -157,7 +157,7 @@
             "en": "Keep {{model}} ready",
             "de": "{{model}} automatisch bereithalten"
           },
-          "en": "The node loads this model by itself when enough memory is free, and again after a game. Switched off, it stays loaded for now. For the node's house model the hub switches it on again when the node reconnects.",
+          "en": "The node loads this model by itself when enough memory is free, and again after a game. Switched off, it stays loaded for now. The node's house model is switched on again when the node reconnects.",
           "de": "Der Node lädt dieses Modell von selbst, wenn genug Speicher frei ist, auch wieder nach einem Spiel. Schaltest du das aus, bleibt es vorerst geladen. Beim Hausmodell des Nodes schaltet der Hub es wieder ein, wenn sich der Node neu verbindet."
         },
         {

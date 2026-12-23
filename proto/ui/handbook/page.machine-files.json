@@ -1,14 +1,14 @@
 {
   "view": "page.machine-files",
   "about": {
-    "en": "Text files on your machines, such as logs and settings, to look at. You see only the folders that were released for reading on a node; its page is where you release them. Nothing can be changed here. Files whose names point to secrets are not listed, and passwords and keys inside a file are blacked out.",
-    "de": "Textdateien auf deinen Rechnern, zum Beispiel Logs und Einstellungen, zum Ansehen. Du siehst nur die Ordner, die auf einem Node zum Lesen freigegeben sind; freigeben kannst du sie auf seiner Seite. Ändern lässt sich hier nichts. Dateien, deren Name auf Geheimnisse hindeutet, stehen nicht in der Liste, und Passwörter und Schlüssel in einer Datei sind unkenntlich gemacht."
+    "en": "Text files on your machines, such as logs and settings, to look at. You see only the folders that are saved for reading on a node; you save them on its page. A folder you released in a chat for one question does not show here. Nothing can be changed here. Files whose names point to secrets are not listed, and passwords and keys inside a file are masked.",
+    "de": "Textdateien auf deinen Rechnern, zum Beispiel Logs und Einstellungen, zum Ansehen. Du siehst nur die Ordner, die auf einem Node zum Lesen gespeichert sind; speichern kannst du sie auf seiner Seite. Ein Ordner, den du im Chat für eine einzelne Frage freigegeben hast, erscheint hier nicht. Ändern lässt sich hier nichts. Dateien, deren Name auf Geheimnisse hindeutet, stehen nicht in der Liste, und Passwörter und Schlüssel in einer Datei sind verdeckt."
   },
   "picture": {
     "name": "file",
     "shows": {
-      "en": "A released folder with an open log file.",
-      "de": "Ein freigegebener Ordner mit einer geöffneten Logdatei."
+      "en": "A folder saved for reading, with an open log file.",
+      "de": "Ein zum Lesen gespeicherter Ordner mit einer geöffneten Logdatei."
     }
   },
   "groups": [
@@ -24,8 +24,8 @@
             "en": "Machine",
             "de": "Rechner"
           },
-          "en": "The machine whose files you see. The choice is there only when folders are released on more than one.",
-          "de": "Der Rechner, dessen Dateien du siehst. Die Auswahl gibt es nur, wenn auf mehr als einem Ordner freigegeben sind."
+          "en": "The machine whose files you see. The choice is there only when folders are saved for reading on more than one.",
+          "de": "Der Rechner, dessen Dateien du siehst. Die Auswahl gibt es nur, wenn auf mehr als einem Ordner zum Lesen gespeichert sind."
         },
         {
           "key": "settingsApp.section.approvals",
@@ -33,8 +33,8 @@
             "en": "Approvals",
             "de": "Freigaben"
           },
-          "en": "Opens the settings page \"Approvals\", which lists the released folders of all nodes and what may be read there.",
-          "de": "Öffnet die Einstellungsseite „Freigaben“. Dort stehen die freigegebenen Ordner aller Nodes und was dort gelesen werden darf."
+          "en": "Opens the settings page \"Approvals\": the folders agents may read on each node, the folders you released for one question, and what is never read.",
+          "de": "Öffnet die Einstellungsseite „Freigaben“: die Ordner, die Agenten auf jedem Node lesen dürfen, die Ordner, die du für eine einzelne Frage freigegeben hast, und was nie gelesen wird."
         },
         {
           "key": "machineFiles.unavailable",
@@ -42,8 +42,8 @@
             "en": "not available now",
             "de": "gerade nicht erreichbar"
           },
-          "en": "This folder is released, but the node cannot open it now: it is gone, or the account of the node may not read it.",
-          "de": "Dieser Ordner ist freigegeben, aber der Node kann ihn gerade nicht öffnen: Es gibt ihn nicht mehr, oder das Konto des Nodes darf ihn nicht lesen."
+          "en": "This folder is saved for reading, but the node cannot get to it now: it is gone, or the account of the node has no access.",
+          "de": "Dieser Ordner ist zum Lesen gespeichert, aber der Node kommt gerade nicht an ihn heran: Es gibt ihn nicht mehr, oder dem Konto des Nodes fehlt der Zugriff."
         },
         {
           "key": "machineFiles.search",
@@ -51,8 +51,8 @@
             "en": "Search this folder",
             "de": "Ordner durchsuchen"
           },
-          "en": "Looks for a text inside the files of the open folder, not in their names and not in subfolders. Enter starts it; at most 20 places are shown, the newest first.",
-          "de": "Sucht einen Text in den Dateien des offenen Ordners, nicht in ihren Namen und nicht in Unterordnern. Enter startet die Suche; gezeigt werden höchstens 20 Stellen, die neuesten zuerst."
+          "en": "Looks for a text inside the files of the open folder, not in their names and not in subfolders. Enter starts it; at most 20 places are shown, those in the file changed last at the top.",
+          "de": "Sucht einen Text in den Dateien des offenen Ordners, nicht in ihren Namen und nicht in Unterordnern. Enter startet die Suche; gezeigt werden höchstens 20 Stellen, oben die aus der zuletzt geänderten Datei."
         },
         {
           "key": "machineFiles.moreEntries",

@@ -66,8 +66,8 @@
             "en": "Add node",
             "de": "Node hinzufügen"
           },
-          "en": "Opens a window with a new pairing code and the commands to run on the new machine. The code works once, and only until the time shown.",
-          "de": "Öffnet ein Fenster mit einem neuen Kopplungscode und den Befehlen für den neuen Rechner. Der Code gilt einmal und nur bis zu der Uhrzeit, die dort steht."
+          "en": "Opens a window with a new pairing code and the commands for the new machine, where you first download the node file. The code works once, and only until the time shown.",
+          "de": "Öffnet ein Fenster mit einem neuen Kopplungscode und den Befehlen für den neuen Rechner, auf dem du zuerst die Node-Datei herunterlädst. Der Code gilt einmal und nur bis zu der Uhrzeit, die dort steht."
         },
         {
           "key": "pairing.osWindows",
@@ -93,8 +93,8 @@
             "en": "Node name (optional)",
             "de": "Name des Nodes (optional)"
           },
-          "en": "The name of the new node, in small letters, digits and hyphens; it goes into the commands. Left empty, the node takes the name of its machine.",
-          "de": "Der Name des neuen Nodes, in Kleinbuchstaben, Ziffern und Bindestrichen; er kommt in die Befehle. Bleibt das Feld leer, nimmt der Node den Namen seines Rechners."
+          "en": "The name of the new node, in small letters, digits and hyphens; it goes into the commands. Left empty, the node takes the name of its machine. A name already in use is refused.",
+          "de": "Der Name des neuen Nodes, in Kleinbuchstaben, Ziffern und Bindestrichen; er kommt in die Befehle. Bleibt das Feld leer, nimmt der Node den Namen seines Rechners. Ein Name, den es schon gibt, wird abgelehnt."
         },
         {
           "key": "pairing.caDownload",
@@ -144,8 +144,8 @@
             "en": "Arrange nodes",
             "de": "Nodes ordnen"
           },
-          "en": "Opens a window where you say what is a virtual machine, where it runs and which service belongs to which machine. It changes only how Topcoat shows them, nothing on the machines.",
-          "de": "Öffnet ein Fenster, in dem du angibst, was eine VM ist, wo sie läuft und welcher Dienst zu welchem Rechner gehört. Das ändert nur, wie Topcoat sie zeigt, nichts an den Rechnern."
+          "en": "Opens a window where you say which machine is virtual, where it runs and which service belongs to which machine. Nothing changes on the machines, only how Topcoat shows and names them.",
+          "de": "Öffnet ein Fenster, in dem du angibst, welcher Rechner eine VM ist, wo sie läuft und welcher Dienst zu welchem Rechner gehört. An den Rechnern ändert sich nichts, nur daran, wie Topcoat sie zeigt und nennt."
         },
         {
           "key": "machines.name",
@@ -171,8 +171,8 @@
             "en": "Host of {{key}}",
             "de": "Host von {{key}}"
           },
-          "en": "The physical machine this virtual machine runs on. The list then shows it below that machine.",
-          "de": "Der physische Rechner, auf dem diese VM läuft. Die Liste zeigt sie dann unter diesem Rechner."
+          "en": "The physical machine this virtual machine runs on. The list then names it beside the virtual machine.",
+          "de": "Der physische Rechner, auf dem diese VM läuft. Die Liste nennt ihn dann neben der VM."
         },
         {
           "key": "machines.remove",
@@ -222,8 +222,8 @@
             "en": "Infrastructure map",
             "de": "Infrastruktur-Karte"
           },
-          "en": "Shows a map of your network instead of the list. It needs a node that reads your Omada controller; opening the map reads it, and again every minute.",
-          "de": "Zeigt statt der Liste eine Karte deines Netzes. Dafür braucht es einen Node, der deinen Omada-Controller liest; das geschieht beim Öffnen und danach jede Minute."
+          "en": "Shows a map of your network instead of the list. Switches and other devices appear only if a node reads your Omada controller; that happens when you open the map, and then every minute.",
+          "de": "Zeigt statt der Liste eine Karte deines Netzes. Switches und andere Geräte erscheinen nur, wenn ein Node deinen Omada-Controller liest; das geschieht beim Öffnen und danach jede Minute."
         },
         {
           "key": "infra.views.cabling",
