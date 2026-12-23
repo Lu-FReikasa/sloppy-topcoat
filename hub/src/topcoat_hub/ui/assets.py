@@ -29,6 +29,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.chat_images import DAMAGED
 from topcoat_hub.models import HOUSEHOLD_ID, Persona, UiAsset, UiTheme
 
 FORMATS = ("PNG", "WEBP", "GIF")
@@ -126,7 +127,7 @@ def reencode(raw: bytes) -> Encoded:
                 durations.append(max(int(probe.info.get("duration", 100) or 100), 20))
     except AssetError:
         raise
-    except (OSError, ValueError, SyntaxError, EOFError, Image.DecompressionBombError) as exc:
+    except (*DAMAGED, Image.DecompressionBombError) as exc:
         raise AssetError(400, "bad_image", "the file is not a readable PNG, WebP or GIF") from exc
     if not frames:
         raise AssetError(400, "bad_image", "the image has no frames")

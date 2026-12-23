@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from PIL import Image, PngImagePlugin
 from sqlalchemy import create_engine, text
 
+from tests import damaged
 from tests.conftest import AUTH
 from tests.users import make_user
 from topcoat_hub.config import REPO_ROOT
@@ -83,6 +84,17 @@ def test_what_is_not_an_allowed_image_is_refused() -> None:
         with pytest.raises(assets.AssetError) as exc:
             assets.reencode(raw)
         assert exc.value.code == "bad_image"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [damaged.png_with_an_empty_profile(), damaged.gif_cut_in_its_second_frame()],
+    ids=["png", "gif"],
+)
+def test_a_damaged_image_is_refused(client: TestClient, raw: bytes) -> None:
+    assert client.put("/api/ui/themes/wall", headers=AUTH, json=WALL).status_code == 201
+    answer = _add(client, {"theme": "wall"}, raw)
+    assert answer.status_code == 400 and answer.json()["detail"]["code"] == "bad_image"
 
 
 def test_limits_of_a_file(monkeypatch: pytest.MonkeyPatch) -> None:
