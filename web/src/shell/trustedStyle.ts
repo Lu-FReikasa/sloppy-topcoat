@@ -120,6 +120,7 @@ export function colours(c: Palette): string {
   color: ${c.onAccent};
 }
 .trusted input,
+.trusted select,
 .trusted textarea {
   border: 1px solid ${c.border};
   background: ${c.bg};
@@ -131,6 +132,9 @@ export function colours(c: Palette): string {
 }
 .trusted fieldset {
   border: 1px solid ${c.border};
+}
+.trusted table.grants tr {
+  border-bottom: 1px solid ${c.border};
 }
 .trusted::selection,
 .trusted *::selection {
@@ -156,6 +160,7 @@ export function colours(c: Palette): string {
 .trusted a:focus-visible,
 .trusted button:focus-visible,
 .trusted input:focus-visible,
+.trusted select:focus-visible,
 .trusted textarea:focus-visible,
 .trusted summary:focus-visible {
   outline: 2px solid ${c.accent};
@@ -359,6 +364,7 @@ export const TRUSTED_CSS = `
   min-height: 40px;
 }
 .trusted input,
+.trusted select,
 .trusted textarea {
   width: 100%;
   min-width: 0;
@@ -387,6 +393,43 @@ export const TRUSTED_CSS = `
   margin: 0.75rem 0 0;
   padding: 0.4rem 0.75rem 0.75rem;
   border-radius: 8px;
+}
+/* the grants of a project agent: what, and how far */
+.trusted table.grants {
+  width: 100%;
+  margin: 0.5rem 0;
+  border-collapse: collapse;
+  overflow-wrap: break-word; /* a column is never narrower than its longest word */
+}
+.trusted table.grants th,
+.trusted table.grants td {
+  padding: 0.3rem 0.4rem;
+  text-align: start;
+}
+/* the longest grant is read in full, in typewriter letters too */
+.trusted table.grants th:last-child {
+  width: 19rem;
+}
+/* no room for the three beside each other: application, action and grant below each other */
+@container (max-width: 40rem) {
+  .trusted table.grants,
+  .trusted table.grants tbody,
+  .trusted table.grants tr,
+  .trusted table.grants td {
+    display: block;
+  }
+  .trusted table.grants thead {
+    display: none;
+  }
+  .trusted table.grants tr {
+    padding: 0.3rem 0;
+  }
+  .trusted table.grants td {
+    padding: 0.1rem 0;
+  }
+  .trusted table.grants td:first-child {
+    font-weight: 600;
+  }
 }
 .trusted legend {
   padding: 0 0.3rem;
@@ -451,6 +494,7 @@ export const TRUSTED_CSS = `
 .trusted a:focus-visible,
 .trusted button:focus-visible,
 .trusted input:focus-visible,
+.trusted select:focus-visible,
 .trusted textarea:focus-visible,
 .trusted summary:focus-visible {
   outline-offset: 2px;
