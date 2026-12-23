@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
+import { askConfirm } from "../components/askConfirm";
 import { describeError, toActionError } from "../errors";
 import { previewTheme } from "./preview";
 import { themeProblems, type ThemeManifest } from "./theme";
@@ -54,6 +55,24 @@ function keepDraft(k: string, d: Draft | null): void {
   }
 }
 
+/** The draft of this workshop the browser kept. The one of a new theme is not taken when the hub
+ *  has a theme with its key by now: it belongs to that theme and moves there, so that a new theme
+ *  begins empty and saving it cannot replace the other. */
+async function draftFor(api: ApiClient, place: string, isNew: boolean): Promise<Draft | null> {
+  const kept = loadDraft(place);
+  if (!kept?.theme) return null;
+  const own = storageKey(undefined, undefined, kept.theme.key);
+  if (!isNew || own === place) return kept;
+  const stored = await api.uiThemes().then(
+    (all) => all.some((th) => th.key === kept.theme.key),
+    () => false, // the hub does not answer: better an old draft than a lost one
+  );
+  if (!stored) return kept;
+  if (!loadDraft(own)) keepDraft(own, kept);
+  keepDraft(place, null);
+  return null;
+}
+
 export function ThemeWorkshop({
   api,
   task,
@@ -67,6 +86,12 @@ export function ThemeWorkshop({
 }) {
   const { t, i18n } = useTranslation();
   const store = storageKey(task, base, themeKey);
+  const isNew = !task && !base && !themeKey;
+  // where the draft is kept: a new theme that was saved goes on under its own key
+  const [place, setPlace] = useState(store);
+  // only what is not saved yet is a draft; looking at a stored theme leaves none
+  const [unsaved, setUnsaved] = useState(false);
+  const [restored, setRestored] = useState(false);
   const [theme, setTheme] = useState<ThemeManifest | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -81,6 +106,7 @@ export function ThemeWorkshop({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
 
   const fail = (err: unknown) => {
     if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
@@ -90,23 +116,23 @@ export function ThemeWorkshop({
   // theme it was opened with, else an empty one
   useEffect(() => {
     let gone = false;
-    const kept = loadDraft(store);
-    if (kept?.theme) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the browser-kept draft is read once at the start
-      setTheme(kept.theme);
-      setLines(kept.lines ?? []);
-      setSteps(kept.steps ?? []);
-      setNotice(t("themeWorkshop.restored"));
-    } else {
-      api
-        .workshopStart({ base, key: themeKey })
-        .then((s) => {
-          if (gone) return;
-          setTheme(s.theme);
-          setLint(s.lint);
-        })
-        .catch(fail);
-    }
+    const begin = async () => {
+      const kept = await draftFor(api, store, isNew);
+      if (gone) return;
+      if (kept) {
+        setTheme(kept.theme);
+        setLines(kept.lines ?? []);
+        setSteps(kept.steps ?? []);
+        setUnsaved(true);
+        setRestored(true);
+        return;
+      }
+      const s = await api.workshopStart({ base, key: themeKey });
+      if (gone) return;
+      setTheme(s.theme);
+      setLint(s.lint);
+    };
+    begin().catch(fail);
     if (task) {
       api
         .projectIterations(task)
@@ -131,14 +157,17 @@ export function ThemeWorkshop({
   }, [theme, live, problems.length]);
   useEffect(() => () => previewTheme(null), []);
 
+  const latest = useRef(theme);
   useEffect(() => {
-    if (theme) keepDraft(store, { theme, lines: lines.slice(-80), steps });
-  }, [store, theme, lines, steps]);
+    latest.current = theme;
+    if (theme && unsaved) keepDraft(place, { theme, lines: lines.slice(-80), steps });
+  }, [place, theme, lines, steps, unsaved]);
 
   const change = (next: ThemeManifest, step?: Step, coalesce?: string) => {
     if (!theme) return;
     setUndo((u) => [...u, theme].slice(-MAX_UNDO));
     setTheme(next);
+    setUnsaved(true);
     if (step) {
       setSteps((s) => {
         const last = s.at(-1);
@@ -154,6 +183,7 @@ export function ThemeWorkshop({
     setBusy(true);
     setError(null);
     setLines((l) => [...l, { role: "person", text }]);
+    setUnsaved(true);
     setMessage("");
     try {
       const history = lines
@@ -209,13 +239,45 @@ export function ThemeWorkshop({
     setError(null);
     try {
       const out = await api.workshopSave({ theme, task_id: task ?? null, based_on: base ?? null, steps, store: true });
-      keepDraft(store, null);
+      const own = isNew ? storageKey(undefined, undefined, theme.key) : place;
+      // a change made while the save ran is not in it: it stays a draft (written here, the person
+      // may have left the page by now)
+      const newer = latest.current !== theme ? latest.current : null;
+      if (own !== place) keepDraft(place, null);
+      keepDraft(own, newer && { theme: newer, lines: lines.slice(-80), steps: [] });
+      setPlace(own);
+      setUnsaved(newer !== null);
+      setRestored(false);
       setNotice(
         out.iteration
           ? t("themeWorkshop.savedIteration", { name: theme.name, n: out.iteration, number: out.number })
           : t("themeWorkshop.saved", { name: theme.name }),
       );
       setSteps([]);
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Drop the kept draft and begin again with what the hub has. The draft goes only once that is
+   *  here: a theme that was deleted meanwhile lives on in the draft alone. */
+  async function dropDraft() {
+    if (!(await askConfirm(t("themeWorkshop.confirmDrop")))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const s = await api.workshopStart({ base, key: themeKey });
+      keepDraft(place, null);
+      setUnsaved(false);
+      setRestored(false);
+      setTheme(s.theme);
+      setLint(s.lint);
+      setLines([]);
+      setSteps([]);
+      setUndo([]);
+      nameField.current?.focus(); // the pressed button goes with the draft
     } catch (err) {
       fail(err);
     } finally {
@@ -241,6 +303,7 @@ export function ThemeWorkshop({
     <div className="workshop" ref={root} data-testid="theme-workshop">
       <header className="workshop-head">
         <input
+          ref={nameField}
           aria-label={t("themeWorkshop.name")}
           value={theme.name}
           maxLength={60}
@@ -263,6 +326,7 @@ export function ThemeWorkshop({
             if (!prev) return;
             setUndo((u) => u.slice(0, -1));
             setTheme(prev);
+            setUnsaved(true);
             setSteps((s) => s.slice(0, -1));
           }}
         >
@@ -272,6 +336,14 @@ export function ThemeWorkshop({
           {task ? t("themeWorkshop.saveIteration") : t("themeWorkshop.save")}
         </button>
       </header>
+      {restored && (
+        <p role="status" className="small">
+          {t("themeWorkshop.restored")}{" "}
+          <button type="button" disabled={busy} onClick={() => void dropDraft()}>
+            {t("themeWorkshop.drop")}
+          </button>
+        </p>
+      )}
       {notice && <p role="status" className="small">{notice}</p>}
       {error && (
         <p className="error small" role="alert">
