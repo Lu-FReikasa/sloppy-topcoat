@@ -1055,7 +1055,10 @@ class MessageService:
             return
         goal = str((order.payload or {}).get("spec", {}).get("goal", order.title))
         outcome = await self.proposals.push_under_mandate(
-            user_id, mandate.id, f"{goal.strip()[:180]} ({mandate.branch})"
+            user_id,
+            mandate.id,
+            f"{goal.strip()[:180]} ({mandate.branch})",
+            project_id=order.project_id,
         )
         system = self._as(SYSTEM)
         if outcome.pushed:
