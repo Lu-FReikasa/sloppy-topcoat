@@ -17,7 +17,8 @@
     "overlay-capture": "node scripts/overlay-capture.mjs",
     "gui-map": "node scripts/gui-map.mjs",
     "gui-census": "node scripts/gui-census.mjs",
-    "theme-previews": "node scripts/theme-previews.mjs"
+    "theme-previews": "node scripts/theme-previews.mjs",
+    "readme-shots": "node scripts/readme-shots.mjs"
   },
   "dependencies": {
     "highlight.js": "^11.13.0",
