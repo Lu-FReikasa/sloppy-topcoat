@@ -428,6 +428,7 @@ async def test_the_next_draft_builds_on_the_steps_that_fitted(client: TestClient
     assert following["program"] == "issue_steps" and following["parent_run"] == first
     feedback = (await store.get_node(USER, issue.id)).next_iteration["feedback"]
     assert "bleiben" in feedback and "is_empty" in feedback
+    assert "alle nach ihm" in feedback  # the steps after the third were never carried out
     assert "wird er abgelehnt" not in feedback  # the file of step 3 may keep what stands in it
 
     rest = plan(steps=[{"path": PATH, "symbol": "Service.run", "do": "use it"}])
@@ -446,6 +447,74 @@ async def test_the_next_draft_builds_on_the_steps_that_fitted(client: TestClient
     fix = (await service.of_issue(USER, issue.id))[-1]
     assert fix.run_id == alone and len(fix.edits) == 1 and len(fix.files) == 1
     await settled(service)
+
+
+@pytest.mark.asyncio
+async def test_a_kept_module_may_import_what_the_missing_step_adds() -> None:
+    """The new module of step 2 imports a function that step 3 adds, and step 3 fails: the module
+    stays, although its import finds nothing yet."""
+    code = (
+        "from topcoat_hub.x import is_blank\n\n\ndef is_empty(text):\n    return is_blank(text)\n"
+    )
+    asker = Asker([FIRST_EDIT, new_file(EMPTY_PATH, code), edit("nope", "x"), edit("no", "x")])
+    half = await fs.run_steps(asker, read, "Frage", three_steps(), "p")
+    rest = plan(steps=[{"path": PATH, "symbol": "parse", "where": "before", "do": "add is_blank"}])
+    blank = "def is_blank(text):\n    return not text\n\n\ndef parse(text):"
+    asker = Asker([edit("def parse(text):", blank), TEST_FILE])
+    base = (half.edits, half.files)
+    out = await fs.run_steps(asker, read, "Frage", rest, "p", base=base)
+    assert out.failed == "" and out.files[0] == {"path": EMPTY_PATH, "content": code}
+    assert not any("verworfen" in line or "Statische" in line for line in out.log)
+
+
+@pytest.mark.asyncio
+async def test_half_made_drafts_end_and_a_start_by_hand_is_told_nothing_of_them(
+    client: TestClient,
+) -> None:
+    """Runs that follow each other and all stop half way: after AUTO_RETRIES of them the person
+    decides. A next run that could not start leaves no order behind that says the edits stay."""
+    from topcoat_hub.models import AgentTask
+
+    sm = client.app.state.sessionmaker
+    store = ProjectStore(sm)
+    project = await store.create_project(USER, title=f"Steps {uuid.uuid4().hex[:6]}")
+    issue = await store.create_node(
+        USER, project.id, kind="task", title="Leere Texte",
+        body="Art: issue\n", fields={"run": {"application": "dev", "result": ["Diagnose"]}},
+    )  # fmt: skip
+    service = fx.FixService(sm, LiveTools(), SimpleNamespace(fix_spool_dir=""))
+    started: list[Any] = []
+    refuse = False
+
+    async def start_node(user_id: Any, node_id: Any, **kw: Any) -> None:
+        if refuse:
+            raise RuntimeError("no model")
+        started.append(kw["program"])
+
+    service.runs = SimpleNamespace(start_node=start_node)
+    parent = None
+    faults = ["KeyError: 'one'", "ValueError: two", "TypeError: three", "OSError: four"]
+    for n, fault in enumerate(faults):
+        run = uuid.uuid4()
+        async with sm() as db:
+            db.add(AgentTask(id=run, user_id=USER, prompt="fix", title="fix", status="done",
+                             parent_run_id=parent,
+                             diagnosis={"program": "issue_steps"}))  # fmt: skip
+            await db.commit()
+        edits = [{"path": PATH, "old": "a", "new": f"b{n}"}]
+        fix = await service.create(USER, issue.id, run, "s", edits, [])
+        why = f"Schritt 2 ({PATH}) passte zweimal nicht: {fault}"
+        await service.refuse_draft(fix.id, why)
+        await service.next_draft(fix, why)
+        parent = run
+    assert started == ["issue_steps"] * fx.AUTO_RETRIES
+
+    refuse = True
+    async with sm() as db:
+        (await db.get(AgentTask, parent)).parent_run_id = None  # a row of its own again
+        await db.commit()
+    await service.next_draft(fix, why)
+    assert (await store.get_node(USER, issue.id)).next_iteration is None
 
 
 def test_a_test_file_among_the_steps_becomes_the_plans_test() -> None:

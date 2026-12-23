@@ -2207,22 +2207,14 @@ class FixService:
                 "heutigen Code aus neu; baue nicht auf dem Entwurf auf."
             )
         elif fix.edits or fix.files:
+            # stopped half way (a whole draft goes to a repair): the steps after the one that failed
+            # were never carried out, and the planner sees only what stands
             feedback += (
-                "\n\nDer gescheiterte Entwurf, auf dem die Reparatur aufbaut (seine Edits "
-                "und neuen Dateien bleiben; plane nur die Schritte, die ihn reparieren, keine, "
-                "die ihn neu schreiben; ist nur der Test falsch, genügt der Test):\n"
+                "\n\nDer Entwurf ist noch nicht vollständig: scheiterte ein Schritt, so fehlen er "
+                "und alle nach ihm. Seine Edits und neuen Dateien bleiben, der neue Plan baut "
+                "darauf auf: plane alles, was für die Lösung noch fehlt, und schreibe nicht neu, "
+                "was schon steht. Fehlt nur der Test, genügt der Test:\n"
                 + render(fix.summary, fix.edits, fix.files)[:5000]
-            )
-        elif spot:
-            # the last version at the place that failed: the same text there fails the same way
-            keep = set(spot)
-            feedback += (
-                "\n\nDie letzte Fassung an der Fehlerstelle:\n"
-                + render(
-                    fix.summary,
-                    [e for e in fix.edits or [] if e.get("path") in keep],
-                    [f for f in fix.files or [] if f.get("path") in keep],
-                )[:4000]
             )
         if spot and not half_made(fix):  # a half-made draft lacks a part, what stands may stay
             feedback += (
@@ -2246,6 +2238,12 @@ class FixService:
             )
         except Exception as exc:  # the person can still start it by hand
             log.info("fix %s: the next iteration did not start (%s)", fix.id, exc)
+            if half_made(fix):
+                # that start follows no draft and begins from the live code: it must not be told
+                # that the edits of this one stay
+                with contextlib.suppress(Exception):
+                    store = IterationStore(self.sessionmaker, PERSON)
+                    await store.cancel(fix.user_id, fix.issue_id)
 
     async def _repair_row(
         self, fix: IssueFix, failed: list[IssueFix]

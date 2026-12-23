@@ -1323,7 +1323,9 @@ async def clean_base_files(
 ) -> list[dict[str, str]]:
     """The new files of the draft a repair builds on, those that read clean (live 2026-12-11, 2.32:
     every repair carried the old test file that imported a fake from the module under test, and the
-    whole draft was refused for it again and again); ``log`` says which were dropped."""
+    whole draft was refused for it again and again); ``log`` says which were dropped. The imports
+    of a module are no reason to drop it: it may import what a step that is still missing adds, and
+    the planner was told that it stays. The static check after the steps reads them."""
 
     async def with_base(paths: list[str]) -> dict[str, str | None]:
         # the modules as the draft's edits and new files left them: its test imports what they added
@@ -1336,7 +1338,8 @@ async def clean_base_files(
     for f in files:
         text, _ = draft_checks.without_unused_imports(f["path"], f["content"])
         bad = draft_checks.file_problems(f["path"], text, new=True)
-        bad += await draft_checks.import_problems({f["path"]: text}, with_base)
+        if draft_checks.is_test_file(f["path"]):
+            bad += await draft_checks.import_problems({f["path"]: text}, with_base)
         if bad:
             log.append(f"Entwurf davor: {f['path']} verworfen ({bad[0][:200]})")
         else:
