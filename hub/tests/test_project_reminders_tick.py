@@ -19,7 +19,7 @@ from sqlalchemy import create_engine, select, text
 
 from tests.conftest import AUTH, TEST_DB_URL, alembic_config
 from tests.users import make_user
-from topcoat_hub import background, clock
+from topcoat_hub import background, clock, inbox
 from topcoat_hub.config import Settings
 from topcoat_hub.inbox import AUTO_RESOLVED
 from topcoat_hub.models import DEV_ADMIN_ID, InboxItem
@@ -375,6 +375,45 @@ async def test_the_digest_says_nothing_of_a_confidential_akte(
     [item] = await items(client, DEV_ADMIN_ID, KIND_DIGEST)
     assert item.summary.startswith(f"{project.title} {late.number} (due ")
     assert "Pay the invoice" not in item.summary
+
+
+async def test_the_digest_follows_the_akten_of_its_tasks(
+    client, store: ProjectStore, tick: ReminderTick, fake: Clock
+) -> None:
+    sm = client.app.state.sessionmaker
+    await write_prefs(sm, DEV_ADMIN_ID, quiet_start=None, quiet_end=None, digest_hour=8)
+    project, late = await a_task(store, due_at=T0 - timedelta(days=2))
+    garden = await store.create_project(DEV_ADMIN_ID, title="Garden")
+    for n in range(5):  # one more than the digest lists
+        due = {"due_at": T0 - timedelta(hours=9 - n)}
+        await store.create_node(
+            DEV_ADMIN_ID, garden.id, kind="task", title=f"Water {n}", fields=due
+        )
+    fake.now = datetime(2026, 10, 29, 8, 5, tzinfo=UTC)
+    assert (await tick.run_once()).digests == 1
+
+    async def digest() -> tuple[str, list[str]]:
+        await inbox.sync(sm, DEV_ADMIN_ID)
+        assert not await inbox.sync(sm, DEV_ADMIN_ID)  # nothing is left to change
+        [item] = await items(client, DEV_ADMIN_ID, KIND_DIGEST)
+        assert "invoice" not in str(item.ref)
+        return item.title, item.summary.splitlines()
+
+    title, lines = await digest()
+    assert title == "6 overdue tasks" and len(lines) == 6 and lines[-1] == "… and 1 more"
+    assert "Pay the invoice" in lines[0] and "Water 0" in lines[1]
+    told = lines[1:]
+
+    project = await store.get_project(DEV_ADMIN_ID, project.id)
+    await store.set_confidential(DEV_ADMIN_ID, project.id, revision=project.revision, on=True)
+    title, lines = await digest()
+    assert lines[0].startswith(f"{project.title} {late.number} (due ") and lines[1:] == told
+    assert title == "6 overdue tasks"
+
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    assert await digest() == ("5 overdue tasks", told)
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title=project.title)
+    assert await digest() == ("5 overdue tasks", told)
 
 
 async def test_no_digest_without_overdue_work_without_an_hour_or_inside_quiet_hours(
