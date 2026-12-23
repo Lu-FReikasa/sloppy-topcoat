@@ -12,6 +12,8 @@
  *   name with another syntax and turn every `var()` of it into nothing. The colours are written
  *   out, light or dark after the system setting, or as the shell took them from the theme and
  *   checked them (`trustedLook.ts`: a second sheet of literals behind this one).
+ * - Marks on text (a selection, a misspelt word) are written out for the card too: a browser hands
+ *   them down from the page into a shadow tree, whatever `all: initial` says on the host.
  * - Only generic font families: a page-wide `@font-face` can take any family name ("Segoe UI",
  *   "Consolas") and draw other letters, but not `system-ui`, `sans-serif` or `monospace`.
  */
@@ -129,6 +131,27 @@ export function colours(c: Palette): string {
 }
 .trusted fieldset {
   border: 1px solid ${c.border};
+}
+.trusted::selection,
+.trusted *::selection {
+  background: ${c.accent};
+  color: ${c.onAccent};
+  text-shadow: none;
+  text-decoration: none;
+}
+.trusted::spelling-error,
+.trusted *::spelling-error {
+  background: ${c.bg};
+  color: ${c.text};
+  text-shadow: none;
+  text-decoration: spelling-error;
+}
+.trusted::grammar-error,
+.trusted *::grammar-error {
+  background: ${c.bg};
+  color: ${c.text};
+  text-shadow: none;
+  text-decoration: grammar-error;
 }
 .trusted a:focus-visible,
 .trusted button:focus-visible,

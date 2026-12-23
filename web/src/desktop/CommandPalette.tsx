@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { focused } from "../typing";
 
 export interface PaletteEntry {
   id: string;
@@ -61,7 +62,7 @@ export function CommandPalette({ entries, onClose }: { entries: PaletteEntry[]; 
   const input = useRef<HTMLInputElement>(null);
   // where focus was when the palette opened (the search button, or a window for Ctrl+K): it goes
   // back there when the palette closes, unless a pick has moved it somewhere else (#82)
-  const opener = useRef<Element | null>(typeof document === "undefined" ? null : document.activeElement);
+  const opener = useRef<Element | null>(typeof document === "undefined" ? null : focused());
   const found = useMemo(
     () =>
       entries
