@@ -642,7 +642,7 @@ _SOURCES = (
 )
 WIKI_CHECK: dict[str, Any] = {
     "name": "wiki_check",
-    "title": "Check one wiki page against code, live state and topcoat.guide",
+    "title": "Check one handbook page against code, live state and topcoat.guide",
     "inputs": {"page": "text", "task": "text", "form": "text"},
     "stack": [
         _fact("topcoat.guide", "admin", "guide", topic="all"),

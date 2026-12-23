@@ -25,6 +25,8 @@ from topcoat_hub.chat_tools import check_need
         ("Wie ändere ich die Tonart von C nach D auf der Gitarre?", False),
         ("Wie kann ich einen Node umbenennen?", True),
         ("Wo sehe ich meine Freigaben?", True),
+        ("Wo finde ich das Handbuch?", True),
+        ("Where do I find the handbook?", True),
         ("Wo ist der Reiter Docker?", True),
         ("Where is the button for a new sheet?", True),
         # the same words about the person's things, another program, code or the world outside
@@ -44,6 +46,95 @@ def test_a_question_about_the_interface_is_recognised(text: str, yes: bool) -> N
     assert gui_question.asks_gui(text) is yes
     if yes:
         assert check_need(text, self_tool=True) == "check"
+
+
+@pytest.mark.parametrize(
+    ("text", "yes"),
+    [
+        ("Topcoat, welche Nodes sind gerade online?", True),
+        ("Welche Modelle sind gerade geladen?", True),
+        ("Wie viele Nodes sind verbunden?", True),
+        ("Sind alle Nodes erreichbar?", True),
+        ("Which models are loaded right now?", True),
+        ("Are all my nodes up?", True),
+        ("Which of my nodes are online?", True),
+        ("Sag mir bitte, welche Nodes nicht online sind", True),
+        ("Welches Modell ist auf node-b geladen?", True),
+        ("Welche Modelle sind verfügbar?", True),
+        ("Ist der Node wieder online?", True),
+        ("Is node-b on?", True),
+        ("Is the model loaded?", True),
+        # as people say it in a spoken talk
+        ("ähm sag mal welche Nodes sind gerade an", True),
+        ("Kannst du mir sagen, welche Nodes gerade online sind?", True),
+        ("Can you tell me which nodes are online?", True),
+        ("Please tell me which nodes are online", True),
+        # a reason, the past, a wish, an order or another thing
+        ("Warum ist ein Node offline?", False),
+        ("Welche Nodes waren gestern offline?", False),
+        ("Welches Modell soll ich laden, wenn node-b online ist?", False),
+        ("Lade das Modell auf node-b", False),
+        ("Welche Container laufen auf node-b?", False),
+        ("Which 3D printer models are good?", False),
+        ("Welche Modelle sind in Excel verfügbar?", False),
+        # more than the one look: an order, a second question, another place, another meaning
+        ("Welche Nodes sind offline? Wecke sie auf.", False),
+        ("Which nodes are not connected and restart them", False),
+        ("Welche Nodes sind online und wie voll sind ihre Platten?", False),
+        ("Which nodes have Docker running?", False),
+        ("Which nodes are running an old version?", False),
+        ("Which nodes are up to date?", False),
+        ("Which models are available on Hugging Face?", False),
+        ("Which iPhone models are available?", False),
+        ("Which model is running out of memory?", False),
+        ("Welche Knoten sind im Graphen aktiv?", False),
+        ("Sind alle Nodes online? Wenn nicht, wecke sie.", False),
+        ("Sind alle Nodes an, sonst mach sie an", False),
+        ("welche Nodes sind aus mach sie an", False),
+        ("which nodes are offline wake them up", False),
+        ("Kannst du mir sagen, welche Nodes offline sind, und sie wecken?", False),
+        ("Ok, mach das. Welche Nodes sind online?", False),
+        ("Ja bitte, welche Nodes sind offline", False),
+        # a yes to "Soll ich sie wecken?" with the question behind it
+        ("Ok, und welche Nodes sind online?", False),
+        ("Bitte. Welche Nodes sind online?", False),
+        # a service or a runtime with "node" in its name, a model the talk was about
+        ("Ist node-red erreichbar?", False),
+        ("Is node-exporter running?", False),
+        ("Is node running?", False),
+        ("Ist das Modell verfügbar?", False),
+        ("Is the model still available?", False),
+    ],
+)
+def test_a_question_about_what_is_up_is_answered_from_the_hub(
+    text: str, yes: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Live 2026-12-23: which nodes are online became an order that ran for two minutes."""
+    assert gui_question.asks_state(text) is yes
+    if not yes:
+        return
+    monkeypatch.setattr(answer, "_open_order", lambda _turn: None)
+    tools: list[dict[str, Any]] = [{"capability": f"sheets.t{i}"} for i in range(20)]
+    assert check_need(text, self_tool=True) == "check"
+    assert "topcoat" in (tool_loading.initial(text, tools) or set())
+    turn: Any = SimpleNamespace(
+        last_user_text=text, looks=True, release_asked=False, released=[], spoken=False, scope=None
+    )
+    got = answer._settled_route(turn, secretary.Route("hand_on", to="admin", topic="List nodes"))
+    assert got is not None and got.looks and not got.hands_on
+    assert "topcoat.state" in answer._focus_notes(turn)
+
+
+def test_an_order_beside_the_question_stays_an_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The look only reads: "wake them" must reach Administration, not be dropped."""
+    monkeypatch.setattr(answer, "_open_order", lambda _turn: None)
+    text = "Welche Nodes sind offline? Wecke sie auf."
+    turn: Any = SimpleNamespace(
+        last_user_text=text, looks=False, release_asked=False, released=[], scope=None
+    )
+    order = secretary.Route("hand_on", to="admin", topic="Wake the nodes", changes=True)
+    assert answer._settled_route(turn, order) == order
+    assert "topcoat.state" not in answer._focus_notes(turn)
 
 
 def test_the_guide_is_there_from_the_first_step() -> None:

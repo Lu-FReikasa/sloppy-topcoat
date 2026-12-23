@@ -42,11 +42,11 @@ describe("WikiTakeOver", () => {
       "POST /api/project/nodes/n1/wiki": { id: "p1", version: 3 },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: "Ins Wiki übernehmen" }),
+      screen.getByRole("button", { name: "Ins Handbuch übernehmen" }),
     );
     const card = await screen.findByTestId("wiki-take-over-card");
     expect(card.textContent).toContain(
-      "Wiki: B Hub/B12 Wissensbasis – Version 3",
+      "Handbuch: B Hub/B12 Wissensbasis – Version 3",
     );
     expect(mock.calls.some((c) => c.method === "POST")).toBe(false);
     fireEvent.click(within(card).getByRole("button", { name: "Übernehmen" }));
@@ -65,7 +65,7 @@ describe("WikiTakeOver", () => {
       "GET /api/project/nodes/n1/wiki": { ...PREVIEW, unchanged: true },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: "Ins Wiki übernehmen" }),
+      screen.getByRole("button", { name: "Ins Handbuch übernehmen" }),
     );
     const card = await screen.findByTestId("wiki-take-over-card");
     expect(card.textContent).toContain("hat diesen Text schon");

@@ -252,6 +252,32 @@
   border-bottom: 1px solid var(--border);
   scroll-margin-top: 1rem;
 }
+.wiki-app-picture {
+  margin: 0.75rem 0 1rem;
+}
+.wiki-app-picture button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  background: var(--track);
+  border: 1px solid var(--border);
+  cursor: zoom-in;
+}
+.wiki-app-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.wiki-app-picture button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.wiki-app-picture figcaption {
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
 .wiki-app-group dl {
   margin: 0;
 }

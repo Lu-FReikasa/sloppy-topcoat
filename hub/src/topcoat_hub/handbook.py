@@ -45,8 +45,17 @@ class Entry(_Part):
     de: str = ""
 
 
+class Picture(_Part):
+    """A picture of the window; the file is in the hub's database (``handbook_pictures.py``)."""
+
+    # how to get there stands under this name in web/scripts/lib/handbook-shots.mjs
+    name: str = Field(pattern=r"^[a-z][a-z0-9-]{0,39}$")
+    shows: Said
+
+
 class Group(_Part):
     title: Said
+    picture: Picture | None = None
     controls: list[Entry] = Field(min_length=1)
 
 
@@ -55,6 +64,7 @@ class Source(_Part):
 
     view: str
     about: Said
+    picture: Picture | None = None
     groups: list[Group]
     # controls the page does not list: they explain themselves, or the map finds them in a shared
     # component and this window never shows them
@@ -63,6 +73,10 @@ class Source(_Part):
     def entries(self) -> Iterator[Entry]:
         for group in self.groups:
             yield from group.controls
+
+    def pictures(self) -> dict[str, Picture]:
+        found = [self.picture, *(g.picture for g in self.groups)]
+        return {p.name: p for p in found if p}
 
 
 @lru_cache(maxsize=4)
@@ -115,8 +129,30 @@ def plain(text: str, assistant: str) -> str:
     return _PLACEHOLDER.sub("…", _COUNT.sub("", text.replace(_NAME, assistant)))
 
 
+def _shown(
+    picture: Picture | None, kept: dict[str, dict[str, Any]], language: str, assistant: str
+) -> dict[str, Any] | None:
+    """A picture with what it shows; None while the hub has none in this language."""
+    if picture is None or picture.name not in kept:
+        return None
+    return {**kept[picture.name], "shows": plain(getattr(picture.shows, language), assistant)}
+
+
+def about(
+    source: Source, language: str, assistant: str, kept: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
+    return {
+        "about": plain(getattr(source.about, language), assistant),
+        "picture": _shown(source.picture, kept, language, assistant),
+    }
+
+
 def compose(
-    source: Source, view: dict[str, Any], language: str, assistant: str
+    source: Source,
+    view: dict[str, Any],
+    language: str,
+    assistant: str,
+    kept: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """The groups of a page in one language, and the names of the controls without a sentence."""
     controls = _controls(view)
@@ -139,7 +175,8 @@ def compose(
             )
         if rows:
             title = plain(getattr(group.title, language), assistant)
-            groups.append({"title": title, "controls": rows})
+            picture = _shown(group.picture, kept or {}, language, assistant)
+            groups.append({"title": title, "picture": picture, "controls": rows})
     rest = [
         plain(c[language], assistant)
         for key, c in controls.items()

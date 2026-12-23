@@ -269,7 +269,7 @@ describe("the document window's wiki button", () => {
     });
     render(<DocumentPage api={a} kind="report" id="r1" />);
     await screen.findByTestId("report-paper");
-    fireEvent.click(screen.getByRole("button", { name: "Ins Wiki übernehmen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ins Handbuch übernehmen" }));
     await screen.findByTestId("wiki-take-over-card");
     expect(a.wikiAblagePreview).toHaveBeenCalledWith("report", "r1", "de");
     expect(screen.getByTestId("wiki-take-over-card").textContent).toContain("Recherche/Systemd");

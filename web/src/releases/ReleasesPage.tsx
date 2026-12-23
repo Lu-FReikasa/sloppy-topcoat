@@ -71,13 +71,19 @@ export function ReleasesPage({
   usePoll(load, POLL_MS, !!active);
 
   if (!overview) return <p className="muted">{error ?? t("app.loading")}</p>;
-  if (!overview.enabled) return <p className="empty">{t("releases.off")}</p>;
+  if (!overview.enabled)
+    return (
+      <section className="releases">
+        <h1>{t("releases.title")}</h1>
+        <p className="empty">{t("releases.off")}</p>
+      </section>
+    );
   const build = overview.builds.find((b) => b.id === selected) ?? null;
   const online = overview.build_nodes.filter((n) => n.state !== "offline");
 
   return (
     <section className="releases">
-      <h2>{t("releases.title")}</h2>
+      <h1>{t("releases.title")}</h1>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -97,7 +103,7 @@ export function ReleasesPage({
         }}
         onError={(m) => setError(m)}
       />
-      <h3>{t("releases.builds")}</h3>
+      <h2>{t("releases.builds")}</h2>
       {overview.builds.length === 0 && (
         <p className="muted">{t("releases.noBuilds")}</p>
       )}
@@ -130,7 +136,7 @@ export function ReleasesPage({
           onPublished={load}
         />
       )}
-      <h3>{t("releases.published")}</h3>
+      <h2>{t("releases.published")}</h2>
       {overview.published.length === 0 && (
         <p className="muted">{t("releases.nonePublished")}</p>
       )}
@@ -282,7 +288,7 @@ function BuildDetail({
       )}
       {build.changes && (
         <>
-          <h4>{t("releases.changes")}</h4>
+          <h3>{t("releases.changes")}</h3>
           <pre className="release-changes">{build.changes}</pre>
         </>
       )}
@@ -427,7 +433,7 @@ function SigningPanel({
 
   return (
     <section className="release-sign" aria-label={t("releases.signTitle")}>
-      <h4>{t("releases.signTitle")}</h4>
+      <h3>{t("releases.signTitle")}</h3>
       <p className="muted">{t("releases.signHint")}</p>
       {supported === false && (
         <p role="alert" className="error">
@@ -553,7 +559,7 @@ function RolloutPanel({
   if (!node) return <p className="muted">{t("releases.imageNote")}</p>;
   return (
     <section className="release-sign" aria-label={t("releases.rolloutTitle")}>
-      <h4>{t("releases.rolloutTitle")}</h4>
+      <h3>{t("releases.rolloutTitle")}</h3>
       <p className="muted">{t("releases.rolloutHint", { node })}</p>
       <button type="button" disabled={busy} onClick={() => run(true)}>
         {t("releases.rolloutCheck")}
