@@ -53,7 +53,7 @@ describe("Running now", () => {
       [
         runs({ title: "Hinweis entfernen", step: { code: "waking", node: "node-nvidia" } }),
         runs({ title: "Fix testen", nodes: [], reason: queued, step: { code: "queued" } }),
-        runs({ title: "Das Wiki pflegen", kind: "chore", origin: "hub", application: "", detail: "model-a" }),
+        runs({ title: "Das Handbuch pflegen", kind: "chore", origin: "hub", application: "", detail: "model-a" }),
         runs({ title: "Alter Auftrag", ended: "failed", step: null }),
       ],
       2,

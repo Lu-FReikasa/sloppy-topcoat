@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { TrustedSurface } from "../shell/TrustedSurface";
 import { messageLabel, messageType } from "./messages";
 import type { OrderRelease, ProjectMessageInfo, ProjectNode } from "./types";
 
@@ -99,7 +100,7 @@ function MessagePanel({ info }: { info: ProjectMessageInfo }) {
 
 /** The card of an order that waits. It shows exactly what a mandate would cover, taken from the
  *  order itself; the person may only choose how long it runs, add their words and say whether the
- *  hub may push the branch. */
+ *  hub may push the branch. Drawn in the trusted shell's surface (D113). */
 function OrderCard({
   node,
   info,
@@ -117,68 +118,70 @@ function OrderCard({
   const [push, setPush] = useState(true);
   const order = (info.payload ?? {}) as { repo?: string; branch?: string };
   return (
-    <div
-      className="project-form project-order-card"
-      aria-label={t("project.orderCard")}
-    >
-      <h4>{t("project.orderCard")}</h4>
-      <dl className="project-facts">
-        <dt>{t("project.mandateRepo")}</dt>
-        <dd>{order.repo}</dd>
-        <dt>{t("project.mandateBranch")}</dt>
-        <dd>
-          <code>{order.branch}</code>
-        </dd>
-        <dt>{t("project.mandateActions")}</dt>
-        <dd>create_prototype, fix</dd>
-      </dl>
-      <p className="project-muted">{t("project.mandateNotCovered")}</p>
-      <div className="project-actions">
-        <button type="button" onClick={() => onDecide(true)}>
-          {t("project.releaseOnce")}
-        </button>
-        <button type="button" onClick={() => onDecide(false)}>
-          {t("project.decline")}
-        </button>
-      </div>
-      <fieldset>
-        <legend>{t("project.mandateGive")}</legend>
-        <label>
-          {t("project.mandateDays")}
-          <input
-            type="number"
-            min={1}
-            max={90}
-            value={days}
-            onChange={(e) =>
-              setDays(Math.min(90, Math.max(1, Number(e.target.value) || 1)))
-            }
-          />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={push}
-            onChange={(e) => setPush(e.target.checked)}
-          />
-          {t("project.mandatePush")}
-        </label>
-        <input
-          aria-label={t("project.mandateText")}
-          placeholder={t("project.mandateText")}
-          value={text}
-          maxLength={2000}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <button
-          type="button"
-          data-node={node.id}
-          onClick={() => onRelease({ days, text, push })}
-        >
-          {t("project.mandateRelease")}
-        </button>
-      </fieldset>
-    </div>
+    <TrustedSurface>
+      <section aria-label={t("project.orderCard")}>
+        <h4>{t("project.orderCard")}</h4>
+        <dl className="proposal-facts">
+          <dt>{t("project.mandateRepo")}</dt>
+          <dd>{order.repo}</dd>
+          <dt>{t("project.mandateBranch")}</dt>
+          <dd>
+            <code>{order.branch}</code>
+          </dd>
+          <dt>{t("project.mandateActions")}</dt>
+          <dd>create_prototype, fix</dd>
+        </dl>
+        <p className="muted small">{t("project.mandateNotCovered")}</p>
+        <div className="dialog-actions">
+          <button type="button" onClick={() => onDecide(true)}>
+            {t("project.releaseOnce")}
+          </button>
+          <button type="button" onClick={() => onDecide(false)}>
+            {t("project.decline")}
+          </button>
+        </div>
+        <fieldset>
+          <legend>{t("project.mandateGive")}</legend>
+          <label>
+            {t("project.mandateDays")}
+            <input
+              type="number"
+              min={1}
+              max={90}
+              value={days}
+              onChange={(e) =>
+                setDays(Math.min(90, Math.max(1, Number(e.target.value) || 1)))
+              }
+            />
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={push}
+              onChange={(e) => setPush(e.target.checked)}
+            />
+            {t("project.mandatePush")}
+          </label>
+          <label>
+            {t("project.mandateText")}
+            <input
+              value={text}
+              maxLength={2000}
+              onChange={(e) => setText(e.target.value)}
+            />
+          </label>
+          <div className="dialog-actions">
+            <button
+              type="button"
+              data-node={node.id}
+              onClick={() => onRelease({ days, text, push })}
+            >
+              {t("project.mandateRelease")}
+            </button>
+          </div>
+        </fieldset>
+      </section>
+    </TrustedSurface>
   );
 }
 

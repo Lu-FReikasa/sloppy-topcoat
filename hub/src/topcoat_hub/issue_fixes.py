@@ -125,6 +125,16 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/sheet_follow_up.py",
     # what nothing of a run may do after it read the screen (D131)
     "hub/src/topcoat_hub/screen_reads.py",
+    "hub/src/topcoat_hub/screen_look.py",
+    # what the workshop takes as a repository's code and refuses
+    "hub/src/topcoat_hub/work_repo.py",
+    # what a card of the knowledge base, a sheet or a place writes or opens, checked at the click
+    "hub/src/topcoat_hub/kb_proposals.py",
+    "hub/src/topcoat_hub/sheet_proposals.py",
+    "hub/src/topcoat_hub/place_proposals.py",
+    # what an agent reads and changes in the person's projects, and the change sets of a click
+    "hub/src/topcoat_hub/project_tools.py",
+    "hub/src/topcoat_hub/project_changesets.py",
     # the provenance rule: which text is the person's (person_text)
     "hub/src/topcoat_hub/chat_tools.py",
     # the applications a saved program may reach
@@ -149,6 +159,8 @@ SECURITY_CORE = (
     # uploads are decoded and re-encoded, and served in a sandbox
     "hub/src/topcoat_hub/ui/assets.py",
     "hub/src/topcoat_hub/api/assets.py",
+    "hub/src/topcoat_hub/handbook_pictures.py",
+    "hub/src/topcoat_hub/api/handbook.py",
     # where a click (card nonce, the person's own request) or a sign-in is checked; the guard test
     # test_issue_fixes.test_every_module_that_checks_a_click_or_a_sign_in_is_core finds new ones
     "hub/src/topcoat_hub/api/agent.py",
@@ -187,6 +199,7 @@ SECURITY_CORE = (
     "web/src/shell/SheetScopeCard.tsx",
     "web/src/shell/SheetChangeCard.tsx",
     "web/src/shell/changeWords.ts",
+    "web/src/project/AktenScopeCard.tsx",
     # a release is signed in the browser (D80)
     "web/src/releases/ReleasesPage.tsx",
     "web/src/releases/sign.ts",

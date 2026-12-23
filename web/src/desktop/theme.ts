@@ -731,7 +731,7 @@ export function leaveMs(theme: ThemeManifest, part: "close" | "overlay", reduced
 }
 
 /** Classes that stand on the root element itself (where the bar is, the base look, solo, overlay). */
-const ROOT_MODIFIER = /(^|[{};,]\s*)\.(dt-(?:bar-[a-z]+|look-[a-z0-9-]+|solo|overlay|arriving|leaving))(?![\w-])/gm;
+const ROOT_MODIFIER = /(^|[{};,]\s*)\.(dt-(?:bar-[a-z]+|look-[a-z0-9-]+|solo|overlay|arriving|leaving|gone))(?![\w-])/gm;
 
 /** A theme's selectors as they are meant inside the nesting under its root. The root element
  *  carries `.dt-root`, `.dt-theme-<key>` and its modifiers itself, so nested they would ask for a
@@ -776,7 +776,7 @@ function nestedCss(theme: Pick<ThemeManifest, "key" | "css">): string {
 /** The `dt-` classes the desktop really draws (the markup of ProgramWindow, Taskbar, Desktop and
  *  CommandPalette and Dashboard). A rule for any other `.dt-` class matches nothing. */
 export const DT_CLASSES: readonly string[] = [
-  "dt-root", "dt-solo", "dt-overlay", "dt-arriving", "dt-leaving", "dt-meter", "dt-moving", "dt-snap-preview", "dt-tile", "dt-settings", "dt-overlay-hint", "dt-screen", "dt-pin", "dt-grip",
+  "dt-root", "dt-solo", "dt-overlay", "dt-arriving", "dt-leaving", "dt-gone", "dt-meter", "dt-moving", "dt-snap-preview", "dt-tile", "dt-settings", "dt-overlay-hint", "dt-screen", "dt-pin", "dt-grip",
   "dt-grip-n", "dt-grip-s", "dt-grip-e", "dt-grip-w", "dt-grip-ne", "dt-grip-nw", "dt-grip-se", "dt-grip-sw", "dt-stage", "dt-view", "dt-banner", "dt-empty", "dt-note",
   "dt-program", "dt-focused", "dt-maxi", "dt-closing", "dt-scaled", "dt-unframed", "dt-titlebar", "dt-lamp", "dt-code", "dt-title", "dt-icon",
   "dt-titlebar-buttons", "dt-minimise", "dt-maximise", "dt-close", "dt-program-body", "dt-nav",

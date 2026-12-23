@@ -127,6 +127,11 @@ describe("a trusted surface (#856, D113)", () => {
         ["system-ui", "sans-serif", "monospace"].includes(f),
       ),
     ).toBe(true);
+    // marks on text come down from the page into the tree: each is written out, in both palettes
+    for (const mark of ["selection", "spelling-error", "grammar-error"])
+      expect(
+        TRUSTED_CSS.split(`.trusted::${mark},\n.trusted *::${mark} {`),
+      ).toHaveLength(3);
     // both palettes are there
     expect(TRUSTED_CSS).toContain("@media (prefers-color-scheme: dark)");
     expect(TRUSTED_CSS).toContain("color-scheme: light;");

@@ -93,7 +93,7 @@ async def _names(db: AsyncSession, user_id: uuid.UUID, ctx: dict[str, Any]) -> l
                 select(WikiPage).where(WikiPage.id == wid, WikiPage.user_id == user_id)
             )
             if w is not None:
-                out.append(f"wiki page «{w.path}» (id {w.id})")
+                out.append(f"handbook page «{w.path}» (id {w.id})")
     elif ctx["module"] == "page.document":
         doc = await _document(db, user_id, props)
         if doc is not None:
@@ -157,7 +157,7 @@ APP_PAGE_HINT = (
 )
 # how a check reads what is open, by the view (the tools of wiki_tools.py and project_tools.py)
 READ_HINT = {
-    "page.wiki": "Read that wiki page with wiki.read (its path as named above) before anything "
+    "page.wiki": "Read that handbook page with wiki.read (its path as named above) before anything "
     "else; do not search the notes for it.",
     "page.project": "Read that project or task with the project tools (its id as named above) "
     "before anything else.",

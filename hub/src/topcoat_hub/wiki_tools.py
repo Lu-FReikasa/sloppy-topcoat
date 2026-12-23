@@ -69,8 +69,9 @@ READ_SCHEMA: dict[str, Any] = {
 }
 LIST_DESCRIPTION = (
     "List the pages of Topcoat's own wiki (the documentation of Topcoat, checked against the "
-    "code): path, title, section, version and its date. With a query, only the pages whose "
-    "title or text holds its words, best first, each with an excerpt. "
+    "code; the GUI and the person call it the Handbook, German Handbuch: so do you): "
+    "path, title, section, version and its date. With a query, only the pages whose title or text "
+    "holds its words, best first, each with an excerpt. "
     "To know what a page says, read it with wiki.read."
 )
 READ_DESCRIPTION = (

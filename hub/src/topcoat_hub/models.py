@@ -2769,6 +2769,9 @@ class SheetVersionRow(Base):
     author: Mapped[str] = mapped_column(String(10))
     reason: Mapped[str] = mapped_column(Text, default="", server_default="")
     restored_from: Mapped[int | None] = mapped_column(Integer)
+    # the text carries the screen-read mark (D131, screen_reads.py): a marked run wrote it, or the
+    # version it was made from; a restore takes the mark of the version it brings back
+    screen_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     conversation_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL")
     )
@@ -2923,5 +2926,26 @@ class KbPageVersion(Base):
     number: Mapped[int] = mapped_column(Integer)
     content: Mapped[str] = mapped_column(Text)
     deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # the text carries the screen-read mark (D131), as SheetVersionRow.screen_read says. Per page
+    # and not per change: an import writes many pages, and only some of them may carry it
+    screen_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     __table_args__ = (UniqueConstraint("page_id", "number", name="uq_kb_page_versions_number"),)
+
+
+class HandbookPicture(Base):
+    """A picture on a handbook page of the GUI (D107, ``handbook_pictures.py``): a screenshot of
+    the faked hub with invented data, so it belongs to no person. ``name`` is the picture's name in
+    ``proto/ui/handbook/<view>.json``; ``fingerprint`` says which state of the window it shows."""
+
+    __tablename__ = "handbook_pictures"
+
+    view: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    language: Mapped[str] = mapped_column(String(2), primary_key=True)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -19,6 +19,7 @@ from typing import Any
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from topcoat_hub import screen_reads
 from topcoat_hub.kb_store import TEXT_MAX, Edit, KbError, KbStore
 
 KB_CHANGE = "kb_change"  # the proposal kind
@@ -141,9 +142,11 @@ async def apply(
     *,
     reason: str,
     author: str,
+    task_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
     """Write a confirmed proposal, after the click. The page must still be at the version the
-    proposal was made from, and every check of a write runs again (KbStore.apply)."""
+    proposal was made from, and every check of a write runs again (KbStore.apply). ``task_id``: the
+    run that proposed it, whose screen-read mark the page keeps (D131)."""
     name = str(args.get("name") or "")
     base = args.get("base_version")
     async with sm() as db:
@@ -156,10 +159,13 @@ async def apply(
                 f"the page {name} changed since the proposal (version {base} then, {now} now): "
                 "not written; ask Administration again",
             )
+        # None: the page keeps the mark it has
+        marked = (
+            task_id is not None and await screen_reads.task_marked(db, user_id, task_id)
+        ) or None
+        edit = Edit(name=name, text=str(args.get("text") or ""), screen_read=marked)
         try:
-            change, warnings = await store.apply(
-                [Edit(name=name, text=str(args.get("text") or ""))], reason=reason, author=author
-            )
+            change, warnings = await store.apply([edit], reason=reason, author=author)
         except KbError as exc:
             return _refused(exc.code, exc.message)
         except IntegrityError:  # a new page has no row to lock: somebody created it just now
