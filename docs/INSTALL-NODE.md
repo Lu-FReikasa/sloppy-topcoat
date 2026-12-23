@@ -906,7 +906,8 @@ copy and run their tests. It never merges, signs or uploads anything.
 
    The copies belong to the pairing they were made under (the file `.node` in the workshop's directory). Pair the
    node again with `--force` and it deletes them at its next start: uncommitted work and commits that were not pushed
-   are lost, and the command lists the copies. Local repositories (`.origin/`) and kept builds (`out/`) stay, and the
+   are lost, and the command lists the copies. `install --force` starts the node right away, so push what you want to
+   keep first, or add `--no-start`. Local repositories (`.origin/`) and kept builds (`out/`) stay, and the
    next sync makes a fresh copy. If a copy cannot be deleted, the workshop stays off and the log says why.
 3. For `repo.test`, give the workshop **a Docker or Podman daemon of its own** (rootless, for a
    dedicated user), not the daemon that runs your services, and pull the images once by hand:
