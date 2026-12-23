@@ -1322,8 +1322,8 @@
             "en": "House model",
             "de": "Hausmodell"
           },
-          "en": "The chat model this node does all text work with and keeps loaded. Once any node has one, nodes without one get no text work, and the models in the table of applications no longer count.",
-          "de": "Das Chatmodell, mit dem dieser Node alle Textarbeit macht und das geladen bleibt. Sobald ein Node eines hat, bekommen Nodes ohne eines keine Textarbeit, und die Modelle in der Tabelle der Anwendungen zählen nicht mehr."
+          "en": "The chat model this node does all text work with and keeps loaded. Once a node has one, nodes without one get only text work they are picked for by hand, and the table's models no longer decide.",
+          "de": "Das Chatmodell, mit dem dieser Node alle Textarbeit macht und das geladen bleibt. Sobald ein Node eines hat, bekommen Nodes ohne eines nur Textarbeit, für die sie jemand von Hand wählt, und die Modelle der Tabelle entscheiden nicht mehr."
         },
         {
           "key": "pools.houseFirst",
@@ -1394,8 +1394,8 @@
             "en": "Kind",
             "de": "Art"
           },
-          "en": "What the model is for. The first entry shows what the hub found out. A choice of yours replaces that with one kind, on every node that has the model.",
-          "de": "Wofür das Modell da ist. Der erste Eintrag zeigt, was der Hub herausgefunden hat. Deine Wahl ersetzt das durch eine einzige Art, auf jedem Node mit diesem Modell."
+          "en": "What the model is for. The first entry leaves that to what the hub finds out. Any other replaces it with this one kind, on every node that has the model.",
+          "de": "Wofür das Modell da ist. Der erste Eintrag überlässt das dem, was der Hub herausfindet. Jeder andere ersetzt es durch diese eine Art, auf jedem Node mit diesem Modell."
         },
         {
           "key": "pools.probe",
@@ -1403,8 +1403,8 @@
             "en": "Prove",
             "de": "Prüfen"
           },
-          "en": "Tests whether the model can call a tool and compute embeddings. For that it may be loaded. Save first: the test drops most unsaved changes in this card.",
-          "de": "Testet, ob das Modell ein Werkzeug aufrufen und Einbettungen berechnen kann. Dafür wird es vielleicht geladen. Speichere vorher: Der Test verwirft die meisten ungespeicherten Änderungen dieser Karte."
+          "en": "Tests whether the model can call a tool and compute embeddings; for that it may be loaded. It needs its tick and a save first: the test drops most unsaved changes in this card.",
+          "de": "Testet, ob das Modell ein Werkzeug aufrufen und Einbettungen berechnen kann; dafür wird es vielleicht geladen. Es braucht vorher seinen Haken und ein Speichern: Der Test verwirft die meisten ungespeicherten Änderungen dieser Karte."
         },
         {
           "key": "pools.save",
@@ -1436,8 +1436,8 @@
             "en": "Priority of {{name}}",
             "de": "Priorität von {{name}}"
           },
-          "en": "\"high\" moves the requests of this row one place forward in the queue, \"low\" one place back.",
-          "de": "„hoch“ rückt die Anfragen dieser Zeile in der Warteschlange einen Platz vor, „niedrig“ einen zurück."
+          "en": "\"high\" moves the requests of this row one place forward in the queue, \"low\" one place back. In the row \"Second look\" the choice has no effect.",
+          "de": "„hoch“ rückt die Anfragen dieser Zeile in der Warteschlange einen Platz vor, „niedrig“ einen zurück. In der Zeile „Zweiter Blick“ hat die Wahl keine Wirkung."
         },
         {
           "key": "scheduling.itemUp",
@@ -1481,8 +1481,8 @@
             "en": "Add model to {{name}}",
             "de": "Modell zu {{name}} hinzufügen"
           },
-          "en": "Puts the typed model at the end of the list. While any node has a house model, the models of the rows do not count.",
-          "de": "Setzt das eingetippte Modell ans Ende der Liste. Solange ein Node ein Hausmodell hat, zählen die Modelle der Zeilen nicht."
+          "en": "Puts the typed model at the end of the list. While any node has a house model, this list only narrows down which house models a flow may use.",
+          "de": "Setzt das eingetippte Modell ans Ende der Liste. Solange ein Node ein Hausmodell hat, grenzt diese Liste nur ein, welche Hausmodelle ein Flow nutzen darf."
         },
         {
           "key": "scheduling.itemPick",
@@ -1490,8 +1490,8 @@
             "en": "Add to {{name}}",
             "de": "Zu {{name}} hinzufügen"
           },
-          "en": "Adds a node to the row. Nodes that are not in the list are then not used for this work, unless \"all other machines\" stands there. In some rows it also offers the model of the answer.",
-          "de": "Fügt der Zeile einen Node hinzu. Nodes, die nicht in der Liste stehen, werden für diese Arbeit dann nicht genutzt, außer „alle übrigen Nodes“ steht da. In manchen Zeilen gibt es hier auch das Modell der Antwort."
+          "en": "Adds a node, in some rows also the model of the answer. Nodes that are not in the list are then not used for this work. \"all other machines\" allows them, but not while a node has a house model.",
+          "de": "Fügt einen Node hinzu, in manchen Zeilen auch das Modell der Antwort. Nodes, die nicht in der Liste stehen, werden für diese Arbeit dann nicht genutzt. „alle übrigen Nodes“ erlaubt sie, aber nicht, solange ein Node ein Hausmodell hat."
         },
         {
           "key": "scheduling.save",
@@ -1525,8 +1525,8 @@
             "en": "Embedding model (notes and knowledge search)",
             "de": "Embedding-Modell (Notizen und Wissenssuche)"
           },
-          "en": "The model that makes notes and documents searchable by meaning. \"Automatic\" takes the first bge-m3 a node offers.",
-          "de": "Das Modell, mit dem sich Notizen und Dokumente nach ihrem Sinn durchsuchen lassen. „Automatisch“ nimmt das erste bge-m3, das ein Node anbietet."
+          "en": "The model that makes notes and documents searchable by meaning. \"Automatic\" takes the first bge-m3 a node offers; going back to it from another model counts only after the hub has restarted.",
+          "de": "Das Modell, mit dem sich Notizen und Dokumente nach ihrem Sinn durchsuchen lassen. „Automatisch“ nimmt das erste bge-m3, das ein Node anbietet; der Wechsel dorthin zurück gilt erst nach einem Neustart des Hubs."
         },
         {
           "key": "scheduling.saveRules",
@@ -1606,8 +1606,8 @@
             "en": "Restore this state",
             "de": "Diesen Stand wiederherstellen"
           },
-          "en": "Asks first, then brings back pools, house models, table and embedding model as they were right after this change. Open the page again to see the pools.",
-          "de": "Fragt nach und holt dann Pools, Hausmodelle, Tabelle und Embedding-Modell so zurück, wie sie direkt nach dieser Änderung waren. Öffne die Seite neu, um die Pools zu sehen."
+          "en": "Asks first, then puts all settings of this page back to how they were right after this change; a running pause stays. Open the page again to see the pools.",
+          "de": "Fragt nach und setzt dann alle Einstellungen dieser Seite auf den Stand direkt nach dieser Änderung zurück; eine laufende Pause bleibt. Öffne die Seite neu, um die Pools zu sehen."
         },
         {
           "key": "scheduling.reset",
@@ -1693,8 +1693,8 @@
             "en": "Use for {{function}}",
             "de": "Nutzen für {{function}}"
           },
-          "en": "Uses this tested setting from now on for the model's requests of this kind, on every node. It counts at once.",
-          "de": "Nutzt diese getestete Einstellung ab jetzt für Anfragen dieser Art an das Modell, auf jedem Node. Es gilt sofort."
+          "en": "Uses this tested setting from now on for the model's requests of this kind, on every node. It counts at once. A request that brings its own value for it, such as a temperature, keeps that.",
+          "de": "Nutzt diese getestete Einstellung ab jetzt für Anfragen dieser Art an das Modell, auf jedem Node. Es gilt sofort. Eine Anfrage, die dafür einen eigenen Wert mitbringt, etwa eine Temperatur, behält ihn."
         },
         {
           "key": "bench.giveBack",
@@ -1729,8 +1729,8 @@
             "en": "Floor of {{application}}",
             "de": "Untergrenze von {{application}}"
           },
-          "en": "The share of green looks, in percent, below which a model is marked red. The saved value stands there in grey. No model is switched because of it.",
-          "de": "Der Anteil grüner Blicke in Prozent, unter dem ein Modell rot markiert wird. Der gespeicherte Wert steht grau da. Gewechselt wird deswegen kein Modell."
+          "en": "The share of green looks, in percent, below which a model is marked red, once it has 10 looks. The saved value stands there in grey. No model is switched because of it.",
+          "de": "Der Anteil grüner Blicke in Prozent, unter dem ein Modell rot markiert wird, sobald es 10 Blicke hat. Der gespeicherte Wert steht grau da. Gewechselt wird deswegen kein Modell."
         },
         {
           "key": "secondLook.saveFloor",
@@ -1842,8 +1842,8 @@
             "en": "Most turns of the model",
             "de": "Höchstens Runden des Modells"
           },
-          "en": "How many rounds the model may take when it checks something with tools for an answer, from 1 to 100.",
-          "de": "Wie viele Runden das Modell haben darf, wenn es für eine Antwort etwas mit Werkzeugen prüft, von 1 bis 100."
+          "en": "How many rounds the model may take when it checks something with tools for an answer, from 1 to 100. Research and work on code have their own limits.",
+          "de": "Wie viele Runden das Modell haben darf, wenn es für eine Antwort etwas mit Werkzeugen prüft, von 1 bis 100. Recherche und Arbeit am Code haben eigene Grenzen."
         },
         {
           "key": "chatPolicy.field.max_tool_calls",
@@ -1851,8 +1851,8 @@
             "en": "Most tool calls",
             "de": "Höchstens Werkzeugaufrufe"
           },
-          "en": "How many tools the model may call for one answer, from 1 to 100. Checks of Windows machines get at least 12.",
-          "de": "Wie viele Werkzeuge das Modell für eine Antwort aufrufen darf, von 1 bis 100. Prüfungen von Windows-Rechnern bekommen mindestens 12."
+          "en": "How many tools the model may call for one answer, from 1 to 100. Research and work on code have their own limits; checks of Windows machines get at least 12.",
+          "de": "Wie viele Werkzeuge das Modell für eine Antwort aufrufen darf, von 1 bis 100. Recherche und Arbeit am Code haben eigene Grenzen; Prüfungen von Windows-Rechnern bekommen mindestens 12."
         },
         {
           "key": "chatPolicy.field.time_budget",
@@ -1860,8 +1860,8 @@
             "en": "Most seconds",
             "de": "Höchstens Sekunden"
           },
-          "en": "How long a check for one answer may take, from 10 to 1800 seconds. A slower node that steps in keeps its own limits.",
-          "de": "Wie lange eine Prüfung für eine Antwort dauern darf, von 10 bis 1800 Sekunden. Ein langsamerer Node, der einspringt, behält seine eigenen Grenzen."
+          "en": "How long a check for one answer may take, from 10 to 1800 seconds. Research, work on code and a slower node that steps in keep their own limits.",
+          "de": "Wie lange eine Prüfung für eine Antwort dauern darf, von 10 bis 1800 Sekunden. Recherche, Arbeit am Code und ein langsamerer Node, der einspringt, behalten ihre eigenen Grenzen."
         },
         {
           "key": "chatPolicy.field.second_look",
@@ -1887,8 +1887,8 @@
             "en": "Write notes from the conversation",
             "de": "Notizen aus dem Gespräch schreiben"
           },
-          "en": "Off: new answers leave no notes in the memory and no summary of the chat, for any user.",
-          "de": "Aus: Neue Antworten hinterlassen keine Notizen im Gedächtnis und keine Zusammenfassung des Chats, bei keinem Nutzer."
+          "en": "Off: an answer no longer leaves notes or a summary right away, for any user. The care at night still goes over the chats, and can write both then.",
+          "de": "Aus: Eine Antwort hinterlässt nicht mehr gleich Notizen oder eine Zusammenfassung, bei keinem Nutzer. Die Pflege in der Nacht geht die Chats trotzdem durch und kann dann beides schreiben."
         },
         {
           "key": "chatPolicy.field.review",
@@ -1914,8 +1914,8 @@
             "en": "Machine that makes the answers",
             "de": "Node, der die Antworten macht"
           },
-          "en": "The name of the node for answers. It counts only if neither a row of the table nor a house model decides. The name is not checked.",
-          "de": "Der Name des Nodes für Antworten. Er gilt nur, wenn weder eine Zeile der Tabelle noch ein Hausmodell entscheidet. Der Name wird nicht geprüft."
+          "en": "The name of the node for answers. It counts only if nothing else names one: no row of the table, no house model, no choice in the chat. The name is not checked.",
+          "de": "Der Name des Nodes für Antworten. Er gilt nur, wenn nichts anderes einen nennt: keine Zeile der Tabelle, kein Hausmodell, keine Wahl im Chat. Der Name wird nicht geprüft."
         },
         {
           "key": "chatPolicy.save",
@@ -2126,8 +2126,8 @@
             "en": "Rank",
             "de": "Rang"
           },
-          "en": "How the block picks its model: the best, fastest, largest, a loaded one, or the best rated in the bench. Not set, it is \"best\".",
-          "de": "Wonach der Block sein Modell wählt: das beste, schnellste, größte, ein geladenes oder das im Bench am besten bewertete. Nicht gesetzt heißt „best“."
+          "en": "How the block picks its model: the best, fastest, largest, a loaded one, or the best rated in the bench. Not set, it is \"best\". If nodes have house models, it picks among those.",
+          "de": "Wonach der Block sein Modell wählt: das beste, schnellste, größte, ein geladenes oder das im Bench am besten bewertete. Nicht gesetzt heißt „best“. Haben Nodes Hausmodelle, wählt er unter diesen."
         },
         {
           "key": "blocksPage.field.suite",
@@ -2162,8 +2162,8 @@
             "en": "as the frame says",
             "de": "wie der Rahmen sagt"
           },
-          "en": "A number for this agent block, for example how often the same call may come before the run ends. Empty, the usual rule for its application counts.",
-          "de": "Eine Zahl für diesen Agenten-Block, etwa wie oft derselbe Aufruf kommen darf, bevor der Lauf endet. Leer gilt die übliche Regel seiner Anwendung."
+          "en": "Stands where this agent block sets nothing of its own, for a switch or a number such as how often the same call may come. The usual rule of its application then counts.",
+          "de": "Steht da, wo dieser Agenten-Block nichts Eigenes festlegt, bei einem Schalter oder einer Zahl, etwa wie oft derselbe Aufruf kommen darf. Dann gilt die übliche Regel seiner Anwendung."
         }
       ]
     },
