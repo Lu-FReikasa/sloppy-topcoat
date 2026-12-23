@@ -1548,6 +1548,7 @@ async def start_research_job(
         {"question": question},
         person_text=person_text,
         screen_read=screen_read,
+        asked=True,
     )
     message = await store_line(_RESEARCH_LINE[language])
     watch = asyncio.ensure_future(
@@ -1623,6 +1624,62 @@ async def _recalled_events(
     )
     _WATCHERS.add(summary)
     summary.add_done_callback(_WATCHERS.discard)
+
+
+async def _report_block(request: Request, user: CurrentUser, turn: Turn, room: int) -> str:
+    """The person's own research the message asks for, as ground of this answer: its report, or how
+    far it is while it still runs; "" when the message is about something else. In the assistant's
+    conversation the employees would get the question as a new research (live 2026-12-23: "I just
+    started a research on goulash recipes, I cannot see the result, can you?")."""
+    text = turn.last_user_text
+    if (
+        turn.application != "chat"
+        or turn.continues is not None
+        or turn.from_hub
+        or chat_tools.asks_for_change(text)
+        or not research_recall.refers_back(text)
+    ):
+        return ""
+    state = services(request)
+    now = datetime.now(UTC)
+    blocks = getattr(state, "blocks", None)
+    runs = blocks.runs_of(user.uuid, research_chat.PROGRAM) if blocks is not None else []
+    running = {str(r.run_id): r for r in runs if not r.finished and r.result.status == "running"}
+    async with state.sessionmaker() as db:
+        reports = {str(r.id): r for r in await ReportStore(db, user.uuid).list(limit=100)}
+        picked = research_recall.asked_for(
+            text,
+            [
+                research_recall.Candidate(i, r.title, r.question, r.created_at)
+                for i, r in reports.items()
+                if r.application == research_profile.APPLICATION
+            ]
+            + [
+                # what runs is newer than everything that is filed
+                research_recall.Candidate(i, "", str(r.inputs.get("question") or ""), now)
+                for i, r in running.items()
+            ],
+            now,
+        )
+        if picked is None:
+            return ""
+        if picked.id in running:
+            run = running[picked.id]
+            line = research_chat.progress_line(run, hub_language(turn.language, text))
+            return research_recall.running_block(picked.question, line)
+        report = reports[picked.id]
+        version = await ReportStore(db, user.uuid).version(report.id, report.current_version)
+        if turn.message_id is not None and await screen_reads.report_marked(db, user.uuid, report):
+            # its text came from the person's screen: the conversation carries the mark on (D131)
+            await ChatStore(db, user.uuid).update_message(
+                turn.conversation_id, turn.message_id, screen_read=True
+            )
+            await db.commit()
+    zone = await user_zone(state.sessionmaker, user.uuid, state.settings.hub_timezone)
+    when = report.created_at.astimezone(hub_clock.zone(zone)).strftime("%Y-%m-%d %H:%M")
+    return research_recall.report_block(
+        report.title, str(report.id), when, str(version.body or ""), room, spoken=turn.spoken
+    )
 
 
 async def _research_or_recalled(
@@ -3028,7 +3085,8 @@ async def _secretary_events(
                 text = not_handed_on(lang, handed.reason, who)
             else:
                 text = say["handed"].format(who=who, topic=decision.topic)
-                text += _brief_lines(say, brief)
+                if not turn.spoken:  # nobody listens to a scope; the work card shows it
+                    text += _brief_lines(say, brief)
                 # an order of an Akte reports by default (D138 step 5): promise what happens
                 reports = decision.report_when_done or await secretary.reports_by_default(
                     state.sessionmaker, user.uuid, handed.order
@@ -3418,6 +3476,13 @@ def same_results_stop(application: str | None, workshop: bool, settings: Any) ->
     return int(getattr(settings, "agent_same_results_stop", 0))
 
 
+# a check whose person waits in a spoken conversation
+SPOKEN_FOCUS = (
+    "The person asked this aloud and waits in silence for the answer. Look up only what it needs, "
+    "with as few calls as possible; common knowledge needs none."
+)
+
+
 def _focus_notes(turn: Turn) -> str:
     """What the check of this turn is told besides the question, each in brackets."""
     notes = [chat_tools.LOOK_FOCUS] if turn.looks else []
@@ -3430,6 +3495,8 @@ def _focus_notes(turn: Turn) -> str:
         notes.append(chat_tools.RELEASE_FOCUS)
     if turn.released:
         notes.append(chat_tools.released_line(turn.released))
+    if turn.spoken:
+        notes.append(SPOKEN_FOCUS)
     return "".join(f"\n\n({n})" for n in notes)
 
 
@@ -3746,7 +3813,7 @@ async def _checked_answer(
             cap = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
             notes = turn.segment_block[:cap] + notes
         notes = review + notes
-        notes += chat.check_context(block) + _language_line(turn)
+        notes += chat.check_context(block) + _language_line(turn) + turn.voice_note
         prompt = chat.build_prompt(system, turn.history, budget, notes)
         payload: dict[str, Any] = {
             "model": turn.requested,

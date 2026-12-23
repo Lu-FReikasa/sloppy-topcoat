@@ -779,6 +779,16 @@ action, approval cards stay click or key (D15, D83); the socket has no message t
 
 #### Live dialogue (D127, #251)
 
+**Who answers** is the live setting `voice_route`. `cascade` (default): the agent of the chat alone. No speech model is
+opened; `ready.dialogue` is true when a node offers `voice.transcribe` and `voice.speak`, or sleeps and can be woken:
+starting a talk wakes it and waits (`wake_timeout_seconds`), looking at the page wakes nothing; a `conversation_id` is needed
+(else `live_ended` with `needs_chat`, also for `incognito`). Every utterance is a chat turn whose sentences come as
+`agent_audio`, there is no `live_audio`, `warm` does nothing. One more message goes to the client:
+`{"type": "playback", "id", "action": "pause"\|"resume"\|"stop"}`: the person speaks into the answer, so hold the
+player where it is, let it go on (it was an echo or a "mhm"), or empty it (also when the talk ends). Its `diag` events:
+`start` (`route`), `utterance` (`route`: `agent`, `quiet`, `echo`, `backchannel`, `artefact`, `unread`; `read_ms`),
+`answer` (`first_word_ms`, …) and `end`. `hold` is the rest of this section:
+
 The same socket holds a **live dialogue** with a node's full-duplex speech model (`voice.dialogue`,
 docs/PROTOCOL.md "Live dialogue"): both talk at once, as people do. Push to talk stays next to it.
 
@@ -816,6 +826,18 @@ at a time: a late announcement waits for the answer that plays, and the reverse.
 |---|---|
 | `{"type": "agent_audio", "id", "seq", "format": "wav", "text", "bytes"}` and one **binary frame** with that WAV | one sentence of the answer in the persona's voice (`voice.speak`), as it is written; a filler first when the first sentence takes over 1.5 s; at the end a line that names a card to confirm (by click, never by voice) |
 | `{"type": "agent_answer", "id", "first_word_ms", "filler", "card"?: true, "error"?, "background"?: "moved"\|"done"}` | the answer is over: the time from the end of the utterance to its first spoken word (`null` if nothing of it was spoken). `"background": "moved"`: its first sentence had not come after the live setting `voice_background_after_seconds` (20 s; 0 = always wait), the voice said once that it reports back and the model has the floor again; the chat turn runs on. `"background": "done"`: that answer has ended and was announced (a line that it is there, its first two sentences, a pointer to the chat for the rest, the card to click), with `first_word_ms` counted from the announcement |
+
+### A research and its result
+
+A research a person started on the Research page (`POST /api/research`) or in a chat files a report with
+`reports.asked` (migration `rp10_reports_asked`): the library lists it like one written by hand, while the reports a
+program files on the way stay behind "also what programs made". The end of a research from the page is an inbox
+notice: `research_done` opens the report (`page.document`), `research_failed` the Research page with the reason; a run
+the person stopped, or a report they opened already, gives none, and opening the report settles the notice.
+
+In the assistant's own chat a question for that result ("was hat die Recherche ergeben?", or its subject within a day)
+is answered **from the report** (`research_recall.asked_for`): no new research, no check, no order to an employee.
+While it still runs, the answer says how far it is. What was made from screen text stays marked (D131).
 
 ### Message kinds and the report card (E3-07 D3, ARCHITECTURE D41)
 

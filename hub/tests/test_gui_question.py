@@ -62,6 +62,7 @@ def test_it_is_looked_up_and_never_handed_on(monkeypatch: pytest.MonkeyPatch) ->
         looks=True,
         release_asked=False,
         released=[],
+        spoken=False,
         scope={"groups": ["topcoat", "notes"]},
     )
     order = secretary.Route("hand_on", to="admin", topic="Rename a node")

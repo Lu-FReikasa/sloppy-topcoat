@@ -149,6 +149,7 @@ says otherwise.
 | `TOPCOAT_RESEARCH_CONTEXT_CHARS` | `int` | `48000` | the whole prompt of a research run |
 | `TOPCOAT_RESEARCH_MIN_CONTEXT` | `int` | `24576` | the slot a research run needs (tokens) |
 | `TOPCOAT_VOICE_BACKGROUND_AFTER_SECONDS` | `float` | `20` | the live voice (D127): a spoken answer whose first sentence has not come after this long goes on in the background and is announced when it is done (0 = the voice always waits) |
+| `TOPCOAT_VOICE_ROUTE` | `str` | `cascade` | who answers in a live conversation: "cascade" the agent of the chat alone (what the person says becomes text, its answer is spoken), "hold" a full-duplex speech model with the agent behind it, on a node with tools.voice.dialogue |
 | `TOPCOAT_VOICE_ROUTE_HOLD_MS` | `int` | `2500` | Haru's frames wait at most this long for the route of an utterance (D127 V2, #438; 0 = no hold), and this much quiet ends an utterance of the person |
 | `TOPCOAT_VOICE_PAUSE_MS` | `int` | `700` |  |
 | `TOPCOAT_VOICE_PRONUNCIATION` | `bool` | `false` | English computing words are respelled for a German Piper voice (voice_pronunciation.py) |

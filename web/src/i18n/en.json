@@ -1358,6 +1358,7 @@
       "block_agent_wait_seconds": "Seconds an agent block waits for a free agent run of the person before it fails with no_place.",
       "voice_background_after_seconds": "Seconds the live voice waits for the first sentence of an answer; after that the answer goes on in the background and is announced when it is done (0 = always wait).",
       "voice_route_hold_ms": "Milliseconds the live voice holds the speech model's answer while it decides whether the agent takes the utterance (0 = no hold: both may answer).",
+      "voice_route": "Who answers in a live conversation: the assistant alone (cascade) or a speech model that talks along and hands questions to it (hold).",
       "voice_pause_ms": "Milliseconds of quiet that end an utterance of the person in the live voice.",
       "voice_pronunciation": "Respell English computing words (Backup, Terabyte, Cache) so that a German Piper voice says them right. The chat keeps the normal spelling."
     },
@@ -5149,9 +5150,9 @@
     "live": {
       "label": "Live",
       "start": "Start a live talk",
-      "startHint": "Talk live with the voice model: both of you can speak at once",
+      "startHint": "Talk live with the assistant: speak at any time, also into its answer",
       "stop": "End the live talk",
-      "headphones": "Live: use headphones if you can, the model also hears your speakers.",
+      "headphones": "Live: use headphones if you can, the microphone also hears your speakers.",
       "state": {
         "connecting": "The live talk is starting …",
         "on": "Live talk is on"
@@ -5194,8 +5195,8 @@
       "you": "You",
       "talk": "Talk",
       "stop": "Stop",
-      "unavailable": "No machine holds live talks for you right now: it needs a node with the voice model switched on.",
-      "ready": "Press Talk and speak. Both of you can talk at once.",
+      "unavailable": "No machine holds live talks for you right now: it needs a node with voice switched on.",
+      "ready": "Press Talk and speak. You can cut in at any time.",
       "startHint": "Press Talk: a new voice conversation starts with the persona above.",
       "speaker": {
         "you": "You are speaking",

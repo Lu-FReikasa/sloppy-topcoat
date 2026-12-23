@@ -75,10 +75,12 @@ class ReportStore:
         task_id: uuid.UUID | None = None,
         conversation_id: uuid.UUID | None = None,
         application: str = "research",
+        asked: bool = False,
     ) -> Report:
         """A new report with its first version (of the application ``wiki`` in a wiki store). One
         report per task: asked again for the same
-        task, it returns the report that is there (a continued task makes a new version)."""
+        task, it returns the report that is there (a continued task makes a new version).
+        ``asked``: a person asked for it, also when a block program files it."""
         if task_id is not None:
             existing = await self.by_task(task_id)
             if existing is not None:
@@ -93,6 +95,7 @@ class ReportStore:
             depth=depth,
             task_id=task_id,
             conversation_id=conversation_id,
+            asked=asked,
         )
         self.db.add(report)
         await self.db.flush()
