@@ -287,7 +287,7 @@ func TestOnlyLlamaServerWithTheNodesOptionsStarts(t *testing.T) {
 		},
 		"an option twice": func(p int) (string, []string) { return f.bin, append(f.args(p, key), "-t", "8") },
 		"a port the part did not hand out": func(int) (string, []string) {
-			return f.bin, f.args(41999, key)
+			return f.bin, f.args(21999, key) // below the ports Linux picks from by default (32768 to 60999)
 		},
 	}
 	for name, build := range cases {
