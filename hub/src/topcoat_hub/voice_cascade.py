@@ -260,7 +260,18 @@ _NUMBERS = (
     ("elf", "eleven"),
     ("zwölf", "twelve"),
 )
-_SAME = {word: str(n) for n, words in enumerate(_NUMBERS) for word in words} | {"kapo": "capo"}
+# and these words with another ending or first letter
+_SPELLINGS = {
+    "kapo": "capo",
+    "halbtöne": "halbton",
+    "halbtönen": "halbton",
+    "ganztöne": "ganzton",
+    "ganztönen": "ganzton",
+    "semitones": "semitone",
+    "steps": "step",
+    "tones": "tone",
+}
+_SAME = {word: str(n) for n, words in enumerate(_NUMBERS) for word in words} | _SPELLINGS
 
 
 def _sounds(text: str) -> list[str]:
