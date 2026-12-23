@@ -38,10 +38,12 @@ from topcoat_hub.inbox import (
     ERROR_KINDS,
     ORDER_KINDS,
     InboxStore,
+    akten_of,
     item_view,
 )
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.models import (
+    AgentTask,
     InboxItem,
     IssueFix,
     Order,
@@ -131,9 +133,9 @@ def _place(project: Project, node: ProjectNode | None = None) -> dict[str, Any]:
 def _in_akte(entry: Waiting, project: Project | None, lang: str) -> Waiting:
     """Names the Akte; a confidential one is all the entry says."""
     if project is not None:
-        entry.akte = {"id": str(project.id), "title": project.title}
+        entry.akte = {"id": str(project.id), "title": titles.akte(project, lang)}
         if project.confidential:
-            entry.title, entry.summary = titles.confidential(project.title, lang), ""
+            entry.title, entry.summary = titles.confidential(titles.akte(project, lang), lang), ""
     return entry
 
 
@@ -148,20 +150,15 @@ def _proposal_app(p: dict[str, Any]) -> str:
 async def _task_akten(
     db: AsyncSession, user_id: uuid.UUID, task_ids: set[str]
 ) -> dict[str, Project]:
-    """The Akte each of these runs works for: the one that holds the message or task it carries."""
+    """The Akte each of these runs works for (``inbox.akten_of``)."""
     if not task_ids:
         return {}
-    rows = await db.execute(
-        select(ProjectNode.task_id, Project)
-        .join(Project, Project.id == ProjectNode.project_id)
-        .where(
-            owned(ProjectNode, user_id),
-            owned(Project, user_id),
-            ProjectNode.task_id.in_([uuid.UUID(t) for t in task_ids]),
+    tasks = await db.scalars(
+        select(AgentTask).where(
+            AgentTask.user_id == user_id, AgentTask.id.in_([uuid.UUID(t) for t in task_ids])
         )
-        .order_by(Project.confidential)  # a run in two Akten: the confidential one counts
     )
-    return {str(task): project for task, project in rows.all()}
+    return {str(task): akte for task, akte in (await akten_of(db, user_id, tasks.all())).items()}
 
 
 async def _proposals(
@@ -240,7 +237,7 @@ async def _change_sets(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[
             Waiting(
                 "change_set",
                 str(row.id),
-                titles.change_set(row, project.title if project else None, lang),
+                titles.change_set(row, titles.akte(project, lang) if project else None, lang),
                 titles.clip(row.summary, SUMMARY),
                 application="project",
                 created_at=row.created_at,
@@ -402,13 +399,25 @@ def _closed(i: InboxItem, akte: Project | None) -> bool:
     return akte is not None and akte.confidential and i.kind not in ORDER_KINDS
 
 
+def _item_title(i: InboxItem, akte: Project | None, lang: str) -> str:
+    """An item's own title; one that only names its Akte names it as the Akten page does."""
+    named = akte is not None and i.title == akte.title
+    return titles.inbox_item(
+        i.kind, titles.akte(akte, lang) if akte and named else i.title, i.application, lang
+    )
+
+
 def _notice(i: InboxItem, project: Project | None, lang: str) -> Waiting:
     ref = i.ref or {}
-    akte = {"id": str(project.id), "title": project.title} if project is not None else None
+    akte = (
+        {"id": str(project.id), "title": titles.akte(project, lang)}
+        if project is not None
+        else None
+    )
     entry = Waiting(
         "notice",
         str(i.id),
-        titles.inbox_item(i.kind, i.title, i.application, lang),
+        _item_title(i, project, lang),
         # the overdue tasks stand one per line; every other text is a line or two
         i.summary if i.kind == "project_digest" else titles.clip(i.summary, SUMMARY),
         application=i.application,
@@ -461,11 +470,17 @@ async def open_things(
 def done(kept: Sequence[InboxItem], akten: dict[str, Project], lang: str) -> list[dict[str, Any]]:
     """What ended and was not looked at yet, the newest first (``kept`` is in that order)."""
 
-    def told(i: InboxItem) -> dict[str, str]:
+    def told(i: InboxItem) -> dict[str, Any]:
         akte = akten.get(_project_of(i) or "")
-        if akte is not None and _closed(i, akte):
-            return {"title": akte.title, "summary": ""}
-        return {"title": titles.inbox_item(i.kind, i.title, i.application, lang)}
+        if akte is None:
+            return {"title": _item_title(i, None, lang)}
+        name = titles.akte(akte, lang)
+        ref = dict(i.ref or {})
+        if isinstance(ref.get("akte"), dict):
+            ref["akte"] = {**ref["akte"], "title": name}
+        if _closed(i, akte):
+            return {"title": name, "summary": "", "ref": ref}
+        return {"title": _item_title(i, akte, lang), "ref": ref}
 
     return [
         {**item_view(i), **told(i)}

@@ -56,6 +56,7 @@ describe("SettingsApp", () => {
     ];
     render(<SettingsApp api={api()} workspaces={[]} pages={pages} section="approvals" />);
     expect(screen.getByText("releases here")).toBeTruthy();
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)[0]).toBe("Freigaben"); // a page gets it too
     const nav = within(screen.getByRole("navigation"));
     const names = nav.getAllByRole("button").map((b) => b.textContent);
     expect(names.slice(-2)).toEqual(["Freigaben", "Flows"]);

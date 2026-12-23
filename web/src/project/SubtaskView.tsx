@@ -8,6 +8,7 @@ import type { ApiClient } from "../api/client";
 import { useLargeTask, useLargeTaskActions, type LargeTaskNotice } from "../data/useLargeTask";
 import type { HubEvents } from "../data/hubEvents";
 import { describeError } from "../errors";
+import { TrustedSurface } from "../shell/TrustedSurface";
 import type { Subtask } from "./types";
 
 /** Sub-tasks that only read or wait for a setting of the person (hub vorhaben.READING_LAYERS,
@@ -227,29 +228,31 @@ export function SubtaskView({
         // the card of the workshop scope (D110): the whole scope is shown before the click, in the
         // hub's own words (#190; the catalogue text only for an older hub), and only the signed-in
         // admin's click gives it; the hub sets branch, actions and duration
-        <div className="project-form large-task-scope" data-testid="workshop-scope">
-          <p>
-            <strong>{t("largeTask.scopeTitle")}</strong>{" "}
-            {scopeLine}
-          </p>
-          {!scopeActive && (
-            <p className="small">
-              {large.scope_text?.[language] ||
-                t("largeTask.scopeText", { number: large.number, title: large.title, branch: large.branch, days: SCOPE_DAYS })}
+        <TrustedSurface>
+          <div data-testid="workshop-scope">
+            <p>
+              <strong>{t("largeTask.scopeTitle")}</strong>{" "}
+              {scopeLine}
             </p>
-          )}
-          <div className="project-actions">
-            {scopeActive && large.scope ? (
-              <button type="button" disabled={busy} onClick={() => void actions.revokeScope(large.scope!.id)}>
-                {t("largeTask.scopeRevoke")}
-              </button>
-            ) : (
-              <button type="button" disabled={busy} onClick={() => void actions.giveScope(language)}>
-                {t("largeTask.scopeGive")}
-              </button>
+            {!scopeActive && (
+              <p className="small">
+                {large.scope_text?.[language] ||
+                  t("largeTask.scopeText", { number: large.number, title: large.title, branch: large.branch, days: SCOPE_DAYS })}
+              </p>
             )}
+            <div className="dialog-actions">
+              {scopeActive && large.scope ? (
+                <button type="button" disabled={busy} onClick={() => void actions.revokeScope(large.scope!.id)}>
+                  {t("largeTask.scopeRevoke")}
+                </button>
+              ) : (
+                <button type="button" disabled={busy} onClick={() => void actions.giveScope(language)}>
+                  {t("largeTask.scopeGive")}
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        </TrustedSurface>
       )}
 
       {(large.state === "running" || large.state === "blocked") && (

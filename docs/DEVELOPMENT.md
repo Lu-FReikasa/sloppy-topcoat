@@ -260,6 +260,16 @@ When a control is renamed or added, nothing turns red: its sentence is hidden an
 yet" until the text is checked and its `label` renewed. `hub/tests/test_handbook.py` fails when a page describes a
 control or a window that no longer exists.
 
+A page or a group may name a `picture` (`name` and what it `shows`). How to reach it stands under the same name in
+`web/scripts/lib/handbook-shots.mjs`, the invented data in `handbook-data.mjs`. The files are not in git; after a deploy
+that changed a described window, take them and store them on the hub:
+
+    cd web && npm run build && npm run handbook-pictures        # only writes them to web/handbook-pictures/
+    scripts/dev/gui-census.sh pictures                          # and stores them on the hub, over ssh
+
+A hub without pictures shows the pages without them. The page notices new, gone and renamed controls and says that a
+picture is old; a change of looks alone shows only after taking it again. The clock stands still while they are taken.
+
 ## Overlay deploy (a short loop to a running hub)
 
 Building an image, moving it and recreating the hub takes the better part of an hour. For a hobby hub
@@ -340,7 +350,8 @@ more than 20 lines. Shorten instead of listing; shrink the list with `--update`.
 the local fix pipeline's drafts (`fix_steps.settle_static`), where only what a draft added counts.
 
 CI (`.github/workflows/ci.yml`) runs the same: hub (ruff, mypy, migrations up/check/down, pytest
-against a `pgvector/pgvector:pg16` service), node (vet, `go test -race`, golangci-lint,
+against a `pgvector/pgvector:pg16` service; two jobs run one half of the tests each, `pytest --part 1/2` and
+`--part 2/2`, and the required check `hub (ruff + pytest)` is green only when both are), node (vet, `go test -race`, golangci-lint,
 cross-compile `linux/amd64` and `windows/amd64` with `CGO_ENABLED=0`), web (eslint, tsc,
 vitest, build, and the layout checks `shell-layout` and `sheets-layout` in Chromium, see "Layout
 checks in CI") and the integration test. A job of its own (`advisories`) checks the packages for known
@@ -583,7 +594,8 @@ break its titles or keys, the stage's tools end inside the window and are not co
 English and German, phone and desktop widths) and `npm run akten-layout` (the Akten page with 84 entries,
 long titles, an open card and an offline node: the open entry's panel is wide enough to read, its card
 stays in sight, the view options cover no column, the arrow and the number of children share a line, the
-planning functions show only with the switch on; overlay and navigation shell, English and German,
+planning functions show only with the switch on, in the window's opening size every title of the tree has
+room; overlay and navigation shell, English and German,
 `SHOTS=<folder>` keeps the pictures). Together they take about three minutes. `playwright` is
 a devDependency, so `npm ci` installs it; the browser comes once with `npx playwright install chromium`
 (CI installs the headless shell with `--with-deps --only-shell`). `CHROMIUM=<path>` uses another

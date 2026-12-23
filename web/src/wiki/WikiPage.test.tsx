@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { mockFetch } from "../test/mockFetch";
 import type { WikiPage as Page, WikiPageDetail } from "../types";
@@ -97,6 +97,32 @@ describe("WikiPage", () => {
     expect(link.getAttribute("href")).toBe("#/wiki/p1");
     expect(link.getAttribute("aria-current")).toBe("page");
     expect(screen.queryByText(/Freigegeben|Freigeben/)).toBeNull();
+  });
+
+  it("moves the focus to the way back when a page is opened, and to that page again on the way back", async () => {
+    // a window draws the view anew for each address: three of them, one after the other
+    show({});
+    // clicked the moment it is there: before the effects of the drawing that brought it
+    await new Promise<void>((done) => {
+      const seen = new MutationObserver(() => {
+        const link = document.querySelector<HTMLElement>(".wiki-tree a");
+        if (!link) return;
+        seen.disconnect();
+        link.click();
+        done();
+      });
+      seen.observe(document.body, { childList: true, subtree: true });
+    });
+    cleanup();
+    show({}, "p1");
+    const back = await screen.findByRole("link", { name: "Alle Seiten" });
+    expect(back.getAttribute("href")).toBe("#/wiki");
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    fireEvent.click(back);
+    cleanup();
+    show({});
+    const page = await screen.findByRole("link", { name: "B12 Projekte: Läufe" });
+    await waitFor(() => expect(document.activeElement).toBe(page));
   });
 
   it("says that the wiki is empty", async () => {
@@ -205,6 +231,15 @@ describe("WikiPage", () => {
     expect(within(tree).getByRole("link", { name: "Homelab › Node" })).toBeTruthy();
   });
 
+  it("gives the focus back to a page of the GUI, whose list is an answer of its own", async () => {
+    show(APP, "app:page.sheets");
+    fireEvent.click(await screen.findByRole("link", { name: "Alle Seiten" }));
+    cleanup();
+    show(APP);
+    const page = await screen.findByRole("link", { name: "Sheets" });
+    await waitFor(() => expect(document.activeElement).toBe(page));
+  });
+
   it("opens the page of a window with what its controls do, and asks the wiki for none", async () => {
     const mock = show(
       {
@@ -214,7 +249,8 @@ describe("WikiPage", () => {
           link: "#/v/sheets",
           admin: false,
           about: "Deine Akkordblätter.",
-          groups: [{ title: "Papierkorb", controls: [{ key: "k", name: "Zurücklegen", text: "Bringt das Sheet zurück." }] }],
+          picture: null,
+          groups: [{ title: "Papierkorb", picture: null, controls: [{ key: "k", name: "Zurücklegen", text: "Bringt das Sheet zurück." }] }],
           undescribed: ["Neu"],
         },
       },
@@ -226,5 +262,42 @@ describe("WikiPage", () => {
     expect(within(open).getByRole("link", { name: "Dieses Fenster öffnen" }).getAttribute("href")).toBe("#/v/sheets");
     expect(open.textContent).toContain("Noch nicht beschrieben (1)");
     expect(mock.calls.some((c) => c.url.startsWith("/api/wiki/pages/"))).toBe(false);
+  });
+
+  it("shows the pictures of a window with what they show, says when one is old, and opens it large", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:picture");
+    URL.revokeObjectURL = vi.fn();
+    const picture = { name: "library", shows: "Die Liste deiner Songs.", width: 1680, height: 999, version: "ab12", current: true };
+    const mock = show(
+      {
+        ...APP,
+        "GET /api/handbook/page.sheets?language=de": {
+          ...SHEETS,
+          link: "#/v/sheets",
+          admin: false,
+          about: "Deine Akkordblätter.",
+          picture,
+          groups: [
+            {
+              title: "Papierkorb",
+              picture: { ...picture, name: "trash", shows: "Der Papierkorb.", current: false },
+              controls: [{ key: "k", name: "Zurücklegen", text: "Bringt das Sheet zurück." }],
+            },
+          ],
+          undescribed: [],
+        },
+        "GET /api/handbook/page.sheets/pictures/library?language=de&version=ab12": "file",
+      },
+      "app:page.sheets",
+    );
+    const open = await screen.findByTestId("wiki-app");
+    // one file is there, the other cannot be loaded: the rest of the page stands
+    const large = await within(open).findByRole("button", { name: "Bild groß zeigen: Die Liste deiner Songs." });
+    await waitFor(() => expect((large as HTMLButtonElement).disabled).toBe(false));
+    expect(await within(open).findByText("Das Bild konnte nicht geladen werden.")).toBeTruthy();
+    expect(open.textContent).not.toContain("früheren Version");
+    expect(mock.calls.some((c) => c.url.includes("/pictures/trash?"))).toBe(true);
+    fireEvent.click(large);
+    expect(within(screen.getByRole("dialog")).getByRole("img", { name: "Die Liste deiner Songs." }).getAttribute("src")).toBe("blob:picture");
   });
 });

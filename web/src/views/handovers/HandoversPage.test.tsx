@@ -54,7 +54,7 @@ describe("HandoversPage", () => {
   it("shows the dossier before anything is sent, then sends exactly its hash", async () => {
     const { api, mock } = hub();
     render(<HandoversPage api={api} from="chat" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Verwaltung" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Anfrage vorbereiten" }),
     );
@@ -81,7 +81,7 @@ describe("HandoversPage", () => {
   it("hands over from an incognito tab by the tab, never by a conversation", async () => {
     const { api, mock } = hub();
     render(<HandoversPage api={api} incognito="t9" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Dev" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Entwicklung" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Anfrage vorbereiten" }),
     );
@@ -156,7 +156,7 @@ describe("HandoversPage", () => {
   it("can discard a dossier that was not sent", async () => {
     const { api, mock } = hub();
     render(<HandoversPage api={api} from="chat" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Admin" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Verwaltung" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Anfrage vorbereiten" }),
     );

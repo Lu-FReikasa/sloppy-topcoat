@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { glideTo } from "../motion";
 
 /** "On this page": the headings of the open page; nothing for a page with one heading. */
 export function Contents({ items }: { items: readonly { id: string; text: string }[] }) {
@@ -14,7 +15,7 @@ export function Contents({ items }: { items: readonly { id: string; text: string
               href={`#${h.id}`}
               onClick={(e) => {
                 e.preventDefault();
-                document.getElementById(h.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                glideTo(document.getElementById(h.id));
               }}
             >
               {h.text}

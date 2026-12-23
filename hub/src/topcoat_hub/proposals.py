@@ -21,7 +21,7 @@ import json
 import logging
 import re
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -37,6 +37,7 @@ from topcoat_hub import (
     node_actions,
     place_proposals,
     restart_target,
+    screen_reads,
     sheet_proposals,
     sheet_scope,
     work_repo,
@@ -46,7 +47,7 @@ from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
 from topcoat_hub.config import Settings
 from topcoat_hub.devrepos import DevRepoStore
 from topcoat_hub.live import ActionTimeout, NodeOffline, NodeReadOnly
-from topcoat_hub.models import AgentEvidence, AgentProposal, Node, User
+from topcoat_hub.models import AgentEvidence, AgentProposal, Node, ProjectMandate, User
 from topcoat_hub.project_events import SYSTEM
 from topcoat_hub.project_mandates import active as mandate_active
 from topcoat_hub.project_store import ProjectError, ProjectStore
@@ -252,6 +253,16 @@ _MANUAL: dict[str, dict[str, dict[str, str]]] = {
     },
 }
 MANUAL_CAPABILITIES = tuple(_MANUAL)
+
+# a line on the push card whose change carries the screen-read mark (D131); part of ``effect``, so
+# the card's hash covers it
+_PUSH_ORIGIN = {
+    "en": "Please check: a run that read your screen or a released folder worked on this branch or "
+    "its project, so text from there may be in the change or in the message.",
+    "de": "Bitte prüfen: Ein Lauf, der deinen Bildschirm oder einen freigegebenen Ordner gelesen "
+    "hat, hat an diesem Branch oder seinem Projekt gearbeitet. Text von dort kann in der Änderung "
+    "oder in der Nachricht stehen.",
+}
 
 
 def manual_texts(
@@ -1231,14 +1242,39 @@ class ProposalService:
             self._announce(p)
             return view(p)
 
+    async def _push_marked(
+        self, user_id: uuid.UUID, repo: str, branch: str, projects: Collection[uuid.UUID]
+    ) -> bool:
+        """Does a push of ``branch`` carry the screen-read mark (D131): the scratch copy holds
+        changes of a marked run, or one of ``projects`` (the order's, with its tasks) is marked?
+        A local repository's push stays in the workshop (its origin is there, D76), like
+        ``repo.commit``: nothing leaves the network, so the mark does not matter for it."""
+        if self.repos is not None:
+            target = await self.repos.workshop_row(user_id, repo)
+            if target is not None and target.kind == "local":
+                return False
+            if await self.repos.worktree_marked(user_id, repo, branch):
+                return True
+        if not projects:
+            return False
+        async with self.sessionmaker() as db:
+            return await screen_reads.projects_marked(db, user_id, set(projects))
+
     async def create_push(
-        self, caller: Caller, ref: str, message: str, node_id: uuid.UUID | None = None
+        self,
+        caller: Caller,
+        ref: str,
+        message: str,
+        node_id: uuid.UUID | None = None,
+        *,
+        projects: Collection[uuid.UUID] = (),
     ) -> dict[str, Any]:
         """The proposal to push the workshop's change of one repository (D52): the hub reads the
         diff from the dev node itself, refuses what must not leave (nothing changed, cut off,
         secrets found, not on a ``topcoat/`` branch) and stores the diff with the proposal. The
         input carries the diff's hash, so the node commits exactly what the person saw. Pushing
-        is the second click, on :meth:`execute`, like every other change (D15)."""
+        is the second click, on :meth:`execute`, like every other change (D15). A change with the
+        screen-read mark says so on its card; ``projects`` are looked at for the mark as well."""
         if not self.enabled:
             raise ProposalError(403, "proposals_off", "proposals are switched off on this hub")
         if caller.via != "gui" or not caller.admin:
@@ -1309,6 +1345,7 @@ class ProposalService:
                 422, "invalid_input", f"the input does not fit ({exc.message[:120]})"
             ) from exc
         files = out.get("files")
+        marked = await self._push_marked(caller.user_id, row.name, branch, projects)
         async with self.sessionmaker() as db:
             user = await db.get(User, caller.user_id)
             texts = manual_texts(
@@ -1319,6 +1356,9 @@ class ProposalService:
             )
             if texts is None:  # cannot happen: the table above has repo.push
                 raise ProposalError(500, "no_manual_action", "repo.push has no texts")
+            if marked:
+                line = _PUSH_ORIGIN["de" if user and user.language == "de" else "en"]
+                texts["effect"] = f"{texts['effect']} {line}"
             await db.execute(  # one open push per node: a newer diff replaces the older card
                 update(AgentProposal)
                 .where(
@@ -1354,7 +1394,12 @@ class ProposalService:
     # --- push under a mandate ---------------------------------------------------------------
 
     async def push_under_mandate(
-        self, user_id: uuid.UUID, mandate_id: uuid.UUID, message: str
+        self,
+        user_id: uuid.UUID,
+        mandate_id: uuid.UUID,
+        message: str,
+        *,
+        project_id: uuid.UUID | None = None,
     ) -> MandatePush:
         """The second way to a push (PPH-05, 05d): no click now, because the person's click made a
         mandate earlier. It is the same path as the click: the proposal is made by
@@ -1362,13 +1407,15 @@ class ProposalService:
         or off a ``topcoat/`` branch) and run by :meth:`execute` (hash, state, expiry, owner, the
         node's own checks), so nothing the click path checks is skipped. On top, every attempt
         re-checks the mandate itself: owned by this person, not revoked, not expired, push allowed,
-        the repository and the branch of the diff are the mandated ones. Only technical errors are
-        tried again, and not when the same error comes twice; a refusal stops and the person is
-        asked. The ordinary click path is not touched."""
+        the repository and the branch of the diff are the mandated ones. A change with the
+        screen-read mark (D131: on the scratch copy, on the mandate's project or on the order's,
+        ``project_id``) is not pushed here: its card stays open for the person's click. Only
+        technical errors are tried again, and not when the same error comes twice; a refusal stops
+        and the person is asked."""
         store = ProjectStore(self.sessionmaker, SYSTEM)
         last_code = ""
         for attempt in range(1, MANDATE_ATTEMPTS + 1):
-            out = await self._push_once(store, user_id, mandate_id, message)
+            out = await self._push_once(store, user_id, mandate_id, message, project_id)
             if out.pushed or out.stopped:
                 out.attempts = attempt
                 return out
@@ -1383,7 +1430,12 @@ class ProposalService:
         raise AssertionError("unreachable")  # pragma: no cover
 
     async def _push_once(
-        self, store: ProjectStore, user_id: uuid.UUID, mandate_id: uuid.UUID, message: str
+        self,
+        store: ProjectStore,
+        user_id: uuid.UUID,
+        mandate_id: uuid.UUID,
+        message: str,
+        project_id: uuid.UUID | None,
     ) -> MandatePush:
         try:
             mandate = await store.get_mandate(user_id, mandate_id)
@@ -1402,28 +1454,17 @@ class ProposalService:
         if user is None or user.role != "admin":
             return MandatePush(False, 1, "refusal", "not_admin", "only an admin's mandate pushes")
         caller = Caller(user_id, True, "gui")
+        # an order that joined another Akte is no longer in the mandate's project
+        projects = {mandate.project_id} | ({project_id} if project_id else set())
         try:
-            proposal = await self.create_push(caller, mandate.repo, message)
+            proposal = await self.create_push(caller, mandate.repo, message, projects=projects)
         except ProposalError as exc:
             return self._failed(exc.status, exc.code, exc.message)
-        pid = uuid.UUID(proposal["id"])
-        given = proposal["input"]
-        if given.get("repo") != mandate.repo or given.get("branch") != mandate.branch:
-            await self.refuse(user_id, pid)
-            return MandatePush(
-                False, 1, "refusal", "outside_mandate",
-                f"the change is on {given.get('branch')}, the mandate covers {mandate.branch}",
-                proposal,
-            )  # fmt: skip
-        try:  # revoked while the diff was read: it does not go
-            mandate = await store.get_mandate(user_id, mandate_id)
-        except ProjectError:
-            mandate = None
-        if mandate is None or not mandate_active(mandate):
-            await self.refuse(user_id, pid)
-            return MandatePush(False, 1, "mandate", "mandate_ended", "the mandate ended", proposal)
+        stopped = await self._mandate_refusal(store, user_id, mandate, proposal, projects)
+        if stopped is not None:
+            return stopped
         try:
-            done = await self.execute(caller, pid)
+            done = await self.execute(caller, uuid.UUID(proposal["id"]))
         except ProposalError as exc:
             return self._failed(exc.status, exc.code, exc.message, proposal)
         if done["status"] != "executed":
@@ -1437,9 +1478,48 @@ class ProposalService:
             user_id,
             mandate_id,
             what="push",
-            payload={"proposal": proposal["id"], "diff_sha256": given.get("diff_sha256")},
+            payload={
+                "proposal": proposal["id"],
+                "diff_sha256": proposal["input"].get("diff_sha256"),
+            },
         )
         return MandatePush(True, 1, proposal=done)
+
+    async def _mandate_refusal(
+        self,
+        store: ProjectStore,
+        user_id: uuid.UUID,
+        mandate: ProjectMandate,
+        proposal: dict[str, Any],
+        projects: Collection[uuid.UUID],
+    ) -> MandatePush | None:
+        """Why the proposal of a push does not go out under ``mandate``, or None when it does."""
+        pid = uuid.UUID(proposal["id"])
+        given = proposal["input"]
+        if given.get("repo") != mandate.repo or given.get("branch") != mandate.branch:
+            await self.refuse(user_id, pid)
+            return MandatePush(
+                False, 1, "refusal", "outside_mandate",
+                f"the change is on {given.get('branch')}, the mandate covers {mandate.branch}",
+                proposal,
+            )  # fmt: skip
+        try:  # revoked while the diff was read: it does not go
+            now = await store.get_mandate(user_id, mandate.id)
+        except ProjectError:
+            now = None
+        if now is None or not mandate_active(now):
+            await self.refuse(user_id, pid)
+            return MandatePush(False, 1, "mandate", "mandate_ended", "the mandate ended", proposal)
+        # asked after the diff was read: the hash binds the push to that diff, and a marked run's
+        # change is marked before it is written
+        if await self._push_marked(user_id, mandate.repo, mandate.branch, projects):
+            return MandatePush(
+                False, 1, "refusal", screen_reads.REFUSED_CODE,
+                "a run that read the screen or a released folder worked on this branch or its "
+                "project, so the push waits for your click",
+                proposal,
+            )  # fmt: skip
+        return None
 
     @staticmethod
     def _failed(
@@ -1679,7 +1759,7 @@ class ProposalService:
         conditions again there."""
         node_id, given = p.node_id, dict(p.input)
         if p.kind == kb_proposals.KB_CHANGE:
-            return await self._kb_change(caller, given, p.reason)
+            return await self._kb_change(caller, given, p.reason, p.task_id)
         if p.kind == sheet_proposals.SHEET_EDIT:
             # the sheet's text and the edits are checked again there (D83)
             return await sheet_proposals.apply(
@@ -1705,7 +1785,9 @@ class ProposalService:
             caller, node_id, p.capability, given, p.id, p.content_hash, p.task_id
         )
 
-    async def _kb_change(self, caller: Caller, args: dict[str, Any], reason: str) -> dict[str, Any]:
+    async def _kb_change(
+        self, caller: Caller, args: dict[str, Any], reason: str, task_id: uuid.UUID | None
+    ) -> dict[str, Any]:
         """Write ONE confirmed change of the knowledge base, after :meth:`execute` checked owner,
         state, expiry and hash and claimed the row; the page's version and every check of a write
         are checked again in kb_proposals.apply."""
@@ -1716,7 +1798,12 @@ class ProposalService:
         confirmed = "bestätigt von" if language == "de" else "confirmed by"
         author = f"agent:admin, {confirmed} {who}"
         return await kb_proposals.apply(
-            self.sessionmaker, caller.user_id, args, reason=reason, author=author
+            self.sessionmaker,
+            caller.user_id,
+            args,
+            reason=reason,
+            author=author,
+            task_id=task_id,
         )
 
     async def _node_action(

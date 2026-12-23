@@ -1,11 +1,40 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { ImageViewer } from "../chat/ChatImages";
+import { useImageUrl } from "../chat/images";
 import { describeError, toActionError } from "../errors";
-import type { HandbookPage } from "../types";
+import type { HandbookPage, HandbookPicture } from "../types";
 import { Contents } from "./Contents";
 
 const headingId = (i: number): string => `app-group-${i}`;
+
+/** A picture of the window; a click shows it large. */
+function Picture({ picture, load }: { picture: HandbookPicture; load: (p: HandbookPicture) => Promise<string> }) {
+  const { t } = useTranslation();
+  const [large, setLarge] = useState(false);
+  const close = useCallback(() => setLarge(false), []);
+  const url = useImageUrl(useCallback(() => load(picture), [load, picture]));
+  if (url === "failed") return <p className="muted small">{t("wiki.app.picture.missing")}</p>;
+  return (
+    <figure className="wiki-app-picture">
+      <button
+        type="button"
+        style={{ aspectRatio: `${picture.width} / ${picture.height}` }}
+        aria-label={t("wiki.app.picture.open", { shows: picture.shows })}
+        disabled={!url}
+        onClick={() => setLarge(true)}
+      >
+        {url && <img src={url} alt="" />}
+      </button>
+      <figcaption>
+        {picture.shows}
+        {!picture.current && ` ${t("wiki.app.picture.old")}`}
+      </figcaption>
+      {large && url && <ImageViewer src={url} alt={picture.shows} onClose={close} />}
+    </figure>
+  );
+}
 
 /** The handbook page of one window of the GUI: what it is for, how to open it and what its
  *  controls do. The hub puts it together from the GUI map and the texts that come with it, so
@@ -31,13 +60,7 @@ export function AppPage({ api, view }: { api: ApiClient; view: string }) {
     };
   }, [api, view, language, t, i18n]);
 
-  // in a narrow window the list of pages stands above the page, often a whole screen of it
-  const article = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const nav = article.current?.parentElement?.querySelector(".wiki-nav");
-    if (page && nav && article.current && article.current.getBoundingClientRect().top > nav.getBoundingClientRect().bottom)
-      article.current.scrollIntoView({ block: "start" });
-  }, [page]);
+  const load = useCallback((p: HandbookPicture) => api.handbookPicture(view, p.name, language, p.version), [api, view, language]);
 
   if (error)
     return (
@@ -55,7 +78,7 @@ export function AppPage({ api, view }: { api: ApiClient; view: string }) {
     );
   return (
     <>
-      <article ref={article} className="wiki-doc" data-testid="wiki-app">
+      <article className="wiki-doc" data-testid="wiki-app">
         <header className="wiki-head">
           <h1>{page.title}</h1>
           <p className="wiki-meta">
@@ -71,9 +94,11 @@ export function AppPage({ api, view }: { api: ApiClient; view: string }) {
             </a>
           </p>
         )}
+        {page.picture && <Picture picture={page.picture} load={load} />}
         {page.groups.map((g, i) => (
           <section key={g.title} className="wiki-app-group" aria-labelledby={headingId(i)}>
             <h2 id={headingId(i)}>{g.title}</h2>
+            {g.picture && <Picture picture={g.picture} load={load} />}
             <dl>
               {g.controls.map((c) => (
                 <div key={c.key}>

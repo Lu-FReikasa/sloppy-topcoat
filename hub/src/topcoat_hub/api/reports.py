@@ -389,6 +389,7 @@ async def delete_report(
 ) -> None:
     try:
         await ReportStore(db, user.uuid).delete(report_id)
+        await research_notice.settle(db, user.uuid, report_id)  # it would open nothing
     except ReportError as exc:
         raise _error(exc) from exc
     await db.commit()

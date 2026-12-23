@@ -110,7 +110,7 @@ async def test_requests_of_one_kind_are_one_line_and_a_blink_is_none(
     assert works["title"] == "Take care of the memory" and works["detail"] == "a, b"
     assert works["nodes"] == ["node-amd", "node-nvidia"]
     assert datetime.now(UTC) - datetime.fromisoformat(works["since"]) >= timedelta(seconds=39)
-    assert waits["title"] == "Take care of the wiki" and waits["step"]["code"] == "queued"
+    assert waits["title"] == "Take care of the handbook" and waits["step"]["code"] == "queued"
     assert waits["reason"] == {
         "code": "node",
         "node": "node-amd",

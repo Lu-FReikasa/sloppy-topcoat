@@ -98,45 +98,49 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
       {part !== "people" && (
       <>
       <h2>{t("layout.admin.workspaces")}</h2>
-      <table className="ws-admin-table">
-        <thead>
-          <tr>
-            <th>{t("layout.admin.title")}</th>
-            <th>{t("layout.admin.modules")}</th>
-            <th>{t("layout.admin.rev")}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {templates.map((w) => (
-            <tr key={w.key}>
-              <td>
-                {w.icon} {title(w)}
-                {w.requires_role === "admin" && <span className="badge"> {t("layout.admin.adminOnly")}</span>}
-                {w.builtin && <span className="badge"> {t("layout.admin.builtin")}</span>}
-              </td>
-              <td>{w.modules.length}</td>
-              <td>{w.rev}</td>
-              <td className="ws-admin-actions">
-                {/* a built-in one can only be copied */}
-                {!w.builtin && (
-                  <button type="button" disabled={busy} onClick={() => setEditing(w)}>
-                    {t("layout.admin.edit")}
-                  </button>
-                )}
-                <button type="button" disabled={busy} onClick={() => { setCopyFrom(w.key); setCopyKey(`${w.key}-2`); }}>
-                  {t("layout.admin.duplicate")}
-                </button>
-                {!w.builtin && (
-                  <button type="button" disabled={busy} onClick={() => setConfirmDelete(w.key)}>
-                    {t("layout.admin.delete")}
-                  </button>
-                )}
-              </td>
+      <div className="table-wrap">
+        <table className="ws-admin-table">
+          <thead>
+            <tr>
+              <th>{t("layout.admin.title")}</th>
+              <th>{t("layout.admin.modules")}</th>
+              <th>{t("layout.admin.rev")}</th>
+              <th />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {templates.map((w) => (
+              <tr key={w.key}>
+                <td>
+                  {w.icon} {title(w)}
+                  {w.requires_role === "admin" && <span className="badge"> {t("layout.admin.adminOnly")}</span>}
+                  {w.builtin && <span className="badge"> {t("layout.admin.builtin")}</span>}
+                </td>
+                <td>{w.modules.length}</td>
+                <td>{w.rev}</td>
+                <td>
+                  <div className="actions">
+                    {/* a built-in one can only be copied */}
+                    {!w.builtin && (
+                      <button type="button" disabled={busy} onClick={() => setEditing(w)}>
+                        {t("layout.admin.edit")}
+                      </button>
+                    )}
+                    <button type="button" disabled={busy} onClick={() => { setCopyFrom(w.key); setCopyKey(`${w.key}-2`); }}>
+                      {t("layout.admin.duplicate")}
+                    </button>
+                    {!w.builtin && (
+                      <button type="button" disabled={busy} onClick={() => setConfirmDelete(w.key)}>
+                        {t("layout.admin.delete")}
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {copyFrom && (
         <form
           className="ws-edit-row"
@@ -232,39 +236,41 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
       {part !== "apps" && (
       <>
       <h2>{t("layout.admin.people")}</h2>
-      <table className="ws-admin-table">
-        <tbody>
-          {users.map((u) => (
-            <tr key={u.id}>
-              <td>
-                {u.name} {u.role === "admin" && <span className="badge">{t("layout.admin.adminRole")}</span>}
-              </td>
-              <td>
-                <select
-                  aria-label={t("layout.admin.profileOf", { name: u.name })}
-                  value={u.profile ?? ""}
-                  disabled={busy}
-                  onChange={(e) => void run(() => api.putUiUserProfile(u.id, e.target.value || null), t("layout.admin.saved"))}
-                >
-                  <option value="">{t("layout.admin.noProfile")}</option>
-                  {profiles.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </td>
-              <td>
-                {u.sessions > 0 && (
-                  <button type="button" disabled={busy} onClick={() => setConfirmEnd(u)}>
-                    {t("layout.admin.endSessions", { count: u.sessions })}
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="table-wrap">
+        <table className="ws-admin-table">
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.id}>
+                <td>
+                  {u.name} {u.role === "admin" && <span className="badge">{t("layout.admin.adminRole")}</span>}
+                </td>
+                <td>
+                  <select
+                    aria-label={t("layout.admin.profileOf", { name: u.name })}
+                    value={u.profile ?? ""}
+                    disabled={busy}
+                    onChange={(e) => void run(() => api.putUiUserProfile(u.id, e.target.value || null), t("layout.admin.saved"))}
+                  >
+                    <option value="">{t("layout.admin.noProfile")}</option>
+                    {profiles.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  {u.sessions > 0 && (
+                    <button type="button" disabled={busy} onClick={() => setConfirmEnd(u)}>
+                      {t("layout.admin.endSessions", { count: u.sessions })}
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {confirmEnd && (
         <p role="alertdialog" aria-label={t("layout.admin.confirmEndSessions", { name: confirmEnd.name })}>
           {t("layout.admin.confirmEndSessions", { name: confirmEnd.name })}{" "}

@@ -235,7 +235,7 @@ export function NodeDetail({
 
       {isTask && node.status && (
         <>
-          <label>
+          <label className="project-bar">
             {t("project.taskStatus")}
             <select
               value={node.status}
@@ -450,7 +450,7 @@ export function NodeDetail({
         onError={onError}
       />
 
-      <label>
+      <label className="project-bar">
         {t("project.moveTo")}
         <select value={parent} onChange={(e) => setParent(e.target.value)}>
           <option value="">{t("project.topLevel")}</option>

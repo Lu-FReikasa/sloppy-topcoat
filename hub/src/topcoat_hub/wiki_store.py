@@ -27,7 +27,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import task_titles
+from topcoat_hub import screen_reads, task_titles
 from topcoat_hub.models import ProjectNode, Report, ReportVersion, WikiPage
 from topcoat_hub.project_base import owned
 from topcoat_hub.report_store import ReportStore, digest
@@ -193,6 +193,12 @@ class WikiStore:
         )
         return [(path, body) for path, body in rows.all()]
 
+    async def marked_paths(self) -> set[str]:
+        """The paths of the pages whose current version carries the screen-read mark (D131)."""
+        return await screen_reads.wiki_marked(
+            self.db, self.user_id, [p.row.path for p in await self.pages()]
+        )
+
     async def page(self, page_id: uuid.UUID) -> Page:
         row = await self.db.scalar(
             select(WikiPage).where(WikiPage.id == page_id, WikiPage.user_id == self.user_id)
@@ -316,6 +322,10 @@ class WikiStore:
         meta: dict[str, Any] = {"node_id": str(plan.node.id), **made(plan.node.body)}
         if plan.node.parent_id is not None:
             meta["task_id"] = str(plan.node.parent_id)
+        if plan.node.project_id is not None:
+            nodes = await screen_reads.nodes_marked(self.db, self.user_id, plan.node.project_id)
+            if nodes is None or plan.node.id in nodes:
+                meta[screen_reads.SCOPE_KEY] = True  # the page keeps the document's mark (D131)
         source = plan.node.parent_id or plan.node.id
         if plan.page is None:
             report = await self.reports.create(
@@ -449,6 +459,28 @@ async def _ablage_document(
     raise WikiError(422, "bad_kind", "a document of the Ablage is a report or an artifact")
 
 
+async def _ablage_marked(store: "WikiStore", kind: str, doc_id: uuid.UUID) -> bool:
+    """Does the document carry the screen-read mark (D131): the run that made it, or the
+    conversation it was asked from?"""
+    from topcoat_hub.models import Artifact
+
+    if kind == "report":
+        report = await store.db.get(Report, doc_id)
+        return report is not None and await screen_reads.report_marked(
+            store.db, store.user_id, report
+        )
+    art = await store.db.get(Artifact, doc_id)
+    if art is None or art.user_id != store.user_id:
+        return False
+    if art.task_id is not None and await screen_reads.task_marked(
+        store.db, store.user_id, art.task_id
+    ):
+        return True
+    return art.conversation_id is not None and await screen_reads.conversation_marked(
+        store.db, store.user_id, art.conversation_id
+    )
+
+
 async def plan_ablage(
     store: "WikiStore", kind: str, doc_id: uuid.UUID, language: str | None
 ) -> AblagePlan:
@@ -483,6 +515,8 @@ async def publish_ablage(
     if plan.unchanged:
         raise WikiError(409, "unchanged", "the page already has this text")
     meta: dict[str, Any] = {"source": f"{kind}:{doc_id}", **made(plan.body)}
+    if await _ablage_marked(store, kind, doc_id):
+        meta[screen_reads.SCOPE_KEY] = True  # the page keeps the document's mark (D131)
     if plan.page is None:
         report = await store.reports.create(
             title=plan.title,
