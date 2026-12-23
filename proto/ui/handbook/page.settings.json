@@ -2309,8 +2309,8 @@
             "en": "Switch off",
             "de": "Abschalten"
           },
-          "en": "For admins: takes the plug-in out of use at once, for everybody. Its versions stay, and \"Switch on\" brings it back. An update does not switch it on again.",
-          "de": "Für Admins: nimmt das Plug-in sofort außer Betrieb, für alle. Seine Versionen bleiben, „Einschalten“ bringt es zurück. Eine Aktualisierung schaltet es nicht wieder ein."
+          "en": "For admins: takes the plug-in out of use at once, for everybody. If it limits the tools of its application, that limit is gone too. Its versions stay, and \"Switch on\" brings it back.",
+          "de": "Für Admins: nimmt das Plug-in sofort außer Betrieb, für alle. Schränkt es die Werkzeuge seiner Anwendung ein, fällt auch das weg. Seine Versionen bleiben, „Einschalten“ bringt es zurück."
         },
         {
           "key": "plugins.enable",
@@ -2327,8 +2327,8 @@
             "en": "Remove",
             "de": "Entfernen"
           },
-          "en": "For admins: deletes the plug-in with all its versions, after a question. It only comes back when someone installs it again. A built-in application has no such button.",
-          "de": "Für Admins: löscht das Plug-in mit allen Versionen, nach einer Rückfrage. Es kommt nur zurück, wenn jemand es neu installiert. Eine eingebaute Anwendung hat diesen Knopf nicht."
+          "en": "For admins: deletes the plug-in with all versions, after a question. A limit it set on tools is gone too. It returns only when installed again. Built-in applications have no such button.",
+          "de": "Für Admins: löscht das Plug-in mit allen Versionen, nach einer Rückfrage. Auch eine Einschränkung der Werkzeuge fällt weg. Es kommt nur durch neues Installieren zurück. Eingebaute Anwendungen haben diesen Knopf nicht."
         },
         {
           "key": "plugins.compare",
@@ -2405,8 +2405,8 @@
             "en": "Duplicate",
             "de": "Kopieren"
           },
-          "en": "For admins: makes a copy of the application with the same pages and tools, under a key that you type. Other people see the copy only once their profile offers it.",
-          "de": "Für Admins: legt eine Kopie der Anwendung mit denselben Seiten und Werkzeugen an, unter einem Schlüssel, den du eintippst. Andere sehen sie erst, wenn ihr Profil sie anbietet."
+          "en": "For admins: copies the application with its pages and ticked tool groups, under a key that you type. A copy of \"Knowledge\" lacks the wiki tools. Others see it only once their profile offers it.",
+          "de": "Für Admins: kopiert die Anwendung mit ihren Seiten und angekreuzten Werkzeuggruppen, unter einem Schlüssel, den du eintippst. Einer Kopie von „Wissen“ fehlen die Wiki-Werkzeuge. Andere sehen sie erst, wenn ihr Profil sie anbietet."
         },
         {
           "key": "layout.admin.copyAs",
@@ -2441,8 +2441,8 @@
             "en": "Key",
             "de": "Schlüssel"
           },
-          "en": "For admins: the fixed short name of the application: lower-case letters, digits and dashes. The key of an application you already made replaces that one without a question.",
-          "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer schon angelegten eigenen Anwendung ersetzt diese ohne Rückfrage."
+          "en": "For admins: the fixed short name of the application: lower-case letters, digits and dashes. The key of any application that is not built in replaces that one without a question.",
+          "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer vorhandenen Anwendung, die nicht eingebaut ist, ersetzt diese ohne Rückfrage."
         },
         {
           "key": "layout.admin.title",
@@ -2495,8 +2495,8 @@
             "en": "Internet",
             "de": "Internet"
           },
-          "en": "For admins: whether a new conversation in this application starts with the internet on or off. \"Off\" also keeps people from switching it on there.",
-          "de": "Für Admins: ob ein neues Gespräch in dieser Anwendung mit oder ohne Internet beginnt. „Aus“ verhindert auch, dass jemand es dort einschaltet."
+          "en": "For admins: whether new conversations in this application start with the internet on or off. \"off\" also takes it from older ones, and nobody can switch it on there.",
+          "de": "Für Admins: ob neue Gespräche in dieser Anwendung mit oder ohne Internet beginnen. „aus“ nimmt es auch älteren, und niemand kann es dort einschalten."
         },
         {
           "key": "layout.admin.memory",
@@ -2575,8 +2575,8 @@
             "en": "Take away: {{group}}",
             "de": "Wegnehmen: {{group}}"
           },
-          "en": "For admins: people with this profile do not get these tools, in any application.",
-          "de": "Für Admins: Wer dieses Profil hat, bekommt diese Werkzeuge nicht, in keiner Anwendung."
+          "en": "For admins: people with this profile do not get these tools. One exception: an application always keeps its own, such as the sheet tools in Sheets. To keep people out of it, do not offer it to them.",
+          "de": "Für Admins: Wer dieses Profil hat, bekommt diese Werkzeuge nicht. Ausnahme: Eine Anwendung behält immer ihre eigenen, etwa Sheets die für Sheets. Soll jemand sie nicht nutzen, biete ihm die Anwendung nicht an."
         }
       ]
     },
@@ -2696,8 +2696,8 @@
             "en": "Groups it reads",
             "de": "Gruppen, die sie liest"
           },
-          "en": "For admins: your note which groups this app looks at: paths that begin with \"/\", separated by commas. Entries without \"/\" are dropped. It changes nothing in the app or the sign-in service.",
-          "de": "Für Admins: deine Notiz, welche Gruppen diese App auswertet: Pfade, die mit „/“ beginnen, mit Kommas getrennt. Einträge ohne „/“ fallen weg. In der App und im Anmeldedienst ändert sich nichts."
+          "en": "For admins: your note which groups this app reads: paths beginning with \"/\", with commas between. This page then counts their members to the app. It gives nobody access and changes nothing there.",
+          "de": "Für Admins: deine Notiz, welche Gruppen diese App liest: Pfade, die mit „/“ beginnen, mit Kommas getrennt. Diese Seite zählt deren Mitglieder dann zur App. Zugang bekommt dadurch niemand, und in der App ändert sich nichts."
         },
         {
           "key": "identity.save",
@@ -2729,8 +2729,8 @@
             "en": "Which files?",
             "de": "Welche Dateien?"
           },
-          "en": "For admins: lists the files that were left out and the rule that kept each one out. It never shows what is in them.",
-          "de": "Für Admins: listet die Dateien auf, die ausgelassen wurden, und die Regel dazu. Was darin steht, wird nie gezeigt."
+          "en": "For admins: lists the files with passages that look like a password or key, and the rule that found them. Only those passages are left out of the search. What the exclude list skips is not shown.",
+          "de": "Für Admins: listet die Dateien mit Abschnitten auf, die nach Passwort oder Schlüssel aussehen, und die Regel dazu. Nur diese Abschnitte fehlen in der Suche. Was die Ausschlussliste übergeht, steht hier nicht."
         },
         {
           "key": "knowledge.reindex",
@@ -2782,8 +2782,8 @@
             "en": "Who can search it",
             "de": "Wer darf suchen"
           },
-          "en": "For admins: whether only you or everybody finds something in this source. You cannot change it on this page afterwards.",
-          "de": "Für Admins: ob nur du oder alle in dieser Quelle etwas finden. Auf dieser Seite lässt sich das später nicht mehr ändern."
+          "en": "For admins: whether only you or everybody finds something in this source. At first \"shared with everyone\" is chosen. You cannot change it on this page afterwards.",
+          "de": "Für Admins: ob nur du oder alle in dieser Quelle etwas finden. Zuerst ist „für alle durchsuchbar“ gewählt. Auf dieser Seite lässt sich das später nicht mehr ändern."
         },
         {
           "key": "knowledge.uploadFiles",
@@ -2800,8 +2800,8 @@
             "en": "Upload",
             "de": "Hochladen"
           },
-          "en": "For admins: makes the source and sends the files one after the other. If one is refused, the sending stops; those before it stay.",
-          "de": "Für Admins: legt die Quelle an und sendet die Dateien nacheinander. Wird eine abgelehnt, endet das Senden; die davor bleiben."
+          "en": "For admins: makes the source and sends the files one by one. If one is refused, the sending stops; those before it stay. Add the rest there with \"Add files\": \"Upload\" would make a second source.",
+          "de": "Für Admins: legt die Quelle an und sendet die Dateien nacheinander. Wird eine abgelehnt, endet das Senden; die davor bleiben. Den Rest fügst du dort mit „Dateien hinzufügen“ an: „Hochladen“ würde eine zweite Quelle anlegen."
         },
         {
           "key": "knowledge.node",
@@ -2851,8 +2851,8 @@
             "en": "Run care now",
             "de": "Pflegelauf jetzt starten"
           },
-          "en": "For admins: checks your own notes now instead of at night, with tools that only read. It needs a free node, and the memory must be switched on.",
-          "de": "Für Admins: prüft deine eigenen Notizen jetzt statt in der Nacht, mit Werkzeugen, die nur lesen. Es braucht einen freien Node und ein eingeschaltetes Gedächtnis."
+          "en": "For admins: checks your own notes now, with tools that only read, and corrects, strikes or archives some. The list below shows each step. It needs a free node and the memory switched on.",
+          "de": "Für Admins: prüft jetzt deine eigenen Notizen, mit Werkzeugen, die nur lesen, und korrigiert, streicht oder archiviert manche. Die Liste darunter zeigt jeden Schritt. Es braucht einen freien Node und ein eingeschaltetes Gedächtnis."
         },
         {
           "key": "memory.care.digestNow",
@@ -2956,8 +2956,8 @@
             "en": "New theme",
             "de": "Neues Theme"
           },
-          "en": "For admins: opens the form for a new theme below the list. The hub holds at most 50 of your own.",
-          "de": "Für Admins: öffnet unter der Liste das Formular für ein neues Theme. Der Hub hält höchstens 50 eigene."
+          "en": "For admins: opens the form for a new theme below the list. The hub holds at most 50 themes besides the built-in ones.",
+          "de": "Für Admins: öffnet unter der Liste das Formular für ein neues Theme. Der Hub hält höchstens 50 Themes neben den eingebauten."
         },
         {
           "key": "themeWorkshop.newTheme",
@@ -3009,8 +3009,8 @@
             "en": "Arrangement of the applications",
             "de": "Anordnung der Anwendungen"
           },
-          "en": "For admins: how open applications share the screen in the browser. In the overlay each keeps the place you gave it; only \"Nested\" counts there too. A copy of \"Terminal Single\" ignores it.",
-          "de": "Für Admins: wie sich offene Anwendungen im Browser den Bildschirm teilen. Im Overlay behält jede den Platz, den du ihr gegeben hast; nur „Verschachtelt“ gilt auch dort. Eine Kopie von „Terminal Single“ beachtet es nicht."
+          "en": "For admins: how applications share the screen in the browser. In the overlay each keeps its place; only \"Nested\" counts there. Copies of \"Terminal Single\" and \"Dashboard\" ignore it in the browser.",
+          "de": "Für Admins: wie sich offene Anwendungen im Browser den Bildschirm teilen. Im Overlay behält jede ihren Platz; nur „Verschachtelt“ gilt dort. Kopien von „Terminal Single“ und „Dashboard“ beachten es im Browser nicht."
         },
         {
           "key": "themes.barPosition",

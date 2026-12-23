@@ -8,17 +8,17 @@ const WORDS = {
   en: {
     gardener: "Gardener", role: "You know plants and answer in short, practical steps.",
     kitchen: "Kitchen", family: "Everything for the household, without the home lab.", standard: "What a person without a profile is offered.", guest: "Chat only, no look at the servers or at Topcoat itself.",
-    sources: ["House and garden", "Manuals"], excluded: "contracts/heating-password.md",
+    sources: ["House and garden", "Manuals"], flagged: "contracts/heating.md",
     notes: ["The backup runs every night at 2:00.", "The backup runs every night at 3:30.", "The guest room is being painted this week.", "The old printer is in the cellar."],
-    reasons: ["The timer of the backup says 3:30.", "Its time was over.", "Not used for 120 days."],
+    reason: "The timer of the backup says 3:30.",
     theme: "Harbour at night",
   },
   de: {
     gardener: "Gärtner", role: "Du kennst dich mit Pflanzen aus und antwortest in kurzen, praktischen Schritten.",
     kitchen: "Küche", family: "Alles für den Haushalt, ohne das Homelab.", standard: "Was jemand ohne Profil angeboten bekommt.", guest: "Nur Chat, kein Blick auf die Server oder auf Topcoat selbst.",
-    sources: ["Haus und Garten", "Anleitungen"], excluded: "vertraege/heizung-passwort.md",
+    sources: ["Haus und Garten", "Anleitungen"], flagged: "vertraege/heizung.md",
     notes: ["Das Backup läuft jede Nacht um 2:00 Uhr.", "Das Backup läuft jede Nacht um 3:30 Uhr.", "Das Gästezimmer wird diese Woche gestrichen.", "Der alte Drucker steht im Keller."],
-    reasons: ["Der Timer des Backups sagt 3:30 Uhr.", "Ihre Zeit war um.", "Seit 120 Tagen nicht gebraucht."],
+    reason: "Der Timer des Backups sagt 3:30 Uhr.",
     theme: "Hafen bei Nacht",
   },
 };
@@ -109,7 +109,7 @@ function identity() {
 function sources(say) {
   const source = (n, name, more) => ({
     id: uuid(n), name, visibility: "shared", kind: "node", own: true, node: "tools-docker", root: "/srv/notes", status: "ready", error: null, files: 48, chunks: 310, embedded: 310,
-    excluded: 1, blocked: 2, indexed_at: ago(0.5), created_at: ago(900), blocked_files: [{ path: say.excluded, rules: ["password"] }], ...more,
+    excluded: 1, blocked: 2, indexed_at: ago(0.5), created_at: ago(900), blocked_files: [{ path: say.flagged, rules: ["password"] }], ...more,
   });
   return {
     "/api/knowledge/sources": [
@@ -124,10 +124,11 @@ function sources(say) {
 
 function care(say) {
   const change = (action, n, text, reason, undo, more) => ({ action, item_id: uuid(n), text, kind: "operational", version: 2, reason, undo, ...more });
+  // the hub writes the reasons for what it does without a model in English (memory_care_service.py)
   const changes = [
-    change("changed", 981, say.notes[0], say.reasons[0], "revert", { new_text: say.notes[1], from_version: 1 }),
-    change("expired", 982, say.notes[2], say.reasons[1], "restore", { version: null }),
-    change("archived", 983, say.notes[3], say.reasons[2], "restore", { version: null }),
+    change("changed", 981, say.notes[0], say.reason, "revert", { new_text: say.notes[1], from_version: 1 }),
+    change("expired", 982, say.notes[2], "care: expired on 2026-03-14 09:00 UTC (a volatile state is kept for a day at most)", "restore"),
+    change("archived", 983, say.notes[3], "care: archived — rarely useful (0.12), not reliable any more (0.18) and not used for 120 days", "restore"),
   ];
   return {
     running: false,
