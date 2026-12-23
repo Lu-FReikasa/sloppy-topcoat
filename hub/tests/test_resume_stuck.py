@@ -11,7 +11,13 @@ from sqlalchemy.orm import Session
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.users import make_user
 from topcoat_hub.agent_service import AgentError
-from topcoat_hub.models import DEV_ADMIN_ID, AgentTask
+from topcoat_hub.akten import TurnFilings
+from topcoat_hub.chat_store import ChatStore
+from topcoat_hub.models import DEV_ADMIN_ID, AgentTask, Project, ProjectNode
+from topcoat_hub.project_events import Actor
+from topcoat_hub.project_messages import RETRIED_KEY
+from topcoat_hub.project_runs import RunStore
+from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.resume_stuck import StuckTaskResumer
 
 
@@ -154,3 +160,54 @@ def test_switched_off_it_does_nothing(client: TestClient) -> None:
     client.app.state.settings.resume_stuck_enabled = False
     assert client.portal.call(r.handle, *online("n1")) == 0
     assert agents.resumed == []
+
+
+async def test_the_note_names_a_confidential_akte_and_nothing_of_it(client: TestClient) -> None:
+    """Whatever ties the task to the Akte: a node, its page, or the turn that handed it on."""
+    sm = client.app.state.sessionmaker
+    store = ProjectStore(sm).with_actor(Actor("person"))
+    project = await store.create_project(DEV_ADMIN_ID, title="Doctor")
+    of_node, of_page, of_turn = (task(f"blood test {i}") for i in range(3))
+    task("check the containers")
+    node = await store.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Blood")
+    async with sm() as db:
+        (await db.get(Project, project.id)).confidential = True
+        (await db.get(ProjectNode, node.id)).task_id = of_node
+        (await db.get(AgentTask, of_page)).scope = {"project": str(project.id)}
+        chats = ChatStore(db, DEV_ADMIN_ID)
+        chat = (await chats.create_conversation("Blood", application="chat")).id
+        (await db.get(AgentTask, of_turn)).conversation_id = chat
+        turn = await chats.add_message(
+            chat, "assistant", "Handed on", kind="handoff", agent_task_id=of_turn
+        )
+        turn_id = turn.id
+        await db.commit()
+    await TurnFilings(sm).file(DEV_ADMIN_ID, chat, turn_id, project.id)
+    assert await resumer(client, StubAgents()).handle(*online("n1")) == 4
+    items = client.get("/api/inbox", headers=AUTH).json()["items"]
+    (item,) = [i for i in items if i["kind"] == "tasks_resumed"]
+    assert sorted(item["summary"].split("; ")) == ["Doctor"] * 3 + ["check the containers"]
+
+
+async def test_the_note_tells_an_earlier_try_with_its_akte(client: TestClient) -> None:
+    """A node and a message name their last try; one before it may be the one that goes on."""
+    sm = client.app.state.sessionmaker
+    store = ProjectStore(sm).with_actor(Actor("person"))
+    project = await store.create_project(DEV_ADMIN_ID, title="Doctor")
+    node = await store.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Blood")
+    order = await store.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Order")
+    first, again, of_order = (task(f"blood test {i}") for i in range(3))
+    runs = RunStore(sm, Actor("person"))
+    for run in (first, again):
+        await runs.set_run(DEV_ADMIN_ID, node.id, status="in_progress", task_id=run)
+    async with sm() as db:
+        (await db.get(Project, project.id)).confidential = True
+        (await db.get(AgentTask, first)).origin = "batch"
+        request = "[request from assistant in the project Doctor]\n\nblood test"
+        (await db.get(AgentTask, of_order)).prompt = request
+        (await db.get(ProjectNode, order.id)).stats = {RETRIED_KEY: {"manual": [str(of_order)]}}
+        await db.commit()
+    assert await resumer(client, StubAgents()).handle(*online("n1")) == 3
+    items = client.get("/api/inbox", headers=AUTH).json()["items"]
+    (item,) = [i for i in items if i["kind"] == "tasks_resumed"]
+    assert item["summary"] == "Doctor; Doctor; Doctor"

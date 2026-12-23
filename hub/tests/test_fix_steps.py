@@ -326,6 +326,197 @@ async def test_a_run_of_issue_steps_becomes_one_draft(client: TestClient) -> Non
     await settled(service)
 
 
+EMPTY_PATH = "hub/src/topcoat_hub/x_empty.py"
+EMPTY_CODE = "def is_empty(text):\n    return not text\n"
+
+
+def new_file(path: str, content: str) -> str:
+    return json.dumps({"edits": [], "files": [{"path": path, "content": content}]})
+
+
+def three_steps() -> str:
+    """An edit, a new module, and a step that the tests let fail."""
+    return plan(
+        steps=[
+            {"path": PATH, "symbol": "parse", "do": "call check"},
+            {"path": EMPTY_PATH, "where": "file", "do": "write is_empty"},
+            {"path": PATH, "symbol": "Service.run", "do": "use it"},
+        ]
+    )
+
+
+FIRST_EDIT = edit("    return text.strip()", "    return check(text)")
+
+
+@pytest.mark.asyncio
+async def test_what_fitted_before_a_failed_step_is_kept_and_built_on() -> None:
+    asker = Asker(
+        [FIRST_EDIT, new_file(EMPTY_PATH, EMPTY_CODE), edit("nope", "x"), edit("no", "x")]
+    )
+    half = await fs.run_steps(asker, read, "Frage", three_steps(), "p")
+    assert half.failed.startswith("Schritt 3") and len(half.edits) == 1
+    assert half.files == [{"path": EMPTY_PATH, "content": EMPTY_CODE}]
+    base = (half.edits, half.files)
+    # the next plan has the missing step only: it and the test are shown what stands already
+    rest = plan(steps=[{"path": PATH, "symbol": "Service.run", "do": "use it"}])
+    asker = Asker([edit("value = parse(text)", "value = parse(text) or None"), TEST_FILE])
+    out = await fs.run_steps(asker, read, "Frage", rest, "p", base=base)
+    assert out.failed == "" and len(out.edits) == 2
+    assert [f["path"] for f in out.files] == [EMPTY_PATH, "hub/tests/test_x_empty.py"]
+    for _, inputs in asker.calls:
+        assert "def is_empty(text):" in inputs["done"] and "return check(text)" in inputs["done"]
+    # a step on the new module writes it again, from the text it has, and replaces it
+    longer = EMPTY_CODE + "\n\ndef is_full(text):\n    return bool(text)\n"
+    again = plan(steps=[{"path": EMPTY_PATH, "symbol": "is_empty", "do": "add is_full"}])
+    asker = Asker([new_file(EMPTY_PATH, longer), TEST_FILE])
+    out = await fs.run_steps(asker, read, "Frage", again, "p", base=base)
+    assert "def is_empty(text):" in asker.calls[0][1]["code"]
+    assert out.failed == "" and out.files[0] == {"path": EMPTY_PATH, "content": longer}
+    assert len(out.files) == 2 and out.edits == half.edits
+    # a plan that does not fit twice does not lose it either
+    wrong = plan(steps=[{"path": PATH, "symbol": "nothing_like_it", "do": "x"}])
+    out = await fs.run_steps(Asker([wrong]), read, "Frage", wrong, "p", base=base)
+    assert out.failed.startswith("der Plan passt nicht") and (out.edits, out.files) == base
+
+
+@pytest.mark.asyncio
+async def test_the_next_draft_builds_on_the_steps_that_fitted(client: TestClient) -> None:
+    """Step 3 of a run misses twice: the next run is a plan (no repair of half a fix), and its
+    draft holds the edit and the new module of the steps before."""
+    from topcoat_hub.models import AgentTask
+    from topcoat_hub.project_events import PERSON
+    from topcoat_hub.project_runs import RunService
+
+    sm = client.app.state.sessionmaker
+    store = ProjectStore(sm)
+    project = await store.create_project(USER, title=f"Steps {uuid.uuid4().hex[:6]}")
+    issue = await store.create_node(
+        USER, project.id, kind="task", title="Leere Texte",
+        body="Art: issue\n", fields={"run": {"application": "dev", "result": ["Diagnose"]}},
+    )  # fmt: skip
+    runs = RunService(sm, SimpleNamespace(), PERSON)
+    service = fx.FixService(sm, LiveTools(), SimpleNamespace(fix_spool_dir=""))
+    runs.fixes = service
+    started: list[dict[str, Any]] = []
+
+    async def start_node(user_id: Any, node_id: Any, **kw: Any) -> None:
+        started.append(kw)
+
+    service.runs = SimpleNamespace(start_node=start_node)
+
+    async def run(parent: uuid.UUID | None, doc: str, answers: list[str]) -> uuid.UUID:
+        task_id = uuid.uuid4()
+        async with sm() as db:
+            db.add(AgentTask(id=task_id, user_id=USER, prompt="fix", title="fix", status="done",
+                             parent_run_id=parent,
+                             diagnosis={"program": "issue_steps"}))  # fmt: skip
+            await db.commit()
+        await runs._store.set_run(USER, issue.id, status="in_progress", task_id=task_id, reason="x")
+        runs.blocks = StepBlocks(answers)
+        await runs._fix_in_steps(USER, task_id, doc, "planner")
+        await runs._store.set_run(USER, issue.id, status="in_review", task_id=task_id, reason="x")
+        return task_id
+
+    first = await run(
+        None,
+        three_steps(),
+        [FIRST_EDIT, new_file(EMPTY_PATH, EMPTY_CODE), edit("nope", "x"), edit("no", "x")],
+    )
+    # as the end of the run does it, with the row from before the refusal
+    await service.next_draft(*runs._refused_fixes.pop(first))
+    [following] = started
+    assert following["program"] == "issue_steps" and following["parent_run"] == first
+    feedback = (await store.get_node(USER, issue.id)).next_iteration["feedback"]
+    assert "bleiben" in feedback and "is_empty" in feedback
+    assert "alle nach ihm" in feedback  # the steps after the third were never carried out
+    assert "wird er abgelehnt" not in feedback  # the file of step 3 may keep what stands in it
+
+    rest = plan(steps=[{"path": PATH, "symbol": "Service.run", "do": "use it"}])
+    await run(first, rest, ["NOTHING", TEST_FILE])  # step 3 was not needed after all
+    fix = (await service.of_issue(USER, issue.id))[-1]
+    assert fix.state == "draft", fix.error
+    assert "return check(text)" in fix.edits[0]["new"]
+    assert [f["path"] for f in fix.files] == [EMPTY_PATH, "hub/tests/test_x_empty.py"]
+    await settled(service)
+
+    # a run that does not follow the half-made draft was told nothing of it: it starts afresh
+    await service.discard(USER, fix.id)
+    alone = await run(
+        None, rest, [edit("value = parse(text)", "value = parse(text) or 1"), TEST_FILE]
+    )
+    fix = (await service.of_issue(USER, issue.id))[-1]
+    assert fix.run_id == alone and len(fix.edits) == 1 and len(fix.files) == 1
+    await settled(service)
+
+
+@pytest.mark.asyncio
+async def test_a_kept_module_may_import_what_the_missing_step_adds() -> None:
+    """The new module of step 2 imports a function that step 3 adds, and step 3 fails: the module
+    stays, although its import finds nothing yet."""
+    code = (
+        "from topcoat_hub.x import is_blank\n\n\ndef is_empty(text):\n    return is_blank(text)\n"
+    )
+    asker = Asker([FIRST_EDIT, new_file(EMPTY_PATH, code), edit("nope", "x"), edit("no", "x")])
+    half = await fs.run_steps(asker, read, "Frage", three_steps(), "p")
+    rest = plan(steps=[{"path": PATH, "symbol": "parse", "where": "before", "do": "add is_blank"}])
+    blank = "def is_blank(text):\n    return not text\n\n\ndef parse(text):"
+    asker = Asker([edit("def parse(text):", blank), TEST_FILE])
+    base = (half.edits, half.files)
+    out = await fs.run_steps(asker, read, "Frage", rest, "p", base=base)
+    assert out.failed == "" and out.files[0] == {"path": EMPTY_PATH, "content": code}
+    assert not any("verworfen" in line or "Statische" in line for line in out.log)
+
+
+@pytest.mark.asyncio
+async def test_half_made_drafts_end_and_a_start_by_hand_is_told_nothing_of_them(
+    client: TestClient,
+) -> None:
+    """Runs that follow each other and all stop half way: after AUTO_RETRIES of them the person
+    decides. A next run that could not start leaves no order behind that says the edits stay."""
+    from topcoat_hub.models import AgentTask
+
+    sm = client.app.state.sessionmaker
+    store = ProjectStore(sm)
+    project = await store.create_project(USER, title=f"Steps {uuid.uuid4().hex[:6]}")
+    issue = await store.create_node(
+        USER, project.id, kind="task", title="Leere Texte",
+        body="Art: issue\n", fields={"run": {"application": "dev", "result": ["Diagnose"]}},
+    )  # fmt: skip
+    service = fx.FixService(sm, LiveTools(), SimpleNamespace(fix_spool_dir=""))
+    started: list[Any] = []
+    refuse = False
+
+    async def start_node(user_id: Any, node_id: Any, **kw: Any) -> None:
+        if refuse:
+            raise RuntimeError("no model")
+        started.append(kw["program"])
+
+    service.runs = SimpleNamespace(start_node=start_node)
+    parent = None
+    faults = ["KeyError: 'one'", "ValueError: two", "TypeError: three", "OSError: four"]
+    for n, fault in enumerate(faults):
+        run = uuid.uuid4()
+        async with sm() as db:
+            db.add(AgentTask(id=run, user_id=USER, prompt="fix", title="fix", status="done",
+                             parent_run_id=parent,
+                             diagnosis={"program": "issue_steps"}))  # fmt: skip
+            await db.commit()
+        edits = [{"path": PATH, "old": "a", "new": f"b{n}"}]
+        fix = await service.create(USER, issue.id, run, "s", edits, [])
+        why = f"Schritt 2 ({PATH}) passte zweimal nicht: {fault}"
+        await service.refuse_draft(fix.id, why)
+        await service.next_draft(fix, why)
+        parent = run
+    assert started == ["issue_steps"] * fx.AUTO_RETRIES
+
+    refuse = True
+    async with sm() as db:
+        (await db.get(AgentTask, parent)).parent_run_id = None  # a row of its own again
+        await db.commit()
+    await service.next_draft(fix, why)
+    assert (await store.get_node(USER, issue.id)).next_iteration is None
+
+
 def test_a_test_file_among_the_steps_becomes_the_plans_test() -> None:
     """Live 2026-11-21 (issue 2.10): gpt-oss put the new GUI test among the steps four times and
     named a Python test for a change of web/ only; the plan was refused each time."""

@@ -9,7 +9,8 @@ import type { SheetGroup } from "./group";
 import { asWritten, collapseRepeats } from "./collapse";
 import { COLLAPSE_KEY, remember, remembered } from "./storage";
 import { Body } from "./SheetBody";
-import { inFront, typing } from "./pageKeys";
+import { typing } from "../typing";
+import { inFront } from "./pageKeys";
 import { TransposeControl, TransposedFrom, transposeSaved, useRememberedTranspose } from "./transpose";
 
 /** The stage mode: the sheet alone, full screen, fitted on one screen in columns. ←/→ and
@@ -93,7 +94,7 @@ export function Stage({
       // window brought in front of this one (its text field's arrows, its own Esc)
       if (e.defaultPrevented || !inFront(root.current)) return;
       // the stage has no fields: keys typed in one beside it (the Clipper dock) stay with the field
-      if (typing(e.target)) return;
+      if (typing(e)) return;
       if (e.key === "Escape") leave();
       else if (e.key === "ArrowRight" || e.key === "PageDown") go(next, 1);
       else if (e.key === "ArrowLeft" || e.key === "PageUp") go(prev, -1);

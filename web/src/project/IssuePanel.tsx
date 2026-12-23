@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatInt } from "../format";
+import { TrustedSurface } from "../shell/TrustedSurface";
 import { summarizeTestOutput } from "../summaries";
 import { BriefPanel } from "./BriefPanel";
 import { fixHistory, fixReason, shortPrint, type FixRow } from "./fixHistory";
@@ -176,58 +177,62 @@ export function IssuePanel({
       {probeScope && (
         // the scope card of the investigation's tries (hub issue_probes.py, D83): the whole scope
         // is shown before the click, and the click is the only way a probe mandate comes to be
-        <div className="project-form" data-testid="issue-probes">
-          <p>
-            <strong>{t("issues.probes")}</strong>{" "}
-            {probes ? t("issues.probesActive", { until: new Date(probes.expires_at).toLocaleString(), uses: probes.uses }) : ""}
-          </p>
-          <p className="small">{probeScope}</p>
-          <div className="project-actions">
-            {probes ? (
-              <button type="button" disabled={busy} onClick={() => void act(() => api.revokeProjectMandate(probes.id))}>
-                {t("issues.probesRevoke")}
-              </button>
-            ) : (
-              <button type="button" disabled={busy} onClick={() => void act(() => api.allowProbes(task.id))}>
-                {t("issues.probesAllow")}
-              </button>
-            )}
+        <TrustedSurface>
+          <div data-testid="issue-probes">
+            <p>
+              <strong>{t("issues.probes")}</strong>{" "}
+              {probes ? t("issues.probesActive", { until: new Date(probes.expires_at).toLocaleString(), uses: probes.uses }) : ""}
+            </p>
+            <p className="small">{probeScope}</p>
+            <div className="dialog-actions">
+              {probes ? (
+                <button type="button" disabled={busy} onClick={() => void act(() => api.revokeProjectMandate(probes.id))}>
+                  {t("issues.probesRevoke")}
+                </button>
+              ) : (
+                <button type="button" disabled={busy} onClick={() => void act(() => api.allowProbes(task.id))}>
+                  {t("issues.probesAllow")}
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        </TrustedSurface>
       )}
 
       {selfTest && (
         // the self-test scope of this issue (hub fix_selftest.py, D144): what it covers and what
         // it never covers stands before the click, and the click is the only way it comes to be
-        <div className="project-form" data-testid="issue-selftest">
-          <p>
-            <strong>{t("issues.selfTest")}</strong>{" "}
-            {selfTest.mandate
-              ? t("issues.selfTestActive", {
-                  until: new Date(selfTest.mandate.expires_at).toLocaleString(),
-                  uses: selfTest.mandate.uses,
-                })
-              : ""}
-          </p>
-          <p className="small">
-            {t("issues.selfTestScope", { repo: selfTest.repo, branch: selfTest.branch, days: selfTest.days })}
-          </p>
-          <div className="project-actions">
-            {selfTest.mandate ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void act(() => api.revokeProjectMandate(selfTest.mandate!.id))}
-              >
-                {t("issues.selfTestRevoke")}
-              </button>
-            ) : (
-              <button type="button" disabled={busy} onClick={() => void act(() => api.allowSelfTests(task.id))}>
-                {t("issues.selfTestAllow")}
-              </button>
-            )}
+        <TrustedSurface>
+          <div data-testid="issue-selftest">
+            <p>
+              <strong>{t("issues.selfTest")}</strong>{" "}
+              {selfTest.mandate
+                ? t("issues.selfTestActive", {
+                    until: new Date(selfTest.mandate.expires_at).toLocaleString(),
+                    uses: selfTest.mandate.uses,
+                  })
+                : ""}
+            </p>
+            <p className="small">
+              {t("issues.selfTestScope", { repo: selfTest.repo, branch: selfTest.branch, days: selfTest.days })}
+            </p>
+            <div className="dialog-actions">
+              {selfTest.mandate ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void act(() => api.revokeProjectMandate(selfTest.mandate!.id))}
+                >
+                  {t("issues.selfTestRevoke")}
+                </button>
+              ) : (
+                <button type="button" disabled={busy} onClick={() => void act(() => api.allowSelfTests(task.id))}>
+                  {t("issues.selfTestAllow")}
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        </TrustedSurface>
       )}
 
       {plan && !running && (

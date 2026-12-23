@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { barInset, firstBox, loadBoxes, MIN, moveBox, onScreens, pinHref, saveBoxes, screenOf, screensOf, sizeBox, snapLines, snapMove, snapSize, WHOLE, zoneAt } from "./floating";
+import { barInset, cascadeSteps, firstBox, loadBoxes, MIN, moveBox, onScreens, pinHref, saveBoxes, screenOf, screensOf, sizeBox, snapLines, snapMove, snapSize, WHOLE, zoneAt } from "./floating";
 
 const b = { x: 0.2, y: 0.2, w: 0.4, h: 0.4 };
 
@@ -29,6 +29,17 @@ describe("free windows of the overlay", () => {
     expect(big.x + big.w).toBeCloseTo(1);
     expect(big.y + big.h).toBeCloseTo(1);
     expect(sizeBox(b, "se", -5, -5)).toMatchObject({ w: MIN.w, h: MIN.h });
+  });
+
+  it("keeps a program's step of the cascade while others open and close", () => {
+    const two = cascadeSteps({}, ["sheets", "settings"]);
+    expect(two).toEqual({ sheets: 0, settings: 1 });
+    // nothing changed: the same object, so a render does not set state for ever
+    expect(cascadeSteps(two, ["settings", "sheets"])).toBe(two);
+    const one = cascadeSteps(two, ["settings"]);
+    expect(one).toEqual({ settings: 1 });
+    // a new one takes the free step, not the one of a window that is there
+    expect(cascadeSteps(one, ["settings", "wiki", "chat"])).toEqual({ settings: 1, wiki: 0, chat: 2 });
   });
 
   it("cascades new boxes and keeps only real boxes from storage", () => {

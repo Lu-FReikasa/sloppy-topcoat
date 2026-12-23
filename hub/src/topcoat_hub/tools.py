@@ -983,6 +983,12 @@ class ToolService:
                         worktree,
                         lambda st: screen_reads.worktree_before(st, capability),
                     )
+            if self.worktrees is not None and worktree and capability == "repo.push":
+                await self.worktrees.note_worktree(
+                    caller.user_id,
+                    worktree,
+                    lambda st: screen_reads.worktree_pushed(st, str(tool_input["branch"])),
+                )
             args["input"] = {**tool_input, "repo": spec.pop("name")}
             args["repo"] = spec
 

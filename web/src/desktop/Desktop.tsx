@@ -29,6 +29,7 @@ import { APPLICATIONS } from "../chat/applications";
 import { LookContext, type LookControls } from "../settings/lookContext";
 import {
   barInset,
+  cascadeSteps,
   firstBox,
   loadBoxes,
   onScreens,
@@ -53,11 +54,12 @@ import {
 import { ShellFailure, ShellLoading } from "../components/ShellPage";
 import { FrameMeter } from "./FrameMeter";
 import { useThemeAssets } from "./themeAssets";
-import { clientCommand, clientConfig, installClientHandlers, installEscape, installOverlayMotion } from "./client";
+import { clientCommand, clientConfig, installClientHandlers, installEscape, installOverlayMotion, overlayArrives, type OverlayMark } from "./client";
 import { countRender } from "./frames";
 import { ProgramWindow, type TileInfo, type WindowHandlers } from "./ProgramWindow";
 import { useWaitingCount } from "../home/useOverview";
 import { WorkCounter } from "../home/WorkCounter";
+import { typing } from "../typing";
 import { programHue, programInfo, programTitle, viewTitle } from "./programs";
 import {
   closeProgram,
@@ -143,12 +145,6 @@ function windowBoxes(): WindowBox[] {
     .map((el) => ({ el, r: el.getBoundingClientRect() }))
     .filter(({ r }) => r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight)
     .map(({ el, r }) => ({ key: el.dataset.program ?? "", x: r.left, y: r.top, w: r.width, h: r.height }));
-}
-
-/** Is the person typing somewhere a key belongs to (a field, an editor)? */
-function typing(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
 /** The desktop (docs/DESKTOP.md, D70): programs that open, minimise, maximise and tile themselves,
@@ -387,6 +383,10 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   // The address follows the program in front; an address the person brings (a bookmark, a link,
   // the back button) brings its program forward. What the desktop wrote itself is not read back.
   const written = useRef<string | null | undefined>(undefined);
+  // An address counts once, when it arrives: this effect runs again with every change of the desktop
+  // (`infos`), and an address not yet replaced took the front back, from the first click after a
+  // load and from another window of the same person (which lost its own address that way).
+  const read = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (solo) {
       // a solo window keeps its program; a link to another one opens that program's own window
@@ -395,8 +395,12 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       window.location.assign(soloHref(routeKey));
       return;
     }
-    if (!ready || !routeKey || routeKey === written.current || state.focus === routeKey) return;
-    if (infos.some((p) => p.key === routeKey)) change((s) => openProgram(s, routeKey));
+    if (!ready || routeKey === read.current) return;
+    // a program that is not offered (yet) stays unread: a later load may bring it
+    if (routeKey && !infos.some((p) => p.key === routeKey)) return;
+    read.current = routeKey;
+    if (!routeKey || routeKey === written.current || state.focus === routeKey) return;
+    change((s) => openProgram(s, routeKey));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, routeKey, infos, solo]);
   // Nothing in front when the desktop is first ready (a fresh account, cleared preferences, a
@@ -453,7 +457,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const closeMs = useRef(0);
   const overlayMs = useRef(0);
   const [closing, setClosing] = useState<ReadonlySet<string>>(() => new Set());
-  const [overlayMark, setOverlayMark] = useState<"arriving" | "leaving" | null>(null);
+  const [overlayMark, setOverlayMark] = useState<OverlayMark>(null);
   const leave = useCallback(
     (key: string, next: (s: DesktopState) => DesktopState) => {
       const wait = closeMs.current;
@@ -471,6 +475,9 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     [change],
   );
   useEffect(() => (overlay ? installOverlayMotion(() => overlayMs.current, setOverlayMark) : undefined), [overlay]);
+  useLayoutEffect(() => {
+    if (overlayMark === "arriving") overlayArrives();
+  }, [overlayMark]);
 
   // The nest layout (nest.ts, #14): a tree of the shown programs and the part of it that is framed;
   // the rest lies outside the stage and keeps running. One tree per screen: the browser has one, and
@@ -670,6 +677,11 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     if (top) setStack((s) => [...s.filter((k) => k !== top), top]);
   }
 
+  // the places of the windows nobody has moved yet: kept while the program is open
+  const [steps, setSteps] = useState(() => cascadeSteps({}, state.open));
+  const stepsNow = cascadeSteps(steps, state.open);
+  if (stepsNow !== steps) setSteps(stepsNow);
+
   const nestAspect = size.w > 0 && size.h > 0 ? (size.w * primary.w) / (size.h * primary.h) : 16 / 9;
   // a new program splits the place of the one that was in front before it (the stack's top that is
   // in the tree already)
@@ -785,7 +797,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       }
       // the nest's levels: Alt+Up in towards the program in front, Alt+Down out, Alt+0 everything
       // a program that took the key for itself (moving a block, a song, a task by Alt+arrow) keeps it
-      if (nestKeys && e.altKey && !mod && !e.shiftKey && !typing(e.target) && !e.defaultPrevented) {
+      if (nestKeys && e.altKey && !mod && !e.shiftKey && !typing(e) && !e.defaultPrevented) {
         const go = NEST_KEYS[e.key] ?? null;
         if (go) {
           e.preventDefault();
@@ -813,7 +825,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
         !e.altKey &&
         !e.metaKey &&
         state.focus &&
-        !typing(e.target) &&
+        !typing(e) &&
         !e.defaultPrevented
       ) {
         if (nestMove(state.focus, arrow)) e.preventDefault();
@@ -824,7 +836,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       // moves by word or paragraph, and Ctrl+Alt is AltGr on Windows, so an extra modifier would
       // type characters instead.
       const dir = (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) || walk ? arrow : null;
-      if (dir && !typing(e.target) && !e.defaultPrevented) {
+      if (dir && !typing(e) && !e.defaultPrevented) {
         const next = neighbour(windowBoxes(), state.focus ?? "", dir);
         if (next) {
           e.preventDefault();
@@ -855,7 +867,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
         nestKeys &&
         !overlay &&
         nestZoom.length > 0 &&
-        !typing(e.target) &&
+        !typing(e) &&
         !document.querySelector("[aria-modal='true']")
       ) {
         e.preventDefault();
@@ -871,7 +883,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
         !overlay &&
         !single &&
         state.focus &&
-        !typing(e.target) &&
+        !typing(e) &&
         !document.querySelector("[aria-modal='true']")
       ) {
         const key = state.focus;
@@ -1093,7 +1105,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     {drawn.map((key, i) => {
       const program = programs.find((p) => p.key === key);
       const info = infos.find((p) => p.key === key);
-      const own = overlay ? (boxes[key] ?? firstBox(i, primary)) : null;
+      const own = overlay ? (boxes[key] ?? firstBox(steps[key] ?? i, primary)) : null;
       const big = key === maxi && !only;
       // the overlay maximises a program on the screen it stands on, not over all of them
       const tiledHere = placed.get(key);

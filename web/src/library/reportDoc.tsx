@@ -3,6 +3,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import { renderToStaticMarkup } from "react-dom/server";
 import remarkGfm from "remark-gfm";
 import { Pre } from "../chat/Markdown";
+import { glideTo } from "../motion";
 import { HubImage, type ImageLoader } from "./HubImage";
 
 /** The anchor of a heading, made the way the hub makes it (``report_doc.slug``): lower case,
@@ -104,7 +105,7 @@ export function ReportBody({ text, idPrefix = "", inApp = false, loadImage }: Bo
             href={href}
             onClick={(e) => {
               e.preventDefault();
-              document.getElementById(target)?.scrollIntoView({ behavior: "smooth" });
+              glideTo(document.getElementById(target));
             }}
           >
             {children}

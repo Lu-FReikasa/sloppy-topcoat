@@ -18,11 +18,16 @@ env:
   SHELLCHECK_VERSION: "0.11.0.1"
 
 jobs:
-  hub:
-    name: hub (ruff + pytest)
+  hub-halves:
+    # ~7600 tests on 4 workers took up to 31 minutes in one job (2026-12-23), so two jobs run one
+    # half each (hub/tests/halves.py). Everything that is not pytest runs once, in half 1.
+    name: hub half ${{ matrix.half }} of 2
     runs-on: ubuntu-24.04
-    # ~6000 tests on 4 workers: 20 minutes reached 91 % on 2026-12-17
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -51,21 +56,46 @@ jobs:
           enable-cache: true
       - run: uv sync --frozen
       - run: uv run ruff check .
+        if: matrix.half == 1
       - run: uv run ruff format --check .
+        if: matrix.half == 1
       - name: ruff check for the maintainer's scripts in scripts/dev (rules in /ruff.toml)
+        if: matrix.half == 1
         run: uv run ruff check ../scripts/dev
       - name: ruff format --check for the Python outside hub/ (settings in /ruff.toml)
+        if: matrix.half == 1
         run: uv run ruff format --check ../scripts ../node/scripts
       - name: mypy (only errors beyond hub/mypy-baseline.txt fail)
+        if: matrix.half == 1
         run: uv run python scripts/mypy_baseline.py
       - name: code rules (only findings beyond hub/code-rules-baseline.txt fail)
+        if: matrix.half == 1
         run: uv run python scripts/code_rules_baseline.py
       - name: migrations up/down and models in sync
+        if: matrix.half == 1
         run: |
           uv run alembic upgrade head
           uv run alembic check
           uv run alembic downgrade base
-      - run: uv run pytest -v -n auto
+      # job-total is the size of the matrix: the shares always add up to the whole suite
+      - run: uv run pytest -v -n auto --part ${{ matrix.half }}/${{ strategy.job-total }}
+
+  hub:
+    # The required check: its name must stay "hub (ruff + pytest)". GitHub counts a skipped required
+    # check as passed, so this job always runs, and it is green only when both halves succeeded.
+    # Failed, cancelled (also by the time limit) and skipped halves all make it fail.
+    name: hub (ruff + pytest)
+    if: always()
+    needs: [hub-halves]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: both halves succeeded
+        env:
+          HALVES: ${{ needs.hub-halves.result }}
+        run: |
+          echo "the two halves: $HALVES"
+          [ "$HALVES" = "success" ]
 
   node:
     name: node (go test + golangci-lint + cross-compile)
@@ -137,6 +167,10 @@ jobs:
         timeout-minutes: 5
         env:
           CGO_ENABLED: "0"
+          # Without this, go writes a build ID into each new test binary and starts it at once. That
+          # can deadlock in the Windows kernel while it flushes the file to C:, and go then waits
+          # forever for a process that never starts (golang/go#81368). No build ID, no late write.
+          GOFLAGS: -ldflags=-buildid=
         run: |
           set -o pipefail
           go test -v -timeout 3m ./... 2>&1 | tee ../go-test-windows.log \
@@ -416,8 +450,17 @@ jobs:
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             -t "$image:test" -t "$image:sha-${GITHUB_SHA::7}" .
-          docker push "$image:test"
-          docker push "$image:sha-${GITHUB_SHA::7}"
+          # ghcr.io now and then refuses a layer it has just taken ("unknown blob"); a second try
+          # only sends what is missing. Three tries, then the step fails.
+          push() {
+            for try in 1 2 3; do
+              docker push "$1" && return 0
+              [ "$try" = 3 ] || { echo "push of $1 failed (try $try), again in $((try * 15)) s"; sleep $((try * 15)); }
+            done
+            return 1
+          }
+          push "$image:test"
+          push "$image:sha-${GITHUB_SHA::7}"
       - name: node binaries -> workflow artifact (unsigned, D123)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
