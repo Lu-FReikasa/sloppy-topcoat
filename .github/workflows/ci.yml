@@ -77,7 +77,8 @@ jobs:
           uv run alembic upgrade head
           uv run alembic check
           uv run alembic downgrade base
-      - run: uv run pytest -v -n auto --part ${{ matrix.half }}/2
+      # job-total is the size of the matrix: the shares always add up to the whole suite
+      - run: uv run pytest -v -n auto --part ${{ matrix.half }}/${{ strategy.job-total }}
 
   hub:
     # The required check: its name must stay "hub (ruff + pytest)". GitHub counts a skipped required
