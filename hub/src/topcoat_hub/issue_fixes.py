@@ -1,13 +1,13 @@
 """The fix of an issue, from the run's edits to the hub that runs it (2026-11-17, D103, D104).
 
-1. **Draft.** A run of ``issue_fix`` writes the fix as JSON: a summary, exact edits
+1. **Draft.** A run of a fix program (fix_steps.py) writes the fix as JSON: a summary, exact edits
    (``{path, old, new}``) and new files (a test). :func:`parse_fix` checks the form and the paths
    (only ``hub/``, ``proto/``, ``docs/``); the draft is a row of ``issue_fixes``, shown as a diff.
 2. **Apply and test** (the person's one click on the whole set, D103). In the workshop of the dev
    node: a work branch ``topcoat/issue-<number>``, every edit, the diff, a commit, the tests started
    in the background on a copy of the worktree, and the workshop goes straight back to
    ``topcoat/live`` so other runs read the live code again. The hub follows the tests; a red test
-   or an edit that did not fit starts the next ``issue_fix`` iteration with what went wrong as its
+   or an edit that did not fit starts the next ``issue_steps`` iteration with what went wrong as its
    feedback and the last version at the place that failed (at most :data:`AUTO_RETRIES` times in
    a row, and never after the same failure twice, failure_print.py; then an inbox item asks the
    person). A next draft that writes the same as the failed one where it failed is refused.
@@ -237,6 +237,17 @@ def repairable(fix: Any) -> bool:
     if not (getattr(fix, "edits", None) or getattr(fix, "files", None)):
         return False
     return not outdated(fix) and not str(getattr(fix, "error", "") or "").startswith(_NOT_WHOLE)
+
+
+def half_made(fix: Any) -> bool:
+    """Whether a draft was refused before it was whole and holds work the next plan builds on: the
+    edits and new files of the steps that fitted before one did not."""
+    return (
+        getattr(fix, "state", "") == "failed"
+        and bool(getattr(fix, "edits", None) or getattr(fix, "files", None))
+        and not tested(fix)
+        and str(getattr(fix, "error", "") or "").startswith(_NOT_WHOLE)
+    )
 
 
 def tested(fix: Any) -> bool:
@@ -2150,6 +2161,9 @@ class FixService:
             return
         failed: list[IssueFix] = []
         drafts = await self.of_issue(fix.user_id, fix.issue_id)
+        # as it stands now: a caller may hold the row from before it was refused, without its error,
+        # and a draft that stopped half way would go to a repair as if it were whole
+        fix = next((f for f in drafts if f.id == fix.id), fix)
         fresh = await self._fresh_runs(fix.user_id, [f.run_id for f in drafts if f.run_id])
         for f in reversed(drafts):
             if f.state == "failed":
@@ -2183,9 +2197,6 @@ class FixService:
         feedback = f"{FEEDBACK_FAILED}{why}." + (f"\n\nTestausgabe:\n{output}" if output else "")
         # a fix in steps is planned again in steps, from the live code, with the draft that failed
         # beside it (the failed branch is not what the hub runs)
-        program = await self.program_of(fix)
-        # a red fix of a settled plan is repaired in steps too, on top of it
-        program = "issue_steps" if program in ("issue_plan", REPAIR_PROGRAM) else program
         stale = outdated(fix)
         spot = failure_print.spot_paths(
             [x.get("path", "") for x in [*(fix.edits or []), *(fix.files or [])]], why, output
@@ -2195,25 +2206,17 @@ class FixService:
                 "\n\nDer Entwurf zitiert Code, der so nicht (mehr) im Projekt steht. Plane vom "
                 "heutigen Code aus neu; baue nicht auf dem Entwurf auf."
             )
-        elif program == "issue_steps" and fix.edits:
+        elif fix.edits or fix.files:
+            # stopped half way (a whole draft goes to a repair): the steps after the one that failed
+            # were never carried out, and the planner sees only what stands
             feedback += (
-                "\n\nDer gescheiterte Entwurf, auf dem die Reparatur aufbaut (seine Edits "
-                "bleiben; plane nur die Schritte, die ihn reparieren, keine, die ihn neu "
-                "schreiben; ist nur der Test falsch, genügt der Test):\n"
+                "\n\nDer Entwurf ist noch nicht vollständig: scheiterte ein Schritt, so fehlen er "
+                "und alle nach ihm. Seine Edits und neuen Dateien bleiben, der neue Plan baut "
+                "darauf auf: plane alles, was für die Lösung noch fehlt, und schreibe nicht neu, "
+                "was schon steht. Fehlt nur der Test, genügt der Test:\n"
                 + render(fix.summary, fix.edits, fix.files)[:5000]
             )
-        elif spot:
-            # the last version at the place that failed: the same text there fails the same way
-            keep = set(spot)
-            feedback += (
-                "\n\nDie letzte Fassung an der Fehlerstelle:\n"
-                + render(
-                    fix.summary,
-                    [e for e in fix.edits or [] if e.get("path") in keep],
-                    [f for f in fix.files or [] if f.get("path") in keep],
-                )[:4000]
-            )
-        if spot:
+        if spot and not half_made(fix):  # a half-made draft lacks a part, what stands may stay
             feedback += (
                 f"\n\nEin neuer Entwurf muss an der Fehlerstelle ({', '.join(spot)}) etwas "
                 "ändern; bleibt er dort gleich, wird er abgelehnt."
@@ -2229,12 +2232,18 @@ class FixService:
                 fix.user_id,
                 fix.issue_id,
                 iterate=True,
-                program=program,
+                program="issue_steps",
                 model=await self.model_of(fix),  # a pinned run's repair stays pinned (#262)
                 parent_run=fix.run_id,  # the run chain (#264)
             )
         except Exception as exc:  # the person can still start it by hand
             log.info("fix %s: the next iteration did not start (%s)", fix.id, exc)
+            if half_made(fix):
+                # that start follows no draft and begins from the live code: it must not be told
+                # that the edits of this one stay
+                with contextlib.suppress(Exception):
+                    store = IterationStore(self.sessionmaker, PERSON)
+                    await store.cancel(fix.user_id, fix.issue_id)
 
     async def _repair_row(
         self, fix: IssueFix, failed: list[IssueFix]
@@ -2296,7 +2305,8 @@ class FixService:
         draft (None when it changes something, or when the last draft did not fail). A plan made
         anew must change the files the failure named; a whole draft repaired may be right to
         change another one only (live 2026-12-12, 2.54: mypy named the caller, the fault was the
-        missing ``async`` in the called module). Call it before :meth:`create` (which discards
+        missing ``async`` in the called module), and one that finishes a half-made draft keeps what
+        stood in the file whose step failed. Call it before :meth:`create` (which discards
         older drafts)."""
         last = None
         for f in reversed(await self.of_issue(user_id, issue_id)):
@@ -2306,7 +2316,7 @@ class FixService:
         if last is None or last.state != "failed":
             return None
         before_edits, before_files = list(last.edits or []), list(last.files or [])
-        if repairable(last):
+        if repairable(last) or half_made(last):
             everywhere = [x.get("path", "") for x in [*before_edits, *before_files, *edits, *files]]
             if failure_print.at_spot(edits, files, everywhere) == failure_print.at_spot(
                 before_edits, before_files, everywhere
