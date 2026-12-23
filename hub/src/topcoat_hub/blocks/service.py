@@ -612,13 +612,13 @@ class HubBlockPorts:
             )
         async with self.sessionmaker() as db:
             store = ReportStore(db, self.user.uuid)
-            found = await store.by_task(task.id)
-            if found is not None:
-                if self.asked and not found.asked:
-                    found.asked = True
+            filed = await store.by_task(task.id)
+            if filed is not None:
+                if self.asked and not filed.asked:
+                    filed.asked = True
                     await db.commit()
-                self.report_id = found.id
-                text = (await store.version(found.id, found.current_version)).body or text
+                self.report_id = filed.id
+                text = (await store.version(filed.id, filed.current_version)).body or text
         return AgentOutcome(True, text, model=picked.model if picked else "", task_id=str(task.id))
 
     async def tool(
@@ -959,6 +959,9 @@ class BlockService:
         active = sum(1 for r in self._runs.values() if r.user_id == user_id and not r.finished)
         return active < self.places()
 
+    def _active(self, user_id: uuid.UUID) -> int:
+        return sum(1 for r in self._runs.values() if r.user_id == user_id and not r.finished)
+
     def start(
         self,
         user: CurrentUser,
@@ -971,27 +974,24 @@ class BlockService:
         screen_read: bool = False,
         asked: bool = False,
     ) -> LiveBlockRun:
-        """Start a run. ``person_text``: what the person wrote themselves for it (see
-        ``AgentService.start``); none for a program whose inputs a model or the hub wrote.
+        """Start a run. ``person_text``: what the person wrote themselves for it
+        (``AgentService.start``); none for a program whose inputs a model or the hub wrote.
         ``function``: what it runs for (default: the program's name); ``note``: why a bound
         program could not be used (:meth:`program_for`), the run's first note. ``screen_read``:
-        what the run is started from carries screen text (a marked project, #456), so it starts
-        marked and nothing of it goes to the internet (D131). ``asked``: a person asked for the
-        result itself (a research), so the report it files is theirs and stands in the Ablage."""
+        it starts from screen text (a marked project, #456): nothing goes to the internet (D131).
+        ``asked``: a person asked for it, the report is theirs."""
         from topcoat_hub.blocks import program as prog
 
         try:
             checked = prog.validate(program)  # what runs is always valid
         except prog.ProgramError as exc:
             raise BlockError(422, "invalid_program", str(exc)) from exc
-        active = sum(1 for r in self._runs.values() if r.user_id == user.uuid and not r.finished)
-        if active >= self.places():
+        if self._active(user.uuid) >= self.places():
             raise BlockError(429, "too_many_runs", "too many runs are going; wait or stop one")
         ports = HubBlockPorts(
             self.gateway, self.agents, self.sessionmaker, self.settings, user, person_text
         )
-        ports.screen_read = screen_read
-        ports.asked = asked
+        ports.screen_read, ports.asked = screen_read, asked
         engine = BlockEngine(
             ports,
             seed=uuid.uuid4().int & 0xFFFFFFFF,
