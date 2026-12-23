@@ -19,7 +19,7 @@ const model = (name, gb, loaded, more) => ({
   name, loaded, available: true, kinds: ["chat"], kinds_source: "gguf", capabilities: { tools: null, embedding: null }, profile: {},
   size_mb: Math.round(gb * 954), tps: null, tags: [], ...more,
 });
-const big = (loaded, tps) => model(BIG, 12, loaded, { kinds_source: "proven", capabilities: { tools: true, embedding: null }, tps, tags: ["chat", "qwen3moe", "30B", "A3B", "moe", "Q4_K_M", "40k ctx"] });
+const big = (loaded, tps) => model(BIG, 12, loaded, { capabilities: { tools: true, embedding: null }, tps, tags: ["chat", "qwen3moe", "30B", "A3B", "moe", "Q4_K_M", "40k ctx"] });
 const small = (loaded, tps, more) => model(SMALL, 7, loaded, { tps, tags: ["chat", "gemma3", "12B", "Q4_K_M", "128k ctx"], ...more });
 const embed = (loaded) => model(EMBED, 0.6, loaded, { kinds: ["embedding"], kinds_source: "proven", capabilities: { tools: null, embedding: true }, tags: ["embedding", "bert", "8k ctx"] });
 
@@ -43,10 +43,10 @@ function table() {
   const preview = Object.fromEntries(KEYS.map((key) => [key, free(BIG, "node-amd")]));
   preview.background = free(SMALL, "node-nvidia");
   preview.api = { model: null, node: null, reason: "requests of the /v1 gateway name their model", why: "api", why_args: {} };
-  preview.embed = { model: EMBED, node: "node-nvidia", reason: "embeddings: the nodes of this row first, else the workers, then the rest", why: "embed", why_args: {} };
+  preview.embed = { model: null, node: "node-nvidia", reason: "embeddings go to the nodes of this row, else the workers first, then the rest", why: "embed", why_args: {} };
   return {
     keys: KEYS, system_keys: ["check", "background", "api", "embed"], channel_keys: ["voice"], priorities: ["high", "normal", "low"],
-    rows: { chat: { priority: "high", nodes: ["node-amd", "all"] }, research: { priority: "normal", nodes: ["node-amd", "node-nvidia"] }, background: { priority: "low", nodes: ["node-nvidia"] } },
+    rows: { chat: { priority: "high", nodes: ["node-amd", "node-nvidia"] }, research: { priority: "normal", nodes: ["node-amd", "node-nvidia"] }, background: { priority: "low", nodes: ["node-nvidia"] } },
     preview,
   };
 }
