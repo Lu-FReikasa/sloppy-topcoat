@@ -843,14 +843,76 @@ async def test_an_action_in_the_list_of_the_inbox_is_told_with_its_akte(
     # the filing goes with the chat, what the entry belongs to does not
     assert client.delete(f"/api/conversations/{chat}", headers=AUTH).status_code == 204
     assert (listed()["title"], listed()["summary"]) == ("Heat pump", "")
+    entry = waits(client, "proposal", action)  # the Overview says the same
+    assert entry["akte"]["id"] == str(project.id) and entry["summary"] == ""
     # it can still be decided, whatever happens to the Akte
     await store.trash_project(DEV_ADMIN_ID, project.id)
     assert (listed()["title"], listed()["summary"]) == ("Heat pump", "")
     await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
-    assert listed()["summary"] == ""
+    assert listed()["summary"] == "" == waits(client, "proposal", action)["summary"]
     assert not await inbox.sync(sm, DEV_ADMIN_ID, client.app.state.proposals)
     post(client, f"/api/agent/proposals/{action}/refuse")
     assert client.get("/api/inbox", headers=AUTH).json()["items"] == []
+
+
+@pytest.mark.parametrize("deleted", ["message", "node"])
+async def test_an_action_keeps_its_akte_when_what_tied_them_is_deleted(
+    client: TestClient, store: ProjectStore, deleted: str
+) -> None:
+    """The chat is still there, and so is the Akte."""
+    sm = client.app.state.sessionmaker
+    project = await akte(store)
+    chat, turn = await _handed_on(client, status="canceled")
+    task_id = await _task_of(client, turn)
+    action = await _restart(client, task_id)
+    if deleted == "message":
+        await TurnFilings(sm).file(DEV_ADMIN_ID, chat, turn, project.id)
+    else:
+        node = await store.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Restart")
+        async with sm() as db:
+            (await db.get(ProjectNode, node.id)).task_id = task_id
+            await db.commit()
+    await _confide(client, project.id)
+
+    def told() -> tuple[str, str, str]:
+        [item] = client.get("/api/inbox", headers=AUTH).json()["items"]
+        return item["title"], item["summary"], waits(client, "proposal", action)["summary"]
+
+    assert told() == ("Heat pump", "", "")
+    if deleted == "message":
+        async with sm() as db:
+            assert await ChatStore(db, DEV_ADMIN_ID).delete_message(chat, turn)
+            await db.commit()
+    else:
+        await store.trash_node(DEV_ADMIN_ID, node.id)
+        await store.purge_node(DEV_ADMIN_ID, node.id, confirm_title="Restart")
+    assert told() == ("Heat pump", "", "")
+    assert not await inbox.sync(sm, DEV_ADMIN_ID, client.app.state.proposals)
+
+
+async def test_an_action_follows_its_akte_and_the_turn_taken_out_of_it(
+    client: TestClient, store: ProjectStore
+) -> None:
+    sm = client.app.state.sessionmaker
+    project = await akte(store)
+    chat, turn = await _handed_on(client, status="canceled")
+    action = await _restart(client, await _task_of(client, turn))
+    await TurnFilings(sm).file(DEV_ADMIN_ID, chat, turn, project.id)
+
+    async def told(confidential: bool) -> tuple[str, str]:
+        async with sm() as db:
+            (await db.get(Project, project.id)).confidential = confidential
+            await db.commit()
+        [item] = client.get("/api/inbox", headers=AUTH).json()["items"]
+        assert not await inbox.sync(sm, DEV_ADMIN_ID, client.app.state.proposals)
+        return item["summary"], waits(client, "proposal", action)["summary"]
+
+    words = ("restarts web", "web ran out of memory")
+    assert await told(True) == ("", "")
+    assert await told(False) == words  # open again
+    assert await told(True) == ("", "")
+    await TurnFilings(sm).file(DEV_ADMIN_ID, chat, turn, None)  # like any other from then on
+    assert await told(True) == words
 
 
 async def test_nothing_of_a_deleted_akte_waits(client: TestClient, store: ProjectStore) -> None:
