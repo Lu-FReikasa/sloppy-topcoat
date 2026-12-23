@@ -549,10 +549,22 @@ async def _tree_read(
 
 async def report_marked(db: AsyncSession, user_id: uuid.UUID, report: Report) -> bool:
     """Does a report carry screen text (#456): the task that filed it ran marked or read the
-    screen, or the conversation it was asked from holds the mark? A run started from the report
-    (a revision) has its text in the prompt, so it starts marked."""
+    screen, the conversation it was asked from holds the mark, or a marked run filed one of its
+    versions (``meta["screen_read"]``: a block program's report names no task, a revision's names
+    the first one)? A run started from the report (a revision) has its text in the prompt, so it
+    starts marked."""
     if report.user_id != user_id:
         return False
+    version = await db.scalar(
+        select(ReportVersion.version)
+        .where(
+            ReportVersion.report_id == report.id,
+            ReportVersion.meta[SCOPE_KEY].as_boolean().is_(True),
+        )
+        .limit(1)
+    )
+    if version is not None:
+        return True
     if report.task_id is not None and await task_marked(db, user_id, report.task_id):
         return True
     return report.conversation_id is not None and await conversation_marked(

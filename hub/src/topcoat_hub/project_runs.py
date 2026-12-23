@@ -1821,8 +1821,8 @@ class RunService:
             log.info("project runs: the wiki was not read for an investigation", exc_info=True)
             return "", False
         excerpt = issue_investigation.wiki_excerpt(pages, text)
-        plain = [p for p in pages if p[0] not in marked]
-        return excerpt, bool(marked) and excerpt != issue_investigation.wiki_excerpt(plain, text)
+        # wiki_excerpt puts every page it quotes under its path
+        return excerpt, any(f"### {path}\n" in excerpt for path in marked)
 
     async def _previous_investigation(
         self, user_id: uuid.UUID, node_id: uuid.UUID, current: uuid.UUID

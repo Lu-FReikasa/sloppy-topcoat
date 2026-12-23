@@ -12,10 +12,12 @@ from sqlalchemy import create_engine, inspect, select
 
 from tests.conftest import AUTH, TEST_DB_URL, alembic_config
 from tests.test_agent import finish, tool, use, wait_for
+from tests.test_chat_tools import ask_with, world  # noqa: F401 - the fixture
 from tests.test_kb_tools import page
 from tests.test_screen_read_on_read import OTHER, _marked, _task_marked
 from tests.test_screen_read_results import _call, _report
 from tests.test_screen_reads import _start, a_screen_node
+from tests.test_secretary import _brief_world, _chat
 from tests.test_sheet_proposals import SONG, _add
 from tests.test_wiki import another_document, document
 from topcoat_hub import kb_proposals, screen_reads, sheet_proposals
@@ -163,6 +165,47 @@ def test_a_new_sheet_of_a_marked_writer_is_marked(client: TestClient) -> None:
     assert not _reads_sheet(client, _sheet(client))
 
 
+@pytest.mark.parametrize("marked", [True, False])
+def test_an_order_written_from_a_marked_sheet_is_marked(
+    client: TestClient,
+    world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    marked: bool,
+) -> None:
+    from topcoat_hub.agent_store import AgentStore
+    from topcoat_hub.chat_engine import answer
+    from topcoat_hub.order_brief import Prepared
+
+    reads = answer._brief_material  # _brief_world puts a stand-in in its place
+    brief = {"goal": "No extra text", "scope": "the sheet"}
+    fake, _ = _brief_world(client, monkeypatch, Prepared(brief, ()))
+    monkeypatch.setattr(answer, "_brief_material", reads)
+    agents, queued = client.app.state.agents, fake.start
+
+    async def start(user: Any, prompt: str, model: Any, **kw: Any) -> Any:
+        if not (kw.get("scope") or {}).get("read_only"):
+            return await queued(user, prompt, model, **kw)
+        async with client.app.state.sessionmaker() as db:  # the chat's reading run: read the sheet
+            task = await AgentStore(db, user.uuid).create_task(prompt, None, "chat")
+            task.status, task.summary = "done", "The sheet has no capo."
+            if marked:
+                await screen_reads.mark_task(db, user.uuid, task.id)
+            await db.commit()
+            return task
+
+    async def wait(user_id: uuid.UUID, task_id: uuid.UUID, _: float) -> Any:
+        async with client.app.state.sessionmaker() as db:
+            return await AgentStore(db, user_id).get(task_id)
+
+    monkeypatch.setattr(agents, "start", start)
+    monkeypatch.setattr(agents, "wait", wait)
+    _, events, _ = ask_with(client, _chat(client), "Remove the extra text from Hold the Line")
+    message = events[-1][1]["message"]
+    assert "No extra text" in message["content"]
+    assert message["screen_read"] is marked
+    assert fake.calls[0].get("screen_read", False) is marked
+
+
 # --- the infrastructure knowledge base -----------------------------------------------------------
 
 
@@ -267,6 +310,18 @@ def test_the_core_only_names_a_marked_page(client: TestClient) -> None:
     assert "More pages (read by name): node-a" in core
 
 
+def test_the_core_says_to_read_a_marked_rule_before_acting(client: TestClient) -> None:
+    def rule(name: str, body: str) -> str:
+        head = f"# Rule {name}\nname: {name} · kind: rule · verified: 2026-12-17 confirmed"
+        return f"{head}\n\n{body}\n"
+
+    _write(client, {"text": rule("rule-a", "Ask first.")}, {"text": rule("rule-b", "Dump first.")})
+    _change_page(client, "rule-a", rule("rule-a", "Ask first, Kontostand 12."), marked=True)
+    core = _core(client)
+    assert "- rule-a: read this rule by name before you act" in core
+    assert "Kontostand" not in core and "Dump first." in core and "More pages" not in core
+
+
 # --- the wiki ------------------------------------------------------------------------------------
 
 
@@ -332,6 +387,80 @@ def test_a_document_of_the_ablage_brings_its_mark_into_the_wiki(
         r = client.post(f"/api/wiki/ablage/{kind}/{made(marked)}", headers=AUTH)
         assert r.status_code == 201, r.text
         assert _reads_wiki(client, "wiki.read", path=r.json()["path"]) is marked
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_a_report_a_block_program_files_keeps_the_mark_of_its_run(
+    client: TestClient, marked: bool
+) -> None:
+    from types import SimpleNamespace
+
+    from topcoat_hub.blocks.service import HubBlockPorts
+    from topcoat_hub.models import Report
+
+    sm, person = client.app.state.sessionmaker, SimpleNamespace(uuid=DEV_ADMIN_ID)
+    ports = HubBlockPorts(None, None, sm, None, person)  # type: ignore[arg-type]
+    ports.screen_read = marked
+    filed = client.portal.call(ports.file_report, "What is new?", "# News\n\n## Result\n\nText.")
+
+    async def look(db: Any) -> bool:
+        report = await db.get(Report, uuid.UUID(filed))
+        return await screen_reads.report_marked(db, DEV_ADMIN_ID, report)
+
+    assert _call(client, look) is marked
+    r = client.post(f"/api/wiki/ablage/report/{filed}", headers=AUTH)
+    assert r.status_code == 201, r.text
+    assert _reads_wiki(client, "wiki.read", path=r.json()["path"]) is marked
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_a_revision_keeps_the_mark_of_its_run(client: TestClient, marked: bool) -> None:
+    from topcoat_hub import report_service
+    from topcoat_hub.agent_store import AgentStore
+    from topcoat_hub.models import Report
+
+    first = _report(client, task_id=_task(client, marked=False))
+    prompt = report_service.revision_prompt(
+        report_id=first, version=1, title="Report", language="en", body="# A", comments=[]
+    )
+
+    async def work(db: Any) -> uuid.UUID:
+        scope = {screen_reads.SCOPE_KEY: True} if marked else None
+        t = await AgentStore(db, DEV_ADMIN_ID).create_task(
+            prompt, None, "gui", application="research", scope=scope
+        )
+        t.status, t.summary = "done", "Written again."
+        return t.id
+
+    task = _call(client, work)
+    client.portal.call(
+        report_service.file_for_task, client.app.state.sessionmaker, DEV_ADMIN_ID, task
+    )
+
+    async def look(db: Any) -> tuple[int, bool]:
+        report = await db.get(Report, first)
+        return report.current_version, await screen_reads.report_marked(db, DEV_ADMIN_ID, report)
+
+    assert _call(client, look) == (2, marked)
+
+
+def test_a_marked_wiki_page_that_no_longer_fits_marks_nothing(client: TestClient) -> None:
+    """The excerpt ends at the first paragraph without room: a page that is not in it does not
+    count, also when the excerpt would go on without that page."""
+    from topcoat_hub.issue_investigation import WIKI_CHARS
+
+    def about(n: int, chars: int) -> str:
+        return f"# B{n}\n\n" + "The file `wiki_store.py` " * (4 - n) + "x" * chars + "\n"
+
+    for n, chars in ((1, WIKI_CHARS - 300), (2, 600), (3, 20)):
+        doc, _ = document(client, body=about(n, chars), task=f"B{n} Wiki")
+        if n == 2:
+            _mark_node(client, doc)
+        _take_over(client, doc)
+    text, marked = client.portal.call(
+        client.app.state.project_runs._wiki_for, DEV_ADMIN_ID, "see `wiki_store.py`"
+    )
+    assert "B1 Wiki" in text and "B2 Wiki" not in text and not marked
 
 
 def test_a_project_run_that_quotes_a_marked_wiki_page_is_marked(
