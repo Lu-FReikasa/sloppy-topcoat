@@ -93,7 +93,7 @@ def test_a_page_comes_in_the_persons_language_with_their_name_for_the_assistant(
 ) -> None:
     assert client.put("/api/ui/prefs", headers=AUTH, json={"assistant_name": "Ada"}).is_success
     listed = client.get("/api/handbook?language=de", headers=AUTH).json()["pages"]
-    assert {"view": "page.sheets", "title": "Sheets", "area": "Sheets"} in listed
+    assert {"view": "page.sheets", "title": "Sheets", "area": "Sheets", "open": 0} in listed
     page = client.get("/api/handbook/page.sheets?language=de", headers=AUTH).json()
     assert page["link"] == "#/v/sheets"
     assert page["admin"] is False

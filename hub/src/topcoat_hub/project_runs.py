@@ -38,6 +38,8 @@ from topcoat_hub import (
     claude_brief,
     clock,
     code_symbols,
+    gui_map,
+    handbook_describe,
     local_review,
     mockup,
     model_facts,
@@ -47,6 +49,7 @@ from topcoat_hub import (
     report_class,
     screen_reads,
     theme_preview,
+    topcoat_self,
     work_repo,
 )
 from topcoat_hub import project_programs as programs
@@ -170,6 +173,8 @@ OUTCOME_TEXT = {
     "review_changes": "local review: findings against the brief or the baseline (see the review)",
     "review_unclear": "local review: the run gave no clear answer (see the review)",
     "mockup_drawn": "mockup written and drawn in en and de at 1920 and 1366 (see the pictures)",
+    "handbook_open": "the code showed nothing sure about the open controls: no draft (see the "
+    "result)",
     "mockup_no_pictures": "mockup written; the workshop browser drew no pictures (see the result)",
 }
 
@@ -1517,6 +1522,10 @@ class RunService:
         if name == programs.REPAIR_PROGRAM:
             text, problems = await self._repair(user_id, task_id)
             notes += problems
+        drafted = True
+        if name == programs.HANDBOOK_PROGRAM and text:
+            text, problems, drafted = await self._handbook(user_id, task_id)
+            notes += problems
         if name in (programs.STEPS_PROGRAM, programs.PLAN_PROGRAM) and text:
             text, problems = await self._fix_in_steps(
                 user_id,
@@ -1538,6 +1547,8 @@ class RunService:
             notes += failed
             if node_id is not None:  # the next investigation of the issue finds this one
                 issue = {"node": str(node_id)}
+        elif not drafted:
+            outcome = "handbook_open"
         elif name in programs.FIX_PROGRAMS and text:
             outcome = "fix_refused" if problems else "fix_drafted"
         elif name == programs.BRIEF_PROGRAM and text:
@@ -2257,6 +2268,59 @@ class RunService:
         text, problems = await self._fix_draft(user_id, task_id, fix_steps.as_draft(out))
         done = issue_fixes.render(out.summary, out.edits, out.files) if not text else ""
         return f"{steps}\n\n{text or done}", problems
+
+    async def _handbook(
+        self, user_id: uuid.UUID, task_id: uuid.UUID
+    ) -> tuple[str, list[str], bool]:
+        """A run of ``issue_handbook``: the sentences the page of a window lacks, written from the
+        live code (handbook_describe.py), as a fix draft of that page's file. Returns the result,
+        what is wrong with it, and whether there is a draft at all."""
+        from topcoat_hub import issue_fixes
+
+        node = await self._node_of(user_id, task_id)
+        view_id = handbook_describe.view_of(run_of(node).paths()) if node is not None else None
+        view = gui_map.load(topcoat_self.PROTO_ROOT).views.get(view_id or "")
+        if node is None or self.fixes is None or view_id is None or view is None:
+            why = "the task names no window of the handbook (run.files)"
+            return why, [why], True
+        path = handbook_describe.path_of(view_id)
+
+        async def read(paths: list[str]) -> dict[str, str | None]:
+            return await self.fixes.read_live(user_id, paths)
+
+        async def search(pattern: str, where: str) -> list[str]:
+            return await self.fixes.search_live(user_id, pattern, where)
+
+        page = (await read([path])).get(path)
+        if not page or code_symbols.MASKED.search(page):
+            why = f"{path} could not be read from the workshop"
+            return why, [why], True
+        async with self._sessionmaker() as db:
+            person = await db.get(User, user_id)
+            language = (person.language if person else None) or "en"
+        said = str((node.next_iteration or {}).get("feedback") or "").strip()
+        out = await handbook_describe.describe(
+            await self._asker(user_id, node, await self._model_of(user_id, task_id)),
+            read,
+            search,
+            view,
+            page,
+            f"What a person said about an earlier draft:\n{said}" if said else "",
+        )
+        text = handbook_describe.report(out, view, language)
+        if out.text is None:
+            return text, [], False
+        draft = {
+            "summary": f"Handbook: {len(out.written)} texts for {view['en']}",
+            # from the first changed line to the last, not the whole file
+            "edits": issue_fixes.compact_edits(
+                [{"path": path, "old": page, "new": out.text}], {path: page}
+            ),
+        }
+        shown, problems = await self._fix_draft(
+            user_id, task_id, json.dumps(draft, ensure_ascii=False)
+        )
+        return f"{text}\n\n{shown}", problems, True
 
     async def _persona_figure(self, task_id: uuid.UUID) -> dict[str, Any] | None:
         """The figure a persona task gives (a ``figure`` block, persona_draft.figure_slot): in the

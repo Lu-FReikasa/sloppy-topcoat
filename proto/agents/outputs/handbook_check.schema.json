@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "topcoat:agents/outputs/handbook_check",
+  "title": "The second look at new sentences of the handbook (hub handbook_describe.py): one verdict per control",
+  "type": "object",
+  "required": ["controls"],
+  "additionalProperties": false,
+  "properties": {
+    "controls": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["key", "ok", "why"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "maxLength": 200 },
+          "ok": { "type": "boolean" },
+          "why": { "type": "string", "maxLength": 400 }
+        }
+      }
+    }
+  }
+}

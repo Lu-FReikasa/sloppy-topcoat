@@ -296,12 +296,12 @@ function areaOf(view, lang) {
 const appWindow = (view, lang) => ({ view, title: APP_VIEWS.get(view)[lang], area: areaOf(view, lang) });
 
 function handbookAnswer(path, lang) {
-  if (path === "/api/handbook") return { pages: Object.keys(HANDBOOK).map((v) => appWindow(v, lang)) };
+  if (path === "/api/handbook") return { pages: Object.keys(HANDBOOK).map((v) => ({ ...appWindow(v, lang), open: 0 })) };
   const page = HANDBOOK[path.slice("/api/handbook/".length)];
   if (!page) return undefined;
   const said = (text) => text.replaceAll("{{assistantName}}", lang === "de" ? "Assistent" : "Assistant").replace(/\{\{\w+\}\}/g, "…");
   return {
-    ...appWindow(page.view, lang), link: APP_VIEWS.get(page.view).link, admin: APP_VIEWS.get(page.view).admin, about: said(page.about[lang]), picture: null, undescribed: [],
+    ...appWindow(page.view, lang), link: APP_VIEWS.get(page.view).link, admin: APP_VIEWS.get(page.view).admin, about: said(page.about[lang]), picture: null, undescribed: [], can_describe: false, issue: null,
     groups: page.groups.map((g) => ({
       title: said(g.title[lang]),
       picture: null,
