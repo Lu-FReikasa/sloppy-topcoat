@@ -4,6 +4,8 @@
 #
 #   scripts/dev/gui-census.sh [OUT]                    default OUT: ../sloppy-topcoat-docs/gui-census/<date>
 #   scripts/dev/gui-census.sh review <OUT> [MODEL]     a local model reads every view (gui-census-review.py)
+#   scripts/dev/gui-census.sh pictures                 the pictures of the handbook pages: taken over the
+#                                                      faked hub, then stored on the live one
 #
 # Extra settings go through the environment (VIEWS, SIZES, LANGS, SHELLS, OPEN, SHOTS, CHANNEL, see the
 # .mjs). Without a hub: `cd web && npm run gui-census` (the faked hub).
@@ -15,7 +17,7 @@ host="${TOPCOAT_OVERLAY_HOST:-hub.example.lan}"
 rdir="${TOPCOAT_OVERLAY_DIR:-topcoat}"
 port="${CENSUS_PORT:-18443}"
 mode=census
-if [ "${1:-}" = review ]; then mode=review; shift; fi
+case "${1:-}" in review | pictures) mode="$1"; shift ;; esac
 out="${1:-$root/../sloppy-topcoat-docs/gui-census/$(date +%Y-%m-%d-%H%M)}"
 
 ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -N -L "$port:127.0.0.1:8443" "$host" &
@@ -28,6 +30,11 @@ export TC_TOKEN
 export BASE="https://127.0.0.1:$port"
 if [ "$mode" = review ]; then
   python "$root/scripts/dev/gui-census-review.py" "$out" ${2:+"$2"}
+elif [ "$mode" = pictures ]; then
+  cd "$root/web"
+  export CHANNEL="${CHANNEL-msedge}"
+  npm run build
+  npm run handbook-pictures
 else
   cd "$root/web"
   export CHANNEL="${CHANNEL-msedge}"

@@ -21,8 +21,22 @@ class HandbookControl(Answer):
     text: str
 
 
+class HandbookPicture(Answer):
+    """A picture of the window; its file is at ``/api/handbook/{view}/pictures/{name}``."""
+
+    name: str
+    shows: str
+    width: int
+    height: int
+    # another one for another file: part of the address, so a browser may keep the file
+    version: str
+    # false: the window has other controls now than in the picture
+    current: bool
+
+
 class HandbookGroup(Answer):
     title: str
+    picture: HandbookPicture | None
     controls: list[HandbookControl]
 
 
@@ -31,6 +45,7 @@ class HandbookPage(HandbookWindow):
     link: str | None
     admin: bool
     about: str
+    picture: HandbookPicture | None
     groups: list[HandbookGroup]
     # the names of controls nobody has described yet
     undescribed: list[str]
