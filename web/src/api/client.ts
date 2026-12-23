@@ -16,7 +16,7 @@ import type {
   TrashedSheet,
 } from "../sheets/types";
 import type { ThemeManifest } from "../desktop/theme";
-import type { AktenBoard, TurnFiling } from "../akten/types";
+import type { AktenBoard, NotedIn, TurnFiling } from "../akten/types";
 import type { InfraMapView } from "../infra/types";
 import type { WorkshopTurnResult } from "../desktop/workshop";
 import type { ProjectBatch } from "../project/types";
@@ -2560,11 +2560,19 @@ export class ApiClient {
 
   conversationAkten(
     conversationId: string,
-  ): Promise<{ filings: TurnFiling[] }> {
+  ): Promise<{ filings: TurnFiling[]; noted?: NotedIn[] }> {
     return this.request(
       "GET",
       `/api/conversations/${encodeURIComponent(conversationId)}/akten`,
     );
+  }
+
+  /** An Akte refers to a chat message as evidence, or no longer does. Any number of them may. */
+  noteMessage(conversationId: string, messageId: number, projectId: string, on: boolean): Promise<void> {
+    const at = [conversationId, String(messageId), projectId].map(encodeURIComponent);
+    return on
+      ? this.request("PUT", `/api/conversations/${at[0]}/messages/${at[1]}/noted/${at[2]}`)
+      : this.request("DELETE", `/api/conversations/${at[0]}/messages/${at[1]}/noted/${at[2]}`);
   }
 
   /** The person files one turn into an open Akte of theirs, or into none (``null``). */
@@ -3873,6 +3881,10 @@ export class ApiClient {
 
   uiBootstrap(): Promise<UiBootstrap> {
     return this.request<UiBootstrap>("GET", "/api/ui/bootstrap");
+  }
+
+  uiPrefs(): Promise<UiPrefs> {
+    return this.request<UiPrefs>("GET", "/api/ui/prefs");
   }
 
   putUiPrefs(patch: Partial<UiPrefs>): Promise<UiPrefs> {

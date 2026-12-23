@@ -91,7 +91,7 @@ def test_a_name_the_gui_does_not_have_is_not_found() -> None:
 
 def test_a_name_is_found_in_both_languages_and_with_its_count_filled_in() -> None:
     assert check("Ausführen")["places"] == check("run")["places"]
-    assert "Apply all ({{count}})" in labels(check("Apply all (3)"))
+    assert "Apply all (…)" in labels(check("Apply all (3)"))
     chat = check("Chat")
     assert chat["places"][0]["kind"] == "view" and "Tools / Werkzeuge" in chat["controls"]
 
@@ -182,3 +182,8 @@ def test_the_tool_takes_a_label_and_a_question(client: TestClient) -> None:
     assert run(label="No such button")["found"] is False
     assert run(question="Where do I confirm a sheet change? " + "x" * 120)["found"] is True
     assert "topics" in run()
+
+
+def test_a_name_with_a_gap_is_told_without_the_placeholder() -> None:
+    assert gui_map._said("{{name}} bearbeiten", "de") == "… bearbeiten"
+    assert "{{" not in gui_map._said("{{assistantName}} ({{count}})", "de")
