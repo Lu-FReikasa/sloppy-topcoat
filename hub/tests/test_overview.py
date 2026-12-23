@@ -806,6 +806,17 @@ def test_no_proposal_is_called_by_its_internal_name(lang: str) -> None:
             assert title.startswith("node-amd: ") and cap not in title
 
 
+def test_an_entry_of_the_inbox_project_is_called_by_the_shown_name() -> None:
+    def title(target: str, akte: str) -> str:
+        done = [{"op": "call", "capability": "project.node.complete"}]
+        row = SimpleNamespace(operations=done, preview=[{"call": {"target": target}}])
+        return overview_titles.change_set(row, akte, "en")
+
+    assert title("Inbox 3", "Not assigned").startswith("Not assigned 3: ")
+    # a case a person named so keeps its name
+    assert title("Inbox zero 3", "Inbox zero").startswith("Inbox zero 3: ")
+
+
 def test_a_place_to_open_is_called_a_suggestion() -> None:
     """D139 item 4: the click opens a place, so the line never says that a file is changed."""
     card = {"kind": "open_place", "capability": "files.show", "node": "node-amd", "effect": "x"}

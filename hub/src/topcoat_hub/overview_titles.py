@@ -289,9 +289,13 @@ def _number(lang: str, word: str, n: int) -> str:
     return one if n == 1 else many.format(n=n)
 
 
-def _shown(name: str | None, lang: str) -> str | None:
-    """A name a prepared call was given: the inbox project's stored title is not shown."""
-    return NOT_ASSIGNED[lang] if name in INBOX_TITLES.values() else name
+def _shown(name: str | None, lang: str, in_inbox: bool = False) -> str | None:
+    """A name a prepared call was given: the inbox project's stored title is not shown, also not in
+    front of the number of one of its entries ("Inbox 3")."""
+    for stored in INBOX_TITLES.values():
+        if name == stored or (in_inbox and name and name.startswith(f"{stored} ")):
+            return NOT_ASSIGNED[lang] + name[len(stored) :]
+    return name
 
 
 def change_set(row: Any, akte: str | None, lang: str) -> str:
@@ -305,9 +309,10 @@ def change_set(row: Any, akte: str | None, lang: str) -> str:
         text = _CALL[lang].get(str(ops[0].get("capability")))
         if text is None:
             return clip(f"{akte or _SET[lang]['akte']}: {_number(lang, 'change', 1)}")
+        target = _shown(call.get("target"), lang, akte == NOT_ASSIGNED[lang])
         return clip(
             text.format(
-                target=clip(_shown(call.get("target"), lang) or akte or _SET[lang]["akte"], 80),
+                target=clip(target or akte or _SET[lang]["akte"], 80),
                 title=quote(fields.get("title"), lang),
                 into=quote(_shown(fields.get("into"), lang), lang, 60),
                 tasks=_number(lang, "tasks", len(tasks) if isinstance(tasks, list) else 1),

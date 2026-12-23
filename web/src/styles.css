@@ -1679,6 +1679,11 @@ td.resident input.priority {
   margin: 0.75rem 0;
 }
 
+/* the longest place a note can be kept in is wider than a narrow window */
+.memory-placement select {
+  max-width: 100%;
+}
+
 .memory-filters .fact-label {
   margin-inline-end: 0.4rem;
 }
@@ -2100,6 +2105,9 @@ table.grants td.model-name {
 
 /* Knowledge base (E2-03) */
 
+.knowledge .detail-head {
+  flex-wrap: wrap;
+}
 /* the search of the notes: the button beside its field */
 .knowledge-ask {
   display: flex;
@@ -3846,6 +3854,10 @@ pre.diff {
     padding-inline: 0.35rem;
   }
 
+  .machine-table thead th {
+    white-space: normal;
+  }
+
   .machine-table .mt-track {
     width: 2.2rem;
   }
@@ -4087,6 +4099,7 @@ pre.diff {
 }
 .settings-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   min-width: 0;
 }

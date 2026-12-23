@@ -678,7 +678,8 @@ def delegated_to(text: str, titles: Mapping[str, Sequence[str]]) -> str | None:
 
 # "in meinen Notizen", "in der Akte Optane", "das Sheet zu …": the person names the place itself
 _OWN_STORE = re.compile(
-    r"\b(?:akten?|ablagen?|notiz(?:en)?|wiki|wissensbasis|sheets?|knowledge base)\b"
+    r"\b(?:akten?|ablagen?|notiz(?:en)?|wiki|handbuch|handbook|wissensbasis|sheets?"
+    r"|knowledge base)\b"
     # words of everyday English (and "Song"): the person's own only when they say so
     r"|\b(?:my|meine?[nrms]?)\s+(?:[\w-]+\s+){0,2}(?:songs?|cases?|areas?|notes?)\b"
     r"|\b(?:songs?|cases?|areas?|notes?)\b[^.?!]{0,30}\b(?:do|have) i\b|\bnotes? (?:about|on)\b"
