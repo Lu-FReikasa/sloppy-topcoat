@@ -26,7 +26,6 @@ import logging
 import re
 import struct
 import time
-from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -56,7 +55,6 @@ BACKGROUND = {
 }
 READY = {"de": "Die Antwort von eben ist da.", "en": "The answer from before is ready."}
 DETAILS = {"de": "Den Rest findest du im Chat.", "en": "You find the rest in the chat."}
-PLAYED_KEPT = 64  # the pieces of a dialogue a transcript is compared with
 SUMMARY_PIECES = 2  # the sentences of a late answer that are spoken; the rest stays in the chat
 
 # What only the agent can answer (its tools, the person's data): matches "Was steht im Projekt
@@ -249,9 +247,10 @@ Later = Callable[[str, dict[str, Any]], Awaitable[None]]
 Played = tuple[float, float, str]  # one piece at the client: (from, to, text)
 
 
-def around(times: Iterable[Played], at: float) -> list[Played]:
-    """The pieces that play around ``at`` (the client plays a little later than it is sent)."""
-    return [t for t in times if t[0] < at + 1.0 and t[1] > at - 0.5]
+def around(times: Iterable[Played], at: float, to: float = 0.0) -> list[Played]:
+    """The pieces that play around ``at``, or from there until ``to`` (the client plays a little
+    later than it is sent)."""
+    return [t for t in times if t[0] < max(at + 1.0, to) and t[1] > at - 0.5]
 
 
 class _Gone(Exception):
@@ -265,8 +264,14 @@ class Floor:
 
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     until: float = 0.0  # monotonic clock
-    # what they sent and when it plays, for a player that is never held
-    played: deque[Played] = field(default_factory=lambda: deque(maxlen=PLAYED_KEPT))
+    # what they sent and when it plays, for a player that is never held. All of a dialogue: a long
+    # answer is sent much faster than it plays, and an utterance may be read minutes later
+    played: list[Played] = field(default_factory=list)
+    queued: float = 0.0  # when the client has played the speech model's frames it got
+
+    def queue(self, seconds: float) -> None:
+        """The client got a frame of the speech model: an answer plays after it."""
+        self.queued = max(self.queued, time.monotonic()) + seconds
 
 
 @dataclass
@@ -357,7 +362,7 @@ class Handoff:
             return  # a sentence that was being voiced when the answer went to the background
         now = time.monotonic()
         # the client plays what it gets one after the other: Haru waits until all of it is heard
-        begins = max(self.played_until, self.floor.until, now)
+        begins = max(self.played_until, self.floor.until, self.floor.queued, now)
         self.played_until = begins + wav_seconds(audio)
         self._times.append((begins, self.played_until, text))
         self.floor.played.append((begins, self.played_until, text))

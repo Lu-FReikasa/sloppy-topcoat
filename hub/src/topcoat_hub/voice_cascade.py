@@ -66,6 +66,7 @@ OVERLAP_SLACK = 0.6
 # an echo arrives this long after the voice ended at most, and holds this share of its words
 ECHO_TAIL = 1.5
 ECHO_SHARE = 0.7
+LAST_SOUND = 1.0  # an utterance ends with its pause: a word in it began this long before its end
 ECHO_WORDS = 3  # fewer words are too few to tell an echo by
 ORDERS_EVERY = 3.0  # seconds between two looks for the answer of an employee
 LAST_WORD_SECONDS = 2.0  # for the stop and the diagnostics when a talk ends
@@ -297,11 +298,12 @@ def part_of(text: str, piece: str) -> bool:
 
 def heard_back(text: str, began: float, ended: float, played: Iterable[Played]) -> bool:
     """:func:`echo_of` and :func:`part_of` for the route ``hold``. Its transcripts may be read when
-    the next answer plays already, so only what played while the words were heard counts."""
+    the next answer plays already, so only what played while the words were heard counts. One or two
+    words may be all that was read of several sentences, so they are looked for in all of them."""
     times = list(played)
     if echo_of(text, [t for start, end, t in times if start < ended and end > began - ECHO_TAIL]):
         return True
-    now = around(times, began)
+    now = around(times, began, ended - LAST_SOUND)
     playing = began < max((end for _, end, _ in now), default=began)
     return playing and part_of(text, " ".join(t for _, _, t in now))
 
