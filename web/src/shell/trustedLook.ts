@@ -29,7 +29,7 @@ type Rgb = readonly number[];
 export function lookCss(look: TrustedLook): string {
   const radius = `${look.corner}px`;
   return `${colours(look.palette)}
-.trusted, .trusted button, .trusted a.button, .trusted input, .trusted textarea, .trusted fieldset { border-radius: ${radius}; }
+.trusted, .trusted button, .trusted a.button, .trusted input, .trusted select, .trusted textarea, .trusted fieldset { border-radius: ${radius}; }
 .trusted { font-family: ${look.mono ? "monospace, monospace" : "system-ui, sans-serif"}; }`;
 }
 
