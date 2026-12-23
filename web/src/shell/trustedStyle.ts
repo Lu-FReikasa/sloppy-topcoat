@@ -488,14 +488,19 @@ export const TRUSTED_CSS = `
   width: 100%;
   margin: 0.5rem 0;
   border-collapse: collapse;
+  overflow-wrap: break-word; /* a column is never narrower than its longest word */
 }
 .trusted table.grants th,
 .trusted table.grants td {
   padding: 0.3rem 0.4rem;
   text-align: start;
 }
-/* a narrow card: application, action and grant below each other over the whole width */
-@container (max-width: 30rem) {
+/* the longest grant is read in full, in typewriter letters too */
+.trusted table.grants th:last-child {
+  width: 19rem;
+}
+/* no room for the three beside each other: application, action and grant below each other */
+@container (max-width: 40rem) {
   .trusted table.grants,
   .trusted table.grants tbody,
   .trusted table.grants tr,
