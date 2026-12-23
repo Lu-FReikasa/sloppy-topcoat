@@ -3386,6 +3386,18 @@ def _scope_pairs(available: Iterable[dict[str, Any]]) -> set[tuple[uuid.UUID, st
     return pairs
 
 
+async def _server_tools(state: Any, user: CurrentUser, turn: Turn) -> list[dict[str, Any]]:
+    """What the look at every server may use: the person's grants, in the servers this chat may
+    look at. The chat's own tool groups leave the machines to Verwaltung (D149); this one fixed
+    look is part of what Topcoat says about itself, so it needs the group ``topcoat`` only."""
+    scope = tool_groups.clean_scope(turn.scope)
+    groups = (scope or {}).get("groups")
+    if scope is not None and groups is not None and "topcoat" in groups:
+        scope = {**scope, "groups": [*groups, "host", "monitors"]}
+    caller = replace(Caller.of(user, "agent"), application=turn.application)
+    return tool_groups.apply_scope(await state.agents.tools.available(caller), scope)
+
+
 async def asks_for_servers(request: Request, user: CurrentUser, turn: Turn, tools: str) -> bool:
     """Is this the plain question whether all servers are fine, in a chat that may look at them?
     The hub's own look answers it (servers_check.py): no run of Verwaltung, no deciding model."""
@@ -3398,19 +3410,15 @@ async def asks_for_servers(request: Request, user: CurrentUser, turn: Turn, tool
         or not servers_check.asks(turn.last_user_text)
     ):
         return False
-    caller = replace(Caller.of(user, "agent"), application=turn.application)
-    available = tool_groups.apply_scope(await state.agents.tools.available(caller), turn.scope)
+    available = await _server_tools(state, user, turn)
     if all(t["capability"] != servers_check.HEALTH for t in available):
         return False
-    if chat_tools.names_a_node(turn.last_user_text, await _machines(state, available)):
-        return False
-    turn.decide_available = tuple(available)
-    return True
+    return not chat_tools.names_a_node(turn.last_user_text, await _machines(state, available))
 
 
 async def _servers_text(state: Any, user: CurrentUser, turn: Turn, caller: Caller) -> str:
     """The look at every server of the chat's scope, as the verdict the model words."""
-    available = list(turn.decide_available)
+    available = await _server_tools(state, user, turn)
 
     async def read(node_id: uuid.UUID, capability: str, args: dict[str, Any]) -> dict[str, Any]:
         found: dict[str, Any] = await state.agents.tools.invoke(caller, node_id, capability, args)

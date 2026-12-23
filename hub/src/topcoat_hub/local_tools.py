@@ -71,7 +71,7 @@ def definitions(keys: set[str]) -> list[dict[str, Any]]:
                 },
             )
         )
-    if "host" in keys:
+    if keys & {"host", "topcoat"}:
         out.append(
             _function(
                 SERVERS,
@@ -81,6 +81,7 @@ def definitions(keys: set[str]) -> list[dict[str, Any]]:
                 {},
             )
         )
+    if "host" in keys:
         out.append(
             _function(
                 LAB_DIGEST,
