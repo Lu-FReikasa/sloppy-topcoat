@@ -494,18 +494,6 @@ label + .project-actions {
   padding-top: 0.5rem;
 }
 
-.project-scope table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.project-scope th,
-.project-scope td {
-  text-align: left;
-  padding: 0.3rem 0.4rem;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
-}
-
 .project-error {
   color: #c0392b;
 }
