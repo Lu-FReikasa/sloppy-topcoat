@@ -391,6 +391,38 @@ class OrderStore:
         stmt = select(Order).where(Order.user_id == self.user_id, Order.id == order_id)
         return await self.db.scalar(stmt.with_for_update() if lock else stmt)
 
+    async def reports_since(
+        self, conversation_id: uuid.UUID, since: datetime
+    ) -> list[tuple[datetime, str]]:
+        """What finished orders reported into the conversation after ``since``: (when, the text of
+        the message). One whose message is not written yet is left for the next look."""
+        out: list[tuple[datetime, str]] = []
+        for at in await self.db.scalars(
+            select(Order.reported_at)
+            .where(
+                Order.user_id == self.user_id,
+                Order.conversation_id == conversation_id,
+                Order.reported_at > since,
+            )
+            .order_by(Order.reported_at)
+        ):
+            text = await self.db.scalar(
+                select(Message.content)
+                .where(
+                    Message.user_id == self.user_id,
+                    Message.conversation_id == conversation_id,
+                    Message.role == "assistant",
+                    Message.model.is_(None),  # the hub wrote it, it is no answer of the chat
+                    Message.created_at >= at,
+                )
+                .order_by(Message.id)
+                .limit(1)
+            )
+            if at is None or text is None:
+                break
+            out.append((at, text))
+        return out
+
     async def of_message(self, message_id: uuid.UUID) -> Order | None:
         return await self.db.scalar(
             select(Order).where(Order.user_id == self.user_id, Order.message_id == message_id)

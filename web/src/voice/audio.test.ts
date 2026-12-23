@@ -43,7 +43,16 @@ class FakeContext {
   destination = {} as AudioNode;
   starts: { at: number; first: number; length: number }[] = [];
   decodes: ((b: AudioBuffer) => void)[] = [];
+  running = true;
   constructor(readonly rate?: number) {}
+
+  async suspend(): Promise<void> {
+    this.running = false;
+  }
+
+  async resume(): Promise<void> {
+    this.running = true;
+  }
 
   createBuffer(channels: number, length: number, rate: number): AudioBuffer {
     const data = Array.from({ length: channels }, () => new Float32Array(length));
@@ -100,6 +109,21 @@ describe("the loudspeaker", () => {
     expect(ctx!.rate).toBe(24000); // the context runs at the model's rate: nothing is resampled
     expect(ctx!.starts.map((s) => s.at)).toEqual([PLAY_LEAD_S, PLAY_LEAD_S + 0.08]);
     expect(player.takeStats()).toEqual({ frames: 2, underruns: 0, gapMaxMs: 0 });
+  });
+
+  it("holds what plays and lets it go on; after a stop the next answer is heard", async () => {
+    let ctx: FakeContext | null = null;
+    const player = new WebPlayer((rate) => (ctx = new FakeContext(rate)) as unknown as PlayerContext);
+    player.pause(); // nothing played yet: nothing to hold
+    void player.play(testWav(80, 0.3, 24000));
+    await settle();
+    player.pause();
+    expect(ctx!.running).toBe(false);
+    player.resume();
+    expect(ctx!.running).toBe(true);
+    player.pause();
+    player.stop();
+    expect(ctx!.running).toBe(true);
   });
 
   it("counts a frame that came after the audio ran dry, and starts it ahead again", async () => {

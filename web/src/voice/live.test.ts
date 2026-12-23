@@ -91,6 +91,46 @@ describe("live mode", () => {
     expect(link.lives[0]!.ended).toBe("cancelled");
   });
 
+  it("holds, goes on with or drops the answer when the hub says so", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const { link, player, talk } = setup();
+      talk.start();
+      await vi.advanceTimersByTimeAsync(0);
+      link.frame("Der Termin ist morgen.", testWav(2000, 0.5));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(talk.state.speaker).toBe("assistant");
+      link.playback("pause");
+      expect(player.paused).toBe(true);
+      expect(talk.state.speaker).toBeNull();
+      await vi.advanceTimersByTimeAsync(3000);
+      link.playback("resume"); // it was only an echo: the second half is heard now
+      expect(player.paused).toBe(false);
+      expect(player.stops).toBe(0);
+      expect(talk.state.speaker).toBe("assistant");
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(talk.state.speaker).toBeNull();
+      link.playback("pause");
+      link.playback("stop"); // it was the person
+      expect(player.stops).toBe(1);
+      expect(player.paused).toBe(false);
+      talk.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets the loudspeaker go when the connection drops while it is held", async () => {
+    const { link, player, talk } = setup();
+    talk.start();
+    await settle();
+    link.playback("pause");
+    link.lives[0]!.handlers.onEnded(new VoiceError("closed", "the connection to the hub ended"));
+    expect(talk.state.state).toBe("off");
+    expect(player.paused).toBe(false); // else the next talk is silent
+    talk.dispose();
+  });
+
   it("plays the agent's answer like the model's voice and keeps how it went until it ends (#253)", async () => {
     const { link, player, talk } = setup();
     talk.start();
