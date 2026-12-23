@@ -89,7 +89,7 @@ async def test_what_is_known_for_long_is_no_news_and_what_is_new_is() -> None:
     digests = [SimpleNamespace(findings=[{"fingerprint": unit, "first_seen": old}])]
     known = servers_check.known_since(digests, NOW)
     said = servers_check.text(found, known, [], [])
-    assert said.startswith("VERDICT: 1 new thing(s)")
+    assert "servers look normal; 1 new thing(s) need a look, on " in said
     assert '"Scan"' in said and "x.service" not in said and "unchanged, no alarm: 1 issue" in said
     # the person asks which ones
     said = servers_check.text(found, known, [], [], details=True)
@@ -102,8 +102,13 @@ async def test_what_is_known_for_long_is_no_news_and_what_is_new_is() -> None:
 async def test_a_server_that_does_not_answer_is_never_normal() -> None:
     found = await servers_check.look(TOOLS, reads([], broken="tools-b"))
     said = servers_check.text(found, {}, [], [])
-    assert said.startswith("VERDICT: 1 new") and "tools-b: could not be read" in said
-    assert "VERDICT: 1 new" in servers_check.text([], {}, [], ["tools-c"])
+    assert (
+        "; 1 new thing(s) need a look, on tools-b." in said and "tools-b: could not be read" in said
+    )
+    alone = servers_check.text([], {}, [], ["tools-c"])
+    assert alone.startswith("VERDICT: 0 of 1 servers look normal; 1 new thing(s)")
+    calm = [servers_check.Server("tools-a"), servers_check.Server("tools-b", problem="timeout")]
+    assert servers_check.text(calm, {}, [], []).startswith("VERDICT: 1 of 2 servers look normal;")
     # a machine asleep by its own rule is no fault
     fine = await servers_check.look(TOOLS, reads([]))
     said = servers_check.text(fine, {}, ["tools-c"], [])
