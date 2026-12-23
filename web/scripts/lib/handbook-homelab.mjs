@@ -1,6 +1,7 @@
 // The invented home lab in the pictures of the handbook pages: a network with its switch and access
 // point, builds of Topcoat, the files of a machine. The nodes and their models are those of the README
-// (readme-data.mjs); the shapes are those of infra_map.build, releases.build_view and files.list/read.
+// (readme-data.mjs); the shapes are those of infra_map.build, releases.build_view, files.list/read and the
+// inventory.
 
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
@@ -67,6 +68,33 @@ function releases() {
 
 const LOG = "/srv/logs/backup";
 
+/** The nodes whose pages are open in the pictures: one with models, one that looks things up. */
+export const COMPUTE_ID = uuid(1);
+export const TOOLS_ID = uuid(3);
+
+const CAPABILITIES = ["docker.ps", "docker.logs", "compose.logs", "disk.usage", "files.list", "files.read"];
+
+function nodeDetail(node, config) {
+  return {
+    ...node, events: [], benchmarks: [], config_hash: hash("c0"),
+    update: { channel: "stable", available: node.agent_version, newer: false, capable: true, updater: "ok", action_allowed: true, updater_version: node.agent_version },
+    config: { roles: node.roles, allowed_actions: node.allowed_actions, capabilities: [], residents: [], ...config },
+  };
+}
+
+/** What runs on the machine of the tools node. */
+function inventory(node) {
+  const container = (name, project) => ({ kind: "container", name, state: "running", detail: { image: `example/${name}:1`, compose_project: project } });
+  const containers = [container("photos", "photos"), container("photos-db", "photos"), container("reverse-proxy", "proxy")];
+  return {
+    node: { id: node.id, name: node.name }, online: true, status: "ok", error: null, attempted_at: ago(0), collected_at: ago(0), age_seconds: 40, stale: false, current: true,
+    sections: { containers: { state: "ok", error: null }, services: { state: "ok", error: null } }, host: { os: "Linux" }, containers,
+    compose: [["photos", 2], ["proxy", 1]].map(([name, count]) => ({ kind: "compose", name, state: "running", services: count, running: count })),
+    services: ["backup.timer", "docker.service"].map((name) => ({ kind: "service", name, state: "active", detail: {} })),
+    can: { read: ["compose.logs", "docker.logs"], change: ["compose.restart", "docker.restart"] },
+  };
+}
+
 /** The answers the pages of the home lab ask for in one language; `nodes`: the README's. */
 export function homelabIn(lang, nodes) {
   const say = WORDS[lang];
@@ -76,10 +104,20 @@ export function homelabIn(lang, nodes) {
       ? { allowed_actions: [], capabilities: ["docker.ps", "files.list", "files.read", "files.search"] }
       : { allowed_actions: ["models.load", "models.unload", "models.delete", "models.send", "models.receive"] }),
   }));
-  const files = `/api/nodes/${uuid(3)}/capabilities`;
+  const files = `/api/nodes/${TOOLS_ID}/capabilities`;
   const at = (i) => `2026-03-14 02:${String(i * 3).padStart(2, "0")}:07`;
+  const [compute, , tools] = lab;
   return {
     "/api/nodes": lab,
+    [`/api/nodes/${COMPUTE_ID}`]: nodeDetail(compute, { residents: [{ model: compute.loaded[0].name, priority: 80, auto_reload: true }], runner: { type: "llamaserver", backend: "auto" } }),
+    [`/api/nodes/${TOOLS_ID}`]: nodeDetail(tools, { capabilities: CAPABILITIES, tools: { read_roots: [LOG], docker_host: "unix:///run/topcoat-readproxy/docker.sock" } }),
+    [`/api/nodes/${TOOLS_ID}/capabilities`]: {
+      node: { id: TOOLS_ID, name: tools.name, roles: tools.roles }, enabled: CAPABILITIES, usable: CAPABILITIES, grants: [],
+      offered: CAPABILITIES.map((name) => ({ name, description: name, read_only: true, input_schema: { type: "object", properties: {} } })),
+    },
+    [`/api/nodes/${TOOLS_ID}/grants`]: [],
+    "/api/tool-calls": [],
+    "/api/inventory": { nodes: [inventory(tools)], stale_after_seconds: 900 },
     "/api/infra-map": map(say),
     "/api/infra-map/refresh": map(say),
     "/api/pairing-codes": { code: "EXAMPLE-CODE", expires_at: ago(-0.25), hub_url: "https://hub.example.lan", ca_fingerprint: hash("5c") },
