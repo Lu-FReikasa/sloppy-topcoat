@@ -4379,7 +4379,12 @@
       "open": "Open this window",
       "comes": "Comes with Topcoat and fits the version you use.",
       "admin": "Only admins see this window.",
-      "undescribed": "Not described yet ({{count}})"
+      "undescribed": "Not described yet ({{count}})",
+      "picture": {
+        "open": "Show the picture large: {{shows}}",
+        "old": "The picture is from an earlier version of this window.",
+        "missing": "The picture could not be loaded."
+      }
     }
   },
   "client": {

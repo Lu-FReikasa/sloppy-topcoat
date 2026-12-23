@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { mockFetch } from "../test/mockFetch";
 import type { WikiPage as Page, WikiPageDetail } from "../types";
@@ -214,7 +214,8 @@ describe("WikiPage", () => {
           link: "#/v/sheets",
           admin: false,
           about: "Deine Akkordblätter.",
-          groups: [{ title: "Papierkorb", controls: [{ key: "k", name: "Zurücklegen", text: "Bringt das Sheet zurück." }] }],
+          picture: null,
+          groups: [{ title: "Papierkorb", picture: null, controls: [{ key: "k", name: "Zurücklegen", text: "Bringt das Sheet zurück." }] }],
           undescribed: ["Neu"],
         },
       },
@@ -226,5 +227,42 @@ describe("WikiPage", () => {
     expect(within(open).getByRole("link", { name: "Dieses Fenster öffnen" }).getAttribute("href")).toBe("#/v/sheets");
     expect(open.textContent).toContain("Noch nicht beschrieben (1)");
     expect(mock.calls.some((c) => c.url.startsWith("/api/wiki/pages/"))).toBe(false);
+  });
+
+  it("shows the pictures of a window with what they show, says when one is old, and opens it large", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:picture");
+    URL.revokeObjectURL = vi.fn();
+    const picture = { name: "library", shows: "Die Liste deiner Songs.", width: 1680, height: 999, version: "ab12", current: true };
+    const mock = show(
+      {
+        ...APP,
+        "GET /api/handbook/page.sheets?language=de": {
+          ...SHEETS,
+          link: "#/v/sheets",
+          admin: false,
+          about: "Deine Akkordblätter.",
+          picture,
+          groups: [
+            {
+              title: "Papierkorb",
+              picture: { ...picture, name: "trash", shows: "Der Papierkorb.", current: false },
+              controls: [{ key: "k", name: "Zurücklegen", text: "Bringt das Sheet zurück." }],
+            },
+          ],
+          undescribed: [],
+        },
+        "GET /api/handbook/page.sheets/pictures/library?language=de&version=ab12": "file",
+      },
+      "app:page.sheets",
+    );
+    const open = await screen.findByTestId("wiki-app");
+    // one file is there, the other cannot be loaded: the rest of the page stands
+    const large = await within(open).findByRole("button", { name: "Bild groß zeigen: Die Liste deiner Songs." });
+    await waitFor(() => expect((large as HTMLButtonElement).disabled).toBe(false));
+    expect(await within(open).findByText("Das Bild konnte nicht geladen werden.")).toBeTruthy();
+    expect(open.textContent).not.toContain("früheren Version");
+    expect(mock.calls.some((c) => c.url.includes("/pictures/trash?"))).toBe(true);
+    fireEvent.click(large);
+    expect(within(screen.getByRole("dialog")).getByRole("img", { name: "Die Liste deiner Songs." }).getAttribute("src")).toBe("blob:picture");
   });
 });

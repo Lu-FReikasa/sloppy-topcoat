@@ -260,6 +260,16 @@ When a control is renamed or added, nothing turns red: its sentence is hidden an
 yet" until the text is checked and its `label` renewed. `hub/tests/test_handbook.py` fails when a page describes a
 control or a window that no longer exists.
 
+A page or a group may name a `picture` (`name` and what it `shows`). How to reach it stands under the same name in
+`web/scripts/lib/handbook-shots.mjs`, the invented data in `handbook-data.mjs`. The files are not in git; after a deploy
+that changed a described window, take them and store them on the hub:
+
+    cd web && npm run build && npm run handbook-pictures        # only writes them to web/handbook-pictures/
+    scripts/dev/gui-census.sh pictures                          # and stores them on the hub, over ssh
+
+A hub without pictures shows the pages without them. The page notices new, gone and renamed controls and says that a
+picture is old; a change of looks alone shows only after taking it again. The clock stands still while they are taken.
+
 ## Overlay deploy (a short loop to a running hub)
 
 Building an image, moving it and recreating the hub takes the better part of an hour. For a hobby hub

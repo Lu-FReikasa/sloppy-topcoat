@@ -699,6 +699,8 @@
         {"key":"wiki.search","kind":"field","en":"Search pages","de":"Seiten suchen"},
         {"key":"wiki.app.folder","kind":"button","en":"The app","de":"Die Oberfläche"},
         {"key":"wiki.app.open","kind":"link","en":"Open this window","de":"Dieses Fenster öffnen"},
+        {"key":"wiki.app.picture.open","kind":"button","en":"Show the picture large: {{shows}}","de":"Bild groß zeigen: {{shows}}"},
+        {"key":"images.close","kind":"button","en":"Close","de":"Schließen"},
         {"key":"wiki.app.undescribed","kind":"section","en":"Not described yet ({{count}})","de":"Noch nicht beschrieben ({{count}})"},
         {"key":"wiki.onThisPage","kind":"section","en":"On this page","de":"Auf dieser Seite"},
         {"key":"wiki.order","kind":"button","en":"Folder and categories","de":"Ordner und Kategorien"},
