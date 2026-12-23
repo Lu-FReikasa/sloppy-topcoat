@@ -34,7 +34,7 @@
             "de": "Verbundenes externes Repo"
           },
           "en": "The external repository this one is published to and updated from. Name that one to the assistant, and it works in this local one. \"none\" cuts the connection; no file changes.",
-          "de": "Das externe Repository, in das dieses veröffentlicht und von dem es aktualisiert wird. Nennst du dem Assistenten jenes, arbeitet er in diesem lokalen. „keins“ trennt beide; keine Datei ändert sich."
+          "de": "Das externe Repository, in das dieses veröffentlicht und von dem es aktualisiert wird. Nennst du dem Assistenten das externe, arbeitet er in diesem lokalen. „keins“ trennt beide; keine Datei ändert sich."
         },
         {
           "key": "repos.showBranches",
@@ -69,8 +69,8 @@
             "en": "Publish to {{name}}",
             "de": "Nach {{name}} veröffentlichen"
           },
-          "en": "Pushes this branch to the connected repository, after a question. It is refused if the branch there has commits that are missing here. The access token needs write access.",
-          "de": "Pusht diesen Branch nach einer Rückfrage in das verbundene Repository. Das wird abgelehnt, wenn der Branch dort Commits hat, die hier fehlen. Das Zugriffstoken braucht Schreibrecht."
+          "en": "Pushes this branch, the default branch too, to the connected repository after a question. Refused if the branch there has commits that are missing here. The access token needs write access.",
+          "de": "Pusht diesen Branch, auch den Standard-Branch, nach einer Rückfrage in das verbundene Repository. Das wird abgelehnt, wenn der Branch dort Commits hat, die hier fehlen. Das Zugriffstoken braucht Schreibrecht."
         },
         {
           "key": "repos.newBranch",
@@ -105,8 +105,8 @@
             "en": "Remove",
             "de": "Entfernen"
           },
-          "en": "Asks first. A local repository is then deleted on its node for good, with everything not published. An external one only leaves this list; its local clones stay.",
-          "de": "Fragt zuerst nach. Ein lokales Repository wird dann auf seinem Node endgültig gelöscht, samt allem, was nicht veröffentlicht ist. Ein externes verschwindet nur aus dieser Liste; seine lokalen Klone bleiben."
+          "en": "Asks first. A local repository is then deleted on its node for good, with everything not published. An external one only leaves this list; its local clones stay, but no longer connected.",
+          "de": "Fragt zuerst nach. Ein lokales Repository wird dann auf seinem Node endgültig gelöscht, samt allem, was nicht veröffentlicht ist. Ein externes verschwindet nur aus dieser Liste; seine lokalen Klone bleiben, sind dann aber nicht mehr verbunden."
         }
       ]
     },
@@ -200,8 +200,8 @@
             "en": "Create local clone",
             "de": "Lokalen Klon anlegen"
           },
-          "en": "Asks for a name and then makes a copy in the workshop. In that copy the assistant can edit and test. The button is there only if a development node can hold local repositories.",
-          "de": "Fragt nach einem Namen und legt dann eine Kopie in der Werkstatt an. In ihr kann der Assistent bearbeiten und testen. Den Knopf gibt es nur, wenn ein Entwicklungs-Node lokale Repositories aufnehmen kann."
+          "en": "Asks for a name, and for the node if there are several, then makes a copy in the workshop, where the assistant can edit and test. Shown only if a development node can hold local repositories.",
+          "de": "Fragt nach einem Namen und, wenn es mehrere gibt, nach dem Node und legt dann eine Kopie in der Werkstatt an. In ihr kann der Assistent bearbeiten und testen. Den Knopf gibt es nur, wenn ein Entwicklungs-Node lokale Repositories aufnehmen kann."
         },
         {
           "key": "repos.cloneName",
@@ -218,8 +218,8 @@
             "en": "Clone",
             "de": "Klonen"
           },
-          "en": "Copies the repository with all its branches to the development node and connects the two. Name the external one to the assistant, and it works in the copy from then on.",
-          "de": "Kopiert das Repository mit allen Branches auf den Entwicklungs-Node und verbindet beide. Nennst du dem Assistenten das externe, arbeitet er ab dann in der Kopie."
+          "en": "Copies the repository with all its branches to the development node and connects the two. Name the external one to the assistant, and it works in the copy; with several copies, in the first by name.",
+          "de": "Kopiert das Repository mit allen Branches auf den Entwicklungs-Node und verbindet beide. Nennst du dem Assistenten das externe, arbeitet er in der Kopie; bei mehreren Kopien in der, die dem Namen nach die erste ist."
         },
         {
           "key": "repos.refresh",
@@ -227,8 +227,8 @@
             "en": "Check again",
             "de": "Neu prüfen"
           },
-          "en": "Asks GitHub for the current state: the default branch, the branches and the open pull requests. That changes nothing there.",
-          "de": "Fragt bei GitHub den aktuellen Stand ab: den Standard-Branch, die Branches und die offenen Pull Requests. Dort ändert sich dadurch nichts."
+          "en": "Asks GitHub for the current state: the default branch, the branches and the open pull requests. It counts up to 100 branches and 30 pull requests. That changes nothing on GitHub.",
+          "de": "Fragt bei GitHub den aktuellen Stand ab: den Standard-Branch, die Branches und die offenen Pull Requests. Gezählt werden höchstens 100 Branches und 30 Pull Requests. Bei GitHub ändert sich dadurch nichts."
         },
         {
           "key": "repos.push",

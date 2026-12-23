@@ -1,8 +1,8 @@
 {
   "view": "page.workshop",
   "about": {
-    "en": "What the assistant has changed in the workshop, for each repository. The workshop is a folder on a development node with a working copy of each repository. Here you look at a change, test it, throw it away or send it out. Repositories that are only read show fewer buttons. The assistant takes most of these steps by itself while it works; nothing goes to GitHub without your yes.",
-    "de": "Was der Assistent in der Werkstatt geändert hat, für jedes Repository. Die Werkstatt ist ein Ordner auf einem Entwicklungs-Node mit einer Arbeitskopie jedes Repositorys. Hier siehst du dir eine Änderung an, testest sie, verwirfst sie oder schickst sie ab. Bei Repositories, die nur gelesen werden, gibt es weniger Knöpfe. Die meisten dieser Schritte macht der Assistent bei der Arbeit selbst; an GitHub geht nichts ohne dein Ja."
+    "en": "What the assistant has changed in the workshop, for each repository. The workshop is a folder on a development node with a working copy of each repository. Here you look at a change, test it, throw it away or send it out. Repositories that are only read show fewer buttons; if one has a local clone, they work on the clone. The assistant takes most of these steps by itself while it works; nothing goes to GitHub without your yes.",
+    "de": "Was der Assistent in der Werkstatt geändert hat, für jedes Repository. Die Werkstatt ist ein Ordner auf einem Entwicklungs-Node mit einer Arbeitskopie jedes Repositorys. Hier siehst du dir eine Änderung an, testest sie, verwirfst sie oder schickst sie ab. Bei Repositories, die nur gelesen werden, gibt es weniger Knöpfe; hat so eines einen lokalen Klon, wirken sie auf den Klon. Die meisten dieser Schritte macht der Assistent bei der Arbeit selbst; an GitHub geht nichts ohne dein Ja."
   },
   "picture": {
     "name": "change",
@@ -24,8 +24,8 @@
             "en": "Dev node",
             "de": "Dev-Node"
           },
-          "en": "The development node whose workshop the buttons below use. A local repository lives on one node; on any other its steps are refused.",
-          "de": "Der Entwicklungs-Node, dessen Werkstatt die Knöpfe darunter benutzen. Ein lokales Repository liegt auf einem Node; auf jedem anderen werden seine Schritte abgelehnt."
+          "en": "The development node the buttons below use. Only \"Show the change\" takes the first connected one that can push. A local repository lives on one node; any other refuses its steps.",
+          "de": "Der Entwicklungs-Node, den die Knöpfe darunter benutzen. Nur „Änderung zeigen“ nimmt den ersten verbundenen, der pushen kann. Ein lokales Repository liegt auf einem Node; jeder andere lehnt seine Schritte ab."
         },
         {
           "key": "workshop.sync",
@@ -95,7 +95,7 @@
             "de": "Prüfen und pushen …"
           },
           "en": "Asks for a message and shows the change before anything is sent. It goes to a branch \"topcoat/…\": on GitHub, or for a local repository in the workshop itself.",
-          "de": "Fragt nach einer Nachricht und zeigt die Änderung, bevor etwas abgeht. Sie kommt auf einen Branch „topcoat/…“: bei GitHub oder, bei einem lokalen Repository, in der Werkstatt selbst."
+          "de": "Fragt nach einer Nachricht und zeigt die Änderung, bevor etwas abgeschickt wird. Sie kommt auf einen Branch „topcoat/…“: bei GitHub oder, bei einem lokalen Repository, in der Werkstatt selbst."
         },
         {
           "key": "repos.pushMessage",
@@ -147,8 +147,8 @@
             "en": "Kept builds",
             "de": "Gespeicherte Builds"
           },
-          "en": "Lists the newest 20 builds of the node kept in the workshop, with folder, size and checksum. They are unsigned; to use one, copy it to your PC and sign it there.",
-          "de": "Zeigt die neuesten 20 Builds des Nodes in der Werkstatt, mit Ordner, Größe und Prüfsumme. Sie sind unsigniert; um einen zu benutzen, kopier ihn auf deinen PC und signier ihn dort."
+          "en": "Lists the newest 20 builds of the node kept in the workshop, with folder, size and the start of the checksum. They are unsigned; to use one, copy it to your PC and sign it there.",
+          "de": "Zeigt die neuesten 20 Builds des Nodes in der Werkstatt, mit Ordner, Größe und dem Anfang der Prüfsumme. Sie sind unsigniert; um einen zu benutzen, kopier ihn auf deinen PC und signier ihn dort."
         }
       ]
     }
