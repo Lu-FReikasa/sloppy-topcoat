@@ -401,6 +401,31 @@ def test_where_a_run_works_decides_whether_it_waits(client: TestClient, world, m
     assert not client.portal.call(waited, "node-amd", False)
 
 
+def test_a_question_that_ends_during_the_look_does_not_send_the_run_away(
+    client: TestClient, world, monkeypatch
+) -> None:
+    """The node was full when the row was looked at and free a moment later."""
+    from topcoat_hub import model_resolver, node_chain
+
+    gateway = client.app.state.gateway
+    put_rows(client, project={"models": ["big", "small"], "nodes": ["node-amd", "node-laptop"]})
+    monkeypatch.setattr(model_resolver, "SIDE_WORK_PAUSE", 0.01)
+    key = gateway._track("node-amd", "big", "place")
+    monkeypatch.setattr(
+        gateway, "_has_room", lambda c: c.name != "node-amd" or key not in gateway._busy
+    )
+    pick = node_chain.pick
+
+    async def ends_meanwhile(*args: Any, **kwargs: Any) -> Any:
+        got = await pick(*args, **kwargs)
+        if key in gateway._busy:
+            gateway._untrack(key)
+        return got
+
+    monkeypatch.setattr(node_chain, "pick", ends_meanwhile)
+    assert resolve(client, "agent", application="project").node == "node-amd"
+
+
 def test_a_stopped_wait_ends_at_once_and_a_continued_run_waits_again(
     client: TestClient, world, monkeypatch
 ) -> None:
