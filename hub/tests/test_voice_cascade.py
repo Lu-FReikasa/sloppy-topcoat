@@ -16,6 +16,7 @@ from tests.fakenode import msg, online_node
 from tests.policy_helpers import use_model_everywhere
 from tests.test_voice import AUTH, LOUD, QUIET, eventually, opened, voice_node
 from tests.test_wake import FakeWake
+from tests.users import make_user
 from topcoat_hub import voice_cascade
 from topcoat_hub.api import node as node_api
 from topcoat_hub.chat_store import ChatStore
@@ -530,6 +531,30 @@ def test_a_talk_wakes_the_sleeping_node_that_listens_and_speaks(
         second.handshake()
         second.serve()
         assert "error" not in messages_until(ws, "live_ready")[-1]
+
+
+def test_a_node_that_does_not_wake_ends_the_start_and_only_its_people_hear_its_name(
+    cascade: TestClient, connect: Any, clean_db: str
+) -> None:
+    cascade.app.state.settings.wake_timeout_seconds = 1  # type: ignore[attr-defined]
+    cascade.app.state.wake = wake = FakeWake()  # type: ignore[attr-defined]
+    voice_node(cascade, connect).close()
+
+    def asleep() -> None:
+        assert cascade.get("/api/voice", headers=AUTH).json()["asleep"] == node_name(cascade)
+
+    eventually(asleep)
+    _, stranger = make_user(clean_db, "bob")  # may use no node: nothing to ask, nothing named
+    status = cascade.get("/api/voice", headers=stranger).json()
+    assert status["asleep"] is None and status["dialogue"] is False
+    conv = cascade.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(cascade) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+        began = time.monotonic()
+        ws.send_text(json.dumps(live))
+        assert messages_until(ws, "live_ended")[-1]["error"]["code"] == "no_voice_node"
+        assert wake.sent and time.monotonic() - began < 10
 
 
 def node_name(client: TestClient) -> str:
