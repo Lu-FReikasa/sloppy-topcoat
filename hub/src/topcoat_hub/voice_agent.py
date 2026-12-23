@@ -330,6 +330,12 @@ class Handoff:
         """The pieces that play around ``at``, or from there until ``to``."""
         return " ".join(text for _, _, text in around(self._times, at, to))
 
+    def cut(self, at: float) -> None:
+        """The player was emptied at ``at``: what was to come was never played."""
+        self._times = [
+            (start, min(end, at), text) for start, end, text in self._times if start < at
+        ]
+
     def shift(self, since: float, by: float) -> None:
         """The player stood still for ``by`` seconds from ``since`` on: the rest plays later."""
         if self.played_until <= since:
