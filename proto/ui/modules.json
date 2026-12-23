@@ -154,11 +154,6 @@
       "admin": true
     },
     {
-      "id": "page.task_kinds",
-      "kind": "page",
-      "admin": true
-    },
-    {
       "id": "page.releases",
       "kind": "page",
       "admin": true

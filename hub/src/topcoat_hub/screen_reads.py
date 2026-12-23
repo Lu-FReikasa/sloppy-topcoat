@@ -94,10 +94,11 @@ def run_has_network(config: dict[str, Any] | None, capability: str, template: st
 
 # The workshop's scratch copy of a repository is shared by every run (#477, option a): a marked
 # run that changes it leaves code that may carry screen text, and a later unmarked run's test with
-# a network would run that code. The hub keeps a mark per repository (``dev_repos.
-# screen_read_worktree``): ``changed`` (uncommitted changes of a marked run), ``branches`` (work
-# branches a marked run committed to), ``current`` (the branch the copy is on, when known) and
-# ``kept`` (branches the copy no longer has that work on, while the repository's branch does).
+# a network would run that code. The hub keeps a mark per copy, that is per node and repository
+# name (``dev_worktrees.screen_read``): ``changed`` (uncommitted changes of a marked run),
+# ``branches`` (work branches a marked run committed to), ``current`` (the branch the copy is on,
+# when known) and ``kept`` (branches the copy no longer has that work on, while the repository's
+# branch does).
 WORKTREE_CHANGES = ("repo.write", "repo.edit", "repo.apply_patch", "repo.commit")
 # the runs of an agent or a program refused on a marked copy when their template has a network
 # (``repo.build_node`` is not: it fetches modules only for the default branch's files, then builds
@@ -190,6 +191,12 @@ def branch_carried(state: dict[str, Any] | None, source: str, target: str) -> di
         return state
     branches = [b for b in state.get("branches") or [] if isinstance(b, str) and b != target]
     return {**state, "branches": [*branches, target]}
+
+
+def repository_new(state: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The mark once a new local repository takes a name (D76): it has none of an old one's
+    branches; a marked copy the node may still hold stays marked until ``repo.start``."""
+    return {"changed": True} if worktree_marked(state) else None
 
 
 def worktree_after(

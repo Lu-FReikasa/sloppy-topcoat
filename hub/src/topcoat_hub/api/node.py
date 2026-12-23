@@ -56,6 +56,12 @@ CLOSE_UNAUTHORIZED = 4401
 CLOSE_PROTOCOL = 4400
 CLOSE_REPLACED = 4409
 CLOSE_HELLO_TIMEOUT = 4408
+CLOSE_ASLEEP = 1001  # going away: the machine sleeps
+# Seconds between a node's word "sleeping" and the end of its session here. A frozen machine closes
+# no connection: until the ping failed (over a minute, live 2026-12-23) the hub took it for awake,
+# offered its voice and woke nobody. Longer than the node takes to unload and to fall asleep, so a
+# node that reconnects at once does not do it just before it sleeps.
+ASLEEP_AFTER = 8.0
 
 # Messages a node may send after hello.
 NODE_MESSAGE_TYPES = {
@@ -384,6 +390,23 @@ async def _on_disconnect(session: NodeSession) -> None:
         log.info("node %s disconnected", session.node_id)
 
 
+def _heed_sleep(session: NodeSession, kind: str) -> None:
+    """The node says that its machine goes to sleep: end its session once it does. An ``error``
+    after that is its word that the sleep failed: it stays."""
+    if kind == "sleeping" and not session.going_to_sleep:
+        session.going_to_sleep = True
+        spawn(_end_asleep(session))
+    elif kind == "error":
+        session.going_to_sleep = False
+
+
+async def _end_asleep(session: NodeSession) -> None:
+    await asyncio.sleep(ASLEEP_AFTER)
+    if session.going_to_sleep:
+        await _on_disconnect(session)  # first: the close waits for an answer that never comes
+        await _close_quietly(session.websocket, CLOSE_ASLEEP)
+
+
 async def _close_quietly(ws: WebSocket, code: int) -> None:
     # the replaced socket is often already gone: starlette then raises WebSocketDisconnect, which
     # broke the new connection's handshake before its state was stored
@@ -448,6 +471,7 @@ async def _handle_message(session: NodeSession, raw: str) -> None:
                 spawn(_answer_reload(keeper, node_id, body["data"]))
         case "event":
             await _store_event(service, node_id, msg, _keeper(state))
+            _heed_sleep(session, body["kind"])
         case "queued_events":
             for event in body["events"]:
                 await _store_event(service, node_id, event, _keeper(state))

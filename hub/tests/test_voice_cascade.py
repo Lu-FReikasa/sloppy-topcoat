@@ -12,11 +12,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.fakenode import online_node
+from tests.fakenode import msg, online_node
 from tests.policy_helpers import use_model_everywhere
 from tests.test_voice import AUTH, LOUD, QUIET, eventually, opened, voice_node
 from tests.test_wake import FakeWake
+from tests.users import make_user
 from topcoat_hub import voice_cascade
+from topcoat_hub.api import node as node_api
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.models import Conversation
 from topcoat_hub.secretary import OrderStore
@@ -273,9 +275,88 @@ def test_the_last_words_of_a_sentence_are_compared_until_it_ends() -> None:
         await talk.person("Wie viele?")
         await until(lambda: bool(talk.outs))
         end = talk.floor.until
-        assert talk.dialogue._route("4 Aufgaben", end - 0.3) == "echo"
-        assert talk.dialogue._route("5 Aufgaben", end - 0.3) == "agent"
-        assert talk.dialogue._route("4 Aufgaben", end + 0.1) == "agent"
+        assert talk.dialogue._route("4 Aufgaben", end - 0.3, end + 1.0) == "echo"
+        assert talk.dialogue._route("5 Aufgaben", end - 0.3, end + 1.0) == "agent"
+        assert talk.dialogue._route("4 Aufgaben", end + 0.1, end + 1.0) == "agent"
+
+    run(talk, script)
+
+
+def test_a_few_words_are_compared_with_every_sentence_that_played_meanwhile() -> None:
+    lines = ["Das Lied steht in G-Dur.", "Es hat vier Strophen.", "Möglich wäre Capo drei."]
+    talk = Talk({"Welcher Capo?": said_whole(*lines)}, seconds=10.0)
+
+    async def script() -> None:
+        await talk.person("Welcher Capo?")
+        await until(lambda: bool(talk.outs))
+        began = talk.floor.until - 30.0
+        route = talk.dialogue._route
+        assert route("Capo 3", began, began + 28.0) == "echo"
+        assert route("4 Strophen", began, began + 28.0) == "echo"
+        assert route("Capo 5", began, began + 28.0) == "agent"
+        assert route("Capo 3", began, began + 15.0) == "agent"  # not said yet
+        assert route("Capo 3", began + 21.0, began + 23.0) == "echo"
+        assert route("4 Strophen", began + 21.0, began + 23.0) == "agent"  # said before
+        # a player that is held says nothing more
+        talk.dialogue._paused_at = began + 5.0
+        assert route("Capo 3", began + 4.0, began + 28.0) == "agent"
+        talk.dialogue._paused_at = None
+
+    run(talk, script)
+
+
+def test_sentences_that_a_stop_cut_off_are_not_compared() -> None:
+    lines = ["Das Lied steht in G-Dur.", "Es hat vier Strophen.", "Möglich wäre Capo drei."]
+    talk = Talk({"Welcher Capo?": said_whole(*lines)}, seconds=1.0)
+
+    async def script() -> None:
+        await talk.person("Welcher Capo?")
+        await until(lambda: bool(talk.outs))
+        talk.dialogue.echoes = 2  # the player is not held
+        began = talk.floor.until - 3.0
+        await asyncio.sleep(0.5)
+        await talk.dialogue._interrupt()
+        assert talk.dialogue._route("G-Dur", began, began + 4.0) == "echo"
+        # these would have played by now
+        assert talk.dialogue._route("Capo 3", began, began + 4.0) == "agent"
+        assert talk.dialogue._route("4 Strophen", began, began + 4.0) == "agent"
+
+    run(talk, script)
+
+
+def test_an_utterance_over_two_answers_is_compared_with_both() -> None:
+    line = "Es sind noch vier Aufgaben."
+    talk = Talk({"Wie viele?": said_whole(line)}, seconds=10.0)
+
+    async def script() -> None:
+        await talk.person("Wie viele?")
+        await until(lambda: bool(talk.outs))
+        first = talk.floor.until  # its end; what is announced plays right after it
+        talk.dialogue.announce("Möglich wäre auch Capo drei.")
+        await until(lambda: len(talk.played) == 3)
+        route = talk.dialogue._route
+        assert route("Capo 3", first - 5.0, first + 15.0) == "echo"
+        assert route("4 Aufgaben", first - 5.0, first + 15.0) == "echo"
+        assert route("Aufgaben möglich wäre auch Capo 3", first - 5.0, first + 15.0) == "echo"
+        assert route("Capo 3", first - 5.0, first + 5.0) == "agent"  # not said yet
+        assert route("Setz bitte den Capo auf 5", first - 5.0, first + 15.0) == "agent"
+        assert route("Stopp", first - 5.0, first + 15.0) == "quiet"
+        assert route("ja", first - 5.0, first + 15.0) == "backchannel"
+        assert route("Ja bitte", first - 5.0, first + 15.0) == "agent"
+
+    run(talk, script)
+
+
+def test_an_answer_that_still_plays_is_compared_whatever_else_waits() -> None:
+    talk = Talk({"Wie viele?": said_whole("Es sind noch vier Aufgaben.")}, seconds=10.0)
+
+    async def script() -> None:
+        await talk.person("Wie viele?")
+        await until(lambda: bool(talk.outs))
+        began = talk.floor.until - 5.0
+        for n in range(6):
+            talk.dialogue.announce(f"Bericht {n} liegt bereit.")
+        assert talk.dialogue._route("4 Aufgaben", began, began + 2.0) == "echo"
 
     run(talk, script)
 
@@ -509,6 +590,8 @@ def test_a_talk_wakes_the_sleeping_node_that_listens_and_speaks(
         ready = ws.receive_json()
         assert ready["dialogue"] is True and ready["transcribe"] is False
         assert wake.sent == []  # looking wakes nothing, talking does
+        # the client asks the person first, so it hears which node a talk would wake
+        assert cascade.get("/api/voice", headers=AUTH).json()["asleep"] == node_name(cascade)
         live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
         ws.send_text(json.dumps(live))
 
@@ -527,6 +610,64 @@ def test_a_talk_wakes_the_sleeping_node_that_listens_and_speaks(
         second.handshake()
         second.serve()
         assert "error" not in messages_until(ws, "live_ready")[-1]
+
+
+def test_a_node_that_does_not_wake_ends_the_start_and_only_its_people_hear_its_name(
+    cascade: TestClient, connect: Any, clean_db: str
+) -> None:
+    cascade.app.state.settings.wake_timeout_seconds = 1  # type: ignore[attr-defined]
+    cascade.app.state.wake = wake = FakeWake()  # type: ignore[attr-defined]
+    voice_node(cascade, connect).close()
+
+    def asleep() -> None:
+        assert cascade.get("/api/voice", headers=AUTH).json()["asleep"] == node_name(cascade)
+
+    eventually(asleep)
+    _, stranger = make_user(clean_db, "bob")  # may use no node: nothing to ask, nothing named
+    status = cascade.get("/api/voice", headers=stranger).json()
+    assert status["asleep"] is None and status["dialogue"] is False
+    conv = cascade.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(cascade) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+        began = time.monotonic()
+        ws.send_text(json.dumps(live))
+        assert messages_until(ws, "live_ended")[-1]["error"]["code"] == "no_voice_node"
+        assert wake.sent and time.monotonic() - began < 10
+
+
+def node_name(client: TestClient) -> str:
+    return str(client.get("/api/nodes", headers=AUTH).json()[0]["name"])
+
+
+def test_a_node_that_says_it_sleeps_is_asleep_before_its_connection_breaks(
+    cascade: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A frozen machine closes nothing (live 2026-12-23: "Live" pressed half a minute after
+    node-nvidia fell asleep woke nobody, the hub still took it for connected)."""
+    monkeypatch.setattr(node_api, "ASLEEP_AFTER", 0.05)
+    cascade.app.state.settings.wake_timeout_seconds = 20  # type: ignore[attr-defined]
+    cascade.app.state.wake = FakeWake()  # type: ignore[attr-defined]
+    node = voice_node(cascade, connect)
+    assert cascade.get("/api/voice", headers=AUTH).json()["asleep"] is None
+    node.send(msg("event", {"kind": "sleeping", "data": {"reason": "idle"}}))
+
+    def asleep() -> None:
+        status = cascade.get("/api/voice", headers=AUTH).json()
+        assert status["asleep"] == node_name(cascade) and status["dialogue"] is True
+
+    eventually(asleep)
+
+
+def test_a_node_whose_sleep_failed_stays(
+    cascade: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(node_api, "ASLEEP_AFTER", 0.3)
+    node = voice_node(cascade, connect)
+    node.send(msg("event", {"kind": "sleeping", "data": {"reason": "idle"}}))
+    node.send(msg("event", {"kind": "error", "data": {"message": "sleep failed: held"}}))
+    time.sleep(0.6)
+    assert cascade.get("/api/voice", headers=AUTH).json()["transcribe"] is True
 
 
 def test_a_node_nobody_can_wake_offers_no_talk(cascade: TestClient, connect: Any) -> None:

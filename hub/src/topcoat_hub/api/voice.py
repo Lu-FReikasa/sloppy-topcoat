@@ -493,10 +493,14 @@ class VoiceSession:
 
 
 @router.get("/api/voice")
-async def status(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, bool]:
-    """Whether push to talk can work for this person now: the client shows its key only then."""
+async def status(
+    request: Request, user: CurrentUser = Depends(api_user)
+) -> dict[str, bool | str | None]:
+    """Whether push to talk can work for this person now: the client shows its key only then.
+    ``asleep`` names the sleeping node a live talk would wake: the client asks before it does."""
     service: VoiceService = services(request).voice
-    return (await service.available(Caller.of(user))).view()
+    can = await service.available(Caller.of(user))
+    return {**can.view(), "asleep": can.asleep}
 
 
 async def _sign_in_token(ws: WebSocket) -> tuple[str | None, int]:

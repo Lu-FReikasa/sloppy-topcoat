@@ -83,6 +83,11 @@ def test_what_moved_leads_to_a_view_its_area_shows() -> None:
         assert to["module"] in shown, key
 
 
+def test_a_stored_view_that_is_gone_is_read_as_the_one_that_took_its_place() -> None:
+    assert moved.view_ref("settings:page.task_kinds") == "settings:page.programs"
+    assert "page.task_kinds" not in RUNTIME.manifest and "page.programs" in RUNTIME.manifest
+
+
 def test_the_programs_everybody_has_need_no_admin_and_have_no_tools() -> None:
     by_key = {t["key"]: t for t in builtin_templates()}
     for key in EVERYONE:

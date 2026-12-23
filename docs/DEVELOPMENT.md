@@ -257,12 +257,14 @@ controls that need no sentence and why (`obvious`, or `elsewhere` for the page o
 the guide says it without its neighbours, and cuts an English one after 200 characters (a test holds that).
 
 When a control is renamed or added, nothing turns red: its sentence is hidden and the page lists it as "not described
-yet" until the text is checked and its `label` renewed. `hub/tests/test_handbook.py` fails when a page describes a
+yet" until the text is checked and its `label` renewed, by hand or with "Draft the missing texts" on the page
+(`docs/PIPELINE.md`). `hub/tests/test_handbook.py` fails when a page describes a
 control or a window that no longer exists.
 
 A page or a group may name a `picture` (`name` and what it `shows`). How to reach it stands under the same name in
-`web/scripts/lib/handbook-shots.mjs`, the invented data in `handbook-data.mjs`. The files are not in git; after a deploy
-that changed a described window, take them and store them on the hub:
+`web/scripts/lib/handbook-shots.mjs`, the invented data in `handbook-data.mjs`. The files are not in git. With the browser
+image on the dev node (`deploy/workshop/browser/README.md`) the hub takes the missing and the old ones itself while nobody
+needs that node (`handbook_photos.py`; `TOPCOAT_HANDBOOK_PICTURES_TICK_SECONDS=0` switches that off). By hand:
 
     cd web && npm run build && npm run handbook-pictures        # only writes them to web/handbook-pictures/
     scripts/dev/gui-census.sh pictures                          # and stores them on the hub, over ssh

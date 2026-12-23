@@ -324,11 +324,24 @@ def test_the_branches_say_which_hold_work_of_a_run_that_read_the_screen(
 
 
 def test_a_removed_local_repository_is_deleted_in_its_workshop(client: TestClient, connect) -> None:
-    _, node = dev_node(client, connect)
+    node_id, node = dev_node(client, connect)
     client.post("/api/dev/repos/local", headers=AUTH, json={"name": "tmp"})
+    copy = (uuid.UUID("00000000-0000-4000-8000-000000000001"), uuid.UUID(node_id), "tmp")
+    devrepos = client.app.state.devrepos
+    client.portal.call(
+        devrepos.note_worktree, *copy, lambda _: {"changed": True, "branches": ["main"]}
+    )
     assert client.delete("/api/dev/repos/tmp", headers=AUTH).status_code == 204
+    assert client.portal.call(devrepos.worktree_marked, *copy) is True  # until a new repo.start
     assert node.manage_calls[-1]["input"] == {"repo": "tmp", "confirm": True}
     assert "tmp" not in repos(client)
+    # a new repository of that name: the copy is as it was, the old one's branches are gone
+    assert (
+        client.post("/api/dev/repos/local", headers=AUTH, json={"name": "tmp"}).status_code == 201
+    )
+    assert client.portal.call(devrepos.worktree_marked, *copy) is True
+    listed = client.get("/api/dev/repos/tmp/branches", headers=AUTH).json()["branches"]
+    assert [b["screen_read"] for b in listed if b["name"] == "main"] == [False]
 
 
 def test_no_assistant_and_no_api_key_reaches_a_workshop_step(

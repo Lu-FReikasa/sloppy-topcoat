@@ -23,6 +23,9 @@ def test_the_texts_of_a_window_name_only_controls_it_has(name: str) -> None:
     """Red when a control is gone: take its sentence out of the file. A control that is new or has
     a new name turns nothing red; its page lists it as not described yet."""
     page = PAGES[name]  # the file is called like the view
+    text = (ROOT / "ui" / "handbook" / f"{name}.json").read_text(encoding="utf-8")
+    as_written = json.dumps(json.loads(text), ensure_ascii=False, indent=2) + "\n"
+    assert text == as_written, "json.dumps(indent=2): the agent's draft would show the whole file"
     view = GUI.views[page.view]
     assert GUI.place(page.view), "no program offers it: the list of pages could not name it"
     keys = [e.key for e in page.entries()]
@@ -93,7 +96,7 @@ def test_a_page_comes_in_the_persons_language_with_their_name_for_the_assistant(
 ) -> None:
     assert client.put("/api/ui/prefs", headers=AUTH, json={"assistant_name": "Ada"}).is_success
     listed = client.get("/api/handbook?language=de", headers=AUTH).json()["pages"]
-    assert {"view": "page.sheets", "title": "Sheets", "area": "Sheets"} in listed
+    assert {"view": "page.sheets", "title": "Sheets", "area": "Sheets", "open": 0} in listed
     page = client.get("/api/handbook/page.sheets?language=de", headers=AUTH).json()
     assert page["link"] == "#/v/sheets"
     assert page["admin"] is False

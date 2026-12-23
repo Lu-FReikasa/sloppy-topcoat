@@ -167,6 +167,24 @@
           },
           "en": "Shows the picture of the window large. It is taken with invented data, never with yours.",
           "de": "Zeigt das Bild des Fensters groß. Es ist mit erfundenen Daten aufgenommen, nie mit deinen."
+        },
+        {
+          "key": "wiki.app.describe.start",
+          "label": {
+            "en": "Draft the missing texts",
+            "de": "Fehlende Texte entwerfen"
+          },
+          "en": "For admins: files an issue in which the agent reads the code of the controls without a text and drafts them. The draft waits there for you to test it and roll it out.",
+          "de": "Für Admins: legt ein Issue an, in dem der Agent den Code der Bedienelemente ohne Text liest und Texte entwirft. Der Entwurf wartet dort, bis du ihn testest und ausrollst."
+        },
+        {
+          "key": "wiki.app.describe.issue",
+          "label": {
+            "en": "Open issue {{number}}",
+            "de": "Issue {{number}} öffnen"
+          },
+          "en": "For admins: opens the issue in which the agent drafts the missing texts of this page, with its results and its draft.",
+          "de": "Für Admins: öffnet das Issue, in dem der Agent die fehlenden Texte dieser Seite entwirft, mit seinen Ergebnissen und seinem Entwurf."
         }
       ]
     }
@@ -176,6 +194,7 @@
     "wiki.expand": "obvious",
     "wiki.back": "obvious",
     "images.close": "obvious",
-    "wiki.cancel": "obvious"
+    "wiki.cancel": "obvious",
+    "wiki.app.openCount": "obvious"
   }
 }

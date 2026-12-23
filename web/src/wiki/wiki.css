@@ -457,3 +457,11 @@ button.wiki-cat[aria-pressed="true"] {
   display: flex;
   gap: 0.5rem;
 }
+.wiki-open {
+  margin-left: 0.4rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.wiki-describe p {
+  margin: 0.5rem 0;
+}

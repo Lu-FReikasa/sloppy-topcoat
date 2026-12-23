@@ -8,9 +8,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+	"unicode"
 
 	"topcoat/node/internal/llamacpp"
 	"topcoat/node/internal/providers/capability"
@@ -79,14 +83,35 @@ func argAfter(args []string, flag string) string {
 	return ""
 }
 
+// whisperArgs reads the response file, the one argument whisper-cli gets.
+func whisperArgs(t *testing.T, args []string, dir string) []string {
+	t.Helper()
+	if len(args) != 1 || !strings.HasPrefix(args[0], "@") {
+		t.Fatalf("whisper-cli reads a response file only when it is the one argument: %q", args)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, args[0][1:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+}
+
 func TestWhisperRunsOncePerRequestAndReadsItsJSON(t *testing.T) {
 	var seen []string
 	var tmpDir string
-	w, _, data := setup(t, func(_ context.Context, bin string, args []string, _ string, _ []string, _ []byte) ([]byte, error) {
+	w, _, data := setup(t, func(_ context.Context, bin string, args []string, dir string, _ []string, _ []byte) ([]byte, error) {
+		info, err := os.Stat(filepath.Join(dir, argsFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+			t.Errorf("only the node's account may read the arguments: %v", info.Mode())
+		}
+		args = whisperArgs(t, args, dir)
 		seen = append([]string{bin}, args...)
-		out := argAfter(args, "-of")
-		tmpDir = filepath.Dir(out)
-		in, _ := os.ReadFile(argAfter(args, "-f"))
+		tmpDir = dir
+		out := filepath.Join(dir, argAfter(args, "-of"))
+		in, _ := os.ReadFile(filepath.Join(dir, argAfter(args, "-f")))
 		if !isWAV(in) {
 			return []byte("not a wav"), errors.New("exit status 1")
 		}
@@ -97,7 +122,7 @@ func TestWhisperRunsOncePerRequestAndReadsItsJSON(t *testing.T) {
 	if got := w.Models(); !slices.Equal(got, []string{"ggml-base"}) {
 		t.Fatalf("models %v", got)
 	}
-	tr, err := w.Transcribe(context.Background(), SilentWAV(100), "", "", "Topcoat, node-b")
+	tr, err := w.Transcribe(context.Background(), SilentWAV(100), "", "", "Topcoat, node-b, Küche")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,14 +133,71 @@ func TestWhisperRunsOncePerRequestAndReadsItsJSON(t *testing.T) {
 		argAfter(seen, "-m") != filepath.Join(data, "voice-models", "stt", "ggml-base.bin") {
 		t.Fatalf("args %v", seen)
 	}
-	if argAfter(seen, "--prompt") != "Topcoat, node-b" {
+	if argAfter(seen, "--prompt") != "Topcoat, node-b, Küche" {
 		t.Fatalf("the word list must reach whisper: %v", seen)
 	}
 	if _, err := os.Stat(tmpDir); !os.IsNotExist(err) {
-		t.Fatal("the audio must not stay on disk (D127)")
+		t.Fatal("the audio and the arguments must not stay on disk (D127)")
 	}
 	if _, err := w.Transcribe(context.Background(), SilentWAV(100), "ggml-large", "", ""); !errors.Is(err, ErrUnknownModel) {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestWhisperRemovesWhatAKilledNodeLeft(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp) // Linux
+	t.Setenv("TMP", tmp)    // Windows
+	w, _, data := setup(t, func(_ context.Context, _ string, _ []string, dir string, _ []string, _ []byte) ([]byte, error) {
+		return nil, os.WriteFile(filepath.Join(dir, "out.json"), []byte(`{"transcription":[]}`), 0o600)
+	})
+	write(t, filepath.Join(data, "voice-models", "stt", "ggml-base.bin"), []byte("x"))
+	old := time.Now().Add(-time.Hour)
+	for name, age := range map[string]time.Time{"topcoat-stt-1": old, "topcoat-stt-2": time.Now(), "someone-else": old} {
+		write(t, filepath.Join(tmp, name, argsFile), []byte("--prompt\nattic\n"))
+		if err := os.Chtimes(filepath.Join(tmp, name), age, age); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.Transcribe(context.Background(), SilentWAV(100), "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(tmp)
+	var left []string
+	for _, e := range entries {
+		left = append(left, e.Name())
+	}
+	if !slices.Equal(left, []string{"someone-else", "topcoat-stt-2"}) { // -2 may be a request going on
+		t.Errorf("left %v", left)
+	}
+}
+
+func TestWordsWithControlCharactersAreRefused(t *testing.T) {
+	c := transcribeCap{FakeTranscriber{Text: "ok"}}
+	var schema struct {
+		Properties struct {
+			Words struct {
+				Not struct {
+					Pattern string `json:"pattern"`
+				} `json:"not"`
+			} `json:"words"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(c.InputSchema(), &schema); err != nil {
+		t.Fatal(err)
+	}
+	refused := regexp.MustCompile(schema.Properties.Words.Not.Pattern) // what the hub checks
+	for r := rune(0); r <= 0xff; r++ {
+		words := "Plex" + string(r)
+		in, _ := json.Marshal(map[string]string{"audio_base64": base64.StdEncoding.EncodeToString(SilentWAV(1)), "words": words})
+		_, err := c.Invoke(context.Background(), in)
+		if want := unicode.IsControl(r); (err != nil) != want || refused.MatchString(words) != want {
+			t.Errorf("%U: node %v, schema %v, want refused %v", r, err, refused.MatchString(words), want)
+		}
+	}
+	// a line break would end the argument and start another one
+	if err := writeArgs(filepath.Join(t.TempDir(), argsFile), []string{"--prompt", "Plex\n-m"}); err == nil {
+		t.Error("an argument with a line break was written")
 	}
 }
 
@@ -287,9 +369,9 @@ func TestWhisperFitsItsWindowToShortRecordingsAndDecodesGreedily(t *testing.T) {
 		t.Error("a file that is no WAV keeps the full window")
 	}
 	var seen []string
-	w, _, data := setup(t, func(_ context.Context, _ string, args []string, _ string, _ []string, _ []byte) ([]byte, error) {
-		seen = args
-		return nil, os.WriteFile(argAfter(args, "-of")+".json", []byte(`{"transcription":[]}`), 0o600)
+	w, _, data := setup(t, func(_ context.Context, _ string, args []string, dir string, _ []string, _ []byte) ([]byte, error) {
+		seen = whisperArgs(t, args, dir)
+		return nil, os.WriteFile(filepath.Join(dir, argAfter(seen, "-of")+".json"), []byte(`{"transcription":[]}`), 0o600)
 	})
 	write(t, filepath.Join(data, "voice-models", "stt", "ggml-base.bin"), []byte("x"))
 	if _, err := w.Transcribe(context.Background(), SilentWAV(16000*2), "", "de", ""); err != nil {

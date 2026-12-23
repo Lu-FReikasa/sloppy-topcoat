@@ -514,6 +514,13 @@ class Settings(BaseSettings):
     # a run waits while somebody chatted in the last this many seconds
     lab_digest_quiet_seconds: float = 120.0
 
+    # The pictures of the handbook pages (D107): how often the hub looks whether one is missing or
+    # shows an earlier version of its window, and has the workshop browser of the dev node take it
+    # while nobody needs that node (0 = never on its own).
+    handbook_pictures_tick_seconds: float = 900.0
+    # nobody chatted in the last this many seconds
+    handbook_pictures_quiet_seconds: float = 300.0
+
     # Knowledge base (E2-03): extra exclude globs (comma-separated) on top of the fixed list
     # (*SENSIBEL*, *ZUGANGSDATEN*, *.key, *.pem, *.env, *password*, *secret* …), and how often
     # every source is indexed again (0 = only when started in the GUI).
