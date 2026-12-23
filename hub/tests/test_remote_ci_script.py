@@ -143,3 +143,45 @@ def test_a_file_that_reached_main_since_the_last_run_is_shipped(
     shipped = tmp_path / "home" / "tc-ci" / "src"
     assert (shipped / "hub/src/topcoat_hub/pools.py").read_text() == "a = 3\n"
     assert not (shipped / "web/a.ts").exists()
+
+
+def test_a_file_renamed_on_main_arrives_when_a_run_came_before_the_merge(
+    repo: Path, run: Run, tmp_path: Path
+) -> None:
+    """The run before the merge notes the new origin/main; the host then has only the old name."""
+    run("reset")
+    git(repo, "checkout", "-q", "-b", "feature")
+    git(repo, "mv", "web/a.ts", "web/b.ts")
+    git(repo, "commit", "-q", "-m", "renamed on main")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(repo, "reset", "-q", "--hard", "main")
+    run("changed")
+    git(repo, "merge", "-q", "origin/main")
+    done, _ = run("changed")
+    assert done.returncode == 0, done.stderr
+    shipped = tmp_path / "home" / "tc-ci" / "src"
+    assert (shipped / "web/b.ts").exists()
+    assert not (shipped / "web/a.ts").exists()
+
+
+def test_a_fetch_during_a_run_does_not_hide_what_it_brought(
+    repo: Path, run: Run, tmp_path: Path
+) -> None:
+    run("reset")
+    git(repo, "checkout", "-q", "-b", "feature")
+    (repo / "hub/src/topcoat_hub/pools.py").write_text("a = 3\n")
+    git(repo, "commit", "-q", "-a", "-m", "new on main")
+    git(repo, "tag", "new-main")
+    git(repo, "reset", "-q", "--hard", "main")
+    (repo / "web/a.ts").write_text("a = 2\n")  # something to ship, so that there is an upload
+    ssh = tmp_path / "bin" / "ssh"
+    plain = ssh.read_text()
+    fetch = f'git -C "{repo}" update-ref refs/remotes/origin/main new-main'
+    ssh.write_text(plain.replace("\n", f'\ncase "$*" in *"tar -x"*) {fetch} ;; esac\n', 1))
+    run("changed")
+    ssh.write_text(plain)
+    git(repo, "merge", "-q", "origin/main")
+    done, _ = run("changed")
+    assert done.returncode == 0, done.stderr
+    shipped = tmp_path / "home" / "tc-ci" / "src"
+    assert (shipped / "hub/src/topcoat_hub/pools.py").read_text() == "a = 3\n"
