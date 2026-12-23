@@ -254,7 +254,7 @@ What a window is for and what its controls do (D107, amendment), shown in the Ha
 sentence; a control is named by its catalogue `key` and repeats its `label` from the map. `left_out` names the
 controls that need no sentence and why (`obvious`, or `elsewhere` for the page of another window). Plain text;
 `{{assistantName}}` becomes the name the person gave the assistant. A sentence stands on its own (no "the same as above"):
-the guide says it without its neighbours.
+the guide says it without its neighbours, and cuts an English one after 200 characters (a test holds that).
 
 When a control is renamed or added, nothing turns red: its sentence is hidden and the page lists it as "not described
 yet" until the text is checked and its `label` renewed. `hub/tests/test_handbook.py` fails when a page describes a

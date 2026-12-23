@@ -24,8 +24,8 @@
             "en": "Take into the handbook",
             "de": "Ins Handbuch übernehmen"
           },
-          "en": "Shows where the document would go in the handbook, and whether it becomes a new page or a new version of one. Nothing is saved yet.",
-          "de": "Zeigt, wohin das Dokument im Handbuch käme und ob es eine neue Seite wird oder eine neue Version einer vorhandenen. Gespeichert wird dabei noch nichts."
+          "en": "Shows where the current version of the document would go in the handbook, and whether it becomes a new page or a new version of one. Nothing is saved yet.",
+          "de": "Zeigt, wohin die aktuelle Version des Dokuments im Handbuch käme und ob sie eine neue Seite wird oder eine neue Version einer vorhandenen. Gespeichert wird dabei noch nichts."
         },
         {
           "key": "wiki.takeOverConfirm",
@@ -33,8 +33,8 @@
             "en": "Take over",
             "de": "Übernehmen"
           },
-          "en": "Saves the text as the handbook page named above the button. From then on the assistant can read it there.",
-          "de": "Speichert den Text als die Handbuchseite, die über dem Knopf steht. Ab dann kann der Assistent sie dort lesen."
+          "en": "Saves the current version of the document as the handbook page named above the button. From then on the assistant can read it there.",
+          "de": "Speichert die aktuelle Version des Dokuments als die Handbuchseite, die über dem Knopf steht. Ab dann kann der Assistent sie dort lesen."
         },
         {
           "key": "wiki.open",
@@ -95,8 +95,8 @@
             "en": "Have it revised",
             "de": "Überarbeiten lassen"
           },
-          "en": "Starts a new research that revises the report. It works through the open comments on the current version; without any it improves what is weak. The result becomes the next version, as a draft.",
-          "de": "Startet eine neue Recherche, die den Bericht überarbeitet. Als Auftrag bekommt sie die offenen Kommentare zur aktuellen Version; ohne Kommentare verbessert sie, was schwach ist. Das Ergebnis wird die nächste Version, als Entwurf."
+          "en": "Has a new research revise the report by your open comments on the current version, or, without any, where it is weak. A report that ended early is researched anew. The result is a new draft version.",
+          "de": "Startet eine neue Recherche, die den Bericht überarbeitet. Als Auftrag bekommt sie die offenen Kommentare zur aktuellen Version; ohne Kommentare verbessert sie, was schwach ist. Einen Bericht, dessen Recherche vorzeitig endete, recherchiert sie ganz neu. Das Ergebnis wird die nächste Version, als Entwurf."
         },
         {
           "key": "reports.reviseTask",
@@ -104,8 +104,8 @@
             "en": "Show the task",
             "de": "Aufgabe ansehen"
           },
-          "en": "Opens the task that revises the report, so you can see how far it is. The link is there after you had a revision started.",
-          "de": "Öffnet die Aufgabe, die den Bericht überarbeitet, damit du siehst, wie weit sie ist. Den Link gibt es, nachdem du eine Überarbeitung gestartet hast."
+          "en": "Opens the task that revises the report, so you can see how far it is. The link is there from the start of the revision until you close the document.",
+          "de": "Öffnet die Aufgabe, die den Bericht überarbeitet, damit du siehst, wie weit sie ist. Den Link gibt es ab dem Start der Überarbeitung, bis du das Dokument schließt."
         },
         {
           "key": "reports.delete",
@@ -130,8 +130,8 @@
             "en": "Export HTML",
             "de": "HTML exportieren"
           },
-          "en": "Downloads the version of the report you are reading as one web page that opens in any browser, also without Topcoat.",
-          "de": "Lädt die Version des Berichts, die du gerade liest, als eine Webseite herunter, die sich in jedem Browser öffnet, auch ohne Topcoat."
+          "en": "Downloads the version of the report you are reading as one web page that opens in any browser, also without Topcoat. Of pictures the hub keeps, only the captions are in it.",
+          "de": "Lädt die Version des Berichts, die du gerade liest, als eine Webseite herunter, die sich in jedem Browser öffnet, auch ohne Topcoat. Von Bildern, die der Hub aufbewahrt, steht darin nur die Bildunterschrift."
         },
         {
           "key": "reports.exportMarkdown",
@@ -148,8 +148,8 @@
             "en": "Print / save as PDF",
             "de": "Drucken / als PDF speichern"
           },
-          "en": "Opens the version of the report you are reading in a new window and starts printing there. The print dialog can save it as a PDF.",
-          "de": "Öffnet die Version des Berichts, die du gerade liest, in einem neuen Fenster und startet dort den Druck. Im Druckdialog kannst du sie als PDF speichern."
+          "en": "Opens the version of the report you are reading in a new window and prints it from there, on paper or as a PDF. Of pictures the hub keeps, only the captions are printed.",
+          "de": "Öffnet die Version des Berichts, die du gerade liest, in einem neuen Fenster und startet dort den Druck. Im Druckdialog kannst du sie als PDF speichern. Von Bildern, die der Hub aufbewahrt, wird nur die Bildunterschrift gedruckt."
         }
       ]
     },
@@ -174,8 +174,8 @@
             "en": "Show",
             "de": "Anzeigen"
           },
-          "en": "Opens this version of the report for reading. Its status and release always belong to the current version.",
-          "de": "Öffnet diese Version des Berichts zum Lesen. Status und Freigabe gehören immer zur aktuellen Version."
+          "en": "Opens this version of the report for reading. The buttons for the status and for a revision are there only while you read the current version.",
+          "de": "Öffnet diese Version des Berichts zum Lesen. Die Knöpfe für den Status und die Überarbeitung gibt es nur, solange du die aktuelle Version liest."
         },
         {
           "key": "reports.showCurrent",
@@ -234,8 +234,8 @@
             "en": "Comments",
             "de": "Kommentare"
           },
-          "en": "The tab with your comments on the version of the report you are reading. They tell a revision what to do.",
-          "de": "Der Reiter mit deinen Kommentaren zu der Version des Berichts, die du gerade liest. Sie sagen einer Überarbeitung, was zu tun ist."
+          "en": "The tab with your comments on the version of the report you are reading. A revision takes the open comments on the current version as its order.",
+          "de": "Der Reiter mit deinen Kommentaren zu der Version des Berichts, die du gerade liest. Eine Überarbeitung nimmt die offenen Kommentare zur aktuellen Version als Auftrag."
         },
         {
           "key": "reports.anchor",
@@ -261,7 +261,7 @@
             "en": "Add comment",
             "de": "Kommentar hinzufügen"
           },
-          "en": "Saves your comment on the version of the report you are reading. Nothing is revised until you press Have it revised.",
+          "en": "Saves your comment on the version of the report you are reading. Nothing is revised until you press \"Have it revised\".",
           "de": "Speichert deinen Kommentar zu der Version des Berichts, die du gerade liest. Überarbeitet wird erst, wenn du auf „Überarbeiten lassen“ klickst."
         },
         {

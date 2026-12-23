@@ -1,8 +1,8 @@
 {
   "view": "page.kb",
   "about": {
-    "en": "What is known about your servers, networks and services, one page for each, plus rules, procedures and decisions. The Administration assistant works from these pages. Every change is kept with its reason and can be put back.",
-    "de": "Was über deine Server, Netze und Dienste bekannt ist, je eine Seite, dazu Regeln, Abläufe und Entscheidungen. Der Assistent der Verwaltung arbeitet mit diesen Seiten. Jede Änderung wird mit ihrem Grund aufgehoben und lässt sich zurückholen."
+    "en": "What is known about your servers, networks and services, one page for each, plus rules, procedures and decisions. The Administration assistant works from these pages. Every change is kept with its reason, and you can bring pages back to the state a change left them in.",
+    "de": "Was über deine Server, Netze und Dienste bekannt ist, je eine Seite, dazu Regeln, Abläufe und Entscheidungen. Der Assistent der Verwaltung arbeitet mit diesen Seiten. Jede Änderung wird mit ihrem Grund aufgehoben, und du kannst Seiten auf den Stand nach einer Änderung zurückbringen."
   },
   "picture": {
     "name": "page",
@@ -24,8 +24,8 @@
             "en": "Filter by name, title or alias",
             "de": "Nach Name, Titel oder Alias filtern"
           },
-          "en": "Shows only the infrastructure pages whose name, title or other name contains what you type. The text of the pages is not searched.",
-          "de": "Zeigt nur die Infrastruktur-Seiten, deren Name, Titel oder Zweitname deine Eingabe enthält. Der Text der Seiten wird nicht durchsucht."
+          "en": "Shows only the infrastructure pages whose name, title or alias contains what you type. The text of the pages is not searched.",
+          "de": "Zeigt nur die Infrastruktur-Seiten, deren Name, Titel oder Alias deine Eingabe enthält. Der Text der Seiten wird nicht durchsucht."
         }
       ]
     },
@@ -41,8 +41,8 @@
             "en": "New page",
             "de": "Neue Seite"
           },
-          "en": "Opens the editor with a template for a new infrastructure page. The page exists once you save it.",
-          "de": "Öffnet den Editor mit einer Vorlage für eine neue Infrastruktur-Seite. Die Seite gibt es erst, wenn du sie speicherst."
+          "en": "Opens the editor with a template for a new infrastructure page. The page exists once you save it. If you give it the name of an existing page, it replaces that page's text.",
+          "de": "Öffnet den Editor mit einer Vorlage für eine neue Infrastruktur-Seite. Die Seite gibt es erst, wenn du sie speicherst. Gibst du ihr den Namen einer vorhandenen Seite, ersetzt sie deren Text."
         },
         {
           "key": "kb.edit",
@@ -59,8 +59,8 @@
             "en": "Page text (Markdown, header first)",
             "de": "Text der Seite (Markdown, Kopf zuerst)"
           },
-          "en": "The page as Markdown. The first line is the title, the second holds the name, the kind and when the page was last checked. The name of a page that exists cannot be changed. Passwords and keys do not belong here; a text with one is refused.",
-          "de": "Die Seite als Markdown. Die erste Zeile ist der Titel, die zweite nennt den Namen, die Art und wann die Seite zuletzt geprüft wurde. Der Name einer vorhandenen Seite lässt sich nicht ändern. Passwörter und Schlüssel gehören nicht hierher; ein Text damit wird abgelehnt."
+          "en": "The page as Markdown: the first line is the title, the second holds the name, the kind and when it was last checked. The name of an existing page is fixed. A text with a password or key is refused.",
+          "de": "Die Seite als Markdown. Die erste Zeile ist der Titel, die zweite nennt den Namen, die Art und wann die Seite zuletzt geprüft wurde. Der Name einer vorhandenen Seite lässt sich nicht ändern. Ein Text mit einem Passwort oder Schlüssel wird abgelehnt."
         },
         {
           "key": "kb.reason",
@@ -68,8 +68,8 @@
             "en": "Reason for this change (required)",
             "de": "Grund für diese Änderung (Pflicht)"
           },
-          "en": "Why you change or delete the infrastructure page. Without a reason nothing is saved; it stands in the history later.",
-          "de": "Warum du die Infrastruktur-Seite änderst oder löschst. Ohne Grund wird nichts gespeichert; er steht später in der Historie."
+          "en": "Why you change or delete the infrastructure page. Without a reason nothing is saved or deleted. The reason stands in the history later.",
+          "de": "Warum du die Infrastruktur-Seite änderst oder löschst. Ohne Grund wird nichts gespeichert oder gelöscht. Der Grund steht später in der Historie."
         },
         {
           "key": "kb.save",
@@ -86,8 +86,8 @@
             "en": "Delete page",
             "de": "Seite löschen"
           },
-          "en": "Deletes the infrastructure page after asking you. It needs a reason too. The page stays in the history and can be put back from there.",
-          "de": "Löscht die Infrastruktur-Seite nach einer Rückfrage. Auch dafür braucht es einen Grund. Die Seite bleibt in der Historie und lässt sich von dort zurückholen."
+          "en": "Deletes the infrastructure page open in the editor, after asking you. It needs a reason. To get the page back, restore the change before the deletion under \"All changes\".",
+          "de": "Löscht die Infrastruktur-Seite, die im Editor offen ist, nach einer Rückfrage. Auch dafür braucht es einen Grund. Zurück bekommst du die Seite unter „Alle Änderungen“: Stelle dort die Änderung vor dem Löschen wieder her."
         }
       ]
     },
