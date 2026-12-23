@@ -72,38 +72,50 @@ FOCUS = (
 
 
 # which nodes are up, which models are loaded: the hub holds the answer itself. As an order to
-# Administration it took more than two minutes (live 2026-12-23, in a spoken talk too)
-_WHAT = r"(?:nodes?|knoten|modelle?n?|models?)"
-_IS = (
-    r"(?:online|offline|verbunden|erreichbar|verf[üu]gbar|geladen|aktiv|laufen|l[äa]uft|"
-    r"connected|reachable|available|loaded|active|running|up|down)"
+# Administration it took more than two minutes (live 2026-12-23, in a spoken talk too). The rule
+# undoes an order, so the whole message must be this one question: "… offline? Wecke sie auf",
+# "… online und wie voll sind sie?" and "… on Hugging Face" need more than this look
+_NODE = r"(?:nodes?(?:-[\w-]+)?|knoten)"
+_NODE_IS = (
+    r"(?:online|offline|verbunden|erreichbar|verf[üu]gbar|aktiv|laufen|l[äa]uft|"
+    r"connected|reachable|available|active|running|up|down)"
 )
+_MODEL = r"(?:modelle?|models?)"
+_MODEL_IS = r"(?:geladen|verf[üu]gbar|aktiv|laufen|l[äa]uft|loaded|available|active|running)"
+_ONES = r"(?:alle|all|beide|both|of|von|my|the|die|der|das|ein|a|any|meine[nr]?)"
+_SMALL = (
+    r"(?:sind|ist|are|is|nicht|not|gerade|jetzt|aktuell|momentan|derzeit|zurzeit|im moment|"
+    r"zur zeit|right now|now|currently|at the moment|noch|wieder|still|again|denn|alle|all|"
+    r"(?:auf|on) node-[\w-]+)"
+)
+
+
+def _asked(what: str, state: str) -> str:
+    rest = rf"{what}(?:\s+{_SMALL}){{0,5}}\s+{state}(?:\s+{_SMALL}){{0,3}}"
+    return (
+        rf"(?:welche[rs]?|wie ?viele|which|what|how many)\s+(?:{_ONES}\s+){{0,3}}{rest}"
+        rf"|(?:sind|ist|are|is)\s+(?:{_SMALL}\s+){{0,2}}(?:{_ONES}\s+){{0,3}}{rest}"
+    )
+
+
 _STATE = re.compile(
-    rf"\b(?:welche[rs]?|wie ?viele|which|what|how many)\s+(?:\w+\s+)?"
-    rf"{_WHAT}\b[^.?!]{{0,40}}\b{_IS}\b"
-    rf"|\b(?:sind|ist|are|is)\s+(?:gerade\s+|jetzt\s+)?(?:(?:alle|all|meine|my|the|die|ein|a)\s+)*"
-    rf"{_WHAT}\b[^.?!]{{0,30}}\b{_IS}\b",
-    re.I,
-)
-# a reason, a past or a wish needs more than a look at the present state
-_MORE = re.compile(
-    r"\b(?:warum|wieso|weshalb|why|gestern|yesterday|letzte\w*|last|seit|since|war|waren|was|were|"
-    r"soll\w*|should|empf\w+|recommend\w*|besser|better|best\w*|passen|fit)\b",
+    r"\W*(?:(?:hey|hallo|hi|ok|okay|topcoat|bitte|please|sag mir|zeig mir|tell me|show me)\W+)"
+    rf"{{0,4}}(?:{_asked(_NODE, _NODE_IS)}|{_asked(_MODEL, _MODEL_IS)})(?:\W+(?:bitte|please))?\W*",
     re.I,
 )
 STATE_FOCUS = (
     "The person asks what is up or loaded right now. The hub knows it itself: call topcoat.state "
-    'once with "what" set to "nodes" and answer from "all_machines" ("state", "loaded models"). '
-    "Name the machines or models asked for, short; no other tool is needed."
+    'once with "what" set to "nodes" and answer from "all_machines" ("state", "loaded", '
+    '"models" for what a machine could load). '
+    "Name the machines or models asked for, short; no other tool is needed. Without "
+    '"all_machines" in the result you see only the connected servers whose tools the person may '
+    "use: name those, and say that an admin sees the other machines and the loaded models."
 )
 
 
 def asks_state(text: str) -> bool:
-    """Whether a message asks which nodes are up or which models are loaded now."""
-    said = text or ""
-    if _MORE.search(said) or (_ELSEWHERE.search(said) and not _TOPCOAT.search(said)):
-        return False
-    return bool(_STATE.search(said))
+    """Whether a message asks which nodes are up or which models are loaded now, and only that."""
+    return bool(_STATE.fullmatch(text or ""))
 
 
 def asks_gui(text: str) -> bool:
