@@ -101,7 +101,17 @@ describe("WikiPage", () => {
   it("moves the focus to the way back when a page is opened, and to that page again on the way back", async () => {
     // a window draws the view anew for each address: three of them, one after the other
     show({});
-    fireEvent.click(await screen.findByRole("link", { name: "B12 Projekte: Läufe" }));
+    // clicked the moment it is there: before the effects of the drawing that brought it
+    await new Promise<void>((done) => {
+      const seen = new MutationObserver(() => {
+        const link = document.querySelector<HTMLElement>(".wiki-tree a");
+        if (!link) return;
+        seen.disconnect();
+        link.click();
+        done();
+      });
+      seen.observe(document.body, { childList: true, subtree: true });
+    });
     cleanup();
     show({}, "p1");
     const back = await screen.findByRole("link", { name: "Alle Seiten" });
