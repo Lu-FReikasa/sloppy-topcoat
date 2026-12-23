@@ -46,6 +46,44 @@ def test_a_question_about_the_interface_is_recognised(text: str, yes: bool) -> N
         assert check_need(text, self_tool=True) == "check"
 
 
+@pytest.mark.parametrize(
+    ("text", "yes"),
+    [
+        ("Topcoat, welche Nodes sind gerade online?", True),
+        ("Welche Modelle sind gerade geladen?", True),
+        ("Wie viele Nodes sind verbunden?", True),
+        ("Sind alle Nodes erreichbar?", True),
+        ("Which models are loaded right now?", True),
+        ("Are all my nodes up?", True),
+        # a reason, the past, a wish, an order or another thing
+        ("Warum ist ein Node offline?", False),
+        ("Welche Nodes waren gestern offline?", False),
+        ("Welches Modell soll ich laden, wenn node-b online ist?", False),
+        ("Lade das Modell auf node-b", False),
+        ("Welche Container laufen auf node-b?", False),
+        ("Which 3D printer models are good?", False),
+        ("Welche Modelle sind in Excel verfügbar?", False),
+    ],
+)
+def test_a_question_about_what_is_up_is_answered_from_the_hub(
+    text: str, yes: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Live 2026-12-23: which nodes are online became an order that ran for two minutes."""
+    assert gui_question.asks_state(text) is yes
+    if not yes:
+        return
+    monkeypatch.setattr(answer, "_open_order", lambda _turn: None)
+    tools: list[dict[str, Any]] = [{"capability": f"sheets.t{i}"} for i in range(20)]
+    assert check_need(text, self_tool=True) == "check"
+    assert "topcoat" in (tool_loading.initial(text, tools) or set())
+    turn: Any = SimpleNamespace(
+        last_user_text=text, looks=True, release_asked=False, released=[], spoken=False, scope=None
+    )
+    got = answer._settled_route(turn, secretary.Route("hand_on", to="admin", topic="List nodes"))
+    assert got is not None and got.looks and not got.hands_on
+    assert "topcoat.state" in answer._focus_notes(turn)
+
+
 def test_the_guide_is_there_from_the_first_step() -> None:
     tools: list[dict[str, Any]] = [{"capability": f"sheets.t{i}"} for i in range(20)]
     ask = "Wo ist der Knopf für ein neues Sheet?"

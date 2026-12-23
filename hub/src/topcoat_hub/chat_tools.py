@@ -415,7 +415,8 @@ def check_need(
     ``"offer"`` — it mentions the machine world without saying whose or what is wanted: answer
     first, and offer to check. ``""`` — no check, no offer (a general question, a how-to).
     A heuristic on purpose, no model call before the answer."""
-    own_app = _SELF_NAME.search(text) or _SELF_OWN.search(text) or gui_question.asks_gui(text)
+    hub_knows = gui_question.asks_gui(text) or gui_question.asks_state(text)
+    own_app = _SELF_NAME.search(text) or _SELF_OWN.search(text) or hub_knows
     if self_tool and own_app and not _WEB.search(text):
         return "check"  # a question about Topcoat itself: the topcoat tool answers it
     if github_tool and _github_question(text):
