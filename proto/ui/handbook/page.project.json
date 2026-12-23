@@ -849,8 +849,8 @@
             "en": "Program",
             "de": "Programm"
           },
-          "en": "The fixed program the run follows. Left empty, Topcoat picks one that fits the task; \"free\" lets an agent work without a fixed program.",
-          "de": "Das feste Programm, nach dem der Lauf arbeitet. Bleibt das Feld leer, wählt Topcoat eines, das zur Aufgabe passt; „free“ lässt einen Agenten ohne festes Programm arbeiten."
+          "en": "The fixed program the run follows. Left empty, Topcoat picks one if one fits the task; otherwise, and with \"free\", an agent works without a fixed program.",
+          "de": "Das feste Programm, nach dem der Lauf arbeitet. Bleibt das Feld leer, nimmt Topcoat eines, wenn eines zur Aufgabe passt; sonst und bei „free“ arbeitet ein Agent ohne festes Programm."
         },
         {
           "key": "project.run.models",
@@ -876,8 +876,8 @@
             "en": "Files",
             "de": "Dateien"
           },
-          "en": "The files the program should read, separated by commas. With a folder in the list, the program chooses the files itself.",
-          "de": "Die Dateien, die das Programm lesen soll, getrennt durch Kommas. Steht ein Ordner dabei, sucht sich das Programm die Dateien selbst aus."
+          "en": "The files the program should read, separated by commas. With a folder in the list (it ends with /), the program chooses the files itself.",
+          "de": "Die Dateien, die das Programm lesen soll, getrennt durch Kommas. Steht ein Ordner dabei (er endet auf /), sucht sich das Programm die Dateien selbst aus."
         },
         {
           "key": "project.run.page",
@@ -885,8 +885,8 @@
             "en": "Handbook page",
             "de": "Handbuch-Seite"
           },
-          "en": "The page of the handbook that a checking program should read, by its file name in the knowledge base.",
-          "de": "Die Seite des Handbuchs, die ein prüfendes Programm lesen soll, mit ihrem Dateinamen in der Wissensbasis."
+          "en": "The page of the handbook that a checking program should read, by its path in the knowledge base.",
+          "de": "Die Seite des Handbuchs, die ein prüfendes Programm lesen soll, mit ihrem Pfad in der Wissensbasis."
         },
         {
           "key": "project.runBatch",
@@ -990,8 +990,8 @@
             "en": "Continue from",
             "de": "Weiter mit"
           },
-          "en": "Which version the next iteration starts from. Without a choice it is the newest.",
-          "de": "Von welcher Fassung die nächste Iteration ausgeht. Ohne Auswahl ist es die neueste."
+          "en": "Which version the next iteration follows; without a choice, the newest. Only a theme or a persona is changed further; any other result is written anew, with your feedback and the requirements.",
+          "de": "An welche Fassung die nächste Iteration anschließt; ohne Auswahl an die neueste. Nur ein Theme oder eine Persona wird weiter geändert; jedes andere Ergebnis entsteht neu, mit deiner Rückmeldung und den Vorgaben."
         },
         {
           "key": "iterations.keep",
@@ -1017,8 +1017,8 @@
             "en": "Next iteration from this version",
             "de": "Nächste Iteration aus dieser Fassung"
           },
-          "en": "Stands on a result: runs its task again, starting from exactly this version, also when there are newer ones.",
-          "de": "Steht bei einem Ergebnis: lässt seine Aufgabe noch einmal laufen und geht dabei von genau dieser Fassung aus, auch wenn es neuere gibt."
+          "en": "Stands on a result: runs its task again from this version, also when there are newer ones. Only a theme or a persona is changed further; any other result is written anew.",
+          "de": "Steht bei einem Ergebnis: lässt seine Aufgabe von dieser Fassung aus noch einmal laufen, auch wenn es neuere gibt. Nur ein Theme oder eine Persona wird weiter geändert; jedes andere Ergebnis entsteht neu."
         },
         {
           "key": "iterations.openWorkshop",
@@ -1026,8 +1026,8 @@
             "en": "Open in the theme workshop",
             "de": "In der Theme-Werkstatt öffnen"
           },
-          "en": "Opens the theme of this result in the theme workshop, where you change it by hand. The button is there only when the result is a theme.",
-          "de": "Öffnet das Theme dieses Ergebnisses in der Theme-Werkstatt, wo du es von Hand änderst. Den Knopf gibt es nur, wenn das Ergebnis ein Theme ist."
+          "en": "Opens the theme of this result, or the newest theme of the task, in the theme workshop, where you change it in words or by hand. The button is there only when there is a theme.",
+          "de": "Öffnet das Theme dieses Ergebnisses oder das neueste Theme der Aufgabe in der Theme-Werkstatt, wo du es mit Worten oder von Hand änderst. Den Knopf gibt es nur, wenn ein Theme da ist."
         }
       ]
     },
@@ -1050,8 +1050,8 @@
             "en": "Split into sub-tasks",
             "de": "In Teilaufgaben zerlegen"
           },
-          "en": "Lets a model split the task into at most eight sub-tasks. They wait for your yes under \"Change sets\", unless the grants of this case let the agent split tasks freely.",
-          "de": "Lässt ein Modell die Aufgabe in höchstens acht Teilaufgaben zerlegen. Sie warten unter „Änderungssätze“ auf dein Ja, außer die Freigaben der Akte erlauben dem Agenten das Zerlegen frei."
+          "en": "Lets a model split the task into at most eight sub-tasks. They wait under \"Change sets\", unless the grants of the case allow splitting freely. A task that already has results or entries is refused.",
+          "de": "Lässt ein Modell die Aufgabe in höchstens acht Teilaufgaben zerlegen. Sie warten unter „Änderungssätze“ auf dein Ja, außer die Freigaben der Akte erlauben das Zerlegen frei. Hat die Aufgabe schon Ergebnisse oder Einträge unter sich, lehnt der Hub ab."
         },
         {
           "key": "largeTask.scopeGive",
@@ -1059,8 +1059,8 @@
             "en": "Give the workshop scope",
             "de": "Werkstatt-Umfang erteilen"
           },
-          "en": "Lets the hub apply and test the drafts of these sub-tasks in the workshop for 14 days without a click each. Nothing reaches the running hub by that. For admins.",
-          "de": "Lässt den Hub die Entwürfe dieser Teilaufgaben 14 Tage lang ohne einzelnen Klick in der Werkstatt anwenden und testen. Auf den laufenden Hub kommt dadurch nichts. Für Admins."
+          "en": "For 14 days, \"Go on\" may start sub-tasks that change files. Testing their drafts without a click, as the card says, is not built yet: they wait for \"Apply and test\". For admins.",
+          "de": "14 Tage lang darf „Weiter“ auch Teilaufgaben starten, die Dateien ändern. Dass der Hub ihre Entwürfe ohne Klick testet, wie es auf der Karte steht, ist noch nicht gebaut: Sie warten auf „Übernehmen und testen“. Für Admins."
         },
         {
           "key": "largeTask.scopeRevoke",
@@ -1068,8 +1068,8 @@
             "en": "Revoke the workshop scope",
             "de": "Werkstatt-Umfang widerrufen"
           },
-          "en": "Ends this permission at once. Sub-tasks that change files do not start any more; what is already on the branch stays.",
-          "de": "Beendet diese Erlaubnis sofort. Teilaufgaben, die Dateien ändern, starten dann nicht mehr; was schon auf dem Zweig liegt, bleibt."
+          "en": "Ends this permission at once. Sub-tasks that change files do not start any more; drafts that are already there stay.",
+          "de": "Beendet diese Erlaubnis sofort. Teilaufgaben, die Dateien ändern, starten dann nicht mehr; Entwürfe, die es schon gibt, bleiben."
         },
         {
           "key": "largeTask.tickButton",
@@ -1077,8 +1077,8 @@
             "en": "Go on",
             "de": "Weiter"
           },
-          "en": "Starts the sub-tasks that are ready, or plans a stuck one anew. The large task does not go on by itself: press it again when a step is done.",
-          "de": "Startet die Teilaufgaben, die bereit sind, oder plant eine festgefahrene neu. Von selbst geht es nicht weiter: Drück den Knopf wieder, wenn ein Schritt fertig ist."
+          "en": "Starts the sub-tasks that are ready, or plans a stuck one anew. One that changes code goes on like an issue, by your clicks. Nothing starts by itself: press it again when a step is done.",
+          "de": "Startet die Teilaufgaben, die bereit sind, oder plant eine festgefahrene neu. Eine, die Code ändert, geht weiter wie ein Issue, mit deinen Klicks. Von selbst startet nichts: Drück den Knopf wieder, wenn ein Schritt fertig ist."
         },
         {
           "key": "largeTask.rolloutButton",
@@ -1128,8 +1128,8 @@
             "en": "Draft a fix",
             "de": "Fix entwerfen"
           },
-          "en": "Looks for the cause in the code and on the machines and writes a plan for the fix. No code is changed yet; that starts with \"Carry out the plan\".",
-          "de": "Sucht die Ursache im Code und auf den Rechnern und schreibt einen Plan für den Fix. Code ändert sich dabei noch nicht; das beginnt mit „Plan umsetzen“."
+          "en": "Looks for the cause in the code and on the machines and writes a report, with a plan for the fix if it finds one. No code is changed yet; that starts with \"Carry out the plan\".",
+          "de": "Sucht die Ursache im Code und auf den Rechnern und schreibt einen Bericht, mit einem Plan für den Fix, wenn sich einer findet. Code ändert sich dabei noch nicht; das beginnt mit „Plan umsetzen“."
         },
         {
           "key": "issues.ownPlan",
@@ -1191,8 +1191,8 @@
             "en": "Test drafts automatically",
             "de": "Entwürfe selbst testen lassen"
           },
-          "en": "For 3 days, applies and tests every draft for this issue in the workshop without your click. Rolling out stays your click. For admins.",
-          "de": "Übernimmt und testet 3 Tage lang jeden Entwurf für dieses Issue ohne deinen Klick in der Werkstatt. Das Einspielen bleibt dein Klick. Für Admins."
+          "en": "For 3 days, the drafts that runs write for this issue are applied and tested in the workshop without your click, unless tests there have a network. Rolling out stays your click. For admins.",
+          "de": "3 Tage lang werden die Entwürfe, die Läufe für dieses Issue schreiben, ohne deinen Klick in der Werkstatt übernommen und getestet, außer die Tests dort haben Netz. Das Einspielen bleibt dein Klick. Für Admins."
         },
         {
           "key": "issues.selfTestRevoke",
@@ -1227,8 +1227,8 @@
             "en": "Roll out to the hub",
             "de": "Auf den Hub einspielen"
           },
-          "en": "Installs the tested fix on the running hub, which restarts; if it does not come back, the version before returns by itself. Missing when the fix changes security files. For admins.",
-          "de": "Spielt den getesteten Fix auf den laufenden Hub ein, der dafür neu startet. Kommt der Hub nicht wieder, kehrt von selbst die Fassung davor zurück. Den Knopf gibt es nicht, wenn der Fix sicherheitsrelevante Dateien ändert. Für Admins."
+          "en": "Installs the tested fix on the hub, which restarts. If it fails to come back, the old version returns, unless the fix changed the database. Missing when the fix changes security files. For admins.",
+          "de": "Spielt den getesteten Fix auf den Hub ein, der dafür neu startet. Kommt er nicht wieder, kehrt die Fassung davor zurück, außer der Fix hat die Datenbank geändert. Den Knopf gibt es nicht, wenn der Fix sicherheitsrelevante Dateien ändert. Für Admins."
         },
         {
           "key": "issues.discard",
@@ -1245,8 +1245,8 @@
             "en": "It works",
             "de": "Geht"
           },
-          "en": "Marks the issue as done, once its fix runs on the hub and you have seen that it works.",
-          "de": "Markiert das Issue als erledigt, wenn sein Fix auf dem Hub läuft und du gesehen hast, dass es geht."
+          "en": "Marks the issue as done. The hub does that itself once the fix runs, so the question is there only when the issue is open again after that.",
+          "de": "Markiert das Issue als erledigt. Das macht der Hub schon selbst, sobald der Fix läuft; die Frage steht deshalb nur da, wenn das Issue danach wieder offen ist."
         },
         {
           "key": "issues.stillFails",
@@ -1254,8 +1254,8 @@
             "en": "What still fails?",
             "de": "Was geht noch nicht?"
           },
-          "en": "What is still wrong although the fix runs. It also becomes a requirement for every further fix of this issue.",
-          "de": "Was trotz des Fixes noch nicht geht. Es wird auch zur Vorgabe für jeden weiteren Fix dieses Issues."
+          "en": "What is still wrong although the fix runs; it also becomes a requirement for every further fix. If the issue is done already, set its status back to \"To do\" first, then this field is there.",
+          "de": "Was trotz des Fixes noch nicht geht; es wird auch zur Vorgabe für jeden weiteren Fix. Ist das Issue schon erledigt, setz seinen Status erst zurück auf „Offen“, dann gibt es dieses Feld."
         },
         {
           "key": "issues.notWorks",
