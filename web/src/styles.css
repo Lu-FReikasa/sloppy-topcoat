@@ -4551,7 +4551,7 @@ pre.diff {
 .open-chats .open-chats-act {
   flex: none;
   padding: 0 0.2rem;
-  opacity: 0.75;
+  opacity: 0.8;
   font-size: 0.8em;
 }
 .open-chats .open-chats-act:hover,
@@ -4871,7 +4871,7 @@ button.tag-chip {
   block-size: 2.75rem;
   flex: none;
   padding: 2px;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--muted) 80%, transparent);
   border-radius: var(--radius, 6px);
   background: var(--surface);
 }

@@ -59,7 +59,7 @@ function parseCss(text: string): Rule[] {
 }
 
 const SHEETS = Object.fromEntries(
-  ["styles.css", "inbox/inbox.css", "chat-layout.css", "desktop/desktop.css", "desktop/leitstand.css", "desktop/schreibtisch.css", "project/project.css", "sheets/sheets.css", "releases/releases.css"].map(
+  ["styles.css", "inbox/inbox.css", "chat-layout.css", "desktop/desktop.css", "desktop/leitstand.css", "desktop/schreibtisch.css", "project/project.css", "sheets/sheets.css", "releases/releases.css", "persona/clipper.css"].map(
     (f) => [f, parse(f)],
   ),
 );
@@ -640,7 +640,7 @@ describe("the small parts of a page (contrast check of 2026-12-23)", () => {
   });
 
   it("shows the edge of a field and the faded buttons of the open chats at 3:1", () => {
-    const edges = ['input:where(:not([type="checkbox"], [type="radio"]))', "select", "textarea", ".language-switch"].map((s) => styles(s).border!.replace("1px solid ", ""));
+    const edges = ['input:where(:not([type="checkbox"], [type="radio"]))', "select", "textarea", ".language-switch", '.theme-colour input[type="color"]'].map((s) => styles(s).border!.replace("1px solid ", ""));
     const faded = Number(styles(".open-chats .open-chats-act").opacity);
     const low = pageGrounds().flatMap(({ what, vars, bg }) => {
       const muted = colour("var(--muted)", vars);
@@ -648,6 +648,28 @@ describe("the small parts of a page (contrast check of 2026-12-23)", () => {
       return parts.filter(([, fg]) => ratio(fg, bg) < MIN_PART).map(([name, fg]) => `${name} ${what} ${ratio(fg, bg).toFixed(2)}`);
     });
     expect(low).toEqual([]);
+  });
+
+  it("shows the line under the command palette's search field at 3:1", () => {
+    const line = decls("desktop/desktop.css", ".dt-palette input")["border-bottom"]!.replace("1px solid ", "");
+    const low = pageGrounds().filter(({ vars, bg }) => ratio(painted(line, vars, bg, bg), bg) < MIN_PART);
+    expect(low.map((g) => g.what)).toEqual([]);
+  });
+
+  it("writes the hint of the figure's small box in the ink of its cream ground, not the look's grey", () => {
+    const box = decls("persona/clipper.css", ".clipper-mini-ask textarea");
+    const [ink, ground] = [colour(box.color!, {}), colour(box.background!, {})];
+    const hint = decls("persona/clipper.css", ".clipper-mini-ask textarea::placeholder").color!;
+    expect(ratio(painted(hint, {}, ground, ink), ground)).toBeGreaterThanOrEqual(MIN);
+  });
+
+  it("writes the chords of a changed line in the text's ink, readable on its red and green", () => {
+    const marks = [".sheet-change del", ".sheet-change ins"].map((s) => decls("sheets/sheets.css", s).background!);
+    const pairs = pageGrounds().flatMap(({ what, vars, bg }) =>
+      marks.map((m) => ({ what: `${m} ${what}`, fg: colour("var(--text)", vars), bg: painted(m, vars, bg, bg) })),
+    );
+    expect(worst(pairs)).toEqual([]);
+    expect(decls("sheets/sheets.css", ".sheet-change del, .sheet-change ins")["--sheet-chord"]).toBe("currentColor");
   });
 
   it("does not fade the kind of a node, which is grey already", () => {

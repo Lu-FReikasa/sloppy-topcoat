@@ -560,6 +560,12 @@
   background: color-mix(in srgb, var(--ok) 26%, transparent);
 }
 
+/* on the red and green of a change a chord takes the text's ink: its part's colour is too faint there */
+.sheet-change del,
+.sheet-change ins {
+  --sheet-chord: currentColor;
+}
+
 /* a line of the sheet is a row of boxes, which an outer line-through does not reach */
 .sheet-change del,
 .sheet-change del .sheet-chord,
