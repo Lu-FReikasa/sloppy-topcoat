@@ -77,6 +77,15 @@ def test_the_sentence_that_started_a_second_research_finds_the_report() -> None:
         "How far is the research?",
         "Where is the report of my research?",
         "What came out of my research?",
+        "Läuft die Recherche noch?",
+        "Ist die Recherche abgeschlossen?",
+        "Warum ist meine Recherche fehlgeschlagen?",
+        "Was ist mit meiner Recherche passiert?",
+        "Is the research still running?",
+        "Is my research ready?",
+        "Why did my research fail?",
+        "Did the research work?",
+        "Any news on my research?",
     ],
 )
 def test_a_question_without_a_topic_means_the_newest_fresh_one(text_: str) -> None:
@@ -86,6 +95,29 @@ def test_a_question_without_a_topic_means_the_newest_fresh_one(text_: str) -> No
     assert found is not None and found.id == "new"
     # nothing of the last day: it is not guessed
     assert research_recall.asked_for(text_, [_c("x", TITLE, hours=30)], NOW) is None
+
+
+@pytest.mark.parametrize(
+    "text_",
+    [
+        # a report to be made, or about something else: no research of the library
+        "Give me a status report",
+        "Can I get a status report on the backups?",
+        "What is the status of the backup report?",
+        "Gib mir den Status der Server als Bericht",
+        "Zeig mir den Stand der Backups als Bericht",
+        "Wann startet eine Recherche automatisch?",
+        "Was ist der Stand der Forschung?",
+    ],
+)
+def test_an_ask_for_the_status_of_something_else_is_no_question_for_a_research(text_: str) -> None:
+    assert not research_recall.refers_back(text_)
+
+
+def test_a_word_about_the_state_stays_a_topic_where_it_is_one() -> None:
+    reports = [_c("run", "Running shoes for beginners"), _c("new", TITLE, hours=0.1)]
+    found = research_recall.asked_for("What did my research on running say?", reports, NOW)
+    assert found is not None and found.id == "run"
 
 
 def test_the_block_is_cut_to_its_room_and_a_voice_hears_no_link() -> None:
@@ -315,6 +347,7 @@ def test_a_failed_research_is_told_as_failed_and_not_as_another_report(
     monkeypatch.setattr(client.app.state.blocks, "runs_of", lambda *_: [failed])
     block = _block(client, "Ist meine Recherche fertig?")
     assert "failed" in block and "no model" in block and "Rindfleisch" not in block
+    assert "no model" in _block(client, "Why did my research fail?")
     # its topic named: the report that fits; a failed try of the same topic does not hide it
     failed.inputs["question"] = QUESTION
     assert "Rindfleisch" in _block(client, SAID)
