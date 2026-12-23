@@ -152,7 +152,7 @@ desktop opens the program that holds the module and shows it there.
 
 ## 6. Inside a program
 
-- **Settings › Applications** of Chat, Research and Development: what the program may use (its tools are a ceiling,
+- **Settings › Frame and tools** of Chat, Research and Development: what the program may use (its tools are a ceiling,
   D69) and which of the person's tagged notes it may see.
 - **Results** (Cases): the reports and documents of every application, unread first. The
   conversations that were put away are in the Archive.

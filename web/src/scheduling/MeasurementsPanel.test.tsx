@@ -35,7 +35,7 @@ describe("MeasurementsPanel", () => {
     const rows = table.getAllByRole("row");
     expect(rows).toHaveLength(3); // header and two rows
     const first = within(rows[1]!).getAllByRole("cell").map((c) => c.textContent);
-    expect(first[0]).toBe("chat");
+    expect(first[0]).toBe("Chat");
     expect(first[1]).toContain("big");
     expect(first[3]).toBe("2"); // failed and stopped together
     expect(first[8]).toBe("40 %");

@@ -20,7 +20,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import research_profile, task_titles
+from topcoat_hub import research_profile, screen_reads, task_titles
 from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.build_info import BUILD
 from topcoat_hub.chat import hub_language
@@ -341,6 +341,9 @@ async def file_for_task(
         if old is not None and revising is not None:
             data.title, data.version = old.title, old.current_version + 1
             body, meta = build_document(data)
+            if await screen_reads.task_marked(db, user_id, task_id):
+                # the report names the task that filed it first: this version keeps the mark (D131)
+                meta = {**meta, screen_reads.SCOPE_KEY: True}
             open_comments = await reports.comments(old.id, open_only=True)
             note = {
                 "de": f"Überarbeitung nach {len(open_comments)} offenen Kommentaren",

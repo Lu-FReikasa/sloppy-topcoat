@@ -243,84 +243,86 @@ export function BenchPanel({ api }: { api: ApiClient }) {
       {rows.length === 0 ? (
         <p className="muted small">{t("bench.none")}</p>
       ) : (
-        <table className="plain" data-testid="bench-ratings">
-          <thead>
-            <tr>
-              <th />
-              {suites.map((s) => (
-                <th key={s.key}>{t(`bench.suite.${s.key}`, s.title)}</th>
-              ))}
-              <th>{t("bench.setting")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row}>
-                <th scope="row">{row}</th>
-                {suites.map((s) => {
-                  const r = cell(row, s.key);
-                  return (
-                    <td
-                      key={s.key}
-                      className={r && !r.current ? "muted" : undefined}
-                      title={
-                        r
-                          ? [
-                              !r.current ? t("bench.old") : "",
-                              r.failed.length
-                                ? t("bench.failedCases", {
-                                    cases: r.failed.map((f) => f.case).join(", "),
-                                  })
-                                : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")
-                          : undefined
-                      }
-                    >
-                      {r ? `${Math.round(r.score * 100)} % (${r.passed}/${r.total})` : "–"}
-                    </td>
-                  );
-                })}
-                <td>
-                  {(() => {
-                    const { model: m, variant: v, functions } = kindsOf(row);
-                    // a tried setting can be taken for a kind of work; the plain row gives it back
-                    return functions.map((fn) => {
-                      const inUse = profileOf(m, fn);
-                      if (v) {
-                        return inUse === v ? (
-                          <span key={fn} className="muted small">
-                            {t("bench.inUse", { function: fn })}{" "}
-                          </span>
-                        ) : (
+        <div className="table-wrap">
+          <table className="plain" data-testid="bench-ratings">
+            <thead>
+              <tr>
+                <th />
+                {suites.map((s) => (
+                  <th key={s.key}>{t(`bench.suite.${s.key}`, s.title)}</th>
+                ))}
+                <th>{t("bench.setting")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row}>
+                  <th scope="row">{row}</th>
+                  {suites.map((s) => {
+                    const r = cell(row, s.key);
+                    return (
+                      <td
+                        key={s.key}
+                        className={r && !r.current ? "muted" : undefined}
+                        title={
+                          r
+                            ? [
+                                !r.current ? t("bench.old") : "",
+                                r.failed.length
+                                  ? t("bench.failedCases", {
+                                      cases: r.failed.map((f) => f.case).join(", "),
+                                    })
+                                  : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")
+                            : undefined
+                        }
+                      >
+                        {r ? `${Math.round(r.score * 100)} % (${r.passed}/${r.total})` : "–"}
+                      </td>
+                    );
+                  })}
+                  <td>
+                    {(() => {
+                      const { model: m, variant: v, functions } = kindsOf(row);
+                      // a tried setting can be taken for a kind of work; the plain row gives it back
+                      return functions.map((fn) => {
+                        const inUse = profileOf(m, fn);
+                        if (v) {
+                          return inUse === v ? (
+                            <span key={fn} className="muted small">
+                              {t("bench.inUse", { function: fn })}{" "}
+                            </span>
+                          ) : (
+                            <button
+                              key={fn}
+                              type="button"
+                              onClick={() => void applySetting(m, fn, v)}
+                              aria-label={`${row}: ${t("bench.useFor", { function: fn })}`}
+                            >
+                              {t("bench.useFor", { function: fn })}
+                            </button>
+                          );
+                        }
+                        return inUse ? (
                           <button
                             key={fn}
                             type="button"
-                            onClick={() => void applySetting(m, fn, v)}
-                            aria-label={`${row}: ${t("bench.useFor", { function: fn })}`}
+                            onClick={() => void applySetting(m, fn, null)}
+                            aria-label={`${row}: ${t("bench.giveBack", { function: fn })}`}
                           >
-                            {t("bench.useFor", { function: fn })}
+                            {t("bench.giveBack", { function: fn })}
                           </button>
-                        );
-                      }
-                      return inUse ? (
-                        <button
-                          key={fn}
-                          type="button"
-                          onClick={() => void applySetting(m, fn, null)}
-                          aria-label={`${row}: ${t("bench.giveBack", { function: fn })}`}
-                        >
-                          {t("bench.giveBack", { function: fn })}
-                        </button>
-                      ) : null;
-                    });
-                  })()}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                        ) : null;
+                      });
+                    })()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

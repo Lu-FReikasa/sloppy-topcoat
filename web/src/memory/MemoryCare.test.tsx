@@ -226,7 +226,7 @@ describe("MemoryPage tabs (E3-05)", () => {
     expect(screen.queryByText("Wohnt in Hamburg")).toBeNull();
     const tabs = screen.getAllByRole("tab");
     expect(tabs.map((t) => t.textContent?.replace(/\s+/g, " ").trim())).toEqual(
-      ["Admin weiß (1)", "Archiv (0)"],
+      ["Verwaltung weiß (1)", "Archiv (0)"],
     );
     expect(screen.getByTestId("core-hint").textContent).toContain(
       "Einstellungen",

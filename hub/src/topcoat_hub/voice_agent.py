@@ -78,6 +78,8 @@ _AGENT_PATTERNS = (
     r"dokument\w*",
     r"document\w*",
     r"wiki",
+    r"handbuch\w*",
+    r"handbook",
     r"bericht\w*",
     r"report\w*",
     r"issue\w*",

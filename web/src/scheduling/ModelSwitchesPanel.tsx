@@ -97,30 +97,32 @@ export function ModelSwitchesPanel({ api }: { api: ApiClient }) {
           </p>
           {view.totals.loads === 0 && <p className="muted small">{t("modelSwitches.noLoads")}</p>}
           {view.cells.length > 0 && (
-            <table className="plain" data-testid="model-switches-table">
-              <thead>
-                <tr>
-                  <th>{t("modelSwitches.date")}</th>
-                  <th>{t("modelSwitches.node")}</th>
-                  <th>{t("modelSwitches.requests")}</th>
-                  <th>{t("modelSwitches.loads")}</th>
-                  <th>{t("modelSwitches.switches")}</th>
-                  <th>{t("modelSwitches.reviewLoads")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {view.cells.map((c) => (
-                  <tr key={`${c.date}|${c.node}`}>
-                    <td>{c.date}</td>
-                    <td>{c.node}</td>
-                    <td>{c.requests}</td>
-                    <td>{c.loads}</td>
-                    <td>{c.switches}</td>
-                    <td>{c.review_loads}</td>
+            <div className="table-wrap">
+              <table className="plain" data-testid="model-switches-table">
+                <thead>
+                  <tr>
+                    <th>{t("modelSwitches.date")}</th>
+                    <th>{t("modelSwitches.node")}</th>
+                    <th>{t("modelSwitches.requests")}</th>
+                    <th>{t("modelSwitches.loads")}</th>
+                    <th>{t("modelSwitches.switches")}</th>
+                    <th>{t("modelSwitches.reviewLoads")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {view.cells.map((c) => (
+                    <tr key={`${c.date}|${c.node}`}>
+                      <td>{c.date}</td>
+                      <td>{c.node}</td>
+                      <td>{c.requests}</td>
+                      <td>{c.loads}</td>
+                      <td>{c.switches}</td>
+                      <td>{c.review_loads}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </>
       )}

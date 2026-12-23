@@ -257,6 +257,9 @@ async def test_only_an_issues_first_investigation_runs_it(monkeypatch: pytest.Mo
     async def nothing(*_: Any) -> Any:
         return ""
 
+    async def no_wiki(*_: Any) -> tuple[str, bool]:
+        return "", False
+
     async def no_runner(*_: Any) -> None:
         return None
 
@@ -269,7 +272,8 @@ async def test_only_an_issues_first_investigation_runs_it(monkeypatch: pytest.Mo
         svc._sessionmaker = Db  # type: ignore[assignment]
         svc.fixes, svc.blocks, svc._step_questions = object(), SimpleNamespace(), {}
         svc._previous_investigation = previous  # type: ignore[method-assign]
-        svc._wiki_for = svc._asker = svc._model_of = nothing  # type: ignore[method-assign]
+        svc._wiki_for = no_wiki  # type: ignore[method-assign]
+        svc._asker = svc._model_of = nothing  # type: ignore[method-assign]
         svc._try_runner = no_runner  # type: ignore[method-assign]
         await svc._investigate(USER, uuid.uuid4(), "start")
     assert asked == [True, False]

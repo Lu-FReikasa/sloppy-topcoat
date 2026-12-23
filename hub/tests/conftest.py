@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
     from tests.fakenode import FakeNode
 
-from tests import slowmode
+from tests import halves, slowmode
 from topcoat_hub import wiki_tools
 from topcoat_hub.config import Settings
 from topcoat_hub.main import create_app
@@ -75,7 +75,8 @@ def clean_db(migrated_db: str) -> Iterator[str]:
         # Personal data of all users and every user but the seeded dev admin (D20 tests).
         conn.execute(
             text(
-                "TRUNCATE memory_versions, memory_reports, memory_items, memory_tags, "
+                "TRUNCATE handbook_pictures, memory_versions, memory_reports, memory_items, "
+                "memory_tags, "
                 "memory_blocks, memory_runs, "
                 "memory_questions, messages, conversations, user_settings, hub_settings, "
                 "agent_proposals, agent_evidence, agent_steps, agent_tasks, tool_calls, "
@@ -236,6 +237,27 @@ def _chat_without_wiki(request: pytest.FixtureRequest, monkeypatch: pytest.Monke
     if request.node.get_closest_marker("chat_wiki"):
         return
     monkeypatch.setattr(wiki_tools, "APPLICATIONS", ("project", "admin"))
+
+
+# --- one share of the suite (tests/halves.py): CI runs the shares side by side ---
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--part", metavar="N/M", help="run only share N of M of the tests, like 1/2")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    value = config.getoption("--part")
+    if value is None:
+        return
+    try:
+        part, parts = halves.parse(value)
+    except ValueError as e:
+        raise pytest.UsageError(str(e)) from None
+    mine = [item for item in items if halves.part_of(item.nodeid, parts) == part]
+    others = [item for item in items if halves.part_of(item.nodeid, parts) != part]
+    config.hook.pytest_deselected(items=others)
+    items[:] = mine
 
 
 # --- slow mode (tests/slowmode.py): repeat each test, seed per test, say the seed on failure ---
