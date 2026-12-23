@@ -71,6 +71,41 @@ FOCUS = (
 )
 
 
+# which nodes are up, which models are loaded: the hub holds the answer itself. As an order to
+# Administration it took more than two minutes (live 2026-12-23, in a spoken talk too)
+_WHAT = r"(?:nodes?|knoten|modelle?n?|models?)"
+_IS = (
+    r"(?:online|offline|verbunden|erreichbar|verf[üu]gbar|geladen|aktiv|laufen|l[äa]uft|"
+    r"connected|reachable|available|loaded|active|running|up|down)"
+)
+_STATE = re.compile(
+    rf"\b(?:welche[rs]?|wie ?viele|which|what|how many)\s+(?:\w+\s+)?"
+    rf"{_WHAT}\b[^.?!]{{0,40}}\b{_IS}\b"
+    rf"|\b(?:sind|ist|are|is)\s+(?:gerade\s+|jetzt\s+)?(?:(?:alle|all|meine|my|the|die|ein|a)\s+)*"
+    rf"{_WHAT}\b[^.?!]{{0,30}}\b{_IS}\b",
+    re.I,
+)
+# a reason, a past or a wish needs more than a look at the present state
+_MORE = re.compile(
+    r"\b(?:warum|wieso|weshalb|why|gestern|yesterday|letzte\w*|last|seit|since|war|waren|was|were|"
+    r"soll\w*|should|empf\w+|recommend\w*|besser|better|best\w*|passen|fit)\b",
+    re.I,
+)
+STATE_FOCUS = (
+    "The person asks what is up or loaded right now. The hub knows it itself: call topcoat.state "
+    'once with "what" set to "nodes" and answer from "all_machines" ("state", "loaded models"). '
+    "Name the machines or models asked for, short; no other tool is needed."
+)
+
+
+def asks_state(text: str) -> bool:
+    """Whether a message asks which nodes are up or which models are loaded now."""
+    said = text or ""
+    if _MORE.search(said) or (_ELSEWHERE.search(said) and not _TOPCOAT.search(said)):
+        return False
+    return bool(_STATE.search(said))
+
+
 def asks_gui(text: str) -> bool:
     said = text or ""
     if _ELSEWHERE.search(said) and not _TOPCOAT.search(said):
