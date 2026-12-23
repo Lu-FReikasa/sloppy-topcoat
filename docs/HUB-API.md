@@ -780,7 +780,8 @@ action, approval cards stay click or key (D15, D83); the socket has no message t
 #### Live dialogue (D127, #251)
 
 **Who answers** is the live setting `voice_route`. `cascade` (default): the agent of the chat alone. No speech model is
-opened; `ready.dialogue` is true when a node offers `voice.transcribe` and `voice.speak`; a `conversation_id` is needed
+opened; `ready.dialogue` is true when a node offers `voice.transcribe` and `voice.speak`, or sleeps and can be woken:
+starting a talk wakes it and waits (`wake_timeout_seconds`), looking at the page wakes nothing; a `conversation_id` is needed
 (else `live_ended` with `needs_chat`, also for `incognito`). Every utterance is a chat turn whose sentences come as
 `agent_audio`, there is no `live_audio`, `warm` does nothing. One more message goes to the client:
 `{"type": "playback", "id", "action": "pause"\|"resume"\|"stop"}`: the person speaks into the answer, so hold the

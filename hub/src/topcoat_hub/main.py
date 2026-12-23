@@ -397,6 +397,8 @@ def _wire_voice(app: FastAPI, s: Services) -> None:
     s.voice.answer = lambda user, conv, text, **kw: chat.voice_turn(app, user, conv, text, **kw)
     s.voice.stop_answer = lambda user_id, message_id: s.runs.stop(user_id, message_id)
     s.voice.route = lambda: s.settings.voice_route
+    s.voice.waker = s.gateway.waker  # a talk wakes the node that listens and speaks
+    s.voice.wake_timeout = lambda: s.settings.wake_timeout_seconds
     # read when a hand-over starts, so a change of the live setting reaches the next one
     s.voice.background_after = lambda: s.settings.voice_background_after_seconds
     s.voice.hold_ms = lambda: s.settings.voice_route_hold_ms

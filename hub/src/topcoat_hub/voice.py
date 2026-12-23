@@ -89,6 +89,7 @@ VOICE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 # who answers in a live conversation (live setting ``voice_route``): the agent of the chat alone, or
 # a full-duplex speech model in front of it (D127)
 CASCADE, HOLD = "cascade", "hold"
+WAKE_LOOK_EVERY = 1.0  # seconds between two looks whether a woken node is there
 LANGUAGE = re.compile(r"^(auto|[a-z]{2,3})$")
 # at most one warm-up of a node's dialogue model this often (the Voice page opened again and again)
 WARM_EVERY = 30.0
@@ -171,6 +172,9 @@ class VoiceService:
         # who answers (main wires the live setting ``voice_route``)
         self.route: Callable[[], str] = lambda: HOLD
         # stop the answer that is being written into a message (main wires chat_runs)
+        # wakes a sleeping node: (node id, what for) -> packets sent (main wires wake.demand_waker)
+        self.waker: Callable[[uuid.UUID, str], Awaitable[int]] | None = None
+        self.wake_timeout: Callable[[], float] = lambda: 0.0
         self.stop_answer: Callable[[uuid.UUID, int], Awaitable[Any]] | None = None
         self._watchers: set[asyncio.Task[None]] = set()
         # the text agent of the chat for the live voice (#253): (user, conversation, utterance) ->
@@ -218,8 +222,42 @@ class VoiceService:
     async def available(self, caller: Caller) -> Availability:
         usable = {e["capability"] for e in await self.tools.usable_tools(caller)}
         listens, speaks = TRANSCRIBE in usable, SPEAK in usable
-        live = (listens and speaks) if self.route() == CASCADE else DIALOGUE in usable
+        if self.route() == CASCADE:  # a talk is asked for by a person: it may wake its node
+            live = (listens and speaks) or await self._asleep(caller) is not None
+        else:
+            live = DIALOGUE in usable
         return Availability(listens, speaks, live)
+
+    async def _asleep(self, caller: Caller) -> uuid.UUID | None:
+        """A sleeping node that can listen and speak and that the hub can wake."""
+        if self.waker is None or self.wake_timeout() <= 0:
+            return None
+        return await self.tools.asleep_with(caller, {TRANSCRIBE, SPEAK})
+
+    async def _hears_and_speaks(self, caller: Caller) -> bool:
+        usable = {e["capability"] for e in await self.tools.usable_tools(caller)}
+        return {TRANSCRIBE, SPEAK} <= usable
+
+    async def rouse(self, caller: Caller) -> bool:
+        """Someone wants to talk: whether nodes that listen and speak are up. When none is, one is
+        woken and awaited, at most ``wake_timeout`` seconds."""
+        if await self._hears_and_speaks(caller):
+            return True
+        node_id = await self._asleep(caller)
+        if node_id is None or self.waker is None:
+            return False
+        try:
+            if not await self.waker(node_id, "voice"):
+                return False
+        except OSError as exc:
+            log.warning("voice: a node could not be woken: %s", exc)
+            return False
+        until = time.monotonic() + self.wake_timeout()
+        while time.monotonic() < until:
+            if await self._hears_and_speaks(caller):
+                return True
+            await asyncio.sleep(WAKE_LOOK_EVERY)
+        return False
 
     async def _call(
         self,
