@@ -638,12 +638,12 @@
 
 .sheet-diff-chords h4,
 .sheet-diff-form h4 {
-  color: #e5534b;
+  color: var(--bad);
 }
 
 .sheet-diff-chord_detail h4,
 .sheet-diff-chord_position h4 {
-  color: #d29922;
+  color: var(--warn);
 }
 
 @media print {
@@ -728,7 +728,7 @@
 }
 
 .sheet-stage-hint {
-  color: #d29922;
+  color: var(--warn);
 }
 
 .sheet-stage-tools {
