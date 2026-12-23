@@ -399,6 +399,14 @@ def _closed(i: InboxItem, akte: Project | None) -> bool:
     return akte is not None and akte.confidential and i.kind not in ORDER_KINDS
 
 
+def closed_view(i: InboxItem, akten: dict[str, Project]) -> dict[str, Any]:
+    """:func:`inbox.item_view` for a list: one of a confidential Akte says the Akte's title only."""
+    akte = akten.get(_project_of(i) or "")
+    if akte is None or not _closed(i, akte):
+        return item_view(i)
+    return {**item_view(i), "title": akte.title, "summary": ""}
+
+
 def _item_title(i: InboxItem, akte: Project | None, lang: str) -> str:
     """An item's own title; one that only names its Akte names it as the Akten page does."""
     named = akte is not None and i.title == akte.title

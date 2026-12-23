@@ -34,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import origin_marks
 from topcoat_hub.chat_store import ChatStore
-from topcoat_hub.inbox import Candidate, InboxStore
+from topcoat_hub.inbox import KIND_SPOKEN, Candidate, InboxStore
 from topcoat_hub.personas import PersonaStore
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import MAX_INPUT_BYTES, Caller, ToolError, ToolService
@@ -624,19 +624,25 @@ class VoiceService:
         said = said if len(said) <= 80 else said[:79].rstrip() + "…"
         title = (LATER_FAILED if failed else LATER_TITLE)[lang].format(asked=said)
         stamp = datetime.now(UTC).isoformat(timespec="seconds")
+        message_id = out.get("message_id")
         async with self.sessionmaker() as db:
             conv = await ChatStore(db, user_id).get_conversation(conversation_id)
             if conv is None:
                 return  # deleted meanwhile: nothing to point at
             await InboxStore(db, user_id).add(
                 Candidate(
-                    kind="voice_answer",
+                    kind=KIND_SPOKEN,
                     source_type="voice_answer",
                     source_ref=f"{conversation_id}:{stamp}",
                     title=title,
                     summary=speakable(str(out.get("content") or ""))[:500],
                     application=conv.application or "chat",
-                    ref={"module": "page.chat", "props": {"id": str(conversation_id)}},
+                    ref={
+                        "module": "page.chat",
+                        "props": {"id": str(conversation_id)},
+                        # the turn's answer: where it is filed says which Akte the note is about
+                        **({"message_id": message_id} if message_id is not None else {}),
+                    },
                 )
             )
             await db.commit()

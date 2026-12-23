@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.users import make_user
+from topcoat_hub import inbox
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.akten import TurnFilings
 from topcoat_hub.chat_store import ChatStore
@@ -211,3 +212,32 @@ async def test_the_note_tells_an_earlier_try_with_its_akte(client: TestClient) -
     items = client.get("/api/inbox", headers=AUTH).json()["items"]
     (item,) = [i for i in items if i["kind"] == "tasks_resumed"]
     assert item["summary"] == "Doctor; Doctor; Doctor"
+
+
+async def test_the_note_follows_an_akte_made_confidential_later(client: TestClient) -> None:
+    sm = client.app.state.sessionmaker
+    store = ProjectStore(sm).with_actor(Actor("person"))
+    project = await store.create_project(DEV_ADMIN_ID, title="Doctor")
+    of_page = task("blood test", hours_ago=2)
+    task("check the containers")
+    async with sm() as db:
+        (await db.get(AgentTask, of_page)).scope = {"project": str(project.id)}
+        await db.commit()
+    assert await resumer(client, StubAgents()).handle(*online("n1")) == 2
+
+    def note() -> str:
+        items = client.get("/api/inbox", headers=AUTH).json()["items"]
+        (item,) = [i for i in items if i["kind"] == "tasks_resumed"]
+        assert ("blood" in str(item["ref"])) == ("blood" in item["summary"])
+        return str(item["summary"])
+
+    assert note() == "blood test; check the containers"
+    assert not await inbox.sync(sm, DEV_ADMIN_ID)
+    project = await store.get_project(DEV_ADMIN_ID, project.id)
+    await store.set_confidential(DEV_ADMIN_ID, project.id, revision=project.revision, on=True)
+    assert note() == "Doctor; check the containers"
+    assert not await inbox.sync(sm, DEV_ADMIN_ID)  # nothing is left to change
+    # once the Akte is deleted for good nothing says that the task belonged to it: still not told
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Doctor")
+    assert note() == "Doctor; check the containers"

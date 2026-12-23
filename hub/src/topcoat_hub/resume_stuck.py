@@ -24,7 +24,7 @@ from topcoat_hub.agent_service import ORIGIN_BLOCK, AgentError, AgentService
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.background import current
 from topcoat_hub.config import Settings
-from topcoat_hub.inbox import Candidate, InboxStore, akten_of
+from topcoat_hub.inbox import KIND_RESUMED, Candidate, InboxStore, resumed_summary, resumed_tasks
 from topcoat_hub.live import EventBus
 from topcoat_hub.models import AgentTask
 
@@ -155,22 +155,17 @@ class StuckTaskResumer:
         A task of a confidential Akte is told by the Akte's title only (D65)."""
         stamp = datetime.now(UTC).isoformat(timespec="seconds")
         async with self.sessionmaker() as db:
-            closed = {
-                task: akte.title
-                for task, akte in (await akten_of(db, user_id, tasks)).items()
-                if akte.confidential
-            }
-            titles = [closed.get(t.id) or t.title or t.prompt[:60] for t in tasks]
+            told = await resumed_tasks(db, user_id, tasks, {})
             await InboxStore(db, user_id).add(
                 Candidate(
-                    kind="tasks_resumed",
+                    kind=KIND_RESUMED,
                     source_type="node_online",
                     source_ref=f"{node_id}:{stamp}",
-                    title=f"{len(titles)} task(s) continue"
+                    title=f"{len(told)} task(s) continue"
                     + (f": {node_name} is online" if node_name else ""),
-                    summary="; ".join(titles)[:500],
+                    summary=resumed_summary(told),
                     application="admin",
-                    ref={"module": "page.tasks", "props": {"id": str(tasks[0].id)}},
+                    ref={"module": "page.tasks", "props": {"id": str(tasks[0].id)}, "tasks": told},
                 )
             )
             await db.commit()
