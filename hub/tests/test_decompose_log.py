@@ -1,6 +1,8 @@
 """The decompose function logs a warning when all attempts are exhausted."""
 
+import json
 import logging
+import uuid
 from typing import Any
 
 import pytest
@@ -13,31 +15,43 @@ async def read(paths: list[str]) -> dict[str, str | None]:
 
 
 @pytest.mark.asyncio
-async def test_decompose_logs_warning_when_all_attempts_exhausted(
-    caplog: pytest.LogCaptureFixture,
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        ("{}", "the answer has no sub-tasks"),
+        (
+            json.dumps(
+                {
+                    "subtasks": [
+                        {
+                            "id": "s1",
+                            "title": "Secret title",
+                            "goal": "g",
+                            "layer": "research",
+                            "accept": ['ask Erika\'s "doctor" about it'],
+                        }
+                    ]
+                }
+            ),
+            "a sub-task: … is not one of",
+        ),
+    ],
+)
+async def test_a_refused_decomposition_logs_the_reason_and_the_id_but_no_content(
+    caplog: pytest.LogCaptureFixture, answer: str, reason: str
 ) -> None:
-    """When decompose exhausts all tries and returns None decomposition,
-    it logs exactly one warning with the first problem code."""
-
     async def ask(program: str, inputs: dict[str, Any]) -> tuple[str, str]:
-        # Always return invalid JSON to trigger problems
-        return "{}", ""
+        return answer, ""
 
+    large_id = uuid.uuid4()
     with caplog.at_level(logging.WARNING, logger="topcoat_hub.decompose"):
-        out = await decompose(ask, read, "t", "", "c")
+        out = await decompose(ask, read, "Geheimes Vorhaben\n\nText", "", "c", large_id=large_id)
 
-    # Should have exactly one warning
-    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
-    assert len(warnings) == 1, f"Expected 1 warning, got {len(warnings)}"
-
-    # The warning should contain the first problem code
-    assert "the answer has no sub-tasks" in caplog.text
-
-    # Should NOT contain task name or person names
-    assert "coder@" not in caplog.text
-    assert "node-amd" not in caplog.text
-
-    # Verify the outcome is as expected
     assert out.decomposition is None
-    assert out.problems == ["the answer has no sub-tasks"]
     assert len(out.answers) == TRIES
+    [record] = [r for r in caplog.records if r.name == "topcoat_hub.decompose"]
+    line = record.getMessage()
+    assert str(large_id) in line
+    assert reason in line
+    for content in ("Geheim", "Secret", "Erika", "doctor"):
+        assert content not in line
