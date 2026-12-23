@@ -12,8 +12,9 @@ only what is drawn outside that root is out of a theme's reach. Where each part 
   which the shell reads, checks for contrast and writes out itself (`trustedLook.ts`, D113's amendment).
 - The forms that give a scope stand in the same surface, wherever a page draws them: the sheet scope
   (`SheetScopeCard`), the Akten scope (`project/AktenScopeCard.tsx`), the mandate of an order
-  (`project/MessageBlock.tsx`), the scope of an agent's run (`AskAgent` in `project/ProjectForms.tsx`), the
-  workshop scope (`project/SubtaskView.tsx`), an issue's tries and self-tests (`project/IssuePanel.tsx`).
+  (`project/MessageBlock.tsx`), the scope of an agent's run and the grants of a project agent (`AskAgent`
+  and `ScopeEditor` in `project/ProjectForms.tsx`), the workshop scope (`project/SubtaskView.tsx`), an
+  issue's tries and self-tests (`project/IssuePanel.tsx`).
   A new one goes into `TrustedSurface` too, with a row in `scopeForms.test.tsx`; `trustedStyle.ts` has the
   styles of its fields.
 - `Dialog` is drawn inside the views, under `.dt-root`: a theme's CSS reaches it.
