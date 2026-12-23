@@ -28,17 +28,24 @@ from typing import Any
 
 from sqlalchemy import Select, String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from topcoat_hub.models import (
     AgentTask,
     Conversation,
+    KbPage,
+    KbPageVersion,
     Message,
     Order,
     Project,
     ProjectEvent,
     ProjectNode,
     Report,
+    ReportVersion,
+    SheetRow,
+    SheetVersionRow,
     ToolCall,
+    WikiPage,
 )
 
 PREFIX = "desktop."
@@ -196,9 +203,10 @@ async def mark_task(db: AsyncSession, user_id: uuid.UUID, task_id: uuid.UUID) ->
         task.scope = {**(task.scope or {}), SCOPE_KEY: True}
 
 
-# hub tools whose results carry stored text of the person's projects, knowledge base, chats or
-# tasks (``topcoat.state`` shows a conversation's messages and a task's summary)
-READ_PREFIXES = ("project.", "knowledge.", "topcoat.")
+# hub tools whose results carry stored text of the person's projects, knowledge base, chats,
+# tasks (``topcoat.state`` shows a conversation's messages and a task's summary), infrastructure
+# pages (``kb.*``), sheets or wiki
+READ_PREFIXES = ("project.", "knowledge.", "topcoat.", "kb.", "sheets.", "wiki.")
 # the file names of the knowledge sources "Berichte" (report_knowledge) and "Projekte"
 # (project_knowledge): the first eight hex digits of the report's or project's id
 _REPORT_FILE = re.compile(r"\breport-([0-9a-f]{8})-")
@@ -234,12 +242,13 @@ async def result_marked(
     """Does the result of this hub tool carry screen text (#461): it shows a node or the text of a
     project that holds a result of a marked run (``project.*``: a node's ``project_id``, a
     project's or node's ``id``, the node a call names), a file of the knowledge base written
-    from a marked report or project (``knowledge.*``), or the messages of a marked conversation or
-    the summary of a marked task (``topcoat.state``)? Only the person's own rows count."""
+    from a marked report or project (``knowledge.*``), a marked conversation's messages or a marked
+    task's summary (``topcoat.state``), or a marked version of an infrastructure page, a sheet or a
+    wiki page (:func:`_text_marked`)? Only the person's own rows count."""
     if not capability.startswith(READ_PREFIXES):
         return False
-    if capability.startswith("topcoat."):
-        return capability == "topcoat.state" and await _topcoat_marked(db, user_id, call_input)
+    if capability.startswith(("topcoat.", "kb.", "sheets.", "wiki.")):
+        return await _text_marked(db, user_id, capability, call_input, output)
     if capability == "project.list":
         # the list shows each project's title and description only: it carries screen text only
         # where a marked run wrote one of them (maintainer on the #462 review)
@@ -292,6 +301,136 @@ async def result_marked(
             )
         )
     return await projects_marked(db, user_id, found)
+
+
+def _named(rows: Any, key: str) -> list[str]:
+    """The texts under ``key`` in a result's list of rows."""
+    found = rows if isinstance(rows, list) else []
+    return [r[key] for r in found if isinstance(r, dict) and isinstance(r.get(key), str)]
+
+
+async def kb_marked(
+    db: AsyncSession, user_id: uuid.UUID, names: list[str], *, history: bool = False
+) -> set[str]:
+    """Those of the infrastructure pages whose current text carries the mark
+    (``kb_page_versions.screen_read``); with ``history`` the ones with any marked version (their
+    diffs show it)."""
+    stmt = (
+        select(KbPage.name)
+        .join(KbPageVersion, KbPageVersion.page_id == KbPage.id)
+        .where(
+            KbPage.user_id == user_id,
+            KbPage.name.in_(names),
+            KbPageVersion.screen_read.is_(True),
+        )
+    )
+    if not history:
+        stmt = stmt.where(KbPageVersion.number == KbPage.version)
+    return set(await db.scalars(stmt))
+
+
+async def _text_marked(
+    db: AsyncSession, user_id: uuid.UUID, capability: str, call_input: Any, output: Any
+) -> bool:
+    """A result of ``topcoat.state``, ``kb.*``, ``sheets.*`` or ``wiki.*``: does it show a marked
+    conversation, task or version?"""
+    if capability.startswith("topcoat."):
+        return capability == "topcoat.state" and await _topcoat_marked(db, user_id, call_input)
+    given = call_input if isinstance(call_input, dict) else {}
+    got = output if isinstance(output, dict) else {}
+    if capability.startswith("kb."):
+        return await _kb_result_marked(db, user_id, capability, got)
+    if capability.startswith("sheets."):
+        return await _sheets_result_marked(db, user_id, capability, given, got)
+    return await _wiki_result_marked(db, user_id, capability, given, got)
+
+
+async def _kb_result_marked(
+    db: AsyncSession, user_id: uuid.UUID, capability: str, output: dict[str, Any]
+) -> bool:
+    """``kb.lookup`` and ``kb.history`` show the page they name, ``kb.search`` a piece of each."""
+    names = _named([output], "name") + _named(output.get("pages"), "name")
+    return bool(await kb_marked(db, user_id, names, history=capability == "kb.history"))
+
+
+async def _sheets_result_marked(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    capability: str,
+    call_input: dict[str, Any],
+    output: dict[str, Any],
+) -> bool:
+    """``sheets.read`` shows a sheet's current text. ``sheets.list`` shows titles and artists only:
+    a marked sheet counts there when no unmarked version of it has the same ones."""
+    listed = capability != "sheets.read"
+    raw = _named(output.get("sheets"), "id") if listed else [str(call_input.get("id"))]
+    try:
+        ids = [uuid.UUID(i) for i in raw]
+    except ValueError:
+        return False  # the tool answers no such id
+    stmt = (
+        select(SheetVersionRow.id)
+        .join(SheetRow, SheetRow.id == SheetVersionRow.sheet_id)
+        .where(
+            SheetRow.user_id == user_id,
+            SheetRow.id.in_(ids),
+            SheetVersionRow.number == SheetRow.version,
+            SheetVersionRow.screen_read.is_(True),
+        )
+        .limit(1)
+    )
+    if listed:
+        plain = aliased(SheetVersionRow)
+        stmt = stmt.where(
+            ~select(plain.id)
+            .where(
+                plain.sheet_id == SheetRow.id,
+                plain.screen_read.is_(False),
+                plain.title == SheetRow.title,
+                plain.artist == SheetRow.artist,
+            )
+            .exists()
+        )
+    return await db.scalar(stmt) is not None
+
+
+async def wiki_marked(
+    db: AsyncSession, user_id: uuid.UUID, paths: list[str], *, first: bool = False
+) -> set[str]:
+    """Those of the wiki pages whose current version was taken from a marked document
+    (``report_versions.meta["screen_read"]``, wiki_store.py); with ``first`` the ones whose first
+    version was: that one gave the page its title."""
+    number = ReportVersion.version == (1 if first else Report.current_version)
+    return set(
+        await db.scalars(
+            select(WikiPage.path)
+            .join(Report, Report.id == WikiPage.report_id)
+            .join(ReportVersion, (ReportVersion.report_id == Report.id) & number)
+            .where(
+                WikiPage.user_id == user_id,
+                Report.user_id == user_id,
+                WikiPage.path.in_(paths),
+                ReportVersion.meta[SCOPE_KEY].as_boolean().is_(True),
+            )
+        )
+    )
+
+
+async def _wiki_result_marked(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    capability: str,
+    call_input: dict[str, Any],
+    output: dict[str, Any],
+) -> bool:
+    """``wiki.read`` shows a page, ``wiki.list`` with a query a piece of each page it names;
+    without one it shows the titles only."""
+    paths = _named([output], "path") + _named(output.get("pages"), "path")
+    if await wiki_marked(db, user_id, paths, first=True):
+        return True
+    if capability == "wiki.list" and not str(call_input.get("query") or "").strip():
+        return False
+    return bool(await wiki_marked(db, user_id, paths))
 
 
 async def _topcoat_marked(db: AsyncSession, user_id: uuid.UUID, call_input: Any) -> bool:
@@ -410,10 +549,22 @@ async def _tree_read(
 
 async def report_marked(db: AsyncSession, user_id: uuid.UUID, report: Report) -> bool:
     """Does a report carry screen text (#456): the task that filed it ran marked or read the
-    screen, or the conversation it was asked from holds the mark? A run started from the report
-    (a revision) has its text in the prompt, so it starts marked."""
+    screen, the conversation it was asked from holds the mark, or a marked run filed one of its
+    versions (``meta["screen_read"]``: a block program's report names no task, a revision's names
+    the first one)? A run started from the report (a revision) has its text in the prompt, so it
+    starts marked."""
     if report.user_id != user_id:
         return False
+    version = await db.scalar(
+        select(ReportVersion.version)
+        .where(
+            ReportVersion.report_id == report.id,
+            ReportVersion.meta[SCOPE_KEY].as_boolean().is_(True),
+        )
+        .limit(1)
+    )
+    if version is not None:
+        return True
     if report.task_id is not None and await task_marked(db, user_id, report.task_id):
         return True
     return report.conversation_id is not None and await conversation_marked(
