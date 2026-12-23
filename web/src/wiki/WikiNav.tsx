@@ -1,7 +1,7 @@
 import { useMemo, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { wikiHref } from "../route";
-import type { HandbookWindow, WikiPage, WikiTree } from "../types";
+import type { HandbookListed, WikiPage, WikiTree } from "../types";
 import { APP_FOLDER, appPageId } from "./app";
 import { buildWikiTree, countPages, pageFilter, type WikiFolder } from "./tree";
 
@@ -28,7 +28,7 @@ function saveClosed(closed: Set<string>): void {
 interface Props {
   tree: WikiTree;
   /** The windows of the GUI with a page, in a folder of their own that nobody moves or renames. */
-  app: HandbookWindow[];
+  app: HandbookListed[];
   /** The open page. */
   id?: string;
   /** A page dragged onto a folder. */
@@ -49,7 +49,7 @@ export function WikiNav({ tree, app, id, onMove, onRenameFolder }: Props) {
   const filtering = search.trim() !== "" || chosen.length > 0;
   const root = useMemo(() => buildWikiTree(tree, pageFilter(search, chosen)), [tree, search, chosen]);
   const byId = useMemo(() => new Map(tree.sections.flatMap((s) => s.pages).map((p) => [p.id, p])), [tree]);
-  const appName = (w: HandbookWindow) => (w.area === w.title ? w.title : `${w.area} › ${w.title}`);
+  const appName = (w: HandbookListed) => (w.area === w.title ? w.title : `${w.area} › ${w.title}`);
   const appPages = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
     // these pages carry no category
@@ -215,6 +215,7 @@ export function WikiNav({ tree, app, id, onMove, onRenameFolder }: Props) {
                         draggable={false}
                       >
                         <span aria-hidden="true">📄</span> {appName(w)}
+                        {!!w.open && <span className="wiki-open muted"> {t("wiki.app.openCount", { count: w.open })}</span>}
                       </a>
                     </li>
                   ))}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"topcoat/node/internal/providers/capability"
@@ -49,7 +50,7 @@ func (transcribeCap) InputSchema() json.RawMessage {
 "properties":{"audio_base64":{"type":"string","minLength":1,"maxLength":3400000,"description":"a WAV file, base64"},
 "model":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$","description":"default: the first model of the node"},
 "language":{"type":"string","pattern":"^(auto|[a-z]{2,3})$","description":"default auto"},
-"words":{"type":"string","maxLength":600,"description":"names and terms that may come up, separated by commas: they are then spelled right"}}}`)
+"words":{"type":"string","maxLength":600,"not":{"pattern":"[\\x00-\\x1f\\x7f-\\x9f]"},"description":"names and terms that may come up, separated by commas: they are then spelled right"}}}`)
 }
 
 func (c transcribeCap) Invoke(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
@@ -77,6 +78,9 @@ func (c transcribeCap) Invoke(ctx context.Context, input json.RawMessage) (json.
 	}
 	if n := utf8.RuneCountInString(in.Words); n > MaxTextRunes {
 		return nil, fmt.Errorf("words %w: %d characters, at most %d", ErrTooLong, n, MaxTextRunes)
+	}
+	if strings.ContainsFunc(in.Words, unicode.IsControl) {
+		return nil, fmt.Errorf("words must not hold control characters")
 	}
 	tr, err := c.t.Transcribe(ctx, wav, in.Model, in.Language, in.Words)
 	if err != nil {

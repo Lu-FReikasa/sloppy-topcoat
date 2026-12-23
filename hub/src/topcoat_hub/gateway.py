@@ -893,9 +893,9 @@ class Gateway:
         # a part of a research team that was given a node but has not started its first turn yet
         # (#354 step 5): counted for that node, so parts started at the same moment spread out
         self._claims: dict[uuid.UUID, tuple[str, float]] = {}
-        # node name -> pinned requests of the hub's own runs that wait for room there right now
-        # (#263); a resident is not reloaded into that room (D129)
-        self._pinned_waits: dict[str, int] = {}
+        # (node name, model) -> pinned requests of the hub's own runs that wait for room for that
+        # model there right now (#263); no other resident is reloaded into that room (D129)
+        self._pinned_waits: dict[tuple[str, str], int] = {}
         # the hub's word on residents of nodes in hub mode (resident_keeper.py, D129); None = no
         # keeper (tests, tools): a lease that ends then loads nothing
         self.residents: Any = None
@@ -1140,7 +1140,9 @@ class Gateway:
     def resident_blocked(self, node: str, model: str) -> str:
         """Why a resident ``model`` may not be loaded on ``node`` now (D129), or "": a live lease
         holds another model there, the hub is loading another model there, or a pinned run waits
-        for room there."""
+        for room for another model there. A run that waits for ``model`` itself blocks nothing:
+        the reload is what it waits for (live 2026-12-23: two orders and the reload of their
+        model waited for each other until the node fell asleep)."""
         if any(n == node and m != model for _t, n, m in self._live_leases()):
             return "a running agent run holds the node"
         if any(
@@ -1149,7 +1151,7 @@ class Gateway:
         ):
             # the hub is placing another model there (a run's first load comes before its lease)
             return "another model is being loaded there"
-        if self._pinned_waits.get(node):
+        if any(n == node and m != model for n, m in self._pinned_waits):
             return "a pinned run waits for room"
         return ""
 
@@ -2600,7 +2602,7 @@ class Gateway:
         ``gateway_pinned_wait_seconds`` (#263: a pinned run failed within 30 s). A refusal no
         waiting ends (the model is not there, the node policy keeps the node free) is answered at
         once."""
-        _model, pin = split_model(requested)
+        wanted, pin = split_model(requested)
         bound = float(getattr(self.settings, "gateway_pinned_wait_seconds", 0) or 0)
         until = time.monotonic() + (bound if pin and wait_pinned else 0)
         # what the run this request belongs to needs (D135): its own floor (a research run asks
@@ -2625,18 +2627,18 @@ class Gateway:
                     float(exc.retry_after or self.settings.gateway_retry_after_seconds), left
                 )
                 log.info("pinned %s: no room (%s), waiting %.0f s", requested, exc.message, pause)
-                names = (pin or "").split(",")
-                for name in names:
-                    self._pinned_waits[name] = self._pinned_waits.get(name, 0) + 1
+                waits = [(name, wanted) for name in (pin or "").split(",")]
+                for key in waits:
+                    self._pinned_waits[key] = self._pinned_waits.get(key, 0) + 1
                 try:
                     await asyncio.sleep(max(pause, 0.0))
                 finally:
-                    for name in names:
-                        left_waits = self._pinned_waits.get(name, 0) - 1
+                    for key in waits:
+                        left_waits = self._pinned_waits.get(key, 0) - 1
                         if left_waits > 0:
-                            self._pinned_waits[name] = left_waits
+                            self._pinned_waits[key] = left_waits
                         else:
-                            self._pinned_waits.pop(name, None)
+                            self._pinned_waits.pop(key, None)
 
     async def _forward_once(
         self,

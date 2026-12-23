@@ -20,12 +20,13 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import screen_reads
 from topcoat_hub.config import Settings
 from topcoat_hub.github_access import GitHubError, GitHubReader
-from topcoat_hub.models import DevRepo, Node
+from topcoat_hub.models import DevRepo, DevWorktree, Node
 from topcoat_hub.secretbox import SecretBox, SecretError
 from topcoat_hub.tools import ToolError
 
@@ -194,17 +195,14 @@ class DevRepoStore:
         }
 
     async def worktree_marked(
-        self, user_id: uuid.UUID, name: str, branch: str | None = None
+        self, user_id: uuid.UUID, node_id: uuid.UUID, name: str, branch: str | None = None
     ) -> bool:
-        """Does the scratch copy of the person's repository ``name`` hold code of a run that read
-        the screen (D131, #477)? ``branch`` is the branch the node just said the copy is on; it
-        counts instead of the one the hub remembers."""
+        """Does the scratch copy of the person's repository ``name`` on this node hold code of a
+        run that read the screen (D131, #477)? ``branch`` is the branch the node just said the copy
+        is on; it counts instead of the one the hub remembers."""
         async with self.sessionmaker() as db:
-            state = await db.scalar(
-                select(DevRepo.screen_read_worktree).where(
-                    DevRepo.user_id == user_id, DevRepo.name == name
-                )
-            )
+            row = await db.get(DevWorktree, (user_id, node_id, name))
+            state = row.screen_read if row is not None else None
             if state and branch:
                 state = {**state, "current": branch}
             return screen_reads.worktree_marked(state)
@@ -212,23 +210,19 @@ class DevRepoStore:
     async def note_worktree(
         self,
         user_id: uuid.UUID,
+        node_id: uuid.UUID,
         name: str,
         change: Callable[[dict[str, Any] | None], dict[str, Any] | None],
     ) -> None:
-        """Change the screen-read mark of the scratch copy of the person's repository ``name``
-        (``screen_reads.worktree_before`` / ``worktree_after``), the row locked meanwhile."""
+        """Change the screen-read mark of the scratch copy of the person's repository ``name`` on
+        this node (``screen_reads.worktree_before`` / ``worktree_after``), the row locked
+        meanwhile. The row stays when the copy is clean again, so two calls always lock the same."""
+        key = {"user_id": user_id, "node_id": node_id, "name": name}
         async with self.sessionmaker() as db:
-            row = await db.scalar(
-                select(DevRepo)
-                .where(DevRepo.user_id == user_id, DevRepo.name == name)
-                .with_for_update()
-            )
-            if row is None:
-                return
-            new = change(row.screen_read_worktree)
-            if new != row.screen_read_worktree:
-                row.screen_read_worktree = new
-                await db.commit()
+            await db.execute(insert(DevWorktree).values(key).on_conflict_do_nothing())
+            row = await db.get_one(DevWorktree, tuple(key.values()), with_for_update=True)
+            row.screen_read = change(row.screen_read) or None
+            await db.commit()
 
     async def list(self, user_id: uuid.UUID) -> list[DevRepo]:
         async with self.sessionmaker() as db:
@@ -610,7 +604,9 @@ class DevRepoStore:
             return fresh
 
     async def remove_local(self, caller: Any, ref: str) -> None:
-        """Delete a local repository in its workshop and here (it cannot be undone)."""
+        """Delete a local repository in its workshop and here (it cannot be undone). The mark of its
+        scratch copy stays (``DevWorktree``): the node answers ``removed`` also when files of the
+        copy could not be deleted. The first ``repo.start`` of a new repository clears it."""
         row = await self._local(caller.user_id, ref)
         await self._manage(
             caller, row.node_id, "workshop.remove", {"repo": row.name, "confirm": True}

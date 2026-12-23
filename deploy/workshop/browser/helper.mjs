@@ -35,6 +35,9 @@ const { runAudit, DEFAULT_MATRIX } = await import(pathToFileURL(join(here, "lib"
 const { snapshotInPage, treeLines, treeDiff } = await import(pathToFileURL(join(here, "lib", "snapshot-page.mjs")).href);
 const { serve } = await import(pathToFileURL(join(here, "lib", "fake-hub.mjs")).href);
 const { startUrl } = await import(pathToFileURL(join(here, "lib", "start-url.mjs")).href);
+const { handbook, wanted } = await import(pathToFileURL(join(here, "handbook.mjs")).href);
+// the packages the GUI of a checkout is built with (the pictures of the handbook only)
+const MODULES = arg("modules", "/opt/web/node_modules");
 
 const reply = async (id, body) => {
   const tmp = join(BOX, "out", `${id}.tmp`);
@@ -181,10 +184,19 @@ async function startServer() {
   throw new Error(`unknown mode: ${MODE}`);
 }
 
+// the pictures of the handbook pages (handbook.mjs): the GUI is built and photographed after "ready"
+const pictures = () => (mockup === null && !theme ? wanted(START_PATH) : null);
+
 const state = { width: 1280, height: 800, dpr: 1, mobile: false, scheme: "light", reducedMotion: false };
 
 // everything that can fail at start-up is in here, so the node is told why instead of waiting
 async function boot() {
+  if (pictures()) {
+    const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+    const context = await browser.newContext();
+    await context.route("**/*", (route) => route.abort());
+    return { server: { close() {} }, browser, context, page: await context.newPage(), cdp: null };
+  }
   const { server, routes } = await startServer();
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
@@ -396,7 +408,7 @@ async function shot({ region, scale = 0.5, filmstrip }) {
   return { format: "jpeg", frames: filmstrip, step_ms: step, base64: data };
 }
 
-const OPS = {
+const GUI_OPS = {
   viewport: setViewport,
   snapshot: tree,
   act,
@@ -405,6 +417,9 @@ const OPS = {
   console: consoleSince,
   shot,
 };
+const OPS = pictures()
+  ? handbook({ work: WORK, modules: MODULES, playwright: here, page, note, logs: consoleSince, limit: SHOT_BYTES }, pictures())
+  : GUI_OPS;
 
 // --- the mailbox ---------------------------------------------------------------------------------
 

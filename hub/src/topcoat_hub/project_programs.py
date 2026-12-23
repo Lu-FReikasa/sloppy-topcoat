@@ -190,6 +190,7 @@ REPORT_PROGRAMS = (
     "issue_brief",
     "issue_review",
     "issue_mockup",
+    "issue_handbook",
 )
 # an issue (project_issues.py): the investigation finds the cause and plans, the plan becomes the
 # edits (fix_steps.py, issue_fixes.py)
@@ -203,6 +204,7 @@ ISSUE_PROGRAMS = (
     "issue_brief",
     "issue_review",
     "issue_mockup",
+    "issue_handbook",
 )
 # two names without a program of their own (#605): "find the cause" starts the investigation, "write
 # the fix" carries out the settled plan, or starts the investigation when there is none
@@ -224,7 +226,9 @@ BRIEF_PROGRAM = "issue_brief"
 REVIEW_PROGRAM = "issue_review"
 # a mockup of a screen as HTML and CSS (B4, mockup.py): drawn by the workshop browser, read-only
 MOCKUP_PROGRAM = "issue_mockup"
-FIX_PROGRAMS = (FIX_PROGRAM, STEPS_PROGRAM, PLAN_PROGRAM, REPAIR_PROGRAM)
+# the missing sentences of a handbook page (handbook_describe.py): a draft of that one text file
+HANDBOOK_PROGRAM = "issue_handbook"
+FIX_PROGRAMS = (FIX_PROGRAM, STEPS_PROGRAM, PLAN_PROGRAM, REPAIR_PROGRAM, HANDBOOK_PROGRAM)
 DEFAULT_PROGRAMS = {"research": "research_report"}
 CHECKLIST_PROGRAM = "checklist_check"
 FREE = task_run.FREE  # program "free": the task is a free agent run whatever it looks like
