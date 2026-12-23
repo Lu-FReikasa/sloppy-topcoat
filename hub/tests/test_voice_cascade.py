@@ -88,6 +88,8 @@ def test_an_echo_is_what_the_voice_just_said_and_two_words_prove_nothing() -> No
         ("Der Kapo sitzt im zweiten Bund.", "Der Capo"),
         ("Es sind zwei Dateien mehr.", "2 Dateien mehr"),
         ("There are 3 files left.", "three files left"),
+        ("It is two semitones up.", "2 semitone up"),
+        ("Das sind zwei Halbtöne höher.", "2 Halbton höher"),
     ],
 )
 def test_a_number_and_its_word_are_the_same_when_heard_back(line: str, heard: str) -> None:

@@ -274,32 +274,272 @@
   padding: 0.5rem 0;
 }
 
-/* The line under a message: time, number, under an answer "Check" (D140), and "⋯", which opens two
-   ways to point at the message in the same line (D140 Q1: out of the row until asked for). */
+/* The line under a message, on the message's own side: its number of the day, the time, "Check" under
+   an answer (D140) and "⋯", which opens the rest in the same line. Quiet: words, no boxes. */
 .message-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.5rem;
+  gap: 0 0.75rem;
+  padding: 0 0.3rem;
   font-size: 0.75rem;
   color: var(--muted); /* not opacity: the buttons in the line keep their full contrast */
   min-height: calc(1lh + 0.2rem + 2px);
 }
 
+.message-line.is-mine {
+  align-self: flex-end;
+  justify-content: flex-end;
+}
+
+.message-number {
+  font-variant-numeric: tabular-nums;
+}
+
+/* number and time are one thing */
+.message-number + .message-time {
+  margin-left: -0.35rem;
+}
+
 .message-line button {
   font-size: inherit;
-  padding: 0.1rem 0.5rem;
+  padding: 0.1rem 0.25rem;
+  border-color: transparent;
+  background: none;
+  color: inherit;
 }
 
-/* as high as "Check" beside it: with line-height 1 it was 5 px lower and the smallest target in the line */
-.message-line .message-more {
-  padding: 0.1rem 0.4rem;
+.message-line button:hover:not(:disabled),
+.message-line button:focus-visible,
+.message-line button[aria-expanded="true"] {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
-.message-more-actions {
+.message-line .akten-chip {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+}
+
+.message-more-actions,
+.message-noted {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
+  align-items: center;
+  gap: 0 0.75rem;
+}
+
+.message-noted-in {
+  display: inline-flex;
+  color: var(--text);
+}
+
+/* --- what runs now, between the chat and its message box (ChatNow.tsx) --------------------------- */
+
+.chat-now {
+  flex: none;
+  min-width: 0;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.3rem 0.5rem 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.chat-now button {
+  padding: 0.05rem 0.25rem;
+  border-color: transparent;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+.chat-now button:hover:not(:disabled),
+.chat-now button:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.chat-now-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.chat-now-machines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-now-machine i {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--ok, #3aa76d);
+}
+
+.chat-now-machine.is-busy {
+  color: var(--text);
+}
+
+.chat-now-machine.is-busy i {
+  background: var(--accent);
+  animation: chat-now-beat 1.6s ease-in-out infinite;
+}
+
+.chat-now-machine.is-off i {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+
+.chat-now-list {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-now-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 6rem minmax(4.5rem, auto);
+  align-items: center;
+  gap: 0 0.6rem;
+}
+
+.chat-now .chat-now-title {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.chat-now-node {
+  grid-column: 2;
+}
+
+.chat-now-bar {
+  grid-column: 3;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: linear-gradient(var(--accent) 0 0) 0 / var(--done, 0%) 100% no-repeat var(--track, var(--border));
+}
+
+/* work that cannot say how far it is: something moves, no share is claimed */
+.chat-now-bar.is-open {
+  background: linear-gradient(var(--accent) 0 0) 0 / 30% 100% no-repeat var(--track, var(--border));
+  animation: chat-now-run 1.8s ease-in-out infinite alternate;
+}
+
+.is-waiting .chat-now-bar,
+.is-done .chat-now-bar,
+.is-failed .chat-now-bar,
+.is-stopped .chat-now-bar {
+  animation: none;
+}
+
+.is-waiting .chat-now-bar {
+  background: var(--track, var(--border));
+}
+
+.is-done .chat-now-bar {
+  background: var(--ok, #3aa76d);
+}
+
+.is-failed .chat-now-bar {
+  background: var(--bad, #d6584f);
+}
+
+.chat-now-how {
+  grid-column: 4;
+  text-align: right;
+}
+
+.chat-now-more {
+  justify-self: start;
+}
+
+.chat-now .home-list {
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+/* a low window or tile (useLowRoom.ts): the messages need the room */
+.talk.is-low :is(.chat-now-list, .chat-now-more, .chat-now .home-list) {
+  display: none;
+}
+
+.talk.is-low .idle-art {
+  font-size: 8px;
+}
+
+@keyframes chat-now-run {
+  to {
+    background-position: 100%;
+  }
+}
+
+@keyframes chat-now-beat {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-now-machine i,
+  .chat-now-bar {
+    animation: none !important;
+  }
+}
+
+/* quiet and low beside a mouse; in the narrow layout they keep the height of touch.css */
+@media (min-width: 760px) {
+  .message-line button,
+  .chat-now button {
+    min-height: 0;
+  }
+}
+
+/* a phone: the title and how far it is, no room for the rest */
+@media (max-width: 759px) {
+  .chat-now-work {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .chat-now-node,
+  .chat-now-bar {
+    display: none;
+  }
+  .chat-now-how {
+    grid-column: 2;
+  }
+}
+
+@container program (max-width: 460px) {
+  .chat-now-work {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .chat-now-node,
+  .chat-now-bar {
+    display: none;
+  }
+  .chat-now-how {
+    grid-column: 2;
+  }
 }
 
 /* --- images in the chat (D125) ------------------------------------------------------------------ */
