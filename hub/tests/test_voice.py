@@ -1555,8 +1555,9 @@ def test_the_recogniser_gets_the_names_that_may_come_up(client: TestClient, conn
 
 
 def test_the_word_list_is_bounded_and_never_taken_for_speech() -> None:
-    words = word_list(["tools-attic", "node-attic", "cellar", *(f"machine-{i}" for i in range(99))])
-    assert len(words) <= 600 and words.count("attic") == 1 and "tools-" not in words
+    assert len(word_list([f"machine-{i}" for i in range(99)])) <= 600
+    words = word_list(["tools-attic", "node-attic", "cellar"])
+    assert words.count("attic") == 1 and "cellar" in words and "tools-" not in words
     assert only_words("Topcoat, Nodes, Node, Container.", words)
     assert not only_words("Topcoat", words)
     assert not only_words("Welche Nodes sind online?", words)
