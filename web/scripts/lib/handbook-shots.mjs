@@ -59,6 +59,13 @@ export const SHOTS = {
   },
   "page.releases": { build: { href: "#/v/releases", click: [".release-builds button", ".release-sign input"], ready: ".release-sign" } },
   "page.machine-files": { file: { href: "#/v/machine-files", click: [".machine-row", "[data-testid=machine-entry]"], ready: ".machine-text" } },
+  "page.repos": {
+    local: { href: "#/v/repos", click: ["[data-testid=local-repo] .repo-actions button"], ready: "[data-testid=repo-branch]" },
+    // a click into the last field brings the form into view
+    external: { href: "#/v/repos", click: [".dev-repos > form:last-of-type input[type=password]"], ready: "[data-testid=external-repos]" },
+  },
+  "page.workshop": { change: { href: "#/v/workshop", click: ["[data-testid=workshop-repo]:last-of-type .dialog-actions button:nth-of-type(2)", "[data-testid=workshop-repo]:last-of-type .diff"], ready: ".diff" } },
+  "page.files": { file: { href: "#/v/files", click: ["[data-testid=files-row]", "[data-testid=files-row]:nth-of-type(3)", ".files-readerhead code"], ready: "[data-testid=files-line]" } },
   "page.sheets": {
     library: { href: "#/v/sheets", ready: "[data-testid=sheets-list]" },
     new: { href: "#/v/sheets", press: [["button", "sheets.new.open"]], ready: "[role=dialog]" },

@@ -1,0 +1,107 @@
+{
+  "view": "page.files",
+  "about": {
+    "en": "The files of your repositories, to read. You see the working copy in the workshop of the development node, with what the assistant has just changed, not the state on GitHub. The assistant can open a place here for you. Nothing can be changed. Files whose names point to secrets are left out, and passwords and keys inside a file are masked.",
+    "de": "Die Dateien deiner Repositories zum Lesen. Du siehst die Arbeitskopie in der Werkstatt des Entwicklungs-Nodes, mit dem, was der Assistent gerade geändert hat, nicht den Stand bei GitHub. Der Assistent kann hier eine Stelle für dich öffnen. Ändern lässt sich nichts. Dateien, deren Name auf Geheimnisse hindeutet, fehlen, und Passwörter und Schlüssel in einer Datei sind unkenntlich gemacht."
+  },
+  "picture": {
+    "name": "file",
+    "shows": {
+      "en": "The files of a repository, one of them open.",
+      "de": "Die Dateien eines Repositorys, eine davon geöffnet."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "The files",
+        "de": "Die Dateien"
+      },
+      "controls": [
+        {
+          "key": "files.repo",
+          "label": {
+            "en": "Repository",
+            "de": "Repository"
+          },
+          "en": "The repository whose files you see. The choice is there only if there is more than one.",
+          "de": "Das Repository, dessen Dateien du siehst. Die Auswahl gibt es nur, wenn es mehrere gibt."
+        },
+        {
+          "key": "files.reload",
+          "label": {
+            "en": "Reload",
+            "de": "Neu laden"
+          },
+          "en": "Reads the list of files again. An open file stays as it was; click it in the list to read it again. Nothing is fetched from GitHub.",
+          "de": "Liest die Liste der Dateien neu ein. Eine geöffnete Datei bleibt, wie sie war; klick sie in der Liste an, um sie neu zu lesen. Von GitHub wird nichts geholt."
+        },
+        {
+          "key": "files.filter",
+          "label": {
+            "en": "Filter files …",
+            "de": "Dateien filtern …"
+          },
+          "en": "Shows only files whose path contains this text, with the folders above them. It does not look inside the files.",
+          "de": "Zeigt nur Dateien, deren Pfad diesen Text enthält, mit den Ordnern darüber. In den Dateien selbst sucht es nicht."
+        },
+        {
+          "key": "files.sync",
+          "label": {
+            "en": "Fetch",
+            "de": "Abrufen"
+          },
+          "en": "Fetches the repository into the workshop. The button is there only if the workshop does not have it yet.",
+          "de": "Holt das Repository in die Werkstatt. Den Knopf gibt es nur, wenn es dort noch fehlt."
+        },
+        {
+          "key": "files.retry",
+          "label": {
+            "en": "Try again",
+            "de": "Erneut versuchen"
+          },
+          "en": "Asks the hub whether the node is back. The button is there only while the node is offline; once it is connected, the files show again by themselves.",
+          "de": "Fragt den Hub, ob der Node wieder da ist. Den Knopf gibt es nur, solange der Node offline ist; sobald er verbunden ist, erscheinen die Dateien von selbst wieder."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "An open file",
+        "de": "Eine geöffnete Datei"
+      },
+      "controls": [
+        {
+          "key": "files.copyPath",
+          "label": {
+            "en": "Copy path",
+            "de": "Pfad kopieren"
+          },
+          "en": "Copies the path of the file inside the repository, for example to name it in a chat.",
+          "de": "Kopiert den Pfad der Datei innerhalb des Repositorys, zum Beispiel um sie in einem Chat zu nennen."
+        },
+        {
+          "key": "files.earlier",
+          "label": {
+            "en": "Earlier lines",
+            "de": "Frühere Zeilen"
+          },
+          "en": "Adds the lines before the first one shown, up to 400 at a time. The button is there when the assistant opened a place further down.",
+          "de": "Ergänzt die Zeilen vor der ersten gezeigten, höchstens 400 auf einmal. Den Knopf gibt es, wenn der Assistent eine Stelle weiter unten geöffnet hat."
+        },
+        {
+          "key": "files.later",
+          "label": {
+            "en": "More lines",
+            "de": "Weitere Zeilen"
+          },
+          "en": "Adds the next lines, up to 400 at a time. The button is there as long as the file goes on.",
+          "de": "Ergänzt die nächsten Zeilen, höchstens 400 auf einmal. Den Knopf gibt es, solange die Datei weitergeht."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "files.checking": "obvious"
+  }
+}

@@ -1,0 +1,350 @@
+{
+  "view": "page.repos",
+  "about": {
+    "en": "The repositories Topcoat works with, in two groups. Local ones live in the workshop of a development node: there the assistant edits and tests on branches, and you decide what goes into the default branch and what is published. External ones live on GitHub: the assistant only reads them. To let it edit one, make a local clone.",
+    "de": "Die Repositories, mit denen Topcoat arbeitet, in zwei Gruppen. Lokale liegen in der Werkstatt eines Entwicklungs-Nodes: Dort bearbeitet und testet der Assistent auf Branches, und du entscheidest, was in den Standard-Branch kommt und was veröffentlicht wird. Externe liegen auf GitHub: Der Assistent liest sie nur. Damit er eines bearbeiten kann, leg einen lokalen Klon an."
+  },
+  "picture": {
+    "name": "local",
+    "shows": {
+      "en": "A local clone with its branches.",
+      "de": "Ein lokaler Klon mit seinen Branches."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "A local repository",
+        "de": "Ein lokales Repository"
+      },
+      "controls": [
+        {
+          "key": "repos.openFiles",
+          "label": {
+            "en": "Read files",
+            "de": "Dateien lesen"
+          },
+          "en": "Opens the files of your repositories in the workshop, to read. Nothing can be changed there.",
+          "de": "Öffnet die Dateien deiner Repositories in der Werkstatt zum Lesen. Ändern lässt sich dort nichts."
+        },
+        {
+          "key": "repos.connect",
+          "label": {
+            "en": "Connected remote",
+            "de": "Verbundenes externes Repo"
+          },
+          "en": "The external repository this one is published to and updated from. Name that one to the assistant, and it works in this local one. \"none\" cuts the connection; no file changes.",
+          "de": "Das externe Repository, in das dieses veröffentlicht und von dem es aktualisiert wird. Nennst du dem Assistenten jenes, arbeitet er in diesem lokalen. „keins“ trennt beide; keine Datei ändert sich."
+        },
+        {
+          "key": "repos.showBranches",
+          "label": {
+            "en": "Branches",
+            "de": "Branches"
+          },
+          "en": "Lists the branches, with how many commits each is ahead of or behind the default branch. \"work\" marks those the assistant works on.",
+          "de": "Zeigt die Branches und um wie viele Commits jeder vor oder hinter dem Standard-Branch liegt. „Arbeit“ steht an denen, auf denen der Assistent arbeitet."
+        },
+        {
+          "key": "repos.pull",
+          "label": {
+            "en": "Update from {{name}}",
+            "de": "Von {{name}} aktualisieren"
+          },
+          "en": "Brings the default branch up to date with the connected repository. If it has commits of its own, it stays as it is, even though the message says it is up to date.",
+          "de": "Bringt den Standard-Branch auf den Stand des verbundenen Repositorys. Hat er eigene Commits, bleibt er, wie er ist, auch wenn die Meldung sagt, er sei aktuell."
+        },
+        {
+          "key": "repos.merge",
+          "label": {
+            "en": "Take into {{branch}}",
+            "de": "In {{branch}} übernehmen"
+          },
+          "en": "Takes the commits of this branch into the default branch, after a question. If both change the same lines, nothing is taken. The button is there only if the branch has commits of its own.",
+          "de": "Übernimmt die Commits dieses Branches nach einer Rückfrage in den Standard-Branch. Ändern beide dieselben Zeilen, wird nichts übernommen. Den Knopf gibt es nur, wenn der Branch eigene Commits hat."
+        },
+        {
+          "key": "repos.publish",
+          "label": {
+            "en": "Publish to {{name}}",
+            "de": "Nach {{name}} veröffentlichen"
+          },
+          "en": "Pushes this branch to the connected repository, after a question. It is refused if the branch there has commits that are missing here. The access token needs write access.",
+          "de": "Pusht diesen Branch nach einer Rückfrage in das verbundene Repository. Das wird abgelehnt, wenn der Branch dort Commits hat, die hier fehlen. Das Zugriffstoken braucht Schreibrecht."
+        },
+        {
+          "key": "repos.newBranch",
+          "label": {
+            "en": "New branch in {{name}}",
+            "de": "Neuer Branch in {{name}}"
+          },
+          "en": "The name of a new branch in this repository. A name that exists already is refused.",
+          "de": "Der Name für einen neuen Branch in diesem Repository. Ein Name, den es schon gibt, wird abgelehnt."
+        },
+        {
+          "key": "repos.newBranchFrom",
+          "label": {
+            "en": "from",
+            "de": "von"
+          },
+          "en": "The branch the new one starts from. The default branch is chosen first.",
+          "de": "Der Branch, von dem der neue ausgeht. Vorausgewählt ist der Standard-Branch."
+        },
+        {
+          "key": "repos.createBranch",
+          "label": {
+            "en": "Create local branch",
+            "de": "Lokalen Branch anlegen"
+          },
+          "en": "Creates the branch in the workshop only. The connected repository gets it once you publish it.",
+          "de": "Legt den Branch nur in der Werkstatt an. Das verbundene Repository bekommt ihn erst, wenn du ihn veröffentlichst."
+        },
+        {
+          "key": "repos.remove",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "Asks first. A local repository is then deleted on its node for good, with everything not published. An external one only leaves this list; its local clones stay.",
+          "de": "Fragt zuerst nach. Ein lokales Repository wird dann auf seinem Node endgültig gelöscht, samt allem, was nicht veröffentlicht ist. Ein externes verschwindet nur aus dieser Liste; seine lokalen Klone bleiben."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "A new local repository",
+        "de": "Ein neues lokales Repository"
+      },
+      "controls": [
+        {
+          "key": "repos.name",
+          "label": {
+            "en": "Name",
+            "de": "Name"
+          },
+          "en": "The short name you and the assistant use for the repository: small letters, digits, dot, underscore and hyphen. It cannot be changed later.",
+          "de": "Der kurze Name, unter dem du und der Assistent das Repository ansprecht: Kleinbuchstaben, Ziffern, Punkt, Unterstrich und Bindestrich. Er lässt sich später nicht ändern."
+        },
+        {
+          "key": "repos.node",
+          "label": {
+            "en": "Dev node",
+            "de": "Entwicklungs-Node"
+          },
+          "en": "The development node on which the new repository is stored. The choice is there only if there is more than one, and it cannot be changed later.",
+          "de": "Der Entwicklungs-Node, auf dem das neue Repository liegt. Die Auswahl gibt es nur, wenn es mehrere gibt, und sie lässt sich später nicht ändern."
+        },
+        {
+          "key": "repos.branch",
+          "label": {
+            "en": "Default branch",
+            "de": "Standard-Branch"
+          },
+          "en": "The branch that holds the finished state, usually \"main\". The assistant works on other branches; what comes into this one is your click.",
+          "de": "Der Branch mit dem fertigen Stand, meistens „main“. Der Assistent arbeitet auf anderen Branches; was in diesen kommt, bestimmst du mit einem Klick."
+        },
+        {
+          "key": "repos.template",
+          "label": {
+            "en": "Test command (for later)",
+            "de": "Testbefehl (für später)"
+          },
+          "en": "The command the tests run with. With \"None\" no tests can run. A clone takes it over from the external repository, and for a local one it cannot be changed later.",
+          "de": "Der Befehl, mit dem die Tests laufen. Bei „Keiner“ gibt es keine Tests. Ein Klon übernimmt ihn vom externen Repository, und bei einem lokalen lässt er sich später nicht ändern."
+        },
+        {
+          "key": "repos.title",
+          "label": {
+            "en": "Title",
+            "de": "Titel"
+          },
+          "en": "The heading of the README file the repository starts with. Left empty, it is the name.",
+          "de": "Die Überschrift der README-Datei, mit der das Repository beginnt. Bleibt das Feld leer, ist es der Name."
+        },
+        {
+          "key": "repos.description",
+          "label": {
+            "en": "Description",
+            "de": "Beschreibung"
+          },
+          "en": "The text below the heading in the README file. Text that looks like a password or key is refused.",
+          "de": "Der Text unter der Überschrift in der README-Datei. Was nach einem Passwort oder Schlüssel aussieht, wird abgelehnt."
+        },
+        {
+          "key": "repos.create",
+          "label": {
+            "en": "Create",
+            "de": "Anlegen"
+          },
+          "en": "Creates the repository on the development node, with a README file as its first commit. Nothing goes to GitHub.",
+          "de": "Legt das Repository auf dem Entwicklungs-Node an, mit einer README-Datei als erstem Commit. An GitHub geht nichts."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "An external repository",
+        "de": "Ein externes Repository"
+      },
+      "picture": {
+        "name": "external",
+        "shows": {
+          "en": "An external repository and the form to add one.",
+          "de": "Ein externes Repository und das Formular zum Hinzufügen."
+        }
+      },
+      "controls": [
+        {
+          "key": "repos.cloneLocal",
+          "label": {
+            "en": "Create local clone",
+            "de": "Lokalen Klon anlegen"
+          },
+          "en": "Asks for a name and then makes a copy in the workshop. In that copy the assistant can edit and test. The button is there only if a development node can hold local repositories.",
+          "de": "Fragt nach einem Namen und legt dann eine Kopie in der Werkstatt an. In ihr kann der Assistent bearbeiten und testen. Den Knopf gibt es nur, wenn ein Entwicklungs-Node lokale Repositories aufnehmen kann."
+        },
+        {
+          "key": "repos.cloneName",
+          "label": {
+            "en": "Name of the local clone",
+            "de": "Name des lokalen Klons"
+          },
+          "en": "The name of the copy: small letters, digits, dot, underscore and hyphen. A name you already use for a repository is refused.",
+          "de": "Der Name der Kopie: Kleinbuchstaben, Ziffern, Punkt, Unterstrich und Bindestrich. Ein Name, den schon eines deiner Repositories hat, wird abgelehnt."
+        },
+        {
+          "key": "repos.clone",
+          "label": {
+            "en": "Clone",
+            "de": "Klonen"
+          },
+          "en": "Copies the repository with all its branches to the development node and connects the two. Name the external one to the assistant, and it works in the copy from then on.",
+          "de": "Kopiert das Repository mit allen Branches auf den Entwicklungs-Node und verbindet beide. Nennst du dem Assistenten das externe, arbeitet er ab dann in der Kopie."
+        },
+        {
+          "key": "repos.refresh",
+          "label": {
+            "en": "Check again",
+            "de": "Neu prüfen"
+          },
+          "en": "Asks GitHub for the current state: the default branch, the branches and the open pull requests. That changes nothing there.",
+          "de": "Fragt bei GitHub den aktuellen Stand ab: den Standard-Branch, die Branches und die offenen Pull Requests. Dort ändert sich dadurch nichts."
+        },
+        {
+          "key": "repos.push",
+          "label": {
+            "en": "Review and push…",
+            "de": "Prüfen und pushen …"
+          },
+          "en": "Asks for a message and shows the change before it goes to a branch \"topcoat/…\" on GitHub, never to the default branch. Only for repositories added long ago for such work.",
+          "de": "Fragt nach einer Nachricht und zeigt die Änderung, bevor sie auf einen Branch „topcoat/…“ bei GitHub geht, nie auf den Standard-Branch. Nur bei Repositories, die früher für solche Arbeit angelegt wurden."
+        },
+        {
+          "key": "repos.pushMessage",
+          "label": {
+            "en": "Commit message",
+            "de": "Commit-Nachricht"
+          },
+          "en": "The commit message: one or two sentences on what changed. It needs at least 3 characters and stays with the change for good.",
+          "de": "Die Commit-Nachricht: ein, zwei Sätze dazu, was sich geändert hat. Sie braucht mindestens 3 Zeichen und bleibt dauerhaft bei der Änderung."
+        },
+        {
+          "key": "repos.pushShow",
+          "label": {
+            "en": "Show the change",
+            "de": "Änderung zeigen"
+          },
+          "en": "Shows the change of the workshop on a card; only \"Run\" on it sends the change. It is refused if there is no change, if it is too large or if it seems to hold a password or key.",
+          "de": "Zeigt die Änderung der Werkstatt auf einer Karte; erst „Ausführen“ darauf schickt sie ab. Das wird abgelehnt, wenn es keine Änderung gibt, sie zu groß ist oder ein Passwort oder Schlüssel darin zu stehen scheint."
+        },
+        {
+          "key": "repos.edit",
+          "label": {
+            "en": "Edit",
+            "de": "Bearbeiten"
+          },
+          "en": "Opens a form near the end of the page to change the test command and the access token. Name and address stay; for another repository add a new entry.",
+          "de": "Öffnet weiter unten auf der Seite ein Formular für den Testbefehl und das Zugriffstoken. Name und Adresse bleiben; für ein anderes Repository leg einen neuen Eintrag an."
+        },
+        {
+          "key": "repos.mode",
+          "label": {
+            "en": "Mode",
+            "de": "Modus"
+          },
+          "en": "Only for repositories added long ago for work on GitHub branches. \"Read only\" ends that work, and this page then offers no way back.",
+          "de": "Nur bei Repositories, die früher für Arbeit auf GitHub-Branches angelegt wurden. „Nur lesen“ beendet diese Arbeit, und auf dieser Seite gibt es dann keinen Weg zurück."
+        },
+        {
+          "key": "repos.newToken",
+          "label": {
+            "en": "New access token (optional)",
+            "de": "Neues Zugriffstoken (optional)"
+          },
+          "en": "Replaces the stored token. Left empty, the stored one stays. To publish from a local clone, the token needs write access to the contents.",
+          "de": "Ersetzt das gespeicherte Token. Bleibt das Feld leer, gilt das gespeicherte weiter. Zum Veröffentlichen aus einem lokalen Klon braucht das Token Schreibrecht auf den Inhalt."
+        },
+        {
+          "key": "repos.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Asks GitHub once with the token and then saves the changes. If GitHub refuses or cannot be reached, nothing is saved.",
+          "de": "Fragt mit dem Token einmal bei GitHub an und speichert dann die Änderungen. Lehnt GitHub ab oder ist es nicht erreichbar, wird nichts gespeichert."
+        },
+        {
+          "key": "repos.repo",
+          "label": {
+            "en": "Repository",
+            "de": "Repository"
+          },
+          "en": "The repository on GitHub, as owner/name or as its full address.",
+          "de": "Das Repository bei GitHub, als Besitzer/Name oder als vollständige Adresse."
+        },
+        {
+          "key": "repos.token",
+          "label": {
+            "en": "Access token",
+            "de": "Zugriffstoken"
+          },
+          "en": "The key the hub reads the repository with. It is stored encrypted and never shown again. To publish from a local clone, it also needs write access to the contents.",
+          "de": "Der Schlüssel, mit dem der Hub das Repository liest. Er wird verschlüsselt gespeichert und nie wieder angezeigt. Zum Veröffentlichen aus einem lokalen Klon braucht er auch Schreibrecht auf den Inhalt."
+        },
+        {
+          "key": "repos.submit",
+          "label": {
+            "en": "Add and check",
+            "de": "Hinzufügen und prüfen"
+          },
+          "en": "Asks GitHub with the token and adds the repository to read. If GitHub refuses, nothing is added.",
+          "de": "Fragt mit dem Token bei GitHub an und fügt das Repository zum Lesen hinzu. Lehnt GitHub ab, wird nichts hinzugefügt."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "confirm.yes": "obvious",
+    "confirm.no": "obvious",
+    "repos.hideBranches": "obvious",
+    "repos.cancel": "obvious",
+    "sheetChange.applying": "obvious",
+    "proposal.running": "obvious",
+    "openPlace.againSettings": "obvious",
+    "openPlace.again": "obvious",
+    "sheetChange.look": "elsewhere",
+    "sheetChange.apply": "elsewhere",
+    "proposal.refuse": "elsewhere",
+    "sheetChange.openHistory": "elsewhere",
+    "sheetScope.undo": "elsewhere",
+    "sheetScope.give": "elsewhere",
+    "openPlace.openSettings": "elsewhere",
+    "openPlace.open": "elsewhere",
+    "guide.showMe": "elsewhere",
+    "folderRelease.release": "elsewhere",
+    "proposal.run": "elsewhere",
+    "guide.skip": "elsewhere",
+    "guide.stop": "elsewhere",
+    "folderRelease.end": "elsewhere"
+  }
+}
