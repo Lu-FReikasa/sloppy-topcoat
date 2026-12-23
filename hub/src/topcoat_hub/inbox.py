@@ -596,6 +596,7 @@ async def _task_akten(
         filed = await db.execute(
             select(Message.agent_task_id, TurnFiling.project_id)
             .join(TurnFiling, TurnFiling.message_id == Message.id)
+            .outerjoin(Project, Project.id == TurnFiling.project_id)
             .where(
                 Message.user_id == user_id,
                 Message.conversation_id.in_(of_chat),
@@ -603,6 +604,8 @@ async def _task_akten(
                 TurnFiling.user_id == user_id,
                 TurnFiling.state == "filed",
             )
+            # a task of two turns: the confidential Akte counts, one deleted for good only alone
+            .order_by(Project.confidential.asc().nulls_first())
         )
         # no project any more: the filing outlives an Akte that was deleted for good
         places |= {task: akte for task, akte in filed if task is not None}
@@ -622,6 +625,48 @@ async def _task_akten(
         return places, {}
     rows = await db.scalars(select(Project).where(Project.user_id == user_id, Project.id.in_(ids)))
     return places, {p.id: p for p in rows}
+
+
+async def akten_of(
+    db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[AgentTask]
+) -> dict[uuid.UUID, Project]:
+    """The Akte each task belongs to, whatever ties them: a node or message of the Akte, the page a
+    run was started on, or the turn that handed the task on (:func:`_task_akten`). A check belongs
+    where its coordinator does. Of several Akten a confidential one counts."""
+    known = {t.id: t for t in tasks}
+    if above := {t.parent_id for t in tasks if t.parent_id is not None} - known.keys():
+        parents = await db.scalars(
+            select(AgentTask).where(AgentTask.user_id == user_id, AgentTask.id.in_(above))
+        )
+        known |= {t.id: t for t in parents}
+    if not known:
+        return {}
+    places, akten = await _task_akten(db, user_id, list(known.values()))
+    found = {task: akten[akte] for task, akte in places.items() if akte in akten}
+    nodes = await db.execute(
+        select(ProjectNode.task_id, Project)
+        .join(Project, Project.id == ProjectNode.project_id)
+        .where(
+            ProjectNode.user_id == user_id,
+            Project.user_id == user_id,
+            ProjectNode.task_id.in_(list(known)),
+        )
+        .order_by(Project.confidential)
+    )
+    for task, akte in nodes.all():
+        if task is not None and (akte.confidential or not _is_confidential(found.get(task))):
+            found[task] = akte
+    out = {}
+    for t in tasks:
+        own, above_it = found.get(t.id), found.get(t.parent_id) if t.parent_id else None
+        told = above_it if own is None or _is_confidential(above_it) else own
+        if told is not None:
+            out[t.id] = told
+    return out
+
+
+def _is_confidential(akte: Project | None) -> bool:
+    return akte is not None and akte.confidential
 
 
 async def _refresh_task_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
