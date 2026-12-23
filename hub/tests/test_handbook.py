@@ -24,6 +24,7 @@ def test_the_texts_of_a_window_name_only_controls_it_has(name: str) -> None:
     a new name turns nothing red; its page lists it as not described yet."""
     page = PAGES[name]  # the file is called like the view
     view = GUI.views[page.view]
+    assert GUI.place(page.view), "no program offers it: the list of pages could not name it"
     keys = [e.key for e in page.entries()]
     named = keys + list(page.left_out)
     assert len(named) == len(set(named)), "a control stands twice"
@@ -94,7 +95,7 @@ def test_a_page_comes_in_the_persons_language_with_their_name_for_the_assistant(
     page = client.get("/api/handbook/page.sheets?language=de", headers=AUTH).json()
     assert page["link"] == "#/v/sheets"
     assert page["admin"] is False
-    assert "Ada im Chat" in page["about"]
+    assert "mit Ada" in page["about"]
     names = {c["key"]: c["name"] for g in page["groups"] for c in g["controls"]}
     assert names["sheets.tab.history"] == "Verlauf"  # without its count
     assert "{{" not in json.dumps(page)
@@ -116,3 +117,30 @@ def test_a_window_a_person_cannot_open_has_no_page_for_them(
     assert "page.node" not in views(guest)
     assert client.get("/api/handbook/page.node", headers=guest).status_code == 404
     assert client.get("/api/handbook/page.node", headers=AUTH).json()["admin"] is True
+
+
+def test_the_controls_of_an_admins_section_are_left_out_for_others(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, guest = make_user(TEST_DB_URL, "guest")
+    empty = PAGES["page.sheets"].model_copy(
+        update={"view": "page.settings", "groups": [], "left_out": {}}
+    )
+    monkeypatch.setattr(handbook, "load", lambda root: {"page.settings": empty})
+
+    def names(headers: dict[str, str]) -> set[str]:
+        return set(client.get("/api/handbook/page.settings", headers=headers).json()["undescribed"])
+
+    settings = GUI.views["page.settings"]
+    open_to_all = {
+        c["en"]
+        for c in handbook.for_everybody(settings)["controls"]
+        if c["kind"] in handbook.CONTROLS
+    }
+    only_admins = {
+        c["en"]
+        for c in settings["controls"]
+        if c["kind"] in handbook.CONTROLS and "{{" not in c["en"]
+    } - open_to_all
+    assert only_admins and only_admins <= names(AUTH)
+    assert names(guest) and not only_admins & names(guest)

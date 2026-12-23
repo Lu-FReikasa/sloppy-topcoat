@@ -253,7 +253,8 @@ What a window is for and what its controls do (D107, amendment), shown in the Ha
 `topcoat.guide`. The file name is the view's id in the GUI map. `about` and every control have an `en` and a `de`
 sentence; a control is named by its catalogue `key` and repeats its `label` from the map. `left_out` names the
 controls that need no sentence and why (`obvious`, or `elsewhere` for the page of another window). Plain text;
-`{{assistantName}}` becomes the name the person gave the assistant.
+`{{assistantName}}` becomes the name the person gave the assistant. A sentence stands on its own (no "the same as above"):
+the guide says it without its neighbours.
 
 When a control is renamed or added, nothing turns red: its sentence is hidden and the page lists it as "not described
 yet" until the text is checked and its `label` renewed. `hub/tests/test_handbook.py` fails when a page describes a
