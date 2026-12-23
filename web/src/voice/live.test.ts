@@ -98,6 +98,17 @@ describe("live mode", () => {
     }
   });
 
+  it("lets the loudspeaker go when the connection drops while it is held", async () => {
+    const { link, player, talk } = setup();
+    talk.start();
+    await settle();
+    link.playback("pause");
+    link.lives[0]!.handlers.onEnded(new VoiceError("closed", "the connection to the hub ended"));
+    expect(talk.state.state).toBe("off");
+    expect(player.paused).toBe(false); // else the next talk is silent
+    talk.dispose();
+  });
+
   it("plays the agent's answer like the model's voice and keeps how it went until it ends (#253)", async () => {
     const { link, player, talk } = setup();
     talk.start();
