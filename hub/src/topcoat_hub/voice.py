@@ -495,6 +495,10 @@ class VoiceService:
             # an answer plays on after its hand-over is done
             return any(h.muted() for h in current) or time.monotonic() < floor.until
 
+        async def frame(seq: int, pcm: bytes, text: str, at: int) -> None:
+            floor.queue(len(pcm) / 2 / at if at else 0.0)
+            await on_frame(seq, pcm, text, at)
+
         def echo(text: str, began: float, ended: float) -> bool:
             return heard_back(text, began, ended, floor.played)
 
@@ -547,7 +551,7 @@ class VoiceService:
                     language,
                     conversation_id,
                     incognito,
-                    on_frame,
+                    frame,
                     on_said,
                     write,
                     read if has_reader else None,
