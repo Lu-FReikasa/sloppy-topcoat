@@ -18,6 +18,14 @@ from topcoat_hub.chat_tools import check_need
         ("Wo bestätige ich eine Änderung an einem Sheet?", True),
         ("Where do I change the language of the interface?", True),
         ("Wo finde ich die Einstellungen?", True),
+        ("Wo kann ich die Stimme ändern?", True),
+        ("Wo stelle ich die Stimme um?", True),
+        # heard by the live voice: one breath, no clean question
+        ("Kann ich in den Einstellungen auch eine andere Stimme einstellen, und wo genau?", True),
+        (
+            "Mir scheint die Option für den Voice Chat zu fehlen, sag mir wo ich dafür hin muss",
+            True,
+        ),
         ("Benenne den Node node-b in node-c um", False),
         ("Wie voll sind die Platten auf node-b?", False),
         ("Wo laufen meine Container?", False),

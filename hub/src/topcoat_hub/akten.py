@@ -50,6 +50,7 @@ LINE_CHARS = 160
 KEY_CHARS = 40
 STATE_CHARS = 120  # an open Akte's state line in the routing call (step 0 measured --lines at 120)
 FILED, SUGGESTED, PROPOSED, NONE = "filed", "suggested", "proposed", "none"
+NOTED, UNNOTED = "message.noted", "message.unnoted"  # an Akte refers to a chat message
 # the routing form's word for "no place"
 NONE_WORD = "keine"
 
@@ -1013,6 +1014,82 @@ class TurnFilings:
                 },
                 actor=_actor(by, conversation_id, message_id),
             )
+
+    async def note(
+        self,
+        user_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        message_id: int,
+        project_id: uuid.UUID,
+        on: bool,
+    ) -> None:
+        """The person's click: the Akte ``project_id`` refers to this message, or no longer does.
+        A line in its Verlauf and nothing else: the message belongs to no Akte, so any number of
+        them may refer to it, and the place of the turn (:meth:`file`) stays as it is."""
+        async with self.sm() as db:
+            message = await db.scalar(
+                select(Message.id).where(
+                    Message.id == message_id,
+                    Message.user_id == user_id,
+                    Message.conversation_id == conversation_id,
+                )
+            )
+            if message is None:
+                raise NotFound("message")
+            project = await self._open_place(db, user_id, project_id)
+            # under the project's lock, so that two clicks write one line
+            await db.refresh(project, with_for_update=True)
+            standing = await self._noted(db, user_id, conversation_id)
+            if ((message_id, project_id) in standing) == on:
+                return
+            await EventLog.record(
+                db,
+                user_id,
+                project,
+                NOTED if on else UNNOTED,
+                payload={"conversation_id": str(conversation_id), "message_id": message_id},
+                actor=_actor("person", conversation_id, message_id),
+            )
+            await db.commit()
+
+    async def _noted(
+        self, db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> set[tuple[int, uuid.UUID]]:
+        """Which messages of a conversation which Akten refer to: the last line of each counts."""
+        rows = await db.execute(
+            select(ProjectEvent.message_id, ProjectEvent.project_id, ProjectEvent.kind)
+            .where(
+                ProjectEvent.user_id == user_id,
+                ProjectEvent.conversation_id == conversation_id,
+                ProjectEvent.message_id.is_not(None),
+                ProjectEvent.kind.in_((NOTED, UNNOTED)),
+            )
+            .order_by(ProjectEvent.project_id, ProjectEvent.seq)
+        )
+        last = {(m, p): kind for m, p, kind in rows if m is not None}
+        return {key for key, kind in last.items() if kind == NOTED}
+
+    async def noted(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> list[dict[str, Any]]:
+        """The Akten that refer to messages of this conversation, for the page."""
+        async with self.sm() as db:
+            out = []
+            for message_id, project_id in sorted(
+                await self._noted(db, user_id, conversation_id), key=lambda x: (x[0], str(x[1]))
+            ):
+                project = await db.scalar(
+                    select(Project).where(Project.id == project_id, owned(Project, user_id))
+                )
+                if project is None or project.trashed_at is not None:
+                    continue
+                out.append(
+                    {
+                        "message_id": message_id,
+                        "project_id": str(project.id),
+                        "title": project.title,
+                        "ablage": await self._ablage_title(db, project),
+                    }
+                )
+            return out
 
     async def project_of(self, user_id: uuid.UUID, message_id: int) -> uuid.UUID | None:
         """The place a turn is in (not a suggestion), for the order of the turn."""

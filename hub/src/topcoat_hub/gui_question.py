@@ -16,7 +16,8 @@ _PART = (
 _THING = (
     r"(?:sheets?|setlist\w*|akten?|ablagen?|nodes?|freigaben?|karten?|cards?|themes?|chats?|"
     r"ged[äa]chtnis\w*|memory|wiki|bibliothek|library|archiv\w*|archive|[üu]bergaben?|"
-    r"handovers?|approvals?|vorschl[äa]g\w*|proposals?)"
+    r"handovers?|approvals?|vorschl[äa]g\w*|proposals?|"
+    r"stimmen?|voices?|(?:sprach|voice)[- ]?chats?|live-?gespr[äa]ch\w*)"
 )
 _DOES = (
     r"(?:benenne|nenne|l[öo]sche|verschiebe|[öo]ffne|best[äa]tige|schlie[ßs]+e|[äa]ndere|"
@@ -38,7 +39,10 @@ _ASK = re.compile(
     r"\b(?:um|ver|be|ein|aus|an)?(?:benennen|l[öo]schen|schieben|[öo]ffnen|best[äa]tigen|"
     r"schlie[ßs]+en|[äa]ndern|stellen|schalten|legen)\b"
     rf"|\bwo\b[^.?!]{{0,60}}\b(?:oberfl[äa]che|{_SETTING})\b"
-    rf"|\bwhere (?:do i|can i|is|are)\b[^.?!]{{0,60}}\b(?:{_SETTING}|interface)\b",
+    rf"|\bwhere (?:do i|can i|is|are)\b[^.?!]{{0,60}}\b(?:{_SETTING}|interface)\b"
+    # said in one breath: "kann ich in den Einstellungen die Stimme wechseln, und wo genau?"
+    rf"|\b{_SETTING}\b[^?!]{{0,160}}\b(?:wo|wohin|where)\b"
+    rf"|\b(?:option|optionen)\b[^?!]{{0,60}}\b{_THING}\b[^?!]{{0,120}}\b(?:wo|wohin|where)\b",
     re.I,
 )
 # the same words about something else: other programs and systems, code, data structures, a shop, a

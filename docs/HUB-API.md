@@ -960,6 +960,22 @@ text of the conversation; the model that answers the next message gets them as q
 (`secretary.results_block`: the three newest finished orders of the conversation, at most 9000 characters and a
 quarter of the prompt budget). An order of a confidential Akte is in none of these.
 
+### Numbers of messages, and Akten that refer to them
+
+Migration `md01_message_day_numbers`: every message of a conversation carries `day` (a date in the person's time zone)
+and `day_number`, its number among the person's own messages of that day over all their chats, from 1 again the next
+day ("23.12. #14"). It is a name to point with, not a key; a report of a check has none (`null`).
+
+A message belongs to no Akte; Akten refer to it, any number of them. `PUT` and `DELETE
+/api/conversations/{id}/messages/{message_id}/noted/{project_id}` (204; 404 for a message or Akte that is not the
+person's) add and take back such a reference, each as a line of the Akte's Verlauf (`message.noted`, `message.unnoted`).
+`GET /api/conversations/{id}/akten` lists them as `noted` (`message_id`, `project_id`, `title`, `ablage`) beside
+`filings`, which say where a turn and its orders continue (D138).
+
+An order the person's message led to carries their own words as `said` in its `assistant.request` (at most three of
+their last messages; one for Research, and one when a turn of the conversation is in a confidential Akte). The employee
+reads them beside the order, which a model worded; the page and the search show the order alone.
+
 ### Work cards and "talk to the employee directly" (D112, issue #37)
 
 Migration `so02_order_cards` adds two links to `orders`: `chat_message_id` (the secretary's message that said the

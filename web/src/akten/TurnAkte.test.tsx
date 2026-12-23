@@ -88,7 +88,7 @@ describe("TurnChip", () => {
     );
     expect(screen.getByText("Belongs in Homelab › Backup?")).toBeTruthy();
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "File here" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue here" }));
     await waitFor(() => expect(seen).toHaveLength(1));
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
       project_id: BACKUP,
@@ -107,8 +107,8 @@ describe("TurnChip", () => {
         onChanged={() => undefined}
       />,
     );
-    expect(screen.getByText("Filed in Homelab › Backup")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "File elsewhere" }));
+    expect(screen.getByText("Continues in Homelab › Backup")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continue elsewhere" }));
     const select = await screen.findByRole("combobox", {
       name: "Choose a place",
     });
@@ -172,7 +172,7 @@ describe("TurnChip", () => {
         onChanged={() => undefined}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "File here" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue here" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 });

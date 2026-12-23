@@ -128,6 +128,21 @@ const SCENES = MOCK
         }),
         wheel: true,
       },
+      // the same with work running (ChatNow) and the views of the chat beside it, with the figure
+      {
+        name: "chat-now",
+        desk: desk(["chat"], { views: { chat: { module: "page.chat", props: { id: "long" } } } }),
+        overview: true,
+        lines: 0,
+        wheel: true,
+      },
+      {
+        name: "chat-now-three",
+        desk: desk(["memory", "dev", "chat"], { views: { chat: { module: "page.chat", props: { id: "long" } } } }),
+        overview: true,
+        lines: 0,
+        wheel: true,
+      },
       // the Overview (#946): every kind of waiting thing, results, reports; one entry unfolded; and
       // beside other programs, where its lines are narrow
       { name: "start", desk: desk(["chat"], { views: OVERVIEW }), overview: true },
