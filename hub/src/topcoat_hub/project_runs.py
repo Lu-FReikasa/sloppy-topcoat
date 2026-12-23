@@ -548,6 +548,8 @@ class RunService:
         self.blocks: Any = None
         self.reviser: Any = None  # the author's revision after the second look (project_revise)
         self.fixes: Any = None  # drafts of issue fixes (issue_fixes.FixService, main.py)
+        # held by a click that looks for its issue, files one when there is none, and starts it
+        self.filing = asyncio.Lock()
         self._programs: dict[uuid.UUID, Any] = {}  # program runs of this process, by task id
         # fix drafts refused against the live code, by run: their next draft starts once the
         # run has ended (the issue is in progress until then)
@@ -927,6 +929,8 @@ class RunService:
     ) -> AgentTask:
         if self.blocks is None:
             raise RunError("block programs are not set up on this hub")
+        if name == programs.HANDBOOK_PROGRAM and not user.is_admin:
+            raise RunError("the texts of the handbook are drafted for an administrator only")
         program, note = await self._program(name)
         if program is None:
             raise RunError(f"there is no program {name!r}")
@@ -2308,14 +2312,14 @@ class RunService:
             f"What a person said about an earlier draft:\n{said}" if said else "",
         )
         text = handbook_describe.report(out, view, language)
+        if out.text is None and out.silent:  # no model or no node: that says nothing on the code
+            why = f"a model gave no usable answer: {out.silent}"
+            return f"{text}\n\n{why}", [why], True
         if out.text is None:
             return text, [], False
         draft = {
             "summary": f"Handbook: {len(out.written)} texts for {view['en']}",
-            # from the first changed line to the last, not the whole file
-            "edits": issue_fixes.compact_edits(
-                [{"path": path, "old": page, "new": out.text}], {path: page}
-            ),
+            "edits": issue_fixes.stepwise_edits(path, [page, *out.steps]),
         }
         shown, problems = await self._fix_draft(
             user_id, task_id, json.dumps(draft, ensure_ascii=False)

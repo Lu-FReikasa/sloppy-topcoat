@@ -27,7 +27,7 @@ from sqlalchemy import select
 
 from topcoat_hub import code_symbols, handbook
 from topcoat_hub.gui_map import _HELP_CHARS
-from topcoat_hub.models import IssueFix, ProjectNode
+from topcoat_hub.models import IssueFix, Project, ProjectNode
 from topcoat_hub.project_programs import HANDBOOK_PROGRAM
 from topcoat_hub.task_run import run_of
 
@@ -64,9 +64,11 @@ class Sentence:
 @dataclass
 class Outcome:
     text: str | None = None  # the whole new file; None: nothing was written
+    steps: list[str] = field(default_factory=list)  # the file after each sentence, one by one
     written: list[str] = field(default_factory=list)  # keys
     left: list[tuple[str, str]] = field(default_factory=list)  # (key, why it stays open)
     waiting: int = 0  # controls past MAX_CONTROLS
+    silent: str = ""  # what came instead of an answer (no model, no node); "": all answered
 
 
 def path_of(view: str) -> str:
@@ -269,6 +271,31 @@ def _shown(control: dict[str, Any], code: str, *more: str) -> str:
     return "\n".join([f"### {control['key']}", names, *more, code])
 
 
+def _sorted(
+    asked: dict[str, dict[str, Any]], rows: dict[str, dict[str, Any]]
+) -> tuple[dict[str, Sentence], dict[str, str], dict[str, str]]:
+    """``(sentences to look at, not shown by the code, refused by form)`` of one answer."""
+    fresh: dict[str, Sentence] = {}
+    unclear: dict[str, str] = {}
+    refused: dict[str, str] = {}
+    for key, control in asked.items():
+        row = rows.get(key)
+        if row is None:
+            refused[key] = "the model gave no answer"
+            continue
+        if row.get("shown") is not True:
+            unclear[key] = "the code does not show what it does"
+            continue
+        en, de = _line(row.get("en")), _line(row.get("de"))
+        wrong = fault(control, en, de)
+        if wrong:
+            refused[key] = wrong
+            continue
+        group = row.get("group")
+        fresh[key] = Sentence(en, de, group - 1 if isinstance(group, int) else -1)
+    return fresh, unclear, refused
+
+
 async def _batch(
     ask: Ask,
     about: str,
@@ -276,11 +303,21 @@ async def _batch(
     controls: dict[str, dict[str, Any]],
     code: dict[str, str],
     said: str,
-) -> tuple[dict[str, Sentence], dict[str, str]]:
-    """``(sentences, why the others stay open)`` of a few controls."""
+) -> tuple[dict[str, Sentence], dict[str, str], str]:
+    """``(sentences, why the others stay open, what came instead of an answer)`` of a few
+    controls."""
     done: dict[str, Sentence] = {}
     unclear: dict[str, str] = {}  # the code does not show it: not asked again
     refused: dict[str, str] = {}
+    silent = ""
+
+    async def rows_of(program: str, inputs: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        nonlocal silent
+        answer, _model = await ask(program, inputs)
+        rows = _answered(answer)
+        silent = "" if rows else _line(answer)[:300] or "no answer"
+        return rows
+
     for _ in range(ROUNDS):
         asked = {k: c for k, c in controls.items() if k not in done and k not in unclear}
         if not asked:
@@ -289,48 +326,24 @@ async def _batch(
         if refused:
             hint.append("Your last answer for these was refused:")
             hint += [f"- {k}: {why}" for k, why in refused.items()]
-        answer, _model = await ask(
-            WRITE,
-            {
-                "window": about,
-                "groups": groups,
-                "controls": "\n\n".join(_shown(c, code[k]) for k, c in asked.items()),
-                "hint": "\n".join(hint),
-            },
-        )
-        rows = _answered(answer)
-        refused = {}
-        fresh: dict[str, Sentence] = {}
-        for key, control in asked.items():
-            row = rows.get(key)
-            if row is None:
-                refused[key] = "the model gave no answer"
-                continue
-            if row.get("shown") is not True:
-                unclear[key] = "the code does not show what it does"
-                continue
-            en, de = _line(row.get("en")), _line(row.get("de"))
-            wrong = fault(control, en, de)
-            if wrong:
-                refused[key] = wrong
-                continue
-            group = row.get("group")
-            fresh[key] = Sentence(en, de, group - 1 if isinstance(group, int) else -1)
+        texts = "\n\n".join(_shown(c, code[k]) for k, c in asked.items())
+        told = {"window": about, "groups": groups, "controls": texts, "hint": "\n".join(hint)}
+        fresh, not_shown, refused = _sorted(asked, await rows_of(WRITE, told))
+        unclear |= not_shown
         if not fresh:
             continue
         parts = [
             _shown(asked[k], code[k], f"SENTENCE (en): {s.en}", f"SENTENCE (de): {s.de}")
             for k, s in fresh.items()
         ]
-        looked, _model = await ask(CHECK, {"controls": "\n\n".join(parts)})
-        verdicts = _answered(looked)
+        verdicts = await rows_of(CHECK, {"controls": "\n\n".join(parts)})
         for key, sentence in fresh.items():
             verdict = verdicts.get(key, {})
             if verdict.get("ok") is True:
                 done[key] = sentence
             else:  # no verdict is no yes: a sentence nobody checked is not proposed
                 refused[key] = _line(verdict.get("why")) or "the second look did not confirm it"
-    return done, unclear | refused
+    return done, unclear | refused, silent
 
 
 async def describe(
@@ -356,11 +369,16 @@ async def describe(
     keys = list(controls)
     for start in range(0, len(keys), BATCH):
         part = {k: controls[k] for k in keys[start : start + BATCH]}
-        done, left = await _batch(ask, about, groups, part, code, said)
+        done, left, silent = await _batch(ask, about, groups, part, code, said)
+        out.silent = silent or out.silent
         written |= done
         out.left += left.items()
-    if written:
-        out.text = with_sentences(text, controls, written)
+    for key, sentence in written.items():
+        out.steps.append(
+            with_sentences(out.steps[-1] if out.steps else text, controls, {key: sentence})
+        )
+    if out.steps:
+        out.text = out.steps[-1]
         handbook.Source.model_validate_json(out.text)
         out.written = list(written)
     return out
@@ -380,8 +398,12 @@ async def open_issue(
     async with sessionmaker() as db:
         nodes = await db.scalars(
             select(ProjectNode)
+            .join(Project, Project.id == ProjectNode.project_id)
             .where(
                 ProjectNode.user_id == user_id,
+                # nothing can be started in a case that is closed or in the trash
+                Project.trashed_at.is_(None),
+                Project.status != "closed",
                 ProjectNode.kind == "task",
                 ProjectNode.trashed_at.is_(None),
                 ProjectNode.status.not_in(("done", "dropped")),
