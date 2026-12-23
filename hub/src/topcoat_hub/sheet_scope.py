@@ -609,7 +609,8 @@ async def save(db: AsyncSession, p: AgentProposal) -> dict[str, Any]:
     if await _used_for(db, task.user_id, asked):
         raise NotCovered("a change was already saved for this message")
     old = sheet.chordpro
-    by = By("agent", p.reason, asked.chat.id, message.id, p.id)
+    marked = await screen_reads.task_marked(db, p.user_id, task.id)
+    by = By("agent", p.reason, asked.chat.id, message.id, p.id, screen_read=marked)
     output = await sheet_proposals.write(store, sheet, p.input, by)
     if output["version"] == output["before"]:
         raise NotCovered("the sheet would stay as it is")
