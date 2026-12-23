@@ -1797,7 +1797,7 @@
     }
   },
   "persona": {
-    "heading": "Stimme (Persona)",
+    "heading": "Persona (Ton und Stil)",
     "intro": "Wie der Assistent klingt. Eine Persona wird aus Bausteinen gebaut, nie von einem Modell erfunden; ihr Text darf 400 Token des Kerns belegen.",
     "defaultLabel": "Persona für neue Chats",
     "defaultNote": "Bestehende Chats behalten ihre; im Chat kannst du sie wechseln.",
@@ -1849,7 +1849,7 @@
       "exampleEn": "Beispielsatz (Englisch)",
       "humorNote": "Bei Fehlern, Störungen und Risiko ist der Humor immer aus.",
       "voice": "Stimme",
-      "voiceHint": "Für Push-to-Talk: der Name einer Stimme der Sprachausgabe auf dem Node (zum Beispiel de_DE-thorsten-medium oder pokka-de); das Feld schlägt die Stimmen deiner Nodes vor. Leer: die eigene Stimme des Nodes."
+      "voiceHint": "Nur wenn diese Persona anders sprechen soll als die Stimme aus Einstellungen › Assistent › Stimme: der Name einer Stimme deiner Nodes (zum Beispiel de_DE-thorsten-medium). Leer: deine eingestellte Stimme."
     },
     "verdict": {
       "helped": "Hat geholfen",
@@ -4496,7 +4496,7 @@
       "assistant-quality": "Qualität neuer Chats",
       "assistant-internet": "Internet in neuen Chats",
       "assistant-proposals": "Vorschläge des Assistenten",
-      "assistant-persona": "Stimme (Persona)",
+      "assistant-persona": "Persona (Ton und Stil)",
       "assistant-rules": "Deine Regeln und Stile",
       "assistant-advanced": "System-Prompt und Temperatur",
       "assistant-core": "Was die KI vorab bekommt",
@@ -4506,7 +4506,8 @@
       "memory-switch": "Gedächtnis an oder aus",
       "memory-notes": "Notizen über dich",
       "household": "Haushalt",
-      "shell": "Oberfläche im Browser"
+      "shell": "Oberfläche im Browser",
+      "assistant-voice": "Stimme"
     },
     "languageHint": "Gilt für dich auf jedem Gerät.",
     "core": "Was die KI vorab bekommt",
@@ -5517,13 +5518,13 @@
     }
   },
   "akten": {
-    "filedIn": "Abgelegt in {{place}}",
-    "refile": "Anders ablegen",
+    "filedIn": "Läuft unter {{place}}",
+    "refile": "Woanders weiterführen",
     "suggested": "Gehört zu {{place}}?",
-    "fileHere": "Hier ablegen",
+    "fileHere": "Hier weiterführen",
     "otherAkte": "Woanders …",
-    "notFiled": "Nicht abgelegt",
-    "file": "Ablegen …",
+    "notFiled": "Läuft unter keiner Akte",
+    "file": "Unter einer Akte weiterführen …",
     "choose": "Ort wählen",
     "noAkte": "Nirgends",
     "cancel": "Abbrechen",
@@ -5535,7 +5536,9 @@
     "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
     "undo": "Rückgängig",
     "areas": "Ablagen",
-    "cases": "Offene Akten"
+    "cases": "Offene Akten",
+    "note": "In einer Akte vermerken …",
+    "unnote": "Vermerk in {{title}} entfernen"
   },
   "fileAccess": {
     "title": "Ordner auf deinen Rechnern",
@@ -5661,5 +5664,22 @@
       "failed": "gescheitert",
       "stopped": "gestoppt"
     }
+  },
+  "chatNow": {
+    "count_one": "{{count}} Sache läuft",
+    "count": "{{count}} Sachen laufen",
+    "more_one": "noch {{count}}",
+    "more": "noch {{count}}",
+    "less": "weniger",
+    "waits": "wartet"
+  },
+  "voiceChoice": {
+    "heading": "Stimme",
+    "label": "Wer vorliest und im Live-Gespräch spricht",
+    "default": "Voreinstellung des Nodes",
+    "hint": "Gilt ab der nächsten gesprochenen Antwort, nur für dich. Hat die Persona eines Chats eine eigene Stimme, spricht dort diese.",
+    "listen": "Probe hören",
+    "speaking": "Spricht …",
+    "sample": "Hallo, so klinge ich. Das Backup läuft, und auf dem Server sind noch zwei Terabyte frei."
   }
 }

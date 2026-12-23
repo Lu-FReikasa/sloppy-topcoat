@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from topcoat_hub import (
     __version__,
     agent_contract,
+    clock,
     folder_releases,
     hub_log,
     node_rename,
@@ -155,6 +156,7 @@ log = logging.getLogger(__name__)
 async def wire_base(app: FastAPI, settings: Settings) -> None:
     """Settings, database, protocol schemas, live events, limits, updates, TLS."""
     s = services_of(app)
+    clock.set_hub_zone(settings.hub_timezone)
     engine = make_engine(settings.database_url)
     hub_log.install()  # recent warnings for issues reported from the running hub
     s.settings = settings

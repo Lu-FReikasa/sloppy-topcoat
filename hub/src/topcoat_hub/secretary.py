@@ -50,7 +50,15 @@ from topcoat_hub import (
     sheet_proposals,
     waiting_claims,
 )
-from topcoat_hub.models import AgentProposal, Message, Order, Project, ProjectNode, User
+from topcoat_hub.models import (
+    AgentProposal,
+    Message,
+    Order,
+    Project,
+    ProjectNode,
+    TurnFiling,
+    User,
+)
 
 log = logging.getLogger(__name__)
 
@@ -545,6 +553,9 @@ async def hand_on(
         payload["questions"] = list(decision.questions)
     if decision.report_when_done:
         payload["report_when_done"] = True
+    said = await _said_before(service, user_id, conversation_id, chat_message_id, decision.to)
+    if from_person and said:
+        payload["said"] = said
     if brief:  # what the chat settled before it handed on (D149)
         payload["brief"] = brief
     messages.validate(type_, APPLICATION, decision.to, payload)  # MessageError is a ValueError
@@ -599,6 +610,48 @@ async def hand_on(
         await db.commit()
         await db.refresh(order)
     return HandedOn(order, node, reason)
+
+
+SAID_CHARS = 1500  # of each of the person's messages that go along (assistant.request ``said``)
+
+
+async def _said_before(
+    service: Any,
+    user_id: uuid.UUID,
+    conversation_id: uuid.UUID | None,
+    chat_message_id: int | None,
+    employee: str,
+) -> list[str]:
+    """The person's own last messages up to the answer that hands on, oldest first, so that the
+    employee can tell when the order misses what was asked. Three, because the order often follows
+    a "yes" to an offer. One only where more would carry too far: Research, which goes to the
+    internet with what it reads, and a conversation with a turn in a confidential Akte."""
+    if conversation_id is None or chat_message_id is None:
+        return []
+    async with service.store._sessionmaker() as db:
+        confidential = await db.scalar(
+            select(TurnFiling.id)
+            .join(Project, Project.id == TurnFiling.project_id)
+            .where(
+                TurnFiling.user_id == user_id,
+                TurnFiling.conversation_id == conversation_id,
+                Project.confidential,
+            )
+            .limit(1)
+        )
+        rows = await db.scalars(
+            select(Message.content)
+            .where(
+                Message.user_id == user_id,
+                Message.conversation_id == conversation_id,
+                Message.role == "user",
+                Message.kind == "say",
+                Message.id < chat_message_id,
+            )
+            .order_by(Message.id.desc())
+            .limit(1 if employee == "research" or confidential is not None else 3)
+        )
+        return [text.strip()[:SAID_CHARS] for text in rows if text.strip()][::-1]
 
 
 async def _conversation_marked(

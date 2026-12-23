@@ -34,6 +34,9 @@ export interface LiveSnapshot {
 export const DONE_SPEAKING_MS = 500;
 /** No answer after this long: what was heard asked for none. */
 export const NO_ANSWER_MS = 15_000;
+/** The hub says that it heard a line before the question and its answer are stored: the page looks
+ *  again this much later, so that it follows the answer while it is written. */
+export const LOOK_AGAIN_MS = [700, 2500] as const;
 
 /** How many diagnostics events the page keeps. */
 export const DIAG_KEPT = 30;
@@ -76,11 +79,12 @@ export class LiveTalk {
   private readonly speakers: Speakers;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private askTimer: ReturnType<typeof setTimeout> | null = null;
+  private lookTimers: ReturnType<typeof setTimeout>[] = [];
 
   constructor(
     private readonly deps: LiveDeps,
     private target: LiveTarget,
-    /** a line of the transcript was written (the page shows the conversation again) */
+    /** the conversation has something new, or will in a moment (the page shows it again) */
     private readonly onSaid: () => void = () => undefined,
     private readonly now: () => number = () => Date.now(),
   ) {
@@ -129,6 +133,11 @@ export class LiveTalk {
     }, DONE_SPEAKING_MS);
   }
 
+  private lookAgain(): void {
+    this.lookTimers.forEach(clearTimeout);
+    this.lookTimers = LOOK_AGAIN_MS.map((ms) => setTimeout(() => this.onSaid(), ms));
+  }
+
   retarget(target: LiveTarget): void {
     this.target = target; // a running dialogue stays with the conversation it began in
   }
@@ -167,8 +176,12 @@ export class LiveTalk {
           }
           void this.deps.player.play(wav);
         },
-        onSaid: () => this.onSaid(),
+        onSaid: () => {
+          this.onSaid();
+          this.lookAgain();
+        },
         onAgent: (answer) => {
+          this.onSaid(); // the answer is stored now, also one that was not followed
           if (this.call === call) this.answered({ agent: answer });
         },
         onDiag: (event) => {
@@ -228,6 +241,8 @@ export class LiveTalk {
   dispose(): void {
     const call = this.call;
     this.call = null;
+    this.lookTimers.forEach(clearTimeout);
+    this.lookTimers = [];
     this.deps.mic.stop();
     this.deps.player.stop();
     if (this.timer !== null) clearTimeout(this.timer);

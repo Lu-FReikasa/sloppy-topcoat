@@ -5,13 +5,14 @@ Nodes are infrastructure owned by the installation, not by a person.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -343,7 +344,10 @@ class Message(Base):
     """One chat message; carries ``user_id`` itself so it can be scoped without a join."""
 
     __tablename__ = "messages"
-    __table_args__ = (Index("ix_messages_conversation_id", "conversation_id", "id"),)
+    __table_args__ = (
+        Index("ix_messages_conversation_id", "conversation_id", "id"),
+        Index("ix_messages_user_day", "user_id", "day", "day_number"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     conversation_id: Mapped[uuid.UUID] = mapped_column(
@@ -401,6 +405,11 @@ class Message(Base):
     # calls with their result, checks, retries, notes from the person (``activity.py``)
     activity: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # "23.12. #14": the person's messages of one day, counted over all their chats, from 1 again the
+    # next day. A name to point with, not a key: two messages stored at the same instant may share
+    # one. None for a report, which is shown inside its answer
+    day: Mapped[date | None] = mapped_column(Date)
+    day_number: Mapped[int | None] = mapped_column(Integer)
 
 
 class UserSettings(Base):

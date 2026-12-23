@@ -417,6 +417,10 @@ export interface WorkCard {
 }
 
 export interface ChatMessage {
+  /** "23.12. #14": the number of this message among the person's own of that day; none for a report
+   *  and for a message the hub has not stored yet. */
+  day?: string | null;
+  day_number?: number | null;
   /** Server id; negative numbers are messages that only exist in this browser so far. */
   id: number;
   role: "user" | "assistant";

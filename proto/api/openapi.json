@@ -15155,6 +15155,43 @@
     "title": "NodeUpdate",
     "type": "object"
    },
+   "NotedIn": {
+    "additionalProperties": false,
+    "description": "A message that an Akte refers to; one message may stand in several.",
+    "properties": {
+     "ablage": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ablage"
+     },
+     "message_id": {
+      "title": "Message Id",
+      "type": "integer"
+     },
+     "project_id": {
+      "title": "Project Id",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "message_id",
+     "project_id",
+     "title",
+     "ablage"
+    ],
+    "title": "NotedIn",
+    "type": "object"
+   },
    "NotificationPrefs": {
     "additionalProperties": false,
     "description": "Local times of day (``HH:MM``, the person's time zone); the span may cross midnight.",
@@ -17261,6 +17298,10 @@
      "planning": {
       "title": "Planning",
       "type": "boolean"
+     },
+     "voice": {
+      "title": "Voice",
+      "type": "string"
      }
     },
     "required": [
@@ -17269,7 +17310,8 @@
      "colours",
      "desktop",
      "planning",
-     "assistant_name"
+     "assistant_name",
+     "voice"
     ],
     "title": "Prefs",
     "type": "object"
@@ -17344,6 +17386,17 @@
        }
       ],
       "title": "Planning"
+     },
+     "voice": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voice"
      }
     },
     "title": "PrefsBody",
@@ -26667,10 +26720,18 @@
       },
       "title": "Filings",
       "type": "array"
+     },
+     "noted": {
+      "items": {
+       "$ref": "#/components/schemas/NotedIn"
+      },
+      "title": "Noted",
+      "type": "array"
      }
     },
     "required": [
-     "filings"
+     "filings",
+     "noted"
     ],
     "title": "TurnFilings",
     "type": "object"
@@ -28961,6 +29022,28 @@
       ],
       "title": "Created At"
      },
+     "day": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Day"
+     },
+     "day_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Day Number"
+     },
      "duration_ms": {
       "anyOf": [
        {
@@ -29171,7 +29254,9 @@
      "report",
      "activity",
      "feedback",
-     "created_at"
+     "created_at",
+     "day",
+     "day_number"
     ],
     "title": "MessageOut",
     "type": "object"
@@ -32741,6 +32826,110 @@
      }
     },
     "summary": "Message Feedback"
+   }
+  },
+  "/api/conversations/{conversation_id}/messages/{message_id}/noted/{project_id}": {
+   "delete": {
+    "description": "The Akte no longer refers to this message; its Verlauf keeps both lines.",
+    "operationId": "unnote_message_api_conversations__conversation_id__messages__message_id__noted__project_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "message_id",
+      "required": true,
+      "schema": {
+       "title": "Message Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Unnote Message"
+   },
+   "put": {
+    "description": "The person has an Akte refer to this message, as evidence. The message itself belongs to no\nAkte: any number of them may refer to it.",
+    "operationId": "note_message_api_conversations__conversation_id__messages__message_id__noted__project_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "message_id",
+      "required": true,
+      "schema": {
+       "title": "Message Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Note Message"
    }
   },
   "/api/conversations/{conversation_id}/messages/{message_id}/reference": {
