@@ -182,11 +182,16 @@ def word_list(nodes: Iterable[str]) -> str:
 
 
 def only_words(text: str, words: str) -> bool:
-    """Whether ``text`` is nothing but a stretch of the word list: three or more of its words in
-    its order, which nobody says."""
-    said, listed = (re.findall(r"\w+", t.lower()) for t in (text, words))
-    n = len(said)
-    return n >= 3 and any(listed[i : i + n] == said for i in range(len(listed) - n + 1))
+    """Whether ``text`` is nothing but a stretch of the word list: three or more of its entries in
+    its order, from one of Topcoat's own terms on. Entries, not words: "living-room-pc" is one name
+    and a full answer. Machine names alone are an answer too ("attic, cellar, garage")."""
+    said = re.findall(r"\w+", text.lower())
+    listed = [re.findall(r"\w+", entry.lower()) for entry in words.split(",")]
+    return any(
+        [w for entry in listed[first:end] for w in entry] == said
+        for first in range(len(SPOKEN_WORDS))
+        for end in range(first + 3, len(listed) + 1)
+    )
 
 
 class VoiceService:

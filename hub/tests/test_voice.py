@@ -1562,3 +1562,12 @@ def test_the_word_list_is_bounded_and_never_taken_for_speech() -> None:
     assert not only_words("Topcoat", words)
     assert not only_words("Welche Nodes sind online?", words)
     assert not only_words("Docker Container Update", words)
+
+
+def test_an_answer_that_names_machines_is_not_taken_for_the_word_list() -> None:
+    words = word_list(["living-room-pc", "tools-attic", "tools-cellar", "tools-garage"])
+    for said in ("living-room-pc", "Living Room PC.", "Attic, cellar, garage."):
+        assert not only_words(said, words)
+    assert not only_words("Jellyfin, living-room-pc", words)
+    assert only_words("Plex, Jellyfin, living-room-pc.", words)
+    assert only_words(words, words)
