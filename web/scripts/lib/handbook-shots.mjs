@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { CASE_ID, ENTRY_ID, ISSUE_ID, LARGE_ID, ROUNDS_ID, WORK_CASE_ID } from "./handbook-cases.mjs";
 import { CHAT_ID } from "./handbook-chat.mjs";
 import { SHEET_ID } from "./handbook-data.mjs";
-import { MODEL } from "./handbook-homelab.mjs";
+import { COMPUTE_ID, MODEL, TOOLS_ID } from "./handbook-homelab.mjs";
 import { REPORT_ID, WIKI_ID } from "./handbook-documents.mjs";
 import { TASK_ID } from "./handbook-start.mjs";
 
@@ -50,6 +50,13 @@ export const SHOTS = {
     copy: { href: "#/v/models", click: [`[data-testid="catalogue-row-${MODEL}"] button`, "[data-testid=model-stored] ~ td .actions button:nth-of-type(2)"], ready: ".transfer-targets input" },
   },
   "page.model": { model: { href: `#/admin/models/${MODEL}`, ready: ".transfers" } },
+  // the last click also brings the lower part of a long tab into view
+  "page.node": {
+    models: { href: `#/nodes/${COMPUTE_ID}`, press: [["tab", "nodeTabs.models"]], click: ["[data-testid=node-panel-models] tbody tr:last-child td:nth-child(2)"], ready: "[data-testid=node-panel-models] table" },
+    inventory: { href: `#/nodes/${TOOLS_ID}`, press: [["tab", "nodeTabs.inventory"]], click: ["[data-testid=inventory-container] tr:last-child td"], ready: "[data-testid=inventory-container]" },
+    rights: { href: `#/nodes/${TOOLS_ID}`, press: [["tab", "nodeTabs.rights"]], click: [".run-capability textarea"], ready: ".run-capability" },
+    settings: { href: `#/nodes/${COMPUTE_ID}`, press: [["tab", "nodeTabs.maintenance"]], click: [".fold:has(> summary h2):nth-of-type(4) summary", ".fold[open] button", ".node-config-section:nth-of-type(2) .node-config-label"], ready: ".node-config-form" },
+  },
   "page.releases": { build: { href: "#/v/releases", click: [".release-builds button", ".release-sign input"], ready: ".release-sign" } },
   "page.machine-files": { file: { href: "#/v/machine-files", click: [".machine-row", "[data-testid=machine-entry]"], ready: ".machine-text" } },
   "page.sheets": {
