@@ -15,7 +15,7 @@ _PART = (
 )
 _THING = (
     r"(?:sheets?|setlist\w*|akten?|ablagen?|nodes?|freigaben?|karten?|cards?|themes?|chats?|"
-    r"ged[äa]chtnis\w*|memory|wiki|bibliothek|library|archiv\w*|archive|[üu]bergaben?|"
+    r"ged[äa]chtnis\w*|memory|wiki|handbuch|handbook|bibliothek|library|archiv\w*|archive|[üu]bergaben?|"
     r"handovers?|approvals?|vorschl[äa]g\w*|proposals?)"
 )
 _DOES = (

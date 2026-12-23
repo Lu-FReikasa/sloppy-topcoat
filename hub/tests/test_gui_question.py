@@ -25,6 +25,8 @@ from topcoat_hub.chat_tools import check_need
         ("Wie ändere ich die Tonart von C nach D auf der Gitarre?", False),
         ("Wie kann ich einen Node umbenennen?", True),
         ("Wo sehe ich meine Freigaben?", True),
+        ("Wo finde ich das Handbuch?", True),
+        ("Where do I find the handbook?", True),
         ("Wo ist der Reiter Docker?", True),
         ("Where is the button for a new sheet?", True),
         # the same words about the person's things, another program, code or the world outside
