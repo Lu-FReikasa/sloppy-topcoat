@@ -594,17 +594,21 @@ class KbStore:
                 line += f"; depends on {', '.join(p.depends_on)}"
             line += f"; verified {p.verified_on or '-'} {p.verified_how}"
             out.append(line)
-        rules = [p for p in pages if p.kind == "rule"]
+        rules = [p for p in everything if p.kind == "rule"]
         if rules:
             out.append("Rules that hold everywhere:")
             for p in rules:
+                if p.name in marked:
+                    out.append(f"- {p.name}: read this rule by name before you act")
+                    continue
                 body = _first_paragraph(p.content)
                 out.append(f"- {p.title}" + (f": {body}" if body else ""))
         others = [p.name for p in pages if p.kind in ("procedure", "decision")]
         if others:
             out.append("Procedures and decisions (read by name): " + ", ".join(others))
-        if marked:
-            out.append("More pages (read by name): " + ", ".join(sorted(marked)))
+        more = [p.name for p in everything if p.name in marked and p.kind != "rule"]
+        if more:
+            out.append("More pages (read by name): " + ", ".join(more))
         text = "\n".join(out)
         if len(text) > CORE_MAX_CHARS:
             cut = text[:CORE_MAX_CHARS].rsplit("\n", 1)[0]
