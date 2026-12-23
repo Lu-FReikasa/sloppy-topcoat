@@ -71,6 +71,67 @@ FOCUS = (
 )
 
 
+# which nodes are up, which models are loaded: the hub holds the answer itself. As an order to
+# Administration it took more than two minutes (live 2026-12-23, in a spoken talk too). The rule
+# undoes an order, so the whole message must be this one question: "… offline? Wecke sie auf",
+# "… online und wie voll sind sie?" and "… on Hugging Face" need more than this look.
+# Node-RED and the Node Exporter are services, and "is node running?" may mean Node.js
+_NODE = r"(?:nodes?(?:-(?!(?:red|exporter|js)\b)[\w-]+)?|knoten)"
+_NODE_IS = (
+    r"(?:online|offline|an|aus|on|off|verbunden|erreichbar|verf[üu]gbar|aktiv|laufen|l[äa]uft|"
+    r"connected|reachable|available|active|running|up|down)"
+)
+_MODEL = r"(?:modelle?|models?)"
+_MODEL_IS = r"(?:geladen|verf[üu]gbar|aktiv|laufen|l[äa]uft|loaded|available|active|running)"
+_ONES = r"(?:alle|all|beide|both|of|von|my|the|die|der|das|ein|a|any|meine[nr]?)"
+_SMALL = (
+    r"(?:sind|ist|are|is|nicht|not|gerade|jetzt|aktuell|momentan|derzeit|zurzeit|im moment|"
+    r"zur zeit|right now|now|currently|at the moment|noch|wieder|still|again|denn|alle|all|"
+    r"(?:auf|on) node-[\w-]+)"
+)
+
+
+def _asked(what: str, state: str, whether: str) -> str:
+    """Patterns of "which are …?" (``state``) and of "is it …?" (``whether``)."""
+    small = rf"(?:\s+{_SMALL})"
+    which = rf"{what}{small}{{0,5}}\s+{state}{small}{{0,3}}"
+    is_it = rf"{what}{small}{{0,5}}\s+{whether}{small}{{0,3}}"
+    return (
+        rf"(?:welche[rs]?|wie ?viele|which|what|how many)\s+(?:{_ONES}\s+){{0,3}}{which}"
+        rf"|(?:sind|ist|are|is)\s+(?:{_SMALL}\s+){{0,2}}(?!node\s)(?:{_ONES}\s+){{0,3}}{is_it}"
+    )
+
+
+# how a person starts to say it, in a spoken talk too. No "ja", "ok" or "bitte" of its own: after
+# "Soll ich sie wecken?" that is a yes, and the look would drop it
+_LEAD = (
+    r"(?:hey|hallo|hi|topcoat|[äa]hm?|hm+|um|uh|und|also|and|so|wei(?:ß|ss)t du|do you know|"
+    r"sag mal|(?:bitte |please )?(?:(?:sag|zeig) mir|tell me|show me)(?: bitte| please)?|"
+    r"kannst du mir(?: bitte)? sagen|(?:can|could) you(?: please)? tell me)"
+)
+# "is the model available?" goes on about any model (a phone, a car): only "loaded" is ours there
+_STATE = re.compile(
+    rf"\W*(?:{_LEAD}\W+){{0,4}}(?:{_asked(_NODE, _NODE_IS, _NODE_IS)}"
+    rf"|{_asked(_MODEL, _MODEL_IS, '(?:geladen|loaded)')})(?:\W+(?:bitte|please))?\W*",
+    re.I,
+)
+STATE_FOCUS = (
+    "The person asks what is up or loaded right now. The hub knows it itself: call topcoat.state "
+    'once with "what" set to "nodes" and answer from "all_machines" ("state", "loaded", '
+    '"models" for what a machine could load). '
+    "Name the machines or models asked for, short; no other tool is needed. Without "
+    '"all_machines" in the result you see only the connected servers whose tools the person may '
+    "use: name those, and say that an admin sees the other machines and the loaded models. "
+    "If the conversation before was about another kind of model (a phone, a car), answer about "
+    "that instead."
+)
+
+
+def asks_state(text: str) -> bool:
+    """Whether a message asks which nodes are up or which models are loaded now, and only that."""
+    return bool(_STATE.fullmatch(text or ""))
+
+
 def asks_gui(text: str) -> bool:
     said = text or ""
     if _ELSEWHERE.search(said) and not _TOPCOAT.search(said):
