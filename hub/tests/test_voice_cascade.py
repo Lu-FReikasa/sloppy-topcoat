@@ -303,6 +303,62 @@ def test_a_few_words_are_compared_with_every_sentence_that_played_meanwhile() ->
     run(talk, script)
 
 
+def test_sentences_that_a_stop_cut_off_are_not_compared() -> None:
+    lines = ["Das Lied steht in G-Dur.", "Es hat vier Strophen.", "Möglich wäre Capo drei."]
+    talk = Talk({"Welcher Capo?": said_whole(*lines)}, seconds=1.0)
+
+    async def script() -> None:
+        await talk.person("Welcher Capo?")
+        await until(lambda: bool(talk.outs))
+        talk.dialogue.echoes = 2  # the player is not held
+        began = talk.floor.until - 3.0
+        await asyncio.sleep(0.5)
+        await talk.dialogue._interrupt()
+        assert talk.dialogue._route("G-Dur", began, began + 4.0) == "echo"
+        # these would have played by now
+        assert talk.dialogue._route("Capo 3", began, began + 4.0) == "agent"
+        assert talk.dialogue._route("4 Strophen", began, began + 4.0) == "agent"
+
+    run(talk, script)
+
+
+def test_an_utterance_over_two_answers_is_compared_with_both() -> None:
+    line = "Es sind noch vier Aufgaben."
+    talk = Talk({"Wie viele?": said_whole(line)}, seconds=10.0)
+
+    async def script() -> None:
+        await talk.person("Wie viele?")
+        await until(lambda: bool(talk.outs))
+        first = talk.floor.until  # its end; what is announced plays right after it
+        talk.dialogue.announce("Möglich wäre auch Capo drei.")
+        await until(lambda: len(talk.played) == 3)
+        route = talk.dialogue._route
+        assert route("Capo 3", first - 5.0, first + 15.0) == "echo"
+        assert route("4 Aufgaben", first - 5.0, first + 15.0) == "echo"
+        assert route("Aufgaben möglich wäre auch Capo 3", first - 5.0, first + 15.0) == "echo"
+        assert route("Capo 3", first - 5.0, first + 5.0) == "agent"  # not said yet
+        assert route("Setz bitte den Capo auf 5", first - 5.0, first + 15.0) == "agent"
+        assert route("Stopp", first - 5.0, first + 15.0) == "quiet"
+        assert route("ja", first - 5.0, first + 15.0) == "backchannel"
+        assert route("Ja bitte", first - 5.0, first + 15.0) == "agent"
+
+    run(talk, script)
+
+
+def test_an_answer_that_still_plays_is_compared_whatever_else_waits() -> None:
+    talk = Talk({"Wie viele?": said_whole("Es sind noch vier Aufgaben.")}, seconds=10.0)
+
+    async def script() -> None:
+        await talk.person("Wie viele?")
+        await until(lambda: bool(talk.outs))
+        began = talk.floor.until - 5.0
+        for n in range(6):
+            talk.dialogue.announce(f"Bericht {n} liegt bereit.")
+        assert talk.dialogue._route("4 Aufgaben", began, began + 2.0) == "echo"
+
+    run(talk, script)
+
+
 def test_stop_only_silences_and_asks_nobody() -> None:
     talk = Talk({"Was steht an?": said_whole("Drei Dinge.")}, seconds=30.0)
 

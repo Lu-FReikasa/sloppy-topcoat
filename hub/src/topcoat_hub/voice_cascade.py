@@ -387,7 +387,9 @@ class CascadeDialogue:
     _handoff: Handoff | None = None
     _turn: asyncio.Task[None] | None = None
     _background: list[Handoff] = field(default_factory=list)
-    _recent: list[Handoff] = field(default_factory=list)  # the last few, oldest first
+    _recent: list[Handoff] = field(
+        default_factory=list
+    )  # the last few and all that still play, oldest first
     _paused_at: float | None = None
     _heard: str | None = None  # of the answer that was cut off, for the next turn
     _pieces: int = 0
@@ -488,6 +490,7 @@ class CascadeDialogue:
             return  # nobody was speaking or thinking: nothing is cut off
         self._paused_at = None
         self._heard = speaker.heard(at) if speaker is not None else None
+        cut_off = list(self._recent)
         for h in [h for h in self._background if h.announcing]:
             if h.later is not None:
                 h.later.cancel()
@@ -495,6 +498,8 @@ class CascadeDialogue:
         if busy and turn is not None:
             turn.cancel()
             await asyncio.gather(turn, return_exceptions=True)
+        for h in cut_off:
+            h.cut(at)
         # after the writer: no sentence may slip in behind the stop
         await self.playback("stop")
         self.floor.until = self.clock()
@@ -552,11 +557,13 @@ class CascadeDialogue:
             return "quiet"
         speaker = self._speaker(began)
         spoken = speaker.spoken[-SPOKEN_KEPT:] if speaker is not None else []
-        if began < until + ECHO_TAIL and echo_of(text, spoken):
+        # what played during the utterance: the end of one answer, and one announced right after it
+        played = [h.saying(began, last) for h in self._recent]
+        if began < until + ECHO_TAIL and (echo_of(text, spoken) or echo_of(text, played)):
             return "echo"
         over = began < until - OVERLAP_SLACK
         # one or two words are compared with every sentence that played during the utterance
-        if began < until and speaker is not None and part_of(text, speaker.saying(began, last)):
+        if began < until and any(part_of(text, piece) for piece in played):
             return "echo"
         asked = bool(spoken) and spoken[-1].rstrip().endswith("?") and not thinking
         hums = all(w in _HUMS for w in _words(text))
@@ -564,11 +571,17 @@ class CascadeDialogue:
             return "backchannel"
         return "agent"
 
+    def _remember(self, handoff: Handoff) -> None:
+        """Keep the last answers, and of the ones before them those that wait or still play."""
+        now = self.clock()
+        open_ = [h for h in self._recent[:-3] if h in self._background or h.played_until > now]
+        self._recent = [*open_, *self._recent[-3:], handoff]
+
     def announce(self, text: str) -> None:
         """Say that something came into the chat that the person waits for."""
         handoff = self.make(None)
         handoff.announce(text)
-        self._recent = [*self._recent[-3:], handoff]
+        self._remember(handoff)
         self._beside(handoff)
 
     def _beside(self, handoff: Handoff) -> None:
@@ -584,7 +597,7 @@ class CascadeDialogue:
             self._pieces += self._handoff.seq
         heard, self._heard = self._heard, None
         self._handoff = handoff = self.make(heard)
-        self._recent = [*self._recent[-3:], handoff]
+        self._remember(handoff)
         self._turn = asyncio.create_task(self._answer(handoff, text, ended_at))
 
     async def _answer(self, handoff: Handoff, text: str, ended_at: float) -> None:
