@@ -15,6 +15,10 @@
   align-items: start;
 }
 
+.wiki-back {
+  display: none;
+}
+
 .wiki-nav-title {
   font-size: 1.2rem;
   margin: 0 0 0.75rem;
@@ -306,6 +310,18 @@
   .wiki-nav {
     position: sticky;
     top: 0;
+  }
+}
+
+/* one column: the open page takes the place of the tree, with a way back (it used to open below the
+   tree, out of sight) */
+@container (max-width: 759.98px) {
+  .wiki.has-page > .wiki-nav {
+    display: none;
+  }
+  .wiki-back {
+    display: block;
+    justify-self: start;
   }
 }
 
