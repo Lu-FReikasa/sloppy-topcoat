@@ -138,6 +138,7 @@ def settings(clean_db: str, tmp_path: Path) -> Settings:
         embedding_watch_seconds=0,  # no background look at the gateway while a test connects nodes
         retention_tick_seconds=0,  # the tests call the pruning themselves
         lab_digest_tick_seconds=0,  # the tests call the lab digest run themselves
+        handbook_pictures_tick_seconds=0,
         project_reminder_tick_seconds=0,  # the tests of 04h call the tick with a fake clock
         memory_note_wait_seconds=5.0,
         review_catchup_minutes=0,  # every answer of review_hours, not only the last half hour
