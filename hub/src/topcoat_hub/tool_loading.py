@@ -63,7 +63,7 @@ def initial(
     named = set(tool_groups.topic_groups(prompt))
     if tool_groups.windows_asked(prompt, tools):
         named.update(("host", WINDOWS))
-    if gui_question.asks_gui(prompt):
+    if gui_question.asks_gui(prompt) or gui_question.asks_state(prompt):
         named.add("topcoat")  # the guide knows the interface; no model loaded it by itself
     if service_question(prompt):
         # "läuft Plex?": the service hint names the inventory, Uptime Kuma and the notes first

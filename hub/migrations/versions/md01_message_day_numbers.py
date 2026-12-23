@@ -1,7 +1,7 @@
 """A message has a number of its day (messages.day, messages.day_number)
 
 Revision ID: md01_message_day_numbers
-Revises: sr03_text_screen_read
+Revises: hb01_handbook_pictures
 Create Date: 2026-12-23
 
 "23.12. #14" is a way to point at a message that a person can read, say and write down. The number
@@ -19,7 +19,7 @@ from alembic import op
 from topcoat_hub import clock
 
 revision: str = "md01_message_day_numbers"
-down_revision: str | None = "sr03_text_screen_read"
+down_revision: str | None = "hb01_handbook_pictures"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

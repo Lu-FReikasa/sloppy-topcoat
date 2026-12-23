@@ -4,6 +4,13 @@
     "en": "Your chord sheets: the chords of a song over its lyrics, for guitar or piano and in the key you need. Here you find and open songs, put them in order for an evening, and show them large on stage or on paper. You change the text of a sheet by asking {{assistantName}} in the chat; every change stands in the sheet's history.",
     "de": "Deine Akkordblätter: die Akkorde eines Songs über seinem Text, für Gitarre oder Klavier und in der Tonart, die du brauchst. Hier findest und öffnest du Songs, ordnest sie für einen Abend und zeigst sie groß auf der Bühne oder auf Papier. Den Text eines Sheets änderst du im Gespräch mit {{assistantName}}; jede Änderung steht im Verlauf des Sheets."
   },
+  "picture": {
+    "name": "library",
+    "shows": {
+      "en": "The list of your songs.",
+      "de": "Die Liste deiner Songs."
+    }
+  },
   "groups": [
     {
       "title": {
@@ -62,6 +69,13 @@
       "title": {
         "en": "New sheet",
         "de": "Neues Sheet"
+      },
+      "picture": {
+        "name": "new",
+        "shows": {
+          "en": "The window for a new sheet, with a research for a song.",
+          "de": "Das Fenster für ein neues Sheet, mit der Recherche nach einem Song."
+        }
       },
       "controls": [
         {
@@ -160,6 +174,13 @@
       "title": {
         "en": "The open sheet",
         "de": "Das offene Sheet"
+      },
+      "picture": {
+        "name": "sheet",
+        "shows": {
+          "en": "An open sheet: the chords over the lyrics, and the buttons for the instrument and the key above them.",
+          "de": "Ein offenes Sheet: die Akkorde über dem Text, darüber die Knöpfe für Instrument und Tonart."
+        }
       },
       "controls": [
         {
@@ -348,6 +369,13 @@
         "en": "The history",
         "de": "Der Verlauf"
       },
+      "picture": {
+        "name": "history",
+        "shows": {
+          "en": "The history of a sheet, with the newest change first.",
+          "de": "Der Verlauf eines Sheets, die neueste Änderung zuerst."
+        }
+      },
       "controls": [
         {
           "key": "sheets.history.show",
@@ -489,6 +517,13 @@
       "title": {
         "en": "Setlists",
         "de": "Setlisten"
+      },
+      "picture": {
+        "name": "setlists",
+        "shows": {
+          "en": "A setlist beside the list of songs.",
+          "de": "Eine Setliste neben der Liste der Songs."
+        }
       },
       "controls": [
         {
@@ -658,6 +693,13 @@
       "title": {
         "en": "Print or save as PDF",
         "de": "Drucken oder als PDF sichern"
+      },
+      "picture": {
+        "name": "print",
+        "shows": {
+          "en": "The print window with the songs to choose from.",
+          "de": "Das Druckfenster mit den Songs zur Auswahl."
+        }
       },
       "controls": [
         {

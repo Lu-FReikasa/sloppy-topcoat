@@ -1701,12 +1701,27 @@ export interface HandbookWindow {
   area: string;
 }
 
+/** A picture of a window, a screenshot with invented data; the file: `ApiClient.handbookPicture`. */
+export interface HandbookPicture {
+  name: string;
+  /** What it shows, in the language of the page. */
+  shows: string;
+  width: number;
+  height: number;
+  /** Another one for another file. */
+  version: string;
+  /** false: the window has other controls now. */
+  current: boolean;
+}
+
 /** What a window is for and what its controls do, in one language. */
 export interface HandbookPage extends HandbookWindow {
   link: string | null;
   admin: boolean;
   about: string;
-  groups: { title: string; controls: { key: string; name: string; text: string }[] }[];
+  /** null while the hub has none. */
+  picture: HandbookPicture | null;
+  groups: { title: string; picture: HandbookPicture | null; controls: { key: string; name: string; text: string }[] }[];
   /** Controls nobody has described yet. */
   undescribed: string[];
 }

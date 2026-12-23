@@ -374,7 +374,7 @@ export function MachineFiles({
   if (choices.length === 0)
     return (
       <section className="files" data-testid="machine-files">
-        <h1>{t("machineFiles.heading")}</h1>
+        <h1>{t("machineFiles.title")}</h1>
         <p className="muted">{t("machineFiles.none")}</p>
       </section>
     );
@@ -383,7 +383,7 @@ export function MachineFiles({
   return (
     <section className="files" data-testid="machine-files">
       <header className="files-head">
-        <h1>{t("machineFiles.heading")}</h1>
+        <h1>{t("machineFiles.title")}</h1>
         {choices.length > 1 ? (
           <select
             aria-label={t("machineFiles.node")}

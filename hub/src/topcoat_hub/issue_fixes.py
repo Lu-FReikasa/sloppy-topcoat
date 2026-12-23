@@ -159,6 +159,8 @@ SECURITY_CORE = (
     # uploads are decoded and re-encoded, and served in a sandbox
     "hub/src/topcoat_hub/ui/assets.py",
     "hub/src/topcoat_hub/api/assets.py",
+    "hub/src/topcoat_hub/handbook_pictures.py",
+    "hub/src/topcoat_hub/api/handbook.py",
     # where a click (card nonce, the person's own request) or a sign-in is checked; the guard test
     # test_issue_fixes.test_every_module_that_checks_a_click_or_a_sign_in_is_core finds new ones
     "hub/src/topcoat_hub/api/agent.py",

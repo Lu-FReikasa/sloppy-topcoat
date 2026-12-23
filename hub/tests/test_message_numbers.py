@@ -106,7 +106,7 @@ def test_md01_numbers_the_messages_that_are_there(migrated_db: str) -> None:
     engine = create_engine(TEST_DB_URL)
     user, _ = make_user(TEST_DB_URL, "Before md01")
     conv = uuid.uuid4()
-    command.downgrade(cfg, "sr03_text_screen_read")
+    command.downgrade(cfg, "hb01_handbook_pictures")
     try:
         with engine.begin() as conn:
             conn.execute(text("UPDATE users SET timezone='Europe/Berlin' WHERE id=:u"), {"u": user})

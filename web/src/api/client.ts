@@ -964,6 +964,13 @@ export class ApiClient {
     return this.request<HandbookPage>("GET", `/api/handbook/${encodeURIComponent(view)}?language=${language}`);
   }
 
+  /** A picture of a handbook page as an object URL; the caller revokes it. */
+  handbookPicture(view: string, name: string, language: "en" | "de", version: string): Promise<string> {
+    return this.imageBlob(
+      `/api/handbook/${encodeURIComponent(view)}/pictures/${encodeURIComponent(name)}?language=${language}&version=${version}`,
+    );
+  }
+
   wikiUpdatePage(id: string, patch: WikiPagePatch): Promise<WikiPage> {
     return this.request<WikiPage>(
       "PATCH",

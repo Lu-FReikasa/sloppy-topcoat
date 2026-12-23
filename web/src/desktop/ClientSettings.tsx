@@ -65,8 +65,6 @@ export function ClientSettings() {
 
   return (
     <section className="card" data-testid="client-settings">
-      <h2>{t("client.settings.heading")}</h2>
-      <p className="muted small">{t("client.settings.hint")}</p>
       {keyRow("overlay", t("client.settings.key"), config.key)}
       {keyRow("all", t("client.settings.allKey"), config.allKey ?? "ctrl+alt+KeyF")}
       {keyRow("clipper", t("client.settings.clipperKey"), config.clipperKey ?? "ctrl+alt+KeyC")}
