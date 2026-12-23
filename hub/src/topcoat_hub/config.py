@@ -272,6 +272,10 @@ class Settings(BaseSettings):
     # the live voice (D127): a spoken answer whose first sentence has not come after this long
     # goes on in the background and is announced when it is done (0 = the voice always waits)
     voice_background_after_seconds: float = 20.0
+    # who answers in a live conversation: "cascade" the agent of the chat alone (what the person
+    # says becomes text, its answer is spoken), "hold" a full-duplex speech model with the agent
+    # behind it, on a node with tools.voice.dialogue
+    voice_route: str = "cascade"
     # Haru's frames wait at most this long for the route of an utterance (D127 V2, #438; 0 = no
     # hold), and this much quiet ends an utterance of the person
     voice_route_hold_ms: int = 2500

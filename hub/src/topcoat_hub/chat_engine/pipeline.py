@@ -228,7 +228,8 @@ async def pipeline_events(
         budget = chat.prompt_budget(context_length)
         # Notes about the user that fit this message (E2-02); never for a continuation.
         recalled: list[Recalled] = []
-        if turn.memory_enabled and turn.policy.recall and turn.continues is None:
+        recalls = turn.memory_enabled and turn.policy.recall and not turn.voice_quick
+        if recalls and turn.continues is None:
             recalled = await state.memory.recall(
                 user.uuid,
                 turn.last_user_text,
@@ -238,8 +239,13 @@ async def pipeline_events(
                 application=turn.application,
                 scope_nodes=(turn.scope or {}).get("nodes"),
             )
+        # A question about the person's own research is answered from its report, by nobody else
+        report = await steps._report_block(
+            request, user, turn, max(budget // 3, 0) * chat.CHARS_PER_TOKEN
+        )
+        asks = "off" if report else tools
         # The secretary decides who does the task, by the contracts (D112, issue #36).
-        decision = await steps._secretary_route(request, user, turn, tools, bool(route.candidates))
+        decision = await steps._secretary_route(request, user, turn, asks, bool(route.candidates))
         if decision is not None:
             outcome.set_result(None)
             async with contextlib.aclosing(
@@ -250,12 +256,12 @@ async def pipeline_events(
             return
         # A question about the user's servers is answered after a check (E3-01d).
         checking, refusal = await steps._plan_check(
-            request, user, turn, tools, bool(route.candidates)
+            request, user, turn, asks, bool(route.candidates)
         )
         if refusal is not None:
             outcome.set_result(refusal)
             return
-        handed = None if checking else await steps._start_handoff(request, user, turn, tools, route)
+        handed = None if checking else await steps._start_handoff(request, user, turn, asks, route)
         if handed is not None:
             outcome.set_result(None)
             async with contextlib.aclosing(
@@ -366,6 +372,7 @@ async def pipeline_events(
         )
         # "is it in there now?": what was prepared and waits is not done (waiting_cards.py)
         notes = waiting_cards.line(await steps._cards(request, user, turn)) + notes
+        notes = report + notes + turn.voice_note
         core_text = await steps._core_text(request, user, turn, context_length)
         upstream: Upstream | None = None
         for attempt in (0, 1):

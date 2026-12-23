@@ -45,6 +45,7 @@ from topcoat_hub.auth import CurrentUser
 from topcoat_hub.config import Settings
 from topcoat_hub.live import ActionTimeout, NodeOffline, NodeReadOnly, NodeSessions
 from topcoat_hub.models import CapabilityGrant, Node, NodeInventory, ToolCall, User
+from topcoat_hub.wake import wake_addresses
 
 log = logging.getLogger(__name__)
 
@@ -318,10 +319,39 @@ class ToolService:
             db.add(CapabilityGrant(user_id=user_id, node_id=node_id, capability=cap, granted_by=by))
         await db.commit()
 
+    async def asleep_with(self, caller: Caller, capabilities: set[str]) -> uuid.UUID | None:
+        """A node that is not connected, that the hub can wake (it knows an address) and on which
+        the caller may use all of ``capabilities`` once it is up; ``None`` when there is none."""
+        for entry in await self._tools_of(caller, connected=False):
+            if capabilities <= set(entry["names"]) and wake_addresses(entry["inventory"]):
+                found: uuid.UUID = entry["node"].id
+                return found
+        return None
+
     async def usable_tools(self, caller: Caller) -> list[dict[str, Any]]:
         """What the caller may run right now, for the agent to choose from: one entry per
         connected node and usable capability (name, description, input schema). The same rules
         as :meth:`invoke` — the agent sees nothing its user could not run by hand."""
+        out: list[dict[str, Any]] = []
+        for entry in await self._tools_of(caller, connected=True):
+            node, off = entry["node"], offered(entry["inventory"])
+            for name in entry["names"]:
+                out.append(
+                    {
+                        "node_id": str(node.id),
+                        "node": node.name,
+                        "capability": name,
+                        "description": off[name].get("description", ""),
+                        "input_schema": off[name].get("input_schema", {}),
+                        # a scratch capability (D52) runs without a click too, but it changes
+                        # the node: the hub's own repeats of a read (#817) take only these
+                        "read_only": off[name].get("read_only") is True,
+                    }
+                )
+        return out
+
+    async def _tools_of(self, caller: Caller, connected: bool) -> list[dict[str, Any]]:
+        """Per node that is connected (or not): what the caller may use there."""
         async with self.sessionmaker() as db:
             nodes = (await db.scalars(select(Node).order_by(Node.name))).all()
             inventories = {
@@ -338,23 +368,11 @@ class ToolService:
                 granted.setdefault(node_id, set()).add(cap)
         out: list[dict[str, Any]] = []
         for node in nodes:
-            if self.sessions.get(node.id) is None:
+            if (self.sessions.get(node.id) is not None) is not connected:
                 continue
             inventory = inventories.get(node.id)
-            off = offered(inventory)
-            for name in usable(caller, granted.get(node.id, set()), node.config, inventory):
-                out.append(
-                    {
-                        "node_id": str(node.id),
-                        "node": node.name,
-                        "capability": name,
-                        "description": off[name].get("description", ""),
-                        "input_schema": off[name].get("input_schema", {}),
-                        # a scratch capability (D52) runs without a click too, but it changes
-                        # the node: the hub's own repeats of a read (#817) take only these
-                        "read_only": off[name].get("read_only") is True,
-                    }
-                )
+            names = usable(caller, granted.get(node.id, set()), node.config, inventory)
+            out.append({"node": node, "inventory": inventory, "names": names})
         return out
 
     async def proposable_tools(self, caller: Caller) -> list[dict[str, Any]]:

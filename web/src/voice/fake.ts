@@ -12,6 +12,7 @@ import {
   type Speech,
   type SpeakOptions,
   type Transcript,
+  type PlaybackAction,
   type VoiceLink,
 } from "./link";
 
@@ -71,6 +72,11 @@ export class FakeVoiceLink implements VoiceLink {
   /** The model of the newest live dialogue says something (a frame of its voice). */
   frame(text: string, wav: ArrayBuffer = FAKE_WAV): void {
     this.lives.at(-1)?.handlers.onAudio(wav, text, 0);
+  }
+
+  /** The hub wants the loudspeaker of the newest live dialogue held, let go on or emptied. */
+  playback(action: PlaybackAction): void {
+    this.lives.at(-1)?.handlers.onPlayback?.(action);
   }
 
   /** The hub reports a diagnostics event of the newest live dialogue (#438). */
@@ -158,10 +164,18 @@ export class FakeMicrophone implements Microphone {
 export class FakePlayer implements Player {
   played = 0;
   stops = 0;
+  paused = false;
   async play(): Promise<void> {
     this.played++;
   }
   stop(): void {
     this.stops++;
+    this.paused = false;
+  }
+  pause(): void {
+    this.paused = true;
+  }
+  resume(): void {
+    this.paused = false;
   }
 }

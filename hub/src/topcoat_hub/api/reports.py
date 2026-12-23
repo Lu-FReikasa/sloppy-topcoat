@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import screen_reads, task_titles
+from topcoat_hub import research_notice, screen_reads, task_titles
 from topcoat_hub.agent_service import AgentError
 from topcoat_hub.api.report_answers import (
     CommentList,
@@ -139,10 +139,14 @@ async def list_reports(
             )
         )
         origins = {tid: origin for tid, origin in rows.all()}
-    # no task: a block program filed it by itself; a task of the hub's own work: made for a program
+    # no task: a block program filed it by itself; a task of the hub's own work: made for a program.
+    # What a person asked for is theirs, whoever did the work (a research runs as a program, too)
     return {
         "reports": [
-            report_view(r, r.task_id is None or origins.get(r.task_id) in AUTO_ORIGINS)
+            report_view(
+                r,
+                not r.asked and (r.task_id is None or origins.get(r.task_id) in AUTO_ORIGINS),
+            )
             for r in reports
         ]
     }
@@ -370,6 +374,7 @@ async def mark_read(
 ) -> None:
     try:
         await ReportStore(db, user.uuid).mark_read(report_id)
+        await research_notice.settle(db, user.uuid, report_id)
     except ReportError as exc:
         raise _error(exc) from exc
     await db.commit()

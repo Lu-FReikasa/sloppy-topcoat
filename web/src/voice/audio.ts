@@ -22,6 +22,9 @@ export interface Player {
   play(wav: ArrayBuffer): Promise<void>;
   /** Stop at once and drop what waits (barge-in). */
   stop(): void;
+  /** Hold what plays where it is, and let it go on from there (the person may be speaking). */
+  pause(): void;
+  resume(): void;
   /** What was played since the last call, for the diagnostics (#438); a player may not count. */
   takeStats?(): PlayerStats;
 }
@@ -143,6 +146,8 @@ export interface PlayerContext {
   createBuffer(channels: number, length: number, rate: number): AudioBuffer;
   createBufferSource(): AudioBufferSourceNode;
   decodeAudioData(data: ArrayBuffer): Promise<AudioBuffer>;
+  suspend(): Promise<void>;
+  resume(): Promise<void>;
 }
 
 /** The loudspeaker: WAVs one after the other without a gap, strictly in the order `play` was
@@ -207,6 +212,15 @@ export class WebPlayer implements Player {
     return stats;
   }
 
+  /** The context's clock stands still, so everything scheduled keeps its place. */
+  pause(): void {
+    void this.ctx?.suspend().catch(() => undefined);
+  }
+
+  resume(): void {
+    void this.ctx?.resume().catch(() => undefined);
+  }
+
   stop(): void {
     this.generation++;
     this.playing.forEach((s) => {
@@ -218,6 +232,7 @@ export class WebPlayer implements Player {
     });
     this.playing.clear();
     this.endsAt = 0;
+    this.resume(); // it may have been held: the next answer must be heard
   }
 }
 
