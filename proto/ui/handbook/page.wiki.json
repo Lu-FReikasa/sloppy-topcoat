@@ -1,0 +1,181 @@
+{
+  "view": "page.wiki",
+  "about": {
+    "en": "Your handbook. The pages you took over from cases and results stand here in folders, for you to read and for the assistant to look things up in. A page changes only when you take a newer text over; every version stays. The folder \"The app\" comes with Topcoat and explains its windows.",
+    "de": "Dein Handbuch. Hier stehen die Seiten, die du aus Akten und Ergebnissen übernommen hast, in Ordnern: für dich zum Lesen und für den Assistenten zum Nachschlagen. Eine Seite ändert sich nur, wenn du einen neueren Text übernimmst; jede Version bleibt erhalten. Der Ordner „Die Oberfläche“ kommt mit Topcoat und erklärt dessen Fenster."
+  },
+  "picture": {
+    "name": "page",
+    "shows": {
+      "en": "A page with its folders on the left.",
+      "de": "Eine Seite, links die Ordner."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Pages and folders",
+        "de": "Seiten und Ordner"
+      },
+      "controls": [
+        {
+          "key": "wiki.search",
+          "label": {
+            "en": "Search pages",
+            "de": "Seiten suchen"
+          },
+          "en": "Shows only the pages whose title or folder holds every word you type. The text of the pages is not searched.",
+          "de": "Zeigt nur die Seiten, bei denen jedes eingegebene Wort im Titel oder im Ordner vorkommt. Der Text der Seiten wird nicht durchsucht."
+        },
+        {
+          "key": "wiki.app.folder",
+          "label": {
+            "en": "The app",
+            "de": "Die Oberfläche"
+          },
+          "en": "Opens or closes the folder with the pages about the windows of the app. These pages come with Topcoat, so you cannot move or rename them.",
+          "de": "Öffnet oder schließt den Ordner mit den Seiten über die Fenster der App. Diese Seiten kommen mit Topcoat, du kannst sie also weder verschieben noch umbenennen."
+        },
+        {
+          "key": "wiki.rename",
+          "label": {
+            "en": "Rename folder {{folder}}",
+            "de": "Ordner {{folder}} umbenennen"
+          },
+          "en": "The pen next to a folder: turns its name into a field, so you can rename the folder or move it with everything in it.",
+          "de": "Der Stift neben einem Ordner: macht aus dem Namen ein Feld, damit du den Ordner umbenennen oder mit seinem ganzen Inhalt verschieben kannst."
+        },
+        {
+          "key": "wiki.renameTo",
+          "label": {
+            "en": "New name or place of the folder",
+            "de": "Neuer Name oder Ort des Ordners"
+          },
+          "en": "The folder's new name with the folders above it: Home/Network is the folder Network in the folder Home. Enter saves; Esc or a click elsewhere leaves everything as it was.",
+          "de": "Der neue Name des Ordners samt den Ordnern darüber: Zuhause/Netzwerk ist der Ordner Netzwerk im Ordner Zuhause. Enter speichert; mit Esc oder einem Klick daneben bleibt alles, wie es war."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Put a page in order",
+        "de": "Eine Seite einordnen"
+      },
+      "controls": [
+        {
+          "key": "wiki.order",
+          "label": {
+            "en": "Folder and categories",
+            "de": "Ordner und Kategorien"
+          },
+          "en": "Opens the fields for the folder, the title and the categories of the open page. The text of the page cannot be edited here.",
+          "de": "Öffnet die Felder für Ordner, Titel und Kategorien der offenen Seite. Den Text der Seite kannst du hier nicht bearbeiten."
+        },
+        {
+          "key": "wiki.folder",
+          "label": {
+            "en": "Folder",
+            "de": "Ordner"
+          },
+          "en": "The folder the page lies in. Pick one there is or type a new one; slashes make folders inside folders, up to six deep.",
+          "de": "Der Ordner, in dem die Seite liegt. Wähle einen vorhandenen oder tippe einen neuen ein; Schrägstriche machen Ordner in Ordnern, bis zu sechs Ebenen tief."
+        },
+        {
+          "key": "wiki.pageTitle",
+          "label": {
+            "en": "Title",
+            "de": "Titel"
+          },
+          "en": "The name of the page in the list of pages. It cannot contain a slash, and no two pages of a folder can have the same one.",
+          "de": "Der Name der Seite in der Seitenliste. Er darf keinen Schrägstrich enthalten, und in einem Ordner kann es jeden Titel nur einmal geben."
+        },
+        {
+          "key": "wiki.categoriesField",
+          "label": {
+            "en": "Categories (comma between them)",
+            "de": "Kategorien (mit Komma getrennt)"
+          },
+          "en": "Labels for the page, up to twelve. Each one in use becomes a button above the list of pages that filters it.",
+          "de": "Schlagworte für die Seite, höchstens zwölf. Jedes benutzte wird über der Seitenliste zu einem Knopf, der sie filtert."
+        },
+        {
+          "key": "wiki.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the folder, the title and the categories of the page. This makes no new version, because the text stays the same.",
+          "de": "Speichert Ordner, Titel und Kategorien der Seite. Das ergibt keine neue Version, denn der Text bleibt gleich."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Versions of a page",
+        "de": "Versionen einer Seite"
+      },
+      "controls": [
+        {
+          "key": "wiki.show",
+          "label": {
+            "en": "Show",
+            "de": "Zeigen"
+          },
+          "en": "Shows this older or newer version of the page for reading. The current version stays the current one.",
+          "de": "Zeigt diese ältere oder neuere Version der Seite zum Lesen. Die aktuelle Version bleibt die aktuelle."
+        },
+        {
+          "key": "wiki.toCurrent",
+          "label": {
+            "en": "Show the current one",
+            "de": "Aktuelle zeigen"
+          },
+          "en": "Shows the page's latest version again. The link is there while you read an older one.",
+          "de": "Zeigt wieder die neueste Version der Seite. Den Link gibt es, solange du eine ältere liest."
+        },
+        {
+          "key": "wiki.diffTo",
+          "label": {
+            "en": "Changes from version {{from}} to {{to}}",
+            "de": "Änderungen von Version {{from}} zu {{to}}"
+          },
+          "en": "Lists the lines this version added and removed compared with the one before it.",
+          "de": "Listet die Zeilen auf, die in dieser Version gegenüber der vorigen dazugekommen oder weggefallen sind."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Pages about the app",
+        "de": "Seiten über die App"
+      },
+      "controls": [
+        {
+          "key": "wiki.app.open",
+          "label": {
+            "en": "Open this window",
+            "de": "Dieses Fenster öffnen"
+          },
+          "en": "Opens the window that the handbook page describes. Windows that only open from another one have no such link.",
+          "de": "Öffnet das Fenster, das die Handbuchseite beschreibt. Bei Fenstern, die sich nur aus einem anderen öffnen, fehlt der Link."
+        },
+        {
+          "key": "wiki.app.picture.open",
+          "label": {
+            "en": "Show the picture large: {{shows}}",
+            "de": "Bild groß zeigen: {{shows}}"
+          },
+          "en": "Shows the picture of the window large. It is taken with invented data, never with yours.",
+          "de": "Zeigt das Bild des Fensters groß. Es ist mit erfundenen Daten aufgenommen, nie mit deinen."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "wiki.collapse": "obvious",
+    "wiki.expand": "obvious",
+    "wiki.back": "obvious",
+    "images.close": "obvious",
+    "wiki.cancel": "obvious"
+  }
+}
