@@ -191,7 +191,8 @@ REPORT_PROGRAMS = (
     "issue_review",
     "issue_mockup",
 )
-# an issue (project_issues.py): the check finds the cause, the fix writes the edits (issue_fixes.py)
+# an issue (project_issues.py): the investigation finds the cause and plans, the plan becomes the
+# edits (fix_steps.py, issue_fixes.py)
 ISSUE_PROGRAMS = (
     "issue_check",
     "issue_fix",
@@ -203,6 +204,10 @@ ISSUE_PROGRAMS = (
     "issue_review",
     "issue_mockup",
 )
+# two names without a program of their own (#605): "find the cause" starts the investigation, "write
+# the fix" carries out the settled plan, or starts the investigation when there is none
+# (RunService._entry). Stored tasks and calls that name them keep working; a run is stored under the
+# program that really ran.
 ISSUE_CHECK_PROGRAM = "issue_check"
 FIX_PROGRAM = "issue_fix"
 # the fix planned as steps, one fresh run per place (fix_steps.py, 2026-11-19)

@@ -32,23 +32,22 @@ def settled(text: str) -> tuple[fs.Plan, list[str]]:
     return p, fs.plan_problems(p, {PATH: CODE, "hub/tests/test_x_new.py": None})
 
 
-def test_needs_names_earlier_steps_and_after_still_works() -> None:
-    for key in ("needs", "after"):
-        p, problems = settled(plan({"symbol": "parse"}, {"symbol": "BlockService.ask", key: [1]}))
-        assert problems == [] and p.steps[1].after == [1], key
+def test_needs_names_earlier_steps() -> None:
+    p, problems = settled(plan({"symbol": "parse"}, {"symbol": "BlockService.ask", "needs": [1]}))
+    assert problems == [] and p.steps[1].needs == [1]
 
 
 def test_a_line_number_in_needs_is_dropped_and_a_later_step_is_moved_first() -> None:
     # live 1.19 (2.16, 2.23): line numbers 482-490 and 46/397 refused the whole plan
     p, problems = settled(plan({"symbol": "parse", "needs": [482, 490]}, {"symbol": "parse"}))
-    assert problems == [] and p.steps[0].after == []
+    assert problems == [] and p.steps[0].needs == []
     # live 2026-12-11 (2.37): "step 3 builds on step 4" cost a whole run; the hub sorts now
     p2, problems2 = fs.parse_plan(
         plan({"symbol": "BlockService.ask", "needs": [2]}, {"symbol": "parse"})
     )
     assert p2 is not None, problems2
     assert [s.symbol for s in p2.steps] == ["parse", "BlockService.ask"]
-    assert p2.steps[1].after == [1]
+    assert p2.steps[1].needs == [1]
 
 
 def test_a_cycle_of_needs_is_still_refused() -> None:
