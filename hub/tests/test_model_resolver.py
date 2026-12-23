@@ -6,6 +6,7 @@ what roles add."""
 
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
@@ -300,3 +301,36 @@ def test_background_work_never_wakes_the_first_node(client: TestClient, world, m
         return await client.app.state.gateway.resolver.resolve("agent", application="project")
 
     assert client.portal.call(timer).why != "wake_first"
+
+
+@pytest.mark.parametrize(
+    ("kind", "application", "node"),
+    [
+        ("place", "project", "node-amd"),  # over in a moment: the run waits for its first node
+        ("agent", "project", "node-laptop"),  # another run stays for minutes
+        ("place", "chat", "node-laptop"),  # a person waits for the chat: no pause
+    ],
+)
+def test_a_run_waits_for_its_first_node_only_while_it_answers_a_short_question(
+    client: TestClient, world, monkeypatch, kind: str, application: str, node: str
+) -> None:
+    from topcoat_hub import model_resolver
+
+    gateway = client.app.state.gateway
+    row = {"models": ["big", "small"], "nodes": ["node-amd", "node-laptop"]}
+    put_rows(client, project=row, chat=row)
+    monkeypatch.setattr(model_resolver, "SIDE_WORK_PAUSE", 0.01)
+    key = gateway._track("node-amd", "big", kind)
+    looks = 0
+
+    def has_room(candidate: Any) -> bool:
+        nonlocal looks
+        if candidate.name != "node-amd":
+            return True
+        looks += 1
+        if looks == 4:  # the question is answered
+            gateway._untrack(key)
+        return looks >= 4
+
+    monkeypatch.setattr(gateway, "_has_room", has_room)
+    assert resolve(client, "agent", application=application).node == node

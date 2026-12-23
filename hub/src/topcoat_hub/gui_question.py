@@ -17,7 +17,7 @@ _THING = (
     r"(?:sheets?|setlist\w*|akten?|ablagen?|nodes?|freigaben?|karten?|cards?|themes?|chats?|"
     r"ged[äa]chtnis\w*|memory|wiki|handbuch|handbook|bibliothek|library|"
     r"archiv\w*|archive|[üu]bergaben?|handovers?|approvals?|vorschl[äa]g\w*|proposals?|"
-    r"stimmen?|voices?|(?:sprach|voice)[- ]?chats?|live-?gespr[äa]ch\w*)"
+    r"stimmen?|voices?|personas?|(?:sprach|voice)[- ]?chats?|live-?gespr[äa]ch\w*)"
 )
 _DOES = (
     r"(?:benenne|nenne|l[öo]sche|verschiebe|[öo]ffne|best[äa]tige|schlie[ßs]+e|[äa]ndere|"
@@ -37,7 +37,7 @@ _ASK = re.compile(
     rf"[^.?!]{{0,60}}\b{_THING}\b"
     rf"|\b(?:wo|wie) kann (?:ich|man)\b[^.?!]{{0,60}}\b{_THING}\b[^.?!]{{0,30}}"
     r"\b(?:um|ver|be|ein|aus|an)?(?:benennen|l[öo]schen|schieben|[öo]ffnen|best[äa]tigen|"
-    r"schlie[ßs]+en|[äa]ndern|stellen|schalten|legen)\b"
+    r"schlie[ßs]+en|[äa]ndern|stellen|schalten|legen|arbeiten|w[äa]hlen|wechseln|geben)\b"
     rf"|\bwo\b[^.?!]{{0,60}}\b(?:oberfl[äa]che|{_SETTING})\b"
     rf"|\bwhere (?:do i|can i|is|are)\b[^.?!]{{0,60}}\b(?:{_SETTING}|interface)\b"
     # said in one breath: "kann ich in den Einstellungen die Stimme wechseln, und wo genau?"

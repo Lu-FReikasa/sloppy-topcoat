@@ -18,6 +18,7 @@ turned into rows of the table when the hub starts, ``legacy_policy.convert``.)
 the hub has measured (:func:`best_model`): a 30B model that crawls at 12 tokens a second does not
 answer a chat when a model almost as good gives 200."""
 
+import asyncio
 import logging
 import re
 from collections.abc import Iterable
@@ -33,6 +34,10 @@ if TYPE_CHECKING:
     from topcoat_hub.gateway import Gateway
 
 log = logging.getLogger(__name__)
+
+# how long a run waits for its first node to end a short question of the hub: 20 s at most
+SIDE_WORK_PAUSE = 0.25
+SIDE_WORK_LOOKS = 80
 
 # The slowest a model may be (measured tokens per second) to count as fast enough for a role. The
 # answer is what a person waits for; background work and the second look may take their time.
@@ -340,6 +345,22 @@ class ModelResolver:
             off += [n for n in await self.gateway.offline_nodes(requested) if n not in off]
         return off
 
+    async def _first_after_side_work(
+        self, chain: list[tuple[str, str]], got: node_chain.Pick | None
+    ) -> node_chain.Pick | None:
+        """``got``, unless the row's first node was passed over only because it answers one of the
+        hub's own short questions: that ends in seconds, and a run stays for minutes where it
+        starts. Live 2026-12-23: every order from the chat began in the moment the hub asked where
+        the turn belongs, and went to a node ten times slower."""
+        side_work = getattr(self.gateway, "only_side_work", None)  # a stand-in may lack it
+        first = chain[0][0]
+        for _ in range(SIDE_WORK_LOOKS):
+            if side_work is None or got is None or got.node == first or not side_work(first):
+                break
+            await asyncio.sleep(SIDE_WORK_PAUSE)
+            got = await node_chain.pick(self.gateway, chain)
+        return got
+
     async def resolve(
         self,
         role: str,
@@ -388,6 +409,8 @@ class ModelResolver:
             # a part of a research team: the node with the fewest agent runs (#354 step 5)
             spread = bool(job_context().part) and role == "agent"
             got = await node_chain.pick(self.gateway, chain, spread=spread)
+            if role == "agent" and not spread and (application or "chat") != "chat" and may_wake():
+                got = await self._first_after_side_work(chain, got)
             if got is not None:
                 reason = f"the first of {where} that can take it now ({got.node})"
                 # the model is chosen here, the node later: every node the row names for this
