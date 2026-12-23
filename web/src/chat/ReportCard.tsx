@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { glideTo } from "../motion";
 import type {
   ReportCard as Card,
   ReportEvidence,
@@ -172,11 +173,8 @@ export function ReportCardView({
     setEvidenceOpen(true);
     setOpened((o) => ({ ...o, [ref]: true }));
     const el = refs.current[ref];
-    // after the excerpt is open, bring it into view (jsdom has no scrollIntoView)
-    window.setTimeout(
-      () => el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }),
-      0,
-    );
+    // after the excerpt is open, bring it into view
+    window.setTimeout(() => glideTo(el, "nearest"), 0);
   }
 
   return (
