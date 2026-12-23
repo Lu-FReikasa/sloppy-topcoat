@@ -173,6 +173,43 @@ async def _rest_of_row(state: Any, turn: Turn, exc: GatewayError) -> Any:
     raise exc
 
 
+async def _notes(
+    request: Request,
+    user: CurrentUser,
+    turn: Turn,
+    recalled: list[Recalled],
+    budget: int,
+    report: str,
+) -> str:
+    """What the model is told with the person's message, in the order it reads it."""
+    # What changes with the question (the recalled notes) goes last, into the final user
+    # turn, so the model can reuse its prompt cache for everything before it (D27).
+    notes = chat.notes_context([n.prompt_line() for n in recalled])
+    notes = await steps._brief_block(request, user, turn) + notes
+    notes = await steps._akten_block(request, user, turn) + notes
+    notes = await steps._kb_core_block(request, user, turn) + notes
+    if turn.segment_block:  # the hand-over comes first, capped by what the context allows
+        cap = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
+        notes = turn.segment_block[:cap] + notes
+    notes = await steps._second_look_block(request, user, turn) + notes
+    notes += turn.accepted_hint  # last, next to the person's "ja": what it agreed to
+    earlier = await steps._earlier_check(request, user, turn)
+    if earlier is not None:  # a follow-up without a check still sees what was read (1.3)
+        room = min(max(budget // 3, 0) * chat.CHARS_PER_TOKEN, chat_tools.EARLIER_CHARS)
+        notes = chat_tools.earlier_block(earlier, room) + notes
+    # a follow-up sees what the employees found for this conversation (D112, D65 amended)
+    room = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
+    notes = (
+        await secretary.results_block(
+            services(request).sessionmaker, user.uuid, turn.conversation_id, room
+        )
+        + notes
+    )
+    # "is it in there now?": what was prepared and waits is not done (waiting_cards.py)
+    notes = waiting_cards.line(await steps._cards(request, user, turn)) + notes
+    return report + notes + turn.voice_note
+
+
 async def pipeline_events(
     request: Request,
     user: CurrentUser,
@@ -349,32 +386,7 @@ async def pipeline_events(
                 async for chunk in checked:
                     yield chunk
             return
-        # What changes with the question (the recalled notes) goes last, into the final user
-        # turn, so the model can reuse its prompt cache for everything before it (D27).
-        notes = chat.notes_context([n.prompt_line() for n in recalled])
-        notes = await steps._brief_block(request, user, turn) + notes
-        notes = await steps._akten_block(request, user, turn) + notes
-        notes = await steps._kb_core_block(request, user, turn) + notes
-        if turn.segment_block:  # the hand-over comes first, capped by what the context allows
-            cap = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
-            notes = turn.segment_block[:cap] + notes
-        notes = await steps._second_look_block(request, user, turn) + notes
-        notes += turn.accepted_hint  # last, next to the person's "ja": what it agreed to
-        earlier = await steps._earlier_check(request, user, turn)
-        if earlier is not None:  # a follow-up without a check still sees what was read (1.3)
-            room = min(max(budget // 3, 0) * chat.CHARS_PER_TOKEN, chat_tools.EARLIER_CHARS)
-            notes = chat_tools.earlier_block(earlier, room) + notes
-        # a follow-up sees what the employees found for this conversation (D112, D65 amended)
-        room = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
-        notes = (
-            await secretary.results_block(
-                services(request).sessionmaker, user.uuid, turn.conversation_id, room
-            )
-            + notes
-        )
-        # "is it in there now?": what was prepared and waits is not done (waiting_cards.py)
-        notes = waiting_cards.line(await steps._cards(request, user, turn)) + notes
-        notes = report + notes + turn.voice_note
+        notes = await _notes(request, user, turn, recalled, budget, report)
         core_text = await steps._core_text(request, user, turn, context_length)
         upstream: Upstream | None = None
         for attempt in (0, 1):
