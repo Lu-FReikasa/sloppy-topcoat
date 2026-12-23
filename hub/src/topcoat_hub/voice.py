@@ -40,7 +40,7 @@ from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import MAX_INPUT_BYTES, Caller, ToolError, ToolService
 from topcoat_hub.ui.store import PrefsStore
 from topcoat_hub.voice_agent import Floor, Handoff, Play
-from topcoat_hub.voice_cascade import CascadeDialogue, Wires, start_cascade
+from topcoat_hub.voice_cascade import CascadeDialogue, Wires, heard_back, start_cascade
 from topcoat_hub.voice_dialogue import (
     DIALOGUE,
     MIN_PAUSE_MS,
@@ -546,7 +546,15 @@ class VoiceService:
         live_now: list[LiveDialogue] = []
 
         def muted() -> bool:
-            return any(h.muted() for h in current)
+            # an answer plays on after its hand-over is done
+            return any(h.muted() for h in current) or time.monotonic() < floor.until
+
+        async def frame(seq: int, pcm: bytes, text: str, at: int) -> None:
+            floor.queue(len(pcm) / 2 / at if at else 0.0)
+            await on_frame(seq, pcm, text, at)
+
+        def echo(text: str, began: float, ended: float) -> bool:
+            return heard_back(text, began, ended, floor.played)
 
         def live() -> bool:
             return bool(live_now) and not live_now[0].ended.is_set()
@@ -597,12 +605,13 @@ class VoiceService:
                     language,
                     conversation_id,
                     incognito,
-                    on_frame,
+                    frame,
                     on_said,
                     write,
                     read if has_reader else None,
                     agent=agent if handing_over else None,
                     muted=muted,
+                    echo=echo,
                     node=str(node_id),
                     speak_node=str(speaker) if speaker is not None else "",
                     voice_missing="voice" in options and "voice" not in attempt,

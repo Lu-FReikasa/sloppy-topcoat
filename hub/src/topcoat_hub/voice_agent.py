@@ -26,7 +26,7 @@ import logging
 import re
 import struct
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -244,6 +244,15 @@ Play = Callable[[bytes, str, int], Awaitable[None]]  # WAV, text, seq -> to the 
 Later = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 
+Played = tuple[float, float, str]  # one piece at the client: (from, to, text)
+
+
+def around(times: Iterable[Played], at: float, to: float = 0.0) -> list[Played]:
+    """The pieces that play around ``at``, or from there until ``to`` (the client plays a little
+    later than it is sent)."""
+    return [t for t in times if t[0] < max(at + 1.0, to) and t[1] > at - 0.5]
+
+
 class _Gone(Exception):
     """The dialogue ended before a late answer had the floor: it is told another way."""
 
@@ -255,6 +264,14 @@ class Floor:
 
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     until: float = 0.0  # monotonic clock
+    # what they sent and when it plays, for a player that is never held. All of a dialogue: a long
+    # answer is sent much faster than it plays, and an utterance may be read minutes later
+    played: list[Played] = field(default_factory=list)
+    queued: float = 0.0  # when the client has played the speech model's frames it got
+
+    def queue(self, seconds: float) -> None:
+        """The client got a frame of the speech model: an answer plays after it."""
+        self.queued = max(self.queued, time.monotonic()) + seconds
 
 
 @dataclass
@@ -297,7 +314,7 @@ class Handoff:
     _parts: int = 0  # sentences of the answer spoken so far
     _cut: bool = False  # there were more than ``max_pieces``
     # when each piece plays at the client: (from, to, text)
-    _times: list[tuple[float, float, str]] = field(default_factory=list)
+    _times: list[Played] = field(default_factory=list)
 
     def _lang(self) -> str:
         return self.language if self.language in FILLER else "en"
@@ -310,10 +327,8 @@ class Handoff:
         return " ".join(text for start, end, text in self._times if (start + end) / 2 <= at)
 
     def saying(self, at: float) -> str:
-        """The pieces that play around ``at`` (the client plays a little later than it is sent)."""
-        return " ".join(
-            text for start, end, text in self._times if start < at + 1.0 and end > at - 0.5
-        )
+        """The pieces that play around ``at``."""
+        return " ".join(text for _, _, text in around(self._times, at))
 
     def shift(self, since: float, by: float) -> None:
         """The player stood still for ``by`` seconds from ``since`` on: the rest plays later."""
@@ -347,9 +362,10 @@ class Handoff:
             return  # a sentence that was being voiced when the answer went to the background
         now = time.monotonic()
         # the client plays what it gets one after the other: Haru waits until all of it is heard
-        begins = max(self.played_until, self.floor.until, now)
+        begins = max(self.played_until, self.floor.until, self.floor.queued, now)
         self.played_until = begins + wav_seconds(audio)
         self._times.append((begins, self.played_until, text))
+        self.floor.played.append((begins, self.played_until, text))
         self.floor.until = self.played_until
         if counts and self.first_word_ms is None:
             self.first_word_ms = int((now - started) * 1000)
