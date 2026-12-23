@@ -1,0 +1,38 @@
+{
+  "view": "page.archive",
+  "about": {
+    "en": "All your conversations from every application, typed and spoken, the latest first. A click opens a conversation, so you can read it again.",
+    "de": "Alle deine Gespräche aus jeder Anwendung, getippte und gesprochene, die neuesten zuerst. Ein Klick öffnet ein Gespräch, damit du es nachlesen kannst."
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Find a conversation",
+        "de": "Ein Gespräch finden"
+      },
+      "controls": [
+        {
+          "key": "archive.search",
+          "label": {
+            "en": "Search conversations",
+            "de": "Chats durchsuchen"
+          },
+          "en": "Shows only the conversations whose title contains what you type. What was said in them is not searched. The list holds up to 200, so a title is the way to an older one.",
+          "de": "Zeigt nur die Gespräche, deren Titel deine Eingabe enthält. Was darin gesagt wurde, wird nicht durchsucht. Die Liste fasst bis zu 200, ein älteres findest du also über den Titel."
+        },
+        {
+          "key": "archive.all",
+          "label": {
+            "en": "All",
+            "de": "Alle"
+          },
+          "en": "Shows the conversations of every application again. The buttons next to it limit the list to one application; they are there once your conversations come from more than one.",
+          "de": "Zeigt wieder die Gespräche aller Anwendungen. Die Knöpfe daneben grenzen die Liste auf eine Anwendung ein; es gibt sie, sobald deine Gespräche aus mehr als einer stammen."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "chat.untitled": "obvious"
+  }
+}
