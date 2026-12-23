@@ -1,7 +1,7 @@
 """the screen-read mark belongs to one scratch copy: a repository name on one dev node (D131)
 
 Revision ID: dw01_dev_worktrees
-Revises: hb01_handbook_pictures
+Revises: md01_message_day_numbers
 Create Date: 2026-12-23
 
 ``dev_worktrees`` takes over from ``dev_repos.screen_read_worktree``. A mark that is there moves to
@@ -21,7 +21,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "dw01_dev_worktrees"
-down_revision: str | None = "hb01_handbook_pictures"
+down_revision: str | None = "md01_message_day_numbers"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
