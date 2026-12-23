@@ -21,6 +21,7 @@ from tests.test_project_iterations import FORM, FORM_BODY
 from tests.test_project_queue import QueueFake
 from tests.test_tools import tools_node
 from topcoat_hub import secretary
+from topcoat_hub.chat_engine import answer
 from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.project_iterations import IterationStore
 from topcoat_hub.project_store import ProjectStore
@@ -189,6 +190,38 @@ def test_a_question_about_an_earlier_research_gets_its_report(
     conv = new_conv(client, application="research")
     events = turn(client, conv, "Summarize my research from earlier on the power use of servers")
     assert landed(events) == ["research recalled"]
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_the_line_and_the_summary_of_an_earlier_research_have_its_mark(
+    client: TestClient, world: FakeNode, monkeypatch: pytest.MonkeyPatch, marked: bool
+) -> None:
+    """D131, with the summary the model writes: each message has the mark of the report itself."""
+    monkeypatch.setattr(answer, "WATCH_SECONDS", 0.05)
+
+    async def filed() -> None:
+        async with client.app.state.sessionmaker() as db:
+            await ReportStore(db, DEV_ADMIN_ID).create(
+                title="Power use of home servers",
+                question="Which home server uses the least power?",
+                language="en",
+                depth="thorough",
+                body="# Report\n\nThe small one.",
+                meta={"screen_read": True} if marked else {},
+            )
+            await db.commit()
+
+    client.portal.call(filed)
+    conv = new_conv(client, application="research")
+    turn(client, conv, "Summarize my research from earlier on the power use of servers")
+
+    def answers() -> list[dict[str, Any]]:
+        got = client.get(f"/api/conversations/{conv}", headers=AUTH).json()["messages"]
+        found = [m for m in got if m["role"] == "assistant"]
+        assert [m["status"] for m in found] == ["complete", "complete"]
+        return found
+
+    assert [m["screen_read"] for m in eventually(answers)] == [marked, marked]
 
 
 async def _task_with_a_result(client: TestClient) -> None:
