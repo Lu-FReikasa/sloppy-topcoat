@@ -355,11 +355,21 @@ class ModelResolver:
         """``got``, unless the row's first node was passed over only because it answers one of the
         hub's own short questions: that ends in seconds, and a run stays for minutes where it
         starts. Live 2026-12-23: every order from the chat began in the moment the hub asked where
-        the turn belongs, and went to a node ten times slower."""
+        the turn belongs, and went to a node ten times slower. A run that already works on another
+        node goes on there, and a first node that is gaming or paused is not waited for."""
         side_work = getattr(self.gateway, "only_side_work", None)  # a stand-in may lack it
+        run_node = getattr(self.gateway, "run_node", None)
         first = chain[0][0]
+        if run_node is not None and run_node() not in (None, first):
+            return got
         until: float | None = None
-        while side_work and got is not None and got.node != first and side_work(first):
+        while (
+            side_work
+            and got is not None
+            and got.node != first
+            and got.fallback_from is None  # passed over because it is full, nothing else
+            and side_work(first)
+        ):
             until = until or self._wait_until()
             if time.monotonic() >= until:
                 break
@@ -378,6 +388,10 @@ class ModelResolver:
             if now - until > 6 * 3600:
                 del self._waits_until[old]
         return self._waits_until.setdefault(task, now + SIDE_WORK_SECONDS)
+
+    def run_ended(self, task_id: uuid.UUID) -> None:
+        """The run is over: when the person lets it go on, it may wait for its first node again."""
+        self._waits_until.pop(task_id, None)
 
     async def resolve(
         self,

@@ -26,10 +26,17 @@ _DOES = (
 _FIND = r"(?:finde|sehe|find|see)"
 _END = r"\s*(?:[?!.]|$)"  # "wo finde ich das Sheet Wonderwall?" asks for a sheet, not for a page
 _SETTING = r"(?:einstellung\w*|settings?)(?! (?:files?|von|vom|of|from)\b)"
-# the "where" of such a sentence asks for the place itself; "…, und wo steht der Refrain?" does not
+# the "where" of such a sentence asks for the place itself; "…, und wo steht der Refrain?" and
+# "…, and where can I find the config file?" ask for something else
+_PLACE = rf"(?:{_THING}|{_SETTING}|{_PART}|option|stelle|seite|punkt|right|place|page)\b"
+_NO_OTHER = (
+    r"(?!\s+(?:\w+\s+){0,2}?(?:"
+    rf"(?:de[nr]|die|das|eine?n?|meine?n?)\s+(?!{_PLACE})(?-i:[A-ZÄÖÜ])"  # "das umstelle" is fine
+    rf"|(?:the|my|an?)\s+(?!{_PLACE})\w))"
+)
 _WHERE = (
     r"\b(?:wo|wohin|where)(?:\s+(?:genau|exactly|(?:kann |finde |stelle |muss )?(?:ich|man)|"
-    r"(?:do|can) i)\b|\s*(?:[?!.]|$))"
+    rf"(?:do|can) i)\b{_NO_OTHER}|\s*(?:[?!.]|$))"
 )
 _ASK = re.compile(
     rf"\bwo\b[^.?!]{{0,60}}\b{_PART}\b"
@@ -140,6 +147,32 @@ STATE_FOCUS = (
 def asks_state(text: str) -> bool:
     """Whether a message asks which nodes are up or which models are loaded now, and only that."""
     return bool(_STATE.fullmatch(text or ""))
+
+
+# a command at the start of a sentence, or after a comma: "Prüfe die Backups, und wo kann ich die
+# Stimme ändern?". "Schau mal, wo ich …" and "und lösche ich …" are the question itself
+_LOOK_FOR = (
+    r"(?:schau|sieh|guck|such|find|pr[üu]f|look|check)e?"
+    r"(?:\s+(?:mal|bitte|nach|raus|heraus|up|out|please)){0,3}\s*,?\s*(?:wo|where|(?:wie|how)\s+(?:ich|man|i|to))\b"
+)
+_ORDER = re.compile(
+    r"(?:^|[.!?;:\n]|,)\s{0,5}(?:(?:und|dann|danach|bitte|and|then|please|hey|hallo|hi|topcoat)\b"
+    rf"[ ,]{{0,3}}){{0,3}}(?!{_LOOK_FOR})"
+    r"(?:(?:schau|sieh|guck|(?:[üu]ber)?pr[üu]f|kontrollier|untersuch|analysier|such|find|lies|fass|"
+    r"vergleich|ermittle|miss|recherchier|weck|start|stopp|lad|installier|aktualisier|r[äa]um|mach|"
+    r"schalt|stell|leg|l[öo]sch|entfern|[äa]nder|benenn|verschieb|erstell|schreib|trag|setz|"
+    r"f[üu]g|transponier)(?:e|t)?"
+    r"|check|look|find|search|read|compare|research|investigate|examine|summari[sz]e|wake|start|"
+    r"stop|restart|load|install|update|make|turn|tidy|clean|delete|remove|rename|move|create|"
+    r"write|set|add|change)\b(?!\s+(?:ich|man|i)\b)",
+    re.I,
+)
+
+
+def only_asks_gui(text: str) -> bool:
+    """Whether a message asks about the interface and orders nothing beside it: the look that
+    answers the question only reads, so an order in the same message must not end in it."""
+    return asks_gui(text) and not _ORDER.search(text or "")
 
 
 def asks_gui(text: str) -> bool:
