@@ -27,11 +27,23 @@ from tests.test_sheet_proposals import _add, _sheet, _text, propose
 from tests.users import make_user
 from topcoat_hub import clock, inbox, issue_fixes, overview, overview_titles
 from topcoat_hub.agent_store import AgentStore
+from topcoat_hub.akten import TurnFilings
+from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.memory_store import MemoryStore
-from topcoat_hub.message_service import MessageService
-from topcoat_hub.models import DEV_ADMIN_ID, AgentProposal, InboxItem, IssueFix, Order, ProjectNode
+from topcoat_hub.message_service import MessageService, request_prompt
+from topcoat_hub.models import (
+    DEV_ADMIN_ID,
+    AgentProposal,
+    Handover,
+    InboxItem,
+    IssueFix,
+    Order,
+    Project,
+    ProjectNode,
+)
 from topcoat_hub.project_changesets import ChangeSetStore
 from topcoat_hub.project_events import SYSTEM, Actor
+from topcoat_hub.project_runs import RunStore
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.project_tools import PROPOSE, READ_ONLY, SPECS, ProjectTools
 from topcoat_hub.proposals import MANUAL_CAPABILITIES
@@ -299,15 +311,16 @@ def test_a_proposed_instruction_waits(client: TestClient) -> None:
     assert gone(client, pid)
 
 
-async def _failed_task(client: TestClient, prompt: str) -> uuid.UUID:
+async def _failed_task(client: TestClient, prompt: str, **task: Any) -> uuid.UUID:
+    given = {"status": "failed", "finished_at": clock.hub_now(), **task}
     async with client.app.state.sessionmaker() as db:
-        task = await AgentStore(db, DEV_ADMIN_ID).create_task(
+        row = await AgentStore(db, DEV_ADMIN_ID).create_task(
             prompt, None, "gui", application="research"
         )
-        task.deadline_at = task.finished_at = clock.hub_now()
-        task.status = "failed"
+        for key, value in given.items():
+            setattr(row, key, value)
         await db.commit()
-        return task.id
+        return row.id
 
 
 async def test_a_failure_waits_until_it_was_seen_and_stays_away(client: TestClient) -> None:
@@ -317,6 +330,217 @@ async def test_a_failure_waits_until_it_was_seen_and_stays_away(client: TestClie
     post(client, f"/api/inbox/{entry['ref_id']}/resolve")
     assert gone(client, entry["ref_id"])
     assert gone(client, entry["ref_id"])  # the failed task still stands; it was seen
+
+
+async def test_the_end_of_a_task_the_person_started_is_told_once(client: TestClient) -> None:
+    """#1009: no caller sets a deadline any more, and the end of a task was told nowhere."""
+    failed = await _failed_task(client, "Compare two heat pumps")
+    done = await _failed_task(client, "Read the manual", status="done", summary="It is short.")
+    for _ in range(2):
+        look(client)
+        items = client.get("/api/inbox", headers=AUTH).json()["items"]
+        assert {(i["kind"], i["ref"]["props"]["id"]) for i in items} == {
+            ("task_failed", str(failed)),
+            ("task_done", str(done)),
+        }
+        assert len(items) == 2
+    titles = [e["title"] for e in look(client)["notices"]]
+    assert titles == ["Failed: Compare two heat pumps"]
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        {"origin": origin}
+        for origin in ("chat", "child", "block", "review", "planner", "report", "care")
+    ]
+    + [
+        {"status": "canceled"},
+        {"status": "running", "finished_at": None},
+        {"finished_at": inbox.TASKS_TOLD_SINCE - timedelta(minutes=1)},
+    ],
+    ids=str,
+)
+async def test_a_task_that_is_not_the_persons_own_or_older_is_not_told(
+    client: TestClient, task: dict[str, Any]
+) -> None:
+    await _failed_task(client, "Compare two heat pumps", **task)
+    assert every(look(client)) == []
+    assert client.get("/api/inbox", headers=AUTH).json()["items"] == []
+
+
+async def test_a_task_that_is_told_where_it_belongs_is_not_told_twice(
+    client: TestClient, store: ProjectStore
+) -> None:
+    now, first, auto, manual, handed = [
+        await _failed_task(client, f"Compare two heat pumps {n}") for n in range(5)
+    ]
+    project = await akte(store)
+    node = await store.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Compare")
+    # a run that was started again: the node names the last try, the Akte's lines both
+    runs = RunStore(client.app.state.sessionmaker, actor=SYSTEM)
+    await runs.set_run(DEV_ADMIN_ID, node.id, status="blocked", task_id=first)
+    await runs.set_run(DEV_ADMIN_ID, node.id, status="blocked", task_id=now)
+    async with client.app.state.sessionmaker() as db:
+        row = await db.get(ProjectNode, node.id)
+        # an order that was started again keeps its earlier tries in its own record
+        row.stats = {"retried": {"auto": str(auto), "manual": [str(manual), None]}}
+        db.add(
+            Handover(
+                user_id=DEV_ADMIN_ID, from_application="chat", to_application="research",
+                task_id=handed, dossier={}, dossier_hash="x", status="failed",
+            )
+        )  # fmt: skip
+        await db.commit()
+    items = client.get("/api/inbox", headers=AUTH).json()["items"]
+    assert [i["title"] for i in items if i["kind"] in ("task_failed", "task_done")] == []
+
+
+@pytest.mark.parametrize("confidential", [False, True])
+async def test_a_run_on_the_page_of_an_akte_is_told_with_its_akte(
+    client: TestClient, store: ProjectStore, confidential: bool
+) -> None:
+    project = await akte(store)
+    if confidential:
+        async with client.app.state.sessionmaker() as db:
+            (await db.get(Project, project.id)).confidential = True
+            await db.commit()
+    run = {
+        "prompt": f"[project {project.id}: {project.title}]\ndigest\n\nSum it up",
+        "scope": {"project": str(project.id)},
+        "application": "project",
+    }
+    await _failed_task(client, **run, error="it broke on page 4")
+    await _failed_task(client, **run, status="done", summary="it is on page 4")
+    answer = look(client)
+    (notice,) = answer["notices"]
+    assert notice["akte"] == {"id": str(project.id), "title": "Heat pump"}
+    assert notice["open"]["module"] == "page.tasks"
+    texts = json.dumps([answer, client.get("/api/inbox", headers=AUTH).json()])
+    assert "Heat pump" in texts and ("page 4" in texts) is not confidential
+
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    assert every(look(client)) == [] and look(client)["done"] == []
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
+    assert every(look(client)) == [] and look(client)["done"] == []
+
+
+async def _handed_on(client: TestClient, **task: Any) -> tuple[uuid.UUID, int]:
+    """A chat and its turn that handed a request to the queue, whose task has ended."""
+    async with client.app.state.sessionmaker() as db:
+        chats = ChatStore(db, DEV_ADMIN_ID)
+        chat = (await chats.create_conversation("Pumps", application="chat")).id
+        await db.commit()
+    task_id = await _failed_task(
+        client, "Write a report on page 4", conversation_id=chat, error="broke on page 4", **task
+    )
+    async with client.app.state.sessionmaker() as db:
+        turn = await ChatStore(db, DEV_ADMIN_ID).add_message(
+            chat, "assistant", "I'm handing this over", kind="handoff", agent_task_id=task_id
+        )
+        await db.commit()
+        return chat, turn.id
+
+
+async def _confide(client: TestClient, project_id: uuid.UUID) -> None:
+    async with client.app.state.sessionmaker() as db:
+        (await db.get(Project, project_id)).confidential = True
+        await db.commit()
+
+
+def _told(client: TestClient) -> str:
+    return json.dumps([look(client), client.get("/api/inbox", headers=AUTH).json()])
+
+
+@pytest.mark.parametrize("looked_before", [False, True])
+@pytest.mark.parametrize("status", ["failed", "done"])
+async def test_a_task_of_a_filed_turn_is_told_with_its_akte(
+    client: TestClient, store: ProjectStore, looked_before: bool, status: str
+) -> None:
+    """The turn is filed before the task ends or, by the person or the sorter, long after."""
+    project = await akte(store)
+    await _confide(client, project.id)
+    chat, turn = await _handed_on(client, status=status, summary="it is on page 4")
+    if looked_before:
+        assert "page 4" in _told(client)
+    filings = TurnFilings(client.app.state.sessionmaker)
+    await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+    told = _told(client)
+    assert "Heat pump" in told and "page 4" not in told
+    # nothing is left to change, or every look would tell the open pages to look again
+    assert not await inbox.sync(client.app.state.sessionmaker, DEV_ADMIN_ID)
+
+    await filings.file(DEV_ADMIN_ID, chat, turn, None)  # taken out again: a task like any other
+    assert "page 4" in _told(client) and "Heat pump" not in _told(client)
+    await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+    assert "page 4" not in _told(client)
+
+    # the filing goes with the chat, what the entry belongs to does not
+    assert client.delete(f"/api/conversations/{chat}", headers=AUTH).status_code == 204
+    told = _told(client)
+    assert "Heat pump" in told and "page 4" not in told
+    assert not await inbox.sync(client.app.state.sessionmaker, DEV_ADMIN_ID)
+
+
+async def test_a_task_of_a_filed_turn_goes_with_its_akte(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    chat, turn = await _handed_on(client)
+    done_chat, done_turn = await _handed_on(client, status="done", summary="it is on page 4")
+    filings = TurnFilings(client.app.state.sessionmaker)
+    await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+    await filings.file(DEV_ADMIN_ID, done_chat, done_turn, project.id)
+    assert len(look(client)["notices"]) == len(look(client)["done"]) == 1
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    assert every(look(client)) == [] and look(client)["done"] == []
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
+    for _ in range(2):
+        assert every(look(client)) == [] and look(client)["done"] == []
+        assert client.get("/api/inbox", headers=AUTH).json()["items"] == []
+
+
+async def test_an_akte_made_confidential_later_closes_what_its_run_said(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    run = {"scope": {"project": str(project.id)}, "application": "project"}
+    await _failed_task(client, "Sum it up", **run, error="it broke on page 4")
+    (notice,) = look(client)["notices"]
+    assert "page 4" in notice["summary"]
+    # read, but a failure stays until it is settled, and a read item is not renewed
+    post(client, f"/api/inbox/{notice['ref_id']}/open")
+    await _confide(client, project.id)
+    told = _told(client)
+    assert "Heat pump" in told and "page 4" not in told and "Sum it up" not in told
+
+
+async def test_a_failure_does_not_drop_out_behind_newer_results(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(inbox, "TASKS_SHOWN", 2)
+    await _failed_task(client, "Compare two heat pumps")
+    for n in range(3):
+        await _failed_task(client, f"Read manual {n}", status="done")
+    for _ in range(2):
+        assert [e["title"] for e in look(client)["notices"]] == ["Failed: Compare two heat pumps"]
+
+
+async def test_the_task_of_an_order_does_not_come_back_when_its_akte_is_deleted(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    node = await store.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Compare")
+    node.source_app, node.target_app, node.body = "assistant", "research", "Compare them"
+    task = await _failed_task(client, request_prompt(project.title, node))
+    async with client.app.state.sessionmaker() as db:
+        (await db.get(ProjectNode, node.id)).task_id = task
+        await db.commit()
+    assert every(look(client)) == []
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
+    assert every(look(client)) == []
+    assert client.get("/api/inbox", headers=AUTH).json()["items"] == []
 
 
 def test_what_was_settled_before_settled_meant_read_does_not_wait(client: TestClient) -> None:
