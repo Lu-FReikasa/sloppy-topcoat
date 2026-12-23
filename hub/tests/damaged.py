@@ -28,6 +28,16 @@ def png_with_a_cut_exif() -> bytes:
     return _png(b"eXIf", b"MM\0*")
 
 
+def png_without_its_palette() -> bytes:
+    """AssertionError when its colours are looked up."""
+    out = io.BytesIO()
+    Image.new("P", (8, 4)).save(out, "PNG", transparency=0)
+    raw = out.getvalue()
+    start = raw.index(b"PLTE") - 4
+    (size,) = struct.unpack(">I", raw[start : start + 4])
+    return raw[:start] + raw[start + 12 + size :]
+
+
 def gif_cut_in_its_second_frame() -> bytes:
     """IndexError when the frames are counted."""
     out = io.BytesIO()

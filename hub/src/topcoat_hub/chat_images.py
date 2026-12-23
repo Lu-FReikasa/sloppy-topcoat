@@ -52,8 +52,18 @@ READERS = ("JPEG", "PNG", "WEBP", "GIF", "BMP")
 # Pillow's JPEG reader opens it as MPO); its first picture is the photo
 FORMATS = (*READERS, "MPO")
 # what Pillow raises for a damaged file: its own errors, and those of its parsers, which read
-# lengths, offsets and types from the file without checking each (a colour profile, EXIF, a frame)
-DAMAGED = (OSError, EOFError, ValueError, SyntaxError, IndexError, TypeError, struct.error)
+# lengths, offsets and types from the file without checking each (a colour profile, EXIF, a frame,
+# a palette that is not there)
+DAMAGED = (
+    OSError,
+    EOFError,
+    ValueError,
+    SyntaxError,
+    IndexError,
+    TypeError,
+    AssertionError,
+    struct.error,
+)
 # what one request to a model may carry in images (raw bytes): the request is sent to the node as
 # base64 inside a JSON envelope whose body is limited (proto/v1/proxy_request.schema.json)
 PROMPT_IMAGE_BYTES = 640_000
