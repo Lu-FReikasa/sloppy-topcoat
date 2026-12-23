@@ -104,6 +104,7 @@ def test_prefs_have_one_shape_whatever_was_stored() -> None:
         "desktop": prefs.DEFAULT_DESKTOP,
         "planning": False,
         "assistant_name": "",
+        "voice": "",
     }
     messy = {
         "hue": 999,
@@ -147,6 +148,7 @@ def test_a_change_must_be_valid() -> None:
             "views": {},
         },
         "assistant_name": "",
+        "voice": "",
     }
 
 

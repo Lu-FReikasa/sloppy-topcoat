@@ -96,4 +96,44 @@ describe("MessageLine", () => {
     );
     await waitFor(() => expect(takeCompose("dev")).toContain(REF));
   });
+
+  it("shows the number of the day, with its date on hover, and stands on the person's own side", () => {
+    const api = new ApiClient({ token: "t", fetchImpl: mockFetch({}).fetch });
+    const mine = { ...message, role: "user", day: "2026-10-23", day_number: 14 } as ChatMessage;
+    render(<MessageLine api={api} conversationId={CONV} message={mine} />);
+    expect(screen.getByText("23.10. #14").getAttribute("title")).toBe("23.10.2026 #14");
+    expect(document.querySelector(".message-line.is-mine")).toBeTruthy();
+  });
+
+  it("names every Akte that refers to the message, and lets one more do so", async () => {
+    const noted = `/api/conversations/${CONV}/messages/1692/noted`;
+    const mock = mockFetch({
+      "GET /api/akten/board": {
+        areas: [{ id: "a1", title: "Homelab", ablage: null, change_set_id: null }],
+        new: [], working: [], waiting: [], done: [],
+      },
+      [`PUT ${noted}/a1`]: () => new Response(null, { status: 204 }),
+      [`DELETE ${noted}/p1`]: () => new Response(null, { status: 204 }),
+    });
+    const onChanged = vi.fn();
+    const at = (project_id: string, title: string) => ({ message_id: 1692, project_id, title, ablage: null });
+    render(
+      <MessageLine
+        api={new ApiClient({ token: "t", fetchImpl: mock.fetch })}
+        conversationId={CONV}
+        message={message}
+        noted={{ in: [at("p1", "Backup"), at("p2", "Media")], onChanged }}
+      />,
+    );
+    expect(screen.queryByText("Backup")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mehr zu dieser Nachricht" }));
+    expect(screen.getByText("Backup")).toBeTruthy();
+    expect(screen.getByText("Media")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Vermerk in Backup entfernen" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "In einer Akte vermerken …" }));
+    await screen.findByText("Homelab");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "a1" } });
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2));
+  });
 });

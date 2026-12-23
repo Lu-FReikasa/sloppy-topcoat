@@ -39,6 +39,7 @@ from topcoat_hub.voice import (
     pieces,
     wav,
 )
+from topcoat_hub.voice_cascade import CascadeDialogue
 from topcoat_hub.voice_dialogue import DialogueError, LiveDialogue
 
 log = logging.getLogger(__name__)
@@ -105,7 +106,7 @@ class VoiceSession:
         self.current_task: asyncio.Task[None] | None = None
         # the live dialogue of this socket (#251): at most one, its id the client's
         self.live_id: str | None = None
-        self.dialogue: LiveDialogue | None = None
+        self.dialogue: LiveDialogue | CascadeDialogue | None = None
         self.live_task: asyncio.Task[None] | None = None
 
     async def send(self, message: dict[str, Any], audio: bytes | None = None) -> None:
@@ -370,6 +371,9 @@ class VoiceSession:
         async def diag(event: dict[str, Any]) -> None:
             await self.send({"type": "diag", "id": rid, **event})
 
+        async def playback(action: str) -> None:
+            await self.send({"type": "playback", "id": rid, "action": action})
+
         # the diagnostics of the dialogue (#438) go to an admin's client only
         admin = self.caller.admin or getattr(self.user, "role", None) == "admin"
 
@@ -388,6 +392,7 @@ class VoiceSession:
                 on_agent_audio=agent_audio,
                 on_agent_answer=agent_answer,
                 on_diag=diag if admin else None,
+                on_playback=playback,
             )
             await self.send({"type": "live_ready", "id": rid, "rate": rate})
             await self.dialogue.begin()

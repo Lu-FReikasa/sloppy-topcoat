@@ -90,6 +90,8 @@ def message_view(m: Message, images: list[dict[str, Any]] | None = None) -> dict
         "activity": m.activity or [],
         "feedback": {1: "helped", -1: "unfit"}.get(m.feedback or 0),
         "created_at": _iso(m.created_at),
+        "day": m.day.isoformat() if m.day else None,
+        "day_number": m.day_number,
         **(
             {"images": [{k: i[k] for k in ("id", "width", "height")} for i in images]}
             if images

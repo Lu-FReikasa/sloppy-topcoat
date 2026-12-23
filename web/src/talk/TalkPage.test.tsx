@@ -1491,7 +1491,7 @@ describe("push to talk (D127)", () => {
     const mock = talkSetup({ transcribe: true, speak: true, dialogue: true });
     const on = await screen.findByRole("button", { name: "Live-Gespräch beginnen" });
     fireEvent.click(on);
-    expect(await screen.findByText(/nimm wenn möglich Kopfhörer/)).toBeTruthy();
+    expect(await screen.findByText(/Nimm wenn möglich Kopfhörer/)).toBeTruthy();
     const call = link.lives.at(-1)!;
     expect(call.opts).toMatchObject({ conversationId: "c1", language: "de" });
     const loads = () => mock.calls.filter((c) => c.url === "/api/conversations/c1").length;
@@ -1508,7 +1508,7 @@ describe("push to talk (D127)", () => {
     expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Live-Gespräch beenden" }));
     await waitFor(() => expect(call.ended).toBe("hung up"));
-    await waitFor(() => expect(screen.queryByText(/nimm wenn möglich Kopfhörer/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/Nimm wenn möglich Kopfhörer/)).toBeNull());
   });
 
   it("in a new chat, what was said makes the chat and goes out as its first message (#814)", async () => {
@@ -1620,6 +1620,40 @@ describe("push to talk (D127)", () => {
     await waitFor(() => expect(screen.queryByText("Ich denke nach …")).toBeNull());
     expect(mock.calls.filter((c) => c.method === "POST").map((c) => c.url)).toEqual([]);
     expect(link.spoken).toEqual([]);
+  });
+
+  it("shows the second answer of a live talk while it is written, not only the first", async () => {
+    const live = { first: controlledSse(), second: controlledSse() };
+    let messages = [msg(1, "user", "Eins?"), msg(2, "assistant", "", { status: "running" })];
+    const mock = mockFetch({
+      "GET /api/conversations": [CONV],
+      "GET /api/conversations/c1": () => jsonResponse({ ...CONV, messages }),
+      "GET /api/conversations/c1/memory": [],
+      "GET /api/voice": { transcribe: true, speak: true, dialogue: true },
+      "GET /api/chat/messages/2/stream?offset=0": () => live.first.response,
+      "GET /api/chat/messages/4/stream?offset=0": () => live.second.response,
+    });
+    render(
+      <VoiceDepsContext.Provider value={voiceDeps}>
+        <TalkPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} conversationId="c1" />
+      </VoiceDepsContext.Provider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Live-Gespräch beginnen" }));
+    live.first.push("meta", META, 0);
+    live.first.push("delta", { text: "Erste Antwort" }, 1);
+    await screen.findByText("Erste Antwort");
+    live.first.push("done", { message: msg(2, "assistant", "Erste Antwort") }, 2);
+    live.first.close();
+    messages = [
+      msg(1, "user", "Eins?"),
+      msg(2, "assistant", "Erste Antwort"),
+      msg(3, "user", "Zwei?"),
+      msg(4, "assistant", "", { status: "running" }),
+    ];
+    await act(async () => link.lives.at(-1)!.handlers.onSaid?.("person", "Zwei?"));
+    live.second.push("meta", { ...META, message_id: 4 }, 0);
+    live.second.push("delta", { text: "Zweite Antwort" }, 1);
+    await screen.findByText("Zweite Antwort", undefined, { timeout: 5000 });
   });
 
   it("a spoken yes is sent as text and confirms nothing (D15, D83)", async () => {

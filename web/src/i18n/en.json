@@ -1357,6 +1357,7 @@
       "block_agent_wait_seconds": "Seconds an agent block waits for a free agent run of the person before it fails with no_place.",
       "voice_background_after_seconds": "Seconds the live voice waits for the first sentence of an answer; after that the answer goes on in the background and is announced when it is done (0 = always wait).",
       "voice_route_hold_ms": "Milliseconds the live voice holds the speech model's answer while it decides whether the agent takes the utterance (0 = no hold: both may answer).",
+      "voice_route": "Who answers in a live conversation: the assistant alone (cascade) or a speech model that talks along and hands questions to it (hold).",
       "voice_pause_ms": "Milliseconds of quiet that end an utterance of the person in the live voice.",
       "voice_pronunciation": "Respell English computing words (Backup, Terabyte, Cache) so that a German Piper voice says them right. The chat keeps the normal spelling."
     },
@@ -1796,7 +1797,7 @@
     }
   },
   "persona": {
-    "heading": "Voice (persona)",
+    "heading": "Persona (tone and style)",
     "intro": "How the assistant sounds. A persona is built from blocks, never made up by a model; its text may take 400 tokens of the core.",
     "defaultLabel": "Persona for new conversations",
     "defaultNote": "Conversations that already exist keep theirs; change it inside a conversation if you like.",
@@ -1848,7 +1849,7 @@
       "exampleEn": "Example sentence (English)",
       "humorNote": "Humor is always off for errors, outages and risk.",
       "voice": "Voice",
-      "voiceHint": "For push to talk: the name of a voice on the node's text to speech (for example de_DE-thorsten-medium or pokka-de); the field suggests the voices your nodes have. Empty: the node's own voice."
+      "voiceHint": "Only when this persona is to speak differently from the voice in Settings › Assistant › Voice: the name of a voice of your nodes (for example de_DE-thorsten-medium). Empty: the voice you chose."
     },
     "verdict": {
       "helped": "Helped",
@@ -4488,7 +4489,7 @@
       "assistant-quality": "Quality of new chats",
       "assistant-internet": "Internet in new chats",
       "assistant-proposals": "Proposals of the assistant",
-      "assistant-persona": "Voice (persona)",
+      "assistant-persona": "Persona (tone and style)",
       "assistant-rules": "Your rules and styles",
       "assistant-advanced": "System prompt and temperature",
       "assistant-core": "What the AI gets up front",
@@ -4498,7 +4499,8 @@
       "memory-switch": "Memory on or off",
       "memory-notes": "Notes about you",
       "household": "Household",
-      "shell": "Interface in the browser"
+      "shell": "Interface in the browser",
+      "assistant-voice": "Voice"
     },
     "languageHint": "Applies to you on every device.",
     "core": "What the AI gets up front",
@@ -5142,9 +5144,9 @@
     "live": {
       "label": "Live",
       "start": "Start a live talk",
-      "startHint": "Talk live with the voice model: both of you can speak at once",
+      "startHint": "Talk live with the assistant: speak at any time, also into its answer",
       "stop": "End the live talk",
-      "headphones": "Live: use headphones if you can, the model also hears your speakers.",
+      "headphones": "Live: use headphones if you can, the microphone also hears your speakers.",
       "state": {
         "connecting": "The live talk is starting …",
         "on": "Live talk is on"
@@ -5187,8 +5189,8 @@
       "you": "You",
       "talk": "Talk",
       "stop": "Stop",
-      "unavailable": "No machine holds live talks for you right now: it needs a node with the voice model switched on.",
-      "ready": "Press Talk and speak. Both of you can talk at once.",
+      "unavailable": "No machine holds live talks for you right now: it needs a node with voice switched on.",
+      "ready": "Press Talk and speak. You can cut in at any time.",
       "startHint": "Press Talk: a new voice conversation starts with the persona above.",
       "speaker": {
         "you": "You are speaking",
@@ -5509,13 +5511,13 @@
     }
   },
   "akten": {
-    "filedIn": "Filed in {{place}}",
-    "refile": "File elsewhere",
+    "filedIn": "Continues in {{place}}",
+    "refile": "Continue elsewhere",
     "suggested": "Belongs in {{place}}?",
-    "fileHere": "File here",
+    "fileHere": "Continue here",
     "otherAkte": "Somewhere else…",
-    "notFiled": "Not filed",
-    "file": "File…",
+    "notFiled": "Continues in no Akte",
+    "file": "Continue in an Akte …",
     "choose": "Choose a place",
     "noAkte": "Nowhere",
     "cancel": "Cancel",
@@ -5527,7 +5529,9 @@
     "failed": "That did not work. Try again.",
     "undo": "Undo",
     "areas": "Ablagen",
-    "cases": "Open Akten"
+    "cases": "Open Akten",
+    "note": "Note in an Akte …",
+    "unnote": "Remove the note in {{title}}"
   },
   "fileAccess": {
     "title": "Folders on your machines",
@@ -5652,5 +5656,22 @@
       "failed": "failed",
       "stopped": "stopped"
     }
+  },
+  "chatNow": {
+    "count_one": "{{count}} thing running",
+    "count": "{{count}} things running",
+    "more_one": "{{count}} more",
+    "more": "{{count}} more",
+    "less": "fewer",
+    "waits": "waiting"
+  },
+  "voiceChoice": {
+    "heading": "Voice",
+    "label": "Who reads aloud and speaks in a live talk",
+    "default": "The node's default",
+    "hint": "Counts from the next spoken answer, only for you. Where the persona of a chat has a voice of its own, that one speaks.",
+    "listen": "Listen",
+    "speaking": "Speaking …",
+    "sample": "Hello, this is how I sound. The backup is running, and two terabytes are free on the server."
   }
 }
