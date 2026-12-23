@@ -1,16 +1,16 @@
 /**
- * Live mode (D127, issue #251): a conversation with the node's full-duplex speech model. The
- * microphone streams for as long as live mode is on and the model's voice plays frame by frame
- * as it comes; both talk at once, as people do. Push to talk stays next to it.
+ * Live mode (D127, issue #251): a spoken conversation. The microphone streams for as long as live
+ * mode is on and the answer plays as it comes; the person can speak into it, and the hub then says
+ * whether it pauses, goes on or stops. Push to talk stays next to it.
  *
- * The model hears the loudspeakers too (the browser's echo cancellation helps, headphones are
+ * The microphone hears the loudspeakers too (the browser's echo cancellation helps, headphones are
  * better), so the page shows a headphones hint while it is on. The hub writes the transcript into
  * the conversation; nothing here sends a message, and nothing spoken confirms a card (D15, D83).
  */
 
 import { SPEECH_RATE, type Microphone, type Player } from "./audio";
 import { Speakers, type Speaker } from "./level";
-import { VoiceError, type AgentAnswer, type DiagEvent, type LiveCall, type VoiceLink } from "./link";
+import { VoiceError, type AgentAnswer, type DiagEvent, type LiveCall, type PlaybackAction, type VoiceLink } from "./link";
 
 export type LiveState = "off" | "connecting" | "on";
 
@@ -184,6 +184,9 @@ export class LiveTalk {
           this.onSaid(); // the answer is stored now, also one that was not followed
           if (this.call === call) this.answered({ agent: answer });
         },
+        onPlayback: (action) => {
+          if (this.call === call) this.playback(action);
+        },
         onDiag: (event) => {
           if (this.call === call) this.set({ diag: [...this.snapshot.diag, event].slice(-DIAG_KEPT) });
         },
@@ -191,6 +194,21 @@ export class LiveTalk {
       },
     );
     this.call = call;
+  }
+
+  /** The person speaks into the answer: the hub holds it, lets it go on or drops it. */
+  private playback(action: PlaybackAction): void {
+    if (action === "resume") {
+      this.deps.player.resume();
+      this.speakers.resumed();
+    } else if (action === "pause") {
+      this.deps.player.pause();
+      this.speakers.paused();
+    } else {
+      this.deps.player.stop();
+      this.speakers.silenced();
+    }
+    this.follow();
   }
 
   private async listen(call: LiveCall): Promise<void> {
@@ -222,6 +240,7 @@ export class LiveTalk {
     if (this.call !== call) return;
     this.call = null;
     this.deps.mic.stop();
+    this.deps.player.resume(); // the connection may have dropped while it was held
     this.speakers.silenced();
     this.follow();
     // the diagnostics stay readable after the dialogue ended; the next one starts them afresh. An

@@ -1491,7 +1491,7 @@ describe("push to talk (D127)", () => {
     const mock = talkSetup({ transcribe: true, speak: true, dialogue: true });
     const on = await screen.findByRole("button", { name: "Live-Gespräch beginnen" });
     fireEvent.click(on);
-    expect(await screen.findByText(/nimm wenn möglich Kopfhörer/)).toBeTruthy();
+    expect(await screen.findByText(/Nimm wenn möglich Kopfhörer/)).toBeTruthy();
     const call = link.lives.at(-1)!;
     expect(call.opts).toMatchObject({ conversationId: "c1", language: "de" });
     const loads = () => mock.calls.filter((c) => c.url === "/api/conversations/c1").length;
@@ -1508,7 +1508,7 @@ describe("push to talk (D127)", () => {
     expect(mock.calls.some((c) => c.method === "POST" && c.url === "/api/conversations/c1/messages")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Live-Gespräch beenden" }));
     await waitFor(() => expect(call.ended).toBe("hung up"));
-    await waitFor(() => expect(screen.queryByText(/nimm wenn möglich Kopfhörer/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/Nimm wenn möglich Kopfhörer/)).toBeNull());
   });
 
   it("in a new chat, what was said makes the chat and goes out as its first message (#814)", async () => {

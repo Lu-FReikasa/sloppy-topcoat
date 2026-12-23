@@ -52,6 +52,7 @@ export interface LiveHandlers {
   /** The text agent answered an utterance (#253); its spoken pieces came through `onAudio`. */
   onAgent?: (answer: AgentAnswer) => void;
   /** One event of the dialogue's diagnostics (#438); the hub sends them to an admin only. */
+  onPlayback?: (action: PlaybackAction) => void;
   onDiag?: (event: DiagEvent) => void;
   onEnded: (error: VoiceError | null) => void;
 }
@@ -73,6 +74,9 @@ export interface AgentAnswer {
   /** "moved": the answer goes on in the background; "done": it was announced later (D127) */
   background?: "moved" | "done";
 }
+
+/** What the hub wants of the loudspeaker while the person speaks into an answer (D127). */
+export type PlaybackAction = "pause" | "resume" | "stop";
 
 export interface LiveOptions {
   rate: number;
@@ -142,6 +146,7 @@ type HubMessage =
       error?: string;
       background?: "moved" | "done";
     }
+  | { type: "playback"; id: string; action: PlaybackAction }
   | { type: "live_ended"; id: string; frames: number; error?: { code: string; message: string } }
   | ({ type: "diag"; id: string } & DiagEvent)
   | { type: "transcript"; id: string; text: string; language: string }
@@ -264,6 +269,7 @@ export class WsVoiceLink implements VoiceLink {
         ...(m.error ? { error: m.error } : {}),
         ...(m.background ? { background: m.background } : {}),
       }),
+    playback: (m) => this.lives.get(m.id)?.onPlayback?.(m.action),
     diag: (m) => {
       const { type: _type, id, ...event } = m;
       this.lives.get(id)?.onDiag?.(event as DiagEvent);

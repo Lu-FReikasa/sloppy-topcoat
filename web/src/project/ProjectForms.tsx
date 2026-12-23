@@ -160,6 +160,8 @@ export function NewNode({
   );
 }
 
+/** What the project agent may do in an Akte, and what it may do without asking. Drawn in the trusted
+ *  shell's surface like the other forms that give a scope (D113). */
 export function ScopeEditor({
   scope,
   onSave,
@@ -180,46 +182,50 @@ export function ScopeEditor({
     });
   };
   return (
-    <div className="project-scope">
-      <p className="project-muted">{t("project.scopeHelp")}</p>
-      <table>
-        <thead>
-          <tr>
-            <th>{t("project.scopeTarget")}</th>
-            <th>{t("project.scopeAction")}</th>
-            <th>{t("project.scopeLevel")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {Object.entries(PROJECT_GRANTS).flatMap(([target, actions]) =>
-            actions.map((action) => (
-              <tr key={`${target}.${action}`}>
-                <td>{t(`project.targets.${target}`)}</td>
-                <td>{t(`project.actions.${action}`)}</td>
-                <td>
-                  <select
-                    aria-label={t("project.grantFor", {
-                      target: t(`project.targets.${target}`),
-                      action: t(`project.actions.${action}`),
-                    })}
-                    value={draft[target]?.[action] ?? "none"}
-                    onChange={(e) => set(target, action, e.target.value)}
-                  >
-                    <option value="none">{t("project.grantNone")}</option>
-                    <option value="free">{t("project.grantFree")}</option>
-                    <option value="confirm">{t("project.grantConfirm")}</option>
-                  </select>
-                </td>
-              </tr>
-            )),
-          )}
-        </tbody>
-      </table>
-      <p className="project-muted">{t("project.scopeNever")}</p>
-      <button type="button" onClick={() => onSave(draft)}>
-        {t("project.saveScope")}
-      </button>
-    </div>
+    <TrustedSurface>
+      <div data-testid="project-scope">
+        <p className="muted small">{t("project.scopeHelp")}</p>
+        <table className="grants">
+          <thead>
+            <tr>
+              <th>{t("project.scopeTarget")}</th>
+              <th>{t("project.scopeAction")}</th>
+              <th>{t("project.scopeLevel")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(PROJECT_GRANTS).flatMap(([target, actions]) =>
+              actions.map((action) => (
+                <tr key={`${target}.${action}`}>
+                  <td>{t(`project.targets.${target}`)}</td>
+                  <td>{t(`project.actions.${action}`)}</td>
+                  <td>
+                    <select
+                      aria-label={t("project.grantFor", {
+                        target: t(`project.targets.${target}`),
+                        action: t(`project.actions.${action}`),
+                      })}
+                      value={draft[target]?.[action] ?? "none"}
+                      onChange={(e) => set(target, action, e.target.value)}
+                    >
+                      <option value="none">{t("project.grantNone")}</option>
+                      <option value="free">{t("project.grantFree")}</option>
+                      <option value="confirm">{t("project.grantConfirm")}</option>
+                    </select>
+                  </td>
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+        <p className="muted small">{t("project.scopeNever")}</p>
+        <div className="dialog-actions">
+          <button type="button" onClick={() => onSave(draft)}>
+            {t("project.saveScope")}
+          </button>
+        </div>
+      </div>
+    </TrustedSurface>
   );
 }
 

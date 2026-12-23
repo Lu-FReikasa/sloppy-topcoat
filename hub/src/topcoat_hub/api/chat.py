@@ -5,6 +5,7 @@ calling user (D20). Callers are the dev admin (GUI) or any user with an API key.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -324,6 +325,8 @@ async def create_conversation(
         if body.persona_ref is not None:
             await _visible_persona(db, user, body.persona_ref)
         context = conversation_context.clean(body.context.model_dump() if body.context else None)
+        if context is not None and await screen_reads.context_marked(db, user.uuid, context):
+            context[screen_reads.SCOPE_KEY] = True  # kept when the document is deleted (D131)
         # a conversation from the browser belongs to Chat unless it names a workspace; a program
         # with an API key that names none keeps no ceiling beyond the person's grants (D20)
         application = body.application or (None if user.via_key else DEFAULT_APPLICATION)
@@ -1046,11 +1049,19 @@ async def _until_settled(run: AnswerRun) -> None:
 
 
 async def voice_turn(
-    app: Any, user: CurrentUser, conversation_id: uuid.UUID, content: str
+    app: Any,
+    user: CurrentUser,
+    conversation_id: uuid.UUID,
+    content: str,
+    *,
+    note: str = "",
+    tools: str = "auto",
 ) -> AsyncIterator[tuple[str, Any]]:
     """A spoken utterance of the live voice answered by the agent of the chat (D127, #253): it is
     the person's message, answered with the tools and rules of a typed one and stored the same way.
-    Yields ``("delta", text)``, ``("discard", "")``, ``("report", message)`` for a report card,
+    ``note``: what the model is told with it (voice_cascade.note); ``tools``: as in a typed message.
+    Yields ``("run", message id)``, ``("delta", text)``, ``("discard", "")``,
+    ``("report", message)`` for a report card,
     ``("order", "")`` for a prepared order that waits for a click,
     ``("error", why)`` and at last ``("done", the stored answer)``."""
     request: Any = SimpleNamespace(app=app)
@@ -1060,10 +1071,11 @@ async def voice_turn(
         detail = exc.detail
         yield "error", str(detail.get("message") if isinstance(detail, dict) else detail)
         return
+    turn.voice_note, turn.voice_quick = note, tools == "off"
+    told: dict[str, Any] = {}  # an answer the hub wrote at once comes whole, without a delta
     outcome: asyncio.Future[Response | None] = asyncio.get_running_loop().create_future()
-    run = await _launch(
-        request, user, turn, pipeline.pipeline(request, user, turn, "auto", outcome)
-    )
+    run = await _launch(request, user, turn, pipeline.pipeline(request, user, turn, tools, outcome))
+    yield "run", run.message_id
     failed = await asyncio.shield(outcome)
     if failed is not None:
         await _until_settled(run)
@@ -1081,6 +1093,10 @@ async def voice_turn(
                 yield kind, text
         elif event.startswith("event: order\n"):
             yield "order", ""  # a prepared order waits for the person's click (D142)
+        elif event.startswith("event: done\n"):
+            with contextlib.suppress(IndexError, ValueError):
+                data = json.loads(event.split("data: ", 1)[1].split("\n", 1)[0])
+                told = data.get("message") or {}
         elif event.startswith("event: report\n") or event.startswith("event: error\n"):
             try:
                 data = json.loads(event.split("data: ", 1)[1].split("\n", 1)[0])
@@ -1090,7 +1106,7 @@ async def voice_turn(
                 yield "report", data.get("message") or {}
             else:
                 yield "error", str(data.get("message") or data.get("code") or "error")
-    yield "done", run.final_message or {}
+    yield "done", run.final_message or told
 
 
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}

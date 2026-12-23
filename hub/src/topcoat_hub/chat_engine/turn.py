@@ -179,6 +179,10 @@ class Turn:
     # the message answered was heard by the live voice, not typed (D127): its words are not the
     # person's written words, so an offer made of them carries that on
     spoken: bool = False
+    # what the model is told with a spoken message (voice_cascade.note): it goes last, so the prompt
+    # before it stays the same from turn to turn
+    voice_note: str = ""
+    voice_quick: bool = False  # a greeting or thanks: answered without a look at the notes
     # D125: the history with the images where they stand (only when a model that sees answers),
     # the bytes of the images that go to it by id, and what happened to them (``meta.vision``)
     vision_history: list[tuple[str, str]] | None = None

@@ -75,6 +75,8 @@ def voice_node(
     node = connect(node_id, key)
     inv = tools_inventory()
     inv["capabilities"] += (caps or VOICE_CAPS) + ([DIALOGUE_CAP] if dialogue else [])
+    wired = {"name": "eth0", "mac": "02:00:00:00:00:07", "kind": "ethernet"}
+    inv.setdefault("hardware", {})["network"] = [wired]  # the hub can wake it
     node.inventory = inv
     node.capability_answers["voice.transcribe"] = {"text": f" {transcript} ", "language": "de"}
 
@@ -97,6 +99,7 @@ def voice_node(
 
     eventually(stored)
     node.node_id = node_id  # type: ignore[attr-defined]
+    node.pair_key = key  # type: ignore[attr-defined]
     return node
 
 

@@ -6,7 +6,7 @@ import i18n from "../i18n";
 import { AktenScopeCard } from "../project/AktenScopeCard";
 import { IssuePanel } from "../project/IssuePanel";
 import { MessageBlock } from "../project/MessageBlock";
-import { AskAgent } from "../project/ProjectForms";
+import { AskAgent, ScopeEditor } from "../project/ProjectForms";
 import { SubtaskView } from "../project/SubtaskView";
 import type { ProjectNode } from "../project/types";
 import { drawTrustedSurfacesInPlace } from "./TrustedSurface";
@@ -76,6 +76,21 @@ const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: Shadow
       },
       call: send,
       with: ["Tidy up"],
+    };
+  }],
+  ["grants of the project agent", () => {
+    const save = vi.fn();
+    return {
+      ui: <ScopeEditor scope={{ dev: { create_prototype: "free" } }} onSave={save} />,
+      words: "Never allowed: pushing",
+      click: (r) => {
+        const row = [...r.querySelectorAll("select")].filter((s) => s.value === "free");
+        expect(row).toHaveLength(1);
+        fireEvent.change(row[0]!, { target: { value: "confirm" } });
+        fireEvent.click(button(r, "Save grants"));
+      },
+      call: save,
+      with: [{ dev: { create_prototype: "confirm" } }],
     };
   }],
   ["workshop scope", () => {
