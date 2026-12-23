@@ -1,0 +1,687 @@
+{
+  "view": "page.chat",
+  "about": {
+    "en": "The conversation with an assistant: ask, let it look at your machines, notes and sheets, and decide on what it proposes. The window opens on a new chat, which is made only with your first message. The open conversations stand at the side of Start; older ones are in the archive. An answer goes on being written when you close the window. The cards that wait for a decision work as on the Overview and are described there.",
+    "de": "Das Gespräch mit einem Assistenten: frag, lass ihn deine Rechner, Notizen und Sheets ansehen und entscheide, was er vorschlägt. Das Fenster öffnet sich mit einem neuen Chat; angelegt wird er erst mit deiner ersten Nachricht. Die offenen Gespräche stehen am Rand von Start, ältere im Archiv. Eine Antwort wird weitergeschrieben, auch wenn du das Fenster schließt. Karten, die auf eine Entscheidung warten, funktionieren wie auf der Übersicht und sind dort beschrieben."
+  },
+  "picture": {
+    "name": "chat",
+    "shows": {
+      "en": "A question and its answer, with the folded check and the case it was filed in.",
+      "de": "Eine Frage und die Antwort, mit der eingeklappten Prüfung und der Akte, in der sie liegt."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Writing and talking",
+        "de": "Schreiben und sprechen"
+      },
+      "controls": [
+        {
+          "key": "talk.placeholder",
+          "label": {
+            "en": "Write to me …",
+            "de": "Schreib mir …"
+          },
+          "en": "Your message. Enter sends it, Shift+Enter starts a new line. Images can be pasted or dropped here.",
+          "de": "Deine Nachricht. Enter schickt sie ab, Umschalt+Enter beginnt eine neue Zeile. Bilder lassen sich hier einfügen oder hineinziehen."
+        },
+        {
+          "key": "images.attach",
+          "label": {
+            "en": "Add images",
+            "de": "Bilder anhängen"
+          },
+          "en": "Adds up to four pictures to your message, 15 MB each at most. The hub keeps a smaller copy without the place and camera data of the file.",
+          "de": "Hängt bis zu vier Bilder an deine Nachricht, jedes höchstens 15 MB groß. Der Hub behält eine verkleinerte Kopie ohne die Orts- und Kameradaten der Datei."
+        },
+        {
+          "key": "talk.stop",
+          "label": {
+            "en": "Stop",
+            "de": "Stopp"
+          },
+          "en": "Stops the answer at once. What is written so far stays in the chat.",
+          "de": "Bricht die Antwort sofort ab. Was bis dahin geschrieben ist, bleibt im Chat stehen."
+        },
+        {
+          "key": "voice.hold",
+          "label": {
+            "en": "Hold to talk",
+            "de": "Gedrückt halten zum Sprechen"
+          },
+          "en": "Records while you hold it (or Ctrl+Space). Letting go sends what you said at once, without showing it first; Esc drops it. One recording may take about a minute.",
+          "de": "Nimmt auf, solange du die Taste (oder Strg+Leertaste) hältst. Beim Loslassen geht das Gesagte sofort ab, ohne dass du es vorher siehst; Esc verwirft es. Eine Aufnahme darf etwa eine Minute dauern."
+        },
+        {
+          "key": "voice.live.label",
+          "label": {
+            "en": "Live",
+            "de": "Live"
+          },
+          "en": "Starts or ends a live talk in this chat: the microphone stays open and you may cut in. What is said is written into the chat. It needs a node with live talk and a chat that has begun.",
+          "de": "Beginnt oder beendet ein Live-Gespräch in diesem Chat: Das Mikrofon bleibt offen, und du darfst dazwischenreden. Das Gesagte steht danach im Chat. Es braucht einen Node, der Live-Gespräche kann, und einen Chat, der schon begonnen hat."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "When an answer is missing or not enough",
+        "de": "Wenn eine Antwort fehlt oder nicht reicht"
+      },
+      "controls": [
+        {
+          "key": "talk.regenerate",
+          "label": {
+            "en": "Answer again",
+            "de": "Neu antworten"
+          },
+          "en": "Replaces the last answer with a new one. The old one is gone once the new one begins; if none comes, it stays.",
+          "de": "Ersetzt die letzte Antwort durch eine neue. Die alte ist weg, sobald die neue beginnt; kommt keine, bleibt sie."
+        },
+        {
+          "key": "talk.continue",
+          "label": {
+            "en": "Continue",
+            "de": "Fortsetzen"
+          },
+          "en": "Lets an answer that was cut off go on where it stopped. The rest is added to the same message.",
+          "de": "Lässt eine abgebrochene Antwort dort weitergehen, wo sie aufgehört hat. Der Rest kommt in dieselbe Nachricht."
+        },
+        {
+          "key": "talk.retryUnanswered",
+          "label": {
+            "en": "Try again",
+            "de": "Erneut versuchen"
+          },
+          "en": "Shown when no answer came to your last message: asks for one without you writing again.",
+          "de": "Steht da, wenn auf deine letzte Nachricht keine Antwort kam: holt sie nach, ohne dass du noch einmal schreibst."
+        },
+        {
+          "key": "chain.announce.button",
+          "label": {
+            "en": "Do it now",
+            "de": "Jetzt ausführen"
+          },
+          "en": "Shown when an answer promises something that did not happen: sends \"Please do that now.\" as your message.",
+          "de": "Steht da, wenn eine Antwort etwas ankündigt, das nicht passiert ist: schickt „Bitte führe das jetzt aus.“ als deine Nachricht."
+        },
+        {
+          "key": "check.offerButton",
+          "label": {
+            "en": "Check on my servers",
+            "de": "Auf meinen Servern prüfen"
+          },
+          "en": "Shown when an answer came from general knowledge although it may concern your servers: asks the assistant, as your message, to look at your machines.",
+          "de": "Steht da, wenn eine Antwort aus allgemeinem Wissen kam, obwohl es um deine Server gehen könnte: bittet den Assistenten in deinem Namen, auf deinen Rechnern nachzusehen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Checking an answer",
+        "de": "Eine Antwort prüfen"
+      },
+      "controls": [
+        {
+          "key": "talk.reviewAsk",
+          "label": {
+            "en": "Check",
+            "de": "Prüfen"
+          },
+          "en": "Has this answer checked: a model reads it again, and where it fits, Research looks up claims or Administration looks at the machines. Every part of the check only reads.",
+          "de": "Lässt diese Antwort prüfen: Ein Modell liest sie noch einmal, und wo es passt, schlägt die Recherche Behauptungen nach oder die Verwaltung sieht auf den Rechnern nach. Jeder Teil der Prüfung liest nur."
+        },
+        {
+          "key": "talk.evidence.open",
+          "label": {
+            "en": "Show the sources of this answer",
+            "de": "Quellen dieser Antwort anzeigen"
+          },
+          "en": "Unfolds what the answer rests on and what the second look said about it. A mark stands there only when there is something to say.",
+          "de": "Klappt auf, worauf sich die Antwort stützt und was die Zweitprüfung dazu gesagt hat. Die Marke steht nur da, wenn es etwas zu sagen gibt."
+        },
+        {
+          "key": "review.ok",
+          "label": {
+            "en": "Seen",
+            "de": "Gesehen"
+          },
+          "en": "Marks the finding of the second look as read. The finding and the answer stay as they are.",
+          "de": "Merkt sich, dass du den Befund der Nachprüfung gesehen hast. Der Befund und die Antwort bleiben, wie sie sind."
+        },
+        {
+          "key": "check.openTask",
+          "label": {
+            "en": "Open the check in the tasks",
+            "de": "Die Prüfung bei den Aufgaben öffnen"
+          },
+          "en": "Opens the server check as a task, with every step and all of its evidence.",
+          "de": "Öffnet die Server-Prüfung als Aufgabe, mit jedem Schritt und allen Belegen."
+        },
+        {
+          "key": "report.copy",
+          "label": {
+            "en": "Copy report",
+            "de": "Bericht kopieren"
+          },
+          "en": "Copies the whole report as text, with its evidence, also when it is folded.",
+          "de": "Kopiert den ganzen Bericht als Text, samt Belegen, auch wenn er eingeklappt ist."
+        },
+        {
+          "key": "report.showEvidence",
+          "label": {
+            "en": "Show evidence {{ref}}",
+            "de": "Beleg {{ref}} zeigen"
+          },
+          "en": "Unfolds the evidence behind this one statement: which tool was asked on which machine, and what came back.",
+          "de": "Klappt den Beleg zu dieser einen Aussage auf: welches Werkzeug auf welchem Rechner gefragt wurde und was zurückkam."
+        },
+        {
+          "key": "talk.moreActions",
+          "label": {
+            "en": "More for this message",
+            "de": "Mehr zu dieser Nachricht"
+          },
+          "en": "Shows what else you can do with this message, for example copy a reference to it or have Development look at how it came about.",
+          "de": "Zeigt, was du mit dieser Nachricht noch tun kannst, zum Beispiel eine Referenz kopieren oder in der Entwicklung nachsehen lassen, wie sie zustande kam."
+        },
+        {
+          "key": "talk.reference",
+          "label": {
+            "en": "Copy reference",
+            "de": "Referenz kopieren"
+          },
+          "en": "Copies a reference to this message. Pasted into a chat in Development, it lets the assistant there read how the message was handled.",
+          "de": "Kopiert eine Referenz auf diese Nachricht. In einen Chat der Entwicklung eingefügt, kann der Assistent dort nachlesen, wie sie verarbeitet wurde."
+        },
+        {
+          "key": "talk.investigate",
+          "label": {
+            "en": "Look at this in Development",
+            "de": "In Entwicklung untersuchen"
+          },
+          "en": "Opens a chat in Development with a question about this message already in the input. It goes out only when you send it.",
+          "de": "Öffnet einen Chat in der Entwicklung; die Frage zu dieser Nachricht steht dort schon im Eingabefeld. Sie geht erst raus, wenn du sie abschickst."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "While a check runs",
+        "de": "Während eine Prüfung läuft"
+      },
+      "controls": [
+        {
+          "key": "chain.control.pause",
+          "label": {
+            "en": "Pause",
+            "de": "Pause"
+          },
+          "en": "Holds the running check before its next step. After a quarter of an hour it goes on by itself.",
+          "de": "Hält die laufende Prüfung vor ihrem nächsten Schritt an. Nach einer Viertelstunde läuft sie von selbst weiter."
+        },
+        {
+          "key": "chain.control.resume",
+          "label": {
+            "en": "Resume",
+            "de": "Fortsetzen"
+          },
+          "en": "Lets the paused check go on.",
+          "de": "Lässt die angehaltene Prüfung weiterlaufen."
+        },
+        {
+          "key": "chain.control.noteLabel",
+          "label": {
+            "en": "Note for the running check",
+            "de": "Hinweis für die laufende Prüfung"
+          },
+          "en": "A hint for the running check, up to 500 characters, for example where to look first. It gives the check no further rights.",
+          "de": "Ein Hinweis für die laufende Prüfung, höchstens 500 Zeichen, zum Beispiel, wo sie zuerst nachsehen soll. Mehr Rechte bekommt sie dadurch nicht."
+        },
+        {
+          "key": "chain.control.send",
+          "label": {
+            "en": "Send note",
+            "de": "Hinweis senden"
+          },
+          "en": "Hands your note to the running check, which reads it before its next step.",
+          "de": "Gibt deinen Hinweis an die laufende Prüfung; sie liest ihn vor ihrem nächsten Schritt."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "The conversation",
+        "de": "Das Gespräch"
+      },
+      "picture": {
+        "name": "options",
+        "shows": {
+          "en": "The options of a conversation: quality, internet and export.",
+          "de": "Die Optionen eines Gesprächs: Qualität, Internet und Export."
+        }
+      },
+      "controls": [
+        {
+          "key": "openChats.pin",
+          "label": {
+            "en": "Keep open",
+            "de": "Offen halten"
+          },
+          "en": "Keeps the conversation among the open ones until you unpin it or mark it done. Without that it leaves the list a day after its last message.",
+          "de": "Hält das Gespräch bei den offenen, bis du es löst oder als erledigt markierst. Sonst verschwindet es einen Tag nach der letzten Nachricht aus der Liste."
+        },
+        {
+          "key": "openChats.unpin",
+          "label": {
+            "en": "Unpin",
+            "de": "Lösen"
+          },
+          "en": "No longer keeps the conversation open: it leaves the list by itself a day after its last message.",
+          "de": "Hält das Gespräch nicht länger offen: Es verschwindet einen Tag nach der letzten Nachricht von selbst aus der Liste."
+        },
+        {
+          "key": "openChats.done",
+          "label": {
+            "en": "Done",
+            "de": "Erledigt"
+          },
+          "en": "Takes the conversation off the list of open ones. Nothing is deleted: it stays in the archive, and a new message brings it back.",
+          "de": "Nimmt das Gespräch aus der Liste der offenen. Gelöscht wird nichts: Es bleibt im Archiv, und eine neue Nachricht holt es zurück."
+        },
+        {
+          "key": "chatOrigin.toolsButton",
+          "label": {
+            "en": "Tools",
+            "de": "Werkzeuge"
+          },
+          "en": "Lists which groups of tools the assistant may use in this conversation. It changes nothing.",
+          "de": "Zeigt, welche Gruppen von Werkzeugen der Assistent in diesem Gespräch nutzen darf. Ändern lässt sich hier nichts."
+        },
+        {
+          "key": "quality.label",
+          "label": {
+            "en": "Quality",
+            "de": "Qualität"
+          },
+          "en": "How much effort the answers of this conversation get: \"Fast\" takes only a few steps, \"Thorough\" takes more and has its answers read a second time.",
+          "de": "Wie viel Mühe sich der Assistent in diesem Gespräch gibt: „Schnell“ macht nur wenige Schritte, „Gründlich“ macht mehr und lässt die Antworten ein zweites Mal lesen."
+        },
+        {
+          "key": "internet.label",
+          "label": {
+            "en": "Internet",
+            "de": "Internet"
+          },
+          "en": "Lets the assistant search the web and read public pages in this conversation, or not. It cannot be switched on while no node is released for web search.",
+          "de": "Erlaubt dem Assistenten in diesem Gespräch, im Web zu suchen und öffentliche Seiten zu lesen, oder verbietet es. Einschalten geht nur, wenn ein Node für die Websuche freigegeben ist."
+        },
+        {
+          "key": "talk.newSection",
+          "label": {
+            "en": "New section",
+            "de": "Neuer Abschnitt"
+          },
+          "en": "Your next message starts a new chat that continues this one. The assistant gets a summary instead of the whole text; nothing is deleted.",
+          "de": "Deine nächste Nachricht beginnt einen neuen Chat, der diesen fortsetzt. Der Assistent bekommt eine Zusammenfassung statt des ganzen Textes; gelöscht wird nichts."
+        },
+        {
+          "key": "talk.sectionCancel",
+          "label": {
+            "en": "Cancel",
+            "de": "Abbrechen"
+          },
+          "en": "Takes back the new section you asked for: your next message stays in this chat.",
+          "de": "Nimmt den gewünschten neuen Abschnitt zurück: Deine nächste Nachricht bleibt in diesem Chat."
+        },
+        {
+          "key": "talk.showEarlier",
+          "label": {
+            "en": "Show earlier sections",
+            "de": "Frühere Abschnitte anzeigen"
+          },
+          "en": "Shows the chats this one continues above it, the last eight at most.",
+          "de": "Zeigt darüber die Chats, die dieser fortsetzt, höchstens die letzten acht."
+        },
+        {
+          "key": "export.copy",
+          "label": {
+            "en": "Copy as Markdown",
+            "de": "Als Markdown kopieren"
+          },
+          "en": "Copies this chat as Markdown. Pictures, the steps of the checks and earlier sections are not in it.",
+          "de": "Kopiert diesen Chat als Markdown. Bilder, die Schritte der Prüfungen und frühere Abschnitte sind nicht dabei."
+        },
+        {
+          "key": "export.download",
+          "label": {
+            "en": "Download .md",
+            "de": ".md herunterladen"
+          },
+          "en": "Saves this chat as a Markdown file on your computer. Pictures, the steps of the checks and earlier sections are not in it.",
+          "de": "Speichert diesen Chat als Markdown-Datei auf deinem Rechner. Bilder, die Schritte der Prüfungen und frühere Abschnitte sind nicht dabei."
+        },
+        {
+          "key": "chat.handover",
+          "label": {
+            "en": "Hand over",
+            "de": "Übergeben"
+          },
+          "en": "Opens the hand-overs, where you pass a question from this application on to another one. Nothing is sent by the click.",
+          "de": "Öffnet die Übergaben; dort gibst du eine Frage aus dieser Anwendung an eine andere weiter. Der Klick selbst schickt nichts ab."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Filing in a case",
+        "de": "In einer Akte ablegen"
+      },
+      "controls": [
+        {
+          "key": "akten.fileHere",
+          "label": {
+            "en": "File here",
+            "de": "Hier ablegen"
+          },
+          "en": "Files this question and its answer in the suggested place, with an order that came from it. Without your click Topcoat may do so by itself within a day, or choose another place.",
+          "de": "Legt diese Frage und ihre Antwort am vorgeschlagenen Ort ab, samt einem Auftrag, der daraus entstanden ist. Ohne deinen Klick kann Topcoat das innerhalb eines Tages selbst tun oder einen anderen Ort wählen."
+        },
+        {
+          "key": "akten.otherAkte",
+          "label": {
+            "en": "Somewhere else…",
+            "de": "Woanders …"
+          },
+          "en": "Lets you choose another place than the suggested one.",
+          "de": "Lässt dich einen anderen Ort wählen als den vorgeschlagenen."
+        },
+        {
+          "key": "akten.file",
+          "label": {
+            "en": "File…",
+            "de": "Ablegen …"
+          },
+          "en": "Lets you choose the case for a question and answer that are filed nowhere yet.",
+          "de": "Lässt dich die Akte für eine Frage und Antwort wählen, die noch nirgends abgelegt sind."
+        },
+        {
+          "key": "akten.refile",
+          "label": {
+            "en": "File elsewhere",
+            "de": "Anders ablegen"
+          },
+          "en": "Lets you choose another place for this question and answer, or none.",
+          "de": "Lässt dich für diese Frage und Antwort einen anderen Ort wählen, oder gar keinen."
+        },
+        {
+          "key": "akten.choose",
+          "label": {
+            "en": "Choose a place",
+            "de": "Ort wählen"
+          },
+          "en": "The places to file in: your areas and open cases. A click on one files at once; \"Nowhere\" takes the filing back.",
+          "de": "Die Orte zum Ablegen: deine Ablagen und offenen Akten. Die Auswahl legt sofort ab; „Nirgends“ nimmt das Ablegen zurück."
+        },
+        {
+          "key": "akten.undo",
+          "label": {
+            "en": "Undo",
+            "de": "Rückgängig"
+          },
+          "en": "Shown when Topcoat filed this by itself: takes it out of the case again. An order that came from it then stands under \"Not assigned\".",
+          "de": "Steht da, wenn Topcoat das von selbst abgelegt hat: nimmt es wieder aus der Akte. Ein Auftrag daraus steht danach unter „Nicht zugeordnet“."
+        },
+        {
+          "key": "akten.create",
+          "label": {
+            "en": "Create",
+            "de": "Anlegen"
+          },
+          "en": "Creates the proposed case and files this question and answer in it.",
+          "de": "Legt die vorgeschlagene Akte an und diese Frage samt Antwort darin ab."
+        },
+        {
+          "key": "akten.notNow",
+          "label": {
+            "en": "Not now",
+            "de": "Nicht jetzt"
+          },
+          "en": "Creates no case. If the card names an area (\"Ablage\"), the question and answer are filed there instead.",
+          "de": "Legt keine Akte an. Steht auf der Karte eine Ablage, kommen Frage und Antwort stattdessen dorthin."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Work that came out of the chat",
+        "de": "Arbeit, die aus dem Chat entstanden ist"
+      },
+      "controls": [
+        {
+          "key": "handoff.open",
+          "label": {
+            "en": "Open task",
+            "de": "Aufgabe öffnen"
+          },
+          "en": "Opens the task your request became. It starts by itself as soon as a node is free.",
+          "de": "Öffnet die Aufgabe, die aus deiner Bitte geworden ist. Sie startet von selbst, sobald ein Node frei ist."
+        },
+        {
+          "key": "workCard.retry",
+          "label": {
+            "en": "Try again",
+            "de": "Noch einmal versuchen"
+          },
+          "en": "Starts an order that failed once more, from the beginning. Its card in the chat shows how it goes.",
+          "de": "Startet einen gescheiterten Auftrag noch einmal, von vorn. Seine Karte im Chat zeigt, wie es läuft."
+        },
+        {
+          "key": "researchOffer.start",
+          "label": {
+            "en": "Start as research",
+            "de": "Als Recherche starten"
+          },
+          "en": "Starts a research of its own on your question. Its progress stands in this chat, the report goes to Results.",
+          "de": "Startet eine eigene Recherche zu deiner Frage. Der Fortschritt steht in diesem Chat, der Bericht kommt in die Ergebnisse."
+        },
+        {
+          "key": "changes.applyAll",
+          "label": {
+            "en": "Apply all ({{count}})",
+            "de": "Alle übernehmen ({{count}})"
+          },
+          "en": "Applies every new entry of this group that still waits, each on its own: one that fails does not take the others back.",
+          "de": "Übernimmt alle neuen Einträge dieser Gruppe, die noch warten, jeden für sich: Scheitert einer, nimmt das die anderen nicht zurück."
+        },
+        {
+          "key": "changes.refuseAll",
+          "label": {
+            "en": "Discard all",
+            "de": "Alle verwerfen"
+          },
+          "en": "Drops every new entry of this group that still waits. What you have already applied stays.",
+          "de": "Verwirft alle neuen Einträge dieser Gruppe, die noch warten. Was du schon übernommen hast, bleibt."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "What the assistant noted",
+        "de": "Was sich der Assistent gemerkt hat"
+      },
+      "controls": [
+        {
+          "key": "memory.undo",
+          "label": {
+            "en": "Undo",
+            "de": "Rückgängig"
+          },
+          "en": "Takes back what the assistant just changed in its memory: a new note is deleted, and one it replaced or withdrew counts again.",
+          "de": "Nimmt zurück, was der Assistent gerade an seinem Gedächtnis geändert hat: Eine neue Notiz wird gelöscht, eine ersetzte oder zurückgezogene gilt wieder."
+        },
+        {
+          "key": "memory.decide",
+          "label": {
+            "en": "Decide in Memory",
+            "de": "Im Gedächtnis entscheiden"
+          },
+          "en": "Opens the memory, where you say which of two notes that contradict each other is right.",
+          "de": "Öffnet das Gedächtnis; dort sagst du, welche von zwei Notizen stimmt, die sich widersprechen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Problems and further versions",
+        "de": "Probleme und weitere Fassungen"
+      },
+      "controls": [
+        {
+          "key": "issues.text",
+          "label": {
+            "en": "The problem",
+            "de": "Das Problem"
+          },
+          "en": "What is wrong, in your words, up to 4000 characters. You can trim it before you file it as an issue.",
+          "de": "Was nicht stimmt, in deinen Worten, höchstens 4000 Zeichen. Du kannst den Text kürzen, bevor du ihn als Issue anlegst."
+        },
+        {
+          "key": "issues.file",
+          "label": {
+            "en": "File as issue",
+            "de": "Als Issue anlegen"
+          },
+          "en": "Files the problem as an issue. The hub adds the time, its version, the nodes and its recent warnings. Nothing is examined yet.",
+          "de": "Legt das Problem als Issue an. Der Hub hängt die Zeit, seinen Stand, die Nodes und seine letzten Warnungen an. Untersucht wird dabei noch nichts."
+        },
+        {
+          "key": "issues.open",
+          "label": {
+            "en": "Open",
+            "de": "Öffnen"
+          },
+          "en": "Opens the issue that was just filed, in the case it was filed in.",
+          "de": "Öffnet das eben angelegte Issue in der Akte, in der es liegt."
+        },
+        {
+          "key": "issues.undo",
+          "label": {
+            "en": "Undo",
+            "de": "Rückgängig"
+          },
+          "en": "Moves the issue that was just filed to the trash.",
+          "de": "Legt das eben angelegte Issue in den Papierkorb."
+        },
+        {
+          "key": "iterations.feedback",
+          "label": {
+            "en": "Feedback for the next iteration",
+            "de": "Rückmeldung für die nächste Iteration"
+          },
+          "en": "What the next version of the task's result should do differently, up to 4000 characters. Your message stands here already.",
+          "de": "Was die nächste Fassung des Ergebnisses anders machen soll, höchstens 4000 Zeichen. Deine Nachricht steht hier schon."
+        },
+        {
+          "key": "iterations.keep",
+          "label": {
+            "en": "Keep the feedback as a requirement",
+            "de": "Rückmeldung als Vorgabe behalten"
+          },
+          "en": "Makes your feedback a requirement that every later version of this task has to keep, too.",
+          "de": "Macht aus deiner Rückmeldung eine Vorgabe, an die sich auch jede spätere Fassung dieser Aufgabe halten muss."
+        },
+        {
+          "key": "iterations.offerStart",
+          "label": {
+            "en": "Start iteration",
+            "de": "Iteration starten"
+          },
+          "en": "Starts the next version of the task's result, which builds on the version the card names, if it names one.",
+          "de": "Startet die nächste Fassung des Ergebnisses; sie baut auf der auf, die auf der Karte steht, wenn dort eine steht."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Sending a code change out",
+        "de": "Eine Änderung am Code hinausschicken"
+      },
+      "controls": [
+        {
+          "key": "report.pushChange",
+          "label": {
+            "en": "Review and push the change in {{name}}",
+            "de": "Änderung in {{name}} prüfen und pushen"
+          },
+          "en": "Unfolds the way to push what the check changed in the workshop's copy of this repository. Admins only.",
+          "de": "Klappt den Weg auf, um zu pushen, was die Prüfung in der Werkstatt-Kopie dieses Repositorys geändert hat. Nur für Admins."
+        },
+        {
+          "key": "repos.pushMessage",
+          "label": {
+            "en": "Commit message",
+            "de": "Commit-Nachricht"
+          },
+          "en": "The message of the commit, from 3 to 2000 characters.",
+          "de": "Die Nachricht des Commits, 3 bis 2000 Zeichen."
+        },
+        {
+          "key": "repos.pushShow",
+          "label": {
+            "en": "Show the change",
+            "de": "Änderung zeigen"
+          },
+          "en": "Shows the workshop's change on a card. Only \"Run\" on that card pushes it, to a branch of its own and never to the default branch.",
+          "de": "Zeigt die Änderung der Werkstatt auf einer Karte. Erst „Ausführen“ auf dieser Karte pusht sie, auf einen eigenen Branch und nie auf den Standard-Branch."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "talk.send": "obvious",
+    "talk.copied": "obvious",
+    "talk.reviewAsked": "obvious",
+    "talk.jump": "obvious",
+    "talk.evidence.memory": "obvious",
+    "memory.open": "obvious",
+    "images.open": "obvious",
+    "images.close": "obvious",
+    "images.remove": "obvious",
+    "report.collapse": "obvious",
+    "report.expand": "obvious",
+    "chain.showLess": "obvious",
+    "chain.showAll": "obvious",
+    "header.library": "obvious",
+    "internet.on": "obvious",
+    "internet.off": "obvious",
+    "akten.cancel": "obvious",
+    "changes.more": "obvious",
+    "chat.copied": "obvious",
+    "openPlace.again": "obvious",
+    "openPlace.againSettings": "obvious",
+    "proposal.running": "obvious",
+    "sheetChange.applying": "obvious",
+    "changes.apply": "elsewhere",
+    "changes.batch.start": "elsewhere",
+    "changes.refuse": "elsewhere",
+    "folderRelease.end": "elsewhere",
+    "folderRelease.release": "elsewhere",
+    "guide.showMe": "elsewhere",
+    "guide.skip": "elsewhere",
+    "guide.stop": "elsewhere",
+    "openPlace.open": "elsewhere",
+    "openPlace.openSettings": "elsewhere",
+    "project.applySelected": "elsewhere",
+    "project.refuseSet": "elsewhere",
+    "proposal.refuse": "elsewhere",
+    "proposal.run": "elsewhere",
+    "sheetChange.apply": "elsewhere",
+    "sheetChange.look": "elsewhere",
+    "sheetChange.openHistory": "elsewhere",
+    "sheetScope.give": "elsewhere",
+    "sheetScope.undo": "elsewhere"
+  }
+}

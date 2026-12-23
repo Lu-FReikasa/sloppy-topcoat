@@ -1,5 +1,6 @@
 // The pictures of the handbook pages: how each one is reached, and which state of a window it shows.
 import { createHash } from "node:crypto";
+import { CHAT_ID } from "./handbook-chat.mjs";
 import { SHEET_ID } from "./handbook-data.mjs";
 import { REPORT_ID, WIKI_ID } from "./handbook-documents.mjs";
 import { TASK_ID } from "./handbook-start.mjs";
@@ -19,6 +20,12 @@ export const SHOTS = {
   "page.running": { running: { href: "#/v/running", ready: ".home-list" } },
   "page.handovers": { list: { href: "#/v/handovers", ready: "[data-testid=handover]" } },
   "page.tasks": { task: { href: `#/tasks/${TASK_ID}`, ready: ".findings" } },
+  "page.chat": {
+    chat: { href: `#/chat/${CHAT_ID}`, ready: "[data-testid=akten-chip]" },
+    options: { href: `#/chat/${CHAT_ID}`, click: ["[data-testid=talk-options] summary"], ready: ".talk-options-panel" },
+  },
+  "page.incognito": { tab: { href: "#/v/incognito", click: [".incognito-tabs button"], ready: ".incognito-messages .talk-assistant" } },
+  "page.voice": { talk: { href: "#/v/voice", click: [".voice-list button"], ready: ".voice-line" } },
   "page.sheets": {
     library: { href: "#/v/sheets", ready: "[data-testid=sheets-list]" },
     new: { href: "#/v/sheets", press: [["button", "sheets.new.open"]], ready: "[role=dialog]" },

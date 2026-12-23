@@ -1,7 +1,8 @@
 // What the pictures of the handbook pages show: an invented person's sheets, in the language of the
-// picture, and their documents (handbook-documents.mjs). Everything else comes from the pictures of
-// README.md (readme-data.mjs).
+// picture, their documents (handbook-documents.mjs), conversations (handbook-chat.mjs) and what waits
+// and runs (handbook-start.mjs). Everything else comes from the pictures of README.md (readme-data.mjs).
 import { fakeAnswer } from "./census-data.mjs";
+import { chatIn } from "./handbook-chat.mjs";
 import { documentsIn } from "./handbook-documents.mjs";
 import { startIn } from "./handbook-start.mjs";
 import { readmeAnswer } from "./readme-data.mjs";
@@ -73,11 +74,11 @@ function sheetsIn(lang) {
     },
   };
 }
-const DATA = Object.fromEntries(["en", "de"].map((lang) => [lang, { ...sheetsIn(lang), ...documentsIn(lang), ...startIn(lang, readmeAnswer("/api/conversations", {})) }]));
+const DATA = Object.fromEntries(["en", "de"].map((lang) => [lang, { ...sheetsIn(lang), ...documentsIn(lang), ...startIn(lang, readmeAnswer("/api/conversations", {})), ...chatIn(lang) }]));
 
-/** The answer to a GET of the GUI in one language. */
-export function handbookAnswer(path, { lang, look, desktop }) {
+/** The answer to a GET of the GUI in one language; `search`: the query, where an answer depends on it. */
+export function handbookAnswer(path, { lang, look, desktop, search = "" }) {
   if (path === "/api/me") return { ...readmeAnswer(path, { look, desktop }), language: lang };
   if (path.startsWith("/api/handbook")) return fakeAnswer(path, { lang, look });
-  return DATA[lang][path] ?? readmeAnswer(path, { look, desktop });
+  return DATA[lang][path + search] ?? DATA[lang][path] ?? readmeAnswer(path, { look, desktop });
 }
