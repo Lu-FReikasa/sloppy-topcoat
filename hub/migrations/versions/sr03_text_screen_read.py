@@ -1,7 +1,7 @@
 """a sheet's version and a knowledge base page's version carry the screen-read mark (D131)
 
 Revision ID: sr03_text_screen_read
-Revises: ui10_seven_areas
+Revises: rp10_reports_asked
 Create Date: 2026-12-23
 
 Adds ``sheet_versions.screen_read`` and ``kb_page_versions.screen_read``: a version written by a
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "sr03_text_screen_read"
-down_revision: str | None = "ui10_seven_areas"
+down_revision: str | None = "rp10_reports_asked"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
