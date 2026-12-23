@@ -4334,6 +4334,7 @@
   "wiki": {
     "title": "Handbook",
     "empty": "The wiki has no pages yet. A case's document becomes a page with \"Take into the wiki\".",
+    "back": "All pages",
     "pick": "Pick a page on the left.",
     "tree": "Pages",
     "version": "Version {{n}}",
