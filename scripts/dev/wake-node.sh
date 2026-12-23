@@ -10,7 +10,13 @@ set -euo pipefail
 host="$1"
 node="${2:-}"
 ssh -o ConnectTimeout=5 -o BatchMode=yes "$host" true 2>/dev/null && exit 0
+# a caller that only read hosts.env does not hand its values on to this process: without the hub's
+# address the script waited its three minutes and woke nothing (2026-12-23)
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC1091
+if [ -z "${TOPCOAT_OVERLAY_HOST:-}" ] && [ -f "$root/.dev/hosts.env" ]; then . "$root/.dev/hosts.env"; fi
 hubhost="${TOPCOAT_OVERLAY_HOST:-}"
+[ -n "$node" ] && [ -n "$hubhost" ] || echo "no node name or hub address: only waiting for $host" >&2
 rdir="${TOPCOAT_OVERLAY_DIR:-topcoat}"
 # The hub still counts a machine that just suspended as connected for about a minute and answers
 # 409 already_online: ask again every 30 seconds while waiting.
