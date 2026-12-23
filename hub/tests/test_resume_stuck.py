@@ -15,6 +15,8 @@ from topcoat_hub.akten import TurnFilings
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.models import DEV_ADMIN_ID, AgentTask, Project, ProjectNode
 from topcoat_hub.project_events import Actor
+from topcoat_hub.project_messages import RETRIED_KEY
+from topcoat_hub.project_runs import RunStore
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.resume_stuck import StuckTaskResumer
 
@@ -185,3 +187,27 @@ async def test_the_note_names_a_confidential_akte_and_nothing_of_it(client: Test
     items = client.get("/api/inbox", headers=AUTH).json()["items"]
     (item,) = [i for i in items if i["kind"] == "tasks_resumed"]
     assert sorted(item["summary"].split("; ")) == ["Doctor"] * 3 + ["check the containers"]
+
+
+async def test_the_note_tells_an_earlier_try_with_its_akte(client: TestClient) -> None:
+    """A node and a message name their last try; one before it may be the one that goes on."""
+    sm = client.app.state.sessionmaker
+    store = ProjectStore(sm).with_actor(Actor("person"))
+    project = await store.create_project(DEV_ADMIN_ID, title="Doctor")
+    node = await store.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Blood")
+    order = await store.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Order")
+    first, again, of_order = (task(f"blood test {i}") for i in range(3))
+    runs = RunStore(sm, Actor("person"))
+    for run in (first, again):
+        await runs.set_run(DEV_ADMIN_ID, node.id, status="in_progress", task_id=run)
+    async with sm() as db:
+        (await db.get(Project, project.id)).confidential = True
+        (await db.get(AgentTask, first)).origin = "batch"
+        request = "[request from assistant in the project Doctor]\n\nblood test"
+        (await db.get(AgentTask, of_order)).prompt = request
+        (await db.get(ProjectNode, order.id)).stats = {RETRIED_KEY: {"manual": [str(of_order)]}}
+        await db.commit()
+    assert await resumer(client, StubAgents()).handle(*online("n1")) == 3
+    items = client.get("/api/inbox", headers=AUTH).json()["items"]
+    (item,) = [i for i in items if i["kind"] == "tasks_resumed"]
+    assert item["summary"] == "Doctor; Doctor; Doctor"

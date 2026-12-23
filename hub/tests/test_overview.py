@@ -48,6 +48,7 @@ from topcoat_hub.project_runs import RunStore
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.project_tools import PROPOSE, READ_ONLY, SPECS, ProjectTools
 from topcoat_hub.proposals import MANUAL_CAPABILITIES
+from topcoat_hub.review_store import ReviewStore
 
 SONG = "{title: Hold the Line}\n[Am]one\ntwo\nthree\nfour\n"
 # where a kind stands when it is not under "waiting"
@@ -694,6 +695,34 @@ async def test_an_action_of_a_filed_turn_is_told_with_its_akte(
     entry = waits(client, "proposal", action)
     assert entry["title"] == "Heat pump: something waits for you in this confidential case"
     assert entry["summary"] == ""
+
+
+async def test_a_mistake_in_a_filed_answer_is_told_with_its_akte(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    sm = client.app.state.sessionmaker
+    async with sm() as db:
+        chats = ChatStore(db, DEV_ADMIN_ID)
+        chat = (await chats.create_conversation("Pumps", application="chat")).id
+        answer = (await chats.add_message(chat, "assistant", "It needs 9 kW")).id
+        await ReviewStore(db, DEV_ADMIN_ID).add(
+            chat, answer, "error", [{"claim": "It needs 9 kW"}], (None, None), (None, None)
+        )
+        await db.commit()
+
+    def summary() -> str:
+        [notice] = look(client)["notices"]
+        assert notice["title"] == "A second look found a mistake in an answer"
+        return notice["summary"]
+
+    await TurnFilings(sm).file(DEV_ADMIN_ID, chat, answer, project.id)
+    assert summary() == "It needs 9 kW"
+    await _confide(client, project.id)
+    assert summary() == "Heat pump"
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
+    assert summary() == ""
 
 
 async def test_nothing_of_a_deleted_akte_waits(client: TestClient, store: ProjectStore) -> None:

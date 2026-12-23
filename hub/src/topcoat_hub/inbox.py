@@ -53,6 +53,7 @@ RECENT_TASKS = timedelta(days=14)
 # every task of the two weeks before it at once
 TASKS_TOLD_SINCE = datetime(2026, 12, 22, 20, 0, tzinfo=UTC)
 TASKS_SHOWN = 60
+BATCH_ORIGIN = "batch"  # a run of a task of an Akte (agent_service.ORIGIN_BATCH)
 TASK_KINDS = ("task_failed", "task_done")
 # a mistake the second look found is worth an item while it is fresh (2026-11-13: the inbox held
 # 150 notes of the second look, most about answers of days ago)
@@ -484,18 +485,24 @@ async def sources(
         {r.conversation_id for r in reviews}
         | {t.conversation_id for t in task_rows if t.conversation_id},
     )
+    filed = await _filed_in(db, user_id, {r.message_id for r in reviews})
     fresh = _now() - RECENT_REVIEWS
     for r in reviews:
         # only a fresh mistake makes an item; a note is shown at the answer (RETIRED_KINDS)
         if r.verdict != "error" or (r.created_at is not None and r.created_at < fresh):
             continue
         finding = (r.findings or [{}])[0] if r.findings else {}
+        claim = str(finding.get("claim") or "")
+        if r.message_id in filed:
+            akte = filed[r.message_id]
+            if akte is None or akte.confidential:  # told by the Akte's title only (D65)
+                claim = akte.title if akte is not None else ""
         c = Candidate(
             "review_error",
             "chat_review",
             str(r.id),
             "A second look found a mistake",
-            str(finding.get("claim") or "")[:300],
+            claim[:300],
             application=apps.get(r.conversation_id, DEFAULT_APPLICATION),
             urgent=False,
             ref={"module": "page.chat", "props": {"id": str(r.conversation_id)}},
@@ -574,6 +581,25 @@ async def _own_tasks(db: AsyncSession, user_id: uuid.UUID) -> list[AgentTask]:
     return own[:TASKS_SHOWN]
 
 
+async def _filed_in(
+    db: AsyncSession, user_id: uuid.UUID, message_ids: set[int]
+) -> dict[int, Project | None]:
+    """The Akte each of these answers is filed in, for the filed ones; None for one that was
+    deleted for good."""
+    if not message_ids:
+        return {}
+    rows = await db.execute(
+        select(TurnFiling.message_id, Project)
+        .outerjoin(Project, and_(Project.id == TurnFiling.project_id, Project.user_id == user_id))
+        .where(
+            TurnFiling.user_id == user_id,
+            TurnFiling.state == "filed",
+            TurnFiling.message_id.in_(message_ids),
+        )
+    )
+    return {message: akte for message, akte in rows.all()}
+
+
 def _run_akte(task: AgentTask) -> uuid.UUID | None:
     """The Akte a run was started on (``agent_service.start``, ``project_scope``)."""
     try:
@@ -631,8 +657,9 @@ async def akten_of(
     db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[AgentTask]
 ) -> dict[uuid.UUID, Project]:
     """The Akte each task belongs to, whatever ties them: a node or message of the Akte, the page a
-    run was started on, or the turn that handed the task on (:func:`_task_akten`). A check belongs
-    where its coordinator does. Of several Akten a confidential one counts."""
+    run was started on, or the turn that handed the task on (:func:`_task_akten`). An earlier try
+    belongs where its node or message lies, a check where its coordinator does. Of several Akten a
+    confidential one counts."""
     known = {t.id: t for t in tasks}
     if above := {t.parent_id for t in tasks if t.parent_id is not None} - known.keys():
         parents = await db.scalars(
@@ -656,6 +683,7 @@ async def akten_of(
     for task, akte in nodes.all():
         if task is not None and (akte.confidential or not _is_confidential(found.get(task))):
             found[task] = akte
+    found |= await _earlier_tries(db, user_id, [t for t in known.values() if t.id not in found])
     out = {}
     for t in tasks:
         own, above_it = found.get(t.id), found.get(t.parent_id) if t.parent_id else None
@@ -663,6 +691,47 @@ async def akten_of(
         if told is not None:
             out[t.id] = told
     return out
+
+
+async def _earlier_tries(
+    db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[AgentTask]
+) -> dict[uuid.UUID, Project]:
+    """The Akte of tasks whose node or message was started again: it names its last try only. A run
+    before it stands in the Akte's lines, an order's in the message's own record."""
+    found: dict[uuid.UUID, Project] = {}
+    if runs := [str(t.id) for t in tasks if t.origin == BATCH_ORIGIN]:
+        task_of_line = ProjectEvent.payload["task_id"].astext
+        lines = await db.execute(
+            select(task_of_line, Project)
+            .outerjoin(ProjectNode, ProjectNode.id == ProjectEvent.node_id)
+            # a node that moved: the Akte it lies in now
+            .join(
+                Project,
+                Project.id == func.coalesce(ProjectNode.project_id, ProjectEvent.project_id),
+            )
+            .where(
+                ProjectEvent.user_id == user_id,
+                Project.user_id == user_id,
+                task_of_line.in_(runs),
+            )
+            .order_by(Project.confidential)
+        )
+        found |= {uuid.UUID(task): akte for task, akte in lines.all()}
+    if orders := {str(t.id): t.id for t in tasks if task_titles.is_request(t.prompt)}:
+        retried = await db.execute(
+            select(ProjectNode.stats[RETRIED_KEY], Project)
+            .join(Project, Project.id == ProjectNode.project_id)
+            .where(
+                ProjectNode.user_id == user_id,
+                Project.user_id == user_id,
+                ProjectNode.stats.has_key(RETRIED_KEY),
+            )
+        )
+        for tries, akte in retried.all():
+            for task in (tries.get("auto"), *tries.get("manual", [])):
+                if task in orders:
+                    found[orders[task]] = akte
+    return found
 
 
 def _is_confidential(akte: Project | None) -> bool:
