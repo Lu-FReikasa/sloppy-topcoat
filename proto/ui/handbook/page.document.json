@@ -1,0 +1,352 @@
+{
+  "view": "page.document",
+  "about": {
+    "en": "One document from the results in a window of its own: the report of a research with its versions and your comments, or the report of a task. Which buttons there are depends on which of the two it is.",
+    "de": "Ein Dokument aus den Ergebnissen in einem eigenen Fenster: der Bericht einer Recherche mit seinen Versionen und deinen Kommentaren oder der Bericht einer Aufgabe. Welche Knöpfe es gibt, hängt davon ab, was von beiden es ist."
+  },
+  "picture": {
+    "name": "report",
+    "shows": {
+      "en": "The report of a research.",
+      "de": "Der Bericht einer Recherche."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Into the handbook",
+        "de": "Ins Handbuch"
+      },
+      "controls": [
+        {
+          "key": "wiki.takeOver",
+          "label": {
+            "en": "Take into the handbook",
+            "de": "Ins Handbuch übernehmen"
+          },
+          "en": "Shows where the current version of the document would go in the handbook, and whether it becomes a new page or a new version of one. Nothing is saved yet.",
+          "de": "Zeigt, wohin die aktuelle Version des Dokuments im Handbuch käme und ob sie eine neue Seite wird oder eine neue Version einer vorhandenen. Gespeichert wird dabei noch nichts."
+        },
+        {
+          "key": "wiki.takeOverConfirm",
+          "label": {
+            "en": "Take over",
+            "de": "Übernehmen"
+          },
+          "en": "Saves the current version of the document as the handbook page named above the button. From then on the assistant can read it there.",
+          "de": "Speichert die aktuelle Version des Dokuments als die Handbuchseite, die über dem Knopf steht. Ab dann kann der Assistent sie dort lesen."
+        },
+        {
+          "key": "wiki.open",
+          "label": {
+            "en": "Open in the handbook",
+            "de": "Im Handbuch öffnen"
+          },
+          "en": "Opens the handbook page the document has just become.",
+          "de": "Öffnet die Handbuchseite, die aus dem Dokument gerade geworden ist."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Check and release a research report",
+        "de": "Einen Recherche-Bericht prüfen und freigeben"
+      },
+      "controls": [
+        {
+          "key": "reports.markReviewed",
+          "label": {
+            "en": "Mark as reviewed",
+            "de": "Als geprüft markieren"
+          },
+          "en": "Marks the draft of a research report as reviewed, once you have read it. A report has to be reviewed before it can be released.",
+          "de": "Markiert den Entwurf eines Recherche-Berichts als geprüft, wenn du ihn gelesen hast. Erst ein geprüfter Bericht lässt sich freigeben."
+        },
+        {
+          "key": "reports.release",
+          "label": {
+            "en": "Release",
+            "de": "Freigeben"
+          },
+          "en": "Releases the reviewed version of the report: it joins your notes, where the assistant finds it for later questions. Only you see it.",
+          "de": "Gibt die geprüfte Version des Berichts frei: Sie kommt zu deinen Notizen, wo der Assistent sie bei späteren Fragen findet. Nur du siehst sie."
+        },
+        {
+          "key": "reports.backToDraft",
+          "label": {
+            "en": "Back to draft",
+            "de": "Zurück zum Entwurf"
+          },
+          "en": "Turns a reviewed report back into a draft. The text does not change.",
+          "de": "Macht aus einem geprüften Bericht wieder einen Entwurf. Der Text ändert sich nicht."
+        },
+        {
+          "key": "reports.withdraw",
+          "label": {
+            "en": "Withdraw the release",
+            "de": "Freigabe zurücknehmen"
+          },
+          "en": "Takes the released version of the report out of your notes again. The report becomes a draft and keeps all its versions.",
+          "de": "Nimmt die freigegebene Version des Berichts wieder aus deinen Notizen. Der Bericht wird zum Entwurf und behält alle Versionen."
+        },
+        {
+          "key": "reports.revise",
+          "label": {
+            "en": "Have it revised",
+            "de": "Überarbeiten lassen"
+          },
+          "en": "Has a new research revise the report by your open comments on the current version, or, without any, where it is weak. A report that ended early is researched anew. The result is a new draft version.",
+          "de": "Startet eine neue Recherche, die den Bericht überarbeitet. Als Auftrag bekommt sie die offenen Kommentare zur aktuellen Version; ohne Kommentare verbessert sie, was schwach ist. Einen Bericht, dessen Recherche vorzeitig endete, recherchiert sie ganz neu. Das Ergebnis wird die nächste Version, als Entwurf."
+        },
+        {
+          "key": "reports.reviseTask",
+          "label": {
+            "en": "Show the task",
+            "de": "Aufgabe ansehen"
+          },
+          "en": "Opens the task that revises the report, so you can see how far it is. The link is there from the start of the revision until you close the document.",
+          "de": "Öffnet die Aufgabe, die den Bericht überarbeitet, damit du siehst, wie weit sie ist. Den Link gibt es ab dem Start der Überarbeitung, bis du das Dokument schließt."
+        },
+        {
+          "key": "reports.delete",
+          "label": {
+            "en": "Delete",
+            "de": "Löschen"
+          },
+          "en": "Deletes the report of a research with all its versions and comments, after asking you. This cannot be undone.",
+          "de": "Löscht den Bericht einer Recherche mit allen Versionen und Kommentaren, nach einer Rückfrage. Das lässt sich nicht rückgängig machen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Save and print",
+        "de": "Sichern und drucken"
+      },
+      "controls": [
+        {
+          "key": "reports.exportHtml",
+          "label": {
+            "en": "Export HTML",
+            "de": "HTML exportieren"
+          },
+          "en": "Downloads the version of the report you are reading as one web page that opens in any browser, also without Topcoat. Of pictures the hub keeps, only the captions are in it.",
+          "de": "Lädt die Version des Berichts, die du gerade liest, als eine Webseite herunter, die sich in jedem Browser öffnet, auch ohne Topcoat. Von Bildern, die der Hub aufbewahrt, steht darin nur die Bildunterschrift."
+        },
+        {
+          "key": "reports.exportMarkdown",
+          "label": {
+            "en": "Export Markdown",
+            "de": "Markdown exportieren"
+          },
+          "en": "Downloads the version of the report you are reading as a Markdown text file, for example for your own notes.",
+          "de": "Lädt die Version des Berichts, die du gerade liest, als Markdown-Textdatei herunter, zum Beispiel für deine eigenen Notizen."
+        },
+        {
+          "key": "reports.print",
+          "label": {
+            "en": "Print / save as PDF",
+            "de": "Drucken / als PDF speichern"
+          },
+          "en": "Opens the version of the report you are reading in a new window and prints it from there, on paper or as a PDF. Of pictures the hub keeps, only the captions are printed.",
+          "de": "Öffnet die Version des Berichts, die du gerade liest, in einem neuen Fenster und startet dort den Druck. Im Druckdialog kannst du sie als PDF speichern. Von Bildern, die der Hub aufbewahrt, wird nur die Bildunterschrift gedruckt."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Versions",
+        "de": "Versionen"
+      },
+      "controls": [
+        {
+          "key": "reports.panel.versions",
+          "label": {
+            "en": "Versions",
+            "de": "Versionen"
+          },
+          "en": "The tab with every version of the report, how each one came about, and a comparison of two of them.",
+          "de": "Der Reiter mit allen Versionen des Berichts, wie jede entstanden ist, und einem Vergleich von zweien."
+        },
+        {
+          "key": "reports.show",
+          "label": {
+            "en": "Show",
+            "de": "Anzeigen"
+          },
+          "en": "Opens this version of the report for reading. The buttons for the status and for a revision are there only while you read the current version.",
+          "de": "Öffnet diese Version des Berichts zum Lesen. Die Knöpfe für den Status und die Überarbeitung gibt es nur, solange du die aktuelle Version liest."
+        },
+        {
+          "key": "reports.showCurrent",
+          "label": {
+            "en": "Show the current version",
+            "de": "Aktuelle Version zeigen"
+          },
+          "en": "Goes from an older version of the report back to the current one.",
+          "de": "Wechselt von einer älteren Version des Berichts zurück zur aktuellen."
+        },
+        {
+          "key": "reports.from",
+          "label": {
+            "en": "From version",
+            "de": "Von Version"
+          },
+          "en": "The version of the report a comparison starts from. The choice is there once there are two versions.",
+          "de": "Die Version des Berichts, von der ein Vergleich ausgeht. Die Auswahl gibt es ab zwei Versionen."
+        },
+        {
+          "key": "reports.to",
+          "label": {
+            "en": "to version",
+            "de": "bis Version"
+          },
+          "en": "The version of the report it is compared with. The choice is there once there are two versions.",
+          "de": "Die Version des Berichts, mit der verglichen wird. Die Auswahl gibt es ab zwei Versionen."
+        },
+        {
+          "key": "reports.compare",
+          "label": {
+            "en": "Compare",
+            "de": "Vergleichen"
+          },
+          "en": "Shows which lines were added and removed between the two chosen versions of the report.",
+          "de": "Zeigt, welche Zeilen zwischen den beiden gewählten Versionen des Berichts dazugekommen und weggefallen sind."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Comments",
+        "de": "Kommentare"
+      },
+      "picture": {
+        "name": "comments",
+        "shows": {
+          "en": "The comments on a report.",
+          "de": "Die Kommentare zu einem Bericht."
+        }
+      },
+      "controls": [
+        {
+          "key": "reports.panel.comments",
+          "label": {
+            "en": "Comments",
+            "de": "Kommentare"
+          },
+          "en": "The tab with your comments on the version of the report you are reading. A revision takes the open comments on the current version as its order.",
+          "de": "Der Reiter mit deinen Kommentaren zu der Version des Berichts, die du gerade liest. Eine Überarbeitung nimmt die offenen Kommentare zur aktuellen Version als Auftrag."
+        },
+        {
+          "key": "reports.anchor",
+          "label": {
+            "en": "Chapter",
+            "de": "Kapitel"
+          },
+          "en": "Which chapter of the report your comment is about, or the whole report.",
+          "de": "Zu welchem Kapitel des Berichts dein Kommentar gehört, oder ob er für den ganzen Bericht gilt."
+        },
+        {
+          "key": "reports.commentText",
+          "label": {
+            "en": "Comment",
+            "de": "Kommentar"
+          },
+          "en": "What is missing, wrong or doubtful in the report, in your own words.",
+          "de": "Was im Bericht fehlt, falsch oder zweifelhaft ist, in deinen Worten."
+        },
+        {
+          "key": "reports.addComment",
+          "label": {
+            "en": "Add comment",
+            "de": "Kommentar hinzufügen"
+          },
+          "en": "Saves your comment on the version of the report you are reading. Nothing is revised until you press \"Have it revised\".",
+          "de": "Speichert deinen Kommentar zu der Version des Berichts, die du gerade liest. Überarbeitet wird erst, wenn du auf „Überarbeiten lassen“ klickst."
+        },
+        {
+          "key": "reports.resolve",
+          "label": {
+            "en": "Mark as done",
+            "de": "Als erledigt markieren"
+          },
+          "en": "Marks a comment as done, so a revision of the report no longer takes it as an order.",
+          "de": "Markiert einen Kommentar als erledigt. Eine Überarbeitung des Berichts nimmt ihn dann nicht mehr als Auftrag."
+        },
+        {
+          "key": "reports.reopen",
+          "label": {
+            "en": "Reopen",
+            "de": "Wieder öffnen"
+          },
+          "en": "Opens a comment that was done again, so the next revision of the report deals with it.",
+          "de": "Öffnet einen erledigten Kommentar wieder. Die nächste Überarbeitung des Berichts nimmt ihn dann als Auftrag."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Where it came from",
+        "de": "Woher es kommt"
+      },
+      "controls": [
+        {
+          "key": "library.task",
+          "label": {
+            "en": "Task",
+            "de": "Aufgabe"
+          },
+          "en": "Opens the task that made the document, with its steps.",
+          "de": "Öffnet die Aufgabe, die das Dokument erzeugt hat, mit ihren Schritten."
+        },
+        {
+          "key": "library.fromChat",
+          "label": {
+            "en": "Handed over in a chat",
+            "de": "In einem Chat abgegeben"
+          },
+          "en": "Opens the conversation in which the document was asked for.",
+          "de": "Öffnet das Gespräch, in dem das Dokument in Auftrag gegeben wurde."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "The report of a task",
+        "de": "Der Bericht einer Aufgabe"
+      },
+      "controls": [
+        {
+          "key": "library.ask",
+          "label": {
+            "en": "Ask about this",
+            "de": "Dazu fragen"
+          },
+          "en": "Starts a new conversation about the report of a task. It opens with the beginning of the report and the request to sum it up in three sentences.",
+          "de": "Beginnt ein neues Gespräch über den Bericht einer Aufgabe. Es startet mit dem Anfang des Berichts und der Bitte, ihn in drei Sätzen zusammenzufassen."
+        },
+        {
+          "key": "library.delete",
+          "label": {
+            "en": "Delete",
+            "de": "Löschen"
+          },
+          "en": "Deletes the report of a task after asking you. The task itself stays; the report cannot be brought back.",
+          "de": "Löscht den Bericht einer Aufgabe nach einer Rückfrage. Die Aufgabe selbst bleibt; der Bericht lässt sich nicht zurückholen."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "wiki.cancel": "obvious",
+    "confirm.yes": "obvious",
+    "confirm.no": "obvious",
+    "reports.panel.document": "obvious",
+    "chat.copied": "obvious",
+    "chat.copyCode": "obvious",
+    "chat.replyOutput": "elsewhere",
+    "themeCard.previewEnd": "elsewhere",
+    "themeCard.preview": "elsewhere",
+    "themeCard.create": "elsewhere"
+  }
+}
