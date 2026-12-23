@@ -38,10 +38,12 @@ from topcoat_hub.inbox import (
     ERROR_KINDS,
     ORDER_KINDS,
     InboxStore,
+    akten_of,
     item_view,
 )
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.models import (
+    AgentTask,
     InboxItem,
     IssueFix,
     Order,
@@ -148,20 +150,15 @@ def _proposal_app(p: dict[str, Any]) -> str:
 async def _task_akten(
     db: AsyncSession, user_id: uuid.UUID, task_ids: set[str]
 ) -> dict[str, Project]:
-    """The Akte each of these runs works for: the one that holds the message or task it carries."""
+    """The Akte each of these runs works for (``inbox.akten_of``)."""
     if not task_ids:
         return {}
-    rows = await db.execute(
-        select(ProjectNode.task_id, Project)
-        .join(Project, Project.id == ProjectNode.project_id)
-        .where(
-            owned(ProjectNode, user_id),
-            owned(Project, user_id),
-            ProjectNode.task_id.in_([uuid.UUID(t) for t in task_ids]),
+    tasks = await db.scalars(
+        select(AgentTask).where(
+            AgentTask.user_id == user_id, AgentTask.id.in_([uuid.UUID(t) for t in task_ids])
         )
-        .order_by(Project.confidential)  # a run in two Akten: the confidential one counts
     )
-    return {str(task): project for task, project in rows.all()}
+    return {str(task): akte for task, akte in (await akten_of(db, user_id, tasks.all())).items()}
 
 
 async def _proposals(

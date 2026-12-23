@@ -13,7 +13,9 @@ from tests.conftest import AUTH, TEST_DB_URL
 from tests.test_issue_fixes import ADMIN, GOOD, FakeTools, _issue, _service
 from tests.users import make_user
 from topcoat_hub.agent_store import AgentStore
+from topcoat_hub.akten import TurnFilings
 from topcoat_hub.blocks.service import LiveBlockRun
+from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.models import DEV_ADMIN_ID, AgentTask, Node, NodeInventory
 from topcoat_hub.project_events import Actor
 from topcoat_hub.project_runs import RunStore
@@ -160,6 +162,61 @@ async def test_a_task_of_an_akte_names_its_node_and_a_confidential_one_only_the_
     )
     [entry] = look(client, "de")["running"]
     assert entry["title"] == "Arbeit in der vertraulichen Akte Heat pump"
+
+
+async def test_a_task_of_a_filed_turn_names_its_akte_and_a_confidential_one_only_that(
+    client: TestClient, gateway: SimpleNamespace
+) -> None:
+    sm = client.app.state.sessionmaker
+    store = ProjectStore(sm).with_actor(Actor("person"))
+    project = await store.create_project(DEV_ADMIN_ID, title="Heat pump")
+    async with sm() as db:
+        chat = (await ChatStore(db, DEV_ADMIN_ID).create_conversation("Pumps")).id
+        await db.commit()
+    row = await task(client, "Compare two pumps", origin="tasks", conversation_id=chat)
+    turns = []
+    async with sm() as db:
+        for _ in range(2):
+            turn = await ChatStore(db, DEV_ADMIN_ID).add_message(
+                chat, "assistant", "I'm handing this over", kind="handoff", agent_task_id=row.id
+            )
+            turns.append(turn.id)
+        await db.commit()
+    filings = TurnFilings(sm)
+    await filings.file(DEV_ADMIN_ID, chat, turns[0], project.id)
+    [entry] = look(client)["running"]
+    assert entry["title"] == "Compare two pumps"
+    assert entry["akte"] == {"id": str(project.id), "title": "Heat pump"}
+    assert entry["open"] == {"module": "page.tasks", "props": {"id": str(row.id)}}
+    project = await store.get_project(DEV_ADMIN_ID, project.id)
+    await store.set_confidential(DEV_ADMIN_ID, project.id, revision=project.revision, on=True)
+    [entry] = look(client)["running"]
+    assert entry["title"] == "Work in the confidential case Heat pump"
+    # another turn of the task, and a node, in an open Akte: the confidential one still decides
+    other = await store.create_project(DEV_ADMIN_ID, title="Garden")
+    await filings.file(DEV_ADMIN_ID, chat, turns[1], other.id)
+    [entry] = look(client)["running"]
+    assert entry["title"] == "Work in the confidential case Heat pump"
+    node = await store.create_node(DEV_ADMIN_ID, other.id, title="The same pumps", kind="task")
+    await RunStore(sm, Actor("person")).set_run(
+        DEV_ADMIN_ID, node.id, status="in_progress", task_id=row.id
+    )
+    [entry] = look(client)["running"]
+    assert entry["title"] == "Work in the confidential case Heat pump"
+    assert entry["akte"]["id"] == str(project.id)
+    assert entry["open"] == {"module": "page.tasks", "props": {"id": str(row.id)}}
+
+
+async def test_a_run_on_the_page_of_a_confidential_akte_names_only_that(
+    client: TestClient, gateway: SimpleNamespace
+) -> None:
+    store = ProjectStore(client.app.state.sessionmaker).with_actor(Actor("person"))
+    project = await store.create_project(DEV_ADMIN_ID, title="Heat pump")
+    project = await store.get_project(DEV_ADMIN_ID, project.id)
+    await store.set_confidential(DEV_ADMIN_ID, project.id, revision=project.revision, on=True)
+    await task(client, "Sum page 4 up", scope={"project": str(project.id)})
+    [entry] = look(client)["running"]
+    assert entry["title"] == "Work in the confidential case Heat pump"
 
 
 def program_run(going: Any, step: uuid.UUID, works_for: uuid.UUID | None = None) -> LiveBlockRun:
