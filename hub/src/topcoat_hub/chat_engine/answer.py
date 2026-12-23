@@ -2981,6 +2981,13 @@ async def _brief_material(
             await state.agents.cancel(user.uuid, task.id)
     async with state.sessionmaker() as db:
         evidence = list(await AgentStore(db, user.uuid).evidence(task.id))
+        if await screen_reads.task_marked(db, user.uuid, task.id):
+            # what it read goes into the order and into this answer: the answer carries the mark
+            # (D131), and through the conversation the order that is handed on next
+            await ChatStore(db, user.uuid).update_message(
+                turn.conversation_id, turn.message_id or 0, screen_read=True
+            )
+            await db.commit()
     summary = str((done.diagnosis or {}).get("summary") or done.summary or "").strip()
     lines = [f"{e.ref}: {e.excerpt[:BRIEF_EVIDENCE_CHARS]}" for e in evidence if e.excerpt]
     return "\n\n".join(p for p in (summary, "\n".join(lines)) if p)
