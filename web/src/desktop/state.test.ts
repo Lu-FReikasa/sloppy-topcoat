@@ -263,6 +263,11 @@ describe("a solo window (the desktop client)", () => {
     const saved = openProgram(EMPTY, "settings", { module: "page.settings", props: { section: "task_kinds" } });
     expect(settle(saved, settings, known).views.settings).toEqual(flows);
     expect(viewFor("page.task_kinds", {})).toEqual(flows);
+    // a window that kept the view's own id, and one at the page that is a section now
+    for (const module of ["page.task_kinds", "page.programs"]) {
+      const byId = openProgram(EMPTY, "settings", { module, props: {} });
+      expect(settle(byId, settings, known).views.settings, module).toEqual(flows);
+    }
     expect(viewFor("page.settings", { section: "memory" })).toEqual({ module: "page.settings", props: { section: "memory" } });
   });
 
