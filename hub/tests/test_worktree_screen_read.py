@@ -125,6 +125,16 @@ def test_a_topic_started_again_leaves_the_repositorys_branch_marked() -> None:
     assert branch_marked(later, "topcoat/a") and not branch_marked(later, "b")
 
 
+def test_a_commit_whose_answer_was_lost_leaves_its_branch_marked() -> None:
+    lost = worktree_before(
+        {"branches": [], "current": "topcoat/a", "changed": False}, "repo.commit"
+    )
+    for step, answer in (("repo.reset", {}), ("repo.start", {"branch": "topcoat/b"})):
+        st = worktree_after(lost, step, {}, answer, False)
+        assert branch_marked(st, "topcoat/a") and not branch_marked(st, "topcoat/b")
+        assert not worktree_marked(st)
+
+
 def test_a_work_branch_from_a_marked_default_branch_is_marked() -> None:
     st = {"branches": ["main"], "current": "topcoat/a", "changed": False}
     start = {"branch": "topcoat/b", "based_on": "origin/main"}

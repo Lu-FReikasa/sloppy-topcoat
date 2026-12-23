@@ -1669,8 +1669,9 @@ class FixService:
         self, caller: Caller, node: uuid.UUID, fix: IssueFix, cap: str, data: dict[str, Any]
     ) -> Any:
         if cap in WORKSHOP_EDITS:  # the edits are the confirmed set itself (D103), audited as such
+            # with the run that wrote the draft: its screen-read mark goes to the branch (D131)
             res = await self.tools.execute_confirmed(
-                caller, node, cap, data, fix.id, fix.content_hash
+                caller, node, cap, data, fix.id, fix.content_hash, fix.run_id
             )
         else:  # a scratch step of the workshop: an admin on the GUI runs it without a click (D52)
             res = await self.tools.invoke(caller, node, cap, data)

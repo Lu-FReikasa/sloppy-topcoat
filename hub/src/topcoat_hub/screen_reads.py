@@ -202,13 +202,17 @@ def worktree_after(
     """The mark after a call that succeeded. ``repo.start`` puts the copy on a branch (a new one
     starts from the default branch and is no longer a marked one in the copy; the repository's own
     branch of that name stays as it was, so it is ``kept``, as is a new one from a marked default
-    branch; ``continue`` keeps the branch as it is), ``repo.reset`` throws uncommitted changes away,
+    branch; ``continue`` keeps the branch as it is), ``repo.reset`` throws uncommitted changes away
+    (a branch that may have got them in a commit whose answer was lost is ``kept`` as well),
     and a ``repo.commit`` of a marked run, or of a copy with marked changes, keeps them on the
     branch it names. None when nothing is marked any more."""
     out = dict(state or {})
     branches = [b for b in out.get("branches") or [] if isinstance(b, str)]
     got = output if isinstance(output, dict) else {}
     branch = got.get("branch") if isinstance(got.get("branch"), str) else None
+    if capability in ("repo.start", "repo.reset") and out.get("changed") and out.get("current"):
+        # a commit of the changes may have reached the branch, its answer lost
+        out["kept"] = [*(b for b in out.get("kept") or [] if b != out["current"]), out["current"]]
     if capability == "repo.start":
         out["changed"] = False
         if branch and not got.get("continued"):
