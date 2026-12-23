@@ -349,33 +349,35 @@ class ModelResolver:
             off += [n for n in await self.gateway.offline_nodes(requested) if n not in off]
         return off
 
-    async def _first_after_side_work(
-        self, chain: list[tuple[str, str]], got: node_chain.Pick | None
-    ) -> node_chain.Pick | None:
-        """``got``, unless the row's first node was passed over only because it answers one of the
-        hub's own short questions: that ends in seconds, and a run stays for minutes where it
-        starts. Live 2026-12-23: every order from the chat began in the moment the hub asked where
-        the turn belongs, and went to a node ten times slower. A run that already works on another
-        node goes on there, and a first node that is gaming or paused is not waited for."""
+    async def _first_after_side_work(self, chain: list[tuple[str, str]]) -> node_chain.Pick | None:
+        """The pick of the row (:func:`node_chain.pick`), unless its first node was passed over only
+        because it answers one of the hub's own short questions: that ends in seconds, and a run
+        stays for minutes where it starts. Live 2026-12-23: every order from the chat began in the
+        moment the hub asked where the turn belongs, and went to a node ten times slower. A run that
+        already works on another node goes on there, and a first node that is gaming or paused is
+        not waited for."""
         side_work = getattr(self.gateway, "only_side_work", None)  # a stand-in may lack it
         run_node = getattr(self.gateway, "run_node", None)
         first = chain[0][0]
-        if run_node is not None and run_node() not in (None, first):
-            return got
+        if side_work is None or (run_node is not None and run_node() not in (None, first)):
+            return await node_chain.pick(self.gateway, chain)
         until: float | None = None
-        while (
-            side_work
-            and got is not None
-            and got.node != first
-            and got.fallback_from is None  # passed over because it is full, nothing else
-            and side_work(first)
-        ):
+        while True:  # ends with the pick, after SIDE_WORK_SECONDS at the latest
+            # asked before the pick and after it: the question may end or begin while it runs, and
+            # a node that got free in that moment must be looked at once more
+            before = side_work(first)
+            got = await node_chain.pick(self.gateway, chain)
+            if (
+                got is None
+                or got.node == first
+                or got.fallback_from is not None  # passed over for more than being full
+                or not (before or side_work(first))
+            ):
+                return got
             until = until or self._wait_until()
             if time.monotonic() >= until:
-                break
+                return got
             await asyncio.sleep(SIDE_WORK_PAUSE)
-            got = await node_chain.pick(self.gateway, chain)
-        return got
 
     def _wait_until(self) -> float:
         """When the current run stops waiting for its first node: one span for the whole run, or a
@@ -440,9 +442,10 @@ class ModelResolver:
         if chain:
             # a part of a research team: the node with the fewest agent runs (#354 step 5)
             spread = bool(job_context().part) and role == "agent"
-            got = await node_chain.pick(self.gateway, chain, spread=spread)
             if role == "agent" and not spread and (application or "chat") != "chat" and may_wake():
-                got = await self._first_after_side_work(chain, got)
+                got = await self._first_after_side_work(chain)
+            else:
+                got = await node_chain.pick(self.gateway, chain, spread=spread)
             if got is not None:
                 reason = f"the first of {where} that can take it now ({got.node})"
                 # the model is chosen here, the node later: every node the row names for this
