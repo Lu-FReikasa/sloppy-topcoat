@@ -1,0 +1,113 @@
+{
+  "view": "page.handovers",
+  "about": {
+    "en": "Requests you passed from one application to another, for example from the chat to Administration. The assistant writes the request, you read it, and only your click sends it. The other application then works in a conversation of its own, and its answer comes back to you as a short summary. If the summary would hold private details, such as addresses or names of machines, you get only a note that the work is done; the dossier has the full report. Started from the chat of an application or from an incognito tab, the window first lets you prepare a new request.",
+    "de": "Anfragen, die du von einer Anwendung an eine andere weitergegeben hast, zum Beispiel vom Chat an die Verwaltung. Der Assistent schreibt die Anfrage, du liest sie, und erst dein Klick schickt sie ab. Die andere Anwendung arbeitet dann in einem eigenen Gespräch, und ihre Antwort kommt als kurze Zusammenfassung zu dir zurück. Stünde darin Privates, etwa Adressen oder Namen von Rechnern, bekommst du nur den Hinweis, dass die Arbeit fertig ist; der ganze Bericht steht im Dossier. Öffnest du das Fenster aus dem Chat einer Anwendung oder aus einem Inkognito-Tab, kannst du darin zuerst eine neue Anfrage vorbereiten."
+  },
+  "picture": {
+    "name": "list",
+    "shows": {
+      "en": "The hand-overs, by how far they are.",
+      "de": "Die Übergaben, danach geordnet, wie weit sie sind."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Prepare and send",
+        "de": "Vorbereiten und senden"
+      },
+      "controls": [
+        {
+          "key": "handover.note",
+          "label": {
+            "en": "Optional: say in a few words what should be done",
+            "de": "Optional: ein paar Worte, was getan werden soll"
+          },
+          "en": "What the other application should do. Left empty, the last thing you wrote in the conversation is the request.",
+          "de": "Was die andere Anwendung tun soll. Bleibt das Feld leer, gilt als Anfrage, was du im Gespräch zuletzt geschrieben hast."
+        },
+        {
+          "key": "handover.prepare",
+          "label": {
+            "en": "Prepare the request",
+            "de": "Anfrage vorbereiten"
+          },
+          "en": "Writes the request for the application you picked and shows it to you; nothing is sent yet. It uses the latest conversation of the application you came from, or only the question of an incognito tab.",
+          "de": "Schreibt die Anfrage an die gewählte Anwendung und zeigt sie dir; gesendet wird noch nichts. Grundlage ist das neueste Gespräch der Anwendung, aus der du kommst, bei einem Inkognito-Tab nur die Frage."
+        },
+        {
+          "key": "handover.criticalHint",
+          "label": {
+            "en": "I approve sending this secret-bearing hand-over once",
+            "de": "Ich bestätige die Übergabe dieses Geheimnisses genau für diesen Klick"
+          },
+          "en": "Shown only when the request holds a password, a key or a token. Without this tick it cannot be sent; the tick counts for this one request.",
+          "de": "Steht nur da, wenn in der Anfrage ein Passwort, ein Schlüssel oder ein Token steht. Ohne den Haken lässt sie sich nicht senden; er gilt nur für diese eine Anfrage."
+        },
+        {
+          "key": "handover.send",
+          "label": {
+            "en": "Send",
+            "de": "Senden"
+          },
+          "en": "Sends exactly the request you see. The other application starts on it at once; its answer appears on your Overview, not in the conversation the request came from.",
+          "de": "Sendet genau die Anfrage, die du siehst. Die andere Anwendung fängt sofort damit an; ihre Antwort erscheint in deiner Übersicht, nicht in dem Gespräch, aus dem die Anfrage kam."
+        },
+        {
+          "key": "handover.discard",
+          "label": {
+            "en": "Discard",
+            "de": "Verwerfen"
+          },
+          "en": "Withdraws the hand-over. If the other application is already at work on it, that work is stopped. The hand-over stays in the list, under \"Withdrawn\".",
+          "de": "Zieht die Übergabe zurück. Arbeitet die andere Anwendung schon daran, wird diese Arbeit gestoppt. Die Übergabe bleibt in der Liste, unter „Zurückgezogen“."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "The dossier",
+        "de": "Das Dossier"
+      },
+      "controls": [
+        {
+          "key": "handover.fileOpen",
+          "label": {
+            "en": "Open the dossier",
+            "de": "Dossier öffnen"
+          },
+          "en": "Shows everything about this hand-over in one text: the request, the steps and, once the work is done, the report with its sources.",
+          "de": "Zeigt alles zu dieser Übergabe in einem Text: die Anfrage, den Verlauf und, sobald die Arbeit fertig ist, den Bericht mit seinen Quellen."
+        },
+        {
+          "key": "handover.fileCopy",
+          "label": {
+            "en": "Copy as Markdown",
+            "de": "Als Markdown kopieren"
+          },
+          "en": "Copies the dossier of the hand-over as Markdown to the clipboard.",
+          "de": "Kopiert das Dossier der Übergabe als Markdown in die Zwischenablage."
+        },
+        {
+          "key": "handover.fileDownload",
+          "label": {
+            "en": "Download (.md)",
+            "de": "Herunterladen (.md)"
+          },
+          "en": "Saves the dossier of the hand-over as a Markdown file on your computer.",
+          "de": "Speichert das Dossier der Übergabe als Markdown-Datei auf deinem Computer."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "handover.fileClose": "obvious",
+    "chat.copied": "obvious",
+    "inbox.apps.admin": "obvious",
+    "inbox.apps.chat": "obvious",
+    "inbox.apps.dev": "obvious",
+    "inbox.apps.project": "obvious",
+    "inbox.apps.research": "obvious"
+  }
+}
