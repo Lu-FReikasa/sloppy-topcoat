@@ -10,23 +10,23 @@ node holds little, and joins them. No node action is new: ``browser.open`` on th
 
 It is read-only, in a container without network, so it runs without a click; a text of the
 handbook always needs one (D107). A picture is stored only when it shows the window the hub's own
-GUI map describes. The work stops as soon as somebody needs the machine, and what did not come is
-asked for again half a day later.
+GUI map describes. The work stops as soon as somebody needs the machine and comes back later, each
+time after a longer pause; what did not come is asked for again half a day later.
 
-UNVERIFIED on real hardware: the browser's side ran outside its image only."""
+UNVERIFIED on real hardware: it ran against the image on a cloud machine, not through a node."""
 
 import asyncio
 import base64
-import binascii
 import io
 import json
 import logging
 import uuid
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -36,6 +36,9 @@ from topcoat_hub.handbook_pictures import PictureError, PictureStore
 from topcoat_hub.models import DevRepo, HandbookPicture, User
 from topcoat_hub.theme_preview import CLOSE, OPEN, SHOT, _error, _output, browser_node
 from topcoat_hub.tools import Caller, ToolError
+
+if TYPE_CHECKING:
+    from PIL.Image import Image
 
 log = logging.getLogger(__name__)
 
@@ -48,10 +51,20 @@ MAX_PATH = 200  # what browser.open takes
 POLL = 3.0  # seconds between two looks
 WAIT = timedelta(minutes=20)  # the build and the pictures of one session
 AGAIN = timedelta(hours=12)  # what did not come is not asked for before
+PAUSE = timedelta(minutes=15)  # after it gave way; twice as long each further time, up to AGAIN
 PART = (420, 350)
 SMALLEST = 24  # a part this small that does not fit is a fault, not a rich picture
 
 Wanted = tuple[str, str, str]  # view, name, language
+Part = tuple[int, int, "Image"]  # its place in the picture, and its pixels
+
+
+class Said(BaseModel):
+    """One line of the browser's console."""
+
+    n: int = 0
+    kind: str = ""
+    text: str = ""
 
 
 class Shown(BaseModel):
@@ -78,16 +91,17 @@ class HandbookPhotos:
         tools: Any,
         settings: Settings,
         idle: Callable[[uuid.UUID], Awaitable[bool]],
-        workshop: asyncio.Lock,
+        lent: Callable[[], AbstractAsyncContextManager[bool]],
     ) -> None:
         self.sessionmaker = sessionmaker
         self.tools = tools
         self.settings = settings
         self.idle = idle  # nobody needs this node now
-        self.workshop = workshop  # held while the browser copies the live code (issue_fixes.py)
+        self.lent = lent  # the live code, for the browser to copy (issue_fixes.py)
         self.sleep = asyncio.sleep
         self._asked: dict[tuple[str, str], datetime] = {}  # view, language
         self._rest_until: datetime | None = None
+        self._gave_way = 0  # visits in a row that somebody else's work ended
         self._running = asyncio.Lock()
         self._task: asyncio.Task[None] | None = None
 
@@ -159,17 +173,26 @@ class HandbookPhotos:
             views.append(view)
         return views, language
 
-    async def _caller(self) -> Caller | None:
-        """The admin whose repository the live code is: the workshop is theirs."""
+    async def _where(self) -> tuple[Caller, uuid.UUID] | None:
+        """The admin whose repository the live code is (the workshop is theirs), and the node with
+        that workshop, when it is connected and has the browser."""
         async with self.sessionmaker() as db:
-            owner = await db.scalar(
-                select(DevRepo.user_id)
+            rows = await db.execute(
+                select(DevRepo.user_id, DevRepo.node_id)
                 .join(User, User.id == DevRepo.user_id)
                 .where(DevRepo.name == work_repo.LIVE_REPO, User.role == "admin")
                 .order_by(DevRepo.created_at)
                 .limit(1)
             )
-        return Caller(owner, True, VIA) if owner is not None else None
+            repo = rows.first()
+        if repo is None:
+            return None
+        caller = Caller(repo.user_id, True, VIA)
+        usable = await self.tools.usable_tools(caller)
+        if repo.node_id is not None:  # a local repository lives on one node (D76)
+            usable = [t for t in usable if str(t["node_id"]) == str(repo.node_id)]
+        node = browser_node(usable)
+        return (caller, uuid.UUID(node)) if node is not None else None
 
     async def _session(self) -> int | None:
         """One visit of the browser: the pictures stored, or None when nothing is to do now."""
@@ -178,13 +201,10 @@ class HandbookPhotos:
             return None
         wanted = await self.wanted()
         batch = self._batch(wanted, now)
-        caller = await self._caller() if batch else None
-        if batch is None or caller is None:
+        where = await self._where() if batch else None
+        if batch is None or where is None or not await self.idle(where[1]):
             return None
-        found = browser_node(await self.tools.usable_tools(caller))
-        if found is None or not await self.idle(node := uuid.UUID(found)):
-            return None
-        views, language = batch
+        (caller, node), (views, language) = where, batch
         if (why := await self._open(caller, node, address(views, language))) is not None:
             log.info("handbook pictures: %s", why)
             self._rest_until = now + timedelta(hours=1)
@@ -196,17 +216,32 @@ class HandbookPhotos:
             names = {(v, n) for v, n, lang in wanted if lang == language}
             for shown in await self._pictures(caller, node):
                 if (shown.view, shown.name) in names and shown.language == language:
-                    stored += await self._take(caller, node, shown)
+                    names.discard((shown.view, shown.name))
+                    stored += await self._take_or_say(caller, node, shown)
         except _StoppedError:
-            for view in views:  # not its fault: the next idle time goes on
-                self._asked.pop((view, language), None)
+            self._stopped(views, language, now)
             return None
-        except (ToolError, PictureError, ValidationError, ValueError) as exc:
-            log.warning("handbook pictures: %s", getattr(exc, "message", exc))
+        except ValueError as exc:  # a ValidationError is one
+            log.warning("handbook pictures: %s", exc)
+            if not await self.idle(node):  # it went away, or somebody else has the browser now
+                self._stopped(views, language, now)
+                return None
         finally:
             await self._call(caller, node, CLOSE, {})
+        self._gave_way = 0
         log.info("handbook pictures: %d stored of %s (%s)", stored, ", ".join(views), language)
         return stored
+
+    def _stopped(self, views: list[str], language: str, now: datetime) -> None:
+        """The visit gave way, which is not the windows' fault: they stay wanted. The pause grows,
+        so that a machine whose idle times are short (or that the work itself makes busy) does not
+        build the GUI every quarter of an hour for nothing."""
+        for view in views:
+            self._asked.pop((view, language), None)
+        pause = min(PAUSE * 2 ** min(self._gave_way, 10), AGAIN)
+        self._gave_way += 1
+        self._rest_until = max(self._rest_until or now, now + pause)
+        log.info("handbook pictures: gave way, the next look is in %s", pause)
 
     async def _call(
         self, caller: Caller, node: uuid.UUID, capability: str, data: dict[str, Any]
@@ -215,15 +250,15 @@ class HandbookPhotos:
         try:
             return await self.tools.invoke(caller, node, capability, data, quiet=True)  # type: ignore[no-any-return]
         except ToolError as exc:
-            return {"ok": False, "error": {"message": exc.message}}
+            return {"ok": False, "error": {"code": exc.code, "message": exc.message}}
 
     async def _open(self, caller: Caller, node: uuid.UUID, path: str) -> str | None:
-        """Open the browser on the live code; why it did not open. The workshop is held only until
+        """Open the browser on the live code; why it did not open. The workshop is lent only until
         the browser has its copy: no draft may be in it then."""
         repo = {"repo": work_repo.LIVE_REPO}
-        if self.workshop.locked():
-            return "the workshop is in use"
-        async with self.workshop:
+        async with self.lent() as free:
+            if not free:
+                return "the workshop is in use"
             status = await self._call(caller, node, "repo.status", repo)
             state = _output(status)
             if not status.get("ok", True):
@@ -231,7 +266,11 @@ class HandbookPhotos:
             if not state.get("clean") or state.get("branch") != "topcoat/live":
                 return "the workshop is not on a clean live code"
             opened = await self._call(caller, node, OPEN, {**repo, "path": path})
-        return None if opened.get("ok", True) else f"the browser did not open: {_error(opened)}"
+        if opened.get("ok", True):
+            return None
+        if opened["error"].get("code") == "timeout":  # it may still open, and work for nobody
+            await self._call(caller, node, CLOSE, {})
+        return f"the browser did not open: {_error(opened)}"
 
     async def _pictures(self, caller: Caller, node: uuid.UUID) -> list[Shown]:
         """Wait until the browser has built the GUI and taken its pictures."""
@@ -243,22 +282,34 @@ class HandbookPhotos:
             res = await self._call(caller, node, CONSOLE, {"since": since})
             if not res.get("ok", True):
                 raise ValueError(f"the browser stopped answering: {_error(res)}")
-            messages = _output(res).get("messages") or [{}]
-            if since == 0 and messages[0].get("text") != "started":  # it opened the ordinary GUI
+            given = _output(res).get("messages") or [{}]
+            messages = [Said.model_validate(m) for m in given]
+            if since == 0 and messages[0].text != "started":  # it opened the ordinary GUI
                 self._rest_until = _now() + AGAIN
                 raise ValueError("the image of the workshop browser is too old: build it again")
             for said in messages if since else messages[1:]:
-                kind, text = said.get("kind"), str(said.get("text") or "")
-                if kind == PROBLEM:
-                    log.warning("handbook pictures: %s", text)
-                elif kind == SAID and text == "done":
+                if said.kind == PROBLEM:
+                    log.warning("handbook pictures: %s", said.text)
+                elif said.kind == SAID and said.text == "done":
                     return out
-                elif kind == SAID and text:
-                    out.append(Shown.model_validate(json.loads(text)))
-                since = int(said.get("n") or since)
+                elif said.kind == SAID:
+                    out.append(Shown.model_validate(json.loads(said.text)))
+                since = said.n or since
             since = max(since, 1)
             await self.sleep(POLL)
         raise ValueError("the browser did not finish in time")
+
+    async def _take_or_say(self, caller: Caller, node: uuid.UUID, shown: Shown) -> int:
+        """:meth:`_take`; a picture that does not come costs only itself. The next visit begins
+        with the same one, so ending here would keep those after it away for good."""
+        try:
+            return await self._take(caller, node, shown)
+        except (PictureError, ValueError) as exc:
+            log.warning("handbook pictures: %s %s: %s", shown.view, shown.name, exc)
+        res = await self._call(caller, node, CONSOLE, {"since": 0})
+        if not res.get("ok", True):  # no answer at all: the others would not come either
+            raise ValueError(f"the browser stopped answering: {_error(res)}")
+        return 0
 
     async def _take(self, caller: Caller, node: uuid.UUID, shown: Shown) -> int:
         """Fetch one picture and store it: 1, or 0 when it shows another version of the window."""
@@ -267,8 +318,8 @@ class HandbookPhotos:
         if shown.fingerprint != now:
             log.info("handbook pictures: %s of the workshop is not the hub's", shown.view)
             return 0
-        if not await self.idle(node):
-            raise _StoppedError
+        if shown.w * shown.h > handbook_pictures.MAX_PIXELS:
+            raise ValueError("it has too many pixels")
         parts = await self._parts(caller, node, shown)
         encoded = await asyncio.to_thread(_joined, shown, parts)
         async with self.sessionmaker() as db:
@@ -276,27 +327,27 @@ class HandbookPhotos:
             await db.commit()
         return 1
 
-    async def _parts(
-        self, caller: Caller, node: uuid.UUID, shown: Shown
-    ) -> list[tuple[int, int, bytes]]:
+    async def _parts(self, caller: Caller, node: uuid.UUID, shown: Shown) -> list[Part]:
         """The picture in parts, each with its place; one that does not fit into an answer (or that
         the node's filter for secrets changed) comes in four smaller ones."""
-        out: list[tuple[int, int, bytes]] = []
+        out: list[Part] = []
         todo = [
             (x, y, min(PART[0], shown.w - x), min(PART[1], shown.h - y))
             for y in range(0, shown.h, PART[1])
             for x in range(0, shown.w, PART[0])
         ]
         while todo:
+            if not await self.idle(node):
+                raise _StoppedError
             x, y, w, h = todo.pop()
             region = {"x": shown.x + x, "y": shown.y + y, "w": w, "h": h}
             res = await self._call(caller, node, SHOT, {"region": region, "scale": 1})
-            data = _png(res, (w, h)) if res.get("ok", True) else None
-            if data is not None:
-                out.append((x, y, data))
+            part = _png(res, (w, h)) if res.get("ok", True) else None
+            if part is not None:
+                out.append((x, y, part))
                 continue
             if min(w, h) < 2 * SMALLEST:
-                raise ValueError(f"a part of {shown.view} {shown.name} did not come: {_error(res)}")
+                raise ValueError(f"a part did not come: {_error(res)}")
             a, b = w // 2, h // 2
             todo += [(x, y, a, b), (x + a, y, w - a, b)]
             todo += [(x, y + b, a, h - b), (x + a, y + b, w - a, h - b)]
@@ -312,26 +363,22 @@ def address(views: list[str], language: str) -> str:
     return "/?" + "&".join([*(f"handbook={v}" for v in views), f"language={language}"])
 
 
-def _png(res: dict[str, Any], size: tuple[int, int]) -> bytes | None:
+def _png(res: dict[str, Any], size: tuple[int, int]) -> "Image | None":
     """The part an answer holds, when it is a readable PNG of the size that was asked for."""
     from PIL import Image  # Pillow loads its plug-ins on first use
 
     try:
         data = base64.b64decode(str(_output(res).get("base64") or ""), validate=True)
         with Image.open(io.BytesIO(data), formats=("PNG",)) as part:
-            if part.size != size:
-                return None
-            part.load()
-    except (*handbook_pictures.DAMAGED, binascii.Error, ValueError):
+            return part.convert("RGB") if part.size == size else None
+    except (*handbook_pictures.DAMAGED, Image.DecompressionBombError):  # and what is no base64
         return None
-    return data
 
 
-def _joined(shown: Shown, parts: list[tuple[int, int, bytes]]) -> tuple[bytes, int, int]:
+def _joined(shown: Shown, parts: list[Part]) -> tuple[bytes, int, int]:
     from PIL import Image
 
     whole = Image.new("RGB", (shown.w, shown.h))
-    for x, y, data in parts:
-        with Image.open(io.BytesIO(data), formats=("PNG",)) as part:
-            whole.paste(part.convert("RGB"), (x, y))
+    for x, y, part in parts:
+        whole.paste(part, (x, y))
     return handbook_pictures.to_webp(whole)

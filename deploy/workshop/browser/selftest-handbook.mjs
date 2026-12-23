@@ -79,13 +79,14 @@ try {
   const fetch = async (x, y, w, h) => {
     calls++;
     const { ok, result, error } = await call("shot", { region: { x, y, w, h }, scale: 1 });
-    if (ok) {
+    if (!ok) throw new Error(error);
+    if (result.fits !== false) {
       const png = Buffer.from(result.base64, "base64");
       if (png.readUInt32BE(16) !== w || png.readUInt32BE(20) !== h) throw new Error("a region has another size");
       area += w * h;
       return;
     }
-    if (!/does not fit/.test(error) || Math.min(w, h) < 40) throw new Error(error);
+    if (Math.min(w, h) < 40) throw new Error("a small region does not fit");
     const [a, b] = [w >> 1, h >> 1];
     for (const part of [[x, y, a, b], [x + a, y, w - a, b], [x, y + b, a, h - b], [x + a, y + b, w - a, h - b]]) await fetch(...part);
   };

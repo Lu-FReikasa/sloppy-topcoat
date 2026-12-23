@@ -4,15 +4,15 @@
 //   console  says what is there: kind "handbook" with "started", one line per picture as JSON (view,
 //            name, language, fingerprint, and where it lies on one large sheet: x, y, w, h) and "done";
 //            "handbook-problem" says what went wrong
-//   shot     a region of that sheet as a PNG of the exact pixels; what does not fit is refused, and
-//            the hub asks for smaller regions
+//   shot     a region of that sheet as a PNG of the exact pixels, or `fits: false` when that is too much
+//            for one answer: the hub then asks for smaller regions (no error: each would be in its audit)
 //
 // The GUI is built from the checkout, with the packages of the image (the container has no network),
 // and photographed by the checkout's own web/scripts/handbook-pictures.mjs, so the pictures show the
 // GUI of the commit in the workshop, over its invented data.
 //
-// UNVERIFIED on real hardware inside the image; run outside it with a local Chromium
-// (deploy/workshop/browser/selftest-handbook.mjs).
+// UNVERIFIED on real hardware: deploy/workshop/browser/selftest-handbook.mjs passed inside the built
+// image under the limits the node sets, on a cloud machine, not on a dev node.
 import { spawn } from "node:child_process";
 import { cp, mkdtemp, readdir, readFile, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -129,8 +129,7 @@ export function handbook({ work, modules, playwright, page, note, logs, limit },
       },
       { png: picture.png.toString("base64"), x: region.x - picture.x, y: region.y - picture.y, w: region.w, h: region.h },
     );
-    if (base64.length > limit) throw new Error("the picture does not fit: ask for a smaller region");
-    return { format: "png", base64 };
+    return base64.length > limit ? { fits: false } : { format: "png", base64 };
   }
 
   return { console: logs, shot };

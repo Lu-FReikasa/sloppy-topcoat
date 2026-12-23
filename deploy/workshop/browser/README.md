@@ -27,7 +27,7 @@ action and no new version, but **the image must be built again**, once for this 
 ## State
 
 The helper has run against a real Chromium (`node deploy/workshop/browser/selftest.mjs` repeats that run:
-fixture page, snapshot, act, audit, animations, refusals). The image build and the node's Docker path have not
-been run. `mode: dev` starts the worktree's own vite from a wrapper config in `/tmp` (the worktree is
+fixture page, snapshot, act, audit, animations, refusals). The image was built on a cloud machine (2026-12-23) and both
+self-tests passed in it; the node's Docker path has not been run. `mode: dev` starts the worktree's own vite from a wrapper config in `/tmp` (the worktree is
 read-only) and needs `web/node_modules` in the copy. See the test plan and section 6b in
 brief E6-02-workshop-browser.
