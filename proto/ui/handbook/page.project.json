@@ -1,0 +1,1241 @@
+{
+  "view": "page.project",
+  "about": {
+    "en": "Where longer work is kept together. An area holds cases on one subject, a case holds topics, tasks and reports. You write entries yourself, and the assistant files orders and results there. Every change stands in the history of the case with who made it. Calendar, Gantt, templates and reminders show only when planning is switched on under Settings on this page. The cards under \"Waiting for you\" are the ones of the Overview and are described there.",
+    "de": "Hier liegt zusammen, was länger dauert. Eine Ablage fasst Akten zu einem Gebiet zusammen, eine Akte enthält Themen, Aufgaben und Berichte. Einträge schreibst du selbst, und der Assistent legt dort Aufträge und Ergebnisse ab. Jede Änderung steht im Verlauf der Akte, mit dem, der sie gemacht hat. Kalender, Gantt, Vorlagen und Erinnerungen erscheinen erst, wenn die Planung auf dieser Seite unter „Einstellungen“ eingeschaltet ist. Die Karten unter „Wartet auf dich“ sind die der Übersicht und dort beschrieben."
+  },
+  "picture": {
+    "name": "case",
+    "shows": {
+      "en": "The list of a case: topics, tasks and reports with their state.",
+      "de": "Die Liste einer Akte: Themen, Aufgaben und Berichte mit ihrem Stand."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Areas and cases",
+        "de": "Ablagen und Akten"
+      },
+      "controls": [
+        {
+          "key": "project.newProject",
+          "label": {
+            "en": "New case or area",
+            "de": "Neue Akte oder Ablage"
+          },
+          "en": "Opens a small form for a new area or a new case.",
+          "de": "Öffnet ein kleines Formular für eine neue Ablage oder eine neue Akte."
+        },
+        {
+          "key": "project.titleLabel",
+          "label": {
+            "en": "Title",
+            "de": "Titel"
+          },
+          "en": "The name of the new area, case or entry, up to 200 characters. Two areas or cases cannot have the same name.",
+          "de": "Der Name der neuen Ablage, der Akte oder des Eintrags, höchstens 200 Zeichen. Zwei Ablagen oder Akten können nicht gleich heißen."
+        },
+        {
+          "key": "project.inAblage",
+          "label": {
+            "en": "In area",
+            "de": "In Ablage"
+          },
+          "en": "The area the new case goes into. With \"none: a new area\" you make an area instead of a case.",
+          "de": "Die Ablage, in die die neue Akte kommt. Mit „keine: neue Ablage“ legst du statt einer Akte eine Ablage an."
+        },
+        {
+          "key": "project.description",
+          "label": {
+            "en": "Description",
+            "de": "Beschreibung"
+          },
+          "en": "What the area or case is about, in a few sentences. It stands at the top of its page. This page has no field to change it later.",
+          "de": "Worum es in der Ablage oder Akte geht, in ein paar Sätzen. Der Text steht oben auf ihrer Seite. Ein Feld, um ihn später zu ändern, gibt es hier nicht."
+        },
+        {
+          "key": "home.waiting",
+          "label": {
+            "en": "Waiting for you",
+            "de": "Wartet auf dich"
+          },
+          "en": "Shows the cards that wait for your decision, here on the page of the cases. They are the same as on the Overview.",
+          "de": "Zeigt die Karten, die auf deine Entscheidung warten, hier auf der Seite der Akten. Es sind dieselben wie auf der Übersicht."
+        },
+        {
+          "key": "project.today",
+          "label": {
+            "en": "Today",
+            "de": "Heute"
+          },
+          "en": "The open tasks of all your cases that are due today or late.",
+          "de": "Die offenen Aufgaben aller deiner Akten, die heute fällig oder überfällig sind."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "One case",
+        "de": "Eine Akte"
+      },
+      "controls": [
+        {
+          "key": "project.menu.open",
+          "label": {
+            "en": "Case actions",
+            "de": "Aktionen der Akte"
+          },
+          "en": "Opens the actions for the whole area or case: grants, export, trash, close, archive.",
+          "de": "Öffnet die Aktionen für die ganze Ablage oder Akte: Freigaben, Export, Papierkorb, Abschließen, Archivieren."
+        },
+        {
+          "key": "project.exportJson",
+          "label": {
+            "en": "Export (JSON)",
+            "de": "Exportieren (JSON)"
+          },
+          "en": "Saves the whole case as one JSON file on your computer, with its history. Entries in the trash are not in it, but the history still names them.",
+          "de": "Speichert die ganze Akte als eine JSON-Datei auf deinem Rechner, samt Verlauf. Einträge aus dem Papierkorb fehlen, der Verlauf nennt sie aber noch."
+        },
+        {
+          "key": "project.exportZip",
+          "label": {
+            "en": "Export (Markdown, zip)",
+            "de": "Exportieren (Markdown, zip)"
+          },
+          "en": "Saves the case as a zip of Markdown files on your computer: one per entry, one for the history. It reads without Topcoat, but cannot be read in again.",
+          "de": "Speichert die Akte als Zip mit Markdown-Dateien auf deinem Rechner: eine je Eintrag, eine für den Verlauf. Lesbar ist das ohne Topcoat, wieder einlesen lässt es sich nicht."
+        },
+        {
+          "key": "project.close",
+          "label": {
+            "en": "Close…",
+            "de": "Abschließen …"
+          },
+          "en": "Closes the area or case after you say why. It can then be read but not changed until it is reopened. Closing an area does not close its cases.",
+          "de": "Schließt die Ablage oder Akte ab, nachdem du den Grund genannt hast. Danach lässt sie sich lesen, aber nicht ändern, bis sie wieder geöffnet wird. Die Akten einer Ablage bleiben dabei offen."
+        },
+        {
+          "key": "project.reopen",
+          "label": {
+            "en": "Reopen…",
+            "de": "Wieder öffnen …"
+          },
+          "en": "Shown on a closed area or case: opens it for changes again after you say why.",
+          "de": "Steht bei einer geschlossenen Ablage oder Akte: öffnet sie wieder für Änderungen, nachdem du den Grund genannt hast."
+        },
+        {
+          "key": "project.reasonLabel",
+          "label": {
+            "en": "Why?",
+            "de": "Warum?"
+          },
+          "en": "Why you close or reopen it. A reason is needed and stands in the history.",
+          "de": "Warum du sie abschließt oder wieder öffnest. Ohne Grund geht es nicht; er steht danach im Verlauf."
+        },
+        {
+          "key": "project.archive",
+          "label": {
+            "en": "Archive",
+            "de": "Archivieren"
+          },
+          "en": "Marks the area or case as archived, without asking. It stays in the list, and its reminders no longer arrive. The way back is to close it and then reopen it.",
+          "de": "Kennzeichnet die Ablage oder Akte ohne Rückfrage als archiviert. Sie bleibt in der Liste, ihre Erinnerungen kommen aber nicht mehr an. Zurück geht es, indem du sie abschließt und wieder öffnest."
+        },
+        {
+          "key": "project.moveToTrash",
+          "label": {
+            "en": "Move to trash",
+            "de": "In den Papierkorb"
+          },
+          "en": "Moves the case, or the open entry with everything below it, to the trash without asking. From an area, the cases do not go along: they stand in the list on their own.",
+          "de": "Legt die Akte oder den offenen Eintrag mit allem darunter ohne Rückfrage in den Papierkorb. Bei einer Ablage kommen die Akten nicht mit: Sie stehen dann für sich in der Liste."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "What agents may do in a case",
+        "de": "Was Agenten in einer Akte dürfen"
+      },
+      "controls": [
+        {
+          "key": "project.scope",
+          "label": {
+            "en": "Grants for the agent",
+            "de": "Freigaben für den Agenten"
+          },
+          "en": "Opens what the agents may do here without you, and for a case also what is reported about it. A second click closes it.",
+          "de": "Öffnet, was die Agenten hier ohne dich dürfen, und bei einer Akte auch, was über sie gemeldet wird. Ein zweiter Klick schließt es."
+        },
+        {
+          "key": "project.grantFor",
+          "label": {
+            "en": "{{target}}: {{action}}",
+            "de": "{{target}}: {{action}}"
+          },
+          "en": "Whether the agent of the case may do this one thing freely, only after your click, or not at all. It counts once you press \"Save grants\".",
+          "de": "Ob der Agent der Akte genau das frei darf, nur nach deinem Klick oder gar nicht. Es gilt, sobald du „Freigaben speichern“ drückst."
+        },
+        {
+          "key": "project.saveScope",
+          "label": {
+            "en": "Save grants",
+            "de": "Freigaben speichern"
+          },
+          "en": "Saves all grants of the table. They hold for this case only, until you change them.",
+          "de": "Speichert alle Freigaben der Tabelle. Sie gelten nur für diese Akte, bis du sie änderst."
+        },
+        {
+          "key": "project.reportOrders",
+          "label": {
+            "en": "Report finished orders of this Akte in the chat",
+            "de": "Erledigte Aufträge dieser Akte im Chat melden"
+          },
+          "en": "Whether finished and failed orders of this case are reported to you. Orders that wait for you are always reported.",
+          "de": "Ob dir erledigte und gescheiterte Aufträge dieser Akte gemeldet werden. Aufträge, die auf dich warten, werden immer gemeldet."
+        },
+        {
+          "key": "project.confidential",
+          "label": {
+            "en": "Confidential: {{assistantName}} and reports only point to this Akte",
+            "de": "Vertraulich: {{assistantName}} und Meldungen verweisen nur auf diese Akte"
+          },
+          "en": "Keeps the content of this case to its own page: {{assistantName}} and reports name only its title, and nothing of it goes into the knowledge base.",
+          "de": "Hält den Inhalt dieser Akte auf ihrer eigenen Seite: {{assistantName}} und Meldungen nennen nur ihren Titel, und nichts daraus kommt in die Wissensbasis."
+        },
+        {
+          "key": "project.aktenScope.purpose",
+          "label": {
+            "en": "Purpose (optional)",
+            "de": "Zweck (optional)"
+          },
+          "en": "A note of yours on what the permission is for. It changes nothing about what it covers.",
+          "de": "Eine Notiz von dir, wofür die Freigabe da ist. Am Umfang ändert sie nichts."
+        },
+        {
+          "key": "project.mandateDays",
+          "label": {
+            "en": "Runs for (days)",
+            "de": "Läuft (Tage)"
+          },
+          "en": "How many days the permission lasts, from 1 to 90. Then it ends by itself.",
+          "de": "Wie viele Tage die Freigabe gilt, 1 bis 90. Danach endet sie von selbst."
+        },
+        {
+          "key": "project.aktenScope.give",
+          "label": {
+            "en": "Give the Akten scope",
+            "de": "Akten-Freigabe erteilen"
+          },
+          "en": "Lets agents change entries and add reports in the open cases of this area without a click each time. Deleting, closing and moving are not covered. Only an area has this.",
+          "de": "Lässt Agenten in den offenen Akten dieser Ablage Einträge ändern und Berichte ergänzen, ohne jedes Mal zu fragen. Löschen, Abschließen und Verschieben gehören nicht dazu. Das gibt es nur bei einer Ablage."
+        },
+        {
+          "key": "project.mandateRevoke",
+          "label": {
+            "en": "Revoke",
+            "de": "Widerrufen"
+          },
+          "en": "Ends this permission at once; from then on every change needs your click again. What was done under it stays.",
+          "de": "Beendet diese Freigabe sofort; danach braucht jede Änderung wieder deinen Klick. Was unter ihr geschehen ist, bleibt."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Finding and showing entries",
+        "de": "Einträge finden und zeigen"
+      },
+      "picture": {
+        "name": "board",
+        "shows": {
+          "en": "The board of a case: one column per status.",
+          "de": "Das Board einer Akte: eine Spalte je Status."
+        }
+      },
+      "controls": [
+        {
+          "key": "project.filterLabel",
+          "label": {
+            "en": "Filter",
+            "de": "Filter"
+          },
+          "en": "Finds entries of this case by words in their title or text, or by their number. Filter rules such as \"status = blocked\" work too. Enter starts it.",
+          "de": "Findet Einträge dieser Akte nach Wörtern im Titel oder Text oder nach ihrer Nummer. Auch Filterregeln wie „status = blocked“ gehen. Enter startet die Suche."
+        },
+        {
+          "key": "project.filterApply",
+          "label": {
+            "en": "Apply",
+            "de": "Anwenden"
+          },
+          "en": "Starts the search with what you typed.",
+          "de": "Startet die Suche mit dem, was du eingegeben hast."
+        },
+        {
+          "key": "project.filterClear",
+          "label": {
+            "en": "Clear",
+            "de": "Zurücksetzen"
+          },
+          "en": "Empties the search and the sorting, so the case shows as a tree again.",
+          "de": "Leert Suche und Sortierung; die Akte steht dann wieder als Baum da."
+        },
+        {
+          "key": "project.filterHelp",
+          "label": {
+            "en": "Filter syntax",
+            "de": "Filter-Syntax"
+          },
+          "en": "Shows how to write filter rules: the fields, the signs and examples.",
+          "de": "Zeigt, wie man Filterregeln schreibt: die Felder, die Zeichen und Beispiele."
+        },
+        {
+          "key": "project.viewMenu",
+          "label": {
+            "en": "View ▾",
+            "de": "Ansicht ▾"
+          },
+          "en": "Opens the sorting, your saved views and, on the board with planning on, the column limits.",
+          "de": "Öffnet die Sortierung, deine gespeicherten Ansichten und, auf dem Board mit eingeschalteter Planung, die Höchstzahl je Spalte."
+        },
+        {
+          "key": "project.sortLabel",
+          "label": {
+            "en": "Sort",
+            "de": "Sortierung"
+          },
+          "en": "The order of the entries. Any order but that of the numbers shows them as a flat list instead of a tree.",
+          "de": "Die Reihenfolge der Einträge. Außer nach Nummern stehen sie dann als flache Liste statt als Baum da."
+        },
+        {
+          "key": "project.savedViews",
+          "label": {
+            "en": "Saved views",
+            "de": "Gespeicherte Ansichten"
+          },
+          "en": "Shows the case the way a saved view keeps it: search, sorting, layout and column limits. Some ready ones, such as \"Overdue\", are there from the start.",
+          "de": "Zeigt die Akte so, wie eine gespeicherte Ansicht es festhält: Suche, Sortierung, Darstellung und Höchstzahl je Spalte. Einige fertige wie „Überfällig“ gibt es von Anfang an."
+        },
+        {
+          "key": "project.viewName",
+          "label": {
+            "en": "Name of the view",
+            "de": "Name der Ansicht"
+          },
+          "en": "The name under which the present search, sorting and layout are saved.",
+          "de": "Der Name, unter dem die jetzige Suche, Sortierung und Darstellung gespeichert werden."
+        },
+        {
+          "key": "project.saveView",
+          "label": {
+            "en": "Save this view",
+            "de": "Diese Ansicht speichern"
+          },
+          "en": "Saves the present search, sorting, layout and column limits as a view of this case.",
+          "de": "Speichert die jetzige Suche, Sortierung, Darstellung und Höchstzahl je Spalte als Ansicht dieser Akte."
+        },
+        {
+          "key": "project.deleteView",
+          "label": {
+            "en": "Delete this view",
+            "de": "Diese Ansicht löschen"
+          },
+          "en": "Deletes the chosen saved view at once, without asking. The entries stay. Ready views cannot be deleted.",
+          "de": "Löscht die gewählte Ansicht sofort und ohne Rückfrage. Die Einträge bleiben. Fertige Ansichten lassen sich nicht löschen."
+        },
+        {
+          "key": "project.showReplaced",
+          "label": {
+            "en": "Show replaced reports",
+            "de": "Ersetzte Berichte zeigen"
+          },
+          "en": "Shows reports that a newer one has replaced as well. The switch is there only when the case has some.",
+          "de": "Zeigt auch Berichte, die ein neuerer ersetzt hat. Den Schalter gibt es nur, wenn die Akte welche hat."
+        },
+        {
+          "key": "project.viewList",
+          "label": {
+            "en": "List",
+            "de": "Liste"
+          },
+          "en": "Shows the entries as a tree, each below the one it belongs to.",
+          "de": "Zeigt die Einträge als Baum, jeden unter dem, zu dem er gehört."
+        },
+        {
+          "key": "project.viewTable",
+          "label": {
+            "en": "Table",
+            "de": "Tabelle"
+          },
+          "en": "Shows only the tasks, one row each with due date, priority and progress. A click on a column title sorts, a second one turns the order round.",
+          "de": "Zeigt nur die Aufgaben, je eine Zeile mit Fälligkeit, Priorität und Fortschritt. Ein Klick auf einen Spaltentitel sortiert, ein zweiter dreht die Reihenfolge um."
+        },
+        {
+          "key": "project.viewBoard",
+          "label": {
+            "en": "Board",
+            "de": "Board"
+          },
+          "en": "Shows the tasks as cards in one column per status. Archived tasks are not on the board.",
+          "de": "Zeigt die Aufgaben als Karten, eine Spalte je Status. Archivierte Aufgaben stehen nicht auf dem Board."
+        },
+        {
+          "key": "project.moveToColumn",
+          "label": {
+            "en": "Move {{ref}} to",
+            "de": "{{ref}} verschieben nach"
+          },
+          "en": "Gives the task another status without dragging the card.",
+          "de": "Gibt der Aufgabe einen anderen Status, ohne die Karte zu ziehen."
+        },
+        {
+          "key": "project.wipLimit",
+          "label": {
+            "en": "Column limit",
+            "de": "Höchstzahl je Spalte"
+          },
+          "en": "How many cards a column should hold at most. A fuller column only gets a warning. The limit is kept only in a saved view.",
+          "de": "Wie viele Karten eine Spalte höchstens haben soll. Eine vollere bekommt nur eine Warnung. Behalten wird die Zahl nur in einer gespeicherten Ansicht."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "New entries",
+        "de": "Neue Einträge"
+      },
+      "controls": [
+        {
+          "key": "project.quickAdd",
+          "label": {
+            "en": "Quick add",
+            "de": "Schnell anlegen"
+          },
+          "en": "Makes a task from one line, for example \"Pay the invoice *money !3 tomorrow 17:00\": *label, !priority, date. Without a time it is due at the end of the day.",
+          "de": "Macht aus einer Zeile eine Aufgabe, zum Beispiel „Rechnung zahlen *Geld !3 morgen 17:00“: *Label, !Priorität, Termin. Ohne Uhrzeit ist sie am Ende des Tages fällig."
+        },
+        {
+          "key": "project.kind",
+          "label": {
+            "en": "Kind",
+            "de": "Art"
+          },
+          "en": "For a new entry: topic, task or report. For a relation: how the two entries hang together.",
+          "de": "Bei einem neuen Eintrag: Thema, Aufgabe oder Bericht. Bei einer Beziehung: wie die beiden Einträge zusammenhängen."
+        },
+        {
+          "key": "project.reportKind",
+          "label": {
+            "en": "Report kind",
+            "de": "Berichtsart"
+          },
+          "en": "What sort of report it is: note, question, decision, document or fact. Decisions, documents and facts also go into the knowledge base.",
+          "de": "Was für ein Bericht es ist: Notiz, Frage, Entscheidung, Dokument oder Fakt. Entscheidungen, Dokumente und Fakten kommen auch in die Wissensbasis."
+        },
+        {
+          "key": "project.below",
+          "label": {
+            "en": "Below",
+            "de": "Unter"
+          },
+          "en": "The topic or task the new entry goes under, or the top level.",
+          "de": "Das Thema oder die Aufgabe, unter der der neue Eintrag steht, oder die oberste Ebene."
+        },
+        {
+          "key": "project.add",
+          "label": {
+            "en": "Add",
+            "de": "Hinzufügen"
+          },
+          "en": "Creates the entry in this case. It gets a number that it keeps for good, also when you move it.",
+          "de": "Legt den Eintrag in dieser Akte an. Er bekommt eine Nummer, die er für immer behält, auch wenn du ihn verschiebst."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "One entry",
+        "de": "Ein Eintrag"
+      },
+      "picture": {
+        "name": "entry",
+        "shows": {
+          "en": "An open task with its text and its status.",
+          "de": "Eine offene Aufgabe mit ihrem Text und ihrem Status."
+        }
+      },
+      "controls": [
+        {
+          "key": "project.complete",
+          "label": {
+            "en": "Mark done",
+            "de": "Als erledigt markieren"
+          },
+          "en": "Marks the task as done. If it repeats, it comes back at once as open, with its dates moved on and its checklist unticked.",
+          "de": "Markiert die Aufgabe als erledigt. Wiederholt sie sich, steht sie sofort wieder offen da, mit neuen Terminen und einer Checkliste ohne Haken."
+        },
+        {
+          "key": "project.edit",
+          "label": {
+            "en": "Edit",
+            "de": "Bearbeiten"
+          },
+          "en": "Shows the text of the entry as a field, so you can change it.",
+          "de": "Zeigt den Text des Eintrags als Feld, damit du ihn ändern kannst."
+        },
+        {
+          "key": "project.preview",
+          "label": {
+            "en": "Preview",
+            "de": "Vorschau"
+          },
+          "en": "Shows the text with its formatting. Nothing is saved by that.",
+          "de": "Zeigt den Text mit seiner Formatierung. Gespeichert wird dabei nichts."
+        },
+        {
+          "key": "project.taskStatus",
+          "label": {
+            "en": "Status",
+            "de": "Status"
+          },
+          "en": "Changes the status at once, without \"Save\". Save other changes to the entry first, or they are lost.",
+          "de": "Ändert den Status sofort, ohne „Speichern“. Speichere andere Änderungen am Eintrag vorher, sonst gehen sie verloren."
+        },
+        {
+          "key": "project.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the fields above the button. If the entry changed in the meantime, nothing is saved and the page shows the newer version.",
+          "de": "Speichert die Felder über dem Knopf. Hat sich der Eintrag inzwischen geändert, wird nichts gespeichert, und die Seite zeigt die neuere Fassung."
+        },
+        {
+          "key": "project.addLabel",
+          "label": {
+            "en": "Add label",
+            "de": "Label hinzufügen"
+          },
+          "en": "Puts a label on the entry. A name that does not exist yet becomes a new label.",
+          "de": "Gibt dem Eintrag ein Label. Einen Namen, den es noch nicht gibt, legt Topcoat als neues Label an."
+        },
+        {
+          "key": "project.removeLabel",
+          "label": {
+            "en": "Take {{label}} off",
+            "de": "{{label}} entfernen"
+          },
+          "en": "Takes the label off this entry. The label itself and the other entries that have it stay.",
+          "de": "Nimmt das Label von diesem Eintrag. Das Label selbst bleibt, auch an anderen Einträgen."
+        },
+        {
+          "key": "project.moveTo",
+          "label": {
+            "en": "Move below",
+            "de": "Verschieben unter"
+          },
+          "en": "The topic or task the entry should go under, within the same case. It moves only when you press \"Move\".",
+          "de": "Das Thema oder die Aufgabe, unter die der Eintrag soll, in derselben Akte. Verschoben wird erst mit „Verschieben“."
+        },
+        {
+          "key": "project.move",
+          "label": {
+            "en": "Move",
+            "de": "Verschieben"
+          },
+          "en": "Puts the entry, with everything below it, under the chosen one. Its number stays.",
+          "de": "Setzt den Eintrag mit allem darunter unter den gewählten. Seine Nummer bleibt."
+        },
+        {
+          "key": "project.answer",
+          "label": {
+            "en": "Answer",
+            "de": "Antwort"
+          },
+          "en": "Your answer to a question entry. It is saved with the question and starts no work by itself; a new answer replaces it.",
+          "de": "Deine Antwort auf einen Eintrag, der eine Frage ist. Sie steht dann bei der Frage und startet von selbst keine Arbeit; eine neue Antwort ersetzt sie."
+        },
+        {
+          "key": "project.side.back",
+          "label": {
+            "en": "← Back to the tree",
+            "de": "← Zurück zum Baum"
+          },
+          "en": "Closes the entry. Changes you have not saved are lost.",
+          "de": "Schließt den Eintrag. Änderungen, die du nicht gespeichert hast, gehen verloren."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Dates, priority and reminders",
+        "de": "Termine, Priorität und Erinnerungen"
+      },
+      "controls": [
+        {
+          "key": "project.fieldDue",
+          "label": {
+            "en": "Due",
+            "de": "Fällig"
+          },
+          "en": "When the task has to be done. After that it counts as overdue. It is kept when you press \"Save\".",
+          "de": "Bis wann die Aufgabe erledigt sein soll. Danach gilt sie als überfällig. Übernommen wird es mit „Speichern“."
+        },
+        {
+          "key": "project.fieldStart",
+          "label": {
+            "en": "Start",
+            "de": "Beginn"
+          },
+          "en": "When the work on the task begins; the bar in the Gantt starts there. The field is there only with planning switched on.",
+          "de": "Wann die Arbeit an der Aufgabe beginnt; dort fängt ihr Balken im Gantt an. Das Feld gibt es nur mit eingeschalteter Planung."
+        },
+        {
+          "key": "project.fieldEnd",
+          "label": {
+            "en": "End",
+            "de": "Ende"
+          },
+          "en": "When the work on the task ends. The field is there only with planning switched on.",
+          "de": "Wann die Arbeit an der Aufgabe endet. Das Feld gibt es nur mit eingeschalteter Planung."
+        },
+        {
+          "key": "project.clearDate",
+          "label": {
+            "en": "Clear",
+            "de": "Leeren"
+          },
+          "en": "Empties the date beside it. The change counts once you press \"Save\".",
+          "de": "Leert das Datum daneben. Es gilt, sobald du „Speichern“ drückst."
+        },
+        {
+          "key": "project.fieldPriority",
+          "label": {
+            "en": "Priority",
+            "de": "Priorität"
+          },
+          "en": "How urgent the task is, from 0 (none) to 5 (critical). You can sort and filter by it.",
+          "de": "Wie dringend die Aufgabe ist, von 0 (keine) bis 5 (kritisch). Danach lässt sich sortieren und filtern."
+        },
+        {
+          "key": "project.fieldPercent",
+          "label": {
+            "en": "Done (%)",
+            "de": "Erledigt (%)"
+          },
+          "en": "How far the task is. It counts only when the task has no checklist and no entries below it; otherwise those decide.",
+          "de": "Wie weit die Aufgabe ist. Das zählt nur, wenn sie keine Checkliste und keine Einträge unter sich hat; sonst entscheiden die."
+        },
+        {
+          "key": "project.fieldEstimate",
+          "label": {
+            "en": "Estimate (minutes)",
+            "de": "Schätzung (Minuten)"
+          },
+          "en": "How long you think the task takes. Topcoat only keeps the number and works nothing out from it.",
+          "de": "Wie lange die Aufgabe nach deiner Schätzung dauert. Topcoat behält die Zahl nur und rechnet nichts daraus aus."
+        },
+        {
+          "key": "project.milestone",
+          "label": {
+            "en": "Milestone",
+            "de": "Meilenstein"
+          },
+          "en": "Marks the task as a milestone; the Gantt then shows a diamond instead of a bar.",
+          "de": "Macht die Aufgabe zu einem Meilenstein; im Gantt steht dann eine Raute statt eines Balkens."
+        },
+        {
+          "key": "project.favorite",
+          "label": {
+            "en": "Favorite",
+            "de": "Favorit"
+          },
+          "en": "Marks the task as a favorite. No list or view shows the mark or sorts by it yet.",
+          "de": "Kennzeichnet die Aufgabe als Favorit. Bisher zeigt keine Liste oder Ansicht das an oder sortiert danach."
+        },
+        {
+          "key": "project.repeat",
+          "label": {
+            "en": "Repeat",
+            "de": "Wiederholung"
+          },
+          "en": "Whether the task comes back after it is done, and in which unit: minutes to years. It counts once you press \"Save\".",
+          "de": "Ob die Aufgabe nach dem Erledigen wiederkommt, und in welcher Einheit: Minuten bis Jahre. Es gilt, sobald du „Speichern“ drückst."
+        },
+        {
+          "key": "project.repeatEvery",
+          "label": {
+            "en": "every",
+            "de": "alle"
+          },
+          "en": "After how many of the chosen units the task comes back, for example every 2 weeks.",
+          "de": "Nach wie vielen der gewählten Einheiten die Aufgabe wiederkommt, zum Beispiel alle 2 Wochen."
+        },
+        {
+          "key": "project.addReminder",
+          "label": {
+            "en": "Add reminder",
+            "de": "Erinnerung hinzufügen"
+          },
+          "en": "Reminds you at a fixed time, or before or after a date of the task. The reminder comes to the Overview. A task can have ten.",
+          "de": "Erinnert dich zu einer festen Zeit oder vor oder nach einem Termin der Aufgabe. Die Erinnerung kommt in die Übersicht. Eine Aufgabe kann zehn haben."
+        },
+        {
+          "key": "project.remindAt",
+          "label": {
+            "en": "At a time",
+            "de": "Zu einer Uhrzeit"
+          },
+          "en": "The day and time the reminder arrives. In your quiet hours it waits until they are over.",
+          "de": "Tag und Uhrzeit, zu denen die Erinnerung kommt. In deinen Ruhezeiten wartet sie, bis die vorbei sind."
+        },
+        {
+          "key": "project.remindDate",
+          "label": {
+            "en": "Date",
+            "de": "Datum"
+          },
+          "en": "The date the reminder hangs on: due, start or end. If that date moves, the reminder moves along.",
+          "de": "Der Termin, an dem die Erinnerung hängt: Fälligkeit, Beginn oder Ende. Verschiebt er sich, wandert die Erinnerung mit."
+        },
+        {
+          "key": "project.remindAmount",
+          "label": {
+            "en": "Amount (negative = before)",
+            "de": "Menge (negativ = davor)"
+          },
+          "en": "How long before or after the date, in minutes, hours or days. A minus means before.",
+          "de": "Wie lange vor oder nach dem Termin, in Minuten, Stunden oder Tagen. Ein Minus heißt davor."
+        },
+        {
+          "key": "project.removeReminder",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "Removes this reminder from the task at once.",
+          "de": "Entfernt diese Erinnerung sofort von der Aufgabe."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Relations and earlier versions",
+        "de": "Beziehungen und frühere Fassungen"
+      },
+      "controls": [
+        {
+          "key": "project.relationKind",
+          "label": {
+            "en": "Kind",
+            "de": "Art"
+          },
+          "en": "How this entry hangs together with the other: it waits for it, comes before it, is related, a duplicate, a copy, or replaces it. Some only fit two tasks or two reports.",
+          "de": "Wie dieser Eintrag mit dem anderen zusammenhängt: Er wartet auf ihn, kommt davor, hängt mit ihm zusammen, ist ein Duplikat, eine Kopie oder ersetzt ihn. Manche passen nur zwischen zwei Aufgaben oder zwei Berichten."
+        },
+        {
+          "key": "project.relationSearch",
+          "label": {
+            "en": "Find a node by its title …",
+            "de": "Einträge nach Titel suchen …"
+          },
+          "en": "Part of the title or text of the other entry, at least two characters. All your cases are searched, but not reports.",
+          "de": "Ein Teil des Titels oder Textes des anderen Eintrags, mindestens zwei Zeichen. Gesucht wird in allen deinen Akten, Berichte aber nicht."
+        },
+        {
+          "key": "project.addRelation",
+          "label": {
+            "en": "Add relation",
+            "de": "Beziehung hinzufügen"
+          },
+          "en": "Ties the entry to the one chosen from the search. It then stands on both, and in the history of both cases.",
+          "de": "Verbindet den Eintrag mit dem gewählten Fund der Suche. Die Beziehung steht dann bei beiden und im Verlauf beider Akten."
+        },
+        {
+          "key": "project.endRelation",
+          "label": {
+            "en": "End",
+            "de": "Beenden"
+          },
+          "en": "Ends the relation on both sides at once. The history keeps that it was there.",
+          "de": "Beendet die Beziehung sofort auf beiden Seiten. Im Verlauf bleibt stehen, dass es sie gab."
+        },
+        {
+          "key": "project.historyFrom",
+          "label": {
+            "en": "From version",
+            "de": "Von Version"
+          },
+          "en": "The older of the two versions to compare. It is also the one that \"Restore this version\" brings back.",
+          "de": "Die ältere der beiden Fassungen, die du vergleichst. Sie ist auch die, die „Diese Version wiederherstellen“ zurückholt."
+        },
+        {
+          "key": "project.historyTo",
+          "label": {
+            "en": "To version",
+            "de": "Bis Version"
+          },
+          "en": "The newer of the two versions to compare.",
+          "de": "Die neuere der beiden Fassungen, die du vergleichst."
+        },
+        {
+          "key": "project.showChanges",
+          "label": {
+            "en": "Show changes",
+            "de": "Änderungen zeigen"
+          },
+          "en": "Shows what differs between the two chosen versions in title and text.",
+          "de": "Zeigt, worin sich die beiden gewählten Fassungen in Titel und Text unterscheiden."
+        },
+        {
+          "key": "project.restoreVersion",
+          "label": {
+            "en": "Restore this version",
+            "de": "Diese Version wiederherstellen"
+          },
+          "en": "Brings back title and text of the version chosen under \"From version\", as a new version. Status, dates and labels stay as they are now.",
+          "de": "Holt Titel und Text der unter „Von Version“ gewählten Fassung als neue Fassung zurück. Status, Termine und Labels bleiben, wie sie jetzt sind."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "History, change sets and conversations",
+        "de": "Verlauf, Änderungssätze und Gespräche"
+      },
+      "picture": {
+        "name": "timeline",
+        "shows": {
+          "en": "The history of a case: what changed, when, and who did it.",
+          "de": "Der Verlauf einer Akte: was sich wann geändert hat und wer es war."
+        }
+      },
+      "controls": [
+        {
+          "key": "project.timelineTab",
+          "label": {
+            "en": "Timeline",
+            "de": "Verlauf"
+          },
+          "en": "Shows every change of the case, oldest first, with who made it: a person, an agent, an application or the system.",
+          "de": "Zeigt jede Änderung der Akte, die älteste zuerst, und wer sie gemacht hat: eine Person, ein Agent, eine Anwendung oder das System."
+        },
+        {
+          "key": "project.changeSetsTab",
+          "label": {
+            "en": "Change sets",
+            "de": "Änderungssätze"
+          },
+          "en": "Shows changes the assistant prepared for this case and that wait for you. The number counts the open ones.",
+          "de": "Zeigt Änderungen, die der Assistent für diese Akte vorbereitet hat und die auf dich warten. Die Zahl zählt die offenen."
+        },
+        {
+          "key": "project.chainsTab",
+          "label": {
+            "en": "Conversations",
+            "de": "Gespräche"
+          },
+          "en": "Shows the chats that changed something here, the conversations between the applications, and the permissions given in this case.",
+          "de": "Zeigt die Chats, die hier etwas geändert haben, die Gespräche zwischen den Anwendungen und die Freigaben, die in dieser Akte erteilt wurden."
+        },
+        {
+          "key": "project.timelineKind",
+          "label": {
+            "en": "Kind",
+            "de": "Art"
+          },
+          "en": "Shows only changes of one kind, for example those to texts or to labels and relations.",
+          "de": "Zeigt nur Änderungen einer Art, zum Beispiel die an Texten oder an Labels und Beziehungen."
+        },
+        {
+          "key": "project.timelineNode",
+          "label": {
+            "en": "Entry",
+            "de": "Eintrag"
+          },
+          "en": "Shows only the changes to one entry.",
+          "de": "Zeigt nur die Änderungen an einem Eintrag."
+        },
+        {
+          "key": "project.timelineActor",
+          "label": {
+            "en": "Made by",
+            "de": "Gemacht von"
+          },
+          "en": "Shows only what a person, an agent or the system did, and only among the lines already loaded; \"Show more\" loads the next. Lines of an application stand only under \"Everybody\".",
+          "de": "Zeigt nur, was eine Person, ein Agent oder das System getan hat, und nur aus den schon geladenen Zeilen; „Mehr zeigen“ lädt die nächsten. Zeilen einer Anwendung stehen nur unter „Alle“."
+        },
+        {
+          "key": "project.timelineMore",
+          "label": {
+            "en": "Show more",
+            "de": "Mehr zeigen"
+          },
+          "en": "Loads the next 50 lines of the history, which are the newer ones.",
+          "de": "Lädt die nächsten 50 Zeilen des Verlaufs; das sind die neueren."
+        },
+        {
+          "key": "project.verifyChain",
+          "label": {
+            "en": "Check the history",
+            "de": "Verlauf prüfen"
+          },
+          "en": "Checks whether a line of the history was altered or taken out later, and says so. It changes nothing.",
+          "de": "Prüft, ob eine Zeile des Verlaufs nachträglich verändert oder herausgenommen wurde, und sagt es. Geändert wird dabei nichts."
+        },
+        {
+          "key": "project.chainStop",
+          "label": {
+            "en": "Stop",
+            "de": "Stoppen"
+          },
+          "en": "Stops this conversation between the applications: work still under way is cancelled, and no new message is taken. It cannot be started again.",
+          "de": "Stoppt dieses Gespräch zwischen den Anwendungen: Laufende Arbeit wird abgebrochen, und neue Nachrichten nimmt es nicht an. Wieder starten lässt es sich nicht."
+        },
+        {
+          "key": "project.setsShowDecided",
+          "label": {
+            "en": "Show decided ones ({{count}})",
+            "de": "Entschiedene anzeigen ({{count}})"
+          },
+          "en": "Shows the change sets you have already applied or refused as well.",
+          "de": "Zeigt auch die Änderungssätze, die du schon angewendet oder abgelehnt hast."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Calendar and Gantt",
+        "de": "Kalender und Gantt"
+      },
+      "controls": [
+        {
+          "key": "project.viewCalendar",
+          "label": {
+            "en": "Calendar",
+            "de": "Kalender"
+          },
+          "en": "Shows the tasks on the days they are due. Dragging one to another day moves all its dates along. It is there only with planning switched on.",
+          "de": "Zeigt die Aufgaben an den Tagen, an denen sie fällig sind. Ziehst du eine auf einen anderen Tag, wandern alle ihre Termine mit. Das gibt es nur mit eingeschalteter Planung."
+        },
+        {
+          "key": "project.viewGantt",
+          "label": {
+            "en": "Gantt",
+            "de": "Gantt"
+          },
+          "en": "Shows the tasks as bars over time, with arrows for what waits for what. Dragging a bar moves the dates. It is there only with planning switched on.",
+          "de": "Zeigt die Aufgaben als Balken über die Zeit, mit Pfeilen für das, was aufeinander wartet. Ziehst du einen Balken, verschieben sich die Termine. Das gibt es nur mit eingeschalteter Planung."
+        },
+        {
+          "key": "project.ganttZoom",
+          "label": {
+            "en": "Zoom",
+            "de": "Zoom"
+          },
+          "en": "How wide one day is drawn in the Gantt.",
+          "de": "Wie breit ein Tag im Gantt gezeichnet wird."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Templates",
+        "de": "Vorlagen"
+      },
+      "controls": [
+        {
+          "key": "project.templates",
+          "label": {
+            "en": "Templates",
+            "de": "Vorlagen"
+          },
+          "en": "Opens your templates, from which you start new cases that are built alike. It is there only with planning switched on.",
+          "de": "Öffnet deine Vorlagen, aus denen du neue Akten mit gleichem Aufbau beginnst. Das gibt es nur mit eingeschalteter Planung."
+        },
+        {
+          "key": "project.saveTemplate",
+          "label": {
+            "en": "Save as template",
+            "de": "Als Vorlage speichern"
+          },
+          "en": "Keeps the build of this case as a template: topics, tasks, labels, relations and the distance between the dates. Reports, status and history are left out.",
+          "de": "Hält den Aufbau dieser Akte als Vorlage fest: Themen, Aufgaben, Labels, Beziehungen und die Abstände der Termine. Berichte, Status und Verlauf bleiben weg."
+        },
+        {
+          "key": "project.templateName",
+          "label": {
+            "en": "Name of the template",
+            "de": "Name der Vorlage"
+          },
+          "en": "The name of the template, up to 80 characters. A name that is taken is refused.",
+          "de": "Der Name der Vorlage, höchstens 80 Zeichen. Einen vergebenen Namen lehnt Topcoat ab."
+        },
+        {
+          "key": "project.fromTemplate",
+          "label": {
+            "en": "New case from this template",
+            "de": "Neue Akte aus dieser Vorlage"
+          },
+          "en": "Opens the form for a new case that starts with the topics and tasks of this template.",
+          "de": "Öffnet das Formular für eine neue Akte, die mit den Themen und Aufgaben dieser Vorlage beginnt."
+        },
+        {
+          "key": "project.startAt",
+          "label": {
+            "en": "The earliest date falls on",
+            "de": "Der früheste Termin fällt auf"
+          },
+          "en": "The day the earliest date of the template falls on; all others follow at the same distance. Left empty, the new case has no dates.",
+          "de": "Der Tag, auf den der früheste Termin der Vorlage fällt; alle anderen folgen im selben Abstand. Bleibt das Feld leer, hat die neue Akte keine Termine."
+        },
+        {
+          "key": "project.createFromTemplate",
+          "label": {
+            "en": "Create the case",
+            "de": "Akte anlegen"
+          },
+          "en": "Creates the new case and opens it. It does not go into an area but stands in the list on its own.",
+          "de": "Legt die neue Akte an und öffnet sie. Sie kommt in keine Ablage, sondern steht für sich in der Liste."
+        },
+        {
+          "key": "project.deleteTemplate",
+          "label": {
+            "en": "Delete template",
+            "de": "Vorlage löschen"
+          },
+          "en": "Deletes the template at once, without asking. Cases made from it stay.",
+          "de": "Löscht die Vorlage sofort und ohne Rückfrage. Akten, die daraus entstanden sind, bleiben."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Trash",
+        "de": "Papierkorb"
+      },
+      "controls": [
+        {
+          "key": "project.trash",
+          "label": {
+            "en": "Trash",
+            "de": "Papierkorb"
+          },
+          "en": "Opens what was moved to the trash. Nothing there is deleted by itself.",
+          "de": "Öffnet, was in den Papierkorb gelegt wurde. Von selbst wird dort nichts gelöscht."
+        },
+        {
+          "key": "project.restore",
+          "label": {
+            "en": "Restore",
+            "de": "Wiederherstellen"
+          },
+          "en": "Brings the case or entry back, with what went into the trash together with it. An entry whose case or parent is still in the trash has to wait for that.",
+          "de": "Holt die Akte oder den Eintrag zurück, samt allem, was mit in den Papierkorb kam. Liegt die Akte oder der Eintrag darüber noch dort, musst du erst die zurückholen."
+        },
+        {
+          "key": "project.deleteForGood",
+          "label": {
+            "en": "Delete for good",
+            "de": "Endgültig löschen"
+          },
+          "en": "Deletes the case or entry for good, with all entries below it, once you have typed its title. There is no way back. The cases of a deleted area stay.",
+          "de": "Löscht die Akte oder den Eintrag endgültig, mit allen Einträgen darunter, nachdem du den Titel eingetippt hast. Zurück geht es nicht. Die Akten einer gelöschten Ablage bleiben."
+        },
+        {
+          "key": "project.purgeConfirm",
+          "label": {
+            "en": "Type the title to confirm: {{title}}",
+            "de": "Tippe zur Bestätigung den Titel: {{title}}"
+          },
+          "en": "Type the title exactly as it stands there; only then can you delete.",
+          "de": "Tippe den Titel genau so ein, wie er dort steht; erst dann kannst du löschen."
+        },
+        {
+          "key": "project.purgeMode",
+          "label": {
+            "en": "What stays",
+            "de": "Was bleibt"
+          },
+          "en": "For an area or a case: keep its history without the texts, or remove that as well.",
+          "de": "Bei einer Ablage oder Akte: den Verlauf ohne die Texte behalten oder auch ihn entfernen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Settings of this page",
+        "de": "Einstellungen dieser Seite"
+      },
+      "controls": [
+        {
+          "key": "project.pageSettings",
+          "label": {
+            "en": "Settings",
+            "de": "Einstellungen"
+          },
+          "en": "Opens planning, time zone, quiet hours and the lab digest. They hold for you, in all cases.",
+          "de": "Öffnet Planung, Zeitzone, Ruhezeiten und den Labor-Bericht. Sie gelten für dich, in allen Akten."
+        },
+        {
+          "key": "project.planningSwitch",
+          "label": {
+            "en": "Planning",
+            "de": "Planung"
+          },
+          "en": "Shows calendar, Gantt, templates, reminders, estimates and more dates. Switched off, all you entered is kept, and reminders already set still arrive.",
+          "de": "Zeigt Kalender, Gantt, Vorlagen, Erinnerungen, Schätzungen und weitere Termine. Ausgeschaltet bleibt alles Eingetragene erhalten, und gesetzte Erinnerungen kommen weiter."
+        },
+        {
+          "key": "project.tzLabel",
+          "label": {
+            "en": "Time zone",
+            "de": "Zeitzone"
+          },
+          "en": "The time zone your \"Today\", your reminders and your quiet hours follow. Left empty, it is the zone of the hub.",
+          "de": "Die Zeitzone, nach der sich dein „Heute“, deine Erinnerungen und deine Ruhezeiten richten. Bleibt das Feld leer, gilt die des Hubs."
+        },
+        {
+          "key": "project.quietStart",
+          "label": {
+            "en": "Quiet from",
+            "de": "Ruhe ab"
+          },
+          "en": "From when reminders and the daily list are held back. They arrive once the quiet hours are over. Both times are needed, or neither.",
+          "de": "Ab wann Erinnerungen und die tägliche Liste zurückgehalten werden. Sie kommen, sobald die Ruhezeit vorbei ist. Es braucht beide Uhrzeiten oder keine."
+        },
+        {
+          "key": "project.quietEnd",
+          "label": {
+            "en": "until",
+            "de": "bis"
+          },
+          "en": "Until when reminders and the daily list are held back. It may lie on the next morning.",
+          "de": "Bis wann Erinnerungen und die tägliche Liste zurückgehalten werden. Das kann auch am nächsten Morgen sein."
+        },
+        {
+          "key": "project.digestHour",
+          "label": {
+            "en": "Daily list of overdue tasks at",
+            "de": "Tägliche Liste überfälliger Aufgaben um"
+          },
+          "en": "The hour at which the Overview gets a list of your overdue tasks each day, if there are any. It names five and counts the rest.",
+          "de": "Die Stunde, zu der jeden Tag eine Liste deiner überfälligen Aufgaben in die Übersicht kommt, wenn es welche gibt. Fünf nennt sie, den Rest zählt sie."
+        },
+        {
+          "key": "project.labDigest",
+          "label": {
+            "en": "Lab digest on my Overview",
+            "de": "Labor-Bericht in meiner Übersicht"
+          },
+          "en": "Whether what is new on your machines comes to your Overview: every hour while nobody chats, and once at night. It needs the switch of the whole hub too.",
+          "de": "Ob Neues von deinen Rechnern in deine Übersicht kommt: stündlich, solange niemand chattet, und einmal nachts. Dafür muss es auch für den ganzen Hub eingeschaltet sein."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "project.create": "obvious",
+    "project.ablage": "obvious",
+    "project.akte": "obvious",
+    "project.tooDeep": "obvious",
+    "project.statuses.closed": "obvious",
+    "project.statuses.done": "obvious",
+    "project.statuses.dropped": "obvious",
+    "project.statuses.paused": "obvious",
+    "project.newProjectTitle": "obvious",
+    "project.cancel": "obvious",
+    "home.retry": "obvious",
+    "confirm.yes": "obvious",
+    "confirm.no": "obvious",
+    "project.closeDo": "obvious",
+    "project.reopenDo": "obvious",
+    "project.treeTab": "obvious",
+    "chat.untitled": "obvious",
+    "project.setsHideDecided": "obvious",
+    "project.expand": "obvious",
+    "project.collapse": "obvious",
+    "project.replaced": "obvious",
+    "project.col.due": "obvious",
+    "project.col.number": "obvious",
+    "project.col.priority": "obvious",
+    "project.col.progress": "obvious",
+    "project.col.status": "obvious",
+    "project.col.title": "obvious",
+    "project.calPrev": "obvious",
+    "project.calNext": "obvious",
+    "project.calToday": "obvious",
+    "project.calMonth": "obvious",
+    "project.calWeek": "obvious",
+    "project.taskStatuses.blocked": "obvious",
+    "project.taskStatuses.done": "obvious",
+    "project.taskStatuses.dropped": "obvious",
+    "project.taskStatuses.in_progress": "obvious",
+    "project.taskStatuses.in_review": "obvious",
+    "project.taskStatuses.todo": "obvious",
+    "project.side.close": "obvious",
+    "project.nodeTitle": "obvious",
+    "chat.copied": "obvious",
+    "changes.more": "obvious",
+    "openPlace.again": "obvious",
+    "openPlace.againSettings": "obvious",
+    "proposal.running": "obvious",
+    "sheetChange.applying": "obvious",
+    "instructions.cancel": "obvious",
+    "wiki.cancel": "obvious",
+    "changes.apply": "elsewhere",
+    "changes.applyAll": "elsewhere",
+    "changes.batch.start": "elsewhere",
+    "changes.refuse": "elsewhere",
+    "changes.refuseAll": "elsewhere",
+    "folderRelease.end": "elsewhere",
+    "folderRelease.release": "elsewhere",
+    "guide.showMe": "elsewhere",
+    "guide.skip": "elsewhere",
+    "guide.stop": "elsewhere",
+    "home.answer": "elsewhere",
+    "home.fix.rollout": "elsewhere",
+    "home.seen": "elsewhere",
+    "home.send": "elsewhere",
+    "home.show": "elsewhere",
+    "home.showAkte": "elsewhere",
+    "instructions.example": "elsewhere",
+    "instructions.proposals.accept": "elsewhere",
+    "instructions.proposals.copy": "elsewhere",
+    "instructions.proposals.done": "elsewhere",
+    "instructions.proposals.edit": "elsewhere",
+    "instructions.proposals.reject": "elsewhere",
+    "instructions.text": "elsewhere",
+    "memory.question.isRight": "elsewhere",
+    "memory.question.later": "elsewhere",
+    "memory.question.none": "elsewhere",
+    "memory.question.notTrue": "elsewhere",
+    "memory.question.send": "elsewhere",
+    "memory.question.stillTrue": "elsewhere",
+    "memory.question.write": "elsewhere",
+    "openPlace.open": "elsewhere",
+    "openPlace.openSettings": "elsewhere",
+    "project.applySelected": "elsewhere",
+    "project.confirm": "elsewhere",
+    "project.decline": "elsewhere",
+    "project.mandatePush": "elsewhere",
+    "project.mandateRelease": "elsewhere",
+    "project.mandateText": "elsewhere",
+    "project.proposalAccept": "elsewhere",
+    "project.refuseSet": "elsewhere",
+    "project.releaseOnce": "elsewhere",
+    "proposal.refuse": "elsewhere",
+    "proposal.run": "elsewhere",
+    "sheetChange.apply": "elsewhere",
+    "sheetChange.look": "elsewhere",
+    "sheetChange.openHistory": "elsewhere",
+    "sheetScope.give": "elsewhere",
+    "sheetScope.undo": "elsewhere",
+    "wiki.open": "elsewhere",
+    "wiki.takeOver": "elsewhere",
+    "wiki.takeOverConfirm": "elsewhere"
+  }
+}
