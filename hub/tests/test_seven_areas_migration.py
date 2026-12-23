@@ -52,7 +52,9 @@ def test_its_maps_agree_with_the_navigation_it_was_written_for() -> None:
     unlisted = {v: k for k, views in moved.unlisted_views().items() for v in views}
     for page, area in m.HOME.items():
         assert {**listed, **unlisted}.get(page) == area, page
-    assert set(m.SECTION) == {v for v, k in unlisted.items() if k == "settings"}
+    # a section that left Settings since counts as the one its old name leads to
+    sections = {moved.current(v) for v in m.SECTION}
+    assert sections == {v for v, k in unlisted.items() if k == "settings"}
 
 
 @pytest.mark.parametrize(

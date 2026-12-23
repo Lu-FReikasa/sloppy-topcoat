@@ -105,7 +105,10 @@ export function settle(kept: DesktopState, programs: ProgramInfo[], known: (modu
     const p = byKey.get(k);
     if (!v || !p) continue;
     const module = currentModule(v.module);
-    const now = tabMoved(module, module === v.module ? v.props : {});
+    let now = tabMoved(module, module === v.module ? v.props : {});
+    // a view that is a part of one this program lists (a section of Settings) opens there
+    const part = p.modules.includes(now.module) ? undefined : partOf(now.module);
+    if (part && p.modules.includes(part.module)) now = viewFor(now.module, now.props);
     if (known(now.module) && holds(p, now.module, programs)) views[k] = now.module === v.module && now.props === v.props ? v : now;
   }
   const minimised = s.minimised.filter((k) => open.includes(k));
