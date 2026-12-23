@@ -2,6 +2,7 @@
 // project agent's scope and a request to it.
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { TrustedSurface } from "../shell/TrustedSurface";
 import {
   PROJECT_GRANTS,
   type Project,
@@ -234,27 +235,31 @@ export function AskAgent({
   return (
     <details className="project-fold">
       <summary>{t("project.ask")}</summary>
-      <form
-        className="project-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!prompt.trim()) return;
-          onSend(prompt.trim());
-          setPrompt("");
-        }}
-      >
-        <textarea
-          aria-label={t("project.ask")}
-          placeholder={t("project.askPlaceholder")}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          rows={3}
-        />
-        <p className="project-run-scope">{t("project.runScope", { project })}</p>
-        <button type="submit" disabled={!prompt.trim()}>
-          {t("project.send")}
-        </button>
-      </form>
+      {/* the send is the click that gives the run its scope: the trusted shell's surface (D113) */}
+      <TrustedSurface>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!prompt.trim()) return;
+            onSend(prompt.trim());
+            setPrompt("");
+          }}
+        >
+          <textarea
+            aria-label={t("project.ask")}
+            placeholder={t("project.askPlaceholder")}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            rows={3}
+          />
+          <p className="muted small">{t("project.runScope", { project })}</p>
+          <div className="dialog-actions">
+            <button type="submit" disabled={!prompt.trim()}>
+              {t("project.send")}
+            </button>
+          </div>
+        </form>
+      </TrustedSurface>
     </details>
   );
 }

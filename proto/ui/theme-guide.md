@@ -161,6 +161,7 @@ overlay is really gone, so an animation must end within it and stop where it end
 | `.dt-program.dt-closing` | a window closes or is minimised |
 | `.dt-arriving` | the overlay has just been shown (on the root) |
 | `.dt-leaving` | the overlay is about to be hidden (on the root) |
+| `.dt-gone` | the overlay is about to be hidden and paints nothing until it arrives again (on the root) |
 
 ```css
 @keyframes xp-pop { from { transform: scale(0.6); opacity: 0; } }

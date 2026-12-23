@@ -12,7 +12,8 @@ import { setlistGroups } from "./setlist";
 import { Setlists } from "./Setlists";
 import { usePoll } from "../data/usePoll";
 import { COLLAPSE_KEY, keepForSession, remember, remembered, session, SIDE_KEY, SORT_KEY, STAGE_KEY } from "./storage";
-import { inFront, shellPopupOpen, typing } from "./pageKeys";
+import { typing } from "../typing";
+import { inFront, shellPopupOpen } from "./pageKeys";
 import { SheetTable } from "./SheetTable";
 import { Jobs, PasteForm, ResearchForm } from "./NewSheet";
 import { OpenSheet } from "./OpenSheet";
@@ -130,10 +131,10 @@ export function SheetsPage({ api, id, tab, proposal }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !inFront(shell.current)) return;
       const find = (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) || ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f");
-      if (id && e.key === "Escape" && !typing(e.target) && !shellPopupOpen(shell.current)) {
+      if (id && e.key === "Escape" && !typing(e) && !shellPopupOpen(shell.current)) {
         e.preventDefault();
         window.location.hash = sheetsHref();
-      } else if (!id && find && (e.key !== "/" || !typing(e.target)) && search.current) {
+      } else if (!id && find && (e.key !== "/" || !typing(e)) && search.current) {
         e.preventDefault();
         search.current.focus();
         search.current.select();

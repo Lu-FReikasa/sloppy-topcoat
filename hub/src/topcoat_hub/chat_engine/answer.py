@@ -13,7 +13,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -22,6 +22,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import (
     agent_contract,
@@ -112,6 +113,7 @@ from topcoat_hub.models import (
     NodeInventory,
     Project,
     ProjectChangeSet,
+    Report,
 )
 from topcoat_hub.project_base import ProjectError, user_zone
 from topcoat_hub.project_changesets import ChangeSetStore, SetError, is_call
@@ -1548,6 +1550,7 @@ async def start_research_job(
         {"question": question},
         person_text=person_text,
         screen_read=screen_read,
+        asked=True,
     )
     message = await store_line(_RESEARCH_LINE[language])
     watch = asyncio.ensure_future(
@@ -1623,6 +1626,88 @@ async def _recalled_events(
     )
     _WATCHERS.add(summary)
     summary.add_done_callback(_WATCHERS.discard)
+
+
+def _asked_research(
+    text: str, reports: Sequence[Report], runs: Sequence[Any], now: datetime
+) -> Report | Any | None:
+    """What a question about one's own research means: a report, a run that still goes on or one
+    that failed; ``None`` when nothing fits."""
+    of: dict[str, Any] = {}
+    known: list[research_recall.Candidate] = []
+    failed: list[research_recall.Candidate] = []
+    for r in reports:
+        if r.application == research_profile.APPLICATION:
+            of[str(r.id)] = r
+            known.append(research_recall.Candidate(str(r.id), r.title, r.question, r.created_at))
+    for run in runs:
+        key, question = str(run.run_id), str(run.inputs.get("question") or "")
+        if not run.finished and run.result.status == "running":
+            # what runs is newer than everything that is filed
+            known.append(research_recall.Candidate(key, "", question, now))
+        elif run.result.status == "failed" and not run.result.filed:
+            ended = run.result.finished
+            when = datetime.fromtimestamp(ended, UTC) if ended else now
+            failed.append(research_recall.Candidate(key, "", question, when))
+        else:
+            continue
+        of[key] = run
+    # "is it done?" may mean the one that failed last; a named topic means its report, if any
+    newest = [] if research_recall.topic_words(text) else failed
+    picked = research_recall.asked_for(text, [*known, *newest], now)
+    picked = picked or research_recall.asked_for(text, failed, now)
+    return of[picked.id] if picked is not None else None
+
+
+async def _carry_screen_mark(db: AsyncSession, user: CurrentUser, turn: Turn) -> None:
+    """This answer is made from screen text: the conversation carries the mark on (D131)."""
+    if turn.message_id is not None:
+        await ChatStore(db, user.uuid).update_message(
+            turn.conversation_id, turn.message_id, screen_read=True
+        )
+        await db.commit()
+
+
+async def _report_block(request: Request, user: CurrentUser, turn: Turn, room: int) -> str:
+    """The person's own research the message asks for, as ground of this answer: its report, how far
+    it is while it still runs, or why it failed; "" when the message is about something else. In
+    the assistant's conversation the employees would get the question as a new research (live
+    2026-12-23: "I just started a research on goulash recipes, I cannot see the result, can
+    you?")."""
+    text = turn.last_user_text
+    if (
+        turn.application != "chat"
+        or turn.continues is not None
+        or turn.from_hub
+        or chat_tools.asks_for_change(text)
+        or not research_recall.refers_back(text)
+    ):
+        return ""
+    state = services(request)
+    blocks = getattr(state, "blocks", None)
+    runs = blocks.runs_of(user.uuid, research_chat.PROGRAM) if blocks is not None else []
+    async with state.sessionmaker() as db:
+        store = ReportStore(db, user.uuid)
+        found = _asked_research(text, await store.list(limit=100), runs, datetime.now(UTC))
+        if found is None:
+            return ""
+        if not isinstance(found, Report):
+            if found.engine.ports.screen_read:
+                await _carry_screen_mark(db, user, turn)
+            question = str(found.inputs.get("question") or "")
+            if found.result.status == "failed":
+                why = str(found.result.error or found.result.reason or "")
+                return research_recall.failed_block(question, why)
+            line = research_chat.progress_line(found, hub_language(turn.language, text))
+            return research_recall.running_block(question, line)
+        version = await store.version(found.id, found.current_version)
+        if await screen_reads.report_marked(db, user.uuid, found):
+            await _carry_screen_mark(db, user, turn)
+    zone = await user_zone(state.sessionmaker, user.uuid, state.settings.hub_timezone)
+    when = found.created_at.astimezone(hub_clock.zone(zone)).strftime("%Y-%m-%d %H:%M")
+    return research_recall.report_block(
+        found.title, str(found.id), when, str(version.body or ""), room, spoken=turn.spoken
+    )
 
 
 async def _research_or_recalled(

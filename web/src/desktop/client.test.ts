@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { accelerator, clientConfig, installEscape, installOverlayMotion, keyLabel } from "./client";
+import { accelerator, clientConfig, installEscape, installOverlayMotion, keyLabel, overlayArrives } from "./client";
 
 const key = (code: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>> = {}) => ({
   code,
@@ -168,10 +168,18 @@ describe("installOverlayMotion", () => {
     expect(marks.at(-1)).toBe("leaving");
     expect(assign).not.toHaveBeenCalled();
     vi.advanceTimersByTime(200);
+    // the empty page is painted first, then the window is hidden
+    expect(document.documentElement.classList.contains("tc-gone")).toBe(true);
+    expect(assign).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(50);
+    expect(marks.at(-1)).toBe("gone");
     expect(assign).toHaveBeenCalledTimes(1);
     expect(String(assign.mock.calls[0]![0])).toContain("client=hide");
-    // a moment after the hide the class is gone: an older client that never calls onShow
-    // cannot show an overlay that stayed faded out
+    // hidden for long: the window's last frame stays empty until the next arrival starts
+    vi.advanceTimersByTime(60_000);
+    expect(marks.at(-1)).toBe("gone");
+    c.onShow!();
+    expect(marks.at(-1)).toBe("arriving");
     vi.advanceTimersByTime(200);
     expect(marks.at(-1)).toBeNull();
     noEsc();
@@ -180,30 +188,140 @@ describe("installOverlayMotion", () => {
     vi.useRealTimers();
   });
 
-  it("stays faded out when it is hidden while it still arrives, and arrives whole when shown right after", () => {
+  it("leaves an empty frame when the client hides it, and never stays empty", () => {
     vi.useFakeTimers();
-    const c: { onShow?: () => void; leave?: () => void } = {};
+    const c: { onShow?: () => void; conceal?: () => void } = {};
+    (window as unknown as { topcoatClient: object }).topcoatClient = c;
+    const marks: (string | null)[] = [];
+    const stop = installOverlayMotion(() => 200, (m) => marks.push(m));
+    c.onShow!();
+    c.conceal!(); // another program took the focus while the arrival still played
+    vi.advanceTimersByTime(1000);
+    expect(marks.at(-1)).toBe("gone");
+    // a client that does not say that it showed the window
+    window.dispatchEvent(new Event("focus"));
+    vi.advanceTimersByTime(400);
+    expect(marks.at(-1)).toBeNull();
+    stop();
+    expect(c.conceal).toBeUndefined();
+    vi.useRealTimers();
+  });
+
+  /** The page in a client, with the marks it set and the times it asked to be hidden. */
+  function overlayPage() {
+    vi.useFakeTimers();
+    const c = {} as { onShow: () => void; leave: () => void; conceal: () => void };
     (window as unknown as { topcoatClient: object }).topcoatClient = c;
     const assign = vi.fn();
     vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign } as Location);
     const marks: (string | null)[] = [];
-    const stop = installOverlayMotion(() => 200, (m) => marks.push(m));
-    c.onShow!();
+    const uninstall = installOverlayMotion(() => 200, (m) => marks.push(m));
+    const stop = () => {
+      uninstall();
+      vi.useRealTimers();
+    };
+    return { c, marks, assign, stop };
+  }
+
+  it("keeps the empty frame when a hidden window has the focus for a moment", () => {
+    const { c, marks, stop } = overlayPage();
+    c.conceal();
+    window.dispatchEvent(new Event("focus"));
+    vi.advanceTimersByTime(20);
+    window.dispatchEvent(new Event("blur"));
+    vi.advanceTimersByTime(1000);
+    expect(marks).toEqual(["gone"]);
+    stop();
+  });
+
+  it("keeps the empty frame of a hide soon after the overlay came up", () => {
+    const { c, marks, stop } = overlayPage();
+    c.conceal();
+    vi.advanceTimersByTime(60);
+    window.dispatchEvent(new Event("focus")); // Windows shows the window, then the client says so
+    c.onShow();
+    vi.advanceTimersByTime(250);
+    c.conceal();
+    vi.advanceTimersByTime(1000);
+    expect(marks).toEqual(["gone", "arriving", null, "gone"]);
+    stop();
+  });
+
+  it("paints nothing at once, and again only when the arrival is drawn", () => {
+    const { c, stop } = overlayPage();
+    const empty = () => document.documentElement.classList.contains("tc-gone");
+    c.conceal();
+    expect(empty()).toBe(true); // not after a new drawing of the desktop: the client waits 60 ms
+    c.onShow();
+    expect(empty()).toBe(true);
+    overlayArrives();
+    expect(empty()).toBe(false);
+    c.onShow();
+    c.conceal();
+    overlayArrives(); // the drawing of an arrival that is over already
+    expect(empty()).toBe(true);
+    c.onShow(); // the arrival was never drawn: its end shows the desktop all the same
+    vi.advanceTimersByTime(200);
+    expect(empty()).toBe(false);
+    c.conceal();
+    stop();
+    expect(empty()).toBe(false);
+  });
+
+  it("goes without a leaving when nothing is painted any more", () => {
+    const { c, marks, assign, stop } = overlayPage();
+    c.conceal();
+    c.leave();
+    expect(assign).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    expect(marks).toEqual(["gone"]);
+    stop();
+  });
+
+  it("does not play a leaving on after the client concealed it", () => {
+    const { c, marks, assign, stop } = overlayPage();
+    c.leave();
     vi.advanceTimersByTime(100);
-    c.leave!();
-    // the end of the arrival (at 200 ms) must not take the leaving mark off
+    c.conceal();
+    vi.advanceTimersByTime(1000);
+    expect(marks).toEqual(["leaving", "gone"]);
+    expect(assign).not.toHaveBeenCalled(); // a late hide could take away the next showing
+    stop();
+  });
+
+  it("a focus while it goes does not keep it from being hidden", () => {
+    const { c, marks, assign, stop } = overlayPage();
+    c.leave();
+    vi.advanceTimersByTime(200);
+    window.dispatchEvent(new Event("focus"));
+    vi.advanceTimersByTime(40);
+    expect(marks.at(-1)).toBe("gone");
+    expect(assign).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("the end of the arrival does not reach into a leaving", () => {
+    const { c, marks, stop } = overlayPage();
+    c.onShow();
+    vi.advanceTimersByTime(100);
+    c.leave();
     vi.advanceTimersByTime(199);
     expect(marks).toEqual(["arriving", "leaving"]);
-    vi.advanceTimersByTime(1);
-    expect(assign).toHaveBeenCalledTimes(1);
-    // shown again before the clean-up after the hide: that must not cut the arrival short
-    c.onShow!();
-    vi.advanceTimersByTime(199);
-    expect(marks).toEqual(["arriving", "leaving", "arriving"]);
-    vi.advanceTimersByTime(1);
-    expect(marks.at(-1)).toBeNull();
     stop();
-    vi.useRealTimers();
+  });
+
+  it("goes whole when the key brings it up and sends it away right after a hide", () => {
+    const { c, marks, assign, stop } = overlayPage();
+    c.leave();
+    vi.advanceTimersByTime(240);
+    expect(assign).toHaveBeenCalledTimes(1);
+    c.onShow();
+    vi.advanceTimersByTime(50);
+    c.leave(); // while the clean-up of the first hide still waits
+    vi.advanceTimersByTime(240);
+    expect(marks).toEqual(["leaving", "gone", "arriving", "leaving", "gone"]);
+    expect(assign).toHaveBeenCalledTimes(2);
+    stop();
   });
 
   it("goes at once when the theme does not animate it", () => {
