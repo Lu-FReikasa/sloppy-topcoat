@@ -51,6 +51,10 @@ export function useUi(api: ApiClient, tick = 0): UiHandle {
   // a lazy change (the focus, a slider) waits a moment and goes with the next one
   const pending = useRef<Partial<UiPrefs> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // the last change, when the hub was not there to take it (a restart while the page loads): the
+  // next load does not know it, so it is laid over that load and sent again. One the hub refused
+  // is given up.
+  const unsent = useRef<Partial<UiPrefs> | null>(null);
   const latest = useRef<UiPrefs | null>(null);
   useLayoutEffect(() => {
     latest.current = boot?.prefs ?? null;
@@ -76,6 +80,25 @@ export function useUi(api: ApiClient, tick = 0): UiHandle {
 
   const load = useCallback(() => api.uiBootstrap().then(accept, fail), [api, accept, fail]);
 
+  const send = useCallback(
+    async (patch: Partial<UiPrefs>) => {
+      sent.current += 1;
+      const mine = sent.current;
+      writing.current += 1;
+      try {
+        const prefs = await api.putUiPrefs(patch);
+        if (mine === sent.current && !pending.current) setBoot((b) => (b ? { ...b, prefs } : b));
+      } catch (err) {
+        setError(describe(err));
+        // only the last one sent: a later change may have replaced an older one
+        if (mine === sent.current && hubUnreachable(err)) unsent.current = { ...unsent.current, ...patch };
+      } finally {
+        writing.current -= 1;
+      }
+    },
+    [api],
+  );
+
   useEffect(() => {
     if (writing.current > 0 || pending.current) return; // our own change: its answer is newer
     let alive = true;
@@ -89,31 +112,18 @@ export function useUi(api: ApiClient, tick = 0): UiHandle {
           setStatus("ready");
           return;
         }
-        accept(b);
+        const again = unsent.current;
+        if (!again) return accept(b);
+        unsent.current = null;
+        accept({ ...b, prefs: { ...b.prefs, ...again } });
+        void send(again);
       },
       (err: unknown) => alive && fail(err),
     );
     return () => {
       alive = false;
     };
-  }, [api, tick, accept, fail]);
-
-  const send = useCallback(
-    async (patch: Partial<UiPrefs>) => {
-      sent.current += 1;
-      const mine = sent.current;
-      writing.current += 1;
-      try {
-        const prefs = await api.putUiPrefs(patch);
-        if (mine === sent.current && !pending.current) setBoot((b) => (b ? { ...b, prefs } : b));
-      } catch (err) {
-        setError(describe(err));
-      } finally {
-        writing.current -= 1;
-      }
-    },
-    [api],
-  );
+  }, [api, tick, accept, fail, send]);
 
   const setPrefs = useCallback<UiHandle["setPrefs"]>(
     async (patch, opts) => {
@@ -121,7 +131,8 @@ export function useUi(api: ApiClient, tick = 0): UiHandle {
       if (latest.current) latest.current = { ...latest.current, ...patch };
       setBoot((b) => (b ? { ...b, prefs: { ...b.prefs, ...patch } } : b));
       clearTimeout(timer.current);
-      const all = { ...pending.current, ...patch };
+      const all = { ...unsent.current, ...pending.current, ...patch };
+      unsent.current = null;
       if (opts?.lazy) {
         pending.current = all;
         timer.current = setTimeout(() => {
