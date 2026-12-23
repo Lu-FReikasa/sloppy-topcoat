@@ -27,7 +27,7 @@ The navigation has seven areas (#182, #183). Every view has one entry:
 | Knowledge (`wiki`) | everyone | Handbook, Infrastructure (admins), Notes |
 | Homelab (`admin`) | admins | Nodes (the inventory is on each node's page), Models (the catalogue), Files on nodes |
 | Development (`dev`) | admins | Work, Repositories (opens Files), Releases |
-| Settings (`settings`) | everyone | General, Appearance, Assistant, Memory, Applications, Approvals; for admins also *System*: distribution, measurements, parameters, flows, applications, kinds of work, plug-ins, rights, access, identities, knowledge sources, maintenance, themes |
+| Settings (`settings`) | everyone | General, Appearance, Assistant, Memory, Applications, Approvals; for admins also *System*: distribution, measurements, parameters, flows, applications, plug-ins, rights, access, identities, knowledge sources, maintenance, themes |
 
 "Everyone" is the default profile; an admin may give a person fewer areas. Research is an
 assistant without an area of its own: it keeps its tools and its memory, and its work starts in

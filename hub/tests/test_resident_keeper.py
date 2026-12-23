@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
 from tests.fakenode import eventually, msg, pair
-from topcoat_hub.gateway import Gateway
+from topcoat_hub.gateway import Gateway, GatewayError
 from topcoat_hub.node_policy import NodePolicy
 from topcoat_hub.protocol import config_hash
 from topcoat_hub.resident_keeper import READY_FRESH_SECONDS, ResidentKeeper, session_config
@@ -120,11 +120,40 @@ async def test_after_a_lease_only_a_recent_ready_counts() -> None:
 async def test_a_pinned_run_waiting_for_room_holds_the_node() -> None:
     gw, sent = fake_gateway()
     k = keeper(gw, HOUSE)
-    gw._pinned_waits["node-amd"] = 1
+    gw._pinned_waits["node-amd", "coder"] = 1
     assert await k.on_ready(NODE, {"model": "house"}) is False
     gw._pinned_waits.clear()
+    # a run that waits for the resident itself: its reload is what the run waits for
+    gw._pinned_waits["node-amd", "house"] = 1
     assert await k.on_ready(NODE, {"model": "house"}) is True
     assert len(sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_two_runs_that_wait_for_the_resident_get_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Live 2026-12-23: two orders pinned to the node waited for its resident, and their waits kept
+    the resident out until the node fell asleep."""
+    gw, sent = fake_gateway()
+    gw.settings.gateway_pinned_wait_seconds = 5
+    gw.settings.gateway_retry_after_seconds = 0.05
+
+    async def once(*_args: Any) -> str:
+        if not sent:
+            raise GatewayError(503, "model_unavailable", "no room")
+        return "answered"
+
+    monkeypatch.setattr(gw, "_forward_once", once)
+    asks = [
+        asyncio.create_task(
+            gw.forward("house@node-amd", "POST", "/v1/chat/completions", {}, wait_pinned=True)
+        )
+        for _ in range(2)
+    ]
+    await asyncio.sleep(0.02)
+    assert gw._pinned_waits == {("node-amd", "house"): 2}
+    assert await keeper(gw, HOUSE).on_ready(NODE, {"model": "house"}) is True
+    assert await asyncio.gather(*asks) == ["answered"] * 2
+    assert gw._pinned_waits == {}
 
 
 @pytest.mark.asyncio

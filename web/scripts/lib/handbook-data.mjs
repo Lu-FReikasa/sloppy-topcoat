@@ -3,6 +3,7 @@
 // README.md (readme-data.mjs).
 import { fakeAnswer } from "./census-data.mjs";
 import { documentsIn } from "./handbook-documents.mjs";
+import { startIn } from "./handbook-start.mjs";
 import { readmeAnswer } from "./readme-data.mjs";
 
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -72,7 +73,7 @@ function sheetsIn(lang) {
     },
   };
 }
-const DATA = Object.fromEntries(["en", "de"].map((lang) => [lang, { ...sheetsIn(lang), ...documentsIn(lang) }]));
+const DATA = Object.fromEntries(["en", "de"].map((lang) => [lang, { ...sheetsIn(lang), ...documentsIn(lang), ...startIn(lang, readmeAnswer("/api/conversations", {})) }]));
 
 /** The answer to a GET of the GUI in one language. */
 export function handbookAnswer(path, { lang, look, desktop }) {

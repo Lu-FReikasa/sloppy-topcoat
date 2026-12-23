@@ -319,14 +319,20 @@ class ToolService:
             db.add(CapabilityGrant(user_id=user_id, node_id=node_id, capability=cap, granted_by=by))
         await db.commit()
 
-    async def asleep_with(self, caller: Caller, capabilities: set[str]) -> uuid.UUID | None:
+    async def asleep_with(self, caller: Caller, capabilities: set[str]) -> Node | None:
         """A node that is not connected, that the hub can wake (it knows an address) and on which
         the caller may use all of ``capabilities`` once it is up; ``None`` when there is none."""
         for entry in await self._tools_of(caller, connected=False):
             if capabilities <= set(entry["names"]) and wake_addresses(entry["inventory"]):
-                found: uuid.UUID = entry["node"].id
+                found: Node = entry["node"]
                 return found
         return None
+
+    async def away_with(self, caller: Caller, capability: str) -> list[str]:
+        """The names of the nodes that are not connected and on which the caller may use
+        ``capability`` when they are."""
+        found = await self._tools_of(caller, connected=False)
+        return [e["node"].name for e in found if capability in e["names"]]
 
     async def usable_tools(self, caller: Caller) -> list[dict[str, Any]]:
         """What the caller may run right now, for the agent to choose from: one entry per
@@ -755,12 +761,19 @@ class ToolService:
             if offline and screen_reads.run_has_network(config, capability, spec.get("template")):
                 # code in the worktree runs with a network: it could send what the run read
                 raise await refuse(403, screen_reads.REFUSED_CODE, screen_reads.REFUSAL)
+            pinned = spec.pop("node_id", "")
+            if pinned and pinned != str(node_id):
+                # a local repository lives in the workshop of one dev node (D76)
+                raise await refuse(
+                    409, "wrong_node", "this repository lives on another dev node: call it there"
+                )
             worktree = str(spec.get("name") or "")
             if self.worktrees is not None and worktree:
                 if offline and screen_reads.marks_worktree(capability):
                     # marked before the call: a call that fails may still have written a part
                     await self.worktrees.note_worktree(
                         caller.user_id,
+                        node_id,
                         worktree,
                         lambda st: screen_reads.worktree_before(st, capability),
                     )
@@ -768,18 +781,12 @@ class ToolService:
                     caller.via == "agent"
                     and capability in screen_reads.WORKTREE_TEST_RUNS
                     and screen_reads.run_has_network(config, capability, spec.get("template"))
-                    and await self.worktrees.worktree_marked(caller.user_id, worktree)
+                    and await self.worktrees.worktree_marked(caller.user_id, node_id, worktree)
                 ):
                     # an unmarked run would run, with a network, code a marked run left there
                     raise await refuse(
                         403, screen_reads.WORKTREE_REFUSED_CODE, screen_reads.WORKTREE_REFUSAL
                     )
-            pinned = spec.pop("node_id", "")
-            if pinned and pinned != str(node_id):
-                # a local repository lives in the workshop of one dev node (D76)
-                raise await refuse(
-                    409, "wrong_node", "this repository lives on another dev node: call it there"
-                )
             args["input"] = {**tool_input, "repo": spec.pop("name")}
             args["repo"] = spec
 
@@ -864,6 +871,7 @@ class ToolService:
             # marked changes marks its branch
             await self.worktrees.note_worktree(
                 caller.user_id,
+                node_id,
                 worktree,
                 lambda st: screen_reads.worktree_after(st, capability, tool_input, output, offline),
             )
@@ -998,12 +1006,14 @@ class ToolService:
                 if marked:
                     await self.worktrees.note_worktree(
                         caller.user_id,
+                        node_id,
                         worktree,
                         lambda st: screen_reads.worktree_before(st, capability),
                     )
             if self.worktrees is not None and worktree and capability == "repo.push":
                 await self.worktrees.note_worktree(
                     caller.user_id,
+                    node_id,
                     worktree,
                     lambda st: screen_reads.worktree_pushed(st, str(tool_input["branch"])),
                 )

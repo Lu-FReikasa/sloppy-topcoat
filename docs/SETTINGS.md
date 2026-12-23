@@ -264,6 +264,11 @@ says otherwise.
 
 | variable | type | default | meaning |
 |---|---|---|---|
+| `TOPCOAT_HANDBOOK_PICTURES_TICK_SECONDS` | `float` | `900` | The pictures of the handbook pages (D107): how often the hub looks whether one is missing or shows an earlier version of its window, and has the workshop browser of the dev node take it while nobody needs that node (0 = never on its own). |
+| `TOPCOAT_HANDBOOK_PICTURES_QUIET_SECONDS` | `float` | `300` | nobody chatted in the last this many seconds |
+
+| variable | type | default | meaning |
+|---|---|---|---|
 | `TOPCOAT_KNOWLEDGE_EXCLUDE` | `str` | `""` | Knowledge base (E2-03): extra exclude globs (comma-separated) on top of the fixed list (\*SENSIBEL\*, \*ZUGANGSDATEN\*, \*.key, \*.pem, \*.env, \*password\*, \*secret\* …), and how often every source is indexed again (0 = only when started in the GUI). |
 | `TOPCOAT_KNOWLEDGE_REINDEX_SECONDS` | `float` | `21600` |  |
 | `TOPCOAT_KNOWLEDGE_DIRECTORY_STALE_DAYS` | `int` | `14` | a directory file (10_KI_Verzeichnis.md) older than this is reported as possibly out of date |

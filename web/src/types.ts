@@ -1701,6 +1701,21 @@ export interface HandbookWindow {
   area: string;
 }
 
+/** The same in the list of pages. */
+export interface HandbookListed extends HandbookWindow {
+  /** Controls without a text; null for a person who cannot change that. */
+  open: number | null;
+}
+
+/** The issue in which the agent drafts the missing texts of a window. */
+export interface HandbookIssue {
+  project: string;
+  task: string;
+  number: string;
+  /** draft: one waits for the person's click; open: nothing runs, it can be started again. */
+  state: "running" | "draft" | "open";
+}
+
 /** A picture of a window, a screenshot with invented data; the file: `ApiClient.handbookPicture`. */
 export interface HandbookPicture {
   name: string;
@@ -1724,6 +1739,9 @@ export interface HandbookPage extends HandbookWindow {
   groups: { title: string; picture: HandbookPicture | null; controls: { key: string; name: string; text: string }[] }[];
   /** Controls nobody has described yet. */
   undescribed: string[];
+  /** The agent may be asked for the missing texts: an admin, and there are some. */
+  can_describe: boolean;
+  issue: HandbookIssue | null;
 }
 
 /** The person's order of a page: only the fields given change. */

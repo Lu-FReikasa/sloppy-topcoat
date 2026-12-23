@@ -63,6 +63,7 @@ from topcoat_hub import (
     research_recall,
     screen_reads,
     secretary,
+    servers_check,
     sheet_scope,
     tool_groups,
     unchecked_advice,
@@ -3369,18 +3370,76 @@ async def _lab_digest_text(
     """The person's newest lab digests as lines (D133 stage 2); ``available`` is the chat's scope
     (``turn.decide_available``): a machine or tool group the chat leaves out is not shown."""
     machine, since, kind = local_tools.digest_args(args)
-    scope = None
-    if available is not None:
-        scope = set()
-        for t in available:
-            try:
-                scope.add((uuid.UUID(str(t.get("node_id"))), str(t.get("capability"))))
-            except ValueError:
-                continue
+    scope = _scope_pairs(available) if available is not None else None
     async with state.sessionmaker() as db:
         digests = LabDigestStore(db, user.uuid, admin=user.is_admin and not user.via_key)
         rows = await digests.newest(node=machine or None, since=since, scope=scope)
     return local_tools.digest_text(rows, kind)
+
+
+def _scope_pairs(available: Iterable[dict[str, Any]]) -> set[tuple[uuid.UUID, str]]:
+    """The (node, capability) pairs of the tools a chat may use."""
+    pairs = set()
+    for t in available:
+        with contextlib.suppress(ValueError):
+            pairs.add((uuid.UUID(str(t.get("node_id"))), str(t.get("capability"))))
+    return pairs
+
+
+async def _server_tools(state: Any, user: CurrentUser, turn: Turn) -> list[dict[str, Any]]:
+    """What the look at every server may use: the person's grants, in the servers this chat may
+    look at. The chat's own tool groups leave the machines to Verwaltung (D149); this one fixed
+    look is part of what Topcoat says about itself, so it needs the group ``topcoat`` only."""
+    scope = tool_groups.clean_scope(turn.scope)
+    groups = (scope or {}).get("groups")
+    if scope is not None and groups is not None and "topcoat" in groups:
+        scope = {**scope, "groups": [*groups, "host", "monitors"]}
+    caller = replace(Caller.of(user, "agent"), application=turn.application)
+    return tool_groups.apply_scope(await state.agents.tools.available(caller), scope)
+
+
+async def asks_for_servers(request: Request, user: CurrentUser, turn: Turn, tools: str) -> bool:
+    """Is this the plain question whether all servers are fine, in a chat that may look at them?
+    The hub's own look answers it (servers_check.py): no run of Verwaltung, no deciding model."""
+    state = services(request)
+    if (
+        tools in ("on", "off")
+        or turn.continues is not None
+        or not state.settings.agent_enabled
+        or turn.application not in (None, "chat")
+        or not servers_check.asks(turn.last_user_text)
+    ):
+        return False
+    available = await _server_tools(state, user, turn)
+    if all(t["capability"] != servers_check.HEALTH for t in available):
+        return False
+    return not chat_tools.names_a_node(turn.last_user_text, await _machines(state, available))
+
+
+async def _servers_text(
+    state: Any, user: CurrentUser, turn: Turn, caller: Caller, details: bool
+) -> str:
+    """The look at every server of the chat's scope, as the verdict the model words."""
+    available = await _server_tools(state, user, turn)
+
+    async def read(node_id: uuid.UUID, capability: str, args: dict[str, Any]) -> dict[str, Any]:
+        found: dict[str, Any] = await state.agents.tools.invoke(caller, node_id, capability, args)
+        return found
+
+    found = await servers_check.look(available, read)
+    chosen = (tool_groups.clean_scope(turn.scope) or {}).get("nodes")
+    away = [
+        name
+        for name in await state.tools.away_with(caller, servers_check.HEALTH)
+        if chosen is None or name in chosen
+    ]
+    asleep = [n for n in away if await state.gateway.fell_asleep_by_itself(n)]
+    async with state.sessionmaker() as db:
+        store = LabDigestStore(db, user.uuid, admin=user.is_admin and not user.via_key)
+        digests = await store.newest(scope=_scope_pairs(available))
+    known = servers_check.known_since(digests, datetime.now(UTC))
+    offline = [n for n in away if n not in asleep]
+    return servers_check.text(found, known, asleep, offline, details)
 
 
 async def _local_result(
@@ -3407,6 +3466,8 @@ async def _local_result(
     if name == local_tools.LAB_DIGEST:  # the person's own digests, grants checked again (D133)
         return await _lab_digest_text(state, user, args, turn.decide_available)
     caller = replace(Caller.of(user, "agent"), application=turn.application, scope=turn.scope)
+    if name == local_tools.SERVERS:
+        return await _servers_text(state, user, turn, caller, args.get("details") is True)
     try:
         if name == local_tools.NODE_STATE:
             data = await state.agents.tools.invoke(
@@ -3415,7 +3476,7 @@ async def _local_result(
                 local_tools.NODE_STATE_CAPABILITY,
                 local_tools.node_state_input(args),
             )
-            return local_tools.state_text(data)
+            return local_tools.state_text(local_tools.output_of(data))
         node = next(
             (t for t in turn.decide_available if t["capability"] == local_tools.MONITOR_CAPABILITY),
             None,
@@ -3428,7 +3489,9 @@ async def _local_result(
             local_tools.MONITOR_CAPABILITY,
             local_tools.monitor_input(args),
         )
-        return local_tools.monitor_text(data)
+        if data.get("ok") is False:
+            return f"not retrieved: {(data.get('error') or {}).get('message') or 'no answer'}"
+        return local_tools.monitor_text(local_tools.output_of(data))
     except ToolError as exc:
         return f"not retrieved: {exc.message}"
 
@@ -3452,7 +3515,7 @@ async def _local_answer(
     context_length: int,
     budget: int,
     recalled: list[Recalled],
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str, None]:
     """SSE of an answer after one of the hub's own reads: the read runs here and its result is the
     evidence ``[E1]`` of one answer of the model. No agent loop, no new check (T3.6, T3.8)."""
     state = services(request)
@@ -3500,9 +3563,10 @@ async def _local_answer(
     payload.update(chat.sampling_params(turn.model, state.settings.chat_sampling))
     payload.update(chat.seed_params(state.settings.measure_seed))
     payload.update(chat.effort_params(turn.model, turn.quality, state.settings.chat_effort))
-    closing = await _new_message(request, user, turn, "", status="running")
-    turn.message_id = closing.id
-    state.runs.alias(turn.run_key, closing.id)
+    if turn.message_id is None:  # else this turn's row waits for its answer already: a second one
+        # would leave it "running" for good (live 2026-12-23)
+        turn.message_id = (await _new_message(request, user, turn, "", status="running")).id
+    state.runs.alias(turn.run_key, turn.message_id)
     try:
         upstream = await state.gateway.forward(
             turn.requested, "POST", "/v1/chat/completions", payload, accept="text/event-stream"

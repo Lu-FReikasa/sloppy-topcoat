@@ -1243,9 +1243,14 @@ class ProposalService:
             return view(p)
 
     async def _push_marked(
-        self, user_id: uuid.UUID, repo: str, branch: str, projects: Collection[uuid.UUID]
+        self,
+        user_id: uuid.UUID,
+        node_id: uuid.UUID,
+        repo: str,
+        branch: str,
+        projects: Collection[uuid.UUID],
     ) -> bool:
-        """Does a push of ``branch`` carry the screen-read mark (D131): the scratch copy holds
+        """Does a push of ``branch`` carry the screen-read mark (D131): the node's copy holds
         changes of a marked run, or one of ``projects`` (the order's, with its tasks) is marked?
         A local repository's push stays in the workshop (its origin is there, D76), like
         ``repo.commit``: nothing leaves the network, so the mark does not matter for it."""
@@ -1253,7 +1258,7 @@ class ProposalService:
             target = await self.repos.workshop_row(user_id, repo)
             if target is not None and target.kind == "local":
                 return False
-            if await self.repos.worktree_marked(user_id, repo, branch):
+            if await self.repos.worktree_marked(user_id, node_id, repo, branch):
                 return True
         if not projects:
             return False
@@ -1345,7 +1350,7 @@ class ProposalService:
                 422, "invalid_input", f"the input does not fit ({exc.message[:120]})"
             ) from exc
         files = out.get("files")
-        marked = await self._push_marked(caller.user_id, row.name, branch, projects)
+        marked = await self._push_marked(caller.user_id, node, row.name, branch, projects)
         async with self.sessionmaker() as db:
             user = await db.get(User, caller.user_id)
             texts = manual_texts(
@@ -1512,7 +1517,11 @@ class ProposalService:
             return MandatePush(False, 1, "mandate", "mandate_ended", "the mandate ended", proposal)
         # asked after the diff was read: the hash binds the push to that diff, and a marked run's
         # change is marked before it is written
-        if await self._push_marked(user_id, mandate.repo, mandate.branch, projects):
+        async with self.sessionmaker() as db:
+            node_id = (await self._get(db, user_id, pid)).node_id
+        if node_id is None or await self._push_marked(
+            user_id, node_id, mandate.repo, mandate.branch, projects
+        ):
             return MandatePush(
                 False, 1, "refusal", screen_reads.REFUSED_CODE,
                 "a run that read the screen or a released folder worked on this branch or its "

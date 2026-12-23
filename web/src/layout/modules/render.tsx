@@ -71,7 +71,6 @@ const MemoryPage = lazyPage(async () => (await import("../../memory/MemoryPage")
 const BenchPanel = lazyPage(async () => (await import("../../scheduling/BenchPanel")).BenchPanel);
 const MeasurementsPanel = lazyPage(async () => (await import("../../scheduling/MeasurementsPanel")).MeasurementsPanel);
 const ApplicationsPage = lazyPage(async () => (await import("../../scheduling/ApplicationsPage")).ApplicationsPage);
-const TaskKindsPage = lazyPage(async () => (await import("../../scheduling/TaskKindsPage")).TaskKindsPage);
 const PluginsPage = lazyPage(async () => (await import("../../plugins/PluginsPage")).PluginsPage);
 const ModelSwitchesPanel = lazyPage(async () => (await import("../../scheduling/ModelSwitchesPanel")).ModelSwitchesPanel);
 const QualityPanel = lazyPage(async () => (await import("../../scheduling/QualityPanel")).QualityPanel);
@@ -219,8 +218,6 @@ export function renderModule(
       );
     case "page.applications":
       return <ApplicationsPage api={api} />;
-    case "page.task_kinds":
-      return <TaskKindsPage api={api} />;
     case "page.plugins":
       return <PluginsPage api={api} />;
     case "page.handovers":
@@ -335,11 +332,6 @@ export function renderModule(
           key: "applications",
           module: "page.applications",
           render: () => <ApplicationsPage api={api} />,
-        },
-        {
-          key: "task_kinds",
-          module: "page.task_kinds",
-          render: () => <TaskKindsPage api={api} />,
         },
         {
           key: "plugins",

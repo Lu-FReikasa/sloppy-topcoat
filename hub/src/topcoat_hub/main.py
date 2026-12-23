@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import select
 
 from topcoat_hub import (
     __version__,
@@ -91,6 +92,7 @@ from topcoat_hub.devrepos import DevRepoStore
 from topcoat_hub.embedding import AutoEmbedder, make_embedder
 from topcoat_hub.gateway import Gateway, drain_background, spawn
 from topcoat_hub.github_access import GitHubService
+from topcoat_hub.handbook_photos import HandbookPhotos
 from topcoat_hub.handover import HandoverService
 from topcoat_hub.identity import IdentityService
 from topcoat_hub.incognito import IncognitoService
@@ -112,6 +114,7 @@ from topcoat_hub.metrics import NodeMetrics
 from topcoat_hub.model_downloads import DownloadsService
 from topcoat_hub.model_fit_tool import FitService
 from topcoat_hub.model_transfers import TransferCoordinator
+from topcoat_hub.models import Node
 from topcoat_hub.nodeauth import ChallengeStore
 from topcoat_hub.project_check import SecondLook
 from topcoat_hub.project_events import SYSTEM
@@ -464,6 +467,39 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
         settings,
         idle=lambda: s.memory.activity.idle_for(settings.lab_digest_quiet_seconds),
     )
+    wire_handbook_photos(s, settings)
+
+
+def wire_handbook_photos(s: Services, settings: Settings) -> None:
+    """D107: the pictures of the handbook pages, taken by the workshop browser."""
+
+    async def nobody_needs(node_id: uuid.UUID) -> bool:
+        """No chat and no agent run (it may want the node's one browser), no fix or other call in
+        its workshop, no work of the hub on this node, background work is not paused, and the node
+        says that it is free (no game, no pause)."""
+        if (
+            s.gateway.policy.paused()
+            or s.fixes.at_work()
+            or s.agents.at_work()
+            or any(
+                c["capability"].startswith(("repo.", "browser.")) for c in s.tools.running(node_id)
+            )
+            or not s.memory.activity.idle_for(settings.handbook_pictures_quiet_seconds)
+        ):
+            return False
+        async with s.sessionmaker() as db:
+            name = await db.scalar(select(Node.name).where(Node.id == node_id))
+        busy = {b["node"] for b in s.gateway.activity()}
+        return (
+            name is not None
+            and name not in busy
+            and await s.gateway.node_state(name) == "available"
+        )
+
+    s.handbook_photos = HandbookPhotos(
+        s.sessionmaker, s.tools, settings, nobody_needs, s.fixes.lent
+    )
+    s.handbook_photos.start()
 
 
 async def _settle_unheard(state: Any, settings: Settings) -> None:
@@ -614,7 +650,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 inventory_scheduler.cancel()
                 await asyncio.gather(inventory_scheduler, return_exceptions=True)
             release_sweeper.cancel()
-            await asyncio.gather(release_sweeper, return_exceptions=True)
+            await asyncio.gather(release_sweeper, s.handbook_photos.stop(), return_exceptions=True)
             rollout_follower.cancel()
             await asyncio.gather(rollout_follower, return_exceptions=True)
             if lab_digest_scheduler is not None:

@@ -6,7 +6,7 @@
 # and name it in the dev node's config: tools.workshop.runner.images.browser.
 #
 # The browser version is pinned here (fonts included), so measurements do not drift between hosts.
-# The tag was seen on the registry on 2026-10-29; the image itself has not been built yet. After the build:
+# The image was built with this tag on 2026-12-23 and passed its self-tests. After the build:
 #   docker run --rm --network none topcoat-workshop-browser:1 node /opt/helper/selftest.mjs
 ARG PLAYWRIGHT_VERSION=1.56.0
 
@@ -26,6 +26,7 @@ ARG PLAYWRIGHT_VERSION
 
 # the helper and the shared audit modules; the page logic is the same code the unit tests run
 COPY deploy/workshop/browser/helper.mjs /opt/helper/helper.mjs
+COPY deploy/workshop/browser/handbook.mjs /opt/helper/handbook.mjs
 COPY deploy/workshop/browser/selftest.mjs /opt/helper/selftest.mjs
 COPY web/scripts/lib/ /opt/helper/lib/
 # the faked hub reads the figure of the Clipper plug-in from the hub's tree (../../../hub/... from lib/)
@@ -33,6 +34,10 @@ COPY hub/src/topcoat_hub/plugin_data/clipper.json /hub/src/topcoat_hub/plugin_da
 COPY --from=gui /web/dist /opt/helper/gui
 # the Playwright package at exactly the version the browsers in this image belong to
 RUN npm install --prefix /opt/helper --no-audit --no-fund playwright@${PLAYWRIGHT_VERSION}
+# the packages the pictures of the handbook pages build the checkout's GUI with (handbook.mjs): the
+# container has no network; rebuild the image when web/package-lock.json changes
+COPY web/package.json web/package-lock.json /opt/web/
+RUN cd /opt/web && npm ci --no-audit --no-fund && npm cache clean --force
 # the node starts the container with its own, fixed command; nothing here listens on the network
 USER pwuser
 CMD ["node", "/opt/helper/helper.mjs"]

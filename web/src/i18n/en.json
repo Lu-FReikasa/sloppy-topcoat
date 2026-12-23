@@ -273,7 +273,8 @@
     "model_exists": "A model with this name already exists on the target node.",
     "insufficient_disk": "The target node does not have enough free disk space.",
     "not_allowed": "The node may not do this. Allow the actions models.send and models.receive in its configuration.",
-    "wake_timeout": "The node was woken but did not come online in time. Is it on standby with Wake-on-LAN enabled?"
+    "wake_timeout": "The node was woken but did not come online in time. Is it on standby with Wake-on-LAN enabled?",
+    "no_issue_project": "There is no case to file issues in yet. Make one under Cases with the title “Topcoat” (or the one the setting issue_project names)."
   },
   "pairing": {
     "heading": "Add node",
@@ -3656,7 +3657,10 @@
       "issue_brief": "Write a brief for a Claude Code session from an issue",
       "decompose": "Cut a large task into checked sub-tasks",
       "find_passages": "Find the passages of a long text that answer a question, quoted word for word",
-      "checklist_check": "Work through a task's checklist, one item per fresh run"
+      "checklist_check": "Work through a task's checklist, one item per fresh run",
+      "issue_handbook": "Draft the missing texts of a handbook page from the code of its window",
+      "handbook_describe": "Say what a few controls of a window do, from their code",
+      "handbook_check": "Second look at new handbook texts: does the code show what they say?"
     }
   },
   "pools": {
@@ -3780,24 +3784,6 @@
       "measurements": "Measurements"
     },
     "noMeasurements": "No requests in the last seven days."
-  },
-  "taskKinds": {
-    "title": "Kinds of work",
-    "hint": "The kinds of work the hub tells apart. Only loads are figures here; choosing models by kind is not active yet.",
-    "kind": {
-      "answer": "Chat answer",
-      "work": "Work (tools, coordinator, requests from others)",
-      "second_look": "Second look",
-      "background": "Background"
-    },
-    "kindHint": {
-      "answer": "The answer you read in the chat.",
-      "work": "Longer work that runs in the background. Not labelled separately yet.",
-      "second_look": "A second model reads the answers of the chat.",
-      "background": "Summaries, care of the memory, notes."
-    },
-    "loads": "Loads in the last seven days",
-    "noLabel": "not labelled yet"
   },
   "plugins": {
     "title": "Plug-ins",
@@ -4376,6 +4362,14 @@
         "open": "Show the picture large: {{shows}}",
         "old": "The picture is from an earlier version of this window.",
         "missing": "The picture could not be loaded."
+      },
+      "openCount": "{{count}} open",
+      "describe": {
+        "help": "The agent can read the code of these controls and draft the missing texts. You read the draft as a diff in its issue; nothing changes before you roll it out.",
+        "start": "Draft the missing texts",
+        "running": "The agent is writing.",
+        "draft": "A draft waits for you.",
+        "issue": "Open issue {{number}}"
       }
     }
   },
@@ -4458,7 +4452,6 @@
       "parameters": "Parameters",
       "flows": "Flows",
       "applications": "Applications",
-      "task_kinds": "Kinds of work",
       "plugins": "Plug-ins",
       "rights": "Rights and profiles",
       "access": "Access",
@@ -5147,6 +5140,10 @@
       "start": "Start a live talk",
       "startHint": "Talk live with the assistant: speak at any time, also into its answer",
       "stop": "End the live talk",
+      "asleep": "{{node}} is asleep, and the talk needs it. Wake it now?",
+      "wake": "Wake and start",
+      "dontWake": "Not now",
+      "waking": "{{node}} is waking up, the talk starts right after …",
       "headphones": "Live: use headphones if you can, the microphone also hears your speakers.",
       "state": {
         "connecting": "The live talk is starting …",
