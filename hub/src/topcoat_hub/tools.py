@@ -319,14 +319,20 @@ class ToolService:
             db.add(CapabilityGrant(user_id=user_id, node_id=node_id, capability=cap, granted_by=by))
         await db.commit()
 
-    async def asleep_with(self, caller: Caller, capabilities: set[str]) -> uuid.UUID | None:
+    async def asleep_with(self, caller: Caller, capabilities: set[str]) -> Node | None:
         """A node that is not connected, that the hub can wake (it knows an address) and on which
         the caller may use all of ``capabilities`` once it is up; ``None`` when there is none."""
         for entry in await self._tools_of(caller, connected=False):
             if capabilities <= set(entry["names"]) and wake_addresses(entry["inventory"]):
-                found: uuid.UUID = entry["node"].id
+                found: Node = entry["node"]
                 return found
         return None
+
+    async def away_with(self, caller: Caller, capability: str) -> list[str]:
+        """The names of the nodes that are not connected and on which the caller may use
+        ``capability`` when they are."""
+        found = await self._tools_of(caller, connected=False)
+        return [e["node"].name for e in found if capability in e["names"]]
 
     async def usable_tools(self, caller: Caller) -> list[dict[str, Any]]:
         """What the caller may run right now, for the agent to choose from: one entry per

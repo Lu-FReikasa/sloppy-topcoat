@@ -18,7 +18,8 @@ MONITOR_STATE = "monitor_state"
 RECORD = "read_check_record"
 ABOUT = "about_abilities"  # the long self-description of the application's contract (1.9)
 LAB_DIGEST = "lab_digest"  # the person's scheduled lab digest (D133 stage 2)
-LOCAL = (NODE_STATE, MONITOR_STATE, RECORD, ABOUT, LAB_DIGEST)
+SERVERS = "servers_overview"  # every server at once, a verdict by fixed rules (servers_check.py)
+LOCAL = (NODE_STATE, MONITOR_STATE, RECORD, ABOUT, LAB_DIGEST, SERVERS)
 # the capabilities behind them; the scope decides whether they are offered at all
 NODE_STATE_CAPABILITY = "topcoat.state"
 MONITOR_CAPABILITY = "kuma.monitors"
@@ -71,6 +72,15 @@ def definitions(keys: set[str]) -> list[dict[str, Any]]:
             )
         )
     if "host" in keys:
+        out.append(
+            _function(
+                SERVERS,
+                "Look at all servers at once (read only, a few seconds) and get a verdict: is "
+                "everything normal, what is new, what is known. Use it for 'are all servers "
+                "running', 'how are my servers', 'is everything fine'. It explains no cause.",
+                {},
+            )
+        )
         out.append(
             _function(
                 LAB_DIGEST,
@@ -144,8 +154,10 @@ def args_of(arguments: str) -> dict[str, Any]:
 
 
 def node_state_input(args: dict[str, Any]) -> dict[str, Any]:
-    what = str(args.get("what") or "nodes").strip()[:100] or "nodes"
-    return {"what": what}
+    """``what`` of the model is "nodes" or a machine's name; the state read takes the name as
+    ``id`` (sent as ``what`` it was refused as invalid)."""
+    name = str(args.get("what") or "nodes").strip()[:40] or "nodes"
+    return {"what": "nodes"} if name == "nodes" else {"what": "nodes", "id": name}
 
 
 def monitor_input(args: dict[str, Any]) -> dict[str, Any]:
@@ -155,6 +167,11 @@ def monitor_input(args: dict[str, Any]) -> dict[str, Any]:
 
 def cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def output_of(res: Any) -> Any:
+    """What a call answered, out of the envelope of ``ToolService.invoke`` (``{ok, output}``)."""
+    return res["output"] if isinstance(res, dict) and "output" in res else res
 
 
 def monitor_text(data: Any) -> str:
