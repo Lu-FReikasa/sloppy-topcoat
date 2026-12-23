@@ -93,6 +93,20 @@ def test_a_check_is_told_to_read_the_open_page_itself(client: TestClient) -> Non
     assert "project tools" not in client.portal.call(go, False)
 
 
+def test_a_check_at_a_handbook_page_of_the_gui_asks_the_guide_not_the_wiki(
+    client: TestClient,
+) -> None:
+    ctx = conversation_context.clean({"module": "page.wiki", "props": {"id": "app:page.sheets"}})
+
+    async def go() -> str:
+        async with client.app.state.sessionmaker() as db:
+            return await conversation_context.block(db, DEV_ADMIN_ID, ctx, for_task=True)
+
+    said = client.portal.call(go)
+    assert "«page.sheets»" in said and "topcoat.guide" in said
+    assert conversation_context.READ_HINT["page.wiki"] not in said
+
+
 def test_a_chat_at_a_document_window_gets_the_document_of_the_person_only(
     client: TestClient,
 ) -> None:

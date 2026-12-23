@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { glideTo } from "../motion";
 import type { SheetDetail, SheetLine, SheetSection } from "./types";
 import type { BodyItem } from "./collapse";
 
@@ -26,7 +27,7 @@ export function Flow({ sheet }: { sheet: SheetDetail }) {
         <li key={f.index} className={`sheet-flow-step ${kindClass(f.kind)}`} title={f.label}>
           <a href={`#sheet-part-${f.index}`} onClick={(e) => {
             e.preventDefault();
-            document.getElementById(`sheet-part-${f.repeat_of ?? f.index}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+            glideTo(document.getElementById(`sheet-part-${f.repeat_of ?? f.index}`));
           }}>
             {flowLabel(f.kind, f.label)}
           </a>

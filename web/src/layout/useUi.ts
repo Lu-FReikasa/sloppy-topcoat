@@ -35,6 +35,21 @@ function describe(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** The same value, whatever the order of its fields (the hub's database sorts them its own way). */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => k in y && same(x[k], y[k]));
+}
+
+/** The fields of `prefs` that `patch` changes. */
+function fieldsOf(prefs: Partial<UiPrefs> | null, patch: Partial<UiPrefs>): Partial<UiPrefs> {
+  return Object.fromEntries(Object.keys(patch).map((k) => [k, prefs?.[k as keyof UiPrefs]]));
+}
+
 /** `tick` is bumped when the stream says something changed (`ui_access`, `ui_prefs`). */
 export function useUi(api: ApiClient, tick = 0): UiHandle {
   const [boot, setBoot] = useState<UiBootstrap | null>(null);
@@ -51,6 +66,13 @@ export function useUi(api: ApiClient, tick = 0): UiHandle {
   // a lazy change (the focus, a slider) waits a moment and goes with the next one
   const pending = useRef<Partial<UiPrefs> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // the preferences as the hub last told them
+  const told = useRef<UiPrefs | null>(null);
+  // changes the hub was not there to take (a restart while the page loads), and what it had in those
+  // fields before: the hub's next answer does not know them, so they are laid over it and sent again.
+  // A field that is different by then was changed elsewhere (another window, another device while
+  // this one was offline) and wins. A change the hub refused is given up.
+  const unsent = useRef<{ patch: Partial<UiPrefs>; before: Partial<UiPrefs> } | null>(null);
   const latest = useRef<UiPrefs | null>(null);
   useLayoutEffect(() => {
     latest.current = boot?.prefs ?? null;
@@ -74,7 +96,57 @@ export function useUi(api: ApiClient, tick = 0): UiHandle {
   const assistantName = boot?.prefs.assistant_name;
   useLayoutEffect(() => setAssistantName(assistantName), [assistantName]);
 
-  const load = useCallback(() => api.uiBootstrap().then(accept, fail), [api, accept, fail]);
+  /** The hub's answer; returns the unsent changes that still hold, to lay over it and send again. */
+  const hear = useCallback((prefs: UiPrefs): Partial<UiPrefs> | null => {
+    told.current = prefs;
+    const kept = unsent.current;
+    unsent.current = null;
+    if (!kept) return null;
+    const now = fieldsOf(prefs, kept.patch);
+    const still = Object.entries(kept.patch).filter(([k]) =>
+      same(now[k as keyof UiPrefs], kept.before[k as keyof UiPrefs]),
+    );
+    return still.length > 0 ? Object.fromEntries(still) : null;
+  }, []);
+
+  const send = useCallback(
+    async function put(patch: Partial<UiPrefs>): Promise<void> {
+      sent.current += 1;
+      const mine = sent.current;
+      writing.current += 1;
+      try {
+        const prefs = await api.putUiPrefs(patch);
+        told.current = prefs;
+        if (mine !== sent.current || pending.current) return;
+        const again = hear(prefs);
+        setBoot((b) => (b ? { ...b, prefs: { ...prefs, ...again } } : b));
+        if (again) void put(again);
+      } catch (err) {
+        setError(describe(err));
+        // only the last one sent: a later change may have replaced an older one
+        if (mine === sent.current && hubUnreachable(err))
+          unsent.current = {
+            patch: { ...unsent.current?.patch, ...patch },
+            before: { ...fieldsOf(told.current, patch), ...unsent.current?.before },
+          };
+      } finally {
+        writing.current -= 1;
+      }
+    },
+    [api, hear],
+  );
+
+  /** A whole load, the unsent changes laid over it. */
+  const take = useCallback(
+    (b: UiBootstrap) => {
+      const again = hear(b.prefs);
+      accept(again ? { ...b, prefs: { ...b.prefs, ...again } } : b);
+      if (again) void send(again);
+    },
+    [accept, hear, send],
+  );
+
+  const load = useCallback(() => api.uiBootstrap().then(take, fail), [api, take, fail]);
 
   useEffect(() => {
     if (writing.current > 0 || pending.current) return; // our own change: its answer is newer
@@ -85,35 +157,19 @@ export function useUi(api: ApiClient, tick = 0): UiHandle {
         if (!alive) return;
         if (changed.current !== startedAt) {
           // a change was made while this load was on its way: keep the page's choices, take the rest
+          told.current = b.prefs;
           setBoot((cur) => (cur ? { ...b, prefs: cur.prefs } : b));
           setStatus("ready");
           return;
         }
-        accept(b);
+        take(b);
       },
       (err: unknown) => alive && fail(err),
     );
     return () => {
       alive = false;
     };
-  }, [api, tick, accept, fail]);
-
-  const send = useCallback(
-    async (patch: Partial<UiPrefs>) => {
-      sent.current += 1;
-      const mine = sent.current;
-      writing.current += 1;
-      try {
-        const prefs = await api.putUiPrefs(patch);
-        if (mine === sent.current && !pending.current) setBoot((b) => (b ? { ...b, prefs } : b));
-      } catch (err) {
-        setError(describe(err));
-      } finally {
-        writing.current -= 1;
-      }
-    },
-    [api],
-  );
+  }, [api, tick, take, fail]);
 
   const setPrefs = useCallback<UiHandle["setPrefs"]>(
     async (patch, opts) => {
@@ -121,6 +177,9 @@ export function useUi(api: ApiClient, tick = 0): UiHandle {
       if (latest.current) latest.current = { ...latest.current, ...patch };
       setBoot((b) => (b ? { ...b, prefs: { ...b.prefs, ...patch } } : b));
       clearTimeout(timer.current);
+      // a newer choice in the same field replaces the unsent one
+      if (unsent.current)
+        for (const k of Object.keys(patch)) delete unsent.current.patch[k as keyof UiPrefs];
       const all = { ...pending.current, ...patch };
       if (opts?.lazy) {
         pending.current = all;

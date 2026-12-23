@@ -134,6 +134,17 @@ def worktree_before(state: dict[str, Any] | None, capability: str) -> dict[str, 
     return out
 
 
+def worktree_pushed(state: dict[str, Any] | None, branch: str) -> dict[str, Any] | None:
+    """The mark when a confirmed ``repo.push`` goes to the node: it commits every change of the
+    copy on ``branch`` first, so marked changes mark that branch, as with ``repo.commit``. Noted
+    before the call (the commit stays when the push after it fails); ``changed`` stays until the
+    next ``repo.start`` or ``repo.reset``."""
+    if not state or not state.get("changed"):
+        return state
+    branches = [b for b in state.get("branches") or [] if isinstance(b, str) and b != branch]
+    return {**state, "branches": [*branches, branch]}
+
+
 def worktree_after(
     state: dict[str, Any] | None,
     capability: str,
