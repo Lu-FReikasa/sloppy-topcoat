@@ -18,7 +18,7 @@ def test_the_mark_moves_to_the_copies_and_back(migrated_db: str) -> None:
     engine = create_engine(TEST_DB_URL)
     tag = uuid.uuid4().hex[:8]
     nodes = sorted((uuid.uuid4(), uuid.uuid4()))
-    command.downgrade(cfg, "hb01_handbook_pictures")
+    command.downgrade(cfg, "md01_message_day_numbers")
     try:
         with engine.begin() as conn:
             for n in nodes:
@@ -75,7 +75,7 @@ def test_the_mark_moves_to_the_copies_and_back(migrated_db: str) -> None:
                     "i": nodes[1],
                 },
             )
-        command.downgrade(cfg, "hb01_handbook_pictures")
+        command.downgrade(cfg, "md01_message_day_numbers")
         with engine.connect() as conn:
             back = conn.scalar(
                 text("SELECT screen_read_worktree FROM dev_repos WHERE name = :n"),
