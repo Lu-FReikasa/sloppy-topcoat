@@ -325,6 +325,8 @@ async def create_conversation(
         if body.persona_ref is not None:
             await _visible_persona(db, user, body.persona_ref)
         context = conversation_context.clean(body.context.model_dump() if body.context else None)
+        if context is not None and await screen_reads.context_marked(db, user.uuid, context):
+            context[screen_reads.SCOPE_KEY] = True  # kept when the document is deleted (D131)
         # a conversation from the browser belongs to Chat unless it names a workspace; a program
         # with an API key that names none keeps no ceiling beyond the person's grants (D20)
         application = body.application or (None if user.via_key else DEFAULT_APPLICATION)
