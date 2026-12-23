@@ -32,6 +32,7 @@ from sqlalchemy.orm import aliased
 
 from topcoat_hub.models import (
     AgentTask,
+    Artifact,
     Conversation,
     KbPage,
     KbPageVersion,
@@ -60,6 +61,7 @@ REFUSAL = (
     "web.* or github.* call, no workshop test or build with a network, D131). Answer from what "
     "you have and say what would need the web; the person can ask for that in a new conversation"
 )
+DOCUMENT_WINDOW = "page.document"  # its text goes into the prompt (conversation_context.block)
 CHAIN_MAX = 30  # sections of a continuous conversation that are followed back (chat_engine)
 
 
@@ -469,15 +471,25 @@ async def conversation_marked(
     db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID
 ) -> bool:
     """Does the conversation, or a section it continues, hold a message with the mark? Its
-    history goes into the next turn's prompt."""
+    history goes into the next turn's prompt. So does the text of the document whose window it was
+    started at (``conversation_context.block``): a marked document counts, and the conversation the
+    document came from is looked at like a section."""
     chain: list[uuid.UUID] = []
-    cur: uuid.UUID | None = conversation_id
-    while cur is not None and cur not in chain and len(chain) <= CHAIN_MAX:
-        conv = await db.get(Conversation, cur)
+    pending: list[uuid.UUID | None] = [conversation_id]
+    while pending and len(chain) <= CHAIN_MAX:
+        cur = pending.pop(0)
+        conv = await db.get(Conversation, cur) if cur is not None and cur not in chain else None
         if conv is None or conv.user_id != user_id:
-            break
-        chain.append(cur)
-        cur = conv.continues_id
+            continue
+        chain.append(conv.id)
+        pending.append(conv.continues_id)
+        if (conv.context or {}).get(SCOPE_KEY) is True:
+            return True  # its document was marked when it started, also when that is gone now
+        document = await _open_document(db, user_id, conv.context)
+        if document is not None:
+            if await _document_run_marked(db, user_id, document):
+                return True
+            pending.append(document.conversation_id)
     if not chain:
         return False
     marked = await db.scalar(
@@ -547,29 +559,71 @@ async def _tree_read(
     return found is not None
 
 
+async def _open_document(
+    db: AsyncSession, user_id: uuid.UUID, context: dict[str, Any] | None
+) -> Report | Artifact | None:
+    """The person's own document whose window a conversation was started at, if there is one."""
+    if not context or context.get("module") != DOCUMENT_WINDOW:
+        return None
+    props = context.get("props") or {}
+    try:
+        ref = uuid.UUID(str(props.get("id")))
+    except ValueError:
+        return None
+    found: Report | Artifact | None = (
+        await db.get(Report, ref) if props.get("kind") == "report" else await db.get(Artifact, ref)
+    )
+    return found if found is not None and found.user_id == user_id else None
+
+
+async def _document_run_marked(
+    db: AsyncSession, user_id: uuid.UUID, document: Report | Artifact
+) -> bool:
+    """Does the run that made the document carry the mark: its task, or for a report a run that
+    filed one of its versions (``meta["screen_read"]``)?"""
+    if isinstance(document, Report):
+        version = await db.scalar(
+            select(ReportVersion.version)
+            .where(
+                ReportVersion.report_id == document.id,
+                ReportVersion.meta[SCOPE_KEY].as_boolean().is_(True),
+            )
+            .limit(1)
+        )
+        if version is not None:
+            return True
+    return document.task_id is not None and await task_marked(db, user_id, document.task_id)
+
+
+async def context_marked(
+    db: AsyncSession, user_id: uuid.UUID, context: dict[str, Any] | None
+) -> bool:
+    """Does the window a conversation starts at show a marked document of the Ablage?"""
+    document = await _open_document(db, user_id, context)
+    return document is not None and await document_marked(db, user_id, document)
+
+
+async def document_marked(
+    db: AsyncSession, user_id: uuid.UUID, document: Report | Artifact
+) -> bool:
+    """Does a document of the Ablage carry the mark: the run that made it, or the conversation it
+    was asked from (:func:`report_marked`)?"""
+    if document.user_id != user_id:
+        return False
+    if await _document_run_marked(db, user_id, document):
+        return True
+    return document.conversation_id is not None and await conversation_marked(
+        db, user_id, document.conversation_id
+    )
+
+
 async def report_marked(db: AsyncSession, user_id: uuid.UUID, report: Report) -> bool:
     """Does a report carry screen text (#456): the task that filed it ran marked or read the
     screen, the conversation it was asked from holds the mark, or a marked run filed one of its
     versions (``meta["screen_read"]``: a block program's report names no task, a revision's names
     the first one)? A run started from the report (a revision) has its text in the prompt, so it
     starts marked."""
-    if report.user_id != user_id:
-        return False
-    version = await db.scalar(
-        select(ReportVersion.version)
-        .where(
-            ReportVersion.report_id == report.id,
-            ReportVersion.meta[SCOPE_KEY].as_boolean().is_(True),
-        )
-        .limit(1)
-    )
-    if version is not None:
-        return True
-    if report.task_id is not None and await task_marked(db, user_id, report.task_id):
-        return True
-    return report.conversation_id is not None and await conversation_marked(
-        db, user_id, report.conversation_id
-    )
+    return await document_marked(db, user_id, report)
 
 
 async def project_marked(db: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID) -> bool:
