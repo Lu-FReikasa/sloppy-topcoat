@@ -262,12 +262,14 @@ def test_the_status_says_whether_a_node_can_listen_and_speak(
         "transcribe": False,
         "speak": False,
         "dialogue": False,
+        "asleep": None,
     }
     voice_node(client, connect)
     assert client.get("/api/voice", headers=AUTH).json() == {
         "transcribe": True,
         "speak": True,
         "dialogue": False,
+        "asleep": None,
     }
     assert client.get("/api/voice").status_code == 401
 

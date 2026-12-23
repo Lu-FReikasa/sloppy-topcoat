@@ -12,11 +12,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.fakenode import online_node
+from tests.fakenode import msg, online_node
 from tests.policy_helpers import use_model_everywhere
 from tests.test_voice import AUTH, LOUD, QUIET, eventually, opened, voice_node
 from tests.test_wake import FakeWake
+from tests.users import make_user
 from topcoat_hub import voice_cascade
+from topcoat_hub.api import node as node_api
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.models import Conversation
 from topcoat_hub.secretary import OrderStore
@@ -509,6 +511,8 @@ def test_a_talk_wakes_the_sleeping_node_that_listens_and_speaks(
         ready = ws.receive_json()
         assert ready["dialogue"] is True and ready["transcribe"] is False
         assert wake.sent == []  # looking wakes nothing, talking does
+        # the client asks the person first, so it hears which node a talk would wake
+        assert cascade.get("/api/voice", headers=AUTH).json()["asleep"] == node_name(cascade)
         live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
         ws.send_text(json.dumps(live))
 
@@ -527,6 +531,64 @@ def test_a_talk_wakes_the_sleeping_node_that_listens_and_speaks(
         second.handshake()
         second.serve()
         assert "error" not in messages_until(ws, "live_ready")[-1]
+
+
+def test_a_node_that_does_not_wake_ends_the_start_and_only_its_people_hear_its_name(
+    cascade: TestClient, connect: Any, clean_db: str
+) -> None:
+    cascade.app.state.settings.wake_timeout_seconds = 1  # type: ignore[attr-defined]
+    cascade.app.state.wake = wake = FakeWake()  # type: ignore[attr-defined]
+    voice_node(cascade, connect).close()
+
+    def asleep() -> None:
+        assert cascade.get("/api/voice", headers=AUTH).json()["asleep"] == node_name(cascade)
+
+    eventually(asleep)
+    _, stranger = make_user(clean_db, "bob")  # may use no node: nothing to ask, nothing named
+    status = cascade.get("/api/voice", headers=stranger).json()
+    assert status["asleep"] is None and status["dialogue"] is False
+    conv = cascade.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(cascade) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+        began = time.monotonic()
+        ws.send_text(json.dumps(live))
+        assert messages_until(ws, "live_ended")[-1]["error"]["code"] == "no_voice_node"
+        assert wake.sent and time.monotonic() - began < 10
+
+
+def node_name(client: TestClient) -> str:
+    return str(client.get("/api/nodes", headers=AUTH).json()[0]["name"])
+
+
+def test_a_node_that_says_it_sleeps_is_asleep_before_its_connection_breaks(
+    cascade: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A frozen machine closes nothing (live 2026-12-23: "Live" pressed half a minute after
+    node-nvidia fell asleep woke nobody, the hub still took it for connected)."""
+    monkeypatch.setattr(node_api, "ASLEEP_AFTER", 0.05)
+    cascade.app.state.settings.wake_timeout_seconds = 20  # type: ignore[attr-defined]
+    cascade.app.state.wake = FakeWake()  # type: ignore[attr-defined]
+    node = voice_node(cascade, connect)
+    assert cascade.get("/api/voice", headers=AUTH).json()["asleep"] is None
+    node.send(msg("event", {"kind": "sleeping", "data": {"reason": "idle"}}))
+
+    def asleep() -> None:
+        status = cascade.get("/api/voice", headers=AUTH).json()
+        assert status["asleep"] == node_name(cascade) and status["dialogue"] is True
+
+    eventually(asleep)
+
+
+def test_a_node_whose_sleep_failed_stays(
+    cascade: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(node_api, "ASLEEP_AFTER", 0.3)
+    node = voice_node(cascade, connect)
+    node.send(msg("event", {"kind": "sleeping", "data": {"reason": "idle"}}))
+    node.send(msg("event", {"kind": "error", "data": {"message": "sleep failed: held"}}))
+    time.sleep(0.6)
+    assert cascade.get("/api/voice", headers=AUTH).json()["transcribe"] is True
 
 
 def test_a_node_nobody_can_wake_offers_no_talk(cascade: TestClient, connect: Any) -> None:

@@ -738,11 +738,19 @@ instruction. **Incognito** (`POST /api/incognito/{tab}/messages`) takes `images`
 them in the tab in memory only (at most 12 per tab), answers with `asked` (the question with its
 `images`) and `message.vision`; `GET /api/incognito/{tab}/images/{id}` returns one from memory.
 
+### The chat's look at every server
+"Laufen alle Server?" in the chat is answered without a run of Verwaltung: the hub calls `health.check` and
+`kuma.monitors` of every server the chat may use at once, applies the rules of the lab digest and compares with
+the person's digests (open for a day or longer = known, no news). The verdict is the evidence `[E1]` of one answer of
+the chat model, which can also call it itself (`servers_overview`, `servers_check.py`). A cause is still a question
+for Verwaltung.
+
 ### Voice: push to talk (ARCHITECTURE D127, issues #54, #55)
 `GET /api/voice/ws` (WebSocket, over the person's TLS connection like every call) carries speech
 between a client and the node services `voice.transcribe` / `voice.speak` (docs/PROTOCOL.md, "Voice
-capabilities"). `GET /api/voice` → `{transcribe, speak, dialogue}` says up front whether it can work for the
-caller (the client shows its key only then). A browser cannot set a header on a WebSocket, so the **first frame** is
+capabilities"). `GET /api/voice` → `{transcribe, speak, dialogue, asleep}` says up front whether it can work for the
+caller (the client shows its key only then); `asleep` is the name of the sleeping node a live talk would wake first,
+else `null` (the client asks the person before it starts such a talk). A browser cannot set a header on a WebSocket, so the **first frame** is
 `{"type": "auth", "token": "<the GUI's bearer token or an API key>"}`, a text frame of at most 4 KiB
 sent within 10 seconds; a larger one closes the socket with `1009`, anything else (or nothing) with
 `4401`. No frame may exceed 8 MiB (the transport limit of every hub WebSocket, closed with `1009`).
