@@ -3563,9 +3563,10 @@ async def _local_answer(
     payload.update(chat.sampling_params(turn.model, state.settings.chat_sampling))
     payload.update(chat.seed_params(state.settings.measure_seed))
     payload.update(chat.effort_params(turn.model, turn.quality, state.settings.chat_effort))
-    closing = await _new_message(request, user, turn, "", status="running")
-    turn.message_id = closing.id
-    state.runs.alias(turn.run_key, closing.id)
+    if turn.message_id is None:  # else this turn's row waits for its answer already: a second one
+        # would leave it "running" for good (live 2026-12-23)
+        turn.message_id = (await _new_message(request, user, turn, "", status="running")).id
+    state.runs.alias(turn.run_key, turn.message_id)
     try:
         upstream = await state.gateway.forward(
             turn.requested, "POST", "/v1/chat/completions", payload, accept="text/event-stream"
