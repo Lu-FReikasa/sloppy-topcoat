@@ -953,6 +953,25 @@ async def _refresh_digest_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
     return changed
 
 
+async def _filed_nowhere(
+    db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[AgentTask]
+) -> set[uuid.UUID]:
+    """The tasks whose turn (a check's: its coordinator's) has a filing that names no Akte."""
+    turn_of = {t.id: t.parent_id or t.id for t in tasks}
+    rows = await db.scalars(
+        select(Message.agent_task_id)
+        .join(TurnFiling, TurnFiling.message_id == Message.id)
+        .where(
+            Message.user_id == user_id,
+            Message.agent_task_id.in_({*turn_of, *turn_of.values()}),
+            TurnFiling.user_id == user_id,
+            TurnFiling.state != "filed",
+        )
+    )
+    outside = set(rows)
+    return {task for task, above in turn_of.items() if task in outside or above in outside}
+
+
 async def _refresh_proposal_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
     """Name the Akte the task of a waiting proposal belongs to (``ref["akte"]``), also when the
     item was read. True when an item changed."""
@@ -980,6 +999,7 @@ async def _refresh_proposal_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
         select(Project.id).where(Project.user_id == user_id, Project.id.in_(named))
     )
     still = {str(akte) for akte in there}
+    outside = await _filed_nowhere(db, user_id, list(tasks.values())) if named else set()
     changed = False
     for item, task_id in asked:
         task = tasks.get(task_id)
@@ -988,9 +1008,11 @@ async def _refresh_proposal_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
         if akte is not None:
             ref["akte"] = {"id": str(akte.id), "title": akte.title}
         elif "akte" in item.ref and (
-            task is None or task.conversation_id is None or item.ref["akte"]["id"] not in still
+            task is None or task.id not in outside or item.ref["akte"]["id"] not in still
         ):
-            continue  # the chat (and its filing) or the Akte was deleted: what is named holds
+            # the chat, the message, the node or the Akte that tied them was deleted: what is
+            # named holds. Only a turn that was taken out of its Akte takes the name away
+            continue
         if item.ref != ref:
             item.ref = ref
             changed = True

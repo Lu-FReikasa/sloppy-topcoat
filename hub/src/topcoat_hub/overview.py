@@ -162,26 +162,37 @@ async def _task_akten(
 
 
 async def _proposals(
-    db: AsyncSession, proposals: Any, user_id: uuid.UUID, lang: str
+    db: AsyncSession,
+    proposals: Any,
+    user_id: uuid.UUID,
+    lang: str,
+    kept: Sequence[InboxItem],
+    named: dict[str, Project],
 ) -> list[Waiting]:
+    """The proposals that wait. ``kept`` and ``named`` as in :func:`open_things`: the inbox item
+    of a proposal still names its Akte when nothing else ties the two any more."""
     if proposals is None:
         return []
     rows = await proposals.pending_in(db, user_id)
     akten = await _task_akten(db, user_id, {p["task_id"] for p in rows if p["task_id"]})
+    places = {i.source_ref: _project_of(i) for i in kept if i.kind == "proposal"}
     out = []
     for p in rows:
+        place = places.get(p["id"])
+        akte = akten.get(p["task_id"] or "") or named.get(place or "")
         entry = Waiting(
             "proposal",
             p["id"],
             titles.proposal(p, lang),
-            titles.clip(p["reason"], SUMMARY),
+            # the Akte was deleted for good, and the proposal still waits (as in closed_view)
+            "" if akte is None and place else titles.clip(p["reason"], SUMMARY),
             application=_proposal_app(p),
             created_at=datetime.fromisoformat(p["created_at"]) if p["created_at"] else None,
             expires_at=p["expires_at"],
             open={"module": "page.tasks", "props": {"id": p["task_id"]}} if p["task_id"] else {},
             card=p,
         )
-        out.append(_in_akte(entry, akten.get(p["task_id"] or ""), lang))
+        out.append(_in_akte(entry, akte, lang))
     return out
 
 
@@ -462,7 +473,7 @@ async def open_things(
     cut list would be wrong. ``kept`` and ``akten`` are :func:`kept_items` and their Akten
     (:func:`item_akten`)."""
     found = [
-        *await _proposals(db, proposals, user_id, lang),
+        *await _proposals(db, proposals, user_id, lang, kept, akten),
         *await _messages(db, user_id, lang),
         *await _change_sets(db, user_id, lang),
         *await _fixes(db, fixes, user_id, lang),
