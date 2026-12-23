@@ -84,7 +84,8 @@ async def read_window(
         )
     name = assistant_name(await PrefsStore(db, user.uuid).get(), language)
     place = gui.place(view)
-    groups, undescribed = handbook.compose(source, gui.views[view], language, name)
+    seen = gui.views[view] if user.role == "admin" else handbook.for_everybody(gui.views[view])
+    groups, undescribed = handbook.compose(source, seen, language, name)
     return {
         **_window(place, language),
         "link": gui.views[view]["link"],

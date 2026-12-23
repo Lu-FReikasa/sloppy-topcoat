@@ -73,6 +73,12 @@ def load(proto_root: Path) -> dict[str, Source]:
     return {p.view: p for p in pages}
 
 
+def for_everybody(view: dict[str, Any]) -> dict[str, Any]:
+    """A view of the map without the controls of the tabs only admins have (Settings, System)."""
+    admins = {t["key"] for t in view.get("tabs", ()) if t.get("admin")}
+    return {**view, "controls": [c for c in view["controls"] if c.get("tab") not in admins]}
+
+
 def _controls(view: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The controls of a view of the map by key; the same key twice (a button and a switch) once."""
     out: dict[str, dict[str, Any]] = {}

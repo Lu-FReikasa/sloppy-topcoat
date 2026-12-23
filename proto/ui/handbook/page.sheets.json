@@ -2,7 +2,7 @@
   "view": "page.sheets",
   "about": {
     "en": "Your chord sheets: the chords of a song over its lyrics, for guitar or piano and in the key you need. Here you find and open songs, put them in order for an evening, and show them large on stage or on paper. You change the text of a sheet by asking {{assistantName}} in the chat; every change stands in the sheet's history.",
-    "de": "Deine Akkordblätter: die Akkorde eines Songs über seinem Text, für Gitarre oder Klavier und in der Tonart, die du brauchst. Hier findest und öffnest du Songs, ordnest sie für einen Abend und zeigst sie groß auf der Bühne oder auf Papier. Den Text eines Sheets änderst du, indem du {{assistantName}} im Chat darum bittest; jede Änderung steht im Verlauf des Sheets."
+    "de": "Deine Akkordblätter: die Akkorde eines Songs über seinem Text, für Gitarre oder Klavier und in der Tonart, die du brauchst. Hier findest und öffnest du Songs, ordnest sie für einen Abend und zeigst sie groß auf der Bühne oder auf Papier. Den Text eines Sheets änderst du im Gespräch mit {{assistantName}}; jede Änderung steht im Verlauf des Sheets."
   },
   "groups": [
     {
@@ -195,8 +195,8 @@
             "en": "Show capo shapes",
             "de": "Griffe mit Kapo zeigen"
           },
-          "en": "Shows the shapes you play with the capo on. The sheet remembers the choice. The button is there for guitar sheets with a capo.",
-          "de": "Zeigt die Griffe, die du mit Kapo spielst. Das Sheet merkt sich die Wahl. Den Knopf gibt es bei Gitarren-Sheets mit Kapo."
+          "en": "Shows the shapes you play with the capo on. The sheet remembers the choice. The button is there while you see the guitar chords of a sheet with a capo.",
+          "de": "Zeigt die Griffe, die du mit Kapo spielst. Das Sheet merkt sich die Wahl. Den Knopf gibt es, solange du die Gitarrenakkorde eines Sheets mit Kapo siehst."
         },
         {
           "key": "sheets.showSounding",
@@ -204,8 +204,8 @@
             "en": "Show sounding chords",
             "de": "Klingende Akkorde zeigen"
           },
-          "en": "The way back: shows the chords as they sound instead of the shapes for the capo.",
-          "de": "Der Weg zurück: zeigt die Akkorde, wie sie klingen, statt der Griffe mit Kapo."
+          "en": "Shows the chords as they sound instead of the shapes for the capo. The sheet remembers the choice.",
+          "de": "Zeigt die Akkorde, wie sie klingen, statt der Griffe mit Kapo. Das Sheet merkt sich die Wahl."
         },
         {
           "key": "sheets.down",
@@ -222,8 +222,8 @@
             "en": "A semitone up",
             "de": "Einen Halbton höher"
           },
-          "en": "Shows all chords a semitone higher (+). It is remembered in the same way.",
-          "de": "Zeigt alle Akkorde einen Halbton höher (+). Das wird genauso gemerkt."
+          "en": "Shows all chords a semitone higher (+). The sheet opens in this key from then on, on stage and in print too. The stored text stays as it is.",
+          "de": "Zeigt alle Akkorde einen Halbton höher (+). Das Sheet öffnet sich ab dann in dieser Tonart, auch auf der Bühne und im Druck. Der gespeicherte Text bleibt, wie er ist."
         },
         {
           "key": "sheets.resetKey",
@@ -330,7 +330,7 @@
             "de": "Verlauf ({{n}})"
           },
           "en": "Every change of this sheet, the newest first, with who made it and why.",
-          "de": "Jede Änderung dieses Sheets, die neueste zuerst, mit wem und warum."
+          "de": "Jede Änderung dieses Sheets, die neueste zuerst: wer sie gemacht hat und warum."
         },
         {
           "key": "sheets.tab.chordpro",
@@ -338,8 +338,8 @@
             "en": "ChordPro",
             "de": "ChordPro"
           },
-          "en": "The stored text in the ChordPro format, for copying into other programs.",
-          "de": "Der gespeicherte Text im Format ChordPro, zum Kopieren in andere Programme."
+          "en": "The song as text in the ChordPro format, with the chords as you see them now, for copying into other programs.",
+          "de": "Der Song als Text im Format ChordPro, mit den Akkorden, wie du sie gerade siehst, zum Kopieren in andere Programme."
         }
       ]
     },
@@ -462,8 +462,8 @@
             "en": "Undo",
             "de": "Rückgängig"
           },
-          "en": "Shown after a change was saved: brings back the text from before it.",
-          "de": "Steht da, wenn eine Änderung gespeichert ist: holt den Text von davor zurück."
+          "en": "Shown after a change was saved, as long as the sheet has not changed since: brings back the text from before it.",
+          "de": "Steht da, wenn eine Änderung gespeichert ist und sich das Sheet seitdem nicht geändert hat: holt den Text von davor zurück."
         },
         {
           "key": "sheetChange.view.openSheet",
@@ -596,8 +596,8 @@
             "en": "Play on stage from this song",
             "de": "Ab diesem Lied auf der Bühne spielen"
           },
-          "en": "The same, but starting at this song (▶).",
-          "de": "Dasselbe, aber ab diesem Song (▶)."
+          "en": "Opens this song in stage mode (▶); the arrows there go through the setlist from here.",
+          "de": "Öffnet diesen Song im Bühnenmodus (▶); die Pfeile dort gehen von hier aus durch die Setliste."
         },
         {
           "key": "sheets.setlists.print",
