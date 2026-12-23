@@ -166,8 +166,8 @@
             "en": "Priority of {{model}}",
             "de": "Priorität für {{model}}"
           },
-          "en": "From 0 to 100. When memory gets short, the model with the lowest number goes first and comes back last. It is saved when you leave the field.",
-          "de": "Von 0 bis 100. Wird der Speicher knapp, geht das Modell mit der kleinsten Zahl zuerst und kommt zuletzt zurück. Gespeichert wird, wenn du das Feld verlässt."
+          "en": "From 0 to 100. When memory gets short, models that are not kept ready go first, then the one with the lowest number; that one also comes back last. It is saved when you leave the field.",
+          "de": "Von 0 bis 100. Wird der Speicher knapp, gehen zuerst Modelle, die nicht bereitgehalten werden, dann das mit der kleinsten Zahl; es kommt auch zuletzt zurück. Gespeichert wird, wenn du das Feld verlässt."
         },
         {
           "key": "detail.residentRemoveShort",
@@ -297,8 +297,8 @@
             "en": "Restart …",
             "de": "Neu starten …"
           },
-          "en": "Opens a card to restart this container or service. Nothing happens before you click \"Run\" on it. The button shows only for what this node may restart.",
-          "de": "Öffnet eine Karte, um diesen Container oder Dienst neu zu starten. Vor deinem Klick auf „Ausführen“ passiert nichts. Den Knopf gibt es nur, wo dieser Node neu starten darf."
+          "en": "Opens a card to restart this container or service. Nothing happens before you click \"Run\" on it. The button shows only while it is running and only for what this node may restart.",
+          "de": "Öffnet eine Karte, um diesen Container oder Dienst neu zu starten. Vor deinem Klick auf „Ausführen“ passiert nichts. Den Knopf gibt es nur, solange er läuft und dieser Node ihn neu starten darf."
         },
         {
           "key": "inventory.actions.restartStack",
@@ -306,8 +306,8 @@
             "en": "Restart stack …",
             "de": "Stack neu starten …"
           },
-          "en": "Opens a card to restart all containers of this stack. Nothing happens before you click \"Run\" on it; meanwhile its services are not available.",
-          "de": "Öffnet eine Karte, um alle Container dieses Stacks neu zu starten. Vor deinem Klick auf „Ausführen“ passiert nichts; währenddessen sind seine Dienste nicht erreichbar."
+          "en": "Opens a card to restart the running containers of this stack; stopped ones stay stopped. Nothing happens before you click \"Run\" on it. During the restart its services are not available.",
+          "de": "Öffnet eine Karte, um die laufenden Container dieses Stacks neu zu starten; gestoppte bleiben gestoppt. Vor deinem Klick auf „Ausführen“ passiert nichts. Während des Neustarts sind seine Dienste nicht erreichbar."
         },
         {
           "key": "inventory.showGone",
@@ -333,8 +333,8 @@
             "en": "Only lines with",
             "de": "Nur Zeilen mit"
           },
-          "en": "Keeps only the lines with this text, among those that were read. It is there only for a stack and counts from the next \"Read again\" on.",
-          "de": "Behält von den gelesenen Zeilen nur die mit diesem Text. Das Feld gibt es nur bei einem Stack, und es zählt ab dem nächsten „Neu lesen“."
+          "en": "Keeps only the lines with this text, among those that were read. It is there only for a stack and counts once the log is read again.",
+          "de": "Behält von den gelesenen Zeilen nur die mit diesem Text. Das Feld gibt es nur bei einem Stack, und es zählt, sobald das Log neu gelesen wird."
         },
         {
           "key": "inventory.actions.reload",
@@ -377,8 +377,8 @@
             "en": "Start",
             "de": "Starten"
           },
-          "en": "Starts measuring the ticked models. If it tests models on the CPU, the fastest number of threads then becomes the setting of this node, also in place of your own.",
-          "de": "Startet die Messung der angehakten Modelle. Misst sie Modelle auf der CPU, wird die schnellste Thread-Zahl danach zur Einstellung dieses Nodes, auch anstelle deiner eigenen."
+          "en": "Starts measuring the ticked models. After a test on the CPU, the fastest number of threads replaces the setting of this node, even your own. If the number changes, loaded models are unloaded.",
+          "de": "Startet die Messung der angehakten Modelle. Misst sie Modelle auf der CPU, wird die schnellste Thread-Zahl danach zur Einstellung dieses Nodes, auch anstelle deiner eigenen. Ändert sich die Zahl dadurch, werden geladene Modelle entladen."
         },
         {
           "key": "benchmark.cancel",
@@ -419,8 +419,8 @@
             "en": "Compute node (holds and loads models)",
             "de": "Rechen-Node (hält und lädt Modelle)"
           },
-          "en": "Says whether this node holds models. Switched off, the tab \"Models\" goes away here and the page of all models leaves the node out. The model files stay on the machine.",
-          "de": "Legt fest, ob dieser Node Modelle hält. Ausgeschaltet verschwindet hier der Reiter „Modelle“, und die Seite aller Modelle lässt den Node weg. Die Modelldateien bleiben auf dem Rechner."
+          "en": "Shows this node as one that holds models. Switched off, the tab \"Models\" and its place on the page of all models go away. The model files stay on the machine, and the hub can still use them.",
+          "de": "Zeigt diesen Node als einen, der Modelle hält. Ausgeschaltet verschwindet hier der Reiter „Modelle“, und die Seite aller Modelle lässt den Node weg. Die Modelldateien bleiben auf dem Rechner, und der Hub kann sie weiter nutzen."
         },
         {
           "key": "tools.capability",
@@ -607,7 +607,7 @@
             "de": "Freigeben, wenn weniger VRAM frei ist als (MB)"
           },
           "en": "If less memory than this is free on the graphics card because other programs take more, the node starts to unload models.",
-          "de": "Ist auf der Grafikkarte weniger Speicher frei, weil andere Programme mehr brauchen, fängt der Node an, Modelle zu entladen."
+          "de": "Ist auf der Grafikkarte weniger Speicher frei, als hier steht, weil andere Programme mehr brauchen, fängt der Node an, Modelle zu entladen."
         },
         {
           "key": "pressure.margin_mb",
@@ -615,8 +615,8 @@
             "en": "Yield additionally (buffer, MB)",
             "de": "Zusätzlich freigeben (Puffer, MB)"
           },
-          "en": "The node goes on unloading until this much more is free than the limit above. So it does not have to unload again right away.",
-          "de": "Der Node entlädt weiter, bis so viel mehr frei ist als die Grenze darüber. So muss er nicht gleich wieder entladen."
+          "en": "Once the node has started to unload, it goes on until this much more is free than the amount at which it starts. So it does not have to unload again right away.",
+          "de": "Hat der Node mit dem Entladen angefangen, macht er weiter, bis so viel mehr frei ist als die Menge, bei der er anfängt. So muss er nicht gleich wieder entladen."
         },
         {
           "key": "pressure.foreign_shared_trigger_mb",
@@ -661,7 +661,7 @@
             "de": "Wieder laden nur bis zu dieser GPU-Last anderer Programme (%)"
           },
           "en": "As long as other programs keep the graphics card busier than this, no model is loaded again by itself.",
-          "de": "Solange andere Programme die Grafikkarte stärker auslasten, wird kein Modell von selbst wieder geladen."
+          "de": "Solange andere Programme die Grafikkarte stärker auslasten, als hier steht, wird kein Modell von selbst wieder geladen."
         },
         {
           "key": "pressure.min_off_seconds",
@@ -678,8 +678,8 @@
             "en": "Check interval (s)",
             "de": "Prüfintervall (s)"
           },
-          "en": "How often the node looks at the memory. While nothing is loaded it may look less often, depending on the energy profile.",
-          "de": "Wie oft der Node nach dem Speicher sieht. Solange nichts geladen ist, kann er je nach Energieprofil seltener nachsehen."
+          "en": "How often the node looks at the memory. While no model is loaded or kept ready it may look less often, depending on the energy profile.",
+          "de": "Wie oft der Node nach dem Speicher sieht. Solange kein Modell geladen ist oder bereitgehalten wird, kann er je nach Energieprofil seltener nachsehen."
         },
         {
           "key": "pressure.reload_while_rule_matches",
@@ -687,8 +687,8 @@
             "en": "Reload even while a game rule matches",
             "de": "Auch wieder laden, während eine Spiele-Regel greift"
           },
-          "en": "Lets the node load models again although a watched program, such as a game, is still running. Otherwise it waits until that has ended.",
-          "de": "Lässt den Node Modelle wieder laden, obwohl ein überwachtes Programm, etwa ein Spiel, noch läuft. Sonst wartet er, bis es beendet ist."
+          "en": "Is meant to let models come back although a watched program, such as a game, is still running. At present it has no effect: the node refuses to load a model until that program has ended.",
+          "de": "Soll Modelle zurückkommen lassen, obwohl ein überwachtes Programm, etwa ein Spiel, noch läuft. Zurzeit hat das keine Wirkung: Der Node lehnt das Laden ab, bis dieses Programm beendet ist."
         },
         {
           "key": "pressure.ramEnabled",
@@ -706,7 +706,7 @@
             "de": "RAM: freigeben, wenn weniger frei ist als (MB)"
           },
           "en": "If less normal memory than this is free, the node starts to unload models that run on the CPU.",
-          "de": "Ist weniger Arbeitsspeicher frei, fängt der Node an, Modelle zu entladen, die auf der CPU laufen."
+          "de": "Ist weniger Arbeitsspeicher frei, als hier steht, fängt der Node an, Modelle zu entladen, die auf der CPU laufen."
         },
         {
           "key": "pressure.ram_margin_mb",
@@ -786,7 +786,7 @@
             "de": "CPU-Last anderer Programme, die als Nutzung zählt (%, 0 = aus)"
           },
           "en": "If other programs need more of the CPU than this, the machine counts as in use. 0 switches this off.",
-          "de": "Brauchen andere Programme mehr von der CPU, gilt der Rechner als benutzt. 0 schaltet das aus."
+          "de": "Brauchen andere Programme mehr von der CPU, als hier steht, gilt der Rechner als benutzt. 0 schaltet das aus."
         },
         {
           "key": "yield.sustain_seconds",
@@ -821,8 +821,8 @@
             "en": "Check interval (s)",
             "de": "Prüfintervall (s)"
           },
-          "en": "How often the node checks whether somebody uses the machine. While nothing is loaded it may check less often, depending on the energy profile.",
-          "de": "Wie oft der Node prüft, ob jemand den Rechner benutzt. Solange nichts geladen ist, kann er je nach Energieprofil seltener prüfen."
+          "en": "How often the node checks whether somebody uses the machine. While no model is loaded or kept ready it may check less often, depending on the energy profile.",
+          "de": "Wie oft der Node prüft, ob jemand den Rechner benutzt. Solange kein Modell geladen ist oder bereitgehalten wird, kann er je nach Energieprofil seltener prüfen."
         }
       ]
     },
@@ -838,8 +838,8 @@
             "en": "Profile",
             "de": "Profil"
           },
-          "en": "How often the node looks at the hardware while no model is loaded. \"Saver\" looks least often and also reports to the hub less often; \"Performance\" never slows down.",
-          "de": "Wie oft der Node nach der Hardware sieht, solange kein Modell geladen ist. „Sparsam“ sieht am seltensten nach und meldet sich auch seltener beim Hub; „Leistung“ bremst nie."
+          "en": "How often the node looks at the hardware while no model is loaded or kept ready. \"Saver\" looks least often and also reports to the hub less often; \"Performance\" never slows down.",
+          "de": "Wie oft der Node nach der Hardware sieht, solange kein Modell geladen ist oder bereitgehalten wird. „Sparsam“ sieht am seltensten nach und meldet sich auch seltener beim Hub; „Leistung“ bremst nie."
         },
         {
           "key": "power.sleepMinutes",
@@ -847,8 +847,8 @@
             "en": "Sleep after idle time (min, 0 = never)",
             "de": "Ruhezustand nach Leerlauf (min, 0 = nie)"
           },
-          "en": "Puts the machine to sleep when for this long no model was used, nothing ran and nobody was at it. A loaded model does not keep it awake. Waking it needs Wake-on-LAN.",
-          "de": "Versetzt den Rechner in den Ruhezustand, wenn so lange kein Modell benutzt wurde, nichts lief und niemand da war. Ein geladenes Modell hält ihn nicht wach. Zum Aufwecken braucht es Wake-on-LAN."
+          "en": "Puts the machine to sleep when for this long no model was used, nothing ran and nobody was at it. A loaded model does not keep it awake. Waking it from here needs Wake-on-LAN.",
+          "de": "Versetzt den Rechner in den Ruhezustand, wenn so lange kein Modell benutzt wurde, nichts lief und niemand da war. Ein geladenes Modell hält ihn nicht wach. Um ihn von hier aus zu wecken, braucht es Wake-on-LAN."
         }
       ]
     },
@@ -889,8 +889,8 @@
             "en": "Expert view (JSON)",
             "de": "Expertenansicht (JSON)"
           },
-          "en": "Shows the whole configuration of the node as text, also what the form leaves out. Changes in the form that you have not saved are not in it.",
-          "de": "Zeigt die ganze Konfiguration des Nodes als Text, auch was im Formular fehlt. Änderungen im Formular, die du nicht gespeichert hast, stehen nicht darin."
+          "en": "Shows the whole configuration of the node as text once you click \"Edit configuration\", also what the form leaves out. Changes in the form that you have not saved are not in it.",
+          "de": "Zeigt nach einem Klick auf „Konfiguration bearbeiten“ die ganze Konfiguration des Nodes als Text, auch was im Formular fehlt. Änderungen im Formular, die du nicht gespeichert hast, stehen nicht darin."
         },
         {
           "key": "config.edit",
@@ -979,8 +979,8 @@
             "en": "Largest context the node picks",
             "de": "Größter Kontext, den der Node wählt"
           },
-          "en": "For large tasks the node makes the context as big as its memory allows, but not bigger than this. \"Automatic\" goes up to the length the model was trained for.",
-          "de": "Für große Aufgaben macht der Node den Kontext so groß, wie sein Speicher es zulässt, aber nicht größer als hier. „Automatisch“ geht bis zu der Länge, für die das Modell trainiert ist."
+          "en": "For large tasks the context gets as big as memory allows, but not bigger than this. \"Automatic\" goes up to the length the model was trained for. A change counts only after the node has restarted.",
+          "de": "Für große Aufgaben macht der Node den Kontext so groß, wie sein Speicher es zulässt, aber nicht größer als hier. „Automatisch“ geht bis zu der Länge, für die das Modell trainiert ist. Eine Änderung gilt erst, wenn der Node neu gestartet ist."
         },
         {
           "key": "nodeConfig.add",
@@ -1184,8 +1184,8 @@
             "en": "Grace period (seconds)",
             "de": "Wartezeit (Sekunden)"
           },
-          "en": "How long the node waits after such a program starts before it unloads the models. If the program ends before that, they stay loaded.",
-          "de": "Wie lange der Node nach dem Start eines solchen Programms wartet, bevor er die Modelle entlädt. Endet das Programm vorher, bleiben sie geladen."
+          "en": "How long the node waits after such a program starts before it unloads the models. If the program ends before that, they stay loaded. New work is refused from the start.",
+          "de": "Wie lange der Node nach dem Start eines solchen Programms wartet, bevor er die Modelle entlädt. Endet das Programm vorher, bleiben sie geladen. Neue Arbeit lehnt er von Anfang an ab."
         },
         {
           "key": "nodeConfig.cooldown.label",
