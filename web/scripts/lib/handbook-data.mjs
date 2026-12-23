@@ -1,7 +1,8 @@
 // What the pictures of the handbook pages show: an invented person's sheets, in the language of the
 // picture, their documents (handbook-documents.mjs), cases (handbook-cases.mjs), conversations (handbook-chat.mjs), home lab
-// (handbook-homelab.mjs), repositories (handbook-development.mjs), settings (handbook-settings.mjs), models and flows (handbook-models.mjs) and what waits and runs (handbook-start.mjs). Everything else comes from the pictures of README.md (readme-data.mjs).
+// (handbook-homelab.mjs), repositories (handbook-development.mjs), settings (handbook-settings.mjs), models and flows (handbook-models.mjs), the admin sections (handbook-admin.mjs) and what waits and runs (handbook-start.mjs). Everything else comes from the pictures of README.md (readme-data.mjs).
 import { fakeAnswer } from "./census-data.mjs";
+import { adminIn } from "./handbook-admin.mjs";
 import { casesIn } from "./handbook-cases.mjs";
 import { chatIn } from "./handbook-chat.mjs";
 import { developmentIn } from "./handbook-development.mjs";
@@ -80,7 +81,7 @@ function sheetsIn(lang) {
   };
 }
 const settings = (lang) => settingsIn(lang, { personas: chatIn(lang)["/api/personas"], core: readmeAnswer("/api/core", {}), memory: readmeAnswer("/api/memory", {}) });
-const DATA = Object.fromEntries(["en", "de"].map((lang) => [lang, { ...sheetsIn(lang), ...documentsIn(lang), ...casesIn(lang), ...startIn(lang, readmeAnswer("/api/conversations", {})), ...chatIn(lang), ...homelabIn(lang, readmeAnswer("/api/nodes", {})), ...developmentIn(lang, readmeAnswer("/api/nodes", {})), ...settings(lang), ...modelsIn(lang) }]));
+const DATA = Object.fromEntries(["en", "de"].map((lang) => [lang, { ...sheetsIn(lang), ...documentsIn(lang), ...casesIn(lang), ...startIn(lang, readmeAnswer("/api/conversations", {})), ...chatIn(lang), ...homelabIn(lang, readmeAnswer("/api/nodes", {})), ...developmentIn(lang, readmeAnswer("/api/nodes", {})), ...settings(lang), ...modelsIn(lang), ...adminIn(lang, { memory: settings(lang)["/api/memory"] }) }]));
 
 /** The answer to a GET of the GUI in one language; `search`: the query, where an answer depends on it. */
 export function handbookAnswer(path, { lang, look, desktop, search = "" }) {

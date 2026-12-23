@@ -1,0 +1,229 @@
+{
+  "view": "page.theme-workshop",
+  "about": {
+    "en": "Where an admin shapes a theme by talking about it: you say what it should look like, a model changes it, and your desktop shows every change at once. Colours and motion you can also set yourself, without a model. Until you save, only you see the draft; this browser keeps it. You get here from Settings, \"Themes\", or from a task that is about a theme.",
+    "de": "Hier formt ein Admin ein Theme im Gespräch: Du sagst, wie es aussehen soll, ein Modell ändert es, und dein Desktop zeigt jede Änderung sofort. Farben und Bewegung stellst du auch selbst ein, ohne Modell. Bis zum Speichern siehst nur du den Entwurf; dieser Browser hebt ihn auf. Hierher kommst du über Einstellungen, „Themes“, oder aus einer Aufgabe, bei der es um ein Theme geht."
+  },
+  "picture": {
+    "name": "workshop",
+    "shows": {
+      "en": "The conversation on the left, the colours and the motion of the theme on the right.",
+      "de": "Links das Gespräch, rechts die Farben und die Bewegung des Themes."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "The conversation",
+        "de": "Das Gespräch"
+      },
+      "controls": [
+        {
+          "key": "themeWorkshop.message",
+          "label": {
+            "en": "Your message",
+            "de": "Deine Nachricht"
+          },
+          "en": "What the theme should look like, in your own words, at most 4000 characters. Enter sends it, Shift+Enter starts a new line.",
+          "de": "Wie das Theme aussehen soll, in deinen eigenen Worten, höchstens 4000 Zeichen. Enter sendet, Umschalt+Enter beginnt eine neue Zeile."
+        },
+        {
+          "key": "themeWorkshop.send",
+          "label": {
+            "en": "Send",
+            "de": "Senden"
+          },
+          "en": "Has a model change the theme as you asked. If the result would break the theme, it stays as it was and the reason stands below. Nothing is saved yet.",
+          "de": "Lässt ein Modell das Theme nach deinem Wunsch ändern. Würde das Ergebnis das Theme beschädigen, bleibt es, wie es war, und der Grund steht darunter. Gespeichert ist noch nichts."
+        },
+        {
+          "key": "themeWorkshop.keep",
+          "label": {
+            "en": "Keep as a requirement",
+            "de": "Als Vorgabe behalten"
+          },
+          "en": "Only in the workshop of a task: also adds this message to the requirements of the task, which every later change has to keep.",
+          "de": "Nur in der Werkstatt einer Aufgabe: nimmt diese Nachricht auch in die Vorgaben der Aufgabe auf, an die sich jede spätere Änderung halten muss."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Name, steps and saving",
+        "de": "Name, Schritte und Speichern"
+      },
+      "controls": [
+        {
+          "key": "themeWorkshop.name",
+          "label": {
+            "en": "Name of the theme",
+            "de": "Name des Themes"
+          },
+          "en": "The name people see under \"Appearance\", at most 60 characters. The key next to it stays as it is.",
+          "de": "Der Name, den alle unter „Aussehen“ sehen, höchstens 60 Zeichen. Der Schlüssel daneben bleibt, wie er ist."
+        },
+        {
+          "key": "themeWorkshop.live",
+          "label": {
+            "en": "Live on the desktop",
+            "de": "Live auf dem Desktop"
+          },
+          "en": "Draws your desktop with the draft, as long as it has no mistakes. Only you see it. Leaving the workshop ends it.",
+          "de": "Zeichnet deinen Desktop mit dem Entwurf, solange er keine Fehler hat. Nur du siehst das. Verlässt du die Werkstatt, endet es."
+        },
+        {
+          "key": "themeWorkshop.undo",
+          "label": {
+            "en": "Back",
+            "de": "Zurück"
+          },
+          "en": "Takes the last change back, one at a time, up to 60. After you open the workshop again, the earlier steps are gone.",
+          "de": "Nimmt die letzte Änderung zurück, eine nach der anderen, bis zu 60. Nach einem neuen Öffnen der Werkstatt sind die früheren Schritte weg."
+        },
+        {
+          "key": "themeWorkshop.save",
+          "label": {
+            "en": "Save theme",
+            "de": "Theme speichern"
+          },
+          "en": "Stores the theme for everybody to choose under \"Appearance\". A theme with the same key is replaced, without a way back. The window of others may show it only after a reload.",
+          "de": "Speichert das Theme, damit alle es unter „Aussehen“ wählen können. Ein Theme mit demselben Schlüssel wird ersetzt, ohne Weg zurück. Die offenen Fenster anderer zeigen es manchmal erst nach dem Neuladen."
+        },
+        {
+          "key": "themeWorkshop.saveIteration",
+          "label": {
+            "en": "Save as iteration",
+            "de": "Als Iteration speichern"
+          },
+          "en": "Only in the workshop of a task: stores the theme for everybody and files it below the task as its next version, with the steps that led to it.",
+          "de": "Nur in der Werkstatt einer Aufgabe: speichert das Theme für alle und legt es unter der Aufgabe als nächste Version ab, mit den Schritten, die dahin geführt haben."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Motion",
+        "de": "Bewegung"
+      },
+      "controls": [
+        {
+          "key": "themeWorkshop.motionField.style",
+          "label": {
+            "en": "Open",
+            "de": "Öffnen"
+          },
+          "en": "The movement with which an application opens.",
+          "de": "Die Bewegung, mit der sich eine Anwendung öffnet."
+        },
+        {
+          "key": "themeWorkshop.motionField.close",
+          "label": {
+            "en": "Close",
+            "de": "Schließen"
+          },
+          "en": "The movement with which an application closes or is put away. \"like opening\" gives none at the moment: choose the movement by its name.",
+          "de": "Die Bewegung, mit der eine Anwendung schließt oder weggelegt wird. „wie Öffnen“ ergibt zurzeit keine: Wähle die Bewegung mit ihrem Namen."
+        },
+        {
+          "key": "themeWorkshop.motionField.overlay",
+          "label": {
+            "en": "Overlay",
+            "de": "Overlay"
+          },
+          "en": "The movement with which the overlay of the desktop client comes and goes. \"like opening\" gives none at the moment here too.",
+          "de": "Die Bewegung, mit der das Overlay des Desktop-Clients kommt und geht. „wie Öffnen“ ergibt auch hier zurzeit keine."
+        },
+        {
+          "key": "themeWorkshop.ms",
+          "label": {
+            "en": "Length: {{ms}} ms",
+            "de": "Dauer: {{ms}} ms"
+          },
+          "en": "How long each movement takes, up to 1200 milliseconds.",
+          "de": "Wie lange jede Bewegung dauert, bis zu 1200 Millisekunden."
+        },
+        {
+          "key": "themeWorkshop.play.open",
+          "label": {
+            "en": "Play opening",
+            "de": "Öffnen abspielen"
+          },
+          "en": "Shows the opening once more on the window of the workshop.",
+          "de": "Zeigt das Öffnen noch einmal am Fenster der Werkstatt."
+        },
+        {
+          "key": "themeWorkshop.play.close",
+          "label": {
+            "en": "Play closing",
+            "de": "Schließen abspielen"
+          },
+          "en": "Shows the closing on the window of the workshop, which then comes back.",
+          "de": "Zeigt das Schließen am Fenster der Werkstatt, das danach zurückkommt."
+        },
+        {
+          "key": "themeWorkshop.play.focus",
+          "label": {
+            "en": "Play focus",
+            "de": "Fokus abspielen"
+          },
+          "en": "Shows how the window of the workshop looks when it comes to the front.",
+          "de": "Zeigt, wie das Fenster der Werkstatt aussieht, wenn es nach vorn kommt."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Shape, findings and style sheet",
+        "de": "Form, Befunde und Stylesheet"
+      },
+      "controls": [
+        {
+          "key": "themeWorkshop.base",
+          "label": {
+            "en": "Base",
+            "de": "Basis"
+          },
+          "en": "Whose look the theme builds on; everything of its own comes on top of it.",
+          "de": "Auf welchem Aussehen das Theme aufbaut; alles Eigene kommt obendrauf."
+        },
+        {
+          "key": "themeWorkshop.layout",
+          "label": {
+            "en": "Layout",
+            "de": "Anordnung"
+          },
+          "en": "How open applications share the screen in the browser. In the overlay each keeps the place you gave it; only \"nest\" counts there too.",
+          "de": "Wie sich offene Anwendungen im Browser den Bildschirm teilen. Im Overlay behält jede den Platz, den du ihr gegeben hast; nur „nest“ (verschachtelt) gilt auch dort."
+        },
+        {
+          "key": "themeWorkshop.bar",
+          "label": {
+            "en": "Taskbar",
+            "de": "Taskleiste"
+          },
+          "en": "The edge of the screen the taskbar is on. With \"hidden\" Ctrl+K still finds everything.",
+          "de": "Der Rand des Bildschirms, an dem die Taskleiste liegt. Mit „hidden“ (ausgeblendet) findet Strg+K weiterhin alles."
+        },
+        {
+          "key": "themeWorkshop.fixContrast",
+          "label": {
+            "en": "Match light surfaces to the dark theme",
+            "de": "Helle Flächen angleichen"
+          },
+          "en": "Appears when the hub finds light areas or dark text in a dark theme. It gives them the colours of the theme, without a model; \"Back\" undoes it.",
+          "de": "Erscheint, wenn der Hub in einem dunklen Theme helle Flächen oder dunklen Text findet. Es gibt ihnen die Farben des Themes, ohne Modell; „Zurück“ macht es rückgängig."
+        },
+        {
+          "key": "themeWorkshop.css",
+          "label": {
+            "en": "Style sheet",
+            "de": "Stylesheet"
+          },
+          "en": "All rules of the theme as text, at most 40,000 characters. What you change here counts as soon as you leave the field.",
+          "de": "Alle Regeln des Themes als Text, höchstens 40.000 Zeichen. Was du hier änderst, gilt, sobald du das Feld verlässt."
+        }
+      ]
+    }
+  ],
+  "left_out": {}
+}
