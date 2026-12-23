@@ -76,7 +76,7 @@ function prepare([lang]) {
       : real(input, init);
 }
 
-async function take(browser, base, { lang, href, press = [], choose, ready }) {
+async function take(browser, base, { lang, href, press = [], click = [], choose, ready }) {
   const ctx = await browser.newContext({
     viewport: { width: 1120, height: 700 }, deviceScaleFactor: 1.5, locale: lang, timezoneId: "Europe/Berlin", reducedMotion: "reduce",
   });
@@ -98,6 +98,7 @@ async function take(browser, base, { lang, href, press = [], choose, ready }) {
     const shown = page.locator(".dt-focused");
     await shown.waitFor();
     for (const [role, key] of press) await page.getByRole(role, { name: labelled(catalogues[lang], key) }).first().click();
+    for (const selector of click) await shown.locator(selector).first().click();
     await page.locator(ready).first().waitFor();
     if (choose) await page.getByRole("combobox", { name: labelled(catalogues[lang], choose) }).selectOption({ index: 1 });
     await page.evaluate(() => document.fonts.ready);

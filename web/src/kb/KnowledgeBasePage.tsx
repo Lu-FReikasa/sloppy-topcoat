@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { askConfirm } from "../components/askConfirm";
@@ -317,30 +317,34 @@ export function KnowledgeBasePage({ api }: { api: ApiClient }) {
                   {selected.depends_on.length > 0 && (
                     <>
                       {t("kb.dependsOn")}:{" "}
-                      {selected.depends_on.map((d) => (
-                        <button
-                          key={d}
-                          type="button"
-                          className="link"
-                          onClick={() => void open(d)}
-                        >
-                          {d}
-                        </button>
+                      {selected.depends_on.map((d, i) => (
+                        <Fragment key={d}>
+                          {i > 0 && ", "}
+                          <button
+                            type="button"
+                            className="link"
+                            onClick={() => void open(d)}
+                          >
+                            {d}
+                          </button>
+                        </Fragment>
                       ))}{" "}
                     </>
                   )}
                   {selected.dependents.length > 0 && (
                     <>
                       {t("kb.dependents")}:{" "}
-                      {selected.dependents.map((d) => (
-                        <button
-                          key={d}
-                          type="button"
-                          className="link"
-                          onClick={() => void open(d)}
-                        >
-                          {d}
-                        </button>
+                      {selected.dependents.map((d, i) => (
+                        <Fragment key={d}>
+                          {i > 0 && ", "}
+                          <button
+                            type="button"
+                            className="link"
+                            onClick={() => void open(d)}
+                          >
+                            {d}
+                          </button>
+                        </Fragment>
                       ))}
                     </>
                   )}

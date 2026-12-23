@@ -471,8 +471,10 @@ loaded[]}`. The actions `image.generate` / `image.edit` follow with milestone P6
 
 ### Voice capabilities (D127)
 `config.tools.voice {enabled, backend?: auto|cpu}` adds two read-only capabilities (invoked like every
-capability, assigned per node): `voice.transcribe {audio_base64 (WAV, at most 2.5 MB), model?, language?:
-auto|<iso>}` → `{text, language}` and `voice.speak {text (at most 600 characters), voice?}` →
+capability, assigned per node): `voice.transcribe {audio_base64 (WAV, at most 2.5 MB), model?, words? (names
+and terms that may come up, separated by commas, at most 600 characters: whisper's prompt), language?:
+auto|<iso>}` → `{text, language}` (the hub fills `words` with Topcoat's terms and the names of the connected machines
+the person may use, only for a node whose input schema has the field: an older node refuses it) and `voice.speak {text (at most 600 characters), voice?}` →
 `{audio_base64, format: "wav"}` (a WAV of at most 2.8 MB, so an answer of up to about 3.7 MB: voice.speak
 has its own output limit, every other capability keeps the default of 256 KiB + 4 KiB, and no capability
 sends more than 4 MiB). They run the pinned official builds of whisper.cpp (`b5454`; Linux CPU,
