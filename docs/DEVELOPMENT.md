@@ -64,8 +64,8 @@ time went (per top-level block: wall time, model time over all lanes, tool waits
 
 Before a push, once: `remote-ci.sh` (all hub tests, ~2 min), `remote-ci.sh lint` (ruff and the mypy baseline), web `npm test`. Then push, open the PR and
 carry on; do not wait for GitHub CI (hub job ~13 min). `remote-ci.sh` ships only the files that differ from `origin/main`
-after the first run and keeps its pgvector container up (`remote-ci.sh stop` removes it, `reset` ships the whole tree again
-after a pull or rebase). Do not run it during a live model test on the same machine; it shares the CPU.
+after the first run, plus what `origin/main` itself changed since the last one (a pull or merge needs no `reset`), and keeps
+its pgvector container up (`remote-ci.sh stop` removes it, `reset` ships the whole tree again). Do not run it during a live model test on the same machine; it shares the CPU.
 
 ## Dev loop
 
