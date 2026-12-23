@@ -59,7 +59,8 @@ def encode(text: str) -> tuple[bytes, int, int]:
             if max(width, height) > MAX_SIDE or width * height > MAX_PIXELS:
                 raise PictureError(413, "image_too_large", "the picture has too many pixels")
             pixels = probe.convert("RGB")
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+    # IndexError: Pillow reads a chunk after the pixels without a check of its length
+    except (OSError, ValueError, SyntaxError, IndexError, Image.DecompressionBombError) as exc:
         raise PictureError(400, "bad_image", "the file is not a readable PNG") from exc
     out = io.BytesIO()
     # a new image from the pixels alone: nothing of the file's own metadata comes along

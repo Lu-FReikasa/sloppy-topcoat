@@ -3,6 +3,8 @@ and everybody who can open the window sees them with the page."""
 
 import base64
 import io
+import struct
+import zlib
 from typing import Any
 
 import pytest
@@ -26,6 +28,14 @@ def png(size: tuple[int, int] = (40, 20), color: str = "#204060", kind: str = "P
     extra: dict[str, Any] = {"pnginfo": info} if kind == "PNG" else {}
     Image.new("RGB", size, color).save(out, kind, **extra)
     return base64.b64encode(out.getvalue()).decode()
+
+
+def broken_after_the_pixels() -> str:
+    """A PNG whose last chunk but one is an empty colour profile; Pillow trips over its length."""
+    raw = base64.b64decode(png())
+    end = raw.rindex(b"IEND") - 4
+    empty = struct.pack(">I", 0) + b"iCCP" + struct.pack(">I", zlib.crc32(b"iCCP"))
+    return base64.b64encode(raw[:end] + empty + raw[end:]).decode()
 
 
 def put(client: TestClient, url: str = AT, **body: str) -> Any:
@@ -98,6 +108,8 @@ def test_a_window_a_person_cannot_open_shows_them_no_picture(
         ("not base64!", 400),
         (base64.b64encode(b"<svg/>").decode(), 400),
         (png(kind="JPEG"), 400),
+        (base64.b64encode(base64.b64decode(png())[:-40]).decode(), 400),
+        (broken_after_the_pixels(), 400),
         (png((handbook_pictures.MAX_SIDE + 1, 1)), 413),
     ],
 )
