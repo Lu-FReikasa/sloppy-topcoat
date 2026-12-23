@@ -11,7 +11,12 @@ from fastapi.testclient import TestClient
 from tests.test_dev_workshop import ADMIN_ID, _runner, dev_node, repos  # noqa: F401
 from tests.test_tools import audit_rows, set_config
 from topcoat_hub import screen_reads
-from topcoat_hub.screen_reads import worktree_after, worktree_before, worktree_marked
+from topcoat_hub.screen_reads import (
+    worktree_after,
+    worktree_before,
+    worktree_marked,
+    worktree_pushed,
+)
 
 # --- the mark itself ------------------------------------------------------------------------------
 
@@ -76,6 +81,18 @@ def test_an_unmarked_commit_of_marked_changes_marks_its_branch() -> None:
         False,
     )
     assert worktree_marked(back)
+
+
+def test_a_push_of_marked_changes_marks_its_branch() -> None:
+    """``repo.push`` commits the copy's changes on the branch, and that commit stays there when
+    the push after it fails: a reset or another branch in between does not clear it."""
+    st = worktree_pushed(worktree_before(None, "repo.edit"), "topcoat/v-1")
+    assert worktree_marked(worktree_after(st, "repo.reset", {}, {"clean": True}, False))
+    st = worktree_after(st, "repo.start", {"topic": "b"}, {"branch": "topcoat/b"}, False)
+    assert not worktree_marked(st) and st is not None and st["branches"] == ["topcoat/v-1"]
+    # a push of unmarked changes marks nothing
+    assert worktree_pushed(None, "topcoat/v-1") is None
+    assert worktree_pushed(st, "topcoat/b") == st
 
 
 # --- through the tool service ------------------------------------------------------------------

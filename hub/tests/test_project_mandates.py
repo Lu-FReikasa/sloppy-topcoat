@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.test_dev_workshop import DIFF, dev_node, proposals_on, repos  # noqa: F401 - fixtures
@@ -22,12 +22,13 @@ from topcoat_hub import clock
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.message_tools import MessageTools
-from topcoat_hub.models import DEV_ADMIN_ID
+from topcoat_hub.models import DEV_ADMIN_ID, DevRepo, Node
 from topcoat_hub.project_events import SYSTEM
 from topcoat_hub.project_mandates import ORDER_ACTIONS as ACTIONS
 from topcoat_hub.project_store import Invalid, NotFound, ProjectStore
 from topcoat_hub.project_tools import ProjectTools
 from topcoat_hub.proposals import MandatePush
+from topcoat_hub.screen_reads import worktree_after
 from topcoat_hub.tools import Caller, ToolError
 
 BRANCH = "topcoat/prototype"
@@ -672,6 +673,69 @@ def test_a_marked_copy_waits_for_the_click(
         _waits_for_the_click(client, node, out)
     else:
         assert out.pushed and "read your screen" not in out.proposal["effect"]
+
+
+def test_a_confirmed_push_keeps_the_mark_on_its_branch(push_world, client: TestClient) -> None:
+    """The node commits before it pushes: after a push that failed, a reset leaves the commit on
+    the branch, so the next push of that branch waits for the click again."""
+    node, make, push, _, _, _ = push_world
+    _, mandate_id = make()
+    devrepos = client.app.state.devrepos
+    client.portal.call(devrepos.note_worktree, DEV_ADMIN_ID, "app", lambda _: {"changed": True})
+    pushed = node.capability_answers["repo.push"]
+    node.capability_answers["repo.push"] = {
+        "error": {"code": "capability_failed", "message": "it moved"}
+    }
+    out = push(mandate_id)
+    url = f"/api/agent/proposals/{out.proposal['id']}"
+    done = client.post(f"{url}/execute", headers=AUTH, json={"hash": out.proposal["hash"]})
+    assert done.json()["status"] == "failed", done.text
+    client.portal.call(
+        devrepos.note_worktree,
+        DEV_ADMIN_ID,
+        "app",
+        lambda st: worktree_after(st, "repo.reset", {}, {"clean": True}, False),
+    )
+    node.capability_answers["repo.push"] = pushed
+    node.execute_calls.clear()
+    _waits_for_the_click(client, node, push(mandate_id))
+
+
+@pytest.mark.parametrize("clone", [False, True])
+def test_a_push_that_stays_in_the_workshop_goes_on(
+    push_world, client: TestClient, clone: bool
+) -> None:
+    """A local repository, or the local clone an external one is worked on in (D76): the push goes
+    to the origin in the workshop, like ``repo.commit``."""
+    node, make, push, _, _, sm = push_world
+    project_id, mandate_id = make()
+    client.portal.call(_screen_task, sm, project_id)
+
+    async def localize() -> None:
+        async with sm() as db:
+            app = await db.scalar(select(DevRepo).where(DevRepo.name == "app"))
+            node_id = await db.scalar(select(Node.id))
+            if clone:
+                db.add(
+                    DevRepo(
+                        user_id=DEV_ADMIN_ID, kind="local", node_id=node_id, upstream_id=app.id,
+                        name="app-local", full_name="", default_branch="trunk",
+                        mode="test-branch", test_template="make-check", token_enc="",
+                        screen_read_worktree={"changed": True},
+                    )
+                )  # fmt: skip
+            else:
+                app.kind, app.node_id = "local", node_id
+                app.screen_read_worktree = {"changed": True}
+            await db.commit()
+
+    client.portal.call(localize)
+    out = push(mandate_id)
+    assert out.pushed, out
+    sent = node.execute_calls[-1]
+    assert sent["repo"]["local"] is True and sent["input"]["repo"] == (
+        "app-local" if clone else "app"
+    )
 
 
 def test_a_marked_project_waits_for_the_click(push_world, client: TestClient) -> None:
