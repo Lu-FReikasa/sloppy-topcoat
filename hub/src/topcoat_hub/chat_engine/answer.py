@@ -1605,13 +1605,18 @@ async def _recalled_events(
     language = hub_language(turn.language, turn.last_user_text)
     async with services(request).sessionmaker() as db:
         version = await ReportStore(db, user.uuid).version(report.id, report.current_version)
+        marked = await screen_reads.report_marked(db, user.uuid, report)
+        if marked:
+            await _carry_screen_mark(db, user, turn)  # before the summary starts from its text
     state = services(request)
     zone = await user_zone(state.sessionmaker, user.uuid, state.settings.hub_timezone)
     when = report.created_at.astimezone(hub_clock.zone(zone))
     text = _RECALLED[language].format(
         title=report.title, id=report.id, date=when.strftime("%Y-%m-%d %H:%M")
     )
-    message = await _store_answer(request, user, turn, text, status="complete", error=None)
+    message = await _store_answer(
+        request, user, turn, text, status="complete", error=None, screen_read=marked
+    )
     yield chat.sse("delta", {"text": text})
     yield chat.sse("done", {"message": message})
     summary = asyncio.ensure_future(
@@ -1622,6 +1627,7 @@ async def _recalled_events(
             report.title,
             str(version.body or ""),
             language,
+            screen_read=marked,
         )
     )
     _WATCHERS.add(summary)
@@ -1849,7 +1855,9 @@ async def _research_watch(
     # the summary is its own turn: a failure there leaves the report's message as it is
     try:
         body = str(run.result.vars.get("draft") or "")
-        await _research_summary(app, user, conversation_id, title, body, language)
+        await _research_summary(
+            app, user, conversation_id, title, body, language, screen_read=marked
+        )
     except Exception:
         log.exception("research summary of run %s failed", run_id)
 
@@ -1861,9 +1869,12 @@ async def _research_summary(
     title: str,
     body: str,
     language: str,
+    *,
+    screen_read: bool = False,
 ) -> None:
     """The chat answers the conversation's questions from the report: a turn of its own, the hub
-    speaks up (like a second look), without tools and without a new research."""
+    speaks up (like a second look), without tools and without a new research. ``screen_read``: the
+    report has the mark (D131), so the summary's own message gets it too."""
     from topcoat_hub.chat_engine import pipeline  # it imports this module
 
     request: Any = SimpleNamespace(app=app)
@@ -1881,7 +1892,8 @@ async def _research_summary(
     )
     turn.from_hub = True
     outcome: asyncio.Future[Response | None] = asyncio.get_running_loop().create_future()
-    run = await _launch(request, user, turn, pipeline.pipeline(request, user, turn, "off", outcome))
+    events = pipeline.pipeline(request, user, turn, "off", outcome)
+    run = await _launch(request, user, turn, events, screen_read=screen_read)
     if await asyncio.shield(outcome) is not None:
         log.info("research summary of %s was not started", conversation_id)
         return
@@ -1896,7 +1908,12 @@ async def _research_summary(
 
 
 async def _launch(
-    request: Request, user: CurrentUser, turn: Turn, body: AsyncIterator[str]
+    request: Request,
+    user: CurrentUser,
+    turn: Turn,
+    body: AsyncIterator[str],
+    *,
+    screen_read: bool = False,
 ) -> AnswerRun:
     """Start the answer as a task of the hub (E3-07): it goes on whatever happens to the
     connection that asked. The message it is written into exists from now on (status ``running``,
@@ -1909,7 +1926,7 @@ async def _launch(
             turn.message_id = turn.continues.id
         else:
             placeholder = await store.add_message(
-                turn.conversation_id, "assistant", "", status="running"
+                turn.conversation_id, "assistant", "", status="running", screen_read=screen_read
             )
             turn.message_id = placeholder.id
         await db.commit()
@@ -3121,7 +3138,8 @@ async def _secretary_events(
                 text = not_handed_on(lang, handed.reason, who)
             else:
                 text = say["handed"].format(who=who, topic=decision.topic)
-                text += _brief_lines(say, brief)
+                if not turn.spoken:  # nobody listens to a scope; the work card shows it
+                    text += _brief_lines(say, brief)
                 # an order of an Akte reports by default (D138 step 5): promise what happens
                 reports = decision.report_when_done or await secretary.reports_by_default(
                     state.sessionmaker, user.uuid, handed.order
@@ -3511,6 +3529,13 @@ def same_results_stop(application: str | None, workshop: bool, settings: Any) ->
     return int(getattr(settings, "agent_same_results_stop", 0))
 
 
+# a check whose person waits in a spoken conversation
+SPOKEN_FOCUS = (
+    "The person asked this aloud and waits in silence for the answer. Look up only what it needs, "
+    "with as few calls as possible; common knowledge needs none."
+)
+
+
 def _focus_notes(turn: Turn) -> str:
     """What the check of this turn is told besides the question, each in brackets."""
     notes = [chat_tools.LOOK_FOCUS] if turn.looks else []
@@ -3525,6 +3550,8 @@ def _focus_notes(turn: Turn) -> str:
         notes.append(chat_tools.RELEASE_FOCUS)
     if turn.released:
         notes.append(chat_tools.released_line(turn.released))
+    if turn.spoken:
+        notes.append(SPOKEN_FOCUS)
     return "".join(f"\n\n({n})" for n in notes)
 
 
@@ -3841,7 +3868,7 @@ async def _checked_answer(
             cap = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
             notes = turn.segment_block[:cap] + notes
         notes = review + notes
-        notes += chat.check_context(block) + _language_line(turn)
+        notes += chat.check_context(block) + _language_line(turn) + turn.voice_note
         prompt = chat.build_prompt(system, turn.history, budget, notes)
         payload: dict[str, Any] = {
             "model": turn.requested,

@@ -73,7 +73,7 @@ def test_the_done_line_and_the_summary_name_the_filed_title(
     conv_id, msg_id, report_id = client.portal.call(seed)
     summaries: list[str] = []
 
-    async def summary(_app: Any, _user: Any, _conv: Any, title: str, *_a: Any) -> None:
+    async def summary(_app: Any, _user: Any, _conv: Any, title: str, *_a: Any, **_k: Any) -> None:
         summaries.append(title)
 
     monkeypatch.setattr(answer, "WATCH_SECONDS", 0)
