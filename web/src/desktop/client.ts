@@ -172,11 +172,17 @@ export function installOverlayMotion(
 ): () => void {
   const c = global();
   if (!c) return () => undefined;
-  const timers: number[] = [];
-  const later = (fn: () => void, wait: number) => timers.push(window.setTimeout(fn, wait));
+  // one step waits at a time: a new one takes the place of what the last one still had to do, or the
+  // end of the arrival took the mark off an overlay that is leaving already (it flashed back)
+  let timer = 0;
+  const later = (fn: () => void, wait: number) => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(fn, wait);
+  };
   let going = false;
   const onShow = () => {
     going = false;
+    window.clearTimeout(timer);
     const wait = ms();
     if (!wait) return mark(null);
     mark("arriving");
@@ -198,7 +204,7 @@ export function installOverlayMotion(
   c.onShow = onShow;
   c.leave = leave;
   return () => {
-    timers.forEach((t) => window.clearTimeout(t));
+    window.clearTimeout(timer);
     if (c.onShow === onShow) delete c.onShow;
     if (c.leave === leave) delete c.leave;
   };
