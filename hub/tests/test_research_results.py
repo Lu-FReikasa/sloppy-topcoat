@@ -67,6 +67,16 @@ def test_the_sentence_that_started_a_second_research_finds_the_report() -> None:
         "Ist die Recherche fertig?",
         "Was hat die Recherche ergeben?",
         "What are the results of the research?",
+        # each of these named a "topic" ("weit", "yet") and started a second research
+        "Was ist bei meiner Recherche rausgekommen?",
+        "Was kam bei der Recherche raus?",
+        "Wie weit ist die Recherche?",
+        "Wann ist die Recherche fertig?",
+        "Ist die Recherche schon durch?",
+        "Is my research finished yet?",
+        "How far is the research?",
+        "Where is the report of my research?",
+        "What came out of my research?",
     ],
 )
 def test_a_question_without_a_topic_means_the_newest_fresh_one(text_: str) -> None:
@@ -254,25 +264,114 @@ def test_in_chat_the_question_for_the_result_is_answered_from_the_report(
     assert len(routed) == 1
 
 
-def test_a_running_research_is_told_as_running(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _held(status: str, question: str = QUESTION, **result: Any) -> Any:
+    """A run as the block service holds it."""
+    return SimpleNamespace(
+        run_id=uuid.uuid4(),
+        finished=status != "running",
+        inputs={"question": question},
+        program={"stack": [{}, {}]},
+        engine=SimpleNamespace(ports=SimpleNamespace(screen_read=False)),
+        result=SimpleNamespace(
+            **{"status": status, "steps": [], "filed": [], "error": None, "reason": None}
+            | {"finished": None}
+            | result
+        ),
+    )
+
+
+def _block(client: TestClient, said: str, conv: uuid.UUID | None = None, msg: int | None = None):  # type: ignore[no-untyped-def]
     from topcoat_hub.chat_engine.answer import _report_block
 
-    run = SimpleNamespace(
-        run_id=uuid.uuid4(),
-        finished=False,
-        inputs={"question": QUESTION},
-        program={"stack": [{}, {}]},
-        result=SimpleNamespace(status="running", steps=[]),
-    )
-    monkeypatch.setattr(client.app.state.blocks, "runs_of", lambda *_: [run])
     turn: Any = SimpleNamespace(
-        application="chat", continues=None, from_hub=False, last_user_text=SAID, language="de"
+        application="chat",
+        continues=None,
+        from_hub=False,
+        last_user_text=said,
+        language="de",
+        spoken=False,
+        conversation_id=conv,
+        message_id=msg,
     )
     request: Any = SimpleNamespace(app=client.app)
     user: Any = SimpleNamespace(uuid=DEV_ADMIN_ID, role="admin")
-    block = client.portal.call(lambda: _report_block(request, user, turn, 4000))
+    return client.portal.call(lambda: _report_block(request, user, turn, 4000))
+
+
+def test_a_running_research_is_told_as_running(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(client.app.state.blocks, "runs_of", lambda *_: [_held("running")])
+    block = _block(client, SAID)
     assert "still running" in block and "0 von 2" in block
-    turn.last_user_text = "Füge meine Recherche zu Gulasch Rezepten in meine Akte ein"
-    assert client.portal.call(lambda: _report_block(request, user, turn, 4000)) == ""
+    assert _block(client, "Füge meine Recherche zu Gulasch Rezepten in meine Akte ein") == ""
+
+
+def test_a_failed_research_is_told_as_failed_and_not_as_another_report(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client.portal.call(lambda: _file(client, asked=True))
+    failed = _held("failed", "Welcher Router kann Wi-Fi 7?", error="no model")
+    monkeypatch.setattr(client.app.state.blocks, "runs_of", lambda *_: [failed])
+    block = _block(client, "Ist meine Recherche fertig?")
+    assert "failed" in block and "no model" in block and "Rindfleisch" not in block
+    # its topic named: the report that fits; a failed try of the same topic does not hide it
+    failed.inputs["question"] = QUESTION
+    assert "Rindfleisch" in _block(client, SAID)
+
+
+@pytest.mark.parametrize("source", ["report", "running"])
+def test_an_answer_from_screen_text_carries_the_mark_on(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    from topcoat_hub import screen_reads
+    from topcoat_hub.agent_store import AgentStore
+    from topcoat_hub.chat_store import ChatStore
+
+    sm = client.app.state.sessionmaker
+
+    async def prepare() -> tuple[uuid.UUID, int, uuid.UUID]:
+        async with sm() as db:
+            task = await AgentStore(db, DEV_ADMIN_ID).create_task(
+                "p", None, "gui", origin="block", scope={screen_reads.SCOPE_KEY: True}
+            )
+            chats = ChatStore(db, DEV_ADMIN_ID)
+            conv = await chats.create_conversation("c")
+            answer = await chats.add_message(conv.id, "assistant", "", status="running")
+            await db.commit()
+            return conv.id, answer.id, task.id
+
+    async def marked(conv: uuid.UUID) -> bool:
+        async with sm() as db:
+            return await screen_reads.conversation_marked(db, DEV_ADMIN_ID, conv)
+
+    conv, msg, task = client.portal.call(prepare)
+    if source == "report":
+        client.portal.call(lambda: _file(client, asked=True, task_id=task))
+    else:
+        run = _held("running")
+        run.engine.ports.screen_read = True
+        monkeypatch.setattr(client.app.state.blocks, "runs_of", lambda *_: [run])
+    assert not client.portal.call(marked, conv)
+    assert _block(client, SAID, conv, msg)
+    assert client.portal.call(marked, conv)
+
+
+def test_a_check_the_person_switched_on_is_not_replaced_by_the_report(
+    client: TestClient,
+    world,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.app.state.settings.secretary_routing = True
+    routed = _no_route(monkeypatch)
+    client.portal.call(lambda: _file(client, asked=True))
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()["id"]
+    ask_with(client, conv, SAID, "on")
+    assert len(routed) == 1
+
+
+def test_a_deleted_report_leaves_no_notice_behind(client: TestClient) -> None:
+    rid = client.portal.call(lambda: _file(client, asked=True))
+    assert len(_tell(client, _run("ok", [str(rid)]))) == 1
+    assert client.delete(f"/api/reports/{rid}", headers=AUTH).status_code == 204
+    assert client.get("/api/overview", headers=AUTH).json()["done"] == []

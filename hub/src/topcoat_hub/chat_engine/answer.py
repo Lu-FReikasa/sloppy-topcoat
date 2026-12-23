@@ -1627,10 +1627,11 @@ async def _recalled_events(
 
 
 async def _report_block(request: Request, user: CurrentUser, turn: Turn, room: int) -> str:
-    """The person's own research the message asks for, as ground of this answer: its report, or how
-    far it is while it still runs; "" when the message is about something else. In the assistant's
-    conversation the employees would get the question as a new research (live 2026-12-23: "I just
-    started a research on goulash recipes, I cannot see the result, can you?")."""
+    """The person's own research the message asks for, as ground of this answer: its report, how far
+    it is while it still runs, or why it failed; "" when the message is about something else. In
+    the assistant's conversation the employees would get the question as a new research (live
+    2026-12-23: "I just started a research on goulash recipes, I cannot see the result, can
+    you?")."""
     text = turn.last_user_text
     if (
         turn.application != "chat"
@@ -1645,26 +1646,45 @@ async def _report_block(request: Request, user: CurrentUser, turn: Turn, room: i
     blocks = getattr(state, "blocks", None)
     runs = blocks.runs_of(user.uuid, research_chat.PROGRAM) if blocks is not None else []
     running = {str(r.run_id): r for r in runs if not r.finished and r.result.status == "running"}
+    failed = {str(r.run_id): r for r in runs if r.result.status == "failed" and not r.result.filed}
     async with state.sessionmaker() as db:
         reports = {str(r.id): r for r in await ReportStore(db, user.uuid).list(limit=100)}
-        picked = research_recall.asked_for(
-            text,
-            [
-                research_recall.Candidate(i, r.title, r.question, r.created_at)
-                for i, r in reports.items()
-                if r.application == research_profile.APPLICATION
-            ]
-            + [
-                # what runs is newer than everything that is filed
-                research_recall.Candidate(i, "", str(r.inputs.get("question") or ""), now)
-                for i, r in running.items()
-            ],
-            now,
+        known = [
+            research_recall.Candidate(i, r.title, r.question, r.created_at)
+            for i, r in reports.items()
+            if r.application == research_profile.APPLICATION
+        ] + [
+            # what runs is newer than everything that is filed
+            research_recall.Candidate(i, "", str(r.inputs.get("question") or ""), now)
+            for i, r in running.items()
+        ]
+        ended = [
+            research_recall.Candidate(
+                i,
+                "",
+                str(r.inputs.get("question") or ""),
+                datetime.fromtimestamp(r.result.finished, UTC) if r.result.finished else now,
+            )
+            for i, r in failed.items()
+        ]
+        # "is it done?" may mean the one that failed last; a named topic with a report means that
+        newest = [] if research_recall.topic_words(text) else ended
+        picked = research_recall.asked_for(text, known + newest, now) or research_recall.asked_for(
+            text, ended, now
         )
         if picked is None:
             return ""
+        run = running.get(picked.id) or failed.get(picked.id)
+        if run is not None and run.engine.ports.screen_read and turn.message_id is not None:
+            # a research started from a marked conversation: its question carries the mark (D131)
+            await ChatStore(db, user.uuid).update_message(
+                turn.conversation_id, turn.message_id, screen_read=True
+            )
+            await db.commit()
+        if picked.id in failed:
+            why = str(run.result.error or run.result.reason or "")
+            return research_recall.failed_block(picked.question, why)
         if picked.id in running:
-            run = running[picked.id]
             line = research_chat.progress_line(run, hub_language(turn.language, text))
             return research_recall.running_block(picked.question, line)
         report = reports[picked.id]
