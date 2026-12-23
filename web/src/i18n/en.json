@@ -4374,7 +4374,14 @@
     "expand": "Open {{folder}}",
     "collapse": "Close {{folder}}",
     "failed": "Not saved: {{error}}",
-    "folders": "Folders"
+    "folders": "Folders",
+    "app": {
+      "folder": "The app",
+      "open": "Open this window",
+      "comes": "Comes with Topcoat and fits the version you use.",
+      "admin": "Only admins see this window.",
+      "undescribed": "Not described yet ({{count}})"
+    }
   },
   "client": {
     "mod": {

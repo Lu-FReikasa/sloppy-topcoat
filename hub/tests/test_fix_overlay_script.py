@@ -31,7 +31,10 @@ esac
 # the GUI's build: writes index.html into the directory mounted as /out, or fails on FAKE_BUILD_FAIL
 if [ "${1:-}" = run ]; then
   [ -n "${FAKE_BUILD_FAIL:-}" ] && { echo "error TS2304: x"; exit 1; }
-  for a in "$@"; do case "$a" in *:/out) echo built > "${a%:/out}/index.html" ;; esac; done
+  for a in "$@"; do case "$a" in *:/out)
+    echo built > "${a%:/out}/index.html"
+    [ -z "${FAKE_BUILD_LINK:-}" ] || ln -s index.html "${a%:/out}/b.html" ;;
+  esac; done
 fi
 """
 # the health check: answers unless FAKE_DOWN names the build that runs
@@ -358,3 +361,154 @@ def test_a_fix_with_a_migration_is_refused_without_a_usable_dump(
     out = outcome(migrated, rid)
     assert out["state"] == "refused" and "could not be dumped" in out["message"]
     assert starts(migrated) == 0 and list((migrated["top"] / "backup").iterdir()) == []
+
+
+def test_a_request_is_read_once(box: dict[str, Path]) -> None:
+    """The change that goes live is the one the request held when its turn began."""
+    rid = queue(box)
+    later = box["spool"] / "later.patch"
+    later.write_text(PATCH.replace("+a = 2", "+a = 3"))
+    request = box["spool"] / "request" / rid / "fix.patch"
+    marker = box["spool"] / "replaced"
+    # the script copies the overlay between the check and the apply
+    stand_in = box["bin"] / "cp"
+    stand_in.write_text(
+        f'#!/bin/sh\nPATH="${{PATH#*:}}"\n[ ! -e "{later}" ] || {{ mv "{later}" "{request}"; '
+        f': > "{marker}"; }}\nexec cp "$@"\n'
+    )
+    stand_in.chmod(0o755)
+    run(box)
+    assert marker.exists()  # the file did change on the way
+    assert outcome(box, rid)["state"] == "live"
+    assert (box["top"] / "overlay" / "topcoat_hub" / "x.py").read_text() == "a = 2\n"
+
+
+@pytest.mark.parametrize("name", ["fix.patch", "manifest.json"])
+@pytest.mark.parametrize("kind", ["missing", "link", "hard link", "pipe", "folder", "too large"])
+def test_a_request_is_two_plain_files(
+    box: dict[str, Path], tmp_path: Path, name: str, kind: str
+) -> None:
+    rid = queue(box)
+    path = box["spool"] / "request" / rid / name
+    other = tmp_path / name
+    path.rename(other)
+    if kind == "link":
+        path.symlink_to(other)
+    elif kind == "hard link":
+        path.hardlink_to(other)
+    elif kind == "pipe":
+        os.mkfifo(path)
+    elif kind == "folder":
+        path.mkdir()
+    elif kind == "too large":
+        path.write_text(other.read_text() + "\n" * (4 * 1024 * 1024))
+    run(box)
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and "plain files" in out["message"]
+    assert (box["top"] / "overlay" / "topcoat_hub" / "x.py").read_text() == "a = 1\n"
+    assert not (box["spool"] / "request" / rid).exists()
+
+
+def test_a_request_folder_is_a_folder(box: dict[str, Path], tmp_path: Path) -> None:
+    rid = queue(box)
+    request = box["spool"] / "request" / rid
+    request.rename(tmp_path / rid)
+    request.symlink_to(tmp_path / rid)
+    run(box)
+    assert outcome(box, rid)["state"] == "refused"
+    assert not request.is_symlink() and (tmp_path / rid / "fix.patch").exists()
+
+
+LINK = """diff --git a/topcoat_hub/y.py b/topcoat_hub/y.py
+new file mode 120000
+--- /dev/null
++++ b/topcoat_hub/y.py
+@@ -0,0 +1 @@
++x.py
+\\ No newline at end of file
+"""
+
+
+@pytest.mark.parametrize("mode", ["120000", "100644120000", "100755120000", "1006440"])
+def test_a_patch_names_the_mode_of_a_plain_file(box: dict[str, Path], mode: str) -> None:
+    rid = queue(box, LINK.replace("120000", mode))
+    run(box)
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and "new file mode" in out["message"]
+    assert not os.path.lexists(box["top"] / "overlay" / "topcoat_hub" / "y.py")
+
+
+def test_an_overlay_with_a_link_is_refused_before_the_swap(box: dict[str, Path]) -> None:
+    (box["top"] / "overlay" / "topcoat_hub" / "y.py").symlink_to("x.py")
+    rid = queue(box)
+    run(box)
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and "symbolic link" in out["message"]
+    assert not (box["top"] / "overlay.new").exists()
+    assert not box["log"].exists() or "up -d" not in box["log"].read_text()
+
+
+NEW_FILE = """diff --git a/migrations/q.py b/migrations/q.py
+new file mode 100644
+--- /dev/null
++++ b/migrations/q.py
+@@ -0,0 +1 @@
++b = 1
+"""
+
+
+@pytest.mark.parametrize("sign", ["\x0b", "\x0c", "\x1c", "\x85", "\u2028", "\r"])
+def test_a_line_of_a_patch_ends_where_it_ends_for_git(box: dict[str, Path], sign: str) -> None:
+    """A control character inside a line starts no new line, in a header and in the content."""
+    header = NEW_FILE.replace("--- /dev/null", f"index 0000000..1111111{sign}@@\n--- a/BUILD")
+    middle = PATCH + NEW_FILE.replace("diff --git", f"x{sign}diff --git").replace(
+        "new file mode 100644\n", ""
+    )
+    content = PATCH.replace("+a = 2", f"+a = 2  # {sign}rename from x")
+    rids = []
+    for patch in (header, middle, content):
+        rids.append(queue(box))
+        (box["spool"] / "request" / rids[-1] / "fix.patch").write_text(
+            patch, encoding="utf-8", newline=""
+        )
+        run(box)
+    assert [outcome(box, rid)["state"] for rid in rids] == ["refused", "refused", "live"]
+    assert not (box["top"] / "overlay" / "migrations").exists()
+
+
+@pytest.mark.parametrize("name", ["BUILD", "web-dist/index.html", "web-src/package-lock.json"])
+def test_the_other_files_of_the_overlay_stay_as_they_are(box: dict[str, Path], name: str) -> None:
+    """Looked at in the copy itself, whatever the patch said."""
+    rid = queue(box)
+    path = box["top"] / "overlay.new" / name
+    stand_in = box["bin"] / "git"
+    stand_in.write_text(
+        f'#!/bin/sh\nPATH="${{PATH#*:}}"\ngit "$@" || exit\n'
+        f'[ "$#" != 2 ] || [ ! -e "{path}" ] || echo more >> "{path}"\n'
+    )
+    stand_in.chmod(0o755)
+    run(box)
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and "outside its parts" in out["message"]
+    assert "more" not in (box["top"] / "overlay" / name).read_text()
+    assert not (box["top"] / "overlay.new").exists()
+
+
+def test_a_long_value_of_a_request_is_cut_in_the_outcome(box: dict[str, Path]) -> None:
+    rid = queue(box, base="a" * 200_000)
+    run(box)
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and len(out["message"]) == 2000
+    assert not (box["spool"] / "request" / rid).exists()
+
+
+def test_a_build_of_the_gui_is_plain_files(box: dict[str, Path]) -> None:
+    patch = PATCH.replace("topcoat_hub/x.py", "web-src/src/a.ts")
+    patch = patch.replace("-a = 1", "-export const a = 1;").replace(
+        "+a = 2", "+export const a = 2;"
+    )
+    rid = queue(box, patch)
+    run(box, FAKE_BUILD_LINK="1")
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and "plain files" in out["output"]
+    assert (box["top"] / "overlay" / "web-dist" / "index.html").read_text() == "old\n"
