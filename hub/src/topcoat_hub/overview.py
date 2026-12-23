@@ -375,7 +375,11 @@ def _project_of(i: InboxItem) -> str | None:
 async def kept_items(db: AsyncSession, user_id: uuid.UUID) -> list[InboxItem]:
     """What the inbox's table keeps open, without what belongs to a deleted Akte."""
     items = await InboxStore(db, user_id).open_items()
-    akten = await item_akten(db, user_id, items)
+    return without_deleted(items, await item_akten(db, user_id, items))
+
+
+def without_deleted(items: Sequence[InboxItem], akten: dict[str, Project]) -> list[InboxItem]:
+    """The items without those of an Akte that is in the trash or deleted for good."""
     return [
         i
         for i in items

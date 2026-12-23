@@ -780,6 +780,12 @@ async def test_a_late_spoken_answer_is_told_with_the_akte_its_turn_is_filed_in(
     assert "Heat pump" in told and "page 4" not in told
     assert not await inbox.sync(sm, DEV_ADMIN_ID)
 
+    # nor does it come back once that Akte is deleted as well
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    assert "page 4" not in _told(client)
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
+    assert "page 4" not in _told(client)
+
 
 async def test_a_late_spoken_answer_goes_with_its_akte(
     client: TestClient, store: ProjectStore
