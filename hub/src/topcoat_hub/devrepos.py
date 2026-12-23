@@ -548,14 +548,12 @@ class DevRepoStore:
             return {}
         # read after the node answered: a branch in its list was marked before
         state = (await self._local(caller.user_id, ref)).screen_read_worktree
-        listed = out.get("branches")
+        got = out.get("branches")
+        listed = [b for b in (got if isinstance(got, list) else []) if isinstance(b, dict)]
+        marked = screen_reads.listed_marked(state, listed)
         return {
             **out,
-            "branches": [
-                {**b, "screen_read": screen_reads.branch_marked(state, str(b.get("name") or ""))}
-                for b in (listed if isinstance(listed, list) else [])
-                if isinstance(b, dict)
-            ],
+            "branches": [{**b, "screen_read": str(b.get("name") or "") in marked} for b in listed],
         }
 
     async def create_branch(self, caller: Any, ref: str, name: str, start: str) -> dict[str, Any]:
