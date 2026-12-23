@@ -1,13 +1,13 @@
 """The fix of an issue, from the run's edits to the hub that runs it (2026-11-17, D103, D104).
 
-1. **Draft.** A run of ``issue_fix`` writes the fix as JSON: a summary, exact edits
+1. **Draft.** A run of a fix program (fix_steps.py) writes the fix as JSON: a summary, exact edits
    (``{path, old, new}``) and new files (a test). :func:`parse_fix` checks the form and the paths
    (only ``hub/``, ``proto/``, ``docs/``); the draft is a row of ``issue_fixes``, shown as a diff.
 2. **Apply and test** (the person's one click on the whole set, D103). In the workshop of the dev
    node: a work branch ``topcoat/issue-<number>``, every edit, the diff, a commit, the tests started
    in the background on a copy of the worktree, and the workshop goes straight back to
    ``topcoat/live`` so other runs read the live code again. The hub follows the tests; a red test
-   or an edit that did not fit starts the next ``issue_fix`` iteration with what went wrong as its
+   or an edit that did not fit starts the next ``issue_steps`` iteration with what went wrong as its
    feedback and the last version at the place that failed (at most :data:`AUTO_RETRIES` times in
    a row, and never after the same failure twice, failure_print.py; then an inbox item asks the
    person). A next draft that writes the same as the failed one where it failed is refused.
@@ -2194,9 +2194,6 @@ class FixService:
         feedback = f"{FEEDBACK_FAILED}{why}." + (f"\n\nTestausgabe:\n{output}" if output else "")
         # a fix in steps is planned again in steps, from the live code, with the draft that failed
         # beside it (the failed branch is not what the hub runs)
-        program = await self.program_of(fix)
-        # a red fix of a settled plan is repaired in steps too, on top of it
-        program = "issue_steps" if program in ("issue_plan", REPAIR_PROGRAM) else program
         stale = outdated(fix)
         spot = failure_print.spot_paths(
             [x.get("path", "") for x in [*(fix.edits or []), *(fix.files or [])]], why, output
@@ -2206,7 +2203,7 @@ class FixService:
                 "\n\nDer Entwurf zitiert Code, der so nicht (mehr) im Projekt steht. Plane vom "
                 "heutigen Code aus neu; baue nicht auf dem Entwurf auf."
             )
-        elif program == "issue_steps" and fix.edits:
+        elif fix.edits:
             feedback += (
                 "\n\nDer gescheiterte Entwurf, auf dem die Reparatur aufbaut (seine Edits "
                 "bleiben; plane nur die Schritte, die ihn reparieren, keine, die ihn neu "
@@ -2240,7 +2237,7 @@ class FixService:
                 fix.user_id,
                 fix.issue_id,
                 iterate=True,
-                program=program,
+                program="issue_steps",
                 model=await self.model_of(fix),  # a pinned run's repair stays pinned (#262)
                 parent_run=fix.run_id,  # the run chain (#264)
             )
