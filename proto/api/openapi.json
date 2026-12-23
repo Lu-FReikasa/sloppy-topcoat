@@ -48446,7 +48446,7 @@
     "summary": "Get Template"
    },
    "put": {
-    "description": "Create a workspace or replace an own one (a built-in one is duplicated first).",
+    "description": "Create a workspace or change an own one (a built-in one is duplicated first). What a change\nleaves out stays as it is stored.",
     "operationId": "put_template_api_ui_templates__key__put",
     "parameters": [
      {
