@@ -257,6 +257,15 @@ describe("a solo window (the desktop client)", () => {
     // a program opened without a view opens as the person left it
     expect(soloStep("chat", before, openProgram(before, "dev")).handoff).toEqual({ key: "dev" });
   });
+  it("shows the flows where a saved window or a link still names the section \"Kinds of work\"", () => {
+    const settings: ProgramInfo[] = [{ key: "settings", modules: ["page.settings"], first: "page.settings" }];
+    const flows = { module: "page.settings", props: { section: "flows" } };
+    const saved = openProgram(EMPTY, "settings", { module: "page.settings", props: { section: "task_kinds" } });
+    expect(settle(saved, settings, known).views.settings).toEqual(flows);
+    expect(viewFor("page.task_kinds", {})).toEqual(flows);
+    expect(viewFor("page.settings", { section: "memory" })).toEqual({ module: "page.settings", props: { section: "memory" } });
+  });
+
   it("shows the Overview where a saved desktop still names the inbox (#946)", () => {
     const saved = openProgram(EMPTY, "chat", { module: "page.inbox", props: { x: "1" } });
     const infos = [{ key: "chat", modules: ["page.home", "page.chat"], first: "page.home" }];
