@@ -614,6 +614,19 @@ async def context_marked(
     return document is not None and await document_marked(db, user_id, document)
 
 
+async def keep_document_mark(
+    db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID
+) -> None:
+    """A turn has the text of the conversation's document in its prompt: a document that got the
+    mark after the conversation started leaves it on the conversation, as at its start."""
+    conv = await db.get(Conversation, conversation_id)
+    if conv is None or conv.user_id != user_id or (conv.context or {}).get(SCOPE_KEY) is True:
+        return
+    if await context_marked(db, user_id, conv.context):
+        conv.context = {**(conv.context or {}), SCOPE_KEY: True}
+        await db.commit()
+
+
 async def document_marked(
     db: AsyncSession, user_id: uuid.UUID, document: Report | Artifact
 ) -> bool:

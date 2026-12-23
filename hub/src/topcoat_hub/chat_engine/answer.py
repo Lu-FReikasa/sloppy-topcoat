@@ -147,6 +147,7 @@ async def _brief_block(request: Request, user: CurrentUser, turn: Turn) -> str:
         return brief
     async with services(request).sessionmaker() as db:
         place = await conversation_context.block(db, user.uuid, turn.context)
+        await screen_reads.keep_document_mark(db, user.uuid, turn.conversation_id)
     return "\n\n".join(x for x in (place, brief) if x)
 
 

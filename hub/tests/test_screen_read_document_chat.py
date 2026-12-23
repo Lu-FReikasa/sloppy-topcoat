@@ -2,6 +2,7 @@
 that document (D131): its text goes into the prompt."""
 
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -88,6 +89,37 @@ def test_a_document_that_is_marked_later_marks_the_chats_opened_before(client: T
 
     _call(client, revise)
     assert _marked(client, conv)
+
+
+def test_a_turn_keeps_the_mark_the_document_got_after_the_start(client: TestClient) -> None:
+    """The document's text goes into the prompt of every turn, not only of the first."""
+    from topcoat_hub.chat_engine import answer
+
+    def turn(conv: uuid.UUID, context: dict[str, Any]) -> str:
+        request: Any = SimpleNamespace(app=client.app)
+        user: Any = SimpleNamespace(uuid=DEV_ADMIN_ID, role="admin")
+        asked: Any = SimpleNamespace(
+            conversation_id=conv, continues=None, history=[], application="chat", context=context
+        )
+        return client.portal.call(answer._brief_block, request, user, asked)
+
+    async def revise_marked(db: Any) -> None:
+        await ReportStore(db, DEV_ADMIN_ID).add_version(
+            report, body="# Later text\n", meta={screen_reads.SCOPE_KEY: True}
+        )
+
+    async def delete(db: Any) -> None:
+        await ReportStore(db, DEV_ADMIN_ID).delete(report)
+
+    report = _document(client, "report", marked=False)
+    context = _window("report", report)
+    before, after = _open(client, context), _open(client, context)
+    turn(before, context)
+    _call(client, revise_marked)
+    assert "# Later text" in turn(after, context)
+    _call(client, delete)
+    assert _marked(client, after)
+    assert not _marked(client, before)  # it never had the marked text
 
 
 def test_the_conversation_a_document_was_asked_from_counts(client: TestClient) -> None:
