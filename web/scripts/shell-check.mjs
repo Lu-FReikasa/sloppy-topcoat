@@ -153,16 +153,18 @@ function measureMenu() {
   };
 }
 
-/** Runs in the page: what lies over the open dialog, looked at in a grid of points. */
+/** Runs in the page: what lies over the open dialog, looked at in a grid of points. The backdrop is
+ *  part of it and fills the window, so what covers it beside the dialog's own box (the taskbar) counts. */
 function overDialog() {
   const dialog = document.querySelector("[role='dialog']");
   if (!dialog) return ["there is no dialog"];
-  const r = dialog.getBoundingClientRect();
+  const layer = dialog.closest(".dialog-backdrop") ?? dialog;
+  const r = layer.getBoundingClientRect();
   const over = new Set();
   for (let y = Math.max(r.top, 0) + 4; y < Math.min(r.bottom, window.innerHeight); y += 12)
     for (let x = Math.max(r.left, 0) + 4; x < Math.min(r.right, window.innerWidth); x += 12) {
       const hit = document.elementFromPoint(x, y);
-      if (hit && !dialog.contains(hit)) over.add(`${hit.tagName.toLowerCase()}.${String(hit.className).split(" ")[0]}`);
+      if (hit && !layer.contains(hit)) over.add(`${hit.tagName.toLowerCase()}.${String(hit.className).split(" ")[0]}`);
     }
   return [...over];
 }
@@ -347,8 +349,8 @@ try {
 
       // a new person's first page: the questionnaire opens by itself. It stands before the page (nav
       // shell), the programs (desktop) and the taskbar (overlay) in the document, so its z-index alone
-      // keeps it on top. The desktop is looked at from 760 px up, with
-      // the memory page as its saved open program.
+      // keeps it on top. The desktop is looked at from 760 px up, with the memory page as its saved
+      // open program.
       firstRun = true;
       const FIRST_RUN = [
         { shell: "nav", query: "", hash: "#/w/chat", ready: ".talk-composer" },
