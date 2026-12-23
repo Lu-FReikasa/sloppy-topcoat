@@ -70,6 +70,8 @@ class MessageOut(Answer):
     activity: list[Any]
     feedback: str | None
     created_at: str | None
+    day: str | None
+    day_number: int | None
     images: list[ImageRef] | None = None
 
 
@@ -276,8 +278,18 @@ class TurnFilingOut(Answer):
     change_set_id: str | None
 
 
+class NotedIn(Answer):
+    """A message that an Akte refers to; one message may stand in several."""
+
+    message_id: int
+    project_id: str
+    title: str
+    ablage: str | None
+
+
 class TurnFilings(Answer):
     filings: list[TurnFilingOut]
+    noted: list[NotedIn]
 
 
 class BoardCard(Answer):

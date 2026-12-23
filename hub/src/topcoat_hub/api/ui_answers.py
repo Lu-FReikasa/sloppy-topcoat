@@ -23,6 +23,7 @@ class Prefs(Answer):
     planning: bool
     # what the person calls the assistant; "" = the default of their language
     assistant_name: str
+    voice: str
 
 
 class PrefsDefaults(Answer):

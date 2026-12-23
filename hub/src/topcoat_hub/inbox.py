@@ -14,7 +14,7 @@ is made good by the next look. Producers that have no place of their own (a hand
 call :meth:`InboxStore.add`."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -65,6 +65,8 @@ TASKS_TOLD_SINCE = datetime(2026, 12, 22, 20, 0, tzinfo=UTC)
 TASKS_SHOWN = 60
 BATCH_ORIGIN = "batch"  # a run of a task of an Akte (agent_service.ORIGIN_BATCH)
 TASK_KINDS = ("task_failed", "task_done")
+KIND_RESUMED = "tasks_resumed"  # tasks go on because a node came online (resume_stuck.py)
+KIND_SPOKEN = "voice_answer"  # an answer that came after the talk had ended (voice.py)
 # a mistake the second look found is worth an item while it is fresh (2026-11-13: the inbox held
 # 150 notes of the second look, most about answers of days ago)
 RECENT_REVIEWS = timedelta(days=7)
@@ -792,6 +794,113 @@ async def _refresh_task_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
     return changed
 
 
+async def resumed_tasks(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    tasks: Sequence[AgentTask],
+    before: Mapping[str, Mapping[str, str]],
+) -> list[dict[str, str]]:
+    """What a note about continued tasks says of each (``ref["tasks"]``): its title, or the Akte's
+    title only when that is confidential (D65), and the id of its Akte. ``before`` is what the note
+    says now, by task id. A title that gave way comes back only when the same Akte is open again:
+    once that Akte is deleted for good, nothing says any more that the task belonged to it."""
+    akten = await akten_of(db, user_id, tasks)
+    # the filing goes with a deleted chat: the Akte the note already names still holds
+    left = {
+        t.id: uuid.UUID(named)
+        for t in tasks
+        if t.id not in akten
+        and t.conversation_id is None
+        and (named := before.get(str(t.id), {}).get("akte"))
+    }
+    if left:
+        rows = await db.scalars(
+            select(Project).where(Project.user_id == user_id, Project.id.in_(left.values()))
+        )
+        named_akten = {p.id: p for p in rows}
+        akten |= {task: named_akten[akte] for task, akte in left.items() if akte in named_akten}
+    out = []
+    for t in tasks:
+        said, akte = before.get(str(t.id), {}), akten.get(t.id)
+        title = t.title or t.prompt[:60]
+        if akte is not None and akte.confidential:
+            title = akte.title
+        elif said and (akte is None or said.get("akte") != str(akte.id)):
+            title = said["title"]
+        out.append({"id": str(t.id), "title": title, **({"akte": str(akte.id)} if akte else {})})
+    return out
+
+
+def resumed_summary(tasks: Sequence[dict[str, str]]) -> str:
+    return "; ".join(t["title"] for t in tasks)[:500]
+
+
+async def _unread(db: AsyncSession, user_id: uuid.UUID, kind: str, key: str) -> list[InboxItem]:
+    """The unread items of ``kind`` whose ``ref`` has ``key``."""
+    rows = await db.scalars(
+        select(InboxItem).where(
+            InboxItem.user_id == user_id,
+            InboxItem.kind == kind,
+            InboxItem.read_at.is_(None),
+            InboxItem.resolved_at.is_(None),
+            InboxItem.ref.has_key(key),
+        )
+    )
+    return list(rows)
+
+
+async def _refresh_resumed_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Keep the notes about continued tasks in step with their Akten (:func:`resumed_tasks`). A
+    task that was deleted keeps its line. True when an item changed."""
+    items = await _unread(db, user_id, KIND_RESUMED, "tasks")
+    if not items:
+        return False
+    ids = {uuid.UUID(t["id"]) for i in items for t in i.ref["tasks"]}
+    rows = await db.scalars(
+        select(AgentTask).where(AgentTask.user_id == user_id, AgentTask.id.in_(ids))
+    )
+    tasks = {str(t.id): t for t in rows}
+    changed = False
+    for item in items:
+        before = {t["id"]: t for t in item.ref["tasks"]}
+        there = [tasks[i] for i in before if i in tasks]
+        now = {t["id"]: t for t in await resumed_tasks(db, user_id, there, before)}
+        listed = [now.get(i, said) for i, said in before.items()]
+        if listed != item.ref["tasks"]:
+            item.ref = {**item.ref, "tasks": listed}
+            item.summary = resumed_summary(listed)
+            changed = True
+    return changed
+
+
+async def _refresh_spoken_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Name the Akte the turn of a late spoken answer is filed in (``ref["akte"]``): who lists the
+    items tells one of a confidential Akte by its title only. An answer whose Akte was deleted for
+    good is settled; one whose chat was deleted keeps its Akte. True when an item changed."""
+    items = {i.ref["message_id"]: i for i in await _unread(db, user_id, KIND_SPOKEN, "message_id")}
+    if not items:
+        return False
+    there = await db.scalars(
+        select(Message.id).where(Message.user_id == user_id, Message.id.in_(list(items)))
+    )
+    filed = await _filed_in(db, user_id, set(items))
+    changed = False
+    for message_id in there.all():
+        item = items[message_id]
+        ref = {k: v for k, v in item.ref.items() if k != "akte"}
+        if message_id in filed:
+            akte = filed[message_id]
+            if akte is None:
+                InboxStore._resolve(item, handled_elsewhere=True)
+                changed = True
+                continue
+            ref["akte"] = {"id": str(akte.id), "title": akte.title}
+        if item.ref != ref:
+            item.ref = ref
+            changed = True
+    return changed
+
+
 def _akte_ref(akte: Project) -> dict[str, Any]:
     """Where an item about an Akte leads: the Akte's page, and the Akte it belongs to (D111 as
     D138 amends it: inbox items carry their Akte)."""
@@ -907,5 +1016,7 @@ async def sync(
         changed = bool(await store.settle_stopped()) or changed
         changed = await _refresh_order_items(db, user_id) or changed
         changed = await _refresh_task_items(db, user_id) or changed
+        changed = await _refresh_resumed_items(db, user_id) or changed
+        changed = await _refresh_spoken_items(db, user_id) or changed
         await db.commit()
     return changed

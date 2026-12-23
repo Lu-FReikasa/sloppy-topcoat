@@ -385,10 +385,13 @@ async def settled(service: fx.FixService) -> None:
     a run looks for the next waiting draft in a task of its own, which a test that ends meanwhile
     leaves in the middle of its query (#586)."""
     async with asyncio.timeout(60):
-        while service._tasks:
+        while waiting := list(service._tasks):
             # no pause after it: a next task that fails at once is still in the set here, and the
             # next gather raises its error; one pass of the loop later nobody would see it
-            await asyncio.gather(*service._tasks)
+            await asyncio.gather(*waiting)
+            # a gather of ended tasks does not give the loop a turn, so their own callback would
+            # never take them out, and this would turn forever
+            service._tasks.difference_update(waiting)
 
 
 ADMIN = Caller(USER, True, "gui")

@@ -170,6 +170,8 @@ class PrefsBody(BaseModel):
     planning: bool | None = None
     # what the person calls the assistant; "" = the default of their language
     assistant_name: str | None = None
+    # the voice spoken answers use; "" = the own voice of the node
+    voice: str | None = None
 
 
 @router.get("/prefs", response_model=Prefs)

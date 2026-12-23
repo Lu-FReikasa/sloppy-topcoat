@@ -22,6 +22,7 @@ import binascii
 import hashlib
 import io
 import re
+import struct
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -29,6 +30,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub.chat_images import DAMAGED
 from topcoat_hub.models import HOUSEHOLD_ID, Persona, UiAsset, UiTheme
 
 FORMATS = ("PNG", "WEBP", "GIF")
@@ -94,6 +96,33 @@ def decode_upload(text: str) -> bytes:
     return raw
 
 
+def _write(fmt: str, frames: list[Any], durations: list[int], loop: int) -> bytes:
+    """The file of ``frames`` in the format ``fmt``."""
+    out = io.BytesIO()
+    first, rest = frames[0], frames[1:]
+    if fmt == "PNG" and rest:  # an APNG stays animated
+        first.save(
+            out,
+            "PNG",
+            save_all=True,
+            append_images=rest,
+            duration=durations,
+            loop=loop,
+            disposal=1,
+        )
+    elif fmt == "PNG":
+        first.save(out, "PNG", optimize=True)
+    elif fmt == "WEBP":
+        extra: dict[str, Any] = {"save_all": True, "append_images": rest} if rest else {}
+        if rest:
+            extra.update(duration=durations, loop=loop)
+        first.save(out, "WEBP", lossless=True, **extra)
+    else:
+        extra = {"save_all": True, "append_images": rest, "duration": durations} if rest else {}
+        first.save(out, "GIF", loop=loop, disposal=2, **extra)
+    return out.getvalue()
+
+
 def reencode(raw: bytes) -> Encoded:
     """A new file of the picture in ``raw``, in the format it came in, made from its pixels alone
     (no EXIF, no colour profile, no comment, nothing after the image data). Raises
@@ -126,30 +155,18 @@ def reencode(raw: bytes) -> Encoded:
                 durations.append(max(int(probe.info.get("duration", 100) or 100), 20))
     except AssetError:
         raise
-    except (OSError, ValueError, SyntaxError, EOFError, Image.DecompressionBombError) as exc:
+    except (*DAMAGED, Image.DecompressionBombError) as exc:
         raise AssetError(400, "bad_image", "the file is not a readable PNG, WebP or GIF") from exc
     if not frames:
         raise AssetError(400, "bad_image", "the image has no frames")
-    out = io.BytesIO()
-    first, rest = frames[0], frames[1:]
-    if fmt == "PNG" and rest:  # an APNG stays animated
-        first.save(
-            out, "PNG", save_all=True, append_images=rest, duration=durations, loop=loop, disposal=1
-        )
-    elif fmt == "PNG":
-        first.save(out, "PNG", optimize=True)
-    elif fmt == "WEBP":
-        extra: dict[str, Any] = {"save_all": True, "append_images": rest} if rest else {}
-        if rest:
-            extra.update(duration=durations, loop=loop)
-        first.save(out, "WEBP", lossless=True, **extra)
-    else:
-        extra = {"save_all": True, "append_images": rest, "duration": durations} if rest else {}
-        first.save(out, "GIF", loop=loop, disposal=2, **extra)
-    data = out.getvalue()
+    try:
+        data = _write(fmt, frames, durations, loop)
+    # Pillow adds up the times of frames that look the same, and the sum may not fit its field
+    except (OverflowError, ValueError, struct.error) as exc:
+        raise AssetError(400, "bad_image", "the animation runs too long") from exc
     if len(data) > MAX_STORED_BYTES:
         raise AssetError(413, "image_too_large", "the image is too large once encoded again")
-    return Encoded(data, CONTENT_TYPES[fmt], first.width, first.height, len(frames))
+    return Encoded(data, CONTENT_TYPES[fmt], frames[0].width, frames[0].height, len(frames))
 
 
 def view(row: UiAsset) -> dict[str, Any]:

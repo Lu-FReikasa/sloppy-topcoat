@@ -375,7 +375,11 @@ def _project_of(i: InboxItem) -> str | None:
 async def kept_items(db: AsyncSession, user_id: uuid.UUID) -> list[InboxItem]:
     """What the inbox's table keeps open, without what belongs to a deleted Akte."""
     items = await InboxStore(db, user_id).open_items()
-    akten = await item_akten(db, user_id, items)
+    return without_deleted(items, await item_akten(db, user_id, items))
+
+
+def without_deleted(items: Sequence[InboxItem], akten: dict[str, Project]) -> list[InboxItem]:
+    """The items without those of an Akte that is in the trash or deleted for good."""
     return [
         i
         for i in items
@@ -397,6 +401,14 @@ def _closed(i: InboxItem, akte: Project | None) -> bool:
     """Whether the item's own words must not stand open: it belongs to a confidential Akte. The
     items of an Akte's orders name only the Akte already (``inbox._order_title``)."""
     return akte is not None and akte.confidential and i.kind not in ORDER_KINDS
+
+
+def closed_view(i: InboxItem, akten: dict[str, Project]) -> dict[str, Any]:
+    """:func:`inbox.item_view` for a list: one of a confidential Akte says the Akte's title only."""
+    akte = akten.get(_project_of(i) or "")
+    if akte is None or not _closed(i, akte):
+        return item_view(i)
+    return {**item_view(i), "title": akte.title, "summary": ""}
 
 
 def _item_title(i: InboxItem, akte: Project | None, lang: str) -> str:

@@ -75,7 +75,7 @@ export function desert(step: number, x?: number): string[] {
 const STEP_MS = 90;
 const CACTUS_FROM = DINO_COLS - 3;
 /** The run: the cactus comes a column a step, and he is in the air while it is below him. */
-const RUN = Array.from({ length: CACTUS_FROM + 1 }, (_, i) => {
+export const DINO_RUN = Array.from({ length: CACTUS_FROM + 1 }, (_, i) => {
   const x = CACTUS_FROM - i;
   const hop: 0 | 1 | 2 = x > 14 ? 0 : x > 12 ? 1 : x > 2 ? 2 : x > 0 ? 1 : 0;
   const legs = hop > 0 ? "air" : i % 4 < 2 ? "left" : "right";
@@ -115,13 +115,13 @@ export const SCENES: readonly Scene[] = [
       [140, { eye: "-" }],
       [900, { eye: "^" }],
       [500, {}],
-      ...RUN.map(({ pose }): Beat<Pose> => [STEP_MS, pose]),
+      ...DINO_RUN.map(({ pose }): Beat<Pose> => [STEP_MS, pose]),
       [700, { eye: "^", mouth: "open", side: { 1: "  +1" } }],
       [600, { eye: "^" }],
     ],
     behind: {
       still: desert(0),
-      beats: [[4000, desert(0)], ...RUN.map(({ behind }): Puff => [STEP_MS, behind]), [1300, desert(RUN.length)]],
+      beats: [[4000, desert(0)], ...DINO_RUN.map(({ behind }): Puff => [STEP_MS, behind]), [1300, desert(DINO_RUN.length)]],
     },
   },
   {
@@ -269,7 +269,7 @@ export const SCENES: readonly Scene[] = [
     still: OUCH,
     once: true,
     beats: [
-      ...RUN.slice(0, HIT - 2).map(({ pose }): Beat<Pose> => [STEP_MS, { ...pose, hop: 0, legs: pose.legs === "air" ? "left" : pose.legs, eye: "o" }]),
+      ...DINO_RUN.slice(0, HIT - 2).map(({ pose }): Beat<Pose> => [STEP_MS, { ...pose, hop: 0, legs: pose.legs === "air" ? "left" : pose.legs, eye: "o" }]),
       [260, { eye: "O", mouth: "open", tail: "down", side: { 1: " !" } }],
       [400, OUCH],
       [400, { ...OUCH, side: {} }],
@@ -277,7 +277,7 @@ export const SCENES: readonly Scene[] = [
     ],
     behind: {
       still: desert(HIT, HIT),
-      beats: [...RUN.slice(0, HIT - 2).map(({ behind }): Puff => [STEP_MS, behind]), [1460, desert(HIT, HIT)]],
+      beats: [...DINO_RUN.slice(0, HIT - 2).map(({ behind }): Puff => [STEP_MS, behind]), [1460, desert(HIT, HIT)]],
     },
   },
   {

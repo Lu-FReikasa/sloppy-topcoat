@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FakeMicrophone, FakePlayer, FakeVoiceLink } from "./fake";
 import { VoiceError } from "./link";
-import { DIAG_KEPT, LiveTalk } from "./live";
+import { DIAG_KEPT, LiveTalk, LOOK_AGAIN_MS } from "./live";
 import { testWav } from "./level";
 
 function setup() {
@@ -55,6 +55,30 @@ describe("live mode", () => {
     await settle();
     expect(talk.state).toMatchObject({ state: "off", problem: "micDenied", agent: null });
     expect(link.lives.at(-1)!.ended).toBe("cancelled");
+  });
+
+  it("has the page look again after a line: the question and its answer are stored a moment later", async () => {
+    const { link, talk, said } = setup();
+    talk.start();
+    await settle();
+    vi.useFakeTimers();
+    try {
+      link.lives[0]!.handlers.onSaid?.("person", "Hallo?");
+      expect(said).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(LOOK_AGAIN_MS[1]);
+      expect(said).toHaveBeenCalledTimes(3);
+      // the answer is done: the page shows it, also when it was never followed
+      link.agentAnswer({ firstWordMs: 900, filler: false, card: false });
+      expect(said).toHaveBeenCalledTimes(4);
+      link.lives[0]!.handlers.onSaid?.("person", "Und?");
+      const { handlers } = link.lives[0]!;
+      talk.dispose();
+      handlers.onSaid?.("person", "zu spät"); // was on its way when the page closed
+      vi.advanceTimersByTime(60_000);
+      expect(said).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("tells the page when a line of the transcript was written, and stops everything on dispose", async () => {

@@ -18,6 +18,28 @@ from topcoat_hub.chat_tools import check_need
         ("Wo bestätige ich eine Änderung an einem Sheet?", True),
         ("Where do I change the language of the interface?", True),
         ("Wo finde ich die Einstellungen?", True),
+        ("Wo kann ich die Stimme ändern?", True),
+        ("Wo stelle ich die Stimme um?", True),
+        ("Wo kann ich eine Persona bearbeiten und ihr eine eigene Stimme geben?", True),
+        ("Wo kann ich an der Akte Optane weiterarbeiten?", False),
+        ("Wie kann ich mit zwei Nodes gleichzeitig arbeiten?", False),
+        ("Wie kann ich meine Stimme beim Singen ändern?", False),
+        ("Wo kann ich in Audacity die Stimme leiser stellen?", False),
+        # a setting of something else, and a "where" about something else
+        ("Ich habe in den Einstellungen der NAS etwas geändert. Wo sehe ich die Logs?", False),
+        ("Lies die Einstellung in der compose-Datei und sag mir, wo das Volume liegt", False),
+        ("My printer settings are wrong. Where is the manual?", False),
+        ("Welche Option hat das Sheet, und wo steht der Refrain?", False),
+        ("Welche Einstellungen hat der Node, und wo finde ich die Konfigurationsdatei?", False),
+        ("Which settings does the node use, and where can I find the config file?", False),
+        ("Gibt es eine Option, die Stimme zu ändern, und wo finde ich sie?", True),
+        ("In the settings, can I pick another voice, and where do I find the option?", True),
+        # heard by the live voice: one breath, no clean question
+        ("Kann ich in den Einstellungen auch eine andere Stimme einstellen, und wo genau?", True),
+        (
+            "Mir scheint die Option für den Voice Chat zu fehlen, sag mir wo ich dafür hin muss",
+            True,
+        ),
         ("Benenne den Node node-b in node-c um", False),
         ("Wie voll sind die Platten auf node-b?", False),
         ("Wo laufen meine Container?", False),
@@ -135,6 +157,32 @@ def test_an_order_beside_the_question_stays_an_order(monkeypatch: pytest.MonkeyP
     order = secretary.Route("hand_on", to="admin", topic="Wake the nodes", changes=True)
     assert answer._settled_route(turn, order) == order
     assert "topcoat.state" not in answer._focus_notes(turn)
+
+
+@pytest.mark.parametrize(
+    ("text", "order"),
+    [
+        ("Prüfe die Backups, und wo kann ich die Stimme ändern?", True),
+        ("Wo kann ich die Stimme ändern? Und prüf bitte die Backups auf node-b.", True),
+        ("Wake node-b. Where can I change the voice?", True),
+        ("Prüfe, wie voll node-b ist, und wo kann ich die Stimme ändern?", True),
+        ("Please check the disks on node-b, and where do I open the approvals?", True),
+        ("Wo kann ich die Stimme ändern?", False),
+        ("Schau mal, wo ich die Stimme ändern kann, wo ist der Knopf?", False),
+        ("Ich habe eine Frage. Wie benenne ich einen Node um?", False),
+        ("Wie benenne ich einen Node um, und lösche ich ihn dort auch?", False),
+        ("Sag mir bitte, wo der Reiter Docker ist", False),
+    ],
+)
+def test_an_order_beside_a_question_about_the_interface_is_not_dropped(
+    text: str, order: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(answer, "_open_order", lambda _turn: None)
+    assert gui_question.asks_gui(text)
+    turn: Any = SimpleNamespace(last_user_text=text)
+    route = secretary.Route("hand_on", to="admin", topic="Check the backups")
+    got = answer._settled_route(turn, route)
+    assert got is not None and got.hands_on is order and got.looks is not order
 
 
 def test_the_guide_is_there_from_the_first_step() -> None:

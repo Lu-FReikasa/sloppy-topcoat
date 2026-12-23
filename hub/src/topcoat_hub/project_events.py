@@ -92,6 +92,12 @@ KINDS: dict[str, dict[str, str]] = {
     "project.merged": {"en": "Case merged", "de": "Akte zusammengeführt"},
     # D138 step 5: a turn of the conversation with Clipper was filed into this Akte
     "turn.filed": {"en": "Conversation filed here", "de": "Gespräch hier abgelegt"},
+    # a chat message this Akte refers to as evidence; any number of Akten may refer to one message
+    "message.noted": {"en": "Chat message noted", "de": "Chatnachricht vermerkt"},
+    "message.unnoted": {
+        "en": "Note of a chat message removed",
+        "de": "Vermerk einer Chatnachricht entfernt",
+    },
     "akte.read": {"en": "Read in a conversation", "de": "In einem Gespräch gelesen"},
     "order.attached": {"en": "Order joined this Akte", "de": "Auftrag in diese Akte übernommen"},
     "order.moved": {"en": "Order moved into an Akte", "de": "Auftrag in eine Akte verschoben"},

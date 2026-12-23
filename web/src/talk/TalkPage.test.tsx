@@ -1622,6 +1622,40 @@ describe("push to talk (D127)", () => {
     expect(link.spoken).toEqual([]);
   });
 
+  it("shows the second answer of a live talk while it is written, not only the first", async () => {
+    const live = { first: controlledSse(), second: controlledSse() };
+    let messages = [msg(1, "user", "Eins?"), msg(2, "assistant", "", { status: "running" })];
+    const mock = mockFetch({
+      "GET /api/conversations": [CONV],
+      "GET /api/conversations/c1": () => jsonResponse({ ...CONV, messages }),
+      "GET /api/conversations/c1/memory": [],
+      "GET /api/voice": { transcribe: true, speak: true, dialogue: true },
+      "GET /api/chat/messages/2/stream?offset=0": () => live.first.response,
+      "GET /api/chat/messages/4/stream?offset=0": () => live.second.response,
+    });
+    render(
+      <VoiceDepsContext.Provider value={voiceDeps}>
+        <TalkPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} conversationId="c1" />
+      </VoiceDepsContext.Provider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Live-Gespräch beginnen" }));
+    live.first.push("meta", META, 0);
+    live.first.push("delta", { text: "Erste Antwort" }, 1);
+    await screen.findByText("Erste Antwort");
+    live.first.push("done", { message: msg(2, "assistant", "Erste Antwort") }, 2);
+    live.first.close();
+    messages = [
+      msg(1, "user", "Eins?"),
+      msg(2, "assistant", "Erste Antwort"),
+      msg(3, "user", "Zwei?"),
+      msg(4, "assistant", "", { status: "running" }),
+    ];
+    await act(async () => link.lives.at(-1)!.handlers.onSaid?.("person", "Zwei?"));
+    live.second.push("meta", { ...META, message_id: 4 }, 0);
+    live.second.push("delta", { text: "Zweite Antwort" }, 1);
+    await screen.findByText("Zweite Antwort", undefined, { timeout: 5000 });
+  });
+
   it("a spoken yes is sent as text and confirms nothing (D15, D83)", async () => {
     const mock = talkSetup({ transcribe: true, speak: true }, "Gut.");
     link.transcripts.push("Ja, mach das");

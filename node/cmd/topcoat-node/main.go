@@ -15,6 +15,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -180,7 +181,7 @@ func cmdPair(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	code := fs.String("code", "", "one-time pairing code from the hub GUI, e.g. ABCD-1234 (required)")
 	name := fs.String("name", "", "node name (default: sanitized hostname)")
 	dir := fs.String("data-dir", "", "data directory (default: "+datadir.Default()+")")
-	force := fs.Bool("force", false, "pair again even if this node is already paired")
+	force := fs.Bool("force", false, "pair again even if this node is already paired; a dev node loses its workshop copies, with uncommitted work")
 	role := fs.String("role", "", "gpu (default: runs models), tools (no models; read-only capabilities such as Docker and logs) or dev (no models; the dev workshop: repo.* capabilities)")
 	var tf trustFlags
 	tf.register(fs)
@@ -201,7 +202,7 @@ func cmdPair(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "pair:", err)
 		return 1
 	}
-	id, err := pairing.Pair(ctx, tf.apply(pairing.Options{
+	id, err := pairNode(ctx, stdout, tf.apply(pairing.Options{
 		HubURL:       *hub,
 		Code:         *code,
 		Name:         *name,
@@ -216,6 +217,60 @@ func cmdPair(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "paired: node_id=%s hub=%s data_dir=%s\n", id.NodeID, id.HubURL, d.Path)
 	return 0
+}
+
+// pairNode pairs and says what that does to the copies an earlier pairing left in the workshop: the
+// node deletes them at its next start. That is --force, or a data dir whose node.json is gone.
+func pairNode(ctx context.Context, out io.Writer, o pairing.Options) (store.Identity, error) {
+	copies := map[string][]string{}
+	if o.Force || !o.Dir.HasIdentity() {
+		old, _ := o.Dir.LoadIdentity() // unreadable: the workshop's own note still counts
+		for _, dir := range workshopDirs(o.Dir) {
+			known, err := workshop.SetOwner(dir, old.NodeID)
+			if err != nil {
+				return store.Identity{}, fmt.Errorf("the workshop %s: %w", dir, err)
+			}
+			if !known {
+				continue
+			}
+			names, err := workshop.Copies(dir)
+			if err != nil {
+				return store.Identity{}, fmt.Errorf("the workshop %s: %w", dir, err)
+			}
+			if len(names) > 0 {
+				copies[dir] = names
+			}
+		}
+	}
+	id, err := pairing.Pair(ctx, o)
+	if err != nil {
+		return id, err
+	}
+	for dir, names := range copies {
+		fmt.Fprintf(out, "the workshop's copies in %s belong to the earlier pairing: %s\n"+
+			"the node deletes them at its next start; uncommitted work and commits that were not pushed are lost\n"+
+			"local repositories (.origin) and kept builds (out) stay\n", dir, strings.Join(names, ", "))
+	}
+	return id, nil
+}
+
+// workshopDirs are the places this node's workshop may have copies: the default one and the one
+// its last configuration names.
+func workshopDirs(d *store.Dir) []string {
+	dirs := []string{filepath.Join(d.Path, "workshop")}
+	var c struct {
+		Tools struct {
+			Workshop struct {
+				Dir string `json:"dir"`
+			} `json:"workshop"`
+		} `json:"tools"`
+	}
+	if cached, ok, err := d.LoadConfig(); err == nil && ok && json.Unmarshal(cached.Config, &c) == nil {
+		if dir := c.Tools.Workshop.Dir; dir != "" && dir != dirs[0] {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
 }
 
 // validRole accepts the roles a node can be paired for ("" = the default, gpu).
@@ -461,7 +516,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer) int {
 		opts.Sleeper = power.NewSystem()
 		opts.Watcher = watcher.NewSystem()
 		opts.NewRunner = realRunner(d.Path, opts.GPU, opts.SysInfo, logger)
-		opts.NewCapabilities = realCapabilities(logger, d.Path, opts.GPU, id.HubURL)
+		opts.NewCapabilities = realCapabilities(logger, d.Path, opts.GPU, id.HubURL, id.NodeID)
 		// one-off folder releases (D137) come to Windows nodes first; the ledger outlives the
 		// capability registry, which is rebuilt when config.tools changes
 		if runtime.GOOS == "windows" {
@@ -733,7 +788,7 @@ func realImageRunner(dataDir string, gpus gpu.GPUProvider, logger *slog.Logger) 
 // Docker over the configured socket or loopback proxy, journalctl and systemctl by fixed
 // argument lists, /proc for the rest. A Docker host that is configured wrongly leaves the
 // docker.* and compose.* capabilities answering with the reason; the others still work.
-func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider, hubURL string) func(*protocol.ToolsConfig) *capability.Registry {
+func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider, hubURL, nodeID string) func(*protocol.ToolsConfig) *capability.Registry {
 	return func(c *protocol.ToolsConfig) *capability.Registry {
 		var o tools.Options
 		// a container node with the host's /proc mounted read-only (system.memory sees the host)
@@ -837,7 +892,7 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider,
 		}
 		reg := tools.NewRegistry(o)
 		if c != nil && c.Workshop != nil {
-			addWorkshop(reg, c.Workshop, dataDir, logger)
+			addWorkshop(reg, c.Workshop, dataDir, nodeID, logger)
 		}
 		if c != nil && c.Voice.On() {
 			addVoice(reg, c.Voice, dataDir, gpus, logger)
@@ -929,12 +984,12 @@ func addDialogue(reg *capability.Registry, c *protocol.DialogueConfig, dataDir s
 
 // addWorkshop registers the repo.* capabilities of a dev node (E6-01 S1, D52). A workshop that
 // cannot start leaves them out and says why; the other capabilities still work.
-func addWorkshop(reg *capability.Registry, c *protocol.WorkshopConfig, dataDir string, logger *slog.Logger) {
+func addWorkshop(reg *capability.Registry, c *protocol.WorkshopConfig, dataDir, nodeID string, logger *slog.Logger) {
 	if _, err := exec.LookPath("git"); err != nil {
 		logger.Warn("workshop capabilities are off: git is not installed")
 		return
 	}
-	o := workshop.Options{Dir: c.Dir, AllowedHosts: c.AllowedHosts, MaxRepoMB: c.MaxRepoMB}
+	o := workshop.Options{Dir: c.Dir, NodeID: nodeID, AllowedHosts: c.AllowedHosts, MaxRepoMB: c.MaxRepoMB}
 	if o.Dir == "" {
 		o.Dir = filepath.Join(dataDir, "workshop")
 	}
@@ -958,6 +1013,9 @@ func addWorkshop(reg *capability.Registry, c *protocol.WorkshopConfig, dataDir s
 	if err != nil {
 		logger.Warn("workshop capabilities are off", "err", err)
 		return
+	}
+	if len(w.Deleted) > 0 {
+		logger.Warn("deleted the workshop's copies of an earlier pairing", "dir", o.Dir, "copies", w.Deleted)
 	}
 	for _, cp := range w.Registry() {
 		if err := reg.Register(cp); err != nil {
@@ -986,7 +1044,7 @@ func cmdInstall(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	code := fs.String("code", "", "one-time pairing code from the hub GUI (not needed if already paired)")
 	name := fs.String("name", "", "node name (default: sanitized hostname)")
 	dir := fs.String("data-dir", "", "data directory (default: "+serviceDataDir("")+")")
-	force := fs.Bool("force", false, "pair again even if this data dir is already paired")
+	force := fs.Bool("force", false, "pair again even if this data dir is already paired; a dev node loses its workshop copies, with uncommitted work")
 	noStart := fs.Bool("no-start", false, "register the service but do not start it")
 	role := fs.String("role", "", "gpu (default: runs models), tools (no models; read-only capabilities such as Docker and logs) or dev (no models; the dev workshop: repo.* capabilities)")
 	account := fs.String("service-user", "", "Linux: run the service as this existing account instead of its own (the dev node's rootless Docker belongs to its account)")
@@ -1012,7 +1070,7 @@ func cmdInstall(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		if *hub == "" || *code == "" {
 			return errors.New("--hub and --code are required to pair this node")
 		}
-		id, err := pairing.Pair(ctx, tf.apply(pairing.Options{
+		id, err := pairNode(ctx, stdout, tf.apply(pairing.Options{
 			HubURL: *hub, Code: *code, Name: *name, Role: *role, AgentVersion: version.Version, Dir: d, Force: *force,
 		}))
 		if err != nil {
