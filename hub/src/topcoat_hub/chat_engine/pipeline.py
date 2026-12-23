@@ -228,7 +228,8 @@ async def pipeline_events(
         budget = chat.prompt_budget(context_length)
         # Notes about the user that fit this message (E2-02); never for a continuation.
         recalled: list[Recalled] = []
-        if turn.memory_enabled and turn.policy.recall and turn.continues is None:
+        recalls = turn.memory_enabled and turn.policy.recall and not turn.voice_quick
+        if recalls and turn.continues is None:
             recalled = await state.memory.recall(
                 user.uuid,
                 turn.last_user_text,

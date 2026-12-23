@@ -483,6 +483,17 @@ class Handoff:
             await self.told(utterance, {"content": self._source(), **self._outcome(False)})
         return None
 
+    def announce(self, text: str) -> None:
+        """Tell something that is in the chat already (an employee's answer to an order)."""
+        self._final, self.background = {"content": text}, True
+        self.later = asyncio.create_task(self._announce_or_leave())
+
+    async def _announce_or_leave(self) -> dict[str, Any] | None:
+        try:
+            return await self._announce()
+        except _Gone:
+            return None  # the talk is over; the text is in the chat
+
     async def _announce(self) -> dict[str, Any]:
         """The late answer in the voice: a line that it is there, its first sentences, a pointer to
         the chat for the rest and the card to click."""

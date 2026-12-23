@@ -4,7 +4,9 @@ import asyncio
 import base64
 import json
 import time
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -14,8 +16,11 @@ from tests.fakenode import online_node
 from tests.policy_helpers import use_model_everywhere
 from tests.test_voice import AUTH, LOUD, QUIET, opened, voice_node
 from topcoat_hub import voice_cascade
+from topcoat_hub.chat_store import ChatStore
+from topcoat_hub.models import Conversation
+from topcoat_hub.secretary import OrderStore
 from topcoat_hub.voice import wav
-from topcoat_hub.voice_agent import DETAILS, FILLER, Floor, Handoff
+from topcoat_hub.voice_agent import DETAILS, FILLER, READY, Floor, Handoff
 from topcoat_hub.voice_cascade import (
     CascadeDialogue,
     backchannel,
@@ -41,7 +46,10 @@ def test_a_request_that_begins_like_it_is_no_wish_for_silence(said: str) -> None
 
 
 def test_small_talk_is_only_greetings_and_thanks_never_a_yes() -> None:
-    assert all(small_talk(s) for s in ("Hallo!", "Wie geht's dir?", "Vielen Dank", "good morning"))
+    assert all(
+        small_talk(s)
+        for s in ("Hallo!", "Hallo, wie geht es dir heute?", "Vielen Dank", "good morning")
+    )
     for said in (
         "Ja bitte.",
         "ja",
@@ -282,6 +290,19 @@ def test_a_long_answer_is_spoken_in_part_and_points_to_the_chat() -> None:
     assert talk.played == ["Eins ist da.", "Zwei ist da.", DETAILS["de"]]
 
 
+def test_what_came_into_the_chat_is_announced_and_can_be_cut_off() -> None:
+    talk = Talk({}, seconds=30.0)
+
+    async def script() -> None:
+        talk.dialogue.announce("Alle vier Nodes sind online.")
+        await until(lambda: len(talk.played) == 2)
+        await talk.person("Stopp.", ms=600)
+
+    run(talk, script)
+    assert talk.played == [READY["de"], "Alle vier Nodes sind online."]
+    assert talk.routes == ["quiet"] and "stop" in talk.actions and talk.said == []
+
+
 # --- over the socket ----------------------------------------------------------------------------
 
 
@@ -344,3 +365,64 @@ def test_without_a_chat_to_write_into_it_says_so(
         ws.receive_json()
         ws.send_text(json.dumps({"type": "live", "id": "l1", **more}))
         assert messages_until(ws, "live_ended")[-1]["error"]["code"] == "needs_chat"
+
+
+def test_an_answer_the_hub_writes_at_once_is_spoken_too(
+    cascade: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A task handed on, a node woken: such an answer has no delta (live 2026-12-23: the voice
+    said "one moment" and nothing more)."""
+    monkeypatch.setattr(voice_cascade, "FILLER_AFTER", 3600)
+    model = online_node(cascade, connect, "node-a", loaded=["small"])
+    use_model_everywhere(cascade, "small")
+    voice_node(cascade, connect, transcript="Weck node-a")
+    conv = cascade.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(cascade) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+        ws.send_text(json.dumps(live))
+        messages_until(ws, "live_ready")
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        got = messages_until(ws, "agent_answer")
+        assert any("node-a" in m["text"] for m in got if m["type"] == "agent_audio")
+    assert not model.proxy_requests
+
+
+def test_the_answer_of_an_employee_is_told_while_the_talk_goes_on(
+    cascade: TestClient, connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(voice_cascade, "ORDERS_EVERY", 0.05)
+    voice_node(cascade, connect)
+    conv = cascade.post("/api/conversations", headers=AUTH, json={}).json()
+    with opened(cascade) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+        ws.send_text(json.dumps(live))
+        messages_until(ws, "live_ready")
+
+        async def report() -> None:
+            async with cascade.app.state.sessionmaker() as db:  # type: ignore[attr-defined]
+                owner = (await db.get(Conversation, uuid.UUID(conv["id"]))).user_id
+                order = await OrderStore(db, owner).add(
+                    conversation_id=uuid.UUID(conv["id"]),
+                    target="admin",
+                    message_id=None,  # type: ignore[arg-type]
+                    topic="Nodes",
+                    status="done",
+                    report_when_done=True,
+                )
+                order.reported_at = datetime.now(UTC)
+                await db.commit()
+                chats = ChatStore(db, owner)
+                await chats.add_message(uuid.UUID(conv["id"]), "assistant", "Alle sind online.")
+                await db.commit()
+
+        assert cascade.portal is not None
+        cascade.portal.call(report)
+        got = messages_until(ws, "agent_answer")
+        assert [m["text"] for m in got if m["type"] == "agent_audio"] == [
+            READY["de"],
+            "Alle sind online.",
+        ]
+        assert got[-1]["background"] == "done"

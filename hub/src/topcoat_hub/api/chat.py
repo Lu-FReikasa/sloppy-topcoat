@@ -5,6 +5,7 @@ calling user (D20). Callers are the dev admin (GUI) or any user with an API key.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -1021,7 +1022,8 @@ async def voice_turn(
         detail = exc.detail
         yield "error", str(detail.get("message") if isinstance(detail, dict) else detail)
         return
-    turn.voice_note = note
+    turn.voice_note, turn.voice_quick = note, tools == "off"
+    told: dict[str, Any] = {}  # an answer the hub wrote at once comes whole, without a delta
     outcome: asyncio.Future[Response | None] = asyncio.get_running_loop().create_future()
     run = await _launch(request, user, turn, pipeline.pipeline(request, user, turn, tools, outcome))
     yield "run", run.message_id
@@ -1042,6 +1044,10 @@ async def voice_turn(
                 yield kind, text
         elif event.startswith("event: order\n"):
             yield "order", ""  # a prepared order waits for the person's click (D142)
+        elif event.startswith("event: done\n"):
+            with contextlib.suppress(IndexError, ValueError):
+                data = json.loads(event.split("data: ", 1)[1].split("\n", 1)[0])
+                told = data.get("message") or {}
         elif event.startswith("event: report\n") or event.startswith("event: error\n"):
             try:
                 data = json.loads(event.split("data: ", 1)[1].split("\n", 1)[0])
@@ -1051,7 +1057,7 @@ async def voice_turn(
                 yield "report", data.get("message") or {}
             else:
                 yield "error", str(data.get("message") or data.get("code") or "error")
-    yield "done", run.final_message or {}
+    yield "done", run.final_message or told
 
 
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}

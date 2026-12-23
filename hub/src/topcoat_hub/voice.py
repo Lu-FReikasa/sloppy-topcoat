@@ -25,7 +25,7 @@ import re
 import struct
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -527,6 +527,12 @@ class VoiceService:
         finally:
             if self.live.get(key) is placeholder:
                 del self.live[key]
+
+    def beside(self, work: Coroutine[Any, Any, None]) -> None:
+        """Work next to a talk that ends with it."""
+        task = asyncio.create_task(work)
+        self._later.add(task)
+        task.add_done_callback(self._later.discard)
 
     def announce_later(
         self,
