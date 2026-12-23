@@ -104,6 +104,12 @@ modules it edits (`quick_tests`, at most four files).
 A draft whose **edits do not fit the live code** (it quotes code that is not there, or the code moved on before the
 click) is always planned anew: a repair changes the draft it is given, and that one cannot be applied.
 
+A draft that stopped **half way** (a step or the test did not fit twice) is planned anew too, but on top of what
+fitted: the run that follows it keeps its edits and new files, shows them to the planner and carries out only the steps
+that are missing (`issue_fixes.half_made`, the `base` of `fix_steps.run_steps`). A run that does not follow the
+half-made draft, such as one the person starts, begins from the live code. When the next run cannot start, its order is
+taken back, so a start by hand is not told of edits it does not have.
+
 **The workshop's own faults are not the draft's.** A node that is away, asleep or too slow, unsaved changes in the
 workshop, too many test runs at once, or a run whose database did not start leaves the draft waiting with the reason
 (`infra: ...`); no model is asked and nothing counts as a failed draft. Each try has a branch of its own
