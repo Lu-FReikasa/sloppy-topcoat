@@ -95,6 +95,9 @@ struct Spot {
 /// client hides the overlay itself, in case the page did not ask.
 const LEAVE_FALLBACK: Duration = Duration::from_millis(2300);
 
+/// The page paints its empty frame within this time before the window is hidden.
+const CONCEAL: Duration = Duration::from_millis(60);
+
 /// Esc, as a global key while the overlay is up.
 pub fn esc() -> Shortcut {
     Shortcut::new(None, Code::Escape)
@@ -234,7 +237,7 @@ else{window.location.assign('?client=hide');}})(window.topcoatClient);";
     thread::spawn(move || {
         thread::sleep(LEAVE_FALLBACK);
         if app.state::<Overlay>().shown.load(Ordering::SeqCst) == asked && is_shown(&app) {
-            hide(&app);
+            hide_unseen(&app);
         }
     });
 }
@@ -244,6 +247,20 @@ pub fn hide(app: &AppHandle) {
         let _ = w.hide();
     }
     let _ = app.global_shortcut().unregister(esc());
+}
+
+/// Hide windows whose page did not play the theme's leaving (another program took the focus, Esc
+/// went to the page of another screen). A window shows its last frame when it comes back, before
+/// the page can start its arrival: the page paints an empty one first. Waits for that, so never call it on the main thread.
+/// UNVERIFIED on real hardware.
+fn hide_unseen(app: &AppHandle) {
+    const JS: &str =
+        "(function(c){if(c&&typeof c.conceal==='function')c.conceal();})(window.topcoatClient);";
+    for w in shown(app) {
+        let _ = w.eval(JS);
+    }
+    thread::sleep(CONCEAL);
+    hide(app);
 }
 
 /// Show the overlay on these screens (built where needed); the screen of the mouse gets the
@@ -460,7 +477,14 @@ fn ensure_shown(app: &AppHandle) -> Result<(), String> {
 /// What the page in window `from` asked of the client (`nav::client_cmd`).
 fn on_client(app: &AppHandle, from: &str, cmd: nav::ClientCmd) {
     match cmd {
-        nav::ClientCmd::Hide => hide(app),
+        nav::ClientCmd::Hide => {
+            // Esc asks the page in front alone: the pages of the other screens played no leaving
+            if shown(app).len() > 1 {
+                hide_unseen(app);
+            } else {
+                hide(app);
+            }
+        }
         nav::ClientCmd::HeraldShow => {
             if let Some(h) = app.get_webview_window(HERALD) {
                 place_herald(app, &h);
@@ -596,7 +620,9 @@ fn follow(app: &AppHandle, hub: &url::Url, label: &str, to: &url::Url) -> bool {
             if let Err(e) = app.opener().open_url(to.as_str(), None::<&str>) {
                 eprintln!("the browser could not open {to}: {e}");
             }
-            hide(app); // the page in the browser would sit under the overlay
+            // the page in the browser would sit under the overlay; not on this thread, it waits
+            let app = app.clone();
+            thread::spawn(move || hide_unseen(&app));
             false
         }
         nav::OverlayRoute::Block => false,
@@ -643,7 +669,7 @@ fn watch(app: &AppHandle, w: &WebviewWindow) {
                 } else if front_on_uncovered_screen(&app) == Some(true) {
                     hold(&app, false);
                 } else {
-                    hide(&app);
+                    hide_unseen(&app);
                 }
             });
         }
@@ -653,7 +679,7 @@ fn watch(app: &AppHandle, w: &WebviewWindow) {
             // not inside the window's own event: hiding waits for it
             tauri::async_runtime::spawn(async move {
                 if is_shown(&app) {
-                    hide(&app);
+                    hide_unseen(&app);
                 }
             });
         }
@@ -777,7 +803,7 @@ fn hold(app: &AppHandle, screenshot: bool) {
                 _ => {}
             }
             if !take_back {
-                hide(&app); // a program on a covered screen took the focus: as after Alt+Tab
+                hide_unseen(&app); // a program on a covered screen took the focus: as after Alt+Tab
                 break;
             }
             if let Some(w) = front(&app) {
@@ -794,7 +820,7 @@ fn hold(app: &AppHandle, screenshot: bool) {
                 let _ = app.global_shortcut().unregister(esc());
                 continue;
             }
-            hide(&app); // Windows kept the focus elsewhere: as after Alt+Tab
+            hide_unseen(&app); // Windows kept the focus elsewhere: as after Alt+Tab
             break;
         }
         app.state::<Overlay>()

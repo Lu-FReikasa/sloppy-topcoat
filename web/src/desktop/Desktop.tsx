@@ -54,7 +54,7 @@ import {
 import { ShellFailure, ShellLoading } from "../components/ShellPage";
 import { FrameMeter } from "./FrameMeter";
 import { useThemeAssets } from "./themeAssets";
-import { clientCommand, clientConfig, installClientHandlers, installEscape, installOverlayMotion } from "./client";
+import { clientCommand, clientConfig, installClientHandlers, installEscape, installOverlayMotion, overlayArrives, type OverlayMark } from "./client";
 import { countRender } from "./frames";
 import { ProgramWindow, type TileInfo, type WindowHandlers } from "./ProgramWindow";
 import { useWaitingCount } from "../home/useOverview";
@@ -462,7 +462,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const closeMs = useRef(0);
   const overlayMs = useRef(0);
   const [closing, setClosing] = useState<ReadonlySet<string>>(() => new Set());
-  const [overlayMark, setOverlayMark] = useState<"arriving" | "leaving" | null>(null);
+  const [overlayMark, setOverlayMark] = useState<OverlayMark>(null);
   const leave = useCallback(
     (key: string, next: (s: DesktopState) => DesktopState) => {
       const wait = closeMs.current;
@@ -480,6 +480,9 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     [change],
   );
   useEffect(() => (overlay ? installOverlayMotion(() => overlayMs.current, setOverlayMark) : undefined), [overlay]);
+  useLayoutEffect(() => {
+    if (overlayMark === "arriving") overlayArrives();
+  }, [overlayMark]);
 
   // The nest layout (nest.ts, #14): a tree of the shown programs and the part of it that is framed;
   // the rest lies outside the stage and keeps running. One tree per screen: the browser has one, and
