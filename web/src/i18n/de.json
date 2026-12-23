@@ -4379,7 +4379,12 @@
       "open": "Dieses Fenster öffnen",
       "comes": "Kommt mit Topcoat und passt zu der Version, die du benutzt.",
       "admin": "Dieses Fenster sehen nur Admins.",
-      "undescribed": "Noch nicht beschrieben ({{count}})"
+      "undescribed": "Noch nicht beschrieben ({{count}})",
+      "picture": {
+        "open": "Bild groß zeigen: {{shows}}",
+        "old": "Das Bild stammt aus einer früheren Version dieses Fensters.",
+        "missing": "Das Bild konnte nicht geladen werden."
+      }
     }
   },
   "client": {

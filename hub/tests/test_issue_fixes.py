@@ -234,6 +234,8 @@ def test_every_module_that_reads_a_release_or_a_deny_list_is_core() -> None:
         "hub/src/topcoat_hub/blocks/bindings.py",
         "hub/src/topcoat_hub/ui/assets.py",
         "hub/src/topcoat_hub/api/assets.py",
+        "hub/src/topcoat_hub/handbook_pictures.py",
+        "hub/src/topcoat_hub/api/handbook.py",
         "web/src/api/client.ts",
         "hub/src/topcoat_hub/report_class.py",
         "hub/src/topcoat_hub/serve.py",
