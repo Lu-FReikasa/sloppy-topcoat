@@ -1219,11 +1219,13 @@ class Gateway:
 
     def only_side_work(self, node: str) -> bool:
         """``node`` works, but only on the hub's own short questions (where a turn belongs, a title,
-        a summary): no answer, no run, no model load. It is free again in seconds."""
+        a summary): no answer, no run, no model load. It is free again in seconds. The current
+        run's own lease does not count: between two of its turns the node works for nobody else."""
         kinds = {b.get("kind") for b in self._busy.values() if b["node"] == node}
         if not kinds or kinds & LONG_WORK:
             return False
-        return not any(n == node for _t, n, _m in self._live_leases())
+        own = job_context().task_id
+        return not any(n == node and t != own for t, n, _m in self._live_leases())
 
     def agent_runs(self, node: str) -> int:
         """How many agent runs work on ``node`` now: those holding a lease there (between their

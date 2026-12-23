@@ -368,6 +368,77 @@ def test_a_run_waits_once_for_its_first_node_not_before_every_turn(
     assert first >= 0.3 and second < 0.2
 
 
+def test_where_a_run_works_decides_whether_it_waits(client: TestClient, world, monkeypatch) -> None:
+    """Between two turns on its first node a run waits for a short question there; one that works
+    on another node does not wait, nor does anyone for a node that is full for another reason."""
+    import time
+    import uuid
+
+    from topcoat_hub import model_resolver
+    from topcoat_hub.job_log import set_job_context
+
+    gateway = client.app.state.gateway
+    put_rows(client, project={"models": ["big", "small"], "nodes": ["node-amd", "node-laptop"]})
+    monkeypatch.setattr(model_resolver, "SIDE_WORK_PAUSE", 0.01)
+    monkeypatch.setattr(model_resolver, "SIDE_WORK_SECONDS", 0.3)
+    gateway._track("node-amd", "big", "place")
+    monkeypatch.setattr(gateway, "_has_room", lambda c: c.name != "node-amd")
+
+    async def waited(node: str | None, own: bool = True) -> bool:
+        task = uuid.uuid4()
+        set_job_context(task_id=task)
+        holder = task if own else uuid.uuid4()
+        if node:
+            gateway._leases[holder] = (node, "big", time.monotonic())
+        started = time.monotonic()
+        await gateway.resolver.resolve("agent", application="project")
+        gateway._leases.pop(holder, None)
+        return time.monotonic() - started >= 0.3
+
+    assert client.portal.call(waited, None)
+    assert client.portal.call(waited, "node-amd")
+    assert not client.portal.call(waited, "node-laptop")
+    assert not client.portal.call(waited, "node-amd", False)
+
+
+def test_a_stopped_wait_ends_at_once_and_a_continued_run_waits_again(
+    client: TestClient, world, monkeypatch
+) -> None:
+    """Two orders wait at once, each with its own span; one is stopped, the other goes on."""
+    import asyncio
+    import uuid
+
+    from topcoat_hub import model_resolver
+    from topcoat_hub.job_log import set_job_context
+
+    gateway = client.app.state.gateway
+    put_rows(client, project={"models": ["big", "small"], "nodes": ["node-amd", "node-laptop"]})
+    monkeypatch.setattr(model_resolver, "SIDE_WORK_PAUSE", 0.01)
+    key = gateway._track("node-amd", "big", "place")
+    monkeypatch.setattr(
+        gateway, "_has_room", lambda c: c.name != "node-amd" or key not in gateway._busy
+    )
+    one, two = uuid.uuid4(), uuid.uuid4()
+
+    async def order(task: uuid.UUID) -> Choice:
+        set_job_context(task_id=task)
+        return await gateway.resolver.resolve("agent", application="project")
+
+    async def both() -> str | None:
+        first, second = asyncio.create_task(order(one)), asyncio.create_task(order(two))
+        await asyncio.sleep(0.1)
+        assert set(gateway.resolver._waits_until) >= {one, two}
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        gateway.resolver.run_ended(one)  # as the end of every run does
+        assert one not in gateway.resolver._waits_until and not second.done()
+        gateway._untrack(key)
+        return (await asyncio.wait_for(second, 5)).node
+
+    assert client.portal.call(both) == "node-amd"
+
+
 @pytest.mark.parametrize(
     ("kind", "short"),
     [("place", True), ("digest_summary", True), ("waking", False), ("block", False),
