@@ -1,0 +1,143 @@
+{
+  "view": "page.kb",
+  "about": {
+    "en": "What is known about your servers, networks and services, one page for each, plus rules, procedures and decisions. The Administration assistant works from these pages. Every change is kept with its reason and can be put back.",
+    "de": "Was über deine Server, Netze und Dienste bekannt ist, je eine Seite, dazu Regeln, Abläufe und Entscheidungen. Der Assistent der Verwaltung arbeitet mit diesen Seiten. Jede Änderung wird mit ihrem Grund aufgehoben und lässt sich zurückholen."
+  },
+  "picture": {
+    "name": "page",
+    "shows": {
+      "en": "A page about a server.",
+      "de": "Eine Seite über einen Server."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Find and read",
+        "de": "Finden und lesen"
+      },
+      "controls": [
+        {
+          "key": "kb.filter",
+          "label": {
+            "en": "Filter by name, title or alias",
+            "de": "Nach Name, Titel oder Alias filtern"
+          },
+          "en": "Shows only the infrastructure pages whose name, title or other name contains what you type. The text of the pages is not searched.",
+          "de": "Zeigt nur die Infrastruktur-Seiten, deren Name, Titel oder Zweitname deine Eingabe enthält. Der Text der Seiten wird nicht durchsucht."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Write a page",
+        "de": "Eine Seite schreiben"
+      },
+      "controls": [
+        {
+          "key": "kb.newPage",
+          "label": {
+            "en": "New page",
+            "de": "Neue Seite"
+          },
+          "en": "Opens the editor with a template for a new infrastructure page. The page exists once you save it.",
+          "de": "Öffnet den Editor mit einer Vorlage für eine neue Infrastruktur-Seite. Die Seite gibt es erst, wenn du sie speicherst."
+        },
+        {
+          "key": "kb.edit",
+          "label": {
+            "en": "Edit",
+            "de": "Bearbeiten"
+          },
+          "en": "Opens the whole text of the infrastructure page in the editor.",
+          "de": "Öffnet den ganzen Text der Infrastruktur-Seite im Editor."
+        },
+        {
+          "key": "kb.text",
+          "label": {
+            "en": "Page text (Markdown, header first)",
+            "de": "Text der Seite (Markdown, Kopf zuerst)"
+          },
+          "en": "The page as Markdown. The first line is the title, the second holds the name, the kind and when the page was last checked. The name of a page that exists cannot be changed. Passwords and keys do not belong here; a text with one is refused.",
+          "de": "Die Seite als Markdown. Die erste Zeile ist der Titel, die zweite nennt den Namen, die Art und wann die Seite zuletzt geprüft wurde. Der Name einer vorhandenen Seite lässt sich nicht ändern. Passwörter und Schlüssel gehören nicht hierher; ein Text damit wird abgelehnt."
+        },
+        {
+          "key": "kb.reason",
+          "label": {
+            "en": "Reason for this change (required)",
+            "de": "Grund für diese Änderung (Pflicht)"
+          },
+          "en": "Why you change or delete the infrastructure page. Without a reason nothing is saved; it stands in the history later.",
+          "de": "Warum du die Infrastruktur-Seite änderst oder löschst. Ohne Grund wird nichts gespeichert; er steht später in der Historie."
+        },
+        {
+          "key": "kb.save",
+          "label": {
+            "en": "Save change",
+            "de": "Änderung speichern"
+          },
+          "en": "Saves the infrastructure page as a new version. From then on the Administration assistant works with it.",
+          "de": "Speichert die Infrastruktur-Seite als neue Version. Ab dann arbeitet der Assistent der Verwaltung damit."
+        },
+        {
+          "key": "kb.delete",
+          "label": {
+            "en": "Delete page",
+            "de": "Seite löschen"
+          },
+          "en": "Deletes the infrastructure page after asking you. It needs a reason too. The page stays in the history and can be put back from there.",
+          "de": "Löscht die Infrastruktur-Seite nach einer Rückfrage. Auch dafür braucht es einen Grund. Die Seite bleibt in der Historie und lässt sich von dort zurückholen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "History",
+        "de": "Historie"
+      },
+      "picture": {
+        "name": "history",
+        "shows": {
+          "en": "The changes, newest first.",
+          "de": "Die Änderungen, neueste zuerst."
+        }
+      },
+      "controls": [
+        {
+          "key": "kb.history",
+          "label": {
+            "en": "History",
+            "de": "Historie"
+          },
+          "en": "Lists the changes of the open infrastructure page, newest first: who, when, why and which lines.",
+          "de": "Listet die Änderungen der offenen Infrastruktur-Seite auf, neueste zuerst: wer, wann, warum und welche Zeilen."
+        },
+        {
+          "key": "kb.allChanges",
+          "label": {
+            "en": "All changes",
+            "de": "Alle Änderungen"
+          },
+          "en": "Lists the latest changes of all infrastructure pages, up to 50. Deleted pages are found here too.",
+          "de": "Listet die letzten Änderungen aller Infrastruktur-Seiten auf, bis zu 50. Hier findest du auch gelöschte Seiten."
+        },
+        {
+          "key": "kb.restore",
+          "label": {
+            "en": "Restore the pages as this change left them",
+            "de": "Seiten so wiederherstellen, wie diese Änderung sie hinterließ"
+          },
+          "en": "Writes the pages of a change back as they were right after it, after asking you. That is a new change of its own, so nothing in the history is lost.",
+          "de": "Schreibt die Seiten einer Änderung so zurück, wie sie direkt danach waren, nach einer Rückfrage. Das ist wieder eine eigene Änderung, in der Historie geht also nichts verloren."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "confirm.yes": "obvious",
+    "confirm.no": "obvious",
+    "kb.cancel": "obvious",
+    "kb.back": "obvious"
+  }
+}

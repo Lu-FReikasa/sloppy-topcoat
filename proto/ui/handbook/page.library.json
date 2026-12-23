@@ -1,0 +1,63 @@
+{
+  "view": "page.library",
+  "about": {
+    "en": "The documents your work with Topcoat produced: the reports of researches and of tasks you handed over, what you have not read first. Each opens in a window of its own, where you check it, export it or take it into the handbook.",
+    "de": "Die Dokumente, die bei deiner Arbeit mit Topcoat entstanden sind: die Berichte von Recherchen und von Aufgaben, die du abgegeben hast, Ungelesenes zuerst. Jedes öffnet sich in einem eigenen Fenster; dort prüfst und exportierst du es oder übernimmst es ins Handbuch."
+  },
+  "picture": {
+    "name": "list",
+    "shows": {
+      "en": "The list, unread documents first.",
+      "de": "Die Liste, Ungelesenes zuerst."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Find a document",
+        "de": "Ein Dokument finden"
+      },
+      "controls": [
+        {
+          "key": "shelf.search",
+          "label": {
+            "en": "Search by title",
+            "de": "Nach Titel suchen"
+          },
+          "en": "Shows only the documents whose title contains what you type. The text of the documents is not searched.",
+          "de": "Zeigt nur die Dokumente, deren Titel deine Eingabe enthält. Der Text der Dokumente wird nicht durchsucht."
+        },
+        {
+          "key": "archive.all",
+          "label": {
+            "en": "All",
+            "de": "Alle"
+          },
+          "en": "Shows the documents of every application again. The buttons next to it limit the list to one application; they are there once your documents come from more than one.",
+          "de": "Zeigt wieder die Dokumente aller Anwendungen. Die Knöpfe daneben grenzen die Liste auf eine Anwendung ein; es gibt sie, sobald deine Dokumente aus mehr als einer stammen."
+        },
+        {
+          "key": "shelf.auto",
+          "label": {
+            "en": "Also show what cases and flows made by themselves ({{count}})",
+            "de": "Auch zeigen, was Akten und Flows selbst erzeugt haben ({{count}})"
+          },
+          "en": "Adds the documents that cases and flows made without being asked by you. They are hidden at first; the number says how many there are.",
+          "de": "Zeigt zusätzlich die Dokumente, die Akten und Flows ohne deinen Auftrag erzeugt haben. Anfangs sind sie ausgeblendet; die Zahl sagt, wie viele es sind."
+        },
+        {
+          "key": "shelf.more",
+          "label": {
+            "en": "Show more ({{count}} left)",
+            "de": "Mehr zeigen (noch {{count}})"
+          },
+          "en": "Adds the next 40 documents to the list. The button is there while more are left.",
+          "de": "Hängt die nächsten 40 Dokumente an die Liste an. Den Knopf gibt es, solange noch welche fehlen."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "chat.untitled": "obvious"
+  }
+}
