@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
-import { chatHref, settingsHref } from "../route";
+import { chatHref, memoryHref } from "../route";
 import { QuestionCards } from "./QuestionCard";
 import { announceMemoryChange } from "./useQuestions";
 import { CareSection } from "./CareSection";
@@ -162,8 +162,6 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
   if (mode === "care") {
     return (
       <section className="memory">
-        <h2>{t("care.memory")}</h2>
-        <p className="muted small">{t("care.memoryIntro")}</p>
         {error && (
           <p className="error" role="alert">
             {error}
@@ -210,11 +208,17 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
 
   return (
     <section className="memory">
-      <h1>{t("memory.heading")}</h1>
-      <p>{t("memory.intro")}</p>
+      <h2>{t(program ? "memory.heading" : "memory.headingCore")}</h2>
+      <p className="muted small">{t("memory.intro")}</p>
       {!overview.enabled && (
         <p className="notice" role="status">
-          {t("memory.off")} <a href={settingsHref}>{t("memory.offLink")}</a>
+          {t("memory.off")}
+          {program && (
+            <>
+              {" "}
+              <a href={memoryHref}>{t("memory.offLink")}</a>
+            </>
+          )}
         </p>
       )}
       {overview.embedder.transitional && (

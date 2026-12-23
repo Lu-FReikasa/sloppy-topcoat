@@ -178,7 +178,6 @@ export function PluginsPage({ api, events }: Props) {
 
   return (
     <section data-testid="plugins" className="plugins-page">
-      <h2>{t("plugins.title")}</h2>
       <p className="muted small">{t("plugins.hint")}</p>
       {list.error && (
         <p className="error" role="alert">

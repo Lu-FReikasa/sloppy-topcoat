@@ -136,7 +136,8 @@ export function MessageImages({
   );
 }
 
-function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
+/** One image whole, above everything; Escape or a click beside it closes it. */
+export function ImageViewer({ src, alt, onClose }: { src: string; alt?: string; onClose: () => void }) {
   const { t } = useTranslation();
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -163,7 +164,7 @@ function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
       aria-label={t("images.viewer")}
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <img src={src} alt={t("images.image")} />
+      <img src={src} alt={alt ?? t("images.image")} />
       <button ref={close} type="button" className="image-viewer-close" onClick={onClose}>
         {t("images.close")}
       </button>
