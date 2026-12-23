@@ -59,7 +59,7 @@ function parseCss(text: string): Rule[] {
 }
 
 const SHEETS = Object.fromEntries(
-  ["styles.css", "inbox/inbox.css", "chat-layout.css", "desktop/desktop.css", "desktop/leitstand.css", "desktop/schreibtisch.css"].map(
+  ["styles.css", "inbox/inbox.css", "chat-layout.css", "desktop/desktop.css", "desktop/leitstand.css", "desktop/schreibtisch.css", "project/project.css", "sheets/sheets.css", "releases/releases.css"].map(
     (f) => [f, parse(f)],
   ),
 );
@@ -540,5 +540,135 @@ describe("code in an answer", () => {
     });
     expect(pairs.length).toBeGreaterThan(all.length * 5);
     expect(worst(pairs)).toEqual([]);
+  });
+});
+
+/** Two colours in one: matches "color-mix(in srgb, var(--muted) 80%, transparent)", not a mix without a share. */
+const MIX = /^color-mix\(in srgb, (.+) ([\d.]+)%, (\w+)\)$/;
+
+/** Every ground a page's text stands on: the looks at every hue, and each of the desk's papers. */
+function pageGrounds(): { what: string; vars: Vars; bg: RGB }[] {
+  const looks = (["terminal", "leitstand"] as const).flatMap((look) =>
+    HUES.flatMap((hue) => {
+      const vars = looksVars(look, hue);
+      return ["--bg", "--surface"].map((g) => ({ what: `${look} hue ${hue} ${g}`, vars, bg: colour(`var(${g})`, vars) }));
+    }),
+  );
+  return [...looks, ...paperGrounds()];
+}
+
+function paperGrounds(): { what: string; vars: Vars; bg: RGB }[] {
+  const sheet = "desktop/schreibtisch.css";
+  const slip = decls(sheet, ".dt-look-schreibtisch .dt-program");
+  const vars = { ...looksVars("schreibtisch", ANY_HUE), ...slip };
+  const papers = SHEETS[sheet]!.filter((r) => r.selector.startsWith(PAPER_RULE) && r.decls.background).flatMap((r) =>
+    [...r.decls.background!.matchAll(PAPER_HEX)].map((m) => ({ what: `${r.selector.slice(PAPER_RULE.length)} ${m[0]}`, vars, bg: colour(m[0], {}) })),
+  );
+  expect(papers.length).toBeGreaterThan(5);
+  return papers;
+}
+
+const blend = (fg: RGB, bg: RGB, share: number): RGB => fg.map((c, i) => Math.round(c * share + bg[i]! * (1 - share))) as RGB;
+
+/** A mix with "transparent" as it is painted on `bg`; `current` is the text colour around it. */
+function painted(value: string, vars: Vars, bg: RGB, current: RGB): RGB {
+  const m = MIX.exec(value);
+  if (!m) return colour(value, vars);
+  const first = m[1] === "currentColor" ? current : colour(m[1]!, vars);
+  return blend(first, m[3] === "currentColor" ? current : bg, Number(m[2]) / PERCENT);
+}
+
+/** An icon and the edge of a control need less than text (WCAG 1.4.11). */
+const MIN_PART = 3;
+
+describe("the small parts of a page (contrast check of 2026-12-23)", () => {
+  const styles = (selector: string) => decls("styles.css", selector);
+
+  it("writes a badge without a fill of its own readable on every ground", () => {
+    const badge = styles(".badge");
+    const pairs = pageGrounds().map(({ what, vars, bg }) => {
+      const fg = colour(badge.color!, vars);
+      return { what, fg, bg: painted(badge.background!, vars, bg, fg) };
+    });
+    expect(worst(pairs)).toEqual([]);
+  });
+
+  it("keeps white text on the two fills that need it", () => {
+    const vars = looksVars("terminal", ANY_HUE);
+    const pairs = [".badge-yielded", ".badge-paused"].map((sel) => ({ what: sel, fg: colour(styles(sel).color!, vars), bg: colour(styles(sel).background!, vars) }));
+    expect(worst(pairs)).toEqual([]);
+  });
+
+  it("writes hints, priorities, errors and good results in colours of the look, readable on every ground", () => {
+    const rules = [
+      ["styles.css", "::placeholder"],
+      ["project/project.css", ".project-priority.p4, .project-priority.p5"],
+      ["project/project.css", ".project-error"],
+      ["project/project.css", ".project-ok"],
+      ["project/project.css", ".project-due.is-overdue"],
+      ["releases/releases.css", ".state-failed"],
+      ["sheets/sheets.css", ".sheet-diff-chords h4, .sheet-diff-form h4"],
+      ["sheets/sheets.css", ".sheet-diff-chord_detail h4, .sheet-diff-chord_position h4"],
+      ["sheets/sheets.css", ".sheet-stage-hint"],
+    ] as const;
+    const pairs = rules.flatMap(([file, selector]) =>
+      pageGrounds().map(({ what, vars, bg }) => ({ what: `${selector} ${what}`, fg: colour(decls(file, selector).color!, vars), bg })),
+    );
+    expect(worst(pairs)).toEqual([]);
+    expect(styles("::placeholder").opacity).toBe("1"); // Firefox fades the hint otherwise
+  });
+
+  it("writes the names and chords of a sheet's parts readable on every paper", () => {
+    const parts = SHEETS["sheets/sheets.css"]!.filter((r) => r.decls["--part"]);
+    expect(parts.length).toBeGreaterThan(8);
+    const CHORD = /^var\(--sheet-chord, (.+)\)$/;
+    const TINT_OF_PART = 0.1;
+    const inks = [".sheet-part-label", ".sheet-chord"].map((s) => decls("desktop/schreibtisch.css", `.dt-look-schreibtisch .dt-program ${s}`).color!);
+    const pairs = parts.flatMap((p) =>
+      paperGrounds()
+        .filter(({ what }) => what.startsWith("plain")) // Sheets lies on the plain paper
+        .flatMap(({ vars, bg }) =>
+          inks.map((ink) => {
+            const own = { ...vars, "--part": p.decls["--part"]! };
+            const ground = blend(colour("var(--part)", own), bg, TINT_OF_PART);
+            return { what: `${p.selector} ${ink}`, fg: painted(CHORD.exec(ink)?.[1] ?? ink, own, ground, colour("var(--text)", own)), bg: ground };
+          }),
+        ),
+    );
+    expect(pairs.length).toBeGreaterThan(parts.length);
+    expect(worst(pairs)).toEqual([]);
+  });
+
+  it("shows the edge of a field and the faded buttons of the open chats at 3:1", () => {
+    const edges = ['input:where(:not([type="checkbox"], [type="radio"]))', "select", "textarea", ".language-switch"].map((s) => styles(s).border!.replace("1px solid ", ""));
+    const faded = Number(styles(".open-chats .open-chats-act").opacity);
+    const low = pageGrounds().flatMap(({ what, vars, bg }) => {
+      const muted = colour("var(--muted)", vars);
+      const parts = [...edges.map((e) => [`edge ${e}`, painted(e, vars, bg, muted)] as const), ["open chats", blend(muted, bg, faded)] as const];
+      return parts.filter(([, fg]) => ratio(fg, bg) < MIN_PART).map(([name, fg]) => `${name} ${what} ${ratio(fg, bg).toFixed(2)}`);
+    });
+    expect(low).toEqual([]);
+  });
+
+  it("does not fade the kind of a node, which is grey already", () => {
+    expect(styles(".kind-badge").opacity).toBeUndefined();
+  });
+
+  it("keeps the sign of a hovered title bar button readable in Terminal Nest", () => {
+    const hover = parseCss(resolveTheme("terminal-nest").css ?? "").find((r) => r.selector === ".dt-titlebar-buttons button:hover")!.decls;
+    const pairs = HUES.map((hue) => {
+      const vars = looksVars("terminal", hue);
+      return { what: `hue ${hue}`, fg: colour(hover.color!, vars), bg: colour(hover.background!, vars) };
+    });
+    expect(worst(pairs)).toEqual([]);
+  });
+
+  it("leaves the headings on a report's white paper in the paper's ink (control room)", () => {
+    document.body.innerHTML = '<div class="dt-look-leitstand"><div class="ws-page"><h1 id="page"></h1><div class="report-paper"><h1 id="paper"></h1></div></div></div>';
+    const cyan = SHEETS["desktop/leitstand.css"]!.filter((r) => r.selector.includes(".ws-page h1") && r.decls.color);
+    expect(cyan).toHaveLength(1);
+    expect(document.getElementById("page")!.matches(cyan[0]!.selector)).toBe(true);
+    expect(document.getElementById("paper")!.matches(cyan[0]!.selector)).toBe(false);
+    document.body.innerHTML = "";
   });
 });

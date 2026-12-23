@@ -131,10 +131,12 @@ button.primary {
 
 /* not checkboxes and radios: at full width the tick sat in the middle of the row, its label below.
    :where keeps the plain element weight, so page rules like ".x input" still win */
+/* the edge of a field stands out at 3:1 from the ground around it, unlike the quiet lines of --border.
+   Mixed from the theme's own grey, so custom themes and tuned colours follow without a new token */
 input:where(:not([type="checkbox"], [type="radio"])) {
   font: inherit;
   padding: 0.4rem 0.6rem;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--muted) 80%, transparent);
   border-radius: var(--radius);
   background: var(--bg);
   color: var(--text);
@@ -148,7 +150,7 @@ input:where(:not([type="checkbox"], [type="radio"])) {
 select {
   font: inherit;
   padding: 0.4rem 0.6rem;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--muted) 80%, transparent);
   border-radius: var(--radius);
   background-color: var(--bg);
   color: var(--text);
@@ -346,7 +348,7 @@ ul.plain > li + li {
   margin: 0.25rem 0;
 }
 
-/* two classes: .badge comes later in this file and sets white text */
+/* two classes: .badge comes later in this file and sets its own colours */
 .badge.node-header-update {
   background: var(--accent);
   color: var(--accent-text);
@@ -381,13 +383,16 @@ ul.plain > li + li {
 
 /* Badges */
 
+/* a kind without a fill of its own is a quiet pill in the text's colour, readable on every ground;
+   the kinds with a fill below set their text too */
 .badge {
   display: inline-block;
   padding: 0.1rem 0.55rem;
   border-radius: 999px;
   font-size: 0.8rem;
   font-weight: 600;
-  color: #fff;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -408,10 +413,12 @@ ul.plain > li + li {
 
 .badge-yielded {
   background: var(--yielded);
+  color: #fff;
 }
 
 .badge-paused {
   background: var(--paused);
+  color: #fff;
 }
 
 .badge-offline {
@@ -717,10 +724,16 @@ textarea {
   font-size: 0.85rem;
   width: 100%;
   padding: 0.5rem 0.6rem;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--muted) 80%, transparent);
   border-radius: var(--radius);
   background: var(--bg);
   color: var(--text);
+}
+
+/* the hint in an empty field: the browser's own grey is under 4.5:1 in every look */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 /* Forms in dialogs */
@@ -1059,7 +1072,7 @@ td.resident input.priority {
 .language-switch {
   font: inherit;
   padding: 0.3rem 0.4rem;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--muted) 80%, transparent);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
@@ -2915,7 +2928,6 @@ details.one-line > p {
 }
 .kind-badge {
   font-size: 0.75rem;
-  opacity: 0.8;
   border: 1px solid currentColor;
   border-radius: 999px;
   padding: 0 0.5rem;
@@ -4539,7 +4551,7 @@ pre.diff {
 .open-chats .open-chats-act {
   flex: none;
   padding: 0 0.2rem;
-  opacity: 0.45;
+  opacity: 0.75;
   font-size: 0.8em;
 }
 .open-chats .open-chats-act:hover,
