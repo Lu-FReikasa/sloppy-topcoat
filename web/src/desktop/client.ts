@@ -178,8 +178,13 @@ const NO_ARRIVAL_MS = 300;
 export function installOverlayMotion(ms: () => number, mark: (state: OverlayMark) => void): () => void {
   const c = global();
   if (!c) return () => undefined;
-  const timers: number[] = [];
-  const later = (fn: () => void, wait: number) => timers.push(window.setTimeout(fn, wait));
+  // one step waits at a time: a new one takes the place of what the last one still had to do, or the
+  // end of an arrival or of a hide would reach into the next coming or going
+  let step = 0;
+  const later = (fn: () => void, wait: number) => {
+    window.clearTimeout(step);
+    step = window.setTimeout(fn, wait);
+  };
   let now: OverlayMark = null;
   const set = (state: OverlayMark) => {
     now = state;
@@ -188,12 +193,11 @@ export function installOverlayMotion(ms: () => number, mark: (state: OverlayMark
   let going = false;
   const onShow = () => {
     going = false;
+    window.clearTimeout(step);
     const wait = ms();
     if (!wait) return set(null);
     set("arriving");
-    later(() => {
-      if (now === "arriving") set(null);
-    }, wait);
+    later(() => set(null), wait);
   };
   const hide = () => {
     clientCommand("hide");
@@ -205,38 +209,49 @@ export function installOverlayMotion(ms: () => number, mark: (state: OverlayMark
     if (going) return;
     going = true;
     const wait = ms();
+    if (now === "gone") return hide(); // nothing is painted: a leaving would bring it all back
     if (!wait) {
       set(null);
       return hide();
     }
     set("leaving");
     later(() => {
-      if (!going) return; // shown again meanwhile
       set("gone");
-      later(() => {
-        if (going) hide();
-      }, PAINTED_MS);
+      later(hide, PAINTED_MS);
     }, wait);
   };
-  // the client hides the window itself (another program took the focus): no leaving to play
+  // the client hides the window itself (another program took the focus, a link opened in the
+  // browser, the overlay went on the other screen): no leaving to play, and none to finish
   const conceal = () => {
-    if (ms()) set("gone");
+    if (!ms()) return;
+    window.clearTimeout(step);
+    going = false;
+    set("gone");
   };
+  // the page of a client that never calls `onShow`: with a time of its own, so that it cannot take
+  // the place of a hide. A window that loses the focus again was not shown: with an overlay on two
+  // screens, hiding the first one can hand the focus to the second for a moment.
+  let returning = 0;
   const back = () => {
     if (now !== "gone") return;
-    later(() => {
+    window.clearTimeout(returning);
+    returning = window.setTimeout(() => {
       if (now === "gone" && !going) set(null);
     }, NO_ARRIVAL_MS);
   };
+  const away = () => window.clearTimeout(returning);
   window.addEventListener("focus", back);
   window.addEventListener("pointerdown", back);
+  window.addEventListener("blur", away);
   c.onShow = onShow;
   c.leave = leave;
   c.conceal = conceal;
   return () => {
-    timers.forEach((t) => window.clearTimeout(t));
+    window.clearTimeout(step);
+    window.clearTimeout(returning);
     window.removeEventListener("focus", back);
     window.removeEventListener("pointerdown", back);
+    window.removeEventListener("blur", away);
     if (c.onShow === onShow) delete c.onShow;
     if (c.leave === leave) delete c.leave;
     if (c.conceal === conceal) delete c.conceal;
