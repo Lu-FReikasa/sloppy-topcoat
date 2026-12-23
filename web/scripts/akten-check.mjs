@@ -5,6 +5,7 @@
 // - an Akte opens as a list; the board is one visible click away and the next Akte is a list again;
 // - in the tree the fold arrow and the number of children stand on one line;
 // - in the window's opening size every title of the tree has room (0 px at 1280, 2026-12-23);
+// - there an entry stands right of the one it belongs to, and the desktop itself does not get longer;
 // - the "View" options cover no column of the board;
 // - with a card open the panel is wide enough to read, and the board beside it still shows the card
 //   that was clicked, in the visible part of the page and of the board;
@@ -324,6 +325,15 @@ try {
       return {
         titles: [...document.querySelectorAll(".project-tree .project-list .project-name")].map((e) => ({ text: e.textContent, width: e.clientWidth })),
         sideways: root.scrollWidth - root.clientWidth,
+        // text hidden for the eye must not lengthen what holds the windows: a scroll by script moves it
+        stage: (() => {
+          const stage = document.querySelector(".dt-stage");
+          return stage.scrollHeight - stage.clientHeight;
+        })(),
+        rows: [...document.querySelectorAll(".project-tree .project-entries > li")].map((li) => ({
+          number: li.querySelector(".project-number").textContent,
+          left: li.querySelector(".project-number").getBoundingClientRect().left,
+        })),
       };
     });
     runs++;
@@ -331,6 +341,10 @@ try {
     const thin = got.titles.filter((x) => x.width < MIN_TITLE_PX);
     if (thin.length) fail(where, `${thin.length} title(s) under ${MIN_TITLE_PX} px, "${thin[0].text}" has ${thin[0].width} px`);
     if (got.sideways > 1) fail(where, `the page scrolls ${got.sideways} px sideways`);
+    if (got.stage > 1) fail(where, `the desktop behind the window is ${got.stage} px too long`);
+    const at = new Map(got.rows.map((x) => [x.number, x.left]));
+    const out = got.rows.find((x) => x.left <= (at.get(x.number.replace(/\.[^.]*$/, "")) ?? -1) && x.number.includes("."));
+    if (out) fail(where, `entry ${out.number} stands left of the one it belongs to`);
     await ctx.close();
   };
   // each run has a browser context of its own: a few at a time

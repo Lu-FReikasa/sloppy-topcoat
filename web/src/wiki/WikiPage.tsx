@@ -18,10 +18,10 @@ interface Props {
   id?: string;
 }
 
-/** The link between the tree and a page that was followed: its address, and the page it was on. A narrow window shows the
- *  one or the other (wiki.css), so the link that had the focus is gone: the way back gets it then, and
- *  on the way back the page that was open. Kept here because a window draws the view anew for each
- *  address. */
+/** The link between the tree and a page that was followed: its address, and the page it was on. A
+ *  narrow window shows the one or the other (wiki.css), so the link that had the focus is gone: the
+ *  way back gets it then, and on the way back the page that was open. Kept here because a window draws
+ *  the view anew for each address. */
 let followed: { to: string | null; from?: string } | null = null;
 
 /** Topcoat's own wiki: the pages by section on the left, the open page as a document (header with
@@ -83,7 +83,8 @@ export function WikiPage({ api, id }: Props) {
       <nav className="wiki-nav" aria-label={t("wiki.tree")} data-testid="wiki-tree"
         onClick={(e) => {
           const link = (e.target as Element).closest(".wiki-tree a");
-          if (link) followed = { to: link.getAttribute("href"), from: id };
+          // with a key held the link opens elsewhere and this view stays
+          if (link && !e.ctrlKey && !e.metaKey && !e.shiftKey) followed = { to: link.getAttribute("href"), from: id };
         }}
       >
         <h1 className="wiki-nav-title">{t("wiki.title")}</h1>

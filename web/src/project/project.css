@@ -369,6 +369,9 @@
   }
 
   .project-entries .project-open {
+    /* holds the hidden kind (below): without it the kind lengthens the desktop itself, which then
+       scrolls out of place */
+    position: relative;
     padding: 0;
   }
 
@@ -408,13 +411,11 @@
     min-width: 0;
   }
 
-  /* no fold arrow, no "done" box: no room kept for them */
-  .project-entries span.project-toggle {
-    min-width: 0.75rem;
-  }
-
-  .project-entries .project-donespace {
-    min-width: 0;
+  /* the same room in every row, with or without an arrow or a "done" box: an entry never stands
+     left of the one it belongs to */
+  .project-entries .project-toggle {
+    min-width: 2rem;
+    font-size: 0.8rem;
   }
 
   /* still read aloud */
