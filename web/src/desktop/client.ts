@@ -166,6 +166,19 @@ export function keyLabel(acc: string, t: T): string {
 /** What the root shows of the overlay's coming and going: `gone` paints nothing. */
 export type OverlayMark = "arriving" | "leaving" | "gone" | null;
 
+/** On `<html>` while the overlay paints nothing (desktop.css). The page puts it there itself, and
+ *  tells the desktop only once that frame is drawn: drawing the whole desktop anew for a class takes
+ *  about as long as the client waits before it hides the window. */
+const EMPTY = "tc-gone";
+/** The overlay is gone again: an arrival that is drawn only now does not bring it back. */
+let gone = false;
+
+/** The desktop with the arrival's first step is drawn: the page may paint again. Any earlier, and
+ *  the whole desktop would show for a moment before it arrives. */
+export function overlayArrives(): void {
+  if (!gone) document.documentElement.classList.remove(EMPTY);
+}
+
 /** Two frames: the empty page is painted before the client hides the window. */
 const PAINTED_MS = 40;
 /** A shown window whose client does not call `onShow` (before 0.1.1) appears after this long. */
@@ -186,8 +199,21 @@ export function installOverlayMotion(ms: () => number, mark: (state: OverlayMark
     step = window.setTimeout(fn, wait);
   };
   let now: OverlayMark = null;
+  // the wait of `back` (below) belongs to one empty frame: any new state ends it, or a focus from
+  // the start of one showing would paint the desktop into the empty frame of the next hide
+  let returning = 0;
+  let telling = 0;
   const set = (state: OverlayMark) => {
+    window.clearTimeout(returning);
+    window.clearTimeout(telling);
     now = state;
+    gone = state === "gone";
+    if (gone) {
+      document.documentElement.classList.add(EMPTY);
+      telling = window.setTimeout(() => mark(state), PAINTED_MS);
+      return;
+    }
+    if (!state) document.documentElement.classList.remove(EMPTY);
     mark(state);
   };
   let going = false;
@@ -231,7 +257,6 @@ export function installOverlayMotion(ms: () => number, mark: (state: OverlayMark
   // the page of a client that never calls `onShow`: with a time of its own, so that it cannot take
   // the place of a hide. A window that loses the focus again was not shown: with an overlay on two
   // screens, hiding the first one can hand the focus to the second for a moment.
-  let returning = 0;
   const back = () => {
     if (now !== "gone") return;
     window.clearTimeout(returning);
@@ -249,6 +274,9 @@ export function installOverlayMotion(ms: () => number, mark: (state: OverlayMark
   return () => {
     window.clearTimeout(step);
     window.clearTimeout(returning);
+    window.clearTimeout(telling);
+    gone = false;
+    document.documentElement.classList.remove(EMPTY);
     window.removeEventListener("focus", back);
     window.removeEventListener("pointerdown", back);
     window.removeEventListener("blur", away);

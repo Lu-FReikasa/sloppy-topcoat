@@ -907,7 +907,7 @@
 /* the hidden overlay leaves an empty frame behind: the window shows its last one when it comes back,
    before the arrival can start (client.ts, installOverlayMotion). On the body: an open picture stands
    there, outside the desktop, and a theme's rules cannot reach it */
-html.tc-overlay:has(.dt-root.dt-gone) body {
+html.tc-overlay.tc-gone body {
   clip-path: inset(100%);
 }
 /* a window on its way out takes no more clicks */

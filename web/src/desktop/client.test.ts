@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { accelerator, clientConfig, installEscape, installOverlayMotion, keyLabel } from "./client";
+import { accelerator, clientConfig, installEscape, installOverlayMotion, keyLabel, overlayArrives } from "./client";
 
 const key = (code: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>> = {}) => ({
   code,
@@ -169,9 +169,10 @@ describe("installOverlayMotion", () => {
     expect(assign).not.toHaveBeenCalled();
     vi.advanceTimersByTime(200);
     // the empty page is painted first, then the window is hidden
-    expect(marks.at(-1)).toBe("gone");
+    expect(document.documentElement.classList.contains("tc-gone")).toBe(true);
     expect(assign).not.toHaveBeenCalled();
     vi.advanceTimersByTime(50);
+    expect(marks.at(-1)).toBe("gone");
     expect(assign).toHaveBeenCalledTimes(1);
     expect(String(assign.mock.calls[0]![0])).toContain("client=hide");
     // hidden for long: the window's last frame stays empty until the next arrival starts
@@ -233,12 +234,47 @@ describe("installOverlayMotion", () => {
     stop();
   });
 
+  it("keeps the empty frame of a hide soon after the overlay came up", () => {
+    const { c, marks, stop } = overlayPage();
+    c.conceal();
+    vi.advanceTimersByTime(60);
+    window.dispatchEvent(new Event("focus")); // Windows shows the window, then the client says so
+    c.onShow();
+    vi.advanceTimersByTime(250);
+    c.conceal();
+    vi.advanceTimersByTime(1000);
+    expect(marks).toEqual(["gone", "arriving", null, "gone"]);
+    stop();
+  });
+
+  it("paints nothing at once, and again only when the arrival is drawn", () => {
+    const { c, stop } = overlayPage();
+    const empty = () => document.documentElement.classList.contains("tc-gone");
+    c.conceal();
+    expect(empty()).toBe(true); // not after a new drawing of the desktop: the client waits 60 ms
+    c.onShow();
+    expect(empty()).toBe(true);
+    overlayArrives();
+    expect(empty()).toBe(false);
+    c.onShow();
+    c.conceal();
+    overlayArrives(); // the drawing of an arrival that is over already
+    expect(empty()).toBe(true);
+    c.onShow(); // the arrival was never drawn: its end shows the desktop all the same
+    vi.advanceTimersByTime(200);
+    expect(empty()).toBe(false);
+    c.conceal();
+    stop();
+    expect(empty()).toBe(false);
+  });
+
   it("goes without a leaving when nothing is painted any more", () => {
     const { c, marks, assign, stop } = overlayPage();
     c.conceal();
     c.leave();
-    expect(marks).toEqual(["gone"]);
     expect(assign).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    expect(marks).toEqual(["gone"]);
     stop();
   });
 
