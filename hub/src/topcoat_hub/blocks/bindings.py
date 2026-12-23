@@ -1,10 +1,10 @@
 """Functions bound to saved programs (D115, X3).
 
 A *function* is the name of the built-in program the hub runs for it (``research_report`` for a
-thorough research, ``issue_check`` for the check of an issue, ...). The admin may bind a function
-to a saved copy; the callers then run the copy, and the hub finishes its result as it finishes the
-built-in's (the post-processing belongs to the function, not to the program's name). Without a
-binding, or when the bound copy no longer fits, the built-in runs.
+thorough research, ``issue_investigate`` for the investigation of an issue, ...). The admin may
+bind a function to a saved copy; the callers then run the copy, and the hub finishes its result as
+it finishes the built-in's (the post-processing belongs to the function, not to the program's name).
+Without a binding, or when the bound copy no longer fits, the built-in runs.
 
 A copy *fits* a function when it takes the same inputs (names and types) and still writes the
 text variable the hub reads from it (``draft``), and its ``agent`` and ``tool`` blocks work only for
@@ -21,14 +21,13 @@ from topcoat_hub.blocks import program as prog
 
 BINDINGS_KEY = "program_bindings"  # hub_settings: {function: saved program name}
 CUSTOM_KEY = "block_programs"  # hub_settings: {name: program} (the saved programs)
-# the functions an admin may bind (X3: the research report and the issue programs; issue_fix and
-# issue_steps since their answers are the forms fix and plan_v2, X2 step 2, #345)
+# the functions an admin may bind (X3: the research report and the issue programs; issue_steps
+# since its answer is the form plan_v2, X2 step 2, #345; issue_check and issue_fix are only names
+# that start one of these, project_programs.py)
 BINDABLE = (
     "research_report",
-    "issue_check",
     "issue_investigate",
     "issue_plan",
-    "issue_fix",
     "issue_steps",
 )
 RESULT = "draft"  # the variable the hub reads from every bindable function's run

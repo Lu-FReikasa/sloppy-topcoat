@@ -37,7 +37,7 @@ def test_every_bindable_built_in_fits_its_own_function() -> None:
     ("function", "program", "why"),
     [
         ("fix_step", QUICK, "cannot be bound"),
-        # issue_fix and issue_steps bind since their forms (#345): their reads stay Development's
+        # issue_steps binds since its form (#345): its reads stay Development's
         (
             "issue_steps",
             {**QUICK, "stack": [{"b": "agent", "prompt": "{{question}}", "out": "draft"}]},
@@ -207,19 +207,19 @@ async def test_a_project_run_takes_the_bound_program_and_its_note_with_the_funct
             started.append((program["name"], {}))
 
     runs: Any = SimpleNamespace(blocks=Blocks())
-    program, note = await RunService._program(runs, "issue_check")
+    program, note = await RunService._program(runs, "issue_investigate")
     assert program is not None and program["name"] == "copy" and note == "a note"
-    RunService._start_run(runs, None, "issue_check", program, {}, note)  # type: ignore[arg-type]
+    RunService._start_run(runs, None, "issue_investigate", program, {}, note)  # type: ignore[arg-type]
     # a function that cannot be bound is looked up as before
     fix, _ = await RunService._program(runs, "fix_step")
     assert fix is builtin.PROGRAMS["fix_step"]
     RunService._start_run(runs, None, "fix_step", fix, {}, None)  # type: ignore[arg-type]
     runs.blocks = Plain()
-    shipped, none = await RunService._program(runs, "issue_check")
-    assert shipped is builtin.PROGRAMS["issue_check"] and none is None
-    RunService._start_run(runs, None, "issue_check", shipped, {}, None)  # type: ignore[arg-type]
+    shipped, none = await RunService._program(runs, "issue_investigate")
+    assert shipped is builtin.PROGRAMS["issue_investigate"] and none is None
+    RunService._start_run(runs, None, "issue_investigate", shipped, {}, None)  # type: ignore[arg-type]
     assert started == [
-        ("copy", {"function": "issue_check", "note": "a note"}),
+        ("copy", {"function": "issue_investigate", "note": "a note"}),
         ("fix_step", {}),
-        ("issue_check", {}),
+        ("issue_investigate", {}),
     ]

@@ -1,4 +1,4 @@
-"""A fix in steps (fix_steps.py): the plan's anchors are held against the live code, each step is a
+"""A fix in steps (fix_steps.py): the plan's symbols are held against the live code, each step is a
 fresh run on the code as the steps before left it, a refused step runs once more with the reason,
 and all edits become one draft."""
 
@@ -32,8 +32,8 @@ def plan(**over: Any) -> str:
     doc = {
         "summary": "Leere Texte werden abgelehnt",
         "steps": [
-            {"path": PATH, "anchor": "def parse(text):", "do": "add a check", "after": []},
-            {"path": PATH, "anchor": "value = parse(text)", "do": "use it", "after": [1]},
+            {"path": PATH, "symbol": "parse", "do": "add a check", "needs": []},
+            {"path": PATH, "symbol": "Service.run", "do": "use it", "needs": [1]},
         ],
         "test": {"path": "hub/tests/test_x_empty.py", "do": "an empty text is refused"},
         **over,
@@ -66,72 +66,61 @@ TEST_FILE = json.dumps(
 )
 
 
-def test_a_plan_is_read_and_its_anchors_held_against_the_code() -> None:
+def test_a_plan_is_read_and_its_places_held_against_the_code() -> None:
     p, problems = fs.parse_plan(plan())
     assert problems == [] and p is not None and [s.n for s in p.steps] == [1, 2]
+    assert p.steps[1].needs == [1]
     assert fs.plan_problems(p, dict(LIVE)) == []
-    # an anchor that is not there, one that stands twice, a test file that exists
-    bad, _ = fs.parse_plan(
-        plan(
-            steps=[
-                {"path": PATH, "anchor": "def nothing():", "do": "x"},
-                {"path": PATH, "anchor": "return", "do": "x"},
-            ],
-            test={"path": "hub/tests/test_x_empty.py", "do": "x"},
-        )
-    )
+    # a symbol that is not there, a test file that exists
+    bad, _ = fs.parse_plan(plan(steps=[{"path": PATH, "symbol": "parze", "do": "x"}]))
     assert bad is not None
-    files = {**LIVE, "hub/tests/test_x_empty.py": "old"}
-    problems = fs.plan_problems(bad, files)
-    assert any("'def nothing():' is not in the file" in m for m in problems)
-    # gpt-oss, live 2026-11-19: a call over two lines written as one, and a step that names itself
-    joined, refused = fs.parse_plan(
-        plan(steps=[{"path": PATH, "anchor": "def run(self, text): value = parse(text)",
-                     "do": "x", "after": [1]}])
-    )  # fmt: skip
-    assert refused == [] and joined is not None and joined.steps[0].after == []
-    assert fs.plan_problems(joined, dict(LIVE)) == []
-    assert joined.steps[0].anchor == "def run(self, text):"
-    # a line that stands twice, told apart by the line after it (live 2026-11-19: three calls)
-    twice = "def f():\n    return 2\n\n\ndef g():\n    return 2\n    pass\n"
-    two, _ = fs.parse_plan(plan(steps=[{"path": PATH, "anchor": "return 2\npass", "do": "x"}]))
-    assert two is not None and fs.plan_problems(two, {PATH: twice}) == []
-    assert two.steps[0].anchor == "pass"
-    one, _ = fs.parse_plan(plan(steps=[{"path": PATH, "anchor": "return 2", "do": "x"}]))
-    assert one is not None and "consecutive lines" in fs.plan_problems(one, {PATH: twice})[0]
-    # a near miss names the line the file has (live 2026-11-19: an invented call)
-    near, _ = fs.parse_plan(
-        plan(steps=[{"path": PATH, "anchor": "value = parse(raw_input)", "do": "x"}])
-    )
-    assert near is not None
-    [miss] = fs.plan_problems(near, dict(LIVE))
-    assert "the file has: 'value = parse(text)'" in miss
-    assert any("stands 3 times" in m for m in problems)
+    problems = fs.plan_problems(bad, {**LIVE, "hub/tests/test_x_empty.py": "old"})
+    assert "no symbol 'parze'" in problems[0] and "parse" in problems[0].split("names:")[1]
     assert any("exists already" in m for m in problems)
-    # a line number copied along is no part of the anchor
-    numbered, _ = fs.parse_plan(
-        plan(steps=[{"path": PATH, "anchor": "4: def parse(text):", "do": "x"}])
+    # gpt-oss, live 2026-11-19: a step that names itself is no error
+    own, refused = fs.parse_plan(
+        plan(steps=[{"path": PATH, "symbol": "parse", "do": "x", "needs": [1]}])
     )
-    assert numbered is not None and numbered.steps[0].anchor == "def parse(text):"
-    # a call over several lines: the first of them that stands once is the anchor (live 2026-11-19)
-    multi, _ = fs.parse_plan(
-        plan(
-            steps=[
-                {
-                    "path": PATH,
-                    "anchor": "    def run(self, text):\n        return value",
-                    "do": "x",
-                }
-            ]
-        )
-    )
-    assert multi is not None and fs.plan_problems(multi, dict(LIVE)) == []
-    assert multi.steps[0].anchor == "def run(self, text):"
-    # form: a step that builds on a later one, no test, a path outside
+    assert refused == [] and own is not None and own.steps[0].needs == []
+    # form: a path outside, no test
     _, problems = fs.parse_plan(
-        plan(steps=[{"path": "web/a.ts", "anchor": "a", "do": "x", "after": [2]}], test={})
+        plan(steps=[{"path": "web/a.ts", "symbol": "a", "do": "x", "needs": [2]}], test={})
     )
     assert len(problems) == 2 and "web/a.ts" in problems[0]
+
+
+def test_the_older_fields_of_a_step_are_refused_with_the_field_to_use() -> None:
+    """One form of a plan (#605): no anchor line, and the steps it builds on only in ``needs``."""
+    _, [problem] = fs.parse_plan(plan(steps=[{"path": PATH, "anchor": "def parse(text):",
+                                              "do": "x"}]))  # fmt: skip
+    assert "name the symbol" in problem
+    first = {"path": PATH, "symbol": "check", "do": "x"}
+    _, [problem] = fs.parse_plan(plan(steps=[first, {**first, "symbol": "parse", "after": [1]}]))
+    assert problem.startswith("step 2") and "in needs, not in after" in problem
+
+
+def test_a_stored_plan_is_read_in_todays_form() -> None:
+    """Plans filed before ``needs`` and with the anchor the hub once wrote beside the symbol."""
+    old = {
+        "summary": "s",
+        "steps": [
+            {"path": PATH, "symbol": "check", "anchor": "def check(text):", "do": "a", "after": []},
+            {"path": PATH, "symbol": "parse", "anchor": "def parse(text):", "do": "b",
+             "after": [1]},
+            {"path": PATH, "where": "end", "anchor": "return value", "do": "c", "needs": [2],
+             "after": [1]},
+        ],
+        "test": {"path": "hub/tests/test_x_empty.py", "do": "t"},
+    }  # fmt: skip
+    new = fs.current_form(old)
+    assert not any({"anchor", "after"} & set(s) for s in new["steps"])
+    assert "after" in old["steps"][1]  # the stored row itself is not changed
+    p, problems = fs.parse_plan(json.dumps(new))
+    assert problems == [] and p is not None and [s.needs for s in p.steps] == [[], [1], [2]]
+    assert fs.current_form(new) == new
+    # only an anchor: no symbol can be made of it, so the plan is refused with what to give
+    bare = fs.current_form({**old, "steps": [{"path": PATH, "anchor": "def f():", "do": "x"}]})
+    assert "name the symbol" in fs.parse_plan(json.dumps(bare))[1][0]
 
 
 @pytest.mark.asyncio
@@ -187,14 +176,13 @@ def test_a_step_answers_in_marker_blocks_code_with_quotes_survives() -> None:
 
 @pytest.mark.asyncio
 async def test_a_plan_that_misses_the_code_is_planned_once_more_with_the_reason() -> None:
-    wrong = plan(steps=[{"path": PATH, "anchor": "def parse(raw_input):", "do": "x"}])
-    good = plan(steps=[{"path": PATH, "anchor": "def parse(text):", "do": "x"}])
+    wrong = plan(steps=[{"path": PATH, "symbol": "parze", "do": "x"}])
+    good = plan(steps=[{"path": PATH, "symbol": "parse", "do": "x"}])
     asker = Asker([good, edit("    return text.strip()", "    return text"), TEST_FILE])
     out = await fs.run_steps(asker, read, "Frage", wrong, "p")
     assert out.failed == "" and asker.calls[0][0] == "issue_steps"
     assert (
-        "ABGELEHNT" in asker.calls[0][1]["question"]
-        and "def parse(raw_input):" in asker.calls[0][1]["question"]
+        "ABGELEHNT" in asker.calls[0][1]["question"] and "'parze'" in asker.calls[0][1]["question"]
     )
     # twice wrong: no steps run at all
     asker = Asker([wrong])
@@ -208,7 +196,7 @@ async def test_a_plan_that_misses_the_code_is_planned_once_more_with_the_reason(
 
 @pytest.mark.asyncio
 async def test_a_refused_plan_is_kept_whole_in_the_log_and_short_in_the_error() -> None:
-    wrong = plan(steps=[{"path": PATH, "anchor": "def parse(raw_input):", "do": "x"}])
+    wrong = plan(steps=[{"path": PATH, "symbol": "parze", "do": "x"}])
     prose = "Ich kann das so nicht planen, weil " + "die Datei viel zu lang ist. " * 60
     out = await fs.run_steps(Asker([prose]), read, "Frage", wrong, "p")
     logged = [line for line in out.log if line.startswith(fs.REFUSED_ANSWER)]
@@ -233,14 +221,14 @@ async def test_a_repair_builds_on_the_red_draft() -> None:
     assert out.files == [{"path": "hub/tests/test_x_empty.py", "content": "def test(): pass\n"}]
     assert "return check(text)" in asker.calls[0][1]["done"]  # the test sees the draft's change
     # a repair step sees the code with the draft applied
-    step = plan(steps=[{"path": PATH, "anchor": "return check(text)", "do": "strip it"}])
+    step = plan(steps=[{"path": PATH, "symbol": "parse", "do": "strip it"}])
     asker = Asker([edit("    return check(text)", "    return check(text.strip())"), TEST_FILE])
     out = await fs.run_steps(asker, read, "Frage", step, "p", base=([first], [old_test]))
     assert out.failed == "" and len(out.edits) == 2
     _, problems, after = fx.check_edits(out.edits, dict(LIVE))
     assert problems == [] and "check(text.strip())" in after[PATH]
     # a step whose work the draft did already says NOTHING and is passed (live 2026-11-19)
-    again = plan(steps=[{"path": PATH, "anchor": "return check(text)", "do": "call check"}])
+    again = plan(steps=[{"path": PATH, "symbol": "parse", "do": "call check"}])
     asker = Asker(["NOTHING", TEST_FILE])
     out = await fs.run_steps(asker, read, "Frage", again, "p", base=([first], [old_test]))
     assert out.failed == "" and out.edits == [first] and "nichts zu tun" in out.log[-2]
@@ -466,9 +454,9 @@ def test_a_test_file_among_the_steps_becomes_the_plans_test() -> None:
     doc = {
         "summary": "collapse",
         "steps": [
-            {"path": "web/src/project/ProjectPage.tsx", "anchor": "a", "do": "collapse"},
-            {"path": "web/src/project/ListView.tsx", "anchor": "b", "do": "count", "after": [1]},
-            {"path": "web/src/project/collapse.test.tsx", "anchor": "N/A", "do": "renders 5"},
+            {"path": "web/src/project/ProjectPage.tsx", "symbol": "a", "do": "collapse"},
+            {"path": "web/src/project/ListView.tsx", "symbol": "b", "do": "count", "needs": [1]},
+            {"path": "web/src/project/collapse.test.tsx", "symbol": "N/A", "do": "renders 5"},
         ],
         "test": {"path": "hub/tests/test_collapse.py", "do": "python"},
     }
@@ -480,54 +468,19 @@ def test_a_test_file_among_the_steps_becomes_the_plans_test() -> None:
     assert plan.test_path == "web/src/project/collapse.test.tsx" and plan.test_do == "renders 5"
 
 
-def test_a_test_step_in_the_middle_keeps_the_after_of_the_others() -> None:
+def test_a_test_step_in_the_middle_keeps_the_needs_of_the_others() -> None:
     doc = {
         "steps": [
-            {"path": "hub/src/topcoat_hub/a.py", "anchor": "x", "do": "one"},
-            {"path": "hub/tests/test_new.py", "anchor": "y", "do": "the test"},
-            {"path": "hub/src/topcoat_hub/b.py", "anchor": "z", "do": "two", "after": [1]},
+            {"path": "hub/src/topcoat_hub/a.py", "symbol": "x", "do": "one"},
+            {"path": "hub/tests/test_new.py", "symbol": "y", "do": "the test"},
+            {"path": "hub/src/topcoat_hub/b.py", "symbol": "z", "do": "two", "needs": [1]},
         ],
         "test": {"path": "hub/tests/test_given.py", "do": "given"},
     }
     plan, problems = fs.parse_plan(json.dumps(doc))
     assert problems == [] and plan is not None
-    assert [(s.n, s.after) for s in plan.steps] == [(1, []), (2, [1])]
+    assert [(s.n, s.needs) for s in plan.steps] == [(1, []), (2, [1])]
     assert plan.test_path == "hub/tests/test_given.py"  # a valid test of the plan stays
-
-
-def test_an_anchor_that_is_clearly_one_line_of_the_file_is_taken() -> None:
-    """Live 2026-11-21 (issue 2.10): `useState(new Set())` for `useState<Set<string>>(new Set())`;
-    the hub named the line itself ("the file has: ...") and still refused the plan. A line that is
-    only about as alike as another (the repair that anchored on a line its red draft had changed,
-    0.76 against 0.73) is not guessed."""
-    code = (
-        "  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());\n"
-        "  const [found, setFound] = useState<ProjectNode[] | null>(null);\n"
-        "                  collapsed.has(n.id)\n"
-        '                {collapsed.has(n.id) ? `▸ ${n.childCount}` : "▾"}\n'
-    )
-    path = "web/src/project/ProjectPage.tsx"
-    plan = fs.Plan(
-        "s",
-        [fs.Step(1, path, "const [collapsed, setCollapsed] = useState(new Set());", "a")],
-        "web/src/project/collapse.test.tsx",
-        "t",
-    )
-    assert fs.plan_problems(plan, {path: code, plan.test_path: None}) == []
-    assert plan.steps[0].anchor.startswith("const [collapsed, setCollapsed] = useState<Set")
-    plan.steps = [fs.Step(1, path, '{collapsed.has(n.id) ? "▸" : "▾"}', "b")]
-    [problem] = fs.plan_problems(plan, {path: code, plan.test_path: None})
-    assert "is not in the file" in problem and "the file has" in problem
-
-
-def test_an_anchor_with_two_alike_lines_is_still_refused() -> None:
-    code = "  value = compute(alpha, beta)\n  value = compute(alpha, gamma)\n"
-    path = "hub/src/topcoat_hub/x.py"
-    plan = fs.Plan(
-        "s", [fs.Step(1, path, "value = compute(alpha, delta)", "a")], "hub/tests/test_x.py", "t"
-    )
-    problems = fs.plan_problems(plan, {path: code, plan.test_path: None})
-    assert problems and "is not in the file" in problems[0]
 
 
 def test_a_plan_the_person_gave_may_have_finer_steps() -> None:
@@ -566,18 +519,12 @@ def _symbol_plan(steps: list[dict[str, Any]]) -> fs.Plan:
 
 
 def test_the_refused_plans_of_2026_11_23_as_symbol_plans_are_taken() -> None:
-    """2.18.3 named "147-148" as anchors, 2.16.1 a call that stands three times and an import
+    """2.18.3 named "147-148" as places, 2.16.1 a call that stands three times and an import
     line it remembered wrong, 2.19.3 line numbers again: by symbol they all fit."""
     svc = "hub/src/topcoat_hub/blocks/service.py"
     api = "hub/src/topcoat_hub/api/project.py"
     runs = "hub/src/topcoat_hub/project_runs.py"
     files = _live("blocks/service.py", "api/project.py", "project_runs.py")
-    # 2.18.3 as it came: line numbers are refused with what to give instead
-    _, problems = fs.parse_plan(
-        json.dumps({"steps": [{"path": svc, "anchor": "147-148", "do": "retry"}],
-                    "test": {"path": "hub/tests/test_new_x.py", "do": "x"}})
-    )  # fmt: skip
-    assert problems and "name the symbol" in problems[0]
     plan_218 = _symbol_plan([{"path": svc, "symbol": "HubBlockPorts.ask", "where": "in",
                               "do": "a cut answer is asked once more elsewhere"}])  # fmt: skip
     plan_216 = _symbol_plan([
@@ -599,13 +546,11 @@ def test_the_refused_plans_of_2026_11_23_as_symbol_plans_are_taken() -> None:
     assert "inside `HubBlockPorts.ask`" in fs.plan_text(plan_218)
 
 
-def test_a_symbol_that_is_not_there_names_the_nearest_ones_and_old_anchor_plans_still_go() -> None:
+def test_a_symbol_that_is_not_there_names_the_nearest_ones() -> None:
     p = _symbol_plan([{"path": PATH, "symbol": "Service.runn", "do": "x"}])
     [problem] = fs.plan_problems(p, dict(LIVE))
     assert "no symbol 'Service.runn'" in problem and "Service.run" in problem
     assert not any(ch.isdigit() for ch in problem.split("nearest names:")[1])  # names, no lines
-    old, _ = fs.parse_plan(plan())
-    assert old is not None and fs.plan_problems(old, dict(LIVE)) == []
     end = _symbol_plan([{"path": PATH, "where": "end", "do": "add a helper"}])
     assert fs.plan_problems(end, dict(LIVE)) == [] and end.steps[0].anchor == "return value"
 
@@ -840,7 +785,7 @@ async def test_a_step_writes_a_new_module_whole_and_later_steps_see_it() -> None
         "summary": "Neues Modul",
         "steps": [
             {"path": NEW_MODULE, "where": "file", "do": "a module with def tools()"},
-            {"path": PATH, "anchor": "import re", "do": "import the module", "after": [1]},
+            {"path": PATH, "symbol": "imports", "do": "import the module", "needs": [1]},
         ],
         "test": {"path": "hub/tests/test_y_tools.py", "do": "tools() lists one tool"},
     }
@@ -908,7 +853,7 @@ def test_new_file_steps_one_per_function_become_one_file_step() -> None:
         (3, PATH, "in"),
     ]
     assert plan_.steps[0].do.count("add part") == 5
-    assert plan_.steps[1].after == [1] and plan_.steps[2].after == [2]
+    assert plan_.steps[1].needs == [1] and plan_.steps[2].needs == [2]
 
 
 @pytest.mark.asyncio
