@@ -415,7 +415,8 @@ def check_need(
     ``"offer"`` — it mentions the machine world without saying whose or what is wanted: answer
     first, and offer to check. ``""`` — no check, no offer (a general question, a how-to).
     A heuristic on purpose, no model call before the answer."""
-    own_app = _SELF_NAME.search(text) or _SELF_OWN.search(text) or gui_question.asks_gui(text)
+    hub_knows = gui_question.asks_gui(text) or gui_question.asks_state(text)
+    own_app = _SELF_NAME.search(text) or _SELF_OWN.search(text) or hub_knows
     if self_tool and own_app and not _WEB.search(text):
         return "check"  # a question about Topcoat itself: the topcoat tool answers it
     if github_tool and _github_question(text):
@@ -678,7 +679,8 @@ def delegated_to(text: str, titles: Mapping[str, Sequence[str]]) -> str | None:
 
 # "in meinen Notizen", "in der Akte Optane", "das Sheet zu …": the person names the place itself
 _OWN_STORE = re.compile(
-    r"\b(?:akten?|ablagen?|notiz(?:en)?|wiki|wissensbasis|sheets?|knowledge base)\b"
+    r"\b(?:akten?|ablagen?|notiz(?:en)?|wiki|handbuch|handbook|wissensbasis|sheets?"
+    r"|knowledge base)\b"
     # words of everyday English (and "Song"): the person's own only when they say so
     r"|\b(?:my|meine?[nrms]?)\s+(?:[\w-]+\s+){0,2}(?:songs?|cases?|areas?|notes?)\b"
     r"|\b(?:songs?|cases?|areas?|notes?)\b[^.?!]{0,30}\b(?:do|have) i\b|\bnotes? (?:about|on)\b"

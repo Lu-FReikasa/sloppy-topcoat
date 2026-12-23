@@ -58,38 +58,40 @@ export function MeasurementsPanel({ api }: { api: ApiClient }) {
       )}
       {view && view.rows.length === 0 && <p className="muted small">{t("measurements.none")}</p>}
       {view && view.rows.length > 0 && (
-        <table className="plain" data-testid="measurements-table">
-          <thead>
-            <tr>
-              <th>{t("measurements.application")}</th>
-              <th>{t("measurements.model")}</th>
-              <th>{t("measurements.requests")}</th>
-              <th>{t("measurements.failed")}</th>
-              <th>{t("measurements.cutOff")}</th>
-              <th>{t("measurements.waited")}</th>
-              <th>{t("measurements.generated")}</th>
-              <th>{t("measurements.prompt")}</th>
-              <th>{t("measurements.cached")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {view.rows.map((r) => (
-              <tr key={`${r.application}|${r.model}|${r.node}`}>
-                <td>{r.application || "–"}</td>
-                <td>
-                  {r.model} <span className="muted">@{r.node}</span>
-                </td>
-                <td>{r.requests}</td>
-                <td>{r.failed + r.cancelled}</td>
-                <td>{r.cut_off}</td>
-                <td>{number(r.waited_seconds)}</td>
-                <td>{number(r.generated_tps)}</td>
-                <td>{number(r.prompt_tps)}</td>
-                <td>{r.cached_share === null ? "–" : `${Math.round(r.cached_share * 100)} %`}</td>
+        <div className="table-wrap">
+          <table className="plain" data-testid="measurements-table">
+            <thead>
+              <tr>
+                <th>{t("measurements.application")}</th>
+                <th>{t("measurements.model")}</th>
+                <th>{t("measurements.requests")}</th>
+                <th>{t("measurements.failed")}</th>
+                <th>{t("measurements.cutOff")}</th>
+                <th>{t("measurements.waited")}</th>
+                <th>{t("measurements.generated")}</th>
+                <th>{t("measurements.prompt")}</th>
+                <th>{t("measurements.cached")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {view.rows.map((r) => (
+                <tr key={`${r.application}|${r.model}|${r.node}`}>
+                  <td>{r.application ? t(`inbox.apps.${r.application}`, { defaultValue: r.application }) : "–"}</td>
+                  <td>
+                    {r.model} <span className="muted">@{r.node}</span>
+                  </td>
+                  <td>{r.requests}</td>
+                  <td>{r.failed + r.cancelled}</td>
+                  <td>{r.cut_off}</td>
+                  <td>{number(r.waited_seconds)}</td>
+                  <td>{number(r.generated_tps)}</td>
+                  <td>{number(r.prompt_tps)}</td>
+                  <td>{r.cached_share === null ? "–" : `${Math.round(r.cached_share * 100)} %`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

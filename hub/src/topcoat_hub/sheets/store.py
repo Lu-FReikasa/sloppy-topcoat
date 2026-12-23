@@ -94,6 +94,7 @@ class By:
     conversation_id: uuid.UUID | None = None
     message_id: int | None = None
     proposal_id: uuid.UUID | None = None
+    screen_read: bool = False  # the writer's run carries the screen-read mark (D131)
 
 
 # what a version keeps and a restore brings back; how a sheet is shown (instrument, capo view, the
@@ -162,8 +163,23 @@ class SheetStore:
         row.capo = sheet.capo
         row.chordpro = chordpro.write(sheet)
 
-    async def _save(self, row: SheetRow, by: By, restored_from: int | None = None) -> None:
-        """The sheet as it now is becomes its version ``row.version``, in the same transaction."""
+    async def _marked(self, row: SheetRow) -> bool:
+        """Does the sheet's current version carry the screen-read mark (D131)?"""
+        return bool(
+            await self.db.scalar(
+                select(SheetVersionRow.screen_read).where(
+                    SheetVersionRow.sheet_id == row.id,
+                    SheetVersionRow.user_id == self.user_id,
+                    SheetVersionRow.number == row.version,
+                )
+            )
+        )
+
+    async def _save(
+        self, row: SheetRow, by: By, restored_from: int | None = None, screen_read: bool = False
+    ) -> None:
+        """The sheet as it now is becomes its version ``row.version``, in the same transaction.
+        ``screen_read``: the text it was made from carries the mark (the writer's is in ``by``)."""
         self.db.add(row)
         await self.db.flush()
         self.db.add(
@@ -178,6 +194,7 @@ class SheetStore:
                 message_id=by.message_id,
                 proposal_id=by.proposal_id,
                 restored_from=restored_from,
+                screen_read=by.screen_read or screen_read,
             )
         )
         await self.db.flush()
@@ -256,9 +273,10 @@ class SheetStore:
                 row.version_note = version_note[:300]
             self._store(row, sheet)
             if _content(row) != before:
+                marked = await self._marked(row)  # what is changed keeps its mark
                 row.version += 1
                 row.updated_at = datetime.now(UTC)
-                await self._save(row, by)
+                await self._save(row, by, screen_read=marked)
         await self.db.flush()
         return row
 
@@ -317,7 +335,7 @@ class SheetStore:
             setattr(row, name, value)
         row.version += 1
         row.updated_at = datetime.now(UTC)
-        await self._save(row, By("restore"), restored_from=number)
+        await self._save(row, By("restore"), restored_from=number, screen_read=old.screen_read)
         return row
 
     # --- the trash ------------------------------------------------------------------------------

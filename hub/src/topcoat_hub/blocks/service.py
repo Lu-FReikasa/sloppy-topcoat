@@ -785,11 +785,11 @@ class HubBlockPorts:
             report = await store.get(self.report_id)
             data.title, data.version = report.title, report.current_version + 1
             doc, meta = build_document(data)
-            meta = {**meta, "by": "block program", "pool": pooled.meta()}
+            meta = {**meta, **self._filed_meta(), "pool": pooled.meta()}
             await store.add_version(self.report_id, body=doc, meta=meta, kind="revision")
             return self.report_id
         doc, meta = build_document(data)
-        meta = {**meta, "by": "block program", "pool": pooled.meta()}
+        meta = {**meta, **self._filed_meta(), "pool": pooled.meta()}
         created = await store.create(
             title=data.title,
             question=question,
@@ -800,6 +800,12 @@ class HubBlockPorts:
             asked=self.asked,
         )
         return created.id
+
+    def _filed_meta(self) -> dict[str, Any]:
+        """What a version this run files says about its origin; the report names no task of the run,
+        so the version keeps the screen-read mark itself (D131)."""
+        mark = {screen_reads.SCOPE_KEY: True} if self.screen_read else {}
+        return {"by": "block program", **mark}
 
     async def file_report(
         self,
@@ -825,7 +831,7 @@ class HubBlockPorts:
                         raise ReportError("the revision has no foreword and no chapter")
                     body = spliced
                     await store.add_version(
-                        self.report_id, body=body, meta={"by": "block program"}, kind="revision"
+                        self.report_id, body=body, meta=self._filed_meta(), kind="revision"
                     )
                     report_id = self.report_id
                 else:
@@ -836,7 +842,7 @@ class HubBlockPorts:
                         language=hub_language("", title),
                         depth="thorough",
                         body=body,
-                        meta={"by": "block program"},
+                        meta=self._filed_meta(),
                         asked=self.asked,
                     )
                     report_id = created.id

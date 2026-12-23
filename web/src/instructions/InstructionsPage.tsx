@@ -76,8 +76,6 @@ export function InstructionsPage({
   if (mode === "care") {
     return (
       <section className="instructions">
-        <h2>{t("care.instructions")}</h2>
-        <p className="muted small">{t("care.instructionsIntro")}</p>
         {error && (
           <p className="error" role="alert">
             {error}
@@ -149,6 +147,7 @@ export function InstructionsPage({
             <CoreEntries
               api={api}
               title={t("instructions.household.heading")}
+              bare={parts.length === 1}
               intro={core.admin ? t("instructions.household.adminNote") : t("instructions.household.readOnly")}
               items={core.household}
               mode="household"
