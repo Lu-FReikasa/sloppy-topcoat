@@ -89,9 +89,9 @@ async function take(browser, base, { lang, href, press = [], click = [], choose,
     const desktop = { open: [], minimised: [], focus: null, maximised: null, views: {} };
     let prefs = handbookAnswer("/api/ui/bootstrap", { lang, look, desktop }).prefs;
     await page.route("**/api/**", (route) => {
-      const at = new URL(route.request().url()).pathname;
+      const { pathname: at, search } = new URL(route.request().url());
       if (at === "/api/ui/prefs" && route.request().method() !== "GET") prefs = { ...prefs, ...route.request().postDataJSON() };
-      const body = at === "/api/ui/prefs" ? prefs : handbookAnswer(at, { lang, look, desktop });
+      const body = at === "/api/ui/prefs" ? prefs : handbookAnswer(at, { lang, look, desktop, search });
       return route.fulfill({ status: body === undefined ? 404 : 200, contentType: "application/json", body: JSON.stringify(body ?? {}) });
     });
     await page.goto(`${base}/${href}`);

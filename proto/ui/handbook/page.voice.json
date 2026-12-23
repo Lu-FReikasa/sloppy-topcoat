@@ -1,0 +1,124 @@
+{
+  "view": "page.voice",
+  "about": {
+    "en": "Live talks with the assistant: you speak, it answers aloud, and you may cut in at any time. Each talk is a conversation that is written down and can be read in the chat as well. A spoken \"yes\" confirms nothing: cards wait here for your click. It needs a node with live talk switched on.",
+    "de": "Live-Gespräche mit dem Assistenten: Du sprichst, er antwortet laut, und du darfst dazwischenreden. Jedes Gespräch wird mitgeschrieben und lässt sich auch im Chat lesen. Ein gesprochenes „Ja“ bestätigt nichts: Karten warten hier auf deinen Klick. Es braucht einen Node, auf dem Live-Gespräche eingeschaltet sind."
+  },
+  "picture": {
+    "name": "talk",
+    "shows": {
+      "en": "A voice conversation: who speaks, and what was said.",
+      "de": "Ein Sprachgespräch: wer spricht und was gesagt wurde."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Talking",
+        "de": "Sprechen"
+      },
+      "controls": [
+        {
+          "key": "voice.page.talk",
+          "label": {
+            "en": "Talk",
+            "de": "Sprechen"
+          },
+          "en": "Opens the microphone and starts the live talk in the open conversation, or in a new one if none is open. Use headphones if you can.",
+          "de": "Öffnet das Mikrofon und beginnt das Live-Gespräch im offenen Gespräch, oder in einem neuen, wenn keins offen ist. Nimm wenn möglich Kopfhörer."
+        },
+        {
+          "key": "voice.page.stop",
+          "label": {
+            "en": "Stop",
+            "de": "Beenden"
+          },
+          "en": "Ends the live talk and closes the microphone. What was said stays in the conversation, and you can go on talking there later.",
+          "de": "Beendet das Live-Gespräch und schließt das Mikrofon. Das Gesagte bleibt im Gespräch, und du kannst dort später weitersprechen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Conversations",
+        "de": "Gespräche"
+      },
+      "controls": [
+        {
+          "key": "voice.page.persona",
+          "label": {
+            "en": "Talk with",
+            "de": "Sprechen mit"
+          },
+          "en": "Which persona the next new voice conversation gets. Conversations that exist keep theirs.",
+          "de": "Welche Persona das nächste neue Sprachgespräch bekommt. Vorhandene Gespräche behalten ihre."
+        },
+        {
+          "key": "voice.page.new",
+          "label": {
+            "en": "New voice conversation",
+            "de": "Neues Sprachgespräch"
+          },
+          "en": "Makes an empty voice conversation with the chosen persona and opens it. The microphone stays off until you press \"Talk\".",
+          "de": "Legt ein leeres Sprachgespräch mit der gewählten Persona an und öffnet es. Das Mikrofon bleibt aus, bis du „Sprechen“ drückst."
+        },
+        {
+          "key": "voice.page.openText",
+          "label": {
+            "en": "Open as text",
+            "de": "Als Text öffnen"
+          },
+          "en": "Opens this conversation in the chat, where you can read it and go on in writing.",
+          "de": "Öffnet dieses Gespräch im Chat; dort kannst du es lesen und schriftlich weiterführen."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "chat.untitled": "obvious",
+    "report.collapse": "obvious",
+    "report.expand": "obvious",
+    "header.library": "obvious",
+    "changes.more": "obvious",
+    "chat.copied": "obvious",
+    "openPlace.again": "obvious",
+    "openPlace.againSettings": "obvious",
+    "proposal.running": "obvious",
+    "sheetChange.applying": "obvious",
+    "changes.apply": "elsewhere",
+    "changes.applyAll": "elsewhere",
+    "changes.batch.start": "elsewhere",
+    "changes.refuse": "elsewhere",
+    "changes.refuseAll": "elsewhere",
+    "check.openTask": "elsewhere",
+    "folderRelease.end": "elsewhere",
+    "folderRelease.release": "elsewhere",
+    "guide.showMe": "elsewhere",
+    "guide.skip": "elsewhere",
+    "guide.stop": "elsewhere",
+    "handoff.open": "elsewhere",
+    "issues.file": "elsewhere",
+    "issues.open": "elsewhere",
+    "issues.text": "elsewhere",
+    "issues.undo": "elsewhere",
+    "iterations.feedback": "elsewhere",
+    "iterations.keep": "elsewhere",
+    "iterations.offerStart": "elsewhere",
+    "openPlace.open": "elsewhere",
+    "openPlace.openSettings": "elsewhere",
+    "project.applySelected": "elsewhere",
+    "project.refuseSet": "elsewhere",
+    "proposal.refuse": "elsewhere",
+    "proposal.run": "elsewhere",
+    "report.copy": "elsewhere",
+    "report.pushChange": "elsewhere",
+    "report.showEvidence": "elsewhere",
+    "repos.pushMessage": "elsewhere",
+    "repos.pushShow": "elsewhere",
+    "sheetChange.apply": "elsewhere",
+    "sheetChange.look": "elsewhere",
+    "sheetChange.openHistory": "elsewhere",
+    "sheetScope.give": "elsewhere",
+    "sheetScope.undo": "elsewhere"
+  }
+}
