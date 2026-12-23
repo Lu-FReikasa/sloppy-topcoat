@@ -4730,7 +4730,7 @@
     "plan": "Lösungsplan:",
     "runPlan": "Plan umsetzen",
     "ownPlan": "Plan vorgeben",
-    "ownPlanHelp": "Der Plan als JSON: Schritte mit Datei (path), Anker (anchor, eine Zeile, die genau so in der Datei steht) und Änderung (do), dazu der neue Test. Der Hub prüft ihn gegen den laufenden Code.",
+    "ownPlanHelp": "Der Plan als JSON: Schritte mit Datei (path), dem Symbol an der Stelle (symbol: Funktion, Klasse.Methode, Komponente, JSON-Pfad, Überschrift) und der Lage (where: in, before, after, end, new, file), der Änderung (do) und, wenn ein Schritt auf früheren aufbaut, deren Nummern (needs); dazu der neue Test. Der Hub prüft ihn gegen den laufenden Code.",
     "ownPlanSave": "Plan prüfen und ablegen",
     "ownPlanInvalid": "Der Plan ist kein gültiges JSON.",
     "brief": "Brief für Claude",
