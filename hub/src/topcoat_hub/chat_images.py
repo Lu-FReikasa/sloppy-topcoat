@@ -25,6 +25,7 @@ import base64
 import binascii
 import io
 import re
+import struct
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -50,6 +51,19 @@ READERS = ("JPEG", "PNG", "WEBP", "GIF", "BMP")
 # what they may find: MPO is a JPEG with further pictures appended (many phone cameras write it,
 # Pillow's JPEG reader opens it as MPO); its first picture is the photo
 FORMATS = (*READERS, "MPO")
+# what Pillow raises for a damaged file: its own errors, and those of its parsers, which read
+# lengths, offsets and types from the file without checking each (a colour profile, EXIF, a frame,
+# a palette that is not there)
+DAMAGED = (
+    OSError,
+    EOFError,
+    ValueError,
+    SyntaxError,
+    IndexError,
+    TypeError,
+    AssertionError,
+    struct.error,
+)
 # what one request to a model may carry in images (raw bytes): the request is sent to the node as
 # base64 inside a JSON envelope whose body is limited (proto/v1/proxy_request.schema.json)
 PROMPT_IMAGE_BYTES = 640_000
@@ -125,7 +139,7 @@ def reencode(raw: bytes) -> Encoded:
             picture.load()
     except ImageError:
         raise
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+    except (*DAMAGED, Image.DecompressionBombError) as exc:
         raise ImageError("bad_image", "the file is not a readable image") from exc
     # scaled to MAX_SIDE once, before anything else is made of it: a picture of 40 Mpx takes
     # 160 MB per copy, so the flattening and the loop below work on the small one
