@@ -1584,13 +1584,22 @@
           "de": "Tippe den Titel genau so ein, wie er dort steht; erst dann kannst du löschen."
         },
         {
-          "key": "project.purgeMode",
+          "key": "project.purgeKeep",
           "label": {
-            "en": "What stays",
-            "de": "Was bleibt"
+            "en": "Keep the timeline (without the texts)",
+            "de": "Verlauf behalten (ohne die Texte)"
           },
-          "en": "For an area or a case: keep its history without the texts, or remove that as well.",
-          "de": "Bei einer Ablage oder Akte: den Verlauf ohne die Texte behalten oder auch ihn entfernen."
+          "en": "For an area or a case: deletes it for good, but keeps its history, without the texts.",
+          "de": "Bei einer Ablage oder Akte: löscht sie endgültig, behält aber ihren Verlauf, ohne die Texte."
+        },
+        {
+          "key": "project.purgeAll",
+          "label": {
+            "en": "Remove everything, the timeline as well",
+            "de": "Alles entfernen, auch den Verlauf"
+          },
+          "en": "For an area or a case: deletes it for good, its history included.",
+          "de": "Bei einer Ablage oder Akte: löscht sie endgültig, samt ihrem Verlauf."
         }
       ]
     },
