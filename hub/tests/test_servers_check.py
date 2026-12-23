@@ -130,4 +130,10 @@ def test_the_chat_answers_it_with_one_model_call_and_no_run(
     assert len(model.proxy_requests) == before + 1
     said = sent_messages(model)[-1]["content"]
     assert "[E1] servers_overview (live)" in said and "VERDICT: everything looks normal." in said
+    # one question, one answer: no second row is left "running"
+    rows = client.get(f"/api/conversations/{conv}", headers=AUTH).json()["messages"]
+    assert [(m["role"], m["status"]) for m in rows] == [
+        ("user", "complete"),
+        ("assistant", "complete"),
+    ]
     assert client.get("/api/agent/tasks", headers=AUTH).json() in ([], {"tasks": []})
