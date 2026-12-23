@@ -999,11 +999,19 @@ async def _until_settled(run: AnswerRun) -> None:
 
 
 async def voice_turn(
-    app: Any, user: CurrentUser, conversation_id: uuid.UUID, content: str
+    app: Any,
+    user: CurrentUser,
+    conversation_id: uuid.UUID,
+    content: str,
+    *,
+    note: str = "",
+    tools: str = "auto",
 ) -> AsyncIterator[tuple[str, Any]]:
     """A spoken utterance of the live voice answered by the agent of the chat (D127, #253): it is
     the person's message, answered with the tools and rules of a typed one and stored the same way.
-    Yields ``("delta", text)``, ``("discard", "")``, ``("report", message)`` for a report card,
+    ``note``: what the model is told with it (voice_cascade.note); ``tools``: as in a typed message.
+    Yields ``("run", message id)``, ``("delta", text)``, ``("discard", "")``,
+    ``("report", message)`` for a report card,
     ``("order", "")`` for a prepared order that waits for a click,
     ``("error", why)`` and at last ``("done", the stored answer)``."""
     request: Any = SimpleNamespace(app=app)
@@ -1013,10 +1021,10 @@ async def voice_turn(
         detail = exc.detail
         yield "error", str(detail.get("message") if isinstance(detail, dict) else detail)
         return
+    turn.voice_note = note
     outcome: asyncio.Future[Response | None] = asyncio.get_running_loop().create_future()
-    run = await _launch(
-        request, user, turn, pipeline.pipeline(request, user, turn, "auto", outcome)
-    )
+    run = await _launch(request, user, turn, pipeline.pipeline(request, user, turn, tools, outcome))
+    yield "run", run.message_id
     failed = await asyncio.shield(outcome)
     if failed is not None:
         await _until_settled(run)

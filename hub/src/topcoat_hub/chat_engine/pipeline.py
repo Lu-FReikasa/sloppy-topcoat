@@ -378,7 +378,7 @@ async def pipeline_events(
         )
         # "is it in there now?": what was prepared and waits is not done (waiting_cards.py)
         notes = waiting_cards.line(await steps._cards(request, user, turn)) + notes
-        notes = report + notes
+        notes = report + notes + turn.voice_note
         core_text = await steps._core_text(request, user, turn, context_length)
         upstream: Upstream | None = None
         for attempt in (0, 1):

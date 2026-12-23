@@ -3085,7 +3085,8 @@ async def _secretary_events(
                 text = not_handed_on(lang, handed.reason, who)
             else:
                 text = say["handed"].format(who=who, topic=decision.topic)
-                text += _brief_lines(say, brief)
+                if not turn.spoken:  # nobody listens to a scope; the work card shows it
+                    text += _brief_lines(say, brief)
                 # an order of an Akte reports by default (D138 step 5): promise what happens
                 reports = decision.report_when_done or await secretary.reports_by_default(
                     state.sessionmaker, user.uuid, handed.order
@@ -3803,7 +3804,7 @@ async def _checked_answer(
             cap = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
             notes = turn.segment_block[:cap] + notes
         notes = review + notes
-        notes += chat.check_context(block) + _language_line(turn)
+        notes += chat.check_context(block) + _language_line(turn) + turn.voice_note
         prompt = chat.build_prompt(system, turn.history, budget, notes)
         payload: dict[str, Any] = {
             "model": turn.requested,
