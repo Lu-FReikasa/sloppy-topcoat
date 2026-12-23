@@ -111,6 +111,17 @@ def _says(entry: Entry, control: dict[str, Any] | None) -> dict[str, str] | None
     return control.get("help")
 
 
+def undescribed(source: Source, view: dict[str, Any]) -> list[dict[str, Any]]:
+    """The controls of a view of the map that its page has no sentence for: new ones, and those
+    with another name than the sentence was written for."""
+    entries = {e.key: e for e in source.entries()}
+    return [
+        c
+        for key, c in _controls(view).items()
+        if key not in source.left_out and not (key in entries and _says(entries[key], c))
+    ]
+
+
 def told(pages: dict[str, Source], views: dict[str, Any]) -> dict[tuple[str, str], dict[str, str]]:
     """``(view, key) -> sentence`` for the map: every sentence that still fits its control."""
     out = {}
@@ -157,7 +168,6 @@ def compose(
     """The groups of a page in one language, and the names of the controls without a sentence."""
     controls = _controls(view)
     groups = []
-    described = set()
     for group in source.groups:
         rows = []
         for entry in group.controls:
@@ -165,7 +175,6 @@ def compose(
             says = _says(entry, control)
             if control is None or not says:
                 continue
-            described.add(entry.key)
             rows.append(
                 {
                     "key": entry.key,
@@ -177,9 +186,5 @@ def compose(
             title = plain(getattr(group.title, language), assistant)
             picture = _shown(group.picture, kept or {}, language, assistant)
             groups.append({"title": title, "picture": picture, "controls": rows})
-    rest = [
-        plain(c[language], assistant)
-        for key, c in controls.items()
-        if key not in described and key not in source.left_out
-    ]
+    rest = [plain(c[language], assistant) for c in undescribed(source, view)]
     return groups, list(dict.fromkeys(rest))

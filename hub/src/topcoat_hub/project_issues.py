@@ -322,9 +322,11 @@ async def file_issue(
     conversation: str | None = None,
     conversation_title: str | None = None,
     where: str = "Chat",
+    run: dict[str, Any] | None = None,
 ) -> tuple[ProjectNode, list[ProjectNode]]:
     """File the issue: the project (by title), its topic "Issues" (made when missing), the task
-    with the context, the label. Returns the task and similar open issues."""
+    with the context, the label. ``run``: how it is run, when that is not an investigation.
+    Returns the task and similar open issues."""
     projects = [
         p for p in await store.list_projects(user_id) if p.title.lower() == project_title.lower()
     ]
@@ -369,7 +371,7 @@ async def file_issue(
         title=title,
         body=body_of(text, context, when, where),
         parent_id=topic.id,
-        fields={"run": ISSUE_RUN},
+        fields={"run": run or ISSUE_RUN},
     )
     label = next((x for x in await store.list_labels(user_id) if x.title == ISSUE_LABEL), None)
     if label is None:

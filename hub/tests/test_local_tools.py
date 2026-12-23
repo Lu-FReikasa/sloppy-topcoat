@@ -11,11 +11,12 @@ def _names(keys: set[str]) -> list[str]:
 def test_the_state_functions_are_offered_only_with_their_group():
     always = [local_tools.RECORD, local_tools.ABOUT]  # the record and the contract (1.9)
     assert _names(set()) == always
-    assert _names({"topcoat"}) == [local_tools.NODE_STATE, *always]
+    assert _names({"topcoat"}) == [local_tools.NODE_STATE, local_tools.SERVERS, *always]
     assert _names({"monitors"}) == [local_tools.MONITOR_STATE, *always]
     # the lab digest comes with the host tools (D133 stage 2)
     assert _names({"monitors", "host"}) == [
         local_tools.MONITOR_STATE,
+        local_tools.SERVERS,
         local_tools.LAB_DIGEST,
         *always,
     ]
@@ -24,6 +25,8 @@ def test_the_state_functions_are_offered_only_with_their_group():
 def test_arguments_have_safe_defaults():
     assert local_tools.args_of("not json") == {}
     assert local_tools.node_state_input({}) == {"what": "nodes"}
+    # one machine is asked for by the state read's ``id``: its ``what`` is a fixed list
+    assert local_tools.node_state_input({"what": "node-a"}) == {"what": "nodes", "id": "node-a"}
     assert local_tools.monitor_input({}) == {"only_problems": True}
     assert local_tools.monitor_input({"only_problems": "yes please"}) == {"only_problems": True}
 

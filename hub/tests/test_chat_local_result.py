@@ -31,3 +31,19 @@ def test_the_node_state_read_goes_through_the_service_tools() -> None:
     assert tools.calls and tools.calls[0][1] == TOPCOAT_NODE_ID
     assert tools.calls[0][2] == local_tools.NODE_STATE_CAPABILITY
     assert isinstance(text, str) and text
+
+
+def test_the_monitors_that_are_down_are_named() -> None:
+    """The answer of a call comes in an envelope: read as the monitors themselves it always said
+    "no monitor has a problem" (found 2026-12-23)."""
+
+    class Down(_Tools):
+        async def invoke(self, *args, **kw):  # type: ignore[no-untyped-def]
+            return {"ok": True, "output": {"monitors": [{"name": "web", "status": "down"}]}}
+
+    state = SimpleNamespace(agents=SimpleNamespace(tools=Down()))
+    user = SimpleNamespace(uuid=uuid.uuid4(), is_admin=True, via_key=False)
+    kuma = {"node_id": str(uuid.uuid4()), "capability": local_tools.MONITOR_CAPABILITY}
+    turn = SimpleNamespace(application=None, scope=None, decide_available=[kuma])
+    text = asyncio.run(_local_result(state, user, turn, local_tools.MONITOR_STATE, {}))
+    assert text == "web: down"
