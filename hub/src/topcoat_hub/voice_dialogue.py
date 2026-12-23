@@ -365,6 +365,8 @@ class LiveDialogue:
     # the agent's turn returns what the client is told of it (first word, filler, background)
     agent: Callable[[str, float], Awaitable[dict[str, Any] | None]] | None = None
     muted: Callable[[], bool] = lambda: False
+    # whether a transcript, heard from .. to, is what the agent's voice said then
+    echo: Callable[[str, float, float], bool] = lambda _text, _began, _ended: False
     dropped: int = 0
     # the diagnostics (#438): where it runs, Haru's frames passed on, the utterances so far
     node: str = ""
@@ -767,8 +769,10 @@ class LiveDialogue:
                 if text and artefact(text):
                     text, reason = "", "artefact"
                     self.fragments += 1
+                elif self.echo(text, ended_at - len(pcm) / 2 / self.rate, ended_at):
+                    text, reason = "", "echo"
             whisper_ms = int((time.monotonic() - started) * 1000)
-            if not text:  # nobody spoke: Haru's turn goes on
+            if not text:  # the person did not speak: Haru's turn goes on
                 await self._routed(n, agent=False)
                 if self._person and self._answered():
                     await self._write_person()  # a check that waited for this cut
