@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import background, clock
 from topcoat_hub.config import Settings
-from topcoat_hub.inbox import Candidate, InboxStore
+from topcoat_hub.inbox import KIND_DIGEST, Candidate, InboxStore, overdue_digest
 from topcoat_hub.models import InboxItem, Project, ProjectNode, ProjectReminder, User
 from topcoat_hub.project_base import APPLICATION, ProjectError
 from topcoat_hub.project_events import SYSTEM
@@ -42,7 +42,6 @@ log = logging.getLogger(__name__)
 
 TASK = "project_reminders"
 KIND_REMINDER = "project_reminder"
-KIND_DIGEST = "project_digest"
 BATCH = 200  # reminders per tick; the rest is next minute's
 OPEN = ("todo", "in_progress", "in_review", "blocked")
 DIGEST_LINES = 5
@@ -169,15 +168,6 @@ def reminder_candidate(project: Project, node: ProjectNode, reminder: ProjectRem
             "reminder_id": str(reminder.id),
         },
     )
-
-
-def _overdue_line(
-    akte: str, number: str, title: str, due: datetime | None, confidential: bool, local: datetime
-) -> str:
-    """One line of the digest. A task of a confidential Akte is told by its number (D65, D138)."""
-    name = f"{akte} {number}" if confidential else f"{akte} {number}: {title}"
-    day = due.astimezone(local.tzinfo).date().isoformat() if due else "?"
-    return f"{name} (due {day})"
 
 
 async def due_reminders(
@@ -331,34 +321,31 @@ class ReminderTick:
             )
             if not count:
                 return False
-            rows = (
-                await db.execute(
-                    select(
-                        Project.title,
-                        ProjectNode.number,
-                        ProjectNode.title,
-                        ProjectNode.due_at,
-                        Project.confidential,
-                    )
-                    .join(Project, Project.id == ProjectNode.project_id)
-                    .where(*overdue)
-                    .order_by(ProjectNode.due_at, ProjectNode.number)
-                    .limit(DIGEST_LINES)
-                )
-            ).all()
-            lines = [_overdue_line(*row, local) for row in rows]
-            if count > len(lines):
-                lines.append(f"… and {count - len(lines)} more")
+            rows = await db.execute(
+                select(ProjectNode.id, ProjectNode.due_at)
+                .join(Project, Project.id == ProjectNode.project_id)
+                .where(*overdue)
+                .order_by(ProjectNode.due_at, ProjectNode.number)
+                .limit(DIGEST_LINES)
+            )
+            tasks = [
+                {"node": str(node), "due": due.astimezone(local.tzinfo).date().isoformat()}
+                for node, due in rows.all()
+            ]
+            more = max(0, count - len(tasks))
+            told = await overdue_digest(db, user_id, tasks, more)
+            if told is None:
+                return False  # deleted meanwhile
             _, new = await InboxStore(db, user_id).add(
                 Candidate(
                     kind=KIND_DIGEST,
                     source_type="project_digest",
                     source_ref=day,
-                    title=f"{count} overdue task{'s' if count != 1 else ''}",
-                    summary="\n".join(lines),
+                    title=told[0],
+                    summary=told[1],
                     application=APPLICATION,
                     urgent=False,
-                    ref={"module": "page.project"},
+                    ref={"module": "page.project", "overdue": tasks, "more": more},
                 )
             )
             await db.commit()
