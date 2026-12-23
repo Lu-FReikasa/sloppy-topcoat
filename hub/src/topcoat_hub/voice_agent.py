@@ -504,7 +504,8 @@ class Handoff:
                 log.info("voice agent: a late answer was not spoken (%s)", exc)
                 self.mute_until = max(self.played_until, time.monotonic())
         if self.told is not None:
-            await self.told(utterance, {"content": self._source(), **self._outcome(False)})
+            out = {"content": self._source(), "message_id": self.message_id}
+            await self.told(utterance, {**out, **self._outcome(False)})
         return None
 
     def announce(self, text: str) -> None:
