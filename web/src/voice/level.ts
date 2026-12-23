@@ -70,6 +70,8 @@ export class Speakers {
   private playEnd = 0;
   private loudFrom = 0;
   private loudUntil = 0;
+  /** the player is held since then */
+  private heldAt: number | null = null;
 
   constructor(private readonly now: () => number = () => Date.now()) {}
 
@@ -83,7 +85,7 @@ export class Speakers {
     const info = wavInfo(wav);
     if (!info) return;
     // after a gap the player starts the frame PLAY_LEAD_S ahead (#438), so the light waits as long
-    const now = this.now();
+    const now = this.heldAt ?? this.now();
     const start = this.playEnd > now ? this.playEnd : now + PLAY_LEAD_S * 1000;
     this.playEnd = start + info.ms;
     if (info.level < SPEECH_LEVEL) return;
@@ -93,20 +95,37 @@ export class Speakers {
 
   /** The player was stopped: nothing queued plays any more. */
   silenced(): void {
+    this.heldAt = null;
     this.playEnd = this.loudUntil = this.loudFrom = 0;
+  }
+
+  /** The player is held: nothing is heard, everything queued keeps its place. */
+  paused(): void {
+    this.heldAt ??= this.now();
+  }
+
+  /** It goes on: what was queued is heard later by the time it stood still. */
+  resumed(): void {
+    if (this.heldAt === null) return;
+    const gone = this.now() - this.heldAt;
+    this.heldAt = null;
+    this.playEnd += gone;
+    this.loudFrom += gone;
+    this.loudUntil += gone;
   }
 
   get speaker(): Speaker {
     const t = this.now();
     const you = t < this.youUntil;
-    const assistant = t >= this.loudFrom && t < this.loudUntil;
+    const assistant = this.heldAt === null && t >= this.loudFrom && t < this.loudUntil;
     return you && assistant ? "both" : you ? "you" : assistant ? "assistant" : null;
   }
 
   /** The next moment the answer of `speaker` can change by itself, or null when nothing waits. */
   get until(): number | null {
     const t = this.now();
-    const next = [this.youUntil, this.loudFrom, this.loudUntil].filter((x) => x > t);
+    const voice = this.heldAt === null ? [this.loudFrom, this.loudUntil] : [];
+    const next = [this.youUntil, ...voice].filter((x) => x > t);
     return next.length ? Math.min(...next) : null;
   }
 }
