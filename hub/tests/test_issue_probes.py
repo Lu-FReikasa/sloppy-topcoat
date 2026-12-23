@@ -247,7 +247,7 @@ async def test_a_test_that_did_not_run_is_written_once_more_and_the_cause_is_tri
 
     report = {
         "problem": "p", "cause": "the quotes stay part of the word", "evidence": [], "fix": "f",
-        "summary": "s", "steps": [{"path": "hub/src/topcoat_hub/x.py", "anchor": "def parse(text):",
+        "summary": "s", "steps": [{"path": "hub/src/topcoat_hub/x.py", "symbol": "parse",
                                    "do": "x"}],
         "test": {"path": "hub/tests/test_new_quotes.py", "do": "d"},
     }  # fmt: skip
