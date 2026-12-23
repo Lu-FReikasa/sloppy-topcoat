@@ -8,3 +8,10 @@ export function reducedMotion(): boolean {
     return false;
   }
 }
+
+/** Scrolls an element into view, gliding only when the person has not asked for less motion: a
+ *  script's scroll does not follow the stylesheet's reduced motion on its own. */
+export function glideTo(el: Element | null | undefined, block: ScrollLogicalPosition = "start"): void {
+  // jsdom has no scrollIntoView
+  el?.scrollIntoView?.({ block, behavior: reducedMotion() ? "auto" : "smooth" });
+}

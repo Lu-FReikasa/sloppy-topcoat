@@ -4334,6 +4334,7 @@
   "wiki": {
     "title": "Handbuch",
     "empty": "Das Wiki hat noch keine Seiten. Ein Dokument einer Akte wird mit „Ins Wiki übernehmen“ zur Seite.",
+    "back": "Alle Seiten",
     "pick": "Links eine Seite wählen.",
     "tree": "Seiten",
     "version": "Version {{n}}",

@@ -4,6 +4,8 @@
 // It holds the faults of 2026-12-22 (it fails on the page before them):
 // - an Akte opens as a list; the board is one visible click away and the next Akte is a list again;
 // - in the tree the fold arrow and the number of children stand on one line;
+// - in the window's opening size every title of the tree has room (0 px at 1280, 2026-12-23);
+// - there an entry stands right of the one it belongs to, and the desktop itself does not get longer;
 // - the "View" options cover no column of the board;
 // - with a card open the panel is wide enough to read, and the board beside it still shows the card
 //   that was clicked, in the visible part of the page and of the board;
@@ -48,6 +50,7 @@ const LOOKS = (process.env.LOOKS ?? "terminal,schreibtisch").split(",");
 const SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const PARALLEL = Number(process.env.PARALLEL ?? 3);
+const MIN_TITLE_PX = 60; // narrower, only the number and the kind of an entry are left
 const MIN_PANEL_PX = 320; // narrower, the open entry's form is a strip
 // what the desktop client puts into the page before it starts (overlay-check.mjs, overlay.rs)
 const CLIENT = { version: "0.2.0", key: "ctrl+alt+Space", allKey: "AltGr+F", clipperKey: "ctrl+alt+C", effect: "blur", screens: 2 };
@@ -171,7 +174,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? 
 const server = await serve(dist);
 const base = `http://127.0.0.1:${server.address().port}/`;
 
-async function open(shell, look, lang, [w, h], planning, where) {
+async function open(shell, look, lang, [w, h], planning, where, maximised = "project") {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: lang, reducedMotion: "reduce" });
   await ctx.addInitScript(([s, client]) => {
     localStorage.setItem("topcoat.devToken", "t");
@@ -182,7 +185,7 @@ async function open(shell, look, lang, [w, h], planning, where) {
   watchCsp(page, (m) => problems.push(`content security policy: ${m}`));
   page.on("pageerror", (e) => fail(where, `page error: ${e.message}`));
   const boot = JSON_ROUTES["/api/ui/bootstrap"];
-  let prefs = { ...boot.prefs, look, planning, desktop: { ...boot.prefs.desktop, open: ["project"], focus: "project", maximised: "project" } };
+  let prefs = { ...boot.prefs, look, planning, desktop: { ...boot.prefs.desktop, open: ["project"], focus: "project", maximised } };
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     const answer = (body) => route.fulfill({ status: body === undefined ? 404 : 200, contentType: "application/json", body: JSON.stringify(body ?? {}) });
@@ -220,6 +223,8 @@ const pick = (page, title) =>
 
 try {
   const jobs = LOOKS.flatMap((look) => SHELLS.flatMap((shell) => LANGS.flatMap((lang) => SIZES.map((size) => ({ look, shell, lang, size })))));
+  if (SHELLS.includes("overlay"))
+    jobs.push(...LOOKS.flatMap((look) => LANGS.flatMap((lang) => SIZES.map((size) => ({ look, lang, size, opening: true })))));
   const check = async ({ look, shell, lang, size }) => {
     const where = `${size.join("x")} ${lang} ${shell} ${look}`;
     const words = TEXTS[lang];
@@ -307,9 +312,44 @@ try {
     if (again.board) fail(`${where} list`, "the next Akte opens as a board");
     await ctx.close();
   };
+  // the window as it opens: the narrowest the tree gets on a screen of this size
+  const checkOpening = async ({ look, lang, size }) => {
+    const where = `${size.join("x")} ${lang} overlay ${look} opening size`;
+    const { ctx, page } = await open("overlay", look, lang, size, false, where, null);
+    await pick(page, "Topcoat");
+    await page.locator(".project-tree button.project-toggle").first().click({ timeout: 1500 }).catch(() => fail(where, "no fold arrow"));
+    await page.waitForTimeout(200);
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, `${size.join("x")}-${lang}-overlay-${look}-opening.png`) });
+    const got = await page.evaluate(() => {
+      const root = document.querySelector(".project");
+      return {
+        titles: [...document.querySelectorAll(".project-tree .project-list .project-name")].map((e) => ({ text: e.textContent, width: e.clientWidth })),
+        sideways: root.scrollWidth - root.clientWidth,
+        // text hidden for the eye must not lengthen what holds the windows: a scroll by script moves it
+        stage: (() => {
+          const stage = document.querySelector(".dt-stage");
+          return stage.scrollHeight - stage.clientHeight;
+        })(),
+        rows: [...document.querySelectorAll(".project-tree .project-entries > li")].map((li) => ({
+          number: li.querySelector(".project-number").textContent,
+          left: li.querySelector(".project-number").getBoundingClientRect().left,
+        })),
+      };
+    });
+    runs++;
+    if (got.titles.length < 10) fail(where, `only ${got.titles.length} titles in the tree`);
+    const thin = got.titles.filter((x) => x.width < MIN_TITLE_PX);
+    if (thin.length) fail(where, `${thin.length} title(s) under ${MIN_TITLE_PX} px, "${thin[0].text}" has ${thin[0].width} px`);
+    if (got.sideways > 1) fail(where, `the page scrolls ${got.sideways} px sideways`);
+    if (got.stage > 1) fail(where, `the desktop behind the window is ${got.stage} px too long`);
+    const at = new Map(got.rows.map((x) => [x.number, x.left]));
+    const out = got.rows.find((x) => x.left <= (at.get(x.number.replace(/\.[^.]*$/, "")) ?? -1) && x.number.includes("."));
+    if (out) fail(where, `entry ${out.number} stands left of the one it belongs to`);
+    await ctx.close();
+  };
   // each run has a browser context of its own: a few at a time
   const worker = async () => {
-    for (let job = jobs.shift(); job; job = jobs.shift()) await check(job);
+    for (let job = jobs.shift(); job; job = jobs.shift()) await (job.opening ? checkOpening(job) : check(job));
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
 

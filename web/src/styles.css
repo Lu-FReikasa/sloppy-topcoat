@@ -547,6 +547,11 @@ table.models th {
   color: var(--muted);
 }
 
+/* a model's nodes: the cells may break their lines, so that the buttons stay in sight in a small window */
+table.model-nodes td {
+  white-space: normal;
+}
+
 .model-name {
   font-family: ui-monospace, monospace;
   font-size: 0.9rem;
@@ -618,6 +623,14 @@ table.benchmarks tr.best td {
 .row-actions {
   display: flex;
   gap: 0.4rem;
+}
+
+/* a row of buttons in a card or a form */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 /* Research › runs: the cards line up with the form above them, not the browser's list indent (#622) */
@@ -1639,6 +1652,10 @@ td.resident input.priority {
   gap: 0.75rem;
   align-items: flex-end;
   margin: 0.75rem 0;
+}
+
+.memory-filters .fact-label {
+  margin-inline-end: 0.4rem;
 }
 
 .memory-filters input[type="search"] {
@@ -3873,6 +3890,9 @@ pre.diff {
 .report-diff .diff-del {
   background: rgba(210, 70, 70, 0.18);
 }
+.report-view > .inbox-tabs {
+  margin-top: 0.75rem;
+}
 .report-view .report-paper {
   margin-top: 1rem;
 }
@@ -4021,6 +4041,10 @@ pre.diff {
 }
 .settings-body > h1 {
   margin: 0.25rem 0 0;
+}
+/* a page made of several parts: the next part's heading keeps its distance from the box above it */
+.settings-body section + section > h1:first-child {
+  margin-top: 1.75rem;
 }
 .settings-search input {
   width: 100%;
@@ -4630,6 +4654,17 @@ button.tag-chip {
   display: flex;
   align-items: center;
   gap: 0.35rem;
+}
+/* a swatch beside its name: the plain rule for fields left a thin line of colour over the full width */
+.workshop-colours input[type="color"] {
+  inline-size: 2.75rem;
+  block-size: 1.75rem;
+  flex: none;
+  padding: 2px;
+}
+.workshop-colours code {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .workshop-play {
   display: flex;
