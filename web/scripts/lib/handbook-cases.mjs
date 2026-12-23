@@ -97,7 +97,7 @@ function workIn(say, project, topic, task) {
       plan: { summary: say.plan.summary, steps: [{ path, symbol: "Setlists.drop", where: "in", do: say.plan.do }], test: { path: "web/src/sheets/Setlists.order.test.tsx", do: say.plan.test } },
       fixes: [{
         id: uuid(280), issue_id: ISSUE_ID, summary: say.fix, state: "passed", edits: [{ path, old: "", new: "" }], files: [], branch, base_commit: null, commit: null,
-        diff: `--- a/${path}\n+++ b/${path}\n@@ -42,3 +42,4 @@\n   setOrder(next);\n+  void api.saveSetlist(id, next);\n }`, diff_sha256: "0", core_paths: [],
+        diff: `--- a/${path}\n+++ b/${path}\n@@ -42,2 +42,3 @@\n   setOrder(next);\n+  void api.saveSetlist(id, next);\n }`, diff_sha256: "0", core_paths: [],
         tests: { state: "passed", output: "" }, rollout: null, error: null, failure_print: null, created_at: ago(3), updated_at: ago(2),
       }],
       probe_mandate: null, probe_scope: "", selftest: null,
