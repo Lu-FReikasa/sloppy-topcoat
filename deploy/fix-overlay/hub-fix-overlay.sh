@@ -14,7 +14,8 @@
 #      commit the fix was made on (its BUILD starts with that commit; fixes rolled out before stack
 #      on top), or the request is refused with "base changed";
 #   3. applies the patch to a copy of the overlay (git apply --check first, nothing is touched when
-#      it does not fit); a copy that holds a symbolic link afterwards is refused;
+#      it does not fit); a copy that holds a symbolic link afterwards, or whose files
+#      outside the parts of step 1 differ from the overlay's, is refused;
 #   4. a patch of the GUI: typecheck and build of web-src in a throw-away node container (its
 #      package files are not part of any patch), the new build replaces web-dist of the copy;
 #      nothing is swapped when it fails;
@@ -80,7 +81,7 @@ restore_commands() { # restore_commands <dump> <build>
 stopped=""  # set once the hub waits for its database to be restored: nothing may start it
 
 finish() { # finish <id> <state> <build> <message>
-  local id="$1" state="$2" build="$3" message="$4"
+  local id="$1" state="$2" build="$3" message="${4:0:2000}"  # it may quote the request
   mkdir -p "$spool/done"
   python3 - "$spool/done/$id.json.new" "$id" "$state" "$build" "$message" "$log_file" <<'PY'
 import json, sys, datetime
@@ -127,12 +128,12 @@ check_patch() { # check_patch <file>: every path inside the overlay's parts
   local named touched
   named="$(python3 - "$1" <<'PY'
 import re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
+text = open(sys.argv[1], encoding="utf-8", newline="").read()
 allowed = ("topcoat_hub/", "migrations/", "proto/", "web-src/src/")
 bad, named = [], []
 def ok(p):
     return not p.startswith("/") and ".." not in p.split("/") and p.startswith(allowed)
-lines = text.splitlines()
+lines = text.split("\n")  # a line ends where it ends for git: splitlines() knows more line ends
 if lines and not lines[0].startswith("diff --git "):
     bad.append("text before the first diff --git")
 current, in_header = None, False
@@ -190,6 +191,11 @@ print("\n".join(sorted(set(paths))))
   fi
 }
 
+other_files() { # other_files <overlay>: the files no fix may change, each with its checksum
+  (cd "$1" && find . \( -path ./topcoat_hub -o -path ./migrations -o -path ./proto -o -path ./web-src/src \) -prune \
+    -o -type f -exec sha256sum {} + | LC_ALL=C sort)
+}
+
 build_web() { # build_web <overlay copy>: web-src typechecked and built, web-dist replaced
   local copy="$1" out
   [ -f "$copy/web-src/package-lock.json" ] || { say "the overlay holds no web-src: deploy one first"; return 1; }
@@ -207,6 +213,7 @@ build_web() { # build_web <overlay copy>: web-src typechecked and built, web-dis
     rm -rf "$out"; return 1
   fi
   [ -f "$out/index.html" ] || { rm -rf "$out"; say "the build made no index.html"; return 1; }
+  [ -z "$(find "$out" ! -type f ! -type d -print -quit)" ] || { rm -rf "$out"; say "the build made more than plain files"; return 1; }
   rm -rf "$copy/web-dist"
   mkdir -p "$copy/web-dist"
   cp -r "$out/." "$copy/web-dist/"
@@ -273,6 +280,11 @@ one() { # one <request dir>
   if [ -n "$(find "$dir/overlay.new" -type l -print -quit)" ]; then
     rm -rf "$dir/overlay.new"
     finish "$id" refused "$cur" "the overlay with the fix holds a symbolic link: it takes plain files only"
+    rm -rf "$req"; return
+  fi
+  if [ "$(other_files "$dir/overlay")" != "$(other_files "$dir/overlay.new")" ]; then
+    rm -rf "$dir/overlay.new"
+    finish "$id" refused "$cur" "the fix changes files outside its parts of the overlay"
     rm -rf "$req"; return
   fi
   if [ "$web" = 1 ]; then

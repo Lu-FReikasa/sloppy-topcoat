@@ -31,7 +31,10 @@ esac
 # the GUI's build: writes index.html into the directory mounted as /out, or fails on FAKE_BUILD_FAIL
 if [ "${1:-}" = run ]; then
   [ -n "${FAKE_BUILD_FAIL:-}" ] && { echo "error TS2304: x"; exit 1; }
-  for a in "$@"; do case "$a" in *:/out) echo built > "${a%:/out}/index.html" ;; esac; done
+  for a in "$@"; do case "$a" in *:/out)
+    echo built > "${a%:/out}/index.html"
+    [ -z "${FAKE_BUILD_LINK:-}" ] || ln -s index.html "${a%:/out}/b.html" ;;
+  esac; done
 fi
 """
 # the health check: answers unless FAKE_DOWN names the build that runs
@@ -443,3 +446,69 @@ def test_an_overlay_with_a_link_is_refused_before_the_swap(box: dict[str, Path])
     assert out["state"] == "refused" and "symbolic link" in out["message"]
     assert not (box["top"] / "overlay.new").exists()
     assert not box["log"].exists() or "up -d" not in box["log"].read_text()
+
+
+NEW_FILE = """diff --git a/migrations/q.py b/migrations/q.py
+new file mode 100644
+--- /dev/null
++++ b/migrations/q.py
+@@ -0,0 +1 @@
++b = 1
+"""
+
+
+@pytest.mark.parametrize("sign", ["\x0b", "\x0c", "\x1c", "\x85", "\u2028", "\r"])
+def test_a_line_of_a_patch_ends_where_it_ends_for_git(box: dict[str, Path], sign: str) -> None:
+    """A control character inside a line starts no new line, in a header and in the content."""
+    header = NEW_FILE.replace("--- /dev/null", f"index 0000000..1111111{sign}@@\n--- a/BUILD")
+    middle = PATCH + NEW_FILE.replace("diff --git", f"x{sign}diff --git").replace(
+        "new file mode 100644\n", ""
+    )
+    content = PATCH.replace("+a = 2", f"+a = 2  # {sign}rename from x")
+    rids = []
+    for patch in (header, middle, content):
+        rids.append(queue(box))
+        (box["spool"] / "request" / rids[-1] / "fix.patch").write_text(
+            patch, encoding="utf-8", newline=""
+        )
+        run(box)
+    assert [outcome(box, rid)["state"] for rid in rids] == ["refused", "refused", "live"]
+    assert not (box["top"] / "overlay" / "migrations").exists()
+
+
+@pytest.mark.parametrize("name", ["BUILD", "web-dist/index.html", "web-src/package-lock.json"])
+def test_the_other_files_of_the_overlay_stay_as_they_are(box: dict[str, Path], name: str) -> None:
+    """Looked at in the copy itself, whatever the patch said."""
+    rid = queue(box)
+    path = box["top"] / "overlay.new" / name
+    stand_in = box["bin"] / "git"
+    stand_in.write_text(
+        f'#!/bin/sh\nPATH="${{PATH#*:}}"\ngit "$@" || exit\n'
+        f'[ "$#" != 2 ] || [ ! -e "{path}" ] || echo more >> "{path}"\n'
+    )
+    stand_in.chmod(0o755)
+    run(box)
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and "outside its parts" in out["message"]
+    assert "more" not in (box["top"] / "overlay" / name).read_text()
+    assert not (box["top"] / "overlay.new").exists()
+
+
+def test_a_long_value_of_a_request_is_cut_in_the_outcome(box: dict[str, Path]) -> None:
+    rid = queue(box, base="a" * 200_000)
+    run(box)
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and len(out["message"]) == 2000
+    assert not (box["spool"] / "request" / rid).exists()
+
+
+def test_a_build_of_the_gui_is_plain_files(box: dict[str, Path]) -> None:
+    patch = PATCH.replace("topcoat_hub/x.py", "web-src/src/a.ts")
+    patch = patch.replace("-a = 1", "-export const a = 1;").replace(
+        "+a = 2", "+export const a = 2;"
+    )
+    rid = queue(box, patch)
+    run(box, FAKE_BUILD_LINK="1")
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and "plain files" in out["output"]
+    assert (box["top"] / "overlay" / "web-dist" / "index.html").read_text() == "old\n"
