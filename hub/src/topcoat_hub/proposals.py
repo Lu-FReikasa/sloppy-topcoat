@@ -1759,7 +1759,7 @@ class ProposalService:
         conditions again there."""
         node_id, given = p.node_id, dict(p.input)
         if p.kind == kb_proposals.KB_CHANGE:
-            return await self._kb_change(caller, given, p.reason)
+            return await self._kb_change(caller, given, p.reason, p.task_id)
         if p.kind == sheet_proposals.SHEET_EDIT:
             # the sheet's text and the edits are checked again there (D83)
             return await sheet_proposals.apply(
@@ -1785,7 +1785,9 @@ class ProposalService:
             caller, node_id, p.capability, given, p.id, p.content_hash, p.task_id
         )
 
-    async def _kb_change(self, caller: Caller, args: dict[str, Any], reason: str) -> dict[str, Any]:
+    async def _kb_change(
+        self, caller: Caller, args: dict[str, Any], reason: str, task_id: uuid.UUID | None
+    ) -> dict[str, Any]:
         """Write ONE confirmed change of the knowledge base, after :meth:`execute` checked owner,
         state, expiry and hash and claimed the row; the page's version and every check of a write
         are checked again in kb_proposals.apply."""
@@ -1796,7 +1798,12 @@ class ProposalService:
         confirmed = "bestätigt von" if language == "de" else "confirmed by"
         author = f"agent:admin, {confirmed} {who}"
         return await kb_proposals.apply(
-            self.sessionmaker, caller.user_id, args, reason=reason, author=author
+            self.sessionmaker,
+            caller.user_id,
+            args,
+            reason=reason,
+            author=author,
+            task_id=task_id,
         )
 
     async def _node_action(
