@@ -288,7 +288,8 @@ accepted becomes a dated, sourced part of the project's Akte and reaches the age
 the digest and the tools; the structural guard above holds until then (raw foreign text never reaches
 an agent that can write). *Changing* anything outside the Project application stays an order that
 needs the person's click, or a mandate that the person created for one action kind, one repository
-and one exact branch (D83). Chat, Incognito (3.9) and the hand-over above are unchanged.
+and one exact branch (D83; a push of a change with the screen-read mark waits for the click also then,
+D131). Chat, Incognito (3.9) and the hand-over above are unchanged.
 
 ### 3.9 Incognito
 

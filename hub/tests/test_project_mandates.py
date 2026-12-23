@@ -16,8 +16,10 @@ from sqlalchemy import create_engine, text
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.test_dev_workshop import DIFF, dev_node, proposals_on, repos  # noqa: F401 - fixtures
 from tests.test_project_review import Queue, reviewer
+from tests.test_screen_read_mark import _desktop_read
 from tests.users import make_user
 from topcoat_hub import clock
+from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.message_tools import MessageTools
 from topcoat_hub.models import DEV_ADMIN_ID
@@ -320,10 +322,13 @@ async def test_the_person_revokes_and_it_holds_at_once(setup: Setup, client: Tes
 
 class PushStub:
     def __init__(self, outcome: MandatePush) -> None:
-        self.outcome, self.calls = outcome, []
+        self.outcome, self.calls, self.projects = outcome, [], []
 
-    async def push_under_mandate(self, user_id: uuid.UUID, mandate_id: uuid.UUID, message: str):
+    async def push_under_mandate(
+        self, user_id: uuid.UUID, mandate_id: uuid.UUID, message: str, **more: Any
+    ):
         self.calls.append((mandate_id, message))
+        self.projects.append(more.get("project_id"))
         return self.outcome
 
 
@@ -388,6 +393,7 @@ async def test_an_accepted_answer_under_a_mandate_pushes_the_mandated_branch(set
     await _accept(setup, result)
     ((used, message),) = stub.calls
     assert used == mandate.id and BRANCH in message and "A paging prototype" in message
+    assert stub.projects == [setup.project_id]  # where the order lies now
     facts = await setup.store.messages_of(DEV_ADMIN_ID, setup.project_id, type="project.fact")
     assert len(facts) == 1 and BRANCH in facts[0].body and "mandate" in facts[0].body
 
@@ -615,6 +621,113 @@ def test_a_revoked_or_expired_mandate_pushes_nothing_and_reads_nothing(
         assert (out.pushed, out.stopped, out.code) == (False, "mandate", "mandate_ended")
     assert node.capability_calls == [] and node.execute_calls == []
     assert push(uuid.uuid4()).code == "no_mandate"
+
+
+async def _screen_task(sm: Any, project_id: uuid.UUID | None = None) -> uuid.UUID:
+    """A task of a run that read the screen, on the page of ``project_id``."""
+    async with sm() as db:
+        scope = {"project": str(project_id)} if project_id else None
+        task = await AgentStore(db, DEV_ADMIN_ID).create_task("p", None, "gui", scope=scope)
+        _desktop_read(db, DEV_ADMIN_ID, task.id)
+        await db.commit()
+        return task.id
+
+
+def _waits_for_the_click(client: TestClient, node: Any, out: MandatePush) -> None:
+    """Nothing went out; the card stays open, says why, and the click on it pushes."""
+    assert (out.pushed, out.stopped, out.code, out.attempts) == (
+        False, "refusal", "screen_read", 1,
+    )  # fmt: skip
+    assert node.execute_calls == []
+    url = f"/api/agent/proposals/{out.proposal['id']}"
+    shown = client.get(url, headers=AUTH).json()
+    assert shown["status"] == "pending" and "read your screen" in shown["effect"]
+    done = client.post(f"{url}/execute", headers=AUTH, json={"hash": shown["hash"]})
+    assert done.status_code == 200 and done.json()["status"] == "executed", done.text
+    assert len(node.execute_calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("state", "waits"),
+    [
+        ({"changed": True}, True),
+        ({"branches": ["topcoat/fix"], "current": "topcoat/fix"}, True),
+        # the branch the node names counts, not the one the hub remembers
+        ({"branches": ["topcoat/fix"], "current": "topcoat/other"}, True),
+        ({"branches": ["topcoat/other"], "current": "topcoat/fix"}, False),
+        ({"branches": ["topcoat/other"], "current": None}, False),
+    ],
+)
+def test_a_marked_copy_waits_for_the_click(
+    push_world, client: TestClient, state: dict[str, Any], waits: bool
+) -> None:
+    node, make, push, uses, _, _ = push_world
+    _, mandate_id = make()
+    client.portal.call(
+        client.app.state.devrepos.note_worktree, DEV_ADMIN_ID, "app", lambda _: state
+    )
+    out = push(mandate_id)
+    if waits:
+        assert uses(mandate_id) == 0
+        _waits_for_the_click(client, node, out)
+    else:
+        assert out.pushed and "read your screen" not in out.proposal["effect"]
+
+
+def test_a_marked_project_waits_for_the_click(push_world, client: TestClient) -> None:
+    node, make, push, uses, _, sm = push_world
+    project_id, mandate_id = make()
+    client.portal.call(_screen_task, sm, project_id)
+    _, other = make()  # another project's mandate is not touched by it
+    assert push(other).pushed
+    node.execute_calls.clear()
+    out = push(mandate_id)
+    assert uses(mandate_id) == 0
+    _waits_for_the_click(client, node, out)
+
+
+def test_an_order_that_moved_brings_the_mark_of_its_project(push_world, client: TestClient) -> None:
+    node, make, _, _, _, sm = push_world
+    _, mandate_id = make()
+    elsewhere, _ = make()
+    client.portal.call(_screen_task, sm, elsewhere)
+
+    async def go() -> MandatePush:
+        return await client.app.state.proposals.push_under_mandate(
+            DEV_ADMIN_ID, mandate_id, "Fix paging", project_id=elsewhere
+        )
+
+    _waits_for_the_click(client, node, client.portal.call(go))
+
+
+def test_the_page_card_of_a_marked_copy_says_so_in_the_persons_language(
+    push_world, client: TestClient
+) -> None:
+    def card() -> str:
+        made = client.post(
+            "/api/dev/repos/app/push-proposal", headers=AUTH, json={"message": "Fix paging"}
+        )
+        assert made.status_code == 200
+        return made.json()["effect"]
+
+    assert "read your screen" not in card()
+    client.portal.call(
+        client.app.state.devrepos.note_worktree, DEV_ADMIN_ID, "app", lambda _: {"changed": True}
+    )
+    assert "read your screen" in card()
+    engine = create_engine(TEST_DB_URL)
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE users SET language = 'de' WHERE id = :i"), {"i": DEV_ADMIN_ID}
+            )
+        assert "deinen Bildschirm" in card()
+    finally:
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE users SET language = NULL WHERE id = :i"), {"i": DEV_ADMIN_ID}
+            )
+        engine.dispose()
 
 
 def test_the_click_path_still_asks_for_its_click(push_world, client: TestClient) -> None:

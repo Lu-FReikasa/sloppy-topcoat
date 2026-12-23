@@ -206,15 +206,20 @@ class DevRepoStore:
             "token": token,
         }
 
-    async def worktree_marked(self, user_id: uuid.UUID, name: str) -> bool:
+    async def worktree_marked(
+        self, user_id: uuid.UUID, name: str, branch: str | None = None
+    ) -> bool:
         """Does the scratch copy of the person's repository ``name`` hold code of a run that read
-        the screen (D131, #477)?"""
+        the screen (D131, #477)? ``branch`` is the branch the node just said the copy is on; it
+        counts instead of the one the hub remembers."""
         async with self.sessionmaker() as db:
             state = await db.scalar(
                 select(DevRepo.screen_read_worktree).where(
                     DevRepo.user_id == user_id, DevRepo.name == name
                 )
             )
+            if state and branch:
+                state = {**state, "current": branch}
             return screen_reads.worktree_marked(state)
 
     async def note_worktree(
