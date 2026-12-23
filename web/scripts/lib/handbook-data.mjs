@@ -1,7 +1,8 @@
 // What the pictures of the handbook pages show: an invented person's sheets, in the language of the
-// picture, their documents (handbook-documents.mjs), conversations (handbook-chat.mjs) and what waits
+// picture, their documents (handbook-documents.mjs), cases (handbook-cases.mjs), conversations (handbook-chat.mjs) and what waits
 // and runs (handbook-start.mjs). Everything else comes from the pictures of README.md (readme-data.mjs).
 import { fakeAnswer } from "./census-data.mjs";
+import { casesIn } from "./handbook-cases.mjs";
 import { chatIn } from "./handbook-chat.mjs";
 import { documentsIn } from "./handbook-documents.mjs";
 import { startIn } from "./handbook-start.mjs";
@@ -74,7 +75,7 @@ function sheetsIn(lang) {
     },
   };
 }
-const DATA = Object.fromEntries(["en", "de"].map((lang) => [lang, { ...sheetsIn(lang), ...documentsIn(lang), ...startIn(lang, readmeAnswer("/api/conversations", {})), ...chatIn(lang) }]));
+const DATA = Object.fromEntries(["en", "de"].map((lang) => [lang, { ...sheetsIn(lang), ...documentsIn(lang), ...casesIn(lang), ...startIn(lang, readmeAnswer("/api/conversations", {})), ...chatIn(lang) }]));
 
 /** The answer to a GET of the GUI in one language; `search`: the query, where an answer depends on it. */
 export function handbookAnswer(path, { lang, look, desktop, search = "" }) {

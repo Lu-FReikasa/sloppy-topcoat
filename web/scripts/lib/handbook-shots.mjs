@@ -1,5 +1,6 @@
 // The pictures of the handbook pages: how each one is reached, and which state of a window it shows.
 import { createHash } from "node:crypto";
+import { CASE_ID, ENTRY_ID } from "./handbook-cases.mjs";
 import { CHAT_ID } from "./handbook-chat.mjs";
 import { SHEET_ID } from "./handbook-data.mjs";
 import { REPORT_ID, WIKI_ID } from "./handbook-documents.mjs";
@@ -26,6 +27,13 @@ export const SHOTS = {
   },
   "page.incognito": { tab: { href: "#/v/incognito", click: [".incognito-tabs button"], ready: ".incognito-messages .talk-assistant" } },
   "page.voice": { talk: { href: "#/v/voice", click: [".voice-list button"], ready: ".voice-line" } },
+  "page.project": {
+    // topics with three entries start folded
+    case: { href: `#/project/${CASE_ID}`, click: Array(2).fill(".project-toggle:text('▸')"), ready: ".project-entries" },
+    board: { href: `#/project/${CASE_ID}`, press: [["button", "project.viewBoard"]], ready: ".project-board" },
+    entry: { href: `#/project/${CASE_ID}/${ENTRY_ID}`, ready: ".project-detail" },
+    timeline: { href: `#/project/${CASE_ID}`, press: [["tab", "project.timelineTab"]], ready: ".project-event" },
+  },
   "page.sheets": {
     library: { href: "#/v/sheets", ready: "[data-testid=sheets-list]" },
     new: { href: "#/v/sheets", press: [["button", "sheets.new.open"]], ready: "[role=dialog]" },
