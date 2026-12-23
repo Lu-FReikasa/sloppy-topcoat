@@ -43,7 +43,7 @@ async def listing(
         store = InboxStore(db, user.uuid)
         items = await store.listing(application)
         akten = await overview.item_akten(db, user.uuid, items)
-        listed = [overview.closed_view(i, akten) for i in items]
+        listed = [overview.closed_view(i, akten) for i in overview.without_deleted(items, akten)]
         return {"items": listed, "counts": await store.counts()}
 
 

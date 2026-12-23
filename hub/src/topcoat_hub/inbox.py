@@ -795,20 +795,40 @@ async def _refresh_task_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
 
 
 async def resumed_tasks(
-    db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[AgentTask], told: Mapping[str, str]
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    tasks: Sequence[AgentTask],
+    before: Mapping[str, Mapping[str, str]],
 ) -> list[dict[str, str]]:
-    """What a note about continued tasks says of each (``ref["tasks"]``): its title (``told``, by
-    id), or the Akte's title only when that is confidential (D65)."""
+    """What a note about continued tasks says of each (``ref["tasks"]``): its title, or the Akte's
+    title only when that is confidential (D65), and the id of its Akte. ``before`` is what the note
+    says now, by task id. A title that gave way comes back only when the same Akte is open again:
+    once that Akte is deleted for good, nothing says any more that the task belonged to it."""
     akten = await akten_of(db, user_id, tasks)
-    return [
-        {
-            "id": str(t.id),
-            "title": akten[t.id].title
-            if _is_confidential(akten.get(t.id))
-            else told.get(str(t.id)) or t.title or t.prompt[:60],
-        }
+    # the filing goes with a deleted chat: the Akte the note already names still holds
+    left = {
+        t.id: uuid.UUID(named)
         for t in tasks
-    ]
+        if t.id not in akten
+        and t.conversation_id is None
+        and (named := before.get(str(t.id), {}).get("akte"))
+    }
+    if left:
+        rows = await db.scalars(
+            select(Project).where(Project.user_id == user_id, Project.id.in_(left.values()))
+        )
+        named_akten = {p.id: p for p in rows}
+        akten |= {task: named_akten[akte] for task, akte in left.items() if akte in named_akten}
+    out = []
+    for t in tasks:
+        said, akte = before.get(str(t.id), {}), akten.get(t.id)
+        title = t.title or t.prompt[:60]
+        if akte is not None and akte.confidential:
+            title = akte.title
+        elif said and (akte is None or said.get("akte") != str(akte.id)):
+            title = said["title"]
+        out.append({"id": str(t.id), "title": title, **({"akte": str(akte.id)} if akte else {})})
+    return out
 
 
 def resumed_summary(tasks: Sequence[dict[str, str]]) -> str:
@@ -830,9 +850,8 @@ async def _unread(db: AsyncSession, user_id: uuid.UUID, kind: str, key: str) -> 
 
 
 async def _refresh_resumed_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
-    """Keep the notes about continued tasks in step with their Akten. A title that gave way to a
-    confidential Akte's does not come back: once that Akte is deleted for good, nothing says any
-    more that the task belonged to it. True when an item changed."""
+    """Keep the notes about continued tasks in step with their Akten (:func:`resumed_tasks`). A
+    task that was deleted keeps its line. True when an item changed."""
     items = await _unread(db, user_id, KIND_RESUMED, "tasks")
     if not items:
         return False
@@ -843,11 +862,11 @@ async def _refresh_resumed_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
     tasks = {str(t.id): t for t in rows}
     changed = False
     for item in items:
-        told = {t["id"]: t["title"] for t in item.ref["tasks"]}
-        there = [tasks[i] for i in told if i in tasks]
-        now = {t["id"]: t["title"] for t in await resumed_tasks(db, user_id, there, told)}
-        if any(told[i] != title for i, title in now.items()):
-            listed = [{"id": i, "title": now.get(i, title)} for i, title in told.items()]
+        before = {t["id"]: t for t in item.ref["tasks"]}
+        there = [tasks[i] for i in before if i in tasks]
+        now = {t["id"]: t for t in await resumed_tasks(db, user_id, there, before)}
+        listed = [now.get(i, said) for i, said in before.items()]
+        if listed != item.ref["tasks"]:
             item.ref = {**item.ref, "tasks": listed}
             item.summary = resumed_summary(listed)
             changed = True
