@@ -4,6 +4,8 @@
 # request into the spool: request/<id>/{manifest.json, fix.patch, READY}. This script, for each
 # request:
 #
+#   0. copies manifest.json and fix.patch once into a folder of its own (plain files up to 4 MiB);
+#      every step below works on that copy;
 #   1. checks the patch: only files of topcoat_hub/, migrations/, proto/ and web-src/src/ (the
 #      GUI's source, since 2026-11-20), no "..", no absolute path, no rename or mode change;
 #   2. checks the base: an overlay that already holds the fix (the patch applies backwards) ends
@@ -12,7 +14,8 @@
 #      commit the fix was made on (its BUILD starts with that commit; fixes rolled out before stack
 #      on top), or the request is refused with "base changed";
 #   3. applies the patch to a copy of the overlay (git apply --check first, nothing is touched when
-#      it does not fit);
+#      it does not fit); a copy that holds a symbolic link afterwards, or whose files
+#      outside the parts of step 1 differ from the overlay's, is refused;
 #   4. a patch of the GUI: typecheck and build of web-src in a throw-away node container (its
 #      package files are not part of any patch), the new build replaces web-dist of the copy;
 #      nothing is swapped when it fails;
@@ -38,7 +41,8 @@ wait_s="${TOPCOAT_HEALTH_WAIT:-120}"
 node_image="${TOPCOAT_NODE_IMAGE:-node:22-slim}"
 compose=(docker compose -f docker-compose.yml -f docker-compose.overlay.yml --env-file hub.env)
 log_file="$(mktemp)"
-trap 'rm -f "$log_file"' EXIT
+taken="$(mktemp -d)"  # the request being worked on, see take()
+trap 'rm -rf "$log_file" "$taken"' EXIT
 
 say() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$log_file" >&2; }
 
@@ -77,7 +81,7 @@ restore_commands() { # restore_commands <dump> <build>
 stopped=""  # set once the hub waits for its database to be restored: nothing may start it
 
 finish() { # finish <id> <state> <build> <message>
-  local id="$1" state="$2" build="$3" message="$4"
+  local id="$1" state="$2" build="$3" message="${4:0:2000}"  # it may quote the request
   mkdir -p "$spool/done"
   python3 - "$spool/done/$id.json.new" "$id" "$state" "$build" "$message" "$log_file" <<'PY'
 import json, sys, datetime
@@ -90,6 +94,31 @@ PY
   chmod 0644 "$spool/done/$id.json"
 }
 
+take() { # take <request dir>: its two files copied into $taken; fails when one is not a plain file
+  rm -f "$taken/manifest.json" "$taken/fix.patch"
+  python3 - "$1" "$taken" <<'PY'
+import os, stat, sys
+LIMIT = 4 * 1024 * 1024
+source, target = sys.argv[1:3]
+try:
+    folder = os.open(source, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    for name in ("manifest.json", "fix.patch"):
+        # non-blocking: opening a pipe would wait for its writer
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+        with os.fdopen(fd, "rb") as f:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                sys.exit(1)
+            data = f.read(LIMIT + 1)
+        if len(data) > LIMIT:
+            sys.exit(1)
+        with open(os.path.join(target, name), "xb") as out:
+            out.write(data)
+except OSError:
+    sys.exit(1)
+PY
+}
+
 check_patch() { # check_patch <file>: every path inside the overlay's parts
   # 1. the text: only `diff --git a/X b/X` sections (the same X on both sides), whose ---/+++ lines
   #    name a/X, b/X or /dev/null; no renames, copies, mode changes, binaries or links
@@ -99,19 +128,19 @@ check_patch() { # check_patch <file>: every path inside the overlay's parts
   local named touched
   named="$(python3 - "$1" <<'PY'
 import re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
+text = open(sys.argv[1], encoding="utf-8", newline="").read()
 allowed = ("topcoat_hub/", "migrations/", "proto/", "web-src/src/")
 bad, named = [], []
 def ok(p):
     return not p.startswith("/") and ".." not in p.split("/") and p.startswith(allowed)
-lines = text.splitlines()
+lines = text.split("\n")  # a line ends where it ends for git: splitlines() knows more line ends
 if lines and not lines[0].startswith("diff --git "):
     bad.append("text before the first diff --git")
 current, in_header = None, False
 for line in lines:
     if line.startswith(("rename ", "copy ", "old mode", "new mode", "similarity index", "dissimilarity index", "GIT binary patch", "Binary files")):
         bad.append(line)
-    if re.match(r"^(new file|deleted file) mode (?!100644|100755)", line):
+    if re.match(r"^(new file|deleted file) mode (?!(100644|100755)$)", line):
         bad.append(line)  # a symbolic link or anything but a plain file
     if line.startswith("diff --git "):
         m = re.fullmatch(r"diff --git a/(\S+) b/(\S+)", line)
@@ -162,6 +191,11 @@ print("\n".join(sorted(set(paths))))
   fi
 }
 
+other_files() { # other_files <overlay>: the files no fix may change, each with its checksum
+  (cd "$1" && find . \( -path ./topcoat_hub -o -path ./migrations -o -path ./proto -o -path ./web-src/src \) -prune \
+    -o -type f -exec sha256sum {} + | LC_ALL=C sort)
+}
+
 build_web() { # build_web <overlay copy>: web-src typechecked and built, web-dist replaced
   local copy="$1" out
   [ -f "$copy/web-src/package-lock.json" ] || { say "the overlay holds no web-src: deploy one first"; return 1; }
@@ -179,6 +213,7 @@ build_web() { # build_web <overlay copy>: web-src typechecked and built, web-dis
     rm -rf "$out"; return 1
   fi
   [ -f "$out/index.html" ] || { rm -rf "$out"; say "the build made no index.html"; return 1; }
+  [ -z "$(find "$out" ! -type f ! -type d -print -quit)" ] || { rm -rf "$out"; say "the build made more than plain files"; return 1; }
   rm -rf "$copy/web-dist"
   mkdir -p "$copy/web-dist"
   cp -r "$out/." "$copy/web-dist/"
@@ -186,7 +221,7 @@ build_web() { # build_web <overlay copy>: web-src typechecked and built, web-dis
 }
 
 one() { # one <request dir>
-  local req="$1" id manifest base label migrations web cur new_build dump="" rev_before="" rev_after="" owner
+  local req="$1" id manifest patch base label migrations web cur new_build dump="" rev_before="" rev_after="" owner
   id="$(basename "$req")"
   [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { rm -rf "$req"; return; }
   : >"$log_file"
@@ -194,19 +229,24 @@ one() { # one <request dir>
     finish "$id" refused "" "the hub is stopped until its database is restored: roll this fix out again afterwards"
     rm -rf "$req"; return
   fi
-  manifest="$req/manifest.json"
+  if ! take "$req"; then
+    finish "$id" refused "" "the request is incomplete: it needs manifest.json and fix.patch as plain files of at most 4 MiB"
+    rm -rf "$req"; return
+  fi
+  manifest="$taken/manifest.json"
+  patch="$taken/fix.patch"
   base="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["base_commit"])' "$manifest" 2>/dev/null || true)"
   label="$(python3 -c 'import json,re,sys;l=json.load(open(sys.argv[1]))["label"];print(l if re.fullmatch(r"[A-Za-z0-9.-]{1,40}",l) else "")' "$manifest" 2>/dev/null || true)"
   migrations="$(python3 -c 'import json,sys;print("1" if json.load(open(sys.argv[1])).get("migrations") else "0")' "$manifest" 2>/dev/null || echo 0)"
   # the patch decides, not only the manifest: a change of web-src is always built, and one of the
   # migrations always dumped
-  grep -q '^diff --git a/migrations/' "$req/fix.patch" 2>/dev/null && migrations=1
+  grep -q '^diff --git a/migrations/' "$patch" 2>/dev/null && migrations=1
   web=0
-  grep -q '^diff --git a/web-src/' "$req/fix.patch" 2>/dev/null && web=1
-  if [ -z "$label" ] || [ ! -f "$req/fix.patch" ]; then
+  grep -q '^diff --git a/web-src/' "$patch" 2>/dev/null && web=1
+  if [ -z "$label" ]; then
     finish "$id" refused "" "the request is incomplete"; rm -rf "$req"; return
   fi
-  if ! msg="$(check_patch "$req/fix.patch")"; then
+  if ! msg="$(check_patch "$patch")"; then
     finish "$id" refused "" "the patch touches files outside the overlay: $msg"; rm -rf "$req"; return
   fi
   cur="$(sed -n '1s/ .*//p' "$dir/overlay/BUILD" 2>/dev/null || true)"
@@ -216,7 +256,7 @@ one() { # one <request dir>
   # the overlay already holds the change (the fix was merged into the checkout and deployed with
   # it, or rolled out before): nothing to roll out a second time, and no restart. The content
   # decides: the label is the issue's number, so another fix of the same issue carries it too
-  if (cd "$dir/overlay" && git apply --reverse --check "$req/fix.patch") >/dev/null 2>&1; then
+  if (cd "$dir/overlay" && git apply --reverse --check "$patch") >/dev/null 2>&1; then
     finish "$id" live "$cur" "the hub runs $cur, which already holds $label: nothing to roll out"
     rm -rf "$req"; return
   fi
@@ -231,12 +271,22 @@ one() { # one <request dir>
   say "fix $label on $cur"
   rm -rf "$dir/overlay.new"
   cp -a "$dir/overlay" "$dir/overlay.new"
-  if ! (cd "$dir/overlay.new" && git apply --check "$req/fix.patch") >>"$log_file" 2>&1; then
+  if ! (cd "$dir/overlay.new" && git apply --check "$patch") >>"$log_file" 2>&1; then
     rm -rf "$dir/overlay.new"
     finish "$id" refused "$cur" "the patch does not fit the code that runs (git apply --check)"
     rm -rf "$req"; return
   fi
-  (cd "$dir/overlay.new" && git apply "$req/fix.patch") >>"$log_file" 2>&1
+  (cd "$dir/overlay.new" && git apply "$patch") >>"$log_file" 2>&1
+  if [ -n "$(find "$dir/overlay.new" -type l -print -quit)" ]; then
+    rm -rf "$dir/overlay.new"
+    finish "$id" refused "$cur" "the overlay with the fix holds a symbolic link: it takes plain files only"
+    rm -rf "$req"; return
+  fi
+  if [ "$(other_files "$dir/overlay")" != "$(other_files "$dir/overlay.new")" ]; then
+    rm -rf "$dir/overlay.new"
+    finish "$id" refused "$cur" "the fix changes files outside its parts of the overlay"
+    rm -rf "$req"; return
+  fi
   if [ "$web" = 1 ]; then
     say "the GUI changes: typecheck and build"
     if ! build_web "$dir/overlay.new"; then

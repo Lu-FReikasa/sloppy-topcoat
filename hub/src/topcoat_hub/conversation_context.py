@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub import handbook
 from topcoat_hub.models import Artifact, Project, ProjectNode, Report, ReportVersion, WikiPage
 from topcoat_hub.project_base import owned
 
@@ -55,6 +56,15 @@ def _uuid(v: Any) -> uuid.UUID | None:
         return None
 
 
+def _app_page(ctx: dict[str, Any]) -> str | None:
+    """The window (its view) whose handbook page is open; no page of the person's own wiki."""
+    page = str((ctx.get("props") or {}).get("id") or "")
+    if ctx["module"] != "page.wiki" or not page.startswith(handbook.PREFIX):
+        return None
+    view = page.removeprefix(handbook.PREFIX)
+    return view if MODULE.match(view) else None
+
+
 async def _names(db: AsyncSession, user_id: uuid.UUID, ctx: dict[str, Any]) -> list[str]:
     """The ids of the context that the hub knows, as names (only the person's own rows)."""
     out: list[str] = []
@@ -72,6 +82,10 @@ async def _names(db: AsyncSession, user_id: uuid.UUID, ctx: dict[str, Any]) -> l
             )
             if n is not None:
                 out.append(f"{n.kind} «{n.title}» (id {n.id})")
+    elif ctx["module"] == "page.wiki" and _app_page(ctx):
+        out.append(
+            f"handbook page of Topcoat's own window «{_app_page(ctx)}» (it comes with the hub)"
+        )
     elif ctx["module"] == "page.wiki":
         wid = _uuid(props.get("id"))
         if wid is not None:
@@ -136,6 +150,11 @@ async def _document(
     return f"report «{a.title}» (id {a.id})", a.body or ""
 
 
+# the pages of the GUI are no wiki pages: the guide has their text
+APP_PAGE_HINT = (
+    "What that window is for and what its buttons do is read with topcoat.guide (question: what "
+    "the person wants to know), not with wiki.read."
+)
 # how a check reads what is open, by the view (the tools of wiki_tools.py and project_tools.py)
 READ_HINT = {
     "page.wiki": "Read that wiki page with wiki.read (its path as named above) before anything "
@@ -167,7 +186,7 @@ async def block(
         'When the person says "this", "here" or "the project/page", they mean what is open there.'
     )
     if for_task and names and ctx["module"] in READ_HINT:
-        lines.append(READ_HINT[ctx["module"]])
+        lines.append(APP_PAGE_HINT if _app_page(ctx) else READ_HINT[ctx["module"]])
     if ctx["module"] == "page.document":
         # no tool reads the Ablage: the document goes along, cut, as data
         doc = await _document(db, user_id, ctx.get("props") or {})

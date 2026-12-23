@@ -49,7 +49,7 @@ const SHOTS = [
   { name: "overview", size: [1280, 760], desktop: alone("chat", view("page.home")), ready: ".home-line", click: ".home-line" },
   { name: "chat", size: [1280, 800], desktop: alone("chat", CHAT), ready: ".talk-row", click: CHECK },
   { name: "machines", size: [1280, 760], desktop: alone("admin", view("page.overview")), ready: "text=node-nvidia" },
-  { name: "cases", size: [1440, 720], desktop: alone("project"), ready: ".project-projects", row: "Backups that restore", board: true },
+  { name: "cases", size: [1640, 820], desktop: alone("project"), ready: ".project-projects", row: "Backups that restore", board: true },
   { name: "sheets", size: [1280, 760], desktop: alone("sheets"), ready: "[data-testid=sheets-list]", hash: `#/sheets/${SHEET_ID}` },
 ].filter((s) => !ONLY.length || ONLY.includes(s.name));
 

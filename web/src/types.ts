@@ -1689,6 +1689,24 @@ export interface WikiTree {
   categories?: string[];
 }
 
+/** A window of the GUI that has a handbook page (hub handbook.py). */
+export interface HandbookWindow {
+  /** The view of the GUI map ("page.sheets"). */
+  view: string;
+  title: string;
+  area: string;
+}
+
+/** What a window is for and what its controls do, in one language. */
+export interface HandbookPage extends HandbookWindow {
+  link: string | null;
+  admin: boolean;
+  about: string;
+  groups: { title: string; controls: { key: string; name: string; text: string }[] }[];
+  /** Controls nobody has described yet. */
+  undescribed: string[];
+}
+
 /** The person's order of a page: only the fields given change. */
 export interface WikiPagePatch {
   folder?: string;

@@ -1318,6 +1318,35 @@ def _refused_answer(answer: str) -> str:
     return REFUSED_ANSWER + text
 
 
+async def clean_base_files(
+    edits: list[dict[str, str]], files: list[dict[str, str]], read: Read, log: list[str]
+) -> list[dict[str, str]]:
+    """The new files of the draft a repair builds on, those that read clean (live 2026-12-11, 2.32:
+    every repair carried the old test file that imported a fake from the module under test, and the
+    whole draft was refused for it again and again); ``log`` says which were dropped. The imports
+    of a module are no reason to drop it: it may import what a step that is still missing adds, and
+    the planner was told that it stays. The static check after the steps reads them."""
+
+    async def with_base(paths: list[str]) -> dict[str, str | None]:
+        # the modules as the draft's edits and new files left them: its test imports what they added
+        live = await read(sorted({*paths, *(e["path"] for e in edits)}))
+        _, misfit, after = check_edits(edits, live)
+        texts = {**(live if misfit else after), **{f["path"]: f["content"] for f in files}}
+        return {p: texts.get(p) for p in paths}
+
+    kept = []
+    for f in files:
+        text, _ = draft_checks.without_unused_imports(f["path"], f["content"])
+        bad = draft_checks.file_problems(f["path"], text, new=True)
+        if draft_checks.is_test_file(f["path"]):
+            bad += await draft_checks.import_problems({f["path"]: text}, with_base)
+        if bad:
+            log.append(f"Entwurf davor: {f['path']} verworfen ({bad[0][:200]})")
+        else:
+            kept.append({**f, "content": text})
+    return kept
+
+
 async def run_steps(
     ask: Ask,
     read: Read,
@@ -1331,39 +1360,25 @@ async def run_steps(
     step. ``ask(program, inputs)`` runs ``issue_steps`` or ``fix_step`` and gives its answer and
     model; ``read(paths)`` the live texts (``None``: no such file).
 
-    ``base``: the edits and files of a draft whose tests were red. A repair builds on it (live
-    2026-11-19: the first draft of issue 2.7 had the right code and a wrong test; the repair,
-    planned anew from the live code, threw the code away and invented a model and a module). Its
-    edits stay at the head of the fix and are applied to the state the steps see; its files stay
-    unless the test step writes a file of the same name."""
+    ``base``: the edits and files of a draft whose tests were red, or of one that stopped half way
+    because a step or the test did not fit. A repair builds on it (live 2026-11-19: the first draft
+    of issue 2.7 had the right code and a wrong test; the repair, planned anew from the live code,
+    threw the code away and invented a model and a module). Its edits stay at the head of the fix
+    and are applied to the state the steps see; its files stay unless a step or the test step
+    writes a file of the same name.
+
+    An outcome that ``failed`` holds what fitted until then (the base, the edits and the new files
+    of the steps before), so the next plan can build on it."""
     out = Outcome()
     base_edits, base_files = base or ([], [])
     base_paths = {e["path"] for e in base_edits}
-    if base_files:
-        # the files of the red draft are kept only when they read clean (live 2026-12-11, 2.32:
-        # every repair carried the old test file that imported a fake from the module under
-        # test, and the whole draft was refused for it again and again)
-        async def with_base(paths: list[str]) -> dict[str, str | None]:
-            # the modules as the red draft's edits left them: its test imports what they added
-            live = await read(sorted(set(paths) | base_paths))
-            _, misfit, after = check_edits(base_edits, live)
-            texts = live if misfit else after
-            return {p: texts.get(p) for p in paths}
-
-        kept = []
-        for f in base_files:
-            text, _ = draft_checks.without_unused_imports(f["path"], f["content"])
-            bad = draft_checks.file_problems(f["path"], text, new=True)
-            bad += await draft_checks.import_problems({f["path"]: text}, with_base)
-            if bad:
-                out.log.append(f"Entwurf davor: {f['path']} verworfen ({bad[0][:200]})")
-            else:
-                kept.append({**f, "content": text})
-        base_files = kept
+    base_files = await clean_base_files(base_edits, base_files, read, out.log)
+    untouched: dict[str, str | None] = {}  # the live texts, without the edits of the base
 
     async def read_state(paths: set[str]) -> dict[str, str | None]:
         nonlocal base_edits
         live = await read(sorted(paths | base_paths))
+        untouched.update(live)
         if not base_edits:
             return live
         fitted, misfit, after = check_edits(base_edits, live)
@@ -1416,27 +1431,35 @@ async def run_steps(
         out.failed = "der Plan passt nicht zum Code: " + "; ".join(problems)
         if plan is None:  # what it answered instead (live 2026-11-19: "the plan has no steps")
             out.failed += f"; die letzte Antwort begann mit: {answer.strip()[:600]!r}"
+        out.edits, out.files = list(base_edits), list(base_files)  # not lost with the plan
         return out
     out.summary = plan.summary
     out.edits = list(base_edits)
     if base_edits:
         out.log.append(f"Entwurf davor: {len(base_edits)} Edits bleiben, darauf aufgebaut")
-    state = dict(files)
+    out.files = list(base_files)
+    # the new modules of the base: the steps and the test read them like the live files
+    inherited = [f for f in base_files if not draft_checks.is_test_file(f["path"])]
+    state = {**files, **{f["path"]: f["content"] for f in inherited}}
     written: dict[str, list[str]] = {}
     overview = plan_text(plan)
     task = question[-TASK_CHARS:]
 
     def done_text() -> str:
-        text = "\n\n".join(edit_diff(e) for e in out.edits) or "(nothing yet: yours is the first)"
+        parts = [f"NEW FILE {f['path']}\n{f['content']}" for f in inherited]
+        text = (
+            "\n\n".join([*parts, *map(edit_diff, out.edits)]) or "(nothing yet: yours is the first)"
+        )
         return text[-DONE_CHARS:]
 
     total = len(plan.steps) + 1
-    created: list[dict[str, str]] = []  # new files the steps wrote whole (where: file)
-    original = dict(files)  # the texts before any step: the settle pass judges only new lines
+    created = list(inherited)  # new files written whole (where: file), those of the base first
+    original = dict(untouched)  # the live texts: the settle pass judges only the draft's lines
     for step in plan.steps:
         text = state.get(step.path) or ""
         code = (
             "(a NEW file: answer with the whole file as one FILE block for this path)"
+            + (f"\nAs an earlier draft wrote it, keep what is right:\n{text}" if text else "")
             if step.where == "file"
             else code_at(text, step, written.get(step.path, []))
         )
@@ -1493,7 +1516,9 @@ async def run_steps(
                     bad
                 )
                 return out
-            created += made
+            created = [f for f in created if f["path"] != step.path] + made
+            inherited = [f for f in inherited if f["path"] != step.path]
+            out.files = [f for f in out.files if f["path"] != step.path] + made
             state[step.path] = made[0]["content"]  # later steps and the test read it
             note = "neue Datei" if tries == 1 else "neue Datei im 2. Versuch"
             out.log.append(f"Schritt {step.n} ({step.path}, {model or '?'}): {note}")

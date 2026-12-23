@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { AppBadge } from "./AppBadge";
 import { DoneBox, DueText, LabelChips, PriorityMark } from "./parts";
@@ -50,9 +51,9 @@ export function ListView({
 }) {
   const { t } = useTranslation();
   return (
-    <ul className="project-list" aria-label={t("project.tree")}>
+    <ul className="project-list project-entries" aria-label={t("project.tree")}>
       {rows.map(({ node: n, depth, hasChildren, childCount }) => (
-        <li key={n.id} style={{ paddingLeft: `${depth * 1.25}rem` }}>
+        <li key={n.id} style={{ "--depth": depth } as CSSProperties}>
           <div
             className={`project-row${n.id === selectedId ? " is-selected" : ""}${n.current === false ? " is-replaced" : ""}`}
           >
@@ -85,14 +86,17 @@ export function ListView({
               </span>
               <span className="project-name">{n.title}</span>
               <AppBadge application={n.application} mode={n.mode} />
-              <span className="project-muted">{label(n, t)}</span>
+              {/* what the icon says already gives way in a narrow list; a state never does */}
+              <span className={`project-muted${n.status || n.message ? "" : " project-kind"}`}>{label(n, t)}</span>
               {n.current === false && (
                 <span className="project-chip">{t("project.replaced")}</span>
               )}
             </button>
-            <PriorityMark priority={n.priority} />
-            <DueText node={n} now={now} zone={zone} />
-            <LabelChips labels={n.labels} />
+            <span className="project-meta">
+              <PriorityMark priority={n.priority} />
+              <DueText node={n} now={now} zone={zone} />
+              <LabelChips labels={n.labels} />
+            </span>
           </div>
         </li>
       ))}

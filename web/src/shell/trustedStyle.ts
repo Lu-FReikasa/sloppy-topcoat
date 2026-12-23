@@ -12,6 +12,8 @@
  *   name with another syntax and turn every `var()` of it into nothing. The colours are written
  *   out, light or dark after the system setting, or as the shell took them from the theme and
  *   checked them (`trustedLook.ts`: a second sheet of literals behind this one).
+ * - Marks on text (a selection, a misspelt word) are written out for the card too: a browser hands
+ *   them down from the page into a shadow tree, whatever `all: initial` says on the host.
  * - Only generic font families: a page-wide `@font-face` can take any family name ("Segoe UI",
  *   "Consolas") and draw other letters, but not `system-ui`, `sans-serif` or `monospace`.
  */
@@ -117,8 +119,44 @@ export function colours(c: Palette): string {
   border-color: ${c.accent};
   color: ${c.onAccent};
 }
+.trusted input,
+.trusted textarea {
+  border: 1px solid ${c.border};
+  background: ${c.bg};
+  color: ${c.text};
+  accent-color: ${c.accent};
+}
+.trusted ::placeholder {
+  color: ${c.muted};
+}
+.trusted fieldset {
+  border: 1px solid ${c.border};
+}
+.trusted::selection,
+.trusted *::selection {
+  background: ${c.accent};
+  color: ${c.onAccent};
+  text-shadow: none;
+  text-decoration: none;
+}
+.trusted::spelling-error,
+.trusted *::spelling-error {
+  background: ${c.bg};
+  color: ${c.text};
+  text-shadow: none;
+  text-decoration: spelling-error;
+}
+.trusted::grammar-error,
+.trusted *::grammar-error {
+  background: ${c.bg};
+  color: ${c.text};
+  text-shadow: none;
+  text-decoration: grammar-error;
+}
 .trusted a:focus-visible,
 .trusted button:focus-visible,
+.trusted input:focus-visible,
+.trusted textarea:focus-visible,
 .trusted summary:focus-visible {
   outline: 2px solid ${c.accent};
 }
@@ -307,6 +345,54 @@ export const TRUSTED_CSS = `
   align-items: center;
   text-decoration: none;
 }
+/* the fields of a scope form: how long, what for, and what is asked */
+.trusted label {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+}
+.trusted label.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 40px;
+}
+.trusted input,
+.trusted textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0;
+  padding: 0.35rem 0.6rem;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 16px;
+}
+.trusted textarea {
+  display: block;
+  resize: vertical;
+}
+.trusted input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+}
+.trusted ::placeholder {
+  opacity: 1;
+}
+.trusted fieldset {
+  min-width: 0;
+  margin: 0.75rem 0 0;
+  padding: 0.4rem 0.75rem 0.75rem;
+  border-radius: 8px;
+}
+.trusted legend {
+  padding: 0 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
 .trusted h4 {
   margin: 0.6rem 0 0.25rem;
   font-size: 0.85rem;
@@ -364,6 +450,8 @@ export const TRUSTED_CSS = `
 }
 .trusted a:focus-visible,
 .trusted button:focus-visible,
+.trusted input:focus-visible,
+.trusted textarea:focus-visible,
 .trusted summary:focus-visible {
   outline-offset: 2px;
 }
