@@ -20,7 +20,7 @@ from topcoat_hub.node_policy import NodePolicy
 PLAN = {
     "summary": "Leere Texte zählen 0 Wörter",
     "steps": [{"path": "hub/src/topcoat_hub/x.py", "symbol": "Counter.count", "where": "in",
-               "do": "return 0 for None", "after": []}],
+               "do": "return 0 for None", "needs": []}],
     "test": {"path": "hub/tests/test_x_none.py", "do": "None counts 0"},
 }  # fmt: skip
 
@@ -43,13 +43,17 @@ def test_every_schema_is_valid_and_takes_its_answers() -> None:
     assert not Draft202012Validator(output_schemas.get("plan_v2")).is_valid(
         {**PLAN, "steps": [{**PLAN["steps"][0], "where": "line 147"}]}
     )
+    # every place the hub takes, and the prompt names, is one the form lets a model write (#605)
+    from topcoat_hub.fix_steps import WHERE
+
+    step = output_schemas.get("plan_v2")["properties"]["steps"]["items"]["properties"]
+    assert step["where"]["enum"] == list(WHERE) and not {"anchor", "after"} & set(step)
     assert output_schemas.get("nothing") is None
     fmt = output_schemas.response_format("verdict")
     assert fmt is not None and fmt["type"] == "json_schema" and "$schema" not in json.dumps(fmt)
 
 
-def test_an_answer_in_the_fix_form_is_a_fix_and_the_form_holds_nothing_else() -> None:
-    # issue_fix answers in the form fix (#345); parse_fix reads such an answer as before
+def test_a_fix_as_json_is_read() -> None:
     from topcoat_hub.issue_fixes import parse_fix
 
     answer = {
@@ -57,11 +61,6 @@ def test_an_answer_in_the_fix_form_is_a_fix_and_the_form_holds_nothing_else() ->
         "edits": [{"path": "hub/src/topcoat_hub/x.py", "old": "return n", "new": "return n or 0"}],
         "files": [{"path": "hub/tests/test_x_none.py", "content": "def test_x(): ..."}],
     }
-    form = Draft202012Validator(output_schemas.get("fix"))
-    form.validate(answer)
-    assert not form.is_valid({**answer, "edits": [{"path": "a.py", "old": "x"}]})
-    assert not form.is_valid({**answer, "files": [{"path": "a.py", "content": "x", "run": 1}]})
-    assert not form.is_valid({**answer, "tests": "pytest"})
     summary, edits, files, problems = parse_fix(json.dumps(answer))
     assert problems == []
     assert summary == answer["summary"]
@@ -74,8 +73,6 @@ def test_the_plan_programs_name_their_forms_and_an_unknown_form_is_refused() -> 
 
     # every issue program finds its places with the two list forms first (X2 step 2)
     assert forms(builtin.ISSUE_STEPS) == ["terms", "places", "plan_v2"]
-    assert forms(builtin.ISSUE_CHECK) == ["terms", "places", "issue_report"]
-    assert forms(builtin.ISSUE_FIX) == ["terms", "places", "fix"]
     assert forms(builtin.INVESTIGATE_ROUND) == ["investigate"]
     assert forms(builtin.REVIEW_PLAN) == ["verdict"]
     bad = {"name": "x", "title": "x", "inputs": {"question": "text"},
