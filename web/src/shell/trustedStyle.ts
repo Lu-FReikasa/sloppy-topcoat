@@ -133,6 +133,15 @@ export function colours(c: Palette): string {
 .trusted fieldset {
   border: 1px solid ${c.border};
 }
+.trusted .plain-text {
+  border-left: 3px solid ${c.border};
+  background: ${c.code};
+}
+.trusted .app-badge.is-write {
+  background: ${c.accent};
+  border-color: ${c.accent};
+  color: ${c.onAccent};
+}
 .trusted table.grants tr {
   border-bottom: 1px solid ${c.border};
 }
@@ -393,6 +402,86 @@ export const TRUSTED_CSS = `
   margin: 0.75rem 0 0;
   padding: 0.4rem 0.75rem 0.75rem;
   border-radius: 8px;
+}
+/* prepared changes: each operation or new entry with what it writes */
+.trusted .change-ops,
+.trusted .change-items,
+.trusted .batch-tasks {
+  margin: 0.5rem 0;
+  padding-left: 1.6rem;
+}
+.trusted .change-items {
+  padding-left: 0;
+  list-style: none;
+}
+.trusted .change-ops > li,
+.trusted .change-items > li {
+  margin: 0 0 0.75rem;
+}
+.trusted .batch-tasks > li {
+  margin: 0.3rem 0;
+}
+.trusted .change-ops label.check {
+  margin: 0;
+  font-size: 1rem;
+}
+.trusted .change-ops label.check > strong {
+  flex: none;
+  max-width: 100%;
+}
+.trusted .change-ops label.check > span {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.trusted .batch-tasks > li > .app-badge {
+  margin-left: 0.4rem;
+}
+.trusted .plain-text {
+  max-height: 16rem;
+  margin: 0.2rem 0;
+  padding: 0.4rem 0.55rem;
+  overflow: auto;
+  font: inherit;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+}
+.trusted dl.change-fields {
+  margin: 0.3rem 0;
+}
+.trusted dl.change-fields > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 0.5rem;
+  margin: 0.15rem 0;
+}
+.trusted dl.change-fields dd {
+  margin: 0;
+}
+.trusted .app-badge {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+.trusted button.link {
+  display: block;
+}
+@container (max-width: 30rem) {
+  .trusted .badge {
+    border-radius: 8px;
+    white-space: normal;
+  }
+  .trusted .app-badge {
+    border-radius: 8px;
+  }
+  .trusted .change-ops label.check {
+    flex-wrap: wrap;
+  }
+  .trusted dl.change-fields > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }
 /* the grants of a project agent: what, and how far */
 .trusted table.grants {
