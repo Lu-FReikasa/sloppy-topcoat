@@ -68,7 +68,8 @@ import type {
 } from "../project/types";
 import type {
   HandbookPage,
-  HandbookWindow,
+  HandbookIssue,
+  HandbookListed,
   MachinesView,
   ActivityItem,
   ActivityView,
@@ -956,12 +957,17 @@ export class ApiClient {
   }
 
   /** The windows of the GUI that have a handbook page. */
-  handbook(language: "en" | "de"): Promise<{ pages: HandbookWindow[] }> {
-    return this.request<{ pages: HandbookWindow[] }>("GET", `/api/handbook?language=${language}`);
+  handbook(language: "en" | "de"): Promise<{ pages: HandbookListed[] }> {
+    return this.request<{ pages: HandbookListed[] }>("GET", `/api/handbook?language=${language}`);
   }
 
   handbookPage(view: string, language: "en" | "de"): Promise<HandbookPage> {
     return this.request<HandbookPage>("GET", `/api/handbook/${encodeURIComponent(view)}?language=${language}`);
+  }
+
+  /** The admin's click: the agent drafts the missing texts of a page, in an issue of its own. */
+  describeWindow(view: string, language: "en" | "de"): Promise<HandbookIssue> {
+    return this.request<HandbookIssue>("POST", `/api/handbook/${encodeURIComponent(view)}/describe?language=${language}`);
   }
 
   /** A picture of a handbook page as an object URL; the caller revokes it. */

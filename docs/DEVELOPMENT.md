@@ -257,7 +257,8 @@ controls that need no sentence and why (`obvious`, or `elsewhere` for the page o
 the guide says it without its neighbours, and cuts an English one after 200 characters (a test holds that).
 
 When a control is renamed or added, nothing turns red: its sentence is hidden and the page lists it as "not described
-yet" until the text is checked and its `label` renewed. `hub/tests/test_handbook.py` fails when a page describes a
+yet" until the text is checked and its `label` renewed, by hand or with "Draft the missing texts" on the page
+(`docs/PIPELINE.md`). `hub/tests/test_handbook.py` fails when a page describes a
 control or a window that no longer exists.
 
 A page or a group may name a `picture` (`name` and what it `shows`). How to reach it stands under the same name in

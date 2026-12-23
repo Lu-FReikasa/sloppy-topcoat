@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "topcoat:agents/outputs/handbook",
+  "title": "The handbook's sentences for some controls of a window (hub handbook_describe.py): shown is false when the code does not show what the control does",
+  "type": "object",
+  "required": ["controls"],
+  "additionalProperties": false,
+  "properties": {
+    "controls": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["key", "shown", "en", "de", "group"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "maxLength": 200 },
+          "shown": { "type": "boolean" },
+          "en": { "type": "string", "maxLength": 400 },
+          "de": { "type": "string", "maxLength": 500 },
+          "group": { "type": "integer", "minimum": 1, "maximum": 99 }
+        }
+      }
+    }
+  }
+}
