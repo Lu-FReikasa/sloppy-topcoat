@@ -3121,7 +3121,8 @@ async def _secretary_events(
                 text = not_handed_on(lang, handed.reason, who)
             else:
                 text = say["handed"].format(who=who, topic=decision.topic)
-                text += _brief_lines(say, brief)
+                if not turn.spoken:  # nobody listens to a scope; the work card shows it
+                    text += _brief_lines(say, brief)
                 # an order of an Akte reports by default (D138 step 5): promise what happens
                 reports = decision.report_when_done or await secretary.reports_by_default(
                     state.sessionmaker, user.uuid, handed.order
@@ -3511,6 +3512,13 @@ def same_results_stop(application: str | None, workshop: bool, settings: Any) ->
     return int(getattr(settings, "agent_same_results_stop", 0))
 
 
+# a check whose person waits in a spoken conversation
+SPOKEN_FOCUS = (
+    "The person asked this aloud and waits in silence for the answer. Look up only what it needs, "
+    "with as few calls as possible; common knowledge needs none."
+)
+
+
 def _focus_notes(turn: Turn) -> str:
     """What the check of this turn is told besides the question, each in brackets."""
     notes = [chat_tools.LOOK_FOCUS] if turn.looks else []
@@ -3525,6 +3533,8 @@ def _focus_notes(turn: Turn) -> str:
         notes.append(chat_tools.RELEASE_FOCUS)
     if turn.released:
         notes.append(chat_tools.released_line(turn.released))
+    if turn.spoken:
+        notes.append(SPOKEN_FOCUS)
     return "".join(f"\n\n({n})" for n in notes)
 
 
@@ -3841,7 +3851,7 @@ async def _checked_answer(
             cap = max(budget // 4, 0) * chat.CHARS_PER_TOKEN
             notes = turn.segment_block[:cap] + notes
         notes = review + notes
-        notes += chat.check_context(block) + _language_line(turn)
+        notes += chat.check_context(block) + _language_line(turn) + turn.voice_note
         prompt = chat.build_prompt(system, turn.history, budget, notes)
         payload: dict[str, Any] = {
             "model": turn.requested,
