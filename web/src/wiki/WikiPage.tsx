@@ -5,7 +5,7 @@ import { Markdown } from "../chat/Markdown";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
 import { wikiHref } from "../route";
-import type { HandbookWindow, ReportDiff, WikiPage as WikiPageRow, WikiPageDetail, WikiTree } from "../types";
+import type { HandbookListed, ReportDiff, WikiPage as WikiPageRow, WikiPageDetail, WikiTree } from "../types";
 import { appView } from "./app";
 import { AppPage } from "./AppPage";
 import { Contents } from "./Contents";
@@ -33,7 +33,7 @@ let followed: { to: string | null; from?: string } | null = null;
 export function WikiPage({ api, id }: Props) {
   const { t, i18n } = useTranslation();
   const [tree, setTree] = useState<WikiTree | null>(null);
-  const [app, setApp] = useState<HandbookWindow[]>([]);
+  const [app, setApp] = useState<HandbookListed[]>([]);
   const [error, setError] = useState("");
   const [loads, setLoads] = useState(0);
 

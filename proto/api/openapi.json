@@ -7412,12 +7412,47 @@
     "title": "HandbookGroup",
     "type": "object"
    },
+   "HandbookIssue": {
+    "additionalProperties": false,
+    "description": "The issue in which the agent drafts the missing texts of a window.",
+    "properties": {
+     "number": {
+      "title": "Number",
+      "type": "string"
+     },
+     "project": {
+      "title": "Project",
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "running",
+       "draft",
+       "open"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "task": {
+      "title": "Task",
+      "type": "string"
+     }
+    },
+    "required": [
+     "project",
+     "task",
+     "number",
+     "state"
+    ],
+    "title": "HandbookIssue",
+    "type": "object"
+   },
    "HandbookList": {
     "additionalProperties": false,
     "properties": {
      "pages": {
       "items": {
-       "$ref": "#/components/schemas/HandbookWindow"
+       "$ref": "#/components/schemas/HandbookListed"
       },
       "title": "Pages",
       "type": "array"
@@ -7427,6 +7462,42 @@
      "pages"
     ],
     "title": "HandbookList",
+    "type": "object"
+   },
+   "HandbookListed": {
+    "additionalProperties": false,
+    "properties": {
+     "area": {
+      "title": "Area",
+      "type": "string"
+     },
+     "open": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Open"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "view": {
+      "title": "View",
+      "type": "string"
+     }
+    },
+    "required": [
+     "view",
+     "title",
+     "area",
+     "open"
+    ],
+    "title": "HandbookListed",
     "type": "object"
    },
    "HandbookPage": {
@@ -7444,12 +7515,26 @@
       "title": "Area",
       "type": "string"
      },
+     "can_describe": {
+      "title": "Can Describe",
+      "type": "boolean"
+     },
      "groups": {
       "items": {
        "$ref": "#/components/schemas/HandbookGroup"
       },
       "title": "Groups",
       "type": "array"
+     },
+     "issue": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/HandbookIssue"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "link": {
       "anyOf": [
@@ -7497,7 +7582,9 @@
      "about",
      "picture",
      "groups",
-     "undescribed"
+     "undescribed",
+     "can_describe",
+     "issue"
     ],
     "title": "HandbookPage",
     "type": "object"
@@ -7540,31 +7627,6 @@
      "current"
     ],
     "title": "HandbookPicture",
-    "type": "object"
-   },
-   "HandbookWindow": {
-    "additionalProperties": false,
-    "description": "A window that has a page.",
-    "properties": {
-     "area": {
-      "title": "Area",
-      "type": "string"
-     },
-     "title": {
-      "title": "Title",
-      "type": "string"
-     },
-     "view": {
-      "title": "View",
-      "type": "string"
-     }
-    },
-    "required": [
-     "view",
-     "title",
-     "area"
-    ],
-    "title": "HandbookWindow",
     "type": "object"
    },
    "HandoverFile": {
@@ -34833,6 +34895,60 @@
      }
     },
     "summary": "Read Window"
+   }
+  },
+  "/api/handbook/{view}/describe": {
+   "post": {
+    "description": "The admin's click: the agent drafts the texts the page lacks (``handbook_describe.py``), in\nan issue of its own. An open one is used again, and one that runs or has a draft waiting is only\nshown. The run changes nothing: its draft takes the clicks of every fix.",
+    "operationId": "describe_window_api_handbook__view__describe_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "view",
+      "required": true,
+      "schema": {
+       "title": "View",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "default": "en",
+       "enum": [
+        "en",
+        "de"
+       ],
+       "title": "Language",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HandbookIssue"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Describe Window"
    }
   },
   "/api/handbook/{view}/pictures/{name}": {
