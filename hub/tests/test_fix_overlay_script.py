@@ -358,3 +358,88 @@ def test_a_fix_with_a_migration_is_refused_without_a_usable_dump(
     out = outcome(migrated, rid)
     assert out["state"] == "refused" and "could not be dumped" in out["message"]
     assert starts(migrated) == 0 and list((migrated["top"] / "backup").iterdir()) == []
+
+
+def test_a_request_is_read_once(box: dict[str, Path]) -> None:
+    """The change that goes live is the one the request held when its turn began."""
+    rid = queue(box)
+    later = box["spool"] / "later.patch"
+    later.write_text(PATCH.replace("+a = 2", "+a = 3"))
+    request = box["spool"] / "request" / rid / "fix.patch"
+    marker = box["spool"] / "replaced"
+    # the script copies the overlay between the check and the apply
+    stand_in = box["bin"] / "cp"
+    stand_in.write_text(
+        f'#!/bin/sh\nPATH="${{PATH#*:}}"\n[ ! -e "{later}" ] || {{ mv "{later}" "{request}"; '
+        f': > "{marker}"; }}\nexec cp "$@"\n'
+    )
+    stand_in.chmod(0o755)
+    run(box)
+    assert marker.exists()  # the file did change on the way
+    assert outcome(box, rid)["state"] == "live"
+    assert (box["top"] / "overlay" / "topcoat_hub" / "x.py").read_text() == "a = 2\n"
+
+
+@pytest.mark.parametrize("name", ["fix.patch", "manifest.json"])
+@pytest.mark.parametrize("kind", ["missing", "link", "hard link", "pipe", "folder", "too large"])
+def test_a_request_is_two_plain_files(
+    box: dict[str, Path], tmp_path: Path, name: str, kind: str
+) -> None:
+    rid = queue(box)
+    path = box["spool"] / "request" / rid / name
+    other = tmp_path / name
+    path.rename(other)
+    if kind == "link":
+        path.symlink_to(other)
+    elif kind == "hard link":
+        path.hardlink_to(other)
+    elif kind == "pipe":
+        os.mkfifo(path)
+    elif kind == "folder":
+        path.mkdir()
+    elif kind == "too large":
+        path.write_text(other.read_text() + "\n" * (4 * 1024 * 1024))
+    run(box)
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and "plain files" in out["message"]
+    assert (box["top"] / "overlay" / "topcoat_hub" / "x.py").read_text() == "a = 1\n"
+    assert not (box["spool"] / "request" / rid).exists()
+
+
+def test_a_request_folder_is_a_folder(box: dict[str, Path], tmp_path: Path) -> None:
+    rid = queue(box)
+    request = box["spool"] / "request" / rid
+    request.rename(tmp_path / rid)
+    request.symlink_to(tmp_path / rid)
+    run(box)
+    assert outcome(box, rid)["state"] == "refused"
+    assert not request.is_symlink() and (tmp_path / rid / "fix.patch").exists()
+
+
+LINK = """diff --git a/topcoat_hub/y.py b/topcoat_hub/y.py
+new file mode 120000
+--- /dev/null
++++ b/topcoat_hub/y.py
+@@ -0,0 +1 @@
++x.py
+\\ No newline at end of file
+"""
+
+
+@pytest.mark.parametrize("mode", ["120000", "100644120000", "100755120000", "1006440"])
+def test_a_patch_names_the_mode_of_a_plain_file(box: dict[str, Path], mode: str) -> None:
+    rid = queue(box, LINK.replace("120000", mode))
+    run(box)
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and "new file mode" in out["message"]
+    assert not os.path.lexists(box["top"] / "overlay" / "topcoat_hub" / "y.py")
+
+
+def test_an_overlay_with_a_link_is_refused_before_the_swap(box: dict[str, Path]) -> None:
+    (box["top"] / "overlay" / "topcoat_hub" / "y.py").symlink_to("x.py")
+    rid = queue(box)
+    run(box)
+    out = outcome(box, rid)
+    assert out["state"] == "refused" and "symbolic link" in out["message"]
+    assert not (box["top"] / "overlay.new").exists()
+    assert not box["log"].exists() or "up -d" not in box["log"].read_text()
