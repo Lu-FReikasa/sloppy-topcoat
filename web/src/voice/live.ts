@@ -76,6 +76,8 @@ export class LiveTalk {
   private snapshot: LiveSnapshot = { state: "off", problem: null, agent: null, speaker: null, asked: false, diag: [] };
   private listeners = new Set<() => void>();
   private call: LiveCall | null = null;
+  /** the dialogue the person hung up: it may still answer, but the microphone stays off */
+  private hungUp: LiveCall | null = null;
   private readonly speakers: Speakers;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private askTimer: ReturnType<typeof setTimeout> | null = null;
@@ -215,7 +217,8 @@ export class LiveTalk {
   }
 
   private async listen(call: LiveCall): Promise<void> {
-    if (this.call !== call) return;
+    // hung up while the hub still woke the node: its "ready" may have been on its way already
+    if (this.call !== call || this.hungUp === call) return;
     try {
       await this.deps.mic.start((pcm) => {
         call.send(pcm);
@@ -225,7 +228,8 @@ export class LiveTalk {
       });
     } catch (err) {
       call.cancel();
-      this.ended(call, err);
+      // hung up while the browser still asked for the microphone: that is no fault of it
+      this.ended(call, this.hungUp === call ? null : err);
       return;
     }
     if (this.call === call) this.set({ state: "on" });
@@ -235,6 +239,7 @@ export class LiveTalk {
   stop(): void {
     const call = this.call;
     if (!call) return;
+    this.hungUp = call;
     this.deps.mic.stop();
     call.end();
   }

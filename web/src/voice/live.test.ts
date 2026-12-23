@@ -102,6 +102,30 @@ describe("live mode", () => {
     expect(mic.on).toBe(false);
   });
 
+  it("leaves the microphone off when it was hung up before the hub was ready", async () => {
+    const { link, mic, talk } = setup();
+    const opened = vi.spyOn(mic, "start");
+    talk.start();
+    talk.stop(); // the hub's "ready" is on its way already
+    await settle();
+    expect(opened).not.toHaveBeenCalled();
+    expect(link.lives[0]!.ended).toBe("hung up");
+    expect(talk.state).toMatchObject({ state: "off", problem: null });
+  });
+
+  it("calls it no problem when it was hung up while the browser asked for the microphone", async () => {
+    const { mic, talk } = setup();
+    let refuse: (err: unknown) => void = () => undefined;
+    vi.spyOn(mic, "start").mockReturnValue(new Promise((_, no) => (refuse = no)));
+    talk.start();
+    await Promise.resolve();
+    // the refusal arrives before the hub's word that the talk is over
+    refuse(new DOMException("the recording was stopped before the microphone started", "AbortError"));
+    talk.stop();
+    await settle();
+    expect(talk.state).toMatchObject({ state: "off", problem: null });
+  });
+
   it("holds, goes on with or drops the answer when the hub says so", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
