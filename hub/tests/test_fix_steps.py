@@ -350,9 +350,9 @@ def three_steps() -> str:
     """An edit, a new module, and a step that the tests let fail."""
     return plan(
         steps=[
-            {"path": PATH, "anchor": "def parse(text):", "do": "call check"},
+            {"path": PATH, "symbol": "parse", "do": "call check"},
             {"path": EMPTY_PATH, "where": "file", "do": "write is_empty"},
-            {"path": PATH, "anchor": "value = parse(text)", "do": "use it"},
+            {"path": PATH, "symbol": "Service.run", "do": "use it"},
         ]
     )
 
@@ -370,7 +370,7 @@ async def test_what_fitted_before_a_failed_step_is_kept_and_built_on() -> None:
     assert half.files == [{"path": EMPTY_PATH, "content": EMPTY_CODE}]
     base = (half.edits, half.files)
     # the next plan has the missing step only: it and the test are shown what stands already
-    rest = plan(steps=[{"path": PATH, "anchor": "value = parse(text)", "do": "use it"}])
+    rest = plan(steps=[{"path": PATH, "symbol": "Service.run", "do": "use it"}])
     asker = Asker([edit("value = parse(text)", "value = parse(text) or None"), TEST_FILE])
     out = await fs.run_steps(asker, read, "Frage", rest, "p", base=base)
     assert out.failed == "" and len(out.edits) == 2
@@ -386,7 +386,7 @@ async def test_what_fitted_before_a_failed_step_is_kept_and_built_on() -> None:
     assert out.failed == "" and out.files[0] == {"path": EMPTY_PATH, "content": longer}
     assert len(out.files) == 2 and out.edits == half.edits
     # a plan that does not fit twice does not lose it either
-    wrong = plan(steps=[{"path": PATH, "anchor": "def nothing_like_it():", "do": "x"}])
+    wrong = plan(steps=[{"path": PATH, "symbol": "nothing_like_it", "do": "x"}])
     out = await fs.run_steps(Asker([wrong]), read, "Frage", wrong, "p", base=base)
     assert out.failed.startswith("der Plan passt nicht") and (out.edits, out.files) == base
 
@@ -442,7 +442,7 @@ async def test_the_next_draft_builds_on_the_steps_that_fitted(client: TestClient
     assert "bleiben" in feedback and "is_empty" in feedback
     assert "wird er abgelehnt" not in feedback  # the file of step 3 may keep what stands in it
 
-    rest = plan(steps=[{"path": PATH, "anchor": "value = parse(text)", "do": "use it"}])
+    rest = plan(steps=[{"path": PATH, "symbol": "Service.run", "do": "use it"}])
     await run(first, rest, ["NOTHING", TEST_FILE])  # step 3 was not needed after all
     fix = (await service.of_issue(USER, issue.id))[-1]
     assert fix.state == "draft", fix.error
