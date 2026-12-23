@@ -34,6 +34,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -983,6 +984,12 @@ def _one_edit(path: str, before: str, now: str) -> dict[str, str]:
             break
         old = "".join(a[start:end_a])
     return {"path": path, "old": old, "new": "".join(b[start:end_b])}
+
+
+def stepwise_edits(path: str, versions: list[str]) -> list[dict[str, str]]:
+    """One small edit from each version of a file to the next. A single edit from the first change
+    to the last could span a file of many places, and the workshop takes 64 KB an edit."""
+    return [_one_edit(path, a, b) for a, b in pairwise(versions) if a != b]
 
 
 def compact_edits(

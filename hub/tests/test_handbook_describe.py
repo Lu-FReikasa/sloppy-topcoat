@@ -5,6 +5,7 @@ person starts and rolls out."""
 import json
 import re
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from typing import Any, ClassVar
 
@@ -21,7 +22,7 @@ from topcoat_hub import issue_fixes as fx
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.models import AgentTask
 from topcoat_hub.project_events import PERSON
-from topcoat_hub.project_runs import RunService
+from topcoat_hub.project_runs import RunError, RunService
 from topcoat_hub.project_store import ProjectStore
 
 COMPONENT = """import { useState } from "react";
@@ -223,6 +224,29 @@ async def test_a_run_takes_a_part_of_a_long_list(monkeypatch: pytest.MonkeyPatch
     assert "2 more" in hd.report(out, VIEW, "en")
 
 
+def test_a_long_page_becomes_one_small_edit_per_text() -> None:
+    """The workshop takes at most 64 KB an edit; the page of Settings has more than twice that."""
+    keys = [f"box.k{n}" for n in range(500)]
+    controls = {k: control(k, f"Name {k}") for k in (*keys, "box.new")}
+    doc = json.loads(page())
+    said = {"en": "Says something. " * 8, "de": "Sagt etwas. " * 8}
+    doc["groups"][0]["controls"] = [
+        {"key": k, "label": {"en": "Old", "de": "Alt"}, **said} for k in keys
+    ]
+    versions = [json.dumps(doc, ensure_ascii=False, indent=2) + "\n"]
+    new = [keys[0], *keys[100:120], keys[-1], "box.new"]
+    for key in new:
+        sentence = hd.Sentence(f"Does {key}.", f"Macht {key}.", 1)
+        versions.append(hd.with_sentences(versions[-1], controls, {key: sentence}))
+    path = hd.path_of("page.box")
+    edits = fx.stepwise_edits(path, versions)
+    assert len(edits) == len(new) and max(len(e["old"]) + len(e["new"]) for e in edits) < 2000
+    # held one after the other, as the workshop applies them
+    _, problems, after = fx.check_edits(edits, {path: versions[0]})
+    assert problems == [] and after[path] == versions[-1]
+    assert hd.MAX_CONTROLS <= fx.MAX_EDITS
+
+
 # --- the run and the click -----------------------------------------------------------------------
 
 SHEETS = hd.path_of("page.sheets")
@@ -325,6 +349,53 @@ async def test_without_a_sure_text_there_is_no_draft(client: TestClient) -> None
     assert await service.of_issue(USER, issue) == []
 
 
+@pytest.mark.asyncio
+async def test_no_model_is_a_failed_run_and_says_nothing_about_the_code(client: TestClient) -> None:
+    down = "(the run of handbook_describe failed: no node has the model)"
+    service, issue, text, problems, drafted = await run_with(client, down, down)
+    assert drafted and "no node has the model" in problems[0] and "no node has" in text
+    assert await service.of_issue(USER, issue) == []
+    # an answer out of form, then a good one: the code was looked at
+    _, _, _, problems, drafted = await run_with(client, "Sure!", written((KEY, "", 1)))
+    assert problems == [] and not drafted
+
+
+@pytest.mark.asyncio
+async def test_a_task_with_this_program_starts_for_an_admin_only(client: TestClient) -> None:
+    sm = client.app.state.sessionmaker  # type: ignore[attr-defined]
+    guest, _ = make_user(TEST_DB_URL, "handbook-guest")
+    runs = RunService(sm, SimpleNamespace(), PERSON)
+    runs.blocks = blocks = StepBlocks([])
+    store = ProjectStore(sm)
+    project = await store.create_project(guest, title="Mine")
+    task = await store.create_node(
+        guest, project.id, kind="task", title="Texts", body="Art: issue\n",
+        fields={"run": hd.run_for("page.sheets")},
+    )  # fmt: skip
+    with pytest.raises(RunError, match="administrator"):
+        await runs.start_node(guest, task.id)
+    assert blocks.started == []
+
+
+def test_two_clicks_at_once_file_one_issue(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stale = handbook.Source.model_validate_json(stale_page())
+    monkeypatch.setattr(handbook, "load", lambda root: {"page.sheets": stale})
+    runs = client.app.state.project_runs  # type: ignore[attr-defined]
+
+    async def start_node(user_id: uuid.UUID, node_id: uuid.UUID) -> None:
+        await runs._store.set_run(user_id, node_id, status="in_progress", task_id=None)
+
+    monkeypatch.setattr(runs, "start_node", start_node)
+    assert client.post("/api/project/projects", headers=AUTH, json={"title": "Topcoat"}).is_success
+    at = "/api/handbook/page.sheets/describe"
+    with ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(lambda _: client.post(at, headers=AUTH), range(4)))
+    assert [a.status_code for a in answers] == [200] * 4
+    assert len({a.json()["task"] for a in answers}) == 1
+
+
 def test_an_admin_asks_for_the_missing_texts_with_a_click(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -392,6 +463,10 @@ async def test_an_issue_that_runs_or_has_a_draft_is_not_started_again(client: Te
     # another window's, and another person's
     assert await hd.open_issue(sm, USER, "page.wiki") is None
     assert await hd.open_issue(sm, uuid.uuid4(), "page.sheets") is None
+    # nothing can be started in a closed case or in one in the trash: the next click files anew
+    project = await store.get_project(USER, node.project_id)
+    await store.close_project(USER, project.id, revision=project.revision, reason="over")
+    assert await hd.open_issue(sm, USER, "page.sheets") is None
 
 
 def test_every_window_with_a_page_is_in_the_map() -> None:

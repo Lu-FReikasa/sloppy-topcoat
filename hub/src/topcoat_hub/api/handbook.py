@@ -167,24 +167,27 @@ async def describe_window(
         raise HTTPException(
             409, detail={"code": "all_described", "message": "every control has its text"}
         )
-    found = await handbook_describe.open_issue(s.sessionmaker, user.uuid, view)
-    if found is not None and found[1] != "open":
-        return _issue(*found)
     try:
-        if found is not None:
-            node = found[0]
-        else:
-            place = gui.place(view)
-            node, _alike = await project_issues.file_issue(
-                ProjectStore(s.sessionmaker, PERSON, s.settings.hub_timezone),
-                user.uuid,
-                handbook_describe.issue_text(place.de if language == "de" else place.en, language),
-                project_title=s.settings.issue_project.strip() or project_issues.DEFAULT_PROJECT,
-                where="Handbook",
-                run=handbook_describe.run_for(view),
-            )
-        with asked_by_person():  # the click may wake a sleeping node
-            await s.project_runs.start_node(user.uuid, node.id)
+        async with s.project_runs.filing:  # a double click would file two issues
+            found = await handbook_describe.open_issue(s.sessionmaker, user.uuid, view)
+            if found is not None and found[1] != "open":
+                return _issue(*found)
+            if found is not None:
+                node = found[0]
+            else:
+                place = gui.place(view)
+                window = place.de if language == "de" else place.en
+                node, _alike = await project_issues.file_issue(
+                    ProjectStore(s.sessionmaker, PERSON, s.settings.hub_timezone),
+                    user.uuid,
+                    handbook_describe.issue_text(window, language),
+                    project_title=s.settings.issue_project.strip()
+                    or project_issues.DEFAULT_PROJECT,
+                    where="Handbook",
+                    run=handbook_describe.run_for(view),
+                )
+            with asked_by_person():  # the click may wake a sleeping node
+                await s.project_runs.start_node(user.uuid, node.id)
     except NotFound as exc:
         raise HTTPException(409, detail={"code": "no_issue_project", "message": str(exc)}) from exc
     except ProgramsBusy as exc:
