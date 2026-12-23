@@ -77,6 +77,7 @@ from topcoat_hub.project_base import (
     get_node,
     get_project,
 )
+from topcoat_hub.project_check import SecondLookResult
 from topcoat_hub.project_events import Actor
 from topcoat_hub.project_iterations import IterationStore, last_result, results_of
 from topcoat_hub.project_progress import checklist
@@ -2341,7 +2342,7 @@ class RunService:
             objections.update({start + n: why for n, why in last.objections.items()})
         if objections:
             rows_named = ", ".join(str(n) for n in sorted(objections))
-            return type(last)(
+            return SecondLookResult(
                 False,
                 f"row {rows_named} not supported by the cited reads (checked on {last.reviewer})",
                 last.reviewer,
