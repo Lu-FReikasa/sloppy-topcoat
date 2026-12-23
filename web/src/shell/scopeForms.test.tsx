@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { fireEvent, render, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
@@ -195,7 +195,7 @@ describe("the forms and cards that wait for a click are drawn in the trusted sur
     const root = await surface(container, i18n.t("project.purgeConfirm", { title: "Old" }));
     expect(button(root, i18n.t("project.deleteForGood")).disabled).toBe(true);
     fill(root, "input", "Old");
-    fill(root, "select", "remove_everything");
+    fireEvent.click(within(root as unknown as HTMLElement).getByLabelText(i18n.t("project.purgeAll")));
     fireEvent.click(button(root, i18n.t("project.deleteForGood")));
     await waitFor(() => expect(api.purgeProject).toHaveBeenCalledWith("p9", "Old", "remove_everything"));
   });
