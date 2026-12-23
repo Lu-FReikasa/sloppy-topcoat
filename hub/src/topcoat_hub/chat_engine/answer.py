@@ -1605,6 +1605,8 @@ async def _recalled_events(
     language = hub_language(turn.language, turn.last_user_text)
     async with services(request).sessionmaker() as db:
         version = await ReportStore(db, user.uuid).version(report.id, report.current_version)
+        if await screen_reads.report_marked(db, user.uuid, report):
+            await _carry_screen_mark(db, user, turn)  # before the summary starts from its text
     state = services(request)
     zone = await user_zone(state.sessionmaker, user.uuid, state.settings.hub_timezone)
     when = report.created_at.astimezone(hub_clock.zone(zone))

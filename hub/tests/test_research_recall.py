@@ -15,7 +15,9 @@ from fastapi.testclient import TestClient
 from tests.conftest import AUTH
 from tests.test_research_starter import _start_calls
 from tests.users import make_user
-from topcoat_hub import waiting_cards
+from topcoat_hub import screen_reads, waiting_cards
+from topcoat_hub.agent_store import AgentStore
+from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.report_store import ReportStore
 from topcoat_hub.research_recall import Candidate, best, refers_back
@@ -87,7 +89,7 @@ def test_the_report_on_the_topic_is_picked_the_newest_on_a_tie() -> None:
     assert best("Fass meine Recherche zu Zigbee-Hubs zusammen", reports) is None
 
 
-def _turn(conv_id: uuid.UUID, text: str) -> Any:
+def _turn(conv_id: uuid.UUID, text: str, message_id: int | None = None) -> Any:
     return SimpleNamespace(
         conversation_id=conv_id,
         last_user_text=text,
@@ -100,7 +102,7 @@ def _turn(conv_id: uuid.UUID, text: str) -> Any:
         cause_sources=None,
         cards=waiting_cards.NONE,
         sources={},
-        message_id=None,
+        message_id=message_id,
         research_job=False,
     )
 
@@ -194,3 +196,59 @@ def test_a_report_of_another_user_is_never_recalled(
     client.portal.call(go)
     assert summaries == []
     assert [c["question"] for c in starts] == [ASKED]
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_an_answer_from_an_earlier_report_has_the_mark_of_the_report(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, marked: bool
+) -> None:
+    """D131: the conversation has it by the time the summary starts, and keeps it."""
+    from topcoat_hub.chat_engine import answer
+
+    starts = _start_calls(monkeypatch)
+    sm = client.app.state.sessionmaker
+    at_summary: list[bool] = []
+    told = asyncio.Event()
+
+    async def has_mark(conv: uuid.UUID) -> bool:
+        async with sm() as db:
+            return await screen_reads.conversation_marked(db, DEV_ADMIN_ID, conv)
+
+    async def summary(_app: Any, _user: Any, conv: uuid.UUID, *_: Any) -> None:
+        at_summary.append(await has_mark(conv))
+        told.set()
+
+    monkeypatch.setattr(answer, "_research_summary", summary)
+
+    async def go() -> tuple[bool, bool]:
+        async with sm() as db:
+            scope = {screen_reads.SCOPE_KEY: True} if marked else {}
+            task = await AgentStore(db, DEV_ADMIN_ID).create_task(
+                "p", None, "gui", origin="block", scope=scope
+            )
+            await ReportStore(db, DEV_ADMIN_ID).create(
+                title=BLU_RAY,
+                question="Können Plex oder Jellyfin Blu-ray-Menüs abspielen?",
+                language="de",
+                depth="thorough",
+                body="# Bericht",
+                meta={},
+                task_id=task.id,
+            )
+            chats = ChatStore(db, DEV_ADMIN_ID)
+            conv = (await chats.create_conversation("c", application="research")).id
+            placeholder = await chats.add_message(conv, "assistant", "", status="running")
+            await db.commit()
+            message_id = placeholder.id
+        before = await has_mark(conv)
+        request: Any = SimpleNamespace(app=client.app)
+        user: Any = SimpleNamespace(uuid=DEV_ADMIN_ID, role="admin")
+        turn = _turn(conv, ASKED, message_id)
+        async for _ in answer._research_or_recalled(request, user, turn, "job"):
+            pass
+        await asyncio.wait_for(told.wait(), 10)  # the summary runs in the background
+        return before, await has_mark(conv)
+
+    assert client.portal.call(go) == (False, marked)
+    assert at_summary == [marked]
+    assert starts == []
