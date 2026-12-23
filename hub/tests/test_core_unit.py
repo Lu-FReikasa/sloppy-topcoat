@@ -236,7 +236,14 @@ def test_all_templates_render_in_german_and_english_within_400_tokens() -> None:
     # the shipped templates are persona plug-ins (#20, #38), in their order
     shipped = [persona_plugins.template_of(m) for m in plugin_registry.shipped()]
     templates = sorted((t for t in shipped if t), key=lambda t: t["position"])
-    assert [t["key"] for t in templates] == ["butler", "friend", "copilot", "neutral", "clipper"]
+    assert [t["key"] for t in templates] == [
+        "butler",
+        "friend",
+        "copilot",
+        "neutral",
+        "clipper",
+        "dino",
+    ]
     for t in templates:
         key = t["key"]
         assert template(key)["components"]  # the questionnaire finds every one

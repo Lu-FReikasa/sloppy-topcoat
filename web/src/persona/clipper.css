@@ -383,6 +383,28 @@ html.tc-herald body {
   }
 }
 
+/* in a live talk (voice/doing.ts): leans in while it waits for a word, nods while it hears one, and
+   while it speaks the cigarette goes up and down with the mouth */
+.clip-voice-listening .clip-body { transform: translate(4px, 0); }
+.clip-voice-hearing .clip-body { animation: clip-tap 0.6s steps(2, end) infinite; }
+.clip-voice-hearing .clip-brow { transform: translate(0, -4px); }
+.clip-voice-speaking .clip-cig { animation: clip-talk 0.9s steps(1, end) infinite; }
+.clip-voice-speaking .clip-body { animation: clip-shrug 1.8s steps(1, end) infinite; }
+
+/* a figure with a tail (the dino): it wags when he is glad, and all through a talk */
+.clip-done .clip-tail,
+.clip-waiting .clip-tail,
+.clip-voice-listening .clip-tail,
+.clip-voice-speaking .clip-tail { animation: clip-wag 0.5s steps(1, end) infinite; }
+@keyframes clip-wag {
+  0% { transform: translate(0, 0); }
+  50% { transform: translate(0, 4px); }
+}
+@keyframes clip-talk {
+  0%, 30%, 62% { transform: translate(0, -4px); }
+  16%, 46%, 80% { transform: translate(0, 0); }
+}
+
 /* what he holds per application, and how it moves while he works (6.3) */
 .clipper-prop {
   position: absolute;

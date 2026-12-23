@@ -399,6 +399,26 @@ describe("Terminal Nest", () => {
   });
 });
 
+describe("ASCII", () => {
+  it("keeps its text readable on its grounds and its inverse titles, whatever the hue", () => {
+    // the sheet's bare declarations at its top are its variables
+    const css = resolveTheme("ascii").css ?? "";
+    const own: Vars = Object.fromEntries(
+      [...css.slice(0, css.indexOf("font-family")).matchAll(/(--[a-z-]+): ([^;]+);/g)].map((m) => [m[1]!, m[2]!]),
+    );
+    const pairs = HUES.flatMap((hue) => {
+      const vars: Vars = { ...looksVars("terminal", hue), ...own };
+      const on = (fg: string, bg: string) => ({ what: `${fg} on ${bg} hue ${hue}`, fg: colour(`var(${fg})`, vars), bg: colour(`var(${bg})`, vars) });
+      return [
+        ...["--text", "--muted", "--accent"].flatMap((fg) => ["--bg", "--surface"].map((bg) => on(fg, bg))),
+        on("--text", "--track"),
+        on("--accent-text", "--accent"),
+      ];
+    });
+    expect(worst(pairs)).toEqual([]);
+  });
+});
+
 /** The system's palette outside the looks: the light `:root` and its dark twin under the media query. */
 const DARK_SCHEME = "@media (prefers-color-scheme: dark)";
 

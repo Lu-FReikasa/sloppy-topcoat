@@ -87,6 +87,7 @@ import {
   LiveTalkLine,
   useLiveTalk,
 } from "../voice/useLiveTalk";
+import { voiceDoing } from "../voice/doing";
 
 /** What the user sees of the history: what was said, an emoji answer, the card of a request that
  *  was handed to the queue, and the result cards of checks (folded), not the run behind it. */
@@ -1185,6 +1186,7 @@ export function TalkPage({
             last: lastAnswer?.status,
           })}
           seed={messages.length}
+          {...(live.state !== "off" && !running ? voiceDoing(live) : {})}
         />
       )}
       <VoiceProblemLine voice={voice} />

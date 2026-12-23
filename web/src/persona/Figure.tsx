@@ -71,6 +71,7 @@ export function Figure({
   app,
   burn,
   queue,
+  act,
 }: {
   figure: FigureData;
   mood: Mood;
@@ -81,6 +82,8 @@ export function Figure({
   burn?: number | null;
   /** Waiting in the queue: its ticket and how many are ahead (6.3a). */
   queue?: { number: number; ahead: number } | null;
+  /** What it does in a live talk: waits for a word, hears one, says one (voice/doing.ts). */
+  act?: "listening" | "hearing" | "speaking";
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language ?? "en";
@@ -89,7 +92,7 @@ export function Figure({
   const prop = app ? (figure.props[app] ?? figure.props.chat) : undefined;
   return (
     <figure
-      className={`clipper clip-${mood}${app ? ` clip-app-${app}` : ""}${queue ? " clip-queued" : ""}${typeof burn === "number" ? " clip-burning" : ""}`}
+      className={`clipper clip-${mood}${app ? ` clip-app-${app}` : ""}${queue ? " clip-queued" : ""}${typeof burn === "number" ? " clip-burning" : ""}${act ? ` clip-voice-${act}` : ""}`}
       data-mood={mood}
       data-figure={figure.plugin}
       aria-label={t("figure.name")}

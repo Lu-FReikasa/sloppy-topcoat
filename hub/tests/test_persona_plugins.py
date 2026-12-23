@@ -60,10 +60,10 @@ def owl(**persona: Any) -> dict[str, Any]:
 
 def test_the_shipped_personas_are_plugins_in_their_order(client: TestClient) -> None:
     rows = {p["key"]: p for p in client.get("/api/plugins", headers=AUTH).json()["plugins"]}
-    for key in ("butler", "friend", "copilot", "neutral", "clipper"):
+    for key in ("butler", "friend", "copilot", "neutral", "clipper", "dino"):
         assert rows[key]["enabled"] and not rows[key]["builtin"], key
     keys = [t["key"] for t in library(client)["templates"]]
-    assert keys == ["butler", "friend", "copilot", "neutral", "clipper"]
+    assert keys == ["butler", "friend", "copilot", "neutral", "clipper", "dino"]
     # an agent's default persona (proto/agents) still names a template that exists
     assert {"butler", "neutral"} <= set(keys)
 
