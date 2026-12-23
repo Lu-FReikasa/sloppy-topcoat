@@ -27,6 +27,7 @@ from topcoat_hub.voice_cascade import (
     backchannel,
     echo_of,
     note,
+    part_of,
     small_talk,
     wants_quiet,
 )
@@ -78,6 +79,20 @@ def test_an_echo_is_what_the_voice_just_said_and_two_words_prove_nothing() -> No
     assert not echo_of("Und was ist die zweite Aufgabe davon?", spoken)
     assert not echo_of("drei Aufgaben", spoken)
     assert backchannel("mhm") and backchannel("Ja, genau.") and not backchannel("ja mach das")
+
+
+@pytest.mark.parametrize(
+    ("line", "heard"),
+    [
+        ("Vier Aufgaben sind offen.", "4 Aufgaben"),
+        ("Der Kapo sitzt im zweiten Bund.", "Der Capo"),
+        ("Es sind zwei Dateien mehr.", "2 Dateien mehr"),
+        ("There are 3 files left.", "three files left"),
+    ],
+)
+def test_a_number_and_its_word_are_the_same_when_heard_back(line: str, heard: str) -> None:
+    assert echo_of(heard, [line]) or part_of(heard, line)
+    assert not part_of("5 Aufgaben", line) and not echo_of("5 andere Dateien", [line])
 
 
 def test_the_note_says_how_much_was_heard_only_after_a_cut() -> None:
@@ -230,20 +245,37 @@ def test_an_echo_and_a_hum_let_the_voice_go_on_and_two_echoes_end_the_pausing() 
 
 
 def test_an_echo_that_the_pause_cut_short_is_not_the_person() -> None:
-    line = "Capo drei wäre auch möglich, soll ich das ändern?"
-    talk = Talk({"Welcher Capo?": said_whole(line), "Nein, vier": said_whole("Gut.")}, seconds=30.0)
+    line = "Drei Aufgaben sind noch offen, die erste ist das Packen."
+    talk = Talk(
+        {"Was steht an?": said_whole(line), "Und danach?": said_whole("Gut.")}, seconds=30.0
+    )
 
     async def script() -> None:
-        await talk.person("Welcher Capo?")
+        await talk.person("Was steht an?")
         await until(lambda: bool(talk.outs))
-        await talk.person("Capo drei", ms=600)  # what the held player let through
+        await talk.person("3 Aufgaben", ms=600)  # what the held player let through
         assert talk.actions == ["pause", "resume"] and talk.stopped == []
-        await talk.person("Nein, vier", ms=600)
+        await talk.person("Und danach?", ms=600)
         await until(lambda: len(talk.outs) == 2)
 
     run(talk, script)
     assert talk.routes == ["agent", "echo", "agent"]
-    assert talk.said == ["Welcher Capo?", "Nein, vier"]
+    assert talk.said == ["Was steht an?", "Und danach?"]
+
+
+def test_the_last_words_of_a_sentence_are_compared_until_it_ends() -> None:
+    line = "Es sind noch vier Aufgaben."
+    talk = Talk({"Wie viele?": said_whole(line)})
+
+    async def script() -> None:
+        await talk.person("Wie viele?")
+        await until(lambda: bool(talk.outs))
+        end = talk.floor.until
+        assert talk.dialogue._route("4 Aufgaben", end - 0.3) == "echo"
+        assert talk.dialogue._route("5 Aufgaben", end - 0.3) == "agent"
+        assert talk.dialogue._route("4 Aufgaben", end + 0.1) == "agent"
+
+    run(talk, script)
 
 
 def test_stop_only_silences_and_asks_nobody() -> None:

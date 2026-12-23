@@ -244,18 +244,42 @@ def wants_quiet(text: str) -> bool:
     return bool(_QUIET.match(text))
 
 
+# the transcript may write "4" where the voice said "vier"
+_NUMBERS = (
+    ("null", "zero"),
+    ("ein", "eins", "eine", "einen", "einem", "einer", "one", "a", "an"),
+    ("zwei", "zwo", "two"),
+    ("drei", "three"),
+    ("vier", "four"),
+    ("fünf", "five"),
+    ("sechs", "six"),
+    ("sieben", "seven"),
+    ("acht", "eight"),
+    ("neun", "nine"),
+    ("zehn", "ten"),
+    ("elf", "eleven"),
+    ("zwölf", "twelve"),
+)
+_SAME = {word: str(n) for n, words in enumerate(_NUMBERS) for word in words} | {"kapo": "capo"}
+
+
+def _sounds(text: str) -> list[str]:
+    """The words of a text with one spelling for what sounds the same."""
+    return [_SAME.get(w, w) for w in _words(text)]
+
+
 def echo_of(text: str, spoken: list[str]) -> bool:
     """Whether a transcript is what the voice just said, heard back from the loudspeaker."""
-    said = _words(text)
+    said = _sounds(text)
     if len(said) < ECHO_WORDS:
         return False
-    own = set(_words(" ".join(spoken)))
+    own = set(_sounds(" ".join(spoken)))
     return sum(1 for w in said if w in own) / len(said) >= ECHO_SHARE
 
 
 def part_of(text: str, piece: str) -> bool:
     """Whether a transcript of one or two words stands like that in what the voice is saying."""
-    said, own = _words(text), _words(piece)
+    said, own = _sounds(text), _sounds(piece)
     n = len(said)
     return 0 < n < ECHO_WORDS and any(own[i : i + n] == said for i in range(len(own) - n + 1))
 
@@ -506,9 +530,8 @@ class CascadeDialogue:
         if began < until + ECHO_TAIL and echo_of(text, spoken):
             return "echo"
         over = began < until - OVERLAP_SLACK
-        # holding the player cuts an echo off after a word or two. Taken as the person's words, the
-        # voice would interrupt itself and ask itself for things (D15)
-        if over and speaker is not None and part_of(text, speaker.saying(began)):
+        # one or two words are compared with the sentence that is playing
+        if began < until and speaker is not None and part_of(text, speaker.saying(began)):
             return "echo"
         asked = bool(spoken) and spoken[-1].rstrip().endswith("?") and not thinking
         hums = all(w in _HUMS for w in _words(text))
