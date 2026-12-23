@@ -14,6 +14,14 @@ export interface TurnFiling {
   change_set_id: string | null;
 }
 
+/** An Akte that refers to a chat message as evidence; a message may stand in several. */
+export interface NotedIn {
+  message_id: number;
+  project_id: string;
+  title: string;
+  ablage: string | null;
+}
+
 export interface BoardCard {
   /** none for a proposed Akte that does not exist yet */
   id: string | null;

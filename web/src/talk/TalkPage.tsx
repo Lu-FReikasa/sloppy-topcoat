@@ -2,6 +2,7 @@ import { announceConversations } from "../chat/openChats";
 import { NEW_CHAT_EVENT } from "../chat/startChat";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -9,6 +10,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { overlayOf } from "../desktop/state";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
@@ -71,11 +73,15 @@ import { EvidenceMark } from "./EvidenceMark";
 import { IdleArt } from "./IdleArt";
 import { Figure, moodOf } from "../persona/Figure";
 import {
+  assistantFigure,
   figureOfPersona,
   useDefaultPersonaKey,
   useFigures,
 } from "../persona/figures";
+import { FigureSlotContext } from "../persona/slot";
+import { ChatNow } from "./ChatNow";
 import { MessageLine } from "./MessageLine";
+import { useLowRoom } from "./useLowRoom";
 import { wakeTimeoutNodes } from "../errors";
 import type { StreamError } from "../chat/state";
 import type { TFunction } from "i18next";
@@ -207,13 +213,18 @@ export function TalkPage({
 }: Props) {
   const { t, i18n } = useTranslation();
   const chat = useChat(api, newChatScope, application);
-  // the person's persona stands in the corner when a plug-in brings its figure (Clipper, #20);
-  // in the overlay it stands at the windows already, not twice
+  // the assistant's figure stands in the window's rail (persona/slot.ts), typed or spoken; without
+  // a rail the person's persona stands in the chat's corner when a plug-in brings its figure (#20),
+  // and in the overlay it is at the windows already
   const inOverlay = overlayOf(window.location.search);
-  const personaFigure = figureOfPersona(
-    useFigures(api),
-    useDefaultPersonaKey(api, !inOverlay),
-  );
+  const figureSlot = useContext(FigureSlotContext);
+  const figures = useFigures(api);
+  const personaKey = useDefaultPersonaKey(api, !inOverlay || figureSlot !== null);
+  const ownFigure = figureSlot
+    ? assistantFigure(figures, personaKey)
+    : inOverlay
+      ? null
+      : figureOfPersona(figures, personaKey);
   const {
     state,
     open,
@@ -242,6 +253,7 @@ export function TalkPage({
   const [showEarlier, setShowEarlier] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const room = useRef<HTMLElement>(null);
+  useLowRoom(room);
   useGrowingTextarea(input, draft, room);
   // the new chat being made for its first message: a second send (a key said while the typed one
   // is still on its way) waits for the same one instead of making another (#814)
@@ -411,7 +423,12 @@ export function TalkPage({
     const last = detail?.messages.find(
       (m) => m.role === "assistant" && m.status === "running",
     );
-    if (detail && last && !state.streams[detail.id]) attach(detail.id, last.id);
+    if (!detail || !last) return;
+    const known = state.streams[detail.id];
+    // a stream that ended without its answer (an error) stays: a later answer, as in a live talk,
+    // is followed all the same
+    const over = known?.meta && !known.running && known.meta.message_id !== last.id;
+    if (!known || over) attach(detail.id, last.id);
   }, [detail, state.streams, attach]);
 
   // a chat opened to ask about something ("ask about this" in the library, #339) brings its first
@@ -705,6 +722,18 @@ export function TalkPage({
   // issue 2.58: a message that got no answer (no node could take it) says so, after a reload or
   // a change of page too, and can be answered again (the hub's regenerate answers it)
   const unanswered = !running && lastShown?.role === "user";
+  const figure = ownFigure && (
+    <Figure
+      figure={ownFigure}
+      mood={moodOf({
+        running,
+        checking: (stream?.activity?.length ?? 0) > 0,
+        last: lastAnswer?.status,
+      })}
+      seed={messages.length}
+      {...(live.state !== "off" && !running ? voiceDoing(live) : {})}
+    />
+  );
   return (
     <section ref={room} className="talk" aria-label={t("talk.label")}>
       {(detail || fresh || headerActions) && (
@@ -909,16 +938,33 @@ export function TalkPage({
                   )}
                 </div>
               )}
-              {api && id && chips.has(m.id) && (
-                <TurnChip
+              {id && m.id > 0 && (
+                <MessageLine
                   api={api}
                   conversationId={id}
-                  filing={akten.filings.get(m.id)!}
-                  onChanged={akten.changed}
-                />
-              )}
-              {id && m.id > 0 && (
-                <MessageLine api={api} conversationId={id} message={m}>
+                  message={m}
+                  filed={
+                    api && akten.filings.get(m.id) ? (
+                      <TurnChip
+                        api={api}
+                        conversationId={id}
+                        filing={akten.filings.get(m.id)!}
+                        onChanged={akten.changed}
+                      />
+                    ) : undefined
+                  }
+                  showFiled={
+                    chips.has(m.id) && akten.filings.get(m.id)?.state !== "none"
+                  }
+                  noted={
+                    ownApp === "chat"
+                      ? {
+                          in: akten.noted.filter((n) => n.message_id === m.id),
+                          onChanged: akten.reload,
+                        }
+                      : undefined
+                  }
+                >
                   {m.role === "assistant" &&
                     m.status === "complete" &&
                     (m.kind ?? "say") === "say" && (
@@ -1177,18 +1223,8 @@ export function TalkPage({
             </button>
           )}
       </div>
-      {personaFigure && detail && !inOverlay && (
-        <Figure
-          figure={personaFigure}
-          mood={moodOf({
-            running,
-            checking: (stream?.activity?.length ?? 0) > 0,
-            last: lastAnswer?.status,
-          })}
-          seed={messages.length}
-          {...(live.state !== "off" && !running ? voiceDoing(live) : {})}
-        />
-      )}
+      {figureSlot ? figure && createPortal(figure, figureSlot) : detail && figure}
+      {ownApp === DEFAULT_APPLICATION && <ChatNow api={api} conversationId={id} />}
       <VoiceProblemLine voice={voice} />
       <LiveTalkLine live={live} />
       <ImageDraftStrip

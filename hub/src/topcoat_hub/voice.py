@@ -38,6 +38,7 @@ from topcoat_hub.inbox import Candidate, InboxStore
 from topcoat_hub.personas import PersonaStore
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import MAX_INPUT_BYTES, Caller, ToolError, ToolService
+from topcoat_hub.ui.store import PrefsStore
 from topcoat_hub.voice_agent import Floor, Handoff, Play
 from topcoat_hub.voice_cascade import CascadeDialogue, Wires, start_cascade
 from topcoat_hub.voice_dialogue import (
@@ -363,7 +364,8 @@ class VoiceService:
 
     async def voice_of(self, user_id: uuid.UUID, conversation_id: uuid.UUID | None) -> str | None:
         """The voice of the persona this conversation speaks with (else of the person's default
-        persona); ``None`` = the node's own voice. Only what this user may read (D20)."""
+        persona), else the one the person chose for themselves (ui.prefs); ``None`` =
+        the node's own voice. Only what this user may read (D20)."""
         async with self.sessionmaker() as db:
             personas = PersonaStore(db, user_id)
             persona = None
@@ -378,6 +380,8 @@ class VoiceService:
             if persona is None:
                 persona = await personas.default()
             name = (persona.defaults or {}).get("voice") if persona is not None else None
+            if not name:
+                name = (await PrefsStore(db, user_id).get())["voice"]
         return name if isinstance(name, str) and VOICE_NAME.match(name) else None
 
     # --- the live dialogue (#251) ---------------------------------------------------------------

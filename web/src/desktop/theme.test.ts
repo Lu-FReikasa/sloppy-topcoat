@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { torusFrame } from "./asciiTheme";
+import { torusFrame } from "../talk/torus";
 import {
   BUILTIN_THEMES,
   LAYOUT_KINDS,

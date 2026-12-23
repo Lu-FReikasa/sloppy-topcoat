@@ -531,6 +531,37 @@ def test_the_persona_of_the_chat_speaks_with_its_voice(client: TestClient, conne
     )
 
 
+def test_the_persons_own_choice_speaks_where_the_persona_has_no_voice(
+    client: TestClient, connect: Any
+) -> None:
+    node = voice_node(client, connect)
+    personas = [
+        client.post(
+            "/api/personas",
+            headers=AUTH,
+            json={"name": name, "components": {"free_text": "Du sprichst kurz."}},
+        ).json()["id"]
+        for name in ("Stumm", "Eigen")
+    ]
+    client.put(f"/api/personas/{personas[1]}", headers=AUTH, json={"voice": "pokka-de"})
+    client.put("/api/ui/prefs", headers=AUTH, json={"voice": "de_DE-thorsten"})
+    spoken = []
+    with opened(client) as ws:
+        ws.receive_json()
+        for persona in personas:
+            conv = client.post(
+                "/api/conversations", headers=AUTH, json={"persona_ref": persona}
+            ).json()["id"]
+            ws.send_text(
+                json.dumps({"type": "speak", "id": "s", "text": "Hallo.", "conversation_id": conv})
+            )
+            ws.receive_json()
+            ws.receive_bytes()
+            ws.receive_json()
+            spoken.append(node.capability_calls[-1]["input"].get("voice"))
+    assert spoken == ["de_DE-thorsten", "pokka-de"]
+
+
 def test_a_voice_changed_while_the_socket_is_open_speaks_the_next_answer(
     client: TestClient, connect: Any
 ) -> None:

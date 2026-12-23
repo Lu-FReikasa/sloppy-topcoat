@@ -1,54 +1,78 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IdleArt, frame } from "./IdleArt";
+import { IdleArt } from "./IdleArt";
+import { boxed, COLS, pickScene, ROWS, SCENES } from "./idleScenes";
 
-describe("the idle picture", () => {
+/** The same row of numbers every time. */
+function dice(seed = 7) {
+  let s = seed;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 2 ** 32;
+  };
+}
+
+function motion(less: boolean) {
+  window.matchMedia = ((q: string) => ({
+    matches: less,
+    media: q,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia;
+}
+
+describe("the pictures of an empty chat", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
-  it("has a fixed size and carries the mark and a blinking cursor", () => {
-    const a = frame(0).split("\n");
-    expect(a).toHaveLength(7);
-    expect(new Set(a.map((l) => l.length))).toEqual(new Set([44]));
-    expect(frame(0)).toContain("> tc_");
-    expect(frame(1)).toContain("> tc ");
-    expect(frame(1)).not.toContain("_");
+  it.each(SCENES.map((s) => [s.name, s] as const))("%s: every picture has the same size and fits its box", (_name, scene) => {
+    const film = scene.start(dice());
+    const pictures = Array.from({ length: 260 }, () => film());
+    for (const p of pictures) {
+      expect(p.length).toBeLessThanOrEqual(ROWS);
+      expect(Math.max(...p.map((l) => l.length))).toBeLessThanOrEqual(COLS);
+      const shown = boxed(p);
+      expect(shown).toHaveLength(ROWS);
+      expect(new Set(shown.map((l) => l.length))).toEqual(new Set([COLS]));
+      expect(shown.join("").trim()).not.toBe("");
+    }
+    expect(new Set(pictures.map((p) => p.join("\n"))).size).toBeGreaterThan(1);
   });
 
-  it("is the same for the same moment and drifts between moments", () => {
-    expect(frame(4)).toBe(frame(4));
-    expect(frame(4)).not.toBe(frame(6));
+  it("each chat gets another one than the chat before", () => {
+    const chance = dice(3);
+    let last: string | null = null;
+    const seen = new Set<string>();
+    for (let i = 0; i < 200; i += 1) {
+      const { name } = pickScene(last, chance);
+      expect(name).not.toBe(last);
+      seen.add(name);
+      last = name;
+    }
+    expect(seen.size).toBe(SCENES.length);
   });
 
   it("moves while nothing is going on and is hidden from screen readers", () => {
-    window.matchMedia = ((q: string) => ({
-      matches: false,
-      media: q,
-      addEventListener() {},
-      removeEventListener() {},
-    })) as unknown as typeof window.matchMedia;
-    render(<IdleArt />);
-    const first = screen.getByTestId("idle-art");
-    expect(first.getAttribute("aria-hidden")).toBe("true");
-    const before = first.textContent;
+    motion(false);
+    render(<IdleArt scene={SCENES[1]} />);
+    const art = screen.getByTestId("idle-art");
+    expect(art.getAttribute("aria-hidden")).toBe("true");
+    const before = art.textContent;
     act(() => {
       vi.advanceTimersByTime(1500);
     });
-    expect(screen.getByTestId("idle-art").textContent).not.toBe(before);
+    expect(art.textContent).not.toBe(before);
+    expect(art.textContent!.split("\n")).toHaveLength(ROWS);
   });
 
   it("stands still when the person asked for less motion", () => {
-    window.matchMedia = ((q: string) => ({
-      matches: true,
-      media: q,
-      addEventListener() {},
-      removeEventListener() {},
-    })) as unknown as typeof window.matchMedia;
-    render(<IdleArt />);
+    motion(true);
+    render(<IdleArt scene={SCENES[1]} />);
     const before = screen.getByTestId("idle-art").textContent;
+    expect(before).not.toBe("");
     act(() => {
       vi.advanceTimersByTime(5000);
     });
