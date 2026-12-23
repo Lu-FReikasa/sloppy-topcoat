@@ -4334,6 +4334,7 @@
   "wiki": {
     "title": "Handbuch",
     "empty": "Das Wiki hat noch keine Seiten. Ein Dokument einer Akte wird mit „Ins Wiki übernehmen“ zur Seite.",
+    "back": "Alle Seiten",
     "pick": "Links eine Seite wählen.",
     "tree": "Seiten",
     "version": "Version {{n}}",
@@ -4373,7 +4374,14 @@
     "expand": "{{folder}} öffnen",
     "collapse": "{{folder}} schließen",
     "failed": "Nicht gespeichert: {{error}}",
-    "folders": "Ordner"
+    "folders": "Ordner",
+    "app": {
+      "folder": "Die Oberfläche",
+      "open": "Dieses Fenster öffnen",
+      "comes": "Kommt mit Topcoat und passt zu der Version, die du benutzt.",
+      "admin": "Dieses Fenster sehen nur Admins.",
+      "undescribed": "Noch nicht beschrieben ({{count}})"
+    }
   },
   "client": {
     "mod": {

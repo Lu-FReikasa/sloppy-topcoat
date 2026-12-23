@@ -24,7 +24,7 @@ from topcoat_hub.agent_service import ORIGIN_BLOCK, AgentError, AgentService
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.background import current
 from topcoat_hub.config import Settings
-from topcoat_hub.inbox import Candidate, InboxStore
+from topcoat_hub.inbox import Candidate, InboxStore, akten_of
 from topcoat_hub.live import EventBus
 from topcoat_hub.models import AgentTask
 
@@ -128,7 +128,7 @@ class StuckTaskResumer:
         total = 0
         for user_id, tasks in stuck.items():
             user = CurrentUser(id=str(user_id), name="", role="user")
-            done: list[tuple[str, str]] = []  # (task id, title)
+            done: list[AgentTask] = []
             for task in tasks[
                 : current(self, "resume").limit("resume", self.settings.resume_stuck_max)
             ]:
@@ -139,7 +139,7 @@ class StuckTaskResumer:
                     if exc.code == "too_many_tasks":
                         break
                     continue
-                done.append((str(task.id), task.title or task.prompt[:60]))
+                done.append(task)
             if not done:
                 continue
             total += len(done)
@@ -149,12 +149,18 @@ class StuckTaskResumer:
         return total
 
     async def _tell(
-        self, user_id: uuid.UUID, node_id: str, node_name: str, tasks: list[tuple[str, str]]
+        self, user_id: uuid.UUID, node_id: str, node_name: str, tasks: list[AgentTask]
     ) -> None:
-        """A note in the inbox: what continues and why; it opens the first of the tasks."""
-        titles = [title for _, title in tasks]
+        """A note in the inbox: what continues and why; it opens the first of the tasks.
+        A task of a confidential Akte is told by the Akte's title only (D65)."""
         stamp = datetime.now(UTC).isoformat(timespec="seconds")
         async with self.sessionmaker() as db:
+            closed = {
+                task: akte.title
+                for task, akte in (await akten_of(db, user_id, tasks)).items()
+                if akte.confidential
+            }
+            titles = [closed.get(t.id) or t.title or t.prompt[:60] for t in tasks]
             await InboxStore(db, user_id).add(
                 Candidate(
                     kind="tasks_resumed",
@@ -164,7 +170,7 @@ class StuckTaskResumer:
                     + (f": {node_name} is online" if node_name else ""),
                     summary="; ".join(titles)[:500],
                     application="admin",
-                    ref={"module": "page.tasks", "props": {"id": tasks[0][0]}},
+                    ref={"module": "page.tasks", "props": {"id": str(tasks[0].id)}},
                 )
             )
             await db.commit()

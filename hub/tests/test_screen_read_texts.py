@@ -389,9 +389,10 @@ def test_a_document_of_the_ablage_brings_its_mark_into_the_wiki(
         assert _reads_wiki(client, "wiki.read", path=r.json()["path"]) is marked
 
 
+@pytest.mark.parametrize("pooled", [True, False])
 @pytest.mark.parametrize("marked", [True, False])
 def test_a_report_a_block_program_files_keeps_the_mark_of_its_run(
-    client: TestClient, marked: bool
+    client: TestClient, marked: bool, pooled: bool
 ) -> None:
     from types import SimpleNamespace
 
@@ -401,7 +402,14 @@ def test_a_report_a_block_program_files_keeps_the_mark_of_its_run(
     sm, person = client.app.state.sessionmaker, SimpleNamespace(uuid=DEV_ADMIN_ID)
     ports = HubBlockPorts(None, None, sm, None, person)  # type: ignore[arg-type]
     ports.screen_read = marked
-    filed = client.portal.call(ports.file_report, "What is new?", "# News\n\n## Result\n\nText.")
+
+    async def file() -> Any:
+        # with the parts' sources as one list (_file_pooled) or without
+        sources = (await ports.pool_sources(["one"], [[]]))[1] if pooled else None
+        text = "# News\n\n## Result\n\nText."
+        return await ports.file_report("What is new?", text, sources=sources)
+
+    filed = client.portal.call(file)
 
     async def look(db: Any) -> bool:
         report = await db.get(Report, uuid.UUID(filed))
@@ -526,7 +534,7 @@ def test_the_migration_adds_the_columns_and_takes_them_back(migrated_db: str) ->
 
     try:
         assert there() == [True, True]
-        command.downgrade(cfg, "ui10_seven_areas")
+        command.downgrade(cfg, "rp10_reports_asked")
         assert there() == [False, False]
     finally:
         command.upgrade(cfg, "head")
