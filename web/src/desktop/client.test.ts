@@ -180,6 +180,32 @@ describe("installOverlayMotion", () => {
     vi.useRealTimers();
   });
 
+  it("stays faded out when it is hidden while it still arrives, and arrives whole when shown right after", () => {
+    vi.useFakeTimers();
+    const c: { onShow?: () => void; leave?: () => void } = {};
+    (window as unknown as { topcoatClient: object }).topcoatClient = c;
+    const assign = vi.fn();
+    vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign } as Location);
+    const marks: (string | null)[] = [];
+    const stop = installOverlayMotion(() => 200, (m) => marks.push(m));
+    c.onShow!();
+    vi.advanceTimersByTime(100);
+    c.leave!();
+    // the end of the arrival (at 200 ms) must not take the leaving mark off
+    vi.advanceTimersByTime(199);
+    expect(marks).toEqual(["arriving", "leaving"]);
+    vi.advanceTimersByTime(1);
+    expect(assign).toHaveBeenCalledTimes(1);
+    // shown again before the clean-up after the hide: that must not cut the arrival short
+    c.onShow!();
+    vi.advanceTimersByTime(199);
+    expect(marks).toEqual(["arriving", "leaving", "arriving"]);
+    vi.advanceTimersByTime(1);
+    expect(marks.at(-1)).toBeNull();
+    stop();
+    vi.useRealTimers();
+  });
+
   it("goes at once when the theme does not animate it", () => {
     const c: { leave?: () => void } = {};
     (window as unknown as { topcoatClient: object }).topcoatClient = c;

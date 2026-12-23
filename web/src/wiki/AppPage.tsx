@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { ImageViewer } from "../chat/ChatImages";
@@ -62,14 +62,6 @@ export function AppPage({ api, view }: { api: ApiClient; view: string }) {
 
   const load = useCallback((p: HandbookPicture) => api.handbookPicture(view, p.name, language, p.version), [api, view, language]);
 
-  // in a narrow window the list of pages stands above the page, often a whole screen of it
-  const article = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const nav = article.current?.parentElement?.querySelector(".wiki-nav");
-    if (page && nav && article.current && article.current.getBoundingClientRect().top > nav.getBoundingClientRect().bottom)
-      article.current.scrollIntoView({ block: "start" });
-  }, [page]);
-
   if (error)
     return (
       <article className="wiki-doc">
@@ -86,7 +78,7 @@ export function AppPage({ api, view }: { api: ApiClient; view: string }) {
     );
   return (
     <>
-      <article ref={article} className="wiki-doc" data-testid="wiki-app">
+      <article className="wiki-doc" data-testid="wiki-app">
         <header className="wiki-head">
           <h1>{page.title}</h1>
           <p className="wiki-meta">

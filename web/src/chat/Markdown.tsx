@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import remarkGfm from "remark-gfm";
 import { ThemeCard, ThemeCardContext, parseTheme } from "./ThemeCard";
 import { HubImage } from "../library/HubImage";
+import { glideTo } from "../motion";
 import { useHighlight } from "./useHighlight";
 
 
@@ -199,7 +200,7 @@ function headingId(node: ReactNode): string {
 }
 
 function scrollTo(id: string) {
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  glideTo(document.getElementById(id));
 }
 
 /** A document (a wiki page): headings carry ids, `#cite-E3` is a small mark that jumps to its

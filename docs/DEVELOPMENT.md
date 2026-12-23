@@ -593,7 +593,8 @@ break its titles or keys, the stage's tools end inside the window and are not co
 English and German, phone and desktop widths) and `npm run akten-layout` (the Akten page with 84 entries,
 long titles, an open card and an offline node: the open entry's panel is wide enough to read, its card
 stays in sight, the view options cover no column, the arrow and the number of children share a line, the
-planning functions show only with the switch on; overlay and navigation shell, English and German,
+planning functions show only with the switch on, in the window's opening size every title of the tree has
+room; overlay and navigation shell, English and German,
 `SHOTS=<folder>` keeps the pictures). Together they take about three minutes. `playwright` is
 a devDependency, so `npm ci` installs it; the browser comes once with `npx playwright install chromium`
 (CI installs the headless shell with `--with-deps --only-shell`). `CHROMIUM=<path>` uses another
