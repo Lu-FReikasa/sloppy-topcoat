@@ -32,6 +32,7 @@ from topcoat_hub.gateway import is_context_full_error
 from topcoat_hub.models import AgentTask, Order, ProjectMandate, ProjectNode, User
 from topcoat_hub.project_base import INBOX_TITLES, Invalid, ProjectError, is_inbox
 from topcoat_hub.project_events import SYSTEM, Actor
+from topcoat_hub.project_messages import RETRIED_KEY
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.sheet_proposals import SHEET_ORDER
 
@@ -46,10 +47,6 @@ log = logging.getLogger(__name__)
 TASK_ENDED = ("done", "failed", "canceled")
 # the states of a request in which its employee no longer works on it: its order must not be open
 REQUEST_LEFT = ("waiting", "delivered", "accepted", "rejected", "failed", "stopped")
-
-# the request's stats key that remembers its retries: ``auto`` the task that failed on a full
-# context (once per request), ``manual`` the tasks the person tried again
-RETRIED_KEY = "retried"
 
 
 def from_secretary(request: ProjectNode) -> bool:

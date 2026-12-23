@@ -58,6 +58,10 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "failed": ("queued",),
 }
 
+# the request's stats key that remembers its retries: ``auto`` the task that failed on a full
+# context (once per request), ``manual`` the tasks the person tried again
+RETRIED_KEY = "retried"
+
 
 def chain_view(c: ProjectChain) -> dict[str, Any]:
     return {
