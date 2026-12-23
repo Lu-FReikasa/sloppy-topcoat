@@ -95,8 +95,8 @@
             "en": "Hold to talk",
             "de": "Gedrückt halten zum Sprechen"
           },
-          "en": "Records while you hold it (or Ctrl+Space). Letting go sends what you said at once, without showing it first; Esc drops it. The log only says that someone spoke.",
-          "de": "Nimmt auf, solange du die Taste (oder Strg+Leertaste) hältst. Beim Loslassen geht das Gesagte sofort ab, ohne dass du es vorher siehst; Esc verwirft es. Das Protokoll sagt nur, dass gesprochen wurde."
+          "en": "Records while you hold it (or Ctrl+Space). Letting go sends what you said at once, without showing it first; in the browser, Esc drops it. The log only says that someone spoke.",
+          "de": "Nimmt auf, solange du die Taste (oder Strg+Leertaste) hältst. Beim Loslassen geht das Gesagte sofort ab, ohne dass du es vorher siehst; im Browser verwirft Esc die Aufnahme. Das Protokoll sagt nur, dass gesprochen wurde."
         }
       ]
     }
