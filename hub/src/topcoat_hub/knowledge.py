@@ -27,6 +27,7 @@ from topcoat_hub import knowledge_rules as rules
 from topcoat_hub.background import current
 from topcoat_hub.config import Settings
 from topcoat_hub.core_mirror import Mirror
+from topcoat_hub.db import release
 from topcoat_hub.embedding import Embedder, EmbeddingError
 from topcoat_hub.knowledge_store import KnowledgeStore, utcnow
 from topcoat_hub.models import KnowledgeSource, Node
@@ -536,13 +537,16 @@ class KnowledgeService:
             return
         if source.node_id is None:
             raise KnowledgeError(409, "node_gone", "the node of this source was removed")
+        # every write of the store is a commit of its own, so the connection can go back before each
+        # wait for the node or the embedding model (#1032)
+        await release(store.db)
         listed, excluded = await self._list(owner, source)
+        mirrored = await self.mirror.known(owner, str(source.id)) if self.mirror else {}
         known = await store.files(source.id)
         await store.drop_files(
             source.id, [p for p in known if p not in {f["path"] for f in listed}]
         )
         blocked_total = 0
-        mirrored = await self.mirror.known(owner, str(source.id)) if self.mirror else {}
         mirror_files: dict[str, str] = {}
         unreadable: list[str] = []
         for f in listed:
@@ -565,6 +569,7 @@ class KnowledgeService:
             try:
                 if f["too_large"]:
                     raise FileRefused(413, "too_large", "the file is larger than 1 MiB")
+                await release(store.db)
                 text = await self._read(owner, source, f["path"])
             except FileRefused as exc:
                 # one file never stops the others; what an earlier run indexed of it stays
@@ -585,11 +590,13 @@ class KnowledgeService:
                 blocked_total += len(old.blocked)
                 continue
             # the directory is an index of the notes, not a note: its lines would only be noise
+            await release(store.db)
             rows, blocked = await self._chunk_rows(f["path"], text, skip=is_directory)
             blocked_total += len(blocked)
             await store.replace_file(
                 source.id, f["path"], f["size"], f["mtime"], digest, blocked, rows
             )
+        await release(store.db)
         await self._mirror(owner, source, mirror_files, mirrored, {f["path"] for f in listed})
         await self._reembed(store, source.id)
         files, chunks = await store.counts(source.id)
@@ -665,6 +672,7 @@ class KnowledgeService:
         todo = await store.unembedded(source_id, self._embedder.id)
         if not todo:
             return
+        await release(store.db)
         vectors = await self._embed([f"{h}\n{t}" for _, h, t in todo])
         if vectors is not None:
             await store.set_vectors(
