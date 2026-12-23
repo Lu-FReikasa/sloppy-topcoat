@@ -46,12 +46,17 @@ await writeFile(
  @keyframes pulse{from{transform:scale(1)}to{transform:scale(2)}}
 </style>
 <div id=root><button id=hover>Hover me</button> <button id=small>x</button><div id=spin></div></div>
-<script>fetch("/api/ui/bootstrap").then((r) => r.json()).then((b) => {
+<script src="/fixture.js"></script>`,
+);
+// a file of its own: the served pages carry the hub's policy, which runs no script inside the page (#956)
+await writeFile(
+  join(work, "web", "dist", "fixture.js"),
+  `fetch("/api/ui/bootstrap").then((r) => r.json()).then((b) => {
   const t = document.createElement("button");
   t.style.cssText = "width:120px;height:48px";
   t.textContent = "look " + b.prefs.look + " " + (b.themes ?? []).length;
   document.getElementById("root").append(t);
-});</script>`,
+});`,
 );
 
 const box = join(root, "box");
