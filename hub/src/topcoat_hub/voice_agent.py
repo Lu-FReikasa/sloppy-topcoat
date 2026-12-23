@@ -26,7 +26,8 @@ import logging
 import re
 import struct
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections import deque
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -55,6 +56,7 @@ BACKGROUND = {
 }
 READY = {"de": "Die Antwort von eben ist da.", "en": "The answer from before is ready."}
 DETAILS = {"de": "Den Rest findest du im Chat.", "en": "You find the rest in the chat."}
+PLAYED_KEPT = 64  # the pieces of a dialogue a transcript is compared with
 SUMMARY_PIECES = 2  # the sentences of a late answer that are spoken; the rest stays in the chat
 
 # What only the agent can answer (its tools, the person's data): matches "Was steht im Projekt
@@ -244,6 +246,14 @@ Play = Callable[[bytes, str, int], Awaitable[None]]  # WAV, text, seq -> to the 
 Later = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 
+Played = tuple[float, float, str]  # one piece at the client: (from, to, text)
+
+
+def around(times: Iterable[Played], at: float) -> list[Played]:
+    """The pieces that play around ``at`` (the client plays a little later than it is sent)."""
+    return [t for t in times if t[0] < at + 1.0 and t[1] > at - 0.5]
+
+
 class _Gone(Exception):
     """The dialogue ended before a late answer had the floor: it is told another way."""
 
@@ -255,6 +265,8 @@ class Floor:
 
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     until: float = 0.0  # monotonic clock
+    # what they sent and when it plays, for a player that is never held
+    played: deque[Played] = field(default_factory=lambda: deque(maxlen=PLAYED_KEPT))
 
 
 @dataclass
@@ -297,7 +309,7 @@ class Handoff:
     _parts: int = 0  # sentences of the answer spoken so far
     _cut: bool = False  # there were more than ``max_pieces``
     # when each piece plays at the client: (from, to, text)
-    _times: list[tuple[float, float, str]] = field(default_factory=list)
+    _times: list[Played] = field(default_factory=list)
 
     def _lang(self) -> str:
         return self.language if self.language in FILLER else "en"
@@ -310,10 +322,8 @@ class Handoff:
         return " ".join(text for start, end, text in self._times if (start + end) / 2 <= at)
 
     def saying(self, at: float) -> str:
-        """The pieces that play around ``at`` (the client plays a little later than it is sent)."""
-        return " ".join(
-            text for start, end, text in self._times if start < at + 1.0 and end > at - 0.5
-        )
+        """The pieces that play around ``at``."""
+        return " ".join(text for _, _, text in around(self._times, at))
 
     def shift(self, since: float, by: float) -> None:
         """The player stood still for ``by`` seconds from ``since`` on: the rest plays later."""
@@ -350,6 +360,7 @@ class Handoff:
         begins = max(self.played_until, self.floor.until, now)
         self.played_until = begins + wav_seconds(audio)
         self._times.append((begins, self.played_until, text))
+        self.floor.played.append((begins, self.played_until, text))
         self.floor.until = self.played_until
         if counts and self.first_word_ms is None:
             self.first_word_ms = int((now - started) * 1000)

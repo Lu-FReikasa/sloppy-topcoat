@@ -3,10 +3,19 @@ the person's utterance, against fakes. Real audio is UNVERIFIED on real hardware
 
 import asyncio
 import base64
+import json
 import struct
+import time
 import uuid
 from typing import Any
 
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.conftest import AUTH
+from tests.test_voice import agent_messages, live_messages, opened, voice_node
+from topcoat_hub.voice import wav
+from topcoat_hub.voice_cascade import heard_back
 from topcoat_hub.voice_dialogue import LiveDialogue, Segmenter
 
 RATE = 16000
@@ -213,3 +222,94 @@ def test_a_pause_in_mid_sentence_does_not_eat_the_hold_of_the_utterance() -> Non
     assert t.heard == [] and t.asked == ["Topcoat, was steht im Projekt Umzug?"]
     [u] = t.utterances()
     assert u["route"] == "agent" and u["haru_dropped"] == 1
+
+
+# --- a transcript and what the agent's voice was saying ------------------------------------------
+
+# "Capo drei wäre auch möglich." plays from 10 to 12, "Welcher Capo, 3 oder vier?" from 12 to 14
+PLAYED = [(10.0, 12.0, "Capo drei wäre auch möglich."), (12.0, 14.0, "Welcher Capo, 3 oder vier?")]
+
+
+@pytest.mark.parametrize(
+    ("text", "began", "ended"),
+    [
+        ("Capo drei", 10.2, 11.5),
+        ("Kapo 3", 10.2, 11.5),  # as a transcript may write it
+        ("kapo drei", 9.8, 11.2),  # the quiet before it belongs to the utterance
+        ("Kapo 3 wäre auch möglich", 10.0, 12.9),
+        ("möglich welcher kapo drei oder 4", 11.5, 14.9),  # over two sentences
+        ("oder 4", 13.5, 14.8),  # the last words, up to the end
+        ("Welcher Capo, drei oder vier", 14.2, 15.9),  # the client plays a little later
+    ],
+)
+def test_what_the_agents_voice_said_is_not_the_person(
+    text: str, began: float, ended: float
+) -> None:
+    assert heard_back(text, began, ended, PLAYED)
+
+
+@pytest.mark.parametrize(
+    ("text", "began", "ended"),
+    [
+        ("Capo 5", 10.2, 11.5),
+        ("Nein, vier", 12.5, 14.0),
+        ("Stopp, mach lieber Capo fünf", 11.0, 13.0),
+        ("Topcoat, welche Nodes laufen?", 11.0, 13.0),
+        ("Vier", 14.3, 15.5),  # the answer to the question
+        ("Kapo 3", 14.3, 15.5),
+        ("Ja", 14.2, 15.2),
+        ("Capo drei", 5.0, 6.3),  # before the voice said anything, read later
+        ("Setz Capo drei, möglich wäre das", 7.0, 9.9),
+        ("Capo drei wäre auch möglich", 20.0, 22.0),  # long after it
+    ],
+)
+def test_the_persons_words_stay_theirs(text: str, began: float, ended: float) -> None:
+    assert not heard_back(text, began, ended, PLAYED)
+    assert not heard_back(text, began, ended, [])
+
+
+def test_the_agents_own_words_ask_the_agent_nothing_and_the_person_still_does(
+    client: TestClient, connect: Any
+) -> None:
+    voice = client.app.state.voice  # type: ignore[attr-defined]
+    asked: list[str] = []
+
+    async def answer(user: Any, conv: Any, said: str) -> Any:
+        asked.append(said)
+        yield "done", {"content": "Wäre Capo drei recht?"}
+
+    voice.answer = answer
+    node = voice_node(client, connect, transcript="Topcoat, änder den Capo", dialogue=True)
+    # the sentence plays for 20 s; the model says something with every piece it hears
+    long = base64.b64encode(wav(b"\x00\x00" * 8000 * 20, 8000)).decode()
+    node.capability_answers["voice.speak"] = {"audio_base64": long, "format": "wav"}
+    node.dialogue_texts = ["Hm. "] * 20
+    conv = client.post("/api/conversations", headers=AUTH, json={}).json()
+    got: list[dict[str, Any]] = []
+
+    def says(ws: Any, text: str) -> dict[str, Any]:
+        node.capability_answers["voice.transcribe"] = {"text": text, "language": "de"}
+        ws.send_bytes(LOUD)
+        ws.send_bytes(QUIET)
+        while True:
+            got.extend(agent_messages(ws, "diag"))
+            if got[-1]["event"] == "utterance":
+                return got[-1]
+
+    with opened(client) as ws:
+        ws.receive_json()
+        live = {"type": "live", "id": "l1", "language": "de", "conversation_id": conv["id"]}
+        ws.send_text(json.dumps(live))
+        live_messages(ws, "live_ready")
+        assert says(ws, "Topcoat, änder den Capo")["route"] == "agent"
+        got.clear()
+        time.sleep(1.4)  # what is sent at once below lasts 1.3 s, all of it under the answer
+        heard = says(ws, "Kapo 3")
+        assert (heard["route"], heard["reason"]) == ("none", "echo")
+        # the model yields until the answer was played
+        assert heard["haru_passed"] == 0 and heard["haru_dropped"] > 0
+        assert not [m for m in got if m["type"] in ("live_audio", "said")]
+        assert says(ws, "und jetzt Kapo 5")["route"] == "agent"
+        ws.send_text(json.dumps({"type": "live_end", "id": "l1"}))
+        agent_messages(ws, "live_ended")
+    assert asked == ["Topcoat, änder den Capo", "und jetzt Kapo 5"]
