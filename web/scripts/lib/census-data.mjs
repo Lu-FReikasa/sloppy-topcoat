@@ -284,8 +284,16 @@ const HANDBOOK = Object.fromEntries(
     return [page.view, page];
   }),
 );
-const APP_VIEWS = new Map(JSON.parse(read("proto/ui/gui-map.json")).views.map((v) => [v.id, v]));
-const appWindow = (view, lang) => ({ view, title: APP_VIEWS.get(view)[lang], area: APP_VIEWS.get(view)[lang] });
+const GUI_MAP = JSON.parse(read("proto/ui/gui-map.json"));
+const APP_VIEWS = new Map(GUI_MAP.views.map((v) => [v.id, v]));
+/** The area a window stands in: that of its program, or of the window it opens from. */
+function areaOf(view, lang) {
+  const program = PROGRAMS.find((p) => p.modules.includes(view));
+  if (program) return GUI_MAP.areas[program.title_key][lang];
+  const { from } = APP_VIEWS.get(view);
+  return from ? areaOf(from, lang) : APP_VIEWS.get(view)[lang];
+}
+const appWindow = (view, lang) => ({ view, title: APP_VIEWS.get(view)[lang], area: areaOf(view, lang) });
 
 function handbookAnswer(path, lang) {
   if (path === "/api/handbook") return { pages: Object.keys(HANDBOOK).map((v) => appWindow(v, lang)) };

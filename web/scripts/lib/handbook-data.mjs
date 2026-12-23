@@ -1,6 +1,7 @@
 // What the pictures of the handbook pages show: an invented person's sheets, in the language of the
 // picture, and their documents (handbook-documents.mjs). Everything else comes from the pictures of
 // README.md (readme-data.mjs).
+import { fakeAnswer } from "./census-data.mjs";
 import { documentsIn } from "./handbook-documents.mjs";
 import { readmeAnswer } from "./readme-data.mjs";
 
@@ -76,5 +77,6 @@ const DATA = Object.fromEntries(["en", "de"].map((lang) => [lang, { ...sheetsIn(
 /** The answer to a GET of the GUI in one language. */
 export function handbookAnswer(path, { lang, look, desktop }) {
   if (path === "/api/me") return { ...readmeAnswer(path, { look, desktop }), language: lang };
+  if (path.startsWith("/api/handbook")) return fakeAnswer(path, { lang, look });
   return DATA[lang][path] ?? readmeAnswer(path, { look, desktop });
 }

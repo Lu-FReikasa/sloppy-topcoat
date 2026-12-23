@@ -51,8 +51,8 @@
             "en": "New name or place of the folder",
             "de": "Neuer Name oder Ort des Ordners"
           },
-          "en": "The folder's new name. A slash puts it into another folder, for example Home/Network. Enter saves; Esc or a click elsewhere leaves everything as it was.",
-          "de": "Der neue Name des Ordners. Ein Schrägstrich legt ihn in einen anderen Ordner, zum Beispiel Zuhause/Netzwerk. Enter speichert; mit Esc oder einem Klick daneben bleibt alles, wie es war."
+          "en": "The folder's new name with the folders above it: Home/Network is the folder Network in the folder Home. Enter saves; Esc or a click elsewhere leaves everything as it was.",
+          "de": "Der neue Name des Ordners samt den Ordnern darüber: Zuhause/Netzwerk ist der Ordner Netzwerk im Ordner Zuhause. Enter speichert; mit Esc oder einem Klick daneben bleibt alles, wie es war."
         }
       ]
     },

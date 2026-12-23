@@ -1,8 +1,8 @@
 {
   "view": "page.library",
   "about": {
-    "en": "The documents your work with Topcoat produced: the reports of researches and of tasks you handed over, what you have not read first. Each opens in a window of its own, where you check it, export it or take it into the handbook.",
-    "de": "Die Dokumente, die bei deiner Arbeit mit Topcoat entstanden sind: die Berichte von Recherchen und von Aufgaben, die du abgegeben hast, Ungelesenes zuerst. Jedes öffnet sich in einem eigenen Fenster; dort prüfst und exportierst du es oder übernimmst es ins Handbuch."
+    "en": "The documents your work with Topcoat produced: research reports and the reports of tasks you handed over, unread ones first. Each opens in a window of its own, where you read it and can take it into the handbook. A research report can also be checked, revised and exported there.",
+    "de": "Die Dokumente, die bei deiner Arbeit mit Topcoat entstanden sind: Recherche-Berichte und die Berichte von Aufgaben, die du abgegeben hast, Ungelesenes zuerst. Jedes öffnet sich in einem eigenen Fenster; dort liest du es und kannst es ins Handbuch übernehmen. Einen Recherche-Bericht kannst du dort auch prüfen, überarbeiten lassen und exportieren."
   },
   "picture": {
     "name": "list",
