@@ -76,11 +76,75 @@ func TestCopiesWithoutAnOwnerAreKept(t *testing.T) {
 		t.Fatalf("deleted %v", w.Deleted)
 	}
 	// SetOwner does not take over a directory that has an owner
-	if err := SetOwner(w.dir, secondNode); err != nil {
-		t.Fatal(err)
+	if known, err := SetOwner(w.dir, secondNode); err != nil || !known {
+		t.Fatal(known, err)
 	}
 	if owner, err := readOwner(w.dir); err != nil || owner != firstNode {
 		t.Fatal(owner, err)
+	}
+}
+
+// makeCopy makes a folder that looks like a clone of the workshop.
+func makeCopy(t *testing.T, path string) {
+	t.Helper()
+	cfg := writeIn(t, path, ".git", "config")
+	if err := os.WriteFile(cfg, []byte("[user]\n\temail = "+cloneEmail+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOnlyTheWorkshopsOwnFoldersAreCopies(t *testing.T) {
+	dir, elsewhere := t.TempDir(), t.TempDir()
+	if _, err := SetOwner(dir, firstNode); err != nil {
+		t.Fatal(err)
+	}
+	makeCopy(t, filepath.Join(dir, "app"))
+	makeCopy(t, filepath.Join(elsewhere, "moved"))
+	writeIn(t, dir, "worktree", ".git") // a worktree or submodule of a person: .git is a file
+	writeIn(t, dir, "notes.txt")
+	outside := writeIn(t, elsewhere, "moved", "work.txt")
+	inCopy := writeIn(t, elsewhere, "linked", "keep.txt")
+	want := []string{"app"}
+	if os.Symlink(filepath.Join(elsewhere, "moved"), filepath.Join(dir, "moved")) == nil { // Windows may refuse links
+		want = append(want, "moved")
+		if err := os.Symlink(filepath.Dir(inCopy), filepath.Join(dir, "app", "linked")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// an earlier start stopped after it had moved a copy aside
+	makeCopy(t, filepath.Join(dir, goneDir, "half"))
+
+	w := startAs(t, dir, secondNode)
+	if !slices.Equal(w.Deleted, want) || there(filepath.Join(dir, "app")) || there(filepath.Join(dir, "moved")) || there(filepath.Join(dir, goneDir)) {
+		t.Fatalf("deleted %v, want %v", w.Deleted, want)
+	}
+	for _, p := range []string{outside, inCopy, filepath.Join(dir, "worktree", ".git"), filepath.Join(dir, "notes.txt")} {
+		if !there(p) {
+			t.Errorf("%s went too", p)
+		}
+	}
+}
+
+// A repository may be called like the folder of the kept builds; then nothing is deleted.
+func TestACopyThatHoldsTheBuildsIsNotDeleted(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := SetOwner(dir, firstNode); err != nil {
+		t.Fatal(err)
+	}
+	makeCopy(t, filepath.Join(dir, "app"))
+	makeCopy(t, filepath.Join(dir, outDirName))
+	build := writeIn(t, dir, outDirName, "app", "1", "app.bin")
+	if _, err := New(Options{Dir: dir, NodeID: secondNode}); err == nil || !there(build) || !there(filepath.Join(dir, "app")) {
+		t.Fatalf("%v, build kept: %v", err, there(build))
+	}
+}
+
+func TestAForeignOwnerFileDeletesNothing(t *testing.T) {
+	dir := t.TempDir()
+	makeCopy(t, filepath.Join(dir, "app"))
+	writeIn(t, dir, ownerFile)
+	if _, err := New(Options{Dir: dir, NodeID: firstNode}); err == nil || !there(filepath.Join(dir, "app")) {
+		t.Fatal(err)
 	}
 }
 

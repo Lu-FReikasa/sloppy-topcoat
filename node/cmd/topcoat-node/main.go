@@ -219,14 +219,19 @@ func cmdPair(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// pairNode pairs, and when the node was paired before (--force) says what that does to the copies
-// of its workshop: they belong to the old pairing, and the node deletes them at its next start.
+// pairNode pairs and says what that does to the copies an earlier pairing left in the workshop: the
+// node deletes them at its next start. That is --force, or a data dir whose node.json is gone.
 func pairNode(ctx context.Context, out io.Writer, o pairing.Options) (store.Identity, error) {
 	copies := map[string][]string{}
-	if old, err := o.Dir.LoadIdentity(); err == nil && o.Force {
+	if o.Force || !o.Dir.HasIdentity() {
+		old, _ := o.Dir.LoadIdentity() // unreadable: the workshop's own note still counts
 		for _, dir := range workshopDirs(o.Dir) {
-			if err := workshop.SetOwner(dir, old.NodeID); err != nil {
+			known, err := workshop.SetOwner(dir, old.NodeID)
+			if err != nil {
 				return store.Identity{}, fmt.Errorf("the workshop %s: %w", dir, err)
+			}
+			if !known {
+				continue
 			}
 			names, err := workshop.Copies(dir)
 			if err != nil {

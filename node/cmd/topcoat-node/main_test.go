@@ -408,4 +408,11 @@ func TestPairAgainNamesTheWorkshopCopies(t *testing.T) {
 			t.Errorf("%s belongs to %q, %v", ws, b, err)
 		}
 	}
+	// without node.json no --force is needed, and the copies go all the same: they are named too
+	if err := os.Remove(filepath.Join(dir, store.IdentityFile)); err != nil {
+		t.Fatal(err)
+	}
+	if out := pair(); !strings.Contains(out, "earlier pairing: app\n") {
+		t.Errorf("the copies are not named in %s", out)
+	}
 }
