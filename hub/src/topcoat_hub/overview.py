@@ -379,11 +379,14 @@ async def kept_items(db: AsyncSession, user_id: uuid.UUID) -> list[InboxItem]:
 
 
 def without_deleted(items: Sequence[InboxItem], akten: dict[str, Project]) -> list[InboxItem]:
-    """The items without those of an Akte that is in the trash or deleted for good."""
+    """The items without those of an Akte that is in the trash or deleted for good. What still
+    waits for its own click stays: only that decides it."""
     return [
         i
         for i in items
-        if (key := _project_of(i)) is None or (key in akten and akten[key].trashed_at is None)
+        if (key := _project_of(i)) is None
+        or i.kind in DECIDED_AT_SOURCE
+        or (key in akten and akten[key].trashed_at is None)
     ]
 
 
@@ -405,7 +408,10 @@ def _closed(i: InboxItem, akte: Project | None) -> bool:
 
 def closed_view(i: InboxItem, akten: dict[str, Project]) -> dict[str, Any]:
     """:func:`inbox.item_view` for a list: one of a confidential Akte says the Akte's title only."""
-    akte = akten.get(_project_of(i) or "")
+    key = _project_of(i)
+    akte = akten.get(key or "")
+    if akte is None and key is not None:  # deleted for good, and the item still waits
+        return {**item_view(i), "summary": ""}
     if akte is None or not _closed(i, akte):
         return item_view(i)
     return {**item_view(i), "title": akte.title, "summary": ""}

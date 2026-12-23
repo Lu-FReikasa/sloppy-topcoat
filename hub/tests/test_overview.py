@@ -818,6 +818,41 @@ async def test_the_list_of_the_inbox_names_a_confidential_akte_and_nothing_of_it
     ]  # fmt: skip
 
 
+async def test_an_action_in_the_list_of_the_inbox_is_told_with_its_akte(
+    client: TestClient, store: ProjectStore
+) -> None:
+    sm = client.app.state.sessionmaker
+    project = await akte(store)
+    chat, turn = await _handed_on(client, status="canceled")
+    action = await _restart(client, await _task_of(client, turn))
+
+    def listed() -> dict[str, Any]:
+        [item] = client.get("/api/inbox", headers=AUTH).json()["items"]
+        assert item["kind"] == "proposal" and item["unresolved"]
+        return item
+
+    first = listed()
+    assert first["summary"] == "restarts web" and "akte" not in first["ref"]
+    post(client, f"/api/inbox/{first['id']}/open")  # read, but it still waits
+    await TurnFilings(sm).file(DEV_ADMIN_ID, chat, turn, project.id)
+    assert listed()["ref"]["akte"] == {"id": str(project.id), "title": "Heat pump"}
+    assert listed()["summary"] == "restarts web"
+    await _confide(client, project.id)
+    assert (listed()["title"], listed()["summary"]) == ("Heat pump", "")
+    assert not await inbox.sync(sm, DEV_ADMIN_ID, client.app.state.proposals)
+    # the filing goes with the chat, what the entry belongs to does not
+    assert client.delete(f"/api/conversations/{chat}", headers=AUTH).status_code == 204
+    assert (listed()["title"], listed()["summary"]) == ("Heat pump", "")
+    # it can still be decided, whatever happens to the Akte
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    assert (listed()["title"], listed()["summary"]) == ("Heat pump", "")
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
+    assert listed()["summary"] == ""
+    assert not await inbox.sync(sm, DEV_ADMIN_ID, client.app.state.proposals)
+    post(client, f"/api/agent/proposals/{action}/refuse")
+    assert client.get("/api/inbox", headers=AUTH).json()["items"] == []
+
+
 async def test_nothing_of_a_deleted_akte_waits(client: TestClient, store: ProjectStore) -> None:
     project = await akte(store)
     reminder = _in_akte(project, kind="project_reminder", title="Call the installer")
