@@ -1246,9 +1246,15 @@ class ProposalService:
         self, user_id: uuid.UUID, repo: str, branch: str, projects: Collection[uuid.UUID]
     ) -> bool:
         """Does a push of ``branch`` carry the screen-read mark (D131): the scratch copy holds
-        changes of a marked run, or one of ``projects`` (the order's, with its tasks) is marked?"""
-        if self.repos is not None and await self.repos.worktree_marked(user_id, repo, branch):
-            return True
+        changes of a marked run, or one of ``projects`` (the order's, with its tasks) is marked?
+        A local repository's push stays in the workshop (its origin is there, D76), like
+        ``repo.commit``: nothing leaves the network, so the mark does not matter for it."""
+        if self.repos is not None:
+            target = await self.repos.workshop_row(user_id, repo)
+            if target is not None and target.kind == "local":
+                return False
+            if await self.repos.worktree_marked(user_id, repo, branch):
+                return True
         if not projects:
             return False
         async with self.sessionmaker() as db:
