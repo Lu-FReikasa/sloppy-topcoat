@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
 	"topcoat/node/internal/llamacpp"
@@ -140,6 +141,34 @@ func TestWhisperRunsOncePerRequestAndReadsItsJSON(t *testing.T) {
 	}
 	if _, err := w.Transcribe(context.Background(), SilentWAV(100), "ggml-large", "", ""); !errors.Is(err, ErrUnknownModel) {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestWhisperRemovesWhatAKilledNodeLeft(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp) // Linux
+	t.Setenv("TMP", tmp)    // Windows
+	w, _, data := setup(t, func(_ context.Context, _ string, _ []string, dir string, _ []string, _ []byte) ([]byte, error) {
+		return nil, os.WriteFile(filepath.Join(dir, "out.json"), []byte(`{"transcription":[]}`), 0o600)
+	})
+	write(t, filepath.Join(data, "voice-models", "stt", "ggml-base.bin"), []byte("x"))
+	old := time.Now().Add(-time.Hour)
+	for name, age := range map[string]time.Time{"topcoat-stt-1": old, "topcoat-stt-2": time.Now(), "someone-else": old} {
+		write(t, filepath.Join(tmp, name, argsFile), []byte("--prompt\nattic\n"))
+		if err := os.Chtimes(filepath.Join(tmp, name), age, age); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.Transcribe(context.Background(), SilentWAV(100), "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(tmp)
+	var left []string
+	for _, e := range entries {
+		left = append(left, e.Name())
+	}
+	if !slices.Equal(left, []string{"someone-else", "topcoat-stt-2"}) { // -2 may be a request going on
+		t.Errorf("left %v", left)
 	}
 }
 
