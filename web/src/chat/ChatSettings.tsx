@@ -10,7 +10,6 @@ import {
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
-import { memoryHref } from "../route";
 import type { ChatSettings as Settings, Quality } from "../types";
 
 interface Props {
@@ -308,14 +307,9 @@ function MemorySection({ api, settings, onSaved }: SectionState) {
     <SettingsSection
       testId="settings-memory"
       anchor="memory-switch"
-      title={t("settings.memorySection")}
+      title={t("settingsApp.item.memory-switch")}
       scope="personal"
-      hint={
-        <>
-          {t("settings.memoryHint")}{" "}
-          <a href={memoryHref}>{t("settings.memoryLink")}</a>
-        </>
-      }
+      hint={t("settings.memoryHint")}
       dirty={enabled !== saved.memory_enabled}
       justSaved={justSaved}
       error={error}

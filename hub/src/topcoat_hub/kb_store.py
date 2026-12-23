@@ -38,7 +38,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import memory_filter
+from topcoat_hub import memory_filter, screen_reads
 from topcoat_hub.models import KbChange, KbPage, KbPageVersion
 
 KINDS = ("profile", "rule", "procedure", "decision")
@@ -260,11 +260,13 @@ def _vetted(text: str, name: str) -> Parsed:
 
 @dataclass
 class Edit:
-    """One page of a change: its new text, or its deletion."""
+    """One page of a change: its new text, or its deletion. ``screen_read``: whether the text
+    carries the screen-read mark (D131); None keeps what the page it replaces has."""
 
     name: str
     text: str | None = None
     delete: bool = False
+    screen_read: bool | None = None
 
 
 class KbStore:
@@ -401,8 +403,12 @@ class KbStore:
         change = KbChange(user_id=self.user_id, author=author, kind=kind, reason=reason)
         self.db.add(change)
         await self.db.flush()
+        given = {(e.name or "").strip().lower(): e.screen_read for e in edits}
         for current, parsed, name in planned:
-            await self._write(change.id, current, parsed, name)
+            marked = given.get(name)
+            if marked is None:
+                marked = await self._marked(current)
+            await self._write(change.id, current, parsed, name, marked)
         await self.db.flush()
         return change, warnings
 
@@ -442,8 +448,21 @@ class KbStore:
         warnings += await self._alias_clashes([p for _, p, _ in planned if p is not None])
         return planned, warnings
 
+    async def _marked(self, page: KbPage | None) -> bool:
+        """Does the live page carry the screen-read mark (D131)? A page written anew after its
+        deletion starts without the old text."""
+        if page is None or page.deleted:
+            return False
+        version = await self._version(page.id, page.version)
+        return version is not None and version.screen_read
+
     async def _write(
-        self, change_id: int, current: KbPage | None, parsed: Parsed | None, name: str
+        self,
+        change_id: int,
+        current: KbPage | None,
+        parsed: Parsed | None,
+        name: str,
+        marked: bool,
     ) -> None:
         """One page of a change: its new version (or its deletion) and the row as it stands."""
         now = datetime.now(UTC)
@@ -460,6 +479,7 @@ class KbStore:
                     number=current.version,
                     content="",
                     deleted=True,
+                    screen_read=marked,
                 )
             )
             return
@@ -473,7 +493,11 @@ class KbStore:
         await self.db.flush()
         self.db.add(
             KbPageVersion(
-                page_id=current.id, change_id=change_id, number=current.version, content=parsed.text
+                page_id=current.id,
+                change_id=change_id,
+                number=current.version,
+                content=parsed.text,
+                screen_read=marked,
             )
         )
 
@@ -536,7 +560,7 @@ class KbStore:
                 if page is not None and not page.deleted:
                     edits.append(Edit(name=name, delete=True))
             else:
-                edits.append(Edit(name=name, text=version.content))
+                edits.append(Edit(name=name, text=version.content, screen_read=version.screen_read))
         if not edits:
             return None, []
         return await self.apply(
@@ -551,10 +575,14 @@ class KbStore:
     async def core(self) -> str:
         """The standing context of Administration (D145), built from the pages without a model:
         every host and service in one line, the dependencies, the system-wide rules. Small by
-        design; whatever does not fit is named, not cut silently."""
-        pages = await self.pages()
-        if not pages:
+        design; whatever does not fit is named, not cut silently. A page with the screen-read
+        mark (D131) is only named: a run that needs it reads it by name, and carries the mark from
+        then on; the core alone marks no run."""
+        everything = await self.pages()
+        if not everything:
             return ""
+        marked = await screen_reads.kb_marked(self.db, self.user_id, [p.name for p in everything])
+        pages = [p for p in everything if p.name not in marked]
         out = ["Infrastructure (knowledge base; a profile holds the details, read it by name):"]
         for p in pages:
             if p.kind != "profile":
@@ -566,15 +594,21 @@ class KbStore:
                 line += f"; depends on {', '.join(p.depends_on)}"
             line += f"; verified {p.verified_on or '-'} {p.verified_how}"
             out.append(line)
-        rules = [p for p in pages if p.kind == "rule"]
+        rules = [p for p in everything if p.kind == "rule"]
         if rules:
             out.append("Rules that hold everywhere:")
             for p in rules:
+                if p.name in marked:
+                    out.append(f"- {p.name}: read this rule by name before you act")
+                    continue
                 body = _first_paragraph(p.content)
                 out.append(f"- {p.title}" + (f": {body}" if body else ""))
         others = [p.name for p in pages if p.kind in ("procedure", "decision")]
         if others:
             out.append("Procedures and decisions (read by name): " + ", ".join(others))
+        more = [p.name for p in everything if p.name in marked and p.kind != "rule"]
+        if more:
+            out.append("More pages (read by name): " + ", ".join(more))
         text = "\n".join(out)
         if len(text) > CORE_MAX_CHARS:
             cut = text[:CORE_MAX_CHARS].rsplit("\n", 1)[0]

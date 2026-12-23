@@ -2738,8 +2738,9 @@ def _settled_route(turn: Turn, decision: secretary.Route | None) -> secretary.Ro
         )
     if decision is not None and decision.action == "hand_on" and not decision.topic:
         decision = replace(decision, topic=project_issues.title_of(text))
-    if named is None and gui_question.asks_gui(text):
-        # "Wie benenne ich einen Node um?" asks for the way, it is no order to Administration
+    if named is None and (gui_question.asks_gui(text) or gui_question.asks_state(text)):
+        # "Wie benenne ich einen Node um?" asks for the way, it is no order to Administration;
+        # "Welche Nodes sind online?" is one look at what the hub holds
         return replace(decision or secretary.Route("answer"), action="look")
     if named is None:
         plain = decision is not None and decision.action == "answer" and not decision.changes
@@ -2981,6 +2982,13 @@ async def _brief_material(
             await state.agents.cancel(user.uuid, task.id)
     async with state.sessionmaker() as db:
         evidence = list(await AgentStore(db, user.uuid).evidence(task.id))
+        if await screen_reads.task_marked(db, user.uuid, task.id):
+            # what it read goes into the order and into this answer: the answer carries the mark
+            # (D131), and through the conversation the order that is handed on next
+            await ChatStore(db, user.uuid).update_message(
+                turn.conversation_id, turn.message_id or 0, screen_read=True
+            )
+            await db.commit()
     summary = str((done.diagnosis or {}).get("summary") or done.summary or "").strip()
     lines = [f"{e.ref}: {e.excerpt[:BRIEF_EVIDENCE_CHARS]}" for e in evidence if e.excerpt]
     return "\n\n".join(p for p in (summary, "\n".join(lines)) if p)
@@ -3518,6 +3526,8 @@ def _focus_notes(turn: Turn) -> str:
     if (groups is None or "topcoat" in groups) and gui_question.asks_gui(turn.last_user_text):
         # not in Development, whose "where is the button" is about code and which has no guide
         notes = [gui_question.FOCUS]
+    elif (groups is None or "topcoat" in groups) and gui_question.asks_state(turn.last_user_text):
+        notes = [gui_question.STATE_FOCUS]
     if turn.release_asked:
         # also a check the hub starts with a fixed order (the question names one machine)
         notes.append(chat_tools.RELEASE_FOCUS)

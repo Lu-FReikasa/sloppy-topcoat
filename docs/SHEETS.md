@@ -18,7 +18,7 @@ its id.
 | table | what it holds |
 |---|---|
 | `sheets` | one sheet: `title`, `artist`, `instrument` (`guitar` / `piano`), `key`, `capo` (0-12), `capo_view`, `view_transpose` (-11..11), `version_note`, `chordpro` (the stored text), `version` (the number of that text in its history), `deleted_at` (set: in the trash), `sources` (what a research found, each as ChordPro of its own), `report_id` (the research report in the Ablage) |
-| `sheet_versions` | the history: every text a sheet had (`number`, `title`, `artist`, `key`, `capo`, `version_note`, `chordpro`), with `author`, `reason`, `at`, `restored_from`, and the `conversation_id`, `message_id` and `proposal_id` it came from |
+| `sheet_versions` | the history: every text a sheet had (`number`, `title`, `artist`, `key`, `capo`, `version_note`, `chordpro`), with `author`, `reason`, `at`, `restored_from`, the `conversation_id`, `message_id` and `proposal_id` it came from, and `screen_read` (the text carries the screen-read mark, [D131](decisions/D131.md); a change of it keeps the mark, a restore takes that of the version it brings back) |
 | `sheet_scopes` | the person's standing scope for sheet changes ([D150](decisions/D150.md)): `covers` (1 or 2: the cases its card named), `created_at`, `expires_at`, `revoked_at`, `uses`, `last_used_at`; at most one that is not revoked |
 | `setlists` | the order of songs for one evening: `name` |
 | `setlist_items` | one song of a setlist, in `position` order: `sheet_id`, `newest` |

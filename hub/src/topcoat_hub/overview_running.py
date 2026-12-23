@@ -85,14 +85,14 @@ async def _places(
 
 
 def _in_akte(entry: Running, node: ProjectNode | None, project: Project, lang: str) -> None:
-    entry.akte = {"id": str(project.id), "title": project.title}
+    entry.akte = {"id": str(project.id), "title": titles.akte(project, lang)}
     if node is not None:
         entry.open = {
             "module": "page.project",
             "props": {"project": str(project.id), "node": str(node.id)},
         }
     if project.confidential:  # its title only (D65)
-        entry.title = titles.confidential_run(project.title, lang)
+        entry.title = titles.confidential_run(titles.akte(project, lang), lang)
 
 
 def _follow(entry: Running, queues: Queues) -> None:
@@ -167,12 +167,12 @@ async def _orders(
 def _of_order(entry: Running, order: Order, akte: Project | None, lang: str) -> None:
     """An order is named after what the person asked for and leads back to its chat."""
     entry.title = titles.run(order.topic, entry.application, lang)
-    entry.akte = {"id": str(akte.id), "title": akte.title} if akte else None
+    entry.akte = {"id": str(akte.id), "title": titles.akte(akte, lang)} if akte else None
     if order.conversation_id is not None:
         entry.origin = "chat"
         entry.open = {"module": "page.chat", "props": {"id": str(order.conversation_id)}}
     if akte is not None and akte.confidential:  # its title only (D65)
-        entry.title = titles.confidential_run(akte.title, lang)
+        entry.title = titles.confidential_run(titles.akte(akte, lang), lang)
 
 
 async def _task_rows(db: AsyncSession, user_id: uuid.UUID) -> list[AgentTask]:

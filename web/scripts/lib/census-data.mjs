@@ -293,9 +293,10 @@ function handbookAnswer(path, lang) {
   if (!page) return undefined;
   const said = (text) => text.replaceAll("{{assistantName}}", lang === "de" ? "Assistent" : "Assistant").replace(/\{\{\w+\}\}/g, "…");
   return {
-    ...appWindow(page.view, lang), link: APP_VIEWS.get(page.view).link, admin: false, about: said(page.about[lang]), undescribed: [],
+    ...appWindow(page.view, lang), link: APP_VIEWS.get(page.view).link, admin: false, about: said(page.about[lang]), picture: null, undescribed: [],
     groups: page.groups.map((g) => ({
       title: said(g.title[lang]),
+      picture: null,
       controls: g.controls.map((c) => ({ key: c.key, name: said(c.label[lang]), text: said(c[lang]) })),
     })),
   };
