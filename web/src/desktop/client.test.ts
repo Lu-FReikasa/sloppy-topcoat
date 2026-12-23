@@ -168,15 +168,41 @@ describe("installOverlayMotion", () => {
     expect(marks.at(-1)).toBe("leaving");
     expect(assign).not.toHaveBeenCalled();
     vi.advanceTimersByTime(200);
+    // the empty page is painted first, then the window is hidden
+    expect(marks.at(-1)).toBe("gone");
+    expect(assign).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(50);
     expect(assign).toHaveBeenCalledTimes(1);
     expect(String(assign.mock.calls[0]![0])).toContain("client=hide");
-    // a moment after the hide the class is gone: an older client that never calls onShow
-    // cannot show an overlay that stayed faded out
+    // hidden for long: the window's last frame stays empty until the next arrival starts
+    vi.advanceTimersByTime(60_000);
+    expect(marks.at(-1)).toBe("gone");
+    c.onShow!();
+    expect(marks.at(-1)).toBe("arriving");
     vi.advanceTimersByTime(200);
     expect(marks.at(-1)).toBeNull();
     noEsc();
     stop();
     expect(c.leave).toBeUndefined();
+    vi.useRealTimers();
+  });
+
+  it("leaves an empty frame when the client hides it, and never stays empty", () => {
+    vi.useFakeTimers();
+    const c: { onShow?: () => void; conceal?: () => void } = {};
+    (window as unknown as { topcoatClient: object }).topcoatClient = c;
+    const marks: (string | null)[] = [];
+    const stop = installOverlayMotion(() => 200, (m) => marks.push(m));
+    c.onShow!();
+    c.conceal!(); // another program took the focus while the arrival still played
+    vi.advanceTimersByTime(1000);
+    expect(marks.at(-1)).toBe("gone");
+    // a client that does not say that it showed the window
+    window.dispatchEvent(new Event("focus"));
+    vi.advanceTimersByTime(400);
+    expect(marks.at(-1)).toBeNull();
+    stop();
+    expect(c.conceal).toBeUndefined();
     vi.useRealTimers();
   });
 
