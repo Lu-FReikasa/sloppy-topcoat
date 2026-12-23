@@ -951,6 +951,8 @@ class AgentService:
             self._hooks.pop(task_id, None)
             if self.gateway is not None:  # its model may be unloaded again (A2-06)
                 self.gateway.release_lease(task_id)
+                if (resolver := getattr(self.gateway, "resolver", None)) is not None:
+                    resolver.run_ended(task_id)
 
 
 def _resumable(task: AgentTask) -> bool:

@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { hubEvents, type HubEvents } from "../data/hubEvents";
-import { aktenChanged, turnFiledIn, type BoardCard, type TurnFiling } from "./types";
+import { requestOpen } from "../layout/intent";
+import { aktenChanged, turnFiledIn, type BoardCard, type NotedIn, type TurnFiling } from "./types";
 
 /** The filings of one conversation by message id; reads again when ``version`` changes (a new
  *  answer finished) and when the hub filed a turn of it on its own. */
@@ -16,6 +17,8 @@ export function useTurnFilings(
   events: HubEvents = hubEvents,
 ): {
   filings: Map<number, TurnFiling>;
+  /** the Akten that refer to a message of this conversation */
+  noted: readonly NotedIn[];
   changed: (filing: TurnFiling) => void;
   reload: () => void;
 } {
@@ -23,6 +26,7 @@ export function useTurnFilings(
   const [read, setRead] = useState<{
     of: string;
     filings: Map<number, TurnFiling>;
+    noted: readonly NotedIn[];
   } | null>(null);
   const [kick, setKick] = useState(0);
   useEffect(() => {
@@ -35,6 +39,7 @@ export function useTurnFilings(
           setRead({
             of: conversationId,
             filings: new Map(r.filings.map((f) => [f.message_id, f])),
+            noted: r.noted ?? [],
           });
       } catch {
         // no chips is the old chat, not an error the person must read
@@ -68,12 +73,14 @@ export function useTurnFilings(
     setKick((k) => k + 1);
     aktenChanged();
   }, []);
-  const filings =
-    api && conversationId && read?.of === conversationId ? read.filings : NONE;
-  return { filings, changed, reload };
+  const own = api && conversationId && read?.of === conversationId ? read : NONE;
+  return { filings: own.filings, noted: own.noted, changed, reload };
 }
 
-const NONE: Map<number, TurnFiling> = new Map();
+const NONE: { filings: Map<number, TurnFiling>; noted: readonly NotedIn[] } = {
+  filings: new Map(),
+  noted: [],
+};
 
 /** The answers that show where they are filed: the newest one, and each one where the
  *  conversation moved to another place. The same line under every answer said nothing new.
@@ -285,6 +292,75 @@ export function TurnChip({
       )}
       {error}
     </div>
+  );
+}
+
+/** Which Akten refer to a message, and the way to have one more do so. The message belongs to none
+ *  of them: it is evidence that several can point at. */
+export function MessageNoted({
+  api,
+  conversationId,
+  messageId,
+  noted,
+  onChanged,
+}: {
+  api: ApiClient;
+  conversationId: string;
+  messageId: number;
+  noted: readonly NotedIn[];
+  onChanged: () => void;
+}) {
+  const { t } = useTranslation();
+  const [picking, setPicking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const note = async (projectId: string, on: boolean): Promise<void> => {
+    setFailed(false);
+    try {
+      await api.noteMessage(conversationId, messageId, projectId, on);
+      setPicking(false);
+      onChanged();
+    } catch {
+      setFailed(true);
+    }
+  };
+  return (
+    <span className="message-noted">
+      {noted.map((n) => (
+        <span key={n.project_id} className="message-noted-in">
+          <button
+            type="button"
+            onClick={() => requestOpen({ module: "page.project", props: { project: n.project_id } })}
+          >
+            {n.title}
+          </button>
+          <button
+            type="button"
+            aria-label={t("akten.unnote", { title: n.title })}
+            title={t("akten.unnote", { title: n.title })}
+            onClick={() => void note(n.project_id, false)}
+          >
+            ×
+          </button>
+        </span>
+      ))}
+      {picking ? (
+        <Picker
+          api={api}
+          current={null}
+          onPick={(id) => id && void note(id, true)}
+          onCancel={() => setPicking(false)}
+        />
+      ) : (
+        <button type="button" onClick={() => setPicking(true)}>
+          {t("akten.note")}
+        </button>
+      )}
+      {failed && (
+        <span className="akten-failed" role="alert">
+          {t("akten.failed")}
+        </span>
+      )}
+    </span>
   );
 }
 

@@ -11,6 +11,7 @@
 
 import { clipperCss } from "./asciiClipper";
 import { dinoCss } from "./asciiDino";
+import { TORUS, torusFrame } from "../talk/torus";
 
 const ESCAPE = /[\\"]/g;
 
@@ -36,36 +37,6 @@ function film(name: string, frames: readonly string[], hold = 0): string {
 }
 
 // ---------- the torus ----------
-
-const SHADES = ".,-~:;=!*#$@";
-const TORUS = { cols: 34, rows: 16, frames: 26 } as const;
-
-/** One picture of a lit, turning torus (the idea of Andy Sloane's donut.c, written anew): points on
- *  the surface are turned, projected, and the nearest one of each cell gives its shade. */
-export function torusFrame(turn: number): string[] {
-  const { cols, rows } = TORUS;
-  const cells = Array.from({ length: rows }, () => Array<string>(cols).fill(" "));
-  const depth = Array.from({ length: rows }, () => Array<number>(cols).fill(0));
-  const [sa, ca, sb, cb] = [Math.sin(turn), Math.cos(turn), Math.sin(turn), Math.cos(turn)];
-  const TUBE = 48;
-  const RING = 110;
-  for (let j = 0; j < TUBE; j += 1) {
-    const [st, ct] = [Math.sin((j / TUBE) * 2 * Math.PI), Math.cos((j / TUBE) * 2 * Math.PI)];
-    for (let i = 0; i < RING; i += 1) {
-      const [sp, cp] = [Math.sin((i / RING) * 2 * Math.PI), Math.cos((i / RING) * 2 * Math.PI)];
-      const ring = ct + 2;
-      const near = 1 / (sp * ring * sa + st * ca + 5);
-      const lift = sp * ring * ca - st * sa;
-      const x = Math.floor(cols / 2 + cols * 0.62 * near * (cp * ring * cb - lift * sb));
-      const y = Math.floor(rows / 2 + rows * 0.65 * near * (cp * ring * sb + lift * cb));
-      if (x < 0 || x >= cols || y < 0 || y >= rows || near <= depth[y]![x]!) continue;
-      const light = (st * sa - sp * ct * ca) * cb - sp * ct * sa - st * ca - cp * ct * sb;
-      depth[y]![x] = near;
-      cells[y]![x] = SHADES[Math.max(0, Math.min(SHADES.length - 1, Math.floor(light * 8)))]!;
-    }
-  }
-  return cells.map((row) => row.join(""));
-}
 
 const torus = Array.from({ length: TORUS.frames }, (_, i) => cssText(torusFrame((i / TORUS.frames) * 2 * Math.PI)));
 
@@ -208,9 +179,8 @@ details[open] > summary::marker { content: "- "; }
 .open-chats-run { width: auto; height: auto; background: none; animation: none; }
 .open-chats-run::before { content: "|" / ""; color: var(--accent); animation: ascii-turn 0.6s step-end infinite; }
 
-/* an empty chat: the torus in the place of the page's small picture */
-.idle-art { font-size: 0; }
-.idle-art::before { content: ${torus[4]}; display: block; width: ${TORUS.cols}ch; margin: 0 auto; text-align: left; font-size: 14px; line-height: 1.1; color: var(--accent); animation: ascii-torus 4.2s step-end infinite; }
+/* an empty chat: its picture is drawn with characters already (IdleArt.tsx) */
+.idle-art { font-size: 14px; color: var(--accent); opacity: 1; }
 
 /* the desktop: two depths of rain behind the windows */
 .dt-stage { background: var(--bg); }
@@ -261,7 +231,7 @@ details[open] > summary::marker { content: "- "; }
 /* the views of a program */
 .dt-nav, .dt-program-body > .open-chats { background: none; border-right-style: dashed; }
 .dt-program-body > .open-chats { border-top-style: dashed; }
-@container program (max-width: 640px) { .dt-nav, .dt-program-body > .open-chats { border-bottom-style: dashed; } .idle-art::before { font-size: 9px; } }
+@container program (max-width: 640px) { .dt-nav, .dt-program-body > .open-chats { border-bottom-style: dashed; } }
 .dt-nav button { border: 0; padding-left: 0.5ch; }
 .dt-nav button::before { content: "  " / ""; white-space: pre; }
 .dt-nav button::after, .ws-nav-views button::before, .ws-nav-views button::after { content: none; }
@@ -309,6 +279,14 @@ details[open] > summary::marker { content: "- "; }
 
 /* meters: [####....] */
 .usage-track, .activity-progress { height: 12px; background: linear-gradient(90deg, transparent 3px, var(--border) 3px 5px, transparent 5px) 0 9px / 8px 2px repeat-x; }
+.chat-now { border-top-style: dashed; }
+.chat-now-machine i { width: auto; height: auto; background: none; box-shadow: none; animation: none; font-style: normal; color: var(--ok); }
+.chat-now-machine i::before { content: "(*)" / ""; }
+.chat-now-machine.is-off i { color: inherit; }
+.chat-now-machine.is-off i::before { content: "( )" / ""; }
+.chat-now-machine.is-busy i { color: var(--accent); }
+.chat-now-machine.is-busy i::before { content: "[-]" / ""; animation: ascii-spin 0.6s step-end infinite; }
+.chat-now-bar { height: 12px; border-radius: 0; mask: ${HASH} 0 0 / 8px 12px repeat-x; }
 .usage-fill, .activity-progress > span { mask: ${HASH} 0 0 / 8px 12px repeat-x; }
 
 .card { ${frame("var(--border)", "var(--surface)", 6)} border: 0; }
@@ -357,6 +335,10 @@ ${CLIPPER}::after {
 .clipper-ticket { left: auto; right: 0; top: 0; padding: 0 1ch; background: var(--bg); color: var(--text); border: 1px dashed var(--warn); box-shadow: none; transform: none; }
 .clipper-line i { width: auto; height: auto; border: 0; font-style: normal; }
 .clipper-line i::before { content: "@" / ""; }
+/* in the rail of a chat he is a little smaller */
+.dt-figure ${CLIPPER} { font-size: 6px; }
+.dt-root .dt-figure ${DRAWN}.clipper { display: grid; padding: 0; }
+.dt-figure { border-right-style: dashed; background: none; }
 /* at a window he sits on the edge of the message box, not over its buttons */
 .clipper-talk.is-perch .clipper-talk-figure { bottom: 122px; background: var(--bg); }
 .clipper-perch { right: 190px; bottom: 126px; max-height: calc(100% - 136px); }
