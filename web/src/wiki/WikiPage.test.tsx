@@ -216,19 +216,19 @@ describe("WikiPage", () => {
     expect(saved?.body).toEqual({ folder: "B Hub/Neu", title: PAGE.title, categories: ["Betrieb"] });
   });
 
-  const SHEETS = { view: "page.sheets", title: "Sheets", area: "Sheets" };
-  const APP = { "GET /api/handbook?language=de": { pages: [SHEETS, { view: "page.node", title: "Node", area: "Homelab" }] } };
+  const SHEETS = { view: "page.sheets", title: "Sheets", area: "Sheets", open: null };
+  const APP = { "GET /api/handbook?language=de": { pages: [SHEETS, { view: "page.node", title: "Node", area: "Homelab", open: 3 }] } };
 
   it("keeps the pages of the GUI in a folder that is searched but not renamed, also without own pages", async () => {
     show({ ...APP, "GET /api/wiki/pages": { sections: [] } });
     const tree = await screen.findByRole("tree");
     const link = within(tree).getByRole("link", { name: "Sheets" });
     expect(link.getAttribute("href")).toBe("#/wiki/app%3Apage.sheets");
-    expect(within(tree).getByRole("link", { name: "Homelab › Node" })).toBeTruthy();
+    expect(within(tree).getByRole("link", { name: /^Homelab › Node/ })).toBeTruthy();
     expect(within(tree).queryByRole("button", { name: /umbenennen/ })).toBeNull();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "homelab" } });
     expect(within(tree).queryByRole("link", { name: "Sheets" })).toBeNull();
-    expect(within(tree).getByRole("link", { name: "Homelab › Node" })).toBeTruthy();
+    expect(within(tree).getByRole("link", { name: /^Homelab › Node/ })).toBeTruthy();
   });
 
   it("gives the focus back to a page of the GUI, whose list is an answer of its own", async () => {
@@ -252,6 +252,8 @@ describe("WikiPage", () => {
           picture: null,
           groups: [{ title: "Papierkorb", picture: null, controls: [{ key: "k", name: "Zurücklegen", text: "Bringt das Sheet zurück." }] }],
           undescribed: ["Neu"],
+          can_describe: false,
+          issue: null,
         },
       },
       "app:page.sheets",
@@ -261,7 +263,46 @@ describe("WikiPage", () => {
     expect(within(open).getByRole("definition").textContent).toBe("Bringt das Sheet zurück.");
     expect(within(open).getByRole("link", { name: "Dieses Fenster öffnen" }).getAttribute("href")).toBe("#/v/sheets");
     expect(open.textContent).toContain("Noch nicht beschrieben (1)");
+    expect(within(open).queryByRole("button", { name: "Fehlende Texte entwerfen", hidden: true })).toBeNull();
     expect(mock.calls.some((c) => c.url.startsWith("/api/wiki/pages/"))).toBe(false);
+  });
+
+  const MISSING = { ...SHEETS, link: null, admin: false, about: "Deine Akkordblätter.", picture: null, groups: [], undescribed: ["Neu"], can_describe: true };
+  const ISSUE = { project: "p", task: "n", number: "2.7", state: "running" };
+
+  it("lets an admin have the missing texts drafted and leads to the issue", async () => {
+    const mock = show(
+      {
+        ...APP,
+        "GET /api/handbook/page.sheets?language=de": { ...MISSING, issue: null },
+        "POST /api/handbook/page.sheets/describe?language=de": ISSUE,
+      },
+      "app:page.sheets",
+    );
+    const open = await screen.findByTestId("wiki-app");
+    // what is not described is folded up at first
+    open.querySelector("details")!.open = true;
+    const start = within(open).getByRole("button", { name: "Fehlende Texte entwerfen", hidden: true });
+    start.focus();
+    fireEvent.click(start);
+    fireEvent.click(start);
+    const link = await within(open).findByRole("link", { name: "Issue 2.7 öffnen", hidden: true });
+    expect(link.getAttribute("href")).toBe("#/project/p/n");
+    await waitFor(() => expect(document.activeElement).toBe(link)); // the button is gone
+    expect(open.textContent).toContain("Der Agent schreibt gerade.");
+    expect(within(open).queryByRole("button", { name: "Fehlende Texte entwerfen", hidden: true })).toBeNull();
+    expect(mock.calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    // the list says how much is open, to the person who can change it
+    const tree = screen.getByRole("tree");
+    expect(within(tree).getByRole("link", { name: /Homelab › Node/ }).textContent).toContain("3 offen");
+    expect(within(tree).getByRole("link", { name: /Sheets/ }).textContent).not.toContain("offen");
+  });
+
+  it("offers a new start for an issue in which nothing waits any more", async () => {
+    show({ ...APP, "GET /api/handbook/page.sheets?language=de": { ...MISSING, issue: { ...ISSUE, state: "open" } } }, "app:page.sheets");
+    const open = await screen.findByTestId("wiki-app");
+    expect(within(open).getByRole("button", { name: "Fehlende Texte entwerfen", hidden: true })).toBeTruthy();
+    expect(within(open).getByRole("link", { name: "Issue 2.7 öffnen", hidden: true })).toBeTruthy();
   });
 
   it("shows the pictures of a window with what they show, says when one is old, and opens it large", async () => {
@@ -285,6 +326,8 @@ describe("WikiPage", () => {
             },
           ],
           undescribed: [],
+          can_describe: false,
+          issue: null,
         },
         "GET /api/handbook/page.sheets/pictures/library?language=de&version=ab12": "file",
       },

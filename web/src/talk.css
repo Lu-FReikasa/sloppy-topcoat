@@ -1041,6 +1041,23 @@
   margin: 0.25rem 0 0;
 }
 
+/* Live needs a sleeping node: the question stands where the talk's own line stands */
+.voice-wake {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin: 0.4rem 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius, 8px);
+}
+
+.voice-wake p {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
 @media (max-width: 760px) {
   .talk-composer .voice-live {
     min-height: 40px;

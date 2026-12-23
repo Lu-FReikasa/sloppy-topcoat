@@ -172,6 +172,16 @@ describe("the Overview", () => {
     expect((await screen.findByRole("status")).textContent).toBe("Deine Antwort ist gespeichert.");
   });
 
+  it("offers the case only where the way there leads to it", async () => {
+    const entry = (ref_id: string, module: string) =>
+      waits({ kind: "question", ref_id, title: ref_id, akte: { id: "p1", title: "Heat pump" }, open: { module, props: {} }, node: node({ id: ref_id, title: ref_id }) });
+    page(hub({ ...EMPTY, waiting: [entry("in the case", "page.project"), entry("of a task", "page.tasks")] }));
+    fireEvent.click(await screen.findByRole("button", { name: /in the case/ }));
+    expect(screen.getByRole("button", { name: "Akte öffnen" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /of a task/ }));
+    expect(screen.getByRole("button", { name: "Zeigen" })).toBeTruthy();
+  });
+
   it("says what a thing of a confidential case is about only once it is opened", async () => {
     const title = "Doctor: something waits for you in this confidential case";
     const item = result("w1", { kind: "project_reminder", title: "Blood test", summary: "Ask for the values" });

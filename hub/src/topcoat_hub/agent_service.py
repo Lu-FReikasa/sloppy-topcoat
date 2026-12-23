@@ -844,6 +844,10 @@ class AgentService:
             self._run(task_id, user_id), name=f"agent-{task_id}"
         )
 
+    def at_work(self) -> bool:
+        """Whether a run of anybody is at work; one that only waits for a sleeping node is not."""
+        return any(task_id not in self._parked for task_id in self._running)
+
     async def active(self, store: AgentStore, user_id: uuid.UUID) -> int:
         """The person's active tasks. One that waits for a sleeping node uses nothing, so it takes
         no place from the work they start meanwhile (#948)."""

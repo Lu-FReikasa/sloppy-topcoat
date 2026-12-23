@@ -488,9 +488,12 @@ def test_the_answer_after_the_hubs_own_read_is_told_it_too(client: TestClient, w
     client.put("/api/me/language", headers=AUTH, json={"language": "de"})
     model.tool_call_fn = lambda _req: {"__name": "node_state", "what": "nodes"}
     question = "How are my machines doing?"
-    ask_with(client, new_conv(client), question)
+    conv = new_conv(client)
+    ask_with(client, conv, question)
     last = sent_messages(model)[-1]["content"]
     assert "[E1] node_state (live)" in last
+    rows = client.get(f"/api/conversations/{conv}", headers=AUTH).json()["messages"]
+    assert [m["status"] for m in rows] == ["complete", "complete"]  # no row left "running"
     assert last.endswith("(The next message is in English: answer in English.)\n" + question)
 
 

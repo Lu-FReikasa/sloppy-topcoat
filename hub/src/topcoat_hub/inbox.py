@@ -66,6 +66,7 @@ TASKS_SHOWN = 60
 BATCH_ORIGIN = "batch"  # a run of a task of an Akte (agent_service.ORIGIN_BATCH)
 TASK_KINDS = ("task_failed", "task_done")
 KIND_RESUMED = "tasks_resumed"  # tasks go on because a node came online (resume_stuck.py)
+KIND_DIGEST = "project_digest"  # the day's overdue tasks (project_tick.py)
 KIND_SPOKEN = "voice_answer"  # an answer that came after the talk had ended (voice.py)
 # a mistake the second look found is worth an item while it is fresh (2026-11-13: the inbox held
 # 150 notes of the second look, most about answers of days ago)
@@ -901,6 +902,123 @@ async def _refresh_spoken_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
     return changed
 
 
+async def overdue_digest(
+    db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[dict[str, str]], more: int
+) -> tuple[str, str] | None:
+    """Title and text of a digest of overdue tasks (``ref["overdue"]``: the task and the day it was
+    due), one line per task and how many ``more`` there were. A task of a confidential Akte is told
+    by its number (D65, D138). One that was deleted, or whose Akte was, is left out; None when
+    nothing is left."""
+    rows = await db.execute(
+        select(ProjectNode, Project)
+        .join(Project, Project.id == ProjectNode.project_id)
+        .where(
+            ProjectNode.user_id == user_id,
+            Project.user_id == user_id,
+            ProjectNode.id.in_([uuid.UUID(t["node"]) for t in tasks]),
+            ProjectNode.trashed_at.is_(None),
+            Project.trashed_at.is_(None),
+        )
+    )
+    found = {str(node.id): (node, akte) for node, akte in rows.all()}
+    lines = []
+    for t in tasks:
+        if t["node"] not in found:
+            continue
+        node, akte = found[t["node"]]
+        name = f"{akte.title} {node.number}"
+        name = name if akte.confidential else f"{name}: {node.title}"
+        lines.append(f"{name} (due {t['due']})")
+    count = len(lines) + more
+    if not count:
+        return None
+    if more:
+        lines.append(f"… and {more} more")
+    title = f"{count} overdue task{'s' if count != 1 else ''}"
+    return title, "\n".join(lines)[:600]
+
+
+async def _refresh_digest_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Keep the digests of overdue tasks in step with the Akten of their tasks
+    (:func:`overdue_digest`). True when an item changed."""
+    changed = False
+    for item in await _unread(db, user_id, KIND_DIGEST, "overdue"):
+        told = await overdue_digest(db, user_id, item.ref["overdue"], item.ref.get("more", 0))
+        if told is None:
+            InboxStore._resolve(item, handled_elsewhere=True)
+            changed = True
+        elif told != (item.title, item.summary):
+            item.title, item.summary = told
+            changed = True
+    return changed
+
+
+async def _filed_nowhere(
+    db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[AgentTask]
+) -> set[uuid.UUID]:
+    """The tasks whose turn (a check's: its coordinator's) has a filing that names no Akte."""
+    turn_of = {t.id: t.parent_id or t.id for t in tasks}
+    rows = await db.scalars(
+        select(Message.agent_task_id)
+        .join(TurnFiling, TurnFiling.message_id == Message.id)
+        .where(
+            Message.user_id == user_id,
+            Message.agent_task_id.in_({*turn_of, *turn_of.values()}),
+            TurnFiling.user_id == user_id,
+            TurnFiling.state != "filed",
+        )
+    )
+    outside = set(rows)
+    return {task for task, above in turn_of.items() if task in outside or above in outside}
+
+
+async def _refresh_proposal_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Name the Akte the task of a waiting proposal belongs to (``ref["akte"]``), also when the
+    item was read. True when an item changed."""
+    rows = await db.scalars(
+        select(InboxItem).where(
+            InboxItem.user_id == user_id,
+            InboxItem.kind == "proposal",
+            InboxItem.resolved_at.is_(None),
+        )
+    )
+    asked = [(i, t) for i in rows if (t := ((i.ref or {}).get("props") or {}).get("id"))]
+    if not asked:
+        return False
+    tasks = {
+        str(t.id): t
+        for t in await db.scalars(
+            select(AgentTask).where(
+                AgentTask.user_id == user_id, AgentTask.id.in_({uuid.UUID(t) for _, t in asked})
+            )
+        )
+    }
+    akten = await akten_of(db, user_id, list(tasks.values()))
+    named = {uuid.UUID(i.ref["akte"]["id"]) for i, _ in asked if "akte" in i.ref}
+    there = await db.scalars(
+        select(Project.id).where(Project.user_id == user_id, Project.id.in_(named))
+    )
+    still = {str(akte) for akte in there}
+    outside = await _filed_nowhere(db, user_id, list(tasks.values())) if named else set()
+    changed = False
+    for item, task_id in asked:
+        task = tasks.get(task_id)
+        akte = akten.get(task.id) if task is not None else None
+        ref = {k: v for k, v in item.ref.items() if k != "akte"}
+        if akte is not None:
+            ref["akte"] = {"id": str(akte.id), "title": akte.title}
+        elif "akte" in item.ref and (
+            task is None or task.id not in outside or item.ref["akte"]["id"] not in still
+        ):
+            # the chat, the message, the node or the Akte that tied them was deleted: what is
+            # named holds. Only a turn that was taken out of its Akte takes the name away
+            continue
+        if item.ref != ref:
+            item.ref = ref
+            changed = True
+    return changed
+
+
 def _akte_ref(akte: Project) -> dict[str, Any]:
     """Where an item about an Akte leads: the Akte's page, and the Akte it belongs to (D111 as
     D138 amends it: inbox items carry their Akte)."""
@@ -1018,5 +1136,7 @@ async def sync(
         changed = await _refresh_task_items(db, user_id) or changed
         changed = await _refresh_resumed_items(db, user_id) or changed
         changed = await _refresh_spoken_items(db, user_id) or changed
+        changed = await _refresh_digest_items(db, user_id) or changed
+        changed = await _refresh_proposal_items(db, user_id) or changed
         await db.commit()
     return changed

@@ -83,7 +83,8 @@ def clean_db(migrated_db: str) -> Iterator[str]:
                 "capability_grants, lab_digests, "
                 "knowledge_chunks, knowledge_files, "
                 "knowledge_sources, memory_proposals, prompt_snapshots, personas, api_keys, "
-                "dev_repos, setting_changes, kb_page_versions, kb_pages, kb_changes, "
+                "dev_repos, dev_worktrees, setting_changes, "
+                "kb_page_versions, kb_pages, kb_changes, "
                 "ui_templates, ui_themes, inbox_items, handovers, plugins, plugin_changes, "
                 "project_events, project_node_versions, project_views, project_labels, "
                 "project_change_sets, project_templates, "
@@ -138,6 +139,7 @@ def settings(clean_db: str, tmp_path: Path) -> Settings:
         embedding_watch_seconds=0,  # no background look at the gateway while a test connects nodes
         retention_tick_seconds=0,  # the tests call the pruning themselves
         lab_digest_tick_seconds=0,  # the tests call the lab digest run themselves
+        handbook_pictures_tick_seconds=0,
         project_reminder_tick_seconds=0,  # the tests of 04h call the tick with a fake clock
         memory_note_wait_seconds=5.0,
         review_catchup_minutes=0,  # every answer of review_hours, not only the last half hour

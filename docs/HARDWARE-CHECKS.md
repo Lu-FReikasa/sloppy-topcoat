@@ -110,6 +110,8 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 | `node/internal/workshop/docker.go` | reading a watched run's log (needs a readable log driver) | `repo.test` with an idle timeout on the dev node |
 | `node/internal/workshop/browser.go` | starting the browser session container | a `browser.audit` run |
 | `deploy/workshop/browser/helper.mjs` | the Playwright side of the browser helper; the mockup page (B4) inside the image (run outside the container with a local Chromium: policy, no script, language switch, shot) | same run; then a run of `issue_mockup` on an issue (four pictures in its result) |
+| `deploy/workshop/browser/handbook.mjs` | building the GUI and taking the handbook pictures on the dev node (on a cloud machine the image was built and `selftest-handbook.mjs` passed in it with the node's limits: 2 GB, 2 CPUs, 1 GB of `/tmp`, no network, an unprivileged uid; about 1 GB used) | build the image, run `selftest-handbook.mjs` in it as its header says |
+| `hub/src/topcoat_hub/handbook_photos.py` | the hub fetching the pictures from a real node while it is idle (fakes only) | with the new image on the dev node, wait 15 idle minutes: the hub's log says "handbook pictures: N stored", and a page of the Handbook shows them |
 | `deploy/unraid/topcoat-snapshot.sh` | the cleaned snapshot on a real Unraid host | the first snapshot run |
 | `deploy/node-tools/README.md` | the node tools container on its first run | the steps of the README once |
 | `deploy/unraid/README.md` | the stack of one node with its parts, its ids and volumes, the move from the two-node layout (#845) | the install, the move and the live checks of the README |

@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { SHEET_ID } from "./handbook-data.mjs";
 import { REPORT_ID, WIKI_ID } from "./handbook-documents.mjs";
+import { TASK_ID } from "./handbook-start.mjs";
 
 // an empty desktop opens no document from its address, so the list opens it
 const OPEN_REPORT = `.shelf-list a[href$="${REPORT_ID}"]`;
@@ -10,6 +11,14 @@ const OPEN_REPORT = `.shelf-list a[href$="${REPORT_ID}"]`;
  *  pressed there (role and catalogue key, or as `click` selectors where the name is no fixed text), the
  *  list whose first real entry is chosen, and what must stand there before the picture is taken. */
 export const SHOTS = {
+  "page.home": {
+    overview: { href: "#/v/home", ready: ".home-machines" },
+    action: { href: "#/v/home", click: ["[data-kind=proposal] .home-line"], ready: ".home-card" },
+    memory: { href: "#/v/home", click: ["[data-kind=memory_question] .home-line"], ready: "[data-testid=question-card]" },
+  },
+  "page.running": { running: { href: "#/v/running", ready: ".home-list" } },
+  "page.handovers": { list: { href: "#/v/handovers", ready: "[data-testid=handover]" } },
+  "page.tasks": { task: { href: `#/tasks/${TASK_ID}`, ready: ".findings" } },
   "page.sheets": {
     library: { href: "#/v/sheets", ready: "[data-testid=sheets-list]" },
     new: { href: "#/v/sheets", press: [["button", "sheets.new.open"]], ready: "[role=dialog]" },
