@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { TrustedSurface } from "../shell/TrustedSurface";
@@ -22,18 +22,39 @@ function plain(value: unknown): string {
 
 const ORDER = "project.order";
 
+/** The class names of a message's facts: on the page, and in the trusted surface, whose own sheet
+ *  (`trustedStyle.ts`) knows none of the page's. */
+const ON_PAGE = {
+  facts: "project-facts",
+  note: "project-muted",
+  ok: "project-ok",
+  bad: "project-error",
+  payload: "project-payload",
+  text: undefined,
+};
+const ON_CARD: Record<keyof typeof ON_PAGE, string> = {
+  facts: "proposal-facts",
+  note: "muted small",
+  ok: "notice",
+  bad: "error",
+  payload: "change-fields",
+  text: "plain-text",
+};
+
 /** What a message adds to its node: its type, from where to where, its state and round, how far to
  *  trust it, what the code checked, and the payload as the registry saw it. */
-function MessagePanel({ info }: { info: ProjectMessageInfo }) {
+function MessageFacts({
+  info,
+  look,
+}: {
+  info: ProjectMessageInfo;
+  look: typeof ON_PAGE | typeof ON_CARD;
+}) {
   const { t, i18n } = useTranslation();
   const spec = messageType(info.type);
   return (
-    <fieldset
-      className="project-extra project-message"
-      data-trust={info.trust ?? undefined}
-    >
-      <legend>{t("project.message")}</legend>
-      <dl className="project-facts">
+    <>
+      <dl className={look.facts}>
         <dt>{t("project.messageType")}</dt>
         <dd>{messageLabel(info.type, i18n.language)}</dd>
         <dt>{t("project.messageRoute")}</dt>
@@ -63,15 +84,12 @@ function MessagePanel({ info }: { info: ProjectMessageInfo }) {
         )}
       </dl>
       {info.trust === "foreign" && (
-        <p role="note" className="project-muted">
+        <p role="note" className={look.note}>
           {t("project.messageForeign")}
         </p>
       )}
       {info.verification && (
-        <p
-          role="status"
-          className={info.verification.ok ? "project-ok" : "project-error"}
-        >
+        <p role="status" className={info.verification.ok ? look.ok : look.bad}>
           {info.verification.ok
             ? t("project.verified")
             : t("project.notVerified", {
@@ -80,21 +98,52 @@ function MessagePanel({ info }: { info: ProjectMessageInfo }) {
         </p>
       )}
       {info.payload && Object.keys(info.payload).length > 0 && (
-        <dl
-          className="project-payload"
-          aria-label={t("project.messagePayload")}
-        >
+        <dl className={look.payload} aria-label={t("project.messagePayload")}>
           {Object.entries(info.payload).map(([key, value]) => (
             <div key={key}>
               <dt>{key}</dt>
               <dd>
-                <pre>{plain(value)}</pre>
+                <pre className={look.text}>{plain(value)}</pre>
               </dd>
             </div>
           ))}
         </dl>
       )}
+    </>
+  );
+}
+
+function MessagePanel({ info }: { info: ProjectMessageInfo }) {
+  const { t } = useTranslation();
+  return (
+    <fieldset
+      className="project-extra project-message"
+      data-trust={info.trust ?? undefined}
+    >
+      <legend>{t("project.message")}</legend>
+      <MessageFacts info={info} look={ON_PAGE} />
     </fieldset>
+  );
+}
+
+/** A request or proposal that waits: what it says and the click it waits for, together in the
+ *  trusted shell's surface (D113). */
+function DecisionCard({
+  info,
+  children,
+}: {
+  info: ProjectMessageInfo;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <TrustedSurface>
+      <section aria-label={t("project.message")}>
+        <h4>{t("project.message")}</h4>
+        <MessageFacts info={info} look={ON_CARD} />
+        <div className="dialog-actions">{children}</div>
+      </section>
+    </TrustedSurface>
   );
 }
 
@@ -205,11 +254,11 @@ export function MessageBlock({
   const run = (call: () => Promise<unknown>) =>
     void call().then(onChanged, onError);
   const waiting = info.state === "awaiting_click";
-  const isRequest = info.type === ORDER || info.type.endsWith(".request");
-  const isProposal = info.type.endsWith(".proposal");
+  const asksRequest = waiting && info.type.endsWith(".request");
+  const asksProposal = waiting && info.type.endsWith(".proposal");
   return (
     <>
-      <MessagePanel info={info} />
+      {!asksRequest && !asksProposal && <MessagePanel info={info} />}
       {info.task_id && (
         <p className="project-muted">
           {t("project.queued", { task: info.task_id.slice(0, 8) })}
@@ -227,8 +276,8 @@ export function MessageBlock({
           }
         />
       )}
-      {waiting && isRequest && info.type !== ORDER && (
-        <div className="project-actions">
+      {asksRequest && (
+        <DecisionCard info={info}>
           <button
             type="button"
             onClick={() => run(() => api.decideProjectRequest(node.id, true))}
@@ -241,10 +290,10 @@ export function MessageBlock({
           >
             {t("project.decline")}
           </button>
-        </div>
+        </DecisionCard>
       )}
-      {waiting && isProposal && (
-        <div className="project-actions">
+      {asksProposal && (
+        <DecisionCard info={info}>
           <button
             type="button"
             onClick={() => run(() => api.decideProjectProposal(node.id, true))}
@@ -257,7 +306,7 @@ export function MessageBlock({
           >
             {t("project.decline")}
           </button>
-        </div>
+        </DecisionCard>
       )}
     </>
   );
