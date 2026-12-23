@@ -137,6 +137,10 @@ jobs:
         timeout-minutes: 5
         env:
           CGO_ENABLED: "0"
+          # Without this, go writes a build ID into each new test binary and starts it at once. That
+          # can deadlock in the Windows kernel while it flushes the file to C:, and go then waits
+          # forever for a process that never starts (golang/go#81368). No build ID, no late write.
+          GOFLAGS: -ldflags=-buildid=
         run: |
           set -o pipefail
           go test -v -timeout 3m ./... 2>&1 | tee ../go-test-windows.log \
