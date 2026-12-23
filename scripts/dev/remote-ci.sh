@@ -10,7 +10,7 @@
 #                                               (hub/tests/slowmode.py; SLOW_* settings pass through)
 #   scripts/dev/remote-ci.sh lint               ruff check + format --check + mypy (baseline)
 #   scripts/dev/remote-ci.sh fmt                ruff format on the changed Python files, copied back here
-#   scripts/dev/remote-ci.sh reset              ship the whole tree again (after a pull or a rebase)
+#   scripts/dev/remote-ci.sh reset              ship the whole tree again (when the copy there looks wrong)
 #   scripts/dev/remote-ci.sh stop               stop the pgvector container on the machine
 #
 # Configuration: TOPCOAT_CI_HOST (an ssh target) comes from the environment or from .dev/hosts.env
@@ -79,6 +79,14 @@ if [ "$mode" = "stop" ]; then
 fi
 
 # --- ship: the full tree once, afterwards only the delta against origin/main -------------------
+# read once: a fetch in another checkout of this repository can move origin/main during the run, and the
+# commit noted on the test host must be the one the delta was made against
+main_commit="$(git rev-parse origin/main)"
+# a renamed file counts under both names: the host has to drop the old one or get it back
+changed_files() {
+  { git diff --name-only --no-renames "$main_commit"; git ls-files --others --exclude-standard; } | sed '/^nul$/d' | sort -u
+}
+
 ship_full() {
   local list
   list="$(mktemp)"
@@ -94,9 +102,9 @@ ship_full() {
 ship_delta() {
   local now prev all gone have
   now="$(mktemp)"; prev="$(mktemp)"; all="$(mktemp)"; gone="$(mktemp)"; have="$(mktemp)"
-  { git diff --name-only origin/main; git ls-files --others --exclude-standard; } | sed '/^nul$/d' | sort -u > "$now"
+  changed_files > "$now"
   { ssh "$host" "cat ~/$dir/manifest 2>/dev/null || true"
-    git diff --name-only --no-renames "$shipped" origin/main; } > "$prev"   # what main itself changed since the last run
+    git diff --name-only --no-renames "$shipped" "$main_commit"; } > "$prev"   # what main itself changed since the last run
   # what was shipped last time is sent again, so a file that went back to origin/main is restored
   sort -u "$now" "$prev" > "$all"
   : > "$gone"; : > "$have"
@@ -110,7 +118,7 @@ ship_delta() {
   if [ -s "$have" ]; then
     tar -T "$have" -cf - 2>/dev/null | ssh "$host" "tar -xmf - -C ~/$dir/src"
   fi
-  ssh "$host" "cat > ~/$dir/manifest && echo $(git rev-parse origin/main) > ~/$dir/base" < "$now"
+  ssh "$host" "cat > ~/$dir/manifest && echo $main_commit > ~/$dir/base" < "$now"
   CHANGED_FILE="$now"
   rm -f "$prev" "$all" "$gone" "$have"
 }
@@ -120,9 +128,9 @@ ship_delta() {
 shipped="$(ssh "$host" "test -f ~/$dir/manifest && cat ~/$dir/base 2>/dev/null" || true)"
 if [ "$mode" = "reset" ] || ! git cat-file -e "${shipped:-none}^{commit}" 2>/dev/null; then
   ship_full
-  shipped="$(git rev-parse origin/main)"
+  shipped="$main_commit"
   CHANGED_FILE="$(mktemp)"
-  { git diff --name-only origin/main; git ls-files --others --exclude-standard; } | sed '/^nul$/d' | sort -u > "$CHANGED_FILE"
+  changed_files > "$CHANGED_FILE"
   ssh "$host" "cat > ~/$dir/manifest && echo $shipped > ~/$dir/base" < "$CHANGED_FILE"
   [ "$mode" = "reset" ] && { echo "tree shipped"; exit 0; }
   ship_delta   # the first run may already have uncommitted changes the full tar did not see
