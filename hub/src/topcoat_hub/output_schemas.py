@@ -29,12 +29,10 @@ NAMES = (
     "theme",
     "row",
     "verdict_row",
-    "issue_report",
     "terms",
     "places",
     "line_ranges",
     "doc_rows",
-    "fix",
     "persona",
 )
 # the form built per run, not read from a file: one result row with exactly the task's columns
