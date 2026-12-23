@@ -14,6 +14,7 @@ from topcoat_hub import screen_reads
 from topcoat_hub.screen_reads import (
     branch_carried,
     branch_marked,
+    listed_marked,
     worktree_after,
     worktree_before,
     worktree_marked,
@@ -53,8 +54,9 @@ def test_a_marked_commit_marks_its_branch_and_a_reset_keeps_that() -> None:
         False,
     )
     assert worktree_marked(back)
-    # starting it again from the default branch drops it
-    assert worktree_after(st, "repo.start", {"topic": "a"}, {"branch": "topcoat/a"}, False) is None
+    # starting it again from the default branch cleans the copy
+    again = worktree_after(st, "repo.start", {"topic": "a"}, {"branch": "topcoat/a"}, False)
+    assert not worktree_marked(again)
 
 
 def test_a_commit_without_a_branch_or_an_unknown_branch_stays_marked() -> None:
@@ -110,6 +112,43 @@ def test_a_branch_is_marked_by_a_commit_and_by_what_it_took_over() -> None:
     assert branch_marked(changed, "topcoat/b") and not branch_marked(changed, "main")
     on_b = {**changed, "current": "topcoat/b"}
     assert branch_marked(on_b, "topcoat/b") and not branch_marked(on_b, "topcoat/c")
+
+
+def test_a_topic_started_again_leaves_the_repositorys_branch_marked() -> None:
+    """``repo.start`` resets the copy's branch; the repository's own one keeps its commits."""
+    st = {"branches": ["topcoat/a"], "current": "topcoat/a", "changed": False}
+    start = {"branch": "topcoat/a", "based_on": "origin/main"}
+    again = worktree_after(st, "repo.start", {"topic": "a"}, start, False)
+    assert branch_marked(again, "topcoat/a") and not worktree_marked(again)
+    assert worktree_after(again, "repo.start", {"topic": "a"}, start, False) == again
+    later = worktree_after(again, "repo.start", {"topic": "b"}, {**start, "branch": "b"}, False)
+    assert branch_marked(later, "topcoat/a") and not branch_marked(later, "b")
+
+
+def test_a_work_branch_from_a_marked_default_branch_is_marked() -> None:
+    st = {"branches": ["main"], "current": "topcoat/a", "changed": False}
+    start = {"branch": "topcoat/b", "based_on": "origin/main"}
+    st = worktree_after(st, "repo.start", {"topic": "b"}, start, False) or {}
+    assert branch_marked(st, "topcoat/b") and branch_marked(st, "main")
+    assert not worktree_marked(st)  # what may run with a network stays as it was
+
+
+def test_the_nodes_counts_show_a_step_whose_answer_was_lost() -> None:
+    def listed(ahead: int, behind: int) -> list[dict[str, Any]]:
+        return [
+            {"name": "main", "default": True, "ahead": 0, "behind": 0},
+            {"name": "topcoat/a", "ahead": ahead, "behind": 1},
+            {"name": "feature", "ahead": 2, "behind": behind},
+        ]
+
+    st = {"branches": ["topcoat/a"], "current": "topcoat/a", "changed": False}
+    assert listed_marked(st, listed(1, 0)) == {"topcoat/a"}
+    assert listed_marked(st, listed(0, 1)) == {"topcoat/a", "main"}
+    assert listed_marked(st, listed(0, 0)) == {"topcoat/a", "main", "feature"}
+    assert listed_marked(None, listed(0, 0)) == set()
+    # changes without a commit are not in the default branch
+    changed = {"changed": True, "current": "topcoat/a"}
+    assert listed_marked(changed, listed(0, 0)) == {"topcoat/a"}
 
 
 # --- through the tool service ------------------------------------------------------------------

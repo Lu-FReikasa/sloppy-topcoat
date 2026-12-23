@@ -300,6 +300,15 @@ def test_the_branches_say_which_hold_work_of_a_run_that_read_the_screen(
 
     assert client.portal.call(commit)["ok"] is True
     assert marked() == ["topcoat/todo"]
+    # the default branch has it all: taken in by a step whose answer the hub never got
+    answer = node.capability_answers["repo.branches"]
+    counts = {"main": {"default": True}, "topcoat/todo": {"ahead": 0, "behind": 1}}
+    node.capability_answers["repo.branches"] = {
+        **answer,
+        "branches": [{**b, **counts.get(b["name"], {})} for b in answer["branches"]],
+    }
+    assert marked() == ["main", "topcoat/todo"]
+    node.capability_answers["repo.branches"] = answer
     # a conflict takes nothing over, neither does a branch without the mark
     node.capability_answers["workshop.merge"] = {"merged": False, "conflicts": ["a.py"]}
     step("merge", {"branch": "topcoat/todo"})
