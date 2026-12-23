@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { Markdown } from "../chat/Markdown";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
+import { glideTo } from "../motion";
+import { wikiHref } from "../route";
 import type { ReportDiff, WikiPage as WikiPageRow, WikiPageDetail, WikiTree } from "../types";
 import { linkCitations, parseDoc } from "./doc";
 import { allFolders } from "./tree";
@@ -15,6 +17,12 @@ interface Props {
   /** The id of the open page. */
   id?: string;
 }
+
+/** A link between the tree and a page was followed, and from which page. A narrow window shows the
+ *  one or the other (wiki.css), so the link that had the focus is gone: the way back gets it then, and
+ *  on the way back the page that was open. Kept here because a window draws the view anew for each
+ *  address. */
+let followed: { from?: string } | null = null;
 
 /** Topcoat's own wiki: the pages by section on the left, the open page as a document (header with
  *  its version and origin, contents, sources apart), its versions and their diff. Pages come from
@@ -50,11 +58,32 @@ export function WikiPage({ api, id }: Props) {
     [api, reload, failed],
   );
 
+  const shell = useRef<HTMLElement>(null);
+  const back = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!followed) return;
+    if (id) {
+      followed = null;
+      if (!back.current || getComputedStyle(back.current).display === "none") return;
+      back.current.focus({ preventScroll: true });
+      shell.current?.scrollIntoView?.({ block: "start" });
+    } else if (tree) {
+      const href = wikiHref(followed.from);
+      followed = null;
+      const links = shell.current?.querySelectorAll<HTMLAnchorElement>(".wiki-tree a") ?? [];
+      [...links].find((a) => a.getAttribute("href") === href)?.focus();
+    }
+  }, [id, tree]);
+
   const empty = tree !== null && tree.sections.length === 0;
   return (
-    <section className="wiki-shell" data-testid="wiki">
-      <div className="wiki">
-      <nav className="wiki-nav" aria-label={t("wiki.tree")} data-testid="wiki-tree">
+    <section className="wiki-shell" data-testid="wiki" ref={shell}>
+      <div className={id ? "wiki has-page" : "wiki"}>
+      <nav className="wiki-nav" aria-label={t("wiki.tree")} data-testid="wiki-tree"
+        onClick={(e) => {
+          if ((e.target as Element).closest(".wiki-tree a")) followed = { from: id };
+        }}
+      >
         <h1 className="wiki-nav-title">{t("wiki.title")}</h1>
         {error && (
           <p className="error" role="alert">
@@ -64,6 +93,11 @@ export function WikiPage({ api, id }: Props) {
         {empty && <p className="muted small">{t("wiki.empty")}</p>}
         {tree && !empty && <WikiNav tree={tree} id={id} onMove={move} onRenameFolder={renameFolder} />}
       </nav>
+      {id && (
+        <a ref={back} className="wiki-back" href={wikiHref()} onClick={() => (followed = { from: id })}>
+          <span aria-hidden="true">←</span> {t("wiki.back")}
+        </a>
+      )}
       {id ? (
         <OpenPage key={id} api={api} id={id} folders={tree ? allFolders(tree) : []} onChanged={reload} />
       ) : (
@@ -260,7 +294,7 @@ function OpenPage({
                   href={`#${h.id}`}
                   onClick={(e) => {
                     e.preventDefault();
-                    document.getElementById(h.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    glideTo(document.getElementById(h.id));
                   }}
                 >
                   {h.text}
@@ -273,7 +307,7 @@ function OpenPage({
                   href="#wiki-sources"
                   onClick={(e) => {
                     e.preventDefault();
-                    document.getElementById("wiki-sources")?.scrollIntoView({ behavior: "smooth" });
+                    glideTo(document.getElementById("wiki-sources"));
                   }}
                 >
                   {t("wiki.sources")}
