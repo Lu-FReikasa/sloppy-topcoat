@@ -128,6 +128,21 @@ const SCENES = MOCK
         }),
         wheel: true,
       },
+      // the same with work running (ChatNow) and the views of the chat beside it, with the figure
+      {
+        name: "chat-now",
+        desk: desk(["chat"], { views: { chat: { module: "page.chat", props: { id: "long" } } } }),
+        overview: true,
+        lines: 0,
+        wheel: true,
+      },
+      {
+        name: "chat-now-two",
+        desk: desk(["dev", "chat"], { views: { chat: { module: "page.chat", props: { id: "long" } } } }),
+        overview: true,
+        lines: 0,
+        wheel: true,
+      },
       // the Overview (#946): every kind of waiting thing, results, reports; one entry unfolded; and
       // beside other programs, where its lines are narrow
       { name: "start", desk: desk(["chat"], { views: OVERVIEW }), overview: true },
@@ -231,10 +246,12 @@ try {
             await page.waitForTimeout(150);
           }
           if (scene.overview) {
-            const lines = await page
-              .waitForSelector(".home-line", { timeout: 5000 })
-              .then(() => page.locator(".home-line").count(), () => 0);
             const wanted = scene.lines ?? 24;
+            const work = wanted > 0 ? ".home-line" : ".chat-now"; // the chat shows the work in its own box
+            const lines = await page
+              .waitForSelector(work, { timeout: 5000 })
+              .then(() => page.locator(work).count(), () => 0);
+            if (wanted === 0 && lines === 0) problems.push(`${where}: the chat does not show what runs now`);
             if (lines < wanted) problems.push(`${where}: the view shows ${lines} lines, at least ${wanted} expected`);
             if (!(await page.locator(".dt-taskbar .work-counter").count()))
               problems.push(`${where}: the taskbar has no counter of the work`);

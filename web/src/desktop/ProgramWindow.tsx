@@ -1,9 +1,10 @@
 import { NewChatMenu } from "../chat/NewChatMenu";
 import { OpenChatsList } from "../chat/OpenChatsList";
 import { chatApplications } from "../chat/startChat";
-import { memo, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { memo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { WaitingBadge } from "../home/WaitingBadge";
+import { FigureSlotContext } from "../persona/slot";
 import { ModuleView } from "../layout/modules/ModuleView";
 import type { ModuleCtx } from "../layout/modules/render";
 import type { UiBootstrap, UiModuleInfo, Workspace } from "../layout/types";
@@ -92,6 +93,7 @@ function ProgramWindowView({
 }: Props) {
   const { t } = useTranslation();
   const self = useRef<HTMLElement>(null);
+  const [figureSlot, setFigureSlot] = useState<HTMLElement | null>(null);
   const title = programTitle(program, t);
   const views = navViews(program, modules);
   // Start (the program with views and the plain chat): the other applications a chat can start with
@@ -267,7 +269,12 @@ function ProgramWindowView({
             tick={ctx.tick}
           />
         )}
+        {views.length > 1 && view.module === "page.chat" && (
+          // the assistant's figure while a chat is open: TalkPage draws it here (persona/slot.ts)
+          <div className="dt-figure" ref={setFigureSlot} />
+        )}
         <div className="dt-view">
+          <FigureSlotContext.Provider value={figureSlot}>
           <ModuleView
             // a link to another tab or record of the same view starts it afresh on that one
             key={`${view.module}:${JSON.stringify(view.props)}`}
@@ -281,6 +288,7 @@ function ProgramWindowView({
             winCtx={{ workspace: program.key, boot }}
             info={modules.get(view.module)}
           />
+          </FigureSlotContext.Provider>
         </div>
       </div>
     </section>

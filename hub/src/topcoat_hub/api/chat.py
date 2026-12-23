@@ -430,7 +430,10 @@ async def conversation_akten(
         if await ChatStore(db, user.uuid).get_conversation(conversation_id) is None:
             raise _http(404, "not_found", "unknown conversation")
     filings = akten.TurnFilings(services(request).sessionmaker)
-    return {"filings": await filings.of_conversation(user.uuid, conversation_id)}
+    return {
+        "filings": await filings.of_conversation(user.uuid, conversation_id),
+        "noted": await filings.noted(user.uuid, conversation_id),
+    }
 
 
 class FileBody(BaseModel):
@@ -465,6 +468,50 @@ async def file_turn(
         # the running summary may already hold this turn: the digest drops it (D138 amends D100)
         services(request).digester.after_answer(user.uuid, conversation_id)
     return filed
+
+
+async def _note(
+    request: Request,
+    user: CurrentUser,
+    conversation_id: uuid.UUID,
+    message_id: int,
+    project_id: uuid.UUID,
+    on: bool,
+) -> None:
+    filings = akten.TurnFilings(services(request).sessionmaker)
+    try:
+        await filings.note(user.uuid, conversation_id, message_id, project_id, on)
+    except ProjectError:
+        raise _http(404, "not_found", "unknown message or Akte") from None
+
+
+@router.put(
+    "/conversations/{conversation_id}/messages/{message_id}/noted/{project_id}", status_code=204
+)
+async def note_message(
+    conversation_id: uuid.UUID,
+    message_id: int,
+    project_id: uuid.UUID,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> None:
+    """The person has an Akte refer to this message, as evidence. The message itself belongs to no
+    Akte: any number of them may refer to it."""
+    await _note(request, user, conversation_id, message_id, project_id, True)
+
+
+@router.delete(
+    "/conversations/{conversation_id}/messages/{message_id}/noted/{project_id}", status_code=204
+)
+async def unnote_message(
+    conversation_id: uuid.UUID,
+    message_id: int,
+    project_id: uuid.UUID,
+    request: Request,
+    user: CurrentUser = Depends(api_user),
+) -> None:
+    """The Akte no longer refers to this message; its Verlauf keeps both lines."""
+    await _note(request, user, conversation_id, message_id, project_id, False)
 
 
 @router.get("/akten/board", response_model=AktenBoard)
