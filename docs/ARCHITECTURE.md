@@ -271,7 +271,7 @@ What the assistant keeps about a person and what it reads from notes, reports an
 | [D62](decisions/D62.md) | Memory belongs to an application or is shared | Replaced |
 | [D74](decisions/D74.md) | A memory per program, a tag tree, a frame per program | Current |
 | [D34](decisions/D34.md) | The knowledge base reads notes through a tool node | Amended |
-| [D107](decisions/D107.md) | Topcoat has its own wiki; Outline is removed | Current |
+| [D107](decisions/D107.md) | Topcoat has its own wiki; Outline is removed; the pages of the GUI come with the hub | Current |
 
 ### Research and documents
 

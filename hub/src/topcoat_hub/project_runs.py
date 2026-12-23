@@ -2109,6 +2109,36 @@ class RunService:
         )
         return report.id, checked
 
+    async def _step_base(
+        self, user_id: uuid.UUID, task_id: uuid.UUID, issue_id: uuid.UUID
+    ) -> tuple[list[dict[str, str]], list[dict[str, str]]] | None:
+        """The edits and new files a repair in steps builds on: those of the newest draft of the
+        issue that was tested red, or of the half-made one this run was started for (its steps
+        fitted until one did not, and the planner was told that they stay, FixService.next_draft).
+        Other drafts refused before any test, and discarded ones, are passed over."""
+        from topcoat_hub import issue_fixes
+
+        async with self._sessionmaker() as db:
+            before = await db.scalar(
+                select(AgentTask.parent_run_id).where(
+                    AgentTask.id == task_id, AgentTask.user_id == user_id
+                )
+            )
+        for older in reversed(await self.fixes.of_issue(user_id, issue_id)):
+            if older.state == "failed" and issue_fixes.outdated(older):
+                return None  # its edits do not fit the code: nothing to build on
+            follows = before is not None and older.run_id == before
+            if older.state == "discarded" or (
+                older.state == "failed"
+                and not issue_fixes.tested(older)
+                and not (follows and issue_fixes.half_made(older))
+            ):
+                continue
+            if older.state == "failed":
+                return list(older.edits or []), list(older.files or [])
+            return None
+        return None
+
     async def _fix_in_steps(
         self,
         user_id: uuid.UUID,
@@ -2137,19 +2167,7 @@ class RunService:
         async def read(paths: list[str]) -> dict[str, str | None]:
             return await self.fixes.read_live(user_id, paths)
 
-        # a repair builds on the newest draft of the issue that was tested red (drafts refused
-        # before any test, and discarded ones, are passed over); a settled plan starts afresh
-        base = None
-        for older in reversed(await self.fixes.of_issue(user_id, node.id) if repair else []):
-            if older.state == "failed" and issue_fixes.outdated(older):
-                break  # its edits do not fit the code: nothing to build on
-            if older.state == "discarded" or (
-                older.state == "failed" and not issue_fixes.tested(older)
-            ):
-                continue
-            if older.state == "failed":
-                base = (list(older.edits or []), list(older.files or []))
-            break
+        base = await self._step_base(user_id, task_id, node.id) if repair else None
 
         async def search(pattern: str, path: str) -> list[str]:
             return await self.fixes.search_live(user_id, pattern, path)
@@ -2162,7 +2180,9 @@ class RunService:
             )
             await self.fixes.refuse_draft(fix.id, out.failed)
             self._refused_fixes[task_id] = (fix, out.failed)
-            done = issue_fixes.render(out.summary, out.edits, out.files) if out.edits else ""
+            done = ""
+            if out.edits or out.files:
+                done = issue_fixes.render(out.summary, out.edits, out.files)
             return (
                 f"{steps}\n\n_Fix {fix.id}: {out.failed}; ein neuer Entwurf folgt._\n\n{done}",
                 [out.failed.split("\n", 1)[0][:300]],

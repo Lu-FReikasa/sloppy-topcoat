@@ -26,6 +26,8 @@ Rules (tested in `hub/tests/test_topcoat_self.py`):
 label, what the control does, parameters with their help). It is generated from the components, the
 module registry and the two language catalogues; `docs/DEVELOPMENT.md` says how to renew it.
 `hub/src/topcoat_hub/gui_map.py` reads it and adds the area, i.e. the application a view stands in.
+Where the handbook of the GUI (`proto/ui/handbook/`, `hub/src/topcoat_hub/handbook.py`) has a sentence for a control,
+the guide says that one instead of the help text in the GUI.
 
 `topcoat.guide` takes one of:
 - `question`: a question in the person's words; the answer names view, label and link.
