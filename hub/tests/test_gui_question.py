@@ -130,7 +130,7 @@ def test_an_order_beside_the_question_stays_an_order(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(answer, "_open_order", lambda _turn: None)
     text = "Welche Nodes sind offline? Wecke sie auf."
     turn: Any = SimpleNamespace(
-        last_user_text=text, looks=False, release_asked=False, released=[], scope=None
+        last_user_text=text, looks=False, release_asked=False, released=[], scope=None, spoken=False
     )
     order = secretary.Route("hand_on", to="admin", topic="Wake the nodes", changes=True)
     assert answer._settled_route(turn, order) == order
