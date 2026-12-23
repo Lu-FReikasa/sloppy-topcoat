@@ -917,6 +917,7 @@ class RunService:
         models = asked_roles(program, run_of(node).models, model)
         program = with_roles(program, models)  # a comparison run names a model per role
         inputs: dict[str, Any] = {}
+        wiki_marked = False
         for key in program.get("inputs") or {}:
             if key == "task" and name == programs.CHECKLIST_PROGRAM:
                 # each item's run sees the task without the other items (they are not its work)
@@ -937,7 +938,9 @@ class RunService:
                     # what the wiki says about the named files and names, as the investigation
                     # gets it (live 2026-12-11, 2.34: the plan invented RunService._gateway; the
                     # wiki says how project_runs asks a model, the steps never saw it)
-                    wiki = await self._wiki_for(user.uuid, f"{node.title}\n{node.body}")
+                    wiki, wiki_marked = await self._wiki_for(
+                        user.uuid, f"{node.title}\n{node.body}"
+                    )
                     if wiki:
                         inputs[key] += (
                             "\n\n## Aus dem Wiki (beschreibt den Code Seite für Seite; was es über "
@@ -980,8 +983,9 @@ class RunService:
             else:
                 raise RunError(f"the program {name} needs {key!r}, which a task does not give")
         # the project holds a result of a run that read the screen: this run reads its results, so
-        # it starts marked and makes no call that leaves the network (D131, #456)
-        marked = await self._project_marked(user.uuid, node.project_id)
+        # it starts marked and makes no call that leaves the network (D131, #456); so does one
+        # whose question quotes a marked page of the wiki
+        marked = wiki_marked or await self._project_marked(user.uuid, node.project_id)
         now = clock.hub_now()
         task = AgentTask(
             id=uuid.uuid4(),
@@ -1714,7 +1718,13 @@ class RunService:
             )
             if draft:
                 start += "\n\n" + await self._draft_note(user_id, draft)
-        wiki = await self._wiki_for(user_id, f"{node.body}\n{start}")
+        wiki, wiki_marked = await self._wiki_for(user_id, f"{node.body}\n{start}")
+        if wiki_marked:
+            # the task carries it, and with the task its project: every program asked below
+            # starts marked (_asker)
+            async with self._sessionmaker() as db:
+                await screen_reads.mark_task(db, user_id, task_id)
+                await db.commit()
         if wiki:
             start += (
                 "\n\n## Aus dem Wiki (beschreibt den Code Seite für Seite; was es über die "
@@ -1790,9 +1800,10 @@ class RunService:
 
         return try_run
 
-    async def _wiki_for(self, user_id: uuid.UUID, text: str) -> str:
+    async def _wiki_for(self, user_id: uuid.UUID, text: str) -> tuple[str, bool]:
         """The wiki paragraphs about the files and names ``text`` mentions (the person's wiki,
-        every page in its current version); "" when there is none or it cannot be read."""
+        every page in its current version), and whether one of them comes from a page with the
+        screen-read mark (D131); "" when there is none or it cannot be read."""
         from topcoat_hub import issue_investigation
         from topcoat_hub.wiki_store import WikiStore
 
@@ -1800,10 +1811,13 @@ class RunService:
             async with self._sessionmaker() as db:
                 store = WikiStore(db, user_id)
                 pages = await store.page_texts()
+                marked = await store.marked_paths()
         except Exception:  # the wiki is a help, never a reason for the investigation to fail
             log.info("project runs: the wiki was not read for an investigation", exc_info=True)
-            return ""
-        return issue_investigation.wiki_excerpt(pages, text)
+            return "", False
+        excerpt = issue_investigation.wiki_excerpt(pages, text)
+        plain = [p for p in pages if p[0] not in marked]
+        return excerpt, bool(marked) and excerpt != issue_investigation.wiki_excerpt(plain, text)
 
     async def _previous_investigation(
         self, user_id: uuid.UUID, node_id: uuid.UUID, current: uuid.UUID
