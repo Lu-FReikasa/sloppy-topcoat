@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { ImageViewer } from "../chat/ChatImages";
 import { useImageUrl } from "../chat/images";
 import { describeError, toActionError } from "../errors";
-import type { HandbookPage, HandbookPicture } from "../types";
+import type { HandbookIssue, HandbookPage, HandbookPicture } from "../types";
 import { Contents } from "./Contents";
 
 const headingId = (i: number): string => `app-group-${i}`;
@@ -33,6 +33,58 @@ function Picture({ picture, load }: { picture: HandbookPicture; load: (p: Handbo
       </figcaption>
       {large && url && <ImageViewer src={url} alt={picture.shows} onClose={close} />}
     </figure>
+  );
+}
+
+/** The missing texts of a page, drafted by the hub's agent on an admin's click. It works in an issue
+ *  of its own, where its draft waits for the person like every fix. */
+function Describe({ api, view, language, issue: before }: { api: ApiClient; view: string; language: "en" | "de"; issue: HandbookIssue | null }) {
+  const { t, i18n } = useTranslation();
+  const [issue, setIssue] = useState(before);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const button = useRef<HTMLButtonElement>(null);
+  const link = useRef<HTMLAnchorElement>(null);
+  const held = useRef(false);
+  // the button goes when the run is on: the focus it had goes to the issue
+  useEffect(() => {
+    if (held.current) link.current?.focus();
+    held.current = false;
+  }, [issue]);
+  const start = () => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    api
+      .describeWindow(view, language)
+      .then(
+        (started) => {
+          held.current = document.activeElement === button.current;
+          setIssue(started);
+        },
+        (e: unknown) => setError(describeError(toActionError(e), t, i18n)),
+      )
+      .finally(() => setBusy(false));
+  };
+  const waits = issue !== null && issue.state !== "open";
+  return (
+    <div className="wiki-describe">
+      <p className="muted small">{t("wiki.app.describe.help")}</p>
+      {!waits && (
+        <button type="button" ref={button} aria-disabled={busy} onClick={start}>
+          {t("wiki.app.describe.start")}
+        </button>
+      )}
+      <p role="status">
+        {waits && `${t(`wiki.app.describe.${issue.state}`)} `}
+        {issue && <a ref={link} href={`#/project/${issue.project}/${issue.task}`}>{t("wiki.app.describe.issue", { number: issue.number })}</a>}
+      </p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -113,6 +165,7 @@ export function AppPage({ api, view }: { api: ApiClient; view: string }) {
           <details className="wiki-removed">
             <summary>{t("wiki.app.undescribed", { count: page.undescribed.length })}</summary>
             <p>{page.undescribed.join(" · ")}</p>
+            {page.can_describe && <Describe api={api} view={view} language={language} issue={page.issue} />}
           </details>
         )}
       </article>

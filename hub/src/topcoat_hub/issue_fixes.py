@@ -34,6 +34,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -216,6 +217,7 @@ REPAIR_SAME_FAILURE_STOP = 3
 # the draft and its error, and the same failure twice stops it anyway (SAME_FAILURE_STOP)
 REPAIR_ROUNDS = 5
 REPAIR_PROGRAM = "issue_repair"
+HANDBOOK_PROGRAM = "issue_handbook"  # texts of the handbook (handbook_describe.py)
 # a draft that failed before it was whole (no plan, a step or the test that did not fit, no fix
 # form) is planned anew; a whole draft is repaired
 _NOT_WHOLE = (
@@ -397,6 +399,8 @@ def quick_tests(
     maybe: list[str] = []
     for e in edits or []:
         path = str(e.get("path") or "")
+        if path.startswith("proto/ui/handbook/"):
+            maybe.append("hub/tests/test_handbook.py")
         if not (path.startswith("hub/src/topcoat_hub/") and path.endswith(".py")):
             continue
         parts = path.removeprefix("hub/src/topcoat_hub/").removesuffix(".py").split("/")
@@ -980,6 +984,12 @@ def _one_edit(path: str, before: str, now: str) -> dict[str, str]:
             break
         old = "".join(a[start:end_a])
     return {"path": path, "old": old, "new": "".join(b[start:end_b])}
+
+
+def stepwise_edits(path: str, versions: list[str]) -> list[dict[str, str]]:
+    """One small edit from each version of a file to the next. A single edit from the first change
+    to the last could span a file of many places, and the workshop takes 64 KB an edit."""
+    return [_one_edit(path, a, b) for a, b in pairwise(versions) if a != b]
 
 
 def compact_edits(
@@ -1579,7 +1589,7 @@ class FixService:
         async with self.sessionmaker() as db:
             task = await db.get(AgentTask, fix.run_id)
         name = str(((task.diagnosis or {}) if task else {}).get("program") or "")
-        known = ("issue_fix", "issue_steps", "issue_plan", REPAIR_PROGRAM)
+        known = ("issue_fix", "issue_steps", "issue_plan", REPAIR_PROGRAM, HANDBOOK_PROGRAM)
         return name if name in known else "issue_fix"
 
     async def model_of(self, fix: IssueFix) -> str | None:
@@ -2177,6 +2187,10 @@ class FixService:
         # as it stands now: a caller may hold the row from before it was refused, without its error,
         # and a draft that stopped half way would go to a repair as if it were whole
         fix = next((f for f in drafts if f.id == fix.id), fix)
+        if await self.program_of(fix) == HANDBOOK_PROGRAM:
+            # texts only, in a file the hub built: a repair would let a model write code for them
+            await self._blocked(fix, why)
+            return
         fresh = await self._fresh_runs(fix.user_id, [f.run_id for f in drafts if f.run_id])
         for f in reversed(drafts):
             if f.state == "failed":

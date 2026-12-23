@@ -73,6 +73,16 @@ goes to Claude.
 - When the person's agent places are all taken, a probe question waits for the next round instead of being recorded
   without an answer *(probe budget, open pull request)*.
 
+## The missing texts of the handbook (`handbook_describe.py`)
+
+A handbook page ([D107](decisions/D107.md), amendment) lists the controls nobody has described. **Draft the missing
+texts** there (admins) files an issue with the program `issue_handbook` and starts it; an open one is used again. The
+hub reads the code behind each control from the workshop's live copy (the component, the handler, the request, the hub's
+route), one model writes a sentence in English and German or says that the code does not show it, and a second look
+holds each sentence against the same code. At most 24 controls a run. The hub puts the sentences into
+`proto/ui/handbook/<view>.json` itself, so the draft changes that one file and nothing else. It then goes the way of
+every draft. A red one is not repaired by itself: it goes to the person.
+
 ## Plan umsetzen (`fix_steps.py`)
 
 One fresh `fix_step` run per step of the plan. Each sees the code at its place as the steps before left it (their
@@ -158,6 +168,7 @@ Each issue program reports its own **outcome**; the task's status line is the se
 | `outside` | a result, not a failure: the cause lies in `desktop/` or `node/`, which drafts may not change (a sub-task of a large task is blocked with it, for the person) |
 | `no_report` | no report after all rounds: the run failed, and the status line gives the reason |
 | `fix_drafted` / `fix_refused` | a fix draft was written and holds against the live code, or it does not |
+| `handbook_open` | the code showed nothing sure about the open controls of a handbook page: no draft |
 | `diagnosis` | a diagnosis from the code read, not checked by another model |
 | `question_for_person` | the code read does not show the cause; the report asks the person |
 

@@ -273,7 +273,8 @@
     "model_exists": "Auf dem Ziel-Node gibt es schon ein Modell mit diesem Namen.",
     "insufficient_disk": "Auf dem Ziel-Node ist nicht genug Platz frei.",
     "not_allowed": "Der Node darf das nicht. Erlaube die Aktionen models.send und models.receive in seiner Konfiguration.",
-    "wake_timeout": "Der Node wurde geweckt, ist aber nicht rechtzeitig online gekommen. Ist er im Standby und Wake-on-LAN eingeschaltet?"
+    "wake_timeout": "Der Node wurde geweckt, ist aber nicht rechtzeitig online gekommen. Ist er im Standby und Wake-on-LAN eingeschaltet?",
+    "no_issue_project": "Es gibt noch keine Akte, in der Issues abgelegt werden. Lege unter Akten eine mit dem Titel „Topcoat“ an (oder dem, den die Einstellung issue_project nennt)."
   },
   "pairing": {
     "heading": "Node hinzufügen",
@@ -3655,7 +3656,10 @@
       "issue_brief": "Einen Brief für eine Claude-Code-Sitzung aus einem Issue schreiben",
       "decompose": "Eine große Aufgabe in geprüfte Teilaufgaben zerlegen",
       "find_passages": "Die Stellen eines langen Texts zu einer Frage finden, wörtlich zitiert",
-      "checklist_check": "Die Checkliste einer Aufgabe abarbeiten, ein Punkt pro neuem Lauf"
+      "checklist_check": "Die Checkliste einer Aufgabe abarbeiten, ein Punkt pro neuem Lauf",
+      "issue_handbook": "Die fehlenden Texte einer Handbuchseite aus dem Code ihres Fensters entwerfen",
+      "handbook_describe": "Sagen, was einige Bedienelemente eines Fensters tun, aus ihrem Code",
+      "handbook_check": "Zweiter Blick auf neue Handbuchtexte: Zeigt der Code, was sie sagen?"
     }
   },
   "pools": {
@@ -4357,6 +4361,14 @@
         "open": "Bild groß zeigen: {{shows}}",
         "old": "Das Bild stammt aus einer früheren Version dieses Fensters.",
         "missing": "Das Bild konnte nicht geladen werden."
+      },
+      "openCount": "{{count}} offen",
+      "describe": {
+        "help": "Der Agent kann den Code dieser Bedienelemente lesen und die fehlenden Texte entwerfen. Du liest den Entwurf als Diff in seinem Issue; es ändert sich nichts, bevor du ihn ausrollst.",
+        "start": "Fehlende Texte entwerfen",
+        "running": "Der Agent schreibt gerade.",
+        "draft": "Ein Entwurf wartet auf dich.",
+        "issue": "Issue {{number}} öffnen"
       }
     }
   },
