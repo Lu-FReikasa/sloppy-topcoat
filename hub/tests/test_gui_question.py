@@ -55,6 +55,10 @@ def test_a_question_about_the_interface_is_recognised(text: str, yes: bool) -> N
         ("Sind alle Nodes erreichbar?", True),
         ("Which models are loaded right now?", True),
         ("Are all my nodes up?", True),
+        ("Which of my nodes are online?", True),
+        ("Sag mir bitte, welche Nodes nicht online sind", True),
+        ("Welches Modell ist auf node-b geladen?", True),
+        ("Welche Modelle sind verfügbar?", True),
         # a reason, the past, a wish, an order or another thing
         ("Warum ist ein Node offline?", False),
         ("Welche Nodes waren gestern offline?", False),
@@ -63,6 +67,17 @@ def test_a_question_about_the_interface_is_recognised(text: str, yes: bool) -> N
         ("Welche Container laufen auf node-b?", False),
         ("Which 3D printer models are good?", False),
         ("Welche Modelle sind in Excel verfügbar?", False),
+        # more than the one look: an order, a second question, another place, another meaning
+        ("Welche Nodes sind offline? Wecke sie auf.", False),
+        ("Which nodes are not connected and restart them", False),
+        ("Welche Nodes sind online und wie voll sind ihre Platten?", False),
+        ("Which nodes have Docker running?", False),
+        ("Which nodes are running an old version?", False),
+        ("Which nodes are up to date?", False),
+        ("Which models are available on Hugging Face?", False),
+        ("Which iPhone models are available?", False),
+        ("Which model is running out of memory?", False),
+        ("Welche Knoten sind im Graphen aktiv?", False),
     ],
 )
 def test_a_question_about_what_is_up_is_answered_from_the_hub(
@@ -82,6 +97,18 @@ def test_a_question_about_what_is_up_is_answered_from_the_hub(
     got = answer._settled_route(turn, secretary.Route("hand_on", to="admin", topic="List nodes"))
     assert got is not None and got.looks and not got.hands_on
     assert "topcoat.state" in answer._focus_notes(turn)
+
+
+def test_an_order_beside_the_question_stays_an_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The look only reads: "wake them" must reach Administration, not be dropped."""
+    monkeypatch.setattr(answer, "_open_order", lambda _turn: None)
+    text = "Welche Nodes sind offline? Wecke sie auf."
+    turn: Any = SimpleNamespace(
+        last_user_text=text, looks=False, release_asked=False, released=[], scope=None
+    )
+    order = secretary.Route("hand_on", to="admin", topic="Wake the nodes", changes=True)
+    assert answer._settled_route(turn, order) == order
+    assert "topcoat.state" not in answer._focus_notes(turn)
 
 
 def test_the_guide_is_there_from_the_first_step() -> None:
