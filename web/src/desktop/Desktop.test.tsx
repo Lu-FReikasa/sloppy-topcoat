@@ -4,6 +4,7 @@ import { ApiClient } from "../api/client";
 import { requestOpen } from "../layout/intent";
 import type { ModuleCtx } from "../layout/modules/render";
 import type { DesktopPrefs, UiBootstrap } from "../layout/types";
+import { useHashRoute } from "../route";
 import { bootstrap, setNarrow, workspace } from "../test/layoutFixtures";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import { sseResponse } from "../test/sse";
@@ -566,6 +567,73 @@ describe("a load with nothing in front", () => {
     await waitFor(() => expect(h.prefs().desktop.open).toEqual([]));
     await settled();
     expect(screen.queryByRole("region", { name: "Start" })).toBeNull();
+  });
+});
+
+// The address as the app hands it over (App.tsx): what the desktop writes comes back as the route.
+describe("the address of a full load", () => {
+  function Routed({ h, uiTick }: { h: ReturnType<typeof hub>; uiTick: number }) {
+    const route = useHashRoute();
+    return (
+      <Desktop
+        api={h.api}
+        ctx={ctx(h.api)}
+        routeKey={route.view === "w" ? route.key : undefined}
+        uiTick={uiTick}
+        status="live"
+        onSaveLanguage={() => undefined}
+        onLogout={() => undefined}
+      />
+    );
+  }
+  const settled = () => act(() => new Promise((r) => setTimeout(r, 200)));
+  const puts = (h: ReturnType<typeof hub>) =>
+    h.mock.calls
+      .filter((c) => c.method === "PUT" && c.url === "/api/ui/prefs")
+      .map((c) => (c.body as { desktop: DesktopPrefs }).desktop.focus);
+
+  beforeEach(() => setNarrow(false));
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("is read once: the first click after a load on the program in front stays", async () => {
+    window.location.hash = "#/w/settings";
+    const h = hub(desk(["settings"]));
+    render(<Routed h={h} uiTick={0} />);
+    await screen.findByRole("region", { name: "Settings" });
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Anwendungen" })).getByRole("button", { name: "Archive" }));
+    await settled();
+    expect(puts(h)).toEqual(["archive"]);
+    expect(window.location.hash).toBe("#/w/archive");
+  });
+
+  it("does not take the front back from another window of the same person", async () => {
+    window.location.hash = "#/w/settings";
+    const h = hub(desk(["settings", "archive"], { focus: "settings" }));
+    const { rerender } = render(<Routed h={h} uiTick={0} />);
+    await screen.findByRole("region", { name: "Archive" });
+    // the other window was loaded at the archive's address; the stream tells this one
+    const now = h.prefs();
+    await h.api.putUiPrefs({ desktop: { ...now.desktop, focus: "archive" } });
+    rerender(<Routed h={h} uiTick={1} />);
+    await settled();
+    expect(puts(h)).toEqual(["archive"]);
+    expect(h.prefs().desktop.focus).toBe("archive");
+  });
+
+  it("still opens the program of a link and of the back button", async () => {
+    window.location.hash = "#/w/settings";
+    const h = hub(desk(["settings"]));
+    render(<Routed h={h} uiTick={0} />);
+    await screen.findByRole("region", { name: "Settings" });
+    for (const key of ["archive", "settings", "archive"]) {
+      act(() => void (window.location.hash = `#/w/${key}`));
+      await settled();
+      expect(h.prefs().desktop.focus).toBe(key);
+      expect(window.location.hash).toBe(`#/w/${key}`);
+    }
   });
 });
 
