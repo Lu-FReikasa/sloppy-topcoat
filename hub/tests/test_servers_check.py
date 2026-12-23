@@ -114,11 +114,16 @@ def test_the_chat_answers_it_with_one_model_call_and_no_run(
 ) -> None:
     _, tnode, model = world
     # the canned node offers no health.check: any tool of it stands in for it here
-    monkeypatch.setattr(servers_check, "HEALTH", "docker.ps")
+    monkeypatch.setattr(servers_check, "HEALTH", "system.info")
     monkeypatch.setattr(servers_check, "WINDOW", {})
-    tnode.capability_answers["docker.ps"] = {"problems": []}
+    tnode.capability_answers["system.info"] = {"problems": []}
     before = len(model.proxy_requests)
-    ask_with(client, new_conv(client), "Laufen alle Server wie gewollt?")
+    conv = new_conv(client)
+    # as the one chat is set up: its tool groups leave the machines to Verwaltung (D149)
+    scope = {"nodes": None, "groups": ["notes", "topcoat"], "internet": None}
+    done = client.patch(f"/api/conversations/{conv}", headers=AUTH, json={"tool_scope": scope})
+    assert done.status_code == 200, done.text
+    ask_with(client, conv, "Laufen alle Server wie gewollt?")
     assert len(model.proxy_requests) == before + 1
     said = sent_messages(model)[-1]["content"]
     assert "[E1] servers_overview (live)" in said and "VERDICT: everything looks normal." in said
