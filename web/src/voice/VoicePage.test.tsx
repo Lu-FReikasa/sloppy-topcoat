@@ -111,6 +111,45 @@ describe("Voice page (D127 V5)", () => {
     expect(made()).toBe(1);
   });
 
+  it("gives the focus back to the key that asked, whatever the answer", async () => {
+    const { link } = setup({ asleep: "node-nvidia" });
+    fireEvent.click(await screen.findByRole("button", { name: /Abendplanung/ }));
+    const key = await talkKey();
+    for (const answer of ["Nicht jetzt", "Wecken und starten"]) {
+      key.focus();
+      fireEvent.click(key);
+      const yes = await screen.findByRole("button", { name: "Wecken und starten" });
+      expect(document.activeElement).toBe(yes);
+      // the Enter that pressed the key is still down: it answers nothing
+      expect(fireEvent.keyDown(yes, { key: "Enter", repeat: true })).toBe(false);
+      fireEvent.click(screen.getByRole("button", { name: answer }));
+      expect(document.activeElement).toBe(key);
+    }
+    await waitFor(() => expect(link.lives).toHaveLength(1));
+  });
+
+  it("asks anew when the key is pressed again: the old question can no longer be answered", async () => {
+    const { link } = setup({ asleep: "node-nvidia" });
+    const key = await talkKey();
+    fireEvent.click(key);
+    await screen.findByRole("alertdialog");
+    fireEvent.click(key);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Nicht jetzt" }));
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(link.lives).toHaveLength(0);
+  });
+
+  it("starts no talk when the page closes at the question or while its conversation is made", async () => {
+    const { link, mic } = setup({ list: [], asleep: "node-nvidia" });
+    fireEvent.click(await talkKey());
+    fireEvent.click(await screen.findByRole("button", { name: "Wecken und starten" }));
+    cleanup(); // the new conversation is on its way
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(link.lives).toHaveLength(0);
+    expect(mic.on).toBe(false);
+  });
+
   it("starts no talk when the page closes before the hub said whether a node sleeps", async () => {
     const { link, mic } = setup();
     fireEvent.click(await talkKey());

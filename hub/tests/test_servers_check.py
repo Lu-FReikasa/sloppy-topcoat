@@ -30,6 +30,9 @@ NOW = datetime(2026, 12, 23, 18, 0, tzinfo=UTC)
         "Status aller Server",
         "Zeig mir den Status der Server",
         "Give me an overview of my servers",
+        "What's the server status?",
+        "Right now, are all servers up?",
+        "Bitte sag mir, ob alle Server laufen",
     ],
 )
 def test_the_plain_question_is_seen(said: str) -> None:
@@ -57,10 +60,19 @@ def test_the_plain_question_is_seen(said: str) -> None:
         # so would a second question, or a yes to what the assistant offered before
         "Are all servers up and is the backup done?",
         "Ok, sind alle Server online?",
+        "In Ordnung, laufen alle Server?",
+        "Bitte, sind alle Server online?",
+        "Right, are all servers up?",
+        "Please do. Are all servers up?",
         # a list is asked for, not whether all is well
         "Zeig mir alle Server, die online sind",
+        "Sag mir alle Server, die gerade laufen",
+        # how it is found out, not whether it is so
+        "How do you know if all servers are up?",
+        "Wie kannst du sagen, ob alle Server laufen?",
         # one server, or somebody else's
         "Ist der Server online?",
+        "Is the server online?",
         "Läuft alles auf den Servern von node-amd?",
         "Sind die Systeme von Boeing gesund?",
     ],

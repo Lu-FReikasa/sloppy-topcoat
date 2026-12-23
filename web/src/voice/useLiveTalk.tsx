@@ -91,6 +91,7 @@ export function useLiveTalk(
   const asleep = question && question.chat === target.conversationId ? question.node : null;
   const [waking, setWaking] = useState<string | null>(null);
   const prepared = useRef<Prepare | undefined>(undefined);
+  const opener = useRef<Element | null>(null); // what had the focus at the click
   const busy = useRef(false); // a second click while the first one is still being worked on
 
   const once = async (work: () => Promise<void>) => {
@@ -121,6 +122,9 @@ export function useLiveTalk(
         talk?.stop();
         return;
       }
+      if (busy.current) return;
+      setQuestion(null); // it is asked anew: an answer to the old one would cross the new one
+      opener.current = document.activeElement;
       void once(async () => {
         const chat = targetRef.current.conversationId;
         const node = await sleepingNode(api);
@@ -133,6 +137,8 @@ export function useLiveTalk(
     },
     answerWake: (yes) => {
       setQuestion(null);
+      // the pressed button goes with the question: back to the key that asked, not to the page
+      if (opener.current instanceof HTMLElement) opener.current.focus();
       if (!yes || asleep === null) return;
       setWaking(asleep);
       void once(() => start(prepared.current));
@@ -235,6 +241,8 @@ function WakeQuestion({ node, onAnswer }: { node: string; onAnswer: (yes: boolea
       role="alertdialog"
       aria-label={question}
       onKeyDown={(e) => {
+        // the Enter still held down from the Live key must not answer the question
+        if (e.repeat && e.key === "Enter") e.preventDefault();
         if (e.key !== "Escape") return;
         e.stopPropagation(); // it answers this question, the window stays open
         onAnswer(false);

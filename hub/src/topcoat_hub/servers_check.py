@@ -59,14 +59,18 @@ alright doing well overview an a right now currently at moment today still again
 tell show give me us can could you do know if whether look everything
 """
 _WORDS = frozenset(_WORD_LIST.split())
-# "Ok, …" after "Soll ich sie wecken?" is a yes, "Ist der Server online?" asks for one server, and
-# "Zeig mir alle Server, die online sind" for a list
+# "Ok, …", "In Ordnung, …" or "Please do. …" after "Soll ich sie wecken?" is a yes, "Ist der Server
+# online?" asks for one server, "Zeig mir alle Server, die online sind" for a list, and "How do you
+# know if all servers are up?" for the way it is found out
 _NOT_THIS = re.compile(
-    r"^\W*(?:ok|okay|gut|alright|fine|well)\b(?=\W+\w)"
+    r"^\W*(?:ok|okay|gut|alright|fine|well|in\s+ordnung|right(?!\s+now))\b(?=\W+\w)"
+    r"|^\W*(?:please\s+do|do\s+please)\b|^\W*(?:bitte|please)\s*[,.!;:-]"
     r"|\b(?:ist|läuft|geht)\s+(?:(?:denn|gerade|jetzt|mein|unser)\s+)*der\s+server\b"
-    r"|\b(?:zeige?|gib|show|give)\s+(?:(?:mir|uns|me|us|bitte|mal|please)\s+)*"
+    r"|\b(?:the|my|our)\s+server\b(?!\s+(?:status|overview)\b)"
+    r"|\b(?:zeige?|sage?|gib|show|tell|give)\s+(?:(?:mir|uns|me|us|bitte|mal|please)\s+)*"
     r"(?:alle|meine|unsere|die|all|my|our|the)\s+(?:(?:my|our|the)\s+)?"
-    r"(?:server|rechner|maschinen|systeme|servers|machines|systems)\b|\bwhat\s+are\b",
+    r"(?:server|rechner|maschinen|systeme|servers|machines|systems)\b|\bwhat\s+are\b"
+    r"|\bhow\s+(?:do|can|could)\s+you\b|\bwie\s+(?:kannst|könntest)\s+du\b",
     re.I,
 )
 
