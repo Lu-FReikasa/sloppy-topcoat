@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { ImageViewer } from "../chat/ChatImages";
@@ -43,12 +43,27 @@ function Describe({ api, view, language, issue: before }: { api: ApiClient; view
   const [issue, setIssue] = useState(before);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const button = useRef<HTMLButtonElement>(null);
+  const link = useRef<HTMLAnchorElement>(null);
+  const held = useRef(false);
+  // the button goes when the run is on: the focus it had goes to the issue
+  useEffect(() => {
+    if (held.current) link.current?.focus();
+    held.current = false;
+  }, [issue]);
   const start = () => {
+    if (busy) return;
     setBusy(true);
     setError("");
     api
       .describeWindow(view, language)
-      .then(setIssue, (e: unknown) => setError(describeError(toActionError(e), t, i18n)))
+      .then(
+        (started) => {
+          held.current = document.activeElement === button.current;
+          setIssue(started);
+        },
+        (e: unknown) => setError(describeError(toActionError(e), t, i18n)),
+      )
       .finally(() => setBusy(false));
   };
   const waits = issue !== null && issue.state !== "open";
@@ -56,13 +71,13 @@ function Describe({ api, view, language, issue: before }: { api: ApiClient; view
     <div className="wiki-describe">
       <p className="muted small">{t("wiki.app.describe.help")}</p>
       {!waits && (
-        <button type="button" disabled={busy} onClick={start}>
+        <button type="button" ref={button} aria-disabled={busy} onClick={start}>
           {t("wiki.app.describe.start")}
         </button>
       )}
       <p role="status">
         {waits && `${t(`wiki.app.describe.${issue.state}`)} `}
-        {issue && <a href={`#/project/${issue.project}/${issue.task}`}>{t("wiki.app.describe.issue", { number: issue.number })}</a>}
+        {issue && <a ref={link} href={`#/project/${issue.project}/${issue.task}`}>{t("wiki.app.describe.issue", { number: issue.number })}</a>}
       </p>
       {error && (
         <p className="error" role="alert">

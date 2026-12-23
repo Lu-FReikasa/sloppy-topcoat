@@ -280,9 +280,15 @@ describe("WikiPage", () => {
       "app:page.sheets",
     );
     const open = await screen.findByTestId("wiki-app");
-    fireEvent.click(within(open).getByRole("button", { name: "Fehlende Texte entwerfen", hidden: true }));
+    // what is not described is folded up at first
+    open.querySelector("details")!.open = true;
+    const start = within(open).getByRole("button", { name: "Fehlende Texte entwerfen", hidden: true });
+    start.focus();
+    fireEvent.click(start);
+    fireEvent.click(start);
     const link = await within(open).findByRole("link", { name: "Issue 2.7 öffnen", hidden: true });
     expect(link.getAttribute("href")).toBe("#/project/p/n");
+    await waitFor(() => expect(document.activeElement).toBe(link)); // the button is gone
     expect(open.textContent).toContain("Der Agent schreibt gerade.");
     expect(within(open).queryByRole("button", { name: "Fehlende Texte entwerfen", hidden: true })).toBeNull();
     expect(mock.calls.filter((c) => c.method === "POST")).toHaveLength(1);
