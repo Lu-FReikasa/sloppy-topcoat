@@ -32,7 +32,7 @@ import re
 import shutil
 import time
 import uuid
-from collections.abc import Awaitable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -1149,16 +1149,30 @@ class FixService:
         self._rebuilt = False  # Akten A8: stale passed fixes are made again once per process
         self._selftest_lock = asyncio.Lock()
         self._suite = asyncio.Lock()  # one whole test suite at a time (see _apply)
+        self._lending = asyncio.Lock()  # the browser copies the live code (see lent)
 
     @property
     def _lock(self) -> asyncio.Lock:
         """The scratch copy of the repository the work running now is about (work_repo.py)."""
         return self._locks.setdefault(work_repo.current(), asyncio.Lock())
 
-    @property
-    def workshop(self) -> asyncio.Lock:
-        """The scratch copy of the live code: whoever holds it is the only one at work in it."""
-        return self._locks.setdefault(work_repo.LIVE_REPO, asyncio.Lock())
+    @contextlib.asynccontextmanager
+    async def lent(self) -> AsyncIterator[bool]:
+        """The live code in the workshop, for the hub's own reading (handbook_photos.py): ``False``
+        when a draft is at work there. It is not ``_lock``: a person who clicks Apply meanwhile
+        would be told that another fix is being applied, and a self-test would be left out. Their
+        work starts and waits until the copy is made (:meth:`_given_back`)."""
+        if self.at_work():
+            yield False
+            return
+        async with self._lending:
+            yield True
+
+    async def _given_back(self) -> None:
+        """Wait until nobody reads the live code any more. For whoever holds ``_lock``: from then
+        on :meth:`lent` says no."""
+        async with self._lending:
+            pass
 
     def at_work(self) -> bool:
         """Whether a draft is being applied or a whole test suite runs on the dev node."""
@@ -1726,6 +1740,7 @@ class FixService:
         # up to 17 minutes behind another issue's seven-minute suite). One suite at a time
         # (``_suite``): the test machine's memory holds the house model and one suite.
         async with self._lock:
+            await self._given_back()
             started = await self._guarded(caller, fix.id, self._apply_steps(caller, fix))
         if not started:
             return (await self.get(caller.user_id, fix.id)).state != "draft"
@@ -1828,6 +1843,7 @@ class FixService:
                     continue
                 try:
                     async with self._lock:
+                        await self._given_back()
                         await self.tidy_workshop(caller, await self._dev_node(caller))
                 except Exception as exc:  # not there yet: the next connect looks again
                     log.info("fixes: %s was not looked at (%s)", work_repo.current(), exc)

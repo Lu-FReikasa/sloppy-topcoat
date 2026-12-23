@@ -5,7 +5,9 @@ import asyncio
 import base64
 import io
 import json
+import struct
 import uuid
+import zlib
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -16,6 +18,7 @@ from PIL import Image
 from sqlalchemy import select
 
 from tests.conftest import AUTH
+from tests.fakenode import online_node
 from topcoat_hub import gui_map, handbook, handbook_photos, handbook_pictures, topcoat_self
 from topcoat_hub.handbook_photos import HandbookPhotos
 from topcoat_hub.models import DevRepo, HandbookPicture, User
@@ -102,7 +105,7 @@ class Browser:
                 picture.crop((left, top, left + w, top + h)).save(out, "PNG")
                 data = base64.b64encode(out.getvalue()).decode()
                 if len(data) > LIMIT:
-                    return {"ok": False, "error": {"message": "the picture does not fit"}}
+                    return self.ok({"fits": False})
                 return self.ok({"format": "png", "base64": data})
         return {"ok": False, "error": {"message": "no picture lies there"}}
 
@@ -136,7 +139,7 @@ def photos(client: TestClient, browser: Browser, monkeypatch: pytest.MonkeyPatch
     async def nap(seconds: float) -> None:
         return None
 
-    service = HandbookPhotos(s.sessionmaker, browser, s.settings, idle, asyncio.Lock())
+    service = HandbookPhotos(s.sessionmaker, browser, s.settings, idle, s.fixes.lent)
     service.free = True  # type: ignore[attr-defined]
     service.sleep = nap  # type: ignore[assignment]
     client.portal.call(register)  # type: ignore[union-attr]
@@ -206,8 +209,10 @@ def test_nothing_starts_while_somebody_needs_the_node(
     assert tick(client, photos) == 0 and browser.calls == []
 
     photos.free = True  # type: ignore[attr-defined]
-    client.portal.call(photos.workshop.acquire)  # type: ignore[union-attr]
+    draft = client.app.state.fixes._lock  # type: ignore[attr-defined]
+    client.portal.call(draft.acquire)  # type: ignore[union-attr]
     assert tick(client, photos) == 0 and browser.calls == []
+    draft.release()
 
 
 def test_it_gives_way_in_the_middle_and_goes_on_later(
@@ -220,12 +225,37 @@ def test_it_gives_way_in_the_middle_and_goes_on_later(
         return real(**region)
 
     browser.shot = interrupted  # type: ignore[method-assign, assignment]
-    tick(client, photos)
-    assert browser.count("browser.open") == browser.count("browser.close") == 1
+    pauses = []
+    for _ in range(9):
+        photos.free, photos._rest_until = True, None  # type: ignore[attr-defined]
+        browser.calls.clear()
+        before = handbook_photos._now()
+        tick(client, photos)
+        assert browser.count("browser.open") == browser.count("browser.close") == 1
+        assert browser.count("browser.shot") == 1  # not the rest of the picture
+        assert photos._rest_until is not None
+        pauses.append(round((photos._rest_until - before) / timedelta(minutes=15)))
+    assert pauses == [1, 2, 4, 8, 16, 32, 48, 48, 48]  # quarters of an hour, up to half a day
+
     browser.shot = real  # type: ignore[method-assign]
     photos.free = True  # type: ignore[attr-defined]
-    rest = 2 * (names("page.sheets") + names("page.wiki")) - 1  # the one it was at is stored
-    assert tick(client, photos) == rest
+    browser.calls.clear()
+    assert tick(client, photos) == 0 and browser.calls == []  # it still rests
+    photos._rest_until = None
+    assert tick(client, photos) == 2 * (names("page.sheets") + names("page.wiki"))
+    assert photos._gave_way == 0
+
+
+def test_a_node_that_goes_away_is_asked_again_soon(
+    client: TestClient, photos: HandbookPhotos, browser: Browser
+) -> None:
+    def gone() -> list[dict[str, Any]]:
+        photos.free = False  # type: ignore[attr-defined]
+        raise ToolError(409, "node_offline", "the node is offline")
+
+    browser.said = gone  # type: ignore[method-assign]
+    assert tick(client, photos) == 0
+    assert photos._asked == {} and photos._rest_until is not None
 
 
 @pytest.mark.parametrize("state", [{"branch": "topcoat/fix-12"}, {"clean": False}])
@@ -266,12 +296,145 @@ def test_an_old_image_and_a_busy_browser_are_not_asked_all_day(
     assert tick(client, photos) > 0  # nothing was marked as asked for
 
 
-def test_a_part_that_never_comes_ends_the_visit(
+def png(size: tuple[int, int], *chunks: tuple[bytes, bytes]) -> str:
+    """A PNG of these chunks after a header that claims this size."""
+    head = struct.pack(">IIBBBBB", *size, 8, 2, 0, 0, 0)
+    out = b"\x89PNG\r\n\x1a\n"
+    for kind, data in ((b"IHDR", head), *chunks, (b"IEND", b"")):
+        out += struct.pack(">I", len(data)) + kind + data
+        out += struct.pack(">I", zlib.crc32(kind + data))
+    return base64.b64encode(out).decode()
+
+
+def test_a_picture_that_never_comes_keeps_no_other_away(
     client: TestClient, photos: HandbookPhotos, browser: Browser
 ) -> None:
-    browser.shot = lambda **region: browser.ok({"base64": "AAAA"})  # type: ignore[method-assign, assignment]
+    real = browser.shot
+    first = sorted(handbook.load(ROOT)["page.sheets"].pictures())[0]
+
+    def broken(**region: int) -> dict[str, Any]:
+        said = browser.sheet[0][0]
+        if said["name"] == first and region["x"] < 1700 and region["y"] < 1060:
+            return browser.ok({"base64": "AAAA"})
+        return real(**region)
+
+    browser.shot = broken  # type: ignore[method-assign, assignment]
+    assert tick(client, photos) == 2 * (names("page.sheets") + names("page.wiki") - 1)
+    page = client.get("/api/handbook/page.sheets", headers=AUTH).json()
+    assert page["picture"] is None or page["picture"]["name"] != first
+
+
+def test_a_browser_that_stops_answering_ends_the_visit(
+    client: TestClient, photos: HandbookPhotos, browser: Browser
+) -> None:
+    lines = browser.said
+    gone: list[bool] = []
+
+    def shot(**region: int) -> dict[str, Any]:
+        gone.append(True)
+        raise ToolError(504, "timeout", "the node did not answer in time")
+
+    def said() -> list[dict[str, Any]]:
+        if gone:
+            raise ToolError(504, "timeout", "the node did not answer in time")
+        return lines()
+
+    browser.shot, browser.said = shot, said  # type: ignore[method-assign, assignment]
     assert tick(client, photos) == 0
-    assert browser.count("browser.close") == browser.count("browser.open") == 2
+    assert browser.count("browser.shot") < 10  # not every part of every picture
+    assert browser.count("browser.close") == browser.count("browser.open")
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        png((60000, 60000), (b"IDAT", b"")),  # a decompression bomb by its header
+        png((41, 40), (b"IDAT", zlib.compress(b"\0" * 124 * 40))),  # another size
+        png((40, 40), (b"IDAT", zlib.compress(b"\0" * 50))),  # cut off
+        "«masked:api_key»",
+        "",
+    ],
+)
+def test_an_answer_that_is_no_picture_of_the_part(data: str) -> None:
+    assert handbook_photos._png(Browser.ok({"base64": data}), (40, 40)) is None
+
+
+def test_an_open_that_timed_out_is_closed(
+    client: TestClient, photos: HandbookPhotos, browser: Browser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def late(path: str) -> None:
+        raise ToolError(504, "timeout", "the node did not answer in time")
+
+    monkeypatch.setattr(browser, "opened", late)
+    assert tick(client, photos) == 0
+    assert browser.count("browser.close") == 1
+
+
+def test_the_browser_of_another_node_is_not_used(
+    client: TestClient, photos: HandbookPhotos, browser: Browser, connect: Any
+) -> None:
+    other = uuid.UUID(online_node(client, connect, "node-other").node_id)
+
+    async def move() -> None:
+        async with photos.sessionmaker() as db:
+            row = await db.scalar(select(DevRepo))
+            assert row is not None
+            row.node_id = other
+            await db.commit()
+
+    client.portal.call(move)  # type: ignore[union-attr]
+    assert tick(client, photos) == 0 and browser.calls == []
+
+
+def test_a_draft_waits_for_the_copy_and_is_not_refused(client: TestClient) -> None:
+    """While the browser copies the live code, a person's click on Apply is no "another fix is
+    being applied": the draft has the workshop and waits for the copy."""
+    fixes = client.app.state.fixes  # type: ignore[attr-defined]
+
+    async def run() -> None:
+        async with fixes.lent() as free:
+            assert free and not fixes._lock.locked()
+            async with fixes._lock:
+                waiting = asyncio.ensure_future(fixes._given_back())
+                await asyncio.sleep(0)
+                assert not waiting.done()
+        async with fixes._lock:
+            await waiting
+            async with fixes.lent() as free:
+                assert not free
+
+    client.portal.call(run)  # type: ignore[union-attr]
+
+
+def test_what_counts_as_somebody_needs_the_node(client: TestClient, connect: Any) -> None:
+    """The hub's own rule (main.py), one reason after the other."""
+    node = uuid.UUID(online_node(client, connect, "node-dev", loaded=["small"]).node_id)
+    s = client.app.state  # type: ignore[attr-defined]
+
+    def free() -> bool:
+        return client.portal.call(s.handbook_photos.idle, node)  # type: ignore[union-attr, no-any-return]
+
+    assert free()
+    s.memory.activity.begin()
+    assert not free()
+    s.memory.activity.running = 0
+    assert free()
+    s.agents._running[node] = None  # a run anywhere may want the one browser
+    assert not free()
+    s.agents._parked[node] = node  # it only waits for a sleeping node
+    assert free()
+    del s.agents._running[node], s.agents._parked[node]
+    key = s.gateway._track("node-dev", "small")
+    assert not free()
+    s.gateway._untrack(key)
+    s.tools._running[1] = {
+        "node_id": node, "capability": "repo.test_wait", "via": "gui", "task_id": None, "since": 0.0
+    }  # fmt: skip
+    assert not free()
+    del s.tools._running[1]
+    client.post("/api/scheduling/pause", headers=AUTH, json={"minutes": 5})
+    assert not free()
+    assert not client.portal.call(s.handbook_photos.idle, uuid.uuid4())  # type: ignore[union-attr]
 
 
 def test_every_window_fits_on_a_sheet_and_into_the_address() -> None:

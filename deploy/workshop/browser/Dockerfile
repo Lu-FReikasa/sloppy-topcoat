@@ -6,7 +6,7 @@
 # and name it in the dev node's config: tools.workshop.runner.images.browser.
 #
 # The browser version is pinned here (fonts included), so measurements do not drift between hosts.
-# The tag was seen on the registry on 2026-10-29; the image itself has not been built yet. After the build:
+# The image was built with this tag on 2026-12-23 and passed its self-tests. After the build:
 #   docker run --rm --network none topcoat-workshop-browser:1 node /opt/helper/selftest.mjs
 ARG PLAYWRIGHT_VERSION=1.56.0
 

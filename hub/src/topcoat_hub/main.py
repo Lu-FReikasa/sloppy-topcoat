@@ -474,10 +474,17 @@ def wire_handbook_photos(s: Services, settings: Settings) -> None:
     """D107: the pictures of the handbook pages, taken by the workshop browser."""
 
     async def nobody_needs(node_id: uuid.UUID) -> bool:
-        """No chat, no work of the hub on this node, no fix in its workshop, and the node says
-        that it is free (no game, no pause)."""
-        if s.fixes.at_work() or not s.memory.activity.idle_for(
-            settings.handbook_pictures_quiet_seconds
+        """No chat and no agent run (it may want the node's one browser), no fix or other call in
+        its workshop, no work of the hub on this node, background work is not paused, and the node
+        says that it is free (no game, no pause)."""
+        if (
+            s.gateway.policy.paused()
+            or s.fixes.at_work()
+            or s.agents.at_work()
+            or any(
+                c["capability"].startswith(("repo.", "browser.")) for c in s.tools.running(node_id)
+            )
+            or not s.memory.activity.idle_for(settings.handbook_pictures_quiet_seconds)
         ):
             return False
         async with s.sessionmaker() as db:
@@ -490,7 +497,7 @@ def wire_handbook_photos(s: Services, settings: Settings) -> None:
         )
 
     s.handbook_photos = HandbookPhotos(
-        s.sessionmaker, s.tools, settings, nobody_needs, s.fixes.workshop
+        s.sessionmaker, s.tools, settings, nobody_needs, s.fixes.lent
     )
     s.handbook_photos.start()
 
