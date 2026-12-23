@@ -1,0 +1,185 @@
+{
+  "view": "page.model",
+  "about": {
+    "en": "One model on all your compute nodes: where its file is stored, where it is loaded, and the buttons to load, copy, move or delete it there. Below stand its latest transfers between nodes, if there were any.",
+    "de": "Ein Modell auf allen deinen Rechen-Nodes: wo seine Datei liegt, wo es geladen ist, und die Knöpfe, um es dort zu laden, zu kopieren, zu verschieben oder zu löschen. Darunter stehen seine letzten Übertragungen zwischen Nodes, falls es welche gab."
+  },
+  "picture": {
+    "name": "model",
+    "shows": {
+      "en": "One model with its nodes and a transfer.",
+      "de": "Ein Modell mit seinen Nodes und einer Übertragung."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "The model on a node",
+        "de": "Das Modell auf einem Node"
+      },
+      "controls": [
+        {
+          "key": "detail.load",
+          "label": {
+            "en": "Load",
+            "de": "Laden"
+          },
+          "en": "Loads the model into this node's memory so that it can answer. It is refused while a game runs, while the node is paused or when memory is short; other models stay loaded.",
+          "de": "Lädt das Modell in den Speicher dieses Nodes, damit es antworten kann. Das wird abgelehnt, solange ein Spiel läuft, der Node pausiert oder der Speicher nicht reicht; andere Modelle bleiben geladen."
+        },
+        {
+          "key": "detail.unload",
+          "label": {
+            "en": "Unload",
+            "de": "Entladen"
+          },
+          "en": "Takes the model out of the memory at once, even in the middle of an answer. A node that keeps it ready then leaves it unloaded until you load it again; a request can still bring it back.",
+          "de": "Nimmt das Modell sofort aus dem Speicher, auch mitten in einer Antwort. Ein Node, der es bereithalten soll, lädt es danach erst wieder, wenn du es lädst; eine Anfrage kann es trotzdem zurückholen."
+        },
+        {
+          "key": "transfer.copy",
+          "label": {
+            "en": "Copy to …",
+            "de": "Kopieren nach …"
+          },
+          "en": "Opens a window to copy the model file to another node. The file goes straight from node to node, and the model stays here.",
+          "de": "Öffnet ein Fenster, um die Modelldatei auf einen anderen Node zu kopieren. Die Datei geht direkt von Node zu Node, und das Modell bleibt hier."
+        },
+        {
+          "key": "transfer.move",
+          "label": {
+            "en": "Move to …",
+            "de": "Verschieben nach …"
+          },
+          "en": "Copies the model to another node and then deletes it here, once the copy has been checked. It works only while the model is not loaded, and only for files in the node's own model folder.",
+          "de": "Kopiert das Modell auf einen anderen Node und löscht es danach hier, sobald die Kopie geprüft ist. Das geht nur, solange das Modell nicht geladen ist, und nur bei Dateien im eigenen Modellordner des Nodes."
+        },
+        {
+          "key": "detail.delete",
+          "label": {
+            "en": "Delete",
+            "de": "Löschen"
+          },
+          "en": "Deletes the model file from this node for good, after a question. It works only while the model is not loaded, and only for files in the node's own model folder.",
+          "de": "Löscht die Modelldatei nach einer Rückfrage endgültig von diesem Node. Das geht nur, solange das Modell nicht geladen ist, und nur bei Dateien im eigenen Modellordner des Nodes."
+        },
+        {
+          "key": "model.copyHere",
+          "label": {
+            "en": "Copy here …",
+            "de": "Hierher kopieren …"
+          },
+          "en": "Fetches the model onto this node from another one that has it. You choose the source in the window that opens.",
+          "de": "Holt das Modell von einem anderen Node, der es hat, auf diesen. Die Quelle wählst du in dem Fenster, das sich öffnet."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Copying and moving",
+        "de": "Kopieren und Verschieben"
+      },
+      "controls": [
+        {
+          "key": "transfer.free",
+          "label": {
+            "en": "{{value}} free",
+            "de": "{{value}} frei"
+          },
+          "en": "Picks this node as the target and says how much disk space is free there. The target needs the size of the model plus 1 GB.",
+          "de": "Wählt diesen Node als Ziel und sagt, wie viel Plattenplatz dort frei ist. Das Ziel braucht die Größe des Modells und dazu 1 GB."
+        },
+        {
+          "key": "transfer.freeUnknown",
+          "label": {
+            "en": "free space unknown",
+            "de": "freier Platz unbekannt"
+          },
+          "en": "The node has not reported its free disk space. You can pick it all the same; the copy fails if there is not enough room.",
+          "de": "Der Node hat seinen freien Plattenplatz nicht gemeldet. Du kannst ihn trotzdem wählen; reicht der Platz nicht, schlägt die Kopie fehl."
+        },
+        {
+          "key": "transfer.problem.noSpace",
+          "label": {
+            "en": "not enough space",
+            "de": "nicht genug Platz"
+          },
+          "en": "This node cannot be picked as the target: less disk space is free there than the model needs, with 1 GB to spare.",
+          "de": "Dieser Node lässt sich nicht als Ziel wählen: Dort ist weniger Plattenplatz frei, als das Modell mit 1 GB Reserve braucht."
+        },
+        {
+          "key": "transfer.problem.noAction",
+          "label": {
+            "en": "transfers not allowed on this node",
+            "de": "Übertragungen auf diesem Node nicht erlaubt"
+          },
+          "en": "This node cannot be picked as the target: receiving models is not among the actions it may carry out.",
+          "de": "Dieser Node lässt sich nicht als Ziel wählen: Modelle zu empfangen gehört nicht zu den Aktionen, die er ausführen darf."
+        },
+        {
+          "key": "transfer.sourceProblem.noAction",
+          "label": {
+            "en": "sending not allowed on this node",
+            "de": "Senden von diesem Node nicht erlaubt"
+          },
+          "en": "This node has the model but cannot be picked as the source: sending models is not among the actions it may carry out.",
+          "de": "Dieser Node hat das Modell, lässt sich aber nicht als Quelle wählen: Modelle zu senden gehört nicht zu den Aktionen, die er ausführen darf."
+        },
+        {
+          "key": "transfer.name",
+          "label": {
+            "en": "Name on the target (optional)",
+            "de": "Name auf dem Ziel (optional)"
+          },
+          "en": "The name the model gets on the target. Left empty, it keeps its name. A name that is already taken there is refused.",
+          "de": "Der Name, den das Modell auf dem Ziel bekommt. Bleibt das Feld leer, behält es seinen Namen. Ein Name, den es dort schon gibt, wird abgelehnt."
+        },
+        {
+          "key": "transfer.moveConfirm",
+          "label": {
+            "en": "I understand that “{{model}}” is deleted from {{node}} after the copy has been checked successfully.",
+            "de": "Mir ist klar: „{{model}}“ wird auf {{node}} gelöscht, sobald die Kopie erfolgreich geprüft ist."
+          },
+          "en": "Has to be ticked before you can move a model, because its file is deleted on the old node afterwards.",
+          "de": "Muss angehakt sein, bevor du ein Modell verschieben kannst, weil seine Datei danach auf dem alten Node gelöscht wird."
+        },
+        {
+          "key": "transfer.submitCopy",
+          "label": {
+            "en": "Copy",
+            "de": "Kopieren"
+          },
+          "en": "Starts the copy; its progress shows below the table. A node takes part in only one transfer at a time, and a game that starts on it ends the transfer.",
+          "de": "Startet die Kopie; ihr Stand erscheint unter der Tabelle. Ein Node macht immer nur bei einer Übertragung mit, und ein Spiel, das dort startet, beendet sie."
+        },
+        {
+          "key": "transfer.submitMove",
+          "label": {
+            "en": "Move",
+            "de": "Verschieben"
+          },
+          "en": "Starts moving the model. The old file is deleted only after the copy has arrived complete and been checked; if that fails, the model stays where it was.",
+          "de": "Startet das Verschieben. Die alte Datei wird erst gelöscht, wenn die Kopie vollständig angekommen und geprüft ist; schlägt das fehl, bleibt das Modell, wo es war."
+        },
+        {
+          "key": "transfer.cancel",
+          "label": {
+            "en": "Cancel",
+            "de": "Abbrechen"
+          },
+          "en": "Marks a running transfer as canceled. The nodes are not told: a copy on its way can still arrive on the target. When moving, the old file then stays.",
+          "de": "Markiert eine laufende Übertragung als abgebrochen. Die Nodes erfahren davon nichts: Eine Kopie, die unterwegs ist, kann trotzdem noch ankommen. Beim Verschieben bleibt die alte Datei dann stehen."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "model.back": "obvious",
+    "confirm.yes": "obvious",
+    "confirm.no": "obvious",
+    "transfer.problem.offline": "obvious",
+    "transfer.sourceProblem.offline": "obvious",
+    "transfer.fits": "obvious",
+    "dialog.cancel": "obvious"
+  }
+}

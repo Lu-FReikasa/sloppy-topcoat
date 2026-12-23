@@ -1,0 +1,303 @@
+{
+  "view": "page.overview",
+  "about": {
+    "en": "The machines Topcoat works with. A node is Topcoat's program on a machine: compute nodes run the models, the others look things up, watch machines or build software. The list shows for each machine whether it is online, how busy it is and what it does right now. Instead of the list you can see a map of your network. Here you also add a new node.",
+    "de": "Die Rechner, mit denen Topcoat arbeitet. Ein Node ist das Programm von Topcoat auf einem Rechner: Rechen-Nodes lassen die Modelle laufen, die anderen sehen etwas nach, überwachen Rechner oder bauen Software. Die Liste zeigt für jeden Rechner, ob er online ist, wie ausgelastet er ist und was er gerade tut. Statt der Liste kannst du eine Karte deines Netzes sehen. Neue Nodes nimmst du auch hier auf."
+  },
+  "picture": {
+    "name": "list",
+    "shows": {
+      "en": "The machines with their load, their memory and what they do now.",
+      "de": "Die Rechner mit ihrer Last, ihrem Speicher und dem, was sie gerade tun."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "The list",
+        "de": "Die Liste"
+      },
+      "controls": [
+        {
+          "key": "overview.openDetail",
+          "label": {
+            "en": "Show details of {{name}}",
+            "de": "Details zu {{name}} anzeigen"
+          },
+          "en": "Opens the page of this node, with its models, rights and settings. If several services run on one machine, each has its own link below the name.",
+          "de": "Öffnet die Seite dieses Nodes mit seinen Modellen, Rechten und Einstellungen. Laufen auf einem Rechner mehrere Dienste, hat jeder unter dem Namen seinen eigenen Link."
+        },
+        {
+          "key": "benchmark.cancel",
+          "label": {
+            "en": "Stop",
+            "de": "Abbrechen"
+          },
+          "en": "Stops the benchmark that runs on this node, after a question. What it measured so far stays.",
+          "de": "Bricht nach einer Rückfrage den Benchmark ab, der auf diesem Node läuft. Was er schon gemessen hat, bleibt."
+        },
+        {
+          "key": "activity.changeLink",
+          "label": {
+            "en": "Change responsibilities",
+            "de": "Zuständigkeiten ändern"
+          },
+          "en": "Opens the settings page \"Distribution\", where you choose which model on which node takes which task.",
+          "de": "Öffnet die Einstellungsseite „Verteilung“. Dort wählst du, welches Modell auf welchem Node welche Aufgabe übernimmt."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Adding a node",
+        "de": "Einen Node hinzufügen"
+      },
+      "picture": {
+        "name": "add",
+        "shows": {
+          "en": "The window with the commands for a new machine.",
+          "de": "Das Fenster mit den Befehlen für einen neuen Rechner."
+        }
+      },
+      "controls": [
+        {
+          "key": "header.addNode",
+          "label": {
+            "en": "Add node",
+            "de": "Node hinzufügen"
+          },
+          "en": "Opens a window with a new pairing code and the commands to run on the new machine. The code works once, and only until the time shown.",
+          "de": "Öffnet ein Fenster mit einem neuen Kopplungscode und den Befehlen für den neuen Rechner. Der Code gilt einmal und nur bis zu der Uhrzeit, die dort steht."
+        },
+        {
+          "key": "pairing.osWindows",
+          "label": {
+            "en": "Windows",
+            "de": "Windows"
+          },
+          "en": "Shows the commands for a machine with Windows. This is preselected if you are sitting at a Windows computer yourself.",
+          "de": "Zeigt die Befehle für einen Rechner mit Windows. Das ist vorgewählt, wenn du selbst an einem Windows-Rechner sitzt."
+        },
+        {
+          "key": "pairing.osLinux",
+          "label": {
+            "en": "Linux",
+            "de": "Linux"
+          },
+          "en": "Shows the commands for a machine with Linux.",
+          "de": "Zeigt die Befehle für einen Rechner mit Linux."
+        },
+        {
+          "key": "pairing.name",
+          "label": {
+            "en": "Node name (optional)",
+            "de": "Name des Nodes (optional)"
+          },
+          "en": "The name of the new node, in small letters, digits and hyphens; it goes into the commands. Left empty, the node takes the name of its machine.",
+          "de": "Der Name des neuen Nodes, in Kleinbuchstaben, Ziffern und Bindestrichen; er kommt in die Befehle. Bleibt das Feld leer, nimmt der Node den Namen seines Rechners."
+        },
+        {
+          "key": "pairing.caDownload",
+          "label": {
+            "en": "Download the hub certificate (CA)",
+            "de": "Hub-Zertifikat (CA) herunterladen"
+          },
+          "en": "Downloads the certificate of your hub, for devices that should trust it. The new node does not need the file: its command holds the fingerprint.",
+          "de": "Lädt das Zertifikat deines Hubs herunter, für Geräte, die ihm vertrauen sollen. Der neue Node braucht die Datei nicht: Sein Befehl enthält den Fingerabdruck."
+        },
+        {
+          "key": "pairing.retry",
+          "label": {
+            "en": "Try again",
+            "de": "Erneut versuchen"
+          },
+          "en": "Shown when no pairing code could be made: asks the hub for one again.",
+          "de": "Steht da, wenn sich kein Kopplungscode erstellen ließ: fragt den Hub noch einmal danach."
+        },
+        {
+          "key": "pairing.close",
+          "label": {
+            "en": "Close",
+            "de": "Schließen"
+          },
+          "en": "Closes the window. A code you copied stays valid until the time shown, so you can finish on the new machine.",
+          "de": "Schließt das Fenster. Ein kopierter Code gilt weiter bis zu der angezeigten Uhrzeit, du kannst also am neuen Rechner in Ruhe weitermachen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Arranging the machines",
+        "de": "Die Rechner ordnen"
+      },
+      "picture": {
+        "name": "arrange",
+        "shows": {
+          "en": "The window that says which service runs on which machine.",
+          "de": "Das Fenster, das festhält, welcher Dienst auf welchem Rechner läuft."
+        }
+      },
+      "controls": [
+        {
+          "key": "machines.arrange",
+          "label": {
+            "en": "Arrange nodes",
+            "de": "Nodes ordnen"
+          },
+          "en": "Opens a window where you say what is a virtual machine, where it runs and which service belongs to which machine. It changes only how Topcoat shows them, nothing on the machines.",
+          "de": "Öffnet ein Fenster, in dem du angibst, was eine VM ist, wo sie läuft und welcher Dienst zu welchem Rechner gehört. Das ändert nur, wie Topcoat sie zeigt, nichts an den Rechnern."
+        },
+        {
+          "key": "machines.name",
+          "label": {
+            "en": "Name of {{key}}",
+            "de": "Name von {{key}}"
+          },
+          "en": "The name under which the list and the map show this machine. The node itself keeps its name.",
+          "de": "Der Name, unter dem Liste und Karte diesen Rechner zeigen. Der Node selbst behält seinen Namen."
+        },
+        {
+          "key": "machines.kind",
+          "label": {
+            "en": "Kind of {{key}}",
+            "de": "Art von {{key}}"
+          },
+          "en": "Whether this is a physical machine or a virtual one. A virtual machine needs a host, or saving is refused.",
+          "de": "Ob das ein physischer Rechner oder eine VM ist. Eine VM braucht einen Host, sonst lässt sich nicht speichern."
+        },
+        {
+          "key": "machines.host",
+          "label": {
+            "en": "Host of {{key}}",
+            "de": "Host von {{key}}"
+          },
+          "en": "The physical machine this virtual machine runs on. The list then shows it below that machine.",
+          "de": "Der physische Rechner, auf dem diese VM läuft. Die Liste zeigt sie dann unter diesem Rechner."
+        },
+        {
+          "key": "machines.remove",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "Takes a leftover machine out of the list once you save. It is there only for a machine with no service on it that is no host either.",
+          "de": "Nimmt einen übrig gebliebenen Rechner aus der Liste, sobald du speicherst. Den Knopf gibt es nur bei einem Rechner, auf dem kein Dienst läuft und der kein Host ist."
+        },
+        {
+          "key": "machines.nodeOn",
+          "label": {
+            "en": "Node of {{node}}",
+            "de": "Node von {{node}}"
+          },
+          "en": "The machine this service runs on. Topcoat guesses it from the name of the service; here you correct it.",
+          "de": "Der Rechner, auf dem dieser Dienst läuft. Topcoat schließt ihn aus dem Namen des Dienstes; hier berichtigst du das."
+        },
+        {
+          "key": "machines.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves all changes in this window at once. Until then nothing changes.",
+          "de": "Speichert alle Änderungen in diesem Fenster auf einmal. Bis dahin ändert sich nichts."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "The map",
+        "de": "Die Karte"
+      },
+      "picture": {
+        "name": "map",
+        "shows": {
+          "en": "The map: switches and access points with what hangs on them.",
+          "de": "Die Karte: Switches und Access Points mit allem, was an ihnen hängt."
+        }
+      },
+      "controls": [
+        {
+          "key": "infra.title",
+          "label": {
+            "en": "Infrastructure map",
+            "de": "Infrastruktur-Karte"
+          },
+          "en": "Shows a map of your network instead of the list. It needs a node that reads your Omada controller; opening the map reads it, and again every minute.",
+          "de": "Zeigt statt der Liste eine Karte deines Netzes. Dafür braucht es einen Node, der deinen Omada-Controller liest; das geschieht beim Öffnen und danach jede Minute."
+        },
+        {
+          "key": "infra.views.cabling",
+          "label": {
+            "en": "Cabling",
+            "de": "Verkabelung"
+          },
+          "en": "Shows which device hangs on which port of a switch, or on which access point. Devices whose connection is not known stand below.",
+          "de": "Zeigt, welches Gerät an welchem Port eines Switches oder an welchem Access Point hängt. Geräte, deren Anschluss nicht bekannt ist, stehen darunter."
+        },
+        {
+          "key": "infra.views.hosts",
+          "label": {
+            "en": "Hosts and VMs",
+            "de": "Hosts und VMs"
+          },
+          "en": "Shows each machine with the virtual machines and containers that run on it, as far as they are known.",
+          "de": "Zeigt jeden Rechner mit den VMs und Containern, die auf ihm laufen, soweit sie bekannt sind."
+        },
+        {
+          "key": "infra.views.networks",
+          "label": {
+            "en": "Networks",
+            "de": "Netze"
+          },
+          "en": "Shows each VLAN with everything seen in it. A machine in several VLANs stands in each of them.",
+          "de": "Zeigt jedes VLAN mit allem, was darin gesehen wurde. Ein Rechner in mehreren VLANs steht in jedem davon."
+        },
+        {
+          "key": "infra.subnetHint",
+          "label": {
+            "en": "Estimated from the addresses seen in this VLAN",
+            "de": "Geschätzt aus den Adressen in diesem VLAN"
+          },
+          "en": "Highlights one VLAN in all three views; a second click shows everything again. The address range on it is an estimate from the addresses seen.",
+          "de": "Hebt ein VLAN in allen drei Ansichten hervor; ein zweiter Klick zeigt wieder alles gleich. Der Adressbereich darauf ist aus den gesehenen Adressen geschätzt."
+        },
+        {
+          "key": "infra.clients",
+          "label": {
+            "en": "Clients: {{count}}",
+            "de": "Clients: {{count}}"
+          },
+          "en": "Opens the group of devices on this switch or access point, or folds it again.",
+          "de": "Klappt die Gruppe der Geräte an diesem Switch oder Access Point auf oder wieder zu."
+        },
+        {
+          "key": "infra.show",
+          "label": {
+            "en": "Show",
+            "de": "Zeigen"
+          },
+          "en": "Opens the details of the device this warning is about: its addresses, its VLANs and what it is connected to.",
+          "de": "Öffnet die Details des Geräts, um das es in dieser Warnung geht: seine Adressen, seine VLANs und womit es verbunden ist."
+        },
+        {
+          "key": "infra.refresh",
+          "label": {
+            "en": "Read now",
+            "de": "Jetzt einlesen"
+          },
+          "en": "Reads the network controller at once instead of waiting for the next minute. Less than 20 seconds after the last read, nothing new is read.",
+          "de": "Liest den Netzwerk-Controller sofort, statt auf die nächste Minute zu warten. Liegt das letzte Lesen keine 20 Sekunden zurück, wird nichts neu gelesen."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "infra.backToList": "obvious",
+    "machines.cancel": "obvious",
+    "infra.overWifi": "obvious",
+    "infra.overCable": "obvious",
+    "infra.close": "obvious",
+    "confirm.yes": "obvious",
+    "confirm.no": "obvious"
+  }
+}
