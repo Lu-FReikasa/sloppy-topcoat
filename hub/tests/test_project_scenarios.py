@@ -41,7 +41,9 @@ class PushStub:
     def __init__(self) -> None:
         self.calls: list[tuple[uuid.UUID, str]] = []
 
-    async def push_under_mandate(self, user_id: uuid.UUID, mandate_id: uuid.UUID, message: str):
+    async def push_under_mandate(
+        self, user_id: uuid.UUID, mandate_id: uuid.UUID, message: str, **_: Any
+    ):
         self.calls.append((mandate_id, message))
         return MandatePush(True, 1)
 
