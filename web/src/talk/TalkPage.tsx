@@ -81,6 +81,7 @@ import {
 import { FigureSlotContext } from "../persona/slot";
 import { ChatNow } from "./ChatNow";
 import { MessageLine } from "./MessageLine";
+import { useLowRoom } from "./useLowRoom";
 import { wakeTimeoutNodes } from "../errors";
 import type { StreamError } from "../chat/state";
 import type { TFunction } from "i18next";
@@ -252,6 +253,7 @@ export function TalkPage({
   const [showEarlier, setShowEarlier] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const room = useRef<HTMLElement>(null);
+  useLowRoom(room);
   useGrowingTextarea(input, draft, room);
   // the new chat being made for its first message: a second send (a key said while the typed one
   // is still on its way) waits for the same one instead of making another (#814)
