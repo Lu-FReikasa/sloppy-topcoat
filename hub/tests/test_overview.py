@@ -929,6 +929,10 @@ async def test_an_item_that_is_opened_or_settled_is_told_as_in_the_list(
     assert title == "Call the installer" and first[1] == (title, summary)
     await _confide(client, project.id)
     assert answers() == [("Heat pump", "")] * 2
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    assert answers() == [("", "")] * 2
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title=project.title)
+    assert answers() == [("", "")] * 2
 
 
 async def test_nothing_of_a_deleted_akte_waits(client: TestClient, store: ProjectStore) -> None:

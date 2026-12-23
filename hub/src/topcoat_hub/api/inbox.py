@@ -33,8 +33,10 @@ async def _look(request: Request, user: CurrentUser) -> None:
 
 
 async def _view(db: AsyncSession, user: CurrentUser, item: InboxItem) -> dict[str, Any]:
-    """One item, worded as the list words it."""
-    return overview.closed_view(item, await overview.item_akten(db, user.uuid, [item]))
+    """One item, worded as the list words it; one the list leaves out says nothing."""
+    akten = await overview.item_akten(db, user.uuid, [item])
+    view = overview.closed_view(item, akten)
+    return view if overview.without_deleted([item], akten) else {**view, "title": "", "summary": ""}
 
 
 @router.get("", response_model=InboxListing)
