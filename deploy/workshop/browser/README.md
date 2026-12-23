@@ -15,6 +15,17 @@ configuration:
 * The audit, snapshot and fake-hub modules are shared with the layout checks in `web/scripts/`
   (`web/scripts/lib/`); their pure parts have unit tests (`npm test`).
 
+## The pictures of the handbook pages
+
+On the page `/?handbook=<view>&language=<en|de>` (`handbook=` once per window) the helper shows no GUI. It builds the GUI
+of the worktree copy with the packages of this image, has the copy's own `web/scripts/handbook-pictures.mjs` photograph
+the windows, says through `browser.console` what is there and gives it out in parts through `browser.shot`
+(`handbook.mjs`). The hub asks for it by itself (`hub/src/topcoat_hub/handbook_photos.py`, D107). The node needs no new
+action and no new version, but **the image must be built again**, once for this and whenever `web/package-lock.json` changes.
+`selftest-handbook.mjs` repeats the run, outside the image with a local Chromium or inside it (its header says how).
+
+## State
+
 The helper has run against a real Chromium (`node deploy/workshop/browser/selftest.mjs` repeats that run:
 fixture page, snapshot, act, audit, animations, refusals). The image build and the node's Docker path have not
 been run. `mode: dev` starts the worktree's own vite from a wrapper config in `/tmp` (the worktree is

@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import select
 
 from topcoat_hub import (
     __version__,
@@ -91,6 +92,7 @@ from topcoat_hub.devrepos import DevRepoStore
 from topcoat_hub.embedding import AutoEmbedder, make_embedder
 from topcoat_hub.gateway import Gateway, drain_background, spawn
 from topcoat_hub.github_access import GitHubService
+from topcoat_hub.handbook_photos import HandbookPhotos
 from topcoat_hub.handover import HandoverService
 from topcoat_hub.identity import IdentityService
 from topcoat_hub.incognito import IncognitoService
@@ -112,6 +114,7 @@ from topcoat_hub.metrics import NodeMetrics
 from topcoat_hub.model_downloads import DownloadsService
 from topcoat_hub.model_fit_tool import FitService
 from topcoat_hub.model_transfers import TransferCoordinator
+from topcoat_hub.models import Node
 from topcoat_hub.nodeauth import ChallengeStore
 from topcoat_hub.project_check import SecondLook
 from topcoat_hub.project_events import SYSTEM
@@ -465,6 +468,27 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
         idle=lambda: s.memory.activity.idle_for(settings.lab_digest_quiet_seconds),
     )
 
+    async def nobody_needs(node_id: uuid.UUID) -> bool:
+        """No chat, no work of the hub on this node, no fix in its workshop, and the node says
+        that it is free (no game, no pause)."""
+        if s.fixes.at_work() or not s.memory.activity.idle_for(
+            settings.handbook_pictures_quiet_seconds
+        ):
+            return False
+        async with s.sessionmaker() as db:
+            name = await db.scalar(select(Node.name).where(Node.id == node_id))
+        busy = {b["node"] for b in s.gateway.activity()}
+        return (
+            name is not None
+            and name not in busy
+            and await s.gateway.node_state(name) == "available"
+        )
+
+    # D107: the pictures of the handbook pages, taken by the workshop browser
+    s.handbook_photos = HandbookPhotos(
+        s.sessionmaker, s.tools, settings, nobody_needs, s.fixes.workshop
+    )
+
 
 async def _settle_unheard(state: Any, settings: Settings) -> None:
     """Take in the ends of requests that nobody heard, for example because the hub went down."""
@@ -501,6 +525,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lab_digest_scheduler = None
         if settings.lab_digest_tick_seconds > 0:
             lab_digest_scheduler = asyncio.create_task(s.lab_digests.scheduler())
+        handbook_photographer = None
+        if settings.handbook_pictures_tick_seconds > 0:
+            handbook_photographer = asyncio.create_task(s.handbook_photos.scheduler())
         inventory_scheduler = None
         if settings.inventory_interval_seconds > 0:
             inventory_scheduler = asyncio.create_task(s.inventory.scheduler())
@@ -620,6 +647,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if lab_digest_scheduler is not None:
                 lab_digest_scheduler.cancel()
                 await asyncio.gather(lab_digest_scheduler, return_exceptions=True)
+            if handbook_photographer is not None:
+                handbook_photographer.cancel()
+                await asyncio.gather(handbook_photographer, return_exceptions=True)
             if retention_scheduler is not None:
                 retention_scheduler.cancel()
                 await asyncio.gather(retention_scheduler, return_exceptions=True)

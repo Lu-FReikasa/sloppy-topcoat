@@ -1155,6 +1155,15 @@ class FixService:
         """The scratch copy of the repository the work running now is about (work_repo.py)."""
         return self._locks.setdefault(work_repo.current(), asyncio.Lock())
 
+    @property
+    def workshop(self) -> asyncio.Lock:
+        """The scratch copy of the live code: whoever holds it is the only one at work in it."""
+        return self._locks.setdefault(work_repo.LIVE_REPO, asyncio.Lock())
+
+    def at_work(self) -> bool:
+        """Whether a draft is being applied or a whole test suite runs on the dev node."""
+        return self._suite.locked() or any(lock.locked() for lock in self._locks.values())
+
     async def _repo_of(self, fix: IssueFix) -> str:
         """The repository of a fix: the one it was written for, else the one its issue names."""
         written_for = (fix.tests or {}).get("repo")
