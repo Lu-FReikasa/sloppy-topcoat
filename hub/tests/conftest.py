@@ -75,7 +75,8 @@ def clean_db(migrated_db: str) -> Iterator[str]:
         # Personal data of all users and every user but the seeded dev admin (D20 tests).
         conn.execute(
             text(
-                "TRUNCATE memory_versions, memory_reports, memory_items, memory_tags, "
+                "TRUNCATE handbook_pictures, memory_versions, memory_reports, memory_items, "
+                "memory_tags, "
                 "memory_blocks, memory_runs, "
                 "memory_questions, messages, conversations, user_settings, hub_settings, "
                 "agent_proposals, agent_evidence, agent_steps, agent_tasks, tool_calls, "
