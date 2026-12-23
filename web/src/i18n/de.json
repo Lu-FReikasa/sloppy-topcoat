@@ -3780,24 +3780,6 @@
     },
     "noMeasurements": "Keine Anfragen in den letzten sieben Tagen."
   },
-  "taskKinds": {
-    "title": "Arten von Aufgaben",
-    "hint": "Die Arten von Arbeit, die der Hub unterscheidet. Hier stehen nur Ladevorgänge als Zahlen; die Wahl der Modelle je Art ist noch nicht aktiv.",
-    "kind": {
-      "answer": "Chat-Antwort",
-      "work": "Arbeit (Werkzeuge, Koordinator, Anfragen von anderen)",
-      "second_look": "Zweiter Blick",
-      "background": "Hintergrund"
-    },
-    "kindHint": {
-      "answer": "Die Antwort, die du im Chat liest.",
-      "work": "Längere Arbeit, die im Hintergrund läuft. Noch nicht eigens gekennzeichnet.",
-      "second_look": "Ein zweites Modell liest die Antworten des Chats.",
-      "background": "Zusammenfassungen, Pflege des Gedächtnisses, Notizen."
-    },
-    "loads": "Ladevorgänge in den letzten sieben Tagen",
-    "noLabel": "noch nicht gekennzeichnet"
-  },
   "plugins": {
     "title": "Plug-ins",
     "hint": "Anwendungen als Daten (Manifeste): installieren, aktualisieren, zurückrollen, abschalten oder entfernen, während der Hub läuft. Jede Version bleibt erhalten. Ein Plug-in kann die Werkzeuge seines Programms einschränken, nie erweitern; abgeschaltet oder entfernt schränkt es nichts mehr ein, und das Programm hat wieder alle seine eigenen Werkzeuge. Eingebaute Programme sind hier eingetragen und lassen sich nicht entfernen.",
@@ -4457,7 +4439,6 @@
       "parameters": "Parameter",
       "flows": "Flows",
       "applications": "Anwendungen",
-      "task_kinds": "Arten von Aufgaben",
       "plugins": "Plug-ins",
       "rights": "Rechte und Profile",
       "access": "Zugang",

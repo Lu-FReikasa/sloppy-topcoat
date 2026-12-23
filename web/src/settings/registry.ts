@@ -7,7 +7,7 @@ export const SECTIONS = [
 ] as const;
 /** What an admin sets up for the whole hub, listed under "System". */
 export const SYSTEM_SECTIONS = [
-  "distribution", "measurements", "parameters", "flows", "applications", "task_kinds", "plugins",
+  "distribution", "measurements", "parameters", "flows", "applications", "plugins",
   "rights", "access", "identities", "sources", "maintenance", "themes",
 ] as const;
 export type SectionKey = (typeof SECTIONS)[number] | (typeof SYSTEM_SECTIONS)[number];
@@ -75,7 +75,6 @@ export const SETTINGS: readonly SettingEntry[] = [
   { id: "parameters", section: "parameters", module: "page.params", words: "werte tuning grenzen limits werkzeuge tools" },
   { id: "flows", section: "flows", module: "page.programs", words: "programme blöcke programs blocks ablauf abläufe" },
   { id: "applications", section: "applications", module: "page.applications", words: "programme employees mitarbeiter dienste" },
-  { id: "task_kinds", section: "task_kinds", module: "page.task_kinds", words: "aufgabenarten tasks work" },
   { id: "plugins", section: "plugins", module: "page.plugins", words: "plug-in erweiterung extension register registry" },
   { id: "rights", section: "rights", module: "layout.workspaces", words: "profil profile vorlagen templates berechtigung permissions arbeitsbereiche workspaces" },
   { id: "access", section: "access", module: "layout.workspaces", words: "personen people benutzer users api-schlüssel api keys anmeldung sign-in" },
