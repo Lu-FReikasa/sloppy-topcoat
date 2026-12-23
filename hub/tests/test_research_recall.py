@@ -112,7 +112,9 @@ def _summaries(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
 
     seen: list[tuple[str, str]] = []
 
-    async def summary(_app: Any, _user: Any, _conv: Any, title: str, body: str, _l: str) -> None:
+    async def summary(
+        _app: Any, _user: Any, _conv: Any, title: str, body: str, _l: str, **_: Any
+    ) -> None:
         seen.append((title, body))
 
     monkeypatch.setattr(answer, "_research_summary", summary)
@@ -214,7 +216,7 @@ def test_an_answer_from_an_earlier_report_has_the_mark_of_the_report(
         async with sm() as db:
             return await screen_reads.conversation_marked(db, DEV_ADMIN_ID, conv)
 
-    async def summary(_app: Any, _user: Any, conv: uuid.UUID, *_: Any) -> None:
+    async def summary(_app: Any, _user: Any, conv: uuid.UUID, *_: Any, **__: Any) -> None:
         at_summary.append(await has_mark(conv))
         told.set()
 
