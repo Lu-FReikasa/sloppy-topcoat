@@ -97,7 +97,7 @@ export function DevWorkshop({ api, nodes }: Props) {
 
   return (
     <section className="dev-workshop">
-      <h1>{t("workshop.heading")}</h1>
+      <h1>{t("header.workshop")}</h1>
       <p>{t("workshop.intro")}</p>
       {error && (
         <p className="error" role="alert">

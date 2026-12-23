@@ -136,30 +136,32 @@ function ApplicationDetail({
         (rows.length === 0 ? (
           <p className="muted small">{t("applications.noMeasurements")}</p>
         ) : (
-          <table className="plain" data-testid="application-measurements">
-            <thead>
-              <tr>
-                <th>{t("measurements.model")}</th>
-                <th>{t("applications.nodes")}</th>
-                <th>{t("measurements.requests")}</th>
-                <th>{t("measurements.failed")}</th>
-                <th>{t("measurements.cutOff")}</th>
-                <th>{t("measurements.generated")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={`${r.model}|${r.node}`}>
-                  <td>{r.model}</td>
-                  <td>{r.node}</td>
-                  <td>{r.requests}</td>
-                  <td>{r.failed + r.cancelled}</td>
-                  <td>{r.cut_off}</td>
-                  <td>{r.generated_tps === null ? "–" : number(r.generated_tps)}</td>
+          <div className="table-wrap">
+            <table className="plain" data-testid="application-measurements">
+              <thead>
+                <tr>
+                  <th>{t("measurements.model")}</th>
+                  <th>{t("applications.nodes")}</th>
+                  <th>{t("measurements.requests")}</th>
+                  <th>{t("measurements.failed")}</th>
+                  <th>{t("measurements.cutOff")}</th>
+                  <th>{t("measurements.generated")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={`${r.model}|${r.node}`}>
+                    <td>{r.model}</td>
+                    <td>{r.node}</td>
+                    <td>{r.requests}</td>
+                    <td>{r.failed + r.cancelled}</td>
+                    <td>{r.cut_off}</td>
+                    <td>{r.generated_tps === null ? "–" : number(r.generated_tps)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ))}
     </section>
   );
@@ -203,7 +205,6 @@ export function ApplicationsPage({ api }: { api: ApiClient }) {
 
   return (
     <section data-testid="applications">
-      <h2>{t("applications.title")}</h2>
       <p className="muted small">{t("applications.hint")}</p>
       {error && (
         <p className="bad" role="alert">

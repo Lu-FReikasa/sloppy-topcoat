@@ -20,6 +20,7 @@ from topcoat_hub.voice_dialogue import LiveDialogue
         "Was steht im Projekt Umzug?",
         "wie viele Nodes laufen gerade",
         "search the wiki for backups",
+        "Was steht im Handbuch über Sheets?",
         "Topcoat, erinnere mich morgen an den Termin",
         "Topcoat wie spät ist es",
         "Setz bei Hold the Line den Kapo auf 2",
