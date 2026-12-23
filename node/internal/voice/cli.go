@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"unicode"
 
 	"topcoat/node/internal/llamacpp"
 	"topcoat/node/internal/proc"
@@ -169,8 +170,9 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, model, language, w
 	if language == "" {
 		language = "auto"
 	}
-	args := []string{"-m", filepath.Join(w.dir(), model+".bin"), "-f", in, "-l", language,
-		"-oj", "-of", filepath.Join(tmp, "out"), "-nt", "-np", "-t", fmt.Sprint(w.o.Threads),
+	// the program runs in tmp, so its own files need no path (see writeArgs)
+	args := []string{"-m", filepath.Join(w.dir(), model+".bin"), "-f", filepath.Base(in), "-l", language,
+		"-oj", "-of", "out", "-nt", "-np", "-t", fmt.Sprint(w.o.Threads),
 		"-bs", "1", "-bo", "1"} // greedy: same words as the beam on short turns, ~10 % faster
 	if n := audioContext(wav); n > 0 {
 		args = append(args, "-ac", fmt.Sprint(n))
@@ -181,9 +183,12 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, model, language, w
 	if words != "" {
 		args = append(args, "--prompt", words)
 	}
+	if err := writeArgs(filepath.Join(tmp, argsFile), args); err != nil {
+		return Transcript{}, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, w.o.Timeout)
 	defer cancel()
-	if stderr, err := w.o.Exec(ctx, inst.Server, args, inst.Dir, libEnv(inst.Dir), nil); err != nil {
+	if stderr, err := w.o.Exec(ctx, inst.Server, []string{"@" + argsFile}, tmp, libEnv(inst.Dir), nil); err != nil {
 		return Transcript{}, fmt.Errorf("whisper-cli: %w: %s", err, lastLine(stderr))
 	}
 	raw, err := os.ReadFile(filepath.Join(tmp, "out.json"))
@@ -191,6 +196,22 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, model, language, w
 		return Transcript{}, fmt.Errorf("whisper-cli wrote no result: %w", err)
 	}
 	return parseWhisperJSON(raw)
+}
+
+const argsFile = "args.txt"
+
+// writeArgs writes a whisper-cli response file: "@file" as the only argument makes it read its
+// arguments from there, one per line. Only the node's account can read the file, like the audio
+// next to it. On Windows whisper-cli takes the prompt as UTF-8, which the file is and
+// a command line is not, but opens the file, the audio and its result by the system's code page:
+// they are named without a path, in the working directory.
+func writeArgs(path string, args []string) error {
+	for _, a := range args {
+		if strings.ContainsFunc(a, unicode.IsControl) {
+			return errors.New("an argument of whisper-cli has a control character")
+		}
+	}
+	return os.WriteFile(path, []byte(strings.Join(args, "\n")+"\n"), 0o600)
 }
 
 // Whisper's encoder always works on a 30-second window (1500 positions, 50 per second), however
