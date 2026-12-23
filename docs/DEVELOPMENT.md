@@ -64,8 +64,8 @@ time went (per top-level block: wall time, model time over all lanes, tool waits
 
 Before a push, once: `remote-ci.sh` (all hub tests, ~2 min), `remote-ci.sh lint` (ruff and the mypy baseline), web `npm test`. Then push, open the PR and
 carry on; do not wait for GitHub CI (hub job ~13 min). `remote-ci.sh` ships only the files that differ from `origin/main`
-after the first run and keeps its pgvector container up (`remote-ci.sh stop` removes it, `reset` ships the whole tree again
-after a pull or rebase). Do not run it during a live model test on the same machine; it shares the CPU.
+after the first run, plus what `origin/main` itself changed since the last one (a pull or merge needs no `reset`), and keeps
+its pgvector container up (`remote-ci.sh stop` removes it, `reset` ships the whole tree again). Do not run it during a live model test on the same machine; it shares the CPU.
 
 ## Dev loop
 
@@ -592,10 +592,12 @@ below the header and the drawer and the user menu close on Escape and on a tap o
 back on the button that opened them. Below 760 px it also measures the touch floors of `touch.css`
 (#601): every control of the memory page, the instructions page with the persona questionnaire open
 and the Machines table (with three faked nodes of its own) is at least 40 px high (buttons, tabs and
-the links `touch.css` lifts 40 px wide; a checkbox through its label). All three looks, seven sizes from 320x640 to 1366x768. CI runs it (see above):
+the links `touch.css` lifts 40 px wide; a checkbox through its label). For a new person it checks that
+nothing lies over the first-run questionnaire (#1002), from 760 px up in the desktop and the overlay too.
+All three looks, seven sizes from 320x640 to 1366x768. CI runs it (see above):
 
 ```
-cd web && npm run build && npm run shell-layout                     # all 288 checks
+cd web && npm run build && npm run shell-layout                     # all 408 checks
 SIZES=320x640,1280x800 LANGS=de LOOKS=terminal SHOTS=/tmp/shots npm run shell-layout
 ```
 

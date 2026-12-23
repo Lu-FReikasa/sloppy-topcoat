@@ -16,6 +16,8 @@ const HUES: Record<string, number> = {
   incognito: 320,
   voice: 100,
   settings: 160,
+  sheets: 25,
+  wiki: 190,
 };
 
 export function programHue(key: string): number {
@@ -35,8 +37,11 @@ const CODES: Record<string, string> = {
   files: "FIL",
   incognito: "INC",
   voice: "VOC",
-  admin: "ADM",
+  admin: "LAB",
   settings: "SET",
+  project: "CAS",
+  sheets: "SHT",
+  wiki: "KNW",
 };
 
 export function programCode(key: string): string {

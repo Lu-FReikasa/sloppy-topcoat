@@ -1,12 +1,15 @@
 """The programs of the desktop (D70, docs/DESKTOP.md): the built-in ones name known views and tool
-groups, admin views sit in admin programs, and a person's choices keep one clamped shape."""
+groups, every view stands in one area, and a person's choices keep one clamped shape."""
+
+import uuid
 
 import pytest
 
 from topcoat_hub import tool_groups
 from topcoat_hub.config import REPO_ROOT
-from topcoat_hub.ui import prefs
-from topcoat_hub.ui.access import EVERYONE, PLANNED_GROUPS
+from topcoat_hub.ui import moved, prefs
+from topcoat_hub.ui.access import EVERYONE, PLANNED_GROUPS, Access
+from topcoat_hub.ui.manifest import ModuleInfo
 from topcoat_hub.ui.runtime import build_runtime
 from topcoat_hub.ui.seeds import BUILTIN_PROFILES, builtin_templates
 from topcoat_hub.ui.store import MAX_MODULES
@@ -31,16 +34,53 @@ def test_every_builtin_program_names_known_views_and_groups() -> None:
     assert len(keys) == len(set(keys))
     assert set(EVERYONE) <= set(keys)
     for t in builtin_templates():
-        assert 1 <= len(t["modules"]) <= MAX_MODULES
+        assert len(t["modules"]) <= MAX_MODULES
+        # Research is an employee without an area (#182)
+        assert bool(t["modules"]) == (t["key"] != "research")
         assert t["open"] == t["modules"][:1]  # a program starts with its first view
         for m in t["modules"]:
             assert m in RUNTIME.manifest, (t["key"], m)
-            info = RUNTIME.manifest.get(m)
-            if info and info.admin:
-                assert t["requires_role"] == "admin", f"{t['key']} holds the admin view {m}"
         for g in t["agent"]["tool_scope"]["groups"] or []:
             assert g in tool_groups.SELECTABLE or g in PLANNED_GROUPS, (t["key"], g)
+    # one place per view, sections of Settings included
+    placed = [m for t in builtin_templates() for m in t["modules"]]
+    elsewhere = [m for views in moved.unlisted_views().values() for m in views]
+    assert len(placed) == len(set(placed)) and not set(placed) & set(elsewhere)
+    assert all(m in RUNTIME.manifest for m in elsewhere)
     assert sum(1 for p in BUILTIN_PROFILES if p["is_default"]) == 1
+
+
+def test_an_admin_view_in_an_area_everybody_has_is_not_offered_to_a_person() -> None:
+    kb = RUNTIME.manifest.get("page.kb")
+    assert kb is not None and kb.admin
+    assert not Access(user_id=uuid.uuid4(), admin=False).module_allowed(kb)
+    assert Access(user_id=uuid.uuid4(), admin=True).module_allowed(kb)
+
+
+def test_new_research_is_offered_only_with_the_right_to_research() -> None:
+    """It stands in Cases (#182); the hub refuses its calls to a person without Research."""
+    view = ModuleInfo(id="page.research", kind="page", admin=False)
+
+    def allowed(*workspaces: str, denied: tuple[str, ...] = ()) -> bool:
+        return Access(
+            user_id=uuid.uuid4(),
+            admin=False,
+            workspaces=frozenset(workspaces),
+            denied_workspaces=frozenset(denied),
+        ).module_allowed(view)
+
+    assert allowed("project", "research")
+    assert not allowed("project")
+    assert not allowed("project", "research", denied=("research",))
+    assert Access(user_id=uuid.uuid4(), admin=True).module_allowed(view)
+
+
+def test_what_moved_leads_to_a_view_its_area_shows() -> None:
+    by_key = {t["key"]: t for t in builtin_templates()}
+    for key, to in moved.programs().items():
+        assert not by_key.get(key, {}).get("modules"), f"{key} is in the navigation"
+        shown = {*by_key[to["program"]]["modules"], *moved.unlisted_views().get(to["program"], ())}
+        assert to["module"] in shown, key
 
 
 def test_the_programs_everybody_has_need_no_admin_and_have_no_tools() -> None:

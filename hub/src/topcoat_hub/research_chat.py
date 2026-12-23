@@ -15,9 +15,9 @@ SUMMARY_CHARS = 12000  # of the report the chat reads for its summary (its conte
 DONE = {
     "de": (
         "Recherche fertig. Der Bericht [„{title}“](#/library/report%3A{id})"
-        " liegt in der Bibliothek."
+        " liegt in den Ergebnissen."
     ),
-    "en": 'Research finished. The report ["{title}"](#/library/report%3A{id}) is in the library.',
+    "en": 'Research finished. The report ["{title}"](#/library/report%3A{id}) is in Results.',
 }
 FAILED = {
     "de": "Die Recherche ist nicht fertig geworden: {why}",

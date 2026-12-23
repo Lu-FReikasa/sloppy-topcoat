@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import moved from "../../../../proto/ui/moved.json";
 import de from "../../i18n/de.json";
 import en from "../../i18n/en.json";
 import { isAdminView, parseRoute, type Route } from "../../route";
@@ -99,7 +100,8 @@ describe("every address of a page (old bookmarks, links in pages) leads to a vie
   it("keeps the admin pages admin-only, and nothing else", () => {
     for (const [view, route] of Object.entries(SAMPLE)) {
       const target = routeToModule(route);
-      if (!target) continue;
+      // a section of Settings: who may not open the page does not have the section
+      if (!target || target.props.section) continue;
       expect(moduleMeta(target.module)?.admin, view).toBe(isAdminView(route.view));
     }
   });
@@ -124,6 +126,26 @@ describe("every address of a page (old bookmarks, links in pages) leads to a vie
       props: { project: akte, node },
     });
     expect(routeToModule(parseRoute("#/project"))).toEqual({ module: "page.project", props: {} });
+  });
+
+  it("leads a tab or a program of an earlier navigation to the view that shows it now (moved.json)", () => {
+    const at = (hash: string) => routeToModule(parseRoute(hash));
+    expect(at("#/v/overview/releases")).toEqual({ module: "page.releases", props: {} });
+    expect(at("#/v/overview/inventory")).toEqual({ module: "page.overview", props: {} });
+    expect(at("#/v/models/measurements")).toEqual({ module: "page.settings", props: { section: "measurements" } });
+    expect(at("#/v/layout.workspaces/identity")).toEqual({ module: "page.settings", props: { section: "identities" } });
+    expect(at("#/w/research")).toEqual({ module: "page.research", props: {} });
+    expect(at("#/w/files")).toEqual({ module: "page.files", props: {} });
+    expect(at("#/w/dev")).toBeNull();
+    // every module the file names exists
+    const named = [
+      ...Object.values(moved.programs).map((p) => p.module),
+      ...Object.values(moved.views),
+      ...Object.keys(moved.sections),
+      ...Object.entries(moved.unlisted).flat(),
+      ...Object.values(moved.tabs).flatMap((tabs) => Object.values(tabs).map((x) => x.module)),
+    ];
+    for (const id of named) expect(moduleMeta(id), id).toBeDefined();
   });
 
   it("does not offer a module that cannot open without props", () => {

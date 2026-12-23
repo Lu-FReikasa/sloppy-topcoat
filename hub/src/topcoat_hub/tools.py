@@ -97,9 +97,9 @@ EXECUTE = "capability.execute"
 # the person's own steps on local repositories of the dev workshop (D76): a click on the hub's
 # page, never an assistant; the node runs only capabilities marked ``manage`` through it
 MANAGE = "workshop.manage"
-# the steps of the build service, run from Administration → Releases only (NS-01)
+# the steps of the build service, run from Development > Releases only (NS-01)
 BUILD_MANAGE = "build.manage"
-# the roll-out of the hub on the production host, from Administration → Releases only
+# the roll-out of the hub on the production host, from Development > Releases only
 HUB_MANAGE = "hub.manage"
 
 

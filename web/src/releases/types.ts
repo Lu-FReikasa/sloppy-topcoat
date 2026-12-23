@@ -1,4 +1,4 @@
-// Administration → Releases (NS-01, ARCHITECTURE D80): what the hub sends about builds.
+// Development › Releases (NS-01, ARCHITECTURE D80): what the hub sends about builds.
 
 export type BuildState =
   | "requested"

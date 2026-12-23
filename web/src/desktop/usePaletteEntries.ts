@@ -4,11 +4,11 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { useUi } from "../layout/useUi";
 import type { UiBootstrap, UiModuleInfo, Workspace } from "../layout/types";
-import { SETTINGS } from "../settings/registry";
+import { SETTINGS, settingLabel, settingOffered, settingProps } from "../settings/registry";
 import { clientConfig } from "./client";
 import type { PaletteEntry } from "./CommandPalette";
 import { navViews, programTitle, viewTitle } from "./programs";
-import { openProgram, setView, TAB_OF, viewFor, type DesktopState } from "./state";
+import { openProgram, setView, type DesktopState } from "./state";
 import { allThemes } from "./theme";
 
 export interface PaletteDeps {
@@ -61,16 +61,6 @@ export function usePaletteEntries({
           hint: title,
           run: () => change((s) => setView(s, p.key, { module: m, props: {} })),
         });
-        // the pages that are a tab of this view are found by their own name
-        for (const [tab, home] of Object.entries(TAB_OF)) {
-          if (home.module !== m || !(modules.get(tab)?.allowed ?? false)) continue;
-          out.push({
-            id: `v-${p.key}-${tab}`,
-            label: viewTitle(tab, t),
-            hint: title,
-            run: () => change((s) => setView(s, p.key, viewFor(tab, {}))),
-          });
-        }
       }
     }
     // every option of Settings by its name: "temperatur" jumps to it (phase 4)
@@ -78,15 +68,15 @@ export function usePaletteEntries({
       const settingsTitle = t("workspace.settings");
       const inClient = clientConfig() !== null;
       for (const e of SETTINGS) {
-        if ((e.section === "client" && !inClient) || (e.id === "shell" && inClient)) continue;
+        if ((e.section === "client" && !inClient) || (e.id === "shell" && inClient) || !settingOffered(e, modules)) continue;
         out.push({
           id: `s-${e.id}`,
-          label: t(`settingsApp.item.${e.id}`),
-          hint: `${settingsTitle} › ${t(`settingsApp.section.${e.section}`)}`,
+          label: t(settingLabel(e)),
+          hint: e.module ? settingsTitle : `${settingsTitle} › ${t(`settingsApp.section.${e.section}`)}`,
           words: e.words,
-          quiet: true,
+          quiet: !e.module,
           run: () =>
-            change((s) => setView(s, "settings", { module: "page.settings", props: { section: e.section, focus: e.id } })),
+            change((s) => setView(s, "settings", { module: "page.settings", props: settingProps(e) })),
         });
       }
     }

@@ -67,14 +67,16 @@ def manifest_of(program: dict[str, Any], version: str | None = None) -> dict[str
     title_key = str(program.get("title_key") or f"workspace.{key}")
     modules = [str(m) for m in program.get("modules") or [] if isinstance(m, str)]
     role = program.get("requires_role") if program.get("requires_role") == "admin" else None
-    commands: list[dict[str, Any]] = [
-        {
-            "id": f"open.{key}",
-            "label_key": title_key,
-            "action": {"kind": "open_program", "program": key},
-            **({"requires_role": role} if role else {}),
-        }
-    ]
+    commands: list[dict[str, Any]] = []
+    if modules:  # an employee without views (Research) has no window to open
+        commands.append(
+            {
+                "id": f"open.{key}",
+                "label_key": title_key,
+                "action": {"kind": "open_program", "program": key},
+                **({"requires_role": role} if role else {}),
+            }
+        )
     if CHAT_MODULE in modules:
         commands.append(
             {
@@ -96,7 +98,10 @@ def manifest_of(program: dict[str, Any], version: str | None = None) -> dict[str
             if isinstance(m, str) and m[:1].isalpha()
         ][:30],
         "commands": commands,
-        "menus": {"tray": [f"open.{key}"], "window": [c["id"] for c in commands]},
+        "menus": {
+            "tray": [f"open.{key}"] if modules else [],
+            "window": [c["id"] for c in commands],
+        },
     }
     if program.get("icon"):
         manifest["icon"] = str(program["icon"])[:40]
