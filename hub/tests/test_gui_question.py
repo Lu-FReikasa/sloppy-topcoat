@@ -59,6 +59,14 @@ def test_a_question_about_the_interface_is_recognised(text: str, yes: bool) -> N
         ("Sag mir bitte, welche Nodes nicht online sind", True),
         ("Welches Modell ist auf node-b geladen?", True),
         ("Welche Modelle sind verfügbar?", True),
+        ("Ist der Node wieder online?", True),
+        ("Is node-b on?", True),
+        ("Is the model loaded?", True),
+        # as people say it in a spoken talk
+        ("ähm sag mal welche Nodes sind gerade an", True),
+        ("Kannst du mir sagen, welche Nodes gerade online sind?", True),
+        ("Can you tell me which nodes are online?", True),
+        ("Please tell me which nodes are online", True),
         # a reason, the past, a wish, an order or another thing
         ("Warum ist ein Node offline?", False),
         ("Welche Nodes waren gestern offline?", False),
@@ -78,6 +86,22 @@ def test_a_question_about_the_interface_is_recognised(text: str, yes: bool) -> N
         ("Which iPhone models are available?", False),
         ("Which model is running out of memory?", False),
         ("Welche Knoten sind im Graphen aktiv?", False),
+        ("Sind alle Nodes online? Wenn nicht, wecke sie.", False),
+        ("Sind alle Nodes an, sonst mach sie an", False),
+        ("welche Nodes sind aus mach sie an", False),
+        ("which nodes are offline wake them up", False),
+        ("Kannst du mir sagen, welche Nodes offline sind, und sie wecken?", False),
+        ("Ok, mach das. Welche Nodes sind online?", False),
+        ("Ja bitte, welche Nodes sind offline", False),
+        # a yes to "Soll ich sie wecken?" with the question behind it
+        ("Ok, und welche Nodes sind online?", False),
+        ("Bitte. Welche Nodes sind online?", False),
+        # a service or a runtime with "node" in its name, a model the talk was about
+        ("Ist node-red erreichbar?", False),
+        ("Is node-exporter running?", False),
+        ("Is node running?", False),
+        ("Ist das Modell verfügbar?", False),
+        ("Is the model still available?", False),
     ],
 )
 def test_a_question_about_what_is_up_is_answered_from_the_hub(
