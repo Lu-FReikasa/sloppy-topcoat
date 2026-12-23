@@ -7,8 +7,11 @@ import { OriginList, originsOf } from "../chat/OriginList";
 import { ReportCardView } from "../chat/ReportCard";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
+import { Figure } from "../persona/Figure";
+import { assistantFigure, useFigures } from "../persona/figures";
 import { requestOpen } from "../layout/intent";
 import type { ChatMessage, Conversation, ConversationDetail, Persona } from "../types";
+import { voiceDoing } from "./doing";
 import type { DiagEvent } from "./link";
 import { LiveTalkLine, useLiveTalk } from "./useLiveTalk";
 import "./voice.css";
@@ -91,6 +94,8 @@ export function VoicePage({ api, isAdmin, id }: Props) {
     true,
   );
   const talking = live.state !== "off";
+  const doing = voiceDoing(live);
+  const figures = useFigures(api);
 
   // read again on every written line, when the agent answered (a report, a card comes with it)
   // and when a talk ends (its last lines)
@@ -150,6 +155,10 @@ export function VoicePage({ api, isAdmin, id }: Props) {
       making.current = false;
     }
   }
+
+  // the figure of the talk's persona, else the first one offered, as at a window (Clipper)
+  const speaks = detail?.persona_ref ?? persona;
+  const figure = assistantFigure(figures, personas.find((p) => p.id === speaks)?.key ?? null);
 
   // the persona is its tone; it is named as the person calls it (Settings › Assistant)
   const assistantName = t("voice.page.assistant");
@@ -228,9 +237,17 @@ export function VoicePage({ api, isAdmin, id }: Props) {
           </button>
           <Speaking who="assistant" label={assistantName} speaker={live.speaker} on={talking} />
         </div>
-        <p className="voice-status small muted" role="status">
-          {statusText(live, current !== null, assistantName, t)}
-        </p>
+        <div className="voice-now">
+          {/* the figure does what the line beside it says */}
+          {figure && (
+            <div aria-hidden="true">
+              <Figure figure={figure} mood={doing.mood} act={doing.act} seed={lines.length} />
+            </div>
+          )}
+          <p className="voice-status small muted" role="status">
+            {statusText(live, current !== null, assistantName, t)}
+          </p>
+        </div>
         <LiveTalkLine live={live} />
         {error && (
           <p className="error" role="alert">

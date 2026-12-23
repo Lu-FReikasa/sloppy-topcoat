@@ -3,7 +3,7 @@
 A persona is **built from blocks**, not generated: a role, a form of address, humor (0 off, 1 dry,
 2 playful — always off for errors and risk), length, transparency, how to ask back, emojis and one
 fixed example sentence. The blocks are data in ``persona_data/personas.json``; the shipped
-templates (Butler, Freund, Co-Pilot, Sachlich, Clipper) are persona plug-ins
+templates (Butler, Freund, Co-Pilot, Sachlich, Clipper, Dino) are persona plug-ins
 (``plugin_data/*.json``, #38, kept in the household by :mod:`persona_plugins`); the first-start
 questionnaire is data in ``persona_data/questionnaire.json``. Same answers, same text — nothing
 here asks a model.

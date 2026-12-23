@@ -3463,7 +3463,8 @@
       "schreibtisch": "Desk",
       "terminal-nest": "Terminal Nest",
       "dashboard": "Dashboard",
-      "terminal-single": "Terminal Single"
+      "terminal-single": "Terminal Single",
+      "ascii": "ASCII"
     },
     "settings": "Settings of {{program}}",
     "openSettings": "Settings …",
@@ -3869,6 +3870,9 @@
     },
     "clipper": {
       "title": "Clipper"
+    },
+    "dino": {
+      "title": "Dino"
     }
   },
   "modelSwitches": {

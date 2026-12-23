@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { torusFrame } from "./asciiTheme";
 import {
   BUILTIN_THEMES,
   LAYOUT_KINDS,
@@ -76,7 +77,7 @@ describe("the layout engines", () => {
 
 describe("themes", () => {
   it("come with five built-in ones that pass their own check", () => {
-    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard", "terminal-single"]);
+    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard", "terminal-single", "ascii"]);
     for (const t of BUILTIN_THEMES) expect(themeProblems(t), t.key).toEqual([]);
   });
 
@@ -90,6 +91,32 @@ describe("themes", () => {
     expect(safeCss(nest)).toContain(".dt-theme-terminal-nest:is(.dt-root, #dt-theme) {");
     // a built-in theme is not a base: a custom theme cannot start from it
     expect(themeProblems({ ...nest, key: "mine", base: "terminal-nest" })).toEqual(["base: one of terminal, leitstand, schreibtisch"]);
+  });
+
+  it("include ASCII: only printable 7-bit characters, within a theme's limits", () => {
+    const ascii = resolveTheme("ascii");
+    const css = ascii.css ?? "";
+    expect(ascii).toMatchObject({ base: "terminal", bar: { position: "bottom" } });
+    // the length is checked here too: a longer animation must not silently turn the sheet off
+    expect(cssProblems(css)).toEqual([]);
+    expect(cssWarnings(css)).toEqual({ classes: [], lines: [] });
+    expect(safeCss(ascii)).toContain(".dt-theme-ascii:is(.dt-root, #dt-theme) {");
+    // matches any character outside space to tilde and the line break: "·", not "#"
+    expect(css.match(/[^\n\x20-\x7e]/g)).toBeNull();
+    // windows and the overlay wait for the sheet's own leaving
+    expect([leaveMs(ascii, "close", false), leaveMs(ascii, "overlay", false), leaveMs(ascii, "close", true)]).toEqual([260, 260, 0]);
+    // every animation it names is one it brings
+    const brought = new Set([...css.matchAll(/@keyframes (ascii-[a-z]+)/g)].map((m) => m[1]));
+    const named = [...css.matchAll(/animation: (ascii-[a-z]+)/g)].map((m) => m[1]);
+    expect(named.filter((name) => !brought.has(name))).toEqual([]);
+  });
+
+  it("draw the ASCII torus whole in every picture", () => {
+    for (const turn of [0, 1, 2, 3, 4, 5, 6]) {
+      const rows = torusFrame(turn);
+      expect(new Set(rows.map((r) => r.length)).size).toBe(1);
+      expect(rows.join("").trim().length).toBeGreaterThan(100);
+    }
   });
 
   it("include Terminal Single: a version 2 theme on the single engine with a sidebar", () => {
@@ -123,6 +150,7 @@ describe("themes", () => {
       "terminal-nest",
       "dashboard",
       "terminal-single",
+      "ascii",
       "wall",
     ]);
   });

@@ -12,7 +12,7 @@ function realDeps(api: ApiClient): VoiceDeps {
   return { link: new WsVoiceLink(url, token), mic: new WebMicrophone(), player: new WebPlayer() };
 }
 
-const OFF: LiveSnapshot = { state: "off", problem: null, agent: null, speaker: null, diag: [] };
+const OFF: LiveSnapshot = { state: "off", problem: null, agent: null, speaker: null, asked: false, diag: [] };
 
 interface LiveTalkHandle extends LiveSnapshot {
   /** A node holds live dialogues for this person: the switch is offered only then. */
