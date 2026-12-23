@@ -481,6 +481,15 @@
   overflow-y: auto;
 }
 
+/* a low window or tile (useLowRoom.ts): the messages need the room */
+.talk.is-low :is(.chat-now-list, .chat-now-more, .chat-now .home-list) {
+  display: none;
+}
+
+.talk.is-low .idle-art {
+  font-size: 8px;
+}
+
 @keyframes chat-now-run {
   to {
     background-position: 100%;

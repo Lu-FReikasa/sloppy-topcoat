@@ -137,8 +137,8 @@ const SCENES = MOCK
         wheel: true,
       },
       {
-        name: "chat-now-three",
-        desk: desk(["memory", "dev", "chat"], { views: { chat: { module: "page.chat", props: { id: "long" } } } }),
+        name: "chat-now-two",
+        desk: desk(["dev", "chat"], { views: { chat: { module: "page.chat", props: { id: "long" } } } }),
         overview: true,
         lines: 0,
         wheel: true,
