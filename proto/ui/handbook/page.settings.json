@@ -7,8 +7,8 @@
   "picture": {
     "name": "assistant",
     "shows": {
-      "en": "The section \"Assistant\": its name and how it answers you.",
-      "de": "Der Abschnitt „Assistent“: sein Name und wie er dir antwortet."
+      "en": "The section \"Assistant\": its name and the voice that speaks to you.",
+      "de": "Der Abschnitt „Assistent“: sein Name und die Stimme, die zu dir spricht."
     }
   },
   "groups": [
@@ -123,8 +123,8 @@
             "en": "Parameters",
             "de": "Parameter"
           },
-          "en": "For admins: the values the hub works with. A change counts at once, without a restart.",
-          "de": "Für Admins: die Werte, mit denen der Hub arbeitet. Eine Änderung gilt sofort, ohne Neustart."
+          "en": "For admins: the values the hub works with. A saved change counts at once, without a restart.",
+          "de": "Für Admins: die Werte, mit denen der Hub arbeitet. Eine gespeicherte Änderung gilt sofort, ohne Neustart."
         },
         {
           "key": "settingsApp.section.flows",
@@ -325,8 +325,8 @@
             "en": "Tile windows",
             "de": "Fenster kacheln"
           },
-          "en": "On: all windows on a screen share its space, new ones too. Off: they float where they were before.",
-          "de": "An: Alle Fenster eines Bildschirms teilen sich seinen Platz, neue auch. Aus: Sie schweben dort, wo sie vorher waren."
+          "en": "On: all windows on a screen share its space, new ones too. Off: each one floats, first where its tile was.",
+          "de": "An: Alle Fenster eines Bildschirms teilen sich seinen Platz, neue auch. Aus: Jedes schwebt für sich, zuerst dort, wo seine Kachel war."
         }
       ]
     },
@@ -355,13 +355,31 @@
           "de": "Speichert nur den Block, in dem der Knopf steht. Änderungen in einem anderen Block speichert er nicht."
         },
         {
+          "key": "voiceChoice.label",
+          "label": {
+            "en": "Who reads aloud and speaks in a live talk",
+            "de": "Wer vorliest und im Live-Gespräch spricht"
+          },
+          "en": "The voice that speaks to you, from the next spoken answer on. A persona with a voice of its own speaks with that one. Only admins see the voices of the nodes in the list.",
+          "de": "Die Stimme, die zu dir spricht, ab der nächsten gesprochenen Antwort. Eine Persona mit eigener Stimme spricht mit dieser. Die Stimmen der Nodes sehen nur Admins in der Liste."
+        },
+        {
+          "key": "voiceChoice.listen",
+          "label": {
+            "en": "Listen",
+            "de": "Probe hören"
+          },
+          "en": "Says one sentence aloud. If your persona for new conversations has a voice of its own, you hear that one, not the one chosen here.",
+          "de": "Spricht einen Satz vor. Hat deine Persona für neue Chats eine eigene Stimme, hörst du diese und nicht die hier gewählte."
+        },
+        {
           "key": "settings.address",
           "label": {
             "en": "Form of address",
             "de": "Anrede"
           },
-          "en": "Whether German answers say \"du\" or \"Sie\". It counts only while no persona made of blocks is chosen; such a persona brings its own form of address.",
-          "de": "Ob deutsche Antworten „du“ oder „Sie“ sagen. Das gilt nur, solange keine Persona aus Bausteinen gewählt ist; eine solche bringt ihre eigene Anrede mit."
+          "en": "Whether German answers say \"du\" or \"Sie\". It counts only with the persona \"Your own text\". Every other one brings its own form of address, also the one used with \"None\".",
+          "de": "Ob deutsche Antworten „du“ oder „Sie“ sagen. Das gilt nur mit der Persona „Eigener Text“. Jede andere bringt ihre eigene Anrede mit, auch die, die bei „Keine“ gilt."
         },
         {
           "key": "quality.defaultLabel",
@@ -369,8 +387,8 @@
             "en": "Quality of new conversations",
             "de": "Qualität neuer Chats"
           },
-          "en": "How much effort new conversations start with. \"Fast\" allows two tool calls at most, \"Thorough\" has a big model read each answer again. Each conversation can change it.",
-          "de": "Mit wie viel Aufwand neue Chats beginnen. „Schnell“ erlaubt höchstens zwei Werkzeugaufrufe, „Gründlich“ lässt ein großes Modell jede Antwort noch einmal lesen. Jeder Chat kann das ändern."
+          "en": "How much effort goes into an answer: \"Fast\" makes few tool calls, \"Thorough\" has a model check the answer again. It counts in every conversation, old ones too, that has no choice of its own.",
+          "de": "Wie viel Aufwand in einer Antwort steckt: „Schnell“ macht wenige Werkzeugaufrufe, „Gründlich“ lässt ein Modell die Antwort noch einmal prüfen. Das gilt in jedem Chat ohne eigene Wahl, auch in älteren."
         },
         {
           "key": "internet.defaultLabel",
@@ -378,8 +396,8 @@
             "en": "Internet is on in new conversations",
             "de": "Internet ist in neuen Chats eingeschaltet"
           },
-          "en": "New conversations may search the web and read public pages. Each conversation can switch it for itself; open ones stay as they are.",
-          "de": "Neue Chats dürfen im Web suchen und öffentliche Seiten lesen. Jeder Chat kann das für sich umschalten; bestehende bleiben, wie sie sind."
+          "en": "Conversations may search the web and read public pages. Each one can switch it for itself; it counts for all that never did, older ones too.",
+          "de": "Chats dürfen im Web suchen und öffentliche Seiten lesen. Jeder Chat kann das für sich umschalten; es gilt für alle, die das nie getan haben, auch für ältere."
         },
         {
           "key": "settings.systemPrompt",
@@ -564,8 +582,8 @@
             "en": "Voice",
             "de": "Stimme"
           },
-          "en": "The voice that reads this persona's answers aloud when you talk with the assistant. The field suggests the voices of your nodes. Empty, the node's own voice speaks.",
-          "de": "Die Stimme, die Antworten dieser Persona vorliest, wenn du mit dem Assistenten sprichst. Das Feld schlägt die Stimmen deiner Nodes vor. Leer spricht die eigene Stimme des Nodes."
+          "en": "The voice that reads this persona's answers aloud when you talk with the assistant. For admins the field suggests the voices of the nodes. Empty, the voice you chose under \"Voice\" speaks.",
+          "de": "Die Stimme, die Antworten dieser Persona vorliest, wenn du mit dem Assistenten sprichst. Admins schlägt das Feld die Stimmen der Nodes vor. Leer spricht die Stimme, die du unter „Stimme“ gewählt hast."
         }
       ]
     },
@@ -722,8 +740,8 @@
             "en": "Remove",
             "de": "Entfernen"
           },
-          "en": "Removes the entry or persona at once, without a question. A persona cannot be brought back, and conversations that used it go on without it.",
-          "de": "Entfernt den Eintrag oder die Persona sofort und ohne Rückfrage. Eine Persona lässt sich nicht zurückholen, und Chats, die sie benutzt haben, laufen ohne sie weiter."
+          "en": "Removes the entry or persona at once, without a question. A persona cannot be brought back (only \"Your own text\" returns with your system prompt); its conversations go on without it.",
+          "de": "Entfernt den Eintrag oder die Persona sofort und ohne Rückfrage. Eine Persona lässt sich nicht zurückholen (nur „Eigener Text“ kommt mit deinem System-Prompt wieder); ihre Chats laufen ohne sie weiter."
         },
         {
           "key": "instructions.undo",
@@ -749,7 +767,7 @@
             "en": "Back to version {{version}}",
             "de": "Zurück zu Version {{version}}"
           },
-          "en": "Takes back the wording of that version, as a new version. The example of a style stays as it is now.",
+          "en": "Brings back the wording of that version, as a new version. The example of a style stays as it is now.",
           "de": "Holt den Wortlaut dieser Fassung zurück, als neue Fassung. Das Beispiel eines Stils bleibt, wie es jetzt ist."
         }
       ]
@@ -766,8 +784,8 @@
             "en": "Allow for {{count}} days",
             "de": "{{count}} Tage lang erlauben"
           },
-          "en": "The chat may save changes to your existing sheets without a click each time, for as many days as the button says. The card lists what counts.",
-          "de": "Der Chat darf Änderungen an deinen vorhandenen Sheets ohne einzelnen Klick speichern, so viele Tage, wie auf dem Knopf steht. Was dazu zählt, sagt die Karte."
+          "en": "The chat may save changes you ask for in your existing sheets without a click each time, for as many days as the button says. The card lists what counts.",
+          "de": "Der Chat darf Änderungen, um die du bittest, in deinen vorhandenen Sheets ohne einzelnen Klick speichern, so viele Tage, wie auf dem Knopf steht. Was dazu zählt, sagt die Karte."
         },
         {
           "key": "sheetScope.widen",
@@ -1005,7 +1023,7 @@
             "en": "Revert to v{{version}}",
             "de": "Auf v{{version}} zurücksetzen"
           },
-          "en": "Takes back the text of that version, as a new version. The note is active again after that, even if it was replaced or deleted.",
+          "en": "Brings back the text of that version, as a new version. The note is active again after that, even if it was replaced or deleted.",
           "de": "Holt den Text dieser Fassung zurück, als neue Fassung. Die Notiz ist danach wieder aktiv, auch wenn sie ersetzt oder gelöscht war."
         },
         {
@@ -1235,8 +1253,8 @@
             "en": "Tidy up now",
             "de": "Jetzt aufräumen"
           },
-          "en": "Merges notes that say the same and settles contradictions, in all applications. It also runs by itself now and then. A node has to be free for it.",
-          "de": "Führt Notizen zusammen, die dasselbe sagen, und klärt Widersprüche, in allen Anwendungen. Das läuft ab und zu auch von selbst. Dafür muss ein Node frei sein."
+          "en": "Merges notes that say the same and settles contradictions, in all applications; what it cannot settle becomes a question to you. It also runs by itself now and then and needs a free node.",
+          "de": "Führt Notizen zusammen, die dasselbe sagen, und klärt Widersprüche, in allen Anwendungen; was offen bleibt, wird eine Frage an dich. Das läuft ab und zu auch von selbst und braucht einen freien Node."
         },
         {
           "key": "memory.purge",
@@ -1260,9 +1278,9 @@
     }
   ],
   "left_out": {
-    "settingsApp.section.task_kinds": "obvious",
     "client.settings.press": "obvious",
     "persona.editor.voiceHint": "obvious",
+    "voiceChoice.speaking": "obvious",
     "persona.wizard.back": "obvious",
     "persona.wizard.next": "obvious",
     "instructions.cancel": "obvious",
