@@ -12,6 +12,8 @@ from tests.test_dev_workshop import ADMIN_ID, _runner, dev_node, repos  # noqa: 
 from tests.test_tools import audit_rows, set_config
 from topcoat_hub import screen_reads
 from topcoat_hub.screen_reads import (
+    branch_carried,
+    branch_marked,
     worktree_after,
     worktree_before,
     worktree_marked,
@@ -93,6 +95,21 @@ def test_a_push_of_marked_changes_marks_its_branch() -> None:
     # a push of unmarked changes marks nothing
     assert worktree_pushed(None, "topcoat/v-1") is None
     assert worktree_pushed(st, "topcoat/b") == st
+
+
+def test_a_branch_is_marked_by_a_commit_and_by_what_it_took_over() -> None:
+    st = {"branches": ["topcoat/a"], "current": "topcoat/b", "changed": False}
+    assert branch_marked(st, "topcoat/a")
+    assert not branch_marked(st, "topcoat/b") and not branch_marked(None, "main")
+    assert branch_carried(st, "topcoat/b", "main") == st and branch_carried(None, "a", "b") is None
+    taken = branch_carried(st, "topcoat/a", "main")
+    assert branch_marked(taken, "main") and branch_marked(taken, "topcoat/a")
+    assert branch_carried(taken, "topcoat/a", "main") == taken
+    # marked changes without a known commit count for the work branch the copy is on
+    changed = worktree_before(None, "repo.commit")
+    assert branch_marked(changed, "topcoat/b") and not branch_marked(changed, "main")
+    on_b = {**changed, "current": "topcoat/b"}
+    assert branch_marked(on_b, "topcoat/b") and not branch_marked(on_b, "topcoat/c")
 
 
 # --- through the tool service ------------------------------------------------------------------

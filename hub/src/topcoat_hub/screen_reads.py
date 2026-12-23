@@ -147,6 +147,27 @@ def worktree_pushed(state: dict[str, Any] | None, branch: str) -> dict[str, Any]
     return {**state, "branches": [*branches, branch]}
 
 
+def branch_marked(state: dict[str, Any] | None, branch: str) -> bool:
+    """Does ``branch`` of the repository hold work of a marked run (D131)? Marked changes that the
+    hub saw no commit of count for the work branch the copy is on (any, when that is unknown): the
+    commit's answer may have been lost."""
+    if not state:
+        return False
+    if branch in (state.get("branches") or []):
+        return True
+    on_it = branch.startswith("topcoat/") and state.get("current") in (None, branch)
+    return bool(state.get("changed")) and on_it
+
+
+def branch_carried(state: dict[str, Any] | None, source: str, target: str) -> dict[str, Any] | None:
+    """The mark once ``target`` holds everything of ``source`` (taken into it, or started from
+    it): what marks the one marks the other."""
+    if not state or not branch_marked(state, source):
+        return state
+    branches = [b for b in state.get("branches") or [] if isinstance(b, str) and b != target]
+    return {**state, "branches": [*branches, target]}
+
+
 def worktree_after(
     state: dict[str, Any] | None,
     capability: str,
