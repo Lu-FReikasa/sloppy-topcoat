@@ -60,17 +60,17 @@ Development or Administration, and the result comes back to the case.
 
 ![A board with the columns To do, In progress, In review, Blocked and Done](docs/images/cases.png)
 
-### And the rest of the desktop
+### The seven areas of the desktop
 
-| program | what it is for |
+| area | what is in it |
 |---|---|
-| **Research** | longer questions, answered as a report with its sources |
-| **Development** | from an issue to a tested change: investigate, plan, write, test, then wait for your click *(experimental)* |
-| **Files** | browse repositories and the folders you released on your machines |
-| **Wiki** | Topcoat's own documentation, readable for you and for the agents |
+| **Start** | the overview, what runs right now, your chats and their archive; **Incognito**, a chat that leaves nothing behind; **Voice**, to talk instead of type *(experimental)* |
+| **Cases** | your cases, all results in one list, and **Research**: longer questions, answered as a report with its sources |
 | **Sheets** | chord sheets with transposing, capo, setlists and a stage mode, because the band rehearses on Saturday |
-| **Incognito** | a chat that leaves nothing behind |
-| **Voice** | talk instead of type *(experimental)* |
+| **Knowledge** | Topcoat's own handbook, readable for you and for the agents, notes about your infrastructure, and what research found out |
+| **Homelab** | the machines, their models, and the folders you released on them |
+| **Development** | from an issue to a tested change: investigate, plan, write, test, then wait for your click *(experimental)*; also repositories and releases |
+| **Settings** | your own settings, and for admins those of the whole system |
 
 ![A chord sheet with verse and chorus, and buttons for stage mode, guitar, piano and transposing](docs/images/sheets.png)
 
