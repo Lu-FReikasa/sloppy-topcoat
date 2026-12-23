@@ -1569,5 +1569,8 @@ def test_an_answer_that_names_machines_is_not_taken_for_the_word_list() -> None:
     for said in ("living-room-pc", "Living Room PC.", "Attic, cellar, garage."):
         assert not only_words(said, words)
     assert not only_words("Jellyfin, living-room-pc", words)
+    assert not only_words("Plex, Jellyfin, living-room", words)
     assert only_words("Plex, Jellyfin, living-room-pc.", words)
+    # the recogniser can break off inside a name
+    assert only_words("Akte, Plex, Jellyfin, living", words)
     assert only_words(words, words)
