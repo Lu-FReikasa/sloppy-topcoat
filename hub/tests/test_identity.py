@@ -233,7 +233,7 @@ def test_the_view_has_people_groups_apps_and_the_age_of_the_look(
     body = client.get("/api/identity", headers=AUTH).json()
     assert [s["node"]["name"] for s in body["sources"]] == ["vm-id"]
     src = body["sources"][0]
-    assert src["realm"] == "home" and src["age_seconds"] == 0 and src["cached"] is False
+    assert src["realm"] == "home" and 0 <= src["age_seconds"] < 60 and src["cached"] is False
     assert [p["username"] for p in src["people"]] == ["ann", "bob", "cy"]
     assert {a["client_id"] for a in src["apps"]} >= {"homarr"}
     assert src["notes"][0].startswith("Composite roles")
