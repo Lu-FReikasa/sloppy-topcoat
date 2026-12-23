@@ -38,7 +38,6 @@ from topcoat_hub import (
     claude_brief,
     clock,
     code_symbols,
-    issue_report,
     local_review,
     mockup,
     model_facts,
@@ -642,6 +641,7 @@ class RunService:
             or run.program
             or programs.default_program(target, node.title, node.body, writes=run.writes)
         )
+        program = await self._entry(user_id, node, program)
         if program == programs.FREE:  # the task asks for a free agent run
             program = None
         iterations = IterationStore(self._sessionmaker, self._store.actor)
@@ -702,6 +702,21 @@ class RunService:
         if batch_id is not None:
             await self._count(user_id, batch_id)
         return task
+
+    async def _entry(
+        self, user_id: uuid.UUID, node: ProjectNode, program: str | None
+    ) -> str | None:
+        """The program behind the entry points ``issue_check`` and ``issue_fix`` (#605); any other
+        name stays. A settled plan is carried out only when the iteration brings no feedback:
+        ``issue_plan`` does not read it, so what the person wrote needs a new plan."""
+        if program == programs.ISSUE_CHECK_PROGRAM:
+            return programs.INVESTIGATE_PROGRAM
+        if program != programs.FIX_PROGRAM:
+            return program
+        feedback = str((node.next_iteration or {}).get("feedback") or "").strip()
+        if not feedback and await self.issue_plan(user_id, node.id) is not None:
+            return programs.PLAN_PROGRAM
+        return programs.INVESTIGATE_PROGRAM
 
     async def _mark_started(
         self,
@@ -932,7 +947,7 @@ class RunService:
                 inputs[key] = ""  # a new run of one refused item gets the reviewer's reason
             elif key == "question":
                 inputs[key] = report_question(node.title, node.body) + extra
-                if name in (programs.STEPS_PROGRAM, programs.FIX_PROGRAM, programs.PLAN_PROGRAM):
+                if name in (programs.STEPS_PROGRAM, programs.PLAN_PROGRAM):
                     inputs[key] += await self._named_places(user.uuid, node, extra)
                     # what the wiki says about the named files and names, as the investigation
                     # gets it (live 2026-12-11, 2.34: the plan invented RunService._gateway; the
@@ -1483,9 +1498,6 @@ class RunService:
             advice = verdict.get("advice") if isinstance(verdict, dict) else None
             if advice:
                 text += "\n\n## Hinweise der Prüfung\n\n" + "\n".join(f"- {a}" for a in advice)
-        if name == programs.FIX_PROGRAM and text:
-            text, problems = await self._fix_draft(user_id, task_id, text)
-            notes += problems
         if name == programs.BRIEF_PROGRAM and text:
             node = await self._node_of(user_id, task_id)
             text = claude_brief.normalized(text, node.title if node is not None else "")
@@ -1530,13 +1542,6 @@ class RunService:
             outcome = review_outcome
         elif name == programs.MOCKUP_PROGRAM and text:
             outcome = "mockup_no_pictures" if problems else "mockup_drawn"
-        elif name == programs.ISSUE_CHECK_PROGRAM and text:
-            shown = issue_report.render(text)
-            if shown is not None:  # the form (X2 step 2); else the Markdown of a model without it
-                text, asks = shown
-            else:
-                asks = "## Rückfrage" in text
-            outcome = "question_for_person" if asks else "diagnosis"
         ok = result.status == "ok" and bool(text)
         if name == programs.INVESTIGATE_PROGRAM:
             # the start read is a start only (live 2026-11-19: its model answered with nothing,
@@ -1583,8 +1588,8 @@ class RunService:
     async def _fix_draft(
         self, user_id: uuid.UUID, task_id: uuid.UUID, text: str
     ) -> tuple[str, list[str]]:
-        """A run of ``issue_fix``: its JSON becomes a fix draft (issue_fixes.py) and the result
-        shows it as a diff; a draft that is no fix stays text with what is wrong with it."""
+        """The edits a run wrote (fix_steps.as_draft) become a fix draft (issue_fixes.py), and the
+        result shows it as a diff; a draft that is no fix stays text with what is wrong with it."""
         from topcoat_hub import draft_checks, issue_fixes
 
         summary, edits, files, problems = issue_fixes.parse_fix(text)
@@ -1810,6 +1815,8 @@ class RunService:
     ) -> tuple[str, dict[str, Any] | None]:
         """The report of the newest earlier investigation of the issue that wrote one (its rounds'
         log left out) and its refused plan as written, or ``("", None)``."""
+        from topcoat_hub.fix_steps import current_form
+
         async with self._sessionmaker() as db:
             rows = await db.scalars(
                 select(AgentTask)
@@ -1828,14 +1835,14 @@ class RunService:
                 report = text.split("\n\n## Untersuchung\n", 1)[0].strip()
                 if report and not report.startswith("**Untersuchung ohne Ergebnis"):
                     draft = stored.get("draft")
-                    return report[:PREVIOUS_REPORT_CHARS], draft if isinstance(
-                        draft, dict
-                    ) else None
+                    return report[:PREVIOUS_REPORT_CHARS], (
+                        current_form(draft) if isinstance(draft, dict) else None
+                    )
         return "", None
 
     async def _draft_note(self, user_id: uuid.UUID, draft: dict[str, Any]) -> str:
         """The refused plan of the previous investigation, as written, held against the live code
-        again with today's rules (a test step moved, anchors settled): either it fits now, or what
+        again with today's rules (a test step moved, symbols settled): either it fits now, or what
         still does not."""
         from topcoat_hub import fix_steps
         from topcoat_hub.fix_steps import parse_plan, plan_problems, tests_out_of_steps
@@ -1888,6 +1895,8 @@ class RunService:
         investigation whose plan the hub accepted; ``None`` otherwise (a later run, a fix of the
         plan, filed its own result). A brief for Claude (B1), drafted or copied, is a side result:
         it does not hide the plan."""
+        from topcoat_hub.fix_steps import current_form
+
         async with self._sessionmaker() as db:
             reports = await db.scalars(
                 select(ProjectNode)
@@ -1921,13 +1930,13 @@ class RunService:
         if diagnosis.get("program") != programs.INVESTIGATE_PROGRAM:
             return None
         plan = (diagnosis.get("report") or {}).get("plan")
-        return plan if isinstance(plan, dict) else None
+        return current_form(plan) if isinstance(plan, dict) else None
 
     async def given_plan(
         self, user_id: uuid.UUID, node_id: uuid.UUID, raw: dict[str, Any]
     ) -> tuple[dict[str, Any] | None, list[str]]:
         """The person's own plan for an issue ("Plan vorgeben", 2026-11-21): held against the live
-        code like any plan (a test step moved, close anchors settled), and when it fits filed as the
+        code like any plan (a test step moved, symbols settled), and when it fits filed as the
         issue's newest result, so "Plan umsetzen" carries it out step by step. The planner is left
         out: live 2026-11-21 (issue 2.10) the local planner models found the places but planned new
         GUI code wrong ten times, even when the person wrote the way down. Returns ``(plan, [])``
@@ -2100,6 +2109,36 @@ class RunService:
         )
         return report.id, checked
 
+    async def _step_base(
+        self, user_id: uuid.UUID, task_id: uuid.UUID, issue_id: uuid.UUID
+    ) -> tuple[list[dict[str, str]], list[dict[str, str]]] | None:
+        """The edits and new files a repair in steps builds on: those of the newest draft of the
+        issue that was tested red, or of the half-made one this run was started for (its steps
+        fitted until one did not, and the planner was told that they stay, FixService.next_draft).
+        Other drafts refused before any test, and discarded ones, are passed over."""
+        from topcoat_hub import issue_fixes
+
+        async with self._sessionmaker() as db:
+            before = await db.scalar(
+                select(AgentTask.parent_run_id).where(
+                    AgentTask.id == task_id, AgentTask.user_id == user_id
+                )
+            )
+        for older in reversed(await self.fixes.of_issue(user_id, issue_id)):
+            if older.state == "failed" and issue_fixes.outdated(older):
+                return None  # its edits do not fit the code: nothing to build on
+            follows = before is not None and older.run_id == before
+            if older.state == "discarded" or (
+                older.state == "failed"
+                and not issue_fixes.tested(older)
+                and not (follows and issue_fixes.half_made(older))
+            ):
+                continue
+            if older.state == "failed":
+                return list(older.edits or []), list(older.files or [])
+            return None
+        return None
+
     async def _fix_in_steps(
         self,
         user_id: uuid.UUID,
@@ -2111,8 +2150,8 @@ class RunService:
     ) -> tuple[str, list[str]]:
         """A run of ``issue_steps``: its plan carried out step by step (fix_steps.py), each step a
         fresh run of ``fix_step`` on the models the issue names; the edits of all steps become one
-        draft like that of ``issue_fix``. A plan or step that does not fit twice ends in a refused
-        draft with the reason, and its next draft starts after the run (like a misfit)."""
+        draft. A plan or step that does not fit twice ends in a refused draft with the reason,
+        and its next draft starts after the run (like a misfit)."""
         from topcoat_hub import fix_steps, issue_fixes
 
         async with self._sessionmaker() as db:
@@ -2128,23 +2167,7 @@ class RunService:
         async def read(paths: list[str]) -> dict[str, str | None]:
             return await self.fixes.read_live(user_id, paths)
 
-        # a repair builds on the newest draft of the issue that was tested red (drafts refused
-        # before any test, and discarded ones, are passed over); a settled plan starts afresh
-        base = None
-        for older in reversed(await self.fixes.of_issue(user_id, node.id) if repair else []):
-            if older.state == "failed" and issue_fixes.outdated(older):
-                break  # its edits do not fit the code: nothing to build on
-            if older.state == "discarded" or (
-                older.state == "failed" and not issue_fixes.tested(older)
-            ):
-                continue
-            if older.state == "failed" and await self.fixes.program_of(older) in (
-                programs.STEPS_PROGRAM,
-                programs.PLAN_PROGRAM,
-                programs.REPAIR_PROGRAM,
-            ):
-                base = (list(older.edits or []), list(older.files or []))
-            break
+        base = await self._step_base(user_id, task_id, node.id) if repair else None
 
         async def search(pattern: str, path: str) -> list[str]:
             return await self.fixes.search_live(user_id, pattern, path)
@@ -2157,7 +2180,9 @@ class RunService:
             )
             await self.fixes.refuse_draft(fix.id, out.failed)
             self._refused_fixes[task_id] = (fix, out.failed)
-            done = issue_fixes.render(out.summary, out.edits, out.files) if out.edits else ""
+            done = ""
+            if out.edits or out.files:
+                done = issue_fixes.render(out.summary, out.edits, out.files)
             return (
                 f"{steps}\n\n_Fix {fix.id}: {out.failed}; ein neuer Entwurf folgt._\n\n{done}",
                 [out.failed.split("\n", 1)[0][:300]],

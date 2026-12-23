@@ -9,6 +9,9 @@ the programs of the hub (``ui/seeds.py``: which view is in which area) and finds
 - :meth:`GuiMap.place` — one place by its reference, for the hand-written topics
   (``page.chat#proposal.run``: a view and the catalogue key of a control in it).
 
+What a control does is its help text in the GUI or the sentence the handbook has for it
+(``handbook.py``).
+
 The names come from the web build, never from the model, so a place is always one that exists."""
 
 import json
@@ -21,12 +24,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from topcoat_hub import handbook
 from topcoat_hub.ui.prefs import DEFAULT_ASSISTANT_NAMES
 from topcoat_hub.ui.seeds import BUILTIN_TEMPLATES
 
 MAX_PLACES = 5
 MAX_CONTROLS = 40  # of a view that was asked for by name
-_HELP_CHARS = 160
+_HELP_CHARS = 200
 # the frame around every view: the browser's navigation or the windows of the desktop client
 _SHELL = "shell."
 
@@ -52,6 +56,10 @@ _STEP = re.compile(r"\s*[>\u203a\u2192]\s*")
 _ENDINGS = frozenset(
     ("s", "es", "e", "n", "en", "er", "ern", "ed", "ing", "d", "t", "te", "st", "ung", "ungen")
 )
+
+
+def is_shell(view: str) -> bool:
+    return view.startswith(_SHELL)
 
 
 def words(text: str) -> list[str]:
@@ -145,8 +153,14 @@ class Place:
 
 
 class GuiMap:
-    def __init__(self, raw: dict[str, Any], programs: Iterable[dict[str, Any]]) -> None:
+    def __init__(
+        self,
+        raw: dict[str, Any],
+        programs: Iterable[dict[str, Any]],
+        pages: dict[str, handbook.Source] | None = None,
+    ) -> None:
         self.views: dict[str, dict[str, Any]] = {v["id"]: v for v in raw["views"]}
+        self._told = handbook.told(pages or {}, self.views)
         self.areas: list[tuple[dict[str, str], list[str]]] = []
         self._area_of: dict[str, tuple[dict[str, str], bool]] = {}
         areas: list[Place] = []
@@ -194,7 +208,7 @@ class GuiMap:
     def _home(self, view: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...], bool] | None:
         """The steps to a view in both languages (Start, Chat) and whether only admins have it;
         None for a view no program offers."""
-        if view["id"].startswith(_SHELL):
+        if is_shell(view["id"]):
             return (view["en"],), (view["de"],), False
         area = self._area_of.get(view["id"])
         if area:
@@ -238,7 +252,7 @@ class GuiMap:
         for c in view.get("controls", ()):
             tab = tabs.get(c.get("tab", ""))
             around = [x for x in (tab, names.get(c.get("section", ""))) if x]
-            says = c.get("help") or {}
+            says = self._told.get((view["id"], c["key"])) or c.get("help") or {}
             out.append(
                 Place(
                     view["id"],
@@ -369,4 +383,4 @@ class GuiMap:
 @lru_cache(maxsize=4)
 def load(proto_root: Path) -> GuiMap:
     raw = json.loads((proto_root / "ui" / "gui-map.json").read_text(encoding="utf-8"))
-    return GuiMap(raw, BUILTIN_TEMPLATES)
+    return GuiMap(raw, BUILTIN_TEMPLATES, handbook.load(proto_root))

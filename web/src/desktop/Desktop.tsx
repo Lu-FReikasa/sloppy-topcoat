@@ -388,6 +388,10 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   // The address follows the program in front; an address the person brings (a bookmark, a link,
   // the back button) brings its program forward. What the desktop wrote itself is not read back.
   const written = useRef<string | null | undefined>(undefined);
+  // An address counts once, when it arrives: this effect runs again with every change of the desktop
+  // (`infos`), and an address not yet replaced took the front back, from the first click after a
+  // load and from another window of the same person (which lost its own address that way).
+  const read = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (solo) {
       // a solo window keeps its program; a link to another one opens that program's own window
@@ -396,8 +400,12 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       window.location.assign(soloHref(routeKey));
       return;
     }
-    if (!ready || !routeKey || routeKey === written.current || state.focus === routeKey) return;
-    if (infos.some((p) => p.key === routeKey)) change((s) => openProgram(s, routeKey));
+    if (!ready || routeKey === read.current) return;
+    // a program that is not offered (yet) stays unread: a later load may bring it
+    if (routeKey && !infos.some((p) => p.key === routeKey)) return;
+    read.current = routeKey;
+    if (!routeKey || routeKey === written.current || state.focus === routeKey) return;
+    change((s) => openProgram(s, routeKey));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, routeKey, infos, solo]);
   // Nothing in front when the desktop is first ready (a fresh account, cleared preferences, a

@@ -244,6 +244,39 @@
   color: var(--text);
 }
 
+/* the page of a window of the GUI: a control's name beside what it does, below it when narrow */
+.wiki-app-group h2 {
+  margin: 2rem 0 0.6rem;
+  padding-bottom: 0.25rem;
+  font-size: 1.3rem;
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: 1rem;
+}
+.wiki-app-group dl {
+  margin: 0;
+}
+.wiki-app-group dl > div {
+  padding: 0.35rem 0;
+}
+.wiki-app-group dt {
+  font-weight: 600;
+}
+.wiki-app-group dd {
+  margin: 0;
+}
+.wiki-tree a.wiki-app-link {
+  padding-left: 1.4rem;
+  cursor: pointer;
+}
+
+@container (min-width: 620px) {
+  .wiki-app-group dl > div {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: 1rem;
+  }
+}
+
 @container (min-width: 760px) {
   .wiki {
     grid-template-columns: 14rem minmax(0, 1fr);

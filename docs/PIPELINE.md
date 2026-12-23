@@ -19,8 +19,15 @@ Nothing in the pipeline writes code into a repository by itself: every change is
 | (in the maintainer's checkout) | `scripts/dev/pull-fixes.py` | each fix that runs becomes one commit on a branch `topcoat/fix-<n>` with the trailer `Topcoat-Fix: fix-<n>` | a branch to merge; the next overlay carries the fix |
 
 `POST /api/project/nodes/{id}/iterate` starts a run (body: feedback, `model`, `program`); it answers `{"task", "run"}`.
-The programs `issue_check`, `issue_fix` (the whole fix in one answer) and `issue_steps` (plan and steps in one run)
-can still be chosen there; the GUI uses the two above.
+`issue_steps` (plan and steps in one run) can be chosen there too; the GUI uses the two above. `issue_check` and
+`issue_fix` are entry points without a program of their own: `issue_check` starts the investigation, `issue_fix`
+carries out the settled plan, or starts the investigation when there is none or the iteration brings feedback. The run
+is stored under the program that ran.
+
+A plan has one form, `plan_v2` (`proto/agents/outputs/plan_v2.schema.json`), for the models and for a plan the person
+gives (`POST /api/project/nodes/{id}/plan`): each step names its place by `symbol` and `where`, and the earlier steps it
+builds on in `needs`. The older fields `anchor` and `after` are refused with the field to use instead. Stored plans with
+`after` are read as `needs`; a stored plan that has only an anchor line has to be drafted again.
 
 ## A brief for Claude (`claude_brief.py`)
 
@@ -96,6 +103,12 @@ modules it edits (`quick_tests`, at most four files).
 
 A draft whose **edits do not fit the live code** (it quotes code that is not there, or the code moved on before the
 click) is always planned anew: a repair changes the draft it is given, and that one cannot be applied.
+
+A draft that stopped **half way** (a step or the test did not fit twice) is planned anew too, but on top of what
+fitted: the run that follows it keeps its edits and new files, shows them to the planner and carries out only the steps
+that are missing (`issue_fixes.half_made`, the `base` of `fix_steps.run_steps`). A run that does not follow the
+half-made draft, such as one the person starts, begins from the live code. When the next run cannot start, its order is
+taken back, so a start by hand is not told of edits it does not have.
 
 **The workshop's own faults are not the draft's.** A node that is away, asleep or too slow, unsaved changes in the
 workshop, too many test runs at once, or a run whose database did not start leaves the draft waiting with the reason

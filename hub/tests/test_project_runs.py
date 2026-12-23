@@ -912,42 +912,39 @@ async def test_a_run_that_left_nothing_does_not_hide_the_last_real_result(
         await runs.run_record(USER, foreign)
 
 
-@pytest.mark.parametrize(
-    ("text", "outcome", "said"),
-    [
-        ("## Ursache\nx\n\n## Belege\n- `hub/a.py:1`: y", "diagnosis", "diagnosis written"),
-        ("## Gelesen\nhub/a.py\n\n## Rückfrage\nWelches Fenster?", "question_for_person",
-         "the report asks you a question"),
-        # the form issue_report (X2 step 2): the hub renders it and reads the outcome from it
-        ('{"diagnosis": {"cause": "x", "evidence": [{"place": "hub/a.py:1", "quote": "y"}], '
-         '"affected": "a", "confidence": "high", "confidence_why": "w", "fix_sketch": "f", '
-         '"test": "t"}}', "diagnosis", "diagnosis written"),
-        ('{"question": {"read": "hub/a.py", "ask": "Welches Fenster?"}}', "question_for_person",
-         "the report asks you a question"),
-    ],
-)  # fmt: skip
-async def test_an_issue_check_files_its_outcome_and_the_status_line_says_it(
-    client: TestClient, text: str, outcome: str, said: str
+@pytest.mark.asyncio
+async def test_issue_check_and_issue_fix_start_the_investigation_or_the_plan(
+    client: TestClient, world: ProjectStore
 ) -> None:
-    """#262 end to end: the program's draft goes through _finish_report, which writes the outcome
-    the status line then reads (no check block, so ``checked`` stays false)."""
-    task_id = uuid.uuid4()
-    async with client.app.state.sessionmaker() as db:
-        db.add(AgentTask(id=task_id, user_id=USER, prompt="p", title="t", status="running",
-                         diagnosis={"program": "issue_check"}))  # fmt: skip
-        await db.commit()
+    """#605: both names are entry points without a program of their own."""
+    from topcoat_hub.blocks import builtin
+
+    assert not {"issue_check", "issue_fix"} & set(builtin.PROGRAMS)
     runs = client.app.state.project_runs
-    result = SimpleNamespace(
-        vars={"draft": text}, notes=[], status="ok", error=None, filed=[], authors={}
-    )
-    await runs._finish_report(USER, task_id, "issue_check", result)
+    _project_id, (task_node,) = await _project_with_tasks(world, 1)
+    node = await _node(client, task_node)
+    assert await runs._entry(USER, node, "issue_check") == "issue_investigate"
+    assert await runs._entry(USER, node, "issue_fix") == "issue_investigate"  # no plan yet
+    for other in ("issue_steps", "research_report", None):
+        assert await runs._entry(USER, node, other) == other
+    drafted = uuid.uuid4()
+    step = {"path": "hub/src/topcoat_hub/x.py", "symbol": "f", "do": "x", "after": [1]}
+    plan = {"summary": "fix it", "steps": [step]}
     async with client.app.state.sessionmaker() as db:
-        task = await db.get(AgentTask, task_id)
-    report = task.diagnosis["report"]
-    assert task.status == "done" and report["outcome"] == outcome and not report["checked"]
-    assert report["text"].startswith(("## Ursache", "## Gelesen"))  # Markdown, not the object
-    got = await runs._verdict(USER, SimpleNamespace(body=""), task_id, "done")
-    assert got == ("in_review", OUTCOME_TEXT[outcome]) and said in got[1]
+        db.add(AgentTask(id=drafted, user_id=USER, prompt="p", title="t", status="done",
+                         diagnosis={"program": "issue_investigate",
+                                    "report": {"text": "Plan", "plan": plan}}))  # fmt: skip
+        await db.commit()
+    await runs._file_result(USER, node, drafted, "in_review", "plan checked")
+    # the stored plan is read in today's form
+    [read] = (await runs.issue_plan(USER, task_node))["steps"]
+    assert read["needs"] == [1] and "after" not in read
+    node = await _node(client, task_node)
+    assert await runs._entry(USER, node, "issue_fix") == "issue_plan"
+    assert await runs._entry(USER, node, "issue_check") == "issue_investigate"
+    # what the person wrote for this iteration needs a new plan: issue_plan does not read it
+    node.next_iteration = {"feedback": "the other window"}
+    assert await runs._entry(USER, node, "issue_fix") == "issue_investigate"
 
 
 @pytest.mark.asyncio
