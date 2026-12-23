@@ -39,13 +39,7 @@ from topcoat_hub.personas import PersonaStore
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import MAX_INPUT_BYTES, Caller, ToolError, ToolService
 from topcoat_hub.voice_agent import Floor, Handoff, Play
-from topcoat_hub.voice_cascade import (
-    FILLER_AFTER,
-    MAX_SPOKEN_PIECES,
-    CascadeDialogue,
-    note,
-    small_talk,
-)
+from topcoat_hub.voice_cascade import CascadeDialogue, Wires, start_cascade
 from topcoat_hub.voice_dialogue import (
     DIALOGUE,
     MIN_PAUSE_MS,
@@ -202,6 +196,9 @@ class VoiceService:
     def talking(self) -> bool:
         """Is a live dialogue running anywhere (the gateway reloads no model for a fill then)?"""
         return any(not d.ended.is_set() for d in self.live.values())
+
+    async def node_for(self, caller: Caller, capability: str) -> uuid.UUID | None:
+        return await self._node(caller, capability)
 
     async def _node(
         self, caller: Caller, capability: str, prefer: uuid.UUID | None = None
@@ -410,25 +407,13 @@ class VoiceService:
                 if await ChatStore(db, caller.user_id).get_conversation(conversation_id) is None:
                     raise DialogueError("not_found", "there is no such conversation")
         if self.route() == CASCADE:
-            if conversation_id is None or incognito:
-                raise DialogueError(
-                    "needs_chat", "a live conversation needs a chat it can be written into"
-                )
-            if on_agent_audio is None or on_agent_answer is None or on_playback is None:
-                raise DialogueError("error", "the client cannot play a live conversation")
-            return await self._start_cascade(
-                key,
-                caller,
-                user,
-                conversation_id,
-                rate,
-                language,
-                on_said=on_said,
-                play=on_agent_audio,
-                on_answer=on_agent_answer,
-                playback=on_playback,
-                diag=on_diag,
-            )
+            wires = Wires(on_said, on_agent_audio, on_agent_answer, on_playback, on_diag)
+            chat_id = None if incognito else conversation_id
+            talk = await start_cascade(self, caller, user, chat_id, rate, language, wires)
+            if key in self.live:  # another one began while this one looked for its nodes
+                raise DialogueError("busy", "this conversation already has a live dialogue")
+            self._keep(key, talk)
+            return talk
         node_id = await self._node(caller, DIALOGUE)
         session = self.tools.sessions.get(node_id) if node_id is not None else None
         if session is None:
@@ -478,7 +463,7 @@ class VoiceService:
                 return await self.speak(caller, piece, options.get("voice"), node=node_id)
 
             async def told(asked: str, out: dict[str, Any]) -> None:
-                await self._tell_later(caller.user_id, conv, asked, out, language)
+                await self.tell_later(caller.user_id, conv, asked, out, language)
 
             handoff = Handoff(
                 lambda said: answer(user, conv, said),
@@ -499,9 +484,7 @@ class VoiceService:
                 if handoff.later is None:
                     current.remove(handoff)
             if handoff.later is not None:
-                watch = asyncio.create_task(self._announce_later(handoff, current, on_agent_answer))
-                self._later.add(watch)
-                watch.add_done_callback(self._later.discard)
+                self.announce_later(handoff, on_agent_answer, current)
             return out
 
         self.live[key] = placeholder = LiveDialogue(  # holds the place while the model loads
@@ -537,106 +520,25 @@ class VoiceService:
                         log.info("dialogue voice %s missing, the model's own speaks", attempt)
                         continue
                     raise
-                self.live[key] = dialogue
                 live_now[:] = [dialogue]
-                watch = asyncio.create_task(self._forget_when_ended(key, dialogue))
-                self._watchers.add(watch)
-                watch.add_done_callback(self._watchers.discard)
+                self._keep(key, dialogue)
                 return dialogue
             raise DialogueError("error", "the dialogue did not start")
         finally:
             if self.live.get(key) is placeholder:
                 del self.live[key]
 
-    async def _start_cascade(
+    def announce_later(
         self,
-        key: str,
-        caller: Caller,
-        user: Any,
-        conversation_id: uuid.UUID,
-        rate: int,
-        language: str,
-        *,
-        on_said: Said,
-        play: Play,
-        on_answer: Callable[[dict[str, Any]], Awaitable[None]],
-        playback: Callable[[str], Awaitable[None]],
-        diag: Diag | None,
-    ) -> CascadeDialogue:
-        """A live conversation with the agent of the chat alone (voice_cascade.py)."""
-        answer = self.answer
-        can = await self.available(caller)
-        if answer is None or user is None or not (can.transcribe and can.speak):
-            raise DialogueError(
-                "no_voice_node",
-                f"no connected node offers {TRANSCRIBE} and {SPEAK} to you "
-                "(switch on tools.voice on a node)",
-            )
-        # one node for the whole talk, so its voice does not change between two sentences
-        speaker = await self._node(caller, SPEAK)
-        floor = Floor()
-        current: list[Handoff] = []
-
-        async def read(pcm: bytes, at: int, lang: str) -> str:
-            return (await self.transcribe(caller, pcm, at, lang))["text"]
-
-        async def speak(piece: str) -> bytes:
-            # read per piece: a voice chosen while the talk goes on speaks from then on (#619)
-            voice = await self.voice_of(caller.user_id, conversation_id)
-            return await self.speak(caller, piece, voice, node=speaker)
-
-        async def told(asked: str, out: dict[str, Any]) -> None:
-            await self._tell_later(caller.user_id, conversation_id, asked, out, language)
-
-        def make(heard: str | None) -> Handoff:
-            return Handoff(
-                lambda said: answer(
-                    user,
-                    conversation_id,
-                    said,
-                    note=note(language, heard),
-                    tools="off" if small_talk(said) else "auto",
-                ),
-                speak,
-                play,
-                language,
-                background_after=max(0.0, float(self.background_after())),
-                live=lambda: not dialogue.ended.is_set(),
-                told=told,
-                floor=floor,
-                filler_after=FILLER_AFTER,
-                max_pieces=MAX_SPOKEN_PIECES,
-            )
-
-        async def stop(message_id: int) -> None:
-            if self.stop_answer is not None:
-                await self.stop_answer(caller.user_id, message_id)
-
-        def follow(handoff: Handoff) -> None:
-            current.append(handoff)
-            watch = asyncio.create_task(self._announce_later(handoff, current, on_answer))
-            self._later.add(watch)
-            watch.add_done_callback(self._later.discard)
-
-        dialogue = CascadeDialogue(
-            rate,
-            language,
-            read,
-            make,
-            floor,
-            on_said,
-            playback,
-            on_answer,
-            stop,
-            follow,
-            pause_ms=max(MIN_PAUSE_MS, int(self.pause_ms())),
-            diag=diag,
-        )
-        self.live[key] = dialogue
-        watch = asyncio.create_task(self._forget_when_ended(key, dialogue))
-        self._watchers.add(watch)
-        watch.add_done_callback(self._watchers.discard)
-        return dialogue
+        handoff: Handoff,
+        on_answer: Callable[[dict[str, Any]], Awaitable[None]] | None,
+        current: list[Handoff] | None = None,
+    ) -> None:
+        """Wait beside the talk for an answer that went on in the background."""
+        waiting = current if current is not None else []
+        watch = asyncio.create_task(self._announce_later(handoff, waiting, on_answer))
+        self._later.add(watch)
+        watch.add_done_callback(self._later.discard)
 
     async def _announce_later(
         self,
@@ -656,7 +558,7 @@ class VoiceService:
             if handoff in current:
                 current.remove(handoff)
 
-    async def _tell_later(
+    async def tell_later(
         self,
         user_id: uuid.UUID,
         conversation_id: uuid.UUID,
@@ -690,6 +592,13 @@ class VoiceService:
             await db.commit()
         if self.bus is not None:
             self.bus.publish("inbox", {"_user": str(user_id)})
+
+    def _keep(self, key: str, dialogue: LiveDialogue | CascadeDialogue) -> None:
+        """The live dialogue of a conversation, until it ends."""
+        self.live[key] = dialogue
+        watch = asyncio.create_task(self._forget_when_ended(key, dialogue))
+        self._watchers.add(watch)
+        watch.add_done_callback(self._watchers.discard)
 
     async def _forget_when_ended(self, key: str, dialogue: LiveDialogue | CascadeDialogue) -> None:
         await dialogue.ended.wait()
