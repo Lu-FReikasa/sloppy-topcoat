@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from topcoat_hub import inbox
+from topcoat_hub import inbox, overview
 from topcoat_hub.api.inbox_answers import InboxCounts, InboxItemOut, InboxListing, ReadAll
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.inbox import InboxStore, item_view
@@ -42,7 +42,9 @@ async def listing(
     async with services(request).sessionmaker() as db:
         store = InboxStore(db, user.uuid)
         items = await store.listing(application)
-        return {"items": [item_view(i) for i in items], "counts": await store.counts()}
+        akten = await overview.item_akten(db, user.uuid, items)
+        listed = [overview.closed_view(i, akten) for i in items]
+        return {"items": listed, "counts": await store.counts()}
 
 
 @router.get("/counts", response_model=InboxCounts)
