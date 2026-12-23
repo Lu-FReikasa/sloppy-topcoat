@@ -18,8 +18,11 @@ turned into rows of the table when the hub starts, ``legacy_policy.convert``.)
 the hub has measured (:func:`best_model`): a 30B model that crawls at 12 tokens a second does not
 answer a chat when a model almost as good gives 200."""
 
+import asyncio
 import logging
 import re
+import time
+import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -33,6 +36,11 @@ if TYPE_CHECKING:
     from topcoat_hub.gateway import Gateway
 
 log = logging.getLogger(__name__)
+
+# how long a run waits for its first node to end a short question of the hub: 20 s at most, counted
+# from its first wait on (a run asks for its model again before every turn)
+SIDE_WORK_PAUSE = 0.25
+SIDE_WORK_SECONDS = 20.0
 
 # The slowest a model may be (measured tokens per second) to count as fast enough for a role. The
 # answer is what a person waits for; background work and the second look may take their time.
@@ -125,6 +133,7 @@ def _hand_on_targets() -> dict[str, str]:
 class ModelResolver:
     def __init__(self, gateway: "Gateway") -> None:
         self.gateway = gateway
+        self._waits_until: dict[uuid.UUID, float] = {}  # per run (_first_after_side_work)
 
     async def default_model(self) -> str:
         """The model for work that no row of the table decides: the best answering model the pools
@@ -340,6 +349,52 @@ class ModelResolver:
             off += [n for n in await self.gateway.offline_nodes(requested) if n not in off]
         return off
 
+    async def _first_after_side_work(self, chain: list[tuple[str, str]]) -> node_chain.Pick | None:
+        """The pick of the row (:func:`node_chain.pick`), unless its first node was passed over only
+        because it answers one of the hub's own short questions: that ends in seconds, and a run
+        stays for minutes where it starts. Live 2026-12-23: every order from the chat began in the
+        moment the hub asked where the turn belongs, and went to a node ten times slower. A run that
+        already works on another node goes on there, and a first node that is gaming or paused is
+        not waited for."""
+        side_work = getattr(self.gateway, "only_side_work", None)  # a stand-in may lack it
+        run_node = getattr(self.gateway, "run_node", None)
+        first = chain[0][0]
+        if side_work is None or (run_node is not None and run_node() not in (None, first)):
+            return await node_chain.pick(self.gateway, chain)
+        until: float | None = None
+        while True:  # ends with the pick, after SIDE_WORK_SECONDS at the latest
+            # asked before the pick and after it: the question may end or begin while it runs, and
+            # a node that got free in that moment must be looked at once more
+            before = side_work(first)
+            got = await node_chain.pick(self.gateway, chain)
+            if (
+                got is None
+                or got.node == first
+                or got.fallback_from is not None  # passed over for more than being full
+                or not (before or side_work(first))
+            ):
+                return got
+            until = until or self._wait_until()
+            if time.monotonic() >= until:
+                return got
+            await asyncio.sleep(SIDE_WORK_PAUSE)
+
+    def _wait_until(self) -> float:
+        """When the current run stops waiting for its first node: one span for the whole run, or a
+        node with one short question after the other would hold up every turn of it."""
+        now = time.monotonic()
+        task = job_context().task_id
+        if task is None:
+            return now + SIDE_WORK_SECONDS
+        for old, until in list(self._waits_until.items()):
+            if now - until > 6 * 3600:
+                del self._waits_until[old]
+        return self._waits_until.setdefault(task, now + SIDE_WORK_SECONDS)
+
+    def run_ended(self, task_id: uuid.UUID) -> None:
+        """The run is over: when the person lets it go on, it may wait for its first node again."""
+        self._waits_until.pop(task_id, None)
+
     async def resolve(
         self,
         role: str,
@@ -387,7 +442,10 @@ class ModelResolver:
         if chain:
             # a part of a research team: the node with the fewest agent runs (#354 step 5)
             spread = bool(job_context().part) and role == "agent"
-            got = await node_chain.pick(self.gateway, chain, spread=spread)
+            if role == "agent" and not spread and (application or "chat") != "chat" and may_wake():
+                got = await self._first_after_side_work(chain)
+            else:
+                got = await node_chain.pick(self.gateway, chain, spread=spread)
             if got is not None:
                 reason = f"the first of {where} that can take it now ({got.node})"
                 # the model is chosen here, the node later: every node the row names for this

@@ -150,6 +150,53 @@
   background: var(--surface);
 }
 
+/* the assistant's figure while a chat is open: at the foot of the rail, in the room the open chats
+   leave. It is decoration: a low or narrow window goes without it */
+.dt-figure {
+  grid-column: 1;
+  grid-row: 3;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.dt-program-body:has(> .dt-figure) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.dt-program-body:has(> .dt-figure):not(:has(> .open-chats)) {
+  grid-template-rows: minmax(0, 1fr) 0 auto;
+}
+
+.dt-root .dt-figure .clipper.clipper {
+  position: static;
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 0;
+  --fig-box-w: 72;
+  --fig-box-h: 96;
+}
+
+/* what it says stands in the chat already */
+.dt-figure .clipper-say {
+  display: none;
+}
+
+@media (max-height: 620px), (max-width: 760px) {
+  .dt-figure {
+    display: none;
+  }
+}
+
+@container program (max-width: 640px) {
+  .dt-figure {
+    display: none;
+  }
+}
+
 .dt-nav {
   grid-column: 1;
   grid-row: 1;

@@ -104,9 +104,12 @@ def alike(a: str, b: str) -> bool:
 
 
 def _said(text: str, language: str) -> str:
-    """A name as the model reads it: the assistant by its default name, not as a placeholder. (The
-    places keep the placeholder, so a label with the person's own name for it is found too.)"""
-    return text.replace("{{assistantName}}", DEFAULT_ASSISTANT_NAMES[language])
+    """A name as the model reads it: the assistant by its default name, and "…" for what the page
+    puts in ("… bearbeiten"), never a placeholder. (The places keep it, so a label with the
+    person's own name for the assistant is found too.)"""
+    return _PLACEHOLDER.sub(
+        "…", text.replace("{{assistantName}}", DEFAULT_ASSISTANT_NAMES[language])
+    )
 
 
 def _way(*steps: str) -> str:
