@@ -17,6 +17,7 @@ import jsonschema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from topcoat_hub import screen_reads
 from topcoat_hub.models import AgentProposal, AgentTask, Message, SheetRow, SheetVersionRow
 from topcoat_hub.sheets import changes
 from topcoat_hub.sheets.edits import apply_edit
@@ -325,7 +326,8 @@ async def apply(
             return _refused("not_found", "the sheet is gone: nothing saved")
         try:
             chat, message = await _origin(db, user_id, task_id)
-            by = By("agent", reason, chat, message, proposal_id)
+            marked = task_id is not None and await screen_reads.task_marked(db, user_id, task_id)
+            by = By("agent", reason, chat, message, proposal_id, screen_read=marked)
             output = await write(store, row, args, by)
         except SheetError as exc:  # a ValueError too: first
             return _refused(exc.code, exc.message)
