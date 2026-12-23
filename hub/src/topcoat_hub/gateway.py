@@ -1199,6 +1199,14 @@ class Gateway:
                 self._leases.pop(task, None)
         return [(t, n, m) for t, (n, m, _at) in self._leases.items()]
 
+    def only_side_work(self, node: str) -> bool:
+        """``node`` works, but only on the hub's own short questions (where a turn belongs, a title,
+        a summary): no answer, no run, no model load. It is free again in seconds."""
+        kinds = {b.get("kind") for b in self._busy.values() if b["node"] == node}
+        if not kinds or kinds & {"agent", "chat", "load", "wake"}:
+            return False
+        return not any(n == node for _t, n, _m in self._live_leases())
+
     def agent_runs(self, node: str) -> int:
         """How many agent runs work on ``node`` now: those holding a lease there (between their
         turns too), those whose turn runs there (a first turn has no lease yet), and those that

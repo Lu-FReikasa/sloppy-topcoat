@@ -20,6 +20,8 @@ from topcoat_hub.chat_tools import check_need
         ("Wo finde ich die Einstellungen?", True),
         ("Wo kann ich die Stimme ändern?", True),
         ("Wo stelle ich die Stimme um?", True),
+        ("Wo kann ich eine Persona bearbeiten und ihr eine eigene Stimme geben?", True),
+        ("Wo kann ich an der Akte Optane weiterarbeiten?", False),
         # heard by the live voice: one breath, no clean question
         ("Kann ich in den Einstellungen auch eine andere Stimme einstellen, und wo genau?", True),
         (
