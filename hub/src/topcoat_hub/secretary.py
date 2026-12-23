@@ -163,7 +163,7 @@ def routing_prompt() -> str:
         "",
         'Answer with one JSON object. "needs": what the message is about: "stored" for the '
         "person's own things kept here: songs and their chord sheets (lyrics, key, capo), Akten "
-        "with their topics and tasks, notes, the wiki, whatever title they carry; "
+        "with their topics and tasks, notes, the handbook (wiki), whatever title they carry; "
         '"machines" for servers, services, containers, disks and logs; "code" only when the source '
         'code of a program is to be read or built; "web" for something to research; "nothing" for '
         'talk, also when it only tells how a machine does, and what everybody knows. "changes": '

@@ -17,8 +17,12 @@ from topcoat_hub import (
     sheet_proposals,
     sheet_scope,
 )
+from topcoat_hub.models import Project
+from topcoat_hub.project_base import INBOX_TITLES, is_inbox
 
 MAX_TITLE = 200
+# the system's inbox project under the name the Akten page shows it with (project.notAssigned)
+NOT_ASSIGNED = {"en": "Not assigned", "de": "Nicht zugeordnet"}
 QUOTE_CHARS = 110
 # "[request from assistant …]", "[Message from the hub …]" in front of a run's text
 _BRACKET = re.compile(r"^\s*(?:(?:Goal|Ziel|Task|Aufgabe):\s*)?\[[^\]]*\]\s*", re.I)
@@ -50,6 +54,11 @@ def lang_of(language: str | None) -> str:
 def clip(text: Any, limit: int = MAX_TITLE) -> str:
     one = " ".join(str(text or "").split())
     return one if len(one) <= limit else one[: limit - 1].rstrip() + "…"
+
+
+def akte(project: Project, lang: str) -> str:
+    """The name of an Akte: the system's inbox project is none a person named."""
+    return NOT_ASSIGNED[lang] if is_inbox(project) else project.title
 
 
 def quote(text: Any, lang: str, limit: int = QUOTE_CHARS) -> str:
@@ -280,6 +289,15 @@ def _number(lang: str, word: str, n: int) -> str:
     return one if n == 1 else many.format(n=n)
 
 
+def _shown(name: str | None, lang: str, in_inbox: bool = False) -> str | None:
+    """A name a prepared call was given: the inbox project's stored title is not shown, also not in
+    front of the number of one of its entries ("Inbox 3")."""
+    for stored in INBOX_TITLES.values():
+        if name == stored or (in_inbox and name and name.startswith(f"{stored} ")):
+            return NOT_ASSIGNED[lang] + name[len(stored) :]
+    return name
+
+
 def change_set(row: Any, akte: str | None, lang: str) -> str:
     """The title of a change set: the prepared call by name, else how much of what in which Akte."""
     ops = [o for o in (row.operations or []) if isinstance(o, dict)]
@@ -291,11 +309,12 @@ def change_set(row: Any, akte: str | None, lang: str) -> str:
         text = _CALL[lang].get(str(ops[0].get("capability")))
         if text is None:
             return clip(f"{akte or _SET[lang]['akte']}: {_number(lang, 'change', 1)}")
+        target = _shown(call.get("target"), lang, akte == NOT_ASSIGNED[lang])
         return clip(
             text.format(
-                target=clip(call.get("target") or akte or _SET[lang]["akte"], 80),
+                target=clip(target or akte or _SET[lang]["akte"], 80),
                 title=quote(fields.get("title"), lang),
-                into=quote(fields.get("into"), lang, 60),
+                into=quote(_shown(fields.get("into"), lang), lang, 60),
                 tasks=_number(lang, "tasks", len(tasks) if isinstance(tasks, list) else 1),
             )
         )

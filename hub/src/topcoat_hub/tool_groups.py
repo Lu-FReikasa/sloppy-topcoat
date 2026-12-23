@@ -74,7 +74,8 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     (
         "wiki",
-        "Topcoat's own wiki: its pages, checked against the code (read only)",
+        "Topcoat's own wiki, called Handbook (Handbuch) in the GUI: its pages, checked against "
+        "the code (read only)",
         ("wiki.",),
     ),
     (

@@ -687,10 +687,8 @@
     "addressSie": "Sie",
     "addressHint": "Gilt für deutsche Antworten und andere Sprachen mit förmlicher und vertraulicher Anrede.",
     "memory": "Der Assistent führt Notizen über mich",
-    "memoryHint": "Fakten und Vorlieben aus Chats werden in sein Gedächtnis geschrieben und in späteren Antworten genutzt. Du kannst alles einsehen, korrigieren und löschen.",
-    "memoryLink": "Gedächtnis öffnen",
+    "memoryHint": "Fakten und Vorlieben aus deinen Chats werden zu Notizen und in späteren Antworten genutzt.",
     "chatSection": "Chat",
-    "memorySection": "Gedächtnis",
     "scopePersonal": "Nur für dich",
     "scopeHub": "Für den ganzen Hub – nur Admin",
     "chatHint": "Wie der Assistent dir antwortet. Andere Nutzer haben eigene Einstellungen.",
@@ -699,10 +697,10 @@
     "advancedHint": "Nur nötig, wenn du den Assistenten selbst fein einstellen willst: ein eigener System-Prompt und die Temperatur."
   },
   "memory": {
-    "heading": "Gedächtnis",
-    "intro": "Was der Assistent über dich weiß. Er schreibt und korrigiert diese Notizen selbst; nichts wird spurlos gelöscht – jede Änderung ist eine neue Version mit Begründung, und du kannst sie zurücknehmen.",
+    "heading": "Eigenes Gedächtnis",
+    "intro": "Der Assistent schreibt und korrigiert diese Notizen selbst. Jede Änderung ist eine neue Version mit Begründung, und du kannst sie zurücknehmen.",
     "off": "Das Gedächtnis ist ausgeschaltet: Es wird nichts Neues gemerkt und keine Notiz verwendet.",
-    "offLink": "Einstellungen",
+    "offLink": "Einstellungen › Gedächtnis",
     "transitional": "Die Suche in den Notizen findet derzeit gemeinsame Wörter (Übergangslösung, noch kein Embedding-Modell eingerichtet); mit einem Embedding-Modell findet sie auch nach Bedeutung.",
     "search": "Notizen durchsuchen",
     "filterStatus": "Status",
@@ -823,10 +821,10 @@
       "tags": "Tags"
     },
     "tabHint": {
-      "chat": "Was im Chat gelernt wurde und nur zum Chat gehört.",
+      "chat": "Was im Chat gelernt wurde und nur dorthin gehört.",
       "research": "Was die Recherche für sich weiß.",
-      "dev": "Was Dev weiß: Repositories, Branches, wie die Tests laufen, die Notizen eines Arbeitstags. Sie veralten schnell und werden am echten Stand geprüft.",
-      "admin": "Was Admin über deine Rechner und Systeme weiß. Solche Notizen veralten schnell, darum prüft der Pflegelauf sie an den Servern und korrigiert sie mit Beleg.",
+      "dev": "Was die Entwicklung weiß: Repositories, Branches, wie die Tests laufen, die Notizen eines Arbeitstags. Sie veralten schnell und werden am echten Stand geprüft.",
+      "admin": "Was die Verwaltung über deine Rechner und Systeme weiß. Solche Notizen veralten schnell, darum prüft der Pflegelauf sie an den Servern und korrigiert sie mit Beleg.",
       "project": "Was Akten weiß: wie geplant wird, welche Entscheidungen stehen und was offen ist. Die Akten selbst stehen in ihrem Baum, nicht hier.",
       "archive": "Notizen, die weggelegt wurden, weil sie nicht half, nicht mehr verlässlich war und lange nicht gebraucht wurde. Nichts wird wegen des Alters gelöscht; du kannst jede zurückholen.",
       "core": "Was der Assistent über dich als Person weiß: wer du bist, was du magst, wie du Antworten willst. Jede Anwendung liest es, außer den heiklen Zweigen, die du für sie nicht freigegeben hast."
@@ -932,7 +930,7 @@
       "core": "dem Kern (über dich, alle Anwendungen)"
     },
     "sort": {
-      "intro": "{{count}} Notiz(en) aus der Zeit vor den Anwendungen sehen aus, als gehörten sie zu Dev oder Admin.",
+      "intro": "{{count}} Notiz(en) aus der Zeit vor den Anwendungen sehen aus, als gehörten sie zur Entwicklung oder zur Verwaltung.",
       "show": "Ansehen",
       "hide": "Liste verbergen",
       "keep": "im Chat lassen",
@@ -940,7 +938,7 @@
       "later": "Später",
       "failed": "Die Notizen konnten nicht verschoben werden."
     },
-    "coreHint": "Diese Anwendung hat ihr eigenes Gedächtnis; keine andere sieht es. Was für dich als Person gilt, ist der Kern, unter Einstellungen › Gedächtnis.",
+    "coreHint": "Keine andere Anwendung sieht diese Notizen. Was für dich als Person gilt, steht unter Einstellungen › Gedächtnis.",
     "filterTag": "Tag",
     "allTags": "Alle Tags",
     "tagTree": {
@@ -1015,7 +1013,8 @@
         "asked": "als Frage an dich",
         "seen": "gelesen"
       }
-    }
+    },
+    "headingCore": "Notizen über dich"
   },
   "tools": {
     "heading": "Fähigkeiten",
@@ -1245,7 +1244,7 @@
     }
   },
   "params": {
-    "title": "Parameter",
+    "title": "Einzelne Werte",
     "intro": "Werte, die der Hub bei der Arbeit liest. Eine Änderung gilt sofort, ohne Neustart und ohne neues Image, und wird mit Person und Zeit festgehalten.",
     "loading": "Parameter werden geladen …",
     "on": "an",
@@ -1677,7 +1676,7 @@
       "workshop": "Dev-Werkstatt",
       "trace": "Wie eine Antwort bearbeitet wurde",
       "project": "Akten",
-      "wiki": "Wiki",
+      "wiki": "Handbuch",
       "sheets": "Sheets",
       "infra": "Wissensbasis (Infrastruktur)"
     }
@@ -1869,7 +1868,7 @@
       "noneFits": "Keine passt",
       "questionsHint": "Sechs Kurzfragen. Die Vorgaben passen, wenn du unsicher bist.",
       "previewHint": "So würde ich klingen:",
-      "changeLater": "Alles lässt sich später unter Anweisungen ändern.",
+      "changeLater": "Alles lässt sich später unter Einstellungen › Assistent ändern.",
       "next": "Weiter",
       "back": "Zurück",
       "confirm": "Das bin ich, übernehmen",
@@ -2085,7 +2084,6 @@
     "title": "Export"
   },
   "identity": {
-    "heading": "Identitäten",
     "intro": "Wer in welcher Gruppe ist und welche Gruppe welche App öffnet, gelesen aus Keycloak über einen Werkzeug-Node. Hier wird nichts verändert. Die Seite zeigt, wie alt der Blick ist und was er nicht sehen kann.",
     "none": "Hier ist keine Quelle sichtbar: Ein Admin muss dir keycloak.snapshot auf einem Node erlauben, dessen Connectors-Datei den Abschnitt keycloak hat.",
     "realm": "Realm {{realm}}",
@@ -2285,7 +2283,6 @@
     "deleteFrom": "{{model}} auf {{node}} löschen"
   },
   "scheduling": {
-    "heading": "Verteilung",
     "intro": "Welches Modell und welchen Node jede Anwendung nutzt. Eine Zeile pro Anwendung; eine Zeile mit Modellen oder Nodes entscheidet für ihre Anwendung, eine leere Zeile überlässt die Wahl dem Hub.",
     "pauseHeading": "Hintergrundarbeit",
     "notPaused": "Läuft: Zusammenfassungen, Gedächtnispflege und Zweitprüfung arbeiten, wenn ein Node frei ist.",
@@ -2601,7 +2598,6 @@
     "failed": "Das hat nicht geklappt."
   },
   "workshop": {
-    "heading": "Entwicklung",
     "intro": "Was der Assistent in der Werkstatt getan hat, pro Repository. Ansehen, Testen, Bauen und eine Änderung verwerfen brauchen keinen Klick; etwas an GitHub zu schicken immer, und nur auf einen Branch topcoat/….",
     "noNode": "Noch kein Dev-Node gekoppelt. Koppel einen mit --role dev.",
     "node": "Dev-Node",
@@ -2638,15 +2634,9 @@
     "unsigned": "Unsigniert: Dateien auf deinen PC kopieren, dort signieren und hochladen."
   },
   "care": {
-    "heading": "Wartung",
     "intro": "Die technische Seite von Gedächtnis und Anweisungen: Pflegeläufe, Nachprüfung, Token-Budget und feste Regeln. Die Notizen selbst stehen unter Einstellungen › Gedächtnis.",
-    "memory": "Gedächtnis: Pflege- und Prüfläufe",
-    "memoryIntro": "Aufräumen, zweiter Blick und Übergabenotizen des Gedächtnisses.",
     "none": "Nichts anzuzeigen.",
-    "knowledge": "Wissen: Quellen",
-    "knowledgeIntro": "Ordner mit Notizen, die der Assistent durchsuchen darf: hinzufügen, neu einlesen, entfernen.",
-    "instructions": "Anweisungen: Budget und feste Regeln",
-    "instructionsIntro": "Wie viel vom Kontext die festen Teile belegen, und die Regeln, die immer gelten."
+    "knowledgeIntro": "Ordner mit Notizen, die der Assistent durchsuchen darf: hinzufügen, neu einlesen, entfernen."
   },
   "archive": {
     "heading": "Archiv",
@@ -2667,7 +2657,7 @@
     "inbox": "Posteingang",
     "incognito": "Inkognito",
     "settings": "Einstellungen",
-    "wiki": "Wiki",
+    "wiki": "Wissen",
     "start": "Start",
     "sheets": "Sheets",
     "voice": "Stimme",
@@ -2760,9 +2750,10 @@
     "apps": {
       "chat": "Chat",
       "research": "Recherche",
-      "dev": "Dev",
-      "admin": "Admin",
-      "project": "Akten"
+      "dev": "Entwicklung",
+      "admin": "Verwaltung",
+      "project": "Akten",
+      "sheets": "Sheets"
     },
     "lab": {
       "line": {
@@ -3284,7 +3275,7 @@
       "project": "Akten",
       "research": "Recherche",
       "dev": "Entwicklung",
-      "admin": "Administration"
+      "admin": "Verwaltung"
     },
     "orderCard": "Auftrag an die Entwicklung",
     "mandateRepo": "Repository",
@@ -3373,7 +3364,7 @@
       "areaHint": "hub/src/topcoat_hub",
       "files": "Dateien",
       "filesHint": "main.py, config.py, bench/",
-      "page": "Wiki-Seite",
+      "page": "Handbuch-Seite",
       "pageHint": "Hub Aufbau~abc.md"
     },
     "labDigest": "Labor-Bericht in meiner Übersicht",
@@ -3479,7 +3470,7 @@
   },
   "shelf": {
     "heading": "Ergebnisse",
-    "intro": "Die Dokumente aller Anwendungen: Recherche-Berichte und Berichte von Aufgaben. Ein Dokument öffnet sich in einem eigenen Fenster und lässt sich dort ins Wiki übernehmen. Alte Chats liegen im Archiv.",
+    "intro": "Recherche-Berichte und Berichte von Aufgaben, aus allen Anwendungen. Jeder öffnet sich in einem eigenen Fenster und lässt sich dort ins Handbuch übernehmen.",
     "search": "Nach Titel suchen",
     "kindOf": {
       "report": "Recherche-Bericht",
@@ -3522,9 +3513,7 @@
     "releasesFailed": "Die heiklen Zweige konnten nicht geladen oder gespeichert werden."
   },
   "blocksPage": {
-    "title": "Flows",
     "intro": "Eine Funktion einer Anwendung als Bausteine: jeder Baustein tut eine Sache, Schleifen enden, wenn eine Runde nichts ändert, ein drittes Modell vergleicht Ergebnisse. Quelltext bearbeiten, prüfen, ausführen. Mitgelieferte Flows sind schreibgeschützt: zum Ändern eine Kopie speichern.",
-    "list": "Flows",
     "shipped": "kommt mit dem Hub",
     "mine": "hier gespeichert",
     "boundTo": "stattdessen läuft {{name}}",
@@ -3643,7 +3632,7 @@
       "theme_design": "Desktop-Theme aus einem Prompt: Recherche, Entwurf, Prüfung, Überarbeitung",
       "persona_design": "Persona aus einer Beschreibung: Text, Sätze je Stimmung, Prüfung, Überarbeitung, Probeantwort",
       "two_node_check": "Zwei Antworten, ein drittes Modell vergleicht",
-      "wiki_check": "Eine Wiki-Seite gegen Code, Live-Zustand und topcoat.guide prüfen",
+      "wiki_check": "Eine Handbuch-Seite gegen Code, Live-Zustand und topcoat.guide prüfen",
       "doc_section": "Einen Teil des Repositorys aus seinem Code dokumentieren",
       "issue_check": "Die Ursache eines Issues im Code finden, den der Hub ausführt",
       "issue_fix": "Den Fix eines Issues als genaue Änderungen schreiben",
@@ -3693,7 +3682,7 @@
     "everyModel": "Kein Pool: alle Modelle dieses Nodes werden genutzt.",
     "poolOf": "{{count}} von {{total}} Modellen verfügbar",
     "disconnected": "nicht verbunden",
-    "noModels": "Dieser Node meldet keine Modelle.",
+    "noModels": "Kein Node meldet ein Modell.",
     "loaded": "geladen",
     "kind": {
       "chat": "Chat",
@@ -3774,7 +3763,7 @@
   },
   "applications": {
     "title": "Anwendungen",
-    "hint": "Eine Kachel je Anwendung, letzte sieben Tage: Anfragen, gestoppt oder fehlgeschlagen, abgeschnitten, Wartezeit, die Nodes, das meistgenutzte Modell und der Anteil grüner zweiter Blicke. Nur Zahlen. Die Detailseiten folgen.",
+    "hint": "Eine Kachel je Anwendung, letzte sieben Tage: Anfragen, gestoppt oder fehlgeschlagen, abgeschnitten, Wartezeit, die Nodes, das meistgenutzte Modell und der Anteil grüner zweiter Blicke. Ein Klick auf den Namen zeigt die Zahlen je Modell.",
     "requests": "Anfragen",
     "stopped": "Gestoppt oder fehlgeschlagen",
     "cutOff": "Abgeschnitten",
@@ -4333,7 +4322,7 @@
   },
   "wiki": {
     "title": "Handbuch",
-    "empty": "Das Wiki hat noch keine Seiten. Ein Dokument einer Akte wird mit „Ins Wiki übernehmen“ zur Seite.",
+    "empty": "Das Handbuch hat noch keine Seiten. Ein Dokument einer Akte wird mit „Ins Handbuch übernehmen“ zur Seite.",
     "back": "Alle Seiten",
     "pick": "Links eine Seite wählen.",
     "tree": "Seiten",
@@ -4348,15 +4337,15 @@
     "show": "Zeigen",
     "diffTo": "Änderungen von Version {{from}} zu {{to}}",
     "diffCount": "+{{added}} / -{{removed}} Zeilen",
-    "takeOver": "Ins Wiki übernehmen",
-    "takeOverTitle": "Ins Wiki",
-    "takeOverNew": "Wiki: {{path}} – neue Seite",
-    "takeOverVersion": "Wiki: {{path}} – Version {{n}}",
+    "takeOver": "Ins Handbuch übernehmen",
+    "takeOverTitle": "Ins Handbuch",
+    "takeOverNew": "Handbuch: {{path}} – neue Seite",
+    "takeOverVersion": "Handbuch: {{path}} – Version {{n}}",
     "takeOverChars": "{{chars}} Zeichen. Ab dann ist dieser Text die Seite; die Assistenten von Akten und Verwaltung lesen ihn.",
     "takeOverConfirm": "Übernehmen",
     "takeOverUnchanged": "Die Seite {{path}} hat diesen Text schon.",
     "takenOver": "Als Version {{n}} übernommen.",
-    "open": "Im Wiki öffnen",
+    "open": "Im Handbuch öffnen",
     "cancel": "Abbrechen",
     "removed": "Ohne Beleg entfernt ({{count}})",
     "versions": "Versionen ({{count}})",
@@ -4380,7 +4369,12 @@
       "open": "Dieses Fenster öffnen",
       "comes": "Kommt mit Topcoat und passt zu der Version, die du benutzt.",
       "admin": "Dieses Fenster sehen nur Admins.",
-      "undescribed": "Noch nicht beschrieben ({{count}})"
+      "undescribed": "Noch nicht beschrieben ({{count}})",
+      "picture": {
+        "open": "Bild groß zeigen: {{shows}}",
+        "old": "Das Bild stammt aus einer früheren Version dieses Fensters.",
+        "missing": "Das Bild konnte nicht geladen werden."
+      }
     }
   },
   "client": {
@@ -4394,8 +4388,6 @@
       "space": "Leertaste"
     },
     "settings": {
-      "heading": "Desktop-Client",
-      "hint": "Einstellungen des Topcoat-Clients auf diesem Rechner (nicht auf dem Hub gespeichert).",
       "key": "Taste für das Overlay (auf dem Bildschirm der Maus)",
       "allKey": "Taste für das Overlay auf allen Bildschirmen",
       "change": "Ändern",
@@ -5565,7 +5557,6 @@
   },
   "machineFiles": {
     "title": "Dateien auf Nodes",
-    "heading": "Ordner auf einem Rechner",
     "node": "Rechner",
     "none": "Auf keinem Rechner sind Ordner zum Lesen gespeichert. Speichere einen unter Nodes › Rechner › Dateien lesen.",
     "noFolders": "Dieser Rechner nennt keine gespeicherten Ordner.",
@@ -5605,8 +5596,8 @@
     "filter": "Nach Name, Titel oder Alias filtern",
     "newPage": "Neue Seite",
     "allChanges": "Alle Änderungen",
-    "empty": "Noch keine Seiten.",
-    "pick": "Links eine Seite wählen.",
+    "empty": "Noch keine Seiten. „Neue Seite“ beginnt die erste.",
+    "pick": "Wähle eine Seite.",
     "stale": "ungeprüft",
     "staleHint": "Ungeprüft übernommen oder vor mehr als 90 Tagen geprüft.",
     "text": "Text der Seite (Markdown, Kopf zuerst)",

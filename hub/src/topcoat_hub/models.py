@@ -2940,3 +2940,21 @@ class KbPageVersion(Base):
     screen_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     __table_args__ = (UniqueConstraint("page_id", "number", name="uq_kb_page_versions_number"),)
+
+
+class HandbookPicture(Base):
+    """A picture on a handbook page of the GUI (D107, ``handbook_pictures.py``): a screenshot of
+    the faked hub with invented data, so it belongs to no person. ``name`` is the picture's name in
+    ``proto/ui/handbook/<view>.json``; ``fingerprint`` says which state of the window it shows."""
+
+    __tablename__ = "handbook_pictures"
+
+    view: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    language: Mapped[str] = mapped_column(String(2), primary_key=True)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

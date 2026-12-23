@@ -133,9 +133,9 @@ def _place(project: Project, node: ProjectNode | None = None) -> dict[str, Any]:
 def _in_akte(entry: Waiting, project: Project | None, lang: str) -> Waiting:
     """Names the Akte; a confidential one is all the entry says."""
     if project is not None:
-        entry.akte = {"id": str(project.id), "title": project.title}
+        entry.akte = {"id": str(project.id), "title": titles.akte(project, lang)}
         if project.confidential:
-            entry.title, entry.summary = titles.confidential(project.title, lang), ""
+            entry.title, entry.summary = titles.confidential(titles.akte(project, lang), lang), ""
     return entry
 
 
@@ -237,7 +237,7 @@ async def _change_sets(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[
             Waiting(
                 "change_set",
                 str(row.id),
-                titles.change_set(row, project.title if project else None, lang),
+                titles.change_set(row, titles.akte(project, lang) if project else None, lang),
                 titles.clip(row.summary, SUMMARY),
                 application="project",
                 created_at=row.created_at,
@@ -399,13 +399,25 @@ def _closed(i: InboxItem, akte: Project | None) -> bool:
     return akte is not None and akte.confidential and i.kind not in ORDER_KINDS
 
 
+def _item_title(i: InboxItem, akte: Project | None, lang: str) -> str:
+    """An item's own title; one that only names its Akte names it as the Akten page does."""
+    named = akte is not None and i.title == akte.title
+    return titles.inbox_item(
+        i.kind, titles.akte(akte, lang) if akte and named else i.title, i.application, lang
+    )
+
+
 def _notice(i: InboxItem, project: Project | None, lang: str) -> Waiting:
     ref = i.ref or {}
-    akte = {"id": str(project.id), "title": project.title} if project is not None else None
+    akte = (
+        {"id": str(project.id), "title": titles.akte(project, lang)}
+        if project is not None
+        else None
+    )
     entry = Waiting(
         "notice",
         str(i.id),
-        titles.inbox_item(i.kind, i.title, i.application, lang),
+        _item_title(i, project, lang),
         # the overdue tasks stand one per line; every other text is a line or two
         i.summary if i.kind == "project_digest" else titles.clip(i.summary, SUMMARY),
         application=i.application,
@@ -458,11 +470,17 @@ async def open_things(
 def done(kept: Sequence[InboxItem], akten: dict[str, Project], lang: str) -> list[dict[str, Any]]:
     """What ended and was not looked at yet, the newest first (``kept`` is in that order)."""
 
-    def told(i: InboxItem) -> dict[str, str]:
+    def told(i: InboxItem) -> dict[str, Any]:
         akte = akten.get(_project_of(i) or "")
-        if akte is not None and _closed(i, akte):
-            return {"title": akte.title, "summary": ""}
-        return {"title": titles.inbox_item(i.kind, i.title, i.application, lang)}
+        if akte is None:
+            return {"title": _item_title(i, None, lang)}
+        name = titles.akte(akte, lang)
+        ref = dict(i.ref or {})
+        if isinstance(ref.get("akte"), dict):
+            ref["akte"] = {**ref["akte"], "title": name}
+        if _closed(i, akte):
+            return {"title": name, "summary": "", "ref": ref}
+        return {"title": _item_title(i, akte, lang), "ref": ref}
 
     return [
         {**item_view(i), **told(i)}

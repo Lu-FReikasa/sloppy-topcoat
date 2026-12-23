@@ -7389,6 +7389,16 @@
       "title": "Controls",
       "type": "array"
      },
+     "picture": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/HandbookPicture"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "title": {
       "title": "Title",
       "type": "string"
@@ -7396,6 +7406,7 @@
     },
     "required": [
      "title",
+     "picture",
      "controls"
     ],
     "title": "HandbookGroup",
@@ -7451,6 +7462,16 @@
       ],
       "title": "Link"
      },
+     "picture": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/HandbookPicture"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "title": {
       "title": "Title",
       "type": "string"
@@ -7474,10 +7495,51 @@
      "link",
      "admin",
      "about",
+     "picture",
      "groups",
      "undescribed"
     ],
     "title": "HandbookPage",
+    "type": "object"
+   },
+   "HandbookPicture": {
+    "additionalProperties": false,
+    "description": "A picture of the window; its file is at ``/api/handbook/{view}/pictures/{name}``.",
+    "properties": {
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
+     "height": {
+      "title": "Height",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "shows": {
+      "title": "Shows",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     },
+     "width": {
+      "title": "Width",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "shows",
+     "width",
+     "height",
+     "version",
+     "current"
+    ],
+    "title": "HandbookPicture",
     "type": "object"
    },
    "HandbookWindow": {
@@ -16611,6 +16673,28 @@
      }
     },
     "title": "PersonaUpdate",
+    "type": "object"
+   },
+   "PictureUpload": {
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "maxLength": 8388608,
+      "minLength": 1,
+      "title": "Data",
+      "type": "string"
+     },
+     "fingerprint": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Fingerprint",
+      "type": "string"
+     }
+    },
+    "required": [
+     "fingerprint",
+     "data"
+    ],
+    "title": "PictureUpload",
     "type": "object"
    },
    "PlacementBody": {
@@ -34749,6 +34833,128 @@
      }
     },
     "summary": "Read Window"
+   }
+  },
+  "/api/handbook/{view}/pictures/{name}": {
+   "get": {
+    "description": "The file of a picture. The page's address of it carries ``version``, which only makes a new\nfile a new address.",
+    "operationId": "load_picture_api_handbook__view__pictures__name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "view",
+      "required": true,
+      "schema": {
+       "title": "View",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "default": "en",
+       "enum": [
+        "en",
+        "de"
+       ],
+       "title": "Language",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "image/webp": {}
+      },
+      "description": "the picture"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Load Picture"
+   },
+   "put": {
+    "description": "Store a picture that the text file of the window names, in the place of the one before.",
+    "operationId": "store_picture_api_handbook__view__pictures__name__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "view",
+      "required": true,
+      "schema": {
+       "title": "View",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": true,
+      "schema": {
+       "enum": [
+        "en",
+        "de"
+       ],
+       "title": "Language",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PictureUpload"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Store Picture"
    }
   },
   "/api/handovers": {

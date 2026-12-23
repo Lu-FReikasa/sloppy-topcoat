@@ -227,7 +227,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
   if (!view || !table) {
     return (
       <section>
-        <h1>{t("scheduling.heading")}</h1>
+        <h2>{t("scheduling.appsHeading")}</h2>
         {error ? (
           <p className="error" role="alert">
             {error}
@@ -273,16 +273,14 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
 
   return (
     <section className="scheduling">
-      <h1>{t("scheduling.heading")}</h1>
-      <p className="muted">{t("scheduling.intro")}</p>
+      <h2>{t("scheduling.appsHeading")}</h2>
+      <p className="muted small">{t("scheduling.intro")}</p>
+      <p className="muted small">{t("scheduling.appsHint")}</p>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-
-      <h2>{t("scheduling.appsHeading")}</h2>
-      <p className="muted small">{t("scheduling.appsHint")}</p>
 
       {table.keys.map((key) => {
         const row = rows[key] ?? {};

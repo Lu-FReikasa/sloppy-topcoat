@@ -173,16 +173,14 @@ export function SettingsApp({ api, workspaces, pages = NO_PAGES, section, app, f
             </ul>
           )}
         </div>
+        <h1>{t(`settingsApp.section.${shown}`)}</h1>
         {page ? (
-          // a page brings its own heading; its chunk is loaded on first use (#509)
+          // a page says itself what it is for; its chunk is loaded on first use (#509)
           <div className="settings-page" key={page.key}>
             <Suspense fallback={<p className="muted ws-loading">{t("app.loading")}</p>}>{page.render()}</Suspense>
           </div>
         ) : (
-          <>
-            <h1>{t(`settingsApp.section.${shown}`)}</h1>
-            <p className="muted small">{t(`settingsApp.intro.${shown}`)}</p>
-          </>
+          <p className="muted small">{t(`settingsApp.intro.${shown}`)}</p>
         )}
         {shown === "general" && <General api={api} />}
         {shown === "appearance" && <Appearance api={api} />}
