@@ -9,6 +9,8 @@ type Mode = "personal" | "household";
 interface Props {
   api: ApiClient;
   title: string;
+  /** the page around it already shows the title as its heading */
+  bare?: boolean;
   intro?: string;
   items: CoreItem[];
   mode: Mode;
@@ -26,6 +28,7 @@ interface Props {
 export function CoreEntries({
   api,
   title,
+  bare = false,
   intro,
   items,
   mode,
@@ -59,7 +62,7 @@ export function CoreEntries({
 
   return (
     <section className="core-slice" aria-label={title}>
-      <h2>{title}</h2>
+      {!bare && <h2>{title}</h2>}
       {intro && <p className="muted small">{intro}</p>}
       {items.length === 0 && <p className="muted small">{t("instructions.empty")}</p>}
       <ul className="core-items">

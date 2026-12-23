@@ -15,6 +15,17 @@ const model = (name: string, available = true) => ({
   tags: name === "big" ? ["chat", "26B", "moe"] : ["chat", "4B", "small"],
 });
 
+const NO_MODELS = {
+  node: "node-files",
+  node_id: "n2",
+  house: null,
+  worker: false,
+  connected: true,
+  restricted: false,
+  max_loaded: null,
+  models: [],
+};
+
 function setup() {
   let view = {
     default_model: "big",
@@ -93,6 +104,27 @@ function setup() {
 }
 
 describe("PoolsPanel", () => {
+  it("lists only the nodes that report a model", async () => {
+    const node = (nodes: unknown[]) =>
+      new ApiClient({
+        token: "t",
+        fetchImpl: mockFetch({
+          "GET /api/scheduling/pools": () => jsonResponse({ default_model: null, nodes }),
+        }).fetch,
+      });
+    const { unmount } = render(
+      <PoolsPanel
+        api={node([NO_MODELS, { ...NO_MODELS, node: "node-nvidia", node_id: "n1", models: [model("big")] }])}
+      />,
+    );
+    expect(await screen.findByText("node-nvidia")).toBeTruthy();
+    expect(screen.queryByText("node-files")).toBeNull();
+    unmount();
+    render(<PoolsPanel api={node([NO_MODELS])} />);
+    expect(await screen.findByText("Kein Node meldet ein Modell.")).toBeTruthy();
+    expect(screen.queryByText("node-files")).toBeNull();
+  });
+
   it("puts a node's house model first and sends the house order (issue 2.27)", async () => {
     const node = (name: string, id: string, house: string, rank: number) => ({
       node: name,

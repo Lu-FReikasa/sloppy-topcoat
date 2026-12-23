@@ -130,7 +130,6 @@ export function ThemesPage({ api }: { api: ApiClient }) {
 
   return (
     <section className="themes" aria-label={t("themes.heading")}>
-      <h1>{t("themes.heading")}</h1>
       <p className="muted">{t("themes.intro")}</p>
       {error && (
         <p className="error" role="alert">

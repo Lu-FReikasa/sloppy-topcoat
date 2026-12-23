@@ -215,7 +215,7 @@ describe("TagTree", () => {
     const responsible = screen
       .getAllByTestId("tag-responsible")
       .map((x) => x.textContent);
-    expect(responsible.some((x) => x?.includes("Admin"))).toBe(true);
+    expect(responsible.some((x) => x?.includes("Verwaltung"))).toBe(true);
   });
 
   it("keeps a new tag, adds a child and merges", async () => {
