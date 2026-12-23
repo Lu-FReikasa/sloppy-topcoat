@@ -4,7 +4,10 @@ import type { ApiClient } from "../api/client";
 import { Markdown } from "../chat/Markdown";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
-import type { ReportDiff, WikiPage as WikiPageRow, WikiPageDetail, WikiTree } from "../types";
+import type { HandbookWindow, ReportDiff, WikiPage as WikiPageRow, WikiPageDetail, WikiTree } from "../types";
+import { appView } from "./app";
+import { AppPage } from "./AppPage";
+import { Contents } from "./Contents";
 import { linkCitations, parseDoc } from "./doc";
 import { allFolders } from "./tree";
 import { WikiNav } from "./WikiNav";
@@ -18,10 +21,12 @@ interface Props {
 
 /** Topcoat's own wiki: the pages by section on the left, the open page as a document (header with
  *  its version and origin, contents, sources apart), its versions and their diff. Pages come from
- *  projects ("Take into the wiki" on a document); there is no editor here. */
+ *  projects ("Take into the wiki" on a document); there is no editor here. A folder of its own
+ *  holds the pages of the GUI, which come with the hub (AppPage.tsx). */
 export function WikiPage({ api, id }: Props) {
   const { t, i18n } = useTranslation();
   const [tree, setTree] = useState<WikiTree | null>(null);
+  const [app, setApp] = useState<HandbookWindow[]>([]);
   const [error, setError] = useState("");
   const [loads, setLoads] = useState(0);
 
@@ -31,6 +36,15 @@ export function WikiPage({ api, id }: Props) {
       (e) => setError(describeError(toActionError(e), t, i18n)),
     );
   }, [api, t, i18n, loads]);
+  const language = i18n.language.startsWith("de") ? "de" : "en";
+  useEffect(() => {
+    let current = true;
+    // without them the person's own pages still stand here
+    api.handbook(language).then((r) => current && setApp(r.pages), () => undefined);
+    return () => {
+      current = false;
+    };
+  }, [api, language]);
   const reload = useCallback(() => setLoads((n) => n + 1), []);
 
   // the person's order: a page dragged onto a folder, a folder renamed
@@ -51,6 +65,7 @@ export function WikiPage({ api, id }: Props) {
   );
 
   const empty = tree !== null && tree.sections.length === 0;
+  const view = appView(id);
   return (
     <section className="wiki-shell" data-testid="wiki">
       <div className="wiki">
@@ -62,12 +77,14 @@ export function WikiPage({ api, id }: Props) {
           </p>
         )}
         {empty && <p className="muted small">{t("wiki.empty")}</p>}
-        {tree && !empty && <WikiNav tree={tree} id={id} onMove={move} onRenameFolder={renameFolder} />}
+        {tree && (!empty || app.length > 0) && <WikiNav tree={tree} app={app} id={id} onMove={move} onRenameFolder={renameFolder} />}
       </nav>
-      {id ? (
+      {view ? (
+        <AppPage key={view} api={api} view={view} />
+      ) : id ? (
         <OpenPage key={id} api={api} id={id} folders={tree ? allFolders(tree) : []} onChanged={reload} />
       ) : (
-        !empty && <p className="wiki-pick muted">{t("wiki.pick")}</p>
+        (!empty || app.length > 0) && <p className="wiki-pick muted">{t("wiki.pick")}</p>
       )}
       </div>
     </section>
@@ -251,37 +268,7 @@ function OpenPage({
         </details>
       </article>
       {doc.headings.length > 1 && (
-        <nav className="wiki-toc" aria-label={t("wiki.onThisPage")}>
-          <h2>{t("wiki.onThisPage")}</h2>
-          <ul>
-            {doc.headings.map((h) => (
-              <li key={h.id}>
-                <a
-                  href={`#${h.id}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document.getElementById(h.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }}
-                >
-                  {h.text}
-                </a>
-              </li>
-            ))}
-            {doc.sources.length > 0 && (
-              <li>
-                <a
-                  href="#wiki-sources"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document.getElementById("wiki-sources")?.scrollIntoView({ behavior: "smooth" });
-                  }}
-                >
-                  {t("wiki.sources")}
-                </a>
-              </li>
-            )}
-          </ul>
-        </nav>
+        <Contents items={doc.sources.length > 0 ? [...doc.headings, { id: "wiki-sources", text: t("wiki.sources") }] : doc.headings} />
       )}
     </>
   );

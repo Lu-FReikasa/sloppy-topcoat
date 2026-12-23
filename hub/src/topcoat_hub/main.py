@@ -39,6 +39,7 @@ from topcoat_hub.api import blocks as blocks_api
 from topcoat_hub.api import chat, core, dev_repos, gui, keys, memory, node, v1
 from topcoat_hub.api import checks as checks_api
 from topcoat_hub.api import folder_releases as folder_releases_api
+from topcoat_hub.api import handbook as handbook_api
 from topcoat_hub.api import handovers as handovers_api
 from topcoat_hub.api import identity as identity_api
 from topcoat_hub.api import inbox as inbox_api
@@ -695,6 +696,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sheets_api.router)
     app.include_router(sheet_scope_api.router)
     app.include_router(wiki_api.router)
+    app.include_router(handbook_api.router)
     app.include_router(wiki_api.project_router)
     app.include_router(reviews_api.router)
     app.include_router(checks_api.router)

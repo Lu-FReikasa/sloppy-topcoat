@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { describeError, toActionError } from "../errors";
 import { formatInt } from "../format";
 import { summarizeTestOutput } from "../summaries";
 import { BriefPanel } from "./BriefPanel";
@@ -21,6 +22,9 @@ const PLAN_TEMPLATE: IssuePlan = {
   steps: [{ path: "web/src/…", symbol: "…", where: "in", do: "…" }],
   test: { path: "web/src/…/name.test.tsx", do: "…" },
 };
+/** The parts of a plan the person writes: the hub's own marks on a filed plan (`given`) are not in
+ *  the form, and it refuses a plan that brings one back. */
+const planForm = ({ summary, steps, test }: IssuePlan): IssuePlan => ({ summary, steps, test });
 const POLL_MS = 5000;
 
 export function IssuePanel({
@@ -34,7 +38,7 @@ export function IssuePanel({
   onChanged: () => void;
   onError: (err: unknown) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [fixes, setFixes] = useState<IssueFix[]>([]);
   const [plan, setPlan] = useState<IssuePlan | null>(null);
   const [probes, setProbes] = useState<ProjectMandate | null>(null);
@@ -45,6 +49,8 @@ export function IssuePanel({
   const [notWorking, setNotWorking] = useState("");
   // "Plan vorgeben" (hub RunService.given_plan): the person writes the plan, the planner is left out
   const [ownPlan, setOwnPlan] = useState<string | null>(null);
+  // why it was refused, said beside its button: in a narrow window the panel covers the page's line
+  const [planError, setPlanError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -69,14 +75,14 @@ export function IssuePanel({
     fixes.some((f) => BUSY.has(f.state)) || (!!selfTest?.mandate && fixes.some((f) => f.state === "draft"));
   usePoll(load, POLL_MS, following);
 
-  const act = async (run: () => Promise<unknown>) => {
+  const act = async (run: () => Promise<unknown>, failed: (err: unknown) => void = onError) => {
     setBusy(true);
     try {
       await run();
       await load();
       onChanged();
     } catch (err) {
-      onError(err);
+      failed(err);
     } finally {
       setBusy(false);
     }
@@ -111,7 +117,10 @@ export function IssuePanel({
           <button
             type="button"
             disabled={busy || running}
-            onClick={() => setOwnPlan(ownPlan === null ? JSON.stringify(plan ?? PLAN_TEMPLATE, null, 2) : null)}
+            onClick={() => {
+              setPlanError(null);
+              setOwnPlan(ownPlan === null ? JSON.stringify(plan ? planForm(plan) : PLAN_TEMPLATE, null, 2) : null);
+            }}
           >
             {t("issues.ownPlan")}
           </button>
@@ -134,22 +143,31 @@ export function IssuePanel({
               type="button"
               disabled={busy || running}
               onClick={() => {
+                setPlanError(null);
                 let given: IssuePlan;
                 try {
                   given = JSON.parse(ownPlan) as IssuePlan;
                 } catch {
-                  onError(new Error(t("issues.ownPlanInvalid")));
+                  setPlanError(t("issues.ownPlanInvalid"));
                   return;
                 }
-                void act(async () => {
-                  await api.giveIssuePlan(task.id, given);
-                  setOwnPlan(null);
-                });
+                void act(
+                  async () => {
+                    await api.giveIssuePlan(task.id, given);
+                    setOwnPlan(null);
+                  },
+                  (err) => setPlanError(describeError(toActionError(err), t, i18n)),
+                );
               }}
             >
               {t("issues.ownPlanSave")}
             </button>
           </div>
+          {planError && (
+            <p role="alert" className="project-error">
+              {planError}
+            </p>
+          )}
         </div>
       )}
       {running && <p className="project-muted small">{t("issues.running")}</p>}
