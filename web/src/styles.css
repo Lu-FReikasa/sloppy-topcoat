@@ -187,6 +187,23 @@ table.plain td > select {
   width: 100%;
 }
 
+/* a table of figures in a small window: long model names break, what still does not fit scrolls in the
+   table's own box and not the whole page */
+.table-wrap table.plain td {
+  overflow-wrap: anywhere;
+}
+
+ul.plain,
+ul.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+ul.plain > li + li {
+  margin-top: 0.3rem;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -547,9 +564,17 @@ table.models th {
   color: var(--muted);
 }
 
-/* a model's nodes: the cells may break their lines, so that the buttons stay in sight in a small window */
-table.model-nodes td {
+/* a model's nodes, the API keys: the cells may break their lines, so that the buttons stay in sight in a
+   small window */
+table.model-nodes td,
+table.api-keys td,
+table.api-keys th {
   white-space: normal;
+}
+
+table.api-keys th,
+table.api-keys td {
+  padding-inline: 0.4rem;
 }
 
 .model-name {
@@ -1654,6 +1679,11 @@ td.resident input.priority {
   margin: 0.75rem 0;
 }
 
+/* the longest place a note can be kept in is wider than a narrow window */
+.memory-placement select {
+  max-width: 100%;
+}
+
 .memory-filters .fact-label {
   margin-inline-end: 0.4rem;
 }
@@ -2075,6 +2105,18 @@ table.grants td.model-name {
 
 /* Knowledge base (E2-03) */
 
+.knowledge .detail-head {
+  flex-wrap: wrap;
+}
+/* the search of the notes: the button beside its field */
+.knowledge-ask {
+  display: flex;
+  gap: 0.5rem;
+}
+.knowledge-ask input {
+  flex: 1;
+  min-width: 0;
+}
 .knowledge-text {
   white-space: pre-wrap;
   word-break: break-word;
@@ -2629,6 +2671,7 @@ table.grants td.model-name {
 /* the inventory's buttons and the log view of a container or a stack */
 .row-actions {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 0.4rem;
   justify-content: flex-end;
 }
@@ -3800,7 +3843,27 @@ pre.diff {
   cursor: pointer;
 }
 
-@media (max-width: 760px) {
+/* the width of the page or window decides, not the screen's: a window is far narrower */
+.node-group {
+  container: machines / inline-size;
+}
+
+@container machines (max-width: 640px) {
+  .machine-table th,
+  .machine-table td {
+    padding-inline: 0.35rem;
+  }
+
+  .machine-table thead th {
+    white-space: normal;
+  }
+
+  .machine-table .mt-track {
+    width: 2.2rem;
+  }
+}
+
+@container machines (max-width: 500px) {
   /* a row becomes a compact block with the same values; no sideways scrolling */
   .machine-table,
   .machine-table tbody,
@@ -4036,15 +4099,12 @@ pre.diff {
 }
 .settings-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   min-width: 0;
 }
 .settings-body > h1 {
   margin: 0.25rem 0 0;
-}
-/* a page made of several parts: the next part's heading keeps its distance from the box above it */
-.settings-body section + section > h1:first-child {
-  margin-top: 1.75rem;
 }
 .settings-search input {
   width: 100%;
@@ -4189,6 +4249,7 @@ pre.diff {
 }
 .ws-nav-overview {
   display: flex !important;
+  align-items: center;
   justify-content: space-between;
 }
 .ws-nav-head {
@@ -4325,6 +4386,23 @@ pre.diff {
   width: auto;
   margin: 0;
 }
+/* the infrastructure pages: the list beside the page, above it where there is no room */
+.kb-filter {
+  margin-bottom: 0.5rem;
+}
+.kb-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+}
+.kb-list {
+  flex: 0 1 14rem;
+}
+.kb-main {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
 .shelf-list {
   list-style: none;
   margin: 0;
@@ -4340,6 +4418,10 @@ pre.diff {
 .shelf-kind {
   flex: none;
   font-size: 0.85em;
+}
+/* the dot of the application keeps its size beside a long title */
+.shelf-list .archive-app {
+  flex: none;
 }
 .shelf-title {
   flex: 1 1 auto;
@@ -4649,6 +4731,10 @@ button.tag-chip {
 .workshop-controls label {
   display: block;
   margin: 0.2rem 0;
+}
+/* the browser gives a slider a margin of its own: beside the full width it scrolled the column */
+.workshop-controls input[type="range"] {
+  margin-inline: 0;
 }
 .workshop-colours label {
   display: flex;

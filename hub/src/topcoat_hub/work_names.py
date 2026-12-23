@@ -41,7 +41,7 @@ NAMES: dict[str, Name] = {
     "handover": Name("Write a handover", "Eine Übergabe schreiben"),
     "memory": Name("Take care of the memory", "Das Gedächtnis pflegen"),
     "core_review": Name("Look through the core memory", "Das Kerngedächtnis durchsehen"),
-    "care": Name("Take care of the wiki", "Das Wiki pflegen"),
+    "care": Name("Take care of the handbook", "Das Handbuch pflegen"),
     "digest_summary": Name("Take notes from chats", "Notizen aus Chats ziehen"),
     "digest_check": Name("Check the notes from chats", "Notizen aus Chats prüfen"),
     "quality": Name("Judge an answer", "Eine Antwort bewerten"),
