@@ -833,11 +833,12 @@ A research a person started on the Research page (`POST /api/research`) or in a 
 `reports.asked` (migration `rp10_reports_asked`): the library lists it like one written by hand, while the reports a
 program files on the way stay behind "also what programs made". The end of a research from the page is an inbox
 notice: `research_done` opens the report (`page.document`), `research_failed` the Research page with the reason; a run
-the person stopped, or a report they opened already, gives none, and opening the report settles the notice.
+the person stopped, or a report they opened already, gives none, and opening or deleting the report settles the notice.
 
 In the assistant's own chat a question for that result ("was hat die Recherche ergeben?", or its subject within a day)
 is answered **from the report** (`research_recall.asked_for`): no new research, no check, no order to an employee.
-While it still runs, the answer says how far it is. What was made from screen text stays marked (D131).
+While it still runs, the answer says how far it is; when it failed, why. A check the person switched on for the
+message (`tools: on`) runs instead. What was made from screen text stays marked (D131).
 
 ### Message kinds and the report card (E3-07 D3, ARCHITECTURE D41)
 

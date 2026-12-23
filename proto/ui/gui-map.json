@@ -698,6 +698,7 @@
         {"key":"wiki.rename","kind":"button","en":"Rename folder {{folder}}","de":"Ordner {{folder}} umbenennen"},
         {"key":"wiki.search","kind":"field","en":"Search pages","de":"Seiten suchen"},
         {"key":"wiki.app.folder","kind":"button","en":"The app","de":"Die Oberfläche"},
+        {"key":"wiki.back","kind":"link","en":"All pages","de":"Alle Seiten","section":"wiki.title"},
         {"key":"wiki.app.open","kind":"link","en":"Open this window","de":"Dieses Fenster öffnen"},
         {"key":"wiki.app.undescribed","kind":"section","en":"Not described yet ({{count}})","de":"Noch nicht beschrieben ({{count}})"},
         {"key":"wiki.onThisPage","kind":"section","en":"On this page","de":"Auf dieser Seite"},

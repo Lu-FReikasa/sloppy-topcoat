@@ -96,7 +96,7 @@ def watch(
 
 
 async def settle(db: AsyncSession, user_id: uuid.UUID, report_id: uuid.UUID) -> None:
-    """The person opened the report, by whatever way: its notice is read."""
+    """The person opened the report, by whatever way, or deleted it: its notice is read."""
     store = InboxStore(db, user_id)
     for item in await db.scalars(
         select(InboxItem).where(
