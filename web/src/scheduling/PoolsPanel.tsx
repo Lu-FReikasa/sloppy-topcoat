@@ -211,6 +211,9 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
     }
   }
 
+  // a node that reports no models has nothing to choose here (a tools node, a sleeping one)
+  const listed = view.nodes.filter((n) => n.models.length > 0);
+
   return (
     <section className="card" data-testid="pools">
       <h2>{t("pools.title")}</h2>
@@ -258,7 +261,10 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
           ))}
         </div>
       )}
-      {view.nodes.map((n) => {
+      {view.nodes.length > 0 && listed.length === 0 && (
+        <p className="muted small">{t("pools.noModels")}</p>
+      )}
+      {listed.map((n) => {
         const on = current(n.node);
         const total = n.models.length;
         const everyModel = on.size === 0 || on.size === total;
@@ -273,204 +279,198 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
                 </span>
               )}
             </h3>
-            {total === 0 ? (
-              <p className="muted small">{t("pools.noModels")}</p>
-            ) : (
-              <>
-                <p className="muted small">
-                  {everyModel
-                    ? t("pools.everyModel")
-                    : t("pools.poolOf", { count: on.size, total })}
-                </p>
-                <label className="form-grid">
-                  <span>{t("pools.house")}</span>
-                  <select
-                    value={houseOf(n.node)}
-                    onChange={(e) =>
-                      setHouse({ ...house, [n.node]: e.target.value })
-                    }
-                    aria-label={`${n.node}: ${t("pools.house")}`}
+            <p className="muted small">
+              {everyModel
+                ? t("pools.everyModel")
+                : t("pools.poolOf", { count: on.size, total })}
+            </p>
+            <label className="form-grid">
+              <span>{t("pools.house")}</span>
+              <select
+                value={houseOf(n.node)}
+                onChange={(e) =>
+                  setHouse({ ...house, [n.node]: e.target.value })
+                }
+                aria-label={`${n.node}: ${t("pools.house")}`}
+              >
+                <option value="">{t("pools.houseNone")}</option>
+                {n.models
+                  .filter((m) => m.kinds.includes("chat"))
+                  .map((m) => (
+                    <option key={m.name} value={m.name}>
+                      {m.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {houseOf(n.node) && n.house && (
+              <p className="muted small">
+                {rankOf(n.node) != null &&
+                  t("pools.houseRank", { rank: rankOf(n.node) })}{" "}
+                {rankOf(n.node) !== 1 && (
+                  <button
+                    type="button"
+                    onClick={() => putFirst(n.node)}
+                    aria-label={t("pools.houseFirstLabel", {
+                      node: n.node,
+                    })}
                   >
-                    <option value="">{t("pools.houseNone")}</option>
-                    {n.models
-                      .filter((m) => m.kinds.includes("chat"))
-                      .map((m) => (
-                        <option key={m.name} value={m.name}>
-                          {m.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                {houseOf(n.node) && n.house && (
-                  <p className="muted small">
-                    {rankOf(n.node) != null &&
-                      t("pools.houseRank", { rank: rankOf(n.node) })}{" "}
-                    {rankOf(n.node) !== 1 && (
-                      <button
-                        type="button"
-                        onClick={() => putFirst(n.node)}
-                        aria-label={t("pools.houseFirstLabel", {
-                          node: n.node,
-                        })}
-                      >
-                        {t("pools.houseFirst")}
-                      </button>
-                    )}
-                  </p>
+                    {t("pools.houseFirst")}
+                  </button>
                 )}
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={workerOf(n.node)}
-                    onChange={(e) =>
-                      setWorkers({ ...workers, [n.node]: e.target.checked })
-                    }
-                    aria-label={`${n.node}: ${t("pools.worker")}`}
-                  />{" "}
-                  {t("pools.worker")}
-                </label>
-                {houseOf(n.node) && (
-                  <label className="check">
+              </p>
+            )}
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={workerOf(n.node)}
+                onChange={(e) =>
+                  setWorkers({ ...workers, [n.node]: e.target.checked })
+                }
+                aria-label={`${n.node}: ${t("pools.worker")}`}
+              />{" "}
+              {t("pools.worker")}
+            </label>
+            {houseOf(n.node) && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={onDemandOf(n.node)}
+                  onChange={(e) =>
+                    setOnDemand({ ...onDemand, [n.node]: e.target.checked })
+                  }
+                  aria-label={`${n.node}: ${t("pools.onDemand")}`}
+                />{" "}
+                {/* one box: beside the checkbox the hint goes on in the line of its text */}
+                <span>
+                  {t("pools.onDemand")}{" "}
+                  <span className="muted small">
+                    {t("pools.onDemandHint")}
+                  </span>
+                </span>
+              </label>
+            )}
+            <label className="form-grid">
+              <span>{t("pools.maxLoaded")}</span>
+              <input
+                type="number"
+                min={1}
+                placeholder={t("pools.noLimit")}
+                value={limitOf(n.node)}
+                onChange={(e) =>
+                  setLimits({ ...limits, [n.node]: e.target.value })
+                }
+                aria-label={`${n.node}: ${t("pools.maxLoaded")}`}
+              />
+            </label>
+            <div className="actions">
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    [n.node]: new Set(n.models.map((m) => m.name)),
+                  })
+                }
+              >
+                {t("pools.allOn")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDraft({ ...draft, [n.node]: new Set() })}
+              >
+                {t("pools.allOff")}
+              </button>
+            </div>
+            <ul className="plain">
+              {n.models.filter(shown).map((m) => (
+                <li key={m.name}>
+                  <label>
                     <input
                       type="checkbox"
-                      checked={onDemandOf(n.node)}
-                      onChange={(e) =>
-                        setOnDemand({ ...onDemand, [n.node]: e.target.checked })
-                      }
-                      aria-label={`${n.node}: ${t("pools.onDemand")}`}
+                      checked={on.has(m.name)}
+                      aria-label={`${n.node}: ${m.name} ${t("pools.available")}`}
+                      onChange={() => toggle(n.node, m.name)}
                     />{" "}
-                    {/* one box: beside the checkbox the hint goes on in the line of its text */}
-                    <span>
-                      {t("pools.onDemand")}{" "}
-                      <span className="muted small">
-                        {t("pools.onDemandHint")}
-                      </span>
-                    </span>
-                  </label>
-                )}
-                <label className="form-grid">
-                  <span>{t("pools.maxLoaded")}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    placeholder={t("pools.noLimit")}
-                    value={limitOf(n.node)}
+                    {m.name}
+                  </label>{" "}
+                  <select
+                    value={
+                      kinds[m.name] ??
+                      (m.kinds_source === "manual"
+                        ? (m.kinds[0] ?? "")
+                        : "")
+                    }
                     onChange={(e) =>
-                      setLimits({ ...limits, [n.node]: e.target.value })
+                      setKinds({ ...kinds, [m.name]: e.target.value })
                     }
-                    aria-label={`${n.node}: ${t("pools.maxLoaded")}`}
-                  />
-                </label>
-                <div className="actions">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        [n.node]: new Set(n.models.map((m) => m.name)),
-                      })
-                    }
+                    aria-label={`${m.name}: ${t("pools.kindLabel")}`}
                   >
-                    {t("pools.allOn")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDraft({ ...draft, [n.node]: new Set() })}
-                  >
-                    {t("pools.allOff")}
-                  </button>
-                </div>
-                <ul className="plain">
-                  {n.models.filter(shown).map((m) => (
-                    <li key={m.name}>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={on.has(m.name)}
-                          aria-label={`${n.node}: ${m.name} ${t("pools.available")}`}
-                          onChange={() => toggle(n.node, m.name)}
-                        />{" "}
-                        {m.name}
-                      </label>{" "}
-                      <select
-                        value={
-                          kinds[m.name] ??
-                          (m.kinds_source === "manual"
-                            ? (m.kinds[0] ?? "")
-                            : "")
-                        }
-                        onChange={(e) =>
-                          setKinds({ ...kinds, [m.name]: e.target.value })
-                        }
-                        aria-label={`${m.name}: ${t("pools.kindLabel")}`}
-                      >
-                        <option value="">
-                          {t(
-                            KIND_SOURCE_LABEL[m.kinds_source] ??
-                              "pools.kindDetected",
-                            {
-                              kinds: m.kinds
-                                .map((k) =>
-                                  t(`pools.kind.${k}`, { defaultValue: k }),
-                                )
-                                .join(", "),
-                            },
-                          )}
-                        </option>
-                        {KINDS.map((k) => (
-                          <option key={k} value={k}>
-                            {t(`pools.kind.${k}`, { defaultValue: k })}
-                          </option>
-                        ))}
-                      </select>{" "}
-                      {n.connected && (
-                        <button
-                          type="button"
-                          title={t("pools.probeHint")}
-                          disabled={probing === `${n.node}/${m.name}`}
-                          onClick={() => void probe(n.node, m.name)}
-                          aria-label={`${n.node}: ${m.name} ${t("pools.probe")}`}
-                        >
-                          {probing === `${n.node}/${m.name}`
-                            ? t("pools.probing")
-                            : t("pools.probe")}
-                        </button>
-                      )}{" "}
-                      {m.capabilities && (
-                        <span
-                          className="muted small"
-                          data-testid={`proof-${m.name}`}
-                        >
-                          {t("pools.proof", {
-                            tools: proofText(m.capabilities.tools),
-                            embedding: proofText(m.capabilities.embedding),
-                          })}
-                        </span>
-                      )}{" "}
-                      <span className="muted small">
-                        {m.loaded && ` · ${t("pools.loaded")}`}
-                        {m.size_mb != null &&
-                          ` · ${(m.size_mb / 1024).toFixed(1)} GB`}
-                        {m.tps != null &&
-                          ` · ${t("pools.speed", { tps: m.tps })}`}
-                      </span>
-                      {(m.tags ?? []).length > 0 && (
-                        <span
-                          className="tag-row"
-                          data-testid={`tags-${n.node}-${m.name}`}
-                        >
-                          {(m.tags ?? []).map((tag) => (
-                            <span key={tag} className="tag-chip small">
-                              {tag}
-                            </span>
-                          ))}
-                        </span>
+                    <option value="">
+                      {t(
+                        KIND_SOURCE_LABEL[m.kinds_source] ??
+                          "pools.kindDetected",
+                        {
+                          kinds: m.kinds
+                            .map((k) =>
+                              t(`pools.kind.${k}`, { defaultValue: k }),
+                            )
+                            .join(", "),
+                        },
                       )}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
+                    </option>
+                    {KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {t(`pools.kind.${k}`, { defaultValue: k })}
+                      </option>
+                    ))}
+                  </select>{" "}
+                  {n.connected && (
+                    <button
+                      type="button"
+                      title={t("pools.probeHint")}
+                      disabled={probing === `${n.node}/${m.name}`}
+                      onClick={() => void probe(n.node, m.name)}
+                      aria-label={`${n.node}: ${m.name} ${t("pools.probe")}`}
+                    >
+                      {probing === `${n.node}/${m.name}`
+                        ? t("pools.probing")
+                        : t("pools.probe")}
+                    </button>
+                  )}{" "}
+                  {m.capabilities && (
+                    <span
+                      className="muted small"
+                      data-testid={`proof-${m.name}`}
+                    >
+                      {t("pools.proof", {
+                        tools: proofText(m.capabilities.tools),
+                        embedding: proofText(m.capabilities.embedding),
+                      })}
+                    </span>
+                  )}{" "}
+                  <span className="muted small">
+                    {m.loaded && ` · ${t("pools.loaded")}`}
+                    {m.size_mb != null &&
+                      ` · ${(m.size_mb / 1024).toFixed(1)} GB`}
+                    {m.tps != null &&
+                      ` · ${t("pools.speed", { tps: m.tps })}`}
+                  </span>
+                  {(m.tags ?? []).length > 0 && (
+                    <span
+                      className="tag-row"
+                      data-testid={`tags-${n.node}-${m.name}`}
+                    >
+                      {(m.tags ?? []).map((tag) => (
+                        <span key={tag} className="tag-chip small">
+                          {tag}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
           </div>
         );
       })}

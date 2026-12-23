@@ -332,12 +332,10 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
 
   return (
     <section className="blocks-page" data-testid="programs-page">
-      <h1>{t("blocksPage.title")}</h1>
       <p className="muted">{t("blocksPage.intro")}</p>
 
       <div className="card">
-        <h2>{t("blocksPage.list")}</h2>
-        <ul className="plain" role="list">
+        <ul className="plain" role="list" aria-label={t("header.programs")}>
           {programs.map((p) => (
             <li key={p.name}>
               <button

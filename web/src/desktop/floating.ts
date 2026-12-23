@@ -58,6 +58,24 @@ export function firstBox(i: number, area: Box = WHOLE): Box {
   };
 }
 
+/** The step of the cascade each open program stands on. A program keeps its step while it is open,
+ *  whatever else opens or closes; a new one takes the lowest free step. The same object comes back
+ *  when nothing changed. */
+export function cascadeSteps(before: Readonly<Record<string, number>>, open: readonly string[]): Readonly<Record<string, number>> {
+  const kept = Object.entries(before).filter(([k]) => open.includes(k));
+  const fresh = open.filter((k) => before[k] === undefined);
+  if (!fresh.length && kept.length === Object.keys(before).length) return before;
+  const steps: Record<string, number> = Object.fromEntries(kept);
+  const taken = new Set(Object.values(steps));
+  let next = 0;
+  for (const k of fresh) {
+    while (taken.has(next)) next++;
+    steps[k] = next;
+    taken.add(next);
+  }
+  return steps;
+}
+
 /** The screens the overlay spans (`screens=x,y,w,h;...`, fractions of the window, the primary one
  *  first; written by the desktop client). Without them the window is one screen. */
 export function screensOf(search: string): Box[] {

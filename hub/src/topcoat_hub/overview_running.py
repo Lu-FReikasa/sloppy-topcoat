@@ -20,7 +20,7 @@ from topcoat_hub import overview_rest, work_names
 from topcoat_hub import overview_titles as titles
 from topcoat_hub.agent_store import ACTIVE, BLOCK_ORIGIN, PROGRAM_KIND
 from topcoat_hub.blocks.service import HELPERS
-from topcoat_hub.inbox import _applications
+from topcoat_hub.inbox import _applications, akten_of
 from topcoat_hub.models import (
     AgentTask,
     Conversation,
@@ -70,14 +70,29 @@ async def _project_nodes(
     return {node.task_id: (node, project) for node, project in rows.all() if node.task_id}
 
 
-def _in_akte(entry: Running, node: ProjectNode, project: Project, lang: str) -> None:
-    entry.akte = {"id": str(project.id), "title": project.title}
-    entry.open = {
-        "module": "page.project",
-        "props": {"project": str(project.id), "node": str(node.id)},
-    }
+async def _places(
+    db: AsyncSession, user_id: uuid.UUID, work: list[AgentTask]
+) -> dict[uuid.UUID, tuple[ProjectNode | None, Project]]:
+    """The Akte each task belongs to, with its node there; no node for a task whose turn is filed
+    there or whose run its page started."""
+    places: dict[uuid.UUID, tuple[ProjectNode | None, Project]] = {}
+    places |= await _project_nodes(db, user_id, {t.id for t in work})
+    for task, akte in (await akten_of(db, user_id, work)).items():
+        # it may belong to a confidential Akte besides its node's: that one alone is told
+        if task not in places or (akte.confidential and not places[task][1].confidential):
+            places[task] = (None, akte)
+    return places
+
+
+def _in_akte(entry: Running, node: ProjectNode | None, project: Project, lang: str) -> None:
+    entry.akte = {"id": str(project.id), "title": titles.akte(project, lang)}
+    if node is not None:
+        entry.open = {
+            "module": "page.project",
+            "props": {"project": str(project.id), "node": str(node.id)},
+        }
     if project.confidential:  # its title only (D65)
-        entry.title = titles.confidential_run(project.title, lang)
+        entry.title = titles.confidential_run(titles.akte(project, lang), lang)
 
 
 def _follow(entry: Running, queues: Queues) -> None:
@@ -152,12 +167,12 @@ async def _orders(
 def _of_order(entry: Running, order: Order, akte: Project | None, lang: str) -> None:
     """An order is named after what the person asked for and leads back to its chat."""
     entry.title = titles.run(order.topic, entry.application, lang)
-    entry.akte = {"id": str(akte.id), "title": akte.title} if akte else None
+    entry.akte = {"id": str(akte.id), "title": titles.akte(akte, lang)} if akte else None
     if order.conversation_id is not None:
         entry.origin = "chat"
         entry.open = {"module": "page.chat", "props": {"id": str(order.conversation_id)}}
     if akte is not None and akte.confidential:  # its title only (D65)
-        entry.title = titles.confidential_run(akte.title, lang)
+        entry.title = titles.confidential_run(titles.akte(akte, lang), lang)
 
 
 async def _task_rows(db: AsyncSession, user_id: uuid.UUID) -> list[AgentTask]:
@@ -190,8 +205,8 @@ async def _tasks(
         if t.parent_id is not None:
             checks.setdefault(t.parent_id, set()).add(str(t.id))
     work = [t for t in rows if t.parent_id is None and str(t.id) not in answers]
-    places = await _project_nodes(db, user_id, {t.id for t in work})
-    orders = await _orders(db, user_id, {node.id for node, _ in places.values()})
+    places = await _places(db, user_id, work)
+    orders = await _orders(db, user_id, {node.id for node, _ in places.values() if node})
     chats = {t.conversation_id for t in work if t.conversation_id is not None}
     apps = await _applications(db, user_id, chats)
     named = await _titles_of(db, user_id, chats)
@@ -200,12 +215,12 @@ async def _tasks(
         ended = None if t.status in ACTIVE else ENDS.get(t.status, "done")
         if ended and t.origin == CHAT_ORIGIN:
             continue  # the answer that asked for it says what came of it
-        place = places.get(t.id)
+        node, akte = places.get(t.id, (None, None))
         app = t.application or apps.get(t.conversation_id or t.id) or "admin"
         entry = Running(
             "task",
             str(t.id),
-            titles.run(place[0].title if place else t.title, app, lang),
+            titles.run(node.title if node else t.title, app, lang),
             app,
             t.started_at or t.created_at,
             open={"module": "page.tasks", "props": {"id": str(t.id)}},
@@ -221,10 +236,10 @@ async def _tasks(
             # an ended program whose result is still being checked cannot be stopped any more
             going = run is not None and not run.finished
             entry.stop = {"kind": "program", "id": str(run.run_id)} if going else None
-        if place is not None:
-            _in_akte(entry, *place, lang)
-            if place[0].id in orders and not place[1].confidential:
-                _of_order(entry, *orders[place[0].id], lang)
+        if akte is not None:
+            _in_akte(entry, node, akte, lang)
+            if node is not None and node.id in orders and not akte.confidential:
+                _of_order(entry, *orders[node.id], lang)
         _follow(entry, queues)
         if entry.reason is None and t.status == "queued":
             entry.reason, entry.step = {"code": "machine"}, {"code": "queued", "node": None}

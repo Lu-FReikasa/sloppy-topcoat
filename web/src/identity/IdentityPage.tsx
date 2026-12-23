@@ -59,7 +59,6 @@ export function IdentityPage({ api, isAdmin }: Props) {
 
   return (
     <section className="identity">
-      <h1>{t("identity.heading")}</h1>
       <p className="muted">{t("identity.intro")}</p>
       {error && (
         <p className="error" role="alert">

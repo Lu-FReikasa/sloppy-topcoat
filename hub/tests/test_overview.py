@@ -37,6 +37,7 @@ from topcoat_hub.models import (
     Handover,
     InboxItem,
     IssueFix,
+    Message,
     Order,
     Project,
     ProjectNode,
@@ -47,6 +48,7 @@ from topcoat_hub.project_runs import RunStore
 from topcoat_hub.project_store import ProjectStore
 from topcoat_hub.project_tools import PROPOSE, READ_ONLY, SPECS, ProjectTools
 from topcoat_hub.proposals import MANUAL_CAPABILITIES
+from topcoat_hub.review_store import ReviewStore
 
 SONG = "{title: Hold the Line}\n[Am]one\ntwo\nthree\nfour\n"
 # where a kind stands when it is not under "waiting"
@@ -199,6 +201,32 @@ async def test_a_change_set_waits_and_is_applied_from_here(
         {"selection": None},
     )
     assert gone(client, row.id)
+
+
+async def test_the_inbox_project_is_called_what_the_akten_page_calls_it(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store, "Inbox")
+    row = await ChangeSetStore(client.app.state.sessionmaker).propose(
+        DEV_ADMIN_ID, project.id, TREE, title="A tree"
+    )
+    order = _in_akte(project, kind="order_failed", title="Inbox")
+    result = _in_akte(project, kind="task_done", title="Blood test compared", summary="Fine")
+    for lang, name in (("en", "Not assigned"), ("de", "Nicht zugeordnet")):
+        entry = waits(client, "change_set", row.id, lang)
+        assert entry["title"].startswith(f"{name}: ")
+        assert entry["akte"]["title"] == name
+        notice = waits(client, "notice", order, lang)
+        assert notice["title"].endswith(f": {name}")
+        assert notice["akte"]["title"] == name
+    [told] = [i for i in look(client)["done"] if i["id"] == result]
+    assert told["title"] == "Blood test compared"  # an item's own name stays
+    with create_engine(TEST_DB_URL).begin() as conn:
+        conn.execute(
+            text("UPDATE projects SET confidential = true WHERE id = :i"), {"i": project.id}
+        )
+    [told] = [i for i in look(client)["done"] if i["id"] == result]
+    assert (told["title"], told["summary"]) == ("Not assigned", "")
 
 
 async def test_the_offer_of_a_new_akte_is_a_suggestion(
@@ -442,6 +470,13 @@ async def _handed_on(client: TestClient, **task: Any) -> tuple[uuid.UUID, int]:
         return chat, turn.id
 
 
+async def _task_of(client: TestClient, turn: int) -> uuid.UUID:
+    async with client.app.state.sessionmaker() as db:
+        task_id = (await db.get(Message, turn)).agent_task_id
+    assert task_id is not None
+    return task_id
+
+
 async def _confide(client: TestClient, project_id: uuid.UUID) -> None:
     async with client.app.state.sessionmaker() as db:
         (await db.get(Project, project_id)).confidential = True
@@ -667,6 +702,55 @@ async def test_reminders_results_and_actions_of_a_confidential_akte_say_nothing_
     assert (told["title"], told["summary"]) == ("Doctor", "")
 
 
+@pytest.mark.parametrize("by_a_check", [False, True])
+async def test_an_action_of_a_filed_turn_is_told_with_its_akte(
+    client: TestClient, store: ProjectStore, by_a_check: bool
+) -> None:
+    project = await akte(store)
+    chat, turn = await _handed_on(client)
+    task = await _task_of(client, turn)
+    if by_a_check:  # a coordinator's check asks, the turn names the coordinator
+        task = await _failed_task(client, "a check", origin="child", parent_id=task)
+    action = await _restart(client, task)
+    assert waits(client, "proposal", action)["akte"] is None
+    await TurnFilings(client.app.state.sessionmaker).file(DEV_ADMIN_ID, chat, turn, project.id)
+    entry = waits(client, "proposal", action)
+    assert entry["akte"] == {"id": str(project.id), "title": "Heat pump"}
+    assert entry["summary"] == "web ran out of memory"
+    await _confide(client, project.id)
+    entry = waits(client, "proposal", action)
+    assert entry["title"] == "Heat pump: something waits for you in this confidential case"
+    assert entry["summary"] == ""
+
+
+async def test_a_mistake_in_a_filed_answer_is_told_with_its_akte(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    sm = client.app.state.sessionmaker
+    async with sm() as db:
+        chats = ChatStore(db, DEV_ADMIN_ID)
+        chat = (await chats.create_conversation("Pumps", application="chat")).id
+        answer = (await chats.add_message(chat, "assistant", "It needs 9 kW")).id
+        await ReviewStore(db, DEV_ADMIN_ID).add(
+            chat, answer, "error", [{"claim": "It needs 9 kW"}], (None, None), (None, None)
+        )
+        await db.commit()
+
+    def summary() -> str:
+        [notice] = look(client)["notices"]
+        assert notice["title"] == "A second look found a mistake in an answer"
+        return notice["summary"]
+
+    await TurnFilings(sm).file(DEV_ADMIN_ID, chat, answer, project.id)
+    assert summary() == "It needs 9 kW"
+    await _confide(client, project.id)
+    assert summary() == "Heat pump"
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
+    assert summary() == ""
+
+
 async def test_nothing_of_a_deleted_akte_waits(client: TestClient, store: ProjectStore) -> None:
     project = await akte(store)
     reminder = _in_akte(project, kind="project_reminder", title="Call the installer")
@@ -720,6 +804,17 @@ def test_no_proposal_is_called_by_its_internal_name(lang: str) -> None:
             given = {"kind": "x", "capability": cap, "node": "node-amd", "input": {}}
             title = overview_titles.proposal({**given, "effect": effect}, lang)
             assert title.startswith("node-amd: ") and cap not in title
+
+
+def test_an_entry_of_the_inbox_project_is_called_by_the_shown_name() -> None:
+    def title(target: str, akte: str) -> str:
+        done = [{"op": "call", "capability": "project.node.complete"}]
+        row = SimpleNamespace(operations=done, preview=[{"call": {"target": target}}])
+        return overview_titles.change_set(row, akte, "en")
+
+    assert title("Inbox 3", "Not assigned").startswith("Not assigned 3: ")
+    # a case a person named so keeps its name
+    assert title("Inbox zero 3", "Inbox zero").startswith("Inbox zero 3: ")
 
 
 def test_a_place_to_open_is_called_a_suggestion() -> None:

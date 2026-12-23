@@ -741,6 +741,8 @@ def test_a_pasted_run_of_blank_lines_does_not_hold_the_hub() -> None:
         ("Was steht in meiner Akte Optane?", True),
         ("Such mal in meinen Notizen nach dem WLAN-Kabel", True),
         ("Was steht im Wiki zum Thema Backup?", True),
+        ("Was steht im Handbuch zum Thema Backup?", True),
+        ("Show me the page about nodes in the handbook", True),
         ("Which sheets do I have by Queen?", True),
         ("Show me the note about the router", True),
         ("Welche Aufgaben sind in Topcoat offen?", True),

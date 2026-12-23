@@ -687,10 +687,8 @@
     "addressSie": "Formal (German “Sie”)",
     "addressHint": "Applies to German answers and other languages that have an informal and a formal form.",
     "memory": "The assistant keeps notes about me",
-    "memoryHint": "Facts and preferences it picks up in conversations are written into its memory and used in later answers. You can see, correct and delete everything.",
-    "memoryLink": "Open memory",
+    "memoryHint": "Facts and preferences from your conversations become notes and are used in later answers.",
     "chatSection": "Chat",
-    "memorySection": "Memory",
     "scopePersonal": "Only for you",
     "scopeHub": "Whole hub – admin only",
     "chatHint": "How the assistant answers you. Other users have their own settings.",
@@ -699,10 +697,10 @@
     "advancedHint": "Only needed to fine-tune the assistant yourself: a system prompt of your own and the temperature."
   },
   "memory": {
-    "heading": "Memory",
-    "intro": "What the assistant remembers about you. It writes and corrects these notes on its own; nothing is deleted without a trace – every change is a new version with a reason, and you can revert it.",
+    "heading": "Its own memory",
+    "intro": "The assistant writes and corrects these notes on its own. Every change is a new version with a reason, and you can take it back.",
     "off": "Memory is switched off: nothing new is remembered and no notes are used.",
-    "offLink": "Settings",
+    "offLink": "Settings › Memory",
     "transitional": "Search in the notes currently matches shared words (transitional, no embedding model configured yet); it will match meaning once an embedding model is set up.",
     "search": "Search notes",
     "filterStatus": "Status",
@@ -823,10 +821,10 @@
       "tags": "Tags"
     },
     "tabHint": {
-      "chat": "What was learned in Chat and belongs to Chat only.",
+      "chat": "What was learned in the chat and belongs there only.",
       "research": "What Research knows for itself.",
-      "dev": "What Dev knows: repositories, branches, how the tests run, the notes of a day of work. They go stale quickly and are checked against the real state.",
-      "admin": "What Admin knows about your machines and systems. These notes go stale fast, so the care run checks them against the servers and corrects them with evidence.",
+      "dev": "What Development knows: repositories, branches, how the tests run, the notes of a day of work. They go stale quickly and are checked against the real state.",
+      "admin": "What Administration knows about your machines and systems. These notes go stale fast, so the care run checks them against the servers and corrects them with evidence.",
       "project": "What Cases knows: how planning goes, which decisions stand and what is open. The cases themselves live in their tree, not here.",
       "archive": "Notes put away because they were not useful, not reliable any more and unused for a long time. Nothing is deleted by age; you can restore any of them.",
       "core": "What the assistant knows about you as a person: who you are, what you like, how you want answers. Every program reads it, except the sensitive branches you did not release for it."
@@ -932,7 +930,7 @@
       "core": "the core (about you, every program)"
     },
     "sort": {
-      "intro": "{{count}} note(s) learned before applications existed look as if they belong to Dev or Admin.",
+      "intro": "{{count}} note(s) learned before applications existed look as if they belong to Development or Administration.",
       "show": "Look at them",
       "hide": "Hide the list",
       "keep": "keep in Chat",
@@ -940,7 +938,7 @@
       "later": "Later",
       "failed": "The notes could not be moved."
     },
-    "coreHint": "This program keeps its own memory; no other program sees it. What holds for you as a person is the core, under Settings › Memory.",
+    "coreHint": "No other application sees these notes. What holds for you as a person is under Settings › Memory.",
     "filterTag": "Tag",
     "allTags": "All tags",
     "tagTree": {
@@ -1015,7 +1013,8 @@
         "asked": "asked you",
         "seen": "read"
       }
-    }
+    },
+    "headingCore": "Notes about you"
   },
   "tools": {
     "heading": "Capabilities",
@@ -1245,7 +1244,7 @@
     }
   },
   "params": {
-    "title": "Parameters",
+    "title": "Single values",
     "intro": "Values the hub reads while it works. A change applies at once, without a restart or a new image, and is kept with who changed it and when.",
     "loading": "Loading parameters …",
     "on": "on",
@@ -1678,7 +1677,7 @@
       "workshop": "Dev workshop",
       "trace": "How an answer was handled",
       "project": "Cases",
-      "wiki": "Wiki",
+      "wiki": "Handbook",
       "sheets": "Sheets",
       "infra": "Knowledge base (infrastructure)"
     }
@@ -1870,7 +1869,7 @@
       "noneFits": "None fits",
       "questionsHint": "Six short questions. The defaults are fine if you are unsure.",
       "previewHint": "This is how I would sound:",
-      "changeLater": "You can change everything later under Instructions.",
+      "changeLater": "You can change everything later under Settings › Assistant.",
       "next": "Next",
       "back": "Back",
       "confirm": "That is me, use it",
@@ -2086,7 +2085,6 @@
     "title": "Export"
   },
   "identity": {
-    "heading": "Identities",
     "intro": "Who is in which group and which group opens which app, read from Keycloak through a tool node. Nothing here changes anything. The page shows how old the look is and what it cannot see.",
     "none": "No source is shown here: an admin has to allow you keycloak.snapshot on a node that has the keycloak section in its connectors file.",
     "realm": "Realm {{realm}}",
@@ -2286,7 +2284,6 @@
     "deleteFrom": "Delete {{model}} on {{node}}"
   },
   "scheduling": {
-    "heading": "Distribution",
     "intro": "Which model and which machine each application uses. One row per application; a row that names models or machines decides for its application, an empty row leaves the choice to the hub.",
     "pauseHeading": "Background work",
     "notPaused": "Running: summaries, memory care and the second look work when a node is free.",
@@ -2602,7 +2599,6 @@
     "failed": "That did not work."
   },
   "workshop": {
-    "heading": "Development",
     "intro": "What the assistant did in the workshop, per repository. Looking, testing, building and throwing a change away need no click; sending anything to GitHub always does, and only to a branch topcoat/….",
     "noNode": "No dev node is paired yet. Pair one with --role dev.",
     "node": "Dev node",
@@ -2639,15 +2635,9 @@
     "unsigned": "Unsigned: copy the files to your PC, sign and upload them there."
   },
   "care": {
-    "heading": "Maintenance",
     "intro": "The technical side of memory and instructions: care runs, review, token budget and fixed rules. The notes themselves are in Settings › Memory.",
-    "memory": "Memory: care and review runs",
-    "memoryIntro": "Tidying, second look and hand-over notes of the assistant’s memory.",
     "none": "Nothing to show.",
-    "knowledge": "Knowledge: sources",
-    "knowledgeIntro": "Add, re-index and remove the folders of notes the assistant can search.",
-    "instructions": "Instructions: budget and fixed rules",
-    "instructionsIntro": "How much of the context the fixed parts use, and the rules that always apply."
+    "knowledgeIntro": "Add, re-index and remove the folders of notes the assistant can search."
   },
   "archive": {
     "heading": "Archive",
@@ -2668,7 +2658,7 @@
     "inbox": "Inbox",
     "incognito": "Incognito",
     "settings": "Settings",
-    "wiki": "Wiki",
+    "wiki": "Knowledge",
     "start": "Start",
     "sheets": "Sheets",
     "voice": "Voice",
@@ -2761,9 +2751,10 @@
     "apps": {
       "chat": "Chat",
       "research": "Research",
-      "dev": "Dev",
-      "admin": "Admin",
-      "project": "Cases"
+      "dev": "Development",
+      "admin": "Administration",
+      "project": "Cases",
+      "sheets": "Sheets"
     },
     "lab": {
       "line": {
@@ -3374,7 +3365,7 @@
       "areaHint": "hub/src/topcoat_hub",
       "files": "Files",
       "filesHint": "main.py, config.py, bench/",
-      "page": "Wiki page",
+      "page": "Handbook page",
       "pageHint": "Hub Aufbau~abc.md"
     },
     "labDigest": "Lab digest on my Overview",
@@ -3480,7 +3471,7 @@
   },
   "shelf": {
     "heading": "Results",
-    "intro": "The documents of every application: research reports and the reports of tasks. A document opens in a window of its own; there it can be taken into the wiki. Old conversations are in the archive.",
+    "intro": "Research reports and the reports of tasks, from every application. Each opens in a window of its own; there you can take it into the handbook.",
     "search": "Search by title",
     "kindOf": {
       "report": "Research report",
@@ -3523,9 +3514,7 @@
     "releasesFailed": "The sensitive branches could not be loaded or saved."
   },
   "blocksPage": {
-    "title": "Flows",
     "intro": "A function of an application as blocks: each block does one thing, loops end when a round changes nothing, a third model compares results. Edit the source, check it, run it. Flows that ship are read only: save a copy to change one.",
-    "list": "Flows",
     "shipped": "ships with the hub",
     "mine": "saved here",
     "boundTo": "runs {{name}} instead",
@@ -3644,7 +3633,7 @@
       "theme_design": "Desktop theme from a prompt: research, draft, check, revision",
       "persona_design": "Persona from a prompt: text, lines per mood, check, revision, a sample answer",
       "two_node_check": "Two answers, a third model compares",
-      "wiki_check": "Check one wiki page against code, live state and topcoat.guide",
+      "wiki_check": "Check one handbook page against code, live state and topcoat.guide",
       "doc_section": "Document one part of the repository from its code",
       "issue_check": "Find the cause of an issue in the code the hub runs",
       "issue_fix": "Write the fix of an issue as exact edits",
@@ -3694,7 +3683,7 @@
     "everyModel": "No pool: every model of this node is used.",
     "poolOf": "{{count}} of {{total}} models available",
     "disconnected": "not connected",
-    "noModels": "This node reports no models.",
+    "noModels": "No node reports a model.",
     "loaded": "loaded",
     "kind": {
       "chat": "chat",
@@ -3775,7 +3764,7 @@
   },
   "applications": {
     "title": "Applications",
-    "hint": "One tile per application, the last seven days: requests, stopped or failed, cut off, waiting, the machines, the most used model and the share of green second looks. Figures only. The detail pages follow.",
+    "hint": "One tile per application, the last seven days: requests, stopped or failed, cut off, waiting, the machines, the most used model and the share of green second looks. Click a name for the figures of each model.",
     "requests": "Requests",
     "stopped": "Stopped or failed",
     "cutOff": "Cut off",
@@ -4334,7 +4323,8 @@
   },
   "wiki": {
     "title": "Handbook",
-    "empty": "The wiki has no pages yet. A case's document becomes a page with \"Take into the wiki\".",
+    "empty": "The handbook has no pages yet. A case's document becomes a page with \"Take into the handbook\".",
+    "back": "All pages",
     "pick": "Pick a page on the left.",
     "tree": "Pages",
     "version": "Version {{n}}",
@@ -4348,15 +4338,15 @@
     "show": "Show",
     "diffTo": "Changes from version {{from}} to {{to}}",
     "diffCount": "+{{added}} / -{{removed}} lines",
-    "takeOver": "Take into the wiki",
-    "takeOverTitle": "Into the wiki",
-    "takeOverNew": "Wiki: {{path}} - new page",
-    "takeOverVersion": "Wiki: {{path}} - version {{n}}",
+    "takeOver": "Take into the handbook",
+    "takeOverTitle": "Into the handbook",
+    "takeOverNew": "Handbook: {{path}} - new page",
+    "takeOverVersion": "Handbook: {{path}} - version {{n}}",
     "takeOverChars": "{{chars}} characters. From then on this text is the page; the assistants of Cases and Administration read it.",
     "takeOverConfirm": "Take over",
     "takeOverUnchanged": "The page {{path}} already has this text.",
     "takenOver": "Taken over as version {{n}}.",
-    "open": "Open in the wiki",
+    "open": "Open in the handbook",
     "cancel": "Cancel",
     "removed": "Removed for lack of support ({{count}})",
     "versions": "Versions ({{count}})",
@@ -4380,7 +4370,12 @@
       "open": "Open this window",
       "comes": "Comes with Topcoat and fits the version you use.",
       "admin": "Only admins see this window.",
-      "undescribed": "Not described yet ({{count}})"
+      "undescribed": "Not described yet ({{count}})",
+      "picture": {
+        "open": "Show the picture large: {{shows}}",
+        "old": "The picture is from an earlier version of this window.",
+        "missing": "The picture could not be loaded."
+      }
     }
   },
   "client": {
@@ -4394,8 +4389,6 @@
       "space": "Space"
     },
     "settings": {
-      "heading": "Desktop client",
-      "hint": "Settings of the Topcoat client on this computer (not stored on the hub).",
       "key": "Key that shows the overlay (on the screen of the mouse)",
       "allKey": "Key that shows the overlay on every screen",
       "change": "Change",
@@ -5562,7 +5555,6 @@
   },
   "machineFiles": {
     "title": "Files on nodes",
-    "heading": "Folders on a machine",
     "node": "Machine",
     "none": "No machine has folders saved for reading. Save one under Nodes › machine › reading files.",
     "noFolders": "This machine names no saved folders.",
@@ -5602,8 +5594,8 @@
     "filter": "Filter by name, title or alias",
     "newPage": "New page",
     "allChanges": "All changes",
-    "empty": "No pages yet.",
-    "pick": "Pick a page on the left.",
+    "empty": "No pages yet. “New page” starts the first one.",
+    "pick": "Pick a page.",
     "stale": "unchecked",
     "staleHint": "Taken over unchecked, or checked longer than 90 days ago.",
     "text": "Page text (Markdown, header first)",

@@ -15,6 +15,10 @@
   align-items: start;
 }
 
+.wiki-back {
+  display: none;
+}
+
 .wiki-nav-title {
   font-size: 1.2rem;
   margin: 0 0 0.75rem;
@@ -248,6 +252,32 @@
   border-bottom: 1px solid var(--border);
   scroll-margin-top: 1rem;
 }
+.wiki-app-picture {
+  margin: 0.75rem 0 1rem;
+}
+.wiki-app-picture button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  background: var(--track);
+  border: 1px solid var(--border);
+  cursor: zoom-in;
+}
+.wiki-app-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.wiki-app-picture button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.wiki-app-picture figcaption {
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
 .wiki-app-group dl {
   margin: 0;
 }
@@ -280,6 +310,18 @@
   .wiki-nav {
     position: sticky;
     top: 0;
+  }
+}
+
+/* one column: the open page takes the place of the tree, with a way back (it used to open below the
+   tree, out of sight) */
+@container (max-width: 759.98px) {
+  .wiki.has-page > .wiki-nav {
+    display: none;
+  }
+  .wiki-back {
+    display: block;
+    justify-self: start;
   }
 }
 

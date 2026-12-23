@@ -17,8 +17,3 @@ export function shellPopupOpen(el: HTMLElement | null): boolean {
   const open = document.querySelectorAll('[aria-haspopup][aria-expanded="true"], .ws-burger[aria-expanded="true"]');
   return [...open].some((x) => !el?.contains(x) && !x.closest(".dt-program"));
 }
-
-export function typing(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
