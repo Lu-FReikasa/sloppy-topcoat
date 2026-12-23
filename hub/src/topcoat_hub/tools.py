@@ -761,12 +761,19 @@ class ToolService:
             if offline and screen_reads.run_has_network(config, capability, spec.get("template")):
                 # code in the worktree runs with a network: it could send what the run read
                 raise await refuse(403, screen_reads.REFUSED_CODE, screen_reads.REFUSAL)
+            pinned = spec.pop("node_id", "")
+            if pinned and pinned != str(node_id):
+                # a local repository lives in the workshop of one dev node (D76)
+                raise await refuse(
+                    409, "wrong_node", "this repository lives on another dev node: call it there"
+                )
             worktree = str(spec.get("name") or "")
             if self.worktrees is not None and worktree:
                 if offline and screen_reads.marks_worktree(capability):
                     # marked before the call: a call that fails may still have written a part
                     await self.worktrees.note_worktree(
                         caller.user_id,
+                        node_id,
                         worktree,
                         lambda st: screen_reads.worktree_before(st, capability),
                     )
@@ -774,18 +781,12 @@ class ToolService:
                     caller.via == "agent"
                     and capability in screen_reads.WORKTREE_TEST_RUNS
                     and screen_reads.run_has_network(config, capability, spec.get("template"))
-                    and await self.worktrees.worktree_marked(caller.user_id, worktree)
+                    and await self.worktrees.worktree_marked(caller.user_id, node_id, worktree)
                 ):
                     # an unmarked run would run, with a network, code a marked run left there
                     raise await refuse(
                         403, screen_reads.WORKTREE_REFUSED_CODE, screen_reads.WORKTREE_REFUSAL
                     )
-            pinned = spec.pop("node_id", "")
-            if pinned and pinned != str(node_id):
-                # a local repository lives in the workshop of one dev node (D76)
-                raise await refuse(
-                    409, "wrong_node", "this repository lives on another dev node: call it there"
-                )
             args["input"] = {**tool_input, "repo": spec.pop("name")}
             args["repo"] = spec
 
@@ -870,6 +871,7 @@ class ToolService:
             # marked changes marks its branch
             await self.worktrees.note_worktree(
                 caller.user_id,
+                node_id,
                 worktree,
                 lambda st: screen_reads.worktree_after(st, capability, tool_input, output, offline),
             )
@@ -1004,12 +1006,14 @@ class ToolService:
                 if marked:
                     await self.worktrees.note_worktree(
                         caller.user_id,
+                        node_id,
                         worktree,
                         lambda st: screen_reads.worktree_before(st, capability),
                     )
             if self.worktrees is not None and worktree and capability == "repo.push":
                 await self.worktrees.note_worktree(
                     caller.user_id,
+                    node_id,
                     worktree,
                     lambda st: screen_reads.worktree_pushed(st, str(tool_input["branch"])),
                 )
