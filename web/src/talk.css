@@ -303,7 +303,6 @@
 
 .message-line button {
   font-size: inherit;
-  min-height: 0;
   padding: 0.1rem 0.25rem;
   border-color: transparent;
   background: none;
@@ -352,7 +351,6 @@
 }
 
 .chat-now button {
-  min-height: 0;
   padding: 0.05rem 0.25rem;
   border-color: transparent;
   background: none;
@@ -506,6 +504,28 @@
   .chat-now-machine i,
   .chat-now-bar {
     animation: none !important;
+  }
+}
+
+/* quiet and low beside a mouse; in the narrow layout they keep the height of touch.css */
+@media (min-width: 760px) {
+  .message-line button,
+  .chat-now button {
+    min-height: 0;
+  }
+}
+
+/* a phone: the title and how far it is, no room for the rest */
+@media (max-width: 759px) {
+  .chat-now-work {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .chat-now-node,
+  .chat-now-bar {
+    display: none;
+  }
+  .chat-now-how {
+    grid-column: 2;
   }
 }
 

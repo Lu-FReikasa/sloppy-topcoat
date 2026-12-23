@@ -22,6 +22,14 @@ from topcoat_hub.chat_tools import check_need
         ("Wo stelle ich die Stimme um?", True),
         ("Wo kann ich eine Persona bearbeiten und ihr eine eigene Stimme geben?", True),
         ("Wo kann ich an der Akte Optane weiterarbeiten?", False),
+        ("Wie kann ich mit zwei Nodes gleichzeitig arbeiten?", False),
+        ("Wie kann ich meine Stimme beim Singen ändern?", False),
+        ("Wo kann ich in Audacity die Stimme leiser stellen?", False),
+        # a setting of something else, and a "where" about something else
+        ("Ich habe in den Einstellungen der NAS etwas geändert. Wo sehe ich die Logs?", False),
+        ("Lies die Einstellung in der compose-Datei und sag mir, wo das Volume liegt", False),
+        ("My printer settings are wrong. Where is the manual?", False),
+        ("Welche Option hat das Sheet, und wo steht der Refrain?", False),
         # heard by the live voice: one breath, no clean question
         ("Kann ich in den Einstellungen auch eine andere Stimme einstellen, und wo genau?", True),
         (

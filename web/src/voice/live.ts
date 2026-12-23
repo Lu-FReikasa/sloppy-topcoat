@@ -80,6 +80,7 @@ export class LiveTalk {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private askTimer: ReturnType<typeof setTimeout> | null = null;
   private lookTimers: ReturnType<typeof setTimeout>[] = [];
+  private disposed = false;
 
   constructor(
     private readonly deps: LiveDeps,
@@ -177,10 +178,12 @@ export class LiveTalk {
           void this.deps.player.play(wav);
         },
         onSaid: () => {
+          if (this.disposed) return; // a line on its way when the page closed
           this.onSaid();
           this.lookAgain();
         },
         onAgent: (answer) => {
+          if (this.disposed) return;
           this.onSaid(); // the answer is stored now, also one that was not followed
           if (this.call === call) this.answered({ agent: answer });
         },
@@ -260,6 +263,7 @@ export class LiveTalk {
   dispose(): void {
     const call = this.call;
     this.call = null;
+    this.disposed = true;
     this.lookTimers.forEach(clearTimeout);
     this.lookTimers = [];
     this.deps.mic.stop();

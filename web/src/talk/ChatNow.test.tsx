@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import type { RunningData, RunningItem } from "../home/types";
+import { setNarrow } from "../test/layoutFixtures";
 import { mockFetch } from "../test/mockFetch";
 import { ChatNow } from "./ChatNow";
 
@@ -36,6 +37,7 @@ function show(running: RunningItem[], machines = MACHINES) {
   return render(<ChatNow api={new ApiClient({ token: "t", fetchImpl: fetch })} conversationId="c1" />);
 }
 
+beforeEach(() => setNarrow(false));
 afterEach(() => window.localStorage.clear());
 
 describe("what runs now, in the chat", () => {
@@ -72,6 +74,15 @@ describe("what runs now, in the chat", () => {
     const line = await screen.findByRole("button", { name: "1 Sache läuft" });
     expect(line.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("Work 1")).toBeNull();
+  });
+
+  it("begins as one line on a phone, and opens there when asked", async () => {
+    setNarrow(true);
+    show([item("1")]);
+    const line = await screen.findByRole("button", { name: "1 Sache läuft" });
+    expect(screen.queryByText("Work 1")).toBeNull();
+    fireEvent.click(line);
+    expect(screen.getByText("Work 1")).toBeTruthy();
   });
 
   it("is not there when nothing is known", async () => {

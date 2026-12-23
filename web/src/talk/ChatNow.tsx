@@ -6,17 +6,22 @@ import { RunningList, useStop } from "../home/RunningList";
 import type { MachineLine, RunningItem } from "../home/types";
 import { useRunning } from "../home/useOverview";
 import { requestOpen } from "../layout/intent";
+import { isNarrow } from "../layout/useNarrow";
 
 /** How many pieces of work have a line of their own before "more" is asked for. */
 export const LINES = 2;
 const FOLDED_KEY = "topcoat.chatNow.folded";
 
+/** As the person left it; until they chose, open beside a desk and one line on a phone, where the
+ *  messages need the room. */
 function wasFolded(): boolean {
+  let kept: string | null = null;
   try {
-    return window.localStorage.getItem(FOLDED_KEY) === "1";
+    kept = window.localStorage.getItem(FOLDED_KEY);
   } catch {
-    return false;
+    // a browser without storage
   }
+  return kept === null ? isNarrow() : kept === "1";
 }
 
 /** What is worth a line beside this chat: not its own answer (the chat shows that), and not the

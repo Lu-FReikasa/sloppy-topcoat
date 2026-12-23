@@ -585,8 +585,9 @@ async def hand_on(
         payload["questions"] = list(decision.questions)
     if decision.report_when_done:
         payload["report_when_done"] = True
-    said = await _said_before(service, user_id, conversation_id, chat_message_id, decision.to)
-    if from_person and said:
+    if from_person and (
+        said := await _said_before(service, user_id, conversation_id, chat_message_id, decision.to)
+    ):
         payload["said"] = said
     if brief:  # what the chat settled before it handed on (D149)
         payload["brief"] = brief
@@ -657,11 +658,14 @@ async def _said_before(
     """The person's own last messages up to the answer that hands on, oldest first, so that the
     employee can tell when the order misses what was asked. Three, because the order often follows
     a "yes" to an offer. One only where more would carry too far: Research, which goes to the
-    internet with what it reads, and a conversation with a turn in a confidential Akte."""
+    internet with what it reads, and a conversation with a turn in a confidential Akte, or with a
+    message such an Akte refers to."""
+    from topcoat_hub import akten
+
     if conversation_id is None or chat_message_id is None:
         return []
     async with service.store._sessionmaker() as db:
-        confidential = await db.scalar(
+        confidential: Any = await db.scalar(
             select(TurnFiling.id)
             .join(Project, Project.id == TurnFiling.project_id)
             .where(
@@ -671,6 +675,8 @@ async def _said_before(
             )
             .limit(1)
         )
+        if confidential is None:
+            confidential = await akten.noted_confidential(db, user_id, conversation_id)
         rows = await db.scalars(
             select(Message.content)
             .where(
@@ -681,7 +687,7 @@ async def _said_before(
                 Message.id < chat_message_id,
             )
             .order_by(Message.id.desc())
-            .limit(1 if employee == "research" or confidential is not None else 3)
+            .limit(1 if employee == "research" or confidential else 3)
         )
         return [text.strip()[:SAID_CHARS] for text in rows if text.strip()][::-1]
 

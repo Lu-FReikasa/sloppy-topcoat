@@ -17,7 +17,7 @@ from tests.conftest import AUTH, TEST_DB_URL, alembic_config
 from tests.users import make_user
 from topcoat_hub import clock
 from topcoat_hub.chat_store import ChatStore
-from topcoat_hub.models import DEV_ADMIN_ID, User
+from topcoat_hub.models import DEV_ADMIN_ID, Project, User
 from topcoat_hub.project_store import ProjectStore
 
 
@@ -99,6 +99,17 @@ async def test_several_akten_refer_to_one_message(client: TestClient) -> None:
     assert noted() == [(asked[0], "Media N")]
     assert client.put(at(one), headers=AUTH).status_code == 204
     assert len(noted()) == 2
+
+    # an Akte that is finished takes no new message, but lets go of one
+    async with client.app.state.sessionmaker() as db:
+        (await db.get(Project, one.id)).status = "done"
+        await db.commit()
+    assert client.put(at(one, _answer[0]), headers=AUTH).status_code == 404
+    assert client.delete(at(one), headers=AUTH).status_code == 204
+    assert noted() == [(asked[0], "Media N")]
+    async with client.app.state.sessionmaker() as db:
+        (await db.get(Project, one.id)).status = "active"
+        await db.commit()
 
     # another person's Akte or message is not there
     stranger, _ = make_user(TEST_DB_URL, "Stranger")

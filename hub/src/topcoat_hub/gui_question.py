@@ -26,6 +26,11 @@ _DOES = (
 _FIND = r"(?:finde|sehe|find|see)"
 _END = r"\s*(?:[?!.]|$)"  # "wo finde ich das Sheet Wonderwall?" asks for a sheet, not for a page
 _SETTING = r"(?:einstellung\w*|settings?)(?! (?:files?|von|vom|of|from)\b)"
+# the "where" of such a sentence asks for the place itself; "…, und wo steht der Refrain?" does not
+_WHERE = (
+    r"\b(?:wo|wohin|where)(?:\s+(?:genau|exactly|(?:kann |finde |stelle |muss )?(?:ich|man)|"
+    r"(?:do|can) i)\b|\s*(?:[?!.]|$))"
+)
 _ASK = re.compile(
     rf"\bwo\b[^.?!]{{0,60}}\b{_PART}\b"
     rf"|\bwhere\b[^.?!]{{0,60}}\b{_PART}\b"
@@ -37,12 +42,12 @@ _ASK = re.compile(
     rf"[^.?!]{{0,60}}\b{_THING}\b"
     rf"|\b(?:wo|wie) kann (?:ich|man)\b[^.?!]{{0,60}}\b{_THING}\b[^.?!]{{0,30}}"
     r"\b(?:um|ver|be|ein|aus|an)?(?:benennen|l[öo]schen|schieben|[öo]ffnen|best[äa]tigen|"
-    r"schlie[ßs]+en|[äa]ndern|stellen|schalten|legen|arbeiten|w[äa]hlen|wechseln|geben)\b"
+    r"schlie[ßs]+en|[äa]ndern|stellen|schalten|legen|(?<=be)arbeiten|w[äa]hlen|wechseln|geben)\b"
     rf"|\bwo\b[^.?!]{{0,60}}\b(?:oberfl[äa]che|{_SETTING})\b"
     rf"|\bwhere (?:do i|can i|is|are)\b[^.?!]{{0,60}}\b(?:{_SETTING}|interface)\b"
     # said in one breath: "kann ich in den Einstellungen die Stimme wechseln, und wo genau?"
-    rf"|\b{_SETTING}\b[^?!]{{0,160}}\b(?:wo|wohin|where)\b"
-    rf"|\b(?:option|optionen)\b[^?!]{{0,60}}\b{_THING}\b[^?!]{{0,120}}\b(?:wo|wohin|where)\b",
+    rf"|\b{_SETTING}\b[^?!]{{0,100}}\b{_THING}\b[^?!]{{0,60}}{_WHERE}"
+    rf"|\boption(?:en)?\b[^?!]{{0,60}}\b{_THING}\b[^?!]{{0,120}}{_WHERE}",
     re.I,
 )
 # the same words about something else: other programs and systems, code, data structures, a shop, a
@@ -50,7 +55,8 @@ _ASK = re.compile(
 # find it" about the person's own things
 _SYSTEM = (
     r"(?:plex|jellyfin|windows|linux|ubuntu|debian|android|iphone|ios|macos|unraid|docker|"
-    r"kubernetes|k8s|vs ?code|excel|word|outlook|browser|firefox|chrome|spotify|whatsapp|grafana|"
+    r"kubernetes|k8s|audacity|nginx|"
+    r"vs ?code|excel|word|outlook|browser|firefox|chrome|spotify|whatsapp|grafana|"
     r"home ?assistant|router|fritz\w*|bios|uefi)"
 )
 _ELSEWHERE = re.compile(
@@ -62,7 +68,7 @@ _ELSEWHERE = re.compile(
     r"|\b(?:code|quellcode|repo|repository|render\w*|linked list|tree|baum|cluster|in a graph|"
     r"leaks?|usage|auslastung|network|netzwerk\w*|tar|zip|"
     r"kaufe\w*|buy|bought|konzert\w*|concert\w*|ticket\w*|licht\w*|lampe\w*|lights?|"
-    r"gespeichert|stored)\b",
+    r"gespeichert|stored|singen|singing|gesang|klonen|cloning|clone)\b",
     re.I,
 )
 _TOPCOAT = re.compile(r"\btopcoat\b", re.I)
