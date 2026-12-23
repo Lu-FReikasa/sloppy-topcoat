@@ -60,8 +60,8 @@
             "en": "Live",
             "de": "Live"
           },
-          "en": "Starts or ends a live talk in this chat; you may cut in, what is said is written here. It needs a chat that has begun and a node with live talk; if that is asleep, you are asked before it is woken.",
-          "de": "Beginnt oder beendet ein Live-Gespräch in diesem Chat; du darfst dazwischenreden, und das Gesagte steht danach hier. Es braucht einen Chat, der schon begonnen hat, und einen Node, der Live-Gespräche kann; schläft er, wirst du vor dem Wecken gefragt."
+          "en": "Starts or ends a live talk in this chat: the microphone stays open. What is said is written here. It needs a chat that has begun and a node with live talk; you are asked before it is woken from sleep.",
+          "de": "Beginnt oder beendet ein Live-Gespräch in diesem Chat: Das Mikrofon bleibt offen. Das Gesagte steht danach hier. Es braucht einen Chat, der schon begonnen hat, und einen Node, der Live-Gespräche kann; schläft er, wirst du vor dem Wecken gefragt."
         },
         {
           "key": "voice.live.wake",
