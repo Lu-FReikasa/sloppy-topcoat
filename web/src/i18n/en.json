@@ -1479,7 +1479,7 @@
     "incomplete": "Check incomplete, this is what it saw ({{evidence}} piece(s) of evidence below): {{message}}"
   },
   "agent": {
-    "back": "All tasks",
+    "back": "Overview",
     "status": {
       "queued": "queued",
       "running": "running",
@@ -2797,6 +2797,7 @@
     "context": "Quoted from the conversation",
     "withheld": "Kept back",
     "withheldNone": "Nothing was kept back.",
+    "review": "Review and send",
     "sendHint": "Sending sends exactly this request. The answer comes back as a summary on your Overview; it is not written into this conversation.",
     "send": "Send",
     "discard": "Discard",
