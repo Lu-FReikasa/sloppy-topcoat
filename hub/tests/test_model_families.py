@@ -21,6 +21,15 @@ from topcoat_hub.node_policy import AppRow, NodePolicy, PolicyError, parse_polic
         ("openai_gpt-oss-20b-MXFP4", "openai_gpt-oss-20b"),
         ("bge-m3-FP16", "bge-m3"),
         ("bge-m3.Q8_0", "bge-m3"),
+        ("Qwen3-30B-A3B.i1-Q4_K_M", "qwen3-30b-a3b"),
+        ("Qwen3-30B-A3B-i1-IQ3_XXS", "qwen3-30b-a3b"),
+        ("Qwen3-30B-A3B-Q4_K_M-imat", "qwen3-30b-a3b"),
+        ("Qwen3-30B-A3B-UD-TQ1_0", "qwen3-30b-a3b"),
+        ("Qwen3-30B-A3B-Q4_0_4_4", "qwen3-30b-a3b"),
+        ("Qwen3-30B-A3B-F32", "qwen3-30b-a3b"),
+        ("gpt-oss-20b-MXFP4_MOE", "gpt-oss-20b"),
+        ("nomic-embed-text-v1.5.f16", "nomic-embed-text-v1.5"),
+        ("Qwen3-30B-A3B-heretic-Q4_K_M", "qwen3-30b-a3b-heretic"),  # another model
         ("gemma-12b", "gemma-12b"),  # nothing to take away
     ],
 )
@@ -66,7 +75,10 @@ def test_a_row_names_a_file_by_its_family_a_pin_names_one_file() -> None:
 
 def view(name: str, models: dict[str, bool], **kw: Any) -> SimpleNamespace:
     return SimpleNamespace(
-        name=name, connected=True, models=models, **{"sizes_mb": {}, "speeds": {}, **kw}
+        name=name,
+        connected=True,
+        models=models,
+        **{"loading": set(), "sizes_mb": {}, "speeds": {}, **kw},
     )
 
 
@@ -82,9 +94,11 @@ VIEWS = [
 ]
 
 
-async def chain(models: tuple[str, ...], nodes: tuple[str, ...] = ()) -> list[tuple[str, str]]:
+async def chain(
+    models: tuple[str, ...], nodes: tuple[str, ...] = (), views: list[SimpleNamespace] = VIEWS
+) -> list[tuple[str, str]]:
     async def node_views(all_models: bool = False) -> list[SimpleNamespace]:
-        return VIEWS
+        return views
 
     gateway: Any = SimpleNamespace(
         policy=NodePolicy(applications={"dev": AppRow(models=models, nodes=nodes)}),
@@ -102,6 +116,19 @@ async def test_every_quantisation_serves_the_family_the_loaded_one_first() -> No
         ("node-nvidia", "Qwen4-35B-Q5_K_M"),  # measured there
         ("node-nvidia", "Qwen4-35B-Q4_K_M"),  # then the smallest
         ("node-nvidia", "Qwen4-35B-F16"),
+    ]
+
+
+async def test_a_file_that_is_loading_comes_before_a_faster_one_on_disk() -> None:
+    node = view(
+        "node-amd",
+        {"Qwen4-35B-Q4_K_M": False, "Qwen4-35B-Q8_0": False},
+        loading={"Qwen4-35B-Q8_0"},
+        speeds={"Qwen4-35B-Q4_K_M": 40.0},
+    )
+    assert await chain(("family:qwen4-35b",), views=[node]) == [
+        ("node-amd", "Qwen4-35B-Q8_0"),
+        ("node-amd", "Qwen4-35B-Q4_K_M"),
     ]
 
 

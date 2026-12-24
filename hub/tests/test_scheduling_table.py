@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
-from tests.fakenode import FakeNode
+from tests.fakenode import FakeNode, online_node
 from tests.test_model_selection_baseline import world as world  # the fixture, shared
 from topcoat_hub.job_log import set_job_context
 from topcoat_hub.model_resolver import Choice
@@ -289,3 +289,11 @@ def test_a_family_no_node_has_is_refused_by_its_name(
     put_table(client, {"dev": {"models": ["family:gone"], "nodes": ["node-laptop"]}})
     got = resolve(client, "answer", application="dev")
     assert (got.node, got.model) == ("node-laptop", "family:gone")
+
+
+def test_the_page_offers_no_family_of_an_embedding_model(client: TestClient, connect: Any) -> None:
+    online_node(client, connect, "node-amd", loaded=["bge-m3-Q8_0", "Qwen3-4B-Q8_0"])
+    [node] = client.get("/api/scheduling", headers=AUTH).json()["nodes"]
+    assert "bge-m3-Q8_0" in node["models"]
+    assert "family:qwen3-4b" in node["families"]
+    assert "family:bge-m3" not in node["families"]

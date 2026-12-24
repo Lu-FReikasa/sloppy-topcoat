@@ -252,10 +252,11 @@ class ModelResolver:
 
     async def _family_entries(self, wanted: str, nodes: list[str]) -> list[Entry]:
         """The quantisations of a family (D143) on each of ``nodes``, in the order of the nodes; of
-        several on one node the loaded one first, then the one measured fastest there, then the
-        smallest, which is the likeliest to fit. When no node has any, the family itself stands in
-        the list, so the refusal names what is missing instead of another model answering unasked,
-        as with a file nobody has."""
+        several on one node the loaded one first, then the one that is loading (never a second
+        load beside it), then the one measured fastest there, then the smallest, which is the
+        likeliest to fit. When no node has any, the family itself stands in the list, so the
+        refusal names what is missing instead of another model answering unasked, as with a file
+        nobody has."""
         views = {v.name: v for v in await self.gateway.node_views()}
         out: list[Entry] = []
         for node in nodes:
@@ -266,6 +267,7 @@ class ModelResolver:
             files.sort(
                 key=lambda m: (
                     not view.models[m],
+                    m not in view.loading,
                     -(view.speeds.get(m) or 0.0),
                     view.sizes_mb.get(m) or float("inf"),
                     m,
