@@ -434,4 +434,23 @@ describe("local and external repositories (D76)", () => {
     fireEvent.change(screen.getByLabelText("Modus"), { target: { value: "read" } });
     expect(screen.getByText(/keinen Weg zurück/)).toBeTruthy();
   });
+
+  it("changes the test command of a local repository on its card", async () => {
+    let template = "make-check";
+    const mock = mockFetch({
+      "GET /api/dev/repos": () =>
+        jsonResponse({ ...BOTH, repos: [BOTH.repos[0], { ...LOCAL, test_template: template }] }),
+      "PATCH /api/dev/repos/l1": () => {
+        template = "none";
+        return jsonResponse(LOCAL);
+      },
+    });
+    render(<DevRepos api={api(mock)} />);
+    const card = await screen.findByTestId("local-repo");
+    const choice = within(card).getByLabelText("Testbefehl") as HTMLSelectElement;
+    expect(choice.value).toBe("make-check");
+    fireEvent.change(choice, { target: { value: "none" } });
+    await waitFor(() => expect(choice.value).toBe("none"));
+    expect(mock.calls.find((c) => c.method === "PATCH")?.body).toEqual({ test_template: "none" });
+  });
 });

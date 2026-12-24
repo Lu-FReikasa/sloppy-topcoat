@@ -7,6 +7,8 @@ import { askConfirm } from "./askConfirm";
 interface CardProps {
   api: ApiClient;
   repo: DevRepo;
+  /** the test commands to choose from */
+  templates: string[];
   /** every repository of the person: the external ones it may be connected to */
   all: DevRepo[];
   onChanged: () => void;
@@ -28,6 +30,7 @@ function pullNote(r: Record<string, unknown>): string {
 export function LocalRepoCard({
   api,
   repo,
+  templates,
   all,
   onChanged,
   onError,
@@ -160,6 +163,15 @@ export function LocalRepoCard({
     }
   }
 
+  async function setTemplate(name: string) {
+    try {
+      await api.editDevRepo(repo.id, { test_template: name });
+      onChanged();
+    } catch (err) {
+      onError(err);
+    }
+  }
+
   return (
     <li className="repo-card repo-local" data-testid="local-repo">
       <div className="repo-head">
@@ -184,9 +196,17 @@ export function LocalRepoCard({
         <div>
           <dt>{t("repos.template")}</dt>
           <dd>
-            {t(`repos.template${repo.test_template ?? "none"}`, {
-              defaultValue: repo.test_template ?? "none",
-            })}
+            <select
+              aria-label={t("repos.template")}
+              value={repo.test_template ?? "none"}
+              onChange={(e) => void setTemplate(e.target.value)}
+            >
+              {templates.map((m) => (
+                <option key={m} value={m}>
+                  {t(`repos.template${m}`, { defaultValue: m })}
+                </option>
+              ))}
+            </select>
           </dd>
         </div>
         <div>
