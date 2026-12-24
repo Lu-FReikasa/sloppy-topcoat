@@ -69,8 +69,8 @@
             "en": "Publish to {{name}}",
             "de": "Nach {{name}} veröffentlichen"
           },
-          "en": "Pushes this branch, the default branch too, to the connected repository after a question. Refused if the branch there has commits that are missing here. The access token needs write access.",
-          "de": "Pusht diesen Branch, auch den Standard-Branch, nach einer Rückfrage in das verbundene Repository. Das wird abgelehnt, wenn der Branch dort Commits hat, die hier fehlen. Das Zugriffstoken braucht Schreibrecht."
+          "en": "Pushes this branch to the connected repository. The question says when it holds work of a run that read your screen or a released folder. Refused if commits there are missing here. Needs write access.",
+          "de": "Pusht diesen Branch, auch den Standard-Branch, nach einer Rückfrage in das verbundene Repository. Das wird abgelehnt, wenn der Branch dort Commits hat, die hier fehlen. Das Zugriffstoken braucht Schreibrecht. Die Rückfrage sagt es, wenn in dem Branch Arbeit eines Laufs steckt, der deinen Bildschirm oder einen freigegebenen Ordner gelesen hat."
         },
         {
           "key": "repos.newBranch",
