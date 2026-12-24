@@ -16,6 +16,7 @@ class SchedulingNode(Answer):
     kind: str
     loaded: list[str]
     models: list[str]
+    families: list[str]
 
 
 class PolicyChange(Answer):

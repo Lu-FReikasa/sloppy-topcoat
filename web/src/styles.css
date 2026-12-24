@@ -3953,6 +3953,11 @@ pre.diff {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* a long model name among the choices must not push the fields out of the card on a phone */
+.scheduling .row-actions,
+.scheduling .row-actions select {
+  max-width: 100%;
+}
 
 /* the diff between two versions of a report */
 .report-diff {
