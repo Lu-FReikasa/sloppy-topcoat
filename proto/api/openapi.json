@@ -49346,6 +49346,29 @@
     "summary": "Status"
    }
   },
+  "/api/voice/names": {
+   "get": {
+    "description": "The names of the voices the nodes speak with, to pick one from: for everybody, and nothing\nelse of a node (the list of nodes is an admin's).",
+    "operationId": "names_api_voice_names_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "type": "string"
+         },
+         "title": "Response Names Api Voice Names Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Names"
+   }
+  },
   "/api/wiki/ablage/{kind}/{doc_id}": {
    "get": {
     "description": "What \"take into the wiki\" would do with a document of the Ablage: the folder of the\napplication that made it, a new page or the next version. Changes nothing.",

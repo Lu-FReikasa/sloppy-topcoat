@@ -395,18 +395,26 @@ describe("InstructionsPage", () => {
   });
 
   it("suggests the voices of the nodes in the persona form", async () => {
-    setup(core(), {
-      "GET /api/nodes": [
-        { id: "a", name: "node-a", voice: { speak: { installed: true, voices: ["piper-one", "pokka-de"] } } },
-        { id: "b", name: "node-b", voice: { speak: { installed: true, voices: ["pokka-de"] } } },
-        { id: "c", name: "node-c", voice: null },
-      ],
-    });
+    setup(core(), { "GET /api/voice/names": ["piper-one", "pokka-de"] });
     fireEvent.click(await screen.findByRole("button", { name: "Neue Persona aus Bausteinen" }));
     await waitFor(() => {
       const names = [...document.querySelectorAll("#persona-voices option")].map((o) => o.getAttribute("value"));
       expect(names).toEqual(["piper-one", "pokka-de"]);
     });
+  });
+
+  it("asks before a persona is removed, and names the system prompt that goes with one", async () => {
+    const own = persona({ id: "own", key: "legacy", name: "Eigener Text", components: { free_text: "Kurz." } });
+    const mock = setup(core(), { "DELETE /api/personas/own": null }, library({ own: [own] }));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const card = (await screen.findAllByTestId("persona-card")).at(-1)!;
+    const gone = () => mock.calls.filter((c) => c.method === "DELETE");
+    fireEvent.click(within(card).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => expect(confirm.mock.calls[0]?.[0]).toContain("Dein System-Prompt wird damit gelöscht"));
+    expect(gone()).toHaveLength(0);
+    confirm.mockReturnValue(true);
+    fireEvent.click(within(card).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => expect(gone()).toHaveLength(1));
   });
 
   it("builds a personal persona from blocks", async () => {

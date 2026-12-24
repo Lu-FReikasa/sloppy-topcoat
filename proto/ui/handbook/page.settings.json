@@ -360,8 +360,8 @@
             "en": "Who reads aloud and speaks in a live talk",
             "de": "Wer vorliest und im Live-Gespräch spricht"
           },
-          "en": "The voice that speaks to you, from the next spoken answer on. A persona with a voice of its own speaks with that one. Only admins see the voices of the nodes in the list.",
-          "de": "Die Stimme, die zu dir spricht, ab der nächsten gesprochenen Antwort. Eine Persona mit eigener Stimme spricht mit dieser. Die Stimmen der Nodes sehen nur Admins in der Liste."
+          "en": "The voice that speaks to you, from the next spoken answer on. A persona with a voice of its own speaks with that one. The list names the voices of all nodes.",
+          "de": "Die Stimme, die zu dir spricht, ab der nächsten gesprochenen Antwort. Eine Persona mit eigener Stimme spricht mit dieser. Die Liste nennt die Stimmen aller Nodes."
         },
         {
           "key": "voiceChoice.listen",
@@ -369,8 +369,8 @@
             "en": "Listen",
             "de": "Probe hören"
           },
-          "en": "Says one sentence aloud. If your persona for new conversations has a voice of its own, you hear that one, not the one chosen here.",
-          "de": "Spricht einen Satz vor. Hat deine Persona für neue Chats eine eigene Stimme, hörst du diese und nicht die hier gewählte."
+          "en": "Says one sentence aloud in the voice chosen here, also when your persona has a voice of its own.",
+          "de": "Spricht einen Satz in der hier gewählten Stimme vor, auch wenn deine Persona eine eigene hat."
         },
         {
           "key": "settings.address",
@@ -378,14 +378,14 @@
             "en": "Form of address",
             "de": "Anrede"
           },
-          "en": "Whether German answers say \"du\" or \"Sie\". It counts only with the persona \"Your own text\". Every other one brings its own form of address, also the one used with \"None\".",
-          "de": "Ob deutsche Antworten „du“ oder „Sie“ sagen. Das gilt nur mit der Persona „Eigener Text“. Jede andere bringt ihre eigene Anrede mit, auch die, die bei „Keine“ gilt."
+          "en": "Whether German answers say \"du\" or \"Sie\". It counts only with the persona \"Your own text\". Every other one brings its own form of address, also the application's own.",
+          "de": "Ob deutsche Antworten „du“ oder „Sie“ sagen. Das gilt nur mit der Persona „Eigener Text“. Jede andere bringt ihre eigene Anrede mit, auch die der Anwendung."
         },
         {
           "key": "quality.defaultLabel",
           "label": {
-            "en": "Quality of new conversations",
-            "de": "Qualität neuer Chats"
+            "en": "Quality of your conversations",
+            "de": "Qualität deiner Chats"
           },
           "en": "How much effort goes into an answer: \"Fast\" makes few tool calls, \"Thorough\" has a model check the answer again. It counts in every conversation, old ones too, that has no choice of its own.",
           "de": "Wie viel Aufwand in einer Antwort steckt: „Schnell“ macht wenige Werkzeugaufrufe, „Gründlich“ lässt ein Modell die Antwort noch einmal prüfen. Das gilt in jedem Chat ohne eigene Wahl, auch in älteren."
@@ -393,8 +393,8 @@
         {
           "key": "internet.defaultLabel",
           "label": {
-            "en": "Internet is on in new conversations",
-            "de": "Internet ist in neuen Chats eingeschaltet"
+            "en": "Internet is on in your conversations",
+            "de": "Internet ist in deinen Chats eingeschaltet"
           },
           "en": "Conversations may search the web and read public pages. Each one can switch it for itself; it counts for all that never did, older ones too.",
           "de": "Chats dürfen im Web suchen und öffentliche Seiten lesen. Jeder Chat kann das für sich umschalten; es gilt für alle, die das nie getan haben, auch für ältere."
@@ -438,8 +438,8 @@
             "en": "Persona for new conversations",
             "de": "Persona für neue Chats"
           },
-          "en": "The persona new conversations start with; existing ones keep theirs. With \"None\", each application uses the persona that belongs to it.",
-          "de": "Die Persona, mit der neue Chats beginnen; bestehende behalten ihre. Bei „Keine“ nimmt jede Anwendung die Persona, die zu ihr gehört."
+          "en": "The persona new conversations start with; existing ones keep theirs. With \"The application's own\", each application uses the persona that belongs to it.",
+          "de": "Die Persona, mit der neue Chats beginnen; bestehende behalten ihre. Bei „Die der Anwendung“ nimmt jede Anwendung die Persona, die zu ihr gehört."
         },
         {
           "key": "persona.useDefault",
@@ -483,8 +483,8 @@
             "en": "Text",
             "de": "Text"
           },
-          "en": "The whole persona as one text, only for one without blocks. If it is \"Your own text\", change the system prompt instead: saving the settings puts that text back.",
-          "de": "Die ganze Persona als ein Text, nur bei einer ohne Bausteine. Ist es „Eigener Text“, ändere stattdessen den System-Prompt: Beim Speichern der Einstellungen kommt dessen Text zurück."
+          "en": "The whole persona as one text, only for one without blocks. In \"Your own text\" it is your system prompt: a change here changes it there too.",
+          "de": "Die ganze Persona als ein Text, nur bei einer ohne Bausteine. Bei „Eigener Text“ ist es dein System-Prompt: Eine Änderung hier gilt auch dort."
         },
         {
           "key": "persona.editor.roleDe",
@@ -582,8 +582,8 @@
             "en": "Voice",
             "de": "Stimme"
           },
-          "en": "The voice that reads this persona's answers aloud when you talk with the assistant. For admins the field suggests the voices of the nodes. Empty, the voice you chose under \"Voice\" speaks.",
-          "de": "Die Stimme, die Antworten dieser Persona vorliest, wenn du mit dem Assistenten sprichst. Admins schlägt das Feld die Stimmen der Nodes vor. Leer spricht die Stimme, die du unter „Stimme“ gewählt hast."
+          "en": "The voice that reads this persona's answers aloud when you talk with the assistant. The field suggests the voices of the nodes. Empty, the voice you chose under \"Voice\" speaks.",
+          "de": "Die Stimme, die Antworten dieser Persona vorliest, wenn du mit dem Assistenten sprichst. Das Feld schlägt die Stimmen der Nodes vor. Leer spricht die Stimme, die du unter „Stimme“ gewählt hast."
         }
       ]
     },
@@ -637,15 +637,6 @@
           },
           "en": "Closes the questionnaire without saving anything. It does not open by itself again; you start it under Settings, Assistant.",
           "de": "Schließt den Fragebogen, ohne etwas zu speichern. Er öffnet sich nicht noch einmal von selbst; du startest ihn unter Einstellungen, Assistent."
-        },
-        {
-          "key": "persona.wizard.skip",
-          "label": {
-            "en": "Skip",
-            "de": "Überspringen"
-          },
-          "en": "Does the same as \"Later\": closes the questionnaire without saving anything.",
-          "de": "Tut dasselbe wie „Später“: schließt den Fragebogen, ohne etwas zu speichern."
         }
       ]
     },
@@ -740,8 +731,8 @@
             "en": "Remove",
             "de": "Entfernen"
           },
-          "en": "Removes the entry or persona at once, without a question. A persona cannot be brought back (only \"Your own text\" returns with your system prompt); its conversations go on without it.",
-          "de": "Entfernt den Eintrag oder die Persona sofort und ohne Rückfrage. Eine Persona lässt sich nicht zurückholen (nur „Eigener Text“ kommt mit deinem System-Prompt wieder); ihre Chats laufen ohne sie weiter."
+          "en": "Removes an entry at once. For a persona it asks first: it cannot be brought back, its conversations go on without it, and with \"Your own text\" your system prompt goes too.",
+          "de": "Entfernt einen Eintrag sofort. Bei einer Persona wird erst gefragt: Sie lässt sich nicht zurückholen, ihre Chats laufen ohne sie weiter, und mit „Eigener Text“ verschwindet auch dein System-Prompt."
         },
         {
           "key": "instructions.undo",

@@ -25,7 +25,7 @@ from topcoat_hub.api.persona_answers import (
 )
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.chat_store import ChatStore
-from topcoat_hub.models import Conversation, User
+from topcoat_hub.models import Conversation, Persona, User
 from topcoat_hub.personas import PersonaError, PersonaStore
 from topcoat_hub.services import services
 
@@ -240,6 +240,17 @@ async def create(
     return personas.view(persona, await _language(db, user))
 
 
+async def _write_through(store: PersonaStore, persona: Persona) -> None:
+    """The persona "Eigener Text" is the system prompt of the chat settings: what changes here is
+    written back there, or the next save of any chat setting would bring the old text back."""
+    settings = await store.settings()
+    if persona.key != personas.LEGACY_KEY or persona.scope != "user" or settings is None:
+        return
+    text = persona.components.get("free_text") if persona.status == "active" else None
+    settings.system_prompt = text or None
+    await store.db.flush()
+
+
 @router.put("/{persona_id}", response_model=PersonaOut)
 async def update(
     persona_id: uuid.UUID, body: PersonaUpdate, db: Db, user: CurrentUser = Depends(api_user)
@@ -254,6 +265,8 @@ async def update(
         persona = await store.update(persona_id, **kwargs)
     except PersonaError as exc:
         raise _refused(exc) from exc
+    if body.components is not None:
+        await _write_through(store, persona)
     await db.commit()
     return personas.view(persona, await _language(db, user))
 
@@ -262,9 +275,10 @@ async def update(
 async def archive(persona_id: uuid.UUID, db: Db, user: CurrentUser = Depends(api_user)) -> None:
     store = PersonaStore(db, user.uuid, _is_admin(user))
     try:
-        await store.archive(persona_id)
+        persona = await store.archive(persona_id)
     except PersonaError as exc:
         raise _refused(exc) from exc
+    await _write_through(store, persona)
     settings = await store.settings()
     if settings is not None and settings.persona_id == persona_id:
         await store.select_default(None)

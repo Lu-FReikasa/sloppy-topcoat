@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
+import { announceInstructionsChange, onInstructionsChange } from "../instructions/personaUi";
 import { describeError, toActionError } from "../errors";
 import type { ChatSettings as Settings, Quality } from "../types";
 
@@ -21,12 +22,14 @@ interface Props {
 
 type Personal = Settings["user"];
 
-/** The whole personal record the hub stores; a section changes only its own fields, the others
- *  stay as they were *saved* (an unsaved edit in another section is never persisted by accident). */
-function personalBody(saved: Personal, changes: Partial<Personal>): Personal {
+/** The hub stores the personal record as a whole; a section changes only the fields edited in it.
+ *  The others go back as they are stored *now*: read again, so neither an unsaved edit of another
+ *  section nor a value this page read long ago is written over them. */
+async function savePersonal(api: ApiClient, changes: Partial<Personal>): Promise<Settings> {
+  const stored = (await api.chatSettings()).user;
   // persona_id is read-only here (the personas page changes it): the hub refuses it in this body
-  const { persona_id: _persona, ...rest } = { ...saved, ...changes };
-  return rest;
+  const { persona_id: _persona, ...rest } = { ...stored, ...changes };
+  return api.putChatSettings(rest);
 }
 
 interface SectionProps {
@@ -113,7 +116,10 @@ export function ChatSettings({ api, part }: Props) {
   );
 
   useEffect(() => {
-    api.chatSettings().then(setSettings, fail);
+    const read = () => void api.chatSettings().then(setSettings, fail);
+    read();
+    // the persona "Your own text" is the system prompt, and the questionnaire sets the address
+    return onInstructionsChange(read);
   }, [api, fail]);
 
   if (part === "chatlist") return <ChatListCard />;
@@ -174,16 +180,27 @@ function useSave(onSaved: (s: Settings) => void) {
   return { error, justSaved, run, edited: () => setJustSaved(false) };
 }
 
+interface ChatDraft {
+  address?: "du" | "sie";
+  quality?: Quality;
+  internet?: boolean;
+  prompt?: string;
+  temperature?: string;
+}
+
 function ChatSection({ api, settings, onSaved }: SectionState) {
   const { t } = useTranslation();
   const saved = settings.user;
-  const [address, setAddress] = useState<"du" | "sie">(saved.address);
-  const [quality, setQuality] = useState<Quality>(saved.quality ?? "balanced");
-  const [internet, setInternet] = useState(saved.internet ?? true);
-  const [prompt, setPrompt] = useState(saved.system_prompt ?? "");
-  const [temperature, setTemperature] = useState(
-    saved.temperature === null ? "" : String(saved.temperature),
-  );
+  // only what was edited here: the other fields follow what is stored, also when it changes elsewhere
+  const [draft, setDraft] = useState<ChatDraft>({});
+  const { address, quality, internet, prompt, temperature } = {
+    address: saved.address,
+    quality: saved.quality ?? "balanced",
+    internet: saved.internet ?? true,
+    prompt: saved.system_prompt ?? "",
+    temperature: saved.temperature === null ? "" : String(saved.temperature),
+    ...draft,
+  };
   const { error, justSaved, run, edited } = useSave(onSaved);
 
   const temperatureValue =
@@ -193,18 +210,24 @@ function ChatSection({ api, settings, onSaved }: SectionState) {
     (Number.isFinite(temperatureValue) &&
       temperatureValue >= 0 &&
       temperatureValue <= 2);
-  const dirty =
-    address !== saved.address ||
-    quality !== (saved.quality ?? "balanced") ||
-    internet !== (saved.internet ?? true) ||
-    (prompt.trim() || null) !== saved.system_prompt ||
-    temperatureValue !== saved.temperature;
-  const change =
-    <T,>(set: (v: T) => void) =>
-    (v: T) => {
-      edited();
-      set(v);
-    };
+  const promptValue = prompt.trim() || null;
+  const changes: Partial<Personal> = {
+    ...(address !== saved.address ? { address } : {}),
+    ...(quality !== (saved.quality ?? "balanced") ? { quality } : {}),
+    ...(internet !== (saved.internet ?? true) ? { internet } : {}),
+    ...(promptValue !== saved.system_prompt ? { system_prompt: promptValue } : {}),
+    ...(temperatureValue !== saved.temperature ? { temperature: temperatureValue } : {}),
+  };
+  const change = (edit: ChatDraft) => {
+    edited();
+    setDraft((d) => ({ ...d, ...edit }));
+  };
+  const save = async () => {
+    const stored = await savePersonal(api, changes);
+    setDraft((d) => (d === draft ? {} : d)); // what was typed meanwhile stays
+    announceInstructionsChange(); // the persona "Your own text" follows the system prompt
+    return stored;
+  };
 
   return (
     <SettingsSection
@@ -212,29 +235,17 @@ function ChatSection({ api, settings, onSaved }: SectionState) {
       title={t("settings.chatSection")}
       scope="personal"
       hint={t("settings.chatHint")}
-      dirty={dirty}
+      dirty={Object.keys(changes).length > 0}
       valid={valid}
       justSaved={justSaved}
       error={error}
-      onSave={() =>
-        void run(() =>
-          api.putChatSettings(
-            personalBody(saved, {
-              address,
-              quality,
-              internet,
-              system_prompt: prompt.trim() || null,
-              temperature: temperatureValue,
-            }),
-          ),
-        )
-      }
+      onSave={() => void run(save)}
     >
       <label data-setting="assistant-address">
         <span>{t("settings.address")}</span>
         <select
           value={address}
-          onChange={(e) => change(setAddress)(e.target.value as "du" | "sie")}
+          onChange={(e) => change({ address: e.target.value as "du" | "sie" })}
         >
           <option value="du">{t("settings.addressDu")}</option>
           <option value="sie">{t("settings.addressSie")}</option>
@@ -245,7 +256,7 @@ function ChatSection({ api, settings, onSaved }: SectionState) {
         <span>{t("quality.defaultLabel")}</span>
         <select
           value={quality}
-          onChange={(e) => change(setQuality)(e.target.value as Quality)}
+          onChange={(e) => change({ quality: e.target.value as Quality })}
         >
           {(["fast", "balanced", "thorough"] as const).map((q) => (
             <option key={q} value={q}>
@@ -259,7 +270,7 @@ function ChatSection({ api, settings, onSaved }: SectionState) {
         <input
           type="checkbox"
           checked={internet}
-          onChange={(e) => change(setInternet)(e.target.checked)}
+          onChange={(e) => change({ internet: e.target.checked })}
         />
         <span>{t("internet.defaultLabel")}</span>
       </label>
@@ -274,7 +285,7 @@ function ChatSection({ api, settings, onSaved }: SectionState) {
             rows={6}
             maxLength={4000}
             value={prompt}
-            onChange={(e) => change(setPrompt)(e.target.value)}
+            onChange={(e) => change({ prompt: e.target.value })}
           />
         </label>
         <p className="muted small">{t("settings.systemPromptHint")}</p>
@@ -285,7 +296,7 @@ function ChatSection({ api, settings, onSaved }: SectionState) {
             value={temperature}
             placeholder={t("settings.temperatureDefault")}
             aria-invalid={!valid}
-            onChange={(e) => change(setTemperature)(e.target.value)}
+            onChange={(e) => change({ temperature: e.target.value })}
           />
         </label>
         {!valid && (
@@ -314,9 +325,7 @@ function MemorySection({ api, settings, onSaved }: SectionState) {
       justSaved={justSaved}
       error={error}
       onSave={() =>
-        void run(() =>
-          api.putChatSettings(personalBody(saved, { memory_enabled: enabled })),
-        )
+        void run(() => savePersonal(api, { memory_enabled: enabled }))
       }
     >
       <label className="check">

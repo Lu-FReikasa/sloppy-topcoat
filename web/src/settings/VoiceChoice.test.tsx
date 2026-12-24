@@ -6,12 +6,10 @@ import type { VoiceDeps } from "../voice/controller";
 import { VoiceDepsContext } from "../voice/usePushToTalk";
 import { VoiceChoice } from "./VoiceChoice";
 
-const node = (voices: string[]) => ({ voice: { speak: { installed: true, voices } } });
-
 function setup(voice: string) {
   let kept = voice;
   const m = mockFetch({
-    "GET /api/nodes": [node(["de_DE-thorsten-medium", "pokka-de"]), node(["pokka-de"]), {}],
+    "GET /api/voice/names": ["de_DE-thorsten-medium", "pokka-de"],
     "GET /api/ui/prefs": () => new Response(JSON.stringify({ voice: kept })),
     "PUT /api/ui/prefs": (init: RequestInit | undefined) => {
       kept = (JSON.parse(String(init?.body)) as { voice: string }).voice;
@@ -34,7 +32,7 @@ function setup(voice: string) {
 const box = () => screen.getByRole<HTMLSelectElement>("combobox");
 
 describe("the voice of the spoken answers", () => {
-  it("offers each voice of the nodes once and keeps the choice at once", async () => {
+  it("offers the voices of the nodes and keeps the choice at once", async () => {
     setup("");
     await screen.findByRole("option", { name: "pokka-de" });
     expect(box().value).toBe("");
@@ -50,6 +48,8 @@ describe("the voice of the spoken answers", () => {
     expect(speak).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Probe hören" }));
     await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    // the voice chosen here, not the one the persona would bring
+    expect(speak.mock.calls[0]?.[1]).toEqual({ voice: "gone-voice" });
     await waitFor(() => expect(box().disabled).toBe(false));
   });
 });

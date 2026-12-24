@@ -70,6 +70,7 @@ def voice_node(
     transcript: str = "wie spät ist es",
     dialogue: bool = False,
     caps: list[dict[str, Any]] | None = None,
+    voice: dict[str, Any] | None = None,
 ) -> FakeNode:
     node_id, key = pair(client, "node-voice", role="tools")
     node = connect(node_id, key)
@@ -77,6 +78,8 @@ def voice_node(
     inv["capabilities"] += (caps or VOICE_CAPS) + ([DIALOGUE_CAP] if dialogue else [])
     wired = {"name": "eth0", "mac": "02:00:00:00:00:07", "kind": "ethernet"}
     inv.setdefault("hardware", {})["network"] = [wired]  # the hub can wake it
+    if voice is not None:
+        inv["voice"] = voice
     node.inventory = inv
     node.capability_answers["voice.transcribe"] = {"text": f" {transcript} ", "language": "de"}
 
@@ -563,6 +566,41 @@ def test_the_persons_own_choice_speaks_where_the_persona_has_no_voice(
             ws.receive_json()
             spoken.append(node.capability_calls[-1]["input"].get("voice"))
     assert spoken == ["de_DE-thorsten", "pokka-de"]
+
+
+def test_a_voice_asked_for_speaks_instead_of_the_personas(client: TestClient, connect: Any) -> None:
+    node = voice_node(client, connect)
+    persona = client.post(
+        "/api/personas",
+        headers=AUTH,
+        json={"name": "Eigen", "components": {"free_text": "Du sprichst kurz."}},
+    ).json()["id"]
+    client.put(f"/api/personas/{persona}", headers=AUTH, json={"voice": "pokka-de"})
+    client.put("/api/personas/default", headers=AUTH, json={"persona_id": persona})
+    spoken = []
+    with opened(client) as ws:
+        ws.receive_json()
+        for asked in ({}, {"voice": "tinyvoca-f01"}, {"voice": ""}):
+            ws.send_text(json.dumps({"type": "speak", "id": "s", "text": "Hallo.", **asked}))
+            ws.receive_json()
+            ws.receive_bytes()
+            ws.receive_json()
+            spoken.append(node.capability_calls[-1]["input"].get("voice"))
+        for wrong in ("../etc", 7):
+            ws.send_text(json.dumps({"type": "speak", "id": "x", "text": "Hallo.", "voice": wrong}))
+            assert ws.receive_json()["code"] == "invalid_input"
+    assert spoken == ["pokka-de", "tinyvoca-f01", None]
+
+
+def test_everybody_sees_the_names_of_the_voices_and_nothing_else_of_a_node(
+    client: TestClient, connect: Any, clean_db: str
+) -> None:
+    _id, user = make_user(clean_db, "user-b")
+    assert client.get("/api/voice/names", headers=user).json() == []
+    voices = ["pokka-de", "de_DE-thorsten"]
+    voice_node(client, connect, voice={"speak": {"installed": True, "voices": voices}})
+    assert client.get("/api/voice/names", headers=user).json() == ["de_DE-thorsten", "pokka-de"]
+    assert client.get("/api/voice/names").status_code == 401
 
 
 def test_a_voice_changed_while_the_socket_is_open_speaks_the_next_answer(
