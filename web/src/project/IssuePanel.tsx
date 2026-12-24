@@ -330,7 +330,12 @@ export function IssuePanel({
               <button
                 type="button"
                 disabled={busy || running}
-                onClick={() => void act(() => api.confirmIssue(task.id, { works: false, feedback: notWorking.trim() }))}
+                onClick={() =>
+                  void act(async () => {
+                    await api.confirmIssue(task.id, { works: false, feedback: notWorking.trim() });
+                    setNotWorking("");
+                  })
+                }
               >
                 {t("issues.notWorks")}
               </button>

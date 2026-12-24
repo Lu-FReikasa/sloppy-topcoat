@@ -501,8 +501,8 @@
             "en": "Status",
             "de": "Status"
           },
-          "en": "Changes the status at once, without \"Save\". Save other changes first, or they are lost. A repeating task set to \"Done\" here does not come back; tick it or use \"Mark done\" for that.",
-          "de": "Ändert den Status sofort, ohne „Speichern“. Speichere andere Änderungen vorher, sonst gehen sie verloren. Eine Aufgabe mit Wiederholung kommt nicht wieder, wenn du hier „Erledigt“ wählst; hake sie dafür ab oder nimm „Als erledigt markieren“."
+          "en": "Changes the status at once, without \"Save\"; what you typed in the other fields stays. \"Done\" on a repeating task is the same as \"Mark done\": it comes back as open.",
+          "de": "Ändert den Status sofort, ohne „Speichern“; was du in den anderen Feldern eingegeben hast, bleibt stehen. „Erledigt“ bei einer Aufgabe mit Wiederholung ist dasselbe wie „Als erledigt markieren“: Sie kommt wieder."
         },
         {
           "key": "project.save",
@@ -510,8 +510,17 @@
             "en": "Save",
             "de": "Speichern"
           },
-          "en": "Saves the fields above the button. If the entry changed in the meantime, nothing is saved and the page shows the newer version.",
-          "de": "Speichert die Felder über dem Knopf. Hat sich der Eintrag inzwischen geändert, wird nichts gespeichert, und die Seite zeigt die neuere Fassung."
+          "en": "Saves the fields above the button. If the entry changed in the meantime, nothing is saved: what you typed stays, the other fields show the newer version, and you press it again.",
+          "de": "Speichert die Felder über dem Knopf. Hat sich der Eintrag inzwischen geändert, wird nichts gespeichert: Deine Eingaben bleiben, die übrigen Felder zeigen die neuere Fassung, und du drückst noch einmal."
+        },
+        {
+          "key": "project.takeStored",
+          "label": {
+            "en": "Take the newer version",
+            "de": "Neuere Fassung übernehmen"
+          },
+          "en": "Shown when a field you edited was changed elsewhere too: drops your text in those fields and shows the newer version. Your other changes stay.",
+          "de": "Steht da, wenn ein Feld, das du bearbeitet hast, auch anderswo geändert wurde: verwirft deine Eingaben in diesen Feldern und zeigt die neuere Fassung. Deine übrigen Änderungen bleiben."
         },
         {
           "key": "project.addLabel",
@@ -648,22 +657,13 @@
           "de": "Macht die Aufgabe zu einem Meilenstein; im Gantt steht dann eine Raute statt eines Balkens. Dafür braucht sie eine Fälligkeit oder ein Ende."
         },
         {
-          "key": "project.favorite",
-          "label": {
-            "en": "Favorite",
-            "de": "Favorit"
-          },
-          "en": "Marks the task as a favorite. No list or view shows the mark or sorts by it yet.",
-          "de": "Kennzeichnet die Aufgabe als Favorit. Bisher zeigt keine Liste oder Ansicht das an oder sortiert danach."
-        },
-        {
           "key": "project.repeat",
           "label": {
             "en": "Repeat",
             "de": "Wiederholung"
           },
-          "en": "Whether the task comes back once you tick it or use \"Mark done\", and in which unit: minutes to years. It counts once you press \"Save\".",
-          "de": "Ob die Aufgabe nach dem Abhaken oder „Als erledigt markieren“ wiederkommt, und in welcher Einheit: Minuten bis Jahre. Es gilt, sobald du „Speichern“ drückst."
+          "en": "Whether the task comes back once it is done, and in which unit: minutes to years. It counts once you press \"Save\".",
+          "de": "Ob die Aufgabe wiederkommt, sobald sie erledigt ist, und in welcher Einheit: Minuten bis Jahre. Es gilt, sobald du „Speichern“ drückst."
         },
         {
           "key": "project.repeatEvery",
@@ -733,8 +733,8 @@
             "en": "Kind",
             "de": "Art"
           },
-          "en": "How this entry hangs together with the other: it waits for it, comes before it, is related, a duplicate, a copy, or replaces it. Some only fit two tasks or two reports.",
-          "de": "Wie dieser Eintrag mit dem anderen zusammenhängt: Er wartet auf ihn, kommt davor, hängt mit ihm zusammen, ist ein Duplikat, eine Kopie oder ersetzt ihn. Manche passen nur zwischen zwei Aufgaben oder zwei Berichten."
+          "en": "How this entry hangs together with the other: it waits for it, comes before it, is related, a duplicate or a copy. Waiting and coming before only fit two tasks.",
+          "de": "Wie dieser Eintrag mit dem anderen zusammenhängt: Er wartet auf ihn, kommt davor, hängt mit ihm zusammen, ist ein Duplikat oder eine Kopie. Warten und Davorkommen gibt es nur zwischen zwei Aufgaben."
         },
         {
           "key": "project.relationSearch",
@@ -769,8 +769,8 @@
             "en": "From version",
             "de": "Von Version"
           },
-          "en": "The older of the two versions to compare. It is also the one that \"Restore this version\" brings back.",
-          "de": "Die ältere der beiden Fassungen, die du vergleichst. Sie ist auch die, die „Diese Version wiederherstellen“ zurückholt."
+          "en": "The older of the two versions to compare.",
+          "de": "Die ältere der beiden Fassungen, die du vergleichst."
         },
         {
           "key": "project.historyTo",
@@ -778,8 +778,8 @@
             "en": "To version",
             "de": "Bis Version"
           },
-          "en": "The newer of the two versions to compare.",
-          "de": "Die neuere der beiden Fassungen, die du vergleichst."
+          "en": "The newer of the two versions to compare. It is also the one that \"Restore version …\" brings back.",
+          "de": "Die neuere der beiden Fassungen, die du vergleichst. Sie ist auch die, die „Version … wiederherstellen“ zurückholt."
         },
         {
           "key": "project.showChanges",
@@ -793,11 +793,11 @@
         {
           "key": "project.restoreVersion",
           "label": {
-            "en": "Restore this version",
-            "de": "Diese Version wiederherstellen"
+            "en": "Restore version {{rev}}",
+            "de": "Version {{rev}} wiederherstellen"
           },
-          "en": "Brings back title and text of the version chosen under \"From version\", as a new version. Status, dates and labels stay as they are now.",
-          "de": "Holt Titel und Text der unter „Von Version“ gewählten Fassung als neue Fassung zurück. Status, Termine und Labels bleiben, wie sie jetzt sind."
+          "en": "Brings back title and text of the version chosen under \"To version\", as a new version. Status, dates and labels stay as they are now. For the current version there is nothing to restore.",
+          "de": "Holt Titel und Text der unter „Bis Version“ gewählten Fassung als neue Fassung zurück. Status, Termine und Labels bleiben, wie sie jetzt sind. Bei der aktuellen Fassung gibt es nichts zurückzuholen."
         }
       ]
     },

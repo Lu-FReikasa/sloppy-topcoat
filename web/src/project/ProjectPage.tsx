@@ -14,7 +14,7 @@ import { TemplatesPage } from "./TemplatesPage";
 import { TrashPage } from "./TrashPage";
 import { TodayView } from "./TodayView";
 import { browserZone, formatDue } from "./time";
-import type { ProjectNode } from "./types";
+import type { ProjectNode, ProjectTaskStatus } from "./types";
 import "./project.css";
 import { useScrollportHeight } from "./scrollport";
 import { useProjectDetail } from "./useProjectDetail";
@@ -185,17 +185,34 @@ export function ProjectPage({
     }
   };
 
-  const complete = async (node: ProjectNode) => {
+  const complete = async (node: ProjectNode, beside?: string) => {
     await write(async () => {
       const done = await api.completeProjectNode(node.id, node.revision);
-      setMessage(
-        done.reopened
-          ? t("project.reopened", {
-              when: formatDue(done.due_at, i18n.language, zone),
-            })
-          : t("project.completed"),
+      const text = done.reopened
+        ? t("project.reopened", {
+            when: formatDue(done.due_at, i18n.language, zone),
+          })
+        : t("project.completed");
+      if (beside) setSaveNotice({ node: beside, ok: true, text });
+      else setMessage(text);
+    }, undefined, beside);
+  };
+
+  /** Another status. "Done" on a repeating task is the same as "Mark done": it comes back. */
+  const setStatus = async (
+    node: ProjectNode,
+    status: ProjectTaskStatus,
+    beside?: string,
+  ) => {
+    if (status === "done" && node.repeat_rule && node.status !== "dropped")
+      await complete(node, beside);
+    else
+      await write(
+        () =>
+          api.updateProjectNode(node.id, { revision: node.revision, status }),
+        t("project.saved"),
+        beside,
       );
-    });
   };
 
   // the page's error and message lines, said above the project's tree
@@ -531,6 +548,7 @@ export function ProjectPage({
             notices={notices}
             write={write}
             complete={complete}
+            setStatus={setStatus}
             fail={fail}
             setError={setError}
             setMessage={setMessage}
@@ -565,7 +583,7 @@ export function ProjectPage({
             </button>
           </div>
           <NodeDetail
-            key={`${sideNode.id}:${sideNode.revision}`}
+            key={sideNode.id}
             api={api}
             node={sideNode}
             nodes={nodes}
@@ -574,17 +592,20 @@ export function ProjectPage({
             isAdmin={isAdmin}
             zone={zone}
             onRun={(n) => void runNode(n)}
-            onSave={(patch) =>
+            onSave={(patch, saved) =>
               write(
-                () =>
-                  api.updateProjectNode(sideNode.id, {
+                async () => {
+                  await api.updateProjectNode(sideNode.id, {
                     revision: sideNode.revision,
                     ...patch,
-                  }),
+                  });
+                  saved?.();
+                },
                 t("project.saved"),
                 sideNode.id,
               )
             }
+            onStatus={(status) => void setStatus(sideNode, status, sideNode.id)}
             saveNotice={
               saveNotice?.node === sideNode.id ? saveNotice : undefined
             }
@@ -604,7 +625,7 @@ export function ProjectPage({
                 t("project.saved"),
               )
             }
-            onComplete={(n) => void complete(n)}
+            onComplete={(n) => void complete(n, n.id)}
             onTrash={() =>
               write(async () => {
                 await api.trashProjectNode(sideNode.id);
