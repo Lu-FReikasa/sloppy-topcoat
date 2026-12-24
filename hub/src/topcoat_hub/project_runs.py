@@ -195,8 +195,9 @@ def check_right(target: str, is_admin: bool) -> None:
 
 
 def check_program(program: str | None, is_admin: bool) -> None:
-    """An issue program starts only for an administrator. Asked on every start with the role the
-    person has now, so a batch that goes on later or after a restart is held to it too."""
+    """An issue program or a part of one (``programs.admin_only``) starts only for an
+    administrator. Asked on every start with the role the person has now, so a batch that goes on
+    later or after a restart is held to it too."""
     if programs.admin_only(program) and not is_admin:
         raise RunError(f"the program {program} runs only for an administrator")
 
