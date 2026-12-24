@@ -2556,6 +2556,7 @@
     "nothingToMerge": "Nichts zu übernehmen: {{into}} enthält schon alles.",
     "publish": "Nach {{name}} veröffentlichen",
     "confirmPublish": "{{branch}} von {{repo}} nach {{name}} pushen?",
+    "publishScreenRead": "Bitte vorher prüfen: In diesem Branch steckt Arbeit eines Laufs, der deinen Bildschirm oder einen freigegebenen Ordner gelesen hat. Text von dort kann darin stehen.",
     "published": "{{branch}} wurde veröffentlicht.",
     "pull": "Von {{name}} aktualisieren",
     "pulled": "{{branch}} ist auf dem Stand von {{name}}.",

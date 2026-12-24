@@ -473,6 +473,7 @@ class DevRepoStore:
             "workshop.create",
             {"repo": name, "branch": branch or "main", "title": title, "description": description},
         )
+        await self.note_worktree(caller.user_id, node.id, name, screen_reads.repository_new)
         return await self._save(
             DevRepo(
                 user_id=caller.user_id,
@@ -506,6 +507,7 @@ class DevRepoStore:
         out = await self._manage(
             caller, node.id, "workshop.clone", {"repo": name}, self._remote(source)
         )
+        await self.note_worktree(caller.user_id, node.id, name, screen_reads.repository_new)
         return await self._save(
             DevRepo(
                 user_id=caller.user_id,
@@ -524,7 +526,9 @@ class DevRepoStore:
         )
 
     async def branches(self, caller: Any, ref: str) -> dict[str, Any]:
-        """The branches of a local repository, as its dev node sees them (read-only)."""
+        """The branches of a local repository, as its dev node sees them (read-only).
+        ``screen_read`` is the hub's own word on each: it holds work of a run that read the
+        person's screen or a released folder (D131), and the question before publishing says so."""
         row = await self._local(caller.user_id, ref)
         if self.tools is None or row.node_id is None:
             raise RepoError(409, "no_dev_node", "the repository's dev node is not known")
@@ -536,14 +540,28 @@ class DevRepoStore:
             err = run.get("error") or {}
             raise RepoError(502, str(err.get("code", "error")), str(err.get("message", "failed")))
         out = run.get("output")
-        return out if isinstance(out, dict) else {}
+        if not isinstance(out, dict):
+            return {}
+        # read after the node answered: a branch in its list was marked before
+        async with self.sessionmaker() as db:
+            copy = await db.get(DevWorktree, (row.user_id, row.node_id, row.name))
+            state = copy.screen_read if copy is not None else None
+        got = out.get("branches")
+        listed = [b for b in (got if isinstance(got, list) else []) if isinstance(b, dict)]
+        marked = screen_reads.listed_marked(state, listed)
+        return {
+            **out,
+            "branches": [{**b, "screen_read": str(b.get("name") or "") in marked} for b in listed],
+        }
 
     async def create_branch(self, caller: Any, ref: str, name: str, start: str) -> dict[str, Any]:
         row = await self._local(caller.user_id, ref)
         body: dict[str, Any] = {"repo": row.name, "name": name}
         if start:
             body["from"] = start
-        return await self._manage(caller, row.node_id, "workshop.branch", body)
+        out = await self._manage(caller, row.node_id, "workshop.branch", body)
+        await self._carry(row, start or row.default_branch, name)
+        return out
 
     async def merge(self, caller: Any, ref: str, branch: str, message: str) -> dict[str, Any]:
         """Take a branch into the default branch: the person's click after seeing the change."""
@@ -551,7 +569,21 @@ class DevRepoStore:
         body: dict[str, Any] = {"repo": row.name, "branch": branch, "into": row.default_branch}
         if message:
             body["message"] = message
-        return await self._manage(caller, row.node_id, "workshop.merge", body)
+        out = await self._manage(caller, row.node_id, "workshop.merge", body)
+        if not out.get("conflicts"):  # taken now, or the default branch had it all before
+            await self._carry(row, branch, row.default_branch)
+        return out
+
+    async def _carry(self, row: DevRepo, source: str, target: str) -> None:
+        """``target`` holds all of ``source`` now, its screen-read mark (D131) as well."""
+        if row.node_id is None:  # cannot happen: the step ran there
+            return
+        await self.note_worktree(
+            row.user_id,
+            row.node_id,
+            row.name,
+            lambda st: screen_reads.branch_carried(st, source, target),
+        )
 
     async def _upstream(self, caller: Any, row: DevRepo) -> DevRepo:
         if row.upstream_id is None:

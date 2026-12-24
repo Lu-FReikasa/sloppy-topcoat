@@ -3035,7 +3035,8 @@ export class ApiClient {
     );
   }
 
-  publishRepoBranch(
+  /** Push a branch to the connected remote: the person's click (D76). */
+  async publishRepoBranch(
     id: string,
     branch: string,
   ): Promise<Record<string, unknown>> {
@@ -3043,6 +3044,7 @@ export class ApiClient {
       "POST",
       `/api/dev/repos/${encodeURIComponent(id)}/publish`,
       { branch },
+      await this.card("repo_publish", id),
     );
   }
 
@@ -3065,10 +3067,13 @@ export class ApiClient {
     );
   }
 
-  removeDevRepo(id: string): Promise<void> {
+  /** Forget an external repository, delete a local one: the person's click. */
+  async removeDevRepo(id: string): Promise<void> {
     return this.request<void>(
       "DELETE",
       `/api/dev/repos/${encodeURIComponent(id)}`,
+      undefined,
+      await this.card("repo_remove", id),
     );
   }
 

@@ -10,7 +10,12 @@ from sqlalchemy import create_engine, text
 from tests.conftest import TEST_DB_URL, alembic_config
 from topcoat_hub.models import DEV_ADMIN_ID
 
-STATE = {"changed": True, "branches": ["topcoat/a"], "current": "topcoat/a"}
+STATE = {
+    "changed": True,
+    "branches": ["topcoat/a"],
+    "kept": ["topcoat/c"],
+    "current": "topcoat/a",
+}
 
 
 def test_the_mark_moves_to_the_copies_and_back(migrated_db: str) -> None:
@@ -70,7 +75,9 @@ def test_the_mark_moves_to_the_copies_and_back(migrated_db: str) -> None:
                     " WHERE name = :n AND node_id = :i"
                 ),
                 {
-                    "s": json.dumps({"changed": False, "branches": ["topcoat/b"]}),
+                    "s": json.dumps(
+                        {"changed": False, "branches": ["topcoat/b"], "kept": ["topcoat/d"]}
+                    ),
                     "n": f"ext-{tag}",
                     "i": nodes[1],
                 },
@@ -81,7 +88,11 @@ def test_the_mark_moves_to_the_copies_and_back(migrated_db: str) -> None:
                 text("SELECT screen_read_worktree FROM dev_repos WHERE name = :n"),
                 {"n": f"ext-{tag}"},
             )
-            assert back == {"changed": True, "branches": ["topcoat/a", "topcoat/b"]}
+            assert back == {
+                "changed": True,
+                "branches": ["topcoat/a", "topcoat/b"],
+                "kept": ["topcoat/c", "topcoat/d"],
+            }
     finally:
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM dev_repos WHERE name LIKE :n"), {"n": f"%-{tag}"})

@@ -49,6 +49,8 @@ KINDS = frozenset(
         "issue_confirm",  # "it works" / "it does not" after a fix
         # the admin's clicks that cannot be taken back (#343)
         "repo_merge",  # take a branch into a repository's default branch (D76)
+        "repo_publish",  # push a branch to the connected remote (D76)
+        "repo_remove",  # remove a repository, a local one is deleted in its workshop (D76)
         "release_rollout",  # roll the hub out to a built image
         "project_purge",  # delete a project for good
         "node_purge",  # delete a project node for good
