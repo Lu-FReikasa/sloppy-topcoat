@@ -147,8 +147,8 @@ function DecisionCard({
   );
 }
 
-/** The card of an order that waits. It shows exactly what a mandate would cover, taken from the
- *  order itself; the person may only choose how long it runs, add their words and say whether the
+/** The card of an order that waits: the message itself, then exactly what a mandate would cover, taken
+ *  from the order; the person may only choose how long it runs, add their words and say whether the
  *  hub may push the branch. Drawn in the trusted shell's surface (D113). */
 function OrderCard({
   node,
@@ -168,6 +168,10 @@ function OrderCard({
   const order = (info.payload ?? {}) as { repo?: string; branch?: string };
   return (
     <TrustedSurface>
+      <section aria-label={t("project.message")}>
+        <h4>{t("project.message")}</h4>
+        <MessageFacts info={info} look={ON_CARD} />
+      </section>
       <section aria-label={t("project.orderCard")}>
         <h4>{t("project.orderCard")}</h4>
         <dl className="proposal-facts">
@@ -256,15 +260,19 @@ export function MessageBlock({
   const waiting = info.state === "awaiting_click";
   const asksRequest = waiting && info.type.endsWith(".request");
   const asksProposal = waiting && info.type.endsWith(".proposal");
+  const asksOrder = waiting && info.type === ORDER;
   return (
     <>
-      {!asksRequest && !asksProposal && <MessagePanel info={info} />}
+      {/* a card that waits for a click shows the message itself */}
+      {!asksRequest && !asksProposal && !asksOrder && (
+        <MessagePanel info={info} />
+      )}
       {info.task_id && (
         <p className="project-muted">
           {t("project.queued", { task: info.task_id.slice(0, 8) })}
         </p>
       )}
-      {waiting && info.type === ORDER && (
+      {asksOrder && (
         <OrderCard
           node={node}
           info={info}

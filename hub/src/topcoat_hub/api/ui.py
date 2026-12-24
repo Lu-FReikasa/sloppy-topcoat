@@ -47,6 +47,7 @@ from topcoat_hub.ui.store import (
     UiError,
     clean_grants,
     clean_template_fields,
+    with_stored,
 )
 
 router = APIRouter(prefix="/api/ui")
@@ -344,14 +345,18 @@ async def put_template(
     response: Response,
     admin: CurrentUser = Depends(require_admin),
 ) -> Any:
-    """Create a workspace or replace an own one (a built-in one is duplicated first)."""
+    """Create a workspace or change an own one (a built-in one is duplicated first). What a change
+    leaves out stays as it is stored."""
     runtime = _runtime(request)
     try:
-        fields = clean_template_fields(body.model_dump(), runtime.manifest)
         async with services(request).sessionmaker() as db:
             store = TemplateStore(db)
             row = await store.get(key)
             created = row is None
+            raw = body.model_dump(exclude_unset=True)
+            if row is not None:
+                raw = with_stored(raw, row, runtime.manifest)
+            fields = clean_template_fields(raw, runtime.manifest)
             row = (
                 await store.create(key, fields, admin.uuid)
                 if row is None
