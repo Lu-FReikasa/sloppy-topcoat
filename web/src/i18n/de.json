@@ -2426,7 +2426,8 @@
         "convert": "Ältere Listen umgewandelt"
       }
     },
-    "houseModels": "Ein Node hat ein Hausmodell, darum entscheiden diese Modelle gerade nicht. Sie grenzen nur ein, welche Hausmodelle ein Flow nehmen darf.",
+    "houseModels": "Ein Node hat ein Hausmodell, darum entscheiden diese Modelle gerade nicht.",
+    "houseModelsFlow": "Sie grenzen nur ein, welche Hausmodelle ein Flow nehmen darf.",
     "houseAllNodes": "„Alle übrigen Nodes“ wirkt nicht, solange ein Node ein Hausmodell hat: Nur die hier genannten Nodes werden genutzt."
   },
   "talk": {
