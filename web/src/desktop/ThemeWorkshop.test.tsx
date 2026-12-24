@@ -231,6 +231,17 @@ describe("the draft the browser keeps", () => {
     expect((await nameField()).value).toBe("Erstes, heller");
   });
 
+  it("a save leaves the draft of another new theme alone that a second window keeps by now", async () => {
+    const { close } = open();
+    fireEvent.change(await nameField(), { target: { value: "Erstes" } });
+    window.localStorage.setItem(NEW, draftOf({ ...EMPTY, key: "werkstatt-2", name: "Zweites" }));
+    fireEvent.click(screen.getByRole("button", { name: "Theme speichern" }));
+    await screen.findByText(/„Erstes“ ist gespeichert/);
+    close();
+    open();
+    expect((await nameField()).value).toBe("Zweites");
+  });
+
   it("keeps the draft when the save fails", async () => {
     const { close } = open({}, { workshopSave: vi.fn().mockRejectedValue(new Error("nope")) });
     fireEvent.change(await nameField(), { target: { value: "Erstes" } });
