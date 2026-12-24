@@ -285,6 +285,7 @@ function Grants({ api, node, caps }: { api: ApiClient; node: NodeDetail; caps: N
 
   if (users === null) return null;
   const names = caps.offered.filter((c) => c.read_only).map((c) => c.name);
+  const covered = names.filter((n) => !caps.named_only.includes(n)); // by "*"
 
   async function save(userId: string) {
     setError(null);
@@ -321,7 +322,7 @@ function Grants({ api, node, caps }: { api: ApiClient; node: NodeDetail; caps: N
                 const mine = rows[u.id] ?? [];
                 const toggle = (name: string) => {
                   setSaved(null);
-                  setRows({ ...rows, [u.id]: toggleGrant(mine, name, caps.named_only) });
+                  setRows({ ...rows, [u.id]: toggleGrant(mine, name, covered) });
                 };
                 return (
                   <tr key={u.id}>
@@ -335,7 +336,7 @@ function Grants({ api, node, caps }: { api: ApiClient; node: NodeDetail; caps: N
                       />
                     </td>
                     {names.map((n) => {
-                      const byAll = mine.includes("*") && !caps.named_only.includes(n);
+                      const byAll = mine.includes("*") && covered.includes(n);
                       return (
                         <td key={n}>
                           <input
