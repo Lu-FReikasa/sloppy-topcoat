@@ -1,0 +1,110 @@
+{
+  "view": "page.incognito",
+  "about": {
+    "en": "Conversations that are never written down. A tab lives only in the memory of the hub until you burn it or the hub restarts. The assistant knows nothing of you there but what you say in the tab, and its only tool is the web. What you search for leaves your network.",
+    "de": "Gespräche, die nie aufgeschrieben werden. Ein Tab liegt nur im Arbeitsspeicher des Hubs, bis du ihn verbrennst oder der Hub neu startet. Der Assistent weiß dort nichts von dir außer dem, was du im Tab sagst, und sein einziges Werkzeug ist das Web. Wonach gesucht wird, verlässt dein Netz."
+  },
+  "picture": {
+    "name": "tab",
+    "shows": {
+      "en": "An incognito tab with a question and its answer.",
+      "de": "Ein Inkognito-Tab mit einer Frage und der Antwort."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Tabs",
+        "de": "Tabs"
+      },
+      "controls": [
+        {
+          "key": "incognito.new",
+          "label": {
+            "en": "New incognito tab",
+            "de": "Neuer Inkognito-Tab"
+          },
+          "en": "Opens an empty incognito tab that may use the web. You can have 20 at a time.",
+          "de": "Öffnet einen leeren Inkognito-Tab, der das Web nutzen darf. Gleichzeitig sind 20 möglich."
+        },
+        {
+          "key": "incognito.untitled",
+          "label": {
+            "en": "New tab",
+            "de": "Neuer Tab"
+          },
+          "en": "A tab without messages. After the first answer the tab is named after your first message.",
+          "de": "Ein Tab ohne Nachrichten. Nach der ersten Antwort heißt der Tab nach deiner ersten Nachricht."
+        },
+        {
+          "key": "incognito.internet",
+          "label": {
+            "en": "May use the web",
+            "de": "Darf das Web nutzen"
+          },
+          "en": "Whether the assistant may search the web and read public pages in this tab. The change counts from your next message on.",
+          "de": "Ob der Assistent in diesem Tab im Web suchen und öffentliche Seiten lesen darf. Die Änderung gilt ab deiner nächsten Nachricht."
+        },
+        {
+          "key": "incognito.handover",
+          "label": {
+            "en": "Hand over",
+            "de": "Übergeben"
+          },
+          "en": "Opens the hand-overs to pass one question from this tab on, without the rest of the talk. A hand-over is stored, so that question is then recorded.",
+          "de": "Öffnet die Übergaben, um eine Frage aus diesem Tab weiterzugeben, ohne den Rest des Gesprächs. Eine Übergabe wird gespeichert; diese Frage ist dann also aufgezeichnet."
+        },
+        {
+          "key": "incognito.burn",
+          "label": {
+            "en": "Burn",
+            "de": "Verbrennen"
+          },
+          "en": "Deletes the tab at once, without asking again and without a way back. A question you handed over stays there.",
+          "de": "Löscht den Tab sofort, ohne Rückfrage und ohne Weg zurück. Eine Frage, die du übergeben hast, bleibt dort."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Writing and talking",
+        "de": "Schreiben und sprechen"
+      },
+      "controls": [
+        {
+          "key": "incognito.placeholder",
+          "label": {
+            "en": "Write something that nobody keeps …",
+            "de": "Schreib etwas, das niemand behält …"
+          },
+          "en": "Your message, up to 8000 characters. Enter sends it, Shift+Enter starts a new line. Images can be pasted or dropped here.",
+          "de": "Deine Nachricht, höchstens 8000 Zeichen. Enter schickt sie ab, Umschalt+Enter beginnt eine neue Zeile. Bilder lassen sich hier einfügen oder hineinziehen."
+        },
+        {
+          "key": "images.attach",
+          "label": {
+            "en": "Add images",
+            "de": "Bilder anhängen"
+          },
+          "en": "Adds up to four pictures to your message, at most twelve in one tab. They too stay only in the memory of the hub.",
+          "de": "Hängt bis zu vier Bilder an deine Nachricht, in einem Tab höchstens zwölf. Auch sie liegen nur im Arbeitsspeicher des Hubs."
+        },
+        {
+          "key": "voice.hold",
+          "label": {
+            "en": "Hold to talk",
+            "de": "Gedrückt halten zum Sprechen"
+          },
+          "en": "Records while you hold it (or Ctrl+Space). Letting go sends what you said at once, without showing it first; in the browser, Esc drops it. The log only says that someone spoke.",
+          "de": "Nimmt auf, solange du die Taste (oder Strg+Leertaste) hältst. Beim Loslassen geht das Gesagte sofort ab, ohne dass du es vorher siehst; im Browser verwirft Esc die Aufnahme. Das Protokoll sagt nur, dass gesprochen wurde."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "talk.send": "obvious",
+    "images.open": "obvious",
+    "images.close": "obvious",
+    "images.remove": "obvious"
+  }
+}
