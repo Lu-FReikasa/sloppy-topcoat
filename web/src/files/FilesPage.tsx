@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import type { DevRepo, NodeSummary } from "../types";
+import { workshopRepo } from "../components/devRepoPlace";
 import { SHOW_EVENT, takeShow, type ShowRequest } from "./bus";
 import { buildTree, findNode, parentsOf, visibleRows } from "./tree";
 
@@ -12,6 +13,15 @@ const CHUNK = 400;
 /** Lines of context before a place the assistant points at. */
 const CONTEXT = 30;
 const MAX_PAGES = 40;
+
+interface Chunk {
+  start: number;
+  lines: string[];
+  total: number;
+  more: boolean;
+  /** The node cut the part at its byte limit: it ends before the line that was asked for. */
+  cut: boolean;
+}
 
 interface Mark {
   from: number;
@@ -102,8 +112,9 @@ export function FilesPage({
     ) ??
     repos?.find((r) => r.kind === "local") ??
     repos?.[0];
-  const node = repo?.node_id
-    ? nodes.find((n) => n.id === repo.node_id)
+  const worked = repo && workshopRepo(repo, repos ?? []);
+  const node = worked?.node_id
+    ? nodes.find((n) => n.id === worked.node_id)
     : (devNodes.find((n) => n.connected) ?? devNodes[0]);
   const nodeId = node?.connected ? node.id : null;
   const repoKey = repo?.name ?? "";
@@ -218,20 +229,53 @@ export function FilesPage({
     [root, open, filter],
   );
 
-  async function readChunk(path: string, start: number, end: number) {
+  async function readChunk(
+    path: string,
+    start: number,
+    end: number,
+  ): Promise<Chunk | { error: string }> {
     const a = await run("repo.read", {
       path,
       start_line: start,
       end_line: end,
     });
-    if (!a.ok) return { error: a.message } as const;
+    if (!a.ok) return { error: a.message };
     const text = typeof a.out.text === "string" ? a.out.text : "";
+    const lines = text === "" ? [] : text.split("\n");
+    const first = Number(a.out.start_line ?? start);
+    const total = Number(a.out.total_lines ?? 0);
+    const cut = a.out.truncated === true;
+    if (cut) {
+      // the node cut the text at its byte limit, inside a line, and put a notice below: neither is
+      // a line of the file. The next part begins with the cut line; one that alone is longer than
+      // a part can never come whole.
+      lines.pop();
+      const partial = lines.pop() ?? "";
+      if (lines.length === 0) lines.push(`${partial} ${t("files.lineCut")}`);
+    }
     return {
-      start: Number(a.out.start_line ?? start),
-      lines: text === "" ? [] : text.split("\n"),
-      total: Number(a.out.total_lines ?? 0),
-      more: a.out.more_after === true,
-    } as const;
+      start: first,
+      lines,
+      total,
+      more: cut
+        ? first + lines.length - 1 < total
+        : a.out.more_after === true,
+      cut,
+    };
+  }
+
+  /** The lines that end right before `before`: as many as fit into one part. */
+  async function readBefore(
+    path: string,
+    before: number,
+  ): Promise<Chunk | { error: string }> {
+    let count = Math.min(CHUNK, before - 1);
+    for (;;) {
+      const got = await readChunk(path, before - count, before - 1);
+      // one line is as short as it gets: a cut one is shown as such
+      if ("error" in got || !got.cut || count === 1) return got;
+      count = Math.max(1, Math.floor(Math.min(got.lines.length, count - 1) * 0.8));
+    }
   }
 
   const openFile = useCallback(
@@ -256,14 +300,24 @@ export function FilesPage({
         if (m) mark = { from: Number(m[1]), to: Number(m[1]) };
       }
       const start = mark ? Math.max(1, mark.from - CONTEXT) : 1;
-      const got = await readChunk(path, start, start + CHUNK - 1);
+      let got = await readChunk(path, start, start + CHUNK - 1);
+      // long lines above the place can fill the whole part: then it starts at the place itself
+      if (mark && !("error" in got) && got.cut && got.start + got.lines.length <= mark.from)
+        got = await readChunk(path, mark.from, mark.from + CHUNK - 1);
       setBusy(false);
       if ("error" in got) {
         setReader(null);
-        setReaderError(got.error ?? t("files.failed"));
+        setReaderError(got.error);
         return;
       }
-      setReader({ path, ...got, mark });
+      setReader({
+        path,
+        start: got.start,
+        lines: got.lines,
+        total: got.total,
+        more: got.more,
+        mark,
+      });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [run, t],
@@ -319,9 +373,8 @@ export function FilesPage({
 
   async function earlier() {
     if (!reader || reader.start <= 1) return;
-    const from = Math.max(1, reader.start - CHUNK);
-    const got = await readChunk(reader.path, from, reader.start - 1);
-    if ("error" in got) return setReaderError(got.error ?? t("files.failed"));
+    const got = await readBefore(reader.path, reader.start);
+    if ("error" in got) return setReaderError(got.error);
     setReader({
       ...reader,
       start: got.start,
@@ -332,7 +385,7 @@ export function FilesPage({
     if (!reader) return;
     const from = reader.start + reader.lines.length;
     const got = await readChunk(reader.path, from, from + CHUNK - 1);
-    if ("error" in got) return setReaderError(got.error ?? t("files.failed"));
+    if ("error" in got) return setReaderError(got.error);
     setReader({
       ...reader,
       lines: [...reader.lines, ...got.lines],
@@ -429,8 +482,10 @@ export function FilesPage({
         )}
         {repo && repos && repos.length === 1 && <code>{repo.name}</code>}
         {node && (
-          <span className="muted small">
-            {node.name}
+          <span className="muted small" data-testid="files-place">
+            {worked && worked !== repo
+              ? t("files.viaClone", { name: worked.name, node: node.name })
+              : node.name}
             {node.connected ? "" : ` (${t("files.offline")})`}
           </span>
         )}
