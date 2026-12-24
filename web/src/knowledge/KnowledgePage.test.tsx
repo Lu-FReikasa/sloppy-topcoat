@@ -49,7 +49,7 @@ describe("KnowledgePage", () => {
     expect(card.textContent).toMatch(/12 Dateien, 80 Abschnitte/);
     // two counts, two lines: "which files?" answers the second one alone
     expect(within(card).getByText("Ausschlussliste: 3 Einträge ausgelassen.")).toBeTruthy();
-    const held = within(card).getByText(/Geheimnisfilter: 1 Abschnitte ausgelassen/);
+    const held = within(card).getByText(/Geheimnisfilter: 1 Abschnitt ausgelassen/);
     expect(within(held).getByRole("button", { name: "Welche Dateien?" })).toBeTruthy();
     expect((await screen.findByTestId("knowledge-exclude")).textContent).toContain("*SENSIBEL*");
   });
@@ -242,6 +242,21 @@ describe("KnowledgePage", () => {
     fireEvent.click(remove);
     await waitFor(() => expect(screen.queryByRole("button", { name: "b & c.txt entfernen" })).toBeNull());
     expect(screen.getByRole("button", { name: "a.md entfernen" })).toBeTruthy();
+    // the pressed button is gone: the keyboard goes on at the list, not at the top of the page
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Dateien ausblenden" }));
+    ask.mockRestore();
+  });
+
+  it("offers no change by hand in a source the hub writes itself, and says that it comes back", async () => {
+    const own: KnowledgeSource = { ...SOURCE, id: "u1", name: "Berichte", kind: "upload", node: "", root: "", automatic: true };
+    show({ "GET /api/knowledge/sources": [own] }, ADMIN, "care");
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const card = await screen.findByTestId("knowledge-source");
+    expect(card.textContent).toContain("Schreibt der Hub selbst");
+    expect(within(card).queryByRole("button", { name: "Dateien zeigen" })).toBeNull();
+    expect(within(card).queryByTestId("knowledge-upload-more")).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringMatching(/Berichte.*kommt sie wieder/)));
     ask.mockRestore();
   });
 

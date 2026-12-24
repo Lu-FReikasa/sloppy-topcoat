@@ -243,6 +243,53 @@ describe("WorkspacesAdmin", () => {
     expect(sent(mock, "PUT", "/api/ui/profiles/family")).toBeUndefined();
   });
 
+  it("knows the name of a profile also when it is typed with more spaces, as the hub stores it", async () => {
+    const mock = setup({ "GET /api/ui/profiles": { profiles: [{ ...PROFILES[1]!, name: "our guests" }] } });
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await screen.findByText("our guests", { selector: "strong" });
+    fireEvent.click(screen.getByRole("button", { name: "Neues Profil" }));
+    const form = screen.getByRole("form", { name: "Neues Profil" });
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: " our   guests" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringContaining("our guests")));
+    expect(mock.calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("shows the profile whose Edit was pressed, also while another form is open, and asks before typed text goes", async () => {
+    setup();
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const edit = (name: string) =>
+      fireEvent.click(
+        within(screen.getByText(name, { selector: "strong" }).closest("li") as HTMLElement).getByRole("button", { name: "Bearbeiten" }),
+      );
+    const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+    await screen.findByText("family", { selector: "strong" });
+    edit("default");
+    edit("family");
+    await waitFor(() => expect(field("Name").value).toBe("family"));
+    expect(field("Das Profil für Personen ohne eigenes").checked).toBe(false);
+    expect(ask).not.toHaveBeenCalled();
+
+    fireEvent.change(field("Beschreibung"), { target: { value: "Us" } });
+    edit("default");
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(field("Beschreibung").value).toBe("Us");
+    ask.mockReturnValue(true);
+    edit("default");
+    await waitFor(() => expect(field("Name").value).toBe("default"));
+  });
+
+  it("shows the application whose Edit was pressed, also while the form of a new one is open", async () => {
+    setup({ "GET /api/ui/templates": { templates: [tpl("room"), tpl("cellar")] } });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await screen.findByText("Cellar");
+    fireEvent.click(screen.getByRole("button", { name: "Neue Anwendung" }));
+    fireEvent.change(screen.getByLabelText("Schlüssel"), { target: { value: "room" } });
+    const row = screen.getByText("Cellar").closest("tr") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Bearbeiten" }));
+    await waitFor(() => expect((screen.getByLabelText("Schlüssel") as HTMLInputElement).value).toBe("cellar"));
+  });
+
   it("asks before it deletes a profile", async () => {
     const mock = setup({ "DELETE /api/ui/profiles/family": new Response(null, { status: 204 }) });
     const ask = vi.spyOn(window, "confirm").mockReturnValue(false);

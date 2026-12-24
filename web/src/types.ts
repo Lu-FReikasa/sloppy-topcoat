@@ -1257,6 +1257,8 @@ export interface KnowledgeSource {
   indexed_at: string | null;
   created_at: string | null;
   blocked_files?: { path: string; rules: string[] }[];
+  /** The hub writes the files itself (reports); what a person changes there does not last. */
+  automatic?: boolean;
   /** The files of an upload source of one's own (only in the answer about a single source). */
   upload_files?: string[];
 }

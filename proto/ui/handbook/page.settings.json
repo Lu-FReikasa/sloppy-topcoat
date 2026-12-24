@@ -2396,8 +2396,8 @@
             "en": "Edit",
             "de": "Bearbeiten"
           },
-          "en": "For admins: opens an application or a profile to change it. Built-in applications cannot be changed: duplicate one and edit the copy.",
-          "de": "Für Admins: öffnet eine Anwendung oder ein Profil zum Ändern. Eingebaute Anwendungen lassen sich nicht ändern: Kopiere eine und bearbeite die Kopie."
+          "en": "For admins: opens an application or a profile to change it. If the open form holds something unsaved, you are asked first. Built-in applications cannot be changed: duplicate one and edit the copy.",
+          "de": "Für Admins: öffnet eine Anwendung oder ein Profil zum Ändern. Ist im offenen Formular etwas nicht gespeichert, wirst du vorher gefragt. Eingebaute Anwendungen lassen sich nicht ändern: Kopiere eine und bearbeite die Kopie."
         },
         {
           "key": "layout.admin.duplicate",
@@ -2747,8 +2747,8 @@
             "en": "Remove",
             "de": "Entfernen"
           },
-          "en": "For admins: takes your source out of the search, after a question. A folder on a node stays as it is; notes that you uploaded are gone for good.",
-          "de": "Für Admins: nimmt deine Quelle nach einer Rückfrage aus der Suche. Ein Ordner auf einem Node bleibt, wie er ist; hochgeladene Notizen sind endgültig weg."
+          "en": "For admins: takes your source out of the search, after a question. A folder on a node stays as it is; notes that you uploaded are gone for good; reports the hub writes there itself come back.",
+          "de": "Für Admins: nimmt deine Quelle nach einer Rückfrage aus der Suche. Ein Ordner auf einem Node bleibt, wie er ist; hochgeladene Notizen sind endgültig weg; Berichte, die der Hub dort selbst ablegt, kommen wieder."
         },
         {
           "key": "knowledge.uploadAdd",

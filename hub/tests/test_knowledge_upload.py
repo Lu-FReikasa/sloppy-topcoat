@@ -73,6 +73,12 @@ def test_the_owner_sees_which_files_an_upload_source_holds(client: TestClient) -
     assert other.status_code == 200 and "upload_files" not in other.json()
 
 
+def test_a_source_the_hub_writes_itself_says_so(client: TestClient) -> None:
+    hand = upload(client).json()
+    reports = upload(client, name="Berichte").json()
+    assert (hand["automatic"], reports["automatic"]) == (False, True)
+
+
 def test_the_folder_rules_apply(client: TestClient) -> None:
     assert upload(client, filename="photo.png").status_code == 422
     assert upload(client, filename="ZUGANGSDATEN.md").json()["detail"]["code"] == "excluded"

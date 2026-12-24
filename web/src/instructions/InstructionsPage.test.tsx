@@ -177,6 +177,8 @@ describe("InstructionsPage", () => {
     expect(back).toHaveLength(1);
     fireEvent.click(back[0]!);
     expect((within(system).getByRole("textbox") as HTMLTextAreaElement).value).toBe("The first text.");
+    // what is being written now is not replaced by a second press
+    expect((within(history).getAllByRole("button")[0] as HTMLButtonElement).disabled).toBe(true);
     expect(mock.calls.some((c) => c.method === "PUT")).toBe(false);
     fireEvent.click(within(system).getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ text: "The first text." }));
