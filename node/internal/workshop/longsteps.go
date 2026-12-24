@@ -106,7 +106,9 @@ func (w *Workshop) long(ctx context.Context, c longCall, work func(ctx context.C
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.finished.IsZero() {
-		s.told = ctx.Err() == nil // a call that is over reaches nobody
+		if ctx.Err() == nil { // a call that is over reaches nobody
+			s.told = true
+		}
 		return s.result, s.err
 	}
 	m := map[string]any{

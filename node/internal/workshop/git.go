@@ -33,8 +33,9 @@ func (w *Workshop) gitWithin(ctx context.Context, limit time.Duration, dir strin
 	defer cancel()
 	cmd := exec.CommandContext(ctx, w.o.GitBin, args...) //nolint:gosec // G204: the git binary from the node's config, argument lists built in this package, no shell
 	cmd.Dir = dir
-	// a helper that waits for a silent server keeps the output open: without this a stopped git
-	// would never return
+	stopWithHelpers(cmd)
+	// a helper that outlives git keeps the output open: without this a stopped git would never
+	// return
 	cmd.WaitDelay = gitStopWait
 	protocols := "https"
 	if w.o.allowFileURLs || localCall(ctx) {

@@ -569,8 +569,9 @@ class DevRepoStore:
             # the repository is still there
             same = run.source == source.id and node_id in (None, run.node)
             if not same or (run.saved() and not await self._taken(caller.user_id, name)):
+                if self.clones.get(key) is run:  # not one a second click began while we looked
+                    del self.clones[key]
                 run = None
-                self.clones.pop(key, None)
         if run is None:
             check_fields(name, "test-branch", source.test_template)
             if await self._taken(caller.user_id, name):
