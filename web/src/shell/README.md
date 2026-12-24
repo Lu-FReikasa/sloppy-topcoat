@@ -19,8 +19,8 @@ only what is drawn outside that root is out of a theme's reach. Where each part 
   (`project/TrashPage.tsx`) stand in it too, and so does a request, proposal or order of an application that waits
   for a click (`project/MessageBlock.tsx`), with its message.
   In all of them a character that turns the reading direction is written as its number, `[U+202E]`
-  (`directionMarks.ts`). A card that is drawn outside the surface takes the same ref, `showDirections`, and a
-  question asked with `askConfirm` is written that way too.
+  (`directionMarks.ts`). A card that is drawn outside the surface takes the same ref, `showDirections`,
+  with a row in `directionCards.test.tsx`; a question asked with `askConfirm` is written that way too.
   A new one goes into `TrustedSurface` as well, with a row in `scopeForms.test.tsx`; `trustedStyle.ts` has the
   styles of its fields.
 - `Dialog` is drawn inside the views, under `.dt-root`: a theme's CSS reaches it.

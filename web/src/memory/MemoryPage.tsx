@@ -4,6 +4,7 @@ import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
 import { chatHref, memoryHref } from "../route";
+import { showDirections } from "../shell/directionMarks";
 import { QuestionCards } from "./QuestionCard";
 import { announceMemoryChange } from "./useQuestions";
 import { CareSection } from "./CareSection";
@@ -462,7 +463,12 @@ function MemoryCard({ api, item, tags, partner, locale, act, onError }: CardProp
   }
 
   return (
-    <li className={`memory-item memory-${item.status}`} data-testid="memory-item">
+    // the click on a dispute keeps the note that stands here
+    <li
+      ref={item.status === "disputed" ? showDirections : undefined}
+      className={`memory-item memory-${item.status}`}
+      data-testid="memory-item"
+    >
       {editing === null ? (
         <p className="memory-text">{item.text}</p>
       ) : (
