@@ -1910,10 +1910,10 @@ export class ApiClient {
   }
 
   /** The click on the card of an issue: the probe mandate of its investigation (hub issue_probes.py, D83). */
-  async allowProbes(issueId: string): Promise<{ mandate: ProjectMandate }> {
+  async allowProbes(issueId: string, language: "en" | "de"): Promise<{ mandate: ProjectMandate }> {
     return this.request(
       "POST",
-      `/api/project/nodes/${encodeURIComponent(issueId)}/probe-mandate`,
+      `/api/project/nodes/${encodeURIComponent(issueId)}/probe-mandate?language=${language}`,
       {},
       await this.card("probe_mandate", issueId),
     );
@@ -2179,7 +2179,7 @@ export class ApiClient {
       repo: string;
       days: number;
     };
-    probe_scope?: string;
+    probe_scope?: Partial<Record<"en" | "de", string>>;
   }> {
     return this.request(
       "GET",

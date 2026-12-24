@@ -1,7 +1,7 @@
 // The view of a large task's sub-tasks (D109, D110, issue #33): each sub-task with its state, what
 // it needs first, its result and the next step, grouped into steps by its dependencies (the small
-// graph); the branch of the whole task, the workshop scope's card, a manual "go on", and the
-// roll-out click once every sub-task is done. It reads one call (`useLargeTask`).
+// graph); the branch of the whole task, the workshop scope's card and a manual "go on" (the
+// hub has no roll-out of a whole large task yet). It reads one call (`useLargeTask`).
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
@@ -173,7 +173,7 @@ export function SubtaskView({
     );
   }
 
-  const { large_task: large, subtasks, rollout } = data;
+  const { large_task: large, subtasks } = data;
   const numberOf = new Map(subtasks.map((s) => [s.id, s.number]));
   const stages = stagesOf(subtasks);
   const writes = subtasks.some((s) => !NOT_WRITING.has(s.layer) && s.state !== "done");
@@ -261,20 +261,6 @@ export function SubtaskView({
             {t("largeTask.tickButton")}
           </button>
           <span className="small project-muted">{t("largeTask.tickHint")}</span>
-        </div>
-      )}
-
-      {rollout.ready && (
-        <div className="project-form" data-testid="large-task-rollout">
-          <p>{t("largeTask.rolloutReady")}</p>
-          <div className="project-actions">
-            <button type="button" disabled aria-describedby={`rollout-note-${large.id}`}>
-              {t("largeTask.rolloutButton")}
-            </button>
-          </div>
-          <p className="small project-muted" id={`rollout-note-${large.id}`}>
-            {t("largeTask.rolloutLater")}
-          </p>
         </div>
       )}
 

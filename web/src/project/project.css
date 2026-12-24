@@ -1421,30 +1421,37 @@ label + .project-actions {
   margin: 0.2rem 0;
   padding-left: 1.2rem;
 }
-.subtask-badge-done,
-.large-task-badge-done {
+/* two classes: .badge may be loaded after this file and sets its own colours */
+.badge.subtask-badge-done,
+.badge.large-task-badge-done {
   background: var(--ok);
   color: var(--on-ok, #fff);
 }
-.subtask-badge-running,
-.large-task-badge-running {
+.badge.subtask-badge-running,
+.badge.large-task-badge-running {
   background: var(--accent);
   color: var(--accent-text);
 }
-.subtask-badge-failed,
-.subtask-badge-blocked,
-.large-task-badge-blocked {
+.badge.subtask-badge-failed,
+.badge.subtask-badge-blocked,
+.badge.large-task-badge-blocked {
   background: var(--warn);
   color: var(--on-warn, #fff);
 }
-.subtask-badge-waiting,
-.large-task-badge-planning {
+.badge.subtask-badge-waiting,
+.badge.large-task-badge-planning {
   background: var(--off);
   color: var(--on-off, #fff);
 }
 .subtask-blocked,
 .subtask-failed {
   border-color: var(--warn);
+}
+
+/* the form of the next iteration keeps to a narrow window */
+.project-iterations .project-form,
+.project-iterations .project-form label {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* a checkbox and its label on one line, in a form whose labels stand above their fields */

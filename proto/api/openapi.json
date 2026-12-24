@@ -8715,8 +8715,11 @@
       ]
      },
      "probe_scope": {
+      "additionalProperties": {
+       "type": "string"
+      },
       "title": "Probe Scope",
-      "type": "string"
+      "type": "object"
      },
      "selftest": {
       "$ref": "#/components/schemas/SelfTestScope"
@@ -41423,7 +41426,7 @@
   },
   "/api/project/nodes/{issue_id}/probe-mandate": {
    "post": {
-    "description": "The person's click on the card \"Versuche erlauben\" of an issue: the probe mandate of its\ninvestigation (issue_probes.py, D83). The scope is the hub's, fixed by the issue: the request\nnames nothing but the issue.",
+    "description": "The person's click on the card \"Versuche erlauben\" of an issue: the probe mandate of its\ninvestigation (issue_probes.py, D83). The scope is the hub's, fixed by the issue: the request\nnames nothing but the issue and the language the card was shown in (``en``/``de``; without it\nthe person's stored one, else English), so the stored text is the one the card showed.",
     "operationId": "allow_probes_api_project_nodes__issue_id__probe_mandate_post",
     "parameters": [
      {
@@ -41434,6 +41437,22 @@
        "format": "uuid",
        "title": "Issue Id",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
       }
      }
     ],

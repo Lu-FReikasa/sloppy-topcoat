@@ -223,6 +223,8 @@ export interface IssueFix {
     message?: string;
     label?: string;
     output?: string;
+    /** what the person said about the fix that runs; absent: not asked or not answered yet */
+    answer?: "works" | "fails";
   } | null;
   error: string | null;
   /** of a failed fix (hub failure_print.py): equal prints in a row are the same failure */
