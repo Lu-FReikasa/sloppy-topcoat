@@ -1050,8 +1050,8 @@
             "en": "Split into sub-tasks",
             "de": "In Teilaufgaben zerlegen"
           },
-          "en": "Lets a model split the task into at most eight sub-tasks. They wait under \"Change sets\", unless the grants of the case allow splitting freely. A task that already has results or entries is refused.",
-          "de": "Lässt ein Modell die Aufgabe in höchstens acht Teilaufgaben zerlegen. Sie warten unter „Änderungssätze“ auf dein Ja, außer die Freigaben der Akte erlauben das Zerlegen frei. Hat die Aufgabe schon Ergebnisse oder Einträge unter sich, lehnt der Hub ab."
+          "en": "Lets a model split the task into at most eight sub-tasks. They wait under \"Change sets\", unless the grants of the case allow splitting freely. A task that already has sub-tasks is refused.",
+          "de": "Lässt ein Modell die Aufgabe in höchstens acht Teilaufgaben zerlegen. Sie warten unter „Änderungssätze“ auf dein Ja, außer die Freigaben der Akte erlauben das Zerlegen frei. Hat die Aufgabe schon Teilaufgaben, lehnt der Hub ab."
         },
         {
           "key": "largeTask.scopeGive",
@@ -1059,8 +1059,8 @@
             "en": "Give the workshop scope",
             "de": "Werkstatt-Umfang erteilen"
           },
-          "en": "For 14 days, \"Go on\" may start sub-tasks that change files. Testing their drafts without a click, as the card says, is not built yet: they wait for \"Apply and test\". For admins.",
-          "de": "14 Tage lang darf „Weiter“ auch Teilaufgaben starten, die Dateien ändern. Dass der Hub ihre Entwürfe ohne Klick testet, wie es auf der Karte steht, ist noch nicht gebaut: Sie warten auf „Übernehmen und testen“. Für Admins."
+          "en": "For 14 days, \"Go on\" may start sub-tasks that change files. Each writes a report with a plan; carrying it out, testing the draft and rolling it out stay your clicks. For admins.",
+          "de": "14 Tage lang darf „Weiter“ auch Teilaufgaben starten, die Dateien ändern. Jede schreibt einen Bericht mit Plan; ihn umsetzen, den Entwurf testen und ausrollen bleiben deine Klicks. Für Admins."
         },
         {
           "key": "largeTask.scopeRevoke",
@@ -1079,15 +1079,6 @@
           },
           "en": "Starts the sub-tasks that are ready, or plans a stuck one anew. One that changes code goes on like an issue, by your clicks. Nothing starts by itself: press it again when a step is done.",
           "de": "Startet die Teilaufgaben, die bereit sind, oder plant eine festgefahrene neu. Eine, die Code ändert, geht weiter wie ein Issue, mit deinen Klicks. Von selbst startet nichts: Drück den Knopf wieder, wenn ein Schritt fertig ist."
-        },
-        {
-          "key": "largeTask.rolloutButton",
-          "label": {
-            "en": "Roll out the large task",
-            "de": "Vorhaben ausrollen"
-          },
-          "en": "Shown when every sub-task is done, but it does nothing yet: rolling out a whole large task is not built.",
-          "de": "Steht da, wenn alle Teilaufgaben fertig sind, tut aber noch nichts: Das Ausrollen einer ganzen großen Aufgabe ist noch nicht gebaut."
         }
       ]
     },
@@ -1173,7 +1164,7 @@
             "en": "Allow tries",
             "de": "Versuche erlauben"
           },
-          "en": "For 24 hours, lets the search for the cause write small test files in the workshop and run them. Every file is thrown away afterwards. The card is worded in German. For admins.",
+          "en": "For 24 hours, lets the search for the cause write small test files in the workshop and run them. Every file is thrown away afterwards. For admins.",
           "de": "Erlaubt der Suche nach der Ursache 24 Stunden lang, in der Werkstatt kleine Testdateien zu schreiben und laufen zu lassen. Jede wird danach verworfen. Für Admins."
         },
         {
@@ -1245,8 +1236,8 @@
             "en": "It works",
             "de": "Geht"
           },
-          "en": "Marks the issue as done. The hub does that itself once the fix runs, so the question is there only when the issue is open again after that.",
-          "de": "Markiert das Issue als erledigt. Das macht der Hub schon selbst, sobald der Fix läuft; die Frage steht deshalb nur da, wenn das Issue danach wieder offen ist."
+          "en": "Tells the hub that the fix that runs solves the problem. The issue is done, and the question goes away until another fix is rolled out.",
+          "de": "Sagt dem Hub, dass der Fix, der läuft, das Problem löst. Das Issue ist erledigt, und die Frage verschwindet, bis ein weiterer Fix ausgerollt ist."
         },
         {
           "key": "issues.stillFails",
@@ -1254,8 +1245,8 @@
             "en": "What still fails?",
             "de": "Was geht noch nicht?"
           },
-          "en": "What is still wrong although the fix runs; it also becomes a requirement for every further fix. If the issue is done already, set its status back to \"To do\" first, then this field is there.",
-          "de": "Was trotz des Fixes noch nicht geht; es wird auch zur Vorgabe für jeden weiteren Fix. Ist das Issue schon erledigt, setz seinen Status erst zurück auf „Offen“, dann gibt es dieses Feld."
+          "en": "What is still wrong although the fix runs; it also becomes a requirement for every further fix. For admins.",
+          "de": "Was trotz des Fixes noch nicht geht; es wird auch zur Vorgabe für jeden weiteren Fix. Für Admins."
         },
         {
           "key": "issues.notWorks",
@@ -1263,8 +1254,8 @@
             "en": "Does not work: next fix",
             "de": "Geht nicht: nächster Fix"
           },
-          "en": "Starts the next iteration with what still fails. The fix that runs on the hub stays there meanwhile.",
-          "de": "Startet die nächste Iteration mit dem, was noch nicht geht. Der Fix, der auf dem Hub läuft, bleibt so lange dort."
+          "en": "Starts the next iteration with what still fails, also on an issue that is done already. The fix that runs on the hub stays there meanwhile. For admins.",
+          "de": "Startet die nächste Iteration mit dem, was noch nicht geht, auch bei einem schon erledigten Issue. Der Fix, der auf dem Hub läuft, bleibt so lange dort. Für Admins."
         }
       ]
     },

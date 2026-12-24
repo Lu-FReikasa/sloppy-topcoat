@@ -17,6 +17,7 @@ from topcoat_hub.api.mandate_answers import MandateGiven, MandateList, OrderRele
 from topcoat_hub.api.project import _refused, _store
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.message_service import MessageService
+from topcoat_hub.models import User
 from topcoat_hub.project_mandates import AKTEN_DAYS, DEFAULT_DAYS, MAX_DAYS, mandate_view
 from topcoat_hub.project_shapes import node_view
 from topcoat_hub.project_store import ProjectError
@@ -70,17 +71,25 @@ async def release_order(
 
 @router.post("/nodes/{issue_id}/probe-mandate", response_model=MandateGiven)
 async def allow_probes(
-    issue_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
+    issue_id: uuid.UUID,
+    request: Request,
+    language: str | None = None,
+    user: CurrentUser = Depends(api_user),
 ) -> dict[str, Any]:
     """The person's click on the card "Versuche erlauben" of an issue: the probe mandate of its
     investigation (issue_probes.py, D83). The scope is the hub's, fixed by the issue: the request
-    names nothing but the issue."""
+    names nothing but the issue and the language the card was shown in (``en``/``de``; without it
+    the person's stored one, else English), so the stored text is the one the card showed."""
     from topcoat_hub.issue_fixes import LIVE_REPO
-    from topcoat_hub.issue_probes import ACTION, DAYS, probe_branch, probe_scope
+    from topcoat_hub.issue_probes import ACTION, DAYS, LANGUAGES, probe_branch, probe_scope
 
     _person(user)
     await card_nonce.require(request, user, "probe_mandate", issue_id)
     store = _store(request)
+    if language not in LANGUAGES:
+        async with services(request).sessionmaker() as db:
+            row = await db.get(User, user.uuid)
+        language = (row.language if row else None) or "en"
     try:
         issue = await store.get_node(user.uuid, issue_id)
         if issue.kind != "task":
@@ -92,7 +101,7 @@ async def allow_probes(
             branch=probe_branch(issue.number),
             actions=[ACTION],
             push=False,
-            text=probe_scope(issue.number),
+            text=probe_scope(issue.number, language),
             days=DAYS,
         )
     except ProjectError as exc:

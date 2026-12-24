@@ -111,7 +111,7 @@ export function IterationPanel({
           {mine.based_on
             ? t("iterations.basedOn", { number: mine.based_on })
             : t("iterations.fromScratch")}
-          {mine.feedback ? ` · ${t("iterations.answers")}: „${mine.feedback}“` : ""}
+          {mine.feedback ? ` · ${t("iterations.answers")}: ${t("iterations.quoted", { text: mine.feedback })}` : ""}
         </p>
       )}
 
@@ -121,7 +121,7 @@ export function IterationPanel({
             <li key={i.id}>
               <strong>v{i.iteration ?? "?"}</strong> <span className="project-number">{i.number}</span>
               {i.based_on && <span className="project-muted"> ← {i.based_on}</span>}
-              {i.feedback && <span className="project-muted"> · „{i.feedback}“</span>}
+              {i.feedback && <span className="project-muted"> · {t("iterations.quoted", { text: i.feedback })}</span>}
             </li>
           ))}
         </ol>
@@ -216,7 +216,7 @@ export function IterationPanel({
               </select>
             </label>
           )}
-          <label className="project-bar">
+          <label className="project-switchline">
             <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
             {t("iterations.keep")}
           </label>

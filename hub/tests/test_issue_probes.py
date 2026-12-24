@@ -177,6 +177,9 @@ def test_a_probe_mandate_covers_no_order_and_no_push() -> None:
     assert ip.ACTION not in ("fix", "create_prototype")
     scope = ip.probe_scope("2.8")
     assert "topcoat/probe-issue-2-8" in scope and "kein Push" in scope and "_probe_" in scope
+    en = ip.probe_scope("2.8", "en")
+    assert "topcoat/probe-issue-2-8" in en and "no push" in en and "_probe_" in en
+    assert LIVE_REPO in en and "24 hours" in en and ip.probe_scope("2.8", "fr") == en
 
 
 @pytest.mark.asyncio
@@ -195,6 +198,12 @@ async def test_the_card_makes_the_mandate_with_the_hubs_scope_only_for_the_perso
     # the issue's page shows it
     shown = client.get(f"/api/project/nodes/{issue.id}/fixes", headers=AUTH).json()
     assert shown["probe_mandate"]["id"] == m["id"]
+    # the stored text is the one the card showed: the language the click names, else the person's
+    assert m["text"] == shown["probe_scope"]["en"] == ip.probe_scope(issue.number, "en")
+    german = client.post(
+        f"/api/project/nodes/{issue.id}/probe-mandate?language=de", headers=AUTH
+    ).json()["mandate"]
+    assert german["text"] == shown["probe_scope"]["de"] == ip.probe_scope(issue.number, "de")
 
 
 @pytest.mark.asyncio
