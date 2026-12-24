@@ -73,7 +73,7 @@ class ApplicationTable(Answer):
     priorities: list[str]
     rows: dict[str, dict[str, Any]]
     preview: dict[str, RowPreview]
-    house_nodes: list[str]
+    house_rows: list[str]
 
 
 class PoolModel(Answer):

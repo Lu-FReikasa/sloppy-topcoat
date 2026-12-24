@@ -117,10 +117,31 @@ def test_the_reset_lets_the_nodes_go_of_their_house_models(client: TestClient) -
     assert client.put("/api/scheduling/house", json=house, headers=AUTH).status_code == 200
     assert [x["model"] for x in _residents(client, node_id)] == ["m1"]
     table = client.get("/api/scheduling/applications", headers=AUTH).json()
-    assert table["house_nodes"] == ["node-a"]
+    assert "chat" in table["house_rows"] and "check" in table["house_rows"]
+    assert "api" not in table["house_rows"] and "embed" not in table["house_rows"]
     assert client.delete("/api/scheduling", headers=AUTH).status_code == 200
     assert _residents(client, node_id) == []
-    assert client.get("/api/scheduling/applications", headers=AUTH).json()["house_nodes"] == []
+    assert client.get("/api/scheduling/applications", headers=AUTH).json()["house_rows"] == []
+
+
+def test_the_table_names_only_the_rows_that_house_models_serve(client: TestClient) -> None:
+    pair(client, "node-a")
+    pair(client, "node-b")
+
+    def rows() -> list[str]:
+        return client.get("/api/scheduling/applications", headers=AUTH).json()["house_rows"]
+
+    house = {"house": {"node-a": "m1"}}
+    assert client.put("/api/scheduling/house", json=house, headers=AUTH).status_code == 200
+    # the chat's row names only a node without a house model: its own models decide
+    table = {"rows": {"chat": {"models": ["m2"], "nodes": ["node-b"]}}}
+    r = client.put("/api/scheduling/applications", json=table, headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert "chat" not in rows() and "research" in rows()
+    # a house model on a worker alone serves the background work only
+    worker = {**house, "workers": ["node-a"]}
+    assert client.put("/api/scheduling/house", json=worker, headers=AUTH).status_code == 200
+    assert rows() == ["background"]
 
 
 def test_an_on_demand_node_holds_no_house_resident() -> None:

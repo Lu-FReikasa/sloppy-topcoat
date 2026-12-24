@@ -47,7 +47,7 @@ function table() {
   return {
     keys: KEYS, system_keys: ["check", "background", "api", "embed"], channel_keys: ["voice"], priorities: ["high", "normal", "low"],
     rows: { chat: { priority: "high", nodes: ["node-amd", "node-nvidia"] }, research: { priority: "normal", nodes: ["node-amd", "node-nvidia"] }, background: { priority: "low", nodes: ["node-nvidia"] } },
-    preview, house_nodes: ["node-amd", "node-nvidia"],
+    preview, house_rows: KEYS.filter((k) => k !== "api" && k !== "embed"),
   };
 }
 

@@ -262,7 +262,6 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
   const paused = view.paused_until !== null;
   const chosenEmbedding = embedding ?? view.embedding_model;
 
-  const hasHouse = table.house_nodes.length > 0;
   const channelKeys = table.channel_keys ?? [];
   const rowName = (key: string) =>
     table.system_keys.includes(key) || channelKeys.includes(key)
@@ -304,6 +303,9 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
         const problems = problemsOf(row, view.nodes);
         const decides = (row.models?.length ?? 0) + (row.nodes?.length ?? 0) > 0;
         const name = rowName(key);
+        const onHouse = table.house_rows.includes(key);
+        // "all" adds nothing to the nodes named beside it; alone it is every house model
+        const allIdle = onHouse && (row.nodes?.length ?? 0) > 1 && row.nodes!.includes(ALL_NODES);
         return (
           <div className="card" key={key} data-testid={`row-${key}`}>
             <h3>{name}</h3>
@@ -356,7 +358,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
             {!isApi && !isEmbed && (
               <>
                 <h4>{t("scheduling.modelsOf")}</h4>
-                {hasHouse && <p className="muted small">{t("scheduling.houseModels")}</p>}
+                {onHouse && <p className="muted small">{t("scheduling.houseModels")}</p>}
                 <NameList
                   name={t("scheduling.modelsName", { row: name })}
                   items={row.models ?? []}
@@ -385,7 +387,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
               idPrefix={`row-${key}-nodes`}
               onChange={(nodes) => edit(key, { nodes })}
             />
-            {hasHouse && !isApi && !isEmbed && row.nodes?.includes(ALL_NODES) && (
+            {allIdle && (
               <p className="muted small">{t("scheduling.houseAllNodes")}</p>
             )}
             {isSystem && !isApi && !isEmbed && (

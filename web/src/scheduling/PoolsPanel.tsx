@@ -59,7 +59,10 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
         .getPools()
         .then(showStored, (err: unknown) => setState(describeError(toActionError(err), t, i18n)));
     load();
-    return onPolicyReplaced(load);
+    return onPolicyReplaced(() => {
+      setState("idle"); // what was refused or saved here is not what the card shows any more
+      load();
+    });
   }, [api, showStored, t, i18n]);
 
   if (!view) return null;

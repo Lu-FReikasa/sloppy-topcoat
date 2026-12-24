@@ -283,10 +283,13 @@ describe("PoolsPanel", () => {
     const field = await screen.findByLabelText<HTMLInputElement>(
       "node-files: Höchstens so viele Modelle gleichzeitig geladen",
     );
-    fireEvent.change(field, { target: { value: "5" } });
+    fireEvent.change(field, { target: { value: "50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pools speichern" }));
+    expect(screen.getByRole("alert")).toBeTruthy();
     limit = null;
     act(() => announcePolicyReplaced());
     await waitFor(() => expect(field.value).toBe(""));
+    expect(screen.queryByRole("alert")).toBeNull(); // it was about the value that is gone
   });
 
   it("shows the speed measured in real answers, only where there is one", async () => {
