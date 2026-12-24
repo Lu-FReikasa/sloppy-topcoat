@@ -2441,8 +2441,8 @@
             "en": "Key",
             "de": "Schlüssel"
           },
-          "en": "For admins: the fixed short name of the application: lower-case letters, digits and dashes. The key of any application that is not built in replaces that one without a question.",
-          "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer vorhandenen Anwendung, die nicht eingebaut ist, ersetzt diese ohne Rückfrage."
+          "en": "For admins: the fixed short name: lower-case letters, digits, dashes. The key of an application not built in replaces it without a question; only what this form does not show, such as its tone, stays.",
+          "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer vorhandenen Anwendung, die nicht eingebaut ist, ersetzt diese ohne Rückfrage; nur was dieses Formular nicht zeigt, etwa Ton und Regeln, bleibt."
         },
         {
           "key": "layout.admin.title",
@@ -2938,8 +2938,8 @@
             "en": "Open in the workshop",
             "de": "In der Werkstatt öffnen"
           },
-          "en": "For admins: opens the theme in the theme workshop, where you change it by talking about it. If this browser still has a draft of it, you see the draft.",
-          "de": "Für Admins: öffnet das Theme in der Theme-Werkstatt, wo du es im Gespräch änderst. Hat dieser Browser noch einen Entwurf davon, siehst du den Entwurf."
+          "en": "For admins: opens the theme in the theme workshop, where you change it by talking about it. If this browser still has changes to it that you have not saved, you see those.",
+          "de": "Für Admins: öffnet das Theme in der Theme-Werkstatt, wo du es im Gespräch änderst. Hat dieser Browser noch Änderungen daran, die du nicht gespeichert hast, siehst du diese."
         },
         {
           "key": "themes.delete",
@@ -2965,8 +2965,8 @@
             "en": "New theme in the workshop",
             "de": "Neues Theme in der Werkstatt"
           },
-          "en": "For admins: opens the theme workshop for a new theme. The first time it begins empty; later this browser shows the last one you made this way again.",
-          "de": "Für Admins: öffnet die Theme-Werkstatt für ein neues Theme. Beim ersten Mal beginnt es leer; später zeigt dieser Browser wieder das letzte, das du so gebaut hast."
+          "en": "For admins: opens the theme workshop for a new theme. It begins empty, unless this browser still keeps a new theme that you have not saved.",
+          "de": "Für Admins: öffnet die Theme-Werkstatt für ein neues Theme. Sie beginnt leer, außer dieser Browser hat noch ein neues Theme, das du nicht gespeichert hast."
         }
       ]
     },
