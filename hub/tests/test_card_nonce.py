@@ -163,8 +163,11 @@ def test_every_card_kind_is_checked_by_a_route() -> None:
 
 
 ADMIN_CARDS = [
-    # (kind, path of the click, body): the admin's clicks that cannot be taken back (#343)
+    # (kind, path of the click, body; None: a DELETE): the admin's clicks that cannot be taken
+    # back (#343)
     ("repo_merge", "/api/dev/repos/{t}/merge", {"branch": "feature"}),
+    ("repo_publish", "/api/dev/repos/{t}/publish", {"branch": "feature"}),
+    ("repo_remove", "/api/dev/repos/{t}", None),
     ("release_rollout", "/api/releases/builds/{t}/rollout", {"dry_run": False}),
     ("project_purge", "/api/project/projects/{t}/purge", {"confirm_title": "x"}),
     ("node_purge", "/api/project/nodes/{t}/purge", {"confirm_title": "x"}),
@@ -173,7 +176,7 @@ ADMIN_CARDS = [
 
 @pytest.mark.parametrize(("kind", "path", "body"), ADMIN_CARDS)
 def test_the_admins_clicks_that_cannot_be_undone_need_their_nonce(
-    hub: TestClient, fake: FakeIssuer, kind: str, path: str, body: dict[str, object]
+    hub: TestClient, fake: FakeIssuer, kind: str, path: str, body: dict[str, object] | None
 ) -> None:
     fake.claims = {"resource_access": {CLIENT: {"roles": ["topcoat-admin"]}}}
     sign_in(hub, fake)
@@ -181,7 +184,8 @@ def test_the_admins_clicks_that_cannot_be_undone_need_their_nonce(
 
     def click(value: str | None) -> str:
         headers = dict(OWN) | ({"x-card-nonce": value} if value else {})
-        r = hub.post(path.format(t=target), json=body, headers=headers)
+        method = "DELETE" if body is None else "POST"
+        r = hub.request(method, path.format(t=target), json=body, headers=headers)
         assert r.status_code >= 400, r.text  # no such repository, build, project or node
         detail = r.json().get("detail")
         code = detail.get("code") if isinstance(detail, dict) else None

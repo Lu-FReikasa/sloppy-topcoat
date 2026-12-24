@@ -4614,6 +4614,11 @@ pre.diff {
   text-align: left;
 }
 
+/* a question may have a second part of its own (publishing a branch) */
+.confirm-dialog p {
+  white-space: pre-line;
+}
+
 .confirm-actions {
   display: flex;
   gap: 0.5rem;

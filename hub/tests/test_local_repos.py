@@ -259,16 +259,89 @@ def test_branches_merge_publish_and_pull_are_the_persons_steps(
     assert r.status_code == 409 and r.json()["detail"]["code"] == "not_local"
 
 
+def test_the_branches_say_which_hold_work_of_a_run_that_read_the_screen(
+    client: TestClient, connect
+) -> None:
+    from topcoat_hub.tools import Caller
+
+    node_id, node = dev_node(client, connect)
+    client.post("/api/dev/repos/local", headers=AUTH, json={"name": "notes"})
+    names = ["main", "topcoat/todo", "topcoat/other", "feature"]
+    node.capability_answers["repo.branches"] = {
+        "repo": "notes",
+        "default_branch": "main",
+        # the hub's word counts, not the node's
+        "branches": [{"name": n, "screen_read": n == "topcoat/other"} for n in names],
+    }
+
+    def marked() -> list[str]:
+        got = client.get("/api/dev/repos/notes/branches", headers=AUTH).json()
+        assert [b["name"] for b in got["branches"]] == names
+        return [b["name"] for b in got["branches"] if b["screen_read"]]
+
+    def step(path: str, body: dict[str, str]) -> None:
+        r = client.post(f"/api/dev/repos/notes/{path}", headers=AUTH, json=body)
+        assert r.status_code in (200, 201), r.text
+
+    assert marked() == []
+    node.capability_answers["repo.commit"] = {"branch": "topcoat/todo", "kept": True}
+    admin = Caller(
+        user_id=uuid.UUID("00000000-0000-4000-8000-000000000001"), admin=True, via="agent"
+    )
+
+    async def commit() -> Any:
+        return await client.app.state.tools.invoke(
+            admin,
+            uuid.UUID(node_id),
+            "repo.commit",
+            {"repo": "notes", "message": "Add it"},
+            offline=True,
+        )
+
+    assert client.portal.call(commit)["ok"] is True
+    assert marked() == ["topcoat/todo"]
+    # the default branch has it all: taken in by a step whose answer the hub never got
+    answer = node.capability_answers["repo.branches"]
+    counts = {"main": {"default": True}, "topcoat/todo": {"ahead": 0, "behind": 1}}
+    node.capability_answers["repo.branches"] = {
+        **answer,
+        "branches": [{**b, **counts.get(b["name"], {})} for b in answer["branches"]],
+    }
+    assert marked() == ["main", "topcoat/todo"]
+    node.capability_answers["repo.branches"] = answer
+    # a conflict takes nothing over, neither does a branch without the mark
+    node.capability_answers["workshop.merge"] = {"merged": False, "conflicts": ["a.py"]}
+    step("merge", {"branch": "topcoat/todo"})
+    step("branches", {"name": "feature"})
+    assert marked() == ["topcoat/todo"]
+    node.capability_answers["workshop.merge"] = {"merged": True, "into": "main"}
+    step("merge", {"branch": "topcoat/other"})
+    assert marked() == ["topcoat/todo"]
+    step("branches", {"name": "feature", "from": "topcoat/todo"})
+    assert marked() == ["topcoat/todo", "feature"]
+    step("merge", {"branch": "topcoat/todo"})
+    assert marked() == ["main", "topcoat/todo", "feature"]
+
+
 def test_a_removed_local_repository_is_deleted_in_its_workshop(client: TestClient, connect) -> None:
     node_id, node = dev_node(client, connect)
     client.post("/api/dev/repos/local", headers=AUTH, json={"name": "tmp"})
     copy = (uuid.UUID("00000000-0000-4000-8000-000000000001"), uuid.UUID(node_id), "tmp")
     devrepos = client.app.state.devrepos
-    client.portal.call(devrepos.note_worktree, *copy, lambda _: {"changed": True})
+    client.portal.call(
+        devrepos.note_worktree, *copy, lambda _: {"changed": True, "branches": ["main"]}
+    )
     assert client.delete("/api/dev/repos/tmp", headers=AUTH).status_code == 204
     assert client.portal.call(devrepos.worktree_marked, *copy) is True  # until a new repo.start
     assert node.manage_calls[-1]["input"] == {"repo": "tmp", "confirm": True}
     assert "tmp" not in repos(client)
+    # a new repository of that name: the copy is as it was, the old one's branches are gone
+    assert (
+        client.post("/api/dev/repos/local", headers=AUTH, json={"name": "tmp"}).status_code == 201
+    )
+    assert client.portal.call(devrepos.worktree_marked, *copy) is True
+    listed = client.get("/api/dev/repos/tmp/branches", headers=AUTH).json()["branches"]
+    assert [b["screen_read"] for b in listed if b["name"] == "main"] == [False]
 
 
 def test_no_assistant_and_no_api_key_reaches_a_workshop_step(

@@ -2556,6 +2556,7 @@
     "nothingToMerge": "Nothing to take: {{into}} has it all.",
     "publish": "Publish to {{name}}",
     "confirmPublish": "Push {{branch}} of {{repo}} to {{name}}?",
+    "publishScreenRead": "Please check first: this branch holds work of a run that read your screen or a released folder, so text from there may be in it.",
     "published": "{{branch}} was published.",
     "pull": "Update from {{name}}",
     "pulled": "{{branch}} is up to date with {{name}}.",
