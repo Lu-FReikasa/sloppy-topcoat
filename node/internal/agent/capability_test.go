@@ -571,3 +571,21 @@ func mustQuote(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
 }
+
+// The log keeps a short input, the start of a long one, and of media only the size.
+func TestTheLoggedInputIsBounded(t *testing.T) {
+	for name, input := range map[string]string{
+		"voice.transcribe": `{"audio_base64":"UklGRcontent"}`,
+		"voice.speak":      `{"text":"content"}`,
+	} {
+		if got := loggedInput(name, json.RawMessage(input)); strings.Contains(got, "content") || !strings.Contains(got, "bytes") {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	if got := loggedInput("system.info", json.RawMessage(`{"a":1}`)); got != `{"a":1}` {
+		t.Errorf("a short input is logged as it is: %s", got)
+	}
+	if got := loggedInput("system.info", json.RawMessage(strings.Repeat("x", 1<<20))); len(got) > maxLoggedInput+50 {
+		t.Errorf("a long input is cut: %d bytes", len(got))
+	}
+}
