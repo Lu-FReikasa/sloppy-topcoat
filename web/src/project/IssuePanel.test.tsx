@@ -53,6 +53,7 @@ function setup(
   fixes: IssueFix[],
   plan: IssuePlan | null = null,
   probe_mandate: unknown = null,
+  isAdmin = true,
 ) {
   const api = {
     issueFixes: vi
@@ -76,6 +77,7 @@ function setup(
     <IssuePanel
       api={api as unknown as ApiClient}
       task={task}
+      isAdmin={isAdmin}
       onChanged={vi.fn()}
       onError={vi.fn()}
     />,
@@ -435,5 +437,40 @@ describe("the local review (B3)", () => {
     setup([fix("draft")]);
     await screen.findAllByRole("button");
     expect(screen.queryByTestId("issue-review")).toBeNull();
+  });
+});
+
+describe("the issue programs are an administrator's", () => {
+  const plan: IssuePlan = {
+    summary: "Einklappen",
+    steps: [{ path: "web/src/x.tsx", symbol: "X", do: "klappen" }],
+    test: { path: "web/src/x.test.tsx", do: "klappt" },
+  };
+  const STARTS = [
+    "Fix entwerfen",
+    "Mit dem lokalen Modell entwerfen",
+    "Mockup entwerfen",
+    "Plan umsetzen",
+    "Lokal prüfen",
+    "Versuche erlauben",
+    "Übernehmen und testen",
+    "Geht nicht: nächster Fix",
+  ];
+  const fixes = [fix("live"), fix("draft", { diff: "+a" })];
+
+  it("shows an administrator every start", async () => {
+    setup(fixes, plan);
+    await screen.findByText("Einklappen");
+    for (const name of STARTS) expect(screen.getByRole("button", { name })).toBeTruthy();
+    expect(screen.queryByText(/nur Admins/)).toBeNull();
+  });
+
+  it("shows anybody else the plan and the fixes, no start, and says why", async () => {
+    setup(fixes, plan, null, false);
+    await screen.findByText("Einklappen");
+    for (const name of STARTS) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.getByText(/nur Admins/)).toBeTruthy();
+    expect(screen.getByTestId("fix-draft")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Geht" })).toBeTruthy();
   });
 });

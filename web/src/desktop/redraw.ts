@@ -12,7 +12,7 @@ const READS: Record<string, readonly Field[]> = {
   "page.home": ["inboxTick"],
   "page.running": ["inboxTick"],
   "page.handovers": ["inboxTick"],
-  "page.project": ["inboxTick"],
+  "page.project": ["inboxTick", "isAdmin"],
   "page.tasks": ["tick"],
   "page.library": ["tick"],
   "page.overview": ["nodes", "nodesLoaded", "nodesError", "isAdmin"],
