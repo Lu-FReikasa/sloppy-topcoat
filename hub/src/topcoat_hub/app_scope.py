@@ -65,6 +65,18 @@ def cap(scope: dict[str, Any], limit: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def named_groups(agent: dict[str, Any], key: str) -> dict[str, Any]:
+    """The agent of the application ``key`` for a copy of it. Its own tools go by its key, which the
+    copy does not have, so the copy names them among its groups."""
+    scope = agent.get("tool_scope") or {}
+    groups = scope.get("groups")
+    own = tool_loading.APPLICATION_GROUPS.get(key, ())
+    if not isinstance(groups, list) or not own:
+        return agent
+    named = [*groups, *(g for g in own if g not in groups)]
+    return {**agent, "tool_scope": {**scope, "groups": named}}
+
+
 def groups_within(keys: list[str], limit: dict[str, Any]) -> list[str]:
     """The tool groups of ``keys`` an application allows (for the picker)."""
     allow = limit.get("groups")

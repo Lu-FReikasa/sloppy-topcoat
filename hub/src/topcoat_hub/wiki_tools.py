@@ -130,6 +130,13 @@ def rarities(words: list[str], docs: list[str]) -> dict[str, float]:
     return out
 
 
+def reads(application: str | None) -> bool:
+    """Does the assistant of this application have the wiki? Every one does, also one an admin
+    made. Whether it may use it is a matter of its tool groups (``app_scope.ceiling``)."""
+    built_in = applications.keys()
+    return application in APPLICATIONS or (bool(application) and application not in built_in)
+
+
 def tools() -> list[dict[str, Any]]:
     node = {"node_id": str(WIKI_NODE_ID), "node": WIKI_NODE}
     return [
@@ -169,14 +176,14 @@ class WikiTools:
         self.sm = sessionmaker
 
     async def offer(self, caller: Caller) -> list[dict[str, Any]]:
-        """The two tools, for the assistants of the applications in :data:`APPLICATIONS`."""
-        return tools() if caller.application in APPLICATIONS else []
+        """The two tools, for the assistants that have the wiki (:func:`reads`)."""
+        return tools() if reads(caller.application) else []
 
     async def run_tool(
         self, caller: Caller, capability: str, tool_input: dict[str, Any]
     ) -> dict[str, Any]:
-        if caller.application not in APPLICATIONS:
-            raise ToolError(403, "not_allowed", "this application does not read the wiki")
+        if not reads(caller.application):
+            raise ToolError(403, "not_allowed", "only an application reads the wiki")
         if capability == LIST_CAPABILITY:
             unknown = set(tool_input) - {"query"}
             if unknown:

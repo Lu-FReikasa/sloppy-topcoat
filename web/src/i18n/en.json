@@ -885,6 +885,13 @@
         "archived": "Archived",
         "bound": "Bound to its machine"
       },
+      "why": {
+        "expired": "Expired on {{at}}: a passing state is kept for a day at most.",
+        "unused": "Rarely useful ({{useful}} %), not reliable any more ({{reliable}} %) and not used for {{days}} days.",
+        "unconfirmed": "Only an assumption, gone stale, and nobody confirmed it within {{days}} days after the question.",
+        "bound": "Belongs to the node {{node}}, which it names.",
+        "noMachine": "About the hardware of a machine, but it names none the hub knows. So it no longer counts as a fact about you."
+      },
       "was": "was: {{text}}",
       "undoRestore": "Bring back",
       "undoRevert": "Undo the correction",
