@@ -2250,6 +2250,7 @@
       "insufficient_disk": "The target node does not have enough free disk space.",
       "timeout": "The transfer made no progress and was stopped.",
       "canceled": "The transfer was canceled.",
+      "canceledNotStopped": "The transfer was canceled, but not every node could be told to stop. A copy may still arrive.",
       "busy": "A node was busy (game, pause or another transfer).",
       "internal": "Internal error on a node."
     },

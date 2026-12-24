@@ -2250,6 +2250,7 @@
       "insufficient_disk": "Auf dem Ziel-Node ist nicht genug Platz frei.",
       "timeout": "Die Übertragung kam nicht voran und wurde gestoppt.",
       "canceled": "Die Übertragung wurde abgebrochen.",
+      "canceledNotStopped": "Die Übertragung wurde abgebrochen, aber nicht jeder Node hat davon erfahren. Eine Kopie kann trotzdem noch ankommen.",
       "busy": "Ein Node war beschäftigt (Spiel, Pause oder eine andere Übertragung).",
       "internal": "Interner Fehler auf einem Node."
     },

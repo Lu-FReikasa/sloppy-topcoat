@@ -200,8 +200,8 @@
             "en": "Cancel",
             "de": "Abbrechen"
           },
-          "en": "Marks a running transfer as canceled. The nodes are not told: a copy on its way can still arrive on the target. When moving, the old file then stays.",
-          "de": "Markiert eine laufende Übertragung als abgebrochen. Die Nodes erfahren davon nichts: Eine Kopie, die unterwegs ist, kann trotzdem noch ankommen. Beim Verschieben bleibt die alte Datei dann stehen."
+          "en": "Stops a running transfer on both nodes. No model appears on the target, and when moving, the old file stays. The part already copied is kept there, so copying again goes on from it.",
+          "de": "Stoppt eine laufende Übertragung auf beiden Nodes. Auf dem Ziel erscheint kein Modell, und beim Verschieben bleibt die alte Datei stehen. Der schon kopierte Teil bleibt dort liegen, damit ein neuer Versuch ihn nutzen kann."
         }
       ]
     }

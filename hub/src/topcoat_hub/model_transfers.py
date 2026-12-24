@@ -8,6 +8,8 @@ The hub only coordinates; the model file travels from node to node and never tou
    fingerprint); the hub sends ``models.receive`` with the endpoints to the target.
 3. Both nodes report ``transfer_progress``; the target's ``done`` ends the transfer. With
    ``move`` the hub then tells the source to delete its copy (``models.delete``, confirm).
+4. A transfer that ends in any other way (canceled, failed, timed out) is stopped on the nodes that
+   were asked to take part (``models.cancel_transfer``), so neither keeps copying or stays busy.
 
 The token is a secret of one transfer: it is never stored, never logged and never part of a view.
 Every row carries a ``user_id`` and every query of the store is scoped by it (D20).
@@ -57,6 +59,8 @@ REFUSALS = {
 STORED_CODES = NODE_ERROR_CODES | {"interrupted"}
 ONE_GIB = 1024**3
 MAX_ENDPOINTS = 16
+# how long a node may take to stop a transfer (it answers once its transfer slot is free)
+STOP_TIMEOUT_SECONDS = 10.0
 # hint for the person when the hub itself gives up; the code stays machine-readable
 ERROR_TEXT_MAX = 500
 
@@ -157,6 +161,8 @@ class _Active:
     target_candidates: list[str]  # IPs the source accepts the single peer from
     last_progress: float = field(default_factory=time.monotonic)
     watcher: "asyncio.Future[None] | None" = field(default=None, repr=False)
+    asked: set[uuid.UUID] = field(default_factory=set)  # nodes that got models.send / .receive
+    stopped: bool = False  # ended without a finished copy: the nodes have to stop
 
 
 def _ip(value: Any) -> str | None:
@@ -178,6 +184,12 @@ def _unique_ips(values: Any, limit: int) -> list[str]:
 
 def _endpoint(ip: str, port: int) -> str:
     return f"[{ip}]:{port}" if ":" in ip else f"{ip}:{port}"
+
+
+def _refused_by(node_id: uuid.UUID, code: str) -> uuid.UUID | None:
+    """The node that refused its action has nothing to stop; one that did not answer in time may
+    have started all the same."""
+    return None if code == "timeout" else node_id
 
 
 def _error_text(message: Any) -> str | None:
@@ -335,7 +347,8 @@ class TransferCoordinator:
         self._publish(row, user_id)
         active.watcher = self._start_watch(active)
 
-        ok, error = await self._dispatch(
+        ok, error = await self._ask(
+            active,
             source.id,
             "models.send",
             {
@@ -349,7 +362,7 @@ class TransferCoordinator:
             updated = await self._set(active, status="preparing", only_from=("pending",))
             return updated or row
         code, message = error
-        await self._fail(active, code, message)
+        await self._fail(active, code, message, ended_on=_refused_by(source.id, code))
         status, rest_code = REFUSALS.get(code, (502, "internal"))
         raise TransferError(status, rest_code, message or "the source node refused the transfer")
 
@@ -362,8 +375,10 @@ class TransferCoordinator:
             return list(await ModelTransferStore(db, user_id).list(node_id))
 
     async def cancel(self, user_id: uuid.UUID, transfer_id: uuid.UUID) -> ModelTransfer:
-        """Best effort: the hub forgets the transfer (token included) and marks it canceled; the
-        nodes close their sockets on their own (``ttl_seconds``)."""
+        """End a running transfer: the hub forgets it (token included), marks it canceled and tells
+        its nodes to stop. The order matters: from the mark on, a late ``done`` of the target no
+        longer deletes the source of a move. A node that could not be told is named in ``error``;
+        a copy may still arrive there."""
         row = await self.get(user_id, transfer_id)
         if row is None:
             raise TransferError(404, "not_found", "unknown transfer")
@@ -373,7 +388,24 @@ class TransferCoordinator:
         updated = await self._set(
             active, final=True, status="canceled", error_code="canceled", error=None
         )
-        return updated or row
+        if updated is None:  # it ended in the same moment
+            raise TransferError(409, "not_active", "the transfer has already finished")
+        missed = await self._stop_nodes(active)
+        if not missed:
+            return updated
+        async with self.sessionmaker() as db:
+            names = await db.scalars(select(Node.name).where(Node.id.in_(missed)))
+            warning = f"canceled, but not stopped on: {', '.join(sorted(names))}"
+            noted = await ModelTransferStore(db, user_id).update(
+                transfer_id, error=_error_text(warning)
+            )
+            await db.commit()
+            if noted is not None:
+                await db.refresh(noted)
+        if noted is None:
+            return updated
+        self._publish(noted, user_id)
+        return noted
 
     # --- events from the nodes ----------------------------------------------------------------
 
@@ -423,7 +455,8 @@ class TransferCoordinator:
             if not endpoints:
                 await self._fail(active, "no_route", "the source node reported no address")
                 return
-            ok, error = await self._dispatch(
+            ok, error = await self._ask(
+                active,
                 active.target_id,
                 "models.receive",
                 {
@@ -437,7 +470,9 @@ class TransferCoordinator:
                 },
             )
             if not ok:
-                await self._fail(active, error[0], error[1])
+                await self._fail(
+                    active, error[0], error[1], ended_on=_refused_by(active.target_id, error[0])
+                )
         except Exception:
             log.exception("model transfer %s: handling transfer_ready failed", active.transfer_id)
             await self._fail(active, "internal", "the hub could not start the receiving node")
@@ -458,7 +493,10 @@ class TransferCoordinator:
         elif status == "failed":
             code = data.get("error_code")
             await self._fail(
-                active, code if code in NODE_ERROR_CODES else "internal", data.get("error")
+                active,
+                code if code in NODE_ERROR_CODES else "internal",
+                data.get("error"),
+                ended_on=node_id,
             )
         elif status == "done" and role == "receive":
             row = await self._set(active, final=True, status="done", error=None, error_code=None)
@@ -488,12 +526,18 @@ class TransferCoordinator:
     # --- state changes ------------------------------------------------------------------------
 
     async def _dispatch(
-        self, node_id: uuid.UUID, name: str, args: dict[str, Any]
+        self,
+        node_id: uuid.UUID,
+        name: str,
+        args: dict[str, Any],
+        timeout_seconds: float | None = None,
     ) -> tuple[bool, tuple[str, str | None]]:
         """Run an action on a node; (True, ...) on success, else (False, (error_code, message)).
         The arguments (they hold the token) are never logged."""
         try:
-            result = await self.sessions.dispatch(node_id, name, args, self.action_timeout_seconds)
+            result = await self.sessions.dispatch(
+                node_id, name, args, timeout_seconds or self.action_timeout_seconds
+            )
         except (NodeOffline, NodeReadOnly):
             return False, ("node_offline", "the node is not connected")
         except ActionTimeout:
@@ -503,6 +547,47 @@ class TransferCoordinator:
         err = result.get("error") or {}
         code = err.get("code")
         return False, (str(code or "internal"), _error_text(err.get("message")))
+
+    async def _ask(
+        self, active: _Active, node_id: uuid.UUID, name: str, args: dict[str, Any]
+    ) -> tuple[bool, tuple[str, str | None]]:
+        """Send a node its part of the transfer (``models.send`` / ``models.receive``). A node works
+        on its actions side by side, so a stop sent meanwhile can overtake this one and find nothing
+        to stop: when the transfer ended while the node was starting, it is told again."""
+        active.asked.add(node_id)
+        ok, error = await self._dispatch(node_id, name, args)
+        if ok and active.stopped:
+            spawn(self._stop_node(active, node_id))
+        return ok, error
+
+    async def _stop_node(self, active: _Active, node_id: uuid.UUID) -> bool:
+        """Tell one node to stop its side; False when it could not be told (offline, no answer, or
+        too old to know the action). ``invalid_args`` means there is nothing left to stop."""
+        ok, (code, message) = await self._dispatch(
+            node_id,
+            "models.cancel_transfer",
+            {"transfer_id": str(active.transfer_id)},
+            min(self.action_timeout_seconds, STOP_TIMEOUT_SECONDS),
+        )
+        if ok or code == "invalid_args":
+            return True
+        log.warning(
+            "model transfer %s: node %s was not stopped (%s: %s)",
+            active.transfer_id,
+            node_id,
+            code,
+            message,
+        )
+        return False
+
+    async def _stop_nodes(
+        self, active: _Active, ended_on: uuid.UUID | None = None
+    ) -> Sequence[uuid.UUID]:
+        """Tell the nodes that were asked to take part to stop, except the one where the transfer
+        ended by itself. Returns the nodes that could not be told."""
+        nodes = [n for n in active.asked if n != ended_on]
+        told = await asyncio.gather(*(self._stop_node(active, n) for n in nodes))
+        return [n for n, ok in zip(nodes, told, strict=True) if not ok]
 
     def _lock(self, transfer_id: uuid.UUID) -> asyncio.Lock:
         return self._locks.setdefault(transfer_id, asyncio.Lock())
@@ -533,19 +618,31 @@ class TransferCoordinator:
                 await db.commit()
                 await db.refresh(row)
             if final:
+                active.stopped = row.status != "done"
                 self._finish(active)
         if changed or extra:
             self._publish(row, active.user_id, extra)
         return row
 
-    async def _fail(self, active: _Active, code: str, message: Any = None) -> ModelTransfer | None:
-        return await self._set(
+    async def _fail(
+        self,
+        active: _Active,
+        code: str,
+        message: Any = None,
+        ended_on: uuid.UUID | None = None,
+    ) -> ModelTransfer | None:
+        """End the transfer as failed and stop the other node (``ended_on``: the node that ended it
+        by itself), which would else stay busy with it until its socket expires."""
+        row = await self._set(
             active,
             final=True,
             status="failed",
             error_code=code if code in STORED_CODES else "internal",
             error=_error_text(message),
         )
+        if row is not None and active.asked - {ended_on}:
+            spawn(self._stop_nodes(active, ended_on))
+        return row
 
     def _finish(self, active: _Active) -> None:
         self._active.pop(active.transfer_id, None)

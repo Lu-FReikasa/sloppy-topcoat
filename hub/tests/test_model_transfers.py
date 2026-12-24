@@ -38,6 +38,8 @@ class Peer:
             "models.receive": {"ok": True, "result": {"started": True}},
             "models.delete": {"ok": True, "result": {}},
         }
+        # action name -> its answer waits for this event, the actions after it do not
+        self.hold: dict[str, threading.Event] = {}
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self) -> None:
@@ -51,7 +53,15 @@ class Peer:
             elif m["type"] == "action":
                 self.actions.append(m)
                 body = self.answers.get(m["body"]["name"], {"ok": True, "result": {}})
-                self.node.send(msg("action_result", body, re=m["id"]))
+                answer = msg("action_result", body, re=m["id"])
+                if (held := self.hold.get(m["body"]["name"])) is not None:
+                    threading.Thread(target=self._late, args=(held, answer), daemon=True).start()
+                else:
+                    self.node.send(answer)
+
+    def _late(self, held: threading.Event, answer: dict[str, Any]) -> None:
+        held.wait(10)
+        self.node.send(answer)
 
     def calls(self, name: str) -> list[dict[str, Any]]:
         return [a["body"]["args"] for a in self.actions if a["body"]["name"] == name]
@@ -510,6 +520,96 @@ def test_cancel_marks_the_transfer_and_frees_the_nodes(world: World) -> None:
     assert not laptop.calls("models.receive")
     unknown = world.client.post(f"/api/model-transfers/{uuid.uuid4()}/cancel", headers=AUTH)
     assert unknown.status_code == 404
+
+
+def _cancel(world: World, tid: str) -> dict[str, Any]:
+    r = world.client.post(f"/api/model-transfers/{tid}/cancel", headers=AUTH)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_cancel_stops_both_nodes_and_a_late_done_deletes_nothing(world: World) -> None:
+    amd, laptop = world.nodes["node-amd"][1], world.nodes["node-laptop"][1]
+    tid = _started(world, move=True)["id"]
+    amd.ready(tid)
+    laptop.first("models.receive")
+    laptop.progress(tid, "receive", "running")
+    world.wait_status(tid, "transferring")
+    row = _cancel(world, tid)
+    assert (row["status"], row["error"]) == ("canceled", None)
+    # both were told before the answer: the next transfer finds them free
+    assert amd.calls("models.cancel_transfer") == [{"transfer_id": tid}]
+    assert laptop.calls("models.cancel_transfer") == [{"transfer_id": tid}]
+    laptop.progress(tid, "receive", "done")  # it had just finished
+    assert world.start("node-amd", "node-laptop", target_name="again").status_code == 201
+    assert world.get(tid)["status"] == "canceled"
+    assert not amd.calls("models.delete")
+
+
+def test_cancel_before_the_target_was_asked_tells_only_the_source(world: World) -> None:
+    amd, laptop = world.nodes["node-amd"][1], world.nodes["node-laptop"][1]
+    tid = _started(world)["id"]
+    _cancel(world, tid)
+    assert len(amd.calls("models.cancel_transfer")) == 1
+    assert not laptop.calls("models.cancel_transfer")
+
+
+@pytest.mark.parametrize(
+    ("code", "told"),
+    [("invalid_args", True), ("not_allowed", False)],  # nothing runs there / an older node
+)
+def test_cancel_names_a_node_that_could_not_be_stopped(world: World, code: str, told: bool) -> None:
+    amd = world.nodes["node-amd"][1]
+    amd.answers["models.cancel_transfer"] = {"ok": False, "error": {"code": code, "message": "x"}}
+    tid = _started(world)["id"]
+    row = _cancel(world, tid)
+    assert (row["status"], row["error_code"]) == ("canceled", "canceled")
+    if told:
+        assert row["error"] is None
+    else:
+        assert "node-amd" in row["error"]
+    assert world.get(tid)["error"] == row["error"]
+
+
+def test_a_node_still_starting_when_the_transfer_is_canceled_is_told_again(world: World) -> None:
+    """The stop can overtake models.receive on the node and find nothing to stop there."""
+    amd, laptop = world.nodes["node-amd"][1], world.nodes["node-laptop"][1]
+    canceled = threading.Event()
+    laptop.hold["models.receive"] = canceled
+    tid = _started(world)["id"]
+    amd.ready(tid)
+    laptop.first("models.receive")
+    _cancel(world, tid)
+    assert len(laptop.calls("models.cancel_transfer")) == 1
+    canceled.set()  # only now the node answers that it started
+
+    def told_again() -> None:
+        assert len(laptop.calls("models.cancel_transfer")) == 2
+
+    eventually(told_again)
+
+
+def test_a_failed_transfer_stops_the_other_node_only(world: World) -> None:
+    amd, laptop = world.nodes["node-amd"][1], world.nodes["node-laptop"][1]
+    tid = _started(world)["id"]
+    amd.ready(tid)
+    laptop.first("models.receive")
+    laptop.progress(tid, "receive", "failed", error_code="hash_mismatch", error="bad bytes")
+    world.wait_status(tid, "failed")
+    # the source would keep its socket open, and stay busy, until it expires
+    assert amd.first("models.cancel_transfer") == {"transfer_id": tid}
+    assert not laptop.calls("models.cancel_transfer")
+    assert world.get(tid)["error"] == "bad bytes"
+
+
+def test_a_finished_transfer_stops_nobody(world: World) -> None:
+    amd, laptop = world.nodes["node-amd"][1], world.nodes["node-laptop"][1]
+    tid = _started(world, move=True)["id"]
+    amd.ready(tid)
+    laptop.first("models.receive")
+    laptop.progress(tid, "receive", "done")
+    amd.first("models.delete")  # the last thing a move does
+    assert not amd.calls("models.cancel_transfer") and not laptop.calls("models.cancel_transfer")
 
 
 def test_no_progress_for_too_long_fails_with_timeout(world: World) -> None:
