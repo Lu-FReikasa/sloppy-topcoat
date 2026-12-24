@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../api/client";
 import { jsonResponse, mockFetch } from "../../test/mockFetch";
 import type { Handover } from "../../types";
@@ -205,6 +205,34 @@ describe("HandoversPage", () => {
       expect((screen.getByTestId("approve-critical") as HTMLInputElement).checked).toBe(false),
     );
     window.location.hash = "";
+  });
+
+  it("the second half of a double click on the row neither approves, sends nor discards", async () => {
+    const { api, mock } = hub([
+      handover({ id: "h1", class: "critical" }),
+      handover({ id: "h2" }),
+    ]);
+    const now = vi.spyOn(performance, "now").mockReturnValue(10_000);
+    render(<HandoversPage api={api} id="h1" />);
+    const dossier = within(await screen.findByTestId("dossier"));
+    const written = () => mock.calls.filter((c) => /\/(send|cancel)$/.test(c.url)).length;
+    const tick = dossier.getByTestId<HTMLInputElement>("approve-critical");
+    now.mockReturnValue(10_300);
+    fireEvent.click(tick, { detail: 2 });
+    expect(tick.checked).toBe(false);
+    fireEvent.click(tick); // by the keyboard
+    expect(tick.checked).toBe(true);
+    fireEvent.click(dossier.getByRole("button", { name: "Senden" }), { detail: 2 });
+    fireEvent.click(dossier.getByRole("button", { name: "Verwerfen" }), { detail: 2 });
+    fireEvent.click(
+      within(screen.getByTestId("handover")).getByRole("button", { name: "Verwerfen" }),
+      { detail: 1 },
+    );
+    expect(written()).toBe(0);
+    now.mockReturnValue(11_000);
+    fireEvent.click(dossier.getByRole("button", { name: "Senden" }), { detail: 1 });
+    await waitFor(() => expect(written()).toBe(1));
+    now.mockRestore();
   });
 
   it("a request prepared here makes way for the one opened from the list", async () => {
