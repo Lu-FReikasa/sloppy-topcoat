@@ -55,6 +55,12 @@ function keepDraft(k: string, d: Draft | null): void {
   }
 }
 
+/** Remove the kept draft of this theme. A second window may keep another new theme in the same place
+ *  by now: that one stays. */
+function forgetDraft(k: string, themeKey: string): void {
+  if (loadDraft(k)?.theme?.key === themeKey) keepDraft(k, null);
+}
+
 /** The draft of this workshop the browser kept. The one of a new theme is not taken when the hub
  *  has a theme with its key by now: it belongs to that theme and moves there, so that a new theme
  *  begins empty and saving it cannot replace the other. */
@@ -243,7 +249,7 @@ export function ThemeWorkshop({
       // a change made while the save ran is not in it: it stays a draft (written here, the person
       // may have left the page by now)
       const newer = latest.current !== theme ? latest.current : null;
-      if (own !== place) keepDraft(place, null);
+      if (own !== place) forgetDraft(place, theme.key);
       keepDraft(own, newer && { theme: newer, lines: lines.slice(-80), steps: [] });
       setPlace(own);
       setUnsaved(newer !== null);
@@ -264,12 +270,12 @@ export function ThemeWorkshop({
   /** Drop the kept draft and begin again with what the hub has. The draft goes only once that is
    *  here: a theme that was deleted meanwhile lives on in the draft alone. */
   async function dropDraft() {
-    if (!(await askConfirm(t("themeWorkshop.confirmDrop")))) return;
+    if (!theme || !(await askConfirm(t("themeWorkshop.confirmDrop")))) return;
     setBusy(true);
     setError(null);
     try {
       const s = await api.workshopStart({ base, key: themeKey });
-      keepDraft(place, null);
+      forgetDraft(place, theme.key);
       setUnsaved(false);
       setRestored(false);
       setTheme(s.theme);
