@@ -27,7 +27,8 @@ export function QualityPanel({ api }: { api: ApiClient }) {
   /** The saved floor as the field shows it; empty = none. */
   const saved = (application: string) => {
     const floor = view?.floors[application];
-    return floor === undefined ? "" : String(Number((floor * 100).toFixed(1)));
+    if (floor === undefined) return "";
+    return (floor * 100).toLocaleString(i18n.language, { maximumFractionDigits: 1 });
   };
 
   async function saveFloor(application: string) {
