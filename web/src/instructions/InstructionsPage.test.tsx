@@ -262,7 +262,7 @@ describe("InstructionsPage", () => {
     const list = await screen.findByTestId("core-removed");
     expect(list).toHaveProperty("open", true);
     // the pressed button is gone with its row: the keyboard goes on here
-    expect(document.activeElement).toBe(list.querySelector("summary"));
+    await waitFor(() => expect(document.activeElement).toBe(list.querySelector("summary")));
     const [own, hub] = within(list).getAllByTestId("core-item-removed");
     // the hub would write its own rule again, so that one can only come back
     expect(within(hub!).queryByRole("button", { name: "Endgültig entfernen" })).toBeNull();

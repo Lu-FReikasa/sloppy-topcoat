@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { formatDateTime } from "../format";
@@ -54,7 +54,7 @@ export function CoreEntries({
   const summary = useRef<HTMLElement>(null);
   const moved = useRef(false);
   const shape = `${items.length}/${removed.length}`;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!moved.current) return;
     moved.current = false;
     if (document.activeElement && document.activeElement !== document.body) return;
