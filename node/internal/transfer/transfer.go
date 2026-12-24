@@ -420,7 +420,7 @@ func Fetch(ctx context.Context, endpoints []string, certSHA256, token, dest stri
 	h := sha256.New()
 	var have int64
 	if f, err := os.Open(part); err == nil {
-		have, err = io.Copy(h, f)
+		have, err = io.Copy(h, ctxReader{ctx, f}) // tens of GB: a cancel must not wait for it
 		_ = f.Close()
 		if err != nil {
 			return err
@@ -450,6 +450,9 @@ func Fetch(ctx context.Context, endpoints []string, certSHA256, token, dest stri
 		_ = os.Remove(part)
 		return fmt.Errorf("%w (got %s, expected %s); partial file removed", ErrHashMismatch, got, sha)
 	}
+	if err := ctx.Err(); err != nil {
+		return err // canceled at the last moment: no model appears
+	}
 	// group-readable, nothing more: the model-runner part (#845) reads the models volume through
 	// the node's group
 	if err := os.Chmod(part, 0o640); err != nil { //nolint:gosec // the node's group only (#845), never others
@@ -462,6 +465,19 @@ func Fetch(ctx context.Context, endpoints []string, certSHA256, token, dest stri
 		progress(size, size)
 	}
 	return nil
+}
+
+// ctxReader ends a long read of a file when ctx ends.
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }
 
 // transientError marks a failure after the connection was up; a retry resumes.

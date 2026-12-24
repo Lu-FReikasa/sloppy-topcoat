@@ -218,6 +218,15 @@ describe("TransferList", () => {
     expect(screen.queryByRole("button", { name: "Abbrechen" })).toBeNull();
   });
 
+  it("says when a canceled transfer could not be stopped on every node", async () => {
+    setupList([
+      row({ status: "canceled", error_code: "canceled", error: "canceled, but not stopped on: node-amd" }),
+      row({ id: "t2", model: "small", status: "canceled", error_code: "canceled", error: null }),
+    ]);
+    expect(await screen.findByText(/nicht jeder Node hat davon erfahren/)).toBeTruthy();
+    expect(screen.getByText("Die Übertragung wurde abgebrochen.")).toBeTruthy();
+  });
+
   it("explains no_route and shows incoming transfers", async () => {
     setupList([
       row({ status: "failed", error_code: "no_route", source_node_id: "n2", target_node_id: "n1" }),
