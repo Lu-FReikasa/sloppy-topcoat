@@ -2423,7 +2423,7 @@
             "en": "Delete",
             "de": "Löschen"
           },
-          "en": "For admins: deletes the application after a question, together with its lines in the profiles, or the profile at once without one. People with a deleted profile get the profile for those who have none.",
+          "en": "For admins: deletes the application after a question, with its lines in the profiles, or the profile at once without one. People with a deleted profile get the profile for those who have none.",
           "de": "Für Admins: löscht die Anwendung nach einer Rückfrage, samt ihren Zeilen in den Profilen, das Profil sofort und ohne. Wer ein gelöschtes Profil hatte, bekommt das Profil für Personen ohne eigenes."
         },
         {
