@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../../api/client";
 import { Markdown, copyToClipboard } from "../../chat/Markdown";
 import { APPLICATIONS, AppTag } from "../../inbox/AppTag";
+import { showDirections } from "../../shell/directionMarks";
 import type { Handover } from "../../types";
 import { HANDOVER_GROUPS, type HandoverGroup, groupHandovers } from "./groups";
 
@@ -257,7 +258,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
         </div>
       )}
       {draft && (
-        <div className="handover-dossier" data-testid="dossier">
+        <div ref={showDirections} className="handover-dossier" data-testid="dossier">
           <h3>
             {t("handover.dossier")}{" "}
             <AppTag application={draft.from_application} />
