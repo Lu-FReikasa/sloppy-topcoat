@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import agent_contract, plugin_registry
+from topcoat_hub import agent_contract, app_scope, plugin_registry
 from topcoat_hub.api.ui_answers import (
     Bootstrap,
     Commands,
@@ -389,7 +389,7 @@ async def duplicate_template(
                     "position": source.position,
                     "modules": source.modules,
                     "open": source.open,
-                    "agent": source.agent,
+                    "agent": app_scope.named_groups(source.agent, source.key),
                     "requires_role": source.requires_role,
                 },
                 runtime.manifest,

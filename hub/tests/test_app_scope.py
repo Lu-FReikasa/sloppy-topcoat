@@ -121,3 +121,13 @@ def test_a_conversation_without_an_application_belongs_to_chat_unless_a_key_made
     by_key = client.post("/api/conversations", headers=bearer, json={"title": "from a script"})
     assert by_key.status_code in (200, 201), by_key.text
     assert by_key.json()["application"] is None
+
+
+def test_a_copy_keeps_the_own_tools_of_the_application(client: TestClient) -> None:
+    """They go by the key of the application, which its copy does not have: the copy names them."""
+    for key, own in (("wiki", "wiki"), ("sheets", "sheets")):
+        r = client.post(
+            f"/api/ui/templates/{key}/duplicate", headers=AUTH, json={"key": f"{key}-2"}
+        )
+        assert r.status_code == 201, r.text
+        assert own in ceiling(client, f"{key}-2")["groups"]

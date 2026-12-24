@@ -788,6 +788,13 @@ export interface CareChange {
   /** The version the change made (none for what changed no content). */
   version: number | null;
   reason: string;
+  /** A reason of the hub's own, for the person's language; one a model gave stands in `reason`. */
+  why?:
+    | { code: "expired"; at: string | null }
+    | { code: "unused"; useful: number; reliable: number; days: number }
+    | { code: "unconfirmed"; days: number }
+    | { code: "bound"; node: string }
+    | { code: "no_machine" };
   /** `restore`: bring the struck / archived note back; `revert`: back to `from_version`. */
   undo: "restore" | "revert" | null;
   from_version?: number;
