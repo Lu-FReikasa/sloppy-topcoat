@@ -309,7 +309,7 @@ class IssueFixes(Answer):
     fixes: list[FixOut]
     plan: dict[str, Any] | None
     probe_mandate: MandateOut | None
-    probe_scope: str
+    probe_scope: dict[str, str]  # the card of the tries per GUI language
     selftest: SelfTestScope
 
 

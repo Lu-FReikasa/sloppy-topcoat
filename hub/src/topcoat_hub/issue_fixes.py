@@ -1421,6 +1421,15 @@ class FixService:
             await db.refresh(row)
             return row
 
+    async def answered(self, user_id: uuid.UUID, issue_id: uuid.UUID, works: bool) -> None:
+        """The person said whether the fix that runs works: noted on the newest live one, so the
+        issue's page asks once per roll-out. The roll-out itself already closed the issue
+        (:meth:`_issue_done`), so its status cannot tell whether anybody looked."""
+        live = [f for f in await self.of_issue(user_id, issue_id) if f.state == "live"]
+        if live:
+            answer = "works" if works else "fails"
+            await self._set(live[-1].id, rollout={**(live[-1].rollout or {}), "answer": answer})
+
     async def discard(self, user_id: uuid.UUID, fix_id: uuid.UUID) -> IssueFix:
         row = await self.get(user_id, fix_id)
         if row.state not in ("draft", "failed", "passed", "refused", "rolled_back"):

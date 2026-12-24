@@ -1751,6 +1751,27 @@ def test_the_hub_runs_the_loop_over_the_outcomes(client: TestClient) -> None:
 
 
 @pytest.mark.asyncio
+async def test_it_works_is_kept_on_the_fix_of_an_issue_the_rollout_closed(
+    client: TestClient,
+) -> None:
+    """The roll-out closes the issue, so its status cannot say whether anybody looked: the answer
+    stands on the newest live fix, beside what the roll-out wrote."""
+    issue = await _issue(client)
+    service = _service(client, FakeTools())
+    for summary in ("older", "newer"):
+        made = await service.create(USER, issue.id, None, summary, GOOD["edits"], GOOD["files"])
+        await service._set(made.id, state="live", rollout={"build": summary})
+    await service._issue_done(await service.get(USER, made.id))
+    url = f"/api/project/nodes/{issue.id}"
+    said = client.post(f"{url}/confirm", headers=AUTH, json={"works": True})
+    assert said.status_code == 200 and said.json()["task"]["status"] == "done", said.text
+    shown = client.get(f"{url}/fixes", headers=AUTH).json()["fixes"]
+    assert [f["rollout"] for f in shown] == [
+        {"build": "older"}, {"build": "newer", "answer": "works"}
+    ]  # fmt: skip
+
+
+@pytest.mark.asyncio
 async def test_the_overview_leaves_out_a_passed_draft_whose_issue_has_a_live_fix(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

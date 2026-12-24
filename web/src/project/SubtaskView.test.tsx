@@ -230,15 +230,15 @@ describe("SubtaskView", () => {
     render(<SubtaskView api={api} nodeId="lt" />);
     const card = await screen.findByTestId("workshop-scope");
     expect(
-      within(card).getByText(having("genau dem Zweig topcoat/v-3-2-1")),
+      within(card).getByText(having("Zweig topcoat/v-3-2-1")),
     ).toBeTruthy();
-    expect(within(card).getByText(having("Gilt 14 Tage"))).toBeTruthy();
+    expect(within(card).getByText(having("14 Tage oder bis zum Widerruf"))).toBeTruthy();
     // every action and exclusion of the hub's own card text (vorhaben.scope_text) is on the card
     expect(
-      within(card).getByText(having("Theme- und Persona-Entwürfe ändern")),
+      within(card).getByText(having("Dateien ändern, immer nur eine")),
     ).toBeTruthy();
     expect(
-      within(card).getByText(having("topcoat/live und main")),
+      within(card).getByText(having("bleiben deine Klicks")),
     ).toBeTruthy();
     fireEvent.click(
       within(card).getByRole("button", { name: "Werkstatt-Umfang erteilen" }),
@@ -264,7 +264,7 @@ describe("SubtaskView", () => {
     expect(within(card).getByText(hubText)).toBeTruthy();
     expect(within(card).queryByText(enText)).toBeNull();
     expect(
-      within(card).queryByText(having("Theme- und Persona-Entwürfe ändern")),
+      within(card).queryByText(having("Dateien ändern, immer nur eine")),
     ).toBeNull();
     fireEvent.click(
       within(card).getByRole("button", { name: "Werkstatt-Umfang erteilen" }),
@@ -350,17 +350,15 @@ describe("SubtaskView", () => {
     ).toBeTruthy();
   });
 
-  it("offers the roll-out once every sub-task is done, still without a click to give", async () => {
+  it("offers no roll-out of the whole task when every sub-task is done: the hub has none", async () => {
     const done = PLAN.map((s) => ({
       ...s,
       state: "done" as const,
       next: "fertig",
     }));
     render(<SubtaskView api={fakeApi(view(done))} nodeId="lt" />);
-    const rollout = await screen.findByTestId("large-task-rollout");
-    expect(
-      (within(rollout).getByRole("button") as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(await screen.findAllByTestId("subtask")).toHaveLength(done.length);
+    expect(screen.queryByText(/ausrollen/i)).toBeNull();
     expect(screen.queryByRole("button", { name: "Weiter" })).toBeNull();
   });
 

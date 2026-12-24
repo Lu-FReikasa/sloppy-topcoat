@@ -119,6 +119,9 @@ def test_branch_scope_text_and_the_spec_in_the_body() -> None:
     assert "topcoat/v-3-2-1" in text and "Push" in text and "14 Tage" in text
     en = vh.scope_text("3.2.1", "Teilaufgaben", LIVE_REPO, "en")
     assert "topcoat/v-3-2-1" in en and "push" in en and "14 days" in en and LIVE_REPO in en
+    # what is not built is not promised: a draft is tested on a click of the person (D110)
+    assert "ohne Klick" not in text and "without a click" not in en
+    assert "bleiben deine Klicks" in text and "stay your clicks" in en
     assert vh.scope_text("3.2.1", "T", LIVE_REPO, "fr") == vh.scope_text(
         "3.2.1", "T", LIVE_REPO, "en"
     )
@@ -423,6 +426,19 @@ async def test_the_routes_answer_the_sub_tasks_and_a_tick_of_a_finished_large_ta
     }  # fmt: skip
     assert body["large_task"]["rollout"] == {"ready": True}
     assert body["large_task"]["large_task"]["state"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_a_result_of_an_earlier_run_does_not_stop_the_split(client: TestClient) -> None:
+    store, large, coord, _ = await _setup(client)
+    await store.create_node(
+        USER, large.project_id, kind="report", report_kind="document", title="First look",
+        parent_id=large.id,
+    )  # fmt: skip
+    assert len((await coord.decompose(USER, large.id, asker(ANSWER), read))["filed"]) == 4
+    with pytest.raises(vh.DecomposeError) as again:  # its sub-tasks do
+        await coord.decompose(USER, large.id, asker(ANSWER), read)
+    assert again.value.code == "has_children"
 
 
 @pytest.mark.asyncio
