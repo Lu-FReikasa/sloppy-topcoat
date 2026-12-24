@@ -2713,7 +2713,7 @@ export class ApiClient {
 
   createProjectFromTemplate(
     id: string,
-    body: { title: string; start_at?: string },
+    body: { title: string; start_at?: string; parent_id?: string },
   ): Promise<Project> {
     return this.request(
       "POST",
