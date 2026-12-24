@@ -4665,7 +4665,9 @@
   },
   "themeWorkshop": {
     "loading": "Lade das Theme …",
-    "restored": "Der Entwurf deines letzten Besuchs ist wieder da.",
+    "restored": "Der nicht gespeicherte Entwurf deines letzten Besuchs ist wieder da.",
+    "drop": "Entwurf verwerfen",
+    "confirmDrop": "Diesen Entwurf verwerfen? Was darin nicht gespeichert ist, ist endgültig weg.",
     "notApplied": "Nicht übernommen, das Theme wäre kaputt: {{list}}",
     "noReply": "(keine Antwort)",
     "savedIteration": "„{{name}}“ ist gespeichert und als Iteration {{n}} ({{number}}) abgelegt.",
