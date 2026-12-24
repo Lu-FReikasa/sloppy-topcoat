@@ -111,6 +111,18 @@ def test_saving_the_house_moves_the_resident(client: TestClient, connect) -> Non
     assert _sources(client, b_id) == ["house", "house"]
 
 
+def test_the_reset_lets_the_nodes_go_of_their_house_models(client: TestClient) -> None:
+    node_id, _ = pair(client, "node-a")
+    house = {"house": {"node-a": "m1"}}
+    assert client.put("/api/scheduling/house", json=house, headers=AUTH).status_code == 200
+    assert [x["model"] for x in _residents(client, node_id)] == ["m1"]
+    table = client.get("/api/scheduling/applications", headers=AUTH).json()
+    assert table["house_nodes"] == ["node-a"]
+    assert client.delete("/api/scheduling", headers=AUTH).status_code == 200
+    assert _residents(client, node_id) == []
+    assert client.get("/api/scheduling/applications", headers=AUTH).json()["house_nodes"] == []
+
+
 def test_an_on_demand_node_holds_no_house_resident() -> None:
     config: dict[str, Any] = {
         "residents": [

@@ -3936,6 +3936,13 @@ pre.diff {
 }
 
 /* the table of programs (Scheduling): an ordered list of names with its buttons beside each */
+/* the kinds of a model set by hand, beside its select */
+.kind-choice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.8rem;
+}
+
 .name-list {
   list-style: none;
   margin: 0.25rem 0;

@@ -1972,6 +1972,8 @@ export interface ApplicationsView {
   /** what is stored; PUT replaces all of it, so a row left out is cleared */
   rows: Record<string, ApplicationRow>;
   preview: Record<string, RowPreview>;
+  /** nodes with a house model: while there is one, the models of the rows do not decide */
+  house_nodes: string[];
 }
 
 export interface SchedulingEvent {
@@ -2350,6 +2352,9 @@ interface PoolModel {
   available: boolean;
   kinds: string[];
   kinds_source: "detected" | "manual" | "proven" | "gguf";
+  /** what the hub found out itself, whatever was set by hand, and where from */
+  kinds_found: string[];
+  kinds_found_source: "detected" | "proven" | "gguf";
   /** what the probes proved: true = proven, false = tested and not proven, null = never tested */
   capabilities?: { tools: boolean | null; embedding: boolean | null };
   /** the setting taken from the bench per kind of work, e.g. { tools: "nothink" } */
