@@ -332,6 +332,15 @@ async def _row_preview(state: Any, key: str) -> dict[str, Any]:
     }
 
 
+def _on_house_models(resolver: Any, key: str) -> bool:
+    """Whether house models serve the work of this row. A row that names only nodes without one, or
+    a house model on workers alone, leaves the decision to the row's own models."""
+    if key in ("api", EMBED):
+        return False
+    role = key if key in ("check", "background") else "answer"
+    return bool(resolver.house_entries(role, key))
+
+
 async def _table_view(request: Request) -> dict[str, Any]:
     state = services(request)
     policy: NodePolicy = state.gateway.policy
@@ -343,8 +352,8 @@ async def _table_view(request: Request) -> dict[str, Any]:
         "priorities": list(PRIORITIES),
         "rows": {k: row.to_json() for k, row in policy.applications.items()},
         "preview": {k: await _row_preview(state, k) for k in keys},
-        # with a house model the model lists of the rows do not decide (house_entries)
-        "house_nodes": list(policy.house),
+        # the rows whose work goes to house models now: their own model lists do not decide
+        "house_rows": [k for k in keys if _on_house_models(state.gateway.resolver, k)],
     }
 
 

@@ -1972,8 +1972,8 @@ export interface ApplicationsView {
   /** what is stored; PUT replaces all of it, so a row left out is cleared */
   rows: Record<string, ApplicationRow>;
   preview: Record<string, RowPreview>;
-  /** nodes with a house model: while there is one, the models of the rows do not decide */
-  house_nodes: string[];
+  /** the rows whose work goes to house models now: their own models do not decide */
+  house_rows: string[];
 }
 
 export interface SchedulingEvent {

@@ -626,11 +626,11 @@
       "title": "Channel Keys",
       "type": "array"
      },
-     "house_nodes": {
+     "house_rows": {
       "items": {
        "type": "string"
       },
-      "title": "House Nodes",
+      "title": "House Rows",
       "type": "array"
      },
      "keys": {
@@ -677,7 +677,7 @@
      "priorities",
      "rows",
      "preview",
-     "house_nodes"
+     "house_rows"
     ],
     "title": "ApplicationTable",
     "type": "object"

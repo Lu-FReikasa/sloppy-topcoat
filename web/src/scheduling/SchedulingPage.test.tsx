@@ -77,7 +77,7 @@ const TABLE: ApplicationsView = {
     check: { model: null, node: null, reason: "" },
     api: { model: null, node: null, reason: "requests name their model", why: "made_up" },
   },
-  house_nodes: [],
+  house_rows: [],
 };
 
 function api(
@@ -204,13 +204,16 @@ describe("the table of programs", () => {
   });
 
   it("says what a row cannot decide while a node has a house model", async () => {
-    const all = { research: { models: ["gemma-12b"], nodes: ["node-amd", "all"] } };
-    const table = { ...TABLE, rows: all, house_nodes: ["node-amd"] };
+    const all = { research: { models: ["gemma-12b"], nodes: ["node-amd", "all"] }, chat: { nodes: ["all"] } };
+    const table = { ...TABLE, rows: all, house_rows: ["chat", "research"] };
     await shown(api({ getApplications: vi.fn().mockResolvedValue(table) }));
     const text = (key: string) => screen.getByTestId(`row-${key}`).textContent;
     expect(text("research")).toContain("entscheiden diese Modelle gerade nicht");
     expect(text("research")).toContain("wirkt nicht, solange ein Node ein Hausmodell hat");
+    expect(text("chat")).toContain("entscheiden diese Modelle gerade nicht");
     expect(text("chat")).not.toContain("solange ein Node ein Hausmodell hat");
+    // the hub says which rows: one with only machines without a house model decides itself
+    expect(text("check")).not.toContain("Hausmodell");
     expect(text("api")).not.toContain("Hausmodell");
   });
 
