@@ -4715,6 +4715,7 @@
     "panel": "Issue",
     "draftFix": "Fix entwerfen",
     "hint": "Hinweis für die Untersuchung (optional)",
+    "adminOnly": "Issues untersuchen und Fixes dafür entwerfen lässt der Hub nur Admins.",
     "plan": "Lösungsplan:",
     "runPlan": "Plan umsetzen",
     "ownPlan": "Plan vorgeben",

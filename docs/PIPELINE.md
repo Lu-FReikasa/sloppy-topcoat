@@ -18,6 +18,10 @@ Nothing in the pipeline writes code into a repository by itself: every change is
 | **Ausrollen** | (no program) | a passed fix goes to the roll-out on the hub host through the spool ([D104](decisions/D104.md)) | the hub runs the new code |
 | (in the maintainer's checkout) | `scripts/dev/pull-fixes.py` | each fix that runs becomes one commit on a branch `topcoat/fix-<n>` with the trailer `Topcoat-Fix: fix-<n>` | a branch to merge; the next overlay carries the fix |
 
+Every issue program starts for an administrator only. The hub asks for the right on each start with the role the person
+has at that moment (`project_runs.check_program`): a click, an iteration, a batch and each run it starts later, a next
+draft. The page shows other people the issue, its plan and its fixes, without the buttons that start a run.
+
 `POST /api/project/nodes/{id}/iterate` starts a run (body: feedback, `model`, `program`); it answers `{"task", "run"}`.
 `issue_steps` (plan and steps in one run) can be chosen there too; the GUI uses the two above. `issue_check` and
 `issue_fix` are entry points without a program of their own: `issue_check` starts the investigation, `issue_fix`

@@ -206,6 +206,13 @@ ISSUE_PROGRAMS = (
     "issue_mockup",
     "issue_handbook",
 )
+
+
+def admin_only(program: str | None) -> bool:
+    """Does ``program`` start only for an administrator? Every issue program does."""
+    return program in ISSUE_PROGRAMS
+
+
 # two names without a program of their own (#605): "find the cause" starts the investigation, "write
 # the fix" carries out the settled plan, or starts the investigation when there is none
 # (RunService._entry). Stored tasks and calls that name them keep working; a run is stored under the

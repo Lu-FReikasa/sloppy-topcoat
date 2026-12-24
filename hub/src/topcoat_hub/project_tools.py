@@ -18,7 +18,7 @@ import jsonschema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import project_refs, task_run
+from topcoat_hub import project_programs, project_refs, task_run
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.models import AgentTask, ProjectNode, ProjectRelation, ProjectReminder, User
 from topcoat_hub.project_base import user_zone
@@ -1007,6 +1007,7 @@ class ProjectTools:
         problems: list[str] = []
         async with self.sm() as db:
             waits = await unfinished_blockers(db, caller.user_id, node_ids)
+            role = await db.scalar(select(User.role).where(User.id == caller.user_id))
         for nid in node_ids:
             node = await store.get_node(caller.user_id, nid)
             if node.project_id != project.id:
@@ -1015,6 +1016,8 @@ class ProjectTools:
                 problems.append(f"{node.number} {node.title!r} is not a task")
             elif node.status not in ("todo", "blocked"):
                 problems.append(f"{node.number} {node.title!r} is {node.status}, not open")
+            elif project_programs.admin_only(run_of(node).program) and role != "admin":
+                problems.append(f"{node.number} {node.title!r} runs only for an administrator")
             titles.append(f"{node_view(node, project.title)['ref']} {node.title}")
             # the card names what the task waits for, before the click, in the person's language
             task_waits.append([w["number"] for w in waits[str(nid)]])

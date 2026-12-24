@@ -11,12 +11,15 @@ import type { BriefCheck, ProjectNode } from "./types";
 export function BriefPanel({
   api,
   task,
+  isAdmin,
   busy,
   act,
   onError,
 }: {
   api: ApiClient;
   task: ProjectNode;
+  /** the two drafts are runs of issue programs, which start only for an administrator */
+  isAdmin: boolean;
   busy: boolean;
   act: (run: () => Promise<unknown>) => Promise<void>;
   onError: (err: unknown) => void;
@@ -55,25 +58,29 @@ export function BriefPanel({
         <strong>{t("issues.brief")}</strong>
       </p>
       <p className="small">{t("issues.briefHelp")}</p>
-      <p className="small">{t("issues.mockupHelp")}</p>
+      {isAdmin && <p className="small">{t("issues.mockupHelp")}</p>}
       <div className="project-actions">
-        <button
-          type="button"
-          disabled={busy || running}
-          onClick={() => {
-            close(); // the open text would be the old brief: "Open" reads the new draft once it is done
-            void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_brief" }));
-          }}
-        >
-          {t("issues.briefDraft")}
-        </button>
-        <button
-          type="button"
-          disabled={busy || running}
-          onClick={() => void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_mockup" }))}
-        >
-          {t("issues.mockupDraft")}
-        </button>
+        {isAdmin && (
+          <>
+            <button
+              type="button"
+              disabled={busy || running}
+              onClick={() => {
+                close(); // the open text would be the old brief: "Open" reads the new draft once it is done
+                void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_brief" }));
+              }}
+            >
+              {t("issues.briefDraft")}
+            </button>
+            <button
+              type="button"
+              disabled={busy || running}
+              onClick={() => void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_mockup" }))}
+            >
+              {t("issues.mockupDraft")}
+            </button>
+          </>
+        )}
         <button type="button" disabled={busy} onClick={() => (text === null ? void open() : close())}>
           {text === null ? t("issues.briefOpen") : t("issues.briefClose")}
         </button>
