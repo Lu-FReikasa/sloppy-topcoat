@@ -182,7 +182,46 @@ describe("HandoversPage", () => {
       }),
     );
   });
-it("sends a dossier with a secret only after the explicit approval of that click", async () => {
+
+  it("a waiting request in the list is opened to read, never sent from its row", async () => {
+    const { api, mock } = hub([
+      handover({ id: "h1", class: "critical" }),
+      handover({ id: "h2", class: "critical" }),
+      handover({ id: "s", status: "sent" }),
+    ]);
+    const view = render(<HandoversPage api={api} />);
+    const open = await screen.findAllByRole("button", { name: "Prüfen und senden" });
+    expect(open).toHaveLength(2); // not on the one that is at work
+    fireEvent.click(open[0]!);
+    expect(window.location.hash).toBe("#/handovers/h1");
+    expect(mock.calls.some((c) => c.url.endsWith("/send"))).toBe(false);
+    view.rerender(<HandoversPage api={api} id="h1" />); // what the address does
+    await screen.findByTestId("dossier");
+    await waitFor(() => expect(document.activeElement?.textContent).toContain("Anfrage"));
+    fireEvent.click(screen.getByTestId("approve-critical"));
+    // the approval counts for this request only, not for the next one
+    view.rerender(<HandoversPage api={api} id="h2" />);
+    await waitFor(() =>
+      expect((screen.getByTestId("approve-critical") as HTMLInputElement).checked).toBe(false),
+    );
+    window.location.hash = "";
+  });
+
+  it("a request prepared here makes way for the one opened from the list", async () => {
+    const { api } = hub([
+      handover({ id: "h9", dossier: { ...handover().dossier, question: "Frage 9" } }),
+    ]);
+    const view = render(<HandoversPage api={api} from="chat" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Verwaltung" }));
+    fireEvent.click(screen.getByRole("button", { name: "Anfrage vorbereiten" }));
+    expect((await screen.findByTestId("dossier")).textContent).not.toContain("Frage 9");
+    fireEvent.click(screen.getByRole("button", { name: "Prüfen und senden" }));
+    view.rerender(<HandoversPage api={api} from="chat" id="h9" />);
+    await waitFor(() => expect(screen.getByTestId("dossier").textContent).toContain("Frage 9"));
+    window.location.hash = "";
+  });
+
+  it("sends a dossier with a secret only after the explicit approval of that click", async () => {
     const { api, mock } = hub([handover({ id: "h1", status: "proposed", class: "critical" })]);
     render(<HandoversPage api={api} id="h1" />);
     const dossier = await screen.findByTestId("dossier");
