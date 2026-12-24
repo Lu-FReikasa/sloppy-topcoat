@@ -2300,7 +2300,7 @@
     "save": "Speichern",
     "discard": "Verwerfen",
     "reset": "Auf Hub-Konfiguration zurücksetzen",
-    "confirmReset": "Alles hier Eingestellte, auch die Tabelle der Anwendungen, auf die Konfiguration des Hubs zurücksetzen?",
+    "confirmReset": "Diese ganze Seite auf die Konfiguration des Hubs zurücksetzen? Das löscht Pools, Hausmodelle, Worker, Grenzen, Arten, die Tabelle der Anwendungen und das Embedding-Modell und beendet eine Pause; die Nodes halten ihre Hausmodelle nicht mehr geladen. Die Policy-Historie kann es zurückholen.",
     "manage": {
       "heading": "Hintergrundarbeit je Node",
       "hint": "Hintergrundarbeit jetzt anstoßen. Sie läuft auf den Nodes, die oben für Hintergrundarbeit vorgesehen sind.",
@@ -2337,7 +2337,11 @@
         "house": "Hausmodelle geändert",
         "max_loaded": "Grenzen geladener Modelle geändert",
         "model_kinds": "Modellarten geändert",
-        "restore": "Policy wiederhergestellt"
+        "restore": "Policy wiederhergestellt",
+        "chat_policy": "Chat-Richtlinie geändert",
+        "quality_floor": "Untergrenze des zweiten Blicks geändert",
+        "model_profile": "Einstellung eines Modells geändert",
+        "choice": "Wahl des ersten Nodes geändert"
       }
     },
     "embeddingLabel": "Embedding-Modell (Notizen und Wissenssuche)",
@@ -2380,10 +2384,11 @@
       "apiHint": "Anfragen über das Gateway nennen ihr Modell selbst; die Zeile sagt, auf welchen Nodes sie laufen und wie wichtig sie sind.",
       "embed": "Einbettungen",
       "embedHint": "Erinnerung und Wissensbasis berechnen ihre Vektoren hier, egal welches Programm fragt. Leer gelassen: zuerst die Worker-Nodes, dann jeder andere Node mit dem Embedding-Modell (gewählt unter Regeln).",
-      "systemHint": "Leer folgt sie der Antwort: dasselbe Modell, auf einem Node, der frei ist."
+      "systemHint": "Leer folgt sie der Antwort: dasselbe Modell, auf einem Node, der frei ist.",
+      "checkPriority": "Die Priorität wirkt in dieser Zeile nicht."
     },
     "rulesHeading": "Regeln",
-    "saveRules": "Einbettungsmodell speichern",
+    "saveRules": "Embedding-Modell speichern",
     "why": {
       "person": "von der Person gewählt",
       "first_free": "der erste Eintrag der Zeile {{row}}, der jetzt frei ist ({{node}})",
@@ -2420,7 +2425,9 @@
         "restore": "Wiederhergestellt",
         "convert": "Ältere Listen umgewandelt"
       }
-    }
+    },
+    "houseModels": "Ein Node hat ein Hausmodell, darum entscheiden diese Modelle gerade nicht. Sie grenzen nur ein, welche Hausmodelle ein Flow nehmen darf.",
+    "houseAllNodes": "„Alle übrigen Nodes“ wirkt nicht, solange ein Node ein Hausmodell hat: Nur die hier genannten Nodes werden genutzt."
   },
   "talk": {
     "screenReadShort": "Bildschirm gelesen, kein Gedächtnis",
@@ -3710,7 +3717,12 @@
     "tagFilter": "Nach Tags filtern",
     "search": "Modelle suchen",
     "addTag": "Tag hinzufügen …",
-    "removeTag": "{{tag}} entfernen"
+    "removeTag": "{{tag}} entfernen",
+    "nothingOn": "{{node}}: Kein Modell ist an. Schalte mindestens eins ein, oder alle für keinen Pool.",
+    "limitBad": "{{node}}: Die Höchstzahl gleichzeitig geladener Modelle ist eine Zahl von 1 bis 16. Leer heißt keine Grenze.",
+    "kindManual": "von Hand gesetzt",
+    "kindNone": "{{model}}: Hake mindestens eine Art an, oder nimm, was der Hub gefunden hat.",
+    "probeNotSaved": "Nur ein als verfügbar gespeichertes Modell lässt sich prüfen"
   },
   "bench": {
     "title": "Bench",

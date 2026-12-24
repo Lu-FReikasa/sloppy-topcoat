@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { DEFAULT_RESIDENT_PRIORITY } from "../pressure";
-import type { PoolsView } from "../types";
+import type { PoolNode, PoolsView } from "../types";
+import { onPolicyReplaced } from "./policyReplaced";
 
 const KINDS = ["chat", "embedding", "rerank", "tts", "stt", "vision"];
 /** The label of the option that shows what the hub found out about the kind (not set by hand). */
@@ -12,6 +13,9 @@ const KIND_SOURCE_LABEL: Record<string, string> = {
   proven: "pools.kindProven",
   gguf: "pools.kindGguf",
 };
+/** The hub takes a limit of 1 to 16 loaded models; an empty field is no limit. */
+const LIMIT = /^([1-9]|1[0-6])?$/;
+type PoolModel = PoolNode["models"][number];
 
 /** Per node, which models programs may use (PRG-00 R1). All switched on = no pool for that node.
  *  Also the default of the pool, how many models a node holds at once and the kinds set by hand. */
@@ -20,10 +24,10 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
   const [view, setView] = useState<PoolsView | null>(null);
   // node -> models switched on; only filled for nodes the admin touched
   const [draft, setDraft] = useState<Record<string, Set<string>>>({});
-  // node -> text of the "most models at once" field ("" = no limit); model -> kind set by hand
-  // ("" = detected from the name); both only for what the admin touched
+  // node -> text of the "most models at once" field ("" = no limit); model -> kinds set by hand
+  // (null = what the hub found); both only for what the admin touched
   const [limits, setLimits] = useState<Record<string, string>>({});
-  const [kinds, setKinds] = useState<Record<string, string>>({});
+  const [kinds, setKinds] = useState<Record<string, string[] | null>>({});
   // node -> house model ("" = none) and node -> worker, only what the admin touched
   const [house, setHouse] = useState<Record<string, string>>({});
   const [workers, setWorkers] = useState<Record<string, boolean>>({});
@@ -38,21 +42,25 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
   const [state, setState] = useState<"idle" | "saved" | string>("idle");
   const [probing, setProbing] = useState<string | null>(null); // "node/model" being tested
 
-  const load = useCallback(() => {
-    api.getPools().then(
-      (v) => {
-        setView(v);
-        setDraft({});
-        setLimits({});
-        setKinds({});
-        setHouse({});
-        setWorkers({});
-        setOrder(null);
-      },
-      (err: unknown) => setState(describeError(toActionError(err), t, i18n)),
-    );
-  }, [api, t, i18n]);
-  useEffect(load, [load]);
+  /** Show what is stored; whatever was changed here and not saved is gone. */
+  const showStored = useCallback((v: PoolsView) => {
+    setView(v);
+    setDraft({});
+    setLimits({});
+    setKinds({});
+    setHouse({});
+    setWorkers({});
+    setOnDemand({});
+    setOrder(null);
+  }, []);
+  useEffect(() => {
+    const load = () =>
+      void api
+        .getPools()
+        .then(showStored, (err: unknown) => setState(describeError(toActionError(err), t, i18n)));
+    load();
+    return onPolicyReplaced(load);
+  }, [api, showStored, t, i18n]);
 
   if (!view) return null;
 
@@ -112,6 +120,24 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
     limits[node] ??
     String(view.nodes.find((n) => n.node === node)?.max_loaded ?? "");
 
+  const kindsByHand = (m: PoolModel): string[] | null => {
+    const touched = kinds[m.name];
+    return touched !== undefined ? touched : m.kinds_source === "manual" ? m.kinds : null;
+  };
+  const kindNames = (list: string[]): string =>
+    list.map((k) => t(`pools.kind.${k}`, { defaultValue: k })).join(", ");
+
+  /** Why this cannot be saved, in a sentence; asked before anything is sent. */
+  const refusal = (): string | null => {
+    for (const n of view.nodes) {
+      if (n.models.length > 0 && current(n.node).size === 0)
+        return t("pools.nothingOn", { node: n.node });
+      if (!LIMIT.test(limitOf(n.node).trim())) return t("pools.limitBad", { node: n.node });
+    }
+    const without = Object.entries(kinds).find(([, list]) => list?.length === 0);
+    return without ? t("pools.kindNone", { model: without[0] }) : null;
+  };
+
   const proofText = (value: boolean | null): string =>
     t(
       value === null
@@ -125,7 +151,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
     setProbing(`${node}/${model}`);
     try {
       await api.runModelProbes(model, node);
-      load();
+      setView(await api.getPools()); // what was changed here and not saved stays
       setState("idle");
     } catch (err) {
       setState(describeError(toActionError(err), t, i18n));
@@ -135,12 +161,14 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
   }
 
   async function save() {
-    // every model on (or none on) is no pool: the node offers all of its models
+    const refused = refusal();
+    if (refused) return setState(refused);
+    // every model on is no pool: the node offers all of its models
     const pools: Record<string, string[]> = {};
     for (const n of view?.nodes ?? []) {
       const on = current(n.node);
       const all = n.models.map((m) => m.name);
-      if (on.size > 0 && on.size < all.length)
+      if (on.size < all.length)
         pools[n.node] = all.filter((m) => on.has(m));
     }
     try {
@@ -149,9 +177,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
         const maxLoaded: Record<string, number> = {};
         for (const n of next.nodes) {
           const text = limitOf(n.node).trim();
-          const count = Number(text);
-          if (text !== "" && Number.isInteger(count) && count >= 1)
-            maxLoaded[n.node] = count;
+          if (text !== "") maxLoaded[n.node] = Number(text);
         }
         next = await api.putMaxLoaded(maxLoaded);
       }
@@ -161,8 +187,8 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
         for (const n of next.nodes)
           for (const m of n.models)
             if (m.kinds_source === "manual") byHand[m.name] = m.kinds;
-        for (const [model, kind] of Object.entries(kinds)) {
-          if (kind) byHand[model] = [kind];
+        for (const [model, list] of Object.entries(kinds)) {
+          if (list) byHand[model] = list;
           else delete byHand[model];
         }
         next = await api.putModelKinds(byHand);
@@ -198,13 +224,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
             });
         }
       }
-      setView(next);
-      setDraft({});
-      setLimits({});
-      setKinds({});
-      setHouse({});
-      setWorkers({});
-      setOnDemand({});
+      showStored(next);
       setState("saved");
     } catch (err) {
       setState(describeError(toActionError(err), t, i18n));
@@ -267,7 +287,7 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
       {listed.map((n) => {
         const on = current(n.node);
         const total = n.models.length;
-        const everyModel = on.size === 0 || on.size === total;
+        const limitOk = LIMIT.test(limitOf(n.node).trim());
         return (
           <div key={n.node} data-testid={`pool-${n.node}`}>
             <h3>
@@ -280,9 +300,11 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
               )}
             </h3>
             <p className="muted small">
-              {everyModel
+              {on.size === total
                 ? t("pools.everyModel")
-                : t("pools.poolOf", { count: on.size, total })}
+                : on.size === 0
+                  ? t("pools.nothingOn", { node: n.node })
+                  : t("pools.poolOf", { count: on.size, total })}
             </p>
             <label className="form-grid">
               <span>{t("pools.house")}</span>
@@ -353,8 +375,8 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
             <label className="form-grid">
               <span>{t("pools.maxLoaded")}</span>
               <input
-                type="number"
-                min={1}
+                inputMode="numeric"
+                aria-invalid={!limitOk}
                 placeholder={t("pools.noLimit")}
                 value={limitOf(n.node)}
                 onChange={(e) =>
@@ -395,41 +417,49 @@ export function PoolsPanel({ api }: { api: ApiClient }) {
                     {m.name}
                   </label>{" "}
                   <select
-                    value={
-                      kinds[m.name] ??
-                      (m.kinds_source === "manual"
-                        ? (m.kinds[0] ?? "")
-                        : "")
-                    }
+                    value={kindsByHand(m) ? "manual" : ""}
                     onChange={(e) =>
-                      setKinds({ ...kinds, [m.name]: e.target.value })
+                      setKinds({ ...kinds, [m.name]: e.target.value ? m.kinds : null })
                     }
                     aria-label={`${m.name}: ${t("pools.kindLabel")}`}
                   >
                     <option value="">
-                      {t(
-                        KIND_SOURCE_LABEL[m.kinds_source] ??
-                          "pools.kindDetected",
-                        {
-                          kinds: m.kinds
-                            .map((k) =>
-                              t(`pools.kind.${k}`, { defaultValue: k }),
-                            )
-                            .join(", "),
-                        },
-                      )}
+                      {t(KIND_SOURCE_LABEL[m.kinds_found_source] ?? "pools.kindDetected", {
+                        kinds: kindNames(m.kinds_found),
+                      })}
                     </option>
-                    {KINDS.map((k) => (
-                      <option key={k} value={k}>
-                        {t(`pools.kind.${k}`, { defaultValue: k })}
-                      </option>
-                    ))}
+                    <option value="manual">{t("pools.kindManual")}</option>
                   </select>{" "}
+                  {kindsByHand(m) && (
+                    <span
+                      className="kind-choice"
+                      role="group"
+                      aria-label={`${m.name}: ${t("pools.kindManual")}`}
+                    >
+                      {KINDS.map((k) => (
+                        <label key={k} className="check">
+                          <input
+                            type="checkbox"
+                            checked={kindsByHand(m)!.includes(k)}
+                            onChange={(e) =>
+                              setKinds({
+                                ...kinds,
+                                [m.name]: KINDS.filter((x) =>
+                                  x === k ? e.target.checked : kindsByHand(m)!.includes(x),
+                                ),
+                              })
+                            }
+                          />{" "}
+                          {kindNames([k])}
+                        </label>
+                      ))}
+                    </span>
+                  )}{" "}
                   {n.connected && (
                     <button
                       type="button"
-                      title={t("pools.probeHint")}
-                      disabled={probing === `${n.node}/${m.name}`}
+                      title={t(m.available ? "pools.probeHint" : "pools.probeNotSaved")}
+                      disabled={!m.available || probing === `${n.node}/${m.name}`}
                       onClick={() => void probe(n.node, m.name)}
                       aria-label={`${n.node}: ${m.name} ${t("pools.probe")}`}
                     >

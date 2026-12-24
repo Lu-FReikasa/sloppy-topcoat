@@ -13,6 +13,7 @@ import type {
 import { askConfirm } from "../components/askConfirm";
 import { usePoll } from "../data/usePoll";
 import { PolicyHistoryPanel } from "./PolicyHistoryPanel";
+import { announcePolicyReplaced, onPolicyReplaced } from "./policyReplaced";
 
 const POLL_MS = 5000;
 /** Pause lengths offered next to "resume", in minutes. */
@@ -209,6 +210,15 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
     load();
   }, [load]);
   usePoll(load, POLL_MS);
+  useEffect(
+    () =>
+      onPolicyReplaced(() => {
+        setDraft(null);
+        setEmbedding(null);
+        load();
+      }),
+    [load],
+  );
 
   async function run(call: () => Promise<unknown>, after?: () => void) {
     setBusy(true);
@@ -252,6 +262,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
   const paused = view.paused_until !== null;
   const chosenEmbedding = embedding ?? view.embedding_model;
 
+  const hasHouse = table.house_nodes.length > 0;
   const channelKeys = table.channel_keys ?? [];
   const rowName = (key: string) =>
     table.system_keys.includes(key) || channelKeys.includes(key)
@@ -341,9 +352,11 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
                 ))}
               </select>
             </label>
+            {key === "check" && <p className="muted small">{t("scheduling.row.checkPriority")}</p>}
             {!isApi && !isEmbed && (
               <>
                 <h4>{t("scheduling.modelsOf")}</h4>
+                {hasHouse && <p className="muted small">{t("scheduling.houseModels")}</p>}
                 <NameList
                   name={t("scheduling.modelsName", { row: name })}
                   items={row.models ?? []}
@@ -372,6 +385,9 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
               idPrefix={`row-${key}-nodes`}
               onChange={(nodes) => edit(key, { nodes })}
             />
+            {hasHouse && !isApi && !isEmbed && row.nodes?.includes(ALL_NODES) && (
+              <p className="muted small">{t("scheduling.houseAllNodes")}</p>
+            )}
             {isSystem && !isApi && !isEmbed && (
               <p className="muted small">{t("scheduling.row.systemHint")}</p>
             )}
@@ -526,7 +542,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
             if (await askConfirm(t("scheduling.confirmReset")))
               void run(
                 () => api.resetScheduling(),
-                () => setDraft(null),
+                announcePolicyReplaced,
               );
           }}
         >
