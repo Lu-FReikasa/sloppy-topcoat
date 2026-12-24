@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { formatDateTime } from "../format";
 import type { CoreItem, MemoryVersion } from "../types";
+import { askConfirm } from "../components/askConfirm";
 
 type Mode = "personal" | "household";
 
@@ -13,6 +14,8 @@ interface Props {
   bare?: boolean;
   intro?: string;
   items: CoreItem[];
+  /** What was removed from this slice and can be brought back. */
+  removed?: readonly CoreItem[];
   mode: Mode;
   /** May the signed-in user change these (their own, or an admin the household). */
   editable: boolean;
@@ -31,6 +34,7 @@ export function CoreEntries({
   bare = false,
   intro,
   items,
+  removed = [],
   mode,
   editable,
   canAdd,
@@ -42,6 +46,8 @@ export function CoreEntries({
   const [kind, setKind] = useState<"rule" | "style">("rule");
   const [text, setText] = useState("");
   const [example, setExample] = useState("");
+  // open after a removal, so the way back is in sight
+  const [showRemoved, setShowRemoved] = useState(false);
 
   async function add() {
     try {
@@ -74,11 +80,34 @@ export function CoreEntries({
             mode={mode}
             editable={editable}
             factsOnly={factsOnly}
+            onRemoved={() => setShowRemoved(true)}
             onChanged={onChanged}
             onError={onError}
           />
         ))}
       </ul>
+      {editable && removed.length > 0 && (
+        <details
+          className="core-removed"
+          data-testid="core-removed"
+          open={showRemoved}
+          onToggle={(e) => setShowRemoved(e.currentTarget.open)}
+        >
+          <summary>{t("instructions.removedList", { count: removed.length })}</summary>
+          <ul className="core-items">
+            {removed.map((i) => (
+              <RemovedEntry
+                key={i.id}
+                api={api}
+                item={i}
+                mode={mode}
+                onChanged={onChanged}
+                onError={onError}
+              />
+            ))}
+          </ul>
+        </details>
+      )}
       {editable && canAdd && (
         <form
           className="core-add stack"
@@ -130,12 +159,60 @@ export function CoreEntries({
   );
 }
 
+/** A removed entry: back into use, or gone for good. The two rules the hub writes itself (language,
+ *  form of address) can only come back: the hub would write them again. */
+function RemovedEntry({
+  api,
+  item: i,
+  mode,
+  onChanged,
+  onError,
+}: {
+  api: ApiClient;
+  item: CoreItem;
+  mode: Mode;
+  onChanged: () => void;
+  onError: (err: unknown) => void;
+}) {
+  const { t } = useTranslation();
+  const household = mode === "household";
+  const run = (fn: () => Promise<unknown>) => fn().then(onChanged, onError);
+  return (
+    <li className="core-item" data-testid="core-item-removed">
+      <p className="core-text muted">{i.text}</p>
+      <div className="row-actions">
+        <button
+          type="button"
+          onClick={() =>
+            void run(() => (household ? api.restoreHouseholdItem(i.id) : api.restoreMemory(i.id)))
+          }
+        >
+          {t("instructions.bringBack")}
+        </button>
+        {!i.source_ref.legacy && (
+          <button
+            type="button"
+            className="danger"
+            onClick={async () => {
+              if (await askConfirm(t("instructions.confirmPurge")))
+                void run(() => (household ? api.purgeHouseholdItem(i.id) : api.purgeCoreItem(i.id)));
+            }}
+          >
+            {t("instructions.purge")}
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
 function Entry({
   api,
   item: i,
   mode,
   editable,
   factsOnly,
+  onRemoved,
   onChanged,
   onError,
 }: {
@@ -144,6 +221,7 @@ function Entry({
   mode: Mode;
   editable: boolean;
   factsOnly?: boolean;
+  onRemoved: () => void;
   onChanged: () => void;
   onError: (err: unknown) => void;
 }) {
@@ -152,7 +230,6 @@ function Entry({
   const [text, setText] = useState(i.text);
   const [example, setExample] = useState(i.example ?? "");
   const [versions, setVersions] = useState<MemoryVersion[] | null>(null);
-  const [removed, setRemoved] = useState(false);
   const isStyle = i.kind === "style";
   const isInstruction = i.kind === "style" || i.kind === "rule";
 
@@ -183,29 +260,11 @@ function Entry({
       return;
     }
     try {
-      setVersions((await api.memoryItem(i.id)).versions);
+      const read = mode === "household" ? api.householdItem(i.id) : api.memoryItem(i.id);
+      setVersions((await read).versions);
     } catch (err) {
       onError(err);
     }
-  }
-
-  if (removed) {
-    return (
-      <li className="core-item removed" data-testid="core-item-removed">
-        <span className="muted">{t("instructions.removed")}</span>{" "}
-        <button
-          type="button"
-          onClick={() =>
-            void run(async () => {
-              await api.restoreMemory(i.id);
-              setRemoved(false);
-            })
-          }
-        >
-          {t("instructions.undo")}
-        </button>
-      </li>
-    );
   }
 
   return (
@@ -298,7 +357,7 @@ function Entry({
                     void run(async () => {
                       if (mode === "household") await api.deleteHouseholdItem(i.id);
                       else await api.deleteCoreItem(i.id);
-                      setRemoved(true);
+                      onRemoved();
                     })
                   }
                 >

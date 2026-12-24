@@ -233,6 +233,44 @@ def test_a_programs_page_shows_its_own_memory_only(client: TestClient) -> None:
     assert dev["applications"] == {"dev": 2, "core": 1, "chat": 1}
 
 
+def test_counts_forget_and_purge_keep_to_the_application_asked_for(client: TestClient) -> None:
+    dev, chat, core = (
+        seed("alpha dev", application="dev"),
+        seed("alpha chat", application="chat"),
+        seed("alpha core", kind="person", application=None),
+    )
+
+    def page(application: str) -> dict:
+        return client.get(f"/api/memory?application={application}", headers=AUTH).json()
+
+    assert page("dev")["counts"]["active"] == 1 and page("core")["counts"]["active"] == 1
+    r = client.post("/api/memory/forget-all?application=dev", headers=AUTH)
+    assert r.json() == {"forgotten": 1}
+    assert page("dev")["counts"]["deleted"] == 1 and page("chat")["counts"]["active"] == 1
+    client.delete(f"/api/memory/{chat}", headers=AUTH)
+    # the person's own page removes the deleted notes of all applications, and says how many
+    assert page("core")["counts"]["deleted"] == 0 and page("core")["purgeable"] == 2
+    assert page("dev")["purgeable"] == 1
+    r = client.post("/api/memory/purge-deleted?application=dev", headers=AUTH)
+    assert r.json() == {"purged": 1}
+    assert client.get(f"/api/memory/{dev}", headers=AUTH).status_code == 404
+    assert client.get(f"/api/memory/{chat}", headers=AUTH).json()["status"] == "deleted"
+    assert client.post("/api/memory/purge-deleted", headers=AUTH).json() == {"purged": 1}
+    assert client.get(f"/api/memory/{core}", headers=AUTH).json()["status"] == "active"
+
+
+def test_a_tag_that_does_not_exist_is_refused_with_a_reason(client: TestClient) -> None:
+    item = seed("alpha tagged", kind="person", application=None)
+    url = f"/api/memory/{item}/placement"
+    client.patch(url, headers=AUTH, json={"tags": ["health"]})
+    for wrong in ("allergy", "nowhere/allergy"):
+        r = client.patch(url, headers=AUTH, json={"tags": ["health", wrong]})
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "unknown_tag"
+    assert client.get(f"/api/memory/{item}", headers=AUTH).json()["tags"] == ["health"]
+    r = client.patch(url, headers=AUTH, json={"tags": ["health", "health/allergy"]})
+    assert r.json()["tags"] == ["allergy", "health"]
+
+
 def test_the_person_moves_a_note_and_tags_it(client: TestClient) -> None:
     item = seed("alpha moving", kind="person", application="chat")
     r = client.patch(

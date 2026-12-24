@@ -194,7 +194,8 @@ STORE_METHODS_COVERED = {
     "get", "items", "counts", "add", "change", "mark_checked", "versions", "version", "top",
     "find_same", "confirm", "bind_subject", "nearest", "keyword", "similar_pairs",
     "needing_embedding", "unchecked",
-    "active", "forget_all", "purge_deleted", "add_block", "blocked_count", "start_run",
+    "active", "forget_all", "purge_deleted", "purge_removed",
+    "add_block", "blocked_count", "start_run",
     "finish_run", "runs", "running_run", "live", "get_many", "superseded_by", "add_question",
     "questions", "question", "close_question", "close_questions_about", "mark_question_checked",
     "annotate_question",
@@ -288,6 +289,7 @@ def test_the_memory_store_scopes_every_statement_by_user(
             await store.mark_checked([item_id])
             found["forget"] = await store.forget_all()
             found["purge"] = await store.purge_deleted()
+            found["purge_removed"] = await store.purge_removed(item_id)
             found["blocked"] = await store.blocked_count()
             found["runs"] = await store.runs()
             found["live"] = await store.live()
@@ -338,6 +340,7 @@ def test_the_memory_store_scopes_every_statement_by_user(
     before = {i["text"]: i for i in memory_items(client)}
     found = client.portal.call(as_b)
     assert found["get"] is None and found["change"] is None and found["version"] is None
+    assert found["purge_removed"] is False
     assert found["placement"] is None and found["by_application"] == {}
     assert found["tag_names"] == {item_id: []}
     for key in ("items", "search", "versions", "nearest", "keyword", "pairs", "pairs_of", "needing",

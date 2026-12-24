@@ -25,7 +25,7 @@ from topcoat_hub.memory_scope import (
     about_the_person,
     suggest_application,
 )
-from topcoat_hub.memory_tags import TagTree, default_tag
+from topcoat_hub.memory_tags import TagError, TagTree, default_tag
 from topcoat_hub.models import (
     HOUSEHOLD_ID,
     PSEUDO_USER_IDS,
@@ -312,11 +312,7 @@ class MemoryStore:
         if evidence:
             stmt = stmt.where(MemoryItem.evidence == evidence)
         if application is not _UNSET:  # None: the core; a key: that program's own memory
-            stmt = stmt.where(
-                MemoryItem.application.is_(None)
-                if application is None
-                else MemoryItem.application == application
-            )
+            stmt = stmt.where(self._of(application))
         if tag:  # the tag and everything below it
             tree = self.tree()
             found = await tree.by_name(tag)
@@ -354,10 +350,25 @@ class MemoryStore:
         )
         return {(app or "core"): n for app, n in rows.all()}
 
-    async def counts(self) -> dict[str, int]:
+    @staticmethod
+    def _of(application: str | None) -> Any:
+        """The condition for the notes of one application (None: the core); without one, all."""
+        if application is _UNSET:
+            return and_(True)
+        if application is None:
+            return MemoryItem.application.is_(None)
+        return MemoryItem.application == application
+
+    async def counts(self, application: str | None = _UNSET) -> dict[str, int]:
+        """How many facts have each status: all of them, or those of one application (None: the
+        core)."""
         rows = await self.db.execute(
             select(MemoryItem.status, func.count())
-            .where(MemoryItem.user_id == self.user_id, MemoryItem.kind.in_(FACT_KINDS))
+            .where(
+                MemoryItem.user_id == self.user_id,
+                MemoryItem.kind.in_(FACT_KINDS),
+                self._of(application),
+            )
             .group_by(MemoryItem.status)
         )
         counts = dict.fromkeys(STATUSES, 0)
@@ -528,7 +539,8 @@ class MemoryStore:
         """Move a note to a program (None = the core) and/or set its tags (names; ``parent/name``
         makes a new one). It changes where a note is seen, not what it says: no new version of the
         text. A fact about a place or a day of work cannot go to the core
-        (:class:`PlacementError`)."""
+        (:class:`PlacementError`); a tag that is neither known nor made is refused
+        (:class:`TagError`)."""
         item = await self.get(item_id)
         if item is None or item.scope != "user":
             return None
@@ -538,12 +550,19 @@ class MemoryStore:
             item.application = application or None
         if tags is not None:
             tree = self.tree()
+            dropped: list[str] = []
             ids = await tree.resolve(
                 tags,
                 by="user",
                 allow_new=True,
                 fallback=default_tag(item.kind, item.application),
+                dropped=dropped,
             )
+            if dropped:
+                raise TagError(
+                    "unknown_tag",
+                    f"no tag {dropped[0]!r}; a new one needs the tag above it: parent/name",
+                )
             await tree.set_item_tags(item.id, ids)
         item.updated_at = func.now()
         await self.db.flush()
@@ -1043,10 +1062,14 @@ class MemoryStore:
 
     # --- bulk ----------------------------------------------------------------------------
 
-    async def forget_all(self, reason: str = "forgotten by the user") -> int:
-        """Soft-delete everything (each item gets a version; ``restore`` brings it back)."""
+    async def forget_all(
+        self, reason: str = "forgotten by the user", application: str | None = _UNSET
+    ) -> int:
+        """Soft-delete everything, or the notes of one application (each item gets a version;
+        ``restore`` brings it back)."""
         n = 0
-        for item in await self.items(limit=100000):
+        found = await self.items(limit=100000, application=application)
+        for item in found:
             await self.change(
                 item.id,
                 reason=reason,
@@ -1056,18 +1079,42 @@ class MemoryStore:
                 superseded_by=None,
             )
             n += 1
+        gone = {str(i.id) for i in found}
         for q in await self.questions("open"):
-            await self.close_question(q.id, "dismissed", "all notes were forgotten")
+            if application is _UNSET or gone & set(q.item_ids):
+                await self.close_question(q.id, "dismissed", "all notes were forgotten")
         return n
 
-    async def purge_deleted(self) -> int:
-        """Permanently remove items that were soft-deleted (versions go with them)."""
+    async def purge_deleted(self, application: str | None = _UNSET) -> int:
+        """Permanently remove the facts that were soft-deleted (versions go with them): all of
+        them, or those of one application. Removed rules and styles stay: they are listed on
+        their own page and removed there one by one (:meth:`purge_removed`)."""
         result = await self.db.execute(
             delete(MemoryItem)
-            .where(MemoryItem.user_id == self.user_id, MemoryItem.status == "deleted")
+            .where(
+                MemoryItem.user_id == self.user_id,
+                MemoryItem.status == "deleted",
+                MemoryItem.kind.in_(FACT_KINDS),
+                self._of(application),
+            )
             .returning(MemoryItem.id)
         )
         return len(result.all())
+
+    async def purge_removed(self, item_id: uuid.UUID) -> bool:
+        """Permanently remove one removed instruction (or household entry) with its versions. Not
+        the ones the hub writes itself (:meth:`legacy_item`): it would write them again."""
+        gone = await self.db.scalar(
+            delete(MemoryItem)
+            .where(
+                MemoryItem.id == item_id,
+                MemoryItem.user_id == self.user_id,
+                MemoryItem.status == "deleted",
+                MemoryItem.source_ref["legacy"].astext.is_(None),
+            )
+            .returning(MemoryItem.id)
+        )
+        return gone is not None
 
     # --- blocked candidates, runs ----------------------------------------------------------
 
@@ -1220,7 +1267,7 @@ class MemoryStore:
         )
         return list(rows)
 
-    async def household(self) -> list[MemoryItem]:
+    async def household(self, status: str = "active") -> list[MemoryItem]:
         """The household's basic facts: owned by the household pseudo user, readable by everybody
         (written by an admin only)."""
         rows = await self.db.scalars(
@@ -1228,7 +1275,7 @@ class MemoryStore:
             .where(
                 MemoryItem.user_id == HOUSEHOLD_ID,
                 MemoryItem.scope == "household",
-                MemoryItem.status == "active",
+                MemoryItem.status == status,
             )
             .order_by(MemoryItem.created_at, MemoryItem.id)
         )

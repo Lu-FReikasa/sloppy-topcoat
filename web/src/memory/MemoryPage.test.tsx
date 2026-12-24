@@ -329,6 +329,25 @@ describe("MemoryPage", () => {
     expect(confirm).toHaveBeenCalledTimes(3);
   });
 
+  it("forgets and purges only the application's notes on its own page", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const mock = mockFetch({
+      "GET /api/memory?application=dev": overview([item({ id: "a", text: "x", application: "dev" })], { purgeable: 1 }),
+      "GET /api/memory/tags": { tags: [], programs: [], responsible: [], max_depth: 4 },
+      "GET /api/memory/reports?recipient=dev": { reports: [] },
+      "POST /api/memory/forget-all?application=dev": { forgotten: 1 },
+      "POST /api/memory/purge-deleted?application=dev": { purged: 1 },
+    });
+    render(<MemoryPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} application="dev" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Alles vergessen" }));
+    await screen.findByText("Alle Notizen von „Entwicklung“ wurden gelöscht (wiederherstellbar).");
+    fireEvent.click(screen.getByRole("button", { name: "Gelöschte Notizen endgültig entfernen" }));
+    await waitFor(() =>
+      expect(mock.calls.some((c) => c.url === "/api/memory/purge-deleted?application=dev")).toBe(true),
+    );
+    expect(confirm.mock.calls.every(([text]) => text?.includes("„Entwicklung“"))).toBe(true);
+  });
+
   it("starts a consolidation, explains a refusal and shows the last run", async () => {
     const run = {
       id: "r1",
