@@ -1626,3 +1626,33 @@ func TestAFillLoadWithoutRoomStaysAtTheFloorAndSaysSo(t *testing.T) {
 		t.Fatalf("want the floor, marked as fill with a reason, got %+v", lm)
 	}
 }
+
+// The expert cache gives way to what else is on the card, once the model's own need is known.
+func TestTheExpertCacheFitsWhatTheCardHasLeft(t *testing.T) {
+	card := func(used int64) gpuList {
+		return gpuList{{Index: 0, Vendor: "nvidia", VRAMTotalMB: 8000, VRAMUsedMB: used}}
+	}
+	args := []string{"--port", "1", "--moe-cache-mib", "4000", "--no-host"}
+	for _, c := range []struct {
+		name       string
+		used, need int64
+		want       string
+	}{
+		{"an empty card", 0, 2800, "--port 1 --moe-cache-mib 4000 --no-host"},
+		{"another model beside it", 1000, 2800, "--port 1 --moe-cache-mib 3688 --no-host"},
+		{"no room at all", 5000, 2800, "--port 1 --no-host"},
+		{"never loaded yet", 1000, 0, "--port 1 --moe-cache-mib 4000 --no-host"},
+	} {
+		l, _ := newTestServer(t, "vulkan", &fakeStarter{}, func(o *LlamaServerOptions) {
+			o.GPU = card(c.used)
+			o.ModelBackends = map[string]ModelBackend{"m": {MoECacheMiB: 4000}}
+		})
+		l.vramMB = map[string]int64{"m": c.need}
+		if got := strings.Join(l.capMoECache(context.Background(), "m", args), " "); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+	if args[3] != "4000" {
+		t.Error("the caller's arguments were changed")
+	}
+}
