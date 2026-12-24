@@ -1,10 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { fakeApi, node, project } from "../test/projectFixtures";
 import { ProjectPage } from "./ProjectPage";
-import { draftOf, patchOf, rebase } from "./nodeDraft";
+import { draftOf, patchOf, rebase, useNodeDraft } from "./nodeDraft";
 import type { ProjectNode } from "./types";
 
 const TASK = node({ id: "t1", title: "Plan", number: "1", body: "old text", revision: 1 });
@@ -90,9 +90,39 @@ describe("what is typed in an open entry", () => {
     press("Save");
     await screen.findByText(/in fields you edited here: Text\./);
     press("Take the newer version");
+    expect(document.activeElement?.textContent).toBe("Save"); // the pressed button is gone
     expect(text().value).toBe("text from elsewhere");
     expect(title().value).toBe("Typed title");
     expect(screen.queryByText(/in fields you edited here/)).toBeNull();
+  });
+});
+
+describe("the draft of an entry", () => {
+  const open = () =>
+    renderHook(({ entry }) => useNodeDraft(entry, "UTC"), { initialProps: { entry: TASK } });
+
+  it("counts no clash when the page read the saved entry before the save's own answer came", () => {
+    const { result, rerender } = open();
+    act(() => result.current.set("body", "sent"));
+    const { markSaved } = result.current;
+    act(() => result.current.set("body", "sent and more"));
+    rerender({ entry: { ...TASK, body: "sent", revision: 2 } });
+    act(() => markSaved());
+    expect(result.current.clashes).toEqual([]);
+    // a change from elsewhere after that is one
+    rerender({ entry: { ...TASK, body: "theirs", revision: 3 } });
+    expect(result.current.clashes).toEqual(["body"]);
+    expect(result.current.draft.body).toBe("sent and more");
+    // and none any more once the field says the same
+    act(() => result.current.set("body", "theirs"));
+    expect(result.current.clashes).toEqual([]);
+  });
+
+  it("ignores an older entry that arrives late", () => {
+    const { result, rerender } = open();
+    rerender({ entry: { ...TASK, body: "new", revision: 3 } });
+    rerender({ entry: { ...TASK, body: "older", revision: 2 } });
+    expect(result.current.draft.body).toBe("new");
   });
 });
 
@@ -147,6 +177,19 @@ describe("rebase", () => {
       draft: { ...now, body: "sent and more" },
       clashes: [],
     });
+  });
+
+  it("names a field typed in during the save and changed elsewhere in the same moment", () => {
+    const sent = { ...was, body: "sent" };
+    const now = draftOf({ ...TASK, title: "Theirs", body: "sent" }, "UTC");
+    const typed = { ...sent, title: "Mine" };
+    expect(rebase(typed, was, now, sent)).toEqual({ draft: typed, clashes: ["title"] });
+  });
+
+  it("keeps the chosen place through a save, which does not send it", () => {
+    const typed = { ...was, body: "sent", parent: "other" };
+    const now = draftOf({ ...TASK, body: "sent" }, "UTC");
+    expect(rebase(typed, was, now, typed)).toEqual({ draft: { ...now, parent: "other" }, clashes: [] });
   });
 
   it("never sends where the entry should move", () => {
