@@ -94,10 +94,11 @@ def run_has_network(config: dict[str, Any] | None, capability: str, template: st
 
 # The workshop's scratch copy of a repository is shared by every run (#477, option a): a marked
 # run that changes it leaves code that may carry screen text, and a later unmarked run's test with
-# a network would run that code. The hub keeps a mark per copy, that is per
-# node and repository name (``dev_worktrees.screen_read``): ``changed`` (uncommitted changes of a
-# marked run), ``branches`` (work branches a marked run committed to) and ``current`` (the branch
-# the copy is on, when known).
+# a network would run that code. The hub keeps a mark per copy, that is per node and repository
+# name (``dev_worktrees.screen_read``): ``changed`` (uncommitted changes of a marked run),
+# ``branches`` (work branches a marked run committed to), ``current`` (the branch the copy is on,
+# when known) and ``kept`` (branches the copy no longer has that work on, while the repository's
+# branch does).
 WORKTREE_CHANGES = ("repo.write", "repo.edit", "repo.apply_patch", "repo.commit")
 # the runs of an agent or a program refused on a marked copy when their template has a network
 # (``repo.build_node`` is not: it fetches modules only for the default branch's files, then builds
@@ -148,6 +149,56 @@ def worktree_pushed(state: dict[str, Any] | None, branch: str) -> dict[str, Any]
     return {**state, "branches": [*branches, branch]}
 
 
+def _held(state: dict[str, Any] | None) -> set[str]:
+    """The branches the hub knows to hold work of a marked run."""
+    st = state or {}
+    names = [*(st.get("branches") or []), *(st.get("kept") or [])]
+    return {b for b in names if isinstance(b, str)}
+
+
+def branch_marked(state: dict[str, Any] | None, branch: str) -> bool:
+    """Does ``branch`` of the repository hold work of a marked run (D131)? Marked changes that the
+    hub saw no commit of count for the work branch the copy is on (any, when that is unknown): the
+    commit's answer may have been lost."""
+    if not state:
+        return False
+    if branch in _held(state):
+        return True
+    on_it = branch.startswith("topcoat/") and state.get("current") in (None, branch)
+    return bool(state.get("changed")) and on_it
+
+
+def listed_marked(state: dict[str, Any] | None, listed: list[dict[str, Any]]) -> set[str]:
+    """The marked ones (:func:`branch_marked`) of a repository's branches as its node lists them.
+    The counts against the default branch say more than the hub may have seen, a step whose answer
+    was lost for example: a marked branch that is not ahead was taken into the default branch, and
+    a branch that is not behind holds everything of a marked default branch."""
+    marked = {n for b in listed if branch_marked(state, n := str(b.get("name") or ""))}
+    known = _held(state)
+    default = next((str(b.get("name") or "") for b in listed if b.get("default")), "")
+    others = [b for b in listed if not b.get("default")]
+    if default and any(b.get("ahead") == 0 and b.get("name") in known for b in others):
+        marked.add(default)
+    if default in marked:
+        marked |= {str(b.get("name") or "") for b in others if b.get("behind") == 0}
+    return marked
+
+
+def branch_carried(state: dict[str, Any] | None, source: str, target: str) -> dict[str, Any] | None:
+    """The mark once ``target`` holds everything of ``source`` (taken into it, or started from
+    it): what marks the one marks the other."""
+    if not state or not branch_marked(state, source):
+        return state
+    branches = [b for b in state.get("branches") or [] if isinstance(b, str) and b != target]
+    return {**state, "branches": [*branches, target]}
+
+
+def repository_new(state: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The mark once a new local repository takes a name (D76): it has none of an old one's
+    branches; a marked copy the node may still hold stays marked until ``repo.start``."""
+    return {"changed": True} if worktree_marked(state) else None
+
+
 def worktree_after(
     state: dict[str, Any] | None,
     capability: str,
@@ -156,17 +207,26 @@ def worktree_after(
     marked_run: bool,
 ) -> dict[str, Any] | None:
     """The mark after a call that succeeded. ``repo.start`` puts the copy on a branch (a new one
-    starts from the default branch and is no longer a marked one; ``continue`` keeps the branch as
-    it is), ``repo.reset`` throws uncommitted changes away, and a ``repo.commit`` of a marked run,
-    or of a copy with marked changes, keeps them on the branch it names. None when nothing is
-    marked any more."""
+    starts from the default branch and is no longer a marked one in the copy; the repository's own
+    branch of that name stays as it was, so it is ``kept``, as is a new one from a marked default
+    branch; ``continue`` keeps the branch as it is), ``repo.reset`` throws uncommitted changes away
+    (a branch that may have got them in a commit whose answer was lost is ``kept`` as well),
+    and a ``repo.commit`` of a marked run, or of a copy with marked changes, keeps them on the
+    branch it names. None when nothing is marked any more."""
     out = dict(state or {})
     branches = [b for b in out.get("branches") or [] if isinstance(b, str)]
     got = output if isinstance(output, dict) else {}
     branch = got.get("branch") if isinstance(got.get("branch"), str) else None
+    if capability in ("repo.start", "repo.reset") and out.get("changed") and out.get("current"):
+        # a commit of the changes may have reached the branch, its answer lost
+        out["kept"] = [*(b for b in out.get("kept") or [] if b != out["current"]), out["current"]]
     if capability == "repo.start":
         out["changed"] = False
         if branch and not got.get("continued"):
+            base = str(got.get("based_on") or "").removeprefix("origin/")
+            if _held(out) & {branch, base}:
+                kept = [b for b in out.get("kept") or [] if isinstance(b, str) and b != branch]
+                out["kept"] = [*kept, branch]
             branches = [b for b in branches if b != branch]
         out["current"] = branch
     elif capability == "repo.reset":
@@ -179,7 +239,7 @@ def worktree_after(
         out["current"] = branch
         out["changed"] = False
     out["branches"] = branches
-    if not out.get("changed") and not branches:
+    if not out.get("changed") and not branches and not out.get("kept"):
         return None
     return out
 

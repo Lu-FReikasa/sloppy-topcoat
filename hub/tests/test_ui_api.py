@@ -7,11 +7,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.users import make_user
-from topcoat_hub.models import DEV_ADMIN_ID
+from topcoat_hub.models import DEV_ADMIN_ID, UiTemplate
 from topcoat_hub.ui import prefs
 from topcoat_hub.ui.store import PrefsStore
 
@@ -313,6 +314,81 @@ def test_templates_are_created_changed_duplicated_and_deleted(client: TestClient
     assert client.delete("/api/ui/templates/my-room", headers=AUTH).json() == {"deleted": "my-room"}
     assert client.get("/api/ui/templates/my-room", headers=AUTH).status_code == 404
     assert client.delete("/api/ui/templates/my-room", headers=AUTH).status_code == 404
+
+
+def test_a_save_that_leaves_a_field_out_keeps_what_is_stored(client: TestClient) -> None:
+    """A form that does not show a field must not empty it: only null (or another value) does."""
+    url = "/api/ui/templates/dev-2"
+    made = client.post(
+        "/api/ui/templates/dev/duplicate", headers=AUTH, json={"key": "dev-2"}
+    ).json()
+    frame = made["agent"]["frame"]
+    assert frame["tone"] and frame["rules"]
+    agent = {
+        **made["agent"],
+        "persona": "sachlich",
+        "tool_scope": {"nodes": ["node-amd"], "groups": ["notes"], "internet": False},
+    }
+    full = {
+        "title": "Workshop",
+        "icon": "W",
+        "position": 7,
+        "modules": made["modules"],
+        "requires_role": "admin",
+        "agent": agent,
+    }
+    assert client.put(url, headers=AUTH, json=full).status_code == 200
+
+    # the agent's part a form knows: the tone, the rules, the persona and the nodes stay
+    body = {
+        "title": "Workshop 2",
+        "modules": made["modules"],
+        "agent": {"tool_scope": {"groups": ["docker"]}},
+    }
+    r = client.put(url, headers=AUTH, json=body)
+    assert r.status_code == 200, r.text
+    after = r.json()
+    assert after["title"] == "Workshop 2"
+    assert (after["icon"], after["position"], after["requires_role"]) == ("W", 7, "admin")
+    assert after["agent"]["frame"] == frame and after["agent"]["persona"] == "sachlich"
+    assert after["agent"]["tool_scope"] == {
+        "nodes": ["node-amd"],
+        "groups": ["docker"],
+        "internet": False,
+        "memory": None,
+    }
+
+    # no agent at all: all of it stays
+    body = {"title": "Workshop 3", "modules": made["modules"]}
+    assert client.put(url, headers=AUTH, json=body).json()["agent"] == after["agent"]
+
+    # what is named as null is emptied
+    body["agent"] = {"frame": None, "tool_scope": {"nodes": None, "groups": None}}
+    body["requires_role"] = None
+    last = client.put(url, headers=AUTH, json=body).json()
+    assert last["agent"]["frame"] is None and last["agent"]["persona"] == "sachlich"
+    assert last["agent"]["tool_scope"]["nodes"] is None
+    assert last["agent"]["tool_scope"]["groups"] is None
+    assert last["requires_role"] is None
+
+
+def test_a_save_keeps_the_views_an_application_opens_with(client: TestClient) -> None:
+    async def set_open(views: list[str]) -> None:
+        async with client.app.state.sessionmaker() as db:
+            await db.execute(update(UiTemplate).where(UiTemplate.key == "room").values(open=views))
+            await db.commit()
+
+    body = {"title": "Room", "modules": ["page.memory", "page.library"]}
+    url = "/api/ui/templates/room"
+    assert client.put(url, headers=AUTH, json=body).status_code == 201
+    client.portal.call(set_open, ["page.library", "page.memory"])
+    assert client.put(url, headers=AUTH, json=body).json()["open"] == [
+        "page.library",
+        "page.memory",
+    ]
+    # a view taken out of the application no longer opens with it
+    fewer = {**body, "modules": ["page.memory"]}
+    assert client.put(url, headers=AUTH, json=fewer).json()["open"] == ["page.memory"]
 
 
 def test_a_built_in_workspace_cannot_be_changed_or_deleted(client: TestClient) -> None:

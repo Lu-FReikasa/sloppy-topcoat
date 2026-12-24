@@ -47,20 +47,22 @@ export function TemplateEditor({ template, modules, busy, onSave, onCancel }: Pr
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    // the views it has keep their order (also one this form does not offer), new ones come after
+    const had = template?.modules ?? [];
+    const added = modules.map((m) => m.id).filter((id) => !had.includes(id));
     onSave(key, {
       title,
       icon,
       position,
-      modules: modules.map((m) => m.id).filter((id) => chosen.has(id)),
+      modules: [...had, ...added].filter((id) => chosen.has(id)),
       requires_role: adminOnly ? "admin" : null,
+      // what this form does not show (tone and rules, persona, nodes) is left out: the hub keeps it
       agent: {
         tool_scope: {
-          nodes: null,
           groups: allGroups ? null : ALL_GROUPS.filter((g) => groups.has(g)),
           internet: fromTri(internet),
           ...(memory === "off" ? { memory: false } : { memory: null }),
         },
-        persona: template?.agent.persona ?? null,
         model_role: role === "none" ? null : role,
       },
     });

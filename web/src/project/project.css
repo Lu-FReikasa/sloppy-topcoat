@@ -495,11 +495,11 @@ label + .project-actions {
 }
 
 .project-error {
-  color: #c0392b;
+  color: var(--bad);
 }
 
 .project-ok {
-  color: #27ae60;
+  color: var(--ok);
 }
 
 @media (max-width: 760px) {
@@ -600,7 +600,7 @@ label + .project-actions {
 
 .project-priority.p4,
 .project-priority.p5 {
-  color: #c0392b;
+  color: var(--bad);
 }
 
 .project-due {
@@ -610,7 +610,7 @@ label + .project-actions {
 }
 
 .project-due.is-overdue {
-  color: #c0392b;
+  color: var(--bad);
   opacity: 1;
 }
 
