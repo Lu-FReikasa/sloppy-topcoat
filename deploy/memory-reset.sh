@@ -8,8 +8,8 @@
 # gave the assistant (kind "rule" and "style"), and everything that is not a note. The versions of the
 # notes stay too, so the dump is not the only way back.
 #
-# A dump of the memory tables is written to the backup directory first (mode 600, checked with
-# pg_restore --list); without it nothing is changed.
+# A dump of the memory tables is written to the backup directory first (mode 600, read back to
+# its end); without it nothing is changed.
 #
 # Environment: TOPCOAT_DB_CONTAINER (default: topcoat-db-1), TOPCOAT_BACKUP_DIR (default: ../backup).
 set -euo pipefail
@@ -43,7 +43,8 @@ say "dump of the memory tables -> $dump"
 docker exec "$container" pg_dump -U topcoat -Fc \
   -t 'memory_*' -t chat_digests -t chat_learned topcoat > "$dump"
 chmod 600 "$dump"
-docker exec -i "$container" pg_restore --list < "$dump" > /dev/null \
+# --list would accept a dump that was cut off: it reads only the table of contents at its start
+docker exec -i "$container" pg_restore -f /dev/null < "$dump" > /dev/null \
   || { echo "the dump does not read back - not deleting" >&2; exit 3; }
 
 say "deleting the notes"

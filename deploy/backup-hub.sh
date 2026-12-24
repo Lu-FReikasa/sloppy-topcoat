@@ -4,7 +4,7 @@
 #   deploy/backup-hub.sh [--dry-run]
 #
 # What it writes into the backup directory (mode 600):
-#   topcoat-nightly-<stamp>.dump   pg_dump -Fc of the database, checked with pg_restore --list
+#   topcoat-nightly-<stamp>.dump   pg_dump -Fc of the database, read back to its end
 #   hub-tls-<stamp>.tgz            the volume with the hub CA and the key of the secret box.
 #                                  Without it a restored database cannot decrypt stored tokens,
 #                                  and every node has to pair again.
@@ -57,8 +57,9 @@ else
   say "database dump -> $dump"
   "${compose[@]}" exec -T db pg_dump -U topcoat -Fc topcoat > "$dump.part"
   [ -s "$dump.part" ] || { rm -f "$dump.part"; echo "the dump is empty" >&2; exit 3; }
-  # a dump that cannot be listed cannot be restored: do not keep it as a backup
-  if ! "${compose[@]}" exec -T db pg_restore --list < "$dump.part" > /dev/null; then
+  # a dump that cannot be read to its end cannot be restored: do not keep it as a backup
+  # (--list reads only the table of contents at its start, so it accepts one that was cut off)
+  if ! "${compose[@]}" exec -T db pg_restore -f /dev/null < "$dump.part" > /dev/null; then
     rm -f "$dump.part"
     echo "the dump cannot be read back" >&2
     exit 4
