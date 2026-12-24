@@ -418,6 +418,10 @@ describe("an issue's way to the fix", () => {
         feedback: "springt noch",
       }),
     );
+    // sent: the question after the next roll-out starts with an empty field
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Was geht noch nicht?" }).value).toBe(""),
+    );
   });
 
   it("asks also on the issue the roll-out closed, once per roll-out", async () => {

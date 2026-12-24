@@ -187,6 +187,41 @@ def test_it_does_not_work(world: World) -> None:
 
 
 @ROLES
+def test_it_does_not_work_on_the_issue_the_rollout_closed(world: World) -> None:
+    """The next fix starts although the issue is done, and the hub does not ask about that roll-out
+    again; a start that is refused leaves the question open."""
+    _, [task] = world.project()
+    app: Any = world.client.app
+    app.dependency_overrides[person_user] = lambda: CurrentUser(
+        id=str(world.user), name="", role=world.role
+    )
+    fixes = app.state.fixes
+
+    async def rolled_out() -> uuid.UUID:
+        fix = await fixes.create(world.user, task, None, "a fix", [], [])
+        await fixes._set(fix.id, state="live", rollout={"build": "b1"})
+        await fixes._issue_done(fix)
+        made: uuid.UUID = fix.id
+        return made
+
+    fix_id = world.call(rolled_out)
+    assert world.node(task).status == "done"
+    r = world.client.post(
+        f"/api/project/nodes/{task}/confirm",
+        headers=world.headers,
+        json={"works": False, "feedback": "still empty"},
+    )
+    said = world.call(lambda: fixes.get(world.user, fix_id)).rollout
+    if world.admin:
+        assert r.status_code == 200, r.text
+        assert world.node(task).status == "in_progress"
+        assert said == {"build": "b1", "answer": "fails"}
+    else:
+        assert r.status_code == 409, r.text
+        assert world.node(task).status == "done" and said == {"build": "b1"}
+
+
+@ROLES
 def test_a_batch_and_the_check_of_the_open_issues(world: World) -> None:
     project, [task] = world.project()
     batches = f"/api/project/projects/{project}/batches"

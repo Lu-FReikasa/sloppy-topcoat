@@ -1245,8 +1245,8 @@
             "en": "What still fails?",
             "de": "Was geht noch nicht?"
           },
-          "en": "What is still wrong although the fix runs; it also becomes a requirement for every further fix.",
-          "de": "Was trotz des Fixes noch nicht geht; es wird auch zur Vorgabe für jeden weiteren Fix."
+          "en": "What is still wrong although the fix runs; it also becomes a requirement for every further fix. For admins.",
+          "de": "Was trotz des Fixes noch nicht geht; es wird auch zur Vorgabe für jeden weiteren Fix. Für Admins."
         },
         {
           "key": "issues.notWorks",
