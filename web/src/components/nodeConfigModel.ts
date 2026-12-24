@@ -242,5 +242,6 @@ function placementKey(runner: Json): string {
     guard.mode ?? "refuse",
     guard.reserve_mb ?? null,
     runner.fit_margin_mb || null,
+    runner.max_context_length || null,
   ]);
 }

@@ -383,7 +383,7 @@ context beyond the floor, picking the largest value from a fixed ladder (4096, 6
 
 - at most what the model was trained for (GGUF `context_length`; 32768 when the file does not say)
   and at most `config.runner.max_context_length` where that is set (an upper bound, no longer the
-  switch that turns growth on),
+  switch that turns growth on); changing it restarts the runner, like `memory_guard`,
 - on a discrete GPU that holds the model at the floor, small enough that the whole model with its KV
   cache stays on the device ("fill the card", not the RAM), with the larger of llama.cpp's fit margin
   and, when `config.pressure` is enabled, `pressure.unload_below_free_mb + pressure.margin_mb` left
