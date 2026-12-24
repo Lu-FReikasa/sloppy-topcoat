@@ -2441,7 +2441,7 @@
             "en": "Key",
             "de": "Schlüssel"
           },
-          "en": "For admins: the fixed short name: lower-case letters, digits, dashes. The key of an application not built in replaces it without a question; only what this form does not show, such as its tone, stays.",
+          "en": "For admins: the fixed short name: lower-case letters, digits, dashes. The key of an application not built in replaces it without asking; only what this form does not show, like tone and rules, stays.",
           "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer vorhandenen Anwendung, die nicht eingebaut ist, ersetzt diese ohne Rückfrage; nur was dieses Formular nicht zeigt, etwa Ton und Regeln, bleibt."
         },
         {

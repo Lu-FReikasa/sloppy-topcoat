@@ -813,8 +813,8 @@
             "en": "Start",
             "de": "Starten"
           },
-          "en": "Starts an agent on this task. It needs an application and result columns under \"Execution\". The task then goes to \"In review\" or, with a reason in the history, to \"Blocked\". On an issue: for admins.",
-          "de": "Setzt einen Agenten auf diese Aufgabe an. Dafür müssen unter „Ausführung“ Anwendung und Ergebnisspalten stehen. Danach steht sie auf „In Prüfung“ oder, mit dem Grund im Verlauf, auf „Blockiert“. Bei einem Issue: für Admins."
+          "en": "Starts an agent on this task. It needs an application and result columns under \"Execution\". Then the task is \"In review\" or, with a reason in the history, \"Blocked\". Issue programs: for admins.",
+          "de": "Setzt einen Agenten auf diese Aufgabe an. Dafür müssen unter „Ausführung“ Anwendung und Ergebnisspalten stehen. Danach steht sie auf „In Prüfung“ oder, mit dem Grund im Verlauf, auf „Blockiert“. Programme für Issues: für Admins."
         },
         {
           "key": "project.run.application",
@@ -894,7 +894,7 @@
             "en": "Approve batch",
             "de": "Batch freigeben"
           },
-          "en": "Starts all tasks of the case set to \"To do\" after showing you the list, as many at once as the nodes have room for. One that cannot start stops the batch. At most 50. Issues start for admins only.",
+          "en": "Starts all tasks of the case set to \"To do\" after showing you the list, as many at once as fit on the nodes. One that cannot start stops the batch. Over 50 are refused. Issues start for admins only.",
           "de": "Startet alle Aufgaben der Akte, die auf „Offen“ stehen, nachdem du die Liste gesehen hast, so viele nebeneinander, wie auf den Nodes Platz ist. Eine Aufgabe, die nicht starten kann, hält den Batch an. Mehr als 50 lehnt der Hub ab. Issues starten nur für Admins."
         },
         {
