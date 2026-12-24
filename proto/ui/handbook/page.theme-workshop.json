@@ -86,8 +86,8 @@
             "en": "Drop the draft",
             "de": "Entwurf verwerfen"
           },
-          "en": "Appears when an unsaved draft came back. Drops it after a question, for good, and shows the stored theme, or an empty one for a new theme.",
-          "de": "Erscheint, wenn ein nicht gespeicherter Entwurf wieder da ist. Verwirft ihn nach einer Rückfrage, endgültig, und zeigt das gespeicherte Theme oder bei einem neuen ein leeres."
+          "en": "Appears when an unsaved draft came back. Drops it after a question, for good, and shows the stored theme, the theme of the result you came from, or an empty one for a new theme.",
+          "de": "Erscheint, wenn ein nicht gespeicherter Entwurf wieder da ist. Verwirft ihn nach einer Rückfrage, endgültig, und zeigt das gespeicherte Theme, das Theme des Ergebnisses, von dem du kommst, oder bei einem neuen ein leeres."
         },
         {
           "key": "themeWorkshop.save",

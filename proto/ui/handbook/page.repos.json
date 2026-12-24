@@ -69,7 +69,7 @@
             "en": "Publish to {{name}}",
             "de": "Nach {{name}} veröffentlichen"
           },
-          "en": "Pushes this branch to the connected repository. The question says when it holds work of a run that read your screen or a released folder. Refused if commits there are missing here. Needs write access.",
+          "en": "Pushes this branch, also the default one. The question says if a run behind it read your screen or a released folder. Refused if the connected repository has commits missing here. Needs write access.",
           "de": "Pusht diesen Branch, auch den Standard-Branch, nach einer Rückfrage in das verbundene Repository. Das wird abgelehnt, wenn der Branch dort Commits hat, die hier fehlen. Das Zugriffstoken braucht Schreibrecht. Die Rückfrage sagt es, wenn in dem Branch Arbeit eines Laufs steckt, der deinen Bildschirm oder einen freigegebenen Ordner gelesen hat."
         },
         {
