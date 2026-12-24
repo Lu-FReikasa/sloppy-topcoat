@@ -70,6 +70,8 @@ def downgrade() -> None:
         out = together.setdefault((user, name), {"changed": False, "branches": []})
         out["changed"] = out["changed"] or bool(state.get("changed"))
         out["branches"] = sorted({*out["branches"], *(state.get("branches") or [])})
+        if kept := {*(out.get("kept") or []), *(state.get("kept") or [])}:
+            out["kept"] = sorted(kept)
     for (user, name), state in together.items():
         db.execute(
             sa.text(

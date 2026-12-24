@@ -1,0 +1,3242 @@
+{
+  "view": "page.settings",
+  "about": {
+    "en": "What you set for yourself: language, look, how the assistant answers, what it remembers about you and what it may do without asking. On the left stand the sections. Those under \"System\" are for admins; they hold what applies to the whole hub, and nobody else sees them. The search finds a setting in any section you may open.",
+    "de": "Was du für dich einstellst: Sprache, Aussehen, wie der Assistent antwortet, was er sich über dich merkt und was er ohne Rückfrage darf. Links stehen die Abschnitte. Die unter „System“ sind für Admins; sie enthalten, was für den ganzen Hub gilt, und niemand sonst sieht sie. Die Suche findet eine Einstellung in jedem Abschnitt, den du öffnen darfst."
+  },
+  "picture": {
+    "name": "assistant",
+    "shows": {
+      "en": "The section \"Assistant\": its name and the voice that speaks to you.",
+      "de": "Der Abschnitt „Assistent“: sein Name und die Stimme, die zu dir spricht."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "The sections",
+        "de": "Die Abschnitte"
+      },
+      "controls": [
+        {
+          "key": "settingsApp.search",
+          "label": {
+            "en": "Search settings …",
+            "de": "Einstellung suchen …"
+          },
+          "en": "Finds a setting by its name or a related word, in German or English. Enter opens the first one found.",
+          "de": "Findet eine Einstellung über ihren Namen oder ein verwandtes Wort, auf Deutsch oder Englisch. Enter öffnet die erste gefundene."
+        },
+        {
+          "key": "settingsApp.section.general",
+          "label": {
+            "en": "General",
+            "de": "Allgemein"
+          },
+          "en": "The language, the list of your conversations and, in a browser, how Topcoat is laid out there.",
+          "de": "Die Sprache, die Liste deiner Unterhaltungen und im Browser, wie Topcoat dort aufgebaut ist."
+        },
+        {
+          "key": "settingsApp.section.appearance",
+          "label": {
+            "en": "Appearance",
+            "de": "Aussehen"
+          },
+          "en": "The theme and its colours. They are yours on every device.",
+          "de": "Das Theme und seine Farben. Sie gelten für dich auf jedem Gerät."
+        },
+        {
+          "key": "settingsApp.section.client",
+          "label": {
+            "en": "Desktop client",
+            "de": "Desktop-Client"
+          },
+          "en": "Keys, background and windows of the desktop client. The section is there only inside the client, and the settings stay on that computer.",
+          "de": "Tasten, Hintergrund und Fenster des Desktop-Clients. Den Abschnitt gibt es nur im Client, und die Einstellungen bleiben auf diesem Rechner."
+        },
+        {
+          "key": "settingsApp.section.assistant",
+          "label": {
+            "en": "Assistant",
+            "de": "Assistent"
+          },
+          "en": "The name of the assistant, how it answers you, its persona and your rules. Its proposals stand on top while some are waiting.",
+          "de": "Der Name des Assistenten, wie er dir antwortet, seine Persona und deine Regeln. Seine Vorschläge stehen oben, solange welche warten."
+        },
+        {
+          "key": "settingsApp.section.apps",
+          "label": {
+            "en": "Frame and tools",
+            "de": "Rahmen und Werkzeuge"
+          },
+          "en": "For each application that has an assistant: what it is for, what it may use, which sensitive notes it sees and what it remembers itself.",
+          "de": "Für jede Anwendung mit einem Assistenten: wofür sie da ist, was sie nutzen darf, welche heiklen Notizen sie sieht und was sie sich selbst merkt."
+        },
+        {
+          "key": "settingsApp.section.memory",
+          "label": {
+            "en": "Memory",
+            "de": "Gedächtnis"
+          },
+          "en": "Switches the memory on or off and shows the notes about you, with their archive and tags.",
+          "de": "Schaltet das Gedächtnis an oder aus und zeigt die Notizen über dich, mit ihrem Archiv und ihren Tags."
+        },
+        {
+          "key": "settingsApp.section.household",
+          "label": {
+            "en": "Household",
+            "de": "Haushalt"
+          },
+          "en": "Facts for everyone in the household. The assistant gets them in the conversations of all users. Everybody reads them, only admins change them.",
+          "de": "Angaben für alle im Haushalt. Der Assistent bekommt sie in den Chats aller Nutzer. Lesen können sie alle, ändern nur Admins."
+        },
+        {
+          "key": "settingsApp.section.approvals",
+          "label": {
+            "en": "Approvals",
+            "de": "Freigaben"
+          },
+          "en": "What the assistant may do without a click each time: changes to your sheets and, for admins, the folders it may read on the machines.",
+          "de": "Was der Assistent ohne einzelnen Klick darf: Änderungen an deinen Sheets und, für Admins, die Ordner, die er auf den Rechnern lesen darf."
+        },
+        {
+          "key": "settingsApp.section.distribution",
+          "label": {
+            "en": "Distribution",
+            "de": "Verteilung"
+          },
+          "en": "For admins: which models the applications may use on each node, and which model and machine each application takes.",
+          "de": "Für Admins: welche Modelle die Anwendungen auf jedem Node nutzen dürfen und welches Modell und welchen Rechner jede Anwendung nimmt."
+        },
+        {
+          "key": "settingsApp.section.measurements",
+          "label": {
+            "en": "Measurements",
+            "de": "Messungen"
+          },
+          "en": "For admins: how well and how fast the models work, from tests and from everyday use.",
+          "de": "Für Admins: wie gut und wie schnell die Modelle arbeiten, aus Tests und aus dem Alltag."
+        },
+        {
+          "key": "settingsApp.section.parameters",
+          "label": {
+            "en": "Parameters",
+            "de": "Parameter"
+          },
+          "en": "For admins: the values the hub works with. A saved change counts at once, without a restart.",
+          "de": "Für Admins: die Werte, mit denen der Hub arbeitet. Eine gespeicherte Änderung gilt sofort, ohne Neustart."
+        },
+        {
+          "key": "settingsApp.section.flows",
+          "label": {
+            "en": "Flows",
+            "de": "Flows"
+          },
+          "en": "For admins: the flows the hub works through step by step, each built from blocks.",
+          "de": "Für Admins: die Flows, die der Hub Schritt für Schritt abarbeitet, jeder aus Blöcken gebaut."
+        },
+        {
+          "key": "settingsApp.section.applications",
+          "label": {
+            "en": "Applications",
+            "de": "Anwendungen"
+          },
+          "en": "For admins: what each application did in the last seven days, one tile for each.",
+          "de": "Für Admins: was jede Anwendung in den letzten sieben Tagen getan hat, je eine Kachel."
+        },
+        {
+          "key": "settingsApp.section.plugins",
+          "label": {
+            "en": "Plug-ins",
+            "de": "Plug-ins"
+          },
+          "en": "For admins: install, update, switch off or remove plug-ins while the hub runs.",
+          "de": "Für Admins: Plug-ins installieren, aktualisieren, abschalten oder entfernen, während der Hub läuft."
+        },
+        {
+          "key": "settingsApp.section.rights",
+          "label": {
+            "en": "Rights and profiles",
+            "de": "Rechte und Profile"
+          },
+          "en": "For admins: the areas of the interface and the profiles that open them for people.",
+          "de": "Für Admins: die Bereiche der Oberfläche und die Profile, die sie für Personen öffnen."
+        },
+        {
+          "key": "settingsApp.section.access",
+          "label": {
+            "en": "Access",
+            "de": "Zugang"
+          },
+          "en": "For admins: the people with their profile, and the API keys for other programs.",
+          "de": "Für Admins: die Personen mit ihrem Profil und die API-Schlüssel für andere Programme."
+        },
+        {
+          "key": "settingsApp.section.identities",
+          "label": {
+            "en": "Identities",
+            "de": "Identitäten"
+          },
+          "en": "For admins: who is in which group and which app a group opens, read from Keycloak. Nothing can be changed there.",
+          "de": "Für Admins: wer in welcher Gruppe ist und welche App eine Gruppe öffnet, gelesen aus Keycloak. Ändern lässt sich dort nichts."
+        },
+        {
+          "key": "settingsApp.section.sources",
+          "label": {
+            "en": "Knowledge sources",
+            "de": "Wissensquellen"
+          },
+          "en": "For admins: the documents and folders the assistant can search.",
+          "de": "Für Admins: die Dokumente und Ordner, die der Assistent durchsuchen kann."
+        },
+        {
+          "key": "settingsApp.section.maintenance",
+          "label": {
+            "en": "Maintenance",
+            "de": "Wartung"
+          },
+          "en": "For admins: the care of the memory, the second look at answers, the token budget and the fixed rules.",
+          "de": "Für Admins: die Pflege des Gedächtnisses, der zweite Blick auf Antworten, das Token-Budget und die festen Regeln."
+        },
+        {
+          "key": "settingsApp.section.themes",
+          "label": {
+            "en": "Themes",
+            "de": "Themes"
+          },
+          "en": "For admins: change, copy and build the themes everybody can choose from.",
+          "de": "Für Admins: die Themes ändern, kopieren und bauen, aus denen alle wählen können."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "General",
+        "de": "Allgemein"
+      },
+      "controls": [
+        {
+          "key": "header.language",
+          "label": {
+            "en": "Language",
+            "de": "Sprache"
+          },
+          "en": "The language of the interface, at once and for you on every device. The assistant still answers in the language you write in.",
+          "de": "Die Sprache der Oberfläche, sofort und für dich auf jedem Gerät. Der Assistent antwortet weiter in der Sprache, in der du schreibst."
+        },
+        {
+          "key": "settingsApp.shellNav",
+          "label": {
+            "en": "Navigation (sidebar, one page)",
+            "de": "Navigation (Leiste links, eine Seite)"
+          },
+          "en": "Shows Topcoat with a sidebar and one page at a time. It counts at once, in this browser only; the choice is not there in the desktop client.",
+          "de": "Zeigt Topcoat mit einer Leiste links und jeweils einer Seite. Das gilt sofort und nur in diesem Browser; im Desktop-Client gibt es die Wahl nicht."
+        },
+        {
+          "key": "settingsApp.shellWindows",
+          "label": {
+            "en": "Windows (like the desktop client)",
+            "de": "Fenster (wie der Desktop-Client)"
+          },
+          "en": "Shows Topcoat in the browser as a desktop with windows, as the desktop client does. It counts at once, in this browser only.",
+          "de": "Zeigt Topcoat im Browser als Schreibtisch mit Fenstern, wie der Desktop-Client. Das gilt sofort und nur in diesem Browser."
+        },
+        {
+          "key": "chatlist.heading",
+          "label": {
+            "en": "Conversation list",
+            "de": "Liste der Unterhaltungen"
+          },
+          "en": "How the chat page lists your conversations: with details, in one line each, or as cards while no conversation is open. It counts for this browser only.",
+          "de": "Wie die Chat-Seite deine Unterhaltungen zeigt: mit Details, je eine Zeile oder als Karten, solange kein Chat offen ist. Das gilt nur für diesen Browser."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Appearance",
+        "de": "Aussehen"
+      },
+      "picture": {
+        "name": "look",
+        "shows": {
+          "en": "The themes, each with a small drawing, and the colours of the one in use.",
+          "de": "Die Themes, jedes mit einer kleinen Zeichnung, und die Farben des aktiven."
+        }
+      },
+      "controls": [
+        {
+          "key": "themes.builtin",
+          "label": {
+            "en": "built in",
+            "de": "eingebaut"
+          },
+          "en": "Marks a theme that comes with Topcoat; the others show their short name. A click on any card puts its theme on at once.",
+          "de": "Steht an einem Theme, das Topcoat mitbringt; bei den anderen steht ihr Kurzname. Ein Klick auf eine Karte schaltet ihr Theme sofort ein."
+        },
+        {
+          "key": "themes.gallery.current",
+          "label": {
+            "en": "in use",
+            "de": "aktiv"
+          },
+          "en": "Marks the theme you see now. The colours below belong to it.",
+          "de": "Steht am Theme, das du gerade siehst. Die Farben darunter gehören dazu."
+        },
+        {
+          "key": "tune.reset",
+          "label": {
+            "en": "Back to the theme's colours",
+            "de": "Zurück zu den Farben des Themes"
+          },
+          "en": "Drops all colours you changed in this theme, without a question. Your changes to other themes stay.",
+          "de": "Verwirft ohne Rückfrage alle Farben, die du in diesem Theme geändert hast. Deine Änderungen an anderen Themes bleiben."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Desktop client",
+        "de": "Desktop-Client"
+      },
+      "controls": [
+        {
+          "key": "client.settings.change",
+          "label": {
+            "en": "Change",
+            "de": "Ändern"
+          },
+          "en": "Then press the new key together with Ctrl, Alt or the Windows key; it counts at once. A key that another program or another of the three uses is refused.",
+          "de": "Drück danach die neue Taste zusammen mit Strg, Alt oder der Windows-Taste; sie gilt sofort. Eine Taste, die ein anderes Programm oder eine der drei schon belegt, wird abgelehnt."
+        },
+        {
+          "key": "client.settings.effect",
+          "label": {
+            "en": "Background",
+            "de": "Hintergrund"
+          },
+          "en": "What lies behind the overlay is blurred or only darkened. Darkened is lighter on the graphics card. The overlay is rebuilt at once.",
+          "de": "Was hinter dem Overlay liegt, wird weichgezeichnet oder nur abgedunkelt. Abgedunkelt schont die Grafikkarte. Das Overlay baut sich sofort neu auf."
+        },
+        {
+          "key": "client.settings.tileNew",
+          "label": {
+            "en": "Tile windows",
+            "de": "Fenster kacheln"
+          },
+          "en": "On: all windows on a screen share its space, new ones too. Off: each one floats, first where its tile was.",
+          "de": "An: Alle Fenster eines Bildschirms teilen sich seinen Platz, neue auch. Aus: Jedes schwebt für sich, zuerst dort, wo seine Kachel war."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "How the assistant answers",
+        "de": "Wie der Assistent antwortet"
+      },
+      "controls": [
+        {
+          "key": "assistantName.label",
+          "label": {
+            "en": "Name",
+            "de": "Name"
+          },
+          "en": "What the interface calls the assistant, for you only, up to 40 characters. Empty, it is \"Assistant\". How it talks is set by the persona.",
+          "de": "Wie die Oberfläche den Assistenten nennt, nur für dich, höchstens 40 Zeichen. Leer heißt er „Assistent“. Wie er spricht, bestimmt die Persona."
+        },
+        {
+          "key": "settings.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves only the block it stands in. Changes in another block are not saved by it.",
+          "de": "Speichert nur den Block, in dem der Knopf steht. Änderungen in einem anderen Block speichert er nicht."
+        },
+        {
+          "key": "voiceChoice.label",
+          "label": {
+            "en": "Who reads aloud and speaks in a live talk",
+            "de": "Wer vorliest und im Live-Gespräch spricht"
+          },
+          "en": "The voice that speaks to you, from the next spoken answer on. A persona with a voice of its own speaks with that one. Only admins see the voices of the nodes in the list.",
+          "de": "Die Stimme, die zu dir spricht, ab der nächsten gesprochenen Antwort. Eine Persona mit eigener Stimme spricht mit dieser. Die Stimmen der Nodes sehen nur Admins in der Liste."
+        },
+        {
+          "key": "voiceChoice.listen",
+          "label": {
+            "en": "Listen",
+            "de": "Probe hören"
+          },
+          "en": "Says one sentence aloud. If your persona for new conversations has a voice of its own, you hear that one, not the one chosen here.",
+          "de": "Spricht einen Satz vor. Hat deine Persona für neue Chats eine eigene Stimme, hörst du diese und nicht die hier gewählte."
+        },
+        {
+          "key": "settings.address",
+          "label": {
+            "en": "Form of address",
+            "de": "Anrede"
+          },
+          "en": "Whether German answers say \"du\" or \"Sie\". It counts only with the persona \"Your own text\". Every other one brings its own form of address, also the one used with \"None\".",
+          "de": "Ob deutsche Antworten „du“ oder „Sie“ sagen. Das gilt nur mit der Persona „Eigener Text“. Jede andere bringt ihre eigene Anrede mit, auch die, die bei „Keine“ gilt."
+        },
+        {
+          "key": "quality.defaultLabel",
+          "label": {
+            "en": "Quality of new conversations",
+            "de": "Qualität neuer Chats"
+          },
+          "en": "How much effort goes into an answer: \"Fast\" makes few tool calls, \"Thorough\" has a model check the answer again. It counts in every conversation, old ones too, that has no choice of its own.",
+          "de": "Wie viel Aufwand in einer Antwort steckt: „Schnell“ macht wenige Werkzeugaufrufe, „Gründlich“ lässt ein Modell die Antwort noch einmal prüfen. Das gilt in jedem Chat ohne eigene Wahl, auch in älteren."
+        },
+        {
+          "key": "internet.defaultLabel",
+          "label": {
+            "en": "Internet is on in new conversations",
+            "de": "Internet ist in neuen Chats eingeschaltet"
+          },
+          "en": "Conversations may search the web and read public pages. Each one can switch it for itself; it counts for all that never did, older ones too.",
+          "de": "Chats dürfen im Web suchen und öffentliche Seiten lesen. Jeder Chat kann das für sich umschalten; es gilt für alle, die das nie getan haben, auch für ältere."
+        },
+        {
+          "key": "settings.systemPrompt",
+          "label": {
+            "en": "Your system prompt",
+            "de": "Dein System-Prompt"
+          },
+          "en": "Your own text for how the assistant behaves. It is kept as the persona \"Your own text\" and counts only where that persona is used. Only about the first 1200 characters reach the assistant.",
+          "de": "Dein eigener Text dazu, wie sich der Assistent verhält. Er wird als Persona „Eigener Text“ gespeichert und gilt nur, wo sie benutzt wird. Beim Assistenten kommen nur etwa die ersten 1200 Zeichen an."
+        },
+        {
+          "key": "settings.temperature",
+          "label": {
+            "en": "Temperature (0–2)",
+            "de": "Temperatur (0–2)"
+          },
+          "en": "Low values make answers steadier, high ones more varied. Empty, the model uses its own value. It counts from the next answer, in every conversation.",
+          "de": "Niedrige Werte machen Antworten gleichmäßiger, hohe abwechslungsreicher. Leer nimmt das Modell seinen eigenen Wert. Es gilt ab der nächsten Antwort, in jedem Chat."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "The persona",
+        "de": "Die Persona"
+      },
+      "picture": {
+        "name": "persona",
+        "shows": {
+          "en": "The persona for new conversations and the templates.",
+          "de": "Die Persona für neue Chats und die Vorlagen."
+        }
+      },
+      "controls": [
+        {
+          "key": "persona.defaultLabel",
+          "label": {
+            "en": "Persona for new conversations",
+            "de": "Persona für neue Chats"
+          },
+          "en": "The persona new conversations start with; existing ones keep theirs. With \"None\", each application uses the persona that belongs to it.",
+          "de": "Die Persona, mit der neue Chats beginnen; bestehende behalten ihre. Bei „Keine“ nimmt jede Anwendung die Persona, die zu ihr gehört."
+        },
+        {
+          "key": "persona.useDefault",
+          "label": {
+            "en": "Use for new conversations",
+            "de": "Für neue Chats nehmen"
+          },
+          "en": "Starts new conversations with this persona. The button is missing on the one that is chosen already.",
+          "de": "Beginnt neue Chats mit dieser Persona. Bei der schon gewählten fehlt der Knopf."
+        },
+        {
+          "key": "persona.new",
+          "label": {
+            "en": "New persona from blocks",
+            "de": "Neue Persona aus Bausteinen"
+          },
+          "en": "Opens an empty form for a persona of your own. You put it together from fixed blocks; no model writes it.",
+          "de": "Öffnet ein leeres Formular für eine eigene Persona. Du setzt sie aus festen Bausteinen zusammen; kein Modell schreibt sie."
+        },
+        {
+          "key": "persona.newTemplate",
+          "label": {
+            "en": "New template (all users)",
+            "de": "Neue Vorlage (alle Nutzer)"
+          },
+          "en": "For admins: opens the same form for a persona that every user can choose.",
+          "de": "Für Admins: öffnet dasselbe Formular für eine Persona, die alle Nutzer wählen können."
+        },
+        {
+          "key": "persona.editor.name",
+          "label": {
+            "en": "Name",
+            "de": "Name"
+          },
+          "en": "The name you choose the persona by, up to 80 characters.",
+          "de": "Der Name, unter dem du die Persona auswählst, höchstens 80 Zeichen."
+        },
+        {
+          "key": "persona.editor.freeText",
+          "label": {
+            "en": "Text",
+            "de": "Text"
+          },
+          "en": "The whole persona as one text, only for one without blocks. If it is \"Your own text\", change the system prompt instead: saving the settings puts that text back.",
+          "de": "Die ganze Persona als ein Text, nur bei einer ohne Bausteine. Ist es „Eigener Text“, ändere stattdessen den System-Prompt: Beim Speichern der Einstellungen kommt dessen Text zurück."
+        },
+        {
+          "key": "persona.editor.roleDe",
+          "label": {
+            "en": "Role (German)",
+            "de": "Rolle (Deutsch)"
+          },
+          "en": "Who the assistant is, in a few sentences, up to 700 characters. Used when your interface is German, and also in English if the English role is empty.",
+          "de": "Wer der Assistent ist, in ein paar Sätzen, höchstens 700 Zeichen. Gilt, wenn deine Oberfläche deutsch ist, und auch auf Englisch, wenn die englische Rolle leer ist."
+        },
+        {
+          "key": "persona.editor.roleEn",
+          "label": {
+            "en": "Role (English)",
+            "de": "Rolle (Englisch)"
+          },
+          "en": "The same in English, used when your interface is English, and also in German if the German role is empty. One of the two is needed.",
+          "de": "Dasselbe auf Englisch; gilt, wenn deine Oberfläche englisch ist, und auch auf Deutsch, wenn die deutsche Rolle leer ist. Eine der beiden ist nötig."
+        },
+        {
+          "key": "persona.block.address",
+          "label": {
+            "en": "Form of address",
+            "de": "Anrede"
+          },
+          "en": "How this persona addresses you. It counts instead of the form of address set for the chat.",
+          "de": "Wie diese Persona dich anspricht. Das gilt anstelle der Anrede, die für den Chat eingestellt ist."
+        },
+        {
+          "key": "persona.block.humor",
+          "label": {
+            "en": "Humor",
+            "de": "Humor"
+          },
+          "en": "No humour, dry or playful. About errors, outages and risks the assistant is told to leave it out.",
+          "de": "Kein Humor, trocken oder verspielt. Bei Fehlern, Störungen und Risiken soll der Assistent ihn weglassen."
+        },
+        {
+          "key": "persona.block.length",
+          "label": {
+            "en": "Length",
+            "de": "Länge"
+          },
+          "en": "Short answers with the result first, or detailed ones that also give the reasoning.",
+          "de": "Kurze Antworten mit dem Ergebnis zuerst oder ausführliche, die auch die Begründung nennen."
+        },
+        {
+          "key": "persona.block.ask",
+          "label": {
+            "en": "When unclear",
+            "de": "Bei Unklarem"
+          },
+          "en": "What the assistant does first when a request is unclear: ask you, or look around without changing anything and then ask.",
+          "de": "Was der Assistent bei einer unklaren Bitte zuerst tut: dich fragen, oder sich umsehen, ohne etwas zu ändern, und dann fragen."
+        },
+        {
+          "key": "persona.block.transparency",
+          "label": {
+            "en": "Say what you do and why",
+            "de": "Sagen, was du tust und warum"
+          },
+          "en": "On: the assistant briefly says what it is doing and why.",
+          "de": "An: Der Assistent sagt kurz, was er tut und warum."
+        },
+        {
+          "key": "persona.block.emojis",
+          "label": {
+            "en": "Emojis",
+            "de": "Emojis"
+          },
+          "en": "On: emojis are allowed, sparingly. Off: none.",
+          "de": "An: Emojis sind erlaubt, aber sparsam. Aus: keine."
+        },
+        {
+          "key": "persona.editor.exampleDe",
+          "label": {
+            "en": "Example sentence (German)",
+            "de": "Beispielsatz (Deutsch)"
+          },
+          "en": "One sentence that shows the tone, up to 300 characters, for a German interface. It is the first thing left out when the persona gets too long.",
+          "de": "Ein Satz, der den Ton zeigt, höchstens 300 Zeichen, für eine deutsche Oberfläche. Er fällt als Erstes weg, wenn die Persona zu lang wird."
+        },
+        {
+          "key": "persona.editor.exampleEn",
+          "label": {
+            "en": "Example sentence (English)",
+            "de": "Beispielsatz (Englisch)"
+          },
+          "en": "The same for an English interface. If the German one is empty, it is used there too.",
+          "de": "Dasselbe für eine englische Oberfläche. Ist der deutsche Satz leer, gilt er auch dort."
+        },
+        {
+          "key": "persona.editor.voice",
+          "label": {
+            "en": "Voice",
+            "de": "Stimme"
+          },
+          "en": "The voice that reads this persona's answers aloud when you talk with the assistant. For admins the field suggests the voices of the nodes. Empty, the voice you chose under \"Voice\" speaks.",
+          "de": "Die Stimme, die Antworten dieser Persona vorliest, wenn du mit dem Assistenten sprichst. Admins schlägt das Feld die Stimmen der Nodes vor. Leer spricht die Stimme, die du unter „Stimme“ gewählt hast."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "The questionnaire for a persona",
+        "de": "Der Fragebogen für eine Persona"
+      },
+      "controls": [
+        {
+          "key": "persona.wizard.start",
+          "label": {
+            "en": "Start the questionnaire",
+            "de": "Fragebogen starten"
+          },
+          "en": "Opens three short scenes and six questions that make a persona for you. Nothing is saved before you confirm at the end.",
+          "de": "Öffnet drei kurze Szenen und sechs Fragen, aus denen eine Persona für dich entsteht. Gespeichert wird erst, wenn du am Ende bestätigst."
+        },
+        {
+          "key": "persona.wizard.title",
+          "label": {
+            "en": "How should the assistant sound?",
+            "de": "Wie soll der Assistent klingen?"
+          },
+          "en": "The answers: in each scene pick the reply that sounds right to you. The questions then set address, humour, length and the like.",
+          "de": "Die Antworten: Wähl in jeder Szene die, die für dich richtig klingt. Die Fragen legen danach Anrede, Humor, Länge und Ähnliches fest."
+        },
+        {
+          "key": "persona.wizard.noneFits",
+          "label": {
+            "en": "None fits",
+            "de": "Keine passt"
+          },
+          "en": "This scene does not count. If you choose it in all three, the persona is a neutral one.",
+          "de": "Diese Szene zählt nicht. Wählst du es in allen dreien, wird es eine sachliche Persona."
+        },
+        {
+          "key": "persona.wizard.confirm",
+          "label": {
+            "en": "That is me, use it",
+            "de": "Das bin ich, übernehmen"
+          },
+          "en": "Saves the persona as \"My persona\" and uses it for new conversations. It also sets your form of address. Doing the questionnaire again makes another one.",
+          "de": "Speichert die Persona als „Meine Persona“ und nimmt sie für neue Chats. Auch deine Anrede wird übernommen. Machst du den Fragebogen noch einmal, entsteht eine weitere."
+        },
+        {
+          "key": "persona.wizard.later",
+          "label": {
+            "en": "Later",
+            "de": "Später"
+          },
+          "en": "Closes the questionnaire without saving anything. It does not open by itself again; you start it under Settings, Assistant.",
+          "de": "Schließt den Fragebogen, ohne etwas zu speichern. Er öffnet sich nicht noch einmal von selbst; du startest ihn unter Einstellungen, Assistent."
+        },
+        {
+          "key": "persona.wizard.skip",
+          "label": {
+            "en": "Skip",
+            "de": "Überspringen"
+          },
+          "en": "Does the same as \"Later\": closes the questionnaire without saving anything.",
+          "de": "Tut dasselbe wie „Später“: schließt den Fragebogen, ohne etwas zu speichern."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Your rules and styles, and the household",
+        "de": "Deine Regeln und Stile und der Haushalt"
+      },
+      "picture": {
+        "name": "rules",
+        "shows": {
+          "en": "Rules and styles, and the form for a new one.",
+          "de": "Regeln und Stile und das Formular für einen neuen Eintrag."
+        }
+      },
+      "controls": [
+        {
+          "key": "instructions.kindLabel",
+          "label": {
+            "en": "Kind",
+            "de": "Art"
+          },
+          "en": "A rule says what the assistant does, a style how it writes. Only a style can have an example.",
+          "de": "Eine Regel sagt, was der Assistent tut, ein Stil, wie er schreibt. Nur ein Stil kann ein Beispiel haben."
+        },
+        {
+          "key": "instructions.addText",
+          "label": {
+            "en": "New entry in {{slice}}",
+            "de": "Neuer Eintrag in {{slice}}"
+          },
+          "en": "The wording of the new entry, up to 1000 characters. In the household, where only admins can add, it is a fact for everybody.",
+          "de": "Der Wortlaut des neuen Eintrags, höchstens 1000 Zeichen. Im Haushalt, wo nur Admins etwas hinzufügen, ist es eine Angabe für alle."
+        },
+        {
+          "key": "instructions.example",
+          "label": {
+            "en": "Example",
+            "de": "Beispiel"
+          },
+          "en": "A sample sentence in the style you want. The field is there only for a style; a style of a few words without an example counts as a hint only.",
+          "de": "Ein Beispielsatz in dem Stil, den du willst. Das Feld gibt es nur bei einem Stil; ein Stil aus wenigen Worten ohne Beispiel gilt nur als Hinweis."
+        },
+        {
+          "key": "instructions.add",
+          "label": {
+            "en": "Add",
+            "de": "Hinzufügen"
+          },
+          "en": "Saves the entry. The assistant follows it from its next answer on, also in open conversations. A text that looks like a password is refused.",
+          "de": "Speichert den Eintrag. Der Assistent richtet sich ab der nächsten Antwort danach, auch in offenen Chats. Ein Text, der nach einem Passwort aussieht, wird abgelehnt."
+        },
+        {
+          "key": "instructions.edit",
+          "label": {
+            "en": "Edit",
+            "de": "Bearbeiten"
+          },
+          "en": "Opens the entry, or the persona, to change it. Household entries and templates have the button only for admins.",
+          "de": "Öffnet den Eintrag oder die Persona zum Ändern. Bei Angaben des Haushalts und Vorlagen haben nur Admins den Knopf."
+        },
+        {
+          "key": "instructions.text",
+          "label": {
+            "en": "Text",
+            "de": "Text"
+          },
+          "en": "The wording of an entry you are changing, up to 1000 characters.",
+          "de": "Der Wortlaut eines Eintrags, den du gerade änderst, höchstens 1000 Zeichen."
+        },
+        {
+          "key": "instructions.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the change. It counts from the next answer on; a changed persona also in the conversations that use it already.",
+          "de": "Speichert die Änderung. Sie gilt ab der nächsten Antwort; eine geänderte Persona auch in den Chats, die sie schon benutzen."
+        },
+        {
+          "key": "instructions.pin",
+          "label": {
+            "en": "Keep in the core",
+            "de": "Im Kern festhalten"
+          },
+          "en": "Such an entry comes first when there is not enough room for all of them. A note about you is then used even while the memory is off.",
+          "de": "Ein solcher Eintrag kommt zuerst, wenn der Platz nicht für alle reicht. Eine Notiz über dich wird dann auch benutzt, solange das Gedächtnis aus ist."
+        },
+        {
+          "key": "instructions.remove",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "Removes the entry or persona at once, without a question. A persona cannot be brought back (only \"Your own text\" returns with your system prompt); its conversations go on without it.",
+          "de": "Entfernt den Eintrag oder die Persona sofort und ohne Rückfrage. Eine Persona lässt sich nicht zurückholen (nur „Eigener Text“ kommt mit deinem System-Prompt wieder); ihre Chats laufen ohne sie weiter."
+        },
+        {
+          "key": "instructions.undo",
+          "label": {
+            "en": "Undo",
+            "de": "Rückgängig"
+          },
+          "en": "Brings back the rule or style you just removed. The button goes as soon as the list has loaded again, often at once. For the household it only gives an error.",
+          "de": "Holt die Regel oder den Stil zurück, den du gerade entfernt hast. Der Knopf verschwindet, sobald die Liste neu geladen ist, oft sofort. Beim Haushalt bringt er nur einen Fehler."
+        },
+        {
+          "key": "instructions.history",
+          "label": {
+            "en": "History",
+            "de": "Verlauf"
+          },
+          "en": "Shows every version of the rule or style, with the reason for the change. For household entries it only gives an error.",
+          "de": "Zeigt jede Fassung der Regel oder des Stils, mit dem Grund der Änderung. Bei Angaben des Haushalts bringt der Knopf nur einen Fehler."
+        },
+        {
+          "key": "instructions.revert",
+          "label": {
+            "en": "Back to version {{version}}",
+            "de": "Zurück zu Version {{version}}"
+          },
+          "en": "Brings back the wording of that version, as a new version. The example of a style stays as it is now.",
+          "de": "Holt den Wortlaut dieser Fassung zurück, als neue Fassung. Das Beispiel eines Stils bleibt, wie es jetzt ist."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Approvals",
+        "de": "Freigaben"
+      },
+      "controls": [
+        {
+          "key": "sheetScope.give",
+          "label": {
+            "en": "Allow for {{count}} days",
+            "de": "{{count}} Tage lang erlauben"
+          },
+          "en": "The chat may save changes you ask for in your existing sheets without a click each time, for as many days as the button says. The card lists what counts.",
+          "de": "Der Chat darf Änderungen, um die du bittest, in deinen vorhandenen Sheets ohne einzelnen Klick speichern, so viele Tage, wie auf dem Knopf steht. Was dazu zählt, sagt die Karte."
+        },
+        {
+          "key": "sheetScope.widen",
+          "label": {
+            "en": "Allow all of this for {{count}} days",
+            "de": "Alles davon für {{count}} Tage erlauben"
+          },
+          "en": "Replaces an older permission that covers fewer cases with one for all the cases on the card. The days start again.",
+          "de": "Ersetzt eine ältere Erlaubnis, die weniger Fälle umfasst, durch eine für alle Fälle auf der Karte. Die Tage zählen von vorn."
+        },
+        {
+          "key": "sheetScope.revoke",
+          "label": {
+            "en": "Take back",
+            "de": "Zurücknehmen"
+          },
+          "en": "Ends the permission at once. Each change to a sheet needs your click again; changes already saved stay.",
+          "de": "Beendet die Erlaubnis sofort. Jede Änderung an einem Sheet braucht wieder deinen Klick; schon gespeicherte bleiben."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Memory: which notes you see",
+        "de": "Gedächtnis: welche Notizen du siehst"
+      },
+      "picture": {
+        "name": "memory",
+        "shows": {
+          "en": "The notes about you, with where each one is kept and its tags.",
+          "de": "Die Notizen über dich, jede mit ihrem Platz und ihren Tags."
+        }
+      },
+      "controls": [
+        {
+          "key": "settings.memory",
+          "label": {
+            "en": "The assistant keeps notes about me",
+            "de": "Der Assistent führt Notizen über mich"
+          },
+          "en": "Off: the assistant notes nothing new and uses no notes, except those you keep in the core. The notes stay stored. It counts once you save.",
+          "de": "Aus: Der Assistent notiert nichts Neues und benutzt keine Notizen, außer denen, die du im Kern festhältst. Gespeichert bleiben sie. Es gilt, sobald du speicherst."
+        },
+        {
+          "key": "memory.offLink",
+          "label": {
+            "en": "Settings › Memory",
+            "de": "Einstellungen › Gedächtnis"
+          },
+          "en": "Leads to the switch for the memory. The link is there only while the memory is off.",
+          "de": "Führt zum Schalter für das Gedächtnis. Den Link gibt es nur, solange das Gedächtnis aus ist."
+        },
+        {
+          "key": "memory.tabs.core",
+          "label": {
+            "en": "About you (core)",
+            "de": "Über dich (Kern)"
+          },
+          "en": "The notes about you as a person. Every application reads them, except those with a sensitive tag you have not released for it.",
+          "de": "Die Notizen über dich als Person. Jede Anwendung liest sie, außer denen mit einem heiklen Tag, den du für sie nicht freigegeben hast."
+        },
+        {
+          "key": "memory.tabs.own",
+          "label": {
+            "en": "{{program}} remembers",
+            "de": "{{program}} weiß"
+          },
+          "en": "What this one application has noted for itself. No other application uses these notes in its answers.",
+          "de": "Was sich diese eine Anwendung gemerkt hat. Keine andere benutzt diese Notizen in ihren Antworten."
+        },
+        {
+          "key": "memory.tabs.archive",
+          "label": {
+            "en": "Archive",
+            "de": "Archiv"
+          },
+          "en": "Notes that were put away, by you or because nobody needed them. The assistant no longer uses them. The number counts those of all applications.",
+          "de": "Notizen, die weggelegt sind, von dir oder weil sie niemand brauchte. Der Assistent benutzt sie nicht mehr. Die Zahl zählt die aller Anwendungen."
+        },
+        {
+          "key": "memory.search",
+          "label": {
+            "en": "Search notes",
+            "de": "Notizen durchsuchen"
+          },
+          "en": "Finds notes that contain this text, only in the tab that is open.",
+          "de": "Findet Notizen, die diesen Text enthalten, nur in dem geöffneten Reiter."
+        },
+        {
+          "key": "memory.filterStatus",
+          "label": {
+            "en": "Status",
+            "de": "Status"
+          },
+          "en": "Shows notes of one status only. This is the way to deleted ones. The numbers count the notes of all applications, so the list can be shorter.",
+          "de": "Zeigt nur Notizen mit einem Status. So kommst du an gelöschte. Die Zahlen zählen die Notizen aller Anwendungen, die Liste kann also kürzer sein."
+        },
+        {
+          "key": "memory.filterTag",
+          "label": {
+            "en": "Tag",
+            "de": "Tag"
+          },
+          "en": "Shows only notes with this tag or one below it.",
+          "de": "Zeigt nur Notizen mit diesem Tag oder einem darunter."
+        },
+        {
+          "key": "memory.filterEvidence",
+          "label": {
+            "en": "Evidence",
+            "de": "Beleg"
+          },
+          "en": "What a note rests on: \"live\" was seen on a system, \"doc\" was said by you or written down, \"assumption\" is only assumed.",
+          "de": "Worauf eine Notiz beruht: „live“ wurde an einem System gesehen, „doc“ hast du gesagt oder steht geschrieben, „assumption“ ist nur angenommen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Memory: one note",
+        "de": "Gedächtnis: eine Notiz"
+      },
+      "controls": [
+        {
+          "key": "memory.placement.label",
+          "label": {
+            "en": "Kept in",
+            "de": "Steht in"
+          },
+          "en": "Whether every application reads the note (the core) or only one. On a note the choice counts at once. Facts about devices or places cannot go to the core.",
+          "de": "Ob jede Anwendung die Notiz liest (der Kern) oder nur eine. An einer Notiz gilt die Wahl sofort. Angaben über Geräte oder Orte können nicht in den Kern."
+        },
+        {
+          "key": "memory.placement.addTag",
+          "label": {
+            "en": "Add a tag",
+            "de": "Schlagwort hinzufügen"
+          },
+          "en": "Type a tag and press Enter; a note takes up to six. A new one needs the tag above it: \"health/allergy\". An unknown word alone is ignored.",
+          "de": "Tipp einen Tag und drück Enter; eine Notiz trägt höchstens sechs. Ein neuer braucht den Tag darüber: „health/allergie“. Ein unbekanntes Wort allein wird übergangen."
+        },
+        {
+          "key": "memory.placement.removeTag",
+          "label": {
+            "en": "Remove the tag {{tag}}",
+            "de": "Schlagwort {{tag}} entfernen"
+          },
+          "en": "Takes this tag off the note. If it was the last one, the note gets a general tag instead.",
+          "de": "Nimmt der Notiz diesen Tag. War es der letzte, bekommt sie stattdessen einen allgemeinen."
+        },
+        {
+          "key": "memory.fromChat",
+          "label": {
+            "en": "from a conversation",
+            "de": "aus einem Chat"
+          },
+          "en": "Opens the conversation the note was learned in.",
+          "de": "Öffnet den Chat, aus dem die Notiz stammt."
+        },
+        {
+          "key": "memory.edit",
+          "label": {
+            "en": "Edit",
+            "de": "Bearbeiten"
+          },
+          "en": "Turns the note into a field, so you can change its text.",
+          "de": "Macht aus der Notiz ein Feld, damit du ihren Text ändern kannst."
+        },
+        {
+          "key": "memory.editText",
+          "label": {
+            "en": "Text of the note",
+            "de": "Text der Notiz"
+          },
+          "en": "The new text of the note, up to 1000 characters. A text that looks like a password is refused.",
+          "de": "Der neue Text der Notiz, höchstens 1000 Zeichen. Ein Text, der nach einem Passwort aussieht, wird abgelehnt."
+        },
+        {
+          "key": "memory.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the text as a new version of the note. The old one stays in its history.",
+          "de": "Speichert den Text als neue Fassung der Notiz. Die alte bleibt in ihrem Verlauf."
+        },
+        {
+          "key": "memory.archive",
+          "label": {
+            "en": "Archive",
+            "de": "Archivieren"
+          },
+          "en": "Puts the note away: the assistant no longer uses it. You find it in the tab \"Archive\" and can restore it there.",
+          "de": "Legt die Notiz weg: Der Assistent benutzt sie nicht mehr. Du findest sie im Reiter „Archiv“ und kannst sie dort wiederherstellen."
+        },
+        {
+          "key": "memory.delete",
+          "label": {
+            "en": "Delete",
+            "de": "Löschen"
+          },
+          "en": "Hides the note at once, without a question. You get it back with the status \"Deleted\" and \"Restore\", until deleted notes are removed permanently.",
+          "de": "Blendet die Notiz sofort und ohne Rückfrage aus. Du holst sie mit dem Status „Gelöscht“ und „Wiederherstellen“ zurück, solange gelöschte nicht endgültig entfernt sind."
+        },
+        {
+          "key": "memory.restore",
+          "label": {
+            "en": "Restore",
+            "de": "Wiederherstellen"
+          },
+          "en": "Makes an archived or deleted note active again, so the assistant uses it.",
+          "de": "Macht eine archivierte oder gelöschte Notiz wieder aktiv; der Assistent benutzt sie dann wieder."
+        },
+        {
+          "key": "memory.history",
+          "label": {
+            "en": "History",
+            "de": "Verlauf"
+          },
+          "en": "Shows every version of the note: who changed it, when and why.",
+          "de": "Zeigt jede Fassung der Notiz: wer sie geändert hat, wann und warum."
+        },
+        {
+          "key": "memory.source.conversation",
+          "label": {
+            "en": "from a conversation",
+            "de": "aus einem Chat"
+          },
+          "en": "Opens the conversation this version came from.",
+          "de": "Öffnet den Chat, aus dem diese Fassung stammt."
+        },
+        {
+          "key": "memory.revert",
+          "label": {
+            "en": "Revert to v{{version}}",
+            "de": "Auf v{{version}} zurücksetzen"
+          },
+          "en": "Brings back the text of that version, as a new version. The note is active again after that, even if it was replaced or deleted.",
+          "de": "Holt den Text dieser Fassung zurück, als neue Fassung. Die Notiz ist danach wieder aktiv, auch wenn sie ersetzt oder gelöscht war."
+        },
+        {
+          "key": "memory.keepThis",
+          "label": {
+            "en": "Keep this one",
+            "de": "Diese behalten"
+          },
+          "en": "Settles a contradiction: this note is used, the other one counts as replaced.",
+          "de": "Klärt einen Widerspruch: Diese Notiz wird benutzt, die andere gilt als ersetzt."
+        },
+        {
+          "key": "memory.keepOther",
+          "label": {
+            "en": "Keep the other one",
+            "de": "Die andere behalten"
+          },
+          "en": "Settles a contradiction the other way: the other note is used, this one counts as replaced.",
+          "de": "Klärt einen Widerspruch andersherum: Die andere Notiz wird benutzt, diese gilt als ersetzt."
+        },
+        {
+          "key": "memory.keepOtherNewer",
+          "label": {
+            "en": "Keep the other one (newer, suggested)",
+            "de": "Die andere behalten (neuer, Vorschlag)"
+          },
+          "en": "The same button when the other note is the newer one: that note is used, this one counts as replaced.",
+          "de": "Derselbe Knopf, wenn die andere Notiz die neuere ist: Die andere wird benutzt, diese gilt als ersetzt."
+        },
+        {
+          "key": "memory.keepBoth",
+          "label": {
+            "en": "Both are true",
+            "de": "Beide stimmen"
+          },
+          "en": "Settles a contradiction by using both notes.",
+          "de": "Klärt einen Widerspruch, indem beide Notizen benutzt werden."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Memory: the tags",
+        "de": "Gedächtnis: die Tags"
+      },
+      "picture": {
+        "name": "tags",
+        "shows": {
+          "en": "The tags in their tree, one of them open to edit.",
+          "de": "Die Tags in ihrem Baum, einer davon zum Bearbeiten geöffnet."
+        }
+      },
+      "controls": [
+        {
+          "key": "memory.tabs.tags",
+          "label": {
+            "en": "Tags",
+            "de": "Tags"
+          },
+          "en": "The tree of tags the notes carry. A tag can say which application decides about its topic and whether it is sensitive.",
+          "de": "Der Baum der Tags, die an den Notizen hängen. Ein Tag kann sagen, welche Anwendung über sein Thema entscheidet und ob es heikel ist."
+        },
+        {
+          "key": "memory.tagTree.keep",
+          "label": {
+            "en": "keep",
+            "de": "behalten"
+          },
+          "en": "Accepts a tag that an assistant added. Only the mark \"new\" goes away.",
+          "de": "Nimmt einen Tag an, den ein Assistent angelegt hat. Nur die Marke „neu“ verschwindet."
+        },
+        {
+          "key": "memory.tagTree.edit",
+          "label": {
+            "en": "edit",
+            "de": "bearbeiten"
+          },
+          "en": "Opens the fields of this tag below it.",
+          "de": "Öffnet darunter die Felder dieses Tags."
+        },
+        {
+          "key": "memory.tagTree.name",
+          "label": {
+            "en": "Name",
+            "de": "Name"
+          },
+          "en": "The word for the topic, up to 30 characters. It becomes small letters, with hyphens for spaces. The tags of the top level keep their names.",
+          "de": "Das Wort für das Thema, höchstens 30 Zeichen. Es wird klein geschrieben, mit Bindestrichen statt Leerzeichen. Die Tags der obersten Ebene behalten ihre Namen."
+        },
+        {
+          "key": "memory.tagTree.description",
+          "label": {
+            "en": "Description",
+            "de": "Beschreibung"
+          },
+          "en": "What belongs under this tag, up to 200 characters. It helps the assistants to pick the right one.",
+          "de": "Was unter diesen Tag gehört, höchstens 200 Zeichen. Das hilft den Assistenten, den richtigen zu wählen."
+        },
+        {
+          "key": "memory.tagTree.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the name and the description. The other fields count as soon as you change them.",
+          "de": "Speichert Name und Beschreibung. Die anderen Felder gelten, sobald du sie änderst."
+        },
+        {
+          "key": "memory.tagTree.responsible",
+          "label": {
+            "en": "Who decides",
+            "de": "Wer entscheidet"
+          },
+          "en": "The application that decides when two memories differ on this topic, or you. Tags below take it over unless they say otherwise. What is sensitive is always yours.",
+          "de": "Die Anwendung, die entscheidet, wenn sich zwei Gedächtnisse bei diesem Thema widersprechen, oder du. Tags darunter übernehmen das, wenn sie nichts anderes sagen. Heikles gehört immer dir."
+        },
+        {
+          "key": "memory.tagTree.sensitiveLabel",
+          "label": {
+            "en": "Sensitive",
+            "de": "Heikel"
+          },
+          "en": "\"yes\" hides notes about you with this tag from every application you have not released it for, under \"Frame and tools\". Tags below take it over.",
+          "de": "„ja“ verbirgt Notizen über dich mit diesem Tag vor jeder Anwendung, für die du ihn nicht unter „Rahmen und Werkzeuge“ freigegeben hast. Tags darunter übernehmen das."
+        },
+        {
+          "key": "memory.tagTree.mergeInto",
+          "label": {
+            "en": "Merge into",
+            "de": "Zusammenführen mit"
+          },
+          "en": "The tag that takes over the notes of this one. A tag below this one is refused.",
+          "de": "Der Tag, der die Notizen von diesem übernimmt. Ein Tag, der unter diesem steht, wird abgelehnt."
+        },
+        {
+          "key": "memory.tagTree.merge",
+          "label": {
+            "en": "Merge",
+            "de": "Zusammenführen"
+          },
+          "en": "Moves the notes and the tags below to the chosen tag; this tag is then gone. There is no question and no way back.",
+          "de": "Verschiebt die Notizen und die Tags darunter zum gewählten Tag; dieser hier ist dann weg. Es gibt keine Rückfrage und keinen Weg zurück."
+        },
+        {
+          "key": "memory.tagTree.delete",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "Asks first, then removes the tag. Its notes and the tags below it go to the tag above.",
+          "de": "Fragt nach und entfernt dann den Tag. Seine Notizen und die Tags darunter kommen zum Tag darüber."
+        },
+        {
+          "key": "memory.tagTree.addChild",
+          "label": {
+            "en": "New tag below {{tag}}",
+            "de": "Neuer Tag unter {{tag}}"
+          },
+          "en": "Type a name and press Enter. A name that means the same as an existing tag is refused. The field is missing on the fourth level, the last one.",
+          "de": "Tipp einen Namen und drück Enter. Ein Name, der dasselbe meint wie ein vorhandener Tag, wird abgelehnt. Auf der vierten und letzten Ebene fehlt das Feld."
+        },
+        {
+          "key": "program.release",
+          "label": {
+            "en": "{{tag}} may be seen here",
+            "de": "{{tag}} darf hier gesehen werden"
+          },
+          "en": "Lets this application use the notes about you with this sensitive tag. Without the tick they are hidden from it. It counts at once.",
+          "de": "Lässt diese Anwendung die Notizen über dich mit diesem heiklen Tag benutzen. Ohne den Haken bleiben sie vor ihr verborgen. Es gilt sofort."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Memory: tidying up",
+        "de": "Gedächtnis: aufräumen"
+      },
+      "controls": [
+        {
+          "key": "memory.sort.show",
+          "label": {
+            "en": "Look at them",
+            "de": "Ansehen"
+          },
+          "en": "Shows older notes of the chat that seem to belong to Development or Administration. The hint is only in the chat's memory.",
+          "de": "Zeigt ältere Notizen des Chats, die zur Entwicklung oder Verwaltung zu gehören scheinen. Den Hinweis gibt es nur im Gedächtnis des Chats."
+        },
+        {
+          "key": "memory.sort.apply",
+          "label": {
+            "en": "Move {{count}}",
+            "de": "{{count}} verschieben"
+          },
+          "en": "Moves these notes to the applications chosen in the list, or suggested if you have not opened it. Those set to stay in the chat are suggested again later.",
+          "de": "Verschiebt diese Notizen zu den Anwendungen, die in der Liste gewählt oder, wenn du sie nicht geöffnet hast, vorgeschlagen sind. Was im Chat bleiben soll, wird später wieder vorgeschlagen."
+        },
+        {
+          "key": "memory.sort.later",
+          "label": {
+            "en": "Later",
+            "de": "Später"
+          },
+          "en": "Hides the hint until you open the page again. No note is moved.",
+          "de": "Blendet den Hinweis aus, bis du die Seite wieder öffnest. Keine Notiz wird verschoben."
+        },
+        {
+          "key": "memory.reports.seen",
+          "label": {
+            "en": "Read",
+            "de": "Gelesen"
+          },
+          "en": "Puts away the notice that another application changed a note. The change stays.",
+          "de": "Legt den Hinweis weg, dass eine andere Anwendung eine Notiz geändert hat. Die Änderung bleibt."
+        },
+        {
+          "key": "memory.reports.start",
+          "label": {
+            "en": "Compare the memories now",
+            "de": "Gedächtnisse jetzt abgleichen"
+          },
+          "en": "Compares the notes of all applications with each other in the background. Differences are settled, or become a question to you. A node has to be free for it.",
+          "de": "Vergleicht im Hintergrund die Notizen aller Anwendungen miteinander. Unterschiede werden geklärt oder zu einer Frage an dich. Dafür muss ein Node frei sein."
+        },
+        {
+          "key": "memory.consolidate",
+          "label": {
+            "en": "Tidy up now",
+            "de": "Jetzt aufräumen"
+          },
+          "en": "Merges notes that say the same and settles contradictions, in all applications; what it cannot settle becomes a question to you. It also runs by itself now and then and needs a free node.",
+          "de": "Führt Notizen zusammen, die dasselbe sagen, und klärt Widersprüche, in allen Anwendungen; was offen bleibt, wird eine Frage an dich. Das läuft ab und zu auch von selbst und braucht einen freien Node."
+        },
+        {
+          "key": "memory.purge",
+          "label": {
+            "en": "Remove deleted notes permanently",
+            "de": "Gelöschte Notizen endgültig entfernen"
+          },
+          "en": "Asks first, then removes all deleted notes with their history for good, in all applications, and also the rules and styles you removed. There is no way back.",
+          "de": "Fragt nach und entfernt dann alle gelöschten Notizen samt Verlauf endgültig, in allen Anwendungen, dazu auch entfernte Regeln und Stile. Einen Weg zurück gibt es nicht."
+        },
+        {
+          "key": "memory.forgetAll",
+          "label": {
+            "en": "Forget everything",
+            "de": "Alles vergessen"
+          },
+          "en": "Asks first, then deletes the notes of all applications. Archived notes, rules and styles stay. You can restore each note until deleted ones are removed permanently.",
+          "de": "Fragt nach und löscht dann die Notizen aller Anwendungen. Archivierte Notizen, Regeln und Stile bleiben. Du kannst jede Notiz wiederherstellen, bis gelöschte endgültig entfernt sind."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Distribution: models on each node",
+        "de": "Verteilung: Modelle je Node"
+      },
+      "picture": {
+        "name": "pools",
+        "shows": {
+          "en": "One node with its house model and the models applications may use.",
+          "de": "Ein Node mit seinem Hausmodell und den Modellen, die Anwendungen nutzen dürfen."
+        }
+      },
+      "controls": [
+        {
+          "key": "pools.search",
+          "label": {
+            "en": "Search models",
+            "de": "Modelle suchen"
+          },
+          "en": "Shows only models whose name or tags contain all the words. Models that are hidden keep their setting.",
+          "de": "Zeigt nur Modelle, deren Name oder Tags alle Wörter enthalten. Ausgeblendete Modelle behalten ihre Einstellung."
+        },
+        {
+          "key": "pools.addTag",
+          "label": {
+            "en": "Add tag …",
+            "de": "Tag hinzufügen …"
+          },
+          "en": "Shows only models that have this tag, such as a size or a family. With several tags, a model must have all of them.",
+          "de": "Zeigt nur Modelle mit diesem Tag, etwa einer Größe oder einer Familie. Bei mehreren Tags muss ein Modell alle haben."
+        },
+        {
+          "key": "pools.removeTag",
+          "label": {
+            "en": "Remove {{tag}}",
+            "de": "{{tag}} entfernen"
+          },
+          "en": "Takes this tag out of the filter. The models themselves do not change.",
+          "de": "Nimmt diesen Tag aus dem Filter. An den Modellen ändert sich nichts."
+        },
+        {
+          "key": "pools.house",
+          "label": {
+            "en": "House model",
+            "de": "Hausmodell"
+          },
+          "en": "The chat model this node does all text work with and keeps loaded. Once a node has one, nodes without one get only text work they are picked for by hand, and the table's models no longer decide.",
+          "de": "Das Chatmodell, mit dem dieser Node alle Textarbeit macht und das geladen bleibt. Sobald ein Node eines hat, bekommen Nodes ohne eines nur Textarbeit, für die sie jemand von Hand wählt, und die Modelle der Tabelle entscheiden nicht mehr."
+        },
+        {
+          "key": "pools.houseFirst",
+          "label": {
+            "en": "First",
+            "de": "Zuerst"
+          },
+          "en": "Puts this node first among those with a house model. That counts for work whose row names no nodes, once you save.",
+          "de": "Setzt diesen Node an die erste Stelle unter denen mit Hausmodell. Das gilt nach dem Speichern für Arbeit, deren Zeile keine Nodes nennt."
+        },
+        {
+          "key": "pools.worker",
+          "label": {
+            "en": "Worker for background work",
+            "de": "Worker für Hintergrundarbeit"
+          },
+          "en": "With a house model, background work such as summaries goes to this node first. Answers go there only if a row names the node or no other one is there.",
+          "de": "Mit Hausmodell geht Hintergrundarbeit wie Zusammenfassungen zuerst an diesen Node. Antworten gehen nur dorthin, wenn eine Zeile ihn nennt oder kein anderer da ist."
+        },
+        {
+          "key": "pools.onDemand",
+          "label": {
+            "en": "Load the house model only when work comes",
+            "de": "Hausmodell nur bei Bedarf laden"
+          },
+          "en": "The house model is loaded when work comes and unloaded when idle. Good for a PC you use yourself; the first answer then takes longer.",
+          "de": "Das Hausmodell wird geladen, wenn Arbeit kommt, und bei Leerlauf entladen. Gut für einen PC, den du selbst nutzt; die erste Antwort dauert dann länger."
+        },
+        {
+          "key": "pools.maxLoaded",
+          "label": {
+            "en": "Most models loaded at once",
+            "de": "Höchstens so viele Modelle gleichzeitig geladen"
+          },
+          "en": "From 1 to 16. When it is reached, the hub unloads an idle model before it loads another. Empty: only the memory sets the limit.",
+          "de": "Von 1 bis 16. Ist die Zahl erreicht, entlädt der Hub ein unbenutztes Modell, bevor er ein anderes lädt. Leer: Nur der Speicher setzt die Grenze."
+        },
+        {
+          "key": "pools.allOn",
+          "label": {
+            "en": "All on",
+            "de": "Alle an"
+          },
+          "en": "Ticks all models of this node, also those the filter hides. It counts once you save.",
+          "de": "Setzt den Haken bei allen Modellen dieses Nodes, auch bei denen, die der Filter ausblendet. Es gilt, sobald du speicherst."
+        },
+        {
+          "key": "pools.allOff",
+          "label": {
+            "en": "All off",
+            "de": "Alle aus"
+          },
+          "en": "Takes all ticks away, so you can pick a few. Saved without any tick, the node offers every model again, not none.",
+          "de": "Nimmt alle Haken weg, damit du einige wählen kannst. Ohne einen Haken gespeichert, bietet der Node wieder alle Modelle an, nicht keines."
+        },
+        {
+          "key": "pools.available",
+          "label": {
+            "en": "available",
+            "de": "verfügbar"
+          },
+          "en": "Whether applications may use this model on this node. The house model may always be used, also without the tick.",
+          "de": "Ob Anwendungen dieses Modell auf diesem Node nutzen dürfen. Das Hausmodell dürfen sie immer nutzen, auch ohne Haken."
+        },
+        {
+          "key": "pools.kindLabel",
+          "label": {
+            "en": "Kind",
+            "de": "Art"
+          },
+          "en": "What the model is for. The first entry leaves that to what the hub finds out. Any other replaces it with this one kind, on every node that has the model.",
+          "de": "Wofür das Modell da ist. Der erste Eintrag überlässt das dem, was der Hub herausfindet. Jeder andere ersetzt es durch diese eine Art, auf jedem Node mit diesem Modell."
+        },
+        {
+          "key": "pools.probe",
+          "label": {
+            "en": "Prove",
+            "de": "Prüfen"
+          },
+          "en": "Tests whether the model can call a tool and compute embeddings; for that it may be loaded. It needs its tick and a save first: the test drops most unsaved changes in this card.",
+          "de": "Testet, ob das Modell ein Werkzeug aufrufen und Einbettungen berechnen kann; dafür wird es vielleicht geladen. Es braucht vorher seinen Haken und ein Speichern: Der Test verwirft die meisten ungespeicherten Änderungen dieser Karte."
+        },
+        {
+          "key": "pools.save",
+          "label": {
+            "en": "Save pools",
+            "de": "Pools speichern"
+          },
+          "en": "Saves this card for all nodes. A new house model is then kept loaded, unless it is loaded only when work comes.",
+          "de": "Speichert diese Karte für alle Nodes. Ein neues Hausmodell bleibt dann geladen, außer es wird nur bei Bedarf geladen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Distribution: the table of applications",
+        "de": "Verteilung: die Tabelle der Anwendungen"
+      },
+      "picture": {
+        "name": "table",
+        "shows": {
+          "en": "The row of the chat: its priority, models and machines.",
+          "de": "Die Zeile des Chats: Priorität, Modelle und Nodes."
+        }
+      },
+      "controls": [
+        {
+          "key": "scheduling.priorityOf",
+          "label": {
+            "en": "Priority of {{name}}",
+            "de": "Priorität von {{name}}"
+          },
+          "en": "\"high\" moves the requests of this row one place forward in the queue, \"low\" one place back. In the row \"Second look\" the choice has no effect.",
+          "de": "„hoch“ rückt die Anfragen dieser Zeile in der Warteschlange einen Platz vor, „niedrig“ einen zurück. In der Zeile „Zweiter Blick“ hat die Wahl keine Wirkung."
+        },
+        {
+          "key": "scheduling.itemUp",
+          "label": {
+            "en": "Entry {{n}} of {{name}} up",
+            "de": "Eintrag {{n}} von {{name}} nach oben"
+          },
+          "en": "Moves this model or node one place up. The hub tries the list from the top.",
+          "de": "Rückt dieses Modell oder diesen Node einen Platz nach oben. Der Hub probiert die Liste von oben an."
+        },
+        {
+          "key": "scheduling.itemDown",
+          "label": {
+            "en": "Entry {{n}} of {{name}} down",
+            "de": "Eintrag {{n}} von {{name}} nach unten"
+          },
+          "en": "Moves this model or node one place down. \"all other machines\" has to stay last, or the table is not saved.",
+          "de": "Rückt dieses Modell oder diesen Node einen Platz nach unten. „alle übrigen Nodes“ muss am Ende stehen, sonst wird die Tabelle nicht gespeichert."
+        },
+        {
+          "key": "scheduling.itemRemove",
+          "label": {
+            "en": "Remove entry {{n}} of {{name}}",
+            "de": "Eintrag {{n}} von {{name}} entfernen"
+          },
+          "en": "Takes this model or node out of the row. A row without any leaves the choice to the hub.",
+          "de": "Nimmt dieses Modell oder diesen Node aus der Zeile. Eine Zeile ohne beides überlässt die Wahl dem Hub."
+        },
+        {
+          "key": "scheduling.itemType",
+          "label": {
+            "en": "Model for {{name}}",
+            "de": "Modell für {{name}}"
+          },
+          "en": "The name of a model; the field suggests those of your nodes. A name no node of the row has is accepted, but a warning stands there.",
+          "de": "Der Name eines Modells; das Feld schlägt die deiner Nodes vor. Ein Name, den kein Node der Zeile hat, wird angenommen, aber es steht eine Warnung da."
+        },
+        {
+          "key": "scheduling.itemAdd",
+          "label": {
+            "en": "Add model to {{name}}",
+            "de": "Modell zu {{name}} hinzufügen"
+          },
+          "en": "Puts the typed model at the end of the list. While any node has a house model, this list only narrows down which house models a flow may use.",
+          "de": "Setzt das eingetippte Modell ans Ende der Liste. Solange ein Node ein Hausmodell hat, grenzt diese Liste nur ein, welche Hausmodelle ein Flow nutzen darf."
+        },
+        {
+          "key": "scheduling.itemPick",
+          "label": {
+            "en": "Add to {{name}}",
+            "de": "Zu {{name}} hinzufügen"
+          },
+          "en": "Adds a node, in some rows also the model of the answer. Nodes that are not in the list are then not used for this work. \"all other machines\" allows them, but not while a node has a house model.",
+          "de": "Fügt einen Node hinzu, in manchen Zeilen auch das Modell der Antwort. Nodes, die nicht in der Liste stehen, werden für diese Arbeit dann nicht genutzt. „alle übrigen Nodes“ erlaubt sie, aber nicht, solange ein Node ein Hausmodell hat."
+        },
+        {
+          "key": "scheduling.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves all rows of the table. It counts from the next request on.",
+          "de": "Speichert alle Zeilen der Tabelle. Es gilt ab der nächsten Anfrage."
+        },
+        {
+          "key": "scheduling.discard",
+          "label": {
+            "en": "Discard",
+            "de": "Verwerfen"
+          },
+          "en": "Drops all changes to the table you have not saved, without a question.",
+          "de": "Verwirft ohne Rückfrage alle Änderungen an der Tabelle, die du nicht gespeichert hast."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Distribution: background work, history and reset",
+        "de": "Verteilung: Hintergrundarbeit, Verlauf und Zurücksetzen"
+      },
+      "controls": [
+        {
+          "key": "scheduling.embeddingLabel",
+          "label": {
+            "en": "Embedding model (notes and knowledge search)",
+            "de": "Embedding-Modell (Notizen und Wissenssuche)"
+          },
+          "en": "The model that makes notes and documents searchable by meaning. \"Automatic\" takes the first bge-m3 a node offers; going back to it from another model counts only after the hub has restarted.",
+          "de": "Das Modell, mit dem sich Notizen und Dokumente nach ihrem Sinn durchsuchen lassen. „Automatisch“ nimmt das erste bge-m3, das ein Node anbietet; der Wechsel dorthin zurück gilt erst nach einem Neustart des Hubs."
+        },
+        {
+          "key": "scheduling.saveRules",
+          "label": {
+            "en": "Save embedding model",
+            "de": "Einbettungsmodell speichern"
+          },
+          "en": "Saves only the embedding model. After a change, notes and documents are computed again in the background.",
+          "de": "Speichert nur das Embedding-Modell. Nach einer Änderung werden Notizen und Dokumente im Hintergrund neu berechnet."
+        },
+        {
+          "key": "scheduling.pauseFor",
+          "label": {
+            "en": "Pause: {{label}}",
+            "de": "Pause: {{label}}"
+          },
+          "en": "Stops all background work of the hub for this time, at once and for everybody. Loaded models stay loaded, and the chat goes on.",
+          "de": "Hält alle Hintergrundarbeit des Hubs für diese Zeit an, sofort und für alle. Geladene Modelle bleiben geladen, und der Chat läuft weiter."
+        },
+        {
+          "key": "scheduling.resume",
+          "label": {
+            "en": "Resume",
+            "de": "Fortsetzen"
+          },
+          "en": "Ends the pause before its time. The button is there only during a pause.",
+          "de": "Beendet die Pause vor der Zeit. Der Knopf ist nur während einer Pause da."
+        },
+        {
+          "key": "scheduling.manage.run.digest",
+          "label": {
+            "en": "Review chats",
+            "de": "Chats auswerten"
+          },
+          "en": "Summarises your own chats of the last two weeks that have no checked summary yet. Each one starts when a node is free.",
+          "de": "Fasst deine eigenen Chats der letzten zwei Wochen zusammen, die noch keine geprüfte Zusammenfassung haben. Jeder beginnt, wenn ein Node frei ist."
+        },
+        {
+          "key": "scheduling.manage.run.care",
+          "label": {
+            "en": "Care for memory",
+            "de": "Gedächtnis pflegen"
+          },
+          "en": "Has the model check your own notes now. Otherwise that happens by itself, once a night. A node has to be free for it.",
+          "de": "Lässt das Modell jetzt deine eigenen Notizen prüfen. Sonst geschieht das von selbst, einmal in der Nacht. Dafür muss ein Node frei sein."
+        },
+        {
+          "key": "scheduling.manage.run.consolidate",
+          "label": {
+            "en": "Tidy memory",
+            "de": "Gedächtnis aufräumen"
+          },
+          "en": "Merges your own notes that say the same. It is the button \"Tidy up now\" of the memory. A node has to be free for it.",
+          "de": "Führt deine eigenen Notizen zusammen, die dasselbe sagen. Es ist der Knopf „Jetzt aufräumen“ aus dem Gedächtnis. Dafür muss ein Node frei sein."
+        },
+        {
+          "key": "scheduling.policyHistory.showPauses",
+          "label": {
+            "en": "Show pauses",
+            "de": "Pausen zeigen"
+          },
+          "en": "Also lists when background work was paused or resumed. Otherwise these entries are hidden.",
+          "de": "Führt auch auf, wann die Hintergrundarbeit pausiert oder fortgesetzt wurde. Sonst sind diese Einträge ausgeblendet."
+        },
+        {
+          "key": "scheduling.policyHistory.reasonPlaceholder",
+          "label": {
+            "en": "Reason for a restore (optional)",
+            "de": "Grund fürs Wiederherstellen (optional)"
+          },
+          "en": "Your reason, up to 500 characters. Write it before you press \"Restore this state\"; it then stands in the history.",
+          "de": "Dein Grund, höchstens 500 Zeichen. Schreib ihn, bevor du „Diesen Stand wiederherstellen“ drückst; er steht dann in der Historie."
+        },
+        {
+          "key": "scheduling.policyHistory.restore",
+          "label": {
+            "en": "Restore this state",
+            "de": "Diesen Stand wiederherstellen"
+          },
+          "en": "Asks first, then puts all settings of this page back to how they were right after this change; a running pause stays. Open the page again to see the pools.",
+          "de": "Fragt nach und setzt dann alle Einstellungen dieser Seite auf den Stand direkt nach dieser Änderung zurück; eine laufende Pause bleibt. Öffne die Seite neu, um die Pools zu sehen."
+        },
+        {
+          "key": "scheduling.reset",
+          "label": {
+            "en": "Reset to hub configuration",
+            "de": "Auf Hub-Konfiguration zurücksetzen"
+          },
+          "en": "Asks first, then clears the whole page: table, pools, house models, limits, kinds and embedding model; a pause ends. The policy history can bring it back.",
+          "de": "Fragt nach und leert dann die ganze Seite: Tabelle, Pools, Hausmodelle, Grenzen, Arten und Embedding-Modell; eine Pause endet. Die Policy-Historie kann alles zurückholen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Measurements",
+        "de": "Messungen"
+      },
+      "picture": {
+        "name": "bench",
+        "shows": {
+          "en": "The bench: node, model, the tests to run and the last runs.",
+          "de": "Der Bench: Node, Modell, die Tests und die letzten Läufe."
+        }
+      },
+      "controls": [
+        {
+          "key": "bench.node",
+          "label": {
+            "en": "Node",
+            "de": "Node"
+          },
+          "en": "The node the test runs on. Only connected nodes with an available model are listed, and each does one test at a time.",
+          "de": "Der Node, auf dem der Test läuft. Es stehen nur verbundene Nodes mit einem verfügbaren Modell da, und jeder macht einen Test auf einmal."
+        },
+        {
+          "key": "bench.model",
+          "label": {
+            "en": "Model",
+            "de": "Modell"
+          },
+          "en": "The model to test. Only models that applications may use on this node are listed.",
+          "de": "Das Modell für den Test. Es stehen nur Modelle da, die Anwendungen auf diesem Node nutzen dürfen."
+        },
+        {
+          "key": "bench.variant",
+          "label": {
+            "en": "Setting",
+            "de": "Einstellung"
+          },
+          "en": "Tests the model with one setting changed, for example without thinking. Only results \"as every day\" count when models are compared.",
+          "de": "Testet das Modell mit einer geänderten Einstellung, etwa ohne Nachdenken. Beim Vergleich der Modelle zählen nur Ergebnisse „wie im Alltag“."
+        },
+        {
+          "key": "bench.cases",
+          "label": {
+            "en": "{{count}} cases",
+            "de": "{{count}} Fälle"
+          },
+          "en": "Takes this group of small questions into the test. Fixed rules judge the answers, no model does.",
+          "de": "Nimmt diese Gruppe kleiner Aufgaben in den Test. Über die Antworten urteilen feste Regeln, kein Modell."
+        },
+        {
+          "key": "bench.start",
+          "label": {
+            "en": "Start bench",
+            "de": "Bench starten"
+          },
+          "en": "Starts the test. The other models on this node are unloaded first, and real requests go before it. It also runs while background work is paused.",
+          "de": "Startet den Test. Vorher werden die anderen Modelle auf diesem Node entladen, und echte Anfragen gehen vor. Er läuft auch, während Hintergrundarbeit pausiert."
+        },
+        {
+          "key": "bench.stop",
+          "label": {
+            "en": "Stop",
+            "de": "Stoppen"
+          },
+          "en": "Stops this test. Groups that are finished keep their rating.",
+          "de": "Hält diesen Test an. Fertige Gruppen behalten ihre Bewertung."
+        },
+        {
+          "key": "bench.useFor",
+          "label": {
+            "en": "Use for {{function}}",
+            "de": "Nutzen für {{function}}"
+          },
+          "en": "Uses this tested setting from now on for the model's requests of this kind, on every node. It counts at once. A request that brings its own value for it, such as a temperature, keeps that.",
+          "de": "Nutzt diese getestete Einstellung ab jetzt für Anfragen dieser Art an das Modell, auf jedem Node. Es gilt sofort. Eine Anfrage, die dafür einen eigenen Wert mitbringt, etwa eine Temperatur, behält ihn."
+        },
+        {
+          "key": "bench.giveBack",
+          "label": {
+            "en": "Plain model for {{function}}",
+            "de": "Schlichtes Modell für {{function}}"
+          },
+          "en": "Takes the setting away again; the model then answers requests of this kind as it comes. It counts at once.",
+          "de": "Nimmt die Einstellung wieder weg; das Modell beantwortet Anfragen dieser Art dann wieder ohne sie. Es gilt sofort."
+        },
+        {
+          "key": "measurements.period",
+          "label": {
+            "en": "Period",
+            "de": "Zeitraum"
+          },
+          "en": "How many days the table below covers. Everyday measurements and model changes each have their own period.",
+          "de": "Wie viele Tage die Tabelle darunter umfasst. Alltagsmessungen und Modellwechsel haben je einen eigenen Zeitraum."
+        },
+        {
+          "key": "modelSwitches.choice",
+          "label": {
+            "en": "Choice of the first machine",
+            "de": "Wahl des ersten Nodes"
+          },
+          "en": "Which node answers first when several can. The new way prefers a loaded model that did well in the short-answer test. It counts at once, for all users.",
+          "de": "Welcher Node zuerst antwortet, wenn mehrere können. Die neue Art zieht ein geladenes Modell vor, das im Test „Kurze Antworten“ gut war. Es gilt sofort und für alle."
+        },
+        {
+          "key": "secondLook.floorOf",
+          "label": {
+            "en": "Floor of {{application}}",
+            "de": "Untergrenze von {{application}}"
+          },
+          "en": "The share of green looks, in percent, below which a model is marked red, once it has 10 looks. The saved value stands there in grey. No model is switched because of it.",
+          "de": "Der Anteil grüner Blicke in Prozent, unter dem ein Modell rot markiert wird, sobald es 10 Blicke hat. Der gespeicherte Wert steht grau da. Gewechselt wird deswegen kein Modell."
+        },
+        {
+          "key": "secondLook.saveFloor",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the floor of this application. With an empty field it removes the floor, also if a grey value stands there.",
+          "de": "Speichert die Untergrenze dieser Anwendung. Bei leerem Feld entfernt es sie, auch wenn ein grauer Wert dasteht."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Parameters: how the agent talks to models",
+        "de": "Parameter: wie der Agent mit Modellen spricht"
+      },
+      "controls": [
+        {
+          "key": "agent.toolModes.model",
+          "label": {
+            "en": "Model name",
+            "de": "Modellname"
+          },
+          "en": "The name of a model that needs its own mode, without the node. The name is not checked.",
+          "de": "Der Name eines Modells, das einen eigenen Modus braucht, ohne den Node. Der Name wird nicht geprüft."
+        },
+        {
+          "key": "agent.toolModes.modeLabel",
+          "label": {
+            "en": "Mode",
+            "de": "Modus"
+          },
+          "en": "How the model asks for a tool: in its own way, or as JSON text any model can write. \"auto\" starts with the first and changes to JSON if that fails.",
+          "de": "Wie das Modell ein Werkzeug anfordert: auf seine eigene Art oder als JSON-Text, den jedes Modell schreiben kann. „auto“ beginnt mit der eigenen und wechselt zu JSON, wenn das scheitert."
+        },
+        {
+          "key": "agent.toolModes.add",
+          "label": {
+            "en": "Add",
+            "de": "Hinzufügen"
+          },
+          "en": "Puts the model with this mode into the list. It counts once you save.",
+          "de": "Setzt das Modell mit diesem Modus in die Liste. Es gilt, sobald du speicherst."
+        },
+        {
+          "key": "agent.toolModes.remove",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "Takes the model out of the list, so it uses the default again once you save.",
+          "de": "Nimmt das Modell aus der Liste; nach dem Speichern nutzt es wieder den Standard."
+        },
+        {
+          "key": "agent.toolModes.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the whole list. It counts from the next run on.",
+          "de": "Speichert die ganze Liste. Sie gilt ab dem nächsten Lauf."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Parameters: how the chat answers",
+        "de": "Parameter: wie der Chat antwortet"
+      },
+      "picture": {
+        "name": "policy",
+        "shows": {
+          "en": "The chat policy: one column for each quality.",
+          "de": "Die Chat-Richtlinie: eine Spalte je Qualität."
+        }
+      },
+      "controls": [
+        {
+          "key": "chatPolicy.level.fast",
+          "label": {
+            "en": "Fast",
+            "de": "Schnell"
+          },
+          "en": "The column for conversations with the quality \"Fast\". An empty field takes the value of \"Balanced\", if there is one.",
+          "de": "Die Spalte für Chats mit der Qualität „Schnell“. Ein leeres Feld nimmt den Wert von „Ausgewogen“, wenn dort einer steht."
+        },
+        {
+          "key": "chatPolicy.level.balanced",
+          "label": {
+            "en": "Balanced",
+            "de": "Ausgewogen"
+          },
+          "en": "The column for conversations with the quality \"Balanced\". Its values also fill empty fields of the other two columns.",
+          "de": "Die Spalte für Chats mit der Qualität „Ausgewogen“. Ihre Werte füllen auch leere Felder der beiden anderen Spalten."
+        },
+        {
+          "key": "chatPolicy.level.thorough",
+          "label": {
+            "en": "Thorough",
+            "de": "Gründlich"
+          },
+          "en": "The column for conversations with the quality \"Thorough\". An empty field takes the value of \"Balanced\", if there is one.",
+          "de": "Die Spalte für Chats mit der Qualität „Gründlich“. Ein leeres Feld nimmt den Wert von „Ausgewogen“, wenn dort einer steht."
+        },
+        {
+          "key": "chatPolicy.field.max_turns",
+          "label": {
+            "en": "Most turns of the model",
+            "de": "Höchstens Runden des Modells"
+          },
+          "en": "How many rounds the model may take when it checks something with tools for an answer, from 1 to 100. Research and work on code have their own limits.",
+          "de": "Wie viele Runden das Modell haben darf, wenn es für eine Antwort etwas mit Werkzeugen prüft, von 1 bis 100. Recherche und Arbeit am Code haben eigene Grenzen."
+        },
+        {
+          "key": "chatPolicy.field.max_tool_calls",
+          "label": {
+            "en": "Most tool calls",
+            "de": "Höchstens Werkzeugaufrufe"
+          },
+          "en": "How many tools the model may call for one answer, from 1 to 100. Research and work on code have their own limits; checks of Windows machines get at least 12.",
+          "de": "Wie viele Werkzeuge das Modell für eine Antwort aufrufen darf, von 1 bis 100. Recherche und Arbeit am Code haben eigene Grenzen; Prüfungen von Windows-Rechnern bekommen mindestens 12."
+        },
+        {
+          "key": "chatPolicy.field.time_budget",
+          "label": {
+            "en": "Most seconds",
+            "de": "Höchstens Sekunden"
+          },
+          "en": "How long a check for one answer may take, from 10 to 1800 seconds. Research, work on code and a slower node that steps in keep their own limits.",
+          "de": "Wie lange eine Prüfung für eine Antwort dauern darf, von 10 bis 1800 Sekunden. Recherche, Arbeit am Code und ein langsamerer Node, der einspringt, behalten ihre eigenen Grenzen."
+        },
+        {
+          "key": "chatPolicy.field.second_look",
+          "label": {
+            "en": "Second look at the answer",
+            "de": "Zweiter Blick auf die Antwort"
+          },
+          "en": "Whether a second model reads each answer again. By the hub's rule that happens only with \"Thorough\".",
+          "de": "Ob ein zweites Modell jede Antwort noch einmal liest. Nach der Regel des Hubs geschieht das nur bei „Gründlich“."
+        },
+        {
+          "key": "chatPolicy.field.recall",
+          "label": {
+            "en": "Look up notes about the person",
+            "de": "Notizen über die Person abrufen"
+          },
+          "en": "Off: no notes from the memory are looked up for an answer, for any user.",
+          "de": "Aus: Für eine Antwort werden keine Notizen aus dem Gedächtnis geholt, bei keinem Nutzer."
+        },
+        {
+          "key": "chatPolicy.field.write_memory",
+          "label": {
+            "en": "Write notes from the conversation",
+            "de": "Notizen aus dem Gespräch schreiben"
+          },
+          "en": "Off: an answer no longer leaves notes or a summary right away, for any user. The care at night still goes over the chats, and can write both then.",
+          "de": "Aus: Eine Antwort hinterlässt nicht mehr gleich Notizen oder eine Zusammenfassung, bei keinem Nutzer. Die Pflege in der Nacht geht die Chats trotzdem durch und kann dann beides schreiben."
+        },
+        {
+          "key": "chatPolicy.field.review",
+          "label": {
+            "en": "Read finished answers again in the background (Nachlese)",
+            "de": "Fertige Antworten im Hintergrund noch einmal lesen (Nachlese)"
+          },
+          "en": "Off: the hub no longer checks after an answer whether its sources say what it claims. No model takes part in that check.",
+          "de": "Aus: Der Hub prüft nach einer Antwort nicht mehr, ob ihre Quellen das Behauptete hergeben. An dieser Prüfung ist kein Modell beteiligt."
+        },
+        {
+          "key": "chatPolicy.field.reactions",
+          "label": {
+            "en": "Answer a plain thanks with an emoji",
+            "de": "Ein schlichtes Danke mit einem Emoji beantworten"
+          },
+          "en": "On: a plain \"thanks\" gets an emoji instead of a written answer. By the hub's rule, the single value \"reactions_enabled\" decides.",
+          "de": "An: Ein schlichtes „Danke“ bekommt ein Emoji statt einer geschriebenen Antwort. Nach der Regel des Hubs entscheidet der Einzelwert „reactions_enabled“."
+        },
+        {
+          "key": "chatPolicy.field.node",
+          "label": {
+            "en": "Machine that makes the answers",
+            "de": "Node, der die Antworten macht"
+          },
+          "en": "The name of the node for answers. It counts only if nothing else names one: no row of the table, no house model, no choice in the chat. The name is not checked.",
+          "de": "Der Name des Nodes für Antworten. Er gilt nur, wenn nichts anderes einen nennt: keine Zeile der Tabelle, kein Hausmodell, keine Wahl im Chat. Der Name wird nicht geprüft."
+        },
+        {
+          "key": "chatPolicy.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the whole form, for all users. It counts from the next answer on.",
+          "de": "Speichert das ganze Formular, für alle Nutzer. Es gilt ab der nächsten Antwort."
+        },
+        {
+          "key": "chatPolicy.reset",
+          "label": {
+            "en": "Back to the hub's rules",
+            "de": "Zurück zu den Regeln des Hubs"
+          },
+          "en": "Empties the whole form and saves that at once, without a question. There is no way back.",
+          "de": "Leert das ganze Formular und speichert das sofort, ohne Rückfrage. Einen Weg zurück gibt es nicht."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Parameters: single values",
+        "de": "Parameter: einzelne Werte"
+      },
+      "controls": [
+        {
+          "key": "params.on",
+          "label": {
+            "en": "on",
+            "de": "an"
+          },
+          "en": "The value is switched on. A click on the tick changes it; it counts once you save in the bar at the bottom.",
+          "de": "Der Wert ist eingeschaltet. Ein Klick auf den Haken ändert ihn; es gilt, sobald du unten in der Leiste speicherst."
+        },
+        {
+          "key": "params.off",
+          "label": {
+            "en": "off",
+            "de": "aus"
+          },
+          "en": "The value is switched off. A click on the tick changes it; it counts once you save in the bar at the bottom.",
+          "de": "Der Wert ist ausgeschaltet. Ein Klick auf den Haken ändert ihn; es gilt, sobald du unten in der Leiste speicherst."
+        },
+        {
+          "key": "params.reset",
+          "label": {
+            "en": "Back to default",
+            "de": "Zurück zum Standard"
+          },
+          "en": "Puts this one value back at once, without a question and without \"Save\". The default is what the hub was started with.",
+          "de": "Setzt diesen einen Wert sofort zurück, ohne Rückfrage und ohne „Speichern“. Standard ist, womit der Hub gestartet wurde."
+        },
+        {
+          "key": "params.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves every value you changed. If one is not a number or not valid JSON, nothing is saved; one outside its range is refused alone.",
+          "de": "Speichert jeden Wert, den du geändert hast. Ist einer keine Zahl oder kein gültiges JSON, wird nichts gespeichert; einer außerhalb seines Bereichs wird allein abgelehnt."
+        },
+        {
+          "key": "params.discard",
+          "label": {
+            "en": "Discard",
+            "de": "Verwerfen"
+          },
+          "en": "Drops all changes you have not saved, without a question.",
+          "de": "Verwirft ohne Rückfrage alle Änderungen, die du nicht gespeichert hast."
+        },
+        {
+          "key": "params.preset.label",
+          "label": {
+            "en": "Preset (JSON)",
+            "de": "Voreinstellung (JSON)"
+          },
+          "en": "The text of a preset. Paste one here to put it back; \"Show preset\" overwrites what stands here.",
+          "de": "Der Text einer Voreinstellung. Füge hier eine ein, um sie zurückzuholen; „Voreinstellung anzeigen“ überschreibt, was hier steht."
+        },
+        {
+          "key": "params.preset.export",
+          "label": {
+            "en": "Show preset",
+            "de": "Voreinstellung anzeigen"
+          },
+          "en": "Writes the values that differ from the default into the field, so you can copy and keep them.",
+          "de": "Schreibt die Werte, die vom Standard abweichen, in das Feld, damit du sie kopieren und aufheben kannst."
+        },
+        {
+          "key": "params.preset.apply",
+          "label": {
+            "en": "Apply preset",
+            "de": "Voreinstellung einspielen"
+          },
+          "en": "Sets the values of the preset at once, without a question. Values it does not name stay as they are. If one is refused, none is set.",
+          "de": "Setzt die Werte der Voreinstellung sofort, ohne Rückfrage. Werte, die sie nicht nennt, bleiben. Wird einer abgelehnt, wird keiner gesetzt."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Flows: the blocks",
+        "de": "Flows: die Blöcke"
+      },
+      "picture": {
+        "name": "flow",
+        "shows": {
+          "en": "A flow and its blocks.",
+          "de": "Ein Flow und seine Blöcke."
+        }
+      },
+      "controls": [
+        {
+          "key": "blocksPage.runInstead",
+          "label": {
+            "en": "Runs",
+            "de": "Es läuft"
+          },
+          "en": "Which flow the hub really runs for this task: the one it brings, or a saved copy that fits. It counts from the next run on. Only four flows have this choice.",
+          "de": "Welchen Flow der Hub für diese Aufgabe wirklich ausführt: den mitgelieferten oder eine gespeicherte Kopie, die passt. Es gilt ab dem nächsten Lauf. Nur vier Flows haben diese Wahl."
+        },
+        {
+          "key": "blocksPage.add",
+          "label": {
+            "en": "Add block: {{kind}}",
+            "de": "Block hinzufügen: {{kind}}"
+          },
+          "en": "Adds a block of this kind after the selected one, or at the end. You can also drag it to its place. It changes only the text on this page until you save.",
+          "de": "Fügt einen Block dieser Art nach dem gewählten ein, sonst am Ende. Du kannst ihn auch an seine Stelle ziehen. Bis zum Speichern ändert sich nur der Text auf dieser Seite."
+        },
+        {
+          "key": "blocksPage.moveUp",
+          "label": {
+            "en": "Up",
+            "de": "Hoch"
+          },
+          "en": "Moves the selected block one place up. It is refused if the block would then read something that is not written yet.",
+          "de": "Rückt den gewählten Block einen Platz nach oben. Es wird abgelehnt, wenn er dann etwas läse, das noch nicht geschrieben ist."
+        },
+        {
+          "key": "blocksPage.moveDown",
+          "label": {
+            "en": "Down",
+            "de": "Runter"
+          },
+          "en": "Moves the selected block one place down. It is refused if another block needs its result before that.",
+          "de": "Rückt den gewählten Block einen Platz nach unten. Es wird abgelehnt, wenn ein anderer Block sein Ergebnis vorher braucht."
+        },
+        {
+          "key": "blocksPage.indent",
+          "label": {
+            "en": "Into the block before",
+            "de": "In den Block davor"
+          },
+          "en": "Puts the selected block at the end of the block before it, for example into a loop. That one must be able to hold blocks.",
+          "de": "Steckt den gewählten Block ans Ende des Blocks davor, etwa in eine Schleife. Der muss Blöcke enthalten können."
+        },
+        {
+          "key": "blocksPage.outdent",
+          "label": {
+            "en": "Out of its block",
+            "de": "Aus seinem Block heraus"
+          },
+          "en": "Takes the selected block out of the loop or branch it is in and puts it right after that.",
+          "de": "Holt den gewählten Block aus der Schleife oder dem Zweig, in dem er steckt, und setzt ihn direkt dahinter."
+        },
+        {
+          "key": "blocksPage.duplicate",
+          "label": {
+            "en": "Duplicate",
+            "de": "Verdoppeln"
+          },
+          "en": "Puts a copy right after the selected block. The copy writes its result under a new name.",
+          "de": "Setzt eine Kopie direkt hinter den gewählten Block. Die Kopie schreibt ihr Ergebnis unter einem neuen Namen."
+        },
+        {
+          "key": "blocksPage.remove",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "Removes the selected block with everything in it. It is refused if another block needs its result. \"Undo\" brings it back.",
+          "de": "Entfernt den gewählten Block mit allem darin. Es wird abgelehnt, wenn ein anderer Block sein Ergebnis braucht. „Rückgängig“ holt ihn zurück."
+        },
+        {
+          "key": "blocksPage.undo",
+          "label": {
+            "en": "Undo",
+            "de": "Rückgängig"
+          },
+          "en": "Undoes the last change made with the blocks, up to 50 of them. What you typed into the source after that is lost with it.",
+          "de": "Nimmt die letzte Änderung an den Blöcken zurück, bis zu 50 davon. Was du danach in den Quelltext getippt hast, geht dabei verloren."
+        },
+        {
+          "key": "blocksPage.field.askAs",
+          "label": {
+            "en": "Answers as",
+            "de": "Antwortet als"
+          },
+          "en": "Whether the model's answer is one text or a list of texts, which a later block can go through one by one.",
+          "de": "Ob die Antwort des Modells ein Text ist oder eine Liste von Texten, die ein späterer Block einzeln durchgehen kann."
+        },
+        {
+          "key": "blocksPage.field.rank",
+          "label": {
+            "en": "Rank",
+            "de": "Rang"
+          },
+          "en": "How the block picks its model: the best, fastest, largest, a loaded one, or the best rated in the bench. Not set, it is \"best\". If nodes have house models, it picks among those.",
+          "de": "Wonach der Block sein Modell wählt: das beste, schnellste, größte, ein geladenes oder das im Bench am besten bewertete. Nicht gesetzt heißt „best“. Haben Nodes Hausmodelle, wählt er unter diesen."
+        },
+        {
+          "key": "blocksPage.field.suite",
+          "label": {
+            "en": "Suite",
+            "de": "Suite"
+          },
+          "en": "The bench test whose rating decides. The field is there only for the rank \"rated\". Not set, short answers count.",
+          "de": "Der Bench-Test, dessen Bewertung entscheidet. Das Feld gibt es nur beim Rang „rated“. Nicht gesetzt zählen kurze Antworten."
+        },
+        {
+          "key": "blocksPage.field.fixed",
+          "label": {
+            "en": "Fixed model",
+            "de": "Festes Modell"
+          },
+          "en": "The name of one model this block always uses. Empty, the rank decides.",
+          "de": "Der Name eines Modells, das dieser Block immer nimmt. Leer entscheidet der Rang."
+        },
+        {
+          "key": "blocksPage.field.exclusive",
+          "label": {
+            "en": "Alone on the card (unload the others first)",
+            "de": "Allein auf der Karte (die anderen vorher entladen)"
+          },
+          "en": "The other models on the node are unloaded before this block runs. If a node already has the model loaded or is empty, that one is taken.",
+          "de": "Vor diesem Block werden die anderen Modelle auf dem Node entladen. Hat ein Node das Modell schon geladen oder ist er leer, wird der genommen."
+        },
+        {
+          "key": "blocksPage.hookFrame",
+          "label": {
+            "en": "as the frame says",
+            "de": "wie der Rahmen sagt"
+          },
+          "en": "Stands where this agent block sets nothing of its own, for a switch or a number such as how often the same call may come. The usual rule of its application then counts.",
+          "de": "Steht da, wo dieser Agenten-Block nichts Eigenes festlegt, bei einem Schalter oder einer Zahl, etwa wie oft derselbe Aufruf kommen darf. Dann gilt die übliche Regel seiner Anwendung."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Flows: source, saving and running",
+        "de": "Flows: Quelltext, Speichern und Ausführen"
+      },
+      "controls": [
+        {
+          "key": "blocksPage.source",
+          "label": {
+            "en": "Source",
+            "de": "Quelltext"
+          },
+          "en": "The same flow as text. What you change here changes the blocks above and the other way round. Choosing another flow drops unsaved changes without a question.",
+          "de": "Derselbe Flow als Text. Was du hier änderst, ändert die Blöcke oben und umgekehrt. Wählst du einen anderen Flow, gehen ungespeicherte Änderungen ohne Rückfrage verloren."
+        },
+        {
+          "key": "blocksPage.validate",
+          "label": {
+            "en": "Check",
+            "de": "Prüfen"
+          },
+          "en": "Asks the hub whether the flow could run, and names the first mistake. Nothing is saved or started.",
+          "de": "Fragt den Hub, ob der Flow laufen könnte, und nennt den ersten Fehler. Gespeichert oder gestartet wird nichts."
+        },
+        {
+          "key": "blocksPage.saveAs",
+          "label": {
+            "en": "Save as",
+            "de": "Speichern als"
+          },
+          "en": "The name to save under. The name of a saved flow overwrites it without a question; the name of one that comes with the hub is refused.",
+          "de": "Der Name zum Speichern. Der Name eines gespeicherten Flows überschreibt ihn ohne Rückfrage; der eines mitgelieferten wird abgelehnt."
+        },
+        {
+          "key": "blocksPage.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the flow if it is valid; there is room for 50. If the hub runs this copy for a task, the change counts from the next run on.",
+          "de": "Speichert den Flow, wenn er gültig ist; Platz ist für 50. Führt der Hub diese Kopie für eine Aufgabe aus, gilt die Änderung ab dem nächsten Lauf."
+        },
+        {
+          "key": "blocksPage.delete",
+          "label": {
+            "en": "Delete",
+            "de": "Löschen"
+          },
+          "en": "Deletes a flow saved here for good, without a question. While the hub runs it for a task, that is refused.",
+          "de": "Löscht einen hier gespeicherten Flow endgültig und ohne Rückfrage. Solange der Hub ihn für eine Aufgabe ausführt, wird das abgelehnt."
+        },
+        {
+          "key": "blocksPage.start",
+          "label": {
+            "en": "Start",
+            "de": "Starten"
+          },
+          "en": "Runs the flow as it stands on this page, also unsaved, for real: with your rights, on the nodes, and a report is filed if the flow says so.",
+          "de": "Führt den Flow so aus, wie er auf dieser Seite steht, auch ungespeichert, und zwar wirklich: mit deinen Rechten, auf den Nodes, und ein Bericht wird abgelegt, wenn der Flow das vorsieht."
+        },
+        {
+          "key": "blocksPage.stop",
+          "label": {
+            "en": "Stop",
+            "de": "Anhalten"
+          },
+          "en": "Ends this run. What it has filed until then stays.",
+          "de": "Beendet diesen Lauf. Was er bis dahin abgelegt hat, bleibt."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Approvals",
+        "de": "Freigaben"
+      },
+      "controls": [
+        {
+          "key": "fileAccess.openConversation",
+          "label": {
+            "en": "Open the conversation",
+            "de": "Gespräch öffnen"
+          },
+          "en": "Opens the conversation in which you released this folder.",
+          "de": "Öffnet das Gespräch, in dem du diesen Ordner freigegeben hast."
+        },
+        {
+          "key": "folderRelease.end",
+          "label": {
+            "en": "End now",
+            "de": "Jetzt beenden"
+          },
+          "en": "Ends the release of the folder before its time is up, without a question. What was already read stays in the conversation.",
+          "de": "Beendet die Freigabe des Ordners vor Ablauf der Zeit, ohne Rückfrage. Was schon gelesen wurde, bleibt im Gespräch."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Applications",
+        "de": "Anwendungen"
+      },
+      "controls": [
+        {
+          "key": "applications.tab.overview",
+          "label": {
+            "en": "Overview",
+            "de": "Überblick"
+          },
+          "en": "For admins: what the chosen application did in the last seven days and what it is set to.",
+          "de": "Für Admins: was die gewählte Anwendung in den letzten sieben Tagen getan hat und wie sie eingestellt ist."
+        },
+        {
+          "key": "applications.tab.measurements",
+          "label": {
+            "en": "Measurements",
+            "de": "Messwerte"
+          },
+          "en": "For admins: how the application did, for each model and node it ran on.",
+          "de": "Für Admins: wie die Anwendung abgeschnitten hat, für jedes Modell und jeden Node, auf dem sie lief."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Plug-ins",
+        "de": "Plug-ins"
+      },
+      "picture": {
+        "name": "plugins",
+        "shows": {
+          "en": "The versions of one plug-in, its changes, and the form to install or update one.",
+          "de": "Die Versionen eines Plug-ins, seine Änderungen und das Formular zum Installieren oder Aktualisieren."
+        }
+      },
+      "controls": [
+        {
+          "key": "plugins.disable",
+          "label": {
+            "en": "Switch off",
+            "de": "Abschalten"
+          },
+          "en": "For admins: takes the plug-in out of use at once, for everybody. If it limits the tools of its application, that limit is gone too. Its versions stay, and \"Switch on\" brings it back.",
+          "de": "Für Admins: nimmt das Plug-in sofort außer Betrieb, für alle. Schränkt es die Werkzeuge seiner Anwendung ein, fällt auch das weg. Seine Versionen bleiben, „Einschalten“ bringt es zurück."
+        },
+        {
+          "key": "plugins.enable",
+          "label": {
+            "en": "Switch on",
+            "de": "Einschalten"
+          },
+          "en": "For admins: puts the plug-in back into use for everybody, in the version that is in force.",
+          "de": "Für Admins: nimmt das Plug-in für alle wieder in Betrieb, in der Version, die gerade gilt."
+        },
+        {
+          "key": "plugins.remove",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "For admins: deletes the plug-in with all versions, after a question. A limit it set on tools is gone too. It returns only when installed again. Built-in applications have no such button.",
+          "de": "Für Admins: löscht das Plug-in mit allen Versionen, nach einer Rückfrage. Auch eine Einschränkung der Werkzeuge fällt weg. Es kommt nur durch neues Installieren zurück. Eingebaute Anwendungen haben diesen Knopf nicht."
+        },
+        {
+          "key": "plugins.compare",
+          "label": {
+            "en": "Compare",
+            "de": "Vergleichen"
+          },
+          "en": "For admins: shows what differs between this version and the one in force. A second press closes the comparison.",
+          "de": "Für Admins: zeigt, was diese Version von der geltenden unterscheidet. Ein zweiter Druck schließt den Vergleich."
+        },
+        {
+          "key": "plugins.rollBack",
+          "label": {
+            "en": "Roll back to this",
+            "de": "Hierauf zurückrollen"
+          },
+          "en": "For admins: puts this older version in force at once, for everybody, without a question. The newer ones stay in the list, so you can go back to them the same way.",
+          "de": "Für Admins: setzt diese ältere Version sofort für alle in Kraft, ohne Rückfrage. Die neueren bleiben in der Liste, du kannst also auf demselben Weg zu ihnen zurück."
+        },
+        {
+          "key": "plugins.manifest",
+          "label": {
+            "en": "Manifest (JSON)",
+            "de": "Manifest (JSON)"
+          },
+          "en": "For admins: the description of the plug-in as JSON. A new \"id\" installs a plug-in; a known one updates it and needs a version number higher than every version in its list.",
+          "de": "Für Admins: die Beschreibung des Plug-ins als JSON. Eine neue „id“ installiert ein Plug-in; eine bekannte aktualisiert es und braucht eine Versionsnummer über allen in seiner Liste."
+        },
+        {
+          "key": "plugins.fromFile",
+          "label": {
+            "en": "From a file",
+            "de": "Aus einer Datei"
+          },
+          "en": "For admins: fills the manifest field from a file on your computer and replaces what stood there. Nothing is installed yet.",
+          "de": "Für Admins: füllt das Feld für das Manifest aus einer Datei auf deinem Rechner und ersetzt, was darin stand. Installiert wird dabei noch nichts."
+        },
+        {
+          "key": "plugins.installOrUpdate",
+          "label": {
+            "en": "Install or update",
+            "de": "Installieren oder aktualisieren"
+          },
+          "en": "For admins: checks the manifest and puts it in force for everybody at once. If something in it is not allowed, nothing changes and the reasons are listed.",
+          "de": "Für Admins: prüft das Manifest und setzt es sofort für alle in Kraft. Ist etwas darin nicht erlaubt, ändert sich nichts, und die Gründe werden aufgelistet."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Rights: applications",
+        "de": "Rechte: Anwendungen"
+      },
+      "picture": {
+        "name": "rights",
+        "shows": {
+          "en": "The applications and the profiles of the hub.",
+          "de": "Die Anwendungen und die Profile des Hubs."
+        }
+      },
+      "controls": [
+        {
+          "key": "layout.admin.edit",
+          "label": {
+            "en": "Edit",
+            "de": "Bearbeiten"
+          },
+          "en": "For admins: opens an application or a profile to change it. Built-in applications cannot be changed: duplicate one and edit the copy.",
+          "de": "Für Admins: öffnet eine Anwendung oder ein Profil zum Ändern. Eingebaute Anwendungen lassen sich nicht ändern: Kopiere eine und bearbeite die Kopie."
+        },
+        {
+          "key": "layout.admin.duplicate",
+          "label": {
+            "en": "Duplicate",
+            "de": "Kopieren"
+          },
+          "en": "For admins: copies the application with its pages and ticked tool groups, under a key that you type. A copy of \"Knowledge\" lacks the wiki tools. Others see it only once their profile offers it.",
+          "de": "Für Admins: kopiert die Anwendung mit ihren Seiten und angekreuzten Werkzeuggruppen, unter einem Schlüssel, den du eintippst. Einer Kopie von „Wissen“ fehlen die Wiki-Werkzeuge. Andere sehen sie erst, wenn ihr Profil sie anbietet."
+        },
+        {
+          "key": "layout.admin.copyAs",
+          "label": {
+            "en": "Copy of {{key}} as",
+            "de": "Kopie von {{key}} als"
+          },
+          "en": "For admins: the key of the copy: lower-case letters, digits and dashes, at most 40 characters. It cannot be changed later.",
+          "de": "Für Admins: der Schlüssel der Kopie: Kleinbuchstaben, Ziffern und Bindestriche, höchstens 40 Zeichen. Er lässt sich später nicht ändern."
+        },
+        {
+          "key": "layout.admin.delete",
+          "label": {
+            "en": "Delete",
+            "de": "Löschen"
+          },
+          "en": "For admins: deletes the application after a question, or the profile at once without one. People with a deleted profile get the profile for those who have none.",
+          "de": "Für Admins: löscht die Anwendung nach einer Rückfrage, das Profil sofort und ohne. Wer ein gelöschtes Profil hatte, bekommt das Profil für Personen ohne eigenes."
+        },
+        {
+          "key": "layout.admin.newWorkspace",
+          "label": {
+            "en": "New application",
+            "de": "Neue Anwendung"
+          },
+          "en": "For admins: opens an empty form for an application of your own. It exists once you save it; others see it only when their profile offers it.",
+          "de": "Für Admins: öffnet ein leeres Formular für eine eigene Anwendung. Es gibt sie, sobald du speicherst; andere sehen sie erst, wenn ihr Profil sie anbietet."
+        },
+        {
+          "key": "layout.admin.key",
+          "label": {
+            "en": "Key",
+            "de": "Schlüssel"
+          },
+          "en": "For admins: the fixed short name of the application: lower-case letters, digits and dashes. The key of any application that is not built in replaces that one without a question.",
+          "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer vorhandenen Anwendung, die nicht eingebaut ist, ersetzt diese ohne Rückfrage."
+        },
+        {
+          "key": "layout.admin.title",
+          "label": {
+            "en": "Application",
+            "de": "Anwendung"
+          },
+          "en": "For admins: the name people see, at most 80 characters.",
+          "de": "Für Admins: der Name, den alle sehen, höchstens 80 Zeichen."
+        },
+        {
+          "key": "layout.admin.icon",
+          "label": {
+            "en": "Icon",
+            "de": "Symbol"
+          },
+          "en": "For admins: the sign in front of the name, at most eight characters.",
+          "de": "Für Admins: das Zeichen vor dem Namen, höchstens acht Zeichen lang."
+        },
+        {
+          "key": "layout.admin.position",
+          "label": {
+            "en": "Position",
+            "de": "Reihenfolge"
+          },
+          "en": "For admins: the place of the application in the list, from 0 to 1000. The smallest number stands first.",
+          "de": "Für Admins: der Platz der Anwendung in der Liste, von 0 bis 1000. Die kleinste Zahl steht vorn."
+        },
+        {
+          "key": "layout.admin.adminOnly",
+          "label": {
+            "en": "admin only",
+            "de": "nur Admin"
+          },
+          "en": "For admins: only admins see the application, whatever the profile of the others offers.",
+          "de": "Für Admins: Nur Admins sehen die Anwendung, egal was das Profil der anderen anbietet."
+        },
+        {
+          "key": "layout.admin.allGroups",
+          "label": {
+            "en": "All tool groups",
+            "de": "Alle Werkzeuggruppen"
+          },
+          "en": "For admins: the chats of this application may use every kind of tool the person has. Switch it off to tick single groups; the internet has its own choice.",
+          "de": "Für Admins: Die Chats dieser Anwendung dürfen alle Werkzeuge nutzen, die die Person hat. Schalte es aus, um einzelne Gruppen anzukreuzen; das Internet hat eine eigene Auswahl."
+        },
+        {
+          "key": "layout.admin.internet",
+          "label": {
+            "en": "Internet",
+            "de": "Internet"
+          },
+          "en": "For admins: whether new conversations in this application start with the internet on or off. \"off\" also takes it from older ones, and nobody can switch it on there.",
+          "de": "Für Admins: ob neue Gespräche in dieser Anwendung mit oder ohne Internet beginnen. „aus“ nimmt es auch älteren, und niemand kann es dort einschalten."
+        },
+        {
+          "key": "layout.admin.memory",
+          "label": {
+            "en": "Memory",
+            "de": "Gedächtnis"
+          },
+          "en": "For admins: with \"incognito\" new conversations in this application use no notes and leave none.",
+          "de": "Für Admins: Mit „inkognito“ nutzen neue Gespräche in dieser Anwendung keine Notizen und hinterlassen keine."
+        },
+        {
+          "key": "layout.admin.modelRole",
+          "label": {
+            "en": "Model",
+            "de": "Modell"
+          },
+          "en": "For admins: is stored, but nothing reads it yet. Which model answers in an application is set under \"Distribution\".",
+          "de": "Für Admins: wird gespeichert, aber bisher von nichts gelesen. Welches Modell in einer Anwendung antwortet, stellst du unter „Verteilung“ ein."
+        },
+        {
+          "key": "layout.admin.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "For admins: saves the application or the profile. It counts for everybody at once.",
+          "de": "Für Admins: speichert die Anwendung oder das Profil. Es gilt sofort für alle."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Rights: profiles",
+        "de": "Rechte: Profile"
+      },
+      "controls": [
+        {
+          "key": "layout.admin.newProfile",
+          "label": {
+            "en": "New profile",
+            "de": "Neues Profil"
+          },
+          "en": "For admins: opens an empty form for a profile: which applications people see and which tools they do not get. Admins themselves are not limited by a profile.",
+          "de": "Für Admins: öffnet ein leeres Formular für ein Profil: welche Anwendungen jemand sieht und welche Werkzeuge nicht. Admins selbst schränkt kein Profil ein."
+        },
+        {
+          "key": "layout.admin.profileName",
+          "label": {
+            "en": "Name",
+            "de": "Name"
+          },
+          "en": "For admins: the name of the profile, at most 60 characters. It is fixed once saved. The name of a profile that exists replaces that one without a question.",
+          "de": "Für Admins: der Name des Profils, höchstens 60 Zeichen. Nach dem Speichern steht er fest. Der Name eines vorhandenen Profils ersetzt dieses ohne Rückfrage."
+        },
+        {
+          "key": "layout.admin.description",
+          "label": {
+            "en": "Description",
+            "de": "Beschreibung"
+          },
+          "en": "For admins: a line for the other admins about who the profile is for.",
+          "de": "Für Admins: eine Zeile für die anderen Admins, für wen das Profil gedacht ist."
+        },
+        {
+          "key": "layout.admin.defaultProfile",
+          "label": {
+            "en": "The profile of people who have none",
+            "de": "Das Profil für Personen ohne eigenes"
+          },
+          "en": "For admins: everybody without a profile of their own gets this one. To change it, tick it on another profile; taking the tick away here changes nothing.",
+          "de": "Für Admins: Alle ohne eigenes Profil bekommen dieses. Zum Ändern setzt du das Häkchen bei einem anderen Profil; es hier zu entfernen, ändert nichts."
+        },
+        {
+          "key": "layout.admin.takeAway",
+          "label": {
+            "en": "Take away: {{group}}",
+            "de": "Wegnehmen: {{group}}"
+          },
+          "en": "For admins: people with this profile do not get these tools. One exception: an application always keeps its own, such as the sheet tools in Sheets. To keep people out of it, do not offer it to them.",
+          "de": "Für Admins: Wer dieses Profil hat, bekommt diese Werkzeuge nicht. Ausnahme: Eine Anwendung behält immer ihre eigenen, etwa Sheets die für Sheets. Soll jemand sie nicht nutzen, biete ihm die Anwendung nicht an."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Access: people",
+        "de": "Zugang: Personen"
+      },
+      "controls": [
+        {
+          "key": "layout.admin.profileOf",
+          "label": {
+            "en": "Profile of {{name}}",
+            "de": "Profil von {{name}}"
+          },
+          "en": "For admins: which profile the person has. It is saved as soon as you choose. For an admin it has no effect.",
+          "de": "Für Admins: welches Profil die Person hat. Es ist gespeichert, sobald du wählst. Bei einem Admin wirkt es nicht."
+        },
+        {
+          "key": "layout.admin.endSessions",
+          "label": {
+            "en": "End sign-ins ({{count}})",
+            "de": "Anmeldungen beenden ({{count}})"
+          },
+          "en": "For admins: signs the person out of every browser, after a question; at your own name you too. API keys keep working. A changed role counts from the next sign-in.",
+          "de": "Für Admins: meldet die Person nach einer Rückfrage in allen Browsern ab, bei deinem Namen auch dich. API-Schlüssel gelten weiter. Eine geänderte Rolle gilt ab der nächsten Anmeldung."
+        },
+        {
+          "key": "layout.admin.endSessionsConfirm",
+          "label": {
+            "en": "End sign-ins",
+            "de": "Anmeldungen beenden"
+          },
+          "en": "For admins: answers the question with yes. The person has to sign in again everywhere.",
+          "de": "Für Admins: beantwortet die Rückfrage mit Ja. Die Person muss sich überall neu anmelden."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Access: API keys",
+        "de": "Zugang: API-Schlüssel"
+      },
+      "controls": [
+        {
+          "key": "access.newKeyName",
+          "label": {
+            "en": "Name of the new key (e.g. the program that uses it)",
+            "de": "Name des neuen Schlüssels (z. B. das Programm, das ihn nutzt)"
+          },
+          "en": "For admins: a name by which you recognise the key later, at most 100 characters.",
+          "de": "Für Admins: ein Name, an dem du den Schlüssel später erkennst, höchstens 100 Zeichen."
+        },
+        {
+          "key": "access.create",
+          "label": {
+            "en": "Create key",
+            "de": "Schlüssel anlegen"
+          },
+          "en": "For admins: makes a key with which a program works in your name. It opens no admin functions and cannot confirm a card for you. You see it in full only this once.",
+          "de": "Für Admins: legt einen Schlüssel an, mit dem ein Programm in deinem Namen arbeitet. Admin-Funktionen öffnet er nicht, und Karten kann er nicht für dich bestätigen. Du siehst ihn nur dieses eine Mal ganz."
+        },
+        {
+          "key": "pairing.copy",
+          "label": {
+            "en": "Copy",
+            "de": "Kopieren"
+          },
+          "en": "For admins: copies the new key to the clipboard. Do it before you leave the page: afterwards only its beginning is shown.",
+          "de": "Für Admins: kopiert den neuen Schlüssel in die Zwischenablage. Mach das, bevor du die Seite verlässt: Danach ist nur noch sein Anfang zu sehen."
+        },
+        {
+          "key": "access.revoke",
+          "label": {
+            "en": "Revoke",
+            "de": "Widerrufen"
+          },
+          "en": "For admins: makes the key useless at once, after a question. This cannot be undone; the program then needs a new key.",
+          "de": "Für Admins: macht den Schlüssel nach einer Rückfrage sofort wertlos. Das lässt sich nicht zurücknehmen; das Programm braucht dann einen neuen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Identities",
+        "de": "Identitäten"
+      },
+      "picture": {
+        "name": "identities",
+        "shows": {
+          "en": "People, groups and apps as the sign-in service knows them.",
+          "de": "Personen, Gruppen und Apps, wie der Anmeldedienst sie kennt."
+        }
+      },
+      "controls": [
+        {
+          "key": "identity.refresh",
+          "label": {
+            "en": "Read again",
+            "de": "Neu lesen"
+          },
+          "en": "For admins: asks the sign-in service again instead of showing what was read a short while ago. It changes nothing there.",
+          "de": "Für Admins: fragt den Anmeldedienst neu ab, statt zu zeigen, was vor Kurzem gelesen wurde. Dort ändert sich dadurch nichts."
+        },
+        {
+          "key": "identity.filter",
+          "label": {
+            "en": "Filter people",
+            "de": "Personen filtern"
+          },
+          "en": "For admins: shows only people whose user name, name or group contains what you type.",
+          "de": "Für Admins: zeigt nur Personen, deren Benutzername, Name oder Gruppe enthält, was du eintippst."
+        },
+        {
+          "key": "identity.readsGroups",
+          "label": {
+            "en": "Groups it reads",
+            "de": "Gruppen, die sie liest"
+          },
+          "en": "For admins: your note which groups this app reads: paths beginning with \"/\", with commas between. This page then counts their members to the app. It gives nobody access and changes nothing there.",
+          "de": "Für Admins: deine Notiz, welche Gruppen diese App liest: Pfade, die mit „/“ beginnen, mit Kommas getrennt. Diese Seite zählt deren Mitglieder dann zur App. Zugang bekommt dadurch niemand, und in der App ändert sich nichts."
+        },
+        {
+          "key": "identity.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "For admins: keeps the note about the groups for this app. An empty field removes it.",
+          "de": "Für Admins: speichert die Notiz über die Gruppen für diese App. Ein leeres Feld entfernt sie."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Knowledge sources: the list",
+        "de": "Wissensquellen: die Liste"
+      },
+      "picture": {
+        "name": "sources",
+        "shows": {
+          "en": "Two knowledge sources: a folder on a node and notes that were uploaded.",
+          "de": "Zwei Wissensquellen: ein Ordner auf einem Node und hochgeladene Notizen."
+        }
+      },
+      "controls": [
+        {
+          "key": "knowledge.showBlocked",
+          "label": {
+            "en": "Which files?",
+            "de": "Welche Dateien?"
+          },
+          "en": "For admins: lists the files with passages that look like a password or key, and the rule that found them. Only those passages are left out of the search. What the exclude list skips is not shown.",
+          "de": "Für Admins: listet die Dateien mit Abschnitten auf, die nach Passwort oder Schlüssel aussehen, und die Regel dazu. Nur diese Abschnitte fehlen in der Suche. Was die Ausschlussliste übergeht, steht hier nicht."
+        },
+        {
+          "key": "knowledge.reindex",
+          "label": {
+            "en": "Index again",
+            "de": "Neu indexieren"
+          },
+          "en": "For admins: reads the changed files of the folder now and forgets the deleted ones. The hub also does this by itself from time to time. Uploaded files are not read again.",
+          "de": "Für Admins: liest die geänderten Dateien des Ordners jetzt ein und vergisst die gelöschten. Der Hub tut das von Zeit zu Zeit auch selbst. Hochgeladene Dateien werden nicht neu gelesen."
+        },
+        {
+          "key": "knowledge.delete",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "For admins: takes your source out of the search, after a question. A folder on a node stays as it is; notes that you uploaded are gone for good.",
+          "de": "Für Admins: nimmt deine Quelle nach einer Rückfrage aus der Suche. Ein Ordner auf einem Node bleibt, wie er ist; hochgeladene Notizen sind endgültig weg."
+        },
+        {
+          "key": "knowledge.uploadAdd",
+          "label": {
+            "en": "Add files",
+            "de": "Dateien hinzufügen"
+          },
+          "en": "For admins: adds more files to this source. A file with the name of an older one replaces it.",
+          "de": "Für Admins: fügt dieser Quelle weitere Dateien hinzu. Eine Datei mit dem Namen einer älteren ersetzt diese."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Knowledge sources: a new one",
+        "de": "Wissensquellen: eine neue"
+      },
+      "controls": [
+        {
+          "key": "knowledge.name",
+          "label": {
+            "en": "Name",
+            "de": "Name"
+          },
+          "en": "For admins: the name of the source, as it stands in the list.",
+          "de": "Für Admins: der Name der Quelle, wie er in der Liste steht."
+        },
+        {
+          "key": "knowledge.visibilityLabel",
+          "label": {
+            "en": "Who can search it",
+            "de": "Wer darf suchen"
+          },
+          "en": "For admins: whether only you or everybody finds something in this source. At first \"shared with everyone\" is chosen. You cannot change it on this page afterwards.",
+          "de": "Für Admins: ob nur du oder alle in dieser Quelle etwas finden. Zuerst ist „für alle durchsuchbar“ gewählt. Auf dieser Seite lässt sich das später nicht mehr ändern."
+        },
+        {
+          "key": "knowledge.uploadFiles",
+          "label": {
+            "en": "Files",
+            "de": "Dateien"
+          },
+          "en": "For admins: Markdown or text files (.md, .markdown, .txt) of up to 1 MiB each. Nothing is sent before you press \"Upload\".",
+          "de": "Für Admins: Markdown- oder Textdateien (.md, .markdown, .txt) mit je höchstens 1 MiB. Gesendet wird erst, wenn du „Hochladen“ drückst."
+        },
+        {
+          "key": "knowledge.uploadButton",
+          "label": {
+            "en": "Upload",
+            "de": "Hochladen"
+          },
+          "en": "For admins: makes the source and sends the files one by one. If one is refused, the sending stops; those before it stay. Add the rest there with \"Add files\": \"Upload\" would make a second source.",
+          "de": "Für Admins: legt die Quelle an und sendet die Dateien nacheinander. Wird eine abgelehnt, endet das Senden; die davor bleiben. Den Rest fügst du dort mit „Dateien hinzufügen“ an: „Hochladen“ würde eine zweite Quelle anlegen."
+        },
+        {
+          "key": "knowledge.node",
+          "label": {
+            "en": "Tool node",
+            "de": "Tool-Node"
+          },
+          "en": "For admins: the exact name of the tool node the folder is on.",
+          "de": "Für Admins: der genaue Name des Tool-Nodes, auf dem der Ordner liegt."
+        },
+        {
+          "key": "knowledge.root",
+          "label": {
+            "en": "Folder on the node",
+            "de": "Ordner auf dem Node"
+          },
+          "en": "For admins: the path of the folder. The configuration of the node must release it. Leave it empty if the node releases only one.",
+          "de": "Für Admins: der Pfad des Ordners. Die Konfiguration des Nodes muss ihn freigeben. Lass das Feld leer, wenn der Node nur einen freigibt."
+        },
+        {
+          "key": "knowledge.addButton",
+          "label": {
+            "en": "Add and index",
+            "de": "Hinzufügen und indexieren"
+          },
+          "en": "For admins: asks the node whether it may read the folder, adds the source and starts to read its files.",
+          "de": "Für Admins: fragt den Node, ob er den Ordner lesen darf, fügt die Quelle hinzu und beginnt, ihre Dateien einzulesen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Maintenance",
+        "de": "Wartung"
+      },
+      "picture": {
+        "name": "maintenance",
+        "shows": {
+          "en": "The care of the memory, with what its last run did.",
+          "de": "Die Pflege des Gedächtnisses, mit dem, was der letzte Lauf getan hat."
+        }
+      },
+      "controls": [
+        {
+          "key": "memory.care.runNow",
+          "label": {
+            "en": "Run care now",
+            "de": "Pflegelauf jetzt starten"
+          },
+          "en": "For admins: checks your own notes now, with tools that only read, and corrects, strikes or archives some. The list below shows each step. It needs a free node and the memory switched on.",
+          "de": "Für Admins: prüft jetzt deine eigenen Notizen, mit Werkzeugen, die nur lesen, und korrigiert, streicht oder archiviert manche. Die Liste darunter zeigt jeden Schritt. Es braucht einen freien Node und ein eingeschaltetes Gedächtnis."
+        },
+        {
+          "key": "memory.care.digestNow",
+          "label": {
+            "en": "Digest chats now",
+            "de": "Chats jetzt zusammenfassen"
+          },
+          "en": "For admins: has your own chats of the last two weeks without a checked summary summed up, at most 50. What they taught becomes unverified notes. Each chat waits for a quiet moment.",
+          "de": "Für Admins: lässt deine eigenen Chats der letzten zwei Wochen ohne geprüfte Zusammenfassung zusammenfassen, höchstens 50. Was sie ergeben, wird zu ungeprüften Notizen. Jeder Chat wartet auf einen ruhigen Moment."
+        },
+        {
+          "key": "memory.care.undoRestore",
+          "label": {
+            "en": "Bring back",
+            "de": "Zurückholen"
+          },
+          "en": "For admins: brings back the note that the care put into the archive or struck.",
+          "de": "Für Admins: holt die Notiz zurück, die die Pflege ins Archiv gelegt oder gestrichen hat."
+        },
+        {
+          "key": "memory.care.undoRevert",
+          "label": {
+            "en": "Undo the correction",
+            "de": "Korrektur rückgängig"
+          },
+          "en": "For admins: gives the note the text it had before the care corrected it. Its history keeps both.",
+          "de": "Für Admins: gibt der Notiz den Text zurück, den sie vor der Korrektur durch die Pflege hatte. Ihr Verlauf behält beide."
+        },
+        {
+          "key": "instructions.budget.context",
+          "label": {
+            "en": "Model context",
+            "de": "Kontext des Modells"
+          },
+          "en": "For admins: shows how the fixed part of a prompt fits a model with this much context. It is only a view and changes nothing.",
+          "de": "Für Admins: zeigt, wie der feste Teil der Anweisungen in ein Modell mit so viel Kontext passt. Es ist nur eine Ansicht und ändert nichts."
+        },
+        {
+          "key": "instructions.system.heading",
+          "label": {
+            "en": "Fixed rules",
+            "de": "Feste Regeln"
+          },
+          "en": "For admins: the rules every answer keeps, for everybody on this hub, one text per language, at most 3000 characters. Note down the old text first: this page has no way back to it.",
+          "de": "Für Admins: die Regeln, an die sich jede Antwort hält, für alle auf diesem Hub, ein Text je Sprache, höchstens 3000 Zeichen. Notiere dir vorher den alten Text: Zu ihm führt hier kein Weg zurück."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Themes: the list",
+        "de": "Themes: die Liste"
+      },
+      "picture": {
+        "name": "themes",
+        "shows": {
+          "en": "The form for a theme, here for a copy of \"Terminal\".",
+          "de": "Das Formular für ein Theme, hier für eine Kopie von „Terminal“."
+        }
+      },
+      "controls": [
+        {
+          "key": "themes.copy",
+          "label": {
+            "en": "Copy to change",
+            "de": "Kopieren und ändern"
+          },
+          "en": "For admins: opens a copy of the theme below the list. It exists only once you save it. If a theme already has the key of the copy, saving replaces that theme.",
+          "de": "Für Admins: öffnet unter der Liste eine Kopie des Themes. Es gibt sie erst, wenn du sie speicherst. Hat schon ein Theme den Schlüssel der Kopie, ersetzt das Speichern dieses Theme."
+        },
+        {
+          "key": "themes.edit",
+          "label": {
+            "en": "Change",
+            "de": "Ändern"
+          },
+          "en": "For admins: opens the theme below the list. What you had open there and not saved is gone.",
+          "de": "Für Admins: öffnet das Theme unter der Liste. Was dort offen und nicht gespeichert war, ist weg."
+        },
+        {
+          "key": "themeWorkshop.open",
+          "label": {
+            "en": "Open in the workshop",
+            "de": "In der Werkstatt öffnen"
+          },
+          "en": "For admins: opens the theme in the theme workshop, where you change it by talking about it. If this browser still has a draft of it, you see the draft.",
+          "de": "Für Admins: öffnet das Theme in der Theme-Werkstatt, wo du es im Gespräch änderst. Hat dieser Browser noch einen Entwurf davon, siehst du den Entwurf."
+        },
+        {
+          "key": "themes.delete",
+          "label": {
+            "en": "Delete",
+            "de": "Löschen"
+          },
+          "en": "For admins: deletes the theme after a question, for good. Everybody who uses it sees \"Terminal\" from then on.",
+          "de": "Für Admins: löscht das Theme nach einer Rückfrage, endgültig. Wer es nutzt, sieht ab dann „Terminal“."
+        },
+        {
+          "key": "themes.new",
+          "label": {
+            "en": "New theme",
+            "de": "Neues Theme"
+          },
+          "en": "For admins: opens the form for a new theme below the list. The hub holds at most 50 themes besides the built-in ones.",
+          "de": "Für Admins: öffnet unter der Liste das Formular für ein neues Theme. Der Hub hält höchstens 50 Themes neben den eingebauten."
+        },
+        {
+          "key": "themeWorkshop.newTheme",
+          "label": {
+            "en": "New theme in the workshop",
+            "de": "Neues Theme in der Werkstatt"
+          },
+          "en": "For admins: opens the theme workshop for a new theme. The first time it begins empty; later this browser shows the last one you made this way again.",
+          "de": "Für Admins: öffnet die Theme-Werkstatt für ein neues Theme. Beim ersten Mal beginnt es leer; später zeigt dieser Browser wieder das letzte, das du so gebaut hast."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Themes: arrangement and taskbar",
+        "de": "Themes: Anordnung und Taskleiste"
+      },
+      "controls": [
+        {
+          "key": "themes.key",
+          "label": {
+            "en": "Key",
+            "de": "Schlüssel"
+          },
+          "en": "For admins: the fixed short name: a lower-case letter first, then letters, digits and dashes, at most 40 characters. The key of an own theme that exists replaces that theme.",
+          "de": "Für Admins: der feste Kurzname: erst ein Kleinbuchstabe, dann Buchstaben, Ziffern und Bindestriche, höchstens 40 Zeichen. Der Schlüssel eines vorhandenen eigenen Themes ersetzt dieses."
+        },
+        {
+          "key": "themes.name",
+          "label": {
+            "en": "Name",
+            "de": "Name"
+          },
+          "en": "For admins: the name people see under \"Appearance\", at most 60 characters.",
+          "de": "Für Admins: der Name, den alle unter „Aussehen“ sehen, höchstens 60 Zeichen."
+        },
+        {
+          "key": "themes.base",
+          "label": {
+            "en": "Starts from the style sheet of",
+            "de": "Beginnt mit dem Stylesheet von"
+          },
+          "en": "For admins: whose look the theme builds on. Your own style sheet comes on top of it. With \"none\" you start without any.",
+          "de": "Für Admins: auf welchem Aussehen das Theme aufbaut. Dein eigenes Stylesheet kommt obendrauf. Mit „keinem“ beginnst du ohne."
+        },
+        {
+          "key": "themes.layout",
+          "label": {
+            "en": "Arrangement of the applications",
+            "de": "Anordnung der Anwendungen"
+          },
+          "en": "For admins: how applications share the screen in the browser. In the overlay each keeps its place; only \"Nested\" counts there. Copies of \"Terminal Single\" and \"Dashboard\" ignore it in the browser.",
+          "de": "Für Admins: wie sich offene Anwendungen im Browser den Bildschirm teilen. Im Overlay behält jede ihren Platz; nur „Verschachtelt“ gilt dort. Kopien von „Terminal Single“ und „Dashboard“ beachten es im Browser nicht."
+        },
+        {
+          "key": "themes.barPosition",
+          "label": {
+            "en": "Taskbar",
+            "de": "Taskleiste"
+          },
+          "en": "For admins: the edge of the screen the taskbar is on. When it is hidden, Ctrl+K still finds everything.",
+          "de": "Für Admins: der Rand des Bildschirms, an dem die Taskleiste liegt. Ist sie ausgeblendet, findet Strg+K weiterhin alles."
+        },
+        {
+          "key": "themes.items.start",
+          "label": {
+            "en": "Start button (palette)",
+            "de": "Startknopf (Palette)"
+          },
+          "en": "For admins: the button that opens the start page. Without a start page it opens the search, like Ctrl+K.",
+          "de": "Für Admins: der Knopf, der die Startseite öffnet. Ohne Startseite öffnet er die Suche, wie Strg+K."
+        },
+        {
+          "key": "themes.items.programs",
+          "label": {
+            "en": "Applications",
+            "de": "Anwendungen"
+          },
+          "en": "For admins: a button for each application.",
+          "de": "Für Admins: ein Knopf für jede Anwendung."
+        },
+        {
+          "key": "themes.items.clock",
+          "label": {
+            "en": "Clock (UTC)",
+            "de": "Uhr (UTC)"
+          },
+          "en": "For admins: the time with seconds. Despite its label it follows the time zone of the person who looks, not UTC.",
+          "de": "Für Admins: die Uhrzeit mit Sekunden. Anders als die Beschriftung sagt, folgt sie der Zeitzone der Person davor, nicht UTC."
+        },
+        {
+          "key": "themes.items.status",
+          "label": {
+            "en": "Connection",
+            "de": "Verbindung"
+          },
+          "en": "For admins: whether the hub can be reached, and next to it the work that is running.",
+          "de": "Für Admins: ob der Hub erreichbar ist, und daneben die laufende Arbeit."
+        },
+        {
+          "key": "themes.items.me",
+          "label": {
+            "en": "Person's menu",
+            "de": "Menü der Person"
+          },
+          "en": "For admins: the menu under your name, with settings, language and sign-out. Without the tick it still stands at the end of the bar.",
+          "de": "Für Admins: das Menü unter deinem Namen, mit Einstellungen, Sprache und Abmelden. Auch ohne Häkchen steht es am Ende der Leiste."
+        },
+        {
+          "key": "themes.up",
+          "label": {
+            "en": "{{part}} one place up",
+            "de": "{{part}} eine Stelle nach oben"
+          },
+          "en": "For admins: moves this part of the taskbar or this button of the title bar one place towards the start.",
+          "de": "Für Admins: rückt diesen Teil der Taskleiste oder diesen Knopf der Titelleiste eine Stelle nach vorn."
+        },
+        {
+          "key": "themes.down",
+          "label": {
+            "en": "{{part}} one place down",
+            "de": "{{part}} eine Stelle nach unten"
+          },
+          "en": "For admins: moves this part of the taskbar or this button of the title bar one place towards the end.",
+          "de": "Für Admins: rückt diesen Teil der Taskleiste oder diesen Knopf der Titelleiste eine Stelle nach hinten."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Themes: windows, motion and saving",
+        "de": "Themes: Fenster, Bewegung und Speichern"
+      },
+      "controls": [
+        {
+          "key": "themes.titlebar",
+          "label": {
+            "en": "Title bar of an application",
+            "de": "Titelleiste einer Anwendung"
+          },
+          "en": "For admins: whether each application has a bar with its name. Without it, its buttons are gone too.",
+          "de": "Für Admins: ob jede Anwendung eine Leiste mit ihrem Namen hat. Ohne sie fehlen auch ihre Knöpfe."
+        },
+        {
+          "key": "themes.buttonNames.minimise",
+          "label": {
+            "en": "Minimise",
+            "de": "Minimieren"
+          },
+          "en": "For admins: whether the title bar has the button that puts the application away without closing it.",
+          "de": "Für Admins: ob die Titelleiste den Knopf hat, der die Anwendung weglegt, ohne sie zu schließen."
+        },
+        {
+          "key": "themes.buttonNames.maximise",
+          "label": {
+            "en": "Maximise",
+            "de": "Maximieren"
+          },
+          "en": "For admins: whether the title bar has the button that gives the application the whole area.",
+          "de": "Für Admins: ob die Titelleiste den Knopf hat, der der Anwendung die ganze Fläche gibt."
+        },
+        {
+          "key": "themes.buttonNames.close",
+          "label": {
+            "en": "Close",
+            "de": "Schließen"
+          },
+          "en": "For admins: whether the title bar has the button that closes the application.",
+          "de": "Für Admins: ob die Titelleiste den Knopf hat, der die Anwendung schließt."
+        },
+        {
+          "key": "themes.motion",
+          "label": {
+            "en": "How an application appears",
+            "de": "Wie eine Anwendung erscheint"
+          },
+          "en": "For admins: the movement with which an application opens. Who asked their system for less motion sees none.",
+          "de": "Für Admins: die Bewegung, mit der sich eine Anwendung öffnet. Wer sein System um weniger Bewegung gebeten hat, sieht keine."
+        },
+        {
+          "key": "themes.motionClose",
+          "label": {
+            "en": "How an application closes or is minimised",
+            "de": "Wie eine Anwendung schließt oder minimiert wird"
+          },
+          "en": "For admins: the movement with which an application closes or is put away. With \"at once\" it is simply gone.",
+          "de": "Für Admins: die Bewegung, mit der eine Anwendung schließt oder weggelegt wird. Mit „sofort“ ist sie einfach weg."
+        },
+        {
+          "key": "themes.motionOverlay",
+          "label": {
+            "en": "How the overlay appears and goes",
+            "de": "Wie das Overlay erscheint und verschwindet"
+          },
+          "en": "For admins: the movement with which the overlay of the desktop client comes and goes.",
+          "de": "Für Admins: die Bewegung, mit der das Overlay des Desktop-Clients kommt und geht."
+        },
+        {
+          "key": "themes.motionMs",
+          "label": {
+            "en": "Duration (ms)",
+            "de": "Dauer (ms)"
+          },
+          "en": "For admins: how long each of these movements takes, from 0 to 2000 milliseconds.",
+          "de": "Für Admins: wie lange jede dieser Bewegungen dauert, von 0 bis 2000 Millisekunden."
+        },
+        {
+          "key": "themes.css",
+          "label": {
+            "en": "Style sheet",
+            "de": "Stylesheet"
+          },
+          "en": "For admins: your own rules for colours, borders and shapes, at most 40,000 characters. Rules that would load something from elsewhere are refused.",
+          "de": "Für Admins: deine eigenen Regeln für Farben, Rahmen und Formen, höchstens 40.000 Zeichen. Regeln, die etwas von anderswo laden würden, werden abgelehnt."
+        },
+        {
+          "key": "themes.live",
+          "label": {
+            "en": "Show on the desktop while editing",
+            "de": "Beim Bearbeiten auf dem Desktop zeigen"
+          },
+          "en": "For admins: draws your desktop with the theme while you edit it, as long as it has no mistakes. Only you see it. Leaving the page ends it.",
+          "de": "Für Admins: zeichnet deinen Desktop mit dem Theme, während du es bearbeitest, solange es keine Fehler hat. Nur du siehst das. Verlässt du die Seite, endet es."
+        },
+        {
+          "key": "themes.save",
+          "label": {
+            "en": "Save theme",
+            "de": "Theme speichern"
+          },
+          "en": "For admins: stores the theme for everybody to choose under \"Appearance\"; who already uses it sees the change at once. There is no way back to the old state.",
+          "de": "Für Admins: speichert das Theme, damit alle es unter „Aussehen“ wählen können; wer es schon nutzt, sieht die Änderung sofort. Einen Weg zurück zum alten Stand gibt es nicht."
+        },
+        {
+          "key": "themes.close",
+          "label": {
+            "en": "Close",
+            "de": "Schließen"
+          },
+          "en": "For admins: closes the form without a question. Changes you did not save are gone.",
+          "de": "Für Admins: schließt das Formular ohne Rückfrage. Was du nicht gespeichert hast, ist weg."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "client.settings.press": "obvious",
+    "persona.editor.voiceHint": "obvious",
+    "voiceChoice.speaking": "obvious",
+    "persona.wizard.back": "obvious",
+    "persona.wizard.next": "obvious",
+    "instructions.cancel": "obvious",
+    "instructions.hideHistory": "obvious",
+    "instructions.profile.link": "obvious",
+    "chat.copied": "obvious",
+    "memory.cancel": "obvious",
+    "memory.hideHistory": "obvious",
+    "memory.tagTree.close": "obvious",
+    "memory.sort.hide": "obvious",
+    "memory.consolidating": "obvious",
+    "confirm.yes": "obvious",
+    "confirm.no": "obvious",
+    "memory.question.stillTrue": "elsewhere",
+    "memory.question.isRight": "elsewhere",
+    "memory.question.notTrue": "elsewhere",
+    "memory.question.none": "elsewhere",
+    "memory.question.later": "elsewhere",
+    "memory.question.write": "elsewhere",
+    "memory.question.send": "elsewhere",
+    "instructions.proposals.copy": "elsewhere",
+    "instructions.proposals.done": "elsewhere",
+    "instructions.proposals.accept": "elsewhere",
+    "instructions.proposals.edit": "elsewhere",
+    "instructions.proposals.reject": "elsewhere",
+    "pools.probing": "obvious",
+    "applications.back": "obvious",
+    "plugins.cancel": "obvious",
+    "layout.admin.cancel": "obvious",
+    "pairing.copied": "obvious",
+    "memory.care.running": "obvious"
+  }
+}

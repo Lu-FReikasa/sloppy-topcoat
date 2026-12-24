@@ -1230,6 +1230,26 @@ async def test_the_work_of_a_hand_over_is_told_with_its_akte(
     assert seen
 
 
+async def test_an_item_that_is_opened_or_settled_is_told_as_in_the_list(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    reminder = _in_akte(project, kind="project_reminder", title="Call the installer")
+
+    def answers() -> list[tuple[str, str]]:
+        out = [post(client, f"/api/inbox/{reminder}/{step}") for step in ("open", "resolve")]
+        return [(a["title"], a["summary"]) for a in out]
+
+    [(title, summary), _] = first = answers()
+    assert title == "Call the installer" and first[1] == (title, summary)
+    await _confide(client, project.id)
+    assert answers() == [("Heat pump", "")] * 2
+    await store.trash_project(DEV_ADMIN_ID, project.id)
+    assert answers() == [("", "")] * 2
+    await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title=project.title)
+    assert answers() == [("", "")] * 2
+
+
 async def test_nothing_of_a_deleted_akte_waits(client: TestClient, store: ProjectStore) -> None:
     project = await akte(store)
     reminder = _in_akte(project, kind="project_reminder", title="Call the installer")

@@ -106,6 +106,25 @@ def clean_template_fields(raw: dict[str, Any], manifest: Manifest) -> dict[str, 
     }
 
 
+def with_stored(raw: dict[str, Any], row: UiTemplate, manifest: Manifest) -> dict[str, Any]:
+    """A save of an own workspace, with what it leaves out taken from the stored one: a form that
+    does not show a field (the tone and rules, the nodes) must not empty it. Null empties it."""
+    stored, sent = clean_agent(row.agent), raw.get("agent") or {}
+    agent = {**stored, **sent}
+    if isinstance(sent.get("tool_scope"), dict):
+        agent["tool_scope"] = {**stored["tool_scope"], **sent["tool_scope"]}
+    modules = set(manifest.current(raw["modules"]))
+    opened = None if row.open is None else [m for m in row.open if m in modules]
+    return {
+        "icon": row.icon,
+        "position": row.position,
+        "open": opened,
+        "requires_role": row.requires_role,
+        **raw,
+        "agent": agent,
+    }
+
+
 class TemplateStore:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db

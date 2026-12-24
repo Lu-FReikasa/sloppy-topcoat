@@ -1,0 +1,166 @@
+{
+  "view": "page.releases",
+  "about": {
+    "en": "Here you build new versions of Topcoat itself and hand them out. A build node does the work and signs nothing. You sign a version for the nodes on this page with your own key; a version of the hub is checked first and then rolled out. Each of these steps is your click. The page works only if releases are set up on the hub.",
+    "de": "Hier baust du neue Versionen von Topcoat selbst und gibst sie heraus. Ein Build-Node macht die Arbeit und signiert nichts. Eine Version für die Nodes signierst du auf dieser Seite mit deinem eigenen Schlüssel; eine Version des Hubs wird erst geprüft und dann ausgerollt. Jeder dieser Schritte ist dein Klick. Die Seite arbeitet nur, wenn Releases auf dem Hub eingerichtet sind."
+  },
+  "picture": {
+    "name": "build",
+    "shows": {
+      "en": "A finished build with its changes and files, ready to be signed.",
+      "de": "Ein fertiger Build mit seinen Änderungen und Dateien, bereit zum Signieren."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Starting a build",
+        "de": "Einen Build starten"
+      },
+      "controls": [
+        {
+          "key": "releases.kind",
+          "label": {
+            "en": "What",
+            "de": "Was"
+          },
+          "en": "What is built: \"Node release\" is the program for your nodes, \"Hub image\" a new version of the hub.",
+          "de": "Was gebaut wird: „Node-Release“ ist das Programm für deine Nodes, „Hub-Image“ eine neue Version des Hubs."
+        },
+        {
+          "key": "releases.ref",
+          "label": {
+            "en": "Commit, branch or tag",
+            "de": "Commit, Branch oder Tag"
+          },
+          "en": "Which state of the code is built. \"main\" takes the newest state of the main branch; the build then shows the exact commit.",
+          "de": "Welcher Stand des Codes gebaut wird. „main“ nimmt den neuesten Stand des Hauptzweigs; am Build steht dann der genaue Commit."
+        },
+        {
+          "key": "releases.version",
+          "label": {
+            "en": "Version",
+            "de": "Version"
+          },
+          "en": "The version number of a node release, such as 0.3.0. A hub image has none, so the field is missing there.",
+          "de": "Die Versionsnummer eines Node-Release, zum Beispiel 0.3.0. Ein Hub-Image hat keine, deshalb fehlt das Feld dort."
+        },
+        {
+          "key": "releases.source",
+          "label": {
+            "en": "Code from",
+            "de": "Code aus"
+          },
+          "en": "Where the build node fetches the code: from the release repository or from a mirror of the development repository. The addresses are set on the build node.",
+          "de": "Woher der Build-Node den Code holt: aus dem Release-Repository oder aus einem Spiegel des Entwicklungs-Repositorys. Die Adressen sind auf dem Build-Node eingestellt."
+        },
+        {
+          "key": "releases.start",
+          "label": {
+            "en": "Start build",
+            "de": "Build starten"
+          },
+          "en": "Gives the build to the connected build node, one build at a time. Nothing is published by that. A hub image is also tested before it counts as built.",
+          "de": "Gibt den Build an den verbundenen Build-Node, immer nur einen auf einmal. Veröffentlicht wird dadurch nichts. Ein Hub-Image wird außerdem getestet, bevor es als gebaut gilt."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Signing and publishing a node release",
+        "de": "Ein Node-Release signieren und veröffentlichen"
+      },
+      "controls": [
+        {
+          "key": "releases.channel",
+          "label": {
+            "en": "Channel",
+            "de": "Kanal"
+          },
+          "en": "The update channel the version goes to. A node looks only at its own channel, normally \"stable\".",
+          "de": "Der Update-Kanal, in den die Version kommt. Ein Node sieht nur in seinem eigenen Kanal nach, normalerweise „stable“."
+        },
+        {
+          "key": "releases.prepare",
+          "label": {
+            "en": "Show what will be signed",
+            "de": "Zeigen, was signiert wird"
+          },
+          "en": "Shows the version, the commit, and the size and checksum of each file before you sign. Nothing is signed or published yet.",
+          "de": "Zeigt Version und Commit sowie Größe und Prüfsumme jeder Datei, bevor du signierst. Signiert oder veröffentlicht wird dabei noch nichts."
+        },
+        {
+          "key": "releases.keyFile",
+          "label": {
+            "en": "Key file",
+            "de": "Schlüsseldatei"
+          },
+          "en": "The file with your signing key. This page reads it and never sends it; the hub accepts only keys it knows.",
+          "de": "Die Datei mit deinem Signaturschlüssel. Sie wird nur auf dieser Seite gelesen und nie verschickt; der Hub nimmt nur Schlüssel an, die er kennt."
+        },
+        {
+          "key": "releases.iChecked",
+          "label": {
+            "en": "I checked the commit, the changes and the checksums.",
+            "de": "Ich habe Commit, Änderungen und Prüfsummen geprüft."
+          },
+          "en": "Has to be ticked before you can sign: you say that you looked at the commit, the changes and the checksums yourself.",
+          "de": "Muss angehakt sein, bevor du signieren kannst: Du bestätigst, dass du Commit, Änderungen und Prüfsummen selbst angesehen hast."
+        },
+        {
+          "key": "releases.signAndPublish",
+          "label": {
+            "en": "Sign and publish",
+            "de": "Signieren und veröffentlichen"
+          },
+          "en": "Signs the version on this page and puts it on the channel. No node updates by itself: you start that on the page of each node. This page cannot take it back.",
+          "de": "Signiert die Version auf dieser Seite und stellt sie in den Kanal. Kein Node aktualisiert sich von selbst: Das startest du auf der Seite jedes Nodes. Zurücknehmen lässt es sich hier nicht."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Rolling out the hub",
+        "de": "Den Hub ausrollen"
+      },
+      "controls": [
+        {
+          "key": "releases.rolloutCheck",
+          "label": {
+            "en": "Check only (dry run)",
+            "de": "Nur prüfen (Probelauf)"
+          },
+          "en": "Checks on the machine of the hub whether this image could be rolled out, and changes nothing there. \"Roll out\" needs one passed check of the same image.",
+          "de": "Prüft auf dem Rechner des Hubs, ob sich dieses Image ausrollen ließe, und ändert dort nichts. „Ausrollen“ geht erst, wenn eine Prüfung desselben Images bestanden ist."
+        },
+        {
+          "key": "releases.rolloutConfirm",
+          "label": {
+            "en": "I want the production hub to run this image.",
+            "de": "Ich will, dass der produktive Hub dieses Image startet."
+          },
+          "en": "Has to be ticked for every roll-out, because it replaces the hub everybody is using.",
+          "de": "Muss für jedes Ausrollen angehakt sein, weil es den Hub ersetzt, den gerade alle benutzen."
+        },
+        {
+          "key": "releases.rolloutGo",
+          "label": {
+            "en": "Roll out",
+            "de": "Ausrollen"
+          },
+          "en": "Saves the database and replaces the running hub with this image. If the hub then does not answer, the old version returns; if the database was already changed, the hub stays stopped instead.",
+          "de": "Sichert die Datenbank und ersetzt den laufenden Hub durch dieses Image. Antwortet der Hub danach nicht, kommt die alte Version zurück; wurde die Datenbank schon umgestellt, bleibt er stattdessen gestoppt."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "releases.states.building": "obvious",
+    "releases.states.built": "obvious",
+    "releases.states.failed": "obvious",
+    "releases.states.published": "obvious",
+    "releases.states.requested": "obvious",
+    "releases.kinds.hub_image": "obvious",
+    "releases.kinds.node_release": "obvious"
+  }
+}
