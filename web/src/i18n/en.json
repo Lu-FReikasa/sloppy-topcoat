@@ -2853,6 +2853,8 @@
     },
     "archive": "Archive",
     "archived": "This is archived.",
+    "unarchive": "Take out of the archive",
+    "unarchived": "No longer archived.",
     "scope": "Grants for the agent",
     "scopeHelp": "What the case agent may do in this case. Anything not set is not allowed.",
     "scopeNever": "Never allowed: pushing, merging, applying updates, deploying, deleting.",
@@ -3027,7 +3029,7 @@
     "complete": "Mark done",
     "runNode": "Start",
     "runBatch": "Approve batch",
-    "runBatchConfirm": "Run these {{count}} tasks one after another? Each one runs only while its result fits its form; the first that does not fit stops the batch.\n\n{{titles}}",
+    "runBatchConfirm": "Run these {{count}} tasks? They run side by side, as many as the nodes have room for. A task whose result does not fit its form is set to \"Blocked\"; only the tasks that wait for it are held back.\n\n{{titles}}",
     "runBatchStopped": "Batch stopped: {{reason}}",
     "batchStop": "Stop batch",
     "completed": "Marked as done.",
@@ -3144,6 +3146,7 @@
     "actors": {
       "person": "Person",
       "agent": "Agent",
+      "app": "Application",
       "system": "System"
     },
     "verifyChain": "Check the history",
