@@ -119,7 +119,17 @@ _QUANT = re.compile(
     r"mxfp4|fp16|bf16|f16|q8_0))(?![a-z0-9])",
     re.I,
 )
+# the same quantisation as a part of a file name, with what separates it from the rest; ``QAT`` says
+# how the quantised file was trained and goes with it
+_QUANT_PART = re.compile(rf"[-_.](?:qat[-_.])?{_QUANT.pattern}", re.I)
 _MOE_ARCH = ("moe", "gpt-oss", "mixtral", "deepseek2")
+
+
+def family(name: str) -> str:
+    """The model a file is one quantisation of (D143): the name without the quantisation, in small
+    letters. ``Qwen3-30B-A3B-Q4_K_M`` and ``qwen3-30b-a3b-UD-IQ4_XS`` are one family; another size
+    or another version is another one. (``model_profiles.family_of`` is wider: every Qwen3.)"""
+    return _QUANT_PART.sub("", name.strip()).lower()
 
 
 def tags(name: str, gguf: Mapping[str, Any] | None = None, kinds: Sequence[str] = ()) -> list[str]:

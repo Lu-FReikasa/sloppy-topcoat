@@ -55,10 +55,15 @@ system rows, `check` and `background`. A row may be left empty:
 | nodes | all nodes |
 | wait | 30 s; `check` and `background` do not wait |
 
-Two special values exist:
+Three special values exist:
 
 * **`same_as_answer`** in a model list (check, background): the model that wrote the answer. It is the
   default of both system rows, and it is what makes a one-model setup work.
+* **`family:<name>`** in a model list (D143, step S2): every quantisation of that model, so a node that holds
+  another file of it serves the row too. The family is the file name without the quantisation
+  (`family:qwen3-30b-a3b` for `Qwen3-30B-A3B-Q4_K_M`). A plain name stays one exact file. The nodes keep the order
+  of the row; of several files on one node the loaded one comes first, then the one measured fastest, then the
+  smallest. The page offers the families under "add".
 * **`all`** in a node list: every other node, after the ones named before it.
 
 What a person picks in a conversation (`model` or `model@node`) wins over the table. Requests through

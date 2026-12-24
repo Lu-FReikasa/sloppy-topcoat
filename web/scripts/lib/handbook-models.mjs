@@ -31,10 +31,11 @@ const POOLS = {
   default_model: BIG,
 };
 
+const families = (...models) => models.map((m) => `family:${m.replace(/-(q\d|iq\d|mxfp4|f16).*$/i, "").toLowerCase()}`).sort();
 const NODES = [
-  { id: uuid(1), name: "node-amd", state: "available", connected: true, kind: "compute", loaded: [BIG], models: [SMALL, BIG] },
-  { id: uuid(2), name: "node-nvidia", state: "available", connected: true, kind: "compute", loaded: [EMBED, SMALL], models: [EMBED, SMALL] },
-  { id: uuid(3), name: "tools-docker", state: "available", connected: true, kind: "tools", loaded: [], models: [] },
+  { id: uuid(1), name: "node-amd", state: "available", connected: true, kind: "compute", loaded: [BIG], models: [SMALL, BIG], families: families(SMALL, BIG) },
+  { id: uuid(2), name: "node-nvidia", state: "available", connected: true, kind: "compute", loaded: [EMBED, SMALL], models: [EMBED, SMALL], families: families(EMBED, SMALL) },
+  { id: uuid(3), name: "tools-docker", state: "available", connected: true, kind: "tools", loaded: [], models: [], families: [] },
 ];
 
 const KEYS = ["chat", "research", "dev", "admin", "project", "voice", "check", "background", "api", "embed"];

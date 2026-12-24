@@ -22,6 +22,8 @@ const TASKS: BackgroundTask[] = ["digest", "care", "consolidate"];
 /** The values of a row that stand for something instead of a name (D85). */
 const SAME_AS_ANSWER = "same_as_answer";
 const ALL_NODES = "all";
+/** The mark of a model that stands for every quantisation of it (D143). */
+const FAMILY = "family:";
 
 type Rows = Record<string, ApplicationRow>;
 
@@ -42,7 +44,7 @@ export function cleanRows(rows: Rows): Rows {
  *  names, so this is the only place that can say it. */
 export function problemsOf(
   row: ApplicationRow,
-  nodes: { name: string; kind: string; models: string[] }[],
+  nodes: { name: string; kind: string; models: string[]; families: string[] }[],
 ): string[] {
   const models = (row.models ?? []).filter((m) => m !== SAME_AS_ANSWER);
   if (models.length === 0) return [];
@@ -52,7 +54,9 @@ export function problemsOf(
     named.length === 0 || (row.nodes ?? []).includes(ALL_NODES)
       ? compute
       : compute.filter((n) => named.includes(n.name));
-  return models.filter((m) => !allowed.some((n) => n.models.includes(m)));
+  return models.filter(
+    (m) => !allowed.some((n) => n.models.includes(m) || n.families.includes(m)),
+  );
 }
 
 interface ListProps {
@@ -64,6 +68,8 @@ interface ListProps {
   /** a model can be typed, a node can only be picked */
   free?: boolean;
   suggestions?: string[];
+  /** how an entry reads that is not among the options any more */
+  nameOf?: (value: string) => string;
   idPrefix: string;
   onChange: (next: string[]) => void;
 }
@@ -75,13 +81,14 @@ function NameList({
   options,
   free,
   suggestions,
+  nameOf = (value) => value,
   idPrefix,
   onChange,
 }: ListProps) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState("");
   const label = (value: string) =>
-    options.find((o) => o.value === value)?.label ?? value;
+    options.find((o) => o.value === value)?.label ?? nameOf(value);
   const move = (i: number, by: -1 | 1) => {
     const j = i + by;
     if (j < 0 || j >= items.length) return;
@@ -244,6 +251,11 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
     setDraft({ ...rows, [key]: { ...(rows[key] ?? {}), ...patch } });
   const compute = view.nodes.filter((n) => n.kind === "compute");
   const modelNames = [...new Set(compute.flatMap((n) => n.models))].sort();
+  const modelName = (m: string) =>
+    m.startsWith(FAMILY)
+      ? t("scheduling.family", { model: m.slice(FAMILY.length) })
+      : m;
+  const families = [...new Set(compute.flatMap((n) => n.families))].sort();
   const nodeOptions = [
     ...compute.map((n) => ({ value: n.name, label: n.name })),
     { value: ALL_NODES, label: t("scheduling.allNodes") },
@@ -307,7 +319,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
             {preview && preview.model && (
               <p className="small" data-testid={`row-${key}-now`}>
                 {t("scheduling.rowNow", {
-                  model: preview.model,
+                  model: modelName(preview.model),
                   node: preview.node ?? t("scheduling.anyNode"),
                 })}{" "}
                 <span className="muted">({reasonText(preview)})</span>
@@ -318,7 +330,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
             )}
             {problems.map((m) => (
               <p className="warn-text small" role="status" key={m}>
-                {t("scheduling.warnModel", { model: m })}
+                {t("scheduling.warnModel", { model: modelName(m) })}
               </p>
             ))}
             <label>
@@ -347,16 +359,18 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
                 <NameList
                   name={t("scheduling.modelsName", { row: name })}
                   items={row.models ?? []}
-                  options={
-                    followsAnswer
+                  options={[
+                    ...(followsAnswer
                       ? [
                           {
                             value: SAME_AS_ANSWER,
                             label: t("scheduling.sameAsAnswer"),
                           },
                         ]
-                      : []
-                  }
+                      : []),
+                    ...families.map((f) => ({ value: f, label: modelName(f) })),
+                  ]}
+                  nameOf={modelName}
                   free
                   suggestions={modelNames}
                   idPrefix={`row-${key}-models`}

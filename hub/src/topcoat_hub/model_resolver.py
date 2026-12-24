@@ -30,7 +30,15 @@ from typing import TYPE_CHECKING, Any
 from topcoat_hub import model_facts, node_chain
 from topcoat_hub.gateway import GatewayError, may_wake
 from topcoat_hub.job_log import job_context
-from topcoat_hub.node_policy import ALL_NODES, AUTO, ROLES, SAME_AS_ANSWER, AppRow, Entry
+from topcoat_hub.node_policy import (
+    ALL_NODES,
+    AUTO,
+    FAMILY,
+    ROLES,
+    SAME_AS_ANSWER,
+    AppRow,
+    Entry,
+)
 
 if TYPE_CHECKING:
     from topcoat_hub.gateway import Gateway
@@ -217,7 +225,8 @@ class ModelResolver:
     async def _row_entries(self, key: str, row: AppRow, same_as: str | None) -> list[Entry]:
         """The row as ``(node, model)`` entries, the best model first: for each model, each node.
         No model means ``auto`` on every node, no node all nodes; ``same_as_answer`` is the model
-        of the answer (left out where nobody told it)."""
+        of the answer (left out where nobody told it). A family stands for its files on each node
+        (:meth:`_family_entries`)."""
         nodes = [n for n in row.nodes if n != ALL_NODES]
         if not nodes or ALL_NODES in row.nodes:
             # the nodes the row does not name come in the configured order, then by name
@@ -233,7 +242,37 @@ class ModelResolver:
                     model = model.partition("@")[0]
             if model and model not in models:
                 models.append(model)
-        return [(n, m) for m in models for n in nodes]
+        out: list[Entry] = []
+        for model in models:
+            if model.startswith(FAMILY):
+                out += await self._family_entries(model, nodes)
+            else:
+                out += [(n, model) for n in nodes]
+        return list(dict.fromkeys(out))
+
+    async def _family_entries(self, wanted: str, nodes: list[str]) -> list[Entry]:
+        """The quantisations of a family (D143) on each of ``nodes``, in the order of the nodes; of
+        several on one node the loaded one first, then the one measured fastest there, then the
+        smallest, which is the likeliest to fit. When no node has any, the family itself stands in
+        the list, so the refusal names what is missing instead of another model answering unasked,
+        as with a file nobody has."""
+        views = {v.name: v for v in await self.gateway.node_views()}
+        out: list[Entry] = []
+        for node in nodes:
+            view = views.get(node)
+            if view is None:
+                continue
+            files = [m for m in view.models if FAMILY + model_facts.family(m) == wanted]
+            files.sort(
+                key=lambda m: (
+                    not view.models[m],
+                    -(view.speeds.get(m) or 0.0),
+                    view.sizes_mb.get(m) or float("inf"),
+                    m,
+                )
+            )
+            out += [(node, m) for m in files]
+        return out or [(n, wanted) for n in nodes]
 
     async def _stored(
         self, role: str, application: str | None, same_as: str | None = None

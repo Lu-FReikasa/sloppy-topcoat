@@ -266,3 +266,26 @@ def test_a_stored_waiting_time_is_dropped_not_refused() -> None:
     assert rows["research"] == AppRow(None, ("big",), ())
     assert "chat" not in rows  # nothing else in the row: no row
     assert "wait_seconds" not in rows["research"].to_json()
+
+
+def test_a_row_may_name_a_family_and_the_page_learns_the_families(
+    client: TestClient, world: dict[str, FakeNode]
+) -> None:
+    r = put_table(client, {"background": {"models": ["family:Small"], "nodes": ["node-laptop"]}})
+    assert r.status_code == 200, r.text
+    assert r.json()["rows"]["background"]["models"] == ["family:small"]
+    got = resolve(client, "background")
+    assert (got.node, got.model) == ("node-laptop", "small")
+    # background work asks for the file the choice found, never for the family's own name
+    assert client.app.state.gateway.background_model("small", None) == "small"
+    nodes = client.get("/api/scheduling", headers=AUTH).json()["nodes"]
+    laptop = next(n for n in nodes if n["name"] == "node-laptop")
+    assert "family:small" in laptop["families"]
+
+
+def test_a_family_no_node_has_is_refused_by_its_name(
+    client: TestClient, world: dict[str, FakeNode]
+) -> None:
+    put_table(client, {"dev": {"models": ["family:gone"], "nodes": ["node-laptop"]}})
+    got = resolve(client, "answer", application="dev")
+    assert (got.node, got.model) == ("node-laptop", "family:gone")
