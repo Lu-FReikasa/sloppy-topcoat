@@ -1185,8 +1185,8 @@ const minMoECacheMB = 512
 
 // capMoECache shrinks --moe-cache-mib to what the card has left. The configured size fits an empty
 // card; with another model beside it llama-server can run out of memory at its first request. What
-// the model itself needs is known from its last load, so only the first load after a start of the
-// node uses the configured size unchecked.
+// the model itself needs is known from the log of its last load. Without that figure (the first load
+// after a start of the node, or a log without buffer sizes) the configured size is used unchecked.
 //
 // UNVERIFIED on real hardware.
 func (l *LlamaServer) capMoECache(ctx context.Context, name string, args []string) []string {

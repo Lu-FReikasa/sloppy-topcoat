@@ -1657,6 +1657,19 @@ func TestTheExpertCacheFitsWhatTheCardHasLeft(t *testing.T) {
 	if args[3] != "4000" {
 		t.Error("the caller's arguments were changed")
 	}
+
+	// the floor is for a shrunk cache only: a small one somebody configured stays where it fits
+	small := []string{"--moe-cache-mib", "300"}
+	for used, want := range map[int64]string{4388: "--moe-cache-mib 300", 4389: ""} {
+		l, _ := newTestServer(t, "vulkan", &fakeStarter{}, func(o *LlamaServerOptions) {
+			o.GPU = card(used)
+			o.ModelBackends = map[string]ModelBackend{"m": {MoECacheMiB: 300}}
+		})
+		l.vramMB = map[string]int64{"m": 2800}
+		if got := strings.Join(l.capMoECache(context.Background(), "m", small), " "); got != want {
+			t.Errorf("a configured 300 with %d MB used: %q, want %q", used, got, want)
+		}
+	}
 }
 
 // Loads through the runner: the model's own need is read from the log of its last load, which does
