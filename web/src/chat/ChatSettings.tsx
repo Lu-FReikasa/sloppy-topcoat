@@ -188,19 +188,26 @@ interface ChatDraft {
   temperature?: string;
 }
 
+/** The fields of a draft that differ from `from`; the others follow what is stored again. */
+function editedOnly(draft: ChatDraft, from: ChatDraft): ChatDraft {
+  return Object.fromEntries(
+    Object.entries(draft).filter(([field, value]) => value !== from[field as keyof ChatDraft]),
+  );
+}
+
 function ChatSection({ api, settings, onSaved }: SectionState) {
   const { t } = useTranslation();
   const saved = settings.user;
   // only what was edited here: the other fields follow what is stored, also when it changes elsewhere
   const [draft, setDraft] = useState<ChatDraft>({});
-  const { address, quality, internet, prompt, temperature } = {
+  const stored: Required<ChatDraft> = {
     address: saved.address,
     quality: saved.quality ?? "balanced",
     internet: saved.internet ?? true,
     prompt: saved.system_prompt ?? "",
     temperature: saved.temperature === null ? "" : String(saved.temperature),
-    ...draft,
   };
+  const { address, quality, internet, prompt, temperature } = { ...stored, ...draft };
   const { error, justSaved, run, edited } = useSave(onSaved);
 
   const temperatureValue =
@@ -220,13 +227,13 @@ function ChatSection({ api, settings, onSaved }: SectionState) {
   };
   const change = (edit: ChatDraft) => {
     edited();
-    setDraft((d) => ({ ...d, ...edit }));
+    setDraft((d) => editedOnly({ ...d, ...edit }, stored)); // set back by hand: not edited
   };
   const save = async () => {
-    const stored = await savePersonal(api, changes);
-    setDraft((d) => (d === draft ? {} : d)); // what was typed meanwhile stays
+    const now = await savePersonal(api, changes);
+    setDraft((d) => editedOnly(d, draft)); // only what was typed meanwhile stays
     announceInstructionsChange(); // the persona "Your own text" follows the system prompt
-    return stored;
+    return now;
   };
 
   return (
@@ -312,7 +319,8 @@ function ChatSection({ api, settings, onSaved }: SectionState) {
 function MemorySection({ api, settings, onSaved }: SectionState) {
   const { t } = useTranslation();
   const saved = settings.user;
-  const [enabled, setEnabled] = useState(saved.memory_enabled);
+  const [draft, setDraft] = useState<boolean | null>(null); // null = as it is stored
+  const enabled = draft ?? saved.memory_enabled;
   const { error, justSaved, run, edited } = useSave(onSaved);
   return (
     <SettingsSection
@@ -325,7 +333,11 @@ function MemorySection({ api, settings, onSaved }: SectionState) {
       justSaved={justSaved}
       error={error}
       onSave={() =>
-        void run(() => savePersonal(api, { memory_enabled: enabled }))
+        void run(async () => {
+          const now = await savePersonal(api, { memory_enabled: enabled });
+          setDraft((d) => (d === enabled ? null : d));
+          return now;
+        })
       }
     >
       <label className="check">
@@ -334,7 +346,7 @@ function MemorySection({ api, settings, onSaved }: SectionState) {
           checked={enabled}
           onChange={(e) => {
             edited();
-            setEnabled(e.target.checked);
+            setDraft(e.target.checked === saved.memory_enabled ? null : e.target.checked);
           }}
         />
         <span>{t("settings.memory")}</span>

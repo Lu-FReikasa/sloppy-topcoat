@@ -417,6 +417,9 @@ def test_the_old_system_prompt_setting_is_the_personal_persona_eigener_text(
         json={"system_prompt": "Mein Passwort ist Sommer2024xyz"},
     )
     assert r.status_code == 422
+    # and nothing of it is kept, or every later save of any setting would be refused as well
+    user = client.get("/api/chat/settings", headers=AUTH).json()["user"]
+    assert user["system_prompt"] is None
 
 
 def test_the_own_text_edited_as_a_persona_is_the_system_prompt_too(
@@ -436,6 +439,10 @@ def test_the_own_text_edited_as_a_persona_is_the_system_prompt_too(
     assert stored()["system_prompt"] == "Antworte kurz."
     save(memory_enabled=False)  # another setting does not bring the old text back
     assert library(client)["own"][0]["components"] == edited["components"]
+    # it stays one text: blocks would leave the system prompt empty
+    blocks = {"components": {"role": {"de": "Du bist ein Butler."}}}
+    assert client.put(f"/api/personas/{mine['id']}", headers=AUTH, json=blocks).status_code == 422
+    assert stored()["system_prompt"] == "Antworte kurz."
     # nor does it choose the persona again once the person chose none
     client.put("/api/personas/default", headers=AUTH, json={"persona_id": None})
     save(memory_enabled=True)

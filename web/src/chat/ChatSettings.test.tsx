@@ -306,4 +306,23 @@ describe("ChatSettings", () => {
     await waitFor(() => expect(puts(mock)).toHaveLength(2));
     expect(state.user).toMatchObject({ system_prompt: "Edited as a persona.", temperature: 0.7 });
   });
+
+  it("follows what is stored again once a field is set back by hand", async () => {
+    const { mock, state } = server();
+    show(mock);
+    const chat = await screen.findByTestId("settings-chat");
+    const quality = within(chat).getByLabelText<HTMLSelectElement>("Qualität deiner Chats");
+    const memory = screen.getByLabelText<HTMLInputElement>("Der Assistent führt Notizen über mich");
+    const [was, notes] = [quality.value, memory.checked];
+    fireEvent.change(quality, { target: { value: "fast" } });
+    fireEvent.change(quality, { target: { value: was } });
+    fireEvent.click(memory);
+    fireEvent.click(memory);
+    state.user = { ...state.user, quality: "thorough", memory_enabled: !notes };
+    act(() => announceInstructionsChange());
+    await waitFor(() => expect(quality.value).toBe("thorough"));
+    expect(memory.checked).toBe(!notes);
+    for (const button of screen.getAllByRole<HTMLButtonElement>("button", { name: "Speichern" }))
+      expect(button.disabled).toBe(true);
+  });
 });
