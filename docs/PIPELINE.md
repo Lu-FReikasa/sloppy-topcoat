@@ -20,7 +20,8 @@ Nothing in the pipeline writes code into a repository by itself: every change is
 
 Every issue program, and each program it is made of, starts for an administrator only. The hub asks for the right on
 each start with the role the person has at that moment (`project_runs.check_program`): a click, an iteration, a batch
-and each run it starts later, a next draft. The page shows other people the issue, its plan and its fixes, without the
+and each run it starts later, a next draft. The steps around the programs follow the same rule (`auth.admin_user`): the
+person's own plan, the check and the filing of a brief, splitting a large task and one step of its run. The page shows other people the issue, its plan and its fixes, without the
 buttons that start a run.
 
 `POST /api/project/nodes/{id}/iterate` starts a run (body: feedback, `model`, `program`); it answers `{"task", "run"}`.

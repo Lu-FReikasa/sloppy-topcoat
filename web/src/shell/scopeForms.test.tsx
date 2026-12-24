@@ -132,7 +132,7 @@ const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: Shadow
       giveWorkshopScope: vi.fn(async () => ({})),
     };
     return {
-      ui: <SubtaskView api={api as unknown as ApiClient} nodeId="lt" />,
+      ui: <SubtaskView api={api as unknown as ApiClient} nodeId="lt" isAdmin />,
       words: "Not covered: merge",
       click: (r) => fireEvent.click(button(r, "Give the workshop scope")),
       call: api.giveWorkshopScope,
