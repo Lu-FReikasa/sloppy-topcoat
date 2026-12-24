@@ -1050,7 +1050,7 @@
             "en": "Split into sub-tasks",
             "de": "In Teilaufgaben zerlegen"
           },
-          "en": "Lets a model split the task into at most eight sub-tasks. They wait under \"Change sets\", unless the case's grants allow splitting freely. A task that already has results or entries is refused. For admins.",
+          "en": "Lets a model split the task into at most eight sub-tasks. They wait under \"Change sets\", unless the case's grants allow it freely. A task that already has results or entries is refused. For admins.",
           "de": "Lässt ein Modell die Aufgabe in höchstens acht Teilaufgaben zerlegen. Sie warten unter „Änderungssätze“ auf dein Ja, außer die Freigaben der Akte erlauben das Zerlegen frei. Hat die Aufgabe schon Ergebnisse oder Einträge unter sich, lehnt der Hub ab. Für Admins."
         },
         {
