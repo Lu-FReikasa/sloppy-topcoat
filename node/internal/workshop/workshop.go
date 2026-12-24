@@ -100,6 +100,10 @@ type Workshop struct {
 	runsMu sync.Mutex
 	runs   map[string]*testRun
 
+	// steps that take minutes (longsteps.go), in memory like the test runs
+	stepsMu sync.Mutex
+	steps   map[string]*longStep
+
 	// the one browser session of this node (E6-02)
 	browserMu sync.Mutex
 	browser   *openBrowser
@@ -125,11 +129,15 @@ func New(o Options) (*Workshop, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	w := &Workshop{o: o, dir: o.Dir, home: filepath.Join(o.Dir, ".home"), locks: map[string]*sync.Mutex{}, bg: context.Background(), runs: map[string]*testRun{}}
+	w := &Workshop{o: o, dir: o.Dir, home: filepath.Join(o.Dir, ".home"), locks: map[string]*sync.Mutex{}, bg: context.Background(), runs: map[string]*testRun{}, steps: map[string]*longStep{}}
 	for _, d := range []string{w.dir, w.home} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return nil, fmt.Errorf("workshop: %w", err)
 		}
+	}
+	// what a clone left that was cut off by the end of the node
+	if err := os.RemoveAll(filepath.Join(w.dir, clonesDir)); err != nil {
+		return nil, fmt.Errorf("workshop: %w", err)
 	}
 	if o.NodeID != "" {
 		var err error

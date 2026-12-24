@@ -131,6 +131,55 @@ describe("DevWorkshop", () => {
     expect(cancel?.body).toEqual({ input: { repo: "app", job_id: JOB } });
   });
 
+  it("keeps asking for a build that goes on after its call", async () => {
+    let done = false;
+    const mock = mockFetch({
+      "GET /api/dev/repos": { repos: [repo({})], modes: [], templates: [] },
+      "POST /api/nodes/n1/capabilities/repo.build_node": () =>
+        jsonResponse({
+          ok: true,
+          output: done
+            ? { built: true, folder: "out/app/1", artefacts: [] }
+            : { running: true, job_id: JOB, elapsed_ms: 12000, log: "go build" },
+        }),
+    });
+    render(<DevWorkshop api={api(mock)} nodes={[NODE]} />);
+    fireEvent.change(await screen.findByLabelText("Version"), {
+      target: { value: "1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Node bauen" }));
+    expect(await screen.findByText(/seit 12 s gebaut/)).toBeTruthy();
+    expect(screen.getByText("go build")).toBeTruthy();
+    // not over yet: neither done nor failed is said
+    expect(screen.queryByText(/^Gebaut/)).toBeNull();
+    done = true;
+    expect(await screen.findByText(/^Gebaut/)).toBeTruthy();
+    const builds = mock.calls.filter((c) => c.url.endsWith("/repo.build_node"));
+    expect(builds[0]?.body).toEqual({
+      input: { repo: "app", version: "1", wait_seconds: 10 },
+    });
+    expect(builds.at(-1)?.body).toEqual({
+      input: { repo: "app", version: "1", wait_seconds: 10, job_id: JOB },
+    });
+  });
+
+  it("makes the plain call to a node that does not know how to wait", async () => {
+    const mock = mockFetch({
+      "GET /api/dev/repos": { repos: [repo({})], modes: [], templates: [] },
+      "POST /api/nodes/n1/capabilities/repo.sync": (init: RequestInit | undefined) =>
+        String(init?.body).includes("wait_seconds")
+          ? jsonResponse(
+              { detail: { code: "invalid_input", message: "takes only: repo" } },
+              422,
+            )
+          : jsonResponse({ ok: true, output: { head: "abc123" } }),
+    });
+    render(<DevWorkshop api={api(mock)} nodes={[NODE]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Abrufen" }));
+    expect(await screen.findByText(/abc123/)).toBeTruthy();
+    expect(mock.calls.at(-1)?.body).toEqual({ input: { repo: "app" } });
+  });
+
   it("builds with a version and says the files are unsigned; a read-only repository has no change buttons", async () => {
     const mock = mockFetch({
       "GET /api/dev/repos": {
@@ -163,7 +212,7 @@ describe("DevWorkshop", () => {
     expect(screen.getByText(/Unsigniert: Dateien/)).toBeTruthy();
     const call = mock.calls.find((c) => c.url.endsWith("/repo.build_node"));
     expect(call?.body).toEqual({
-      input: { repo: "app", version: "0.1.6-dev1" },
+      input: { repo: "app", version: "0.1.6-dev1", wait_seconds: 10 },
     });
   });
 

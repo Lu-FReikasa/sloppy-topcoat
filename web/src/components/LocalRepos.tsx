@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import type { DevBranch, DevRepo, DevRepoList } from "../types";
@@ -471,21 +471,34 @@ export function CloneLocal({ api, repo, list, onCloned, onError }: CloneProps) {
   const [name, setName] = useState(`${repo.name}-local`);
   const [node, setNode] = useState("");
   const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
+  /** A large repository takes minutes: the hub answers that the clone goes on, and the same
+   *  request again waits for it. The clone is made to the end also when the page is left. */
   async function clone(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
+    const body = {
+      name: name.trim(),
+      ...(node ? { node_id: node } : {}),
+    };
     try {
-      await api.cloneLocalRepo(repo.id, {
-        name: name.trim(),
-        ...(node ? { node_id: node } : {}),
-      });
+      while ("running" in (await api.cloneLocalRepo(repo.id, body))) {
+        if (!alive.current) return;
+      }
+      if (!alive.current) return;
       setOpen(false);
       onCloned();
     } catch (err) {
-      onError(err);
+      if (alive.current) onError(err);
     } finally {
-      setBusy(false);
+      if (alive.current) setBusy(false);
     }
   }
 
@@ -504,12 +517,14 @@ export function CloneLocal({ api, repo, list, onCloned, onError }: CloneProps) {
           type="text"
           value={name}
           maxLength={63}
+          disabled={busy}
           onChange={(e) => setName(e.target.value)}
         />
       </label>{" "}
       {nodes.length > 1 && (
         <select
           aria-label={t("repos.node")}
+          disabled={busy}
           value={node}
           onChange={(e) => setNode(e.target.value)}
         >
@@ -528,9 +543,14 @@ export function CloneLocal({ api, repo, list, onCloned, onError }: CloneProps) {
       >
         {t("repos.clone")}
       </button>{" "}
-      <button type="button" onClick={() => setOpen(false)}>
+      <button type="button" disabled={busy} onClick={() => setOpen(false)}>
         {t("repos.cancel")}
       </button>
+      {busy && (
+        <p className="muted small" role="status">
+          {t("repos.cloning")}
+        </p>
+      )}
     </form>
   );
 }

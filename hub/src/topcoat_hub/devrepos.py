@@ -13,7 +13,9 @@ Rows are per person (D8) and every query is scoped by ``user_id``. The token is 
 (:mod:`topcoat_hub.secretbox`) and is never returned.
 """
 
+import asyncio
 import re
+import time
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -26,9 +28,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub import screen_reads
 from topcoat_hub.config import Settings
 from topcoat_hub.github_access import GitHubError, GitHubReader
-from topcoat_hub.models import DevRepo, DevWorktree, Node
+from topcoat_hub.models import DevRepo, DevWorktree, Node, NodeInventory
 from topcoat_hub.secretbox import SecretBox, SecretError
-from topcoat_hub.tools import ToolError
+from topcoat_hub.tools import ToolError, offered
 
 MODES = ("read", "test-branch")
 KINDS = ("external", "local")
@@ -58,6 +60,36 @@ _URL = re.compile(
     r"^(?:https://github\.com/|git@github\.com:)?"
     r"(?P<owner>[A-Za-z0-9_.-]{1,100})/(?P<repo>[A-Za-z0-9_.-]{1,100}?)(?:\.git)?/?$"
 )
+
+
+# A local clone may take minutes. It runs in a task of the hub, so it ends well when nobody waits:
+# one request waits CLONE_ANSWER_S and is then told to ask again; the node is asked in steps of
+# CLONE_STEP_S. A result nobody asked for is forgotten after CLONE_KEEP_S (the saved repository
+# stays, of course). The node ends a clone after 15 minutes.
+CLONE_ANSWER_S = 10.0
+CLONE_STEP_S = 15
+CLONE_KEEP_S = 60.0
+CLONE_MAX_S = 20 * 60.0
+CLONE_RETRY_S = 5.0
+CLONE_RETRIES = 6
+
+
+class CloneRun:
+    """A clone on its way, by the person and the name it gets."""
+
+    def __init__(self, source: uuid.UUID, task: "asyncio.Task[DevRepo]") -> None:
+        self.source = source
+        self.task = task
+        self.ended: float | None = None
+        task.add_done_callback(self._end)
+
+    def _end(self, task: "asyncio.Task[DevRepo]") -> None:
+        self.ended = time.monotonic()
+        if not task.cancelled():
+            task.exception()  # looked at: a failure nobody waits for is no "never retrieved"
+
+    def stale(self) -> bool:
+        return self.ended is not None and time.monotonic() - self.ended > CLONE_KEEP_S
 
 
 class RepoError(Exception):
@@ -140,6 +172,8 @@ class DevRepoStore:
         self.settings = settings
         # the tool service (set at start): the person's steps on local repositories run through it
         self.tools: Any = None
+        # local clones on their way (person, name)
+        self.clones: dict[tuple[uuid.UUID, str], CloneRun] = {}
 
     def reader(self, row: DevRepo) -> GitHubReader:
         try:
@@ -509,28 +543,49 @@ class DevRepoStore:
 
     async def clone_local(
         self, caller: Any, ref: str, *, name: str, node_id: uuid.UUID | None
-    ) -> DevRepo:
+    ) -> DevRepo | None:
         """A local clone of an external repository, for editing and testing in the workshop; the
-        external one stays its upstream (where it is published to)."""
+        external one stays its upstream (where it is published to). ``None``: it is still being
+        made; the same call again waits for it."""
         source = await self.find(caller.user_id, ref)
         if source is None:
             raise RepoError(404, "not_found", "unknown repository")
         if source.kind != "external":
             raise RepoError(409, "not_external", "only an external repository is cloned")
-        check_fields(name, "test-branch", source.test_template)
-        if await self._taken(caller.user_id, name):
-            raise RepoError(409, "name_taken", "a repository with this name exists")
-        node = await self.pick_node(node_id)
-        out = await self._manage(
-            caller, node.id, "workshop.clone", {"repo": name}, self._remote(source)
-        )
+        self.clones = {k: c for k, c in self.clones.items() if not c.stale()}
+        key = (caller.user_id, name)
+        run = self.clones.get(key)
+        if run is None:
+            check_fields(name, "test-branch", source.test_template)
+            if await self._taken(caller.user_id, name):
+                raise RepoError(409, "name_taken", "a repository with this name exists")
+            node = await self.pick_node(node_id)
+            run = self.clones.get(key)  # a second click may have started it while we looked
+            if run is None:
+                run = CloneRun(
+                    source.id, asyncio.create_task(self._clone(caller, source, name, node))
+                )
+                self.clones[key] = run
+        if run.source != source.id:
+            raise RepoError(409, "name_taken", "another clone is getting this name")
+        done, _ = await asyncio.wait({run.task}, timeout=CLONE_ANSWER_S)
+        if not done:
+            return None
+        if self.clones.get(key) is run:
+            del self.clones[key]
+        return run.task.result()
+
+    async def _clone(self, caller: Any, source: DevRepo, name: str, node: Node) -> DevRepo:
+        out = await self._clone_on_node(caller, source, name, node.id)
         await self.note_worktree(caller.user_id, node.id, name, screen_reads.repository_new)
+        # the external one may have been removed meanwhile: the clone is then a plain local one
+        upstream = await self.find(caller.user_id, str(source.id))
         return await self._save(
             DevRepo(
                 user_id=caller.user_id,
                 kind="local",
                 node_id=node.id,
-                upstream_id=source.id,
+                upstream_id=upstream.id if upstream is not None else None,
                 name=name,
                 full_name="",
                 default_branch=str(out.get("default_branch") or source.default_branch),
@@ -541,6 +596,48 @@ class DevRepoStore:
                 last_checked_at=datetime.now(UTC),
             )
         )
+
+    async def _clone_on_node(
+        self, caller: Any, source: DevRepo, name: str, node_id: uuid.UUID
+    ) -> dict[str, Any]:
+        """``workshop.clone`` until it is done. A node that knows ``wait_seconds`` answers
+        ``running`` with a job to ask for; an older one makes the clone within the one call."""
+        body: dict[str, Any] = {"repo": name}
+        async with self.sessionmaker() as db:
+            inventory = await db.get(NodeInventory, node_id)
+            info = offered(inventory.inventory if inventory else None).get("workshop.clone") or {}
+        if "wait_seconds" in ((info.get("input_schema") or {}).get("properties") or {}):
+            body["wait_seconds"] = CLONE_STEP_S
+        missed = 0
+        until = time.monotonic() + CLONE_MAX_S
+        while True:
+            try:
+                out = await self._manage(
+                    caller, node_id, "workshop.clone", body, self._remote(source)
+                )
+            except RepoError as exc:
+                # the clone goes on in the node while the connection is away for a moment
+                lost = exc.code in ("node_offline", "timeout", "busy") and "job_id" in body
+                if not lost or missed >= CLONE_RETRIES:
+                    raise
+                missed += 1
+                await asyncio.sleep(CLONE_RETRY_S)
+                continue
+            missed = 0
+            if out.get("running") is not True:
+                return out
+            if time.monotonic() > until:
+                raise RepoError(504, "timeout", "the clone did not end in time")
+            body["job_id"] = str(out.get("job_id") or "")
+
+    async def shutdown(self) -> None:
+        """Stop waiting for clones; the node makes them to the end. Asked for again within the
+        hour, such a clone is taken over instead of made twice."""
+        tasks = [c.task for c in self.clones.values()]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self.clones.clear()
 
     async def branches(self, caller: Any, ref: str) -> dict[str, Any]:
         """The branches of a local repository, as its dev node sees them (read-only).

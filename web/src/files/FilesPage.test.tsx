@@ -351,6 +351,29 @@ describe("FilesPage", () => {
     });
   });
 
+  it("fetches a repository for the first time, however long it takes", async () => {
+    let calls = 0;
+    const mock = mockFetch({
+      "GET /api/dev/repos": { repos: [REPO], modes: [], templates: [] },
+      "POST /api/nodes/n1/capabilities/repo.list": () =>
+        calls < 2
+          ? jsonResponse({ ok: false, error: { code: "invalid_args", message: 'repository "app" is not cloned yet: run repo.sync first' } })
+          : jsonResponse({ ok: true, output: { files: ["README.md"] } }),
+      "POST /api/nodes/n1/capabilities/repo.sync": () =>
+        jsonResponse({
+          ok: true,
+          output: ++calls < 2 ? { running: true, job_id: "a".repeat(24), elapsed_ms: 10 } : { head: "abc" },
+        }),
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<FilesPage api={api} nodes={[NODE]} refreshNodes={async () => true} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Abrufen" }));
+    const busy = await screen.findByRole<HTMLButtonElement>("button", { name: "Ruft ab …" });
+    expect(busy.disabled).toBe(true);
+    expect(await screen.findByText("README.md")).toBeTruthy();
+    expect(calls).toBe(2);
+  });
+
   it("asks the node of the local clone for an external repository, and says so", async () => {
     const external = { ...REPO, id: "x1", kind: "external", node_id: null, name: "far", mode: "read" };
     const clone = { ...REPO, id: "l1", node_id: "n1", name: "far-local", upstream_id: "x1" };

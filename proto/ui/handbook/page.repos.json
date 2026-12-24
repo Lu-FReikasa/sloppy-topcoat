@@ -218,8 +218,8 @@
             "en": "Clone",
             "de": "Klonen"
           },
-          "en": "Copies the repository with all its branches to the development node and connects the two. Name the external one to the assistant, and it works in the copy; with several copies, in the first by name.",
-          "de": "Kopiert das Repository mit allen Branches auf den Entwicklungs-Node und verbindet beide. Nennst du dem Assistenten das externe, arbeitet er in der Kopie; bei mehreren Kopien in der, die dem Namen nach die erste ist."
+          "en": "Copies the repository with all branches to the development node and connects the two; the assistant then works in the copy. A large one takes minutes and goes on if you leave the page.",
+          "de": "Kopiert das Repository mit allen Branches auf den Entwicklungs-Node und verbindet beide; der Assistent arbeitet dann in der Kopie. Ein großes braucht Minuten und läuft weiter, wenn du die Seite verlässt."
         },
         {
           "key": "repos.refresh",

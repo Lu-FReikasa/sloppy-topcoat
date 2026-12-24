@@ -6,7 +6,7 @@ anything else, all of them optional: a node of another version may write fewer o
 answer must not turn into an error. Those routes use ``response_model_exclude_unset``, so a field
 the node did not send stays absent."""
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import ConfigDict
 
@@ -29,6 +29,13 @@ class Repo(Answer):
     state: dict[str, Any] | None
     checked_at: str | None
     created_at: str | None
+
+
+class CloneRunning(Answer):
+    """A local clone that is still being made: the same request again waits for it."""
+
+    running: Literal[True]
+    name: str
 
 
 class ListedRepo(Repo):

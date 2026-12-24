@@ -7,10 +7,12 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from topcoat_hub import card_nonce
 from topcoat_hub.api.dev_repo_answers import (
+    CloneRunning,
     Repo,
     RepoList,
     WorkshopStep,
@@ -214,17 +216,22 @@ async def create_local(
     return view(row)
 
 
-@router.post("/{ref}/clone", status_code=201, response_model=Repo)
+@router.post(
+    "/{ref}/clone", status_code=201, response_model=Repo, responses={202: {"model": CloneRunning}}
+)
 async def clone_local(
     ref: str, body: CloneLocal, request: Request, user: CurrentUser = Depends(require_admin)
-) -> dict[str, Any]:
-    """A local clone of an external repository, to edit and test it in the workshop."""
+) -> Any:
+    """A local clone of an external repository, to edit and test it in the workshop. A large one
+    takes minutes: 202 says that it goes on, and the same request again waits for it."""
     try:
         row = await _store(request).clone_local(
             Caller.of(user), ref, name=body.name, node_id=body.node_id
         )
     except RepoError as exc:
         raise _fail(exc) from exc
+    if row is None:
+        return JSONResponse(CloneRunning(running=True, name=body.name).model_dump(), 202)
     return view(row)
 
 

@@ -4,6 +4,7 @@ assistant edits and tests it there). The person creates one, clones an external 
 branches, takes a branch into the default branch, publishes and pulls — each a click on the hub's
 page that runs on the node through ``workshop.manage``, which no assistant can reach."""
 
+import threading
 import uuid
 from typing import Any
 
@@ -16,6 +17,7 @@ from tests.fakenode import FakeNode, eventually, pair
 from tests.test_dev_workshop import DIFF, TOKEN, _schema, dev_inventory
 from tests.test_tools import set_config
 from tests.users import make_user
+from topcoat_hub import devrepos
 
 MANAGE = [
     (
@@ -412,6 +414,86 @@ def test_a_dev_node_is_paired_with_the_workshop_steps(client: TestClient) -> Non
     config = cfg.get("config") or cfg.get("desired_config") or {}
     assert "workshop.manage" in config["allowed_actions"]
     assert {"workshop.create", "repo.branches", "repo.commit"} <= set(config["capabilities"])
+
+
+def _slow_clone(node: FakeNode, runs: int) -> list[dict[str, Any]]:
+    """A node that knows ``wait_seconds``: it answers "running" so many times, then the clone."""
+    seen: list[dict[str, Any]] = []
+
+    def answer(i: dict[str, Any]) -> dict[str, Any]:
+        seen.append(i)
+        if len(seen) <= runs:
+            return {"repo": i["repo"], "running": True, "job_id": "a" * 24, "elapsed_ms": 10}
+        return {"repo": i["repo"], "default_branch": "trunk", "branches": 3}
+
+    node.capability_answers["workshop.clone"] = answer
+    return seen
+
+
+@pytest.fixture
+def slow_node(client: TestClient, connect, monkeypatch: pytest.MonkeyPatch):
+    integer = {"type": "integer"}
+    slow = _schema(["repo"], wait_seconds=integer, job_id={"type": "string"})
+    monkeypatch.setattr(
+        "tests.test_local_repos.MANAGE",
+        [(n, slow if n == "workshop.clone" else s) for n, s in MANAGE],
+    )
+    return dev_node(client, connect)
+
+
+def test_a_long_clone_is_asked_for_until_it_is_done(
+    client: TestClient, slow_node, external: str
+) -> None:
+    seen = _slow_clone(slow_node[1], 2)
+    r = client.post(f"/api/dev/repos/{external}/clone", headers=AUTH, json={"name": "app"})
+    assert r.status_code == 201 and r.json()["default_branch"] == "trunk", r.text
+    assert [i.get("job_id") for i in seen] == [None, "a" * 24, "a" * 24]
+    assert all(i["wait_seconds"] == devrepos.CLONE_STEP_S for i in seen)
+
+
+def test_a_clone_nobody_waits_for_is_saved_all_the_same(
+    client: TestClient, slow_node, external: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    node = slow_node[1]
+    go = threading.Event()
+
+    def answer(i: dict[str, Any]) -> dict[str, Any]:
+        go.wait(20)
+        return {"repo": i["repo"], "default_branch": "trunk", "branches": 3}
+
+    node.capability_answers["workshop.clone"] = answer
+    monkeypatch.setattr(devrepos, "CLONE_ANSWER_S", 0.2)
+    url = f"/api/dev/repos/{external}/clone"
+    for _ in range(2):  # the second request joins the first
+        r = client.post(url, headers=AUTH, json={"name": "app"})
+        assert r.status_code == 202 and r.json() == {"running": True, "name": "app"}, r.text
+    go.set()
+    eventually(lambda: _is("app" in repos(client)))
+    assert len(node.manage_calls) == 1
+    # whoever comes back for it gets the repository, not "exists already"
+    monkeypatch.setattr(devrepos, "CLONE_ANSWER_S", 10.0)
+    r = client.post(url, headers=AUTH, json={"name": "app"})
+    assert r.status_code == 201 and r.json()["id"] == repos(client)["app"]["id"]
+    assert client.post(url, headers=AUTH, json={"name": "app"}).status_code == 409
+
+
+def test_a_long_clone_outlives_a_lost_answer_and_reports_its_failure(
+    client: TestClient, slow_node, external: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(devrepos, "CLONE_RETRY_S", 0.01)
+    steps: list[dict[str, Any]] = [
+        {"running": True, "job_id": "b" * 24},
+        {"error": {"code": "timeout", "message": "late"}},
+        {"error": {"code": "capability_failed", "message": "clone failed: no such repository"}},
+    ]
+    slow_node[1].capability_answers["workshop.clone"] = lambda i: steps.pop(0)
+    r = client.post(f"/api/dev/repos/{external}/clone", headers=AUTH, json={"name": "app"})
+    assert r.status_code == 502 and "no such repository" in r.json()["detail"]["message"], r.text
+    assert steps == [] and "app" not in repos(client)
+
+
+def _is(ok: bool) -> None:
+    assert ok
 
 
 def test_a_push_is_read_on_the_node_the_repository_lives_on(client: TestClient, connect) -> None:
