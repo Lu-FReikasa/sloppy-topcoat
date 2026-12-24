@@ -61,12 +61,14 @@ export function HistoryPane({
       onError(err);
     }
   };
+  // the newest version is the entry as it is now: there is nothing to bring back
+  const current = to === (versions.at(-1)?.rev ?? null);
   const restore = async () => {
-    if (from === null) return;
+    if (to === null || current) return;
     try {
       await api.revertProjectNode(node.id, {
         revision: node.revision,
-        to_rev: from,
+        to_rev: to,
       });
       onRestored();
     } catch (err) {
@@ -114,10 +116,13 @@ export function HistoryPane({
             <button type="button" onClick={show}>
               {t("project.showChanges")}
             </button>
-            <button type="button" onClick={restore} disabled={from === null}>
-              {t("project.restoreVersion")}
+            <button type="button" onClick={restore} disabled={to === null || current}>
+              {t("project.restoreVersion", { rev: to })}
             </button>
           </div>
+          {current && (
+            <p className="project-muted">{t("project.restoreCurrent")}</p>
+          )}
           {diff && (
             <div className="project-diff" data-testid="diff">
               {same && <p className="project-muted">{t("project.diffNone")}</p>}

@@ -1523,3 +1523,15 @@ label + .project-actions {
 .project-message {
   min-width: 0;
 }
+
+/* a field typed in here that was changed elsewhere as well */
+.project-clash {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--warn);
+  border-radius: 6px;
+}
+
+.project-clash p {
+  margin: 0 0 0.4rem;
+}

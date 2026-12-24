@@ -94,6 +94,7 @@ describe("the run form", () => {
         isAdmin
         zone="UTC"
         onSave={onSave}
+        onStatus={vi.fn()}
         onMove={vi.fn()}
         onAnswer={vi.fn()}
         onComplete={vi.fn()}
@@ -111,7 +112,7 @@ describe("the run form", () => {
       .getAllByRole("button")
       .find((b) => ["Speichern", "Save"].includes(b.textContent ?? ""));
     fireEvent.click(save!);
-    expect(onSave).toHaveBeenCalledWith({
+    expect(onSave.mock.calls[0]?.[0]).toEqual({
       run: { application: "research", result: ["A", "Beleg"] },
     });
   });

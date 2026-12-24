@@ -60,6 +60,8 @@ export function IterationPanel({
   const isResult = node.kind === "report";
   const iterations = data?.iterations ?? [];
   const running = task.status === "in_progress" || !!data?.iterating;
+  // "started" is said until the run shows
+  if (started && running) setStarted(false);
   const mine = isResult ? iterations.find((i) => i.id === node.id) : undefined;
   const themeHere = isResult ? !!mine?.theme : iterations.some((i) => i.theme);
 
@@ -74,6 +76,8 @@ export function IterationPanel({
       });
       setFeedback("");
       setRating(null);
+      setBase(isResult ? node.id : ""); // the next one follows the newest again
+      setKeep(true);
       setStarted(true);
       onChanged();
     } catch (err) {
