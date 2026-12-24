@@ -3394,8 +3394,8 @@ def _scope_pairs(available: Iterable[dict[str, Any]]) -> set[tuple[uuid.UUID, st
     return pairs
 
 
-async def _server_tools(state: Any, user: CurrentUser, turn: Turn) -> list[dict[str, Any]]:
-    """What the look at every server may use: the person's grants, in the servers this chat may
+async def _server_scope(state: Any, user: CurrentUser, turn: Turn) -> dict[str, Any] | None:
+    """The scope of the look at every server: the person's grants, in the servers this chat may
     look at. The chat's own tool groups leave the machines to Verwaltung (D149); this one fixed
     look is part of what Topcoat says about itself, so of the chat's groups it needs ``topcoat``
     only; the person's profile decides on the machines' groups as everywhere."""
@@ -3406,6 +3406,12 @@ async def _server_tools(state: Any, user: CurrentUser, turn: Turn) -> list[dict[
             limit = await app_scope.of_profile(db, user) or {}
         look = app_scope.groups_within(["host", "monitors"], limit)
         scope = {**scope, "groups": [*groups, *look]}
+    return scope
+
+
+async def _server_tools(state: Any, user: CurrentUser, turn: Turn) -> list[dict[str, Any]]:
+    """What the look at every server may use (:func:`_server_scope`)."""
+    scope = await _server_scope(state, user, turn)
     caller = replace(Caller.of(user, "agent"), application=turn.application)
     return tool_groups.apply_scope(await state.agents.tools.available(caller), scope)
 
@@ -3439,10 +3445,12 @@ async def _servers_text(
         return found
 
     found = await servers_check.look(available, read)
-    chosen = (tool_groups.clean_scope(turn.scope) or {}).get("nodes")
+    scope = await _server_scope(state, user, turn) or {}
+    chosen, groups = scope.get("nodes"), scope.get("groups")
+    health = groups is None or "host" in groups
     away = [
         name
-        for name in await state.tools.away_with(caller, servers_check.HEALTH)
+        for name in (await state.tools.away_with(caller, servers_check.HEALTH) if health else [])
         if chosen is None or name in chosen
     ]
     asleep = [n for n in away if await state.gateway.fell_asleep_by_itself(n)]
@@ -3482,6 +3490,10 @@ async def _local_result(
         return await _servers_text(state, user, turn, caller, args.get("details") is True)
     try:
         if name == local_tools.NODE_STATE:
+            if all(
+                t["capability"] != local_tools.NODE_STATE_CAPABILITY for t in turn.decide_available
+            ):
+                return "the state of the machines is not in this chat's scope"
             data = await state.agents.tools.invoke(
                 caller,
                 TOPCOAT_NODE_ID,
