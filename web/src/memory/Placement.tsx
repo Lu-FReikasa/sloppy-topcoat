@@ -6,6 +6,13 @@ import { toActionError } from "../errors";
 import { PROGRAMS, PROGRAM_KINDS } from "./programs";
 import { tagLabel, typedTag } from "./TagTree";
 
+/** Why the hub refuses a typed tag, and the text that says so at the field. */
+const REFUSED = new Map([
+  ["unknown_tag", "unknownTag"],
+  ["name", "badName"],
+  ["too_deep", "tooDeep"],
+]);
+
 interface Props {
   api: ApiClient;
   item: MemoryItem;
@@ -20,9 +27,8 @@ interface Props {
 export function Placement({ api, item, tags, act }: Props) {
   const { t } = useTranslation();
   const [tag, setTag] = useState("");
-  // the tag the hub refused because there is none of that name: said at the field, not on top of a
-  // long list
-  const [unknown, setUnknown] = useState<string | null>(null);
+  // the tag the hub refused and why: said at the field, not on top of a long list
+  const [refused, setRefused] = useState<{ tag: string; text: string } | null>(null);
   const list = useId();
   const label = (name: string) => {
     const found = tags.find((x) => x.name === name);
@@ -34,14 +40,15 @@ export function Placement({ api, item, tags, act }: Props) {
     e.preventDefault();
     const next = tag.trim();
     if (!next) return;
-    setUnknown(null);
+    setRefused(null);
     void act(async () => {
       try {
         await api.placeMemory(item.id, { tags: [...current, typedTag(next, tags, t)] });
         setTag("");
       } catch (err) {
-        if (toActionError(err).code !== "unknown_tag") throw err;
-        setUnknown(next);
+        const text = REFUSED.get(toActionError(err).code);
+        if (!text) throw err;
+        setRefused({ tag: next, text });
       }
     });
   }
@@ -96,10 +103,10 @@ export function Placement({ api, item, tags, act }: Props) {
             placeholder={t("memory.placement.addTag")}
             value={tag}
             maxLength={61}
-            aria-invalid={unknown !== null}
+            aria-invalid={refused !== null}
             onChange={(e) => {
               setTag(e.target.value);
-              setUnknown(null);
+              setRefused(null);
             }}
           />
           <datalist id={list}>
@@ -109,9 +116,9 @@ export function Placement({ api, item, tags, act }: Props) {
           </datalist>
         </form>
       </span>
-      {unknown !== null && (
+      {refused && (
         <p className="error small" role="alert">
-          {t("memory.placement.unknownTag", { tag: unknown })}
+          {t(`memory.placement.${refused.text}`, { tag: refused.tag })}
         </p>
       )}
     </div>

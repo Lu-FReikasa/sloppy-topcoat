@@ -954,13 +954,17 @@ OneApplication = Annotated[str | None, Query(pattern="^[a-z0-9][a-z0-9-]*$", max
 
 @router.post("/memory/forget-all", response_model=Forgotten)
 async def forget_all(
-    db: Db, user: CurrentUser = Depends(api_user), application: OneApplication = None
+    request: Request,
+    db: Db,
+    user: CurrentUser = Depends(api_user),
+    application: OneApplication = None,
 ) -> Any:
     """Soft-delete everything, or everything one application noted (each note keeps its history
     and can be restored)."""
-    count = await MemoryStore(db, user.uuid).forget_all(
-        application=_UNSET if application is None else application
-    )
+    store = MemoryStore(db, user.uuid)
+    count = await store.forget_all(application=_UNSET if application is None else application)
+    # a note of another application that was in dispute with a forgotten one is in none any more
+    await _service(request).heal(store)
     await db.commit()
     return {"forgotten": count}
 

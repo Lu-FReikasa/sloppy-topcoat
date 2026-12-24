@@ -539,8 +539,8 @@ class MemoryStore:
         """Move a note to a program (None = the core) and/or set its tags (names; ``parent/name``
         makes a new one). It changes where a note is seen, not what it says: no new version of the
         text. A fact about a place or a day of work cannot go to the core
-        (:class:`PlacementError`); a tag that is neither known nor made is refused
-        (:class:`TagError`)."""
+        (:class:`PlacementError`); a tag that is neither known nor allowed as a new one is
+        refused (:class:`TagError`)."""
         item = await self.get(item_id)
         if item is None or item.scope != "user":
             return None

@@ -84,7 +84,9 @@ describe("Placement", () => {
       "PATCH /api/memory/a/placement": (init: RequestInit | undefined) =>
         String(init?.body).includes('"allergie"')
           ? jsonResponse({ detail: { code: "unknown_tag", message: "no tag" } }, 422)
-          : jsonResponse(NOTE),
+          : String(init?.body).includes("/!?")
+            ? jsonResponse({ detail: { code: "name", message: "no word" } }, 422)
+            : jsonResponse(NOTE),
     });
     const act = vi.fn(async (fn: () => Promise<unknown>) => void (await fn()));
     render(<Placement api={api} item={{ ...NOTE, tags: ["health"] }} tags={TREE.tags} act={act} />);
@@ -97,6 +99,8 @@ describe("Placement", () => {
     type("allergie");
     expect((await screen.findByRole("alert")).textContent).toContain("„allergie“");
     expect(field.value).toBe("allergie"); // still there to be completed
+    type("Gesundheit/!?");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("geht nicht als Tag"));
     type("Gesundheit/Allergie");
     await waitFor(() => expect(field.value).toBe(""));
     expect(screen.queryByRole("alert")).toBeNull();

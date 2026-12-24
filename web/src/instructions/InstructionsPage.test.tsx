@@ -255,10 +255,14 @@ describe("InstructionsPage", () => {
     });
     render(<InstructionsPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
     await screen.findByText("Nenne immer zuerst das Ergebnis.");
-    fireEvent.click(screen.getByRole("button", { name: "Entfernen" }));
+    const remove = screen.getByRole("button", { name: "Entfernen" });
+    remove.focus();
+    fireEvent.click(remove);
     // the list has loaded again and the entry is still in sight
     const list = await screen.findByTestId("core-removed");
     expect(list).toHaveProperty("open", true);
+    // the pressed button is gone with its row: the keyboard goes on here
+    expect(document.activeElement).toBe(list.querySelector("summary"));
     const [own, hub] = within(list).getAllByTestId("core-item-removed");
     // the hub would write its own rule again, so that one can only come back
     expect(within(hub!).queryByRole("button", { name: "Endgültig entfernen" })).toBeNull();
