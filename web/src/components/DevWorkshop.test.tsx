@@ -223,7 +223,7 @@ describe("DevWorkshop", () => {
     render(
       <DevWorkshop api={api(mock)} nodes={[{ ...NODE, connected: false }]} />,
     );
-    expect(await screen.findByText(/offline/)).toBeTruthy();
+    expect(await screen.findByText("Der Dev-Node ist offline.")).toBeTruthy();
     await waitFor(() =>
       expect(
         screen

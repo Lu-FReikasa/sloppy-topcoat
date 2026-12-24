@@ -339,6 +339,41 @@ describe("FilesPage", () => {
       expect(marked.textContent).toContain(file[59]);
     });
 
+    it("goes up past a very long line in a few steps, not line by line", async () => {
+      const file = ["z".repeat(30_000), ...long(399, 20)];
+      const mock = show(file);
+      await screen.findByText("README.md");
+      requestShow({ path: "README.md", from: 330, to: 330 });
+      expect(await screen.findByTestId("files-marked")).toBeTruthy();
+      let clicks = 0;
+      for (;;) {
+        const first = shown()[0]![0];
+        const earlier = screen.queryByRole("button", { name: "Frühere Zeilen" });
+        if (!earlier) break;
+        fireEvent.click(earlier);
+        clicks++;
+        await waitFor(() => expect(shown()[0]![0]).not.toBe(first));
+      }
+      expect(clicks).toBeLessThan(12);
+      expect(shown().slice(1)).toEqual(inOrder(file, 2));
+      expect(mock.calls.length).toBeLessThan(60);
+    });
+
+    it("keeps an empty line that is a part of its own", async () => {
+      const file = ["", ...long(400, 10), ""];
+      show(file);
+      await screen.findByText("README.md");
+      requestShow({ path: "README.md", from: 32, to: 32 }); // starts at line 2
+      expect(await screen.findByTestId("files-marked")).toBeTruthy();
+      expect(shown()[0]![0]).toBe(2);
+      fireEvent.click(screen.getByRole("button", { name: "Frühere Zeilen" }));
+      await waitFor(() => expect(shown()[0]![0]).toBe(1));
+      fireEvent.click(screen.getByRole("button", { name: "Weitere Zeilen" }));
+      await waitFor(() => expect(shown()).toHaveLength(402));
+      // the page draws an empty line as a space
+      expect(shown()).toEqual(inOrder(file.map((l) => l || " ")));
+    });
+
     it("says that a line is too long to show and goes on with the next", async () => {
       show(["short", "y".repeat(30_000), "last"]);
       fireEvent.click(await screen.findByText("README.md"));
@@ -372,6 +407,50 @@ describe("FilesPage", () => {
     expect(busy.disabled).toBe(true);
     expect(await screen.findByText("README.md")).toBeTruthy();
     expect(calls).toBe(2);
+  });
+
+  it("drops an answer that comes after another file was opened", async () => {
+    const late: (() => void)[] = [];
+    const read = (init?: RequestInit) => {
+      const { input } = JSON.parse(String(init?.body)) as {
+        input: { path: string; start_line: number };
+      };
+      const slow = input.start_line > 1;
+      const answer = jsonResponse({
+        ok: true,
+        capability: "repo.read",
+        output: {
+          text: `${input.path} from ${input.start_line}`,
+          start_line: input.start_line,
+          total_lines: 2,
+          more_after: !slow,
+        },
+      });
+      return slow
+        ? new Promise<Response>((done) => late.push(() => done(answer)))
+        : answer;
+    };
+    const mock = mockFetch({
+      ...ROUTES,
+      "POST /api/nodes/n1/capabilities/repo.list": {
+        ok: true,
+        capability: "repo.list",
+        output: { files: ["a.md", "b.md"] },
+      },
+      "POST /api/nodes/n1/capabilities/repo.read": read,
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<FilesPage api={api} nodes={[NODE]} refreshNodes={async () => true} />);
+    fireEvent.click(await screen.findByText("a.md"));
+    expect(await screen.findByText("a.md from 1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Weitere Zeilen" }));
+    await waitFor(() => expect(late).toHaveLength(1));
+    fireEvent.click(screen.getByRole("treeitem", { name: /b\.md/ }));
+    expect(await screen.findByText("b.md from 1")).toBeTruthy();
+    late[0]!();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByText("b.md from 1")).toBeTruthy();
+    expect(screen.queryByText("a.md from 2")).toBeNull();
   });
 
   it("asks the node of the local clone for an external repository, and says so", async () => {
