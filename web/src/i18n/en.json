@@ -4715,6 +4715,7 @@
     "panel": "Issue",
     "draftFix": "Draft a fix",
     "hint": "A hint for the investigation (optional)",
+    "adminOnly": "The hub investigates issues and drafts their fixes for administrators only.",
     "plan": "Plan:",
     "runPlan": "Carry out the plan",
     "ownPlan": "Give the plan",

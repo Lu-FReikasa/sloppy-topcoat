@@ -553,6 +553,18 @@ def _run_refused(exc: RunError) -> HTTPException:
     return HTTPException(409, detail={"code": "not_runnable", "message": str(exc)})
 
 
+async def _may_start(
+    request: Request, user: CurrentUser, node_id: uuid.UUID, program: str | None
+) -> None:
+    """The person's right to the program, asked before the iteration is written down."""
+    try:
+        await services(request).project_runs.may_start(user.uuid, node_id, program)
+    except RunError as exc:
+        raise _run_refused(exc) from exc
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+
+
 BUSY_RETRY_SECONDS = 60
 
 
@@ -643,6 +655,7 @@ async def iterate_node(
 ) -> dict[str, Any]:
     """The next iteration of a task, one click of the person (D15): it continues ``based_on`` (a
     result of the task; none: the newest) with the feedback, under the task's requirements."""
+    await _may_start(request, user, node_id, body.program)
     iterations = _iterations(request)
     try:
         await iterations.begin(
@@ -2109,13 +2122,14 @@ async def confirm_issue(
             )
             project = await store.get_project(user.uuid, node.project_id)
             return {"task": node_view(node, project.title), "run": None}
+        program = await services(request).fixes.last_program(user.uuid, node_id)
+        if program == "issue_plan":  # a settled plan that does not work: investigate again
+            program = "issue_investigate"
+        await _may_start(request, user, node_id, program)
         feedback = body.feedback.strip() or "Der Fix wirkt im Betrieb nicht."
         await _iterations(request).begin(
             user.uuid, node_id, based_on=None, feedback=feedback, keep=True
         )
-        program = await services(request).fixes.last_program(user.uuid, node_id)
-        if program == "issue_plan":  # a settled plan that does not work: investigate again
-            program = "issue_investigate"
         task = await services(request).project_runs.start_node(
             user.uuid, node_id, iterate=True, program=program
         )

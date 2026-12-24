@@ -142,7 +142,7 @@ const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: Shadow
   ["tries of an issue", () => {
     const api = issue({ probe_scope: "Tries, never a push" });
     return {
-      ui: <IssuePanel api={api as unknown as ApiClient} task={task} onChanged={noop} onError={noop} />,
+      ui: <IssuePanel api={api as unknown as ApiClient} task={task} isAdmin onChanged={noop} onError={noop} />,
       words: "Tries, never a push",
       click: (r) => fireEvent.click(button(r, "Allow tries")),
       call: api.allowProbes,
@@ -152,7 +152,7 @@ const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: Shadow
   ["self-tests of an issue", () => {
     const api = issue({ selftest: { repo: "acme/app", branch: "topcoat/i", days: 7, mandate: null } });
     return {
-      ui: <IssuePanel api={api as unknown as ApiClient} task={task} onChanged={noop} onError={noop} />,
+      ui: <IssuePanel api={api as unknown as ApiClient} task={task} isAdmin onChanged={noop} onError={noop} />,
       words: "no push, no merge",
       click: (r) => fireEvent.click(button(r, "Test drafts automatically")),
       call: api.allowSelfTests,

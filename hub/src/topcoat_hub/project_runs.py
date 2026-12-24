@@ -194,6 +194,13 @@ def check_right(target: str, is_admin: bool) -> None:
         raise RunError(f"a task for {target} runs only for an administrator")
 
 
+def check_program(program: str | None, is_admin: bool) -> None:
+    """An issue program starts only for an administrator. Asked on every start with the role the
+    person has now, so a batch that goes on later or after a restart is held to it too."""
+    if programs.admin_only(program) and not is_admin:
+        raise RunError(f"the program {program} runs only for an administrator")
+
+
 # Applications whose task runs get the larger frame of a task (config task_*): code work.
 TASK_FRAME_APPLICATIONS = frozenset({"dev"})
 
@@ -648,6 +655,7 @@ class RunService:
             or run.program
             or programs.default_program(target, node.title, node.body, writes=run.writes)
         )
+        check_program(program, user.is_admin)
         program = await self._entry(user_id, node, program)
         if program == programs.FREE:  # the task asks for a free agent run
             program = None
@@ -709,6 +717,14 @@ class RunService:
         if batch_id is not None:
             await self._count(user_id, batch_id)
         return task
+
+    async def may_start(
+        self, user_id: uuid.UUID, node_id: uuid.UUID, program: str | None = None
+    ) -> None:
+        """Refuse a start this person has no right to, before anything is written for it (the
+        feedback of an iteration). :meth:`start_node` checks the same again."""
+        node, _project = await self._store.load(user_id, node_id)
+        check_program(program or run_of(node).program, (await self._user(user_id)).is_admin)
 
     async def _entry(
         self, user_id: uuid.UUID, node: ProjectNode, program: str | None
@@ -929,8 +945,6 @@ class RunService:
     ) -> AgentTask:
         if self.blocks is None:
             raise RunError("block programs are not set up on this hub")
-        if name == programs.HANDBOOK_PROGRAM and not user.is_admin:
-            raise RunError("the texts of the handbook are drafted for an administrator only")
         program, note = await self._program(name)
         if program is None:
             raise RunError(f"there is no program {name!r}")
@@ -2755,12 +2769,14 @@ class RunService:
             raise RunError("a task is named twice")
         if not 1 <= max_runs <= MAX_RUNS:
             raise RunError(f"the limit of runs must be between 1 and {MAX_RUNS}")
+        user = await self._user(user_id)
         async with self._sessionmaker() as db:
             project = await get_project(db, user_id, project_id)
             for nid in node_ids:
                 node = await get_node(db, user_id, nid)
                 if node.project_id != project.id:
                     raise NotFound("node")
+                check_program(run_of(node).program, user.is_admin)
             now = clock.hub_now()
             batch = ProjectBatch(
                 user_id=user_id,
