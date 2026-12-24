@@ -238,10 +238,19 @@ function placementKey(runner: Json): string {
     runner.backend ?? "auto",
     runner.llamacpp_release || null,
     runner.threads || null,
-    obj(runner.model_backends),
+    backendsKey(obj(runner.model_backends)),
     guard.mode ?? "refuse",
-    guard.reserve_mb ?? null,
+    guard.reserve_mb || null, // 0 = automatic, as without it
     runner.fit_margin_mb || null,
     runner.max_context_length || null,
+  ]);
+}
+
+/** The placements without what changes nothing: the order of the keys, and "off" next to absent. */
+function backendsKey(models: Json): unknown {
+  const sorted = (o: Json) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1));
+  return sorted(models).map(([model, entry]) => [
+    model,
+    sorted(obj(entry)).filter(([, value]) => value !== false && value !== ""),
   ]);
 }

@@ -198,6 +198,22 @@ describe("restartNeeded", () => {
       expect(restartNeeded(CONFIG, applyForm(CONFIG, { ...formFromConfig(CONFIG), ...patch }))).toBe(true);
   });
 
+  it("is false when only the order of a placement's keys differs, or a value that says nothing", () => {
+    // the hub's database sorts the keys by length; the form writes them in its own order
+    const stored = {
+      ...CONFIG,
+      runner: {
+        ...CONFIG.runner,
+        memory_guard: { mode: "refuse", reserve_mb: 0 },
+        model_backends: { a: { backend: "cuda", no_host: false, n_cpu_moe: 4, gpu_layers: 20, cpu_tensors: ["x"] } },
+      },
+    };
+    const saved = (patch: object) => applyForm(stored, { ...formFromConfig(stored), ...patch });
+    expect(restartNeeded(stored, saved({ cooldownSeconds: 90 }))).toBe(false);
+    const placed = formFromConfig(stored).backends.map((b) => ({ ...b, layers: 21 }));
+    expect(restartNeeded(stored, saved({ backends: placed }))).toBe(true);
+  });
+
   it("is false for a change that the runner picks up without a restart", () => {
     expect(restartNeeded(CONFIG, applyForm(CONFIG, { ...formFromConfig(CONFIG), parallel: 2 }))).toBe(false);
   });
