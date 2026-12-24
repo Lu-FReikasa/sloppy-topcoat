@@ -154,6 +154,18 @@ describe("formProblems", () => {
     expect(formProblems({ ...form, llamacppRelease: "b11223" })).toEqual([]);
   });
 
+  it("takes a model with a context length and a placement, but not twice in one list or without a name", () => {
+    const form = formFromConfig(CONFIG);
+    const place = { backend: "cpu", layersMode: "fit", layers: 0, moeLayers: null, noHost: false, kvCacheType: "" } as const;
+    form.contexts = [{ model: "a", length: 8192 }];
+    form.backends = [{ model: "a", ...place }];
+    expect(formProblems(form)).toEqual([]);
+    form.contexts = [{ model: "a", length: 8192 }, { model: "a ", length: 4096 }];
+    expect(formProblems(form)).toEqual(["duplicate:a"]);
+    form.contexts = [{ model: " ", length: 8192 }];
+    expect(formProblems(form)).toEqual(["emptyModel"]);
+  });
+
   it("flags a malformed release, a model named twice and an empty rule", () => {
     const form = formFromConfig(CONFIG);
     form.llamacppRelease = "11223";
@@ -181,7 +193,12 @@ describe("restartNeeded", () => {
     ).toBe(true);
   });
 
+  it("is true for the llama.cpp release, the threads and the VRAM margin", () => {
+    for (const patch of [{ llamacppRelease: "b11223" }, { threads: 7 }, { vramMarginMb: 512 }])
+      expect(restartNeeded(CONFIG, applyForm(CONFIG, { ...formFromConfig(CONFIG), ...patch }))).toBe(true);
+  });
+
   it("is false for a change that the runner picks up without a restart", () => {
-    expect(restartNeeded(CONFIG, applyForm(CONFIG, { ...formFromConfig(CONFIG), threads: 8 }))).toBe(false);
+    expect(restartNeeded(CONFIG, applyForm(CONFIG, { ...formFromConfig(CONFIG), parallel: 2 }))).toBe(false);
   });
 });

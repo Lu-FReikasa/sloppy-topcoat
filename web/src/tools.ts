@@ -60,9 +60,12 @@ export function outputText(output: unknown): string {
   return JSON.stringify(output, null, 2);
 }
 
-/** Toggle a capability in a grant list; "*" (all) excludes the single names. */
-export function toggleGrant(current: string[], name: string): string[] {
-  if (name === "*") return current.includes("*") ? [] : ["*"];
-  const base = current.filter((c) => c !== "*");
-  return base.includes(name) ? base.filter((c) => c !== name) : [...base, name].sort();
+/**
+ * Toggle a capability in a grant list. "*" (all read-only) replaces the single names it covers;
+ * the ones it does not cover (`namedOnly`) stand beside it.
+ */
+export function toggleGrant(current: string[], name: string, namedOnly: string[]): string[] {
+  if (current.includes(name)) return current.filter((c) => c !== name);
+  const kept = name === "*" ? current.filter((c) => namedOnly.includes(c)) : current;
+  return [...kept, name].sort();
 }

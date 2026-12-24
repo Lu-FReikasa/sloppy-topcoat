@@ -204,25 +204,25 @@ export function formProblems(form: NodeForm): string[] {
   if (form.llamacppRelease.trim() && !/^b[0-9]+$/.test(form.llamacppRelease.trim())) {
     problems.push("release");
   }
-  const names = [...form.contexts.map((c) => c.model.trim()), ...form.backends.map((b) => b.model.trim())];
-  const seen = new Set<string>();
-  for (const name of names) {
-    if (!name) continue;
-    if (seen.has(name)) problems.push(`duplicate:${name}`);
-    seen.add(name);
-  }
-  for (const b of form.backends) {
-    if (!b.model.trim()) problems.push("emptyModel");
+  // a model may have one row in each list: a context length and a placement
+  for (const list of [form.contexts, form.backends]) {
+    const seen = new Set<string>();
+    for (const row of list) {
+      const name = row.model.trim();
+      if (!name) problems.push("emptyModel");
+      else if (seen.has(name)) problems.push(`duplicate:${name}`);
+      seen.add(name);
+    }
   }
   for (const r of form.rules) {
     if (!r.value.trim()) problems.push("emptyRule");
   }
-  return problems;
+  return [...new Set(problems)];
 }
 
 /**
- * True when the change makes the node restart its runner (the models are unloaded and loaded
- * again): the backend, the placement per model, the memory guard or the VRAM margin changed.
+ * True when the change makes the node restart its runner (loaded models are unloaded, residents
+ * loaded again). Keep in step with the node's `RunnerConfig.Equal`.
  */
 export function restartNeeded(before: Json | null, after: Json): boolean {
   return placementKey(obj(before?.runner)) !== placementKey(obj(after.runner));
@@ -232,7 +232,12 @@ export function restartNeeded(before: Json | null, after: Json): boolean {
 function placementKey(runner: Json): string {
   const guard = obj(runner.memory_guard);
   return JSON.stringify([
+    runner.type ?? null,
+    runner.model_dirs ?? [],
+    runner.part || null,
     runner.backend ?? "auto",
+    runner.llamacpp_release || null,
+    runner.threads || null,
     obj(runner.model_backends),
     guard.mode ?? "refuse",
     guard.reserve_mb ?? null,

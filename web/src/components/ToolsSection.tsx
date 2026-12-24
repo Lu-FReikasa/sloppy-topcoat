@@ -321,7 +321,7 @@ function Grants({ api, node, caps }: { api: ApiClient; node: NodeDetail; caps: N
                 const mine = rows[u.id] ?? [];
                 const toggle = (name: string) => {
                   setSaved(null);
-                  setRows({ ...rows, [u.id]: toggleGrant(mine, name) });
+                  setRows({ ...rows, [u.id]: toggleGrant(mine, name, caps.named_only) });
                 };
                 return (
                   <tr key={u.id}>
@@ -334,17 +334,20 @@ function Grants({ api, node, caps }: { api: ApiClient; node: NodeDetail; caps: N
                         onChange={() => toggle("*")}
                       />
                     </td>
-                    {names.map((n) => (
-                      <td key={n}>
-                        <input
-                          type="checkbox"
-                          aria-label={t("tools.grantFor", { user: u.name, capability: n })}
-                          checked={mine.includes("*") || mine.includes(n)}
-                          disabled={mine.includes("*")}
-                          onChange={() => toggle(n)}
-                        />
-                      </td>
-                    ))}
+                    {names.map((n) => {
+                      const byAll = mine.includes("*") && !caps.named_only.includes(n);
+                      return (
+                        <td key={n}>
+                          <input
+                            type="checkbox"
+                            aria-label={t("tools.grantFor", { user: u.name, capability: n })}
+                            checked={byAll || mine.includes(n)}
+                            disabled={byAll}
+                            onChange={() => toggle(n)}
+                          />
+                        </td>
+                      );
+                    })}
                     <td>
                       <button type="button" onClick={() => void save(u.id)}>
                         {saved === u.id ? t("tools.grantsSaved") : t("tools.grantsSave")}
