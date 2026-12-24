@@ -2426,7 +2426,8 @@
         "convert": "Older lists converted"
       }
     },
-    "houseModels": "A machine has a house model, so these models do not decide now. They only narrow down which house models a flow may use.",
+    "houseModels": "A machine has a house model, so these models do not decide now.",
+    "houseModelsFlow": "They only narrow down which house models a flow may use.",
     "houseAllNodes": "“All other machines” has no effect while a machine has a house model: only the machines named here are used."
   },
   "talk": {

@@ -205,13 +205,17 @@ describe("the table of programs", () => {
 
   it("says what a row cannot decide while a node has a house model", async () => {
     const all = { research: { models: ["gemma-12b"], nodes: ["node-amd", "all"] }, chat: { nodes: ["all"] } };
-    const table = { ...TABLE, rows: all, house_rows: ["chat", "research"] };
+    const table = { ...TABLE, rows: all, house_rows: ["chat", "research", "background"] };
     await shown(api({ getApplications: vi.fn().mockResolvedValue(table) }));
     const text = (key: string) => screen.getByTestId(`row-${key}`).textContent;
     expect(text("research")).toContain("entscheiden diese Modelle gerade nicht");
     expect(text("research")).toContain("wirkt nicht, solange ein Node ein Hausmodell hat");
     expect(text("chat")).toContain("entscheiden diese Modelle gerade nicht");
     expect(text("chat")).not.toContain("solange ein Node ein Hausmodell hat");
+    // a flow works for an application, so only those rows speak of flows
+    expect(text("chat")).toContain("welche Hausmodelle ein Flow");
+    expect(text("background")).toContain("entscheiden diese Modelle gerade nicht");
+    expect(text("background")).not.toContain("Flow");
     // the hub says which rows: one with only machines without a house model decides itself
     expect(text("check")).not.toContain("Hausmodell");
     expect(text("api")).not.toContain("Hausmodell");

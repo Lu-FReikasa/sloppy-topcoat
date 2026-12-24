@@ -358,7 +358,13 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
             {!isApi && !isEmbed && (
               <>
                 <h4>{t("scheduling.modelsOf")}</h4>
-                {onHouse && <p className="muted small">{t("scheduling.houseModels")}</p>}
+                {onHouse && (
+                  <p className="muted small">
+                    {t("scheduling.houseModels")}
+                    {/* a flow works for an application, never for a system or channel row */}
+                    {!isSystem && !channelKeys.includes(key) && ` ${t("scheduling.houseModelsFlow")}`}
+                  </p>
+                )}
                 <NameList
                   name={t("scheduling.modelsName", { row: name })}
                   items={row.models ?? []}
