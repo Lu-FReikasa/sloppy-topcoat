@@ -418,6 +418,14 @@ describe("a large task for people who are not administrators", () => {
     expect(steps()).toEqual(isAdmin ? STEPS.slice(0, 1) : []);
   });
 
+  it("a finished task says nothing about steps nobody has left", async () => {
+    await i18n.changeLanguage("en");
+    const done = PLAN.map((s) => ({ ...s, state: "done" as const }));
+    render(<SubtaskView api={fakeApi(view(done))} nodeId="lt" isAdmin={false} />);
+    expect(await screen.findAllByTestId("subtask")).toHaveLength(PLAN.length);
+    expect(screen.queryByText(/for administrators only/)).toBeNull();
+  });
+
   it("anybody can take back a workshop scope that runs", async () => {
     await i18n.changeLanguage("en");
     const scope = { id: "m1", state: "active", expires_at: "2027-01-01T00:00:00Z" } as never;

@@ -229,7 +229,7 @@ export function SubtaskView({
         </ol>
       )}
 
-      {!isAdmin && <p className="project-muted small">{t("largeTask.adminOnly")}</p>}
+      {!isAdmin && large.state !== "done" && <p className="project-muted small">{t("largeTask.adminOnly")}</p>}
 
       {large.state !== "planning" && writes && (isAdmin || scopeActive) && (
         // the card of the workshop scope (D110): the whole scope is shown before the click, in the
