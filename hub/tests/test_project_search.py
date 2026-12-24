@@ -258,6 +258,32 @@ async def test_the_seeded_views_exist_once_and_all_of_them_work(store: ProjectSt
     assert [n.number for n, *_ in unanswered.rows] == ["7"]
 
 
+async def test_an_archived_task_waits_for_nobody(store: ProjectStore, tools: ProjectTools) -> None:
+    _, _, t = await world(store)
+    for key in ("login", "css", "docs", "idea"):  # late, today, in five days, without a date
+        n = await store.get_node(DEV_ADMIN_ID, t[key].id)
+        await store.update_node(DEV_ADMIN_ID, n.id, revision=n.revision, status="dropped")
+    gone = {"Web 1", "Web 2", "Web 3", "Web 4"}
+    for view in await store.list_views(DEV_ADMIN_ID):
+        assert not gone & set(await refs(store, view.filter)), view.builtin
+    agenda = (await tools.run_tool(caller(), "project.agenda", {"days": 7}))["output"]
+    for group in ("overdue", "today", "upcoming"):
+        assert not gone & {n["ref"] for n in agenda[group]["nodes"]}, group
+
+
+async def test_a_built_in_view_of_before_gets_the_new_filter(store: ProjectStore) -> None:
+    views = {v.builtin: v for v in await store.list_views(DEV_ADMIN_ID)}
+    former = "done = false && dueDate < now"
+    own = "done = false && dueDate < now && priority > 2"
+    late = views["overdue"]
+    today = views["today"]
+    await store.update_view(DEV_ADMIN_ID, late.id, revision=late.revision, filter=former)
+    await store.update_view(DEV_ADMIN_ID, today.id, revision=today.revision, filter=own)
+    after = {v.builtin: v.filter for v in await store.list_views(DEV_ADMIN_ID)}
+    assert after["overdue"] == BUILTIN["overdue"][2]
+    assert after["today"] == own  # what the person wrote stays
+
+
 async def test_views_are_made_changed_and_removed(store: ProjectStore) -> None:
     web, _, _ = await world(store)
     view = await store.create_view(

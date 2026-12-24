@@ -33,22 +33,31 @@ VIEW_TYPES = ("list", "table", "board", "calendar", "gantt")
 MAX_VIEWS = 100
 MAX_CONFIG_BYTES = 8 * 1024
 
+_OPEN = "done = false && status != dropped"  # an archived task is not waiting for anybody
+
 # key -> (title, type, filter, sort): the views everybody starts with
 BUILTIN: dict[str, tuple[str, str, str, str]] = {
-    "today": ("Today", "list", "done = false && dueDate < now/d+1d", "dueDate,priority:desc"),
-    "overdue": ("Overdue", "list", "done = false && dueDate < now", "dueDate"),
+    "today": ("Today", "list", f"{_OPEN} && dueDate < now/d+1d", "dueDate,priority:desc"),
+    "overdue": ("Overdue", "list", f"{_OPEN} && dueDate < now", "dueDate"),
     "next7": (
         "Next 7 days", "list",
-        "done = false && dueDate >= now/d && dueDate < now/d+7d", "dueDate,priority:desc",
+        f"{_OPEN} && dueDate >= now/d && dueDate < now/d+7d", "dueDate,priority:desc",
     ),
     "ready": ("Ready", "list", "ready = true", "priority:desc,dueDate"),
-    "blocked": ("Blocked", "list", "blocked = true && done = false", "dueDate"),
+    "blocked": ("Blocked", "list", f"blocked = true && {_OPEN}", "dueDate"),
     "in_review": ("In review", "list", "status = in_review", "updated:desc"),
     "no_date": (
-        "No date", "list", "kind = task && done = false && dueDate = null", "priority:desc",
+        "No date", "list", f"kind = task && {_OPEN} && dueDate = null", "priority:desc",
     ),
     "unanswered": ("Waiting for an answer", "list", "unanswered = true", "created"),
 }  # fmt: skip
+
+# the filters these views had until 2026-12: they listed archived tasks as well
+_FORMER = {
+    key: filter_text.replace(_OPEN, "done = false")
+    for key, (_, _, filter_text, _) in BUILTIN.items()
+    if _OPEN in filter_text
+}
 
 
 def check_view(filter_text: str, sort: str, config: Any) -> None:
@@ -162,13 +171,18 @@ class ViewMixin(StoreBase):
             await db.commit()
 
     async def _seed(self, db: Any, user_id: uuid.UUID) -> None:
-        have = set(
-            await db.scalars(
-                select(ProjectView.builtin).where(
+        seeded = {
+            view.builtin: view
+            for view in await db.scalars(
+                select(ProjectView).where(
                     owned(ProjectView, user_id), ProjectView.builtin.is_not(None)
                 )
             )
-        )
+        }
+        have = set(seeded)
+        for key, former in _FORMER.items():
+            if key in seeded and seeded[key].filter == former:  # never a filter the person wrote
+                seeded[key].filter = BUILTIN[key][2]
         for position, (key, (title, type_, filter_text, sort)) in enumerate(BUILTIN.items()):
             if key in have:
                 continue

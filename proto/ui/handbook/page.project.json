@@ -69,8 +69,8 @@
             "en": "Today",
             "de": "Heute"
           },
-          "en": "The tasks of all your cases that are due today or late and not done yet.",
-          "de": "Die Aufgaben aller deiner Akten, die heute fällig oder überfällig und noch nicht erledigt sind."
+          "en": "The tasks of all your cases that are due today or late and still open.",
+          "de": "Die Aufgaben aller deiner Akten, die heute fällig oder überfällig und noch offen sind."
         }
       ]
     },
@@ -140,8 +140,17 @@
             "en": "Archive",
             "de": "Archivieren"
           },
-          "en": "Marks the area or case as archived, without asking. It stays in the list, and its reminders no longer arrive. The way back is to close it and then reopen it.",
-          "de": "Kennzeichnet die Ablage oder Akte ohne Rückfrage als archiviert. Sie bleibt in der Liste, ihre Erinnerungen kommen aber nicht mehr an. Zurück geht es, indem du sie abschließt und wieder öffnest."
+          "en": "Marks the area or case as archived, without asking. It stays in the list, and its reminders no longer arrive. \"Take out of the archive\" is the way back.",
+          "de": "Kennzeichnet die Ablage oder Akte ohne Rückfrage als archiviert. Sie bleibt in der Liste, ihre Erinnerungen kommen aber nicht mehr an. Zurück geht es mit „Aus dem Archiv holen“."
+        },
+        {
+          "key": "project.unarchive",
+          "label": {
+            "en": "Take out of the archive",
+            "de": "Aus dem Archiv holen"
+          },
+          "en": "Shown on an archived area or case: makes it active again, without asking. Its reminders arrive again.",
+          "de": "Steht bei einer archivierten Ablage oder Akte: macht sie ohne Rückfrage wieder aktiv. Ihre Erinnerungen kommen dann wieder an."
         },
         {
           "key": "project.moveToTrash",
@@ -1394,8 +1403,8 @@
             "en": "Made by",
             "de": "Gemacht von"
           },
-          "en": "Shows only what a person, an agent or the system did, and only among the lines already loaded; \"Show more\" loads the next. Lines of an application stand only under \"Everybody\".",
-          "de": "Zeigt nur, was eine Person, ein Agent oder das System getan hat, und nur aus den schon geladenen Zeilen; „Mehr zeigen“ lädt die nächsten. Zeilen einer Anwendung stehen nur unter „Alle“."
+          "en": "Shows only what a person, an agent, an application or the system did, and only among the lines already loaded; \"Show more\" loads the next.",
+          "de": "Zeigt nur, was eine Person, ein Agent, eine Anwendung oder das System getan hat, und nur aus den schon geladenen Zeilen; „Mehr zeigen“ lädt die nächsten."
         },
         {
           "key": "project.timelineMore",
