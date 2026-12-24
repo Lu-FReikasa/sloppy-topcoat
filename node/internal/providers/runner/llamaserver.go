@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -126,6 +127,7 @@ type LlamaServer struct {
 
 	loadSem chan struct{} // loads are serialized (VRAM measurement, ports); a channel so a waiting load can be canceled
 
+	vramMB map[string]int64 // device memory of the last load per model, without its expert cache; guarded by mu
 	repack map[string]int64 // weight buffers beyond the file of the last CPU load per model (repack.go); guarded by mu
 }
 
@@ -1074,6 +1076,7 @@ func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m 
 	defer removeFile(keyFile)        // read at start; the server keeps the key in memory
 	meta, _ := gguf.ReadFile(m.Path) // unreadable: served as a chat model, as before
 	args := l.serverArgs(m.Path, name, port, ctxLen, slots, jinja, meta.IsEmbedding(), plan, keyFile)
+	args = l.capMoECache(ctx, name, args)
 	if m.Projector != "" && !meta.IsEmbedding() {
 		// UNVERIFIED on real hardware: a vision model with its projector (D125); the projector's
 		// memory is not in the fit estimate, --fit on leaves room for it on the GPU
@@ -1125,6 +1128,16 @@ func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m 
 	}
 	logText := ring.String()
 	vram := deviceBuffersMB(logText)
+	if vram > 0 && !plan.cpu {
+		// only the figure of the log: it leaves the expert cache out, the measured difference below
+		// would hold it and make the next cache smaller for no reason
+		l.mu.Lock()
+		if l.vramMB == nil {
+			l.vramMB = map[string]int64{}
+		}
+		l.vramMB[name] = vram
+		l.mu.Unlock()
+	}
 	if vram == 0 {
 		vram = usedDelta(before, l.gpuUsed(ctx))
 	}
@@ -1158,6 +1171,57 @@ func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m 
 	go l.watchExit(name, in)
 	l.log.Info("model loaded", "model", name, "pid", in.lm.PID, "port", port, "vram_mb", vram, "ctx", ctxLen, "slots", slots, "plan", plan.label)
 	return in.lm, nil
+}
+
+// moeCacheReserveMB stays free beside a model and its expert cache: what the first request
+// allocates, and small neighbors on the card.
+const moeCacheReserveMB = 512
+
+// minMoECacheMB is the smallest expert cache a shrunk one may get; below it the model loads without
+// one. llama-server ends with an error when the cache cannot hold the experts of one token (b13132,
+// llama-moe-cache.cpp), and an expert offload has no second attempt. 512 is above that for the
+// usual models; the exact size depends on the experts of the model.
+const minMoECacheMB = 512
+
+// capMoECache shrinks --moe-cache-mib to what the card has left. The configured size fits an empty
+// card; with another model beside it llama-server can run out of memory at its first request. What
+// the model itself needs is known from the log of its last load. Without that figure (the first load
+// after a start of the node, or a log without buffer sizes) the configured size is used unchecked.
+//
+// UNVERIFIED on real hardware.
+func (l *LlamaServer) capMoECache(ctx context.Context, name string, args []string) []string {
+	i := slices.Index(args, "--moe-cache-mib")
+	if i < 0 || l.opts.GPU == nil {
+		return args
+	}
+	l.mu.Lock()
+	need := l.vramMB[name]
+	l.mu.Unlock()
+	var free int64
+	gpus, _ := l.opts.GPU.GPUs(ctx)
+	for _, g := range gpus {
+		if !g.Integrated {
+			free = max(free, g.VRAMTotalMB-g.VRAMUsedMB)
+		}
+	}
+	if need <= 0 || free <= 0 {
+		return args // nothing measured: as configured
+	}
+	want := int64(l.opts.ModelBackends[name].MoECacheMiB)
+	room := free - need - moeCacheReserveMB
+	if want <= room {
+		return args
+	}
+	if room < minMoECacheMB {
+		room = 0
+	}
+	l.log.Warn("expert cache made smaller: the card has no room for the configured one", "model", name, "configured_mb", want, "used_mb", room, "free_mb", free, "model_mb", need)
+	if room == 0 {
+		return slices.Delete(slices.Clone(args), i, i+2)
+	}
+	args = slices.Clone(args)
+	args[i+1] = strconv.FormatInt(room, 10)
+	return args
 }
 
 // outOfMemory matches what llama.cpp and its backends print when an allocation fails.
