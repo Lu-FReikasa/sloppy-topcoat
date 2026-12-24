@@ -2083,6 +2083,8 @@ export interface DevBranch {
   /** a work branch of the assistant (topcoat/*) */
   work: boolean;
   default: boolean;
+  /** it holds work of a run that read the screen or a released folder (D131) */
+  screen_read?: boolean;
 }
 
 export interface EditDevRepo {

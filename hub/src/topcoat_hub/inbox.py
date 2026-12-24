@@ -838,18 +838,19 @@ def resumed_summary(tasks: Sequence[dict[str, str]]) -> str:
     return "; ".join(t["title"] for t in tasks)[:500]
 
 
-async def _unread(db: AsyncSession, user_id: uuid.UUID, kind: str, key: str) -> list[InboxItem]:
-    """The unread items of ``kind`` whose ``ref`` has ``key``."""
-    rows = await db.scalars(
-        select(InboxItem).where(
-            InboxItem.user_id == user_id,
-            InboxItem.kind == kind,
-            InboxItem.read_at.is_(None),
-            InboxItem.resolved_at.is_(None),
-            InboxItem.ref.has_key(key),
-        )
-    )
-    return list(rows)
+async def _unread(
+    db: AsyncSession, user_id: uuid.UUID, kind: str, key: str | None = None
+) -> list[InboxItem]:
+    """The unread items of ``kind`` (whose ``ref`` has ``key``)."""
+    where = [
+        InboxItem.user_id == user_id,
+        InboxItem.kind == kind,
+        InboxItem.read_at.is_(None),
+        InboxItem.resolved_at.is_(None),
+    ]
+    if key is not None:
+        where.append(InboxItem.ref.has_key(key))
+    return list(await db.scalars(select(InboxItem).where(*where)))
 
 
 async def _refresh_resumed_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
@@ -942,10 +943,14 @@ async def overdue_digest(
 
 async def _refresh_digest_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
     """Keep the digests of overdue tasks in step with the Akten of their tasks
-    (:func:`overdue_digest`). True when an item changed."""
+    (:func:`overdue_digest`). One that does not name its tasks (from before digests did) cannot
+    follow them: it is settled, the next day's says what is still overdue. True when an item
+    changed."""
     changed = False
-    for item in await _unread(db, user_id, KIND_DIGEST, "overdue"):
-        told = await overdue_digest(db, user_id, item.ref["overdue"], item.ref.get("more", 0))
+    for item in await _unread(db, user_id, KIND_DIGEST):
+        ref, told = item.ref or {}, None
+        if "overdue" in ref:
+            told = await overdue_digest(db, user_id, ref["overdue"], ref.get("more", 0))
         if told is None:
             InboxStore._resolve(item, handled_elsewhere=True)
             changed = True

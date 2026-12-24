@@ -105,7 +105,7 @@ describe("WorkspacesAdmin", () => {
       position: 50,
       modules: ["page.chat", "page.library"],
       requires_role: "admin",
-      agent: { tool_scope: { nodes: null, groups: ["docs", "mail"], internet: false, memory: null }, persona: null, model_role: "deep" },
+      agent: { tool_scope: { groups: ["docs", "mail"], internet: false, memory: null }, model_role: "deep" },
     });
     expect(await screen.findByText("Gespeichert.")).toBeTruthy();
     expect(screen.queryByRole("form", { name: "Neue Anwendung" })).toBeNull();
@@ -121,6 +121,31 @@ describe("WorkspacesAdmin", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(sent(mock, "PUT", "/api/ui/templates/room")).toBeDefined());
     expect(sent(mock, "PUT", "/api/ui/templates/room")?.body).toMatchObject({ title: "Raum", modules: ["page.chat", "page.library"] });
+  });
+
+  it("does not empty what the form does not show: the nodes, the persona, the tone and rules, other views and their order", async () => {
+    const frame = { tone: "Calm.", rules: ["Name the sources."] };
+    const room = tpl("room", {
+      // page.node needs an id and is not offered in the form
+      modules: ["page.library", "page.node", "page.chat"],
+      agent: { ...AGENT, frame, persona: "sachlich", tool_scope: { ...AGENT.tool_scope, nodes: ["node-amd"] } },
+    });
+    const mock = setup({ "GET /api/ui/templates": { templates: [room] }, "PUT /api/ui/templates/room": room });
+    const row = (await screen.findByText("Room")).closest("tr") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Bearbeiten" }));
+    const form = screen.getByRole("form", { name: "Anwendung bearbeiten" });
+    fireEvent.change(within(form).getByLabelText("Anwendung"), { target: { value: "Raum" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(sent(mock, "PUT", "/api/ui/templates/room")).toBeDefined());
+    const body = sent(mock, "PUT", "/api/ui/templates/room")?.body as {
+      modules: string[];
+      agent: { tool_scope: Record<string, unknown> };
+    };
+    // the hub keeps what a save leaves out; sent as null it would be emptied
+    expect(body.agent).not.toHaveProperty("frame");
+    expect(body.agent).not.toHaveProperty("persona");
+    expect(body.agent.tool_scope).not.toHaveProperty("nodes");
+    expect(body.modules).toEqual(["page.library", "page.node", "page.chat"]);
   });
 
   it("copies a workspace under a new key", async () => {

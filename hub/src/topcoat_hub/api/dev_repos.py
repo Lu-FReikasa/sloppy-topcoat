@@ -139,7 +139,9 @@ async def refresh_repo(
 async def remove_repo(
     ref: str, request: Request, user: CurrentUser = Depends(require_admin)
 ) -> None:
-    """An external repository is forgotten here; a local one is deleted in its workshop too."""
+    """An external repository is forgotten here; a local one is deleted in its workshop too. The
+    person's click, with its card nonce (D130)."""
+    await card_nonce.require(request, user, "repo_remove", ref)
     store = _store(request)
     try:
         row = await store.find(uuid.UUID(user.id), ref)
@@ -272,6 +274,7 @@ async def publish_branch(
     """Push a branch to the connected remote (never forced)."""
     if not body.branch:
         raise HTTPException(422, detail={"code": "branch", "message": "name the branch"})
+    await card_nonce.require(request, user, "repo_publish", ref)
     try:
         return await _store(request).publish(Caller.of(user), ref, body.branch)
     except RepoError as exc:
