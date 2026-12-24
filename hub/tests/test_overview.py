@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.test_inbox import add_item
@@ -1151,6 +1151,41 @@ async def test_an_akte_deleted_for_good_before_a_hand_over_ends(
 
     await _handed_over(client, chat, before_the_end=the_akte_goes)
     assert ("valve" in _open_words(client)) is not confidential
+
+
+@pytest.mark.parametrize("last", ["chat", "akte"])
+async def test_what_came_after_the_draft_of_a_hand_over_is_kept(
+    client: TestClient, store: ProjectStore, last: str
+) -> None:
+    """The turn is filed, and its Akte made confidential, once the hand-over is written: both
+    count when the chat and the Akte are gone, whichever goes first."""
+    project = await akte(store)
+    chat = await _new_chat(client)
+    turn, _other = await _said(client, chat, "pump", "hedge")
+
+    async def the_chat_goes() -> None:
+        r = client.delete(f"/api/conversations/{chat}", headers=AUTH)
+        assert r.status_code == 204
+
+    async def the_akte_goes() -> None:
+        await store.trash_project(DEV_ADMIN_ID, project.id)
+        await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
+
+    async def before_the_end(_task: uuid.UUID) -> None:
+        filings = TurnFilings(client.app.state.sessionmaker)
+        await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+        if last == "akte":
+            await the_chat_goes()
+        await _confide(client, project.id)
+        await the_akte_goes()
+        if last == "chat":
+            await the_chat_goes()
+
+    await _handed_over(client, chat, before_the_end=before_the_end)
+    assert "valve" not in _open_words(client)
+    async with client.app.state.sessionmaker() as db:
+        [kept] = (await db.scalars(select(Handover.akten))).all()
+    assert [(k["message"], k["confidential"]) for k in kept] == [(turn, True)]
 
 
 async def test_the_work_of_a_hand_over_is_told_with_its_akte(
