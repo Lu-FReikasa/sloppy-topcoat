@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub import project_knowledge, report_knowledge
 from topcoat_hub.api.knowledge_answers import (
     KnowledgeStatus,
     SearchAnswer,
@@ -28,6 +29,9 @@ from topcoat_hub.models import KnowledgeSource
 from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/knowledge")
+
+# upload sources the hub keeps in step itself: what is added or removed by hand does not last there
+WRITTEN_BY_HUB = (project_knowledge.SOURCE, report_knowledge.SOURCE)
 
 
 def _service(request: Request) -> KnowledgeService:
@@ -76,6 +80,7 @@ def source_view(
         "name": s.name,
         "visibility": s.visibility,
         "kind": s.kind,
+        "automatic": s.kind == "upload" and s.name in WRITTEN_BY_HUB,
         "own": s.user_id == viewer,
         "node": s.node_name,
         "root": s.root

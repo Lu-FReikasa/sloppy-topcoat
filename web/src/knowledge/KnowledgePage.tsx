@@ -170,6 +170,8 @@ function SourceCard({
 }) {
   const { t, i18n } = useTranslation();
   const [detail, setDetail] = useState<KnowledgeSource | null>(null);
+  // the hub would undo at its next sync what a person changes in a source it writes itself
+  const byHand = admin && s.own && s.kind === "upload" && !s.automatic;
 
   async function act(run: () => Promise<unknown>) {
     try {
@@ -206,7 +208,7 @@ function SourceCard({
             })}`
           : ""}
         {s.own && s.kind === "upload"
-          ? ` · ${t("knowledge.uploaded", { count: s.files })}`
+          ? ` · ${t(s.automatic ? "knowledge.automatic" : "knowledge.uploaded", { count: s.files })}`
           : ""}
         {s.own && s.kind === "node"
           ? ` · ${s.node}${s.root ? `:${s.root}` : ""}`
@@ -246,10 +248,18 @@ function SourceCard({
           {s.error}
         </p>
       )}
-      {admin && s.own && s.kind === "upload" && s.files > 0 && (
-        <UploadedFiles api={api} source={s} onChanged={onChanged} fail={fail} />
+      {byHand && s.files > 0 && (
+        <UploadedFiles
+          api={api}
+          source={s}
+          onChanged={() => {
+            setDetail(null); // it may name the removed file
+            onChanged();
+          }}
+          fail={fail}
+        />
       )}
-      {admin && s.own && s.kind === "upload" && (
+      {byHand && (
         <UploadFiles api={api} source={s} onDone={onChanged} />
       )}
       {admin && s.own && (
@@ -268,9 +278,11 @@ function SourceCard({
               if (
                 await askConfirm(
                   t(
-                    s.kind === "upload"
-                      ? "knowledge.confirmDeleteUpload"
-                      : "knowledge.confirmDelete",
+                    s.automatic
+                      ? "knowledge.confirmDeleteAutomatic"
+                      : s.kind === "upload"
+                        ? "knowledge.confirmDeleteUpload"
+                        : "knowledge.confirmDelete",
                     { name: s.name },
                   ),
                 )
@@ -303,6 +315,7 @@ function UploadedFiles({
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -326,6 +339,7 @@ function UploadedFiles({
     try {
       await api.deleteKnowledgeFile(s.id, file);
       setFiles((all) => all && all.filter((f) => f !== file));
+      toggle.current?.focus(); // the pressed button goes with the file
       onChanged();
     } catch (err) {
       fail(err);
@@ -336,7 +350,7 @@ function UploadedFiles({
 
   return (
     <div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button ref={toggle} type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         {t(open ? "knowledge.hideFiles" : "knowledge.showFiles")}
       </button>
       {open && files && (

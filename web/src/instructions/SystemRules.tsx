@@ -60,6 +60,7 @@ export function SystemRules({ api, rules, admin, onChanged, onError }: Props) {
             {editing === r.lang ? (
               <div className="stack">
                 <textarea
+                  autoFocus
                   value={text}
                   rows={8}
                   maxLength={3000}
@@ -87,6 +88,7 @@ export function SystemRules({ api, rules, admin, onChanged, onError }: Props) {
                   {admin && (
                     <button
                       type="button"
+                      disabled={editing !== null}
                       onClick={() => {
                         setEditing(r.lang);
                         setText(r.text);
@@ -115,6 +117,7 @@ export function SystemRules({ api, rules, admin, onChanged, onError }: Props) {
                         {" "}
                         <button
                           type="button"
+                          disabled={editing !== null} // the open form holds a text of its own
                           onClick={() => {
                             setEditing(r.lang);
                             setText(v.text);
