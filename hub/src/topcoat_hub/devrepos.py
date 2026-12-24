@@ -610,7 +610,7 @@ class DevRepoStore:
             body["wait_seconds"] = CLONE_STEP_S
         missed = 0
         until = time.monotonic() + CLONE_MAX_S
-        while True:
+        while True:  # ends with the node's result, after CLONE_RETRIES or at CLONE_MAX_S
             try:
                 out = await self._manage(
                     caller, node_id, "workshop.clone", body, self._remote(source)
