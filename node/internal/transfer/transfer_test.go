@@ -128,6 +128,31 @@ func TestResume(t *testing.T) {
 	}
 }
 
+// A partial file that was already complete (a transfer canceled at the last moment) needs nothing
+// from the source, but the source must not stay open for it until its TTL.
+func TestResumeOfACompleteFileReleasesTheSource(t *testing.T) {
+	f := newFixture(t, 1<<20)
+	s := start(t, f.cfg())
+	dest := filepath.Join(f.dir, "dst.gguf")
+	if err := os.WriteFile(dest+".part", f.data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Fetch(context.Background(), ep(s), s.CertSHA256(), testToken, dest, int64(len(f.data)), f.sha, nil); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(dest); !bytes.Equal(b, f.data) {
+		t.Fatal("content differs")
+	}
+	select {
+	case <-s.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the source stayed open")
+	}
+	if err := s.Wait(); err != nil {
+		t.Fatalf("Wait = %v", err)
+	}
+}
+
 func TestResumeServesRange(t *testing.T) {
 	f := newFixture(t, 1<<20)
 	s := start(t, f.cfg())
