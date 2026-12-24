@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { hubEvents, type HubEvents } from "../data/hubEvents";
 import { requestOpen } from "../layout/intent";
+import { showDirections } from "../shell/directionMarks";
 import { aktenChanged, turnFiledIn, type BoardCard, type NotedIn, type TurnFiling } from "./types";
 
 /** The filings of one conversation by message id; reads again when ``version`` changes (a new
@@ -396,6 +397,7 @@ export function AkteProposal({
   };
   return (
     <div
+      ref={showDirections}
       className="akten-card"
       role="group"
       aria-label={t("akten.newAkte")}

@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLook } from "../settings/lookContext";
+import { showDirections } from "./directionMarks";
 import { lookCss, readLook } from "./trustedLook";
 import { TRUSTED_CSS } from "./trustedStyle";
 
@@ -14,6 +15,9 @@ import { TRUSTED_CSS } from "./trustedStyle";
  *
  * The card still looks like the theme around it: the shell reads a few of the theme's values,
  * checks them and writes them out as its own (`trustedLook.ts`).
+ *
+ * Characters that turn the reading direction are written as their numbers in it
+ * (`directionMarks.ts`): the card's text reads in the order it is stored in.
  *
  * What a theme can still reach: the boxes around the host (a window it hides, clips or makes
  * transparent hides the card with it, as it hides the whole view) and other elements drawn on top
@@ -73,7 +77,12 @@ export function TrustedSurface({ children }: { children: ReactNode }) {
 
   return (
     <div ref={attach} className="trusted-surface" data-trusted-surface="">
-      {root && createPortal(<div className="trusted">{children}</div>, root)}
+      {root && createPortal(
+        <div ref={showDirections} className="trusted">
+          {children}
+        </div>,
+        root,
+      )}
     </div>
   );
 }

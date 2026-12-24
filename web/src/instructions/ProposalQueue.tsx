@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { copyToClipboard } from "../chat/Markdown";
+import { showDirections } from "../shell/directionMarks";
 import type { CoreProposal } from "../types";
 
 interface Props {
@@ -79,7 +80,7 @@ function ProposalCard({
   }
 
   return (
-    <li className="proposal" data-testid="proposal">
+    <li ref={showDirections} className="proposal" data-testid="proposal">
       <p className="proposal-head">
         <span className="tag">{t(`instructions.proposals.action.${p.action}`)}</span>{" "}
         <span className="muted small">
