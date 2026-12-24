@@ -3751,6 +3751,27 @@
     "title": "CloneLocal",
     "type": "object"
    },
+   "CloneRunning": {
+    "additionalProperties": false,
+    "description": "A local clone that is still being made: the same request again waits for it.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "running": {
+      "const": true,
+      "title": "Running",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "running",
+     "name"
+    ],
+    "title": "CloneRunning",
+    "type": "object"
+   },
    "Commands": {
     "additionalProperties": false,
     "properties": {
@@ -34381,7 +34402,7 @@
   },
   "/api/dev/repos/{ref}/clone": {
    "post": {
-    "description": "A local clone of an external repository, to edit and test it in the workshop.",
+    "description": "A local clone of an external repository, to edit and test it in the workshop. A large one\ntakes minutes: 202 says that it goes on, and the same request again waits for it.",
     "operationId": "clone_local_api_dev_repos__ref__clone_post",
     "parameters": [
      {
@@ -34414,6 +34435,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CloneRunning"
+        }
+       }
+      },
+      "description": "Accepted"
      },
      "422": {
       "content": {

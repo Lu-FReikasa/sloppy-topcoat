@@ -157,10 +157,14 @@ func (w *Workshop) firstCommit(ctx context.Context, origin, branch, readme strin
 func (w *Workshop) capCloneLocal() capability.Capability {
 	return wcap{
 		name: "workshop.clone", manage: true,
-		desc:   "Create a local repository as a full copy of a remote one (the call's repository), with all its branches.",
-		schema: `{"type":"object","additionalProperties":false,"required":["repo"],"properties":{` + repoProp + `}}`,
+		desc:   "Create a local repository as a full copy of a remote one (the call's repository), with all its branches. With wait_seconds an answer with running: true says that it goes on: call again with its job_id.",
+		schema: `{"type":"object","additionalProperties":false,"required":["repo"],"properties":{` + repoProp + `,` + longProps + `}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
-			var in struct{ Repo string }
+			var in struct {
+				Repo  string `json:"repo"`
+				Wait  int    `json:"wait_seconds"`
+				JobID string `json:"job_id"`
+			}
 			if err := decode(raw, &in); err != nil {
 				return nil, err
 			}
@@ -175,33 +179,50 @@ func (w *Workshop) capCloneLocal() capability.Capability {
 			if err != nil {
 				return nil, err
 			}
-			unlock := w.lock(in.Repo)
-			defer unlock()
-			if _, err := os.Stat(origin); err == nil {
-				return nil, inputErr("a local repository %q exists already", in.Repo)
-			}
-			if err := os.MkdirAll(filepath.Dir(origin), 0o700); err != nil {
-				return nil, err
-			}
-			if _, err := w.git(ctx, "", authFor(spec), "", "clone", "--bare", "--quiet", "--", spec.URL, origin); err != nil {
-				_ = os.RemoveAll(origin)
-				return nil, fmt.Errorf("clone failed: %w", err)
-			}
-			if mb := dirSizeMB(origin); mb > w.o.MaxRepoMB {
-				_ = os.RemoveAll(origin)
-				return nil, inputErr("the repository is %d MB, more than the %d MB this workshop keeps", mb, w.o.MaxRepoMB)
-			}
-			// the remote is not kept in the copy: publishing names it again with each call
-			_, _ = w.bare(ctx, origin, nil, "", "remote", "remove", "origin")
-			if err := w.identity(ctx, origin); err != nil {
-				return nil, err
-			}
-			branches, _ := w.listBranches(ctx, origin)
-			return map[string]any{
-				"repo": in.Repo, "default_branch": w.defaultBranch(ctx, origin), "branches": len(branches), "created": true,
-			}, nil
+			c := longCall{kind: "workshop.clone", repo: in.Repo, key: spec.URL, jobID: in.JobID, wait: in.Wait, strict: true, adopt: true}
+			return w.long(ctx, c, func(ctx context.Context, _ *longStep) (any, error) {
+				return w.cloneOrigin(ctx, in.Repo, origin, spec)
+			})
 		},
 	}
+}
+
+// cloneOrigin makes the origin of a local repository from a remote one.
+func (w *Workshop) cloneOrigin(ctx context.Context, name, origin string, spec Spec) (any, error) {
+	taken := func() error {
+		if _, err := os.Stat(origin); err == nil {
+			return inputErr("a local repository %q exists already", name)
+		}
+		return nil
+	}
+	if err := taken(); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(origin), 0o700); err != nil {
+		return nil, err
+	}
+	aside, err := w.cloneAside(ctx, name, authFor(spec), "clone", "--bare", "--quiet", "--", spec.URL)
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(aside) // nothing is left there once it has its place
+	// the remote is not kept in the copy: publishing names it again with each call
+	_, _ = w.bare(ctx, aside, nil, "", "remote", "remove", "origin")
+	if err := w.identity(ctx, aside); err != nil {
+		return nil, err
+	}
+	unlock := w.lock(name)
+	defer unlock()
+	if err := taken(); err != nil { // created by hand while the clone ran
+		return nil, err
+	}
+	if err := os.Rename(aside, origin); err != nil {
+		return nil, err
+	}
+	branches, _ := w.listBranches(ctx, origin)
+	return map[string]any{
+		"repo": name, "default_branch": w.defaultBranch(ctx, origin), "branches": len(branches), "created": true,
+	}, nil
 }
 
 // --- repo.branches -----------------------------------------------------------------------------

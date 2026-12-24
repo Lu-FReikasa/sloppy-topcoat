@@ -637,6 +637,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await s.releases.shutdown()
             await s.transfers.shutdown()
+            await s.devrepos.shutdown()
             s.digester.stop()
             s.akten_sorter.stop()
             await s.blocks.shutdown()
