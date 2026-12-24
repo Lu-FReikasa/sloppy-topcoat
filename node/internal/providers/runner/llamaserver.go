@@ -127,7 +127,7 @@ type LlamaServer struct {
 
 	loadSem chan struct{} // loads are serialized (VRAM measurement, ports); a channel so a waiting load can be canceled
 
-	vramMB map[string]int64 // device memory of the last load per model, without its expert cache; guarded by mu
+	vramMB map[string]int64 // device memory of the last load per model, without its expert cache (figures.go); guarded by mu
 	repack map[string]int64 // weight buffers beyond the file of the last CPU load per model (repack.go); guarded by mu
 }
 
@@ -1131,12 +1131,7 @@ func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m 
 	if vram > 0 && !plan.cpu {
 		// only the figure of the log: it leaves the expert cache out, the measured difference below
 		// would hold it and make the next cache smaller for no reason
-		l.mu.Lock()
-		if l.vramMB == nil {
-			l.vramMB = map[string]int64{}
-		}
-		l.vramMB[name] = vram
-		l.mu.Unlock()
+		l.setDeviceMB(name, vram)
 	}
 	if vram == 0 {
 		vram = usedDelta(before, l.gpuUsed(ctx))
@@ -1185,8 +1180,9 @@ const minMoECacheMB = 512
 
 // capMoECache shrinks --moe-cache-mib to what the card has left. The configured size fits an empty
 // card; with another model beside it llama-server can run out of memory at its first request. What
-// the model itself needs is known from the log of its last load. Without that figure (the first load
-// after a start of the node, or a log without buffer sizes) the configured size is used unchecked.
+// the model itself needs is known from the log of its last load, also across a restart of the node.
+// Without that figure (the very first load, or a log without buffer sizes) the configured size is
+// used unchecked.
 //
 // UNVERIFIED on real hardware.
 func (l *LlamaServer) capMoECache(ctx context.Context, name string, args []string) []string {
@@ -1194,9 +1190,7 @@ func (l *LlamaServer) capMoECache(ctx context.Context, name string, args []strin
 	if i < 0 || l.opts.GPU == nil {
 		return args
 	}
-	l.mu.Lock()
-	need := l.vramMB[name]
-	l.mu.Unlock()
+	need := l.deviceMB(name)
 	var free int64
 	gpus, _ := l.opts.GPU.GPUs(ctx)
 	for _, g := range gpus {
