@@ -271,7 +271,7 @@ export function TurnChip({
       </div>
     );
   return (
-    <div className="akten-chip akten-chip-suggested" data-testid="akten-chip">
+    <div ref={showDirections} className="akten-chip akten-chip-suggested" data-testid="akten-chip">
       <span>{t("akten.suggested", { place: place(filing) })}</span>
       {picker || (
         <>

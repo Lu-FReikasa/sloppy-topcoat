@@ -247,7 +247,7 @@ export function IssuePanel({
       )}
 
       {plan && !running && (
-        <div className="project-form" data-testid="issue-plan">
+        <div ref={showDirections} className="project-form" data-testid="issue-plan">
           <p>
             <strong>{t("issues.plan")}</strong> {plan.summary}
           </p>
