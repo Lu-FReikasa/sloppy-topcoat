@@ -1128,6 +1128,16 @@ func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m 
 	}
 	logText := ring.String()
 	vram := deviceBuffersMB(logText)
+	if vram > 0 && !plan.cpu {
+		// only the figure of the log: it leaves the expert cache out, the measured difference below
+		// would hold it and make the next cache smaller for no reason
+		l.mu.Lock()
+		if l.vramMB == nil {
+			l.vramMB = map[string]int64{}
+		}
+		l.vramMB[name] = vram
+		l.mu.Unlock()
+	}
 	if vram == 0 {
 		vram = usedDelta(before, l.gpuUsed(ctx))
 	}
@@ -1144,14 +1154,6 @@ func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m 
 		if mb, ok := extraHostMB(logText); ok {
 			l.setRepackMB(name, mb) // counted by the memory guard next time (#488, #795)
 		}
-	}
-	if !plan.cpu {
-		l.mu.Lock()
-		if l.vramMB == nil {
-			l.vramMB = map[string]int64{}
-		}
-		l.vramMB[name] = vram
-		l.mu.Unlock()
 	}
 	in := &instance{
 		lm: LoadedModel{
@@ -1174,6 +1176,12 @@ func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m 
 // moeCacheReserveMB stays free beside a model and its expert cache: what the first request
 // allocates, and small neighbors on the card.
 const moeCacheReserveMB = 512
+
+// minMoECacheMB is the smallest expert cache a shrunk one may get; below it the model loads without
+// one. llama-server ends with an error when the cache cannot hold the experts of one token (b13132,
+// llama-moe-cache.cpp), and an expert offload has no second attempt. 512 is above that for the
+// usual models; the exact size depends on the experts of the model.
+const minMoECacheMB = 512
 
 // capMoECache shrinks --moe-cache-mib to what the card has left. The configured size fits an empty
 // card; with another model beside it llama-server can run out of memory at its first request. What
@@ -1200,9 +1208,12 @@ func (l *LlamaServer) capMoECache(ctx context.Context, name string, args []strin
 		return args // nothing measured: as configured
 	}
 	want := int64(l.opts.ModelBackends[name].MoECacheMiB)
-	room := max(free-need-moeCacheReserveMB, 0)
+	room := free - need - moeCacheReserveMB
 	if want <= room {
 		return args
+	}
+	if room < minMoECacheMB {
+		room = 0
 	}
 	l.log.Warn("expert cache made smaller: the card has no room for the configured one", "model", name, "configured_mb", want, "used_mb", room, "free_mb", free, "model_mb", need)
 	if room == 0 {

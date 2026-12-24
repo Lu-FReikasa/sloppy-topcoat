@@ -589,3 +589,32 @@ func TestTheLoggedInputIsBounded(t *testing.T) {
 		t.Errorf("a long input is cut: %d bytes", len(got))
 	}
 }
+
+type mediaCap struct{}
+
+func (mediaCap) Name() string                 { return "voice.transcribe" }
+func (mediaCap) InputSchema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (mediaCap) Info() capability.Info {
+	return capability.Info{Description: "takes media", ReadOnly: true}
+}
+func (mediaCap) Invoke(context.Context, json.RawMessage) (json.RawMessage, error) {
+	return json.RawMessage(`{"ok":true}`), nil
+}
+
+// A real call writes the bounded form into the node's log.
+func TestACallLogsOnlyTheSizeOfMedia(t *testing.T) {
+	reg := capability.NewRegistry()
+	if err := reg.Register(mediaCap{}); err != nil {
+		t.Fatal(err)
+	}
+	h, hc, _ := toolsSetup(t, toolsConfig(`"voice.transcribe"`, `"capability.invoke"`), func(o *Options) {
+		o.NewCapabilities = func(*protocol.ToolsConfig) *capability.Registry { return reg }
+	})
+	if res := invokeCap(t, hc, "voice.transcribe", `{"audio_base64":"UklGRcontent"}`); !res.OK {
+		t.Fatalf("%+v", res)
+	}
+	logs := h.logs.String()
+	if strings.Contains(logs, "UklGRcontent") || !strings.Contains(logs, "(31 bytes)") {
+		t.Fatalf("want the size of the input and not its content:\n%s", logs)
+	}
+}
