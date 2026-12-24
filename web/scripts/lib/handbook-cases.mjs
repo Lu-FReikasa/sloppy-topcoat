@@ -100,7 +100,7 @@ function workIn(say, project, topic, task) {
         diff: `--- a/${path}\n+++ b/${path}\n@@ -42,2 +42,3 @@\n   setOrder(next);\n+  void api.saveSetlist(id, next);\n }`, diff_sha256: "0", core_paths: [],
         tests: { state: "passed", output: "" }, rollout: null, error: null, failure_print: null, created_at: ago(3), updated_at: ago(2),
       }],
-      probe_mandate: null, probe_scope: "", selftest: null,
+      probe_mandate: null, probe_scope: {}, selftest: null,
     },
     [`/api/project/nodes/${LARGE_ID}/large-task`]: {
       large_task: { id: LARGE_ID, project_id: project.id, project: project.title, number: "2.1", title: say.large, branch: "topcoat/v-2-1", state: "running", scope: { id: uuid(281), state: "active", expires_at: ago(-300) } },

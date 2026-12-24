@@ -19,8 +19,8 @@ from them (:func:`state_of`). The hub coordinates in code; a model is asked only
 * **Failure**: the same failure twice (D120) stops the sub-task's drafts. The hub then asks
   ``decompose`` once to replan that branch only (the sub-task and what depends on it); the old
   nodes are closed (status ``dropped``, never deleted). A second stop goes to the person.
-* **The end**: when every sub-task is done, the person gets one roll-out click for the whole
-  branch (D104). The click is the person's; nothing here rolls out.
+* **The end**: when every sub-task is done, the large task is done. One roll-out click for the whole
+  branch (D104, D109) is not built: each fix is rolled out on its own issue, by the person's click.
 """
 
 from __future__ import annotations
