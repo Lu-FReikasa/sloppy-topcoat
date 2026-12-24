@@ -195,9 +195,10 @@
   background: #0b1619;
 }
 
-.dt-look-leitstand .ws-page h1,
-.dt-look-leitstand .ws-page h2,
-.dt-look-leitstand .ws-page h3 {
+/* not on a report's white paper: its headings keep the ink of the paper */
+.dt-look-leitstand .ws-page h1:where(:not(.report-paper *)),
+.dt-look-leitstand .ws-page h2:where(:not(.report-paper *)),
+.dt-look-leitstand .ws-page h3:where(:not(.report-paper *)) {
   font-family: var(--label);
   text-transform: uppercase;
   letter-spacing: 0.12em;

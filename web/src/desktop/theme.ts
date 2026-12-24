@@ -142,7 +142,7 @@ font-family: ui-monospace, "JetBrains Mono", "SFMono-Regular", "DejaVu Sans Mono
 .dt-title { font-weight: 400; }
 .dt-lamp, .dt-titlebar .dt-icon { display: none; }
 .dt-titlebar-buttons button { min-width: 2.2ch; height: 1.35rem; padding: 0 0.4ch; border: 0; background: transparent; color: inherit; font-size: 0.8rem; }
-.dt-titlebar-buttons button:hover { background: var(--track); }
+.dt-titlebar-buttons button:hover { background: var(--track); color: var(--text); }
 .dt-taskbar { min-height: 0; height: 1.6rem; padding: 0; gap: 0; border-top: 0; border-bottom: 1px solid var(--border); font-size: 0.8rem; }
 .dt-taskbar button { min-height: 0; height: 1.6rem; border: 0; border-radius: 0; padding: 0 1ch; }
 .dt-task { width: auto; max-width: 14rem; border-bottom: 0; }
