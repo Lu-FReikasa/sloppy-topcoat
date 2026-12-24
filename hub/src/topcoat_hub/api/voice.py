@@ -298,7 +298,7 @@ class VoiceSession:
                 return await self.error(rid, "invalid_input", "conversation_id is not an id")
         voice = msg.get("voice")
         if voice is not None and not (
-            isinstance(voice, str) and (not voice or VOICE_NAME.match(voice))
+            isinstance(voice, str) and (not voice or VOICE_NAME.fullmatch(voice))
         ):
             return await self.error(rid, "invalid_input", "voice is not the name of a voice")
         if len(self.queue) >= MAX_QUEUED:

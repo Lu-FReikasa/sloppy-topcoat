@@ -89,7 +89,7 @@ export function VoiceChoice({ api }: { api: ApiClient }) {
       </label>
       <p className="muted small">{t("voiceChoice.hint")}</p>
       <div className="settings-save">
-        <button type="button" disabled={busy !== null} onClick={() => void listen()}>
+        <button type="button" disabled={chosen === null || busy !== null} onClick={() => void listen()}>
           {t(busy === "speaking" ? "voiceChoice.speaking" : "voiceChoice.listen")}
         </button>
         {saved && (

@@ -586,7 +586,7 @@ def test_a_voice_asked_for_speaks_instead_of_the_personas(client: TestClient, co
             ws.receive_bytes()
             ws.receive_json()
             spoken.append(node.capability_calls[-1]["input"].get("voice"))
-        for wrong in ("../etc", 7):
+        for wrong in ("../etc", "pokka-de\n", 7):
             ws.send_text(json.dumps({"type": "speak", "id": "x", "text": "Hallo.", "voice": wrong}))
             assert ws.receive_json()["code"] == "invalid_input"
     assert spoken == ["pokka-de", "tinyvoca-f01", None]
