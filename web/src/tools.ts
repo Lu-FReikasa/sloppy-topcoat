@@ -61,11 +61,11 @@ export function outputText(output: unknown): string {
 }
 
 /**
- * Toggle a capability in a grant list. "*" (all read-only) replaces the single names it covers;
- * the ones it does not cover (`namedOnly`) stand beside it.
+ * Toggle a capability in a grant list. "*" (all read-only) replaces the single names it covers
+ * (`covered`); every other name stays beside it, also one the table does not show.
  */
-export function toggleGrant(current: string[], name: string, namedOnly: string[]): string[] {
+export function toggleGrant(current: string[], name: string, covered: string[]): string[] {
   if (current.includes(name)) return current.filter((c) => c !== name);
-  const kept = name === "*" ? current.filter((c) => namedOnly.includes(c)) : current;
+  const kept = name === "*" ? current.filter((c) => !covered.includes(c)) : current;
   return [...kept, name].sort();
 }
