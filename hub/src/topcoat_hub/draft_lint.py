@@ -94,15 +94,16 @@ def unused_loop_variables(path: str, tree: ast.Module) -> list[str]:
 
 
 def _own_nodes(func: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.AST]:
-    """The nodes of the function's own scope: a class or function inside it binds its names there
-    (``class Fake: connected = True`` in a test is an attribute, not a local variable)."""
+    """The nodes of the function's own scope, in source order: a class or function inside it binds
+    its names there (``class Fake: connected = True`` in a test is an attribute, not a local
+    variable)."""
     own: list[ast.AST] = []
-    todo: list[ast.AST] = list(func.body)
+    todo: list[ast.AST] = list(reversed(func.body))
     while todo:
         node = todo.pop()
         own.append(node)
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
-            todo.extend(ast.iter_child_nodes(node))
+            todo.extend(reversed(list(ast.iter_child_nodes(node))))
     return own
 
 

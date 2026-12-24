@@ -435,11 +435,22 @@ def feedback(problems: list[str], answer: str) -> str:
     )
 
 
-def _loggable(problem: str) -> str:
+def _loggable(problem: str, answer: str) -> str:
     """A problem without what the model wrote: the hub's log gets the reason, never the content of
-    the large task (issue 2.68). A quoted value may be a criterion's whole text, an id any text."""
-    text = re.sub(r"^sub-task .*?: ", "a sub-task: ", problem)
-    return re.sub(r"""(['"]).*\1""", "…", text)
+    the large task (issue 2.68). The values come from the answer the problem is about, because the
+    problem's own punctuation does not say where an id or a path ends: both may be any text."""
+    _, subs, _ = parse(answer)
+    names = [n for s in subs if problem.startswith(n := f"sub-task {s.id}: ")]
+    if names:
+        problem = "a sub-task: " + problem.removeprefix(max(names, key=len))
+    values: set[str] = set()
+    for s in subs:
+        paths = [*s.files, *s.new_files, *_test_files(s)]
+        values.update(paths)
+        values.update(repr(v) for v in [*paths, *s.symbols, *s.accept, *s.depends_on, s.layer])
+    for value in sorted(values, key=len, reverse=True):
+        problem = problem.replace(value, "…")
+    return problem
 
 
 async def decompose(
@@ -484,7 +495,7 @@ async def decompose(
             "decomposition refused: large task %s, %d problem(s), first: %s",
             large_id or "-",
             len(out.problems),
-            _loggable(out.problems[0]),
+            _loggable(out.problems[0], out.answers[-1]),
         )
     return out
 
