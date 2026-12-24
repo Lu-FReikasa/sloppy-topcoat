@@ -2,6 +2,7 @@ package workshop
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -71,6 +72,15 @@ type longCall struct {
 	alone bool
 }
 
+// remoteKey says which remote a clone is of and with whose access: a clone is only shared by calls
+// that could each have made it. The token itself is not kept.
+func remoteKey(url string, auth *authHeader) string {
+	if auth == nil {
+		return url
+	}
+	return fmt.Sprintf("%s %x", url, sha256.Sum256([]byte(auth.value)))
+}
+
 // long runs work as a long step, or waits for the one that is running already.
 func (w *Workshop) long(ctx context.Context, c longCall, work func(ctx context.Context, s *longStep) (any, error)) (any, error) {
 	s, err := w.longFor(ctx, c, work)
@@ -96,7 +106,7 @@ func (w *Workshop) long(ctx context.Context, c longCall, work func(ctx context.C
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.finished.IsZero() {
-		s.told = true
+		s.told = ctx.Err() == nil // a call that is over reaches nobody
 		return s.result, s.err
 	}
 	m := map[string]any{

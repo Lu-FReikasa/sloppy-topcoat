@@ -92,21 +92,45 @@ type Workshop struct {
 	// Deleted names the copies of an earlier pairing that New deleted (for the log).
 	Deleted []string
 
-	mu    sync.Mutex
-	locks map[string]*sync.Mutex // one operation at a time per repository
+	*dirState // the locks and the long steps of the directory
 
 	// background test runs (repo.test_start) live here, in memory: a restart of the node ends them
 	bg     context.Context
 	runsMu sync.Mutex
 	runs   map[string]*testRun
 
-	// steps that take minutes (longsteps.go), in memory like the test runs
-	stepsMu sync.Mutex
-	steps   map[string]*longStep
-
 	// the one browser session of this node (E6-02)
 	browserMu sync.Mutex
 	browser   *openBrowser
+}
+
+// dirState is what belongs to a workshop's directory and not to one Workshop: a changed
+// configuration makes a new Workshop in the running node, while a step of the old one goes on.
+type dirState struct {
+	mu    sync.Mutex
+	locks map[string]*sync.Mutex // one operation at a time per repository
+
+	// steps that take minutes (longsteps.go), in memory like the test runs
+	stepsMu sync.Mutex
+	steps   map[string]*longStep
+}
+
+var (
+	dirStatesMu sync.Mutex
+	dirStates   = map[string]*dirState{}
+)
+
+// stateOf returns the state of dir; first says that this process had none yet.
+func stateOf(dir string) (s *dirState, first bool) {
+	dirStatesMu.Lock()
+	defer dirStatesMu.Unlock()
+	dir = filepath.Clean(dir)
+	if s, ok := dirStates[dir]; ok {
+		return s, false
+	}
+	s = &dirState{locks: map[string]*sync.Mutex{}, steps: map[string]*longStep{}}
+	dirStates[dir] = s
+	return s, true
 }
 
 // New prepares the directories and returns the workshop.
@@ -129,15 +153,17 @@ func New(o Options) (*Workshop, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	w := &Workshop{o: o, dir: o.Dir, home: filepath.Join(o.Dir, ".home"), locks: map[string]*sync.Mutex{}, bg: context.Background(), runs: map[string]*testRun{}, steps: map[string]*longStep{}}
+	w := &Workshop{o: o, dir: o.Dir, home: filepath.Join(o.Dir, ".home"), bg: context.Background(), runs: map[string]*testRun{}}
 	for _, d := range []string{w.dir, w.home} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return nil, fmt.Errorf("workshop: %w", err)
 		}
 	}
-	// what a clone left that was cut off by the end of the node
-	if err := os.RemoveAll(filepath.Join(w.dir, clonesDir)); err != nil {
-		return nil, fmt.Errorf("workshop: %w", err)
+	var first bool
+	if w.dirState, first = stateOf(w.dir); first {
+		// what a clone left that was cut off by the end of the node; a rest that cannot be deleted
+		// yet (its git still writes) only takes room and is no reason to have no workshop
+		_ = os.RemoveAll(filepath.Join(w.dir, clonesDir))
 	}
 	if o.NodeID != "" {
 		var err error

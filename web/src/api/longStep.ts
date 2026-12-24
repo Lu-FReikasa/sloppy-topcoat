@@ -13,6 +13,11 @@ export interface StepRunning {
 /** Between two questions about a running step (each one already waits for news). */
 export const POLL_PAUSE_MS = 500;
 const WAIT_SECONDS = 10;
+/** The step goes on in the node while the connection is away for a moment or the node is busy with
+ *  other calls: asked again this often, this long apart, before it is a failure. */
+export const RETRY_PAUSE_MS = 3000;
+const RETRIES = 10;
+const PASSING = ["node_offline", "timeout", "busy", "network"];
 
 export function stepRunning(r: ToolResult): StepRunning | null {
   const o = (r.output ?? {}) as StepRunning;
@@ -35,16 +40,29 @@ export async function runLongStep(
   let result = await api.runCapability(nodeId, capability, wait);
   if (!result.ok && result.error?.code === "invalid_input")
     result = await api.runCapability(nodeId, capability, input);
+  let job: string | undefined;
+  let missed = 0;
   for (;;) {
     if (!alive()) return null;
     const state = stepRunning(result);
-    if (!state) return result;
-    onRunning?.(state);
-    await new Promise((r) => setTimeout(r, POLL_PAUSE_MS));
+    const passing =
+      job !== undefined &&
+      !result.ok &&
+      PASSING.includes(result.error?.code ?? "") &&
+      missed < RETRIES;
+    if (!state && !passing) return result;
+    if (state) {
+      job = state.job_id;
+      missed = 0;
+      onRunning?.(state);
+    } else missed++;
+    await new Promise((r) =>
+      setTimeout(r, state ? POLL_PAUSE_MS : RETRY_PAUSE_MS),
+    );
     if (!alive()) return null;
     result = await api.runCapability(nodeId, capability, {
       ...wait,
-      job_id: state.job_id,
+      job_id: job,
     });
   }
 }

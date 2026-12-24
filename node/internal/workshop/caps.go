@@ -134,7 +134,7 @@ func (w *Workshop) capSync() capability.Capability {
 			}
 			_, err = os.Stat(filepath.Join(dir, ".git"))
 			if in.JobID != "" || errors.Is(err, fs.ErrNotExist) {
-				c := longCall{kind: "repo.sync", repo: in.Repo, key: source + " " + spec.Branch, jobID: in.JobID, wait: in.Wait}
+				c := longCall{kind: "repo.sync", repo: in.Repo, key: remoteKey(source, auth) + " " + spec.Branch, jobID: in.JobID, wait: in.Wait}
 				return w.long(ctx, c, func(ctx context.Context, _ *longStep) (any, error) {
 					return w.firstClone(ctx, in.Repo, dir, source, spec, auth)
 				})
@@ -165,6 +165,11 @@ func (w *Workshop) firstClone(ctx context.Context, name, dir, source string, spe
 	defer unlock()
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 		return nil, inputErr("a copy of %q appeared meanwhile: fetch again", name)
+	}
+	if spec.Local { // removed while its copy was made: no copy of it stays
+		if _, err := w.localOrigin(name); err != nil {
+			return nil, err
+		}
 	}
 	// a folder without .git under this name is a rest, never a copy
 	if err := os.RemoveAll(dir); err != nil {
