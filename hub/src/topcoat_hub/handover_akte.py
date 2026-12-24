@@ -8,7 +8,7 @@ from typing import NamedTuple
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub.models import Handover, Message, Project, TurnFiling
+from topcoat_hub.models import VOICE_ORIGIN, Handover, Message, Project, TurnFiling
 
 CONTEXT_MESSAGES = 8  # how much of the conversation the draft is made from
 
@@ -21,9 +21,17 @@ class Filed(NamedTuple):
 async def _read(db: AsyncSession, h: Handover) -> Sequence[int]:
     """The messages the dossier was written from, the newest first: the last ones that stood in
     the conversation when it was prepared (``created_at``). An answer that was still being written
-    then may have been read or not: it is one of them, beside the others."""
+    then may have been read or not: it is one of them, beside the others. So is one after the last
+    question that does not say how long it took (the hub worded it, or it was stopped)."""
     rows = await db.execute(
-        select(Message.id, Message.created_at, Message.duration_ms, Message.status)
+        select(
+            Message.id,
+            Message.role,
+            Message.created_at,
+            Message.duration_ms,
+            Message.status,
+            Message.origin,
+        )
         .where(
             Message.user_id == h.user_id,
             Message.conversation_id == h.conversation_id,
@@ -34,12 +42,19 @@ async def _read(db: AsyncSession, h: Handover) -> Sequence[int]:
         .order_by(Message.id.desc())
         .limit(CONTEXT_MESSAGES + 1)
     )
-    out, whole = [], 0
-    for message, begun, took, status in rows.all():
+    out, whole, asked_later = [], 0, False
+    for message, role, begun, took, status, origin in rows.all():
         if whole == CONTEXT_MESSAGES:
             break
         out.append(message)
-        written = status != "running" and begun + timedelta(milliseconds=took or 0) <= h.created_at
+        if role == "user":
+            written = asked_later = True
+        elif status == "running":
+            written = False
+        elif took is None:  # a line of the live voice is stored when it was said
+            written = asked_later or origin == VOICE_ORIGIN
+        else:
+            written = begun + timedelta(milliseconds=took) <= h.created_at
         whole += written
     return out
 

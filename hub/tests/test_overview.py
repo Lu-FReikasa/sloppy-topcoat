@@ -930,7 +930,8 @@ async def _said(client: TestClient, chat: uuid.UUID, *words: str) -> list[int]:
         chats = ChatStore(db, DEV_ADMIN_ID)
         for word in words:
             await chats.add_message(chat, "user", f"What about the {word}?")
-            turns.append((await chats.add_message(chat, "assistant", f"The {word} is fine.")).id)
+            answer = f"The {word} is fine."
+            turns.append((await chats.add_message(chat, "assistant", answer, duration_ms=1)).id)
             await db.commit()  # each at a time of its own
     return turns
 
@@ -1040,10 +1041,12 @@ async def test_only_the_turns_a_hand_over_was_written_from_count(
         await filings.file(DEV_ADMIN_ID, chat, turn, None)
 
 
+@pytest.mark.parametrize("took", [600_000, None])
 async def test_the_answer_to_the_last_question_counts_for_a_hand_over(
-    client: TestClient, store: ProjectStore
+    client: TestClient, store: ProjectStore, took: int | None
 ) -> None:
-    """It was still being written: the turn is read by its question."""
+    """It was still being written: the turn is read by its question. One the hub worded itself, or
+    that was stopped, does not say how long it took."""
     project = await akte(store)
     await _confide(client, project.id)
     chat = await _new_chat(client)
@@ -1058,7 +1061,7 @@ async def test_the_answer_to_the_last_question_counts_for_a_hand_over(
     await _handed_over(client, chat)
     async with sm() as db:
         row = await db.get(Message, answer)
-        row.content, row.status, row.duration_ms = "The lamp is fine.", "complete", 600_000
+        row.content, row.status, row.duration_ms = "The lamp is fine.", "complete", took
         await db.commit()
     filings = TurnFilings(sm)
     for turn in (turns[0], answer):
