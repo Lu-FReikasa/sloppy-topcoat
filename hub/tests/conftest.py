@@ -241,7 +241,10 @@ def _chat_without_wiki(request: pytest.FixtureRequest, monkeypatch: pytest.Monke
     Chat marks itself with ``@pytest.mark.chat_wiki``."""
     if request.node.get_closest_marker("chat_wiki"):
         return
-    monkeypatch.setattr(wiki_tools, "APPLICATIONS", ("project", "admin"))
+    reads = wiki_tools.reads
+    monkeypatch.setattr(
+        wiki_tools, "reads", lambda app: app not in ("chat", "research", "dev") and reads(app)
+    )
 
 
 # --- one share of the suite (tests/halves.py): CI runs the shares side by side ---
