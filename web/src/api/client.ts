@@ -4060,6 +4060,7 @@ export class ApiClient {
     return this.request("GET", "/api/ui/templates");
   }
 
+  /** Create or change an own application; the hub keeps what a change leaves out. */
   putUiTemplate(
     key: string,
     body: {
@@ -4067,7 +4068,9 @@ export class ApiClient {
       icon?: string;
       position?: number;
       modules: string[];
-      agent?: Partial<UiAgentDefaults>;
+      agent?: Partial<Omit<UiAgentDefaults, "tool_scope">> & {
+        tool_scope?: Partial<UiAgentDefaults["tool_scope"]>;
+      };
       requires_role?: "admin" | null;
     },
   ): Promise<UiTemplateView> {

@@ -4665,7 +4665,9 @@
   },
   "themeWorkshop": {
     "loading": "Loading the theme …",
-    "restored": "The draft of your last visit is back.",
+    "restored": "The unsaved draft of your last visit is back.",
+    "drop": "Drop the draft",
+    "confirmDrop": "Drop this draft? What is not saved in it is gone for good.",
     "notApplied": "Not applied, the theme would break: {{list}}",
     "noReply": "(no answer)",
     "savedIteration": "\"{{name}}\" is stored and filed as iteration {{n}} ({{number}}).",
