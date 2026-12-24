@@ -1146,7 +1146,7 @@ ISSUE_STEPS: dict[str, Any] = {
             "b": "ask",
             "role": "planner",
             "schema": "plan_v2",  # the server enforces the form (1.12)
-            "think": False,
+            "think": True,  # bounded by block_planner_think_tokens (blocks/service.py)
             "max_tokens": 2500,
             "system": (
                 "You plan the fix of a software problem as small steps. You write no code: each "
@@ -1312,7 +1312,7 @@ INVESTIGATE_ROUND: dict[str, Any] = {
             "b": "ask",
             "role": "planner",
             "schema": "investigate",  # questions or the report, enforced (1.12)
-            "think": False,
+            "think": True,  # bounded by block_planner_think_tokens (blocks/service.py)
             "max_tokens": 3500,
             "system": (
                 "You lead the investigation of a software problem in Topcoat. You do not read "

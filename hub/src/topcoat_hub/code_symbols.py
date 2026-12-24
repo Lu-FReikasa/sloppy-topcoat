@@ -385,7 +385,9 @@ def find(path: str, text: str, name: str) -> tuple[list[Symbol], list[str]]:
     want = _clean(name)
     if not want:
         return [], []
-    exact = [s for s in every if s.name == want]
+    # the name as it stands first: _clean drops a trailing "(...)", which belongs to a heading
+    # like "### The agent (D30)" or a selector like "li:not(.done)"
+    exact = [s for s in every if s.name == name.strip()] or [s for s in every if s.name == want]
     if not exact and _kind_of(path) == "md":
         bare = want.lstrip("#").strip().lower()
         exact = [s for s in every if s.name.lstrip("#").strip().lower() == bare]
