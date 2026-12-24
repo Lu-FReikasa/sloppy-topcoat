@@ -344,6 +344,26 @@ def test_dates_move_with_the_start(client: TestClient) -> None:
     assert naive.status_code == 422
 
 
+def test_a_case_from_a_template_goes_into_the_area_named(client: TestClient) -> None:
+    made = build(client)
+    tpl = _post(client, "/templates", {"project_id": made["project"]["id"], "name": "Kit"})
+    path = f"/templates/{tpl['id']}/projects"
+    area = _post(client, "/projects", {"title": "Launches"})
+    inside = _post(client, path, {"title": "Second", "parent_id": area["id"]})
+    assert inside["parent_id"] == area["id"]
+    assert len(_get(client, f"/projects/{inside['id']}/export").json()["nodes"]) == tpl["nodes"]
+    assert _post(client, path, {"title": "Third"})["parent_id"] is None  # an area of its own
+    before = {p["title"] for p in _get(client, "/projects").json()["projects"]}
+    _, who = make_user(TEST_DB_URL, "stranger area")
+    theirs = client.post("/api/project/projects", json={"title": "Not yours"}, headers=who).json()
+    for parent, status in ((inside["id"], 422), (theirs["id"], 404)):  # a case; another person's
+        r = client.post(
+            f"/api/project{path}", json={"title": "Refused", "parent_id": parent}, headers=AUTH
+        )
+        assert r.status_code == status, r.text
+    assert {p["title"] for p in _get(client, "/projects").json()["projects"]} == before
+
+
 def test_a_failed_creation_leaves_no_project(client: TestClient) -> None:
     made = build(client)
     tpl = _post(client, "/templates", {"project_id": made["project"]["id"], "name": "Kit"})
