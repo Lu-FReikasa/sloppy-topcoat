@@ -1,6 +1,7 @@
 """The tools of an application are a ceiling (app_scope.py): a conversation may switch tools off,
 never on beyond what its application allows; the picker offers only those."""
 
+import uuid
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -9,6 +10,7 @@ from tests.conftest import AUTH
 from tests.test_tools import tools_node
 from tests.users import make_user
 from topcoat_hub import app_scope, tool_groups
+from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.tools import Caller
@@ -111,6 +113,91 @@ def test_a_profile_decides_on_the_tools_of_every_application(
     assert "sheets" in ceiling(client, "sheets")["groups"]
 
 
+def test_a_profile_decides_on_work_of_no_application(
+    client: TestClient, clean_db: str, monkeypatch
+) -> None:
+    """A task or a conversation that names no application, and a task that is continued, have what
+    the profile leaves at that time."""
+    uid, headers = make_user(clean_db, "user-b")
+    person = CurrentUser(id=str(uid), name="user-b", role="user")
+    agents = client.app.state.agents
+
+    def profile(*denied: str) -> None:
+        lines = [{"kind": "tool", "key": k, "effect": "deny"} for k in denied]
+        r = client.put(
+            "/api/ui/profiles/default", headers=AUTH, json={"default": True, "grants": lines}
+        )
+        assert r.status_code == 200, r.text
+
+    def scope_of(who: CurrentUser, scope: dict[str, Any] | None = None) -> Any:
+        return client.portal.call(agents._within_application, who, None, scope)
+
+    profile()
+    assert scope_of(person) is None
+    profile("sheets", "web")
+    left = scope_of(person)
+    assert "sheets" not in left["groups"] and "notes" in left["groups"]
+    assert left["internet"] is False
+    look = scope_of(person, {"groups": ["sheets", "notes"], "read_only": True})
+    assert look["groups"] == ["notes"] and look["read_only"] is True
+    assert scope_of(ADMIN) is None
+
+    async def of_none() -> dict[str, Any]:
+        async with client.app.state.sessionmaker() as db:
+            return await app_scope.ceiling(db, person, None)
+
+    assert client.portal.call(of_none) == {k: left[k] for k in ("nodes", "groups", "internet")}
+
+    async def available(_caller: Caller) -> list[dict[str, Any]]:
+        names = ("sheets.list", "knowledge.search", "web.search")
+        return [{"node": "nas", "node_id": "n", "capability": c} for c in names]
+
+    monkeypatch.setattr(agents.tools, "available", available)
+    picker = client.get("/api/chat/tools", headers=headers).json()
+    assert [g["key"] for g in picker["groups"]] == ["notes"]
+    assert picker["internet"]["node"] is None
+    everything = client.get("/api/chat/tools", headers=AUTH).json()
+    assert [g["key"] for g in everything["groups"]] == ["notes", "sheets"]
+
+
+def test_a_continued_task_has_what_the_profile_leaves_now(
+    client: TestClient, clean_db: str, monkeypatch
+) -> None:
+    uid, _ = make_user(clean_db, "user-b")
+    agents = client.app.state.agents
+    monkeypatch.setattr(agents, "_schedule", lambda *_: None)
+    marks = {"screen_read": True, "groups": ["notes", "sheets"], "nodes": None, "internet": None}
+
+    async def continued(user_id: uuid.UUID) -> dict[str, Any]:
+        async with client.app.state.sessionmaker() as db:
+            store = AgentStore(db, user_id)
+            task = await store.create_task("Look", None, "gui", "tasks", dict(marks))
+            await store.set_status(task, "failed", stop_reason="error")
+            await db.commit()
+            task_id = task.id
+        # as the hub continues a stuck task by itself: it names no role
+        by_hub = CurrentUser(id=str(user_id), name="", role="user")
+        return (await agents.resume(by_hub, task_id)).scope
+
+    line = {"kind": "tool", "key": "sheets", "effect": "deny"}
+    r = client.put(
+        "/api/ui/profiles/default", headers=AUTH, json={"default": True, "grants": [line]}
+    )
+    assert r.status_code == 200, r.text
+    assert client.portal.call(continued, uid) == {**marks, "groups": ["notes"]}
+    assert client.portal.call(continued, DEV_ADMIN_ID) == marks
+
+
+def test_no_picture_is_fetched_while_the_internet_is_off() -> None:
+    offered = [
+        {"node": "messages", "node_id": "m", "capability": c}
+        for c in ("research.report.section", "research.report.image")
+    ]
+    on, off = settled(["notes"]), settled(["notes"], internet=False)
+    assert tool_groups.apply_scope(offered, on) == offered
+    assert tool_groups.apply_scope(offered, off) == offered[:1]
+
+
 def test_the_picker_offers_only_what_the_application_allows(client: TestClient, connect) -> None:
     tools_node(client, connect, "vm-docker")
     everything = client.get("/api/chat/tools", headers=AUTH).json()
@@ -155,7 +242,7 @@ def test_a_conversation_without_an_application_belongs_to_chat_unless_a_key_made
     client: TestClient,
 ) -> None:
     """A browser session that names no workspace gets Chat's ceiling; a program with an API key
-    that names none keeps no ceiling beyond the person's grants (D20)."""
+    that names none is limited by the person's profile and grants alone (D20)."""
     made = client.post("/api/conversations", headers=AUTH, json={"title": "no app"})
     assert made.status_code == 200 or made.status_code == 201, made.text
     assert made.json()["application"] == "chat"

@@ -3397,11 +3397,15 @@ def _scope_pairs(available: Iterable[dict[str, Any]]) -> set[tuple[uuid.UUID, st
 async def _server_tools(state: Any, user: CurrentUser, turn: Turn) -> list[dict[str, Any]]:
     """What the look at every server may use: the person's grants, in the servers this chat may
     look at. The chat's own tool groups leave the machines to Verwaltung (D149); this one fixed
-    look is part of what Topcoat says about itself, so it needs the group ``topcoat`` only."""
+    look is part of what Topcoat says about itself, so of the chat's groups it needs ``topcoat``
+    only; the person's profile decides on the machines' groups as everywhere."""
     scope = tool_groups.clean_scope(turn.scope)
     groups = (scope or {}).get("groups")
     if scope is not None and groups is not None and "topcoat" in groups:
-        scope = {**scope, "groups": [*groups, "host", "monitors"]}
+        async with state.sessionmaker() as db:
+            limit = await app_scope.of_profile(db, user) or {}
+        look = app_scope.groups_within(["host", "monitors"], limit)
+        scope = {**scope, "groups": [*groups, *look]}
     caller = replace(Caller.of(user, "agent"), application=turn.application)
     return tool_groups.apply_scope(await state.agents.tools.available(caller), scope)
 

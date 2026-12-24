@@ -5,8 +5,9 @@ application's workspace allows, narrowed by the person's profile, is the most th
 use: the person can switch tools off in a conversation, never on beyond the ceiling. The ceiling is
 applied by the hub where a turn's scope is settled, so it holds whatever the browser sends. The
 conversations from before applications were given to Chat (migration 0063); a conversation a
-program opens through the API without naming an application has no ceiling beyond the person's
-grants (D20), which always apply. An application the person may not see has no tools at all."""
+program opens through the API without naming an application has the person's profile as its
+ceiling. The grants (D20) always apply. An application the person may not see has no tools at
+all."""
 
 from typing import Any
 
@@ -25,7 +26,7 @@ async def ceiling(db: AsyncSession, user: CurrentUser, application: str | None) 
     """The most a conversation of ``application`` may use, in the shape of a tool scope
     (``groups`` None = every group the person may use; ``internet`` None = allowed)."""
     if application is None:
-        return {"nodes": None, "groups": None, "internet": None}
+        return await of_profile(db, user) or {"nodes": None, "groups": None, "internet": None}
     key = memory_scope.clean_application(application)
     template = None if key is None else await TemplateStore(db).get(key)
     access = await resolve_access(db, user.uuid, user.role)
@@ -52,7 +53,7 @@ async def ceiling(db: AsyncSession, user: CurrentUser, application: str | None) 
 
 async def of_profile(db: AsyncSession, user: CurrentUser) -> dict[str, Any] | None:
     """What the person's profile alone leaves, in the shape of a tool scope; None = everything.
-    For a run whose application has no ceiling of its own."""
+    For a run that works for no application, or for one without a ceiling of its own."""
     access = await resolve_access(db, user.uuid, user.role)
     groups = [g for g in tool_groups.SELECTABLE if access.tool_allowed(g)]
     web = access.tool_allowed(tool_groups.WEB)
