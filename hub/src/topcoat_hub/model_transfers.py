@@ -553,10 +553,11 @@ class TransferCoordinator:
     ) -> tuple[bool, tuple[str, str | None]]:
         """Send a node its part of the transfer (``models.send`` / ``models.receive``). A node works
         on its actions side by side, so a stop sent meanwhile can overtake this one and find nothing
-        to stop: when the transfer ended while the node was starting, it is told again."""
+        to stop: when the transfer ended while the node was starting, it is told again, also when it
+        did not answer in time (it may have started all the same)."""
         active.asked.add(node_id)
         ok, error = await self._dispatch(node_id, name, args)
-        if ok and active.stopped:
+        if active.stopped and (ok or _refused_by(node_id, error[0]) is None):
             spawn(self._stop_node(active, node_id))
         return ok, error
 

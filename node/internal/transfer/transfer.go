@@ -432,6 +432,7 @@ func Fetch(ctx context.Context, endpoints []string, certSHA256, token, dest stri
 		have = 0
 	}
 	var lastErr error
+	fetched := have < size
 	for attempt := 0; have < size; attempt++ {
 		if attempt >= maxAttempts {
 			return fmt.Errorf("transfer broken %d times: %w", maxAttempts, lastErr)
@@ -450,6 +451,9 @@ func Fetch(ctx context.Context, endpoints []string, certSHA256, token, dest stri
 		_ = os.Remove(part)
 		return fmt.Errorf("%w (got %s, expected %s); partial file removed", ErrHashMismatch, got, sha)
 	}
+	if !fetched {
+		releaseSource(ctx, endpoints, certSHA256, token, size)
+	}
 	if err := ctx.Err(); err != nil {
 		return err // canceled at the last moment: no model appears
 	}
@@ -465,6 +469,27 @@ func Fetch(ctx context.Context, endpoints []string, certSHA256, token, dest stri
 		progress(size, size)
 	}
 	return nil
+}
+
+// releaseTimeout bounds releaseSource over all endpoints.
+const releaseTimeout = 10 * time.Second
+
+// releaseSource asks for the last byte when the partial file was already complete. The source closes
+// its socket once the end of the file was read; without a request it would stay open, and its node
+// busy, until the TTL. Best effort: the file is here either way.
+func releaseSource(ctx context.Context, endpoints []string, certSHA256, token string, size int64) {
+	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
+	defer cancel()
+	for _, ep := range endpoints {
+		resp, tr, err := request(ctx, ep, certSHA256, token, size-1)
+		if err != nil {
+			continue
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1))
+		_ = resp.Body.Close()
+		tr.CloseIdleConnections()
+		return
+	}
 }
 
 // ctxReader ends a long read of a file when ctx ends.

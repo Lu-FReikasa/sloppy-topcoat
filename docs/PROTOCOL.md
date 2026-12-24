@@ -1752,7 +1752,8 @@ slot is free (it waits up to 5 s). A transfer that does not run there is `invali
 `Content-Length` and `X-Topcoat-Sha256`; 401 for a wrong token, 403 for a wrong peer address, 404
 otherwise. The socket accepts requests until one has delivered the file to its end, then closes (also
 after `ttl_seconds`, on error, on gaming). The target writes `<name>.gguf.part`, hashes while
-writing, verifies, renames, and deletes the file on a hash mismatch.
+writing, verifies, renames, and deletes the file on a hash mismatch. A target whose `.part` was already
+complete asks for the last byte only, so that the source closes its socket at once.
 
 **Events** (node to hub; kinds `transfer_ready` and `transfer_progress`, only the first delivery of
 a message id has an effect).
@@ -1784,7 +1785,8 @@ The GUI node summary exposes it as `addresses`, and `allowed_actions` from the n
   (offline, or an older version without the action) is named in `error`; a copy may still arrive
   there, and its socket closes on its own (`ttl_seconds`).
 - A transfer that fails or times out is stopped the same way on the other node, so that node does not
-  stay `busy` until its socket expires.
+  stay `busy` until its socket expires. After a hub restart (`interrupted`) the nodes are not told: they
+  finish or expire on their own.
 - GUI stream: SSE event `model_transfer` = `{transfer: <row>, transferred_bytes?, total_bytes?}`,
   sent to the streams of the owner only.
 - New nodes get `models.send` and `models.receive` in `allowed_actions`; migration 0043 adds them to

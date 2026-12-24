@@ -589,6 +589,22 @@ def test_a_node_still_starting_when_the_transfer_is_canceled_is_told_again(world
     eventually(told_again)
 
 
+def test_a_node_that_never_answered_its_start_is_told_again_too(world: World) -> None:
+    amd, laptop = world.nodes["node-amd"][1], world.nodes["node-laptop"][1]
+    tid = _started(world)["id"]
+    world.client.app.state.transfers.action_timeout_seconds = 2.0
+    laptop.hold["models.receive"] = threading.Event()  # it may have started all the same
+    amd.ready(tid)
+    laptop.first("models.receive")
+    _cancel(world, tid)
+    assert len(laptop.calls("models.cancel_transfer")) == 1
+
+    def told_again() -> None:
+        assert len(laptop.calls("models.cancel_transfer")) == 2
+
+    eventually(told_again)
+
+
 def test_a_failed_transfer_stops_the_other_node_only(world: World) -> None:
     amd, laptop = world.nodes["node-amd"][1], world.nodes["node-laptop"][1]
     tid = _started(world)["id"]
