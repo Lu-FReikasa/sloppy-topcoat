@@ -12,7 +12,9 @@ SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "backup-hub.sh"
 FAKE_DOCKER = """#!/usr/bin/env bash
 case "$*" in
   *pg_dump*) echo "FAKE-DUMP" ;;
-  *pg_restore*) cat > /dev/null; [ -z "${FAKE_BAD_DUMP:-}" ] ;;
+  *"pg_restore --list"*) cat > /dev/null; [ -z "${FAKE_BAD_DUMP:-}" ] ;;
+  # only reading the dump to its end finds one that was cut off
+  *"pg_restore -f /dev/null"*) cat > /dev/null; [ -z "${FAKE_BAD_DUMP:-}${FAKE_CUT_DUMP:-}" ] ;;
   "run "*) echo "FAKE-TAR" ;;
   *) echo "unexpected docker call: $*" >&2; exit 99 ;;
 esac
@@ -70,8 +72,9 @@ def test_writes_dump_and_tls_archive(box: dict[str, Path]) -> None:
         assert path.stat().st_mode & 0o077 == 0  # owner only: the archive holds the CA key
 
 
-def test_an_unreadable_dump_is_not_kept(box: dict[str, Path]) -> None:
-    done = run(box, FAKE_BAD_DUMP="1")
+@pytest.mark.parametrize("fault", ["FAKE_BAD_DUMP", "FAKE_CUT_DUMP"])
+def test_an_unreadable_dump_is_not_kept(box: dict[str, Path], fault: str) -> None:
+    done = run(box, **{fault: "1"})
     assert done.returncode == 4
     assert list(box["backups"].iterdir()) == []
 
