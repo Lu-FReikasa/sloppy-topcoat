@@ -172,6 +172,7 @@ export function DevRepos({ api }: Props) {
                   key={r.id}
                   api={api}
                   repo={r}
+                  templates={templates}
                   all={list.repos}
                   onChanged={reload}
                   onError={fail}

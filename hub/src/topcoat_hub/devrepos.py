@@ -309,10 +309,15 @@ class DevRepoStore:
     ) -> DevRepo:
         """Change the mode, the test template or the token of a registered repository (the name
         and the address stay: that is another repository). A new token is read once like on
-        adding; a change to ``test-branch`` needs a token that may push."""
+        adding; a change to ``test-branch`` needs a token that may push. A local repository has
+        neither mode nor token to change, only its test template, and nobody is asked for that."""
         row = await self.find(user_id, ref)
         if row is None:
             raise RepoError(404, "not_found", "unknown repository")
+        if row.kind == "local":
+            if mode is not None or token is not None:
+                raise RepoError(422, "local_repo", "a local repository has only a test command")
+            return await self._set_template(row, template)
         new_mode = mode if mode is not None else row.mode
         new_template = template if template is not None else row.test_template
         check_fields(row.name, new_mode, new_template)
@@ -343,6 +348,18 @@ class DevRepoStore:
             fresh.default_branch = state["default_branch"]
             fresh.last_state = state
             fresh.last_checked_at = datetime.now(UTC)
+            await db.commit()
+            await db.refresh(fresh)
+            return fresh
+
+    async def _set_template(self, row: DevRepo, template: str | None) -> DevRepo:
+        new = template if template is not None else row.test_template
+        check_fields(row.name, row.mode, new)
+        async with self.sessionmaker() as db:
+            fresh = await db.get(DevRepo, row.id)
+            if fresh is None or fresh.user_id != row.user_id:
+                raise RepoError(404, "not_found", "unknown repository")
+            fresh.test_template = new
             await db.commit()
             await db.refresh(fresh)
             return fresh
