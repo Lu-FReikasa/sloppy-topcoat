@@ -87,6 +87,9 @@ export function FilesPage({
   } | null>(null);
   const [wanted, setWanted] = useState<ShowRequest | null>(null);
   const markRef = useRef<HTMLDivElement | null>(null);
+  // counts what the reader was asked for: an answer that comes after a newer ask is dropped, or it
+  // would put the lines of one file over (or below) those of another
+  const asked = useRef(0);
 
   const fail = useCallback(
     (err: unknown) => {
@@ -241,9 +244,10 @@ export function FilesPage({
     });
     if (!a.ok) return { error: a.message };
     const text = typeof a.out.text === "string" ? a.out.text : "";
-    const lines = text === "" ? [] : text.split("\n");
     const first = Number(a.out.start_line ?? start);
     const total = Number(a.out.total_lines ?? 0);
+    // no text is an empty file, or a part that is one empty line
+    const lines = text === "" && total <= 1 ? [] : text.split("\n");
     const cut = a.out.truncated === true;
     if (cut) {
       // the node cut the text at its byte limit, inside a line, and put a notice below: neither is
@@ -264,7 +268,8 @@ export function FilesPage({
     };
   }
 
-  /** The lines that end right before `before`: as many as fit into one part. */
+  /** The lines that end right before `before`: at least half of what fits into one part. Which of
+   *  them are the long ones is not known, so the count is halved until the part comes uncut. */
   async function readBefore(
     path: string,
     before: number,
@@ -274,7 +279,7 @@ export function FilesPage({
       const got = await readChunk(path, before - count, before - 1);
       // one line is as short as it gets: a cut one is shown as such
       if ("error" in got || !got.cut || count === 1) return got;
-      count = Math.max(1, Math.floor(Math.min(got.lines.length, count - 1) * 0.8));
+      count = Math.floor(count / 2);
     }
   }
 
@@ -283,6 +288,7 @@ export function FilesPage({
       path: string,
       at?: { from?: number; to?: number; find?: string },
     ) => {
+      const ask = ++asked.current;
       setCursor(path);
       setOpen((prev) => new Set([...prev, ...parentsOf(path)]));
       setBusy(true);
@@ -304,6 +310,7 @@ export function FilesPage({
       // long lines above the place can fill the whole part: then it starts at the place itself
       if (mark && !("error" in got) && got.cut && got.start + got.lines.length <= mark.from)
         got = await readChunk(path, mark.from, mark.from + CHUNK - 1);
+      if (ask !== asked.current) return;
       setBusy(false);
       if ("error" in got) {
         setReader(null);
@@ -373,7 +380,9 @@ export function FilesPage({
 
   async function earlier() {
     if (!reader || reader.start <= 1) return;
+    const ask = ++asked.current;
     const got = await readBefore(reader.path, reader.start);
+    if (ask !== asked.current) return;
     if ("error" in got) return setReaderError(got.error);
     setReader({
       ...reader,
@@ -383,8 +392,10 @@ export function FilesPage({
   }
   async function later() {
     if (!reader) return;
+    const ask = ++asked.current;
     const from = reader.start + reader.lines.length;
     const got = await readChunk(reader.path, from, from + CHUNK - 1);
+    if (ask !== asked.current) return;
     if ("error" in got) return setReaderError(got.error);
     setReader({
       ...reader,
@@ -468,6 +479,8 @@ export function FilesPage({
             value={repoKey}
             onChange={(e) => {
               setRepoName(e.target.value);
+              asked.current++;
+              setBusy(false);
               setReader(null);
               setCursor(null);
               setOpen(new Set());

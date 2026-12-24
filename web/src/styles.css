@@ -3673,6 +3673,10 @@ pre.diff {
   flex-wrap: wrap;
   justify-content: flex-start;
 }
+/* beside a long repository name the chip breaks between words, never inside one ("loka-l") */
+.dev-workshop .detail-head > .chip {
+  overflow-wrap: break-word;
+}
 /* a lone checkbox in a grid row keeps its own size, not a full-width strip (#354) */
 .form-grid > input[type="checkbox"] {
   justify-self: start;
