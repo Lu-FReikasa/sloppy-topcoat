@@ -1,0 +1,180 @@
+{
+  "view": "page.workshop",
+  "about": {
+    "en": "What the assistant has changed in the workshop, for each repository. The workshop is a folder on a development node with a working copy of each repository. Here you look at a change, test it, throw it away or send it out. Repositories that are only read show fewer buttons; if one has a local clone, they work on the clone. The assistant takes most of these steps by itself while it works; nothing goes to GitHub without your yes.",
+    "de": "Was der Assistent in der Werkstatt geändert hat, für jedes Repository. Die Werkstatt ist ein Ordner auf einem Entwicklungs-Node mit einer Arbeitskopie jedes Repositorys. Hier siehst du dir eine Änderung an, testest sie, verwirfst sie oder schickst sie ab. Bei Repositories, die nur gelesen werden, gibt es weniger Knöpfe; hat so eines einen lokalen Klon, wirken sie auf den Klon. Die meisten dieser Schritte macht der Assistent bei der Arbeit selbst; an GitHub geht nichts ohne dein Ja."
+  },
+  "picture": {
+    "name": "change",
+    "shows": {
+      "en": "A change in the workshop, line by line.",
+      "de": "Eine Änderung in der Werkstatt, Zeile für Zeile."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Looking at a change",
+        "de": "Eine Änderung ansehen"
+      },
+      "controls": [
+        {
+          "key": "workshop.node",
+          "label": {
+            "en": "Dev node",
+            "de": "Dev-Node"
+          },
+          "en": "The development node the buttons below use. Only \"Show the change\" takes the first connected one that can push. A local repository lives on one node; any other refuses its steps.",
+          "de": "Der Entwicklungs-Node, den die Knöpfe darunter benutzen. Nur „Änderung zeigen“ nimmt den ersten verbundenen, der pushen kann. Ein lokales Repository liegt auf einem Node; jeder andere lehnt seine Schritte ab."
+        },
+        {
+          "key": "workshop.sync",
+          "label": {
+            "en": "Fetch",
+            "de": "Abrufen"
+          },
+          "en": "Fetches the repository into the workshop, or the newest state of its default branch. The working copy follows only if it is on that branch and holds no change.",
+          "de": "Holt das Repository in die Werkstatt oder den neuesten Stand seines Standard-Branches. Die Arbeitskopie zieht nur nach, wenn sie auf diesem Branch steht und keine Änderung enthält."
+        },
+        {
+          "key": "workshop.status",
+          "label": {
+            "en": "State and change",
+            "de": "Stand und Änderung"
+          },
+          "en": "Shows the branch, the last commit and what has changed since then, line by line. What the assistant has already committed is not in it.",
+          "de": "Zeigt den Branch, den letzten Commit und was sich seitdem geändert hat, Zeile für Zeile. Was der Assistent schon committet hat, steht nicht darin."
+        },
+        {
+          "key": "workshop.reset",
+          "label": {
+            "en": "Throw change away",
+            "de": "Änderung verwerfen"
+          },
+          "en": "Throws away everything changed since the last commit, new files too, after a question. That cannot be undone. Commits stay.",
+          "de": "Verwirft nach einer Rückfrage alles, was sich seit dem letzten Commit geändert hat, auch neue Dateien. Das lässt sich nicht rückgängig machen. Commits bleiben."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Testing",
+        "de": "Testen"
+      },
+      "controls": [
+        {
+          "key": "workshop.test",
+          "label": {
+            "en": "Run tests",
+            "de": "Tests laufen lassen"
+          },
+          "en": "Runs the test command of this repository on a copy, in a container of its own. Without a test command it is refused. If you leave the page, the run goes on, but its result does not show here.",
+          "de": "Startet den Testbefehl dieses Repositorys auf einer Kopie, in einem eigenen Container. Ohne Testbefehl wird das abgelehnt. Verlässt du die Seite, läuft der Test weiter, sein Ergebnis erscheint hier aber nicht."
+        },
+        {
+          "key": "workshop.testCancel",
+          "label": {
+            "en": "Cancel the run",
+            "de": "Lauf abbrechen"
+          },
+          "en": "Stops the tests that are running. The change in the workshop stays as it is.",
+          "de": "Bricht die laufenden Tests ab. Die Änderung in der Werkstatt bleibt, wie sie ist."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Sending a change",
+        "de": "Eine Änderung abschicken"
+      },
+      "controls": [
+        {
+          "key": "repos.push",
+          "label": {
+            "en": "Review and push…",
+            "de": "Prüfen und pushen …"
+          },
+          "en": "Asks for a message and shows the change before anything is sent. It goes to a branch \"topcoat/…\": on GitHub, or for a local repository in the workshop itself.",
+          "de": "Fragt nach einer Nachricht und zeigt die Änderung, bevor etwas abgeschickt wird. Sie kommt auf einen Branch „topcoat/…“: bei GitHub oder, bei einem lokalen Repository, in der Werkstatt selbst."
+        },
+        {
+          "key": "repos.pushMessage",
+          "label": {
+            "en": "Commit message",
+            "de": "Commit-Nachricht"
+          },
+          "en": "The commit message: one or two sentences on what changed. It needs at least 3 characters and stays with the change for good.",
+          "de": "Die Commit-Nachricht: ein, zwei Sätze dazu, was sich geändert hat. Sie braucht mindestens 3 Zeichen und bleibt dauerhaft bei der Änderung."
+        },
+        {
+          "key": "repos.pushShow",
+          "label": {
+            "en": "Show the change",
+            "de": "Änderung zeigen"
+          },
+          "en": "Shows the change of the workshop on a card; only \"Run\" on it sends the change. It is refused if there is no change, if it is too large or if it seems to hold a password or key.",
+          "de": "Zeigt die Änderung der Werkstatt auf einer Karte; erst „Ausführen“ darauf schickt sie ab. Das wird abgelehnt, wenn es keine Änderung gibt, sie zu groß ist oder ein Passwort oder Schlüssel darin zu stehen scheint."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Building Topcoat's node",
+        "de": "Den Node von Topcoat bauen"
+      },
+      "controls": [
+        {
+          "key": "workshop.version",
+          "label": {
+            "en": "Version",
+            "de": "Version"
+          },
+          "en": "The version the build gets, for example 0.1.6-dev1. A kept build with the same version is replaced.",
+          "de": "Die Version, die der Build bekommt, zum Beispiel 0.1.6-dev1. Ein gespeicherter Build mit derselben Version wird ersetzt."
+        },
+        {
+          "key": "workshop.build",
+          "label": {
+            "en": "Build node",
+            "de": "Node bauen"
+          },
+          "en": "Builds the node for Linux and Windows from the working copy. Only for the repository of Topcoat itself. The files are unsigned; a build that takes longer than the node allows is stopped.",
+          "de": "Baut den Node für Linux und Windows aus der Arbeitskopie. Nur beim Repository von Topcoat selbst. Die Dateien sind unsigniert; dauert der Build länger, als der Node erlaubt, wird er abgebrochen."
+        },
+        {
+          "key": "workshop.builds",
+          "label": {
+            "en": "Kept builds",
+            "de": "Gespeicherte Builds"
+          },
+          "en": "Lists the newest 20 builds of the node kept in the workshop, with folder, size and the start of the checksum. They are unsigned; to use one, copy it to your PC and sign it there.",
+          "de": "Zeigt die neuesten 20 Builds des Nodes in der Werkstatt, mit Ordner, Größe und dem Anfang der Prüfsumme. Sie sind unsigniert; um einen zu benutzen, kopier ihn auf deinen PC und signier ihn dort."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "confirm.yes": "obvious",
+    "confirm.no": "obvious",
+    "workshop.testing": "obvious",
+    "workshop.building": "obvious",
+    "sheetChange.applying": "obvious",
+    "proposal.running": "obvious",
+    "openPlace.againSettings": "obvious",
+    "openPlace.again": "obvious",
+    "sheetChange.look": "elsewhere",
+    "sheetChange.apply": "elsewhere",
+    "proposal.refuse": "elsewhere",
+    "sheetChange.openHistory": "elsewhere",
+    "sheetScope.undo": "elsewhere",
+    "sheetScope.give": "elsewhere",
+    "openPlace.openSettings": "elsewhere",
+    "openPlace.open": "elsewhere",
+    "guide.showMe": "elsewhere",
+    "folderRelease.release": "elsewhere",
+    "proposal.run": "elsewhere",
+    "guide.skip": "elsewhere",
+    "guide.stop": "elsewhere",
+    "folderRelease.end": "elsewhere"
+  }
+}
