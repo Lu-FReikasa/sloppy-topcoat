@@ -1,5 +1,5 @@
 import { MessageBlock } from "./MessageBlock";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { Markdown } from "../chat/Markdown";
@@ -103,6 +103,7 @@ export function NodeDetail({
 }) {
   const { t } = useTranslation();
   const { draft, set, clashes, markSaved, takeStored } = useNodeDraft(node, zone);
+  const saveButton = useRef<HTMLButtonElement>(null);
   // a result (a report) is read, not edited: it opens as it looks, a theme in it as a card to try
   const [preview, setPreview] = useState(node.kind === "report");
   const [answer, setAnswer] = useState("");
@@ -357,14 +358,20 @@ export function NodeDetail({
             })}
           </p>
           <div className="project-actions">
-            <button type="button" onClick={takeStored}>
+            <button
+              type="button"
+              onClick={() => {
+                takeStored();
+                saveButton.current?.focus(); // this button goes away with its box
+              }}
+            >
               {t("project.takeStored")}
             </button>
           </div>
         </div>
       )}
       <div className="project-actions">
-        <button type="button" onClick={save}>
+        <button type="button" ref={saveButton} onClick={save}>
           {t("project.save")}
         </button>
         {saveNotice && (

@@ -86,6 +86,40 @@ function setup(
 }
 
 describe("the person gives the plan (Plan vorgeben)", () => {
+  it("follows a newer plan while nobody typed in the open form, and keeps what was typed", async () => {
+    const plan = (summary: string): IssuePlan => ({
+      summary,
+      steps: [{ path: "web/src/a.ts", symbol: "a", do: "x" }],
+      test: { path: "web/src/a.test.ts", do: "y" },
+    });
+    const answer = (summary: string) => ({ fixes: [], plan: plan(summary) });
+    const api = { issueFixes: vi.fn().mockResolvedValue(answer("one")) };
+    const panel = (revision: number) => (
+      <IssuePanel
+        api={api as unknown as ApiClient}
+        task={{ ...task, revision }}
+        isAdmin
+        onChanged={vi.fn()}
+        onError={vi.fn()}
+      />
+    );
+    const { rerender } = render(panel(3));
+    await screen.findByText("one");
+    fireEvent.click(screen.getByRole("button", { name: "Plan vorgeben" }));
+    const box = () =>
+      screen.getByRole("textbox", {
+        name: /Der Plan als JSON/,
+      }) as HTMLTextAreaElement;
+    api.issueFixes.mockResolvedValue(answer("two"));
+    rerender(panel(4));
+    await waitFor(() => expect(JSON.parse(box().value).summary).toBe("two"));
+    fireEvent.change(box(), { target: { value: "typed" } });
+    api.issueFixes.mockResolvedValue(answer("three"));
+    rerender(panel(5));
+    await screen.findByText("three");
+    expect(box().value).toBe("typed");
+  });
+
   it("starts from the issue's plan, sends the edited JSON, and closes the form", async () => {
     const plan: IssuePlan = {
       summary: "Einklappen",

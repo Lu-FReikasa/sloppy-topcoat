@@ -45,10 +45,15 @@ export function draftOf(node: ProjectNode, zone: string): NodeDraft {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** Whether a save that went through carried a new value for the field. "Save" never sends where the
+ *  entry should move. */
+const carried = (sent: NodeDraft | null, was: NodeDraft, key: NodeField): boolean =>
+  sent !== null && key !== "parent" && !same(sent[key], was[key]);
+
 /** The draft after the entry changed on the hub, from `was` to `now`: a field nobody typed in shows
- *  the new value, a typed one stays. `sent` is what a save that went through carried; its fields are
- *  the stored ones now, also where the hub wrote them a little differently. `clashes` are the typed
- *  fields that changed on the hub as well. */
+ *  the new value, a typed one stays. `sent` is what a save that went through carried; its new values
+ *  are the stored ones now, also where the hub wrote them a little differently. `clashes` are the
+ *  typed fields that changed on the hub as well, other than through that save. */
 export function rebase(
   draft: NodeDraft,
   was: NodeDraft,
@@ -59,9 +64,10 @@ export function rebase(
   const clashes: NodeField[] = [];
   const settle = <K extends NodeField>(key: K) => {
     const typed = draft[key];
-    if (same(typed, was[key]) || same(typed, now[key]) || (sent && same(typed, sent[key])))
+    const saved = carried(sent, was, key);
+    if (same(typed, was[key]) || same(typed, now[key]) || (saved && same(typed, sent?.[key])))
       next[key] = now[key];
-    else if (!sent && key !== "parent" && !same(was[key], now[key])) clashes.push(key);
+    else if (!saved && key !== "parent" && !same(was[key], now[key])) clashes.push(key);
   };
   for (const key of Object.keys(draft) as NodeField[]) settle(key);
   return { draft: next, clashes };
@@ -107,14 +113,16 @@ export function useNodeDraft(node: ProjectNode, zone: string) {
     clashes: [] as NodeField[],
   }));
   let shown = state;
-  if (state.revision !== node.revision || state.zone !== zone) {
+  // an answer that was overtaken by a newer one changes nothing: revisions only go up
+  if (node.revision > state.revision || state.zone !== zone) {
     const stored = draftOf(node, zone);
     const { draft, clashes } = rebase(state.draft, state.stored, stored, state.sent);
-    // a clash stays until the field is the stored one again; another time zone alone is none
-    const open = state.clashes.filter((key) => !same(draft[key], stored[key]));
+    // a clash stays until the field was saved or is the stored one again; another time zone alone
+    // is none
+    const open = state.clashes.filter((key) => !carried(state.sent, state.stored, key));
     shown = {
       stored,
-      revision: node.revision,
+      revision: Math.max(node.revision, state.revision),
       zone,
       draft,
       sent: null,
@@ -125,11 +133,17 @@ export function useNodeDraft(node: ProjectNode, zone: string) {
   const { draft } = shown;
   return {
     draft,
-    clashes: shown.clashes,
+    clashes: shown.clashes.filter((key) => !same(draft[key], shown.stored[key])),
     set: <K extends NodeField>(key: K, value: NodeDraft[K]) =>
       setState((s) => ({ ...s, draft: { ...s.draft, [key]: value } })),
-    /** A save of `draft` went through: the entry that comes back holds it. */
-    markSaved: () => setState((s) => ({ ...s, sent: draft })),
+    /** A save of `draft` went through: the entry that comes back holds it. The page may have read
+     *  that entry already (a live change): then what was saved is no clash. */
+    markSaved: () =>
+      setState((s) => ({
+        ...s,
+        sent: draft,
+        clashes: s.clashes.filter((key) => !same(draft[key], s.stored[key])),
+      })),
     /** Drops what was typed in the clashing fields. */
     takeStored: () =>
       setState((s) => ({
