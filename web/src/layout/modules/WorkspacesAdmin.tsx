@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../../api/client";
+import { askConfirm } from "../../components/askConfirm";
 import { type UiBootstrap, type UiProfileView, type UiTemplateView, type UiUserView } from "../types";
 import { ProfileEditor } from "./admin/ProfileEditor";
 import { TemplateEditor } from "./admin/TemplateEditor";
@@ -70,6 +71,22 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
     },
     [load],
   );
+
+  /** Save the form of an application. A new one with the key of another would replace that one. */
+  const saveTemplate = async (key: string, body: Parameters<ApiClient["putUiTemplate"]>[1]) => {
+    const taken = editing === "new" && templates.some((w) => w.key === key);
+    if (taken && !(await askConfirm(t("layout.admin.confirmReplace", { key })))) return;
+    if (await run(() => api.putUiTemplate(key, body), t("layout.admin.saved"))) setEditing(null);
+  };
+  const saveProfile = async (name: string, body: Parameters<ApiClient["putUiProfile"]>[1]) => {
+    const taken = editingProfile === "new" && profiles.some((p) => p.name === name.trim());
+    if (taken && !(await askConfirm(t("layout.admin.confirmReplaceProfile", { name })))) return;
+    if (await run(() => api.putUiProfile(name, body), t("layout.admin.saved"))) setEditingProfile(null);
+  };
+  const deleteProfile = async (name: string) => {
+    if (!(await askConfirm(t("layout.admin.confirmDeleteProfile", { name })))) return;
+    await run(() => api.deleteUiProfile(name), t("layout.admin.done"));
+  };
 
   const title = (w: UiTemplateView) => programTitle(w, t);
   const moduleChoices = useMemo(
@@ -181,7 +198,7 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
           template={editing === "new" ? null : editing}
           modules={moduleChoices}
           busy={busy}
-          onSave={(key, body) => void run(() => api.putUiTemplate(key, body), t("layout.admin.saved")).then((ok) => ok && setEditing(null))}
+          onSave={(key, body) => void saveTemplate(key, body)}
           onCancel={() => setEditing(null)}
         />
       ) : (
@@ -198,7 +215,8 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
           <li key={p.name}>
             <strong>{p.name}</strong>
             {p.default && <span className="badge"> {t("layout.admin.default")}</span>}
-            <span className="muted"> {t("layout.admin.grants", { count: p.grants.length })}</span>{" "}
+            <span className="muted"> {t("layout.admin.grants", { count: p.grants.length })}</span>
+            {p.description && <span className="muted"> · {p.description}</span>}{" "}
             <button type="button" disabled={busy} onClick={() => setEditingProfile(p)}>
               {t("layout.admin.edit")}
             </button>{" "}
@@ -206,7 +224,7 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
               <button
                 type="button"
                 disabled={busy || p.default}
-                onClick={() => void run(() => api.deleteUiProfile(p.name), t("layout.admin.done"))}
+                onClick={() => void deleteProfile(p.name)}
               >
                 {t("layout.admin.delete")}
               </button>
@@ -219,7 +237,7 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
           profile={editingProfile === "new" ? null : editingProfile}
           workspaces={workspaceChoices}
           busy={busy}
-          onSave={(name, body) => void run(() => api.putUiProfile(name, body), t("layout.admin.saved")).then((ok) => ok && setEditingProfile(null))}
+          onSave={(name, body) => void saveProfile(name, body)}
           onCancel={() => setEditingProfile(null)}
         />
       ) : (

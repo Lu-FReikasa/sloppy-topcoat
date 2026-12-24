@@ -2345,8 +2345,8 @@
             "en": "Roll back to this",
             "de": "Hierauf zurückrollen"
           },
-          "en": "For admins: puts this older version in force at once, for everybody, without a question. The newer ones stay in the list, so you can go back to them the same way.",
-          "de": "Für Admins: setzt diese ältere Version sofort für alle in Kraft, ohne Rückfrage. Die neueren bleiben in der Liste, du kannst also auf demselben Weg zu ihnen zurück."
+          "en": "For admins: puts this older version in force for everybody, after a question. The newer ones stay in the list, so you can go back to them the same way.",
+          "de": "Für Admins: setzt diese ältere Version nach einer Rückfrage für alle in Kraft. Die neueren bleiben in der Liste, du kannst also auf demselben Weg zu ihnen zurück."
         },
         {
           "key": "plugins.manifest",
@@ -2423,8 +2423,8 @@
             "en": "Delete",
             "de": "Löschen"
           },
-          "en": "For admins: deletes the application after a question, or the profile at once without one. People with a deleted profile get the profile for those who have none.",
-          "de": "Für Admins: löscht die Anwendung nach einer Rückfrage, das Profil sofort und ohne. Wer ein gelöschtes Profil hatte, bekommt das Profil für Personen ohne eigenes."
+          "en": "For admins: deletes the application or the profile, after a question. People with a deleted profile get the profile for those who have none.",
+          "de": "Für Admins: löscht die Anwendung oder das Profil, nach einer Rückfrage. Wer ein gelöschtes Profil hatte, bekommt das Profil für Personen ohne eigenes."
         },
         {
           "key": "layout.admin.newWorkspace",
@@ -2441,8 +2441,8 @@
             "en": "Key",
             "de": "Schlüssel"
           },
-          "en": "For admins: the fixed short name of the application: lower-case letters, digits and dashes. The key of any application that is not built in replaces that one without a question.",
-          "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer vorhandenen Anwendung, die nicht eingebaut ist, ersetzt diese ohne Rückfrage."
+          "en": "For admins: the fixed short name of the application: lower-case letters, digits and dashes. The key of any application that is not built in replaces that one, after a question.",
+          "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer vorhandenen Anwendung, die nicht eingebaut ist, ersetzt diese, nach einer Rückfrage."
         },
         {
           "key": "layout.admin.title",
@@ -2508,15 +2508,6 @@
           "de": "Für Admins: Mit „inkognito“ nutzen neue Gespräche in dieser Anwendung keine Notizen und hinterlassen keine."
         },
         {
-          "key": "layout.admin.modelRole",
-          "label": {
-            "en": "Model",
-            "de": "Modell"
-          },
-          "en": "For admins: is stored, but nothing reads it yet. Which model answers in an application is set under \"Distribution\".",
-          "de": "Für Admins: wird gespeichert, aber bisher von nichts gelesen. Welches Modell in einer Anwendung antwortet, stellst du unter „Verteilung“ ein."
-        },
-        {
           "key": "layout.admin.save",
           "label": {
             "en": "Save",
@@ -2548,8 +2539,8 @@
             "en": "Name",
             "de": "Name"
           },
-          "en": "For admins: the name of the profile, at most 60 characters. It is fixed once saved. The name of a profile that exists replaces that one without a question.",
-          "de": "Für Admins: der Name des Profils, höchstens 60 Zeichen. Nach dem Speichern steht er fest. Der Name eines vorhandenen Profils ersetzt dieses ohne Rückfrage."
+          "en": "For admins: the name of the profile, at most 60 characters. It is fixed once saved. The name of a profile that exists replaces that one, after a question.",
+          "de": "Für Admins: der Name des Profils, höchstens 60 Zeichen. Nach dem Speichern steht er fest. Der Name eines vorhandenen Profils ersetzt dieses, nach einer Rückfrage."
         },
         {
           "key": "layout.admin.description",
@@ -2557,8 +2548,8 @@
             "en": "Description",
             "de": "Beschreibung"
           },
-          "en": "For admins: a line for the other admins about who the profile is for.",
-          "de": "Für Admins: eine Zeile für die anderen Admins, für wen das Profil gedacht ist."
+          "en": "For admins: a line for the other admins about who the profile is for. It stands in the list.",
+          "de": "Für Admins: eine Zeile für die anderen Admins, für wen das Profil gedacht ist. Sie steht in der Liste."
         },
         {
           "key": "layout.admin.defaultProfile",
@@ -2566,8 +2557,8 @@
             "en": "The profile of people who have none",
             "de": "Das Profil für Personen ohne eigenes"
           },
-          "en": "For admins: everybody without a profile of their own gets this one. To change it, tick it on another profile; taking the tick away here changes nothing.",
-          "de": "Für Admins: Alle ohne eigenes Profil bekommen dieses. Zum Ändern setzt du das Häkchen bei einem anderen Profil; es hier zu entfernen, ändert nichts."
+          "en": "For admins: everybody without a profile of their own gets this one. To change it, tick it on another profile; here it cannot be taken away.",
+          "de": "Für Admins: Alle ohne eigenes Profil bekommen dieses. Zum Ändern setzt du das Häkchen bei einem anderen Profil; hier lässt es sich nicht entfernen."
         },
         {
           "key": "layout.admin.takeAway",
@@ -2696,8 +2687,8 @@
             "en": "Groups it reads",
             "de": "Gruppen, die sie liest"
           },
-          "en": "For admins: your note which groups this app reads: paths beginning with \"/\", with commas between. This page then counts their members to the app. It gives nobody access and changes nothing there.",
-          "de": "Für Admins: deine Notiz, welche Gruppen diese App liest: Pfade, die mit „/“ beginnen, mit Kommas getrennt. Diese Seite zählt deren Mitglieder dann zur App. Zugang bekommt dadurch niemand, und in der App ändert sich nichts."
+          "en": "For admins: your note which groups this app reads: paths such as \"/family\", with commas between. This page then counts their members to the app. It gives nobody access and changes nothing there.",
+          "de": "Für Admins: deine Notiz, welche Gruppen diese App liest: Pfade wie „/family“, mit Kommas getrennt. Diese Seite zählt deren Mitglieder dann zur App. Zugang bekommt dadurch niemand, und in der App ändert sich nichts."
         },
         {
           "key": "identity.save",
@@ -2731,6 +2722,15 @@
           },
           "en": "For admins: lists the files with passages that look like a password or key, and the rule that found them. Only those passages are left out of the search. What the exclude list skips is not shown.",
           "de": "Für Admins: listet die Dateien mit Abschnitten auf, die nach Passwort oder Schlüssel aussehen, und die Regel dazu. Nur diese Abschnitte fehlen in der Suche. Was die Ausschlussliste übergeht, steht hier nicht."
+        },
+        {
+          "key": "knowledge.showFiles",
+          "label": {
+            "en": "Show files",
+            "de": "Dateien zeigen"
+          },
+          "en": "For admins: lists the files you uploaded to this source. \"Remove\" behind a file takes it out after a question; its text is gone for good.",
+          "de": "Für Admins: listet die Dateien auf, die du in diese Quelle hochgeladen hast. „Entfernen“ hinter einer Datei nimmt sie nach einer Rückfrage heraus; ihr Text ist endgültig weg."
         },
         {
           "key": "knowledge.reindex",
@@ -2800,8 +2800,8 @@
             "en": "Upload",
             "de": "Hochladen"
           },
-          "en": "For admins: makes the source and sends the files one by one. If one is refused, the sending stops; those before it stay. Add the rest there with \"Add files\": \"Upload\" would make a second source.",
-          "de": "Für Admins: legt die Quelle an und sendet die Dateien nacheinander. Wird eine abgelehnt, endet das Senden; die davor bleiben. Den Rest fügst du dort mit „Dateien hinzufügen“ an: „Hochladen“ würde eine zweite Quelle anlegen."
+          "en": "For admins: makes the source and sends the files one by one. If one is refused, the sending stops; those before it stay. \"Upload\" with the rest goes on in the same source.",
+          "de": "Für Admins: legt die Quelle an und sendet die Dateien nacheinander. Wird eine abgelehnt, endet das Senden; die davor bleiben. „Hochladen“ mit dem Rest macht in derselben Quelle weiter."
         },
         {
           "key": "knowledge.node",
@@ -2896,8 +2896,17 @@
             "en": "Fixed rules",
             "de": "Feste Regeln"
           },
-          "en": "For admins: the rules every answer keeps, for everybody on this hub, one text per language, at most 3000 characters. Note down the old text first: this page has no way back to it.",
-          "de": "Für Admins: die Regeln, an die sich jede Antwort hält, für alle auf diesem Hub, ein Text je Sprache, höchstens 3000 Zeichen. Notiere dir vorher den alten Text: Zu ihm führt hier kein Weg zurück."
+          "en": "For admins: the rules every answer keeps, for everybody on this hub, one text per language, at most 3000 characters. \"History\" shows the earlier texts.",
+          "de": "Für Admins: die Regeln, an die sich jede Antwort hält, für alle auf diesem Hub, ein Text je Sprache, höchstens 3000 Zeichen. „Verlauf“ zeigt die früheren Texte."
+        },
+        {
+          "key": "instructions.system.takeOver",
+          "label": {
+            "en": "Put version {{version}} into the form",
+            "de": "Version {{version}} ins Formular übernehmen"
+          },
+          "en": "For admins: puts this earlier text of the fixed rules into the form. It counts once you save it, as a new version.",
+          "de": "Für Admins: setzt diesen früheren Text der festen Regeln ins Formular. Er gilt, sobald du ihn speicherst, als neue Version."
         }
       ]
     },
@@ -2920,8 +2929,8 @@
             "en": "Copy to change",
             "de": "Kopieren und ändern"
           },
-          "en": "For admins: opens a copy of the theme below the list. It exists only once you save it. If a theme already has the key of the copy, saving replaces that theme.",
-          "de": "Für Admins: öffnet unter der Liste eine Kopie des Themes. Es gibt sie erst, wenn du sie speicherst. Hat schon ein Theme den Schlüssel der Kopie, ersetzt das Speichern dieses Theme."
+          "en": "For admins: opens a copy of the theme below the list. It exists only once you save it. If a theme already has the key of the copy, saving replaces that theme, after a question.",
+          "de": "Für Admins: öffnet unter der Liste eine Kopie des Themes. Es gibt sie erst, wenn du sie speicherst. Hat schon ein Theme den Schlüssel der Kopie, ersetzt das Speichern dieses Theme, nach einer Rückfrage."
         },
         {
           "key": "themes.edit",
@@ -2929,8 +2938,8 @@
             "en": "Change",
             "de": "Ändern"
           },
-          "en": "For admins: opens the theme below the list. What you had open there and not saved is gone.",
-          "de": "Für Admins: öffnet das Theme unter der Liste. Was dort offen und nicht gespeichert war, ist weg."
+          "en": "For admins: opens the theme below the list. If something there is not saved, you are asked first.",
+          "de": "Für Admins: öffnet das Theme unter der Liste. Ist dort etwas nicht gespeichert, wirst du vorher gefragt."
         },
         {
           "key": "themeWorkshop.open",
@@ -2982,8 +2991,8 @@
             "en": "Key",
             "de": "Schlüssel"
           },
-          "en": "For admins: the fixed short name: a lower-case letter first, then letters, digits and dashes, at most 40 characters. The key of an own theme that exists replaces that theme.",
-          "de": "Für Admins: der feste Kurzname: erst ein Kleinbuchstabe, dann Buchstaben, Ziffern und Bindestriche, höchstens 40 Zeichen. Der Schlüssel eines vorhandenen eigenen Themes ersetzt dieses."
+          "en": "For admins: the fixed short name: a lower-case letter first, then letters, digits and dashes, at most 40 characters. The key of an own theme that exists replaces that theme, after a question.",
+          "de": "Für Admins: der feste Kurzname: erst ein Kleinbuchstabe, dann Buchstaben, Ziffern und Bindestriche, höchstens 40 Zeichen. Der Schlüssel eines vorhandenen eigenen Themes ersetzt dieses, nach einer Rückfrage."
         },
         {
           "key": "themes.name",
@@ -3024,8 +3033,8 @@
         {
           "key": "themes.items.start",
           "label": {
-            "en": "Start button (palette)",
-            "de": "Startknopf (Palette)"
+            "en": "Start button (start page)",
+            "de": "Startknopf (Startseite)"
           },
           "en": "For admins: the button that opens the start page. Without a start page it opens the search, like Ctrl+K.",
           "de": "Für Admins: der Knopf, der die Startseite öffnet. Ohne Startseite öffnet er die Suche, wie Strg+K."
@@ -3042,11 +3051,11 @@
         {
           "key": "themes.items.clock",
           "label": {
-            "en": "Clock (UTC)",
-            "de": "Uhr (UTC)"
+            "en": "Clock",
+            "de": "Uhr"
           },
-          "en": "For admins: the time with seconds. Despite its label it follows the time zone of the person who looks, not UTC.",
-          "de": "Für Admins: die Uhrzeit mit Sekunden. Anders als die Beschriftung sagt, folgt sie der Zeitzone der Person davor, nicht UTC."
+          "en": "For admins: the time with seconds, in the time zone of the person who looks.",
+          "de": "Für Admins: die Uhrzeit mit Sekunden, in der Zeitzone der Person davor."
         },
         {
           "key": "themes.items.status",
@@ -3197,8 +3206,8 @@
             "en": "Close",
             "de": "Schließen"
           },
-          "en": "For admins: closes the form without a question. Changes you did not save are gone.",
-          "de": "Für Admins: schließt das Formular ohne Rückfrage. Was du nicht gespeichert hast, ist weg."
+          "en": "For admins: closes the form. If something is not saved, you are asked first.",
+          "de": "Für Admins: schließt das Formular. Ist etwas nicht gespeichert, wirst du vorher gefragt."
         }
       ]
     }

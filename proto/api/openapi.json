@@ -23972,6 +23972,20 @@
       "title": "Status",
       "type": "string"
      },
+     "upload_files": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Upload Files"
+     },
      "visibility": {
       "title": "Visibility",
       "type": "string"
