@@ -19,11 +19,13 @@ The rules, in this order:
    equals the person who holds the fewest places of that kind goes first, then arrival. So one
    person takes every place only while nobody else waits.
 3. **The best place for it**: the first family of its list that has a place, then the loaded place
-   on the node it would like to stay on, then a light node for light work, then the earliest
+   on the node it would like to stay on, then a light node for light work (which does not load a
+   model there for longer than a free place on a strong node would take), then the earliest
    expected finish, then the order of its nodes. A free place beats a better one that is taken,
    unless the job says ``wait_for_best``.
 4. **Low work keeps out of the way.** It pushes no loaded model out, and it does not start on a node
    where more important work runs or waits. Waiting long lifts the second rule, never the first.
+   A check pushes no model out either, whatever its priority (D86): ``free_memory_only``.
 
 A job that cannot start does not hold back the ones behind it, except for rule 4. Running work is
 never cancelled: a taken place is only read, to know who holds it and when it is free.
@@ -58,7 +60,8 @@ class Job:
     stay_on: str = ""  # the node that holds its prompt cache or its lease: a wish, no condition
     after: frozenset[str] = frozenset()  # the jobs it waits for that are not finished yet
     size: float = 1.0  # how much work it is, in the unit of ``Place.rate`` (tokens for a chat)
-    wait_for_best: bool = False  # wait for its best place while that is taken
+    wait_for_best: bool = False  # wait for its best place while it cannot start there
+    free_memory_only: bool = False  # a load for it pushes no model out (low work never does)
 
 
 @dataclass(frozen=True)
@@ -82,10 +85,10 @@ class Place:
     tier: Weight | None = None  # how strong the node is; None (nobody set it) takes any work
     context: int | None = None  # None: not known, which rules nothing out
     loaded: bool = True  # False: the node has to load the model first
-    load_seconds: float = 0.0
+    load_seconds: float = 0.0  # an estimate where nobody measured it: 0 counts as no load at all
     evicts: frozenset[str] = frozenset()  # the loaded models of the node this load pushes out
     rate: float | None = None  # units of work a second; None: not measured yet
-    held: Held | None = None  # None: the place is free
+    held: Held | None = None  # None: the place is free; held and not loaded: it loads right now
 
 
 @dataclass(frozen=True)
@@ -115,7 +118,7 @@ def fits(job: Job, place: Place) -> bool:
         return False
     if job.weight == "heavy" and place.tier == "light":
         return False
-    if job.priority == "low" and place.evicts:
+    if place.evicts and (job.priority == "low" or job.free_memory_only):
         return False
     return place.context is None or place.context >= job.min_context
 
@@ -130,7 +133,7 @@ def finish(job: Job, place: Place, now: float, usual_rate: float | None = None) 
         return float("inf")
     else:
         begin = max(0.0, place.held.until - now)
-    if not place.loaded:
+    if not place.loaded and place.held is None:
         begin += place.load_seconds
     rate = place.rate or usual_rate
     return begin + (job.size / rate if rate else 0.0)
@@ -144,19 +147,25 @@ class _Round:
         self.holds: Counter[tuple[str, str]] = Counter()  # (person, kind) -> places
         self.top: dict[str, int] = {}  # node -> its most important work that runs or waits
         self.used: set[tuple[str, str]] = set()  # (node, model) that has work
-        self.gone: set[tuple[str, str]] = set()  # (node, model) a load of this round pushes out
-        self.loading: set[str] = set()  # nodes that begin a load in this round
+        self.gone: set[tuple[str, str]] = set()  # (node, model) a load pushes out
+        self.loading: set[str] = set()  # nodes that load a model, from before or from this round
         for p in places:
             if p.held is not None:
                 self.holds[p.held.owner, p.kind] += 1
                 self.used.add((p.node, p.model))
                 self.claim(p.node, LEVELS[p.held.priority])
+                if not p.loaded:
+                    self.loads(p)
 
     def claim(self, node: str, importance: int) -> None:
         self.top[node] = min(importance, self.top.get(node, importance))
 
+    def loads(self, place: Place) -> None:
+        self.loading.add(place.node)
+        self.gone |= {(place.node, model) for model in place.evicts}
+
     def open(self, place: Place) -> bool:
-        """Whether the place is still there. A node begins one load in a round (its memory is
+        """Whether the place is still there. A node loads one model at a time (its memory is
         counted again before the next), and a load and the models it pushes out exclude each
         other."""
         if place.id not in self.free or (place.node, place.model) in self.gone:
@@ -172,8 +181,7 @@ class _Round:
         self.holds[job.owner, job.kind] += 1
         self.used.add((place.node, place.model))
         if not place.loaded:
-            self.loading.add(place.node)
-            self.gone |= {(place.node, model) for model in place.evicts}
+            self.loads(place)
 
 
 def match(
@@ -192,12 +200,11 @@ def match(
         )
         waiting.remove(job)
         mine = levels[job.id]
-        able = [p for p in places if fits(job, p)]
-        if mine == LEVELS["low"]:
-            able = [p for p in able if state.top.get(p.node, mine) >= mine]
-        ranked = _ranked(job, able, state, now)
+        ranked = _ranked(job, [p for p in places if fits(job, p)], state, now)
         if job.wait_for_best:
             ranked = ranked[:1]
+        if mine == LEVELS["low"]:
+            ranked = [p for p in ranked if state.top.get(p.node, mine) >= mine]
         place = next((p for p in ranked if state.open(p)), None)
         if place is not None:
             state.take(job, place)
@@ -214,17 +221,20 @@ def _ranked(job: Job, places: Sequence[Place], state: _Round, now: float) -> lis
     # a node nobody measured yet is taken to be as slow as the slowest measured one: it is used
     # before a long load elsewhere, not before a place known to be fast
     usual = min((p.rate for p in places if p.rate), default=None)
+    strong_free = any(p.loaded and p.tier == "heavy" and state.open(p) for p in places)
 
-    def worth(place: Place) -> tuple[int, bool, bool, float, bool, int, str, str]:
+    def worth(place: Place) -> tuple[int, bool, bool, float, bool, bool, int, str, str]:
         ready = state.open(place)
         # a place given away in this round: nobody knows yet when that work ends
         known = ready or place.held is not None
         return (
             job.families.index(place.family) if job.families and not job.pin else 0,
             not (place.loaded and place.node == job.stay_on),
-            job.weight == "light" and place.tier == "heavy",
+            # light work leaves the strong nodes free, but a load instead has to be worth it
+            job.weight == "light" and (place.tier == "heavy" or (strong_free and not place.loaded)),
             finish(job, place, now, usual) if known else float("inf"),
             not ready,
+            not place.loaded,
             job.nodes.index(place.node) if job.nodes else 0,
             place.node,
             place.id,

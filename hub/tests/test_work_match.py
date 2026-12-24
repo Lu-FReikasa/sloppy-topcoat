@@ -148,6 +148,20 @@ def test_light_work_leaves_the_strong_node_free() -> None:
     assert went([job("j")], [places[0], replace(places[1], held=Held())]) == {"j": "s"}
 
 
+def test_light_work_loads_no_model_for_longer_than_a_free_strong_place_takes() -> None:
+    strong = slot("strong", tier="heavy")
+    load = slot("load", "node-laptop", tier="light", loaded=False, load_seconds=90.0)
+    assert went([job("j", size=100.0)], [strong, load]) == {"j": "strong"}
+    # a short load is worth it, and so is any load once the strong place is taken
+    assert went([job("j", size=1000.0)], [replace(strong, rate=5.0), load]) == {"j": "load"}
+    assert went([job("j", size=100.0)], [replace(strong, held=Held()), load]) == {"j": "load"}
+
+
+def test_a_loaded_place_comes_before_an_equal_load() -> None:
+    load = slot("a", loaded=False)
+    assert went([job("j")], [load, slot("b", "node-nvidia")]) == {"j": "b"}
+
+
 def test_a_job_stays_where_its_cache_is_unless_the_model_is_gone_there() -> None:
     j = job("j", stay_on="node-laptop", size=100.0)
     places = [slot("a", rate=200.0), slot("l", "node-laptop", rate=10.0)]
@@ -188,6 +202,14 @@ def test_a_node_begins_one_load_at_a_time() -> None:
     assert len(went([job("1"), job("2")], loads)) == 1
 
 
+def test_a_load_that_runs_already_counts() -> None:
+    runs = slot("x", loaded=False, held=Held(), evicts=frozenset({"old"}))
+    other = slot("y", loaded=False, model="b", family="b")
+    assert went([job("j")], [runs, other]) == {}
+    assert went([job("j")], [runs, slot("z", model="old", family="old")]) == {}
+    assert went([job("j")], [runs, replace(other, node="node-nvidia")]) == {"j": "y"}
+
+
 def test_a_load_and_the_model_it_pushes_out_exclude_each_other() -> None:
     old = slot("old")
     load = slot("load", model="b", family="b", loaded=False, evicts=frozenset({"qwen-q4"}))
@@ -207,6 +229,20 @@ def test_low_work_never_pushes_a_model_out_however_long_it_waited() -> None:
     low = job("low", priority="low")
     assert went([low], [load], 9000.0, aging_seconds=300) == {}
     assert went([low], [replace(load, evicts=frozenset())]) == {"low": "load"}
+
+
+def test_a_check_loads_only_into_free_memory_whatever_its_priority() -> None:
+    load = slot("load", loaded=False, evicts=frozenset({"other"}))
+    check = job("check", priority="high", free_memory_only=True)
+    assert went([check], [load]) == {}
+    assert went([check], [replace(load, evicts=frozenset())]) == {"check": "load"}
+
+
+def test_low_work_that_waits_for_the_best_waits_for_its_node_too() -> None:
+    low = job("low", priority="low", wait_for_best=True, size=100.0)
+    places = [slot("best", rate=100.0), slot("1", held=Held()), slot("s", "node-laptop", rate=1.0)]
+    assert went([low], places) == {}
+    assert went([low], [places[0], places[2]]) == {"low": "best"}
 
 
 def test_low_work_stays_off_a_node_where_more_important_work_runs_or_waits() -> None:
