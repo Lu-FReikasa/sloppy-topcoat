@@ -12,7 +12,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import memory_scope, plugin_registry, tool_loading
+from topcoat_hub import memory_scope, plugin_registry, tool_groups, tool_loading
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.ui.access import effective_agent, resolve_access
 from topcoat_hub.ui.store import TemplateStore
@@ -39,14 +39,26 @@ async def ceiling(db: AsyncSession, user: CurrentUser, application: str | None) 
     groups = scope.get("groups")
     if isinstance(groups, list):
         # the program's own tools are the reason it exists: no choice of groups takes them away
-        # (issue 2.70: Sheets stood at groups [] and its chat had not one tool)
-        own = [g for g in tool_loading.APPLICATION_GROUPS.get(key or "", ()) if g not in groups]
-        groups = [*groups, *own]
+        # (issue 2.70: Sheets stood at groups [] and its chat had not one tool). The profile of the
+        # person decides on them like on every other group
+        own = tool_loading.APPLICATION_GROUPS.get(key or "", ())
+        groups = [*groups, *(g for g in own if g not in groups and access.tool_allowed(g))]
     return {
         "nodes": scope.get("nodes"),
         "groups": groups,
         "internet": scope.get("internet"),
     }
+
+
+async def of_profile(db: AsyncSession, user: CurrentUser) -> dict[str, Any] | None:
+    """What the person's profile alone leaves, in the shape of a tool scope; None = everything.
+    For a run whose application has no ceiling of its own."""
+    access = await resolve_access(db, user.uuid, user.role)
+    groups = [g for g in tool_groups.SELECTABLE if access.tool_allowed(g)]
+    web = access.tool_allowed(tool_groups.WEB)
+    if web and len(groups) == len(tool_groups.SELECTABLE):
+        return None
+    return {"nodes": None, "groups": groups, "internet": None if web else False}
 
 
 def cap(scope: dict[str, Any], limit: dict[str, Any]) -> dict[str, Any]:
