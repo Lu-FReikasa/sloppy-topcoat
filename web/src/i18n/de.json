@@ -929,7 +929,9 @@
       "addTag": "Tag hinzufügen",
       "removeTag": "Tag {{tag}} entfernen",
       "core": "dem Kern (über dich, alle Anwendungen)",
-      "unknownTag": "Den Tag „{{tag}}“ gibt es nicht. Für einen neuen schreib zuerst den Tag, unter den er gehört, zum Beispiel „Gesundheit/Allergie“."
+      "unknownTag": "Den Tag „{{tag}}“ gibt es nicht. Für einen neuen schreib zuerst den Tag, unter den er gehört, zum Beispiel „Gesundheit/Allergie“.",
+      "badName": "„{{tag}}“ geht nicht als Tag. Ein Tag ist ein Wort aus Buchstaben, Ziffern, - und _.",
+      "tooDeep": "Unter diesen Tag passt keiner mehr: Der Baum hat höchstens vier Ebenen."
     },
     "sort": {
       "intro": "{{count}} Notiz(en) aus der Zeit vor den Anwendungen sehen aus, als gehörten sie zur Entwicklung oder zur Verwaltung.",
@@ -1001,7 +1003,7 @@
     "reports": {
       "title": "Abgleich",
       "hint": "Wenn zwei Anwendungen ein Thema dieser Anwendung verschieden erinnern, entscheidet diese Anwendung: Sie behält, berichtigt oder verwirft jede Notiz und sagt der anderen Anwendung, was sie wissen muss.",
-      "hintPerson": "Deine eigenen Themen (über dich oder heikel) entscheidet nie eine Anwendung. Der Hub klärt einen Unterschied selbst, wenn eine Notiz besser belegt ist oder du es später anders gesagt hast; sonst wird er eine Frage an dich.",
+      "hintPerson": "Deine eigenen Themen (über dich oder heikel) entscheidet nie eine Anwendung. Der Hub klärt einen Unterschied selbst, wenn eine Notiz besser belegt ist oder du es später anders gesagt hast. Sind beide nur Annahmen, legt er beide ins Archiv. Sonst wird er eine Frage an dich.",
       "notice": "{{sender}} hat deine Notiz „{{note}}“ geändert:",
       "seen": "Gelesen",
       "none": "Bisher keine Unterschiede.",

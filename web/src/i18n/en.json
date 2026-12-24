@@ -929,7 +929,9 @@
       "addTag": "Add a tag",
       "removeTag": "Remove the tag {{tag}}",
       "core": "the core (about you, every program)",
-      "unknownTag": "There is no tag “{{tag}}”. To make a new one, write the tag it belongs under first, for example “Health/allergy”."
+      "unknownTag": "There is no tag “{{tag}}”. To make a new one, write the tag it belongs under first, for example “Health/allergy”.",
+      "badName": "“{{tag}}” cannot be a tag. A tag is one word of letters, digits, - and _.",
+      "tooDeep": "No tag can go below that one: the tree is at most four levels deep."
     },
     "sort": {
       "intro": "{{count}} note(s) learned before applications existed look as if they belong to Development or Administration.",
@@ -1001,7 +1003,7 @@
     "reports": {
       "title": "Cross-check",
       "hint": "When two programs remember a topic of this program differently, this program decides: it keeps, corrects or retires each note, and tells the other program what it needs to know.",
-      "hintPerson": "Topics that are yours (about you, or sensitive) are never decided by an application. The hub settles a difference itself when one note rests on better evidence or on your later word; otherwise it becomes a question to you.",
+      "hintPerson": "Topics that are yours (about you, or sensitive) are never decided by an application. The hub settles a difference itself when one note rests on better evidence or on your later word, and archives both when both are only assumptions; otherwise it becomes a question to you.",
       "notice": "{{sender}} changed your note “{{note}}”:",
       "seen": "Read",
       "none": "No differences so far.",

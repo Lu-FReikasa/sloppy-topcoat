@@ -259,6 +259,31 @@ def test_counts_forget_and_purge_keep_to_the_application_asked_for(client: TestC
     assert client.get(f"/api/memory/{core}", headers=AUTH).json()["status"] == "active"
 
 
+def test_forgetting_one_application_ends_its_disputes_with_another(client: TestClient) -> None:
+    dev = seed("alpha dev", application="dev", status="disputed")
+    core = seed("alpha core", kind="person", application=None, status="disputed")
+    engine = create_engine(TEST_DB_URL)
+    with Session(engine) as s:
+        s.get(MemoryItem, uuid.UUID(core)).disputed_with = uuid.UUID(dev)
+        s.commit()
+    engine.dispose()
+    client.post("/api/memory/forget-all?application=dev", headers=AUTH)
+    left = client.get(f"/api/memory/{core}", headers=AUTH).json()
+    assert left["status"] == "active" and left["disputed_with"] is None
+
+
+def test_a_new_tag_the_tree_does_not_allow_says_why(client: TestClient) -> None:
+    item = seed("alpha tagged", kind="person", application=None)
+    url = f"/api/memory/{item}/placement"
+    deep = client.patch(url, headers=AUTH, json={"tags": ["health/allergy"]})
+    assert deep.status_code == 200
+    client.patch(url, headers=AUTH, json={"tags": ["allergy/pollen"]})
+    for tag, code in (("pollen/birch", "too_deep"), ("health/!?", "name")):
+        r = client.patch(url, headers=AUTH, json={"tags": [tag]})
+        assert r.status_code == 422 and r.json()["detail"]["code"] == code
+    assert client.get(f"/api/memory/{item}", headers=AUTH).json()["tags"] == ["pollen"]
+
+
 def test_a_tag_that_does_not_exist_is_refused_with_a_reason(client: TestClient) -> None:
     item = seed("alpha tagged", kind="person", application=None)
     url = f"/api/memory/{item}/placement"

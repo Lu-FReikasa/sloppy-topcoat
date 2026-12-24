@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { formatDateTime } from "../format";
@@ -48,6 +48,18 @@ export function CoreEntries({
   const [example, setExample] = useState("");
   // open after a removal, so the way back is in sight
   const [showRemoved, setShowRemoved] = useState(false);
+  // the pressed button goes with its row: the keyboard goes on at "Removed", or at the section
+  // when that is empty again
+  const section = useRef<HTMLElement>(null);
+  const summary = useRef<HTMLElement>(null);
+  const moved = useRef(false);
+  const shape = `${items.length}/${removed.length}`;
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    (summary.current ?? section.current)?.focus();
+  }, [shape]);
 
   async function add() {
     try {
@@ -67,7 +79,7 @@ export function CoreEntries({
   }
 
   return (
-    <section className="core-slice" aria-label={title}>
+    <section ref={section} tabIndex={-1} className="core-slice" aria-label={title}>
       {!bare && <h2>{title}</h2>}
       {intro && <p className="muted small">{intro}</p>}
       {items.length === 0 && <p className="muted small">{t("instructions.empty")}</p>}
@@ -80,7 +92,10 @@ export function CoreEntries({
             mode={mode}
             editable={editable}
             factsOnly={factsOnly}
-            onRemoved={() => setShowRemoved(true)}
+            onRemoved={() => {
+              moved.current = true;
+              setShowRemoved(true);
+            }}
             onChanged={onChanged}
             onError={onError}
           />
@@ -93,7 +108,7 @@ export function CoreEntries({
           open={showRemoved}
           onToggle={(e) => setShowRemoved(e.currentTarget.open)}
         >
-          <summary>{t("instructions.removedList", { count: removed.length })}</summary>
+          <summary ref={summary}>{t("instructions.removedList", { count: removed.length })}</summary>
           <ul className="core-items">
             {removed.map((i) => (
               <RemovedEntry
@@ -101,6 +116,7 @@ export function CoreEntries({
                 api={api}
                 item={i}
                 mode={mode}
+                onGone={() => (moved.current = true)}
                 onChanged={onChanged}
                 onError={onError}
               />
@@ -165,21 +181,29 @@ function RemovedEntry({
   api,
   item: i,
   mode,
+  onGone,
   onChanged,
   onError,
 }: {
   api: ApiClient;
   item: CoreItem;
   mode: Mode;
+  onGone: () => void;
   onChanged: () => void;
   onError: (err: unknown) => void;
 }) {
   const { t } = useTranslation();
   const household = mode === "household";
-  const run = (fn: () => Promise<unknown>) => fn().then(onChanged, onError);
+  const run = (fn: () => Promise<unknown>) =>
+    fn().then(() => {
+      onGone();
+      onChanged();
+    }, onError);
   return (
     <li className="core-item" data-testid="core-item-removed">
-      <p className="core-text muted">{i.text}</p>
+      <p className="core-text muted">
+        {!household && <span className="tag">{t(`instructions.kind.${i.kind}`)}</span>} {i.text}
+      </p>
       <div className="row-actions">
         <button
           type="button"
