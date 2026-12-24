@@ -6,6 +6,7 @@ them; the lines of the Akte carry the set; only a signed-in person applies; anot
 project are not found; a hostile text in an operation stays data.
 """
 
+import asyncio
 import json
 import uuid
 from types import SimpleNamespace
@@ -183,6 +184,22 @@ async def test_a_set_that_cannot_work_is_refused_at_once(
         await sets.propose(DEV_ADMIN_ID, project.id, gone)
     assert await sets.for_project(DEV_ADMIN_ID, project.id) == []  # none of them was kept
     assert (await store.get_node(DEV_ADMIN_ID, task.id)).body == ""  # and none of them changed
+
+
+async def test_sets_proposed_at_the_same_time_are_all_kept(
+    store: ProjectStore, sets: ChangeSetStore
+) -> None:
+    """Several turns may propose for one Akte at once: they wait for each other, none is lost to a
+    deadlock on the project's row."""
+    project = await store.create_project(DEV_ADMIN_ID, title="Busy")
+    rows = await asyncio.gather(
+        *(sets.propose(DEV_ADMIN_ID, project.id, TREE, title=f"Set {i}") for i in range(8)),
+        return_exceptions=True,
+    )
+    assert [r for r in rows if isinstance(r, BaseException)] == []
+    assert len(await sets.for_project(DEV_ADMIN_ID, project.id)) == 8
+    said = [e.kind for e in await store.timeline(DEV_ADMIN_ID, project.id, limit=200)]
+    assert said.count("changeset.proposed") == 8
 
 
 async def test_somebody_elses_project_is_not_found(
