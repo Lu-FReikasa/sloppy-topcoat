@@ -1,0 +1,1286 @@
+{
+  "view": "page.node",
+  "about": {
+    "en": "Everything about one node. At the top stand its state, its load and what is loaded; the tabs hold its models, what runs on the machine, its history, its rights and its settings. A node that only looks things up has no models and shows fewer settings. Changes to the settings go to the node at once, or as soon as it is online again.",
+    "de": "Alles über einen Node. Oben stehen sein Zustand, seine Last und was geladen ist; in den Reitern findest du seine Modelle, was auf dem Rechner läuft, seinen Verlauf, seine Rechte und seine Einstellungen. Ein Node, der nur etwas nachsieht, hat keine Modelle und zeigt weniger Einstellungen. Änderungen an den Einstellungen gehen sofort an den Node, oder sobald er wieder online ist."
+  },
+  "picture": {
+    "name": "models",
+    "shows": {
+      "en": "A compute node with its models.",
+      "de": "Ein Rechen-Node mit seinen Modellen."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "At the top",
+        "de": "Ganz oben"
+      },
+      "controls": [
+        {
+          "key": "power.wake",
+          "label": {
+            "en": "Wake up (Wake-on-LAN)",
+            "de": "Aufwecken (Wake-on-LAN)"
+          },
+          "en": "Sends a wake-up signal over the network. The button shows only while the node is offline and the hub knows its network card; waking has to be switched on in the machine (Wake-on-LAN).",
+          "de": "Schickt ein Wecksignal durch das Netz. Den Knopf gibt es nur, solange der Node offline ist und der Hub seine Netzwerkkarte kennt; am Rechner muss das Aufwecken eingeschaltet sein (Wake-on-LAN)."
+        },
+        {
+          "key": "power.sleepNow",
+          "label": {
+            "en": "Put to sleep",
+            "de": "In den Ruhezustand versetzen"
+          },
+          "en": "Unloads the models and puts the machine to sleep, after a question. It is refused while the node works or a game runs. The button shows only if the node may do this (node.sleep).",
+          "de": "Entlädt die Modelle und versetzt den Rechner nach einer Rückfrage in den Ruhezustand. Solange der Node arbeitet oder ein Spiel läuft, wird das abgelehnt. Den Knopf gibt es nur, wenn der Node das darf (node.sleep)."
+        },
+        {
+          "key": "nodeHeader.loadPick",
+          "label": {
+            "en": "Model to load",
+            "de": "Zu ladendes Modell"
+          },
+          "en": "Which model the button \"Load model\" loads. The list holds the models on this node that are not loaded.",
+          "de": "Welches Modell der Knopf „Modell laden“ lädt. In der Liste stehen die Modelle auf diesem Node, die nicht geladen sind."
+        },
+        {
+          "key": "nodeHeader.load",
+          "label": {
+            "en": "Load model",
+            "de": "Modell laden"
+          },
+          "en": "Loads the chosen model into the memory of this node. It is refused while a game runs, while the node is paused or when memory is short; other models stay loaded.",
+          "de": "Lädt das gewählte Modell in den Speicher dieses Nodes. Das wird abgelehnt, solange ein Spiel läuft, der Node pausiert oder der Speicher nicht reicht; andere Modelle bleiben geladen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "The tabs",
+        "de": "Die Reiter"
+      },
+      "controls": [
+        {
+          "key": "nodeTabs.models",
+          "label": {
+            "en": "Models",
+            "de": "Modelle"
+          },
+          "en": "The models on this node: loading, keeping ready, deleting and downloading. Only compute nodes have this tab.",
+          "de": "Die Modelle auf diesem Node: laden, bereithalten, löschen und herunterladen. Diesen Reiter haben nur Rechen-Nodes."
+        },
+        {
+          "key": "nodeTabs.inventory",
+          "label": {
+            "en": "Inventory",
+            "de": "Inventar"
+          },
+          "en": "The containers, stacks and services that run on this machine, if the node reports them. Here you read logs and restart what the node may restart.",
+          "de": "Die Container, Stacks und Dienste, die auf diesem Rechner laufen, wenn der Node sie meldet. Hier liest du Logs und startest neu, was der Node neu starten darf."
+        },
+        {
+          "key": "nodeTabs.history",
+          "label": {
+            "en": "History",
+            "de": "Verlauf"
+          },
+          "en": "The latest events of the node; on a compute node also transfers of models and the benchmark.",
+          "de": "Die letzten Ereignisse des Nodes; bei einem Rechen-Node auch Übertragungen von Modellen und der Benchmark."
+        },
+        {
+          "key": "nodeTabs.rights",
+          "label": {
+            "en": "Rights & capabilities",
+            "de": "Rechte & Fähigkeiten"
+          },
+          "en": "What this node can look up, who may use that, and which folders may be read on its machine.",
+          "de": "Was dieser Node nachsehen kann, wer das nutzen darf und welche Ordner auf seinem Rechner gelesen werden dürfen."
+        },
+        {
+          "key": "nodeTabs.maintenance",
+          "label": {
+            "en": "Maintenance",
+            "de": "Wartung"
+          },
+          "en": "Free disk space, the configuration, updates and the name; on a compute node also when it makes room for other programs and saves energy.",
+          "de": "Freier Plattenplatz, die Konfiguration, Aktualisierungen und der Name; bei einem Rechen-Node auch, wann er anderen Programmen Platz macht und Energie spart."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Models",
+        "de": "Modelle"
+      },
+      "controls": [
+        {
+          "key": "nodeTabs.filter",
+          "label": {
+            "en": "Filter models",
+            "de": "Modelle filtern"
+          },
+          "en": "Narrows the list to names that contain this text. Models that are loaded or kept ready always stay visible.",
+          "de": "Zeigt nur Modelle, deren Name diesen Text enthält. Geladene und bereitgehaltene Modelle bleiben immer sichtbar."
+        },
+        {
+          "key": "detail.load",
+          "label": {
+            "en": "Load",
+            "de": "Laden"
+          },
+          "en": "Loads the model into this node's memory so that it can answer. It is refused while a game runs, while the node is paused or when memory is short; other models stay loaded.",
+          "de": "Lädt das Modell in den Speicher dieses Nodes, damit es antworten kann. Das wird abgelehnt, solange ein Spiel läuft, der Node pausiert oder der Speicher nicht reicht; andere Modelle bleiben geladen."
+        },
+        {
+          "key": "detail.unload",
+          "label": {
+            "en": "Unload",
+            "de": "Entladen"
+          },
+          "en": "Takes the model out of the memory at once, even in the middle of an answer. It stays out until you load it or a request needs it; a node's house model also comes back when the node reconnects.",
+          "de": "Nimmt das Modell sofort aus dem Speicher, auch mitten in einer Antwort. Es bleibt draußen, bis du es lädst oder eine Anfrage es braucht; das Hausmodell eines Nodes kommt auch zurück, wenn sich der Node neu verbindet."
+        },
+        {
+          "key": "detail.deleteModel",
+          "label": {
+            "en": "Delete",
+            "de": "Löschen"
+          },
+          "en": "Deletes the model file from this node for good, after a question. It works only while the model is not loaded; for a file outside the node's own model folder the button is missing.",
+          "de": "Löscht die Modelldatei nach einer Rückfrage endgültig von diesem Node. Das geht nur, solange das Modell nicht geladen ist; bei Dateien außerhalb des eigenen Modellordners fehlt der Knopf."
+        },
+        {
+          "key": "detail.residentToggle",
+          "label": {
+            "en": "Keep {{model}} ready",
+            "de": "{{model}} automatisch bereithalten"
+          },
+          "en": "The node loads this model by itself when enough memory is free, and again after a game. Switched off, it stays loaded for now. The node's house model is switched on again when the node reconnects.",
+          "de": "Der Node lädt dieses Modell von selbst, wenn genug Speicher frei ist, auch wieder nach einem Spiel. Schaltest du das aus, bleibt es vorerst geladen. Beim Hausmodell des Nodes schaltet der Hub es wieder ein, wenn sich der Node neu verbindet."
+        },
+        {
+          "key": "detail.residentPriority",
+          "label": {
+            "en": "Priority of {{model}}",
+            "de": "Priorität für {{model}}"
+          },
+          "en": "From 0 to 100. When memory gets short, models that are not kept ready go first, then the one with the lowest number; that one also comes back last. It is saved when you leave the field.",
+          "de": "Von 0 bis 100. Wird der Speicher knapp, gehen zuerst Modelle, die nicht bereitgehalten werden, dann das mit der kleinsten Zahl; es kommt auch zuletzt zurück. Gespeichert wird, wenn du das Feld verlässt."
+        },
+        {
+          "key": "detail.residentRemoveShort",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "Stops keeping a model ready that is no longer on this node. The row shows only if there is such a model.",
+          "de": "Beendet das Bereithalten für ein Modell, das nicht mehr auf diesem Node liegt. Die Zeile steht nur da, wenn es so ein Modell gibt."
+        },
+        {
+          "key": "detail.modelsElsewhereLink",
+          "label": {
+            "en": "Models page",
+            "de": "Modelle"
+          },
+          "en": "Opens the list of all models on all compute nodes. There you copy a model from one node to another.",
+          "de": "Öffnet die Liste aller Modelle auf allen Rechen-Nodes. Dort kopierst du ein Modell von einem Node auf einen anderen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Downloading a model",
+        "de": "Ein Modell herunterladen"
+      },
+      "controls": [
+        {
+          "key": "download.open",
+          "label": {
+            "en": "Download model",
+            "de": "Modell herunterladen"
+          },
+          "en": "Opens a window to fetch a model from Hugging Face onto this node. The node has to be online.",
+          "de": "Öffnet ein Fenster, um ein Modell von Hugging Face auf diesen Node zu holen. Der Node muss online sein."
+        },
+        {
+          "key": "download.repo",
+          "label": {
+            "en": "Hugging Face repo",
+            "de": "Hugging Face Repo"
+          },
+          "en": "Where the model lies on Hugging Face, in the form owner/repository.",
+          "de": "Wo das Modell bei Hugging Face liegt, in der Form Besitzer/Repository."
+        },
+        {
+          "key": "download.file",
+          "label": {
+            "en": "File",
+            "de": "Datei"
+          },
+          "en": "The name of the file in that repository. It has to end with \".gguf\".",
+          "de": "Der Name der Datei in diesem Repository. Er muss auf „.gguf“ enden."
+        },
+        {
+          "key": "download.revision",
+          "label": {
+            "en": "Revision (optional)",
+            "de": "Revision (optional)"
+          },
+          "en": "A branch or commit of the repository. Left empty, the newest state is taken.",
+          "de": "Ein Zweig oder Commit des Repositorys. Bleibt das Feld leer, wird der neueste Stand genommen."
+        },
+        {
+          "key": "download.name",
+          "label": {
+            "en": "Name (optional)",
+            "de": "Name (optional)"
+          },
+          "en": "The name the model gets on this node. Left empty, it is the file name without \".gguf\". A name that is already taken here is refused.",
+          "de": "Der Name, den das Modell auf diesem Node bekommt. Bleibt das Feld leer, ist es der Dateiname ohne „.gguf“. Ein Name, den es hier schon gibt, wird abgelehnt."
+        },
+        {
+          "key": "download.submit",
+          "label": {
+            "en": "Download",
+            "de": "Herunterladen"
+          },
+          "en": "Starts the download and closes the window; the progress shows below the list of models. If the disk is too full, it is refused. The file is checked when it has arrived.",
+          "de": "Startet den Download und schließt das Fenster; der Stand erscheint unter der Liste der Modelle. Ist die Platte zu voll, wird er abgelehnt. Die Datei wird geprüft, wenn sie da ist."
+        },
+        {
+          "key": "download.cancel",
+          "label": {
+            "en": "Cancel",
+            "de": "Abbrechen"
+          },
+          "en": "Stops this download. The part already loaded stays on the node, and downloading the same file again goes on from there.",
+          "de": "Bricht diesen Download ab. Der schon geladene Teil bleibt auf dem Node, und ein neuer Download derselben Datei macht dort weiter."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "What runs on the machine",
+        "de": "Was auf dem Rechner läuft"
+      },
+      "picture": {
+        "name": "inventory",
+        "shows": {
+          "en": "Stacks, containers and services of a machine.",
+          "de": "Stacks, Container und Dienste eines Rechners."
+        }
+      },
+      "controls": [
+        {
+          "key": "inventory.refresh",
+          "label": {
+            "en": "Read now",
+            "de": "Jetzt lesen"
+          },
+          "en": "Reads now what runs on this machine; otherwise the hub looks every few minutes. That changes nothing there. The node has to be online.",
+          "de": "Liest jetzt ein, was auf diesem Rechner läuft; sonst sieht der Hub alle paar Minuten nach. Dort ändert sich dadurch nichts. Der Node muss online sein."
+        },
+        {
+          "key": "inventory.actions.logs",
+          "label": {
+            "en": "Logs",
+            "de": "Logs"
+          },
+          "en": "Opens the latest log lines of this container, or of a whole stack sorted by time. Passwords and keys in them are masked.",
+          "de": "Öffnet die letzten Logzeilen dieses Containers oder eines ganzen Stacks, nach Zeit sortiert. Passwörter und Schlüssel darin sind unkenntlich gemacht."
+        },
+        {
+          "key": "inventory.actions.restart",
+          "label": {
+            "en": "Restart …",
+            "de": "Neu starten …"
+          },
+          "en": "Opens a card to restart this container or service. Nothing happens before you click \"Run\" on it. The button shows only while it is running and only for what this node may restart.",
+          "de": "Öffnet eine Karte, um diesen Container oder Dienst neu zu starten. Vor deinem Klick auf „Ausführen“ passiert nichts. Den Knopf gibt es nur, solange er läuft und dieser Node ihn neu starten darf."
+        },
+        {
+          "key": "inventory.actions.restartStack",
+          "label": {
+            "en": "Restart stack …",
+            "de": "Stack neu starten …"
+          },
+          "en": "Opens a card to restart the running containers of this stack; stopped ones stay stopped. Nothing happens before you click \"Run\" on it. During the restart its services are not available.",
+          "de": "Öffnet eine Karte, um die laufenden Container dieses Stacks neu zu starten; gestoppte bleiben gestoppt. Vor deinem Klick auf „Ausführen“ passiert nichts. Während des Neustarts sind seine Dienste nicht erreichbar."
+        },
+        {
+          "key": "inventory.showGone",
+          "label": {
+            "en": "Show {{count}} that disappeared",
+            "de": "{{count}} verschwundene zeigen"
+          },
+          "en": "Also lists what ran here earlier and was missing at the last look.",
+          "de": "Zeigt auch, was hier früher lief und beim letzten Einlesen fehlte."
+        },
+        {
+          "key": "inventory.actions.lines",
+          "label": {
+            "en": "Lines",
+            "de": "Zeilen"
+          },
+          "en": "How many of the latest lines are read; for a stack, that many from each of its containers. A new choice reads at once.",
+          "de": "Wie viele der letzten Zeilen gelesen werden; bei einem Stack so viele aus jedem seiner Container. Eine neue Auswahl liest sofort."
+        },
+        {
+          "key": "inventory.actions.contains",
+          "label": {
+            "en": "Only lines with",
+            "de": "Nur Zeilen mit"
+          },
+          "en": "Keeps only the lines with this text, among those that were read. It is there only for a stack and counts once the log is read again.",
+          "de": "Behält von den gelesenen Zeilen nur die mit diesem Text. Das Feld gibt es nur bei einem Stack, und es zählt, sobald das Log neu gelesen wird."
+        },
+        {
+          "key": "inventory.actions.reload",
+          "label": {
+            "en": "Read again",
+            "de": "Neu lesen"
+          },
+          "en": "Reads the log once more, with the number of lines and the text you set. The window does not follow the log by itself.",
+          "de": "Liest das Log noch einmal, mit der Zeilenzahl und dem Text, die du eingestellt hast. Von selbst läuft das Fenster nicht mit."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Benchmark and transfers",
+        "de": "Benchmark und Übertragungen"
+      },
+      "controls": [
+        {
+          "key": "benchmark.start",
+          "label": {
+            "en": "Start benchmark",
+            "de": "Benchmark starten"
+          },
+          "en": "Opens a window to measure how fast models run on this node. It is not possible while the node is offline, while a game runs or while a benchmark is running.",
+          "de": "Öffnet ein Fenster, um zu messen, wie schnell Modelle auf diesem Node laufen. Das geht nicht, solange der Node offline ist, ein Spiel läuft oder schon ein Benchmark läuft."
+        },
+        {
+          "key": "benchmark.quick",
+          "label": {
+            "en": "Quick",
+            "de": "Schnell"
+          },
+          "en": "Measures each setting once instead of three times and tries fewer thread counts. That is shorter, but less exact.",
+          "de": "Misst jede Einstellung einmal statt dreimal und probiert weniger Thread-Zahlen. Das geht schneller, ist aber ungenauer."
+        },
+        {
+          "key": "benchmark.run",
+          "label": {
+            "en": "Start",
+            "de": "Starten"
+          },
+          "en": "Starts measuring the ticked models. After a test on the CPU, the fastest number of threads replaces the setting of this node, even your own. If the number changes, loaded models are unloaded.",
+          "de": "Startet die Messung der angehakten Modelle. Misst sie Modelle auf der CPU, wird die schnellste Thread-Zahl danach zur Einstellung dieses Nodes, auch anstelle deiner eigenen. Ändert sich die Zahl dadurch, werden geladene Modelle entladen."
+        },
+        {
+          "key": "benchmark.cancel",
+          "label": {
+            "en": "Stop",
+            "de": "Abbrechen"
+          },
+          "en": "Stops the benchmark that runs on this node, after a question. What it measured so far stays.",
+          "de": "Bricht nach einer Rückfrage den Benchmark ab, der auf diesem Node läuft. Was er schon gemessen hat, bleibt."
+        },
+        {
+          "key": "transfer.cancel",
+          "label": {
+            "en": "Cancel",
+            "de": "Abbrechen"
+          },
+          "en": "Marks a running transfer as canceled. The nodes are not told: a copy on its way can still arrive on the target. When moving, the old file then stays.",
+          "de": "Markiert eine laufende Übertragung als abgebrochen. Die Nodes erfahren davon nichts: Eine Kopie, die unterwegs ist, kann trotzdem noch ankommen. Beim Verschieben bleibt die alte Datei dann stehen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Rights and capabilities",
+        "de": "Rechte und Fähigkeiten"
+      },
+      "picture": {
+        "name": "rights",
+        "shows": {
+          "en": "What a node can look up, and the form to try it.",
+          "de": "Was ein Node nachsehen kann, und das Formular zum Ausprobieren."
+        }
+      },
+      "controls": [
+        {
+          "key": "node.computeToggle",
+          "label": {
+            "en": "Compute node (holds and loads models)",
+            "de": "Rechen-Node (hält und lädt Modelle)"
+          },
+          "en": "Shows this node as one that holds models. Switched off, the tab \"Models\" and its place on the page of all models go away. The model files stay on the machine, and the hub can still use them.",
+          "de": "Zeigt diesen Node als einen, der Modelle hält. Ausgeschaltet verschwindet hier der Reiter „Modelle“, und die Seite aller Modelle lässt den Node weg. Die Modelldateien bleiben auf dem Rechner, und der Hub kann sie weiter nutzen."
+        },
+        {
+          "key": "tools.capability",
+          "label": {
+            "en": "Capability",
+            "de": "Fähigkeit"
+          },
+          "en": "What the node should look up. The list holds only what is switched on here and what you may use.",
+          "de": "Was der Node nachsehen soll. In der Liste steht nur, was hier eingeschaltet ist und was du nutzen darfst."
+        },
+        {
+          "key": "tools.input",
+          "label": {
+            "en": "Input (JSON)",
+            "de": "Eingabe (JSON)"
+          },
+          "en": "The details for the call, as JSON, for example the name of a container. Choosing a capability fills in a template.",
+          "de": "Die Angaben für den Aufruf als JSON, zum Beispiel der Name eines Containers. Wählst du eine Fähigkeit, steht hier eine Vorlage."
+        },
+        {
+          "key": "tools.run",
+          "label": {
+            "en": "Run",
+            "de": "Ausführen"
+          },
+          "en": "Runs the capability once and shows its answer below; the call is logged. It changes nothing on the machine, except on a development node, where some change files in the workshop.",
+          "de": "Führt die Fähigkeit einmal aus und zeigt die Antwort darunter; der Aufruf wird protokolliert. Am Rechner ändert sie nichts, nur auf einem Entwicklungs-Node ändern manche Dateien in der Werkstatt."
+        },
+        {
+          "key": "tools.grantAllFor",
+          "label": {
+            "en": "{{user}}: all read-only capabilities",
+            "de": "{{user}}: alle lesenden Fähigkeiten"
+          },
+          "en": "Lets this person use what only reads here. Files, media, the screen, Windows, repositories and the shell get a tick too but are not included: tick those one by one instead.",
+          "de": "Lässt diese Person nutzen, was hier nur liest. Dateien, Medien, Bildschirm, Windows, Repositorys und die Shell bekommen auch ein Häkchen, sind aber nicht dabei: Hak diese stattdessen einzeln an."
+        },
+        {
+          "key": "tools.grantFor",
+          "label": {
+            "en": "{{user}}: {{capability}}",
+            "de": "{{user}}: {{capability}}"
+          },
+          "en": "Lets this person use this one capability on this node. Admins may use all of them and are not in the list.",
+          "de": "Lässt diese Person diese eine Fähigkeit auf diesem Node nutzen. Admins dürfen alle nutzen und stehen nicht in der Liste."
+        },
+        {
+          "key": "tools.grantsSave",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the ticks of this one person. Until then nothing changes for them.",
+          "de": "Speichert die Häkchen dieser einen Person. Bis dahin ändert sich für sie nichts."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Reading files on the machine",
+        "de": "Dateien auf dem Rechner lesen"
+      },
+      "controls": [
+        {
+          "key": "fileAccess.openAll",
+          "label": {
+            "en": "All releases and access in Settings",
+            "de": "Alle Freigaben und Zugriffe in den Einstellungen"
+          },
+          "en": "Opens the settings page \"Approvals\": the folders agents may read on each node, the folders you released for one question, and what is never read.",
+          "de": "Öffnet die Einstellungsseite „Freigaben“: die Ordner, die Agenten auf jedem Node lesen dürfen, die Ordner, die du für eine einzelne Frage freigegeben hast, und was nie gelesen wird."
+        },
+        {
+          "key": "hostRead.addLabel",
+          "label": {
+            "en": "Folder to release (absolute path)",
+            "de": "Ordner freigeben (absoluter Pfad)"
+          },
+          "en": "The full path of a folder the assistant may read, with everything below it. A whole drive is refused. Files that look like secrets stay closed all the same.",
+          "de": "Der vollständige Pfad eines Ordners, den der Assistent lesen darf, mit allem darunter. Ein ganzes Laufwerk wird abgelehnt. Dateien, die nach Geheimnissen aussehen, bleiben trotzdem zu."
+        },
+        {
+          "key": "hostRead.add",
+          "label": {
+            "en": "Add",
+            "de": "Hinzufügen"
+          },
+          "en": "Puts the folder on the list above. It can be read only once you click \"Save folders\".",
+          "de": "Setzt den Ordner auf die Liste darüber. Lesbar ist er erst, wenn du auf „Ordner speichern“ klickst."
+        },
+        {
+          "key": "hostRead.suggest.logs",
+          "label": {
+            "en": "Topcoat's own log folder",
+            "de": "Logordner von Topcoat selbst"
+          },
+          "en": "Puts the folder with the node's own logs into the field. It is not saved for reading by that.",
+          "de": "Schreibt den Ordner mit den eigenen Logs des Nodes in das Feld. Zum Lesen gespeichert ist er damit noch nicht."
+        },
+        {
+          "key": "hostRead.removeShort",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "Takes the folder off the list. It stays readable until you click \"Save folders\".",
+          "de": "Nimmt den Ordner von der Liste. Lesbar bleibt er, bis du auf „Ordner speichern“ klickst."
+        },
+        {
+          "key": "hostRead.save",
+          "label": {
+            "en": "Save folders",
+            "de": "Ordner speichern"
+          },
+          "en": "Saves exactly the folders on the list for reading, and no others. With an empty list, listing and reading files is switched off on this node.",
+          "de": "Speichert genau die Ordner auf der Liste zum Lesen und keine anderen. Ist die Liste leer, ist das Auflisten und Lesen von Dateien auf diesem Node ausgeschaltet."
+        },
+        {
+          "key": "hostRead.media.plexLabel",
+          "label": {
+            "en": "Plex database file",
+            "de": "Plex-Datenbankdatei"
+          },
+          "en": "The full path of Plex's database file. From it the assistant can see who played what on which device. Not there on Windows nodes.",
+          "de": "Der vollständige Pfad der Datenbankdatei von Plex. Daraus kann der Assistent sehen, wer was auf welchem Gerät abgespielt hat. Bei Windows-Nodes gibt es das Feld nicht."
+        },
+        {
+          "key": "hostRead.media.jellyfinLabel",
+          "label": {
+            "en": "Jellyfin database file",
+            "de": "Jellyfin-Datenbankdatei"
+          },
+          "en": "The full path of Jellyfin's database file. From it the assistant can see who played what on which device. Not there on Windows nodes.",
+          "de": "Der vollständige Pfad der Datenbankdatei von Jellyfin. Daraus kann der Assistent sehen, wer was auf welchem Gerät abgespielt hat. Bei Windows-Nodes gibt es das Feld nicht."
+        },
+        {
+          "key": "hostRead.media.save",
+          "label": {
+            "en": "Save databases",
+            "de": "Datenbanken speichern"
+          },
+          "en": "Switches reading the play history on for the files named here. If both fields are empty, it is switched off.",
+          "de": "Schaltet das Lesen des Wiedergabeverlaufs für die Dateien ein, die hier stehen. Sind beide Felder leer, wird es ausgeschaltet."
+        },
+        {
+          "key": "hostRead.windowsToggle",
+          "label": {
+            "en": "Switch on the Windows read checks (windows.*) for this node",
+            "de": "Windows-Lesechecks (windows.*) für diesen Node einschalten"
+          },
+          "en": "Lets the assistant look at this Windows PC, for example at its event log, services, drivers and programs. It changes nothing there. Your click counts at once.",
+          "de": "Lässt den Assistenten diesen Windows-PC ansehen, zum Beispiel Ereignisprotokoll, Dienste, Treiber und Programme. Er ändert dort nichts. Dein Klick gilt sofort."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Making room for other programs",
+        "de": "Anderen Programmen Platz machen"
+      },
+      "controls": [
+        {
+          "key": "pressure.edit",
+          "label": {
+            "en": "Change settings",
+            "de": "Einstellungen ändern"
+          },
+          "en": "Opens the form of this section: yielding memory, consideration for local use or the energy profile. Nothing changes before you save.",
+          "de": "Öffnet das Formular dieses Abschnitts: Speicher freigeben, Rücksicht auf lokale Nutzung oder Energieprofil. Vor dem Speichern ändert sich nichts."
+        },
+        {
+          "key": "pressure.enabled",
+          "label": {
+            "en": "Yield VRAM automatically when other programs need it",
+            "de": "VRAM automatisch freigeben, wenn andere Programme ihn brauchen"
+          },
+          "en": "The node unloads models when another program needs the memory of the graphics card, and loads those kept ready again later. It works only with a graphics card of its own.",
+          "de": "Der Node entlädt Modelle, wenn ein anderes Programm den Speicher der Grafikkarte braucht, und lädt die bereitgehaltenen später wieder. Das geht nur mit einer eigenen Grafikkarte."
+        },
+        {
+          "key": "pressure.unload_below_free_mb",
+          "label": {
+            "en": "Yield when less VRAM is free than (MB)",
+            "de": "Freigeben, wenn weniger VRAM frei ist als (MB)"
+          },
+          "en": "If less memory than this is free on the graphics card because other programs take more, the node starts to unload models.",
+          "de": "Ist auf der Grafikkarte weniger Speicher frei, als hier steht, weil andere Programme mehr brauchen, fängt der Node an, Modelle zu entladen."
+        },
+        {
+          "key": "pressure.margin_mb",
+          "label": {
+            "en": "Yield additionally (buffer, MB)",
+            "de": "Zusätzlich freigeben (Puffer, MB)"
+          },
+          "en": "Once the node has started to unload, it goes on until this much more is free than the amount at which it starts. So it does not have to unload again right away.",
+          "de": "Hat der Node mit dem Entladen angefangen, macht er weiter, bis so viel mehr frei ist als die Menge, bei der er anfängt. So muss er nicht gleich wieder entladen."
+        },
+        {
+          "key": "pressure.foreign_shared_trigger_mb",
+          "label": {
+            "en": "Yield when another program has to spill this much into system memory (MB, 0 = off)",
+            "de": "Freigeben, wenn ein anderes Programm so viel in den Systemspeicher ausweichen muss (MB, 0 = aus)"
+          },
+          "en": "Unloads models also when another program had to move this much from the graphics card into normal memory. 0 switches that off. It can be measured on Windows only.",
+          "de": "Entlädt Modelle auch, wenn ein anderes Programm so viel von der Grafikkarte in den normalen Speicher auslagern musste. 0 schaltet das aus. Messen lässt es sich nur unter Windows."
+        },
+        {
+          "key": "pressure.sustain_seconds",
+          "label": {
+            "en": "Shortage must last (s)",
+            "de": "Engpass muss so lange anhalten (s)"
+          },
+          "en": "How long memory has to be short before the node unloads the first model. A short peak then does nothing.",
+          "de": "Wie lange der Speicher knapp sein muss, bevor der Node das erste Modell entlädt. Eine kurze Spitze bewirkt dann nichts."
+        },
+        {
+          "key": "pressure.reload_after_seconds",
+          "label": {
+            "en": "Reload when the VRAM has been free for (s)",
+            "de": "Wieder laden, wenn der VRAM so lange frei ist (s)"
+          },
+          "en": "How long enough memory has to be free without a break before a model kept ready is loaded again.",
+          "de": "Wie lange ohne Unterbrechung genug Speicher frei sein muss, bevor ein bereitgehaltenes Modell wieder geladen wird."
+        },
+        {
+          "key": "pressure.reload_headroom_mb",
+          "label": {
+            "en": "Free buffer when reloading (MB)",
+            "de": "Freier Puffer beim Wiederladen (MB)"
+          },
+          "en": "How much has to be free on the graphics card on top of what the model needs before it is loaded again.",
+          "de": "Wie viel auf der Grafikkarte zusätzlich zum Bedarf des Modells frei sein muss, bevor es wieder geladen wird."
+        },
+        {
+          "key": "pressure.reload_max_foreign_gpu_util",
+          "label": {
+            "en": "Reload only up to this GPU load of other programs (%)",
+            "de": "Wieder laden nur bis zu dieser GPU-Last anderer Programme (%)"
+          },
+          "en": "As long as other programs keep the graphics card busier than this, no model is loaded again by itself.",
+          "de": "Solange andere Programme die Grafikkarte stärker auslasten, als hier steht, wird kein Modell von selbst wieder geladen."
+        },
+        {
+          "key": "pressure.min_off_seconds",
+          "label": {
+            "en": "Minimum pause after yielding (s)",
+            "de": "Mindestpause nach dem Freigeben (s)"
+          },
+          "en": "The shortest time between unloading for another program or a game and loading again.",
+          "de": "Die kürzeste Zeit zwischen dem Entladen für ein anderes Programm oder ein Spiel und dem Wiederladen."
+        },
+        {
+          "key": "pressure.poll_seconds",
+          "label": {
+            "en": "Check interval (s)",
+            "de": "Prüfintervall (s)"
+          },
+          "en": "How often the node looks at the memory. While no model is loaded or kept ready it may look less often, depending on the energy profile.",
+          "de": "Wie oft der Node nach dem Speicher sieht. Solange kein Modell geladen ist oder bereitgehalten wird, kann er je nach Energieprofil seltener nachsehen."
+        },
+        {
+          "key": "pressure.reload_while_rule_matches",
+          "label": {
+            "en": "Reload even while a game rule matches",
+            "de": "Auch wieder laden, während eine Spiele-Regel greift"
+          },
+          "en": "Is meant to let models come back although a watched program, such as a game, is still running. At present it has no effect: the node refuses to load a model until that program has ended.",
+          "de": "Soll Modelle zurückkommen lassen, obwohl ein überwachtes Programm, etwa ein Spiel, noch läuft. Zurzeit hat das keine Wirkung: Der Node lehnt das Laden ab, bis dieses Programm beendet ist."
+        },
+        {
+          "key": "pressure.ramEnabled",
+          "label": {
+            "en": "Yield RAM too (models on the CPU)",
+            "de": "Auch Arbeitsspeicher freigeben (Modelle auf der CPU)"
+          },
+          "en": "The same for normal memory: models that run on the CPU are unloaded when other programs need it. It works without the switch for the graphics card.",
+          "de": "Dasselbe für den normalen Arbeitsspeicher: Modelle auf der CPU werden entladen, wenn andere Programme ihn brauchen. Das geht auch ohne den Schalter für die Grafikkarte."
+        },
+        {
+          "key": "pressure.ram_unload_below_free_mb",
+          "label": {
+            "en": "RAM: yield when less is free than (MB)",
+            "de": "RAM: freigeben, wenn weniger frei ist als (MB)"
+          },
+          "en": "If less normal memory than this is free, the node starts to unload models that run on the CPU.",
+          "de": "Ist weniger Arbeitsspeicher frei, als hier steht, fängt der Node an, Modelle zu entladen, die auf der CPU laufen."
+        },
+        {
+          "key": "pressure.ram_margin_mb",
+          "label": {
+            "en": "RAM: yield additionally (buffer, MB)",
+            "de": "RAM: zusätzlich freigeben (Puffer, MB)"
+          },
+          "en": "The node goes on unloading models on the CPU until this much more memory is free than the limit for RAM.",
+          "de": "Der Node entlädt weiter Modelle auf der CPU, bis so viel mehr Arbeitsspeicher frei ist als die Grenze für den RAM."
+        },
+        {
+          "key": "pressure.ram_reload_headroom_mb",
+          "label": {
+            "en": "RAM: free buffer when reloading (MB)",
+            "de": "RAM: freier Puffer beim Wiederladen (MB)"
+          },
+          "en": "How much normal memory has to be free on top of what a model needs before it is loaded again. It counts on nodes without a graphics card of their own.",
+          "de": "Wie viel Arbeitsspeicher zusätzlich zum Bedarf eines Modells frei sein muss, bevor es wieder geladen wird. Das gilt bei Nodes ohne eigene Grafikkarte."
+        },
+        {
+          "key": "pressure.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the form of this section and sends it to the node.",
+          "de": "Speichert das Formular dieses Abschnitts und schickt es an den Node."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "When somebody uses the machine",
+        "de": "Wenn jemand den Rechner benutzt"
+      },
+      "controls": [
+        {
+          "key": "yield.enabled",
+          "label": {
+            "en": "Freeze the models while the machine is in use",
+            "de": "Modelle einfrieren, solange der Rechner benutzt wird"
+          },
+          "en": "Stops the models in place while somebody works at the machine. An answer in progress waits and goes on afterwards; new requests go to other nodes.",
+          "de": "Hält die Modelle an, solange jemand am Rechner arbeitet. Eine laufende Antwort wartet und geht danach weiter; neue Anfragen gehen an andere Nodes."
+        },
+        {
+          "key": "yield.low_priority",
+          "label": {
+            "en": "Run llama-server and llama-bench at the lowest process priority",
+            "de": "llama-server und llama-bench mit niedrigster Prozesspriorität ausführen"
+          },
+          "en": "The computer serves every other program first and the models last. It counts for models loaded from now on, also when freezing is switched off.",
+          "de": "Der Rechner bedient alle anderen Programme zuerst und die Modelle zuletzt. Das gilt für Modelle, die ab jetzt geladen werden, auch wenn das Einfrieren ausgeschaltet ist."
+        },
+        {
+          "key": "yield.pause_on_battery",
+          "label": {
+            "en": "Freeze on battery power",
+            "de": "Im Akkubetrieb einfrieren"
+          },
+          "en": "Also stops the models in place while the machine runs on battery. Without a battery it has no effect.",
+          "de": "Hält die Modelle auch an, solange der Rechner auf Akku läuft. Ohne Akku hat das keine Wirkung."
+        },
+        {
+          "key": "yield.idle_seconds",
+          "label": {
+            "en": "In use until this long after the last input (s)",
+            "de": "Als benutzt gilt bis so lange nach der letzten Eingabe (s)"
+          },
+          "en": "For this long after the last key or mouse movement the machine counts as in use. If the node cannot see input, only CPU load and battery count.",
+          "de": "So lange nach der letzten Taste oder Mausbewegung gilt der Rechner als benutzt. Kann der Node Eingaben nicht sehen, zählen nur CPU-Last und Akku."
+        },
+        {
+          "key": "yield.cpu_percent",
+          "label": {
+            "en": "Other programs' CPU load that counts as use (%, 0 = off)",
+            "de": "CPU-Last anderer Programme, die als Nutzung zählt (%, 0 = aus)"
+          },
+          "en": "If other programs need more of the CPU than this, the machine counts as in use. 0 switches this off.",
+          "de": "Brauchen andere Programme mehr von der CPU, als hier steht, gilt der Rechner als benutzt. 0 schaltet das aus."
+        },
+        {
+          "key": "yield.sustain_seconds",
+          "label": {
+            "en": "CPU load must last (s)",
+            "de": "CPU-Last muss so lange anhalten (s)"
+          },
+          "en": "How long the CPU load of other programs has to stay above the limit before the models are stopped.",
+          "de": "Wie lange die CPU-Last anderer Programme über der Grenze liegen muss, bevor die Modelle angehalten werden."
+        },
+        {
+          "key": "yield.resume_seconds",
+          "label": {
+            "en": "Continue when the CPU load has been low for (s)",
+            "de": "Weitermachen, wenn die CPU-Last so lange niedrig war (s)"
+          },
+          "en": "How long the CPU load has to stay below the limit before the models go on.",
+          "de": "Wie lange die CPU-Last unter der Grenze liegen muss, bevor die Modelle weitermachen."
+        },
+        {
+          "key": "yield.unload_after_pause_seconds",
+          "label": {
+            "en": "Unload the models after a pause of (s, 0 = never)",
+            "de": "Modelle nach einer Pause von (s, 0 = nie) entladen"
+          },
+          "en": "After a pause this long the models are unloaded, so their memory is free. An answer in progress ends unfinished then. 0 means never.",
+          "de": "Nach einer so langen Pause werden die Modelle entladen, damit ihr Speicher frei wird. Eine laufende Antwort endet dann unvollständig. 0 heißt nie."
+        },
+        {
+          "key": "yield.poll_seconds",
+          "label": {
+            "en": "Check interval (s)",
+            "de": "Prüfintervall (s)"
+          },
+          "en": "How often the node checks whether somebody uses the machine. While no model is loaded or kept ready it may check less often, depending on the energy profile.",
+          "de": "Wie oft der Node prüft, ob jemand den Rechner benutzt. Solange kein Modell geladen ist oder bereitgehalten wird, kann er je nach Energieprofil seltener prüfen."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Saving energy",
+        "de": "Energie sparen"
+      },
+      "controls": [
+        {
+          "key": "power.profile",
+          "label": {
+            "en": "Profile",
+            "de": "Profil"
+          },
+          "en": "How often the node looks at the hardware while no model is loaded or kept ready. \"Saver\" looks least often and also reports to the hub less often; \"Performance\" never slows down.",
+          "de": "Wie oft der Node nach der Hardware sieht, solange kein Modell geladen ist oder bereitgehalten wird. „Sparsam“ sieht am seltensten nach und meldet sich auch seltener beim Hub; „Leistung“ bremst nie."
+        },
+        {
+          "key": "power.sleepMinutes",
+          "label": {
+            "en": "Sleep after idle time (min, 0 = never)",
+            "de": "Ruhezustand nach Leerlauf (min, 0 = nie)"
+          },
+          "en": "Puts the machine to sleep when for this long no model was used, nothing ran and nobody was at it. A loaded model does not keep it awake. Waking it from here needs Wake-on-LAN.",
+          "de": "Versetzt den Rechner in den Ruhezustand, wenn so lange kein Modell benutzt wurde, nichts lief und niemand da war. Ein geladenes Modell hält ihn nicht wach. Um ihn von hier aus zu wecken, braucht es Wake-on-LAN."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Configuration",
+        "de": "Konfiguration"
+      },
+      "picture": {
+        "name": "settings",
+        "shows": {
+          "en": "The form with the settings of a node.",
+          "de": "Das Formular mit den Einstellungen eines Nodes."
+        }
+      },
+      "controls": [
+        {
+          "key": "nodeConfig.edit",
+          "label": {
+            "en": "Change settings",
+            "de": "Einstellungen ändern"
+          },
+          "en": "Opens the settings for running models and for watched programs. The node gets them when you save.",
+          "de": "Öffnet die Einstellungen für den Betrieb der Modelle und für überwachte Programme. Der Node bekommt sie, wenn du speicherst."
+        },
+        {
+          "key": "nodeConfig.form",
+          "label": {
+            "en": "Settings",
+            "de": "Einstellungen"
+          },
+          "en": "Shows the settings as a form, with an explanation below each one.",
+          "de": "Zeigt die Einstellungen als Formular, mit einer Erklärung unter den einzelnen Punkten."
+        },
+        {
+          "key": "nodeConfig.expert",
+          "label": {
+            "en": "Expert view (JSON)",
+            "de": "Expertenansicht (JSON)"
+          },
+          "en": "Shows the whole configuration of the node as text once you click \"Edit configuration\", also what the form leaves out. Changes in the form that you have not saved are not in it.",
+          "de": "Zeigt nach einem Klick auf „Konfiguration bearbeiten“ die ganze Konfiguration des Nodes als Text, auch was im Formular fehlt. Änderungen im Formular, die du nicht gespeichert hast, stehen nicht darin."
+        },
+        {
+          "key": "config.edit",
+          "label": {
+            "en": "Edit configuration",
+            "de": "Konfiguration bearbeiten"
+          },
+          "en": "Opens the text for editing. The hub checks it when you save and refuses what does not fit.",
+          "de": "Öffnet den Text zum Bearbeiten. Der Hub prüft ihn beim Speichern und lehnt ab, was nicht passt."
+        },
+        {
+          "key": "config.label",
+          "label": {
+            "en": "Configuration (JSON)",
+            "de": "Konfiguration (JSON)"
+          },
+          "en": "The whole configuration as JSON. What you delete here is gone from the settings of the node once you save.",
+          "de": "Die ganze Konfiguration als JSON. Was du hier löschst, fehlt nach dem Speichern in den Einstellungen des Nodes."
+        },
+        {
+          "key": "config.save",
+          "label": {
+            "en": "Save",
+            "de": "Speichern"
+          },
+          "en": "Saves the configuration and sends it to the node. Some changes restart its program for models: loaded models are then unloaded, even in the middle of an answer.",
+          "de": "Speichert die Konfiguration und schickt sie an den Node. Manche Änderungen starten sein Programm für Modelle neu: Geladene Modelle werden dann entladen, auch mitten in einer Antwort."
+        },
+        {
+          "key": "nodeConfig.auto",
+          "label": {
+            "en": "Automatic",
+            "de": "Automatisch"
+          },
+          "en": "Leaves this value to the node; without the tick you set it with a slider. In the row of a single model the tick does not do that, it only sets the slider back.",
+          "de": "Überlässt diesen Wert dem Node; ohne Häkchen stellst du ihn mit einem Regler ein. In der Zeile eines einzelnen Modells geht das nicht, dort setzt das Häkchen nur den Regler zurück."
+        },
+        {
+          "key": "nodeConfig.backend.label",
+          "label": {
+            "en": "Backend",
+            "de": "Backend"
+          },
+          "en": "What the models run with: the graphics card, through CUDA or Vulkan, or only the CPU. \"Automatic\" picks what suits the card in the machine.",
+          "de": "Womit die Modelle laufen: mit der Grafikkarte über CUDA oder Vulkan, oder nur mit der CPU. „Automatisch“ nimmt, was zur Karte im Rechner passt."
+        },
+        {
+          "key": "nodeConfig.release.label",
+          "label": {
+            "en": "llama.cpp release",
+            "de": "llama.cpp-Version"
+          },
+          "en": "The version of llama.cpp, the program that runs the models. Left empty, the node takes its own. It has to be one this node knows, or no model can be loaded.",
+          "de": "Die Version von llama.cpp, dem Programm, das die Modelle ausführt. Bleibt das Feld leer, nimmt der Node seine eigene. Er muss die Version kennen, sonst lässt sich kein Modell laden."
+        },
+        {
+          "key": "nodeConfig.threads.label",
+          "label": {
+            "en": "CPU threads",
+            "de": "CPU-Threads"
+          },
+          "en": "How many threads a model on the CPU uses. A benchmark on the CPU enters the fastest number here by itself.",
+          "de": "Wie viele Threads ein Modell auf der CPU nutzt. Ein Benchmark auf der CPU trägt hier von selbst die schnellste Zahl ein."
+        },
+        {
+          "key": "nodeConfig.jinja.on",
+          "label": {
+            "en": "On (--jinja)",
+            "de": "An (--jinja)"
+          },
+          "en": "Lets models call tools in their own format; the assistant needs that to look things up. It counts from the next loading of a model on.",
+          "de": "Lässt Modelle Werkzeuge in ihrem eigenen Format aufrufen; der Assistent braucht das, um etwas nachzusehen. Es gilt ab dem nächsten Laden eines Modells."
+        },
+        {
+          "key": "nodeConfig.defaultContext.label",
+          "label": {
+            "en": "Default context length",
+            "de": "Standard-Kontextlänge"
+          },
+          "en": "How much text a model takes in at once, in tokens, if nothing else is set for it. More needs more memory. It counts from the next loading on.",
+          "de": "Wie viel Text ein Modell auf einmal aufnimmt, in Tokens, wenn für es nichts anderes eingestellt ist. Mehr braucht mehr Speicher. Das gilt ab dem nächsten Laden."
+        },
+        {
+          "key": "nodeConfig.maxContext.label",
+          "label": {
+            "en": "Largest context the node picks",
+            "de": "Größter Kontext, den der Node wählt"
+          },
+          "en": "For large tasks the context gets as big as memory allows, but not bigger than this. \"Automatic\" goes up to the length the model was trained for. A change counts only after the node has restarted.",
+          "de": "Für große Aufgaben macht der Node den Kontext so groß, wie sein Speicher es zulässt, aber nicht größer als hier. „Automatisch“ geht bis zu der Länge, für die das Modell trainiert ist. Eine Änderung gilt erst, wenn der Node neu gestartet ist."
+        },
+        {
+          "key": "nodeConfig.add",
+          "label": {
+            "en": "Add",
+            "de": "Hinzufügen"
+          },
+          "en": "Adds a row to give one model its own context length instead of the default.",
+          "de": "Fügt eine Zeile hinzu, um einem Modell eine eigene Kontextlänge statt der allgemeinen zu geben."
+        },
+        {
+          "key": "nodeConfig.contexts.model",
+          "label": {
+            "en": "Model name",
+            "de": "Modellname"
+          },
+          "en": "The model this context length is for, named exactly as on this node. If it also has a row under \"Placement per model\", the form cannot be saved.",
+          "de": "Das Modell, für das diese Kontextlänge gilt, genau so geschrieben wie auf diesem Node. Steht es auch unter „Verteilung pro Modell“, lässt sich das Formular nicht speichern."
+        },
+        {
+          "key": "nodeConfig.contexts.length",
+          "label": {
+            "en": "Context",
+            "de": "Kontext"
+          },
+          "en": "The context length for this one model, in tokens. The next loading uses it.",
+          "de": "Die Kontextlänge für dieses eine Modell, in Tokens. Sie gilt ab dem nächsten Laden."
+        },
+        {
+          "key": "nodeConfig.remove",
+          "label": {
+            "en": "Remove",
+            "de": "Entfernen"
+          },
+          "en": "Takes this row out of the form. It counts once you save.",
+          "de": "Nimmt diese Zeile aus dem Formular. Das gilt, sobald du speicherst."
+        },
+        {
+          "key": "nodeConfig.parallel.label",
+          "label": {
+            "en": "Slots per model",
+            "de": "Slots pro Modell"
+          },
+          "en": "How many requests one model answers at the same time. Each one needs memory of its own. It counts from the next loading on.",
+          "de": "Wie viele Anfragen ein Modell gleichzeitig beantwortet. Jede braucht eigenen Speicher. Das gilt ab dem nächsten Laden."
+        },
+        {
+          "key": "nodeConfig.memory.label",
+          "label": {
+            "en": "Mode",
+            "de": "Modus"
+          },
+          "en": "What happens when normal memory is too short for a model: \"Refuse\" does not load it, \"Warn\" loads it and reports that, \"Off\" does not check at all.",
+          "de": "Was passiert, wenn der Arbeitsspeicher für ein Modell nicht reicht: „Ablehnen“ lädt es nicht, „Warnen“ lädt es und meldet das, „Aus“ prüft gar nicht."
+        },
+        {
+          "key": "nodeConfig.reserve.label",
+          "label": {
+            "en": "RAM that stays free",
+            "de": "RAM, der frei bleibt"
+          },
+          "en": "How much normal memory, in MB, has to stay free after a model is loaded. \"Automatic\" keeps 12 % free, at least 4096 MB.",
+          "de": "Wie viel Arbeitsspeicher in MB nach dem Laden eines Modells frei bleiben muss. „Automatisch“ lässt 12 % frei, mindestens 4096 MB."
+        },
+        {
+          "key": "nodeConfig.vramMargin.label",
+          "label": {
+            "en": "VRAM that stays free",
+            "de": "VRAM, der frei bleibt"
+          },
+          "en": "How much memory of the graphics card, in MB, stays free when the node fits a model to it. Leave more on a PC that somebody works or plays on.",
+          "de": "Wie viel Speicher der Grafikkarte in MB frei bleibt, wenn der Node ein Modell daran anpasst. Lass mehr frei auf einem PC, an dem jemand arbeitet oder spielt."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Where one model runs",
+        "de": "Wo ein einzelnes Modell läuft"
+      },
+      "controls": [
+        {
+          "key": "nodeConfig.backends.add",
+          "label": {
+            "en": "Add model",
+            "de": "Modell hinzufügen"
+          },
+          "en": "Adds a row to say for one model where it runs. Without a row the settings of the node count.",
+          "de": "Fügt eine Zeile hinzu, um für ein Modell festzulegen, wo es läuft. Ohne Zeile gelten die Einstellungen des Nodes."
+        },
+        {
+          "key": "nodeConfig.backends.model",
+          "label": {
+            "en": "Model name",
+            "de": "Modellname"
+          },
+          "en": "The model this row is for, named exactly as on this node.",
+          "de": "Das Modell, für das diese Zeile gilt, genau so geschrieben wie auf diesem Node."
+        },
+        {
+          "key": "nodeConfig.backends.backend",
+          "label": {
+            "en": "Backend",
+            "de": "Backend"
+          },
+          "en": "What this one model runs with, for example only the CPU although the others use the graphics card.",
+          "de": "Womit dieses eine Modell läuft, zum Beispiel nur mit der CPU, obwohl die anderen die Grafikkarte nutzen."
+        },
+        {
+          "key": "nodeConfig.backends.layers",
+          "label": {
+            "en": "GPU layers",
+            "de": "GPU-Schichten"
+          },
+          "en": "How much of the model goes onto the graphics card: as much as fits, all of it, or a fixed number of layers. The rest runs on the CPU, which is slower.",
+          "de": "Wie viel vom Modell auf die Grafikkarte kommt: so viel wie passt, alles oder eine feste Zahl von Schichten. Der Rest läuft auf der CPU, das ist langsamer."
+        },
+        {
+          "key": "nodeConfig.backends.layerCount",
+          "label": {
+            "en": "Layers on the GPU",
+            "de": "Schichten auf der GPU"
+          },
+          "en": "The fixed number of layers that go onto the graphics card. 0 puts none there.",
+          "de": "Die feste Zahl von Schichten, die auf die Grafikkarte kommen. Bei 0 kommt keine dorthin."
+        },
+        {
+          "key": "nodeConfig.backends.moe",
+          "label": {
+            "en": "Experts in RAM (MoE models)",
+            "de": "Experten im RAM (MoE-Modelle)"
+          },
+          "en": "For models made of many experts (MoE): keeps experts in normal memory, so that a model can run that is too big for the graphics card. Then set for how many layers.",
+          "de": "Für Modelle aus vielen Experten (MoE): Experten bleiben im Arbeitsspeicher, damit ein Modell läuft, das für die Grafikkarte zu groß ist. Stell danach ein, für wie viele Schichten."
+        },
+        {
+          "key": "nodeConfig.backends.moeCount",
+          "label": {
+            "en": "Layers whose experts stay in RAM",
+            "de": "Schichten, deren Experten im RAM bleiben"
+          },
+          "en": "For how many layers, counted from the first, the experts stay in normal memory. More of them free the graphics card and slow the model down.",
+          "de": "Für wie viele Schichten, von der ersten an, die Experten im Arbeitsspeicher bleiben. Mehr entlasten die Grafikkarte und machen das Modell langsamer."
+        },
+        {
+          "key": "nodeConfig.backends.noHost",
+          "label": {
+            "en": "No pinned host buffers (experiment)",
+            "de": "Keine angehefteten Host-Puffer (Versuch)"
+          },
+          "en": "An experiment for graphics chips that share the normal memory: llama.cpp then sets no fixed memory aside for the transfer. Leave it off if everything runs well.",
+          "de": "Ein Versuch für Grafikchips, die den Arbeitsspeicher mitbenutzen: llama.cpp hält dann keinen festen Speicher für die Übertragung bereit. Lass es aus, wenn alles gut läuft."
+        },
+        {
+          "key": "nodeConfig.backends.kvCache",
+          "label": {
+            "en": "KV cache",
+            "de": "KV-Cache"
+          },
+          "en": "How exactly the model keeps the text it has read. \"q8_0\" needs about half the memory and \"q4_0\" about a quarter, which can make answers less exact.",
+          "de": "Wie genau das Modell sich den gelesenen Text merkt. „q8_0“ braucht etwa die Hälfte und „q4_0“ etwa ein Viertel des Speichers; die Antworten können dadurch ungenauer werden."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Games and watched programs",
+        "de": "Spiele und überwachte Programme"
+      },
+      "controls": [
+        {
+          "key": "nodeConfig.rules.add",
+          "label": {
+            "en": "Add program",
+            "de": "Programm hinzufügen"
+          },
+          "en": "Adds a program, such as a game, for which the node steps aside: while it runs, all models are unloaded and loading one is refused.",
+          "de": "Fügt ein Programm hinzu, etwa ein Spiel, für das der Node Platz macht: Solange es läuft, sind alle Modelle entladen, und das Laden wird abgelehnt."
+        },
+        {
+          "key": "nodeConfig.rules.kind",
+          "label": {
+            "en": "Kind",
+            "de": "Art"
+          },
+          "en": "How the program is recognized: by the name of its file, or by the folder it lies in. A folder covers every program in it.",
+          "de": "Woran das Programm erkannt wird: am Namen seiner Datei oder am Ordner, in dem es liegt. Ein Ordner gilt für jedes Programm darin."
+        },
+        {
+          "key": "nodeConfig.rules.value",
+          "label": {
+            "en": "Value",
+            "de": "Wert"
+          },
+          "en": "The file name of the program, for example game.exe, or the full path of the folder. Capital and small letters make no difference.",
+          "de": "Der Dateiname des Programms, zum Beispiel spiel.exe, oder der vollständige Pfad des Ordners. Groß- und Kleinschreibung spielt keine Rolle."
+        },
+        {
+          "key": "nodeConfig.grace.label",
+          "label": {
+            "en": "Grace period (seconds)",
+            "de": "Wartezeit (Sekunden)"
+          },
+          "en": "How long the node waits after such a program starts before it unloads the models. If the program ends before that, they stay loaded. New work is refused from the start.",
+          "de": "Wie lange der Node nach dem Start eines solchen Programms wartet, bevor er die Modelle entlädt. Endet das Programm vorher, bleiben sie geladen. Neue Arbeit lehnt er von Anfang an ab."
+        },
+        {
+          "key": "nodeConfig.cooldown.label",
+          "label": {
+            "en": "Cooldown (seconds)",
+            "de": "Nachlaufzeit (Sekunden)"
+          },
+          "en": "How long the node still counts as busy after the last such program has ended. Only then does it take work again.",
+          "de": "Wie lange der Node noch als beschäftigt gilt, nachdem das letzte solche Programm beendet ist. Erst danach nimmt er wieder Arbeit an."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Update and name",
+        "de": "Aktualisierung und Name"
+      },
+      "controls": [
+        {
+          "key": "update.run",
+          "label": {
+            "en": "Update to {{version}}",
+            "de": "Auf {{version}} aktualisieren"
+          },
+          "en": "Installs the version shown, after a question. The node restarts, which unloads its models. If the new version does not report back, the old one returns.",
+          "de": "Installiert nach einer Rückfrage die angezeigte Version. Der Node startet dabei neu und entlädt seine Modelle. Meldet sich die neue Version nicht, kommt die alte zurück."
+        },
+        {
+          "key": "update.allow",
+          "label": {
+            "en": "Allow updates on this node",
+            "de": "Aktualisierungen auf diesem Node erlauben"
+          },
+          "en": "Adds updating to the actions this node may carry out. That installs nothing yet; the button to update appears afterwards if the updater runs on the machine.",
+          "de": "Nimmt das Aktualisieren in die Aktionen auf, die dieser Node ausführen darf. Installiert wird damit noch nichts; der Knopf dafür erscheint danach, wenn der Updater auf dem Rechner läuft."
+        },
+        {
+          "key": "rename.open",
+          "label": {
+            "en": "Rename",
+            "de": "Umbenennen"
+          },
+          "en": "Opens the field for a new name of this node.",
+          "de": "Öffnet das Feld für einen neuen Namen dieses Nodes."
+        },
+        {
+          "key": "rename.label",
+          "label": {
+            "en": "New name",
+            "de": "Neuer Name"
+          },
+          "en": "Small letters, digits and hyphens, best the name of the machine. A name that belongs to another node or did so earlier is refused.",
+          "de": "Kleinbuchstaben, Ziffern und Bindestriche, am besten der Name des Rechners. Ein Name, der einem anderen Node gehört oder früher gehörte, wird abgelehnt."
+        },
+        {
+          "key": "rename.submit",
+          "label": {
+            "en": "Rename",
+            "de": "Umbenennen"
+          },
+          "en": "Renames the node, after a question. Settings and open chats follow, and the old name still leads here. What was written earlier keeps the old name.",
+          "de": "Benennt den Node nach einer Rückfrage um. Einstellungen und offene Chats ziehen mit, und der alte Name führt weiter hierher. Was früher geschrieben wurde, behält den alten Namen."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "detail.back": "obvious",
+    "confirm.yes": "obvious",
+    "confirm.no": "obvious",
+    "dialog.cancel": "obvious",
+    "nodeTabs.showMore": "obvious",
+    "inventory.hideGone": "obvious",
+    "inventory.actions.loading": "obvious",
+    "inventory.actions.close": "obvious",
+    "sheetChange.applying": "obvious",
+    "proposal.running": "obvious",
+    "openPlace.againSettings": "obvious",
+    "openPlace.again": "obvious",
+    "benchmark.dialogTitle": "obvious",
+    "tools.grantsSaved": "obvious",
+    "rename.cancel": "obvious",
+    "sheetChange.look": "elsewhere",
+    "sheetChange.apply": "elsewhere",
+    "proposal.refuse": "elsewhere",
+    "sheetChange.openHistory": "elsewhere",
+    "sheetScope.undo": "elsewhere",
+    "sheetScope.give": "elsewhere",
+    "openPlace.openSettings": "elsewhere",
+    "openPlace.open": "elsewhere",
+    "guide.showMe": "elsewhere",
+    "folderRelease.release": "elsewhere",
+    "proposal.run": "elsewhere",
+    "guide.skip": "elsewhere",
+    "guide.stop": "elsewhere",
+    "folderRelease.end": "elsewhere"
+  }
+}

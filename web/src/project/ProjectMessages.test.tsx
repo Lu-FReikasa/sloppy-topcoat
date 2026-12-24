@@ -186,6 +186,40 @@ describe("MessageBlock", () => {
     );
   });
 
+  it("follows a waiting order while it is open, and shows it as a plain message once it is decided", () => {
+    const api = fakeApi({ project: project(), nodes: [] });
+    const ui = (over: Partial<ProjectMessageInfo>) => (
+      <MessageBlock
+        api={api as unknown as ApiClient}
+        node={node({
+          id: "n1",
+          title: "Msg",
+          kind: "report",
+          report_kind: "request",
+          message: info({ type: "project.order", to: "dev", ...over }),
+        })}
+        onChanged={vi.fn()}
+        onError={vi.fn()}
+      />
+    );
+    const payload = { repo: "app", branch: "topcoat/x", notes: "First" };
+    const { rerender } = render(ui({ payload }));
+    const words = screen.getByLabelText(
+      "In your own words (optional)",
+    ) as HTMLInputElement;
+    fireEvent.change(words, { target: { value: "Paging only" } });
+
+    rerender(ui({ payload: { ...payload, notes: "Second" }, round: 2 }));
+    expect(screen.queryByText("First")).toBeNull();
+    expect(screen.getAllByText("Second")).toHaveLength(1);
+    expect(words.isConnected && words.value).toBe("Paging only");
+
+    rerender(ui({ payload, state: "running" }));
+    expect(screen.getAllByText("First")).toHaveLength(1);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(document.querySelector("[data-trusted-surface]")).toBeNull();
+  });
+
   it("keeps the length of a mandate between one and ninety days", () => {
     block(
       info({

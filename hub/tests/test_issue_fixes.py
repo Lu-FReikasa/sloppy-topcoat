@@ -309,6 +309,7 @@ class FakeTools:
         running_calls: int = 0,
     ) -> None:
         self.calls: list[tuple[str, str, dict[str, Any]]] = []
+        self.edit_runs: list[uuid.UUID | None] = []  # the run each confirmed edit names
         self.running_calls = running_calls  # repo.test_status answers "running" this many times
         self.test_state = test_state
         self.log = log
@@ -346,8 +347,10 @@ class FakeTools:
         data: dict[str, Any],
         pid: uuid.UUID,
         digest: str,
+        task_id: uuid.UUID | None = None,
     ) -> Any:
         self.calls.append(("confirmed", cap, data))
+        self.edit_runs.append(task_id)
         if self.edit_fails and cap == "repo.edit":
             return {"ok": False, "error": {"message": "the old text does not occur"}}
         return {"ok": True, "output": {}}
@@ -402,7 +405,8 @@ async def test_apply_runs_the_workshop_steps_and_goes_back_to_live(client: TestC
     issue = await _issue(client)
     tools = FakeTools()
     service = _service(client, tools)
-    fix = await service.create(USER, issue.id, None, GOOD["summary"], GOOD["edits"], GOOD["files"])
+    run = uuid.uuid4()
+    fix = await service.create(USER, issue.id, run, GOOD["summary"], GOOD["edits"], GOOD["files"])
     with pytest.raises(fx.FixError):  # an API key, or no admin: refused
         await service.apply(Caller(USER, True, "api"), fix.id)
     await service.apply(ADMIN, fix.id)
@@ -418,6 +422,7 @@ async def test_apply_runs_the_workshop_steps_and_goes_back_to_live(client: TestC
         "repo.test_start", "repo.start", "repo.test_status",  # then the whole suite
     ]  # fmt: skip
     assert [c[0] for c in tools.calls if c[1] in ("repo.edit", "repo.write")] == ["confirmed"] * 2
+    assert tools.edit_runs == [run, run]  # its screen-read mark goes to the branch (D131)
     assert tools.calls[7][2]["path"] == "tests/test_x.py" and "path" not in tools.calls[9][2]
     assert tools.calls[10][2]["topic"] == "live"  # back to the live code before the tests end
 

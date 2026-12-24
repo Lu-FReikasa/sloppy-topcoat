@@ -294,6 +294,54 @@ describe("local and external repositories (D76)", () => {
     );
   });
 
+  it.each([
+    [true, /Arbeit eines Laufs, der deinen Bildschirm/],
+    [false, /^topcoat\/fix von app-local nach acme\/app pushen\?$/],
+  ])("the question before publishing says what the branch holds now (%s)", async (read, text) => {
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
+    let lists = 0;
+    const mock = mockFetch({
+      "GET /api/dev/repos": BOTH,
+      // the list the page shows says nothing yet, the one asked for at the click does
+      "GET /api/dev/repos/l1/branches": () =>
+        jsonResponse({
+          ...BRANCHES,
+          branches: BRANCHES.branches.map((b) => ({ ...b, screen_read: read && lists++ > 1 })),
+        }),
+      "POST /api/dev/repos/l1/publish": { published: true },
+    });
+    render(<DevRepos api={api(mock)} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Branches" }));
+    await screen.findAllByTestId("repo-branch");
+    fireEvent.click(screen.getAllByRole("button", { name: "Nach acme/app veröffentlichen" })[1]!);
+    expect(await screen.findByText("topcoat/fix wurde veröffentlicht.")).toBeTruthy();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask.mock.calls[0]?.[0]).toMatch(text);
+    expect(mock.calls.find((c) => c.url === "/api/dev/repos/l1/publish")?.body).toEqual({
+      branch: "topcoat/fix",
+    });
+  });
+
+  it("publishes nothing when the branches cannot be read", async () => {
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
+    let gone = false;
+    const mock = mockFetch({
+      "GET /api/dev/repos": BOTH,
+      "GET /api/dev/repos/l1/branches": () =>
+        gone
+          ? jsonResponse({ detail: { code: "offline", message: "node is offline" } }, 409)
+          : jsonResponse(BRANCHES),
+    });
+    render(<DevRepos api={api(mock)} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Branches" }));
+    await screen.findAllByTestId("repo-branch");
+    gone = true;
+    fireEvent.click(screen.getAllByRole("button", { name: "Nach acme/app veröffentlichen" })[1]!);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(ask).not.toHaveBeenCalled();
+    expect(mock.calls.some((c) => c.url.endsWith("/publish"))).toBe(false);
+  });
+
   it("makes a local clone of an external repository and a new local one", async () => {
     const mock = mockFetch({
       "GET /api/dev/repos": BOTH,
