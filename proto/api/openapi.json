@@ -41695,7 +41695,7 @@
     "summary": "Get Brief"
    },
    "post": {
-    "description": "The person's click on \"Copy\" (B1, D15: not an API key): a ready brief is filed as the\nissue's newest iteration (the GUI copies it to the clipboard); one that is not ready answers\n422 with its problems. The hub sends it nowhere.",
+    "description": "The person's click on \"Copy\" (B1, D15: not an API key): a ready brief is filed as the\nissue's newest iteration (the GUI copies it to the clipboard); one that is not ready answers\n422 with its problems. The hub sends it nowhere. For an administrator.",
     "operationId": "file_brief_api_project_nodes__node_id__brief_post",
     "parameters": [
      {
@@ -41746,7 +41746,7 @@
   },
   "/api/project/nodes/{node_id}/brief/check": {
    "post": {
-    "description": "The brief as the person edited it, held against its rules and the live code: sections\nfilled, no open question, every ``path:line`` resolves. Changes nothing.",
+    "description": "The brief as the person edited it, held against its rules and the live code: sections\nfilled, no open question, every ``path:line`` resolves. Changes nothing.\nFor an administrator.",
     "operationId": "check_brief_api_project_nodes__node_id__brief_check_post",
     "parameters": [
      {
@@ -41950,7 +41950,7 @@
   },
   "/api/project/nodes/{node_id}/decompose": {
    "post": {
-    "description": "Cut the task into sub-tasks (one run of ``decompose``, checked by the hub). Filed at once\nunder the grant ``project: {decompose}`` at level free, otherwise a change set to confirm.",
+    "description": "Cut the task into sub-tasks (one run of ``decompose``, checked by the hub). Filed at once\nunder the grant ``project: {decompose}`` at level free, otherwise a change set to confirm.\nFor an administrator.",
     "operationId": "decompose_large_task_api_project_nodes__node_id__decompose_post",
     "parameters": [
      {
@@ -42365,7 +42365,7 @@
   },
   "/api/project/nodes/{node_id}/large-task/tick": {
    "post": {
-    "description": "One step of the run: replan a stopped branch, start what is ready. Starts nothing that\nwrites without the workshop scope; the scope is checked on every step.",
+    "description": "One step of the run: replan a stopped branch, start what is ready. Starts nothing that\nwrites without the workshop scope; the scope is checked on every step. For an\nadministrator.",
     "operationId": "tick_large_task_api_project_nodes__node_id__large_task_tick_post",
     "parameters": [
      {
@@ -42456,7 +42456,7 @@
   },
   "/api/project/nodes/{node_id}/plan": {
    "post": {
-    "description": "The person writes the plan of an issue themself (\"Plan vorgeben\"): the hub holds it against\nthe live code, files it as the issue's result, and \"Plan umsetzen\" carries it out.",
+    "description": "The person writes the plan of an issue themself (\"Plan vorgeben\"): the hub holds it against\nthe live code, files it as the issue's result, and \"Plan umsetzen\" carries it out.\nFor an administrator.",
     "operationId": "give_plan_api_project_nodes__node_id__plan_post",
     "parameters": [
      {

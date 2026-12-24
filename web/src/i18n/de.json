@@ -5207,6 +5207,7 @@
     "loading": "Teilaufgaben werden geladen …",
     "branch": "Zweig",
     "progress": "{{done}} von {{count}} fertig",
+    "adminOnly": "Aufgaben zerlegen und Teilaufgaben ausführen lässt der Hub nur Admins.",
     "planningHint": "Noch nicht in Teilaufgaben zerlegt. Das Zerlegen fragt einmal ein Modell; der Hub prüft den Plan (höchstens 8 Teilaufgaben, vorhandene Dateien, keine Schleife).",
     "decompose": "In Teilaufgaben zerlegen",
     "decomposing": "Wird zerlegt …",
