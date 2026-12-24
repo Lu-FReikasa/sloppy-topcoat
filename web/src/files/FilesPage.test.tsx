@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
@@ -241,5 +241,133 @@ describe("FilesPage", () => {
     fireEvent.click(await screen.findByText("README.md"));
     expect(await screen.findByText("Der Node ist offline.")).toBeTruthy();
     expect(screen.queryByText("node is not connected")).toBeNull();
+  });
+
+  describe("a file with long lines", () => {
+    /** Reads as the node does (node/internal/workshop, repo.read): at most 400 lines and 24 KB, cut
+     *  inside a line, with a notice below that the node counts as a line. */
+    const nodeRead =
+      (file: string[], limit = 24 << 10) =>
+      (init?: RequestInit) => {
+        const { input } = JSON.parse(String(init?.body)) as {
+          input: { start_line: number; end_line: number };
+        };
+        const start = input.start_line;
+        let end = Math.min(input.end_line, start + 399, file.length);
+        let text = file.slice(start - 1, end).join("\n");
+        const truncated = text.length > limit;
+        if (truncated) {
+          text = `${text.slice(0, limit)}\n[… cut after ${limit} bytes]`;
+          end = start + text.split("\n").length - 1;
+        }
+        return jsonResponse({
+          ok: true,
+          capability: "repo.read",
+          output: {
+            text,
+            truncated,
+            start_line: start,
+            end_line: end,
+            total_lines: file.length,
+            more_after: end < file.length,
+          },
+        });
+      };
+    const long = (n: number, width: number) =>
+      Array.from({ length: n }, (_, i) => `${i + 1}:`.padEnd(width, "x"));
+    const show = (file: string[]) => {
+      const mock = mockFetch({
+        ...ROUTES,
+        "POST /api/nodes/n1/capabilities/repo.read": nodeRead(file),
+      });
+      const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+      render(
+        <FilesPage api={api} nodes={[NODE]} refreshNodes={async () => true} />,
+      );
+      return mock;
+    };
+    /** Every line shown, as [number beside it, its text]. */
+    const shown = () =>
+      [...document.querySelectorAll(".files-code > div")].map((row) => [
+        Number(row.querySelector(".files-ln")?.textContent),
+        row.querySelector(".files-tx")?.textContent ?? "",
+      ]);
+    const inOrder = (file: string[], from = 1) =>
+      file.slice(from - 1).map((text, i) => [from + i, text]);
+
+    it("loses no line at the end of a part", async () => {
+      const file = long(700, 100);
+      show(file);
+      fireEvent.click(await screen.findByText("README.md"));
+      for (;;) {
+        const before = await waitFor(() => {
+          expect(shown().length).toBeGreaterThan(0);
+          return shown().length;
+        });
+        const more = screen.queryByRole("button", { name: "Weitere Zeilen" });
+        if (!more) break;
+        fireEvent.click(more);
+        await waitFor(() => expect(shown().length).toBeGreaterThan(before));
+      }
+      expect(shown()).toEqual(inOrder(file));
+      expect(screen.queryByText(/cut after/)).toBeNull();
+    });
+
+    it("loses none above a place in the middle either", async () => {
+      const file = long(900, 100);
+      show(file);
+      await screen.findByText("README.md");
+      requestShow({ path: "README.md", from: 700, to: 700 });
+      expect(await screen.findByTestId("files-marked")).toBeTruthy();
+      const end = shown().at(-1)![0] as number;
+      for (;;) {
+        const first = shown()[0]![0];
+        const earlier = screen.queryByRole("button", { name: "Frühere Zeilen" });
+        if (!earlier) break;
+        fireEvent.click(earlier);
+        await waitFor(() => expect(shown()[0]![0]).not.toBe(first));
+      }
+      expect(shown()).toEqual(inOrder(file.slice(0, end)));
+    });
+
+    it("reaches a marked place below very long lines", async () => {
+      const file = long(100, 2000);
+      show(file);
+      await screen.findByText("README.md");
+      requestShow({ path: "README.md", from: 60, to: 60 });
+      const marked = await screen.findByTestId("files-marked");
+      expect(marked.textContent).toContain(file[59]);
+    });
+
+    it("says that a line is too long to show and goes on with the next", async () => {
+      show(["short", "y".repeat(30_000), "last"]);
+      fireEvent.click(await screen.findByText("README.md"));
+      expect(await screen.findByText("short")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Weitere Zeilen" }));
+      expect(await screen.findByText(/^y+ \(der Rest dieser Zeile/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Weitere Zeilen" }));
+      expect(await screen.findByText("last")).toBeTruthy();
+      expect(shown().map((l) => l[0])).toEqual([1, 2, 3]);
+    });
+  });
+
+  it("asks the node of the local clone for an external repository, and says so", async () => {
+    const external = { ...REPO, id: "x1", kind: "external", node_id: null, name: "far", mode: "read" };
+    const clone = { ...REPO, id: "l1", node_id: "n1", name: "far-local", upstream_id: "x1" };
+    const mock = mockFetch({
+      ...ROUTES,
+      "GET /api/dev/repos": { repos: [external, clone], modes: [], templates: [] },
+    });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const first = { ...NODE, id: "n0", name: "other-box" };
+    render(
+      <FilesPage api={api} nodes={[first, NODE]} refreshNodes={async () => true} />,
+    );
+    await screen.findByText("README.md");
+    expect(screen.getByTestId("files-place").textContent).toBe("dev-box");
+    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "far" } });
+    expect(screen.getByTestId("files-place").textContent).toContain("far-local auf dev-box");
+    expect(await screen.findByText("README.md")).toBeTruthy();
+    expect(mock.calls.some((c) => c.url.includes("/api/nodes/n0/"))).toBe(false);
   });
 });

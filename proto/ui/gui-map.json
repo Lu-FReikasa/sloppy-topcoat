@@ -2213,7 +2213,7 @@
         {"key":"repos.name","kind":"field","en":"Name","de":"Name","section":"repos.createLocal"},
         {"key":"repos.node","kind":"choice","en":"Dev node","de":"Entwicklungs-Node","section":"repos.createLocal"},
         {"key":"repos.branch","kind":"field","en":"Default branch","de":"Standard-Branch","section":"repos.createLocal"},
-        {"key":"repos.template","kind":"choice","en":"Test command (for later)","de":"Testbefehl (für später)","section":"repos.createLocal"},
+        {"key":"repos.template","kind":"choice","en":"Test command","de":"Testbefehl","section":"repos.createLocal"},
         {"key":"repos.title","kind":"field","en":"Title","de":"Titel","section":"repos.createLocal"},
         {"key":"repos.description","kind":"field","en":"Description","de":"Beschreibung","section":"repos.createLocal"},
         {"key":"repos.create","kind":"button","en":"Create","de":"Anlegen","section":"repos.createLocal"},
@@ -2260,7 +2260,7 @@
         {"key":"repos.save","kind":"button","en":"Save","de":"Speichern","section":"repos.editing"},
         {"key":"repos.add","kind":"section","en":"Add repository","de":"Repository hinzufügen"},
         {"key":"repos.repo","kind":"field","en":"Repository","de":"Repository","section":"repos.add"},
-        {"key":"repos.token","kind":"field","en":"Access token","de":"Zugriffstoken","section":"repos.add","help":{"en":"A fine-grained token with read access (Contents, Pull requests, Issues, Metadata) on this one repository is enough.","de":"Ein Fine-grained-Token mit Lesezugriff (Contents, Pull requests, Issues, Metadata) auf genau dieses Repository genügt."}},
+        {"key":"repos.token","kind":"field","en":"Access token","de":"Zugriffstoken","section":"repos.add","help":{"en":"To read the repository, a fine-grained token with read access (Contents, Pull requests, Issues, Metadata) on this one repository is enough. To publish to it from a local clone, the token needs write access to Contents.","de":"Zum Lesen genügt ein Fine-grained-Token mit Lesezugriff (Contents, Pull requests, Issues, Metadata) auf genau dieses Repository. Um aus einem lokalen Klon dorthin zu veröffentlichen, braucht das Token Schreibzugriff auf Contents."}},
         {"key":"repos.submit","kind":"button","en":"Add and check","de":"Hinzufügen und prüfen","section":"repos.add"}
       ]
     },
