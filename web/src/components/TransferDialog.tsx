@@ -169,10 +169,12 @@ export function TransferDialog({
                   disabled={problem !== null}
                   onChange={() => setPicked(n.id)}
                 />{" "}
-                <span className="model-name">{n.name}</span>{" "}
-                {!from && <span className="muted small">{free}</span>}{" "}
-                <span className={problem ? "error small" : "muted small"}>
-                  {problem ? t(`${key}.${problem}`) : from ? "" : t("transfer.fits")}
+                <span>
+                  <span className="model-name">{n.name}</span>{" "}
+                  {!from && <span className="muted small">{free}</span>}{" "}
+                  <span className={problem ? "error small" : "muted small"}>
+                    {problem ? t(`${key}.${problem}`) : from ? "" : t("transfer.fits")}
+                  </span>
                 </span>
               </label>
             );
