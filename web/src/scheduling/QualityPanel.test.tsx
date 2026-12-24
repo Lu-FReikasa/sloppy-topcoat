@@ -51,6 +51,19 @@ describe("QualityPanel", () => {
     expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ application: "chat", floor: 0.9 });
   });
 
+  it("shows the saved floor as the field's value, and removes it only when the field is emptied", async () => {
+    const { api, mock } = setup([row()]);
+    render(<QualityPanel api={api} />);
+    const field = (await screen.findByRole("textbox")) as HTMLInputElement;
+    const save = screen.getByRole("button", { name: "Speichern" }) as HTMLButtonElement;
+    expect(field.value).toBe("80");
+    expect(save.disabled).toBe(true); // nothing changed: nothing to save, and nothing to remove
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ application: "chat", floor: null });
+  });
+
   it("says so when there are no looks", async () => {
     const { api } = setup([], {});
     render(<QualityPanel api={api} />);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { askConfirm } from "../components/askConfirm";
 import { describeError, toActionError } from "../errors";
 import type { ChatPolicyView } from "../types";
 
@@ -19,13 +20,14 @@ interface Form {
 
 const tri = (value: unknown): Tri => (value === true ? "true" : value === false ? "false" : "");
 
-/** The form from what the hub has stored (a value that is a table fills its levels). */
+/** The form from what the hub has stored (a value that is a table fills its levels; a level the
+ *  table leaves out stays empty, so that saving does not store the balanced value for it). */
 export function formOf(view: ChatPolicyView): Form {
   const level = (l: Level, key: string): unknown => {
     const v = view.policy[key];
     if (v && typeof v === "object" && "effort" in v) {
       const table = (v as { effort: Record<string, unknown> }).effort;
-      return table[l] ?? table.balanced;
+      return table[l];
     }
     return v;
   };
@@ -91,6 +93,10 @@ export function ChatPolicyPanel({ api }: { api: ApiClient }) {
   }, [api, t, i18n]);
   useEffect(load, [load]);
 
+  async function reset() {
+    if (await askConfirm(t("chatPolicy.confirmReset"))) await save({});
+  }
+
   async function save(doc: Record<string, unknown>) {
     try {
       setForm(formOf(await api.putChatPolicy(doc)));
@@ -102,12 +108,15 @@ export function ChatPolicyPanel({ api }: { api: ApiClient }) {
 
   if (!form) return state !== "idle" ? <p className="bad" role="alert">{state}</p> : null;
   const label = (l: Level) => t(`chatPolicy.level.${l}`);
-  const option = (v: Tri) => t(v === "" ? "chatPolicy.hubRule" : v === "true" ? "chatPolicy.on" : "chatPolicy.off");
-  const triSelect = (value: Tri, onChange: (v: Tri) => void, name: string) => (
+  // what an empty field means: beside a value in the middle column the other two take that one
+  const empty = (l: Level, balanced: string) =>
+    t(l !== "balanced" && balanced.trim() ? "chatPolicy.asBalanced" : "chatPolicy.hubRule");
+  const option = (v: Tri, none: string) => (v === "" ? none : t(v === "true" ? "chatPolicy.on" : "chatPolicy.off"));
+  const triSelect = (value: Tri, onChange: (v: Tri) => void, name: string, none = t("chatPolicy.hubRule")) => (
     <select value={value} aria-label={name} onChange={(e) => onChange(e.target.value as Tri)}>
       {(["", "true", "false"] as Tri[]).map((v) => (
         <option key={v} value={v}>
-          {option(v)}
+          {option(v, none)}
         </option>
       ))}
     </select>
@@ -117,52 +126,56 @@ export function ChatPolicyPanel({ api }: { api: ApiClient }) {
     <section className="card" data-testid="chat-policy">
       <h2>{t("chatPolicy.title")}</h2>
       <p className="muted small">{t("chatPolicy.hint")}</p>
-      <table className="plain">
-        <thead>
-          <tr>
-            <th />
-            {LEVELS.map((l) => (
-              <th key={l}>{label(l)}</th>
+      <div className="table-wrap">
+        <table className="plain">
+          <thead>
+            <tr>
+              <th />
+              {LEVELS.map((l) => (
+                <th key={l}>{label(l)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {NUMBERS.map((key) => (
+              <tr key={key}>
+                <th scope="row">{t(`chatPolicy.field.${key}`)}</th>
+                {LEVELS.map((l) => (
+                  <td key={l}>
+                    <input
+                      inputMode="numeric"
+                      size={12}
+                      value={form.numbers[key]?.[l] ?? ""}
+                      placeholder={empty(l, form.numbers[key]?.balanced ?? "")}
+                      aria-label={`${t(`chatPolicy.field.${key}`)} (${label(l)})`}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          numbers: { ...form.numbers, [key]: { ...form.numbers[key]!, [l]: e.target.value } },
+                        })
+                      }
+                    />
+                  </td>
+                ))}
+              </tr>
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {NUMBERS.map((key) => (
-            <tr key={key}>
-              <th scope="row">{t(`chatPolicy.field.${key}`)}</th>
+            <tr>
+              <th scope="row">{t("chatPolicy.field.second_look")}</th>
               {LEVELS.map((l) => (
                 <td key={l}>
-                  <input
-                    inputMode="numeric"
-                    size={5}
-                    value={form.numbers[key]?.[l] ?? ""}
-                    placeholder={t("chatPolicy.hubRule")}
-                    aria-label={`${t(`chatPolicy.field.${key}`)} (${label(l)})`}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        numbers: { ...form.numbers, [key]: { ...form.numbers[key]!, [l]: e.target.value } },
-                      })
-                    }
-                  />
+                  {triSelect(
+                    form.secondLook[l],
+                    (v) => setForm({ ...form, secondLook: { ...form.secondLook, [l]: v } }),
+                    `${t("chatPolicy.field.second_look")} (${label(l)})`,
+                    empty(l, form.secondLook.balanced),
+                  )}
                 </td>
               ))}
             </tr>
-          ))}
-          <tr>
-            <th scope="row">{t("chatPolicy.field.second_look")}</th>
-            {LEVELS.map((l) => (
-              <td key={l}>
-                {triSelect(
-                  form.secondLook[l],
-                  (v) => setForm({ ...form, secondLook: { ...form.secondLook, [l]: v } }),
-                  `${t("chatPolicy.field.second_look")} (${label(l)})`,
-                )}
-              </td>
-            ))}
-          </tr>
-        </tbody>
-      </table>
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">{t("chatPolicy.limitsHint")}</p>
       {SWITCHES.map((key) => (
         <label key={key} className="form-grid">
           <span>{t(`chatPolicy.field.${key}`)}</span>
@@ -180,13 +193,17 @@ export function ChatPolicyPanel({ api }: { api: ApiClient }) {
           placeholder={t("chatPolicy.hubRule")}
           onChange={(e) => setForm({ ...form, node: e.target.value })}
           aria-label={t("chatPolicy.field.node")}
+          aria-describedby="chat-policy-node-hint"
         />
       </label>
+      <p id="chat-policy-node-hint" className="muted small">
+        {t("chatPolicy.nodeHint")}
+      </p>
       <div className="actions">
         <button type="button" className="primary" onClick={() => void save(docOf(form))}>
           {t("chatPolicy.save")}
         </button>
-        <button type="button" onClick={() => void save({})}>
+        <button type="button" onClick={() => void reset()}>
           {t("chatPolicy.reset")}
         </button>
         {state === "saved" && (

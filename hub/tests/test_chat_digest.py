@@ -16,7 +16,7 @@ from tests.fakenode import online_node
 from tests.test_chat import new_conv, use_model
 from tests.test_chat_review import LONG
 from tests.test_memory import chat_once
-from topcoat_hub import chat_digest
+from topcoat_hub import chat_digest, chat_policy
 from topcoat_hub.digest_store import DigestStore
 from topcoat_hub.gateway import (
     _IN_BACKGROUND_WORK,
@@ -421,6 +421,46 @@ def test_a_catch_up_for_one_user_reaches_back_as_far_as_asked(client: TestClient
 
     short, long, keys = client.portal.call(go)
     assert short == 0 and long == 1 and keys == {uuid.UUID(old)}
+
+
+def test_the_night_leaves_a_chat_alone_whose_quality_writes_no_notes(
+    client: TestClient, world
+) -> None:
+    """The chat policy's "write notes: off" holds for the catch-up too, at the quality of each
+    conversation; the person's own "Digest chats now" still works."""
+    digester, _ = world
+    conv = two_questions(client)
+    digester.stop()
+
+    async def queued(policy: dict, quality: str | None) -> int:
+        async with client.app.state.sessionmaker() as db:
+            await chat_policy.save(db, chat_policy.check(policy))
+            await db.execute(
+                text("UPDATE conversations SET quality = :q WHERE id = :c"),
+                {"q": quality, "c": uuid.UUID(conv)},
+            )
+            await db.commit()
+        n = await digester.catch_up(A_ID, hours=24 * 365)
+        digester.stop()
+        return n
+
+    def ask(policy: dict, quality: str | None = None) -> int:
+        return client.portal.call(queued, policy, quality)
+
+    assert ask({}) == 1
+    assert ask({"write_memory": False}) == 0
+    only_fast = {"write_memory": {"effort": {"fast": False, "balanced": True}}}
+    assert ask(only_fast, "fast") == 0
+    assert ask(only_fast, "thorough") == 1  # a missing level takes the balanced value
+    assert ask(only_fast) == 1  # the person's own default quality
+
+    async def by_hand() -> int:
+        n = await digester.run_now(A_ID)
+        digester.stop()
+        return n
+
+    ask({"write_memory": False})
+    assert client.portal.call(by_hand) == 1
 
 
 def test_a_digest_of_another_user_is_not_visible(client: TestClient, world) -> None:

@@ -1729,8 +1729,8 @@
             "en": "Floor of {{application}}",
             "de": "Untergrenze von {{application}}"
           },
-          "en": "The share of green looks, in percent, below which a model is marked red, once it has 10 looks. The saved value stands there in grey. No model is switched because of it.",
-          "de": "Der Anteil grüner Blicke in Prozent, unter dem ein Modell rot markiert wird, sobald es 10 Blicke hat. Der gespeicherte Wert steht grau da. Gewechselt wird deswegen kein Modell."
+          "en": "The share of green looks, in percent, below which a model is marked red, once it has 10 looks. Empty means no floor. No model is switched because of it.",
+          "de": "Der Anteil grüner Blicke in Prozent, unter dem ein Modell rot markiert wird, sobald es 10 Blicke hat. Leer heißt: keine Untergrenze. Gewechselt wird deswegen kein Modell."
         },
         {
           "key": "secondLook.saveFloor",
@@ -1738,8 +1738,8 @@
             "en": "Save",
             "de": "Speichern"
           },
-          "en": "Saves the floor of this application. With an empty field it removes the floor, also if a grey value stands there.",
-          "de": "Speichert die Untergrenze dieser Anwendung. Bei leerem Feld entfernt es sie, auch wenn ein grauer Wert dasteht."
+          "en": "Saves the floor of this application once you have changed it. With an emptied field it removes the floor.",
+          "de": "Speichert die Untergrenze dieser Anwendung, sobald du sie geändert hast. Mit geleertem Feld entfernt es sie."
         }
       ]
     },
@@ -1887,8 +1887,8 @@
             "en": "Write notes from the conversation",
             "de": "Notizen aus dem Gespräch schreiben"
           },
-          "en": "Off: an answer no longer leaves notes or a summary right away, for any user. The care at night still goes over the chats, and can write both then.",
-          "de": "Aus: Eine Antwort hinterlässt nicht mehr gleich Notizen oder eine Zusammenfassung, bei keinem Nutzer. Die Pflege in der Nacht geht die Chats trotzdem durch und kann dann beides schreiben."
+          "en": "Off: no answer leaves notes or a summary, for any user, and the care at night leaves these chats alone too. \"Digest chats now\" on the memory page still works.",
+          "de": "Aus: Keine Antwort hinterlässt Notizen oder eine Zusammenfassung, bei keinem Nutzer, und auch die Pflege in der Nacht lässt diese Chats in Ruhe. „Chats jetzt zusammenfassen“ auf der Seite des Gedächtnisses geht weiterhin."
         },
         {
           "key": "chatPolicy.field.review",
@@ -1932,8 +1932,8 @@
             "en": "Back to the hub's rules",
             "de": "Zurück zu den Regeln des Hubs"
           },
-          "en": "Empties the whole form and saves that at once, without a question. There is no way back.",
-          "de": "Leert das ganze Formular und speichert das sofort, ohne Rückfrage. Einen Weg zurück gibt es nicht."
+          "en": "Empties the whole form and saves that at once, for all users. It asks first, because there is no way back.",
+          "de": "Leert das ganze Formular und speichert das sofort, für alle Nutzer. Es fragt vorher, denn einen Weg zurück gibt es nicht."
         }
       ]
     },
@@ -2108,8 +2108,8 @@
             "en": "Undo",
             "de": "Rückgängig"
           },
-          "en": "Undoes the last change made with the blocks, up to 50 of them. What you typed into the source after that is lost with it.",
-          "de": "Nimmt die letzte Änderung an den Blöcken zurück, bis zu 50 davon. Was du danach in den Quelltext getippt hast, geht dabei verloren."
+          "en": "Undoes the last change, up to 50 of them: one made with the blocks, or what you typed into the source since then.",
+          "de": "Nimmt die letzte Änderung zurück, bis zu 50 davon: eine an den Blöcken oder das, was du seitdem in den Quelltext getippt hast."
         },
         {
           "key": "blocksPage.field.askAs",
@@ -2179,8 +2179,8 @@
             "en": "Source",
             "de": "Quelltext"
           },
-          "en": "The same flow as text. What you change here changes the blocks above and the other way round. Choosing another flow drops unsaved changes without a question.",
-          "de": "Derselbe Flow als Text. Was du hier änderst, ändert die Blöcke oben und umgekehrt. Wählst du einen anderen Flow, gehen ungespeicherte Änderungen ohne Rückfrage verloren."
+          "en": "The same flow as text. What you change here changes the blocks above and the other way round. Choosing another flow asks before it drops unsaved changes.",
+          "de": "Derselbe Flow als Text. Was du hier änderst, ändert die Blöcke oben und umgekehrt. Wählst du einen anderen Flow, fragt die Seite, bevor ungespeicherte Änderungen verloren gehen."
         },
         {
           "key": "blocksPage.validate",
@@ -2215,8 +2215,8 @@
             "en": "Delete",
             "de": "Löschen"
           },
-          "en": "Deletes a flow saved here for good, without a question. While the hub runs it for a task, that is refused.",
-          "de": "Löscht einen hier gespeicherten Flow endgültig und ohne Rückfrage. Solange der Hub ihn für eine Aufgabe ausführt, wird das abgelehnt."
+          "en": "Deletes a flow saved here for good; it asks first. While the hub runs it for a task, that is refused.",
+          "de": "Löscht einen hier gespeicherten Flow endgültig; es fragt vorher. Solange der Hub ihn für eine Aufgabe ausführt, wird das abgelehnt."
         },
         {
           "key": "blocksPage.start",

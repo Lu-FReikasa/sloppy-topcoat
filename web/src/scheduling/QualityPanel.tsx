@@ -24,8 +24,14 @@ export function QualityPanel({ api }: { api: ApiClient }) {
   }, [api, t, i18n]);
   useEffect(load, [load]);
 
+  /** The saved floor as the field shows it; empty = none. */
+  const saved = (application: string) => {
+    const floor = view?.floors[application];
+    return floor === undefined ? "" : String(Number((floor * 100).toFixed(1)));
+  };
+
   async function saveFloor(application: string) {
-    const text = (draft[application] ?? "").trim();
+    const text = (draft[application] ?? saved(application)).trim();
     const percent = Number(text.replace(",", "."));
     const floor = text === "" ? null : percent / 100;
     if (floor !== null && (!Number.isFinite(floor) || floor < 0 || floor > 1)) {
@@ -34,8 +40,10 @@ export function QualityPanel({ api }: { api: ApiClient }) {
     }
     try {
       await api.putQualityFloor(application, floor);
-      setDraft({ ...draft, [application]: "" });
-      load();
+      const v = await api.getQuality(30);
+      setView(v);
+      setError(null);
+      setDraft((d) => Object.fromEntries(Object.entries(d).filter(([app]) => app !== application)));
     } catch (err) {
       setError(describeError(toActionError(err), t, i18n));
     }
@@ -100,15 +108,17 @@ export function QualityPanel({ api }: { api: ApiClient }) {
             <input
               inputMode="decimal"
               size={4}
-              placeholder={
-                view.floors[app] === undefined ? "–" : String(Math.round(view.floors[app] * 100))
-              }
-              value={draft[app] ?? ""}
+              placeholder="–"
+              value={draft[app] ?? saved(app)}
               onChange={(e) => setDraft({ ...draft, [app]: e.target.value })}
             />{" "}
             %
           </label>{" "}
-          <button type="button" onClick={() => void saveFloor(app)}>
+          <button
+            type="button"
+            disabled={(draft[app] ?? saved(app)).trim() === saved(app)}
+            onClick={() => void saveFloor(app)}
+          >
             {t("secondLook.saveFloor")}
           </button>
         </p>

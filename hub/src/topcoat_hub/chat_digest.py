@@ -30,7 +30,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import memory_care, memory_filter, screen_reads
+from topcoat_hub import chat_policy, memory_care, memory_filter, screen_reads
 from topcoat_hub.background import Background, current
 from topcoat_hub.chat_review import ChatReviewer, pick_reviewer
 from topcoat_hub.config import Settings
@@ -495,12 +495,16 @@ class ChatDigester:
     async def catch_up(self, user_id: uuid.UUID | None = None, hours: int | None = None) -> int:
         """After a restart: queue every chat that finished (or half-finished) while the hub was
         down, newest first, a few only. The care run calls it for one user with a long look-back.
-        Returns how many were queued."""
+        Returns how many were queued.
+
+        Nobody asked for these, so a conversation at a quality where the chat policy says "write
+        no notes" is left out; the button "Digest chats now" (``run_now``) still takes it."""
         if not self.settings.chat_digest_enabled:
             return 0
         # a chat with a screen-read message is never digested (``close``, #456): left out here, it
         # does not take one of the few places from a chat that can be (``run_now`` the same)
         async with self.sessionmaker() as db:
+            quiet = chat_policy.quiet_levels(await chat_policy.stored(db))
             rows = (
                 await db.execute(
                     text(
@@ -510,6 +514,7 @@ class ChatDigester:
                         "LEFT JOIN chat_digests d ON d.conversation_id = c.id "
                         "WHERE COALESCE(s.memory_enabled, true) "
                         "AND (CAST(:uid AS uuid) IS NULL OR c.user_id = CAST(:uid AS uuid)) "
+                        "AND NOT (COALESCE(c.quality, s.chat_quality, :level) = ANY(:quiet)) "
                         "AND c.title NOT LIKE 'TEST%' "
                         "AND NOT EXISTS (SELECT 1 FROM messages k WHERE k.conversation_id = c.id "
                         "AND k.user_id = c.user_id AND k.screen_read) "
@@ -525,6 +530,8 @@ class ChatDigester:
                         "minm": self.settings.chat_digest_min_messages,
                         "h": hours or self.settings.chat_digest_catchup_hours,
                         "uid": str(user_id) if user_id else None,
+                        "level": chat_policy.DEFAULT_LEVEL,
+                        "quiet": quiet,
                         "n": self.settings.chat_digest_catchup_max,
                     },
                 )
