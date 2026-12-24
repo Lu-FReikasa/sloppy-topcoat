@@ -3661,7 +3661,9 @@
       "issue_handbook": "Die fehlenden Texte einer Handbuchseite aus dem Code ihres Fensters entwerfen",
       "handbook_describe": "Sagen, was einige Bedienelemente eines Fensters tun, aus ihrem Code",
       "handbook_check": "Zweiter Blick auf neue Handbuchtexte: Zeigt der Code, was sie sagen?"
-    }
+    },
+    "confirmDrop": "Die ungespeicherten Änderungen an „{{name}}“ verwerfen?",
+    "confirmDelete": "„{{name}}“ endgültig löschen?"
   },
   "pools": {
     "title": "Modell-Pools",
@@ -3749,6 +3751,12 @@
       "tools": "Werkzeug wählen und ausfüllen",
       "german": "Deutsch",
       "review2": "Feine Fehler erkennen"
+    },
+    "function": {
+      "answer": "Antworten",
+      "tools": "Werkzeugaufrufe",
+      "extract": "Auslesen von Daten",
+      "review": "Prüfen von Antworten"
     }
   },
   "measurements": {
@@ -4263,7 +4271,11 @@
       "review": "Fertige Antworten im Hintergrund noch einmal lesen (Nachlese)",
       "reactions": "Ein schlichtes Danke mit einem Emoji beantworten",
       "node": "Node, der die Antworten macht"
-    }
+    },
+    "asBalanced": "wie Ausgewogen",
+    "limitsHint": "Ein leeres Feld unter Schnell oder Gründlich nimmt den Wert von Ausgewogen. Die drei Grenzen gelten für die Prüfungen einer Chat-Antwort; Recherche und Arbeit am Code haben eigene.",
+    "nodeHint": "Zählt nur, wenn sonst nichts entscheidet: keine Zeile der Tabelle der Anwendungen, kein Hausmodell, keine Wahl im Chat. Der Name wird nicht geprüft.",
+    "confirmReset": "Das ganze Formular leeren und zu den Regeln des Hubs zurückkehren? Es gilt sofort, für alle Nutzer, und es gibt keinen Weg zurück."
   },
   "rename": {
     "heading": "Name",

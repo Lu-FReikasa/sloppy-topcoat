@@ -3661,7 +3661,9 @@
       "issue_handbook": "Draft the missing texts of a handbook page from the code of its window",
       "handbook_describe": "Say what a few controls of a window do, from their code",
       "handbook_check": "Second look at new handbook texts: does the code show what they say?"
-    }
+    },
+    "confirmDrop": "Drop the unsaved changes to “{{name}}”?",
+    "confirmDelete": "Delete “{{name}}” for good?"
   },
   "pools": {
     "title": "Model pools",
@@ -3749,6 +3751,12 @@
       "tools": "Choosing and filling a tool call",
       "german": "German",
       "review2": "Spotting subtle errors"
+    },
+    "function": {
+      "answer": "answers",
+      "tools": "tool calls",
+      "extract": "reading out data",
+      "review": "checking answers"
     }
   },
   "measurements": {
@@ -4263,7 +4271,11 @@
       "review": "Read finished answers again in the background (Nachlese)",
       "reactions": "Answer a plain thanks with an emoji",
       "node": "Machine that makes the answers"
-    }
+    },
+    "asBalanced": "as Balanced",
+    "limitsHint": "An empty field under Fast or Thorough takes the value of Balanced. The three limits hold for the checks of a chat answer; Research and work on code have their own.",
+    "nodeHint": "Counts only when nothing else decides: no row of the table of applications, no house model, no choice in the chat. The name is not checked.",
+    "confirmReset": "Empty the whole form and go back to the hub's rules? It counts at once, for all users, and there is no way back."
   },
   "rename": {
     "heading": "Name",

@@ -155,6 +155,11 @@ def from_doc(doc: dict[str, Any], effort: str) -> ChatPolicy:
     )
 
 
+def quiet_levels(doc: dict[str, Any]) -> list[str]:
+    """The effort levels at which a conversation leaves no notes and no summary by itself."""
+    return [level for level in LEVELS if not from_doc(doc, level).write_memory]
+
+
 async def stored(db: AsyncSession) -> dict[str, Any]:
     """The stored document (checked); an unusable one counts as none."""
     try:
