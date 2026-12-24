@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../../api/client";
 import { Markdown, copyToClipboard } from "../../chat/Markdown";
@@ -9,6 +9,15 @@ import { HANDOVER_GROUPS, type HandoverGroup, groupHandovers } from "./groups";
 
 /** Groups that have ended start folded (issue #177). */
 const FOLDED: ReadonlySet<HandoverGroup> = new Set(["done", "withdrawn"]);
+
+/** The second half of a double click comes this soon (Windows allows up to 900 ms). */
+const DOUBLE_CLICK_MS = 900;
+
+/** A click so soon after a request opened belongs to the button that opened it, not to a request
+ *  nobody has read. The keyboard and a screen reader (detail 0) go to a button first: never held. */
+function tooSoon(e: MouseEvent, openedAt: number): boolean {
+  return e.detail > 0 && performance.now() - openedAt < DOUBLE_CLICK_MS;
+}
 
 function goTo(id: string) {
   window.location.hash = handoverHref(id).slice(1);
@@ -69,6 +78,12 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
   useEffect(() => {
     if (reviewed) heading.current?.focus();
   }, [reviewed]);
+  // it can open right under the pointer, with its buttons where the row's button was
+  const openedAt = useRef(0);
+  const draftId = draft?.id;
+  useLayoutEffect(() => {
+    if (draftId) openedAt.current = performance.now();
+  }, [draftId]);
   const canStart = from !== undefined || incognito !== undefined;
   const targets = APPLICATIONS.filter((a) => a !== from);
 
@@ -209,7 +224,12 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
             : t("handover.fileOpen")}
         </button>
         {(h.status === "proposed" || h.status === "sent") && (
-          <button type="button" onClick={() => void withdraw(h.id)}>
+          <button
+            type="button"
+            onClick={(e) => {
+              if (!tooSoon(e, openedAt.current)) void withdraw(h.id);
+            }}
+          >
             {t("handover.discard")}
           </button>
         )}
@@ -297,7 +317,12 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
             {t("handover.class.label")}: {t(`handover.class.${draft.class ?? "public"}`)}
           </p>
           {draft.class === "critical" && (
-            <label className="notice-line">
+            <label
+              className="notice-line"
+              onClick={(e) => {
+                if (tooSoon(e, openedAt.current)) e.preventDefault();
+              }}
+            >
               <input
                 type="checkbox"
                 checked={approveCritical}
@@ -313,14 +338,18 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
               type="button"
               className="primary"
               disabled={busy || (draft.class === "critical" && !approveCritical)}
-              onClick={() => void send()}
+              onClick={(e) => {
+                if (!tooSoon(e, openedAt.current)) void send();
+              }}
             >
               {t("handover.send")}
             </button>
             <button
               type="button"
               disabled={busy}
-              onClick={() => void withdraw(draft.id)}
+              onClick={(e) => {
+                if (!tooSoon(e, openedAt.current)) void withdraw(draft.id);
+              }}
             >
               {t("handover.discard")}
             </button>
