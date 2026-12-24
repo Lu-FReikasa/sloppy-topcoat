@@ -307,12 +307,17 @@ def test_memory_tasks_and_knowledge_are_the_callers_own(
 def test_an_admin_sees_a_model_node_without_tools_and_is_told_it_works(
     client: TestClient, connect, migrated_db: str
 ) -> None:
-    from tests.fakenode import online_node
+    from tests.fakenode import eventually, online_node
 
     node = online_node(client, connect, "node-laptop", loaded=["small-model"])
     node.loaded[0]["ram_used_mb"] = 3000
     node.heartbeat()
-    client.portal.call(asyncio.sleep, 0.2)
+
+    def stored() -> None:
+        machine = state(client, admin(), what="nodes", id="node-laptop")["all_machines"][0]
+        assert machine["loaded_models"][0].get("ram_used_mb") == 3000
+
+    eventually(stored)
     out = state(client, admin(), what="nodes")
     assert out["connected_servers_with_tools_you_may_run"] == []  # it offers no tools
     machine = next(m for m in out["all_machines"] if m["node"] == "node-laptop")
