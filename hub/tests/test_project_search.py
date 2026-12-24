@@ -1,6 +1,7 @@
 """04c and 04d against PostgreSQL: searching with filters and sort rules, saved views, the digest
 and the reading tools of the project agent. Scoping by person is checked in every part."""
 
+import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -17,6 +18,15 @@ from topcoat_hub.project_saved_views import BUILTIN
 from topcoat_hub.project_store import Invalid, NotFound, ProjectStore
 from topcoat_hub.project_tools import ProjectTools
 from topcoat_hub.tools import Caller, ToolError
+
+# the built-in filters until 2026-12, as they stand in the database
+FORMER = {
+    "today": "done = false && dueDate < now/d+1d",
+    "overdue": "done = false && dueDate < now",
+    "next7": "done = false && dueDate >= now/d && dueDate < now/d+7d",
+    "blocked": "blocked = true && done = false",
+    "no_date": "kind = task && done = false && dueDate = null",
+}
 
 NOW = datetime(2026, 10, 29, 12, 0, tzinfo=UTC)  # a Thursday
 
@@ -271,17 +281,69 @@ async def test_an_archived_task_waits_for_nobody(store: ProjectStore, tools: Pro
         assert not gone & {n["ref"] for n in agenda[group]["nodes"]}, group
 
 
+def put_filter(user_id: uuid.UUID, builtin: str, source: str) -> None:
+    """Store a view as an older hub left it: another filter, the revision untouched."""
+    engine = create_engine(TEST_DB_URL)
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE project_views SET filter = :f WHERE user_id = :u AND builtin = :b"),
+            {"f": source, "u": user_id, "b": builtin},
+        )
+    engine.dispose()
+
+
+async def filters(store: ProjectStore, user_id: uuid.UUID) -> dict[str | None, str]:
+    return {v.builtin: v.filter for v in await store.list_views(user_id)}
+
+
 async def test_a_built_in_view_of_before_gets_the_new_filter(store: ProjectStore) -> None:
+    other, _ = make_user(TEST_DB_URL, "view-former")
+    for user in (DEV_ADMIN_ID, other):
+        await store.list_views(user)
+        for key, former in FORMER.items():
+            put_filter(user, key, former)
+    want = {key: view[2] for key, view in BUILTIN.items()}
+    both = await asyncio.gather(*(filters(store, DEV_ADMIN_ID) for _ in range(4)))
+    assert both == [want] * 4  # reads at the same time agree
+    engine = create_engine(TEST_DB_URL)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT builtin, filter FROM project_views WHERE user_id = :u"), {"u": other}
+        )
+        stored = {key: source for key, source in rows}
+    engine.dispose()
+    assert {key: stored[key] for key in FORMER} == FORMER  # one person's read is theirs alone
+
+
+async def test_a_built_in_view_the_person_changed_stays(store: ProjectStore) -> None:
     views = {v.builtin: v for v in await store.list_views(DEV_ADMIN_ID)}
-    former = "done = false && dueDate < now"
-    own = "done = false && dueDate < now && priority > 2"
-    late = views["overdue"]
-    today = views["today"]
-    await store.update_view(DEV_ADMIN_ID, late.id, revision=late.revision, filter=former)
-    await store.update_view(DEV_ADMIN_ID, today.id, revision=today.revision, filter=own)
-    after = {v.builtin: v.filter for v in await store.list_views(DEV_ADMIN_ID)}
-    assert after["overdue"] == BUILTIN["overdue"][2]
-    assert after["today"] == own  # what the person wrote stays
+    # also when it is the very filter of before: somebody wants to see archived tasks
+    mine = {"overdue": FORMER["overdue"], "today": "done = false && priority > 2"}
+    for key, source in mine.items():
+        view = views[key]
+        await store.update_view(DEV_ADMIN_ID, view.id, revision=view.revision, filter=source)
+    for _ in range(2):
+        after = await filters(store, DEV_ADMIN_ID)
+        assert {key: after[key] for key in mine} == mine
+
+
+async def test_a_change_saved_during_the_read_is_not_written_over(store: ProjectStore) -> None:
+    await store.list_views(DEV_ADMIN_ID)
+    put_filter(DEV_ADMIN_ID, "overdue", FORMER["overdue"])
+    engine = create_engine(TEST_DB_URL)
+    with engine.begin() as conn:  # the person's change, written and not yet committed
+        conn.execute(
+            text(
+                "UPDATE project_views SET filter = 'priority > 2', revision = 2 "
+                "WHERE user_id = :u AND builtin = 'overdue'"
+            ),
+            {"u": DEV_ADMIN_ID},
+        )
+        read = asyncio.create_task(filters(store, DEV_ADMIN_ID))
+        await asyncio.sleep(0.5)  # it has seen the filter of before and waits for the row
+        assert not read.done()
+    engine.dispose()
+    assert (await read)["overdue"] == "priority > 2"
 
 
 async def test_views_are_made_changed_and_removed(store: ProjectStore) -> None:

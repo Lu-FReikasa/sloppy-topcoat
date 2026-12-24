@@ -14,7 +14,7 @@ import json
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from topcoat_hub.models import ProjectView
 from topcoat_hub.project_base import (
@@ -179,10 +179,25 @@ class ViewMixin(StoreBase):
                 )
             )
         }
-        have = set(seeded)
         for key, former in _FORMER.items():
-            if key in seeded and seeded[key].filter == former:  # never a filter the person wrote
-                seeded[key].filter = BUILTIN[key][2]
+            view = seeded.get(key)
+            if view is None or view.revision != 1 or view.filter != former:
+                continue
+            # Only a view nobody ever changed (every change counts the revision up). The statement
+            # asks again, so a change saved since the read above is not written over.
+            await db.execute(
+                update(ProjectView)
+                .where(
+                    ProjectView.id == view.id,
+                    owned(ProjectView, user_id),
+                    ProjectView.revision == 1,
+                    ProjectView.filter == former,
+                )
+                .values(filter=BUILTIN[key][2])
+                .execution_options(synchronize_session=False)
+            )
+            db.expire(view)
+        have = set(seeded)
         for position, (key, (title, type_, filter_text, sort)) in enumerate(BUILTIN.items()):
             if key in have:
                 continue
