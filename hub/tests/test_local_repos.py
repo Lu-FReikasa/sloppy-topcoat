@@ -436,7 +436,9 @@ def test_a_push_is_read_on_the_node_the_repository_lives_on(client: TestClient, 
         client.app.state.settings.proposals_enabled = False
 
 
-def test_the_test_command_of_a_local_repository_can_be_changed(client: TestClient, connect) -> None:
+def test_the_test_command_of_a_local_repository_can_be_changed(
+    client: TestClient, connect, clean_db: str
+) -> None:
     from tests.test_tools import run
 
     node_id, node = dev_node(client, connect)
@@ -454,4 +456,11 @@ def test_the_test_command_of_a_local_repository_can_be_changed(client: TestClien
     ):
         r = client.patch("/api/dev/repos/notes", headers=AUTH, json=body)
         assert r.status_code == 422 and r.json()["detail"]["code"] == code, r.text
+    assert repos(client)["notes"]["test_template"] == "pytest"
+    # only the admin on the page: no API key, not even one of an admin
+    _, key = make_user(clean_db, "guest", role="admin")
+    for headers, status in ((key, 403), ({}, 401)):
+        body = {"test_template": "make-check"}
+        r = client.patch("/api/dev/repos/notes", headers=headers, json=body)
+        assert r.status_code == status, r.text
     assert repos(client)["notes"]["test_template"] == "pytest"
