@@ -237,6 +237,32 @@ def test_with_the_internet_off_the_web_is_not_even_offered(
     assert tools.capability_calls == []
 
 
+def test_the_web_of_a_tab_follows_the_profile(
+    client: TestClient,
+    model_node: FakeNode,
+    web_node: tuple[str, FakeNode],  # noqa: F811
+    clean_db: str,
+) -> None:
+    node_id, _ = web_node
+    uid, headers = make_user(clean_db, "user-b")
+    r = client.put(
+        f"/api/nodes/{node_id}/grants/{uid}", headers=AUTH, json={"capabilities": ["web.search"]}
+    )
+    assert r.status_code == 200, r.text
+
+    def offered(*denied: str) -> bool:
+        lines = [{"kind": "tool", "key": k, "effect": "deny"} for k in denied]
+        r = client.put(
+            "/api/ui/profiles/default", headers=AUTH, json={"default": True, "grants": lines}
+        )
+        assert r.status_code == 200, r.text
+        assert ask(client, new_tab(client, headers), "Hallo", headers).status_code == 200
+        return bool(requests_to_the_model(model_node)[-1].get("tools"))
+
+    assert offered()
+    assert not offered("web")
+
+
 def test_a_whole_turn_writes_no_row_and_no_log_line_with_the_question(
     client: TestClient,
     model_node: FakeNode,

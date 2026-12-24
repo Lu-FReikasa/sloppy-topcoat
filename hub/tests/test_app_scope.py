@@ -134,6 +134,8 @@ def test_a_profile_decides_on_work_of_no_application(
 
     profile()
     assert scope_of(person) is None
+    profile("web")  # no group is away: a capability that is in none stays
+    assert scope_of(person) == {"nodes": None, "groups": None, "internet": False}
     profile("sheets", "web")
     left = scope_of(person)
     assert "sheets" not in left["groups"] and "notes" in left["groups"]

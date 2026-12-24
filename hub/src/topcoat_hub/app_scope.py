@@ -55,11 +55,19 @@ async def of_profile(db: AsyncSession, user: CurrentUser) -> dict[str, Any] | No
     """What the person's profile alone leaves, in the shape of a tool scope; None = everything.
     For a run that works for no application, or for one without a ceiling of its own."""
     access = await resolve_access(db, user.uuid, user.role)
-    groups = [g for g in tool_groups.SELECTABLE if access.tool_allowed(g)]
+    left = [g for g in tool_groups.SELECTABLE if access.tool_allowed(g)]
+    # no group is taken away: no choice of groups, which would drop the tools that are in none
+    groups = None if len(left) == len(tool_groups.SELECTABLE) else left
     web = access.tool_allowed(tool_groups.WEB)
-    if web and len(groups) == len(tool_groups.SELECTABLE):
+    if web and groups is None:
         return None
     return {"nodes": None, "groups": groups, "internet": None if web else False}
+
+
+async def web_left(db: AsyncSession, user: CurrentUser) -> bool:
+    """Whether the person's profile leaves the web, for the hub's own runs that read it outside a
+    tool scope (an incognito tab, the research for a chord sheet)."""
+    return (await resolve_access(db, user.uuid, user.role)).tool_allowed(tool_groups.WEB)
 
 
 def cap(scope: dict[str, Any], limit: dict[str, Any]) -> dict[str, Any]:
