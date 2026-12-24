@@ -179,7 +179,7 @@ func (w *Workshop) capCloneLocal() capability.Capability {
 			if err != nil {
 				return nil, err
 			}
-			c := longCall{kind: "workshop.clone", repo: in.Repo, key: spec.URL, jobID: in.JobID, wait: in.Wait, strict: true, adopt: true}
+			c := longCall{kind: "workshop.clone", repo: in.Repo, key: remoteKey(spec.URL, authFor(spec)), jobID: in.JobID, wait: in.Wait, strict: true, adopt: true}
 			return w.long(ctx, c, func(ctx context.Context, _ *longStep) (any, error) {
 				return w.cloneOrigin(ctx, in.Repo, origin, spec)
 			})

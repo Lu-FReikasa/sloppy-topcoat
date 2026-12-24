@@ -12,6 +12,9 @@ from typing import Any
 
 START = "repo.test_start"
 STATUS = "repo.test_status"
+# workshop steps that may go on in the node after their call: they answer ``running`` and a
+# ``job_id``, and the same call with it waits for the rest (node/internal/workshop/longsteps.go)
+LONG_STEPS = ("repo.sync", "repo.build_node")
 # the states of a finished run that are no test result: the run was ended, the tests did not finish
 ENDED_WITHOUT_RESULT = ("timed_out_idle", "timed_out_cap", "canceled", "error", "lost")
 
@@ -69,6 +72,19 @@ def wait_seconds(asked: Any) -> int:
 
 def state_of(output: Any) -> str:
     return str(output.get("state") or "") if isinstance(output, dict) else ""
+
+
+def next_ask(capability: str, call_input: Any, output: Any) -> dict[str, Any] | None:
+    """The input that waits for the rest of what a call answered about, ``None`` when it is over:
+    the same call for a test run, the call with the step's ``job_id`` for a long step."""
+    if not isinstance(output, dict) or not isinstance(call_input, dict):
+        return None
+    if capability == STATUS:
+        return call_input if state_of(output) == "running" else None
+    if capability in LONG_STEPS and output.get("running") is True:
+        job = output.get("job_id")
+        return {**call_input, "job_id": job} if isinstance(job, str) and job else None
+    return None
 
 
 def claims_success(text: str) -> bool:

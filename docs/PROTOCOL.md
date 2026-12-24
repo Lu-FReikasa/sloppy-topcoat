@@ -912,9 +912,9 @@ registered repositories and offers only named, schema-checked operations (no she
   joined, not started twice; a node builds one version at a time. `workshop.clone` answers `running`
   only to a call with `wait_seconds`, and gives a finished clone nobody asked for yet to the next call
   for the same one. A clone is made in `<dir>/.clones` and takes its place when it is complete (limit 15
-  minutes and `max_repo_mb`, checked on the way). Steps live in the node's memory like test runs: a
-  restart ends them, and an ended one stays readable for an hour. Older nodes refuse both fields
-  (`additionalProperties: false`); the hub then makes the plain call.
+  minutes and `max_repo_mb`, checked on the way). Steps live in the node's memory: a restart ends them
+  (a changed configuration does not), and an ended one stays readable for an hour. Older nodes refuse
+  both fields (`additionalProperties: false`); the hub then makes the plain call.
   Leaving the workshop: `repo.push` (`read_only: false`, no `scratch`), run by `capability.execute`
   for a confirmed proposal only. Input `{repo, message, branch, diff_sha256}`: the node refuses
   unless the worktree is on `branch`, `branch` starts with `topcoat/` and is not the default branch,

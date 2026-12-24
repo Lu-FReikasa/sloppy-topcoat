@@ -492,6 +492,48 @@ def test_a_long_clone_outlives_a_lost_answer_and_reports_its_failure(
     assert steps == [] and "app" not in repos(client)
 
 
+def test_a_name_belongs_to_the_clone_that_is_on_its_way(
+    client: TestClient, slow_node, external: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    go = threading.Event()
+
+    def answer(i: dict[str, Any]) -> dict[str, Any]:
+        go.wait(20)
+        return {"repo": i["repo"], "default_branch": "trunk", "branches": 3}
+
+    slow_node[1].capability_answers["workshop.clone"] = answer
+    monkeypatch.setattr(devrepos, "CLONE_ANSWER_S", 0.2)
+    url = f"/api/dev/repos/{external}/clone"
+    assert client.post(url, headers=AUTH, json={"name": "app"}).status_code == 202
+    r = client.post("/api/dev/repos/local", headers=AUTH, json={"name": "app"})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "name_taken", r.text
+    # another person's clone of the same name would be the same repository on the node
+    store = client.app.state.devrepos
+    ((user, name), run) = next(iter(store.clones.items()))
+    store.clones = {(uuid.uuid4(), name): run}
+    r = client.post(url, headers=AUTH, json={"name": "app"})
+    assert r.status_code == 409 and "another clone" in r.json()["detail"]["message"], r.text
+    store.clones = {(user, name): run}
+    go.set()
+    eventually(lambda: _is("app" in repos(client)))
+
+
+def test_a_clone_that_was_removed_again_is_made_anew(
+    client: TestClient, slow_node, external: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    node = slow_node[1]
+    monkeypatch.setattr(devrepos, "CLONE_ANSWER_S", 0.0)
+    url = f"/api/dev/repos/{external}/clone"
+    assert client.post(url, headers=AUTH, json={"name": "app"}).status_code == 202
+    eventually(lambda: _is("app" in repos(client)))  # nobody came back for the answer
+    first = repos(client)["app"]["id"]
+    assert client.delete(f"/api/dev/repos/{first}", headers=AUTH).status_code in (200, 204)
+    monkeypatch.setattr(devrepos, "CLONE_ANSWER_S", 10.0)
+    r = client.post(url, headers=AUTH, json={"name": "app"})
+    assert r.status_code == 201 and r.json()["id"] != first, r.text
+    assert [c["capability"] for c in node.manage_calls].count("workshop.clone") == 2
+
+
 def _is(ok: bool) -> None:
     assert ok
 

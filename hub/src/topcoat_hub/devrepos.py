@@ -77,8 +77,9 @@ CLONE_RETRIES = 6
 class CloneRun:
     """A clone on its way, by the person and the name it gets."""
 
-    def __init__(self, source: uuid.UUID, task: "asyncio.Task[DevRepo]") -> None:
+    def __init__(self, source: uuid.UUID, node: uuid.UUID, task: "asyncio.Task[DevRepo]") -> None:
         self.source = source
+        self.node = node
         self.task = task
         self.ended: float | None = None
         task.add_done_callback(self._end)
@@ -87,6 +88,9 @@ class CloneRun:
         self.ended = time.monotonic()
         if not task.cancelled():
             task.exception()  # looked at: a failure nobody waits for is no "never retrieved"
+
+    def saved(self) -> bool:
+        return self.task.done() and not self.task.cancelled() and self.task.exception() is None
 
     def stale(self) -> bool:
         return self.ended is not None and time.monotonic() - self.ended > CLONE_KEEP_S
@@ -304,7 +308,7 @@ class DevRepoStore:
         full = parse_repo(repo)
         if not token.strip():
             raise RepoError(422, "token_missing", "a token is needed to read the repository")
-        if await self.find(user_id, name):
+        if await self.find(user_id, name) or self._cloning(user_id, name.strip()):
             raise RepoError(409, "name_taken", "a repository with this name exists")
         reader = GitHubReader.for_repo(self.settings, token.strip(), full)
         try:
@@ -487,6 +491,11 @@ class DevRepoStore:
         """The exact name is used (``find`` also matches the repository part of owner/name)."""
         return any(r.name == name.strip() for r in await self.list(user_id))
 
+    def _cloning(self, user_id: uuid.UUID, name: str) -> bool:
+        """A clone on its way gets this name of the person."""
+        run = self.clones.get((user_id, name))
+        return run is not None and run.ended is None
+
     async def _local(self, user_id: uuid.UUID, ref: str) -> DevRepo:
         row = await self.find(user_id, ref)
         if row is None:
@@ -515,7 +524,7 @@ class DevRepoStore:
     ) -> DevRepo:
         """A new repository in the workshop of a dev node, with a first commit."""
         check_fields(name, "test-branch", template)
-        if await self._taken(caller.user_id, name):
+        if await self._taken(caller.user_id, name) or self._cloning(caller.user_id, name.strip()):
             raise RepoError(409, "name_taken", "a repository with this name exists")
         node = await self.pick_node(node_id)
         out = await self._manage(
@@ -555,6 +564,13 @@ class DevRepoStore:
         self.clones = {k: c for k, c in self.clones.items() if not c.stale()}
         key = (caller.user_id, name)
         run = self.clones.get(key)
+        if run is not None and run.ended is not None:
+            # it ended while nobody waited: the answer for the same request only, and only while
+            # the repository is still there
+            same = run.source == source.id and node_id in (None, run.node)
+            if not same or (run.saved() and not await self._taken(caller.user_id, name)):
+                run = None
+                self.clones.pop(key, None)
         if run is None:
             check_fields(name, "test-branch", source.test_template)
             if await self._taken(caller.user_id, name):
@@ -562,11 +578,16 @@ class DevRepoStore:
             node = await self.pick_node(node_id)
             run = self.clones.get(key)  # a second click may have started it while we looked
             if run is None:
+                if any(
+                    k[1] == name and c.node == node.id and c.ended is None
+                    for k, c in self.clones.items()
+                ):  # somebody else's: the node has one repository of a name
+                    raise RepoError(409, "name_taken", "another clone is getting this name")
                 run = CloneRun(
-                    source.id, asyncio.create_task(self._clone(caller, source, name, node))
+                    source.id, node.id, asyncio.create_task(self._clone(caller, source, name, node))
                 )
                 self.clones[key] = run
-        if run.source != source.id:
+        if run.source != source.id or node_id not in (None, run.node):
             raise RepoError(409, "name_taken", "another clone is getting this name")
         done, _ = await asyncio.wait({run.task}, timeout=CLONE_ANSWER_S)
         if not done:

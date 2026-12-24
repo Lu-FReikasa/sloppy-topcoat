@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -100,10 +101,89 @@ func TestARestartRemovesAHalfMadeClone(t *testing.T) {
 	if err := os.MkdirAll(half, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	dirStatesMu.Lock()
+	delete(dirStates, w.dir) // another process
+	dirStatesMu.Unlock()
 	if _, err := New(Options{Dir: w.dir}); err != nil {
 		t.Fatal(err)
 	}
 	left(t, w)
+}
+
+func TestAChangedConfigurationDoesNotStopAClone(t *testing.T) {
+	_, url := remoteRepo(t)
+	w := localWorkshop(t)
+	remote := WithSpec(context.Background(), Spec{URL: url, Branch: "main"})
+	unlock := w.lock("app")
+	id := must(t, w, remote, "workshop.clone", `{"repo":"app","wait_seconds":1}`)["job_id"].(string)
+	// the node makes a new workshop in the same directory when its tools configuration changes
+	next, err := New(Options{Dir: w.dir, allowFileURLs: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ents, _ := os.ReadDir(filepath.Join(w.dir, clonesDir)); len(ents) != 1 {
+		t.Fatalf("the clone on its way is gone: %v", ents)
+	}
+	unlock()
+	if out := must(t, next, remote, "workshop.clone", `{"repo":"app","job_id":"`+id+`","wait_seconds":15}`); out["created"] != true {
+		t.Fatalf("done: %v", out)
+	}
+	left(t, next)
+}
+
+func TestACloneIsNotSharedWithAnotherAccess(t *testing.T) {
+	a := authFor(Spec{URL: "https://github.com/acme/app", Token: "one"})
+	b := authFor(Spec{URL: "https://github.com/acme/app", Token: "two"})
+	k := remoteKey("https://github.com/acme/app", a)
+	if k == remoteKey("https://github.com/acme/app", b) || k == remoteKey("https://github.com/acme/app", nil) {
+		t.Fatal("two accesses have one key")
+	}
+	if strings.Contains(k, a.value) || k != remoteKey("https://github.com/acme/app", a) {
+		t.Fatalf("key: %s", k)
+	}
+}
+
+func TestACopyOfARemovedRepositoryDoesNotAppear(t *testing.T) {
+	w := localWorkshop(t)
+	local := WithSpec(context.Background(), Spec{Local: true, Branch: "main"})
+	must(t, w, local, "workshop.create", `{"repo":"app"}`)
+	unlock := w.lock("app")
+	id := must(t, w, local, "repo.sync", `{"repo":"app","wait_seconds":1}`)["job_id"].(string)
+	if err := os.RemoveAll(filepath.Join(w.dir, ".origin", "app.git")); err != nil {
+		t.Fatal(err)
+	}
+	w.stepsMu.Lock()
+	step := w.steps[id]
+	w.stepsMu.Unlock()
+	unlock()
+	<-step.done
+	if step.err == nil {
+		t.Fatalf("a copy was made: %v", step.result)
+	}
+	if _, err := os.Stat(filepath.Join(w.dir, "app")); err == nil {
+		t.Fatal("the copy is there")
+	}
+	left(t, w)
+}
+
+func TestAStoppedGitReturnsWhileItsHelperHangs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for git is a shell script")
+	}
+	bin := filepath.Join(t.TempDir(), "git")
+	// like git's https helper with a server that says nothing: it keeps the error output open
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nsleep 30 &\nwait\n"), 0o700); err != nil { //nolint:gosec // G306: a program of the test
+		t.Fatal(err)
+	}
+	w, err := New(Options{Dir: filepath.Join(t.TempDir(), "ws"), GitBin: bin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	begin := time.Now()
+	_, err = w.gitWithin(context.Background(), 200*time.Millisecond, "", nil, "", "clone")
+	if err == nil || !strings.Contains(err.Error(), "did not finish") || time.Since(begin) > 20*time.Second {
+		t.Fatalf("%v after %s", err, time.Since(begin))
+	}
 }
 
 func TestABuildGoesOnWhileTheRepositoryIsUsed(t *testing.T) {
