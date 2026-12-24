@@ -60,23 +60,47 @@ describe("Placement", () => {
     expect(
       screen.getAllByTestId("memory-tag").map((t) => t.textContent?.trim()),
     ).toEqual(["work ×"]);
-    fireEvent.change(screen.getByPlaceholderText("Schlagwort hinzufügen"), {
+    fireEvent.change(screen.getByPlaceholderText("Tag hinzufügen"), {
       target: { value: "health" },
     });
-    fireEvent.submit(screen.getByPlaceholderText("Schlagwort hinzufügen"));
+    fireEvent.submit(screen.getByPlaceholderText("Tag hinzufügen"));
     await waitFor(() =>
       expect(
         mock.calls.find((c) => c.url === "/api/memory/a/placement")?.body,
       ).toEqual({ tags: ["work", "health"] }),
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Schlagwort work entfernen" }),
+      screen.getByRole("button", { name: "Tag work entfernen" }),
     );
     await waitFor(() =>
       expect(
         mock.calls.filter((c) => c.url === "/api/memory/a/placement")[1]?.body,
       ).toEqual({ tags: [] }),
     );
+  });
+
+  it("takes the shown name of a built-in tag, and says at the field when there is no such tag", async () => {
+    const { api, mock } = client({
+      "PATCH /api/memory/a/placement": (init: RequestInit | undefined) =>
+        String(init?.body).includes('"allergie"')
+          ? jsonResponse({ detail: { code: "unknown_tag", message: "no tag" } }, 422)
+          : jsonResponse(NOTE),
+    });
+    const act = vi.fn(async (fn: () => Promise<unknown>) => void (await fn()));
+    render(<Placement api={api} item={{ ...NOTE, tags: ["health"] }} tags={TREE.tags} act={act} />);
+    expect(screen.getByTestId("memory-tag").textContent).toContain("Gesundheit");
+    const field = screen.getByPlaceholderText<HTMLInputElement>("Tag hinzufügen");
+    const type = (value: string) => {
+      fireEvent.change(field, { target: { value } });
+      fireEvent.submit(field);
+    };
+    type("allergie");
+    expect((await screen.findByRole("alert")).textContent).toContain("„allergie“");
+    expect(field.value).toBe("allergie"); // still there to be completed
+    type("Gesundheit/Allergie");
+    await waitFor(() => expect(field.value).toBe(""));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mock.calls.at(-1)?.body).toEqual({ tags: ["health", "health/Allergie"] });
   });
 });
 

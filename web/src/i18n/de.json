@@ -758,10 +758,10 @@
       "interrupted": "abgebrochen (Hub neu gestartet)"
     },
     "forgetAll": "Alles vergessen",
-    "confirmForget": "Alle Notizen löschen? Sie werden nur ausgeblendet und lassen sich wiederherstellen, bis du sie endgültig entfernst.",
+    "confirmForget": "Die Notizen aller Anwendungen löschen? Sie werden nur ausgeblendet und lassen sich wiederherstellen, bis du sie endgültig entfernst.",
     "forgotten": "Alle Notizen wurden gelöscht (wiederherstellbar).",
     "purge": "Gelöschte Notizen endgültig entfernen",
-    "confirmPurge": "Alle gelöschten Notizen samt Verlauf endgültig entfernen? Das lässt sich nicht rückgängig machen.",
+    "confirmPurge": "Die gelöschten Notizen aller Anwendungen samt Verlauf endgültig entfernen? Das lässt sich nicht rückgängig machen.",
     "purged": "Gelöschte Notizen wurden endgültig entfernt.",
     "blockedTotal": "{{count}} Kandidaten wurden nicht gespeichert, weil sie wie Geheimnisse aussahen (Passwörter, Schlüssel, Kontonummern).",
     "used": "{{count}} Notizen verwendet",
@@ -926,9 +926,10 @@
     "emptyApp": "Hier ist noch nichts. Notizen entstehen, sobald diese Anwendung etwas lernt, das nur zu ihr gehört.",
     "placement": {
       "label": "Steht in",
-      "addTag": "Schlagwort hinzufügen",
-      "removeTag": "Schlagwort {{tag}} entfernen",
-      "core": "dem Kern (über dich, alle Anwendungen)"
+      "addTag": "Tag hinzufügen",
+      "removeTag": "Tag {{tag}} entfernen",
+      "core": "dem Kern (über dich, alle Anwendungen)",
+      "unknownTag": "Den Tag „{{tag}}“ gibt es nicht. Für einen neuen schreib zuerst den Tag, unter den er gehört, zum Beispiel „Gesundheit/Allergie“."
     },
     "sort": {
       "intro": "{{count}} Notiz(en) aus der Zeit vor den Anwendungen sehen aus, als gehörten sie zur Entwicklung oder zur Verwaltung.",
@@ -944,7 +945,7 @@
     "allTags": "Alle Tags",
     "tagTree": {
       "title": "Tags",
-      "hint": "Jede Erinnerung trägt ein paar Tags, die sagen, worum es geht. Die oberste Ebene ist fest; darunter legen du und die Assistenten Tags an (die Assistenten nur, wenn keiner passt). Ein Zweig sagt, welche Anwendung entscheidet, wenn zwei Anwendungen sein Thema verschieden erinnern, und ob er heikel ist.",
+      "hint": "Jede Notiz trägt ein paar Tags, die sagen, worum es geht. Die oberste Ebene ist fest; darunter legen du und die Assistenten Tags an (die Assistenten nur, wenn keiner passt). Ein Zweig sagt, welche Anwendung entscheidet, wenn zwei Anwendungen sein Thema verschieden erinnern, und ob er heikel ist.",
       "root": {
         "person": "Person",
         "preferences": "Vorlieben",
@@ -973,9 +974,9 @@
       "mergeInto": "Zusammenführen mit",
       "merge": "Zusammenführen",
       "delete": "Entfernen",
-      "confirmDelete": "Den Tag {{tag}} entfernen? Seine Erinnerungen und die Tags darunter gehen an den Tag darüber.",
+      "confirmDelete": "Den Tag {{tag}} entfernen? Seine Notizen und die Tags darunter gehen an den Tag darüber.",
       "addChild": "Neuer Tag unter {{tag}}",
-      "notes": "{{count}} Erinnerung(en)",
+      "notes": "{{count}} Notiz(en)",
       "unreviewed": "Assistenten haben {{count}} Tag(s) angelegt. Behalte sie, benenne sie um oder führe sie mit anderen zusammen.",
       "rootHint": {
         "person": "Wer du bist: Familie, Zuhause, Arbeit, Gesundheit, Leben",
@@ -999,9 +1000,9 @@
     },
     "reports": {
       "title": "Abgleich",
-      "hint": "Wenn zwei Anwendungen ein Thema dieser Anwendung verschieden erinnern, entscheidet diese Anwendung: Sie behält, berichtigt oder verwirft jede Erinnerung und sagt der anderen Anwendung, was sie wissen muss.",
-      "hintPerson": "Deine eigenen Themen (über dich oder heikel) entscheidet nie eine Anwendung: Ein Unterschied wird eine Frage an dich.",
-      "notice": "{{sender}} hat deine Erinnerung „{{note}}“ geändert:",
+      "hint": "Wenn zwei Anwendungen ein Thema dieser Anwendung verschieden erinnern, entscheidet diese Anwendung: Sie behält, berichtigt oder verwirft jede Notiz und sagt der anderen Anwendung, was sie wissen muss.",
+      "hintPerson": "Deine eigenen Themen (über dich oder heikel) entscheidet nie eine Anwendung. Der Hub klärt einen Unterschied selbst, wenn eine Notiz besser belegt ist oder du es später anders gesagt hast; sonst wird er eine Frage an dich.",
+      "notice": "{{sender}} hat deine Notiz „{{note}}“ geändert:",
       "seen": "Gelesen",
       "none": "Bisher keine Unterschiede.",
       "noTopic": "ohne Thema",
@@ -1015,7 +1016,10 @@
         "seen": "gelesen"
       }
     },
-    "headingCore": "Notizen über dich"
+    "headingCore": "Notizen über dich",
+    "confirmPurgeOwn": "Die gelöschten Notizen von „{{program}}“ samt Verlauf endgültig entfernen? Die der anderen Anwendungen bleiben. Das lässt sich nicht rückgängig machen.",
+    "confirmForgetOwn": "Alle Notizen von „{{program}}“ löschen? Die der anderen Anwendungen bleiben. Sie werden nur ausgeblendet und lassen sich wiederherstellen, bis du sie endgültig entfernst.",
+    "forgottenOwn": "Alle Notizen von „{{program}}“ wurden gelöscht (wiederherstellbar)."
   },
   "tools": {
     "heading": "Fähigkeiten",
@@ -1705,8 +1709,6 @@
     "save": "Speichern",
     "edit": "Bearbeiten",
     "remove": "Entfernen",
-    "removed": "Entfernt.",
-    "undo": "Rückgängig",
     "empty": "Noch nichts da.",
     "history": "Verlauf",
     "hideHistory": "Verlauf ausblenden",
@@ -1795,7 +1797,11 @@
     "preview": {
       "heading": "So sieht die KI das jetzt",
       "note": "Der Kern genau so, wie ihn ein neuer Chat bekommt. Nur lesbar."
-    }
+    },
+    "removedList": "Entfernt ({{count}})",
+    "bringBack": "Zurückholen",
+    "purge": "Endgültig entfernen",
+    "confirmPurge": "Diesen Eintrag samt Verlauf endgültig entfernen? Das lässt sich nicht rückgängig machen."
   },
   "persona": {
     "heading": "Persona (Ton und Stil)",
@@ -3497,7 +3503,7 @@
     "noTools": "Keine Werkzeuge: diese Anwendung spricht nur.",
     "web": "Das Web (Suche und Seiten lesen)",
     "handoverHint": "Was darüber hinausgeht, fragt man per Übergabe bei einer anderen Anwendung an.",
-    "notes": "Heikle Erinnerungen, die diese Anwendung sehen darf",
+    "notes": "Heikle Notizen, die diese Anwendung sehen darf",
     "unreachable": "gerade bietet es kein verbundener Node an",
     "allTools": "alle Werkzeuggruppen, die du nutzen darfst",
     "frame": "Rahmen dieser Anwendung",
@@ -3510,7 +3516,7 @@
     "contractClick": "Was deinen Klick braucht",
     "contractAsks": "Wen er fragt",
     "tone": "Ton:",
-    "releasesHint": "Erinnerungen über dich mit einem Tag aus einem heiklen Zweig sind für jede Anwendung verborgen, bis du den Zweig für eine freigibst.",
+    "releasesHint": "Notizen über dich mit einem Tag aus einem heiklen Zweig sind für jede Anwendung verborgen, bis du den Zweig für eine freigibst.",
     "release": "{{tag}} darf hier gesehen werden",
     "noSensitive": "Kein heikler Zweig.",
     "releasesFailed": "Die heiklen Zweige konnten nicht geladen oder gespeichert werden."
@@ -4465,7 +4471,7 @@
       "client": "Was nur dieser Desktop-Client kennt: Tasten, Hintergrund, Fenster. Es liegt auf diesem Rechner, nicht auf dem Hub.",
       "assistant": "Wie der Assistent dir antwortet: Anrede, Qualität, Stimme und deine Regeln.",
       "approvals": "Was der Assistent tun oder lesen darf, ohne dich jedes Mal zu fragen. Du kannst jede Freigabe zurücknehmen.",
-      "apps": "Jede Anwendung: ihr Rahmen, was sie nutzen darf, welche heiklen Erinnerungen sie sieht, und was sie selbst weiß.",
+      "apps": "Jede Anwendung: ihr Rahmen, was sie nutzen darf, welche heiklen Notizen sie sieht, und was sie selbst weiß.",
       "memory": "Was der Assistent über dich weiß. „Im Kern festhalten“ sorgt dafür, dass eine Notiz in jeder Antwort steht.",
       "household": "Grundlagen für alle in diesem Haushalt.",
       "appearance": "Die Optik und ihre Farben. Sie gelten für dich auf jedem Gerät."

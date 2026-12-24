@@ -318,11 +318,13 @@ class TagTree:
         by: str,
         allow_new: bool,
         fallback: str | None = None,
+        dropped: list[str] | None = None,
     ) -> list[uuid.UUID]:
         """Tag ids for the names an assistant or the person gave. A known name (or one that means
         the same) is used as it is. With ``allow_new`` a name written ``parent/name`` below a known
         tag is made (at most :data:`MAX_NEW_PER_NOTE`, never a new top level, never deeper than
-        :data:`MAX_DEPTH`); anything else is dropped. ``fallback``: the tag when none is left."""
+        :data:`MAX_DEPTH`); anything else is dropped, and named in ``dropped`` when that is given.
+        ``fallback``: the tag when none is left."""
         await self.ensure()
         out: list[uuid.UUID] = []
         made = 0
@@ -340,6 +342,8 @@ class TagTree:
                         made += 1
                     except TagError:
                         found = None
+            if found is None and dropped is not None:
+                dropped.append(raw)
             if found is not None and found.id not in out:
                 out.append(found.id)
             if len(out) >= MAX_TAGS_PER_NOTE:

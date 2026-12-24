@@ -238,6 +238,7 @@ async def list_memory(
     core = application in ("core", "shared")
     wanted: Any = _UNSET if application is None else (None if core else application)
     kinds = FACT_KINDS if application is not None and not core else None
+    counts = await store.counts(wanted)
     await store.tree().ensure()
     found = await store.items(
         q, status, evidence, kind=kind, kinds=kinds, application=wanted, tag=tag
@@ -247,7 +248,10 @@ async def list_memory(
     return {
         "items": [item_view(i, _cfg(request), names.get(i.id)) for i in found],
         "applications": await store.counts_by_application(),
-        "counts": await store.counts(),
+        "counts": counts,
+        # what "remove deleted notes permanently" of this page would remove: those of the
+        # application, on the person's own page the ones of all applications
+        "purgeable": (await store.counts() if core else counts)["deleted"],
         "blocked": await store.blocked_count(),
         "enabled": settings.memory_enabled if settings else True,
         "embedder": {
@@ -372,6 +376,8 @@ async def place_memory_item(
         item = await store.set_placement(item_id, **kwargs)
     except PlacementError as exc:
         raise _http(422, "program_kind", str(exc)) from None
+    except TagError as exc:
+        raise _tag_http(exc) from None
     if item is None:
         raise _http(404, "not_found", "no such note")
     names = await store.tag_names([item])
@@ -942,18 +948,32 @@ async def digest_now(request: Request, db: Db, user: CurrentUser = Depends(api_u
     return {"started": await digester.run_now(user.uuid)}
 
 
+# the notes of one application only; absent = those of all applications and the core
+OneApplication = Annotated[str | None, Query(pattern="^[a-z0-9][a-z0-9-]*$", max_length=40)]
+
+
 @router.post("/memory/forget-all", response_model=Forgotten)
-async def forget_all(db: Db, user: CurrentUser = Depends(api_user)) -> Any:
-    """Soft-delete everything (each note keeps its history and can be restored)."""
-    count = await MemoryStore(db, user.uuid).forget_all()
+async def forget_all(
+    db: Db, user: CurrentUser = Depends(api_user), application: OneApplication = None
+) -> Any:
+    """Soft-delete everything, or everything one application noted (each note keeps its history
+    and can be restored)."""
+    count = await MemoryStore(db, user.uuid).forget_all(
+        application=_UNSET if application is None else application
+    )
     await db.commit()
     return {"forgotten": count}
 
 
 @router.post("/memory/purge-deleted", response_model=Purged)
-async def purge_deleted(db: Db, user: CurrentUser = Depends(api_user)) -> Any:
-    """Permanently remove the notes that were deleted (history included)."""
-    count = await MemoryStore(db, user.uuid).purge_deleted()
+async def purge_deleted(
+    db: Db, user: CurrentUser = Depends(api_user), application: OneApplication = None
+) -> Any:
+    """Permanently remove the notes that were deleted (history included), of all applications or
+    of one. Removed rules and styles are not among them (``/api/core/items/{id}/purge``)."""
+    count = await MemoryStore(db, user.uuid).purge_deleted(
+        _UNSET if application is None else application
+    )
     await db.commit()
     return {"purged": count}
 

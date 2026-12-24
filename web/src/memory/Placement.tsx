@@ -2,7 +2,9 @@ import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import type { MemoryItem, MemoryTag } from "../types";
+import { toActionError } from "../errors";
 import { PROGRAMS, PROGRAM_KINDS } from "./programs";
+import { tagLabel, typedTag } from "./TagTree";
 
 interface Props {
   api: ApiClient;
@@ -18,15 +20,30 @@ interface Props {
 export function Placement({ api, item, tags, act }: Props) {
   const { t } = useTranslation();
   const [tag, setTag] = useState("");
+  // the tag the hub refused because there is none of that name: said at the field, not on top of a
+  // long list
+  const [unknown, setUnknown] = useState<string | null>(null);
   const list = useId();
+  const label = (name: string) => {
+    const found = tags.find((x) => x.name === name);
+    return found ? tagLabel(found, t) : name;
+  };
   const current = item.tags ?? [];
 
   function add(e: FormEvent) {
     e.preventDefault();
     const next = tag.trim();
     if (!next) return;
-    setTag("");
-    void act(() => api.placeMemory(item.id, { tags: [...current, next] }));
+    setUnknown(null);
+    void act(async () => {
+      try {
+        await api.placeMemory(item.id, { tags: [...current, typedTag(next, tags, t)] });
+        setTag("");
+      } catch (err) {
+        if (toActionError(err).code !== "unknown_tag") throw err;
+        setUnknown(next);
+      }
+    });
   }
 
   return (
@@ -54,11 +71,11 @@ export function Placement({ api, item, tags, act }: Props) {
       <span className="memory-tags">
         {current.map((x) => (
           <span key={x} className="chip" data-testid="memory-tag">
-            {x}{" "}
+            {label(x)}{" "}
             <button
               type="button"
               className="linklike"
-              aria-label={t("memory.placement.removeTag", { tag: x })}
+              aria-label={t("memory.placement.removeTag", { tag: label(x) })}
               onClick={() =>
                 void act(() =>
                   api.placeMemory(item.id, {
@@ -79,15 +96,24 @@ export function Placement({ api, item, tags, act }: Props) {
             placeholder={t("memory.placement.addTag")}
             value={tag}
             maxLength={61}
-            onChange={(e) => setTag(e.target.value)}
+            aria-invalid={unknown !== null}
+            onChange={(e) => {
+              setTag(e.target.value);
+              setUnknown(null);
+            }}
           />
           <datalist id={list}>
             {tags.map((x) => (
-              <option key={x.id} value={x.name} />
+              <option key={x.id} value={tagLabel(x, t)} />
             ))}
           </datalist>
         </form>
       </span>
+      {unknown !== null && (
+        <p className="error small" role="alert">
+          {t("memory.placement.unknownTag", { tag: unknown })}
+        </p>
+      )}
     </div>
   );
 }
