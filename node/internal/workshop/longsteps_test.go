@@ -3,6 +3,7 @@ package workshop
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -172,7 +173,7 @@ func TestAStoppedGitReturnsWhileItsHelperHangs(t *testing.T) {
 	}
 	bin := filepath.Join(t.TempDir(), "git")
 	// like git's https helper with a server that says nothing: it keeps the error output open
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nsleep 30 &\nwait\n"), 0o700); err != nil { //nolint:gosec // G306: a program of the test
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nsleep 30 &\necho $! > \"$HOME/helper\"\nwait\n"), 0o700); err != nil { //nolint:gosec // G306: a program of the test
 		t.Fatal(err)
 	}
 	w, err := New(Options{Dir: filepath.Join(t.TempDir(), "ws"), GitBin: bin})
@@ -183,6 +184,75 @@ func TestAStoppedGitReturnsWhileItsHelperHangs(t *testing.T) {
 	_, err = w.gitWithin(context.Background(), 200*time.Millisecond, "", nil, "", "clone")
 	if err == nil || !strings.Contains(err.Error(), "did not finish") || time.Since(begin) > 20*time.Second {
 		t.Fatalf("%v after %s", err, time.Since(begin))
+	}
+	// the helper is stopped too: it would wait on, with the credential in its environment
+	pid, err := os.ReadFile(filepath.Join(w.home, "helper"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(5 * time.Second); running(strings.TrimSpace(string(pid))); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the helper goes on")
+		}
+	}
+}
+
+// running says whether a process works (a dead one that nobody has collected yet does not).
+func running(pid string) bool {
+	out, err := exec.Command("ps", "-o", "stat=", "-p", pid).Output() //nolint:gosec // G204: a fixed tool and the test's own process
+	return err == nil && !strings.HasPrefix(strings.TrimSpace(string(out)), "Z")
+}
+
+func TestAResultIsKeptUntilALivingCallGotIt(t *testing.T) {
+	w := localWorkshop(t)
+	made := 0
+	c := longCall{kind: "workshop.clone", repo: "app", key: "k", wait: 1, strict: true, adopt: true}
+	ask := func(ctx context.Context) (any, error) {
+		return w.long(ctx, c, func(context.Context, *longStep) (any, error) { made++; return made, nil })
+	}
+	s, err := w.longFor(context.Background(), c, func(context.Context, *longStep) (any, error) { made++; return made, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-s.done
+	over, cancel := context.WithCancel(context.Background())
+	cancel()
+	late := func() { // which of the two ends a call sees first is chance: often enough for both
+		c.jobID = s.id
+		for range 50 {
+			_, _ = ask(over)
+		}
+		c.jobID = ""
+	}
+	late()
+	if got, err := ask(context.Background()); err != nil || got != 1 {
+		t.Fatalf("the result was lost with a call that was over: %v %v", got, err)
+	}
+	// once somebody has it, a call that is over does not give it out a second time
+	late()
+	if got, err := ask(context.Background()); err != nil || got != 2 {
+		t.Fatalf("an old result was given out again: %v %v", got, err)
+	}
+}
+
+func TestARestThatCannotBeDeletedDoesNotTurnTheWorkshopOff(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs a folder this account cannot empty")
+	}
+	dir := filepath.Join(t.TempDir(), "ws")
+	stuck := filepath.Join(dir, clonesDir, "app-1")
+	if err := os.MkdirAll(filepath.Join(stuck, "objects"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(stuck, 0o500); err != nil { //nolint:gosec // G302: a folder of the test
+		t.Fatal(err)
+	}
+	defer os.Chmod(stuck, 0o700) //nolint:errcheck,gosec // so that the test's folder can be deleted
+	if _, err := New(Options{Dir: dir}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stuck); err != nil {
+		t.Fatalf("the test's folder was deleted after all: %v", err)
 	}
 }
 

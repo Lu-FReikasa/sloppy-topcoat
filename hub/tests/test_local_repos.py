@@ -4,6 +4,7 @@ assistant edits and tests it there). The person creates one, clones an external 
 branches, takes a branch into the default branch, publishes and pulls — each a click on the hub's
 page that runs on the node through ``workshop.manage``, which no assistant can reach."""
 
+import asyncio
 import threading
 import uuid
 from typing import Any
@@ -18,6 +19,7 @@ from tests.test_dev_workshop import DIFF, TOKEN, _schema, dev_inventory
 from tests.test_tools import set_config
 from tests.users import make_user
 from topcoat_hub import devrepos
+from topcoat_hub.tools import Caller
 
 MANAGE = [
     (
@@ -264,7 +266,6 @@ def test_branches_merge_publish_and_pull_are_the_persons_steps(
 def test_the_branches_say_which_hold_work_of_a_run_that_read_the_screen(
     client: TestClient, connect
 ) -> None:
-    from topcoat_hub.tools import Caller
 
     node_id, node = dev_node(client, connect)
     client.post("/api/dev/repos/local", headers=AUTH, json={"name": "notes"})
@@ -350,7 +351,6 @@ def test_no_assistant_and_no_api_key_reaches_a_workshop_step(
     client: TestClient, connect, clean_db: str
 ) -> None:
     from tests.test_tools import run
-    from topcoat_hub.tools import Caller
 
     node_id, node = dev_node(client, connect)
     admin = Caller(user_id=uuid.UUID("00000000-0000-4000-8000-000000000001"), admin=True, via="gui")
@@ -396,7 +396,6 @@ def test_the_agent_works_on_a_local_repository_on_its_own_node(client: TestClien
     wrong = run(client, other_id, "repo.sync", {"repo": "notes"})
     assert wrong.status_code == 409 and wrong.json()["detail"]["code"] == "wrong_node"
     # the agent learns the local repository from the node that holds it
-    from topcoat_hub.tools import Caller
 
     admin = Caller(user_id=uuid.UUID("00000000-0000-4000-8000-000000000001"), admin=True, via="gui")
 
@@ -531,6 +530,47 @@ def test_a_clone_that_was_removed_again_is_made_anew(
     monkeypatch.setattr(devrepos, "CLONE_ANSWER_S", 10.0)
     r = client.post(url, headers=AUTH, json={"name": "app"})
     assert r.status_code == 201 and r.json()["id"] != first, r.text
+    assert [c["capability"] for c in node.manage_calls].count("workshop.clone") == 2
+
+
+def test_two_requests_for_a_removed_clone_make_one(
+    client: TestClient, slow_node, external: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    node = slow_node[1]
+    monkeypatch.setattr(devrepos, "CLONE_ANSWER_S", 0.0)
+    url = f"/api/dev/repos/{external}/clone"
+    assert client.post(url, headers=AUTH, json={"name": "app"}).status_code == 202
+    eventually(lambda: _is("app" in repos(client)))
+    first = repos(client)["app"]["id"]
+    assert client.delete(f"/api/dev/repos/{first}", headers=AUTH).status_code in (200, 204)
+    store = client.app.state.devrepos
+    taken = store._taken
+    begun = asyncio.Event()
+    looks: list[int] = []
+
+    async def slow_look(user: uuid.UUID, name: str) -> bool:
+        looks.append(1)
+        if len(looks) == 2:  # the second request looks until the first has begun a new clone
+            await begun.wait()
+        return await taken(user, name)
+
+    make = store._clone
+
+    async def clone(*a: Any) -> Any:
+        begun.set()
+        return await make(*a)
+
+    monkeypatch.setattr(store, "_taken", slow_look)
+    monkeypatch.setattr(store, "_clone", clone)
+    monkeypatch.setattr(devrepos, "CLONE_ANSWER_S", 10.0)
+    admin = Caller(user_id=uuid.UUID("00000000-0000-4000-8000-000000000001"), admin=True, via="gui")
+
+    async def both() -> list[Any]:
+        ask = [store.clone_local(admin, external, name="app", node_id=None) for _ in range(2)]
+        return await asyncio.gather(*ask)
+
+    one, two = client.portal.call(both)
+    assert one.id == two.id != uuid.UUID(first)
     assert [c["capability"] for c in node.manage_calls].count("workshop.clone") == 2
 
 
