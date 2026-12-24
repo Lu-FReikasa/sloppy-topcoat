@@ -17,6 +17,7 @@ from tests.users import make_user
 from topcoat_hub import project_programs as programs
 from topcoat_hub.api import vorhaben as large_tasks
 from topcoat_hub.auth import CurrentUser, person_user
+from topcoat_hub.blocks.builtin import PROGRAMS
 from topcoat_hub.blocks.engine import RunResult
 from topcoat_hub.models import AgentTask, ProjectNode, User
 from topcoat_hub.project_events import PERSON
@@ -37,8 +38,6 @@ class Blocks:
         self.started: list[str] = []
 
     def programs(self) -> dict[str, dict[str, Any]]:
-        from topcoat_hub.blocks.builtin import PROGRAMS
-
         return PROGRAMS
 
     def start(self, user: Any, program: dict[str, Any], inputs: dict[str, Any]) -> Any:
@@ -130,7 +129,7 @@ def world(client: TestClient, role: str) -> World:
 
 
 @ROLES
-@pytest.mark.parametrize("program", programs.ISSUE_PROGRAMS)
+@pytest.mark.parametrize("program", programs.ISSUE_PROGRAMS + programs.ISSUE_PARTS)
 def test_every_issue_program_asks_for_the_right(world: World, program: str) -> None:
     _, [task] = world.project(program=program)
     if world.admin:
@@ -141,6 +140,18 @@ def test_every_issue_program_asks_for_the_right(world: World, program: str) -> N
     with pytest.raises(RunError, match="administrator"):
         world.call(lambda: world.runs.start_node(world.user, task))
     world.settled(task)
+
+
+def test_every_program_of_the_hub_is_sorted() -> None:
+    """A new built-in program is either named here as anybody's or it is an administrator's."""
+    anybody = {
+        "research_report", "research_team", "research_team_workers", "theme_design",
+        "persona_design", "two_node_check", "wiki_check", "doc_section", "checklist_check",
+        "decompose", "find_passages",
+    }  # fmt: skip
+    entries = {programs.ISSUE_CHECK_PROGRAM, programs.FIX_PROGRAM}  # names without a program
+    assert {p for p in PROGRAMS if not programs.admin_only(p)} == anybody
+    assert {*programs.ISSUE_PROGRAMS, *programs.ISSUE_PARTS} - entries <= set(PROGRAMS)
 
 
 @ROLES
