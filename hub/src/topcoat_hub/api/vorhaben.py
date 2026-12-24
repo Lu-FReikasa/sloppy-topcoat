@@ -14,10 +14,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from topcoat_hub import agent_contract, card_nonce, vorhaben, work_repo
 from topcoat_hub.api.mandate_answers import Decomposed, LargeTaskView, MandateGiven, Ticked
 from topcoat_hub.api.mandates import _person
-from topcoat_hub.api.project import _refused, _sets, _store
+from topcoat_hub.api.project import _refused, _run_refused, _sets, _store
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.models import User
 from topcoat_hub.project_mandates import WORKSHOP, mandate_view
+from topcoat_hub.project_runs import RunError
 from topcoat_hub.project_store import ProjectError
 from topcoat_hub.services import services
 
@@ -162,6 +163,8 @@ async def tick_large_task(
         large = await coord.store.get_node(user.uuid, node_id)
         ask, read, _ = _ports(request, user.uuid, large)
         done = await coord.tick(user.uuid, node_id, ask, read)
+    except RunError as exc:
+        raise _run_refused(exc) from exc
     except ProjectError as exc:
         raise _refused(exc) from exc
     return {

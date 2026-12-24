@@ -206,6 +206,28 @@ ISSUE_PROGRAMS = (
     "issue_mockup",
     "issue_handbook",
 )
+# the programs an issue program is made of: each runs inside one, with what that one gives it
+ISSUE_PARTS = (
+    "issue_area",
+    "investigate_round",
+    "review_plan",
+    "probe_dev",
+    "probe_admin",
+    "probe_read",
+    "probe_test",
+    "fix_step",
+    "fix_repair",
+    "handbook_describe",
+    "handbook_check",
+)
+
+
+def admin_only(program: str | None) -> bool:
+    """Does ``program`` start only for an administrator? Every issue program does, and each of the
+    programs it is made of."""
+    return program in ISSUE_PROGRAMS or program in ISSUE_PARTS
+
+
 # two names without a program of their own (#605): "find the cause" starts the investigation, "write
 # the fix" carries out the settled plan, or starts the investigation when there is none
 # (RunService._entry). Stored tasks and calls that name them keep working; a run is stored under the
