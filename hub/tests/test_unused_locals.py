@@ -69,6 +69,12 @@ def test_a_variable_assigned_twice_is_named_at_its_last_line_like_ruff() -> None
     assert ":4: local variable a " in p
 
 
+@pytest.mark.parametrize("use", ["del n", "n += 1", "return locals()"])
+def test_a_use_ruff_accepts_is_no_finding(use: str) -> None:
+    text = f"def f():\n    n = 1\n    {use}\n"
+    assert dl.unused_locals("hub/tests/test_a.py", dl._tree(text)) == []
+
+
 @pytest.mark.asyncio
 async def test_new_lint_problems_reports_only_new_finding() -> None:
     text = "def f():\n    result = 1\n"

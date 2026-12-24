@@ -129,10 +129,14 @@ def unused_locals(path: str, tree: ast.Module) -> list[str]:
                 assigned[child.target.id] = child.lineno
         read: set[str] = set()
         for child in ast.walk(node):  # an inner function may read or rebind the name
-            if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
+            if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Load, ast.Del)):
                 read.add(child.id)
+            elif isinstance(child, ast.AugAssign) and isinstance(child.target, ast.Name):
+                read.add(child.target.id)  # ``n += 1`` reads n, and ruff lets it pass
             elif isinstance(child, (ast.Global, ast.Nonlocal)):
                 declared.update(child.names)
+        if "locals" in read:
+            continue  # ``locals()`` reads them all
         for name, lineno in assigned.items():
             if name.startswith("_") or name in declared:
                 continue
