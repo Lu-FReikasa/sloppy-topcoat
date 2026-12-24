@@ -437,7 +437,7 @@
     "remove": "Entfernen",
     "expertDrops": "Speichern schließt hier das Formular; seine ungespeicherten Änderungen gehen verloren.",
     "savedRestart": "Gespeichert und an den Node gesendet. Sein Programm für Modelle startet neu: Geladene Modelle werden entladen, bereitgehaltene danach wieder geladen.",
-    "restartHint": "Eine Änderung am Backend, an der llama.cpp-Version, an den CPU-Threads, an der Verteilung pro Modell, am Speicherwächter oder am VRAM, der frei bleibt, startet das Programm des Nodes für Modelle neu: Geladene Modelle werden entladen, bereitgehaltene danach wieder geladen.",
+    "restartHint": "Eine Änderung am Backend, an der llama.cpp-Version, an den CPU-Threads, am größten Kontext, an der Verteilung pro Modell, am Speicherwächter oder am VRAM, der frei bleibt, startet das Programm des Nodes für Modelle neu: Geladene Modelle werden entladen, bereitgehaltene danach wieder geladen.",
     "section": {
       "runtime": "Laufzeit",
       "context": "Kontextlänge",

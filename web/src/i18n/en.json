@@ -437,7 +437,7 @@
     "remove": "Remove",
     "expertDrops": "Saving here closes the form; its unsaved changes are dropped.",
     "savedRestart": "Saved and sent to the node. Its program for models restarts: loaded models are unloaded; those kept ready are loaded again.",
-    "restartHint": "Changing the backend, the llama.cpp release, the CPU threads, the placement per model, the memory guard or the VRAM that stays free restarts the node's program for models: loaded models are unloaded; those kept ready are loaded again.",
+    "restartHint": "Changing the backend, the llama.cpp release, the CPU threads, the largest context, the placement per model, the memory guard or the VRAM that stays free restarts the node's program for models: loaded models are unloaded; those kept ready are loaded again.",
     "section": {
       "runtime": "Runtime",
       "context": "Context length",
