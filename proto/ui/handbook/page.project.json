@@ -149,8 +149,8 @@
             "en": "Take out of the archive",
             "de": "Aus dem Archiv holen"
           },
-          "en": "Shown on an archived area or case: makes it active again, without asking. Its reminders arrive again.",
-          "de": "Steht bei einer archivierten Ablage oder Akte: macht sie ohne Rückfrage wieder aktiv. Ihre Erinnerungen kommen dann wieder an."
+          "en": "Shown on an archived area or case: makes it active again, without asking. Its reminders arrive again; those that came due in the archive are not made up for.",
+          "de": "Steht bei einer archivierten Ablage oder Akte: macht sie ohne Rückfrage wieder aktiv. Ihre Erinnerungen kommen dann wieder an; was im Archiv fällig war, wird nicht nachgeholt."
         },
         {
           "key": "project.moveToTrash",
