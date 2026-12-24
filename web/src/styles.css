@@ -3671,6 +3671,7 @@ pre.diff {
 /* seven buttons in one row: a button that does not fit goes to the next line, uncut */
 .dev-workshop .dialog-actions {
   flex-wrap: wrap;
+  justify-content: flex-start;
 }
 /* a lone checkbox in a grid row keeps its own size, not a full-width strip (#354) */
 .form-grid > input[type="checkbox"] {
