@@ -1027,6 +1027,8 @@ td.resident input.priority {
   gap: 0.5rem 1rem;
   margin: 0.5rem 0 0.75rem;
 }
+/* locked by a switch above: some fields of a form still count, so it has to show which do not */
+.pressure-form .field-grid input:disabled { opacity: 0.5; }
 
 .field-grid label {
   display: flex;

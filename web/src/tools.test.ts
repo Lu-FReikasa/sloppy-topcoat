@@ -45,12 +45,13 @@ describe("tools helpers", () => {
     expect(outputText({ containers: [{ name: "web" }] })).toContain('"name": "web"');
   });
 
-  it("toggles grants; all replaces the single names", () => {
-    expect(toggleGrant([], "docker.ps")).toEqual(["docker.ps"]);
-    expect(toggleGrant(["docker.ps"], "docker.logs")).toEqual(["docker.logs", "docker.ps"]);
-    expect(toggleGrant(["docker.ps", "docker.logs"], "docker.ps")).toEqual(["docker.logs"]);
-    expect(toggleGrant(["docker.ps"], "*")).toEqual(["*"]);
-    expect(toggleGrant(["*"], "*")).toEqual([]);
-    expect(toggleGrant(["*"], "docker.ps")).toEqual(["docker.ps"]);
+  it("toggles grants; all replaces the single names it covers and keeps the others", () => {
+    const named = ["files.read"];
+    expect(toggleGrant([], "docker.ps", named)).toEqual(["docker.ps"]);
+    expect(toggleGrant(["docker.ps"], "docker.logs", named)).toEqual(["docker.logs", "docker.ps"]);
+    expect(toggleGrant(["docker.ps", "docker.logs"], "docker.ps", named)).toEqual(["docker.logs"]);
+    expect(toggleGrant(["docker.ps", "files.read"], "*", named)).toEqual(["*", "files.read"]);
+    expect(toggleGrant(["*"], "files.read", named)).toEqual(["*", "files.read"]);
+    expect(toggleGrant(["*", "files.read"], "*", named)).toEqual(["files.read"]);
   });
 });

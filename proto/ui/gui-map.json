@@ -2010,7 +2010,6 @@
         {"key":"pressure.reload_max_foreign_gpu_util","kind":"field","en":"Reload only up to this GPU load of other programs (%)","de":"Wieder laden nur bis zu dieser GPU-Last anderer Programme (%)"},
         {"key":"pressure.sustain_seconds","kind":"field","en":"Shortage must last (s)","de":"Engpass muss so lange anhalten (s)"},
         {"key":"pressure.unload_below_free_mb","kind":"field","en":"Yield when less VRAM is free than (MB)","de":"Freigeben, wenn weniger VRAM frei ist als (MB)"},
-        {"key":"pressure.reload_while_rule_matches","kind":"switch","en":"Reload even while a game rule matches","de":"Auch wieder laden, während eine Spiele-Regel greift"},
         {"key":"pressure.ramEnabled","kind":"switch","en":"Yield RAM too (models on the CPU)","de":"Auch Arbeitsspeicher freigeben (Modelle auf der CPU)"},
         {"key":"pressure.ram_margin_mb","kind":"field","en":"RAM: yield additionally (buffer, MB)","de":"RAM: zusätzlich freigeben (Puffer, MB)"},
         {"key":"pressure.ram_reload_headroom_mb","kind":"field","en":"RAM: free buffer when reloading (MB)","de":"RAM: freier Puffer beim Wiederladen (MB)"},

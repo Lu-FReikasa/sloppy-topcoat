@@ -13008,6 +13008,13 @@
       "title": "Grants",
       "type": "array"
      },
+     "named_only": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Named Only",
+      "type": "array"
+     },
      "node": {
       "$ref": "#/components/schemas/CapabilityNode"
      },
@@ -13032,6 +13039,7 @@
      "offered",
      "enabled",
      "usable",
+     "named_only",
      "grants"
     ],
     "title": "NodeCapabilities",

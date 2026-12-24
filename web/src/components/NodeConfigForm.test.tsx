@@ -67,6 +67,27 @@ describe("NodeConfigForm", () => {
     expect(mock.calls).toHaveLength(0);
   });
 
+  it("closes after a save in the expert view, so no old values are written back", async () => {
+    const { mock, onSaved } = setup({ config: CONFIG, config_hash: "a".repeat(64) });
+    const drops = /ungespeicherten Änderungen gehen verloren/;
+    fireEvent.click(screen.getByRole("button", { name: "Expertenansicht (JSON)" }));
+    expect(screen.queryByText(drops)).toBeNull(); // nothing changed in the form
+    fireEvent.click(screen.getByRole("button", { name: "Einstellungen" }));
+    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "cpu" } });
+    fireEvent.click(screen.getByRole("button", { name: "Expertenansicht (JSON)" }));
+    expect(screen.getByText(drops)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Konfiguration bearbeiten" }));
+    const next = { ...CONFIG, runner: { ...CONFIG.runner, backend: "vulkan" } };
+    fireEvent.change(screen.getByRole("textbox", { name: "Konfiguration (JSON)" }), {
+      target: { value: JSON.stringify(next) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(mock.calls[0]?.body).toEqual(next);
+    expect(screen.queryByLabelText("Backend")).toBeNull();
+    expect(screen.getByRole("status").textContent).toMatch(/startet neu/);
+  });
+
   it("switches to the JSON expert view and back", () => {
     setup({});
     fireEvent.click(screen.getByRole("button", { name: "Expertenansicht (JSON)" }));
