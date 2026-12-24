@@ -562,6 +562,8 @@ def github_plugins(usable: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 # the programs that have a template with a tool ceiling (ui/seeds.py)
 CEILING_APPLICATIONS = ("chat", "research", "dev", "admin", "project")
+# a run of these also reads the notes, which their ceiling does not name: only the profile limits it
+PROFILE_APPLICATIONS = ("sheets",)
 
 
 class AgentService:
@@ -706,10 +708,16 @@ class AgentService:
         (a request from a project, the planner, a revision, the API) can forget it: a Research
         task that got every tool of every machine filled a 16k context with tool definitions.
         The ceiling only removes; a scope that is narrower stays as it is."""
-        if application not in CEILING_APPLICATIONS:
+        if application not in (*CEILING_APPLICATIONS, *PROFILE_APPLICATIONS):
             return scope
         async with self.sessionmaker() as db:
-            limit = await app_scope.ceiling(db, user, application)
+            limit = (
+                await app_scope.ceiling(db, user, application)
+                if application in CEILING_APPLICATIONS
+                else await app_scope.of_profile(db, user)
+            )
+        if limit is None:
+            return scope
         settled = tool_groups.clean_scope(scope) or {
             "nodes": None,
             "groups": None,

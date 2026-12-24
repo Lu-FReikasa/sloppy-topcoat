@@ -2141,7 +2141,7 @@ async def _handover_targets(
                 # research with sources and a report (2026-11-13: a hand-over "to Research" went
                 # to Projekte, because Research was never offered)
                 what.insert(0, "a thorough research with sources, filed as a report")
-            if template.key == "sheets":
+            if template.key == "sheets" and (groups is None or "sheets" in groups):
                 # the chat reads sheets and changes one field itself; a larger rework is Sheets'
                 # own work in its own context (Lu, 2026-12-20: "beides nach Größe")
                 what.insert(

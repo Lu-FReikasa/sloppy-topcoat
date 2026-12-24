@@ -2423,8 +2423,8 @@
             "en": "Delete",
             "de": "Löschen"
           },
-          "en": "For admins: deletes the application after a question, or the profile at once without one. People with a deleted profile get the profile for those who have none.",
-          "de": "Für Admins: löscht die Anwendung nach einer Rückfrage, das Profil sofort und ohne. Wer ein gelöschtes Profil hatte, bekommt das Profil für Personen ohne eigenes."
+          "en": "For admins: deletes the application after a question, together with its lines in the profiles, or the profile at once without one. People with a deleted profile get the profile for those who have none.",
+          "de": "Für Admins: löscht die Anwendung nach einer Rückfrage, samt ihren Zeilen in den Profilen, das Profil sofort und ohne. Wer ein gelöschtes Profil hatte, bekommt das Profil für Personen ohne eigenes."
         },
         {
           "key": "layout.admin.newWorkspace",
@@ -2575,8 +2575,8 @@
             "en": "Take away: {{group}}",
             "de": "Wegnehmen: {{group}}"
           },
-          "en": "For admins: people with this profile do not get these tools. One exception: an application always keeps its own, such as the sheet tools in Sheets. To keep people out of it, do not offer it to them.",
-          "de": "Für Admins: Wer dieses Profil hat, bekommt diese Werkzeuge nicht. Ausnahme: Eine Anwendung behält immer ihre eigenen, etwa Sheets die für Sheets. Soll jemand sie nicht nutzen, biete ihm die Anwendung nicht an."
+          "en": "For admins: people with this profile do not get these tools, in any application.",
+          "de": "Für Admins: Wer dieses Profil hat, bekommt diese Werkzeuge nicht, in keiner Anwendung."
         }
       ]
     },

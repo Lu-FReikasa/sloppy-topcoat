@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
 from tests.test_tools import tools_node
+from tests.users import make_user
 from topcoat_hub import app_scope, tool_groups
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.models import DEV_ADMIN_ID
@@ -63,6 +64,51 @@ def test_the_built_in_applications_keep_to_what_they_need(client: TestClient) ->
     # an application that does not exist allows nothing; no application: only the grants
     assert ceiling(client, "nowhere") == app_scope.NOTHING
     assert ceiling(client, None)["groups"] is None
+
+
+def test_a_profile_decides_on_the_tools_of_every_application(
+    client: TestClient, clean_db: str
+) -> None:
+    """A group a profile takes away is away in every application, also in the one it belongs to;
+    what the profile leaves, an application keeps whatever its choice of groups says."""
+    uid, headers = make_user(clean_db, "user-b")
+    person = CurrentUser(id=str(uid), name="user-b", role="user")
+    offered = [
+        {"kind": "workspace", "key": k, "effect": "allow"}
+        for k in ("chat", "sheets", "project", "wiki")
+    ]
+
+    def profile(*denied: str) -> None:
+        lines = [{"kind": "tool", "key": k, "effect": "deny"} for k in denied]
+        r = client.put(
+            "/api/ui/profiles/default",
+            headers=AUTH,
+            json={"default": True, "grants": [*offered, *lines]},
+        )
+        assert r.status_code == 200, r.text
+
+    async def of(application: str) -> list[str]:
+        async with client.app.state.sessionmaker() as db:
+            return (await app_scope.ceiling(db, person, application))["groups"]
+
+    async def run_scope() -> dict[str, Any] | None:
+        return await client.app.state.agents._within_application(person, "sheets", None)
+
+    own = {"sheets": "sheets", "project": "project", "wiki": "wiki"}
+    profile()
+    for application, group in own.items():
+        assert group in client.portal.call(of, application)
+    assert client.portal.call(run_scope) is None  # an order to Sheets: as it was
+
+    profile(*own.values())
+    for application in (*own, "chat"):
+        assert not set(own.values()) & set(client.portal.call(of, application))
+    scope = client.portal.call(run_scope)
+    assert scope is not None and "sheets" not in scope["groups"] and "notes" in scope["groups"]
+    picker = client.get("/api/chat/tools?application=sheets", headers=headers).json()
+    assert "sheets" not in [g["key"] for g in picker["groups"]]
+    # an admin is not limited by a profile
+    assert "sheets" in ceiling(client, "sheets")["groups"]
 
 
 def test_the_picker_offers_only_what_the_application_allows(client: TestClient, connect) -> None:
