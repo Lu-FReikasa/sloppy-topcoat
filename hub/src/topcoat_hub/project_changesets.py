@@ -1225,6 +1225,9 @@ class ChangeSetStore:
             for r in results
         ]
         async with self.sm() as db:
+            # locked before the insert: the new row's foreign key takes a weaker lock on the same
+            # project, and two sets proposed at once would each wait for the other to let go of it
+            project = await get_project(db, user_id, project_id, lock=True)
             row = ProjectChangeSet(
                 id=uuid.uuid4(), user_id=user_id, application="project", project_id=project_id,
                 task_id=task_id, title=title[:200], summary=summary[:2000], operations=ops,
@@ -1233,7 +1236,6 @@ class ChangeSetStore:
             )  # fmt: skip
             db.add(row)
             await db.flush()
-            project = await get_project(db, user_id, project_id, lock=True)
             await EventLog.record(
                 db, user_id, project, "changeset.proposed", actor=actor,
                 payload={"change_set": str(row.id), "operations": len(ops), "title": row.title},
