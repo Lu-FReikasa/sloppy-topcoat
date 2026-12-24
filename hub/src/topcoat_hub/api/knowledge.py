@@ -159,6 +159,8 @@ async def get_source(
     view = source_view(source, user.uuid)
     if source.user_id == user.uuid:
         view["blocked_files"] = await store.blocked_files(source_id)
+        if source.kind == "upload":  # each can be taken out on its own (``delete_upload_file``)
+            view["upload_files"] = sorted(await store.files(source_id))
     return view
 
 

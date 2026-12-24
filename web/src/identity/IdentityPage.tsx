@@ -311,8 +311,10 @@ function AppRow({
       const paths = text
         .split(",")
         .map((x) => x.trim())
-        .filter((x) => x.startsWith("/"));
-      if (paths.length > 0) next[a.client_id] = paths;
+        .filter(Boolean)
+        // a group's path begins with "/": a name typed without it means the same group
+        .map((x) => (x.startsWith("/") ? x : `/${x}`));
+      if (paths.length > 0) next[a.client_id] = [...new Set(paths)];
       else delete next[a.client_id];
       await api.setIdentityAppGroups(next);
       setEditing(false);

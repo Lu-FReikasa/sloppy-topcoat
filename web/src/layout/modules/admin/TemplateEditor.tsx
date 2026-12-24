@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../../../api/client";
-import { ALL_GROUPS, groupLabel } from "../../groups";
+import { TOOL_GROUPS, groupLabel } from "../../groups";
 import type { UiTemplateView } from "../../types";
 
 type Body = Parameters<ApiClient["putUiTemplate"]>[1];
@@ -36,7 +36,6 @@ export function TemplateEditor({ template, modules, busy, onSave, onCancel }: Pr
   const [groups, setGroups] = useState<ReadonlySet<string>>(new Set(scope?.groups ?? []));
   const [internet, setInternet] = useState<Tri>(toTri(scope?.internet));
   const [memory, setMemory] = useState<"default" | "off">(scope?.memory === false ? "off" : "default");
-  const [role, setRole] = useState<"none" | "fast" | "deep">(template?.agent.model_role ?? "none");
 
   const toggle = (set: ReadonlySet<string>, id: string, on: boolean): ReadonlySet<string> => {
     const next = new Set(set);
@@ -56,14 +55,14 @@ export function TemplateEditor({ template, modules, busy, onSave, onCancel }: Pr
       position,
       modules: [...had, ...added].filter((id) => chosen.has(id)),
       requires_role: adminOnly ? "admin" : null,
-      // what this form does not show (tone and rules, persona, nodes) is left out: the hub keeps it
+      // what this form does not show (tone and rules, persona, nodes, model) is left out: the hub
+      // keeps it. Groups it does not offer stay as well
       agent: {
         tool_scope: {
-          groups: allGroups ? null : ALL_GROUPS.filter((g) => groups.has(g)),
+          groups: allGroups ? null : [...TOOL_GROUPS, ...[...groups].filter((g) => !TOOL_GROUPS.includes(g))].filter((g) => groups.has(g)),
           internet: fromTri(internet),
           ...(memory === "off" ? { memory: false } : { memory: null }),
         },
-        model_role: role === "none" ? null : role,
       },
     });
   };
@@ -117,7 +116,7 @@ export function TemplateEditor({ template, modules, busy, onSave, onCancel }: Pr
         </label>
         {!allGroups && (
           <div className="ws-edit-grid">
-            {ALL_GROUPS.map((g) => (
+            {TOOL_GROUPS.map((g) => (
               <label key={g} className="check">
                 <input type="checkbox" checked={groups.has(g)} onChange={(e) => setGroups(toggle(groups, g, e.target.checked))} /> {groupLabel(t, g)}
               </label>
@@ -138,14 +137,6 @@ export function TemplateEditor({ template, modules, busy, onSave, onCancel }: Pr
             <select value={memory} onChange={(e) => setMemory(e.target.value as "default" | "off")}>
               <option value="default">{t("layout.admin.useDefault")}</option>
               <option value="off">{t("layout.admin.incognito")}</option>
-            </select>
-          </label>
-          <label>
-            {t("layout.admin.modelRole")}
-            <select value={role} onChange={(e) => setRole(e.target.value as "none" | "fast" | "deep")}>
-              <option value="none">{t("layout.admin.useDefault")}</option>
-              <option value="fast">{t("layout.admin.fast")}</option>
-              <option value="deep">{t("layout.admin.deep")}</option>
             </select>
           </label>
         </div>

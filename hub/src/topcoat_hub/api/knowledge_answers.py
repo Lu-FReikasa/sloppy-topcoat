@@ -39,6 +39,7 @@ class BlockedFile(Answer):
 
 class SourceDetail(SourceOut):
     blocked_files: list[BlockedFile] | None = None
+    upload_files: list[str] | None = None
 
 
 class Uploaded(SourceOut):

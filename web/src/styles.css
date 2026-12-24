@@ -2121,6 +2121,12 @@ table.grants td.model-name {
 .knowledge .detail-head {
   flex-wrap: wrap;
 }
+/* the name of a source is the person's: one long word wraps inside its card */
+.knowledge .detail-head h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* the search of the notes: the button beside its field */
 .knowledge-ask {
   display: flex;

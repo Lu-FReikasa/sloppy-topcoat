@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type ApiClient } from "../api/client";
+import { askConfirm } from "../components/askConfirm";
 import type { HubEvents } from "../data/hubEvents";
 import { usePlugin, usePlugins } from "../data/usePlugins";
 import { useResource } from "../data/useResource";
@@ -156,6 +157,15 @@ export function PluginsPage({ api, events }: Props) {
       setConfirmRemove(null);
   }
 
+  async function rollBack(key: string, version: string): Promise<void> {
+    if (!(await askConfirm(t("plugins.confirmRollBack", { key, version }))))
+      return;
+    await run(
+      () => api.rollbackPlugin(key, version),
+      t("plugins.rolledBack", { key, version }),
+    );
+  }
+
   const feedback = (
     <>
       {note && (
@@ -291,12 +301,7 @@ export function PluginsPage({ api, events }: Props) {
           busy={busy}
           events={events}
           title={title(detail.data)}
-          onRollback={(v) =>
-            void run(
-              () => api.rollbackPlugin(detail.data!.key, v),
-              t("plugins.rolledBack", { key: detail.data!.key, version: v }),
-            )
-          }
+          onRollback={(v) => void rollBack(detail.data!.key, v)}
           lang={i18n.language}
         />
       )}

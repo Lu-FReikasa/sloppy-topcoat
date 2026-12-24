@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { TOOL_GROUPS, groupLabel } from "../../groups";
 import type { UiGrant, UiProfileView } from "../../types";
@@ -10,6 +10,9 @@ interface Props {
   onSave: (name: string, body: { description: string; default: boolean; grants: UiGrant[] }) => void;
   onCancel: () => void;
 }
+
+/** The groups a profile can take away: the tools, and the internet. */
+const GROUPS: readonly string[] = [...TOOL_GROUPS, "web"];
 
 type Choice = "none" | "allow" | "deny";
 
@@ -27,12 +30,15 @@ export function ProfileEditor({ profile, workspaces, busy, onSave, onCancel }: P
     new Set(profile?.grants.filter((g) => g.kind === "tool" && g.effect === "deny").map((g) => g.key) ?? []),
   );
 
+  const fixedHint = useId();
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const grants: UiGrant[] = [
       ...workspaces.flatMap((w): UiGrant[] => (ws[w.key] && ws[w.key] !== "none" ? [{ kind: "workspace", key: w.key, effect: ws[w.key] as "allow" | "deny" }] : [])),
-      ...TOOL_GROUPS.filter((g) => denied.has(g)).map((g): UiGrant => ({ kind: "tool", key: g, effect: "deny" })),
-      ...(denied.has("web") ? [{ kind: "tool", key: "web", effect: "deny" } as UiGrant] : []),
+      ...GROUPS.filter((g) => denied.has(g)).map((g): UiGrant => ({ kind: "tool", key: g, effect: "deny" })),
+      // a line about a group this form does not know stays
+      ...(profile?.grants ?? []).filter((g) => g.kind === "tool" && !GROUPS.includes(g.key)),
     ];
     onSave(name, { description, default: isDefault, grants });
   };
@@ -52,8 +58,21 @@ export function ProfileEditor({ profile, workspaces, busy, onSave, onCancel }: P
       </div>
       <div className="ws-edit-row">
         <label className="check">
-          <input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} /> {t("layout.admin.defaultProfile")}
+          {/* one profile is always the default: it stops being it only when another one is ticked */}
+          <input
+            type="checkbox"
+            checked={isDefault}
+            disabled={profile?.default}
+            aria-describedby={profile?.default ? fixedHint : undefined}
+            onChange={(e) => setIsDefault(e.target.checked)}
+          />{" "}
+          {t("layout.admin.defaultProfile")}
         </label>
+        {profile?.default && (
+          <span id={fixedHint} className="muted small">
+            {t("layout.admin.defaultProfileFixed")}
+          </span>
+        )}
       </div>
       <fieldset>
         <legend>{t("layout.admin.workspaceRights")}</legend>
@@ -71,7 +90,7 @@ export function ProfileEditor({ profile, workspaces, busy, onSave, onCancel }: P
       <fieldset>
         <legend>{t("layout.admin.toolRights")}</legend>
         <div className="ws-edit-grid">
-          {[...TOOL_GROUPS, "web"].map((g) => (
+          {GROUPS.map((g) => (
             <label key={g} className="check">
               <input
                 type="checkbox"

@@ -2,8 +2,9 @@
 // ui/access.py). `web` is not among them: the internet is its own switch.
 import type { Translate } from "../i18n/translate";
 
-/** Groups that exist today. */
-export const TOOL_GROUPS = [
+/** The groups that have tools, in the hub's order. A group the hub has and this list does not is
+ *  kept when a form saves, but nobody can tick it. */
+export const TOOL_GROUPS: readonly string[] = [
   "docker",
   "journal",
   "host",
@@ -16,16 +17,14 @@ export const TOOL_GROUPS = [
   "github",
   "shell",
   "workshop",
+  "trace",
+  "project",
+  "wiki",
+  "sheets",
+  "infra",
   "screen",
-] as const;
-
-/** Groups a workspace may already name although no tool exists yet (the office, music and image
- *  workspaces need them). */
-const PLANNED_GROUPS = ["docs", "mail", "image", "chords"] as const;
-
-export const ALL_GROUPS: readonly string[] = [...TOOL_GROUPS, ...PLANNED_GROUPS];
+];
 
 export function groupLabel(t: Translate, key: string): string {
-  const planned = (PLANNED_GROUPS as readonly string[]).includes(key);
-  return planned ? t(`layout.group.${key}`) : t(`scope.name.${key}`, { defaultValue: key });
+  return t(`scope.name.${key}`, { defaultValue: key });
 }
