@@ -2556,6 +2556,7 @@
     "nothingToMerge": "Nothing to take: {{into}} has it all.",
     "publish": "Publish to {{name}}",
     "confirmPublish": "Push {{branch}} of {{repo}} to {{name}}?",
+    "publishScreenRead": "Please check first: this branch holds work of a run that read your screen or a released folder, so text from there may be in it.",
     "published": "{{branch}} was published.",
     "pull": "Update from {{name}}",
     "pulled": "{{branch}} is up to date with {{name}}.",
@@ -4664,7 +4665,9 @@
   },
   "themeWorkshop": {
     "loading": "Loading the theme …",
-    "restored": "The draft of your last visit is back.",
+    "restored": "The unsaved draft of your last visit is back.",
+    "drop": "Drop the draft",
+    "confirmDrop": "Drop this draft? What is not saved in it is gone for good.",
     "notApplied": "Not applied, the theme would break: {{list}}",
     "noReply": "(no answer)",
     "savedIteration": "\"{{name}}\" is stored and filed as iteration {{n}} ({{number}}).",

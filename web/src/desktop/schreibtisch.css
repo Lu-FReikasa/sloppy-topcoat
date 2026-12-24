@@ -69,8 +69,9 @@
   --accent: #a61e1e;
   --accent-text: #fbfbf7;
   --track: rgba(27, 34, 48, 0.12);
-  --ok: #1f6d3a;
-  --warn: #8a5a00;
+  /* green and amber: 4.5:1 on the carbon slip's darker lines too */
+  --ok: #185a2f;
+  --warn: #6e4700;
   --bad: #a61e1e;
   /* the status fills are dark inks on paper: light text on them (#75) */
   --on-ok: #fbfbf7;
@@ -93,6 +94,15 @@
 .dt-look-schreibtisch .dt-program .open-chats-app,
 .dt-look-schreibtisch .dt-program .chat-origin-app {
   color: hsl(var(--pg-hue, 140) 60% 24%);
+}
+
+/* the names and chords of a sheet's parts: more ink than on the dark grounds, readable on paper */
+.dt-look-schreibtisch .dt-program .sheet-part-label {
+  color: color-mix(in srgb, var(--part) 50%, currentColor);
+}
+
+.dt-look-schreibtisch .dt-program .sheet-chord {
+  color: var(--sheet-chord, color-mix(in srgb, var(--part) 50%, currentColor));
 }
 
 /* the one in front lies flat and higher; a maximised one covers the desk */

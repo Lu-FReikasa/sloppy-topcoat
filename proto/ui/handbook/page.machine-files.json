@@ -1,0 +1,116 @@
+{
+  "view": "page.machine-files",
+  "about": {
+    "en": "Text files on your machines, such as logs and settings, to look at. You see only the folders that are saved for reading on a node; you save them on its page. A folder you released in a chat for one question does not show here. Nothing can be changed here. Files whose names point to secrets are not listed, and passwords and keys inside a file are masked.",
+    "de": "Textdateien auf deinen Rechnern, zum Beispiel Logs und Einstellungen, zum Ansehen. Du siehst nur die Ordner, die auf einem Node zum Lesen gespeichert sind; speichern kannst du sie auf seiner Seite. Ein Ordner, den du im Chat für eine einzelne Frage freigegeben hast, erscheint hier nicht. Ändern lässt sich hier nichts. Dateien, deren Name auf Geheimnisse hindeutet, stehen nicht in der Liste, und Passwörter und Schlüssel in einer Datei sind verdeckt."
+  },
+  "picture": {
+    "name": "file",
+    "shows": {
+      "en": "A folder saved for reading, with an open log file.",
+      "de": "Ein zum Lesen gespeicherter Ordner mit einer geöffneten Logdatei."
+    }
+  },
+  "groups": [
+    {
+      "title": {
+        "en": "Finding a file",
+        "de": "Eine Datei finden"
+      },
+      "controls": [
+        {
+          "key": "machineFiles.node",
+          "label": {
+            "en": "Machine",
+            "de": "Rechner"
+          },
+          "en": "The machine whose files you see. The choice is there only when folders are saved for reading on more than one.",
+          "de": "Der Rechner, dessen Dateien du siehst. Die Auswahl gibt es nur, wenn auf mehr als einem Ordner zum Lesen gespeichert sind."
+        },
+        {
+          "key": "settingsApp.section.approvals",
+          "label": {
+            "en": "Approvals",
+            "de": "Freigaben"
+          },
+          "en": "Opens the settings page \"Approvals\": the folders agents may read on each node, the folders you released for one question, and what is never read.",
+          "de": "Öffnet die Einstellungsseite „Freigaben“: die Ordner, die Agenten auf jedem Node lesen dürfen, die Ordner, die du für eine einzelne Frage freigegeben hast, und was nie gelesen wird."
+        },
+        {
+          "key": "machineFiles.unavailable",
+          "label": {
+            "en": "not available now",
+            "de": "gerade nicht erreichbar"
+          },
+          "en": "This folder is saved for reading, but the node cannot get to it now: it is gone, or the account of the node has no access.",
+          "de": "Dieser Ordner ist zum Lesen gespeichert, aber der Node kommt gerade nicht an ihn heran: Es gibt ihn nicht mehr, oder dem Konto des Nodes fehlt der Zugriff."
+        },
+        {
+          "key": "machineFiles.search",
+          "label": {
+            "en": "Search this folder",
+            "de": "Ordner durchsuchen"
+          },
+          "en": "Looks for a text inside the files of the open folder, not in their names and not in subfolders. Enter starts it; at most 20 places are shown, those in the file changed last at the top.",
+          "de": "Sucht einen Text in den Dateien des offenen Ordners, nicht in ihren Namen und nicht in Unterordnern. Enter startet die Suche; gezeigt werden höchstens 20 Stellen, oben die aus der zuletzt geänderten Datei."
+        },
+        {
+          "key": "machineFiles.moreEntries",
+          "label": {
+            "en": "More entries",
+            "de": "Weitere Einträge"
+          },
+          "en": "Shows the next entries of a large folder, up to 500 at a time.",
+          "de": "Zeigt die nächsten Einträge eines großen Ordners, bis zu 500 auf einmal."
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Reading a file",
+        "de": "Eine Datei lesen"
+      },
+      "controls": [
+        {
+          "key": "files.copyPath",
+          "label": {
+            "en": "Copy path",
+            "de": "Pfad kopieren"
+          },
+          "en": "Copies the full path of the open file, as it is on its machine.",
+          "de": "Kopiert den vollständigen Pfad der offenen Datei, so wie er auf ihrem Rechner lautet."
+        },
+        {
+          "key": "machineFiles.readOn",
+          "label": {
+            "en": "Read on",
+            "de": "Weiterlesen"
+          },
+          "en": "Adds the next part of a long file below. A file opens with its first part, or from the place of a search hit on.",
+          "de": "Hängt den nächsten Teil einer langen Datei unten an. Eine Datei öffnet sich mit ihrem ersten Teil oder ab der Stelle eines Suchtreffers."
+        },
+        {
+          "key": "machineFiles.suggestionCopy",
+          "label": {
+            "en": "Copy the suggested lines",
+            "de": "Vorgeschlagene Zeilen kopieren"
+          },
+          "en": "Copies the lines the assistant suggests for this file. Topcoat changes nothing: you put them in with your own editor on the machine.",
+          "de": "Kopiert die Zeilen, die der Assistent für diese Datei vorschlägt. Topcoat ändert nichts: Du setzt sie mit deinem eigenen Editor auf dem Rechner ein."
+        },
+        {
+          "key": "machineFiles.suggestionClose",
+          "label": {
+            "en": "Hide the suggestion",
+            "de": "Vorschlag ausblenden"
+          },
+          "en": "Hides the suggestion beside the file. The file stays open.",
+          "de": "Blendet den Vorschlag neben der Datei aus. Die Datei bleibt offen."
+        }
+      ]
+    }
+  ],
+  "left_out": {
+    "machineFiles.backToFolder": "obvious"
+  }
+}

@@ -124,7 +124,7 @@ the next update fails on tables that exist already.
 
 ## Backups
 
-`deploy/backup-hub.sh` writes the database (`pg_dump -Fc`, checked with `pg_restore --list`) and
+`deploy/backup-hub.sh` writes the database (`pg_dump -Fc`, read back to its end) and
 the TLS volume (the hub CA and the key of the secret box) into the backup directory, mode 600, and
 prunes by a rule: the newest 14 nightly files of each kind and the newest 5 dumps that
 `update-hub.sh` writes before an update. Without the TLS volume a restored database cannot decrypt

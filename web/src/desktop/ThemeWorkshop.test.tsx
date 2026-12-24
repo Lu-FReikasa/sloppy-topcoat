@@ -158,3 +158,147 @@ describe("the workshop's contrast button", () => {
     expect(screen.queryByRole("button", { name: "Helle Flächen angleichen" })).toBeNull();
   });
 });
+
+describe("the draft the browser keeps", () => {
+  const NEW = "topcoat.workshop.new";
+  const EMPTY: ThemeManifest = { ...START, key: "werkstatt-1", name: "Neues Theme", css: "" };
+  const draftOf = (theme: ThemeManifest) => JSON.stringify({ theme, lines: [], steps: [] });
+  const nameField = async () => (await screen.findByLabelText("Name des Themes")) as HTMLInputElement;
+
+  function open(props: { themeKey?: string; task?: string; base?: string } = {}, extra: Partial<Record<string, unknown>> = {}) {
+    const api = {
+      workshopStart: vi.fn().mockResolvedValue({ theme: props.themeKey ? START : EMPTY, lint: [], from: null }),
+      workshopSave: vi.fn().mockResolvedValue({ key: "x", stored: true, result: null, iteration: null }),
+      uiThemes: vi.fn().mockResolvedValue([]),
+      ...extra,
+    };
+    const view = render(<ThemeWorkshop api={api as unknown as ApiClient} {...props} />);
+    return { api, close: view.unmount };
+  }
+
+  it("a new theme starts empty again after the last one was saved", async () => {
+    const first = open();
+    fireEvent.change(await nameField(), { target: { value: "Erstes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Theme speichern" }));
+    await screen.findByText(/„Erstes“ ist gespeichert/);
+    expect(window.localStorage.getItem(NEW)).toBeNull();
+    first.close();
+
+    const next: ThemeManifest = { ...EMPTY, key: "werkstatt-2" };
+    open({}, { workshopStart: vi.fn().mockResolvedValue({ theme: next, lint: [], from: null }) });
+    expect((await nameField()).value).toBe("Neues Theme");
+    expect(screen.getByText("werkstatt-2")).toBeTruthy();
+  });
+
+  it("keeps what was changed after the save with the saved theme, not with the next new one", async () => {
+    const first = open();
+    fireEvent.change(await nameField(), { target: { value: "Erstes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Theme speichern" }));
+    await screen.findByText(/„Erstes“ ist gespeichert/);
+    fireEvent.change(await nameField(), { target: { value: "Erstes, heller" } });
+    first.close();
+
+    const next = open();
+    expect((await nameField()).value).toBe("Neues Theme");
+    next.close();
+    open({ themeKey: EMPTY.key });
+    expect((await nameField()).value).toBe("Erstes, heller");
+  });
+
+  it("keeps a change made while the save was running", async () => {
+    let stored: (v: unknown) => void = () => undefined;
+    const { close } = open({}, { workshopSave: vi.fn(() => new Promise((ok) => (stored = ok))) });
+    fireEvent.change(await nameField(), { target: { value: "Erstes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Theme speichern" }));
+    fireEvent.change(await nameField(), { target: { value: "Erstes, heller" } });
+    stored({ key: EMPTY.key, stored: true, result: null, iteration: null });
+    await screen.findByText(/ist gespeichert/);
+    close();
+    open({ themeKey: EMPTY.key });
+    expect((await nameField()).value).toBe("Erstes, heller");
+  });
+
+  it("keeps such a change also when the workshop was left before the save was done", async () => {
+    let stored: (v: unknown) => void = () => undefined;
+    const { close } = open({}, { workshopSave: vi.fn(() => new Promise((ok) => (stored = ok))) });
+    fireEvent.change(await nameField(), { target: { value: "Erstes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Theme speichern" }));
+    fireEvent.change(await nameField(), { target: { value: "Erstes, heller" } });
+    close();
+    stored({ key: EMPTY.key, stored: true, result: null, iteration: null });
+    await waitFor(() => expect(window.localStorage.getItem(NEW)).toBeNull());
+    open({ themeKey: EMPTY.key });
+    expect((await nameField()).value).toBe("Erstes, heller");
+  });
+
+  it("a save leaves the draft of another new theme alone that a second window keeps by now", async () => {
+    const { close } = open();
+    fireEvent.change(await nameField(), { target: { value: "Erstes" } });
+    window.localStorage.setItem(NEW, draftOf({ ...EMPTY, key: "werkstatt-2", name: "Zweites" }));
+    fireEvent.click(screen.getByRole("button", { name: "Theme speichern" }));
+    await screen.findByText(/„Erstes“ ist gespeichert/);
+    close();
+    open();
+    expect((await nameField()).value).toBe("Zweites");
+  });
+
+  it("keeps the draft when the save fails", async () => {
+    const { close } = open({}, { workshopSave: vi.fn().mockRejectedValue(new Error("nope")) });
+    fireEvent.change(await nameField(), { target: { value: "Erstes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Theme speichern" }));
+    await screen.findByRole("alert");
+    close();
+    open();
+    expect((await nameField()).value).toBe("Erstes");
+  });
+
+  it("looking at a stored theme leaves no draft: the next look shows what is stored", async () => {
+    const first = open({ themeKey: "wire" });
+    expect((await nameField()).value).toBe("Wire");
+    first.close();
+    expect(window.localStorage.length).toBe(0);
+    const changed = { ...START, name: "Wire 2" };
+    open({ themeKey: "wire" }, { workshopStart: vi.fn().mockResolvedValue({ theme: changed, lint: [], from: "wire" }) });
+    expect((await nameField()).value).toBe("Wire 2");
+  });
+
+  it("a kept draft of a theme that is stored meanwhile is not taken for a new one", async () => {
+    // what an earlier version left behind after a save
+    window.localStorage.setItem(NEW, draftOf({ ...EMPTY, key: "wire", name: "Wire" }));
+    const first = open({}, { uiThemes: vi.fn().mockResolvedValue([START]) });
+    expect((await nameField()).value).toBe("Neues Theme");
+    expect(window.localStorage.getItem(NEW)).toBeNull();
+    first.close();
+    // nothing is thrown away: it waits with its theme
+    expect(window.localStorage.getItem("topcoat.workshop.wire")).toContain('"Wire"');
+  });
+
+  it("brings an unsaved draft back, also when the hub cannot say which themes are stored", async () => {
+    window.localStorage.setItem(NEW, draftOf({ ...EMPTY, name: "Halb fertig" }));
+    open({}, { uiThemes: vi.fn().mockRejectedValue(new Error("offline")) });
+    expect((await nameField()).value).toBe("Halb fertig");
+    expect(screen.getByText(/Entwurf deines letzten Besuchs/)).toBeTruthy();
+  });
+
+  it("drops a kept draft after a question and shows the stored theme", async () => {
+    const own = "topcoat.workshop.wire";
+    window.localStorage.setItem(own, draftOf({ ...START, name: "Alt" }));
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      open({ themeKey: "wire" });
+      expect((await nameField()).value).toBe("Alt");
+      fireEvent.click(screen.getByRole("button", { name: "Entwurf verwerfen" }));
+      await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+      expect((await nameField()).value).toBe("Alt");
+
+      ask.mockReturnValue(true);
+      fireEvent.click(screen.getByRole("button", { name: "Entwurf verwerfen" }));
+      await waitFor(async () => expect((await nameField()).value).toBe("Wire"));
+      expect(window.localStorage.getItem(own)).toBeNull();
+      expect(document.activeElement).toBe(await nameField());
+      expect(screen.queryByRole("button", { name: "Entwurf verwerfen" })).toBeNull();
+    } finally {
+      ask.mockRestore();
+    }
+  });
+});

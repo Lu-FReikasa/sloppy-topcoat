@@ -292,7 +292,7 @@ details[open] > summary::marker { content: "- "; }
 .card { ${frame("var(--border)", "var(--surface)", 6)} border: 0; }
 .dt-me-menu { ${frame("var(--border)", "var(--surface)", 6)} border: 0; box-shadow: none; padding: 1.1rem; }
 .dt-palette { ${frame("var(--accent)", "var(--surface)", 6)} border: 0; box-shadow: none; padding: 14px 12px; animation: ascii-print 0.16s steps(8); }
-.dt-palette input { border-bottom: 1px dashed var(--border); caret-color: var(--accent); }
+.dt-palette input { border-bottom: 1px dashed var(--muted); caret-color: var(--accent); }
 .dt-palette li::before { content: "  " / ""; white-space: pre; }
 .dt-palette li.dt-pal-current::before { content: "> " / ""; }
 @media (max-width: 759px) { .dt-taskbar button, .dt-titlebar-buttons button { height: auto; min-height: 40px; min-width: 40px; } .dt-titlebar { height: auto; min-height: 40px; } .dt-program { background: var(--bg); padding: 0; } }
@@ -349,7 +349,7 @@ ${CLIPPER}::after {
 .clipper-comic::after { content: none; }
 .clipper-comic::before { content: "--" / ""; right: -2ch; background: none; width: auto; height: auto; color: var(--accent); }
 .clipper-comic { overflow: visible; }
-.clipper-mini-ask textarea { background: var(--bg); color: var(--text); border: 1px dashed var(--border); }
+.clipper-mini-ask textarea { background: var(--bg); color: var(--text); border: 1px dashed var(--muted); }
 .clipper-mini-ask button { background: var(--bg); color: var(--accent); border: 0; }
 
 /* the voice page: the Talk key in a box, bars of characters beside it */

@@ -55,12 +55,13 @@ const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: Shadow
     const api = { releaseProjectOrder: vi.fn(async () => ({})) };
     const node = {
       ...task,
-      message: { type: "project.order", state: "awaiting_click", payload: { repo: "acme/app", branch: "topcoat/x" } },
+      message: { type: "project.order", state: "awaiting_click", payload: { repo: "acme/app", branch: "topcoat/x", spec: { goal: "Page the list" } } },
     } as unknown as ProjectNode;
     return {
       ui: <MessageBlock api={api as unknown as ApiClient} node={node} onChanged={noop} onError={noop} />,
-      words: "Not covered: other branches",
+      words: "Page the list",
       click: (r) => {
+        expect(r.textContent).toContain("Not covered: other branches");
         fireEvent.click(r.querySelector("input[type=checkbox]")!);
         fireEvent.click(button(r, "Release and give the mandate"));
       },

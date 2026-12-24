@@ -225,7 +225,7 @@ func (a *Agent) runCapability(ctx context.Context, args map[string]json.RawMessa
 	start := a.opts.Now()
 	raw, panicked, err := invokeGuarded(cctx, c, input)
 	took := a.opts.Now().Sub(start)
-	log := a.log.With("capability", name, "input", string(input), "ms", took.Milliseconds())
+	log := a.log.With("capability", name, "input", loggedInput(name, input), "ms", took.Milliseconds())
 	if err != nil {
 		var ie *tools.InputError
 		var pe *tools.PrivateDataError
@@ -294,3 +294,18 @@ func outputLimit(info capability.Info) int {
 
 // defaultOutputLimit is the output limit of a capability that sets none.
 const defaultOutputLimit = tools.HardMaxOutputBytes + 4096
+
+// maxLoggedInput is how much of a capability's input the node's log keeps.
+const maxLoggedInput = 2000
+
+// loggedInput is what the log says about an input: its text, cut to a bounded length. Of an input
+// that carries media it is only the size (D127).
+func loggedInput(name string, input json.RawMessage) string {
+	if strings.HasPrefix(name, "voice.") {
+		return fmt.Sprintf("(%d bytes)", len(input))
+	}
+	if len(input) > maxLoggedInput {
+		return fmt.Sprintf("%s… (%d bytes)", strings.ToValidUTF8(string(input[:maxLoggedInput]), ""), len(input))
+	}
+	return string(input)
+}

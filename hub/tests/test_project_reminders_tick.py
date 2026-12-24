@@ -416,6 +416,28 @@ async def test_the_digest_follows_the_akten_of_its_tasks(
     assert await digest() == ("5 overdue tasks", told)
 
 
+async def test_a_digest_that_does_not_name_its_tasks_is_settled(client) -> None:  # type: ignore[no-untyped-def]
+    sm = client.app.state.sessionmaker
+    other, _ = make_user(TEST_DB_URL, f"digest-{uuid.uuid4().hex[:6]}")
+    for who in (DEV_ADMIN_ID, other):
+        async with sm() as db:
+            db.add(
+                InboxItem(
+                    user_id=who, kind=KIND_DIGEST, application="project",
+                    source_type="project_digest", source_ref="2026-10-28",
+                    title="1 overdue task", summary="Garden T1: Water (due 2026-10-27)",
+                    ref={"module": "page.project"},
+                )
+            )  # fmt: skip
+            await db.commit()
+    assert await inbox.sync(sm, DEV_ADMIN_ID)
+    [mine] = await items(client, DEV_ADMIN_ID, KIND_DIGEST)
+    assert mine.read_at is not None and mine.resolved_at is not None
+    assert not await inbox.sync(sm, DEV_ADMIN_ID)
+    [theirs] = await items(client, other, KIND_DIGEST)
+    assert theirs.read_at is None  # another person's is not looked at
+
+
 async def test_no_digest_without_overdue_work_without_an_hour_or_inside_quiet_hours(
     client, store: ProjectStore, tick: ReminderTick, fake: Clock
 ) -> None:

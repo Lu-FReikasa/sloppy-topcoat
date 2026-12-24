@@ -13,7 +13,9 @@ FAKE_DOCKER = """#!/usr/bin/env bash
 echo "$*" >> "$FAKE_LOG"
 case "$*" in
   *pg_dump*) echo "FAKE-DUMP" ;;
-  *pg_restore*) cat > /dev/null; [ -z "${FAKE_BAD_DUMP:-}" ] ;;
+  *"pg_restore --list"*) cat > /dev/null; [ -z "${FAKE_BAD_DUMP:-}" ] ;;
+  # only reading the dump to its end finds one that was cut off
+  *"pg_restore -f /dev/null"*) cat > /dev/null; [ -z "${FAKE_BAD_DUMP:-}${FAKE_CUT_DUMP:-}" ] ;;
   *"select count(*)"*) echo 5 ;;
   *"update memory_items"*) printf '1\n1\n' ;;
   *psql*) echo "fake rows" ;;
@@ -73,8 +75,11 @@ def test_the_notes_are_deleted_only_after_a_dump_that_reads_back(box: dict[str, 
     assert "notes marked deleted" in done.stdout
 
 
-def test_a_dump_that_does_not_read_back_stops_before_any_change(box: dict[str, Path]) -> None:
-    done = run(box, FAKE_BAD_DUMP="1")
+@pytest.mark.parametrize("fault", ["FAKE_BAD_DUMP", "FAKE_CUT_DUMP"])
+def test_a_dump_that_does_not_read_back_stops_before_any_change(
+    box: dict[str, Path], fault: str
+) -> None:
+    done = run(box, **{fault: "1"})
     assert done.returncode == 3
     assert "update memory_items" not in calls(box)
 
