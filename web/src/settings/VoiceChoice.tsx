@@ -6,7 +6,7 @@ import type { VoiceDeps } from "../voice/controller";
 import { realDeps, VoiceDepsContext } from "../voice/usePushToTalk";
 
 /** Which of the nodes' voices speaks to this person. A choice counts at once (from the next spoken
- *  answer on), and "Listen" says one sentence in the voice that would speak now. */
+ *  answer on), and "Listen" says one sentence in the voice chosen here, also when a persona has one of its own. */
 export function VoiceChoice({ api }: { api: ApiClient }) {
   const { t, i18n } = useTranslation();
   const makeDeps = useContext(VoiceDepsContext) ?? realDeps;
@@ -20,10 +20,9 @@ export function VoiceChoice({ api }: { api: ApiClient }) {
   useEffect(() => {
     let live = true;
     const read = async () => {
-      const [nodes, prefs] = await Promise.allSettled([api.listNodes(), api.uiPrefs()]);
+      const [names, prefs] = await Promise.allSettled([api.voiceNames(), api.uiPrefs()]);
       if (!live) return;
-      if (nodes.status === "fulfilled")
-        setVoices([...new Set(nodes.value.flatMap((n) => n.voice?.speak?.voices ?? []))].sort());
+      if (names.status === "fulfilled") setVoices(names.value);
       setChosen(prefs.status === "fulfilled" ? (prefs.value.voice ?? "") : "");
     };
     void read();
@@ -55,7 +54,8 @@ export function VoiceChoice({ api }: { api: ApiClient }) {
     run("speaking", async () => {
       const { link, player } = (deps.current ??= makeDeps(api));
       const plays: Promise<void>[] = [];
-      await link.speak(t("voiceChoice.sample"), {}, (wav) => plays.push(player.play(wav))).done;
+      const voice = chosen ?? "";
+      await link.speak(t("voiceChoice.sample"), { voice }, (wav) => plays.push(player.play(wav))).done;
       await Promise.all(plays);
     });
 

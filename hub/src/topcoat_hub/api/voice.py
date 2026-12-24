@@ -34,6 +34,7 @@ from topcoat_hub.voice import (
     MAX_RATE,
     MAX_SPEAK_CHARS,
     MIN_RATE,
+    VOICE_NAME,
     VoiceError,
     VoiceService,
     pieces,
@@ -80,6 +81,7 @@ class _Speech:
     id: str
     text: str
     conversation_id: uuid.UUID | None
+    voice: str | None = None  # the voice asked for; "" = the node's own; None = as chosen
 
 
 class VoiceSession:
@@ -294,9 +296,14 @@ class VoiceSession:
                 conversation_id = uuid.UUID(str(conv))
             except ValueError:
                 return await self.error(rid, "invalid_input", "conversation_id is not an id")
+        voice = msg.get("voice")
+        if voice is not None and not (
+            isinstance(voice, str) and (not voice or VOICE_NAME.match(voice))
+        ):
+            return await self.error(rid, "invalid_input", "voice is not the name of a voice")
         if len(self.queue) >= MAX_QUEUED:
             return await self.error(rid, "busy", "too much is waiting to be spoken")
-        self.queue.append(_Speech(rid, text, conversation_id))
+        self.queue.append(_Speech(rid, text, conversation_id, voice))
         self.wake.set()
 
     async def _cancel(self, rid: str | None) -> None:
@@ -474,7 +481,9 @@ class VoiceSession:
     async def _say(self, speech: _Speech) -> None:
         # read per answer, not once per socket: a persona or voice changed while the chat is open
         # speaks from the next answer on, without a reconnect (#619); one small query per answer
-        voice = await self.service.voice_of(self.caller.user_id, speech.conversation_id)
+        voice = speech.voice
+        if voice is None:
+            voice = await self.service.voice_of(self.caller.user_id, speech.conversation_id)
         parts = pieces(speech.text)
         for seq, part in enumerate(parts):
             audio = await self.service.speak(self.caller, part, voice)
@@ -501,6 +510,14 @@ async def status(
     service: VoiceService = services(request).voice
     can = await service.available(Caller.of(user))
     return {**can.view(), "asleep": can.asleep}
+
+
+@router.get("/api/voice/names")
+async def names(request: Request, _user: CurrentUser = Depends(api_user)) -> list[str]:
+    """The names of the voices the nodes speak with, to pick one from: for everybody, and nothing
+    else of a node (the list of nodes is an admin's)."""
+    service: VoiceService = services(request).voice
+    return await service.names()
 
 
 async def _sign_in_token(ws: WebSocket) -> tuple[str | None, int]:

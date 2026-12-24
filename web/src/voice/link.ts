@@ -39,6 +39,8 @@ export interface Speech {
 }
 
 export interface SpeakOptions {
+  /** This voice, whatever the persona says ("" = the node's own): to hear a voice before choosing. */
+  voice?: string;
   conversationId?: string;
   incognito?: boolean;
 }
@@ -372,6 +374,7 @@ export class WsVoiceLink implements VoiceLink {
       id,
       text,
       ...(opts.conversationId ? { conversation_id: opts.conversationId } : {}),
+      ...(opts.voice !== undefined ? { voice: opts.voice } : {}),
       incognito: opts.incognito === true,
     });
     return { id, done, cancel: () => this.post({ type: "cancel", id }) };
