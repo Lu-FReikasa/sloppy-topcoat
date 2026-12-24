@@ -1641,6 +1641,8 @@ func TestTheExpertCacheFitsWhatTheCardHasLeft(t *testing.T) {
 		{"an empty card", 0, 2800, "--port 1 --moe-cache-mib 4000 --no-host"},
 		{"another model beside it", 1000, 2800, "--port 1 --moe-cache-mib 3688 --no-host"},
 		{"no room at all", 5000, 2800, "--port 1 --no-host"},
+		{"the smallest cache worth having", 4176, 2800, "--port 1 --moe-cache-mib 512 --no-host"},
+		{"a rest too small to be a cache", 4177, 2800, "--port 1 --no-host"},
 		{"never loaded yet", 1000, 0, "--port 1 --moe-cache-mib 4000 --no-host"},
 	} {
 		l, _ := newTestServer(t, "vulkan", &fakeStarter{}, func(o *LlamaServerOptions) {
@@ -1654,5 +1656,61 @@ func TestTheExpertCacheFitsWhatTheCardHasLeft(t *testing.T) {
 	}
 	if args[3] != "4000" {
 		t.Error("the caller's arguments were changed")
+	}
+}
+
+// Loads through the runner: the model's own need is read from the log of its last load, which does
+// not count the expert cache, and a rest of the card too small for a cache never reaches
+// llama-server, which would end instead of loading without one.
+func TestALoadBesideAnotherModelNeverAsksForATinyExpertCache(t *testing.T) {
+	const tooSmall = "MoE cache is too small to hold the experts of one token"
+	const loadLog = "load_tensors:        CUDA0 model buffer size =  2500.00 MiB\n" +
+		"llama_kv_cache:      CUDA0 KV buffer size =   200.00 MiB\n" +
+		"sched_reserve:      CUDA0 compute buffer size =   100.00 MiB\n" +
+		"llama_moe_cache:      CUDA0 MoE cache size =  4000.00 MiB for 20000.00 MiB of host experts\n"
+	for _, c := range []struct {
+		name   string
+		log    string
+		during int64 // on the card once the first load has started
+		used   int64 // on the card at the second load
+		want   string
+	}{
+		{"an empty card", loadLog, 6800, 0, "4000"},
+		{"some room", loadLog, 6800, 2000, "2688"},
+		{"hardly any room", loadLog, 6800, 4600, ""},
+		{"no figure in the log: the measured use holds the cache too", "", 6800, 0, "4000"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			moe := 99
+			card := gpuList{{Index: 0, Vendor: "nvidia", VRAMTotalMB: 8000}}
+			fs := &fakeStarter{log: c.log, onStart: func() { card[0].VRAMUsedMB = c.during }, failWhen: func(args []string) string {
+				if v, ok := argOf(args, "--moe-cache-mib"); ok {
+					if mb, _ := strconv.Atoi(v); mb < 200 {
+						return tooSmall
+					}
+				}
+				return ""
+			}}
+			l, data := newTestServer(t, "vulkan", fs, func(o *LlamaServerOptions) {
+				o.GPU = card
+				o.ModelBackends = map[string]ModelBackend{"m": {NCPUMoe: &moe, MoECacheMiB: 4000}}
+			})
+			sparseModel(t, filepath.Join(data, "models"), "m.gguf", 1<<20)
+			ctx := context.Background()
+			if _, err := l.Load(ctx, "m", LoadOptions{ContextLength: 4096}); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.Unload(ctx, "m"); err != nil {
+				t.Fatal(err)
+			}
+			card[0].VRAMUsedMB = c.used
+			fs.onStart = nil
+			if _, err := l.Load(ctx, "m", LoadOptions{ContextLength: 4096}); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := argOf(fs.started[len(fs.started)-1].args, "--moe-cache-mib"); got != c.want {
+				t.Errorf("the second load asks for a cache of %q, want %q", got, c.want)
+			}
+		})
 	}
 }
