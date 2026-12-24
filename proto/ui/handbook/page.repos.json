@@ -149,8 +149,8 @@
             "en": "Test command",
             "de": "Testbefehl"
           },
-          "en": "The command the tests run with. With \"None\" no tests can run. A clone takes it over from the external repository. You can change it at any time; it counts from the next test run.",
-          "de": "Der Befehl, mit dem die Tests laufen. Bei „Keiner“ gibt es keine Tests. Ein Klon übernimmt ihn vom externen Repository. Du kannst ihn jederzeit ändern; er gilt ab dem nächsten Testlauf."
+          "en": "The command the tests run with. With \"None\" no tests can run. A clone starts with that of the external repository; after that, each has its own. A change counts from the next test run.",
+          "de": "Der Befehl, mit dem die Tests laufen. Bei „Keiner“ gibt es keine Tests. Ein Klon beginnt mit dem des externen Repositorys, danach hat jedes seinen eigenen. Eine Änderung gilt ab dem nächsten Testlauf."
         },
         {
           "key": "repos.title",

@@ -101,8 +101,9 @@ export function DevWorkshop({ api, nodes }: Props) {
       : node;
     return { repo: r, worked, nodeId: at?.connected ? at.id : null };
   });
-  // the choice is only there while it decides something
-  const choosing = repos === null || cards.some((c) => !c.worked.node_id);
+  // the choice is only there while it decides something (not before the list is here, or it would
+  // show for a moment and vanish)
+  const choosing = cards.some((c) => !c.worked.node_id);
 
   return (
     <section className="dev-workshop">
