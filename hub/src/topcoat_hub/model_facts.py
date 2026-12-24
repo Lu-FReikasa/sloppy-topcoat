@@ -115,13 +115,16 @@ def capabilities(proofs: Mapping[str, Mapping[str, Any]], model: str) -> dict[st
 
 _SIZE = re.compile(r"(?<![a-z0-9])(\d+(?:\.\d+)?)b(?:-a(\d+(?:\.\d+)?)b)?(?![a-z0-9])", re.I)
 _QUANT = re.compile(
-    r"(?<![a-z0-9])((?:ud-)?(?:iq\d_[a-z]+|q\d_k_[a-z]+(?:_[a-z]+)?|q\d_k|q\d_\d|q\d_k_xl|"
-    r"mxfp4|fp16|bf16|f16|q8_0))(?![a-z0-9])",
+    r"(?<![a-z0-9])((?:ud-)?(?:iq\d_[a-z]+|q\d_k_[a-z]+(?:_[a-z]+)?|q\d_k|q\d_\d(?:_\d_\d)?|"
+    r"q\d_k_xl|tq\d_\d|mxfp4(?:_moe)?|fp16|bf16|f16|f32|q8_0))(?![a-z0-9])",
     re.I,
 )
-# the same quantisation as a part of a file name, with what separates it from the rest; ``QAT`` says
-# how the quantised file was trained and goes with it
-_QUANT_PART = re.compile(rf"[-_.](?:qat[-_.])?{_QUANT.pattern}", re.I)
+# the same quantisation as a part of a file name, with what separates it from the rest. Words that
+# say how the file was quantised go with it: ``QAT``, ``i1`` and ``imat`` (an importance matrix).
+# A row stores the family's name: a later change here leaves the stored names as they are
+_QUANT_PART = re.compile(
+    rf"[-_.](?:qat[-_.])?(?:i1[-_.])?{_QUANT.pattern}(?:[-_.]imat(?:rix)?(?![a-z0-9]))?", re.I
+)
 _MOE_ARCH = ("moe", "gpt-oss", "mixtral", "deepseek2")
 
 
