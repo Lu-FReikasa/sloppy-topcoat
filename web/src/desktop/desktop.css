@@ -580,7 +580,7 @@
   font-size: 1.05rem;
   padding: 0.7rem 0.9rem;
   border: 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid color-mix(in srgb, var(--muted) 80%, transparent);
   border-radius: 0;
   background: var(--bg);
 }
