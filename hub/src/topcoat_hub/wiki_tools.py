@@ -5,13 +5,13 @@ through a person's click on a project's document, ``wiki_store.py``).
 The assistants of Projekte (``project``), Verwaltung (``admin``), Entwicklung (``dev``, 2026-11-17:
 its task runs survey the code the wiki describes), Research (``research``, 2026-11-18) and, since
 the maintainer's word of 2026-11-12, Chat (``chat``: Clipper at the Wiki window talks in Chat) may
-use them. Two gates hold that: the tool group ``wiki`` is in the ceiling of those programs only
-(ui/seeds.py, migrations ``wk03``/``wk05``/``wk06``/``wk07``), and the tools themselves refuse
-every other application, so a run without a ceiling does not reach the wiki
-either. The pages are not in the knowledge base, so ``knowledge.*``
-does not reach them. ``wiki.list`` takes a ``query`` instead (#618): the pages whose title or text
-holds its words, best first, each with the lines around the first hit, so "what does the wiki say
-about X" is one look instead of a list of every page and a guess.
+use them, and so may an application an admin made. Two gates hold that: the tool group ``wiki``
+has to be in the ceiling of the application (ui/seeds.py, migrations
+``wk03``/``wk05``/``wk06``/``wk07``), and the tools themselves refuse a run of no application. The
+pages are not in the knowledge base, so ``knowledge.*`` does not reach them. ``wiki.list`` takes a
+``query`` instead (#618): the pages whose title or text holds its words, best first, each with the
+lines around the first hit, so "what does the wiki say about X" is one look instead of a list of
+every page and a guess.
 """
 
 import math
@@ -31,7 +31,7 @@ WIKI_NODE_ID = uuid.UUID("00000000-0000-4000-8000-00000000a1c1")
 WIKI_NODE = "wiki"
 LIST_CAPABILITY = "wiki.list"
 READ_CAPABILITY = "wiki.read"
-APPLICATIONS = applications.keys()  # every application's assistant has the wiki
+APPLICATIONS = applications.keys()  # the built-in ones; one an admin made has it too (``reads``)
 
 LIST_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -132,9 +132,9 @@ def rarities(words: list[str], docs: list[str]) -> dict[str, float]:
 
 def reads(application: str | None) -> bool:
     """Does the assistant of this application have the wiki? Every one does, also one an admin
-    made. Whether it may use it is a matter of its tool groups (``app_scope.ceiling``)."""
-    built_in = applications.keys()
-    return application in APPLICATIONS or (bool(application) and application not in built_in)
+    made; a run of no application has not. Whether it may use it is a matter of its tool groups
+    (``app_scope.ceiling``)."""
+    return bool(application)
 
 
 def tools() -> list[dict[str, Any]]:

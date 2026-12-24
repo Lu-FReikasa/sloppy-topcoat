@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { toActionError } from "../errors";
-import { formatDateTime } from "../format";
+import { formatDateMinute, formatDateTime } from "../format";
 import type { Translate } from "../i18n/translate";
 import type { CareChange, CareSettings, MemoryCareOverview, MemoryRun } from "../types";
 
@@ -97,7 +97,7 @@ function reasonOf(c: CareChange, t: Translate, locale: string): string {
   const why = c.why;
   switch (why?.code) {
     case "expired":
-      return t("memory.care.why.expired", { at: formatDateTime(why.at, locale) ?? "–" });
+      return t("memory.care.why.expired", { at: formatDateMinute(why.at, locale) ?? "–" });
     case "unused":
       return t("memory.care.why.unused", { useful: pct(why.useful), reliable: pct(why.reliable), days: why.days });
     case "unconfirmed":

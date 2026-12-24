@@ -6,6 +6,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
+from tests.test_plugin_registry import research_version
 from tests.test_tools import tools_node
 from topcoat_hub import app_scope, tool_groups
 from topcoat_hub.auth import CurrentUser
@@ -131,3 +132,18 @@ def test_a_copy_keeps_the_own_tools_of_the_application(client: TestClient) -> No
         )
         assert r.status_code == 201, r.text
         assert own in ceiling(client, f"{key}-2")["groups"]
+
+
+def test_a_copy_never_has_more_tools_than_the_application(client: TestClient) -> None:
+    """Also when the plug-in of the application narrowed it (D105)."""
+    r = client.post(
+        "/api/plugins/research/versions", headers=AUTH, json=research_version("1.1.0", ["wiki"])
+    )
+    assert r.status_code == 201, r.text
+    for key in ("chat", "research", "project", "sheets", "wiki", "admin", "dev", "settings"):
+        r = client.post(
+            f"/api/ui/templates/{key}/duplicate", headers=AUTH, json={"key": f"{key}-3"}
+        )
+        assert r.status_code == 201, r.text
+        assert ceiling(client, f"{key}-3") == ceiling(client, key), key
+    assert ceiling(client, "research-3")["groups"] == ["wiki"]
