@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"topcoat/node/internal/protocol"
 	"topcoat/node/internal/providers/capability"
@@ -587,6 +588,10 @@ func TestTheLoggedInputIsBounded(t *testing.T) {
 	}
 	if got := loggedInput("system.info", json.RawMessage(strings.Repeat("x", 1<<20))); len(got) > maxLoggedInput+50 {
 		t.Errorf("a long input is cut: %d bytes", len(got))
+	}
+	// the cut falls into the middle of a two-byte letter
+	if got := loggedInput("system.info", json.RawMessage("x"+strings.Repeat("ä", maxLoggedInput))); !utf8.ValidString(got) {
+		t.Errorf("the cut left half a letter: %q", got[len(got)-40:])
 	}
 }
 
