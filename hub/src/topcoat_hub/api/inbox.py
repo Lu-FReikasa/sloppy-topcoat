@@ -5,11 +5,13 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import inbox, overview
 from topcoat_hub.api.inbox_answers import InboxCounts, InboxItemOut, InboxListing, ReadAll
 from topcoat_hub.auth import CurrentUser, api_user
-from topcoat_hub.inbox import InboxStore, item_view
+from topcoat_hub.inbox import InboxStore
+from topcoat_hub.models import InboxItem
 from topcoat_hub.services import services
 
 router = APIRouter(prefix="/api/inbox")
@@ -28,6 +30,13 @@ async def _look(request: Request, user: CurrentUser) -> None:
     state = services(request)
     if await inbox.sync(state.sessionmaker, user.uuid, getattr(state, "proposals", None)):
         _changed(request, user)
+
+
+async def _view(db: AsyncSession, user: CurrentUser, item: InboxItem) -> dict[str, Any]:
+    """One item, worded as the list words it; one the list leaves out says nothing."""
+    akten = await overview.item_akten(db, user.uuid, [item])
+    view = overview.closed_view(item, akten)
+    return view if overview.without_deleted([item], akten) else {**view, "title": "", "summary": ""}
 
 
 @router.get("", response_model=InboxListing)
@@ -77,7 +86,7 @@ async def open_item(
         if item is None:
             raise _not_found()
         await db.commit()
-        view = item_view(item)
+        view = await _view(db, user, item)
     _changed(request, user)
     return view
 
@@ -92,7 +101,7 @@ async def resolve_item(
         if item is None:
             raise _not_found()
         await db.commit()
-        view = item_view(item)
+        view = await _view(db, user, item)
     _changed(request, user)
     return view
 
