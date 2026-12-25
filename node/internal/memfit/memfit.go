@@ -247,3 +247,20 @@ func AutoContext(in AutoInput) AutoResult {
 	}
 	return AutoResult{Context: floor, Reason: "not even the floor fits the free memory"}
 }
+
+// extraCardOverheadMB is what each further card holds for itself (compute buffers).
+const extraCardOverheadMB = 300
+
+// PoolFreeMB is the device memory a model split over several cards may take (llama.cpp's layer
+// split). freeMB holds the free memory of each card the backend can use. The card with the most
+// free memory counts in full, as a single card does; the caller keeps marginMB of it free. Every
+// further card counts with what is left after the margin and its own overhead, so a full or
+// small second card never adds memory that is not there.
+func PoolFreeMB(freeMB []int64, marginMB int64) int64 {
+	var best, sum int64
+	for _, f := range freeMB {
+		best = max(best, f)
+		sum += max(f-marginMB-extraCardOverheadMB, 0)
+	}
+	return max(best+sum-max(best-marginMB-extraCardOverheadMB, 0), 0)
+}

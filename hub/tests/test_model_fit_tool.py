@@ -167,3 +167,22 @@ def test_the_agent_is_offered_the_tool_and_reads_its_numbers(
     shown = model.calls[1][-1]["content"].splitlines()
     out = json.loads(next(line for line in shown if line.startswith('{"model"')))
     assert out["fits"][0]["verdict"] == "fits" and out["fits"][0]["vram_margin_mb"] == 512
+
+
+def test_a_model_is_split_over_the_cards_the_build_can_use() -> None:
+    inv = inventory()
+    inv["hardware"]["gpus"] = [
+        {"index": 0, "vendor": "nvidia", "vram_total_mb": 8192},
+        {"index": 1, "vendor": "nvidia", "vram_total_mb": 8192},
+    ]
+    st = status()
+    st["gpus"] = [{"index": 0, "vram_used_mb": 700}, {"index": 1, "vram_used_mb": 200}]
+    row = judge("llama-8b-q4", MODEL, "two", {}, inv, st)
+    assert row["vram_total_mb"] == 16384
+    assert row["vram_free_mb"] == (8192 - 200) + (8192 - 700 - 300 - 300)
+    assert any("2 cards together" in r for r in row["reasons"])
+    # auto with NVIDIA and AMD runs vulkan, which sees both; a CUDA build sees the NVIDIA card only
+    inv["hardware"]["gpus"][1]["vendor"] = "amd"
+    assert judge("llama-8b-q4", MODEL, "mixed", {}, inv, st)["vram_total_mb"] == 16384
+    cuda = {"runner": {"backend": "cuda"}}
+    assert judge("llama-8b-q4", MODEL, "mixed", cuda, inv, st)["vram_total_mb"] == 8192

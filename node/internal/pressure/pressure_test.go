@@ -878,3 +878,14 @@ func TestAResidentGivenToTheVoiceComesBackWhenTheVoiceLetsGo(t *testing.T) {
 		apply(t, c, r, a, back)
 	}
 }
+
+func TestReloadPoolsTheCards(t *testing.T) {
+	c := New(defaults(), nil)
+	cards := []GPU{{TotalMB: 8192, UsedMB: 500}, {TotalMB: 8192, UsedMB: 500}}
+	if free := c.reloadFreeMB(cards); free <= 7692 {
+		t.Fatalf("two free cards pool to %d MB, want more than one card holds", free)
+	}
+	if free := c.reloadFreeMB(cards[:1]); free != 7692 {
+		t.Fatalf("one card: %d MB, want 7692", free)
+	}
+}

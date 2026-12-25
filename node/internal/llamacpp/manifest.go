@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 )
 
@@ -120,6 +121,20 @@ func (m Manifest) Known() []string {
 
 // GPUVendor is the vendor of one detected GPU (gpu.Vendor* values).
 type GPUVendor = string
+
+// SelectBackendFor is SelectBackend for a node that knows which of its GPUs are discrete: with
+// discrete cards of NVIDIA and AMD together, auto picks vulkan, the only build that uses both
+// (the CUDA build would leave the AMD card idle).
+func SelectBackendFor(configured string, all, discrete []GPUVendor) string {
+	switch configured {
+	case BackendCUDA, BackendVulkan, BackendCPU:
+		return configured
+	}
+	if slices.Contains(discrete, "nvidia") && slices.Contains(discrete, "amd") {
+		return BackendVulkan
+	}
+	return SelectBackend(configured, all)
+}
 
 // SelectBackend maps the configured backend and the detected GPU vendors to a
 // concrete backend: auto -> NVIDIA: cuda, AMD/Intel: vulkan, otherwise cpu.

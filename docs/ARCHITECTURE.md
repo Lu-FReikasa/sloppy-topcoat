@@ -57,6 +57,10 @@
     processes use and how busy other programs keep the GPU: PDH `GPU Process Memory` /
     `GPU Engine` on Windows, NVML process lists on Linux NVIDIA, amdgpu `fdinfo` on Linux AMD.
   - `ModelRunner` — list/download/load/unload models, report loaded models and their VRAM.
+    A node with several discrete GPUs runs a model across all cards its build can use
+    (llama.cpp's layer split): the memory check, the automatic context, the reload after VRAM
+    pressure and the hub's fit estimate pool their free memory, each further card after its own
+    margin. With NVIDIA and AMD cards together, backend `auto` picks Vulkan.
     Single implementation `llamaserver`: the node supervises `llama-server` processes
     (llama-swap style), GGUF files in a node-local model directory, downloads directly from
     Hugging Face with checksum verification. The node manages its own pinned llama.cpp build

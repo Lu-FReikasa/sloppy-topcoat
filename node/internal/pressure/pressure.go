@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"topcoat/node/internal/memfit"
 	"topcoat/node/internal/protocol"
 )
 
@@ -524,18 +525,14 @@ func (c *Controller) reloadCandidates(s Sample) []protocol.Resident {
 	return out
 }
 
-// primary returns the discrete GPU used for reload decisions (most VRAM).
-func primary(gpus []GPU) (GPU, bool) {
-	if len(gpus) == 0 {
-		return GPU{}, false
+// reloadFreeMB is the VRAM a model may come back to: the free memory of all discrete cards, since
+// a model is split over them. Memory another program waits for in system memory is not free.
+func (c *Controller) reloadFreeMB(gpus []GPU) int64 {
+	free := make([]int64, 0, len(gpus))
+	for _, g := range gpus {
+		free = append(free, g.FreeMB()-c.demand(g))
 	}
-	best := gpus[0]
-	for _, g := range gpus[1:] {
-		if g.TotalMB > best.TotalMB {
-			best = g
-		}
-	}
-	return best, true
+	return memfit.PoolFreeMB(free, c.cfg.ReloadHeadroomMB)
 }
 
 func (c *Controller) canReload(s Sample, r protocol.Resident) bool {
@@ -546,16 +543,21 @@ func (c *Controller) canReload(s Sample, r protocol.Resident) bool {
 		return false
 	}
 	size := s.OnDisk[r.Model]
-	if g, ok := primary(s.GPUs); ok {
+	if len(s.GPUs) > 0 {
 		need := size
 		if v, ok := c.lastVRAM[r.Model]; ok {
 			need = v
 		}
-		// Memory another program waits for in system memory is not free for us.
-		if g.FreeMB()-c.demand(g) < need+c.cfg.ReloadHeadroomMB {
+		if c.reloadFreeMB(s.GPUs) < need+c.cfg.ReloadHeadroomMB {
 			return false
 		}
-		return !g.UtilKnown || g.ForeignUtil <= c.cfg.ReloadMaxForeignUtil
+		// a program busy on any of the cards would share it with the split model
+		for _, g := range s.GPUs {
+			if g.UtilKnown && g.ForeignUtil > c.cfg.ReloadMaxForeignUtil {
+				return false
+			}
+		}
+		return true
 	}
 	if s.RAMTotalMB <= 0 {
 		return true // nothing to check against
@@ -593,8 +595,8 @@ func (c *Controller) reloadStep(s Sample) *Action {
 		reason = ReasonPressureCleared
 	}
 	free := int64(0)
-	if g, ok := primary(s.GPUs); ok {
-		free = g.FreeMB()
+	if len(s.GPUs) > 0 {
+		free = c.reloadFreeMB(s.GPUs)
 	} else if s.RAMTotalMB > 0 {
 		free = max(s.RAMTotalMB-s.RAMUsedMB, 0)
 	}
