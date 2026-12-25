@@ -87,7 +87,7 @@ func showHits(dir string, hits []searchHit) (string, int) {
 		text := textNotShown
 		if h.line <= len(lines) {
 			var n int
-			text, n = maskedLine(lines, h.line)
+			text, n = maskedLine(h.file, lines, h.line)
 			masked += n
 		}
 		shown[i] = h.file + ":" + strconv.Itoa(h.line) + ":" + text
@@ -116,7 +116,7 @@ func searchedFile(dir, file string) []string {
 
 // maskedLine masks line number line (1-based) and cuts it. The two lines above it are looked at
 // too: a value can stand on the line after its key.
-func maskedLine(lines []string, line int) (string, int) {
+func maskedLine(path string, lines []string, line int) (string, int) {
 	var part []string
 	for _, l := range lines[max(0, line-3) : line-1] {
 		part = append(part, l[max(0, len(l)-searchMaskBytes):])
@@ -124,7 +124,7 @@ func maskedLine(lines []string, line int) (string, int) {
 	own := lines[line-1]
 	long := len(own) > searchMaskBytes
 	own = own[:min(len(own), searchMaskBytes)]
-	text, _ := tools.Mask(strings.Join(append(part, own), "\n"))
+	text, _ := tools.MaskSource(path, strings.Join(append(part, own), "\n"))
 	text = text[strings.LastIndexByte(text, '\n')+1:]
 	n := 0
 	if text != own || strings.Contains(own, tools.PrivateKeyMarker) {
