@@ -355,7 +355,8 @@ func (w *Workshop) capRead() capability.Capability {
 				chunk, cut = headBytes(chunk, readBytes)
 				end = start + strings.Count(chunk, "\n")
 			}
-			n := countMasked(lines[start-1:end], shown[start-1:end])
+			last := min(end, len(lines)) // end counts the line about the cut as well
+			n := countMasked(lines[start-1:last], shown[start-1:last])
 			res := map[string]any{
 				"repo": in.Repo, "path": rel, "total_lines": len(lines), "start_line": start, "end_line": end,
 				"text": chunk, "truncated": cut, "more_after": end < len(lines), "masked": n,

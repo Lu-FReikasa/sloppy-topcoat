@@ -3,6 +3,7 @@ package tools
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMaskHidesSecretsAndKeepsTheRest(t *testing.T) {
@@ -214,5 +215,17 @@ func TestMaskLinesKeepsTheLines(t *testing.T) {
 				t.Errorf("line ends changed: %q", out)
 			}
 		})
+	}
+}
+
+func TestMaskReadsALongLineInOneGo(t *testing.T) {
+	line := strings.Repeat("a=", 256<<10) + " token=abc"
+	start := time.Now()
+	out, n := Mask(line)
+	if n != 1 || !strings.HasSuffix(out, " token=«masked:secret_key»") {
+		t.Fatalf("masked %d: …%q", n, out[len(out)-40:])
+	}
+	if d := time.Since(start); d > 20*time.Second {
+		t.Fatalf("took %s", d)
 	}
 }

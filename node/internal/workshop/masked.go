@@ -76,14 +76,13 @@ func parseHits(out string) ([]searchHit, bool) {
 
 // showHits writes the hits as file:line:text and returns the number of masked values.
 func showHits(dir string, hits []searchHit) (string, int) {
-	files := map[string][]string{}
+	var file string // git lists the hits file by file, so one file at a time is in memory
+	var lines []string
 	shown := make([]string, len(hits))
 	masked := 0
 	for i, h := range hits {
-		lines, ok := files[h.file]
-		if !ok {
-			lines = searchedFile(dir, h.file)
-			files[h.file] = lines
+		if h.file != file {
+			file, lines = h.file, searchedFile(dir, h.file)
 		}
 		text := textNotShown
 		if h.line <= len(lines) {
@@ -123,6 +122,7 @@ func maskedLine(lines []string, line int) (string, int) {
 		part = append(part, l[max(0, len(l)-searchMaskBytes):])
 	}
 	own := lines[line-1]
+	long := len(own) > searchMaskBytes
 	own = own[:min(len(own), searchMaskBytes)]
 	text, _ := tools.Mask(strings.Join(append(part, own), "\n"))
 	text = text[strings.LastIndexByte(text, '\n')+1:]
@@ -130,7 +130,10 @@ func maskedLine(lines []string, line int) (string, int) {
 	if text != own || strings.Contains(own, tools.PrivateKeyMarker) {
 		n = 1
 	}
-	if len(text) > searchLineBytes {
+	if long && len(text) <= searchLineBytes {
+		// the last word is cut, so the masking did not see it whole
+		text = text[:strings.LastIndexAny(text, " \t")+1] + "…"
+	} else if len(text) > searchLineBytes {
 		cut := searchLineBytes
 		for cut > 0 && !utf8.RuneStart(text[cut]) {
 			cut--
@@ -156,8 +159,26 @@ func (w *Workshop) maskDiff(ctx context.Context, dir, out string) (string, int, 
 		return "", 0, err
 	}
 	text, keys := maskHunks(out, files)
-	text, n := tools.Mask(text)
+	text, n := maskDiffLines(text)
 	return text, keys + n, nil
+}
+
+// maskDiffLines masks the lines of a diff without the sign in front of them, as they stand in the
+// file: some rules look at the start of a line.
+func maskDiffLines(diff string) (string, int) {
+	lines := strings.Split(diff, "\n")
+	signs := make([]string, len(lines))
+	for i, l := range lines {
+		if l != "" && strings.ContainsRune("+- ", rune(l[0])) {
+			signs[i], lines[i] = l[:1], l[1:]
+		}
+	}
+	text, n := tools.MaskLines(strings.Join(lines, "\n"))
+	lines = strings.Split(text, "\n")
+	for i := range lines {
+		lines[i] = signs[i] + lines[i]
+	}
+	return strings.Join(lines, "\n"), n
 }
 
 // keyFiles holds the lines of files that contain a private key, masked, by the file's object ID.
