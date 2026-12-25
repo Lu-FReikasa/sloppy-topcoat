@@ -6,6 +6,7 @@
 package tools
 
 import (
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -66,7 +67,8 @@ var (
 var authSchemes = map[string]bool{"bearer": true, "basic": true, "token": true, "digest": true, "negotiate": true, "ntlm": true}
 
 var (
-	schemeToken = regexp.MustCompile(`^\s+([^\s"';&]+)`)
+	prefixedString = regexp.MustCompile(`^(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')`)
+	schemeToken    = regexp.MustCompile(`^\s+([^\s"';&]+)`)
 )
 
 func secretKey(key string) bool { return secretkey.Is(key) }
@@ -90,9 +92,23 @@ func harmlessValue(v string) bool {
 	return strings.HasPrefix(v, "«masked:")
 }
 
+// sourceExts are program sources, where an unquoted value is code and not a secret.
+var sourceExts = map[string]bool{".py": true, ".go": true, ".rs": true, ".ts": true, ".tsx": true, ".js": true, ".jsx": true, ".mjs": true}
+
+// codeValue matches an unquoted value that is an expression of a program: a name without digits
+// (with attributes), then the end or a delimiter; a run of operators, a comment sign or brackets.
+// hunter2 and the words of a comment do not.
+var codeValue = regexp.MustCompile(`^(?:\*{0,2}[A-Za-z_]+(?:\.[A-Za-z_]\w*)*(?:$|[()\[\]{},:|.])|[=!<>+*/|]+$|[\])}][\])},:]*$|#|[\[({]+$)`)
+
+// wrappedLiteral is a single string in brackets, as in a parenthesized password.
+var wrappedLiteral = regexp.MustCompile(`^("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*[\])}]`)
+
+// literalPrefix is what Python writes before a string's quote: b"…", rf"…".
+var literalPrefix = regexp.MustCompile(`^(?i:[rbuf]{1,2})$`)
+
 // maskInline masks the values of secret keys anywhere in one line. A pair whose key is no secret
 // is not skipped as a whole: its value may hold more pairs (a JSON document inside a log field).
-func maskInline(line string, n *int) string {
+func maskInline(line string, n *int, source bool) string {
 	var b strings.Builder
 	last, pos := 0, 0
 	for pos < len(line) {
@@ -117,8 +133,21 @@ func maskInline(line string, n *int) string {
 				val = line[vs:ve]
 			}
 		}
+		if source && literalPrefix.MatchString(val) {
+			// b"…" is a literal like any other; an f-string with fields is built by the code
+			if t := prefixedString.FindString(line[ve:]); t != "" && (!strings.ContainsAny(val, "fF") || !strings.Contains(t, "{")) {
+				vs, ve = ve, ve+len(t)
+				val = t
+			}
+		}
+		if source && strings.Trim(val, "([{") == "" {
+			if t := wrappedLiteral.FindStringSubmatch(line[ve:]); t != nil {
+				vs, ve = ve, ve+len(t[1])
+				val = t[1]
+			}
+		}
 		pos = ve
-		if harmlessValue(val) {
+		if harmlessValue(val) || (source && codeValue.MatchString(val)) {
 			continue
 		}
 		q := ""
@@ -145,7 +174,17 @@ func maskInline(line string, n *int) string {
 // Text that contains none comes back unchanged. The rules are deliberately on the cautious side:
 // a wrongly hidden value costs a question, a leaked one costs much more. The order is: secrets
 // by shape (whole text), then the value of every secret-looking key, whatever the value looks like.
-func Mask(text string) (string, int) {
+func Mask(text string) (string, int) { return mask(text, false) }
+
+// MaskSource is Mask for the file “path“ of a repository. In program sources an unquoted value
+// that reads as an expression is kept: “token: str, repo: str“ or “self.token = token“ hold no
+// secret, and hiding them left the hub with code that did not parse (live 2026-12-25). Literals
+// and every secret told by its shape are hidden as before.
+func MaskSource(path, text string) (string, int) {
+	return mask(text, sourceExts[strings.ToLower(filepath.Ext(path))])
+}
+
+func mask(text string, source bool) (string, int) {
 	n := 0
 	// shape-based rules over the whole text (a PEM block spans lines)
 	for _, r := range valueRules {
@@ -159,7 +198,7 @@ func Mask(text string) (string, int) {
 				return m
 			}
 			secret := m[loc[2*r.group]:loc[2*r.group+1]]
-			if secret == "" || harmlessValue(secret) {
+			if secret == "" || harmlessValue(secret) || (source && r.rule == "password" && codeValue.MatchString(secret)) {
 				return m
 			}
 			n++
@@ -169,7 +208,7 @@ func Mask(text string) (string, int) {
 	// key-based rules, line by line
 	lines := strings.Split(text, "\n")
 	for i, l := range lines {
-		if m := keyLine.FindStringSubmatch(l); m != nil && secretKey(m[3]) && !harmlessValue(m[6]) && !strings.HasPrefix(strings.TrimSpace(m[6]), "\"") && !strings.HasPrefix(strings.TrimSpace(m[6]), "'") {
+		if m := keyLine.FindStringSubmatch(l); m != nil && !source && secretKey(m[3]) && !harmlessValue(m[6]) && !strings.HasPrefix(strings.TrimSpace(m[6]), "\"") && !strings.HasPrefix(strings.TrimSpace(m[6]), "'") {
 			scheme := ""
 			rest := m[6]
 			if f := strings.Fields(rest); len(f) > 1 && authSchemes[strings.ToLower(f[0])] {
@@ -183,7 +222,7 @@ func Mask(text string) (string, int) {
 			}
 		}
 		if strings.ContainsAny(l, "=:") {
-			lines[i] = maskInline(l, &n)
+			lines[i] = maskInline(l, &n, source)
 		}
 	}
 	return strings.Join(lines, "\n"), n
@@ -218,5 +257,12 @@ func MaskKeyBlocks(text string) (string, int) {
 func MaskLines(text string) (string, int) {
 	text, keys := MaskKeyBlocks(text)
 	text, n := Mask(text)
+	return text, keys + n
+}
+
+// MaskLinesSource is MaskLines for the file “path“ of a repository (MaskSource).
+func MaskLinesSource(path, text string) (string, int) {
+	text, keys := MaskKeyBlocks(text)
+	text, n := MaskSource(path, text)
 	return text, keys + n
 }

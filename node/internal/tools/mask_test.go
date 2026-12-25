@@ -229,3 +229,43 @@ func TestMaskReadsALongLineInOneGo(t *testing.T) {
 		t.Fatalf("took %s", d)
 	}
 }
+
+func TestMaskSourceKeepsCodeAndHidesLiterals(t *testing.T) {
+	for _, code := range []string{
+		`    def for_repo(cls, settings: Settings, token: str, repo: str) -> "GitHubReader":`,
+		`        reader._token = token`,
+		`                "Authorization": f"Bearer {self._token}",`,
+		`            .where(ApiKey.user_id == uuid.UUID(user.id), ApiKey.revoked_at.is_(None))`,
+		`    key = load_pem_private_key(path.read_bytes(), password=None)`,
+		`                    "code_verifier": login.verifier,`,
+		`def dev_token_problem(token: str) -> str | None:`,
+		`    token: str = ""`,
+		`_SECRET_PARTS = {`,
+		`    for x in history[-SECRETARY_TURNS:]`,
+		`        if secretary:  # a reading task goes back to it`,
+	} {
+		if got, n := MaskSource("hub/x.py", code); got != code || n != 0 {
+			t.Errorf("code changed: %q -> %q", code, got)
+		}
+	}
+	for in, gone := range map[string]string{
+		`PASSWORD = "hunter2hunter2"`:                    "hunter2hunter2",
+		`    api_token = b"s3cr3t-value"`:                "s3cr3t-value",
+		`    connect(password='pw with space')`:          "pw with space",
+		`# password: hunter2hunter2`:                     "hunter2hunter2",
+		`    KEY = "ghp_abcdefghijklmnopqrstuvwxyz0123"`: "ghp_abcdefghijklmnopqrstuvwxyz0123",
+		`dsn = "postgres://app:pa55w0rd@db/app"`:         "pa55w0rd",
+	} {
+		if got, _ := MaskSource("hub/x.py", in); strings.Contains(got, gone) {
+			t.Errorf("secret left in %q", got)
+		}
+	}
+	in := "a\n-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\ntoken = token"
+	if got, n := MaskLinesSource("x.py", in); n != 1 || strings.Contains(got, "AAAA") || !strings.HasSuffix(got, "token = token") {
+		t.Errorf("%q (%d)", got, n)
+	}
+	// other files are read as before
+	if got, _ := MaskSource("deploy/app.env", "DB_PASSWORD=swordfish"); strings.Contains(got, "swordfish") {
+		t.Errorf("secret left in %q", got)
+	}
+}
