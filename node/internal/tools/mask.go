@@ -15,6 +15,9 @@ import (
 // Marker replaces a secret. It names the rule so a reader knows what was there, never the value.
 func marker(rule string) string { return "«masked:" + rule + "»" }
 
+// privateKey is a PEM block; one without an end line reaches to the end of the text.
+var privateKey = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)`)
+
 // valueRules find secrets by their shape, wherever they stand (logs, compose files, command
 // lines). They mirror the deterministic patterns of the hub's secret filter (hub
 // memory_filter.py, D19); the two lists are kept in step by hand. The hub's "long token" rule is
@@ -25,7 +28,7 @@ var valueRules = []struct {
 	// group is the submatch that is the secret (0 = the whole match).
 	group int
 }{
-	{"private_key", regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)`), 0},
+	{"private_key", privateKey, 0},
 	{"api_key", regexp.MustCompile(`\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}`), 0},
 	{"api_key", regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}`), 0},
 	{"api_key", regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{20,}`), 0},
@@ -181,4 +184,36 @@ func Mask(text string) (string, int) {
 		}
 	}
 	return strings.Join(lines, "\n"), n
+}
+
+// PrivateKeyMarker stands for a private key, or for one line of it (MaskKeyBlocks).
+var PrivateKeyMarker = marker("private_key")
+
+// MaskKeyBlocks replaces private keys line by line, so the text keeps its number of lines and its
+// line ends. It returns the text and the number of keys.
+func MaskKeyBlocks(text string) (string, int) {
+	n := 0
+	text = privateKey.ReplaceAllStringFunc(text, func(m string) string {
+		n++
+		lines := strings.Split(m, "\n")
+		for i, l := range lines {
+			switch {
+			case i > 0 && i == len(lines)-1 && l == "": // the line break at the end of the text
+			case strings.HasSuffix(l, "\r"):
+				lines[i] = PrivateKeyMarker + "\r"
+			default:
+				lines[i] = PrivateKeyMarker
+			}
+		}
+		return strings.Join(lines, "\n")
+	})
+	return text, n
+}
+
+// MaskLines is Mask for a text that is shown with line numbers: line n of the result is line n of
+// the text.
+func MaskLines(text string) (string, int) {
+	text, keys := MaskKeyBlocks(text)
+	text, n := Mask(text)
+	return text, keys + n
 }

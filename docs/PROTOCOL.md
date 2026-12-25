@@ -912,6 +912,8 @@ registered repositories and offers only named, schema-checked operations (no she
   answer is `{repo, pushed, branch, commit, compare_url?}`. `capability.execute` also carries the
   `repo` object of `capability.invoke` (URL, branch, token), and nothing else is added to its keys.
   `repo.diff` (without `stat`) reports `sha256`, `bytes` and `branch` of the whole change.
+  Masking keeps the lines of a file in place: line numbers of `repo.read`, `repo.search` and `repo.diff` are
+  those of the file, and a private key is shown as one `«masked:private_key»` per line.
 - **Large tasks (D109, D110).** The sub-tasks of a large task write one after another on its local
   branch `topcoat/v-<nr>`. `repo.start` takes `continue: true` for such a topic only (`v-<nr>`; for any
   other topic it is an input error): when the local branch exists it is checked out as it is, not reset,
