@@ -630,7 +630,7 @@ func (w *World) backend() string {
 	for _, g := range w.profile.GPUs {
 		vendors = append(vendors, g.Vendor)
 	}
-	return llamacpp.SelectBackend("auto", vendors)
+	return llamacpp.SelectBackendFor("auto", vendors, vendors) // the fake cards are discrete
 }
 
 // RuntimeInfo implements runner.Describer.

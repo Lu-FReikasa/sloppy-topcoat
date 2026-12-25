@@ -1409,6 +1409,34 @@ func (l *LlamaServer) fillContext(ctx context.Context, m modelFile, name string,
 	return r.Context, r.Reason
 }
 
+// defaultFitMarginMB is llama.cpp's own default for --fit-target.
+const defaultFitMarginMB = 1024
+
+// deviceMemory fills in the device side of a memory estimate: the free memory of all discrete
+// cards the backend can use, since llama.cpp splits a model's layers over them. An integrated GPU
+// counts only on a machine without a discrete one.
+func (l *LlamaServer) deviceMemory(ctx context.Context, mm *memfit.Model, backend string, marginMB int64) {
+	if l.opts.GPU == nil {
+		return
+	}
+	gpus, _ := l.opts.GPU.GPUs(ctx)
+	var free []int64
+	for _, g := range gpus {
+		switch {
+		case g.Integrated:
+			mm.Integrated = true
+		case backend == llamacpp.BackendCUDA && g.Vendor != gpu.VendorNVIDIA:
+			// the CUDA build does not see this card
+		default:
+			free = append(free, g.VRAMTotalMB-g.VRAMUsedMB)
+		}
+	}
+	mm.FreeVRAMMB = memfit.PoolFreeMB(free, marginMB)
+	if mm.FreeVRAMMB > 0 {
+		mm.Integrated = false // a discrete GPU exists: the model goes there first
+	}
+}
+
 // fitInput collects what memfit.AutoContext needs for the plan a load tries first; false when the
 // free memory cannot be measured.
 func (l *LlamaServer) fitInput(ctx context.Context, m modelFile, floor, slots int, backend string, gpuLayers *int) (memfit.AutoInput, bool) {
@@ -1429,26 +1457,16 @@ func (l *LlamaServer) fitInput(ctx context.Context, m modelFile, floor, slots in
 	if !mm.GPU {
 		mm.ExtraHostMB = l.repackMB(m.Name)
 	}
-	if mm.GPU && l.opts.GPU != nil {
-		gpus, _ := l.opts.GPU.GPUs(ctx)
-		for _, g := range gpus {
-			if g.Integrated {
-				mm.Integrated = true
-			} else if free := g.VRAMTotalMB - g.VRAMUsedMB; free > mm.FreeVRAMMB {
-				mm.FreeVRAMMB = free
-			}
-		}
-		if mm.Integrated && mm.FreeVRAMMB > 0 {
-			mm.Integrated = false // a discrete GPU exists too: the model goes there first
-		}
+	margin := plan.fitMargin
+	if margin <= 0 {
+		margin = defaultFitMarginMB
+	}
+	if mm.GPU {
+		l.deviceMemory(ctx, &mm, backend, margin)
 	}
 	reserve := l.opts.GuardReserveMB
 	if reserve <= 0 {
 		reserve = memfit.AutoReserveMB(info.RAMTotalMB)
-	}
-	margin := plan.fitMargin
-	if margin <= 0 {
-		margin = 1024 // llama.cpp's own default for --fit-target
 	}
 	return memfit.AutoInput{Model: mm, FreeRAMMB: info.RAMTotalMB - info.RAMUsedMB, ReserveMB: reserve, VRAMMarginMB: margin}, true
 }
@@ -1471,20 +1489,13 @@ func (l *LlamaServer) checkMemory(ctx context.Context, m modelFile, name string,
 	if !mm.GPU {
 		mm.ExtraHostMB = l.repackMB(name)
 	}
-	if mm.GPU && l.opts.GPU != nil {
-		gpus, _ := l.opts.GPU.GPUs(ctx)
-		for _, g := range gpus {
-			if g.Integrated {
-				mm.Integrated = true
-			} else if free := g.VRAMTotalMB - g.VRAMUsedMB; free > mm.FreeVRAMMB {
-				mm.FreeVRAMMB = free
-			}
+	if mm.GPU {
+		margin := plan.fitMargin
+		if margin <= 0 {
+			margin = defaultFitMarginMB
 		}
-		if mm.Integrated && mm.FreeVRAMMB == 0 {
-			// only an iGPU: its memory is system memory
-		} else if mm.Integrated {
-			mm.Integrated = false // a discrete GPU exists too: the model goes there first
-		}
+		backend, _ := l.backendFor(name)
+		l.deviceMemory(ctx, &mm, backend, margin)
 	}
 	reserve := l.opts.GuardReserveMB
 	if reserve <= 0 {
