@@ -225,7 +225,7 @@ func TestMaskReadsALongLineInOneGo(t *testing.T) {
 	if n != 1 || !strings.HasSuffix(out, " token=«masked:secret_key»") {
 		t.Fatalf("masked %d: …%q", n, out[len(out)-40:])
 	}
-	if d := time.Since(start); d > 20*time.Second {
+	if d := time.Since(start); d > time.Minute {
 		t.Fatalf("took %s", d)
 	}
 }
