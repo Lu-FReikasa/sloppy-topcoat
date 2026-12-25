@@ -24,7 +24,7 @@
   "dependencies": {
     "highlight.js": "^11.13.0",
     "i18next": "^27.2.15",
-    "mermaid": "12.4.1",
+    "mermaid": "13.0.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-i18next": "^18.0.4",
