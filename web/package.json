@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "highlight.js": "^11.13.0",
-    "i18next": "^27.2.15",
+    "i18next": "^27.2.16",
     "mermaid": "12.4.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
