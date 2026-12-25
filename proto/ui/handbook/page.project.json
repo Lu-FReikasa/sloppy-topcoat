@@ -1491,8 +1491,8 @@
             "en": "Save as template",
             "de": "Als Vorlage speichern"
           },
-          "en": "Keeps this case as a template: topics and tasks with their texts, labels, relations and the distance between dates. Reports, status, ticks in checklists and history are left out.",
-          "de": "Hält diese Akte als Vorlage fest: Themen und Aufgaben mit ihren Texten, Labels, Beziehungen und die Abstände der Termine. Berichte, Status, Häkchen in Checklisten und Verlauf bleiben weg."
+          "en": "Keeps this case as a template: topics and tasks with their texts, labels, relations and the distance between dates. Reports, status, ticks in checklists and history are left out. A template of a confidential case makes confidential cases.",
+          "de": "Hält diese Akte als Vorlage fest: Themen und Aufgaben mit ihren Texten, Labels, Beziehungen und die Abstände der Termine. Berichte, Status, Häkchen in Checklisten und Verlauf bleiben weg. Aus der Vorlage einer vertraulichen Akte entstehen vertrauliche Akten."
         },
         {
           "key": "project.templateName",
