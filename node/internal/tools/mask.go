@@ -47,16 +47,19 @@ var valueRules = []struct {
 
 // keyLine matches "key = value", "key: value" and "- key=value" at the start of a line (.env files,
 // compose environment sections). The whole rest of the line is the value, so a password with
-// spaces goes away completely. Quoted values are left to inlinePair, which keeps the quotes and
+// spaces goes away completely. Quoted values are left to maskInline, which keeps the quotes and
 // whatever follows them (the comma in pretty-printed JSON).
 var keyLine = regexp.MustCompile(`^(\s*(?:-\s+)?(?:export\s+)?)("?)([A-Za-z0-9_.\-]+)("?)(\s*[=:]\s*)(.*)$`)
 
-// inlinePair finds key=value, key: value and "key": "value" anywhere in a line: prefix, opening
-// quote, key, closing quote, separator, value. The value is a quoted string, a backslash-escaped
-// one (JSON inside a log line) or a run up to whitespace, quote, ';' or '&' (connection strings,
-// URL queries).
-var inlinePair = regexp.MustCompile(`(^|[^A-Za-z0-9_.\-])(\\*["']?)([A-Za-z0-9_.\-]+)(\\*["']?)(\s*[=:]\s*)` +
-	`("(?:[^"\\]|\\.)*"|'[^']*'|\\+["']?[^\s"'\\;&]*|[^\s"';&]+|["'][^\s"']*)`)
+// inlineKey finds key=, key: and "key": anywhere in a line: prefix, opening quote, key, closing
+// quote, separator. inlineValue is the value behind it: a quoted string, a backslash-escaped one
+// (JSON inside a log line) or a run up to whitespace, quote, ';' or '&' (connection strings, URL
+// queries). They are two patterns so that only the value of a secret key is read: a very long line
+// full of pairs (minified code) takes time in step with its length.
+var (
+	inlineKey   = regexp.MustCompile(`(^|[^A-Za-z0-9_.\-])(\\*["']?)([A-Za-z0-9_.\-]+)(\\*["']?)(\s*[=:]\s*)`)
+	inlineValue = regexp.MustCompile(`^(?:"(?:[^"\\]|\\.)*"|'[^']*'|\\+["']?[^\s"'\\;&]*|[^\s"';&]+|["'][^\s"']*)`)
+)
 
 // authSchemes can stand between an Authorization key and its credential; the credential is the
 // secret, the scheme is useful to read.
@@ -93,20 +96,20 @@ func maskInline(line string, n *int) string {
 	var b strings.Builder
 	last, pos := 0, 0
 	for pos < len(line) {
-		m := inlinePair.FindStringSubmatchIndex(line[pos:])
+		m := inlineKey.FindStringSubmatchIndex(line[pos:])
 		if m == nil {
 			break
 		}
-		for i := range m {
-			if m[i] >= 0 {
-				m[i] += pos
-			}
-		}
-		if !secretKey(line[m[6]:m[7]]) {
-			pos = m[11] // behind the separator
+		key := line[pos+m[6] : pos+m[7]]
+		pos += m[1] // behind the separator
+		if !secretKey(key) {
 			continue
 		}
-		vs, ve := m[12], m[13]
+		v := inlineValue.FindStringIndex(line[pos:])
+		if v == nil {
+			continue
+		}
+		vs, ve := pos, pos+v[1]
 		val := line[vs:ve]
 		if authSchemes[strings.ToLower(val)] {
 			if t := schemeToken.FindStringSubmatchIndex(line[ve:]); t != nil {

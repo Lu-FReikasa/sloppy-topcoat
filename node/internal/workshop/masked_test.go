@@ -162,3 +162,37 @@ func TestDiffShowsTheLinesOfTheFile(t *testing.T) {
 		})
 	}
 }
+
+func TestReadCutsInTheLastLine(t *testing.T) {
+	f := newFixture(t, nil)
+	f.must(t, "repo.sync", repoIn{"repo": "demo"})
+	dir, _ := f.w.clone("demo")
+	write(t, dir, "app/long.py", "a = 1\nb = '"+strings.Repeat("x", 2*readBytes)+"'\n")
+	for _, start := range []int{1, 2} {
+		got := f.must(t, "repo.read", repoIn{"repo": "demo", "path": "app/long.py", "start_line": start})
+		if got["truncated"] != true || got["total_lines"].(float64) != 2 || got["masked"].(float64) != 0 {
+			t.Fatalf("from line %d: %v", start, got)
+		}
+	}
+}
+
+func TestDiffLinesLookAsInTheFile(t *testing.T) {
+	f := newFixture(t, nil)
+	f.must(t, "repo.sync", repoIn{"repo": "demo"})
+	dir, _ := f.w.clone("demo")
+	write(t, dir, "app/conf.txt", "name: a b\napi_key: one two three\n")
+	shown := shownFile(t, f, "app/conf.txt")
+	diff := f.must(t, "repo.diff", repoIn{"repo": "demo"})["diff"].(string)
+	for _, l := range shown[:2] {
+		if !strings.Contains(diff, "\n+"+l+"\n") {
+			t.Fatalf("%q is not in\n%s", l, diff)
+		}
+	}
+}
+
+func TestSearchCutsAVeryLongLineBetweenWords(t *testing.T) {
+	line := "Bearer " + strings.Repeat("a", searchMaskBytes-30) + " word https://u:" + strings.Repeat("b", 60) + "@h/"
+	if text, n := maskedLine([]string{line}, 1); text != "Bearer «masked:token» word …" || n != 1 {
+		t.Fatalf("%q (%d)", text, n)
+	}
+}
