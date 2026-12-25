@@ -1153,6 +1153,69 @@ def check_step_answer(
     return (fitted, after), misfit
 
 
+def _edit_step_check(
+    path: str, now: dict[str, Any], first: int, read: Read, unclear: list[str]
+) -> Callable[[str], Awaitable[tuple[Any, list[str]]]]:
+    """The check of an edit step's answer: it fits the code, and its first answer brings in no
+    unknown name. A second answer that does not fit gives way to the first one, which did; what
+    the answer taken still brings goes into ``unclear``."""
+    answers: list[str] = []
+    fitted_first: list[tuple[Any, list[str]]] = []  # the first answer's result and its names
+
+    async def check(answer: str) -> tuple[Any, list[str]]:
+        answers.append(answer)
+        result, bad = check_step_answer(answer, path, now, first)
+        found = [] if bad else await unknown_names(path, now, result[1], read)
+        if len(answers) == 1:
+            if found:
+                fitted_first.append((result, found))
+                again = "use only names the code and the sheet show; if a later step of the "
+                return result, [*found, again + "plan adds one, answer the same again"]
+            return result, bad
+        if bad and fitted_first:
+            result, found = fitted_first[0]
+        elif bad:
+            return result, bad
+        unclear.extend(found)  # asked once: the draft goes on, settle_static mends it
+        return result, []
+
+    return check
+
+
+async def unknown_names(
+    path: str, before: dict[str, Any], after: dict[str, Any], read: Read
+) -> list[str]:
+    """The names, attributes and imports a step's edits bring in that exist nowhere. Live
+    2026-12-25: a step was "ok" with a function that read a model, a column and a session that
+    are not there; the check after the last step found them when the step could no longer be asked
+    again."""
+    text = after.get(path)
+    if not path.endswith(".py") or text is None:
+        return []
+
+    async def read_now(paths: list[str]) -> dict[str, str | None]:
+        fresh = [p for p in paths if p not in after]
+        live = await read(fresh) if fresh else {}
+        return {p: after[p] if p in after else live.get(p) for p in paths}
+
+    try:
+        files = {path: text}
+        known = await draft_checks.importable_names(path, text, files, read_now)
+        found = draft_checks.new_undefined_names(path, text, before.get(path), known)
+        found += await draft_checks.attribute_problems(files, read_now, before=before)
+        found += await draft_checks.import_problems(files, read_now)
+    except Exception:  # a help: a check that cannot run is no finding
+        return []
+    was = before.get(path)
+    if was is not None:  # what the file had before the step is not the step's
+        try:
+            old = set(await draft_checks.import_problems({path: was}, read_now))
+        except Exception:  # the file before cannot be checked: keep every finding
+            old = set()
+        found = [f for f in found if f not in old]
+    return list(dict.fromkeys(found))
+
+
 def _imports_only(imports: dict[str, tuple[str, str | None]]) -> str:
     """Import lines that bind ``imports`` (a NEW file's sheet resolves its order's names by
     them)."""
@@ -1524,11 +1587,8 @@ async def run_steps(
             out.log.append(f"Schritt {step.n} ({step.path}, {model or '?'}): {note}")
             continue
 
-        async def check(
-            answer: str, step: Step = step, first: int = first, now: dict[str, Any] = now
-        ) -> tuple[Any, list[str]]:
-            return check_step_answer(answer, step.path, now, first)
-
+        unclear: list[str] = []
+        check = _edit_step_check(step.path, now, first, read, unclear)
         result, bad, model, tries = await _one_step(ask, inputs, check)
         if bad:
             out.log.append(f"Schritt {step.n} ({step.path}, {model or '?'}): abgelehnt")
@@ -1541,6 +1601,8 @@ async def run_steps(
         if not fitted:
             note = "nichts zu tun (steht schon im Code)"
         out.log.append(f"Schritt {step.n} ({step.path}, {model or '?'}): {note}")
+        if unclear:
+            out.log.append(f"Schritt {step.n}: ungeklärte Namen: " + "; ".join(unclear[:6]))
 
     # faults a type checker names, mended in this round instead of the next (settle_static)
     state = await settle_static(ask, read, out, state, original, task, overview, done_text, created)

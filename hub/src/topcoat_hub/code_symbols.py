@@ -136,7 +136,10 @@ def _python_lines(text: str) -> list[Symbol]:
             (
                 j
                 for j in range(i + 1, len(lines))
-                if lines[j].strip() and len(lines[j]) - len(lines[j].lstrip()) <= indent
+                if lines[j].strip()
+                and len(lines[j]) - len(lines[j].lstrip()) <= indent
+                # the closing bracket of a signature over several lines is not its end
+                and not lines[j].lstrip().startswith((")", "]", "}"))
             ),
             len(lines),
         )
@@ -314,7 +317,10 @@ def _json(text: str) -> list[Symbol]:
                 (
                     j + 1
                     for j in range(i + 1, len(lines))
-                    if lines[j].strip() and len(lines[j]) - len(lines[j].lstrip()) <= indent
+                    if lines[j].strip()
+                    and len(lines[j]) - len(lines[j].lstrip()) <= indent
+                    # the closing bracket of a signature over several lines is not its end
+                    and not lines[j].lstrip().startswith((")", "]", "}"))
                 ),
                 len(lines),
             )
