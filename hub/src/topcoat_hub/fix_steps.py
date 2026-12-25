@@ -1157,18 +1157,25 @@ def _edit_step_check(
     path: str, now: dict[str, Any], first: int, read: Read, unclear: list[str]
 ) -> Callable[[str], Awaitable[tuple[Any, list[str]]]]:
     """The check of an edit step's answer: it fits the code, and its first answer brings in no
-    unknown name. What the second still brings goes into ``unclear``."""
+    unknown name. A second answer that does not fit gives way to the first one, which did; what
+    the answer taken still brings goes into ``unclear``."""
     answers: list[str] = []
+    fitted_first: list[tuple[Any, list[str]]] = []  # the first answer's result and its names
 
     async def check(answer: str) -> tuple[Any, list[str]]:
         answers.append(answer)
         result, bad = check_step_answer(answer, path, now, first)
-        if bad:
+        found = [] if bad else await unknown_names(path, now, result[1], read)
+        if len(answers) == 1:
+            if found:
+                fitted_first.append((result, found))
+                again = "use only names the code and the sheet show; if a later step of the "
+                return result, [*found, again + "plan adds one, answer the same again"]
             return result, bad
-        found = await unknown_names(path, now, result[1], read)
-        if found and len(answers) == 1:
-            again = "use only names the code and the sheet show; if a later step of the plan "
-            return result, [*found, again + "adds one, answer the same again"]
+        if bad and fitted_first:
+            result, found = fitted_first[0]
+        elif bad:
+            return result, bad
         unclear.extend(found)  # asked once: the draft goes on, settle_static mends it
         return result, []
 

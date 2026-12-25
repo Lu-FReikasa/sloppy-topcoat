@@ -52,3 +52,13 @@ def test_a_function_beyond_the_room_is_still_shown_around_its_head() -> None:
     assert fs.plan_problems(plan_, files) == []
     shown = ii.around_places(plan_, files)
     assert "1: def run():" in shown and len(shown) <= ii.REVIEW_CODE_CHARS
+
+
+@pytest.mark.asyncio
+async def test_a_second_answer_that_does_not_fit_keeps_the_first() -> None:
+    """Asking again must not lose a step that fitted: the draft goes on with the first answer."""
+    misquoted = edit("    return txt", "x")
+    asker = Asker([INVENTED, misquoted, "no mend", "no mend", TEST_FILE])
+    out = await fs.run_steps(asker, read, "Leere Texte", ONE_STEP, "planner")
+    assert out.failed == "" and "Cleaner" in out.edits[0]["new"]
+    assert any(line.startswith("Schritt 1: ungeklärte Namen") for line in out.log)
