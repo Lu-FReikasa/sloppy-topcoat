@@ -464,43 +464,46 @@ def _place(st: dict[str, Any]) -> str:
 
 def around_places(plan: Any, files: dict[str, str | None]) -> str:
     """The code at each step (numbered lines), for the second look: a symbol's body whole, or,
-    when the room does not reach, the lines around the step's place. Short symbols take their room
-    first, so the long ones share what is left."""
-    places: list[tuple[Any, list[str], tuple[int, int] | None, tuple[int, int] | None]] = []
+    when the room does not reach, as much of it as fits from its head (at least the lines around
+    the step's place). Steps in one symbol show it once; short places take their room first, so
+    the long ones share what is left."""
+    places: dict[tuple[str, int, int], tuple[list[str], list[str], Any]] = {}
     for s in plan.steps:
         text = files.get(s.path) or ""
         lines = text.splitlines()
-        whole = None
+        whole = near = None
         if s.symbol:
             found_symbols, _ = code_symbols.find(s.path, text, s.symbol)
             if len(found_symbols) == 1:
                 sym = found_symbols[0]
                 whole = (max(sym.start - 5, 0), min(sym.end + 5, len(lines)))
-        found = anchor_lines(text, s.anchor)
-        near = None
-        if found:
+        if found := anchor_lines(text, s.anchor):
             near = (max(found[0] - AROUND, 0), min(found[0] + AROUND + 1, len(lines)))
-        if whole or near:
-            places.append((s, lines, whole, near))
+        if span := whole or near:
+            _, steps, _ = places.setdefault((s.path, *span), (lines, [], near))
+            steps.append(str(s.n))
 
-    def block(s: Any, lines: list[str], span: tuple[int, int]) -> str:
-        lo, hi = span
+    def block(key: tuple[str, int, int], lo: int, hi: int) -> str:
+        lines, steps, _ = places[key]
         body = "\n".join(f"{n + 1}: {lines[n]}" for n in range(lo, hi))
-        return f"### step {s.n}: {s.path}, lines {lo + 1}-{hi}\n{body}"
+        return f"### step {', '.join(steps)}: {key[0]}, lines {lo + 1}-{hi}\n{body}"
 
-    wholes = {i: block(s, lines, whole) for i, (s, lines, whole, _) in enumerate(places) if whole}
-    parts: dict[int, str] = {}
+    wholes = {key: block(key, key[1], key[2]) for key in places}
+    parts: dict[tuple[str, int, int], str] = {}
     room, left = REVIEW_CODE_CHARS, len(places)
-    for i in sorted(range(len(places)), key=lambda i: len(wholes.get(i, ""))):
-        s, lines, whole, near = places[i]
+    for key in sorted(places, key=lambda k: len(wholes[k])):
         share = room // left
-        text = wholes.get(i, "")
-        if near and (not text or len(text) > share):
-            text = block(s, lines, near)
-        parts[i] = text[:share]
-        room -= len(parts[i]) + 2
+        text = wholes[key]
+        if len(text) > share:
+            head = text[:share].rsplit("\n", 1)[0]  # whole lines only
+            near = places[key][2]
+            if near and near[1] > key[1] + head.count("\n"):  # the place lies further down
+                head = block(key, *near)[:share]
+            text = head
+        parts[key] = text
+        room -= len(text) + 2
         left -= 1
-    return "\n\n".join(parts[i] for i in sorted(parts))[:REVIEW_CODE_CHARS]
+    return "\n\n".join(parts[k] for k in places)[:REVIEW_CODE_CHARS]
 
 
 # --- round 0: the area (plan step 1.15) -------------------------------------------------------
