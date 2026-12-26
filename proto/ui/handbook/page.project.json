@@ -1500,8 +1500,8 @@
             "en": "Save as template",
             "de": "Als Vorlage speichern"
           },
-          "en": "Keeps this case as a template: topics and tasks with their texts, labels, relations and the distance between dates. Reports, status, ticks in checklists and history are left out.",
-          "de": "Hält diese Akte als Vorlage fest: Themen und Aufgaben mit ihren Texten, Labels, Beziehungen und die Abstände der Termine. Berichte, Status, Häkchen in Checklisten und Verlauf bleiben weg."
+          "en": "Keeps this case as a template: topics and tasks with their texts, labels, relations, the distance between dates and whether it is confidential. Reports, status, ticks and history are left out.",
+          "de": "Hält diese Akte als Vorlage fest: Themen und Aufgaben mit ihren Texten, Labels, Beziehungen, die Abstände der Termine und ob sie vertraulich ist. Berichte, Status, Häkchen und Verlauf bleiben weg."
         },
         {
           "key": "project.templateName",
