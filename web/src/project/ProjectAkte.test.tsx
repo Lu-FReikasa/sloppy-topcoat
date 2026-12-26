@@ -255,12 +255,16 @@ describe("history and the way back", () => {
     expect(diff.textContent).toContain("- old line");
     expect(diff.textContent).toContain("+ new line");
 
-    fireEvent.change(screen.getByLabelText("From version"), {
+    // the current version is no way back; the one under "To version" is brought back, not "From"
+    const restore = () =>
+      screen.getByRole("button", { name: /^Restore version/ }) as HTMLButtonElement;
+    expect(restore().textContent).toBe("Restore version 4");
+    expect(restore().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("To version"), {
       target: { value: "1" },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Restore this version" }),
-    );
+    expect(restore().textContent).toBe("Restore version 1");
+    fireEvent.click(restore());
     await waitFor(() =>
       expect(api.revertProjectNode).toHaveBeenCalledWith("t1", {
         revision: 4,
@@ -281,7 +285,7 @@ describe("history and the way back", () => {
     fireEvent.click(screen.getByRole("button", { name: /Plan/ }));
     expect(await screen.findByText("There is only one version.")).toBeTruthy();
     expect(
-      screen.queryByRole("button", { name: "Restore this version" }),
+      screen.queryByRole("button", { name: /^Restore version/ }),
     ).toBeNull();
   });
 });
