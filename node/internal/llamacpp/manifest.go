@@ -123,9 +123,15 @@ func (m Manifest) Known() []string {
 type GPUVendor = string
 
 // UsesCard reports whether a backend's build can use a card of the vendor: the CUDA build sees
-// NVIDIA cards only.
+// NVIDIA cards only, the CPU build none.
 func UsesCard(backend string, vendor GPUVendor) bool {
-	return backend != BackendCUDA || vendor == "nvidia"
+	switch backend {
+	case BackendCPU:
+		return false
+	case BackendCUDA:
+		return vendor == "nvidia"
+	}
+	return true
 }
 
 // SelectBackendFor is SelectBackend for a node that knows which of its GPUs are discrete: with

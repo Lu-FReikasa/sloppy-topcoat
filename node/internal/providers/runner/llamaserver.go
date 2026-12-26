@@ -1404,10 +1404,11 @@ func (l *LlamaServer) fillContext(ctx context.Context, m modelFile, name string,
 	}
 	in.DeviceReserveMB = vramReserve
 	if in.Model.GPU && vramReserve > in.VRAMMarginMB {
-		// the pressure guard watches every card, so each further one keeps the reserve too
-		atReserve := in.Model
-		l.deviceMemory(ctx, &atReserve, backend, vramReserve)
-		in.DeviceReserveMB += in.Model.FreeVRAMMB - atReserve.FreeVRAMMB
+		// the pressure guard watches every card, so each one keeps the reserve, not the pool once
+		free, _ := l.cardsFreeMB(ctx, backend)
+		if len(free) > 1 {
+			in.DeviceReserveMB = max(in.Model.FreeVRAMMB-memfit.SplitRoomMB(free, vramReserve), vramReserve)
+		}
 	}
 	in.KeepOnDevice = true
 	r := memfit.AutoContext(in)
@@ -1424,24 +1425,26 @@ const defaultFitMarginMB = 1024
 //
 // UNVERIFIED on real hardware: no machine with two cards yet.
 func (l *LlamaServer) deviceMemory(ctx context.Context, mm *memfit.Model, backend string, marginMB int64) {
+	free, integrated := l.cardsFreeMB(ctx, backend)
+	mm.FreeVRAMMB = memfit.PoolFreeMB(free, marginMB)
+	mm.Integrated = integrated && mm.FreeVRAMMB <= 0 // a discrete GPU exists: the model goes there first
+}
+
+// cardsFreeMB lists the free memory of each discrete card the backend can use, and tells whether
+// the machine has an integrated GPU.
+func (l *LlamaServer) cardsFreeMB(ctx context.Context, backend string) (free []int64, integrated bool) {
 	if l.opts.GPU == nil {
-		return
+		return nil, false
 	}
 	gpus, _ := l.opts.GPU.GPUs(ctx)
-	var free []int64
 	for _, g := range gpus {
-		switch {
-		case g.Integrated:
-			mm.Integrated = true
-		case !llamacpp.UsesCard(backend, g.Vendor):
-		default:
+		if g.Integrated {
+			integrated = true
+		} else if llamacpp.UsesCard(backend, g.Vendor) {
 			free = append(free, g.VRAMTotalMB-g.VRAMUsedMB)
 		}
 	}
-	mm.FreeVRAMMB = memfit.PoolFreeMB(free, marginMB)
-	if mm.FreeVRAMMB > 0 {
-		mm.Integrated = false // a discrete GPU exists: the model goes there first
-	}
+	return free, integrated
 }
 
 // fitInput collects what memfit.AutoContext needs for the plan a load tries first; false when the

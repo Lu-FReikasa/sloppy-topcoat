@@ -264,3 +264,27 @@ func PoolFreeMB(freeMB []int64, marginMB int64) int64 {
 	}
 	return max(best+sum-max(best-marginMB-extraCardOverheadMB, 0), 0)
 }
+
+// SplitRoomMB is what a model that lies whole on the cards may take so that reserveMB stays free on
+// each of them. llama.cpp gives every card a share of the layers in proportion to its free memory
+// (its default split), so the smallest card runs short first. A card that has less than the reserve
+// already cannot keep it and does not bound the others. For one card it is the free memory minus
+// the reserve.
+func SplitRoomMB(freeMB []int64, reserveMB int64) int64 {
+	var sum, smallest, further int64
+	for _, f := range freeMB {
+		if f <= 0 {
+			continue
+		}
+		sum += f
+		further += extraCardOverheadMB
+		if f > reserveMB && (smallest == 0 || f < smallest) {
+			smallest = f
+		}
+	}
+	if smallest == 0 {
+		return 0
+	}
+	room := sum - (sum*reserveMB+smallest-1)/smallest - (further - extraCardOverheadMB)
+	return max(min(room, PoolFreeMB(freeMB, reserveMB)-reserveMB), 0)
+}
