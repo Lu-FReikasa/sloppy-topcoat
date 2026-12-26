@@ -23933,6 +23933,10 @@
    "SourceDetail": {
     "additionalProperties": false,
     "properties": {
+     "automatic": {
+      "title": "Automatic",
+      "type": "boolean"
+     },
      "blocked": {
       "title": "Blocked",
       "type": "integer"
@@ -24042,6 +24046,20 @@
       "title": "Status",
       "type": "string"
      },
+     "upload_files": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Upload Files"
+     },
      "visibility": {
       "title": "Visibility",
       "type": "string"
@@ -24052,6 +24070,7 @@
      "name",
      "visibility",
      "kind",
+     "automatic",
      "own",
      "node",
      "root",
@@ -24110,6 +24129,10 @@
     "additionalProperties": false,
     "description": "A source (``api.knowledge.source_view``); the owner alone sees root, error and embedded.",
     "properties": {
+     "automatic": {
+      "title": "Automatic",
+      "type": "boolean"
+     },
      "blocked": {
       "title": "Blocked",
       "type": "integer"
@@ -24215,6 +24238,7 @@
      "name",
      "visibility",
      "kind",
+     "automatic",
      "own",
      "node",
      "root",
@@ -27066,6 +27090,10 @@
    "Uploaded": {
     "additionalProperties": false,
     "properties": {
+     "automatic": {
+      "title": "Automatic",
+      "type": "boolean"
+     },
      "blocked": {
       "title": "Blocked",
       "type": "integer"
@@ -27176,6 +27204,7 @@
      "name",
      "visibility",
      "kind",
+     "automatic",
      "own",
      "node",
      "root",
