@@ -1661,7 +1661,8 @@ class RunService:
             self._refused_fixes[task_id] = (fix, why)
             return f"{body}\n\n_Fix {fix.id}: {why}._", [same]
         if misfit:
-            unwired = all(draft_checks.UNWIRED in m for m in misfit)
+            dead = (draft_checks.UNWIRED, draft_checks.NEVER_PASSED)
+            unwired = all(any(mark in m for mark in dead) for m in misfit)
             head = (
                 "der Entwurf ist nicht verdrahtet: "
                 if unwired
