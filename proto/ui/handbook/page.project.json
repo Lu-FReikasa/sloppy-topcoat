@@ -813,8 +813,8 @@
             "en": "Start",
             "de": "Starten"
           },
-          "en": "Starts an agent on this task. It needs an application and result columns under \"Execution\". The task then goes to \"In review\" or, with a reason in the history, to \"Blocked\".",
-          "de": "Setzt einen Agenten auf diese Aufgabe an. Dafür müssen unter „Ausführung“ Anwendung und Ergebnisspalten stehen. Danach steht sie auf „In Prüfung“ oder, mit dem Grund im Verlauf, auf „Blockiert“."
+          "en": "Starts an agent on this task. It needs an application and result columns under \"Execution\". Then the task is \"In review\" or, with a reason in the history, \"Blocked\". Issue programs: for admins.",
+          "de": "Setzt einen Agenten auf diese Aufgabe an. Dafür müssen unter „Ausführung“ Anwendung und Ergebnisspalten stehen. Danach steht sie auf „In Prüfung“ oder, mit dem Grund im Verlauf, auf „Blockiert“. Programme für Issues: für Admins."
         },
         {
           "key": "project.run.application",
@@ -894,8 +894,8 @@
             "en": "Approve batch",
             "de": "Batch freigeben"
           },
-          "en": "Starts all tasks of the case set to \"To do\", after showing you the list, as many side by side as the nodes have room for. One that cannot be started stops the batch. More than 50 are refused.",
-          "de": "Startet alle Aufgaben der Akte, die auf „Offen“ stehen, nachdem du die Liste gesehen hast, so viele nebeneinander, wie auf den Nodes Platz ist. Eine Aufgabe, die nicht starten kann, hält den Batch an. Mehr als 50 lehnt der Hub ab."
+          "en": "Starts all tasks of the case set to \"To do\" after showing you the list, as many at once as fit on the nodes. One that cannot start stops the batch. Over 50 are refused. Issues start for admins only.",
+          "de": "Startet alle Aufgaben der Akte, die auf „Offen“ stehen, nachdem du die Liste gesehen hast, so viele nebeneinander, wie auf den Nodes Platz ist. Eine Aufgabe, die nicht starten kann, hält den Batch an. Mehr als 50 lehnt der Hub ab. Issues starten nur für Admins."
         },
         {
           "key": "project.ask",
@@ -1008,8 +1008,8 @@
             "en": "Start next iteration",
             "de": "Nächste Iteration starten"
           },
-          "en": "Runs the task again with your feedback and the requirements. The new version is filed below the task; the earlier ones stay.",
-          "de": "Lässt die Aufgabe noch einmal laufen, mit deiner Rückmeldung und den Vorgaben. Die neue Fassung kommt unter die Aufgabe; die früheren bleiben."
+          "en": "Runs the task again with your feedback and the requirements. The new version is filed below the task; the earlier ones stay. On an issue: for admins.",
+          "de": "Lässt die Aufgabe noch einmal laufen, mit deiner Rückmeldung und den Vorgaben. Die neue Fassung kommt unter die Aufgabe; die früheren bleiben. Bei einem Issue: für Admins."
         },
         {
           "key": "iterations.goOnFromHere",
@@ -1017,8 +1017,8 @@
             "en": "Next iteration from this version",
             "de": "Nächste Iteration aus dieser Fassung"
           },
-          "en": "Stands on a result: runs its task again from this version, also when there are newer ones. Only a theme or a persona is changed further; any other result is written anew.",
-          "de": "Steht bei einem Ergebnis: lässt seine Aufgabe von dieser Fassung aus noch einmal laufen, auch wenn es neuere gibt. Nur ein Theme oder eine Persona wird weiter geändert; jedes andere Ergebnis entsteht neu."
+          "en": "Stands on a result: runs its task again from this version, also when there are newer ones. Only a theme or a persona is changed further; any other result is written anew. On an issue: for admins.",
+          "de": "Steht bei einem Ergebnis: lässt seine Aufgabe von dieser Fassung aus noch einmal laufen, auch wenn es neuere gibt. Nur ein Theme oder eine Persona wird weiter geändert; jedes andere Ergebnis entsteht neu. Bei einem Issue: für Admins."
         },
         {
           "key": "iterations.openWorkshop",
@@ -1110,8 +1110,8 @@
             "en": "Check open issues",
             "de": "Offene Issues prüfen"
           },
-          "en": "Stands on the topic \"Issues\": looks for the cause of every open issue that has no result yet, as one batch.",
-          "de": "Steht beim Thema „Issues“: sucht für jedes offene Issue, das noch kein Ergebnis hat, die Ursache, alle zusammen als ein Batch."
+          "en": "Stands on the topic \"Issues\": looks for the cause of every open issue that has no result yet, as one batch. For admins.",
+          "de": "Steht beim Thema „Issues“: sucht für jedes offene Issue, das noch kein Ergebnis hat, die Ursache, alle zusammen als ein Batch. Für Admins."
         },
         {
           "key": "issues.hint",
@@ -1119,8 +1119,8 @@
             "en": "A hint for the investigation (optional)",
             "de": "Hinweis für die Untersuchung (optional)"
           },
-          "en": "What you already know or suspect about the problem. The search for the cause starts with it.",
-          "de": "Was du über das Problem schon weißt oder vermutest. Die Suche nach der Ursache beginnt damit."
+          "en": "What you already know or suspect about the problem. The search for the cause starts with it. For admins.",
+          "de": "Was du über das Problem schon weißt oder vermutest. Die Suche nach der Ursache beginnt damit. Für Admins."
         },
         {
           "key": "issues.draftFix",
@@ -1128,8 +1128,8 @@
             "en": "Draft a fix",
             "de": "Fix entwerfen"
           },
-          "en": "Looks for the cause in the code and on the machines and writes a report, with a plan for the fix if it finds one. No code is changed yet; that starts with \"Carry out the plan\".",
-          "de": "Sucht die Ursache im Code und auf den Rechnern und schreibt einen Bericht, mit einem Plan für den Fix, wenn sich einer findet. Code ändert sich dabei noch nicht; das beginnt mit „Plan umsetzen“."
+          "en": "Looks for the cause in the code and on the machines and writes a report, with a plan for the fix if it finds one. No code is changed yet; that starts with \"Carry out the plan\". For admins.",
+          "de": "Sucht die Ursache im Code und auf den Rechnern und schreibt einen Bericht, mit einem Plan für den Fix, wenn sich einer findet. Code ändert sich dabei noch nicht; das beginnt mit „Plan umsetzen“. Für Admins."
         },
         {
           "key": "issues.ownPlan",
@@ -1164,8 +1164,8 @@
             "en": "Carry out the plan",
             "de": "Plan umsetzen"
           },
-          "en": "Lets a model write the changes of the plan as a draft. The draft changes no code until you press \"Apply and test\", or your scope for automatic tests does it.",
-          "de": "Lässt ein Modell die Änderungen des Plans als Entwurf schreiben. Der Entwurf ändert keinen Code, bis du „Übernehmen und testen“ drückst oder deine Freigabe zum Selbsttest das tut."
+          "en": "Lets a model write the changes of the plan as a draft. The draft changes no code until you press \"Apply and test\", or your scope for automatic tests does it. For admins.",
+          "de": "Lässt ein Modell die Änderungen des Plans als Entwurf schreiben. Der Entwurf ändert keinen Code, bis du „Übernehmen und testen“ drückst oder deine Freigabe zum Selbsttest das tut. Für Admins."
         },
         {
           "key": "issues.probesAllow",
@@ -1218,8 +1218,8 @@
             "en": "Review locally",
             "de": "Lokal prüfen"
           },
-          "en": "Lets a local model read the newest change that has a diff and list what looks wrong. It changes nothing and does not replace a careful review.",
-          "de": "Lässt ein lokales Modell die neueste Änderung mit einem Diff lesen und auflisten, was falsch aussieht. Es ändert nichts und ersetzt keine sorgfältige Prüfung."
+          "en": "Lets a local model read the newest change that has a diff and list what looks wrong. It changes nothing and does not replace a careful review. For admins.",
+          "de": "Lässt ein lokales Modell die neueste Änderung mit einem Diff lesen und auflisten, was falsch aussieht. Es ändert nichts und ersetzt keine sorgfältige Prüfung. Für Admins."
         },
         {
           "key": "issues.rolloutButton",
@@ -1254,8 +1254,8 @@
             "en": "What still fails?",
             "de": "Was geht noch nicht?"
           },
-          "en": "What is still wrong although the fix runs; it also becomes a requirement for every further fix. If the issue is done already, set its status back to \"To do\" first, then this field is there.",
-          "de": "Was trotz des Fixes noch nicht geht; es wird auch zur Vorgabe für jeden weiteren Fix. Ist das Issue schon erledigt, setz seinen Status erst zurück auf „Offen“, dann gibt es dieses Feld."
+          "en": "What is still wrong although the fix runs; it also becomes a requirement for every further fix. If the issue is done, set its status back to \"To do\" first, then this field is there. For admins.",
+          "de": "Was trotz des Fixes noch nicht geht; es wird auch zur Vorgabe für jeden weiteren Fix. Ist das Issue schon erledigt, setz seinen Status erst zurück auf „Offen“, dann gibt es dieses Feld. Für Admins."
         },
         {
           "key": "issues.notWorks",
@@ -1263,8 +1263,8 @@
             "en": "Does not work: next fix",
             "de": "Geht nicht: nächster Fix"
           },
-          "en": "Starts the next iteration with what still fails. The fix that runs on the hub stays there meanwhile.",
-          "de": "Startet die nächste Iteration mit dem, was noch nicht geht. Der Fix, der auf dem Hub läuft, bleibt so lange dort."
+          "en": "Starts the next iteration with what still fails. The fix that runs on the hub stays there meanwhile. For admins.",
+          "de": "Startet die nächste Iteration mit dem, was noch nicht geht. Der Fix, der auf dem Hub läuft, bleibt so lange dort. Für Admins."
         }
       ]
     },
@@ -1280,8 +1280,8 @@
             "en": "Draft with the local model",
             "de": "Mit dem lokalen Modell entwerfen"
           },
-          "en": "Lets a local model write a brief on this issue that you can hand to Claude Code. Open it when the run is done.",
-          "de": "Lässt ein lokales Modell einen Brief zu diesem Issue schreiben, den du Claude Code geben kannst. Öffne ihn, wenn der Lauf fertig ist."
+          "en": "Lets a local model write a brief on this issue that you can hand to Claude Code. Open it when the run is done. For admins.",
+          "de": "Lässt ein lokales Modell einen Brief zu diesem Issue schreiben, den du Claude Code geben kannst. Öffne ihn, wenn der Lauf fertig ist. Für Admins."
         },
         {
           "key": "issues.mockupDraft",
@@ -1289,8 +1289,8 @@
             "en": "Draft a mockup",
             "de": "Mockup entwerfen"
           },
-          "en": "Lets a local model draw the screen the issue asks for as HTML, with pictures in both languages. They are filed below the issue.",
-          "de": "Lässt ein lokales Modell den Bildschirm, um den es im Issue geht, als HTML entwerfen, mit Bildern in beiden Sprachen. Sie liegen danach unter dem Issue."
+          "en": "Lets a local model draw the screen the issue asks for as HTML, with pictures in both languages. They are filed below the issue. For admins.",
+          "de": "Lässt ein lokales Modell den Bildschirm, um den es im Issue geht, als HTML entwerfen, mit Bildern in beiden Sprachen. Sie liegen danach unter dem Issue. Für Admins."
         },
         {
           "key": "issues.briefOpen",
