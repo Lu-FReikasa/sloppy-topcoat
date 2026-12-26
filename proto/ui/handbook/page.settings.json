@@ -740,17 +740,26 @@
             "en": "Remove",
             "de": "Entfernen"
           },
-          "en": "Removes the entry or persona at once, without a question. A persona cannot be brought back (only \"Your own text\" returns with your system prompt); its conversations go on without it.",
-          "de": "Entfernt den Eintrag oder die Persona sofort und ohne Rückfrage. Eine Persona lässt sich nicht zurückholen (nur „Eigener Text“ kommt mit deinem System-Prompt wieder); ihre Chats laufen ohne sie weiter."
+          "en": "Removes the entry or persona at once. An entry can be brought back under \"Removed\". A persona cannot; its conversations go on without it. \"Your own text\" returns with your system prompt.",
+          "de": "Entfernt den Eintrag oder die Persona sofort und ohne Rückfrage. Einen Eintrag holst du unter „Entfernt“ zurück, eine Persona nicht (nur „Eigener Text“ kommt mit deinem System-Prompt wieder); ihre Chats laufen ohne sie weiter."
         },
         {
-          "key": "instructions.undo",
+          "key": "instructions.bringBack",
           "label": {
-            "en": "Undo",
-            "de": "Rückgängig"
+            "en": "Bring back",
+            "de": "Zurückholen"
           },
-          "en": "Brings back the rule or style you just removed. The button goes as soon as the list has loaded again, often at once. For the household it only gives an error.",
-          "de": "Holt die Regel oder den Stil zurück, den du gerade entfernt hast. Der Knopf verschwindet, sobald die Liste neu geladen ist, oft sofort. Beim Haushalt bringt er nur einen Fehler."
+          "en": "Puts a removed rule, style or household entry back into use. Removed ones stand below their list, under \"Removed\".",
+          "de": "Nimmt eine entfernte Regel, einen Stil oder eine Angabe des Haushalts wieder in Gebrauch. Entferntes steht unter seiner Liste, bei „Entfernt“."
+        },
+        {
+          "key": "instructions.purge",
+          "label": {
+            "en": "Remove for good",
+            "de": "Endgültig entfernen"
+          },
+          "en": "Asks first, then deletes a removed entry with its history. There is no way back. The two rules the hub writes itself, language and form of address, have no such button.",
+          "de": "Fragt nach und löscht dann einen entfernten Eintrag samt Verlauf. Einen Weg zurück gibt es nicht. Bei den zwei Regeln, die der Hub selbst schreibt (Sprache und Anrede), fehlt der Knopf."
         },
         {
           "key": "instructions.history",
@@ -758,8 +767,8 @@
             "en": "History",
             "de": "Verlauf"
           },
-          "en": "Shows every version of the rule or style, with the reason for the change. For household entries it only gives an error.",
-          "de": "Zeigt jede Fassung der Regel oder des Stils, mit dem Grund der Änderung. Bei Angaben des Haushalts bringt der Knopf nur einen Fehler."
+          "en": "Shows every version of the rule, the style or the household entry, with the reason for the change.",
+          "de": "Zeigt jede Fassung der Regel, des Stils oder der Angabe des Haushalts, mit dem Grund der Änderung."
         },
         {
           "key": "instructions.revert",
@@ -862,8 +871,8 @@
             "en": "Archive",
             "de": "Archiv"
           },
-          "en": "Notes that were put away, by you or because nobody needed them. The assistant no longer uses them. The number counts those of all applications.",
-          "de": "Notizen, die weggelegt sind, von dir oder weil sie niemand brauchte. Der Assistent benutzt sie nicht mehr. Die Zahl zählt die aller Anwendungen."
+          "en": "Notes that were put away, by you or because nobody needed them. The assistant no longer uses them.",
+          "de": "Notizen, die weggelegt sind, von dir oder weil sie niemand brauchte. Der Assistent benutzt sie nicht mehr."
         },
         {
           "key": "memory.search",
@@ -880,8 +889,8 @@
             "en": "Status",
             "de": "Status"
           },
-          "en": "Shows notes of one status only. This is the way to deleted ones. The numbers count the notes of all applications, so the list can be shorter.",
-          "de": "Zeigt nur Notizen mit einem Status. So kommst du an gelöschte. Die Zahlen zählen die Notizen aller Anwendungen, die Liste kann also kürzer sein."
+          "en": "Shows notes of one status only. This is the way to deleted ones. The number says how many there are on this page.",
+          "de": "Zeigt nur Notizen mit einem Status. So kommst du an gelöschte. Die Zahl sagt, wie viele es auf dieser Seite gibt."
         },
         {
           "key": "memory.filterTag",
@@ -922,16 +931,16 @@
           "key": "memory.placement.addTag",
           "label": {
             "en": "Add a tag",
-            "de": "Schlagwort hinzufügen"
+            "de": "Tag hinzufügen"
           },
-          "en": "Type a tag and press Enter; a note takes up to six. A new one needs the tag above it: \"health/allergy\". An unknown word alone is ignored.",
-          "de": "Tipp einen Tag und drück Enter; eine Notiz trägt höchstens sechs. Ein neuer braucht den Tag darüber: „health/allergie“. Ein unbekanntes Wort allein wird übergangen."
+          "en": "Type a tag and press Enter; a note takes up to six. A new one needs the tag above it: \"Health/allergy\". An unknown word alone is refused, and a line below the field says so.",
+          "de": "Tipp einen Tag und drück Enter; eine Notiz trägt höchstens sechs. Ein neuer braucht den Tag darüber: „Gesundheit/Allergie“. Ein unbekanntes Wort allein wird abgelehnt; das steht dann unter dem Feld."
         },
         {
           "key": "memory.placement.removeTag",
           "label": {
             "en": "Remove the tag {{tag}}",
-            "de": "Schlagwort {{tag}} entfernen"
+            "de": "Tag {{tag}} entfernen"
           },
           "en": "Takes this tag off the note. If it was the last one, the note gets a general tag instead.",
           "de": "Nimmt der Notiz diesen Tag. War es der letzte, bekommt sie stattdessen einen allgemeinen."
@@ -1262,8 +1271,8 @@
             "en": "Remove deleted notes permanently",
             "de": "Gelöschte Notizen endgültig entfernen"
           },
-          "en": "Asks first, then removes all deleted notes with their history for good, in all applications, and also the rules and styles you removed. There is no way back.",
-          "de": "Fragt nach und entfernt dann alle gelöschten Notizen samt Verlauf endgültig, in allen Anwendungen, dazu auch entfernte Regeln und Stile. Einen Weg zurück gibt es nicht."
+          "en": "Asks first, then deletes the deleted notes for good: on the page of an application only its own, under \"Memory\" those of all. Removed rules and styles stay. There is no way back.",
+          "de": "Fragt nach und löscht dann die gelöschten Notizen samt Verlauf endgültig. Bei einer Anwendung nur ihre eigenen, unter „Gedächtnis“ die aller Anwendungen. Entfernte Regeln und Stile bleiben. Einen Weg zurück gibt es nicht."
         },
         {
           "key": "memory.forgetAll",
@@ -1271,8 +1280,8 @@
             "en": "Forget everything",
             "de": "Alles vergessen"
           },
-          "en": "Asks first, then deletes the notes of all applications. Archived notes, rules and styles stay. You can restore each note until deleted ones are removed permanently.",
-          "de": "Fragt nach und löscht dann die Notizen aller Anwendungen. Archivierte Notizen, Regeln und Stile bleiben. Du kannst jede Notiz wiederherstellen, bis gelöschte endgültig entfernt sind."
+          "en": "Asks first, then deletes the notes: on the page of an application only its own, under \"Memory\" those of all. Archived notes, rules and styles stay. You can still restore each one.",
+          "de": "Fragt nach und löscht dann die Notizen: bei einer Anwendung nur ihre eigenen, unter „Gedächtnis“ die aller Anwendungen. Archivierte Notizen, Regeln und Stile bleiben. Du kannst jede Notiz wiederherstellen, bis gelöschte endgültig entfernt sind."
         }
       ]
     },

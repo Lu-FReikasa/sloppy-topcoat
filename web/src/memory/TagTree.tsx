@@ -16,6 +16,19 @@ export function tagLabel(
   return tag.name;
 }
 
+/** The stored name of a tag that was typed: the built-in tags are shown in the person's language, so
+ *  that word counts too ("Gesundheit" is `health`), also as the parent in "parent/new". */
+export function typedTag(typed: string, tags: readonly MemoryTag[], t: Translate): string {
+  return typed
+    .split("/")
+    .map((part) => {
+      const word = part.trim().toLowerCase();
+      if (tags.some((x) => x.name === word)) return word;
+      return tags.find((x) => tagLabel(x, t).toLowerCase() === word)?.name ?? part.trim();
+    })
+    .join("/");
+}
+
 /** The tags the hub seeds below "person" (memory_tags.SEEDED): built in, so they are translated too. */
 const SEEDED_TAGS = new Set(["health", "finance", "private"]);
 
@@ -325,7 +338,7 @@ function TagRow({
                 onClick={async () => {
                   if (
                     await askConfirm(
-                      t("memory.tagTree.confirmDelete", { tag: tag.name }),
+                      t("memory.tagTree.confirmDelete", { tag: tagLabel(tag, t) }),
                     )
                   )
                     void change(() => api.deleteMemoryTag(tag.id));

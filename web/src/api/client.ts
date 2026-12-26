@@ -309,6 +309,10 @@ export interface ResearchRun {
   report_id: string | null;
 }
 
+function ofApplication(key: string | undefined): string {
+  return key ? `?application=${encodeURIComponent(key)}` : "";
+}
+
 export class ApiClient {
   private readonly token: string;
   private readonly onUnauthorized?: () => void;
@@ -1137,6 +1141,26 @@ export class ApiClient {
     );
   }
 
+  /** Remove a removed rule or style for good, with its history. */
+  purgeCoreItem(id: string): Promise<void> {
+    return this.request<void>("POST", `/api/core/items/${encodeURIComponent(id)}/purge`);
+  }
+
+  householdItem(id: string): Promise<CoreItem & { versions: MemoryVersion[] }> {
+    return this.request("GET", `/api/core/household/items/${encodeURIComponent(id)}`);
+  }
+
+  restoreHouseholdItem(id: string): Promise<CoreItem> {
+    return this.request<CoreItem>(
+      "POST",
+      `/api/core/household/items/${encodeURIComponent(id)}/restore`,
+    );
+  }
+
+  purgeHouseholdItem(id: string): Promise<void> {
+    return this.request<void>("POST", `/api/core/household/items/${encodeURIComponent(id)}/purge`);
+  }
+
   deleteHouseholdItem(id: string): Promise<CoreItem> {
     return this.request<CoreItem>(
       "DELETE",
@@ -1454,12 +1478,13 @@ export class ApiClient {
     );
   }
 
-  forgetAllMemory(): Promise<{ forgotten: number }> {
-    return this.request("POST", "/api/memory/forget-all");
+  /** `application`: only the notes of that one; without it those of all of them. */
+  forgetAllMemory(application?: string): Promise<{ forgotten: number }> {
+    return this.request("POST", `/api/memory/forget-all${ofApplication(application)}`);
   }
 
-  purgeDeletedMemory(): Promise<{ purged: number }> {
-    return this.request("POST", "/api/memory/purge-deleted");
+  purgeDeletedMemory(application?: string): Promise<{ purged: number }> {
+    return this.request("POST", `/api/memory/purge-deleted${ofApplication(application)}`);
   }
 
   consolidateMemory(): Promise<{ started: boolean }> {
