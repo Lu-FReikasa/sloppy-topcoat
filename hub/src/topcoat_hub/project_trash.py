@@ -18,6 +18,7 @@ from typing import Literal
 
 from sqlalchemy import delete, select, update
 
+from topcoat_hub import handover_akte
 from topcoat_hub.clock import hub_now
 from topcoat_hub.models import Project, ProjectEvent, ProjectNode
 from topcoat_hub.project_base import (
@@ -96,6 +97,7 @@ class TrashMixin(StoreBase):
                 raise Invalid("only a project in the trash is deleted for good")
             if confirm_title != project.title:
                 raise Invalid("type the title of the project to confirm")
+            await handover_akte.before_akte_goes(db, project)
             if mode == "keep_timeline":
                 await db.execute(
                     update(ProjectEvent)

@@ -29,7 +29,7 @@ The data dir holds the node identity (`node.json`, private key `node.key`, pinne
 (`logs\llama-server-<model>.log`).
 
 On first start the node picks the llama.cpp backend (NVIDIA → CUDA, AMD/Intel GPU → Vulkan,
-no GPU → CPU), downloads the pinned **official** llama.cpp release **b11223** from GitHub and
+NVIDIA and AMD cards together → Vulkan, no GPU → CPU), downloads the pinned **official** llama.cpp release **b11223** from GitHub and
 checks it against the SHA-256 recorded in `node/internal/llamacpp/releases.json`. Until that is
 done the node shows **Eingeschränkt** with the progress as runner detail; then **Verfügbar** and
 an event **llama.cpp installiert**. Download sizes: Windows Vulkan 33 MB, Windows CPU 19 MB,

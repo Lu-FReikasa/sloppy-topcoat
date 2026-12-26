@@ -93,15 +93,15 @@ def test_the_nodes_context_and_slots_are_the_defaults() -> None:
 
 def test_topcoats_own_models_count_as_free() -> None:
     loaded = [{"name": "other", "vram_used_mb": 6000, "ram_used_mb": 2000}]
-    node, notes = machine({}, inventory(), status(vram_used=6800, loaded=loaded))
+    node, notes = machine({}, inventory(), status(vram_used=6800, loaded=loaded), "m")
     assert node.vram_foreign_mb == 800 and node.ram_free_mb == 32768 - 8000 + 2000
     assert any("counted as unloaded" in n for n in notes)
     # a node that measures other programs itself is believed
-    node, _ = machine({}, inventory(), status(vram_used=6800, foreign=1500, loaded=loaded))
+    node, _ = machine({}, inventory(), status(vram_used=6800, foreign=1500, loaded=loaded), "m")
     assert node.vram_foreign_mb == 1500
     # the automatic RAM reserve: the larger of 4096 MB and 12 % of the RAM
     assert node.ram_reserve_mb == 4096
-    assert machine({}, inventory(ram=65536), status())[0].ram_reserve_mb == 65536 * 12 // 100
+    assert machine({}, inventory(ram=65536), status(), "m")[0].ram_reserve_mb == 65536 * 12 // 100
 
 
 def test_an_integrated_gpu_counts_against_ram() -> None:
@@ -167,3 +167,61 @@ def test_the_agent_is_offered_the_tool_and_reads_its_numbers(
     shown = model.calls[1][-1]["content"].splitlines()
     out = json.loads(next(line for line in shown if line.startswith('{"model"')))
     assert out["fits"][0]["verdict"] == "fits" and out["fits"][0]["vram_margin_mb"] == 512
+
+
+def test_a_model_is_split_over_the_cards_the_build_can_use() -> None:
+    inv = inventory()
+    inv["hardware"]["gpus"] = [
+        {"index": 0, "vendor": "nvidia", "vram_total_mb": 8192},
+        {"index": 1, "vendor": "nvidia", "vram_total_mb": 8192},
+    ]
+    st = status()
+    st["gpus"] = [{"index": 0, "vram_used_mb": 700}, {"index": 1, "vram_used_mb": 200}]
+    row = judge("llama-8b-q4", MODEL, "two", {}, inv, st)
+    assert row["vram_total_mb"] == 16384
+    assert row["vram_free_mb"] == (8192 - 200) + (8192 - 700 - 300 - 300)
+    assert any("2 cards together" in r for r in row["reasons"])
+    # auto with NVIDIA and AMD runs vulkan, which sees both; a CUDA build sees the NVIDIA card only
+    inv["hardware"]["gpus"][1]["vendor"] = "amd"
+    assert judge("llama-8b-q4", MODEL, "mixed", {}, inv, st)["vram_total_mb"] == 16384
+    cuda = {"runner": {"backend": "cuda"}}
+    assert judge("llama-8b-q4", MODEL, "mixed", cuda, inv, st)["vram_total_mb"] == 8192
+
+
+def test_the_cards_follow_the_build_that_runs_the_model() -> None:
+    inv = inventory()
+    inv["hardware"]["gpus"] = [
+        {"index": 0, "vendor": "nvidia", "vram_total_mb": 8192},
+        {"index": 1, "vendor": "amd", "vram_total_mb": 8192},
+    ]
+
+    def total(runner: dict[str, Any]) -> int:
+        return judge("llama-8b-q4", MODEL, "mixed", {"runner": runner}, inv, status())[
+            "vram_total_mb"
+        ]
+
+    own = {"llama-8b-q4": {"backend": "cuda"}}
+    assert total({"model_backends": own}) == 8192  # the model's own backend wins
+    assert total({"backend": "cuda", "model_backends": {"other": {"backend": "vulkan"}}}) == 8192
+    # a node older than the rule for mixed cards runs CUDA under auto, and says so
+    inv["runner"] = {"backend": "cuda"}
+    assert total({"backend": "auto"}) == 8192
+    assert total({"backend": "vulkan"}) == 16384
+
+
+def test_a_model_on_the_cpu_build_uses_no_card() -> None:
+    row = judge("m", MODEL, "n", {"runner": {"backend": "cpu"}}, inventory(), status())
+    assert row["vram_total_mb"] == 0 and "gpu_layer_share" not in row
+
+
+def test_a_loaded_split_model_is_counted_as_free_once() -> None:
+    inv = inventory()
+    inv["hardware"]["gpus"] = [
+        {"index": i, "vendor": "nvidia", "vram_total_mb": 12288} for i in range(2)
+    ]
+    st = status(loaded=[{"name": "other", "vram_used_mb": 8000}])
+    # 4000 MB of the model on each card, and 5000 MB of another program on the second
+    st["gpus"] = [{"index": 0, "vram_used_mb": 4000}, {"index": 1, "vram_used_mb": 9000}]
+    node, _ = machine({}, inv, st, "m")
+    free = node.vram_total_mb - node.vram_foreign_mb + sum(node.other_cards_free_mb)
+    assert free == 2 * 12288 - 5000
