@@ -122,6 +122,12 @@ func (m Manifest) Known() []string {
 // GPUVendor is the vendor of one detected GPU (gpu.Vendor* values).
 type GPUVendor = string
 
+// UsesCard reports whether a backend's build can use a card of the vendor: the CUDA build sees
+// NVIDIA cards only.
+func UsesCard(backend string, vendor GPUVendor) bool {
+	return backend != BackendCUDA || vendor == "nvidia"
+}
+
 // SelectBackendFor is SelectBackend for a node that knows which of its GPUs are discrete: with
 // discrete cards of NVIDIA and AMD together, auto picks vulkan, the only build that uses both
 // (the CUDA build would leave the AMD card idle).

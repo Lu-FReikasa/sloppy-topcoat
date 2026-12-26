@@ -1403,6 +1403,12 @@ func (l *LlamaServer) fillContext(ctx context.Context, m modelFile, name string,
 		}
 	}
 	in.DeviceReserveMB = vramReserve
+	if in.Model.GPU && vramReserve > in.VRAMMarginMB {
+		// the pressure guard watches every card, so each further one keeps the reserve too
+		atReserve := in.Model
+		l.deviceMemory(ctx, &atReserve, backend, vramReserve)
+		in.DeviceReserveMB += in.Model.FreeVRAMMB - atReserve.FreeVRAMMB
+	}
 	in.KeepOnDevice = true
 	r := memfit.AutoContext(in)
 	l.log.Info("fill load sized by the node", "model", name, "min", min, "ctx", r.Context, "slots", slots, "on_device", r.OnDevice, "why", r.Reason)
@@ -1415,6 +1421,8 @@ const defaultFitMarginMB = 1024
 // deviceMemory fills in the device side of a memory estimate: the free memory of all discrete
 // cards the backend can use, since llama.cpp splits a model's layers over them. An integrated GPU
 // counts only on a machine without a discrete one.
+//
+// UNVERIFIED on real hardware: no machine with two cards yet.
 func (l *LlamaServer) deviceMemory(ctx context.Context, mm *memfit.Model, backend string, marginMB int64) {
 	if l.opts.GPU == nil {
 		return
@@ -1425,8 +1433,7 @@ func (l *LlamaServer) deviceMemory(ctx context.Context, mm *memfit.Model, backen
 		switch {
 		case g.Integrated:
 			mm.Integrated = true
-		case backend == llamacpp.BackendCUDA && g.Vendor != gpu.VendorNVIDIA:
-			// the CUDA build does not see this card
+		case !llamacpp.UsesCard(backend, g.Vendor):
 		default:
 			free = append(free, g.VRAMTotalMB-g.VRAMUsedMB)
 		}

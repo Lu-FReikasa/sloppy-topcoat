@@ -205,7 +205,8 @@ benchmark was aborted) and `failed_runs` counts the failures otherwise. Models w
 
 ### llama.cpp runtime (E1-02)
 `config.runner.backend` (`auto` | `cuda` | `vulkan` | `cpu`) selects the build; `auto` maps
-NVIDIA → `cuda`, AMD/Intel → `vulkan`, no GPU → `cpu`. `config.runner.llamacpp_release`
+NVIDIA → `cuda`, AMD/Intel → `vulkan`, no GPU → `cpu`; discrete NVIDIA and AMD cards in one
+machine → `vulkan`, the only build that uses both. `config.runner.llamacpp_release`
 pins the release; the node only installs releases listed with SHA-256 values in its
 built-in pin list (`node/internal/llamacpp/releases.json`), so upgrading llama.cpp means a
 new node version plus a hub config change. While the build downloads, the runner reports

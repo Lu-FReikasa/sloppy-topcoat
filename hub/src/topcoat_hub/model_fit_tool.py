@@ -138,15 +138,20 @@ def _setting(runner: dict[str, Any], per_model: str, default: str, model: str) -
 
 
 def _split_cards(
-    config: Mapping[str, Any] | None, hardware: Mapping[str, Any]
+    runner: Mapping[str, Any], reported: Any, hardware: Mapping[str, Any], model: str
 ) -> list[dict[str, Any]]:
-    """The discrete GPUs a model can be split over. The CUDA build sees NVIDIA cards only; auto
-    picks it unless an AMD card is there too (the node's llamacpp.SelectBackendFor)."""
+    """The discrete GPUs a model can be split over. The CUDA build sees NVIDIA cards only. Which
+    build runs: the model's own backend, else the node's configured one, else (auto) the one the
+    node ``reported``; a node that reported none picks it as its llamacpp.SelectBackendFor does."""
     cards = [
         g for g in hardware.get("gpus") or [] if isinstance(g, dict) and not g.get("integrated")
     ]
+    backend = _obj(_obj(runner.get("model_backends")).get(model)).get("backend")
+    if not backend:
+        backend = runner.get("backend") or "auto"
+        if backend == "auto" and reported:
+            backend = reported
     vendors = {g.get("vendor") for g in cards}
-    backend = _obj(_obj(config).get("runner")).get("backend") or "auto"
     if backend == "cuda" or (backend == "auto" and "nvidia" in vendors and "amd" not in vendors):
         return [g for g in cards if g.get("vendor") == "nvidia"]
     return cards
@@ -156,9 +161,10 @@ def machine(
     config: Mapping[str, Any] | None,
     inventory: Mapping[str, Any] | None,
     status: Mapping[str, Any] | None,
+    model: str,
 ) -> tuple[model_fit.Node, list[str]]:
     """What the fit needs of a node from its config, inventory and last heartbeat, and notes on
-    how it was read. A model is split over the discrete GPUs the node's llama.cpp build can use;
+    how it was read. ``model`` is split over the discrete GPUs its llama.cpp build can use;
     an integrated GPU counts as system memory. Topcoat's own loaded models count as free."""
     inv, st = _obj(inventory), _obj(status)
     hardware = _obj(inv.get("hardware"))
@@ -166,7 +172,9 @@ def machine(
     loaded = [m for m in st.get("loaded", inv.get("loaded")) or [] if isinstance(m, dict)]
     notes: list[str] = []
     cards: list[tuple[int, int]] = []  # (total, foreign)
-    for g in _split_cards(config, hardware):
+    runner = _obj(_obj(config).get("runner"))
+    reported = _obj(inv.get("runner")).get("backend")
+    for g in _split_cards(runner, reported, hardware, model):
         total = _int(g.get("vram_total_mb")) or 0
         used = _obj(usage.get(g.get("index")))
         foreign = _int(used.get("foreign_vram_used_mb"))
@@ -223,7 +231,7 @@ def judge(
     )
     n_slots = slots or _setting(runner, "model_n_parallel", "n_parallel", model) or 1
     meta = meta_from_facts(_obj(holder.get("gguf")))
-    node, notes = machine(config, inventory, status)
+    node, notes = machine(config, inventory, status, model)
     margin = model_fit.node_margin_mb(config)
     fit = model_fit.estimate(
         _int(holder.get("size_bytes")) or 0, meta, ctx, node, slots=n_slots, margin_mb=margin
