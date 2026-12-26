@@ -1479,7 +1479,7 @@
     "incomplete": "Check unvollständig, das wurde gesehen ({{evidence}} Beleg(e) unten): {{message}}"
   },
   "agent": {
-    "back": "Alle Aufgaben",
+    "back": "Übersicht",
     "status": {
       "queued": "wartet",
       "running": "läuft",
@@ -2807,6 +2807,7 @@
     "context": "Zitate aus dem Chat",
     "withheld": "Zurückgehalten",
     "withheldNone": "Nichts wurde zurückgehalten.",
+    "review": "Prüfen und senden",
     "sendHint": "Gesendet wird genau diese Anfrage. Die Antwort kommt als Zusammenfassung in deine Übersicht; sie wird nicht in diesen Chat geschrieben.",
     "send": "Senden",
     "discard": "Verwerfen",
