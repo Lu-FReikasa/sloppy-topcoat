@@ -931,7 +931,7 @@ async def investigate(
             raw = tests_out_of_steps({k: report.get(k) for k in ("summary", "steps", "test")})
             keep_true(report, raw)
             report["steps"], report["test"] = raw.get("steps"), raw.get("test")
-            # a plan whose steps all lie in desktop/ or node/ ends here: repair rounds cannot move
+            # a plan whose steps all lie in desktop/ ends here: repair rounds cannot move
             # it into the pipeline (live 2026-11-23, 3.2.3.2.1: steps in desktop/src-tauri)
             paths = [
                 str(s.get("path") or "") for s in raw.get("steps") or [] if isinstance(s, dict)

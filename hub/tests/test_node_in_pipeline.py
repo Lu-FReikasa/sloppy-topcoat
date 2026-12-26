@@ -1,5 +1,10 @@
 """The pipeline drafts and tests node/ too, and lets it leave only through a pull request (D155)."""
 
+import json
+from typing import Any
+
+import pytest
+
 from topcoat_hub import (
     code_symbols,
     draft_checks,
@@ -92,6 +97,41 @@ def test_a_node_path_is_inside_with_its_test() -> None:
     assert draft_checks.is_test_file(test) and fix_steps._is_test_file(test)
     assert fix_steps.nearest_tests("node/internal/reaper/parse.go") == [test]
     assert issue_investigation.outside_part(["node/a.go"], {"node/a.go": "x"}) == ""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("taken", "free"),
+    [
+        ("node/internal/a/parse_test.go", "node/internal/a/parse_2_test.go"),
+        # the system stays at the end: Go reads it there
+        ("node/internal/a/list_windows_test.go", "node/internal/a/list_2_windows_test.go"),
+    ],
+)
+async def test_a_taken_go_test_name_gives_one_go_runs(taken: str, free: str) -> None:
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {p: "package a\n" if p == taken else None for p in paths}
+
+    assert (await fix_steps.free_test_path(taken, read))[0] == free
+
+
+@pytest.mark.asyncio
+async def test_the_step_that_writes_a_go_test_is_told_about_go() -> None:
+    step: dict[str, Any] = {"path": "node/a/x.go", "symbol": "ParseSettings", "do": "check"}
+    test = {"path": "node/a/x_2_test.go", "do": "an empty file gives no theme"}
+    plan, problems = fix_steps.parse_plan(
+        json.dumps({"summary": "s", "steps": [step], "test": test})
+    )
+    assert plan is not None, problems
+    text = fix_steps.test_step_text(plan, 2)
+    assert "func Test" in text and "pytest" not in text and "topcoat_hub" not in text
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {p: "package reaper\n\nfunc helper() {}\n" for p in paths if p == "node/a/x_test.go"}
+
+    shown = await fix_steps.test_context(plan, {"node/a/x.go": GO}, read)
+    assert "func ParseSettings(r io.Reader) Settings {" in shown and "func helper()" in shown
+    assert "tests.<name>" not in shown
 
 
 def test_the_parts_that_guard_a_node_are_named_on_the_card() -> None:
