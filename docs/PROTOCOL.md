@@ -260,7 +260,9 @@ new node version plus a hub config change. While the build downloads, the runner
 - `model_backends.<model>.moe_cache_mib` (integer 0..65536, additive): passes `--moe-cache-mib N`
   (b13132 and newer): the most used experts of a model whose experts sit in RAM are cached on the
   GPU. In the Qwen4 hand test with CUDA 4000 MiB on an 8 GB card gave +40 % generation speed;
-  Vulkan refuses a cache buffer above 2 GiB.
+  Vulkan refuses a cache buffer above 2 GiB. It is an upper bound: from the second load of a model
+  on, the node passes only what the card has left beside it, less a reserve of 512 MB. A cache that
+  would shrink below 512 MiB is left out; a smaller configured one that fits is passed as it is.
 - `models.download` accepts the first part of a split GGUF (`…-00001-of-0000N.gguf`): the node
   fetches every part, last part first, verifies each against its SHA-256 and stores them as
   `<name>-0000i-of-0000N.gguf`; the model appears once part 1 is there. A model transfer between

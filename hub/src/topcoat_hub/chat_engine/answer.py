@@ -53,6 +53,7 @@ from topcoat_hub import (
     project_changesets,
     project_issues,
     project_iterations,
+    project_programs,
     project_write,
     quality,
     reaction,
@@ -124,6 +125,7 @@ from topcoat_hub.promise import announced_action
 from topcoat_hub.report_store import ReportStore
 from topcoat_hub.review_store import ReviewStore
 from topcoat_hub.services import services, services_of
+from topcoat_hub.task_run import run_of
 from topcoat_hub.tools import Caller, ToolError
 from topcoat_hub.topcoat_self import TOPCOAT_NODE_ID
 from topcoat_hub.ui.access import resolve_access
@@ -1248,7 +1250,7 @@ async def _issue_events(
             yield chat.sse("delta", {"text": answer})
             yield chat.sse("done", {"message": message})
             return
-        answer = project_issues.filed_answer(lang, task, project_title, alike)
+        answer = project_issues.filed_answer(lang, task, project_title, alike, user.is_admin)
         card_data = {
             "filed": True,
             "task_id": str(task.id),
@@ -1326,6 +1328,12 @@ async def _iteration_events(
     """The answer to "make the next version": a card that starts it (the person's click, D15),
     with the message as feedback to trim; no model call, no change to the task."""
     lang = hub_language(turn.language, turn.last_user_text)
+    if project_programs.admin_only(run_of(task).program) and not user.is_admin:
+        text = project_iterations.admin_only_text(lang, task)
+        message = await _store_answer(request, user, turn, text, status="complete", error=None)
+        yield chat.sse("delta", {"text": text})
+        yield chat.sse("done", {"message": message})
+        return
     nodes = await ProjectStore(services(request).sessionmaker).tree(user.uuid, project.id)
     number = project_iterations.next_number(project_iterations.results_of(nodes, task.id))
     text = project_iterations.offer_text(lang, task, base, number, task.requirements or [])

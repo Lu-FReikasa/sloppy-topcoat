@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"topcoat/node/internal/protocol"
 	"topcoat/node/internal/providers/capability"
@@ -570,4 +571,55 @@ func TestCapabilityInvokeUnderAFolderRelease(t *testing.T) {
 func mustQuote(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
+}
+
+// The log keeps a short input, the start of a long one, and of media only the size.
+func TestTheLoggedInputIsBounded(t *testing.T) {
+	for name, input := range map[string]string{
+		"voice.transcribe": `{"audio_base64":"UklGRcontent"}`,
+		"voice.speak":      `{"text":"content"}`,
+	} {
+		if got := loggedInput(name, json.RawMessage(input)); strings.Contains(got, "content") || !strings.Contains(got, "bytes") {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	if got := loggedInput("system.info", json.RawMessage(`{"a":1}`)); got != `{"a":1}` {
+		t.Errorf("a short input is logged as it is: %s", got)
+	}
+	if got := loggedInput("system.info", json.RawMessage(strings.Repeat("x", 1<<20))); len(got) > maxLoggedInput+50 {
+		t.Errorf("a long input is cut: %d bytes", len(got))
+	}
+	// the cut falls into the middle of a two-byte letter
+	if got := loggedInput("system.info", json.RawMessage("x"+strings.Repeat("ä", maxLoggedInput))); !utf8.ValidString(got) {
+		t.Errorf("the cut left half a letter: %q", got[len(got)-40:])
+	}
+}
+
+type mediaCap struct{}
+
+func (mediaCap) Name() string                 { return "voice.transcribe" }
+func (mediaCap) InputSchema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (mediaCap) Info() capability.Info {
+	return capability.Info{Description: "takes media", ReadOnly: true}
+}
+func (mediaCap) Invoke(context.Context, json.RawMessage) (json.RawMessage, error) {
+	return json.RawMessage(`{"ok":true}`), nil
+}
+
+// A real call writes the bounded form into the node's log.
+func TestACallLogsOnlyTheSizeOfMedia(t *testing.T) {
+	reg := capability.NewRegistry()
+	if err := reg.Register(mediaCap{}); err != nil {
+		t.Fatal(err)
+	}
+	h, hc, _ := toolsSetup(t, toolsConfig(`"voice.transcribe"`, `"capability.invoke"`), func(o *Options) {
+		o.NewCapabilities = func(*protocol.ToolsConfig) *capability.Registry { return reg }
+	})
+	if res := invokeCap(t, hc, "voice.transcribe", `{"audio_base64":"UklGRcontent"}`); !res.OK {
+		t.Fatalf("%+v", res)
+	}
+	logs := h.logs.String()
+	if strings.Contains(logs, "UklGRcontent") || !strings.Contains(logs, "(31 bytes)") {
+		t.Fatalf("want the size of the input and not its content:\n%s", logs)
+	}
 }

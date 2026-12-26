@@ -91,6 +91,7 @@ describe("the run form", () => {
         nodes={[node]}
         projects={null}
         planning={true}
+        isAdmin
         zone="UTC"
         onSave={onSave}
         onMove={vi.fn()}

@@ -39,6 +39,8 @@ interface Props {
   inboxTick?: number;
   /** The person's switch for the planning functions (UiPrefs.planning); off when it is left out. */
   planning?: boolean;
+  /** Issue programs start only for an administrator: what starts one shows only then. */
+  isAdmin?: boolean;
 }
 
 /** The Projekte page. Projects (and "Today", across all of them) on the left; the selected project
@@ -54,6 +56,7 @@ export function ProjectPage({
   node: openNode,
   inboxTick = 0,
   planning: storedPlanning = false,
+  isAdmin = false,
 }: Props) {
   const { t, i18n } = useTranslation();
   const [zone, setZone] = useState(() => browserZone());
@@ -523,6 +526,7 @@ export function ProjectPage({
             tree={tree}
             detail={detail}
             planning={planning}
+            isAdmin={isAdmin}
             zone={zone}
             notices={notices}
             write={write}
@@ -567,6 +571,7 @@ export function ProjectPage({
             nodes={nodes}
             projects={projects}
             planning={planning}
+            isAdmin={isAdmin}
             zone={zone}
             onRun={(n) => void runNode(n)}
             onSave={(patch) =>

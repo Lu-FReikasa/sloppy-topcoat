@@ -413,6 +413,13 @@ def offer_text(
     return text
 
 
+def admin_only_text(language: str, task: ProjectNode) -> str:
+    """The answer to "make the next version" when the task's program is not this person's to run."""
+    if language == "de":
+        return f"Eine neue Iteration von {task.number} „{task.title}“ startet nur für Admins."
+    return f"A new iteration of {task.number} “{task.title}” starts only for an administrator."
+
+
 def iteration_view(report: ProjectNode, by_id: dict[uuid.UUID, ProjectNode]) -> dict[str, Any]:
     """A result as one iteration in a list (the GUI's history of a task)."""
     base = by_id.get(report.based_on_id) if report.based_on_id else None

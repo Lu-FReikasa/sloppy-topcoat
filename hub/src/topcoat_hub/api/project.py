@@ -64,7 +64,7 @@ from topcoat_hub.api.project_run_answers import (
     RunRecord,
     Timeline,
 )
-from topcoat_hub.auth import CurrentUser, api_user, person_user
+from topcoat_hub.auth import CurrentUser, admin_user, api_user, person_user
 from topcoat_hub.gateway import asked_by_person
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_base import user_zone
@@ -553,6 +553,18 @@ def _run_refused(exc: RunError) -> HTTPException:
     return HTTPException(409, detail={"code": "not_runnable", "message": str(exc)})
 
 
+async def _may_start(
+    request: Request, user: CurrentUser, node_id: uuid.UUID, program: str | None
+) -> None:
+    """The person's right to the program, asked before the iteration is written down."""
+    try:
+        await services(request).project_runs.may_start(user.uuid, node_id, program)
+    except RunError as exc:
+        raise _run_refused(exc) from exc
+    except ProjectError as exc:
+        raise _refused(exc) from exc
+
+
 BUSY_RETRY_SECONDS = 60
 
 
@@ -643,6 +655,7 @@ async def iterate_node(
 ) -> dict[str, Any]:
     """The next iteration of a task, one click of the person (D15): it continues ``based_on`` (a
     result of the task; none: the newest) with the feedback, under the task's requirements."""
+    await _may_start(request, user, node_id, body.program)
     iterations = _iterations(request)
     try:
         await iterations.begin(
@@ -709,7 +722,12 @@ class GivenPlanBody(BaseModel):
     test: GivenTest
 
 
-@router.post("/nodes/{node_id}/plan", status_code=201, response_model=GivenPlan)
+@router.post(
+    "/nodes/{node_id}/plan",
+    status_code=201,
+    response_model=GivenPlan,
+    dependencies=[Depends(admin_user)],
+)
 async def give_plan(
     node_id: uuid.UUID,
     body: GivenPlanBody,
@@ -717,7 +735,8 @@ async def give_plan(
     user: CurrentUser = Depends(api_user),
 ) -> dict[str, Any]:
     """The person writes the plan of an issue themself ("Plan vorgeben"): the hub holds it against
-    the live code, files it as the issue's result, and "Plan umsetzen" carries it out."""
+    the live code, files it as the issue's result, and "Plan umsetzen" carries it out.
+    For an administrator."""
     try:
         plan, problems = await services(request).project_runs.given_plan(
             user.uuid, node_id, body.model_dump()
@@ -753,12 +772,17 @@ async def get_brief(
     return {"text": text}
 
 
-@router.post("/nodes/{node_id}/brief/check", response_model=BriefCheck)
+@router.post(
+    "/nodes/{node_id}/brief/check",
+    response_model=BriefCheck,
+    dependencies=[Depends(admin_user)],
+)
 async def check_brief(
     node_id: uuid.UUID, body: BriefBody, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     """The brief as the person edited it, held against its rules and the live code: sections
-    filled, no open question, every ``path:line`` resolves. Changes nothing."""
+    filled, no open question, every ``path:line`` resolves. Changes nothing.
+    For an administrator."""
     runs = services(request).project_runs
     try:
         await runs.newest_brief(user.uuid, node_id)  # the node is this person's issue
@@ -769,7 +793,12 @@ async def check_brief(
     return (await runs.check_brief(user.uuid, body.text, node_id)).view()
 
 
-@router.post("/nodes/{node_id}/brief", status_code=201, response_model=BriefFiled)
+@router.post(
+    "/nodes/{node_id}/brief",
+    status_code=201,
+    response_model=BriefFiled,
+    dependencies=[Depends(admin_user)],
+)
 async def file_brief(
     node_id: uuid.UUID,
     body: BriefBody,
@@ -778,7 +807,7 @@ async def file_brief(
 ) -> dict[str, Any]:
     """The person's click on "Copy" (B1, D15: not an API key): a ready brief is filed as the
     issue's newest iteration (the GUI copies it to the clipboard); one that is not ready answers
-    422 with its problems. The hub sends it nowhere."""
+    422 with its problems. The hub sends it nowhere. For an administrator."""
     try:
         report, checked = await services(request).project_runs.file_brief(
             user.uuid, node_id, body.text
@@ -2109,13 +2138,14 @@ async def confirm_issue(
             )
             project = await store.get_project(user.uuid, node.project_id)
             return {"task": node_view(node, project.title), "run": None}
+        program = await services(request).fixes.last_program(user.uuid, node_id)
+        if program == "issue_plan":  # a settled plan that does not work: investigate again
+            program = "issue_investigate"
+        await _may_start(request, user, node_id, program)
         feedback = body.feedback.strip() or "Der Fix wirkt im Betrieb nicht."
         await _iterations(request).begin(
             user.uuid, node_id, based_on=None, feedback=feedback, keep=True
         )
-        program = await services(request).fixes.last_program(user.uuid, node_id)
-        if program == "issue_plan":  # a settled plan that does not work: investigate again
-            program = "issue_investigate"
         task = await services(request).project_runs.start_node(
             user.uuid, node_id, iterate=True, program=program
         )

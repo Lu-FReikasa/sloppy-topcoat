@@ -19,12 +19,13 @@ import { QuickAdd } from "./QuickAddForm";
 import { ReasonForm } from "./ReasonForm";
 import { TableView } from "./TableView";
 import { Timeline } from "./Timeline";
-import type {
-  Project,
-  ProjectNode,
-  ProjectNodeCreate,
-  ProjectSavedView,
-  ProjectTaskStatus,
+import {
+  runsForAdminsOnly,
+  type Project,
+  type ProjectNode,
+  type ProjectNodeCreate,
+  type ProjectSavedView,
+  type ProjectTaskStatus,
 } from "./types";
 import type { useProjectDetail } from "./useProjectDetail";
 import type { useProjectTree } from "./useProjectTree";
@@ -47,6 +48,7 @@ export function ProjectView({
   tree,
   detail,
   planning,
+  isAdmin,
   zone,
   notices,
   write,
@@ -63,6 +65,7 @@ export function ProjectView({
   detail: ProjectDetailState;
   /** The planning functions show (the person's switch). */
   planning: boolean;
+  isAdmin: boolean;
   zone: string;
   /** The page's error and message lines. */
   notices: ReactNode;
@@ -192,9 +195,12 @@ export function ProjectView({
       tree.setViews((await api.projectViews(selected ?? undefined)).views);
     });
 
+  // the open tasks this person can start
+  const open = nodes.filter(
+    (n) => n.kind === "task" && n.status === "todo" && (isAdmin || !runsForAdminsOnly(n)),
+  );
   const approveBatch = async () => {
     if (!selected) return;
-    const open = nodes.filter((n) => n.kind === "task" && n.status === "todo");
     if (open.length === 0) return;
     const titles = open.map((n) => `${nodeRef(n, [current], t)} ${n.title}`).join("\n");
     if (
@@ -231,7 +237,7 @@ export function ProjectView({
         <ProjectMenu
           label={t("project.menu.open")}
           items={[
-            ...(nodes.some((n) => n.kind === "task" && n.status === "todo")
+            ...(open.length > 0
               ? [
                   {
                     key: "batch",
