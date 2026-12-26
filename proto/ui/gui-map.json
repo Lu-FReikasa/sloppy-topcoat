@@ -554,6 +554,7 @@
       "from": "page.home",
       "controls": [
         {"key":"handover.fullText","kind":"section","en":"Full request","de":"Ganze Anfrage"},
+        {"key":"handover.review","kind":"button","en":"Review and send","de":"Prüfen und senden"},
         {"key":"handover.fileClose","kind":"button","en":"Close the dossier","de":"Dossier schließen"},
         {"key":"handover.fileOpen","kind":"button","en":"Open the dossier","de":"Dossier öffnen"},
         {"key":"handover.discard","kind":"button","en":"Discard","de":"Verwerfen"},
@@ -582,7 +583,7 @@
       "from": "page.home",
       "controls": [
         {"key":"agent.noTask","kind":"section","en":"No task open","de":"Keine Aufgabe geöffnet","help":{"en":"A task opens from the Overview or from a check in a chat.","de":"Eine Aufgabe öffnet sich aus der Übersicht oder aus einer Prüfung in einem Chat."}},
-        {"key":"agent.back","kind":"link","en":"All tasks","de":"Alle Aufgaben"},
+        {"key":"agent.back","kind":"link","en":"Overview","de":"Übersicht"},
         {"key":"agent.canceling","kind":"button","en":"Canceling …","de":"Breche ab …"},
         {"key":"agent.cancel","kind":"button","en":"Cancel","de":"Abbrechen"},
         {"key":"agent.continue","kind":"button","en":"Continue","de":"Weiter"},
