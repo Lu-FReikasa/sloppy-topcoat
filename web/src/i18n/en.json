@@ -758,10 +758,10 @@
       "interrupted": "interrupted (hub restarted)"
     },
     "forgetAll": "Forget everything",
-    "confirmForget": "Delete all notes? They are only hidden and can be restored until you remove them permanently.",
+    "confirmForget": "Delete the notes of all applications? They are only hidden and can be restored until you remove them permanently.",
     "forgotten": "All notes were deleted (restorable).",
     "purge": "Remove deleted notes permanently",
-    "confirmPurge": "Remove all deleted notes and their history permanently? This cannot be undone.",
+    "confirmPurge": "Remove the deleted notes of all applications and their history permanently? This cannot be undone.",
     "purged": "Deleted notes were removed permanently.",
     "blockedTotal": "{{count}} candidates were not stored because they looked like secrets (passwords, keys, account numbers).",
     "used": "Used {{count}} notes",
@@ -885,6 +885,13 @@
         "archived": "Archived",
         "bound": "Bound to its machine"
       },
+      "why": {
+        "expired": "Expired on {{at}}: a passing state is kept for a day at most.",
+        "unused": "Rarely useful ({{useful}} %), not reliable any more ({{reliable}} %) and not used for {{days}} days.",
+        "unconfirmed": "Only an assumption, gone stale, and nobody confirmed it within {{days}} days after the question.",
+        "bound": "Belongs to the node {{node}}, which it names.",
+        "noMachine": "About the hardware of a machine, but it names none the hub knows. So it no longer counts as a fact about you."
+      },
       "was": "was: {{text}}",
       "undoRestore": "Bring back",
       "undoRevert": "Undo the correction",
@@ -928,7 +935,10 @@
       "label": "Kept in",
       "addTag": "Add a tag",
       "removeTag": "Remove the tag {{tag}}",
-      "core": "the core (about you, every program)"
+      "core": "the core (about you, every program)",
+      "unknownTag": "There is no tag “{{tag}}”. To make a new one, write the tag it belongs under first, for example “Health/allergy”.",
+      "badName": "“{{tag}}” cannot be a tag. A tag is one word of letters, digits, - and _.",
+      "tooDeep": "No tag can go below that one: the tree is at most four levels deep."
     },
     "sort": {
       "intro": "{{count}} note(s) learned before applications existed look as if they belong to Development or Administration.",
@@ -1000,7 +1010,7 @@
     "reports": {
       "title": "Cross-check",
       "hint": "When two programs remember a topic of this program differently, this program decides: it keeps, corrects or retires each note, and tells the other program what it needs to know.",
-      "hintPerson": "Topics that are yours (about you, or sensitive) are never decided by a program: a difference becomes a question to you.",
+      "hintPerson": "Topics that are yours (about you, or sensitive) are never decided by an application. The hub settles a difference itself when one note rests on better evidence or on your later word, and archives both when both are only assumptions; otherwise it becomes a question to you.",
       "notice": "{{sender}} changed your note “{{note}}”:",
       "seen": "Read",
       "none": "No differences so far.",
@@ -1015,7 +1025,10 @@
         "seen": "read"
       }
     },
-    "headingCore": "Notes about you"
+    "headingCore": "Notes about you",
+    "confirmPurgeOwn": "Remove the deleted notes of {{program}} and their history permanently? Those of other applications stay. This cannot be undone.",
+    "confirmForgetOwn": "Delete all notes of {{program}}? Those of other applications stay. They are only hidden and can be restored until you remove them permanently.",
+    "forgottenOwn": "All notes of {{program}} were deleted (restorable)."
   },
   "tools": {
     "heading": "Capabilities",
@@ -1479,7 +1492,7 @@
     "incomplete": "Check incomplete, this is what it saw ({{evidence}} piece(s) of evidence below): {{message}}"
   },
   "agent": {
-    "back": "All tasks",
+    "back": "Overview",
     "status": {
       "queued": "queued",
       "running": "running",
@@ -1705,8 +1718,6 @@
     "save": "Save",
     "edit": "Edit",
     "remove": "Remove",
-    "removed": "Removed.",
-    "undo": "Undo",
     "empty": "Nothing here yet.",
     "history": "History",
     "hideHistory": "Hide history",
@@ -1795,7 +1806,11 @@
     "preview": {
       "heading": "This is what the assistant sees now",
       "note": "The core exactly as a new conversation gets it. Read-only."
-    }
+    },
+    "removedList": "Removed ({{count}})",
+    "bringBack": "Bring back",
+    "purge": "Remove for good",
+    "confirmPurge": "Remove this entry and its history for good? This cannot be undone."
   },
   "persona": {
     "heading": "Persona (tone and style)",
@@ -1989,7 +2004,7 @@
       "host": "Runs on",
       "ip": "IP address",
       "mac": "MAC address",
-      "services": "Topcoat services",
+      "services": "Topcoat nodes",
       "vlans": "VLANs",
       "link": "Connected to"
     },
@@ -2224,6 +2239,7 @@
     "problem": {
       "offline": "offline",
       "noAction": "transfers not allowed on this node",
+      "exists": "already has a model with this name",
       "noSpace": "not enough space"
     },
     "name": "Name on the target (optional)",
@@ -2300,7 +2316,7 @@
     "save": "Save",
     "discard": "Discard",
     "reset": "Reset to hub configuration",
-    "confirmReset": "Reset everything set here, including the table of applications, to the hub's configuration?",
+    "confirmReset": "Reset this whole page to the hub's configuration? That clears the pools, house models, workers, limits, kinds, the table of applications and the embedding model, ends a pause, and the nodes no longer keep their house models loaded. The policy history can bring it back.",
     "manage": {
       "heading": "Background work by machine",
       "hint": "Start background work now. It runs on the nodes set up for background work above.",
@@ -2337,7 +2353,11 @@
         "house": "House models changed",
         "max_loaded": "Loaded-model limits changed",
         "model_kinds": "Model kinds changed",
-        "restore": "Policy restored"
+        "restore": "Policy restored",
+        "chat_policy": "Chat policy changed",
+        "quality_floor": "Floor of the second look changed",
+        "model_profile": "Setting of a model changed",
+        "choice": "Choice of the first machine changed"
       }
     },
     "embeddingLabel": "Embedding model (notes and knowledge search)",
@@ -2362,6 +2382,7 @@
     "modelsName": "{{row}}: models",
     "nodesName": "{{row}}: machines",
     "sameAsAnswer": "same model as the answer",
+    "family": "{{model}} (any version)",
     "allNodes": "all other machines",
     "itemUp": "Entry {{n}} of {{name}} up",
     "itemDown": "Entry {{n}} of {{name}} down",
@@ -2380,7 +2401,8 @@
       "apiHint": "Requests through the gateway name their model; the row says on which machines they run and how important they are.",
       "embed": "Embeddings",
       "embedHint": "Memory recall and the knowledge base compute their vectors here, whatever program asks. Left empty: the worker machines first, then every other machine that has the embedding model (chosen under Rules).",
-      "systemHint": "Left empty it follows the answer: the same model, on a machine that is free."
+      "systemHint": "Left empty it follows the answer: the same model, on a machine that is free.",
+      "checkPriority": "The priority has no effect in this row."
     },
     "rulesHeading": "Rules",
     "saveRules": "Save embedding model",
@@ -2420,7 +2442,10 @@
         "restore": "Restored",
         "convert": "Older lists converted"
       }
-    }
+    },
+    "houseModels": "A machine has a house model, so these models do not decide now.",
+    "houseModelsFlow": "They only narrow down which house models a flow may use.",
+    "houseAllNodes": "“All other machines” has no effect while a machine has a house model: only the machines named here are used."
   },
   "talk": {
     "screenReadShort": "Screen read, no memory",
@@ -2496,11 +2521,12 @@
     "repo": "Repository",
     "repoPh": "owner/name or https://github.com/owner/name",
     "token": "Access token",
-    "tokenHint": "A fine-grained token with read access (Contents, Pull requests, Issues, Metadata) on this one repository is enough.",
+    "tokenHint": "To read the repository, a fine-grained token with read access (Contents, Pull requests, Issues, Metadata) on this one repository is enough. To publish to it from a local clone, the token needs write access to Contents.",
     "mode": "Mode",
     "moderead": "Read only",
     "modetest-branch": "Read, later also test branches",
-    "template": "Test command (for later)",
+    "modeNoWayBack": "Once this is saved as “Read only”, this page offers no way back.",
+    "template": "Test command",
     "templatenone": "None",
     "templatemake-check": "make check",
     "templatenpm-test": "npm test",
@@ -2510,13 +2536,16 @@
     "colBranch": "Default branch",
     "colMode": "Mode",
     "prs": "{{count}} open pull request(s)",
+    "prsOrMore": "{{count}} or more open pull requests",
     "branches": "{{count}} branch(es)",
+    "branchesOrMore": "{{count}} or more branches",
     "testBranches": "Test branches: {{names}}",
     "private": "private",
     "checked": "Checked {{when}}",
     "refresh": "Check again",
     "remove": "Remove",
     "confirmRemove": "Remove “{{name}}” from the list? The repository itself is not touched.",
+    "removeCutsClones": "Its local clones stay in the workshop, but they lose the connection: {{names}}.",
     "failed": "The last check failed: {{message}}",
     "push": "Review and push…",
     "pushMessage": "Commit message",
@@ -2560,6 +2589,7 @@
     "published": "{{branch}} was published.",
     "pull": "Update from {{name}}",
     "pulled": "{{branch}} is up to date with {{name}}.",
+    "pullOwnCommits": "{{branch}} stays as it is: it has commits of its own that {{name}} does not have.",
     "connect": "Connected remote",
     "notConnected": "none",
     "createLocal": "New local repository",
@@ -2581,6 +2611,7 @@
     "noNode": "No dev node is paired yet.",
     "noRepos": "No repository yet: add one under Repositories.",
     "repo": "Repository",
+    "viaClone": "The files of its local clone {{name}}, on {{node}}",
     "filter": "Filter files …",
     "reload": "Reload",
     "sync": "Fetch",
@@ -2589,6 +2620,7 @@
     "empty": "No files.",
     "pick": "Pick a file on the left.",
     "lines": "Lines {{from}}–{{to}} of {{total}}",
+    "lineCut": "(the rest of this line is too long to show)",
     "earlier": "Earlier lines",
     "later": "More lines",
     "copyPath": "Copy path",
@@ -2605,8 +2637,10 @@
     "noNode": "No dev node is paired yet. Pair one with --role dev.",
     "node": "Dev node",
     "offline": "offline",
-    "noRepos": "No repository yet. Add one under Repositories (mode: test branch to let the assistant change it).",
+    "noRepos": "No repository yet. Add one under Repositories. The assistant changes local ones; external ones it only reads.",
     "nodeOffline": "The dev node is offline.",
+    "localHere": "The assistant edits and tests it here, on {{node}}.",
+    "viaClone": "The steps here work on its local clone {{name}}, on {{node}}.",
     "sync": "Fetch",
     "status": "State and change",
     "test": "Run tests",
@@ -2797,6 +2831,7 @@
     "context": "Quoted from the conversation",
     "withheld": "Kept back",
     "withheldNone": "Nothing was kept back.",
+    "review": "Review and send",
     "sendHint": "Sending sends exactly this request. The answer comes back as a summary on your Overview; it is not written into this conversation.",
     "send": "Send",
     "discard": "Discard",
@@ -2853,6 +2888,8 @@
     },
     "archive": "Archive",
     "archived": "This is archived.",
+    "unarchive": "Take out of the archive",
+    "unarchived": "No longer archived.",
     "scope": "Grants for the agent",
     "scopeHelp": "What the case agent may do in this case. Anything not set is not allowed.",
     "scopeNever": "Never allowed: pushing, merging, applying updates, deploying, deleting.",
@@ -3027,7 +3064,7 @@
     "complete": "Mark done",
     "runNode": "Start",
     "runBatch": "Approve batch",
-    "runBatchConfirm": "Run these {{count}} tasks one after another? Each one runs only while its result fits its form; the first that does not fit stops the batch.\n\n{{titles}}",
+    "runBatchConfirm": "Run these {{count}} tasks? They run side by side, as many as the nodes have room for. A task whose result does not fit its form is set to \"Blocked\"; only the tasks that wait for it are held back.\n\n{{titles}}",
     "runBatchStopped": "Batch stopped: {{reason}}",
     "batchStop": "Stop batch",
     "completed": "Marked as done.",
@@ -3144,6 +3181,7 @@
     "actors": {
       "person": "Person",
       "agent": "Agent",
+      "app": "Application",
       "system": "System"
     },
     "verifyChain": "Check the history",
@@ -3661,7 +3699,9 @@
       "issue_handbook": "Draft the missing texts of a handbook page from the code of its window",
       "handbook_describe": "Say what a few controls of a window do, from their code",
       "handbook_check": "Second look at new handbook texts: does the code show what they say?"
-    }
+    },
+    "confirmDrop": "Drop the unsaved changes to “{{name}}”?",
+    "confirmDelete": "Delete “{{name}}” for good?"
   },
   "pools": {
     "title": "Model pools",
@@ -3710,7 +3750,12 @@
     "tagFilter": "Filter by tags",
     "search": "Search models",
     "addTag": "Add tag …",
-    "removeTag": "Remove {{tag}}"
+    "removeTag": "Remove {{tag}}",
+    "nothingOn": "{{node}}: no model is switched on. Switch on at least one, or all of them for no pool.",
+    "limitBad": "{{node}}: the most models loaded at once is a number from 1 to 16. Empty means no limit.",
+    "kindManual": "set by hand",
+    "kindNone": "{{model}}: tick at least one kind, or take what the hub found.",
+    "probeNotSaved": "Only a model that is saved as available can be proven"
   },
   "bench": {
     "title": "Bench",
@@ -3749,6 +3794,12 @@
       "tools": "Choosing and filling a tool call",
       "german": "German",
       "review2": "Spotting subtle errors"
+    },
+    "function": {
+      "answer": "answers",
+      "tools": "tool calls",
+      "extract": "reading out data",
+      "review": "checking answers"
     }
   },
   "measurements": {
@@ -4083,10 +4134,10 @@
   },
   "machines": {
     "arrange": "Arrange nodes",
-    "title": "Nodes and the services running on them",
-    "hint": "A node is a machine; what runs on it are its services (compute, tools, development, later build). A service belongs to the node its name points at (tools-alpha is the tools service of alpha). Say here which node is a virtual machine and where it runs, and move a service to another node.",
-    "machines": "Nodes",
-    "nodes": "Services",
+    "title": "Machines and the nodes on them",
+    "hint": "A node is Topcoat's program on a machine; one machine can have several (compute, tools, development, build). A node belongs to the machine its name points at: tools-alpha is the tools node of alpha. Say here which machine is virtual and where it runs, and move a node to another machine.",
+    "machines": "Machines",
+    "nodes": "Nodes",
     "name": "Name of {{key}}",
     "kind": "Kind of {{key}}",
     "host": "Host of {{key}}",
@@ -4096,8 +4147,8 @@
     "vmOn": "VM on {{host}}",
     "remove": "Remove",
     "removeNamed": "Remove {{name}}",
-    "removeHint": "A node can be removed here once no service runs on it and no virtual machine names it as its host.",
-    "nodeOn": "Node of {{node}}",
+    "removeHint": "A machine can be removed here once no node runs on it and no virtual machine names it as its host.",
+    "nodeOn": "Machine of {{node}}",
     "save": "Save",
     "cancel": "Cancel",
     "saveFailed": "That could not be saved. A virtual machine needs a physical host."
@@ -4263,7 +4314,11 @@
       "review": "Read finished answers again in the background (Nachlese)",
       "reactions": "Answer a plain thanks with an emoji",
       "node": "Machine that makes the answers"
-    }
+    },
+    "asBalanced": "as Balanced",
+    "limitsHint": "An empty field under Fast or Thorough takes the value of Balanced. The three limits hold for the checks of a chat answer; Research and work on code have their own.",
+    "nodeHint": "Counts only when nothing else decides: no row of the table of applications, no house model, no choice in the chat. The name is not checked.",
+    "confirmReset": "Empty the whole form and go back to the hub's rules? It counts at once, for all users, and there is no way back."
   },
   "rename": {
     "heading": "Name",
@@ -5210,6 +5265,7 @@
     "loading": "Loading the sub-tasks …",
     "branch": "Branch",
     "progress": "{{done}} of {{count}} done",
+    "adminOnly": "The hub splits a task and carries out its sub-tasks for administrators only.",
     "planningHint": "Not split into sub-tasks yet. Splitting asks a model once; the hub checks its plan (at most 8 sub-tasks, files that exist, no loop).",
     "decompose": "Split into sub-tasks",
     "decomposing": "Splitting …",

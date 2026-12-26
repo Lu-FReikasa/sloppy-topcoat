@@ -45,11 +45,17 @@ export function TrashPage({
     void Promise.resolve().then(load);
   }, [load, tick]);
 
+  // every question starts anew: what was typed or chosen for another one does not count here
+  const ask = (target: Target | null) => {
+    setPurging(target);
+    setTyped("");
+    setMode("keep_timeline");
+  };
+
   const act = async (run: () => Promise<unknown>, message: string) => {
     try {
       await run();
-      setPurging(null);
-      setTyped("");
+      ask(null);
       await load();
       onChanged(message);
     } catch (err) {
@@ -81,7 +87,7 @@ export function TrashPage({
                 <button
                   type="button"
                   onClick={() =>
-                    setPurging({ kind: "project", id: p.id, title: p.title })
+                    ask({ kind: "project", id: p.id, title: p.title })
                   }
                 >
                   {t("project.deleteForGood")}: {p.title}
@@ -114,7 +120,7 @@ export function TrashPage({
                 <button
                   type="button"
                   onClick={() =>
-                    setPurging({ kind: "node", id: n.id, title: n.title })
+                    ask({ kind: "node", id: n.id, title: n.title })
                   }
                 >
                   {t("project.deleteForGood")}: {nodeRef(n, projects, t)}
@@ -177,10 +183,7 @@ export function TrashPage({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setPurging(null);
-                  setTyped("");
-                }}
+                onClick={() => ask(null)}
               >
                 {t("project.cancel")}
               </button>

@@ -315,8 +315,10 @@ class TemplateStore:
         title: str,
         start_at: datetime | None = None,
         identifier: str | None = None,
+        parent_id: uuid.UUID | None = None,
     ) -> uuid.UUID:
-        """A new project from a template, in one transaction; returns the id of the project."""
+        """A new project from a template, in one transaction; returns the id of the project.
+        ``parent_id``: the Ablage it goes into; without one it is an Ablage itself."""
         _check_start(start_at)
         async with self._sessionmaker() as db:
             row = await _get(db, user_id, template_id)
@@ -327,6 +329,7 @@ class TemplateStore:
                     "template": row.name,
                     **({"screen_read": True} if row.screen_read else {}),
                 },
+                parent_id=parent_id,
             )  # fmt: skip
             await db.commit()
             return project.id
@@ -363,6 +366,7 @@ class TemplateStore:
         start_at: datetime | None,
         identifier: str | None,
         origin: dict[str, Any],
+        parent_id: uuid.UUID | None = None,
     ) -> Project:
         ops = operations_of(content, start_at)
         store = ProjectStore(_SharedMaker(_Shared(db)), self.actor, self.default_zone)  # type: ignore[arg-type]
@@ -372,6 +376,7 @@ class TemplateStore:
             description=content["project"]["description"],
             color=content["project"]["color"],
             identifier=identifier,
+            parent_id=parent_id,
         )
         try:
             await run_operations(
