@@ -185,6 +185,7 @@ def test_a_volatile_note_is_struck_after_its_expiry_with_the_reason_and_can_be_r
     after = row(item)
     assert after["status"] == "deleted"
     entry = change(last_run(client), "expired")
+    assert entry["why"]["code"] == "expired" and entry["why"]["at"]
     assert entry["undo"] == "restore" and "volatile state" in entry["reason"]
     versions = client.get(f"/api/memory/{item}", headers=AUTH).json()["versions"]
     assert versions[0]["actor"] == "care" and "expired" in versions[0]["reason"]
@@ -469,6 +470,7 @@ def test_a_stale_assumption_nobody_confirms_is_archived_after_the_wait(
     assert row(item)["status"] == "archived"
     entry = change(last_run(client), "archived")
     assert entry["undo"] == "restore" and "nobody confirmed" in entry["reason"]
+    assert entry["why"] == {"code": "unconfirmed", "days": 30}
     # restored by the person: the old question no longer counts, so the next run asks again
     # instead of archiving it straight away
     r = client.post(f"/api/memory/{item}/restore", headers=AUTH)

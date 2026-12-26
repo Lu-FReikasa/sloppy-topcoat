@@ -140,6 +140,7 @@ function SubtaskCard({ sub, numberOf }: { sub: Subtask; numberOf: Map<string, st
 export function SubtaskView({
   api,
   nodeId,
+  isAdmin,
   events,
   pollMs,
   onChanged,
@@ -150,6 +151,8 @@ export function SubtaskView({
     "largeTask" | "decomposeLargeTask" | "giveWorkshopScope" | "tickLargeTask" | "revokeProjectMandate"
   >;
   nodeId: string;
+  /** splitting, going on and the workshop scope are an administrator's */
+  isAdmin: boolean;
   events?: HubEvents;
   pollMs?: number;
   onChanged?: () => void;
@@ -202,14 +205,16 @@ export function SubtaskView({
       </p>
 
       {large.state === "planning" ? (
-        <div className="project-form">
-          <p className="small">{t("largeTask.planningHint")}</p>
-          <div className="project-actions">
-            <button type="button" disabled={busy} onClick={() => void actions.decompose()}>
-              {actions.pending === "decompose" ? t("largeTask.decomposing") : t("largeTask.decompose")}
-            </button>
+        isAdmin && (
+          <div className="project-form">
+            <p className="small">{t("largeTask.planningHint")}</p>
+            <div className="project-actions">
+              <button type="button" disabled={busy} onClick={() => void actions.decompose()}>
+                {actions.pending === "decompose" ? t("largeTask.decomposing") : t("largeTask.decompose")}
+              </button>
+            </div>
           </div>
-        </div>
+        )
       ) : (
         <ol ref={showDirections} className="subtask-stages">
           {stages.map((stage, i) => (
@@ -225,7 +230,9 @@ export function SubtaskView({
         </ol>
       )}
 
-      {large.state !== "planning" && writes && (
+      {!isAdmin && large.state !== "done" && <p className="project-muted small">{t("largeTask.adminOnly")}</p>}
+
+      {large.state !== "planning" && writes && (isAdmin || scopeActive) && (
         // the card of the workshop scope (D110): the whole scope is shown before the click, in the
         // hub's own words (#190; the catalogue text only for an older hub), and only the signed-in
         // admin's click gives it; the hub sets branch, actions and duration
@@ -256,7 +263,7 @@ export function SubtaskView({
         </TrustedSurface>
       )}
 
-      {(large.state === "running" || large.state === "blocked") && (
+      {isAdmin && (large.state === "running" || large.state === "blocked") && (
         <div className="project-actions">
           <button type="button" disabled={busy} onClick={() => void actions.tick()}>
             {t("largeTask.tickButton")}
@@ -297,25 +304,29 @@ export function SubtaskView({
 }
 
 /** On a task in Projects: the sub-task view, open when the task has sub-tasks, otherwise folded
- *  (it loads only when opened, so selecting a plain task costs no request). */
+ *  (it loads only when opened, so selecting a plain task costs no request). Without sub-tasks it
+ *  shows for an administrator only, who can split the task. */
 export function LargeTaskPanel({
   api,
   nodeId,
+  isAdmin,
   open,
   onChanged,
 }: {
   api: Parameters<typeof SubtaskView>[0]["api"];
   nodeId: string;
+  isAdmin: boolean;
   open: boolean;
   onChanged?: () => void;
 }) {
   const { t } = useTranslation();
   const [unfolded, setUnfolded] = useState(false);
-  if (open) return <SubtaskView api={api} nodeId={nodeId} onChanged={onChanged} />;
+  if (!open && !isAdmin) return null; // no sub-tasks yet, and splitting is an administrator's
+  if (open) return <SubtaskView api={api} nodeId={nodeId} isAdmin={isAdmin} onChanged={onChanged} />;
   return (
     <details className="large-task-folded" onToggle={(e) => setUnfolded(e.currentTarget.open)}>
       <summary>{t("largeTask.title")}</summary>
-      {unfolded && <SubtaskView api={api} nodeId={nodeId} onChanged={onChanged} headed={false} />}
+      {unfolded && <SubtaskView api={api} nodeId={nodeId} isAdmin={isAdmin} onChanged={onChanged} headed={false} />}
     </details>
   );
 }

@@ -55,10 +55,16 @@ system rows, `check` and `background`. A row may be left empty:
 | nodes | all nodes |
 | wait | 30 s; `check` and `background` do not wait |
 
-Two special values exist:
+Three special values exist:
 
 * **`same_as_answer`** in a model list (check, background): the model that wrote the answer. It is the
   default of both system rows, and it is what makes a one-model setup work.
+* **`family:<name>`** in a model list (D143, step S2): every quantisation of that model, so a node that holds
+  another file of it serves the row too. The family is the file name without the quantisation
+  (`family:qwen3-30b-a3b` for `Qwen3-30B-A3B-Q4_K_M`). A plain name stays one exact file. The nodes keep the order
+  of the row; of several files on one node the loaded one comes first, then the one that is loading, then
+  the one measured fastest, then the smallest. The page offers the families under "add", those of
+  embedding models left out: they answer nothing.
 * **`all`** in a node list: every other node, after the ones named before it.
 
 What a person picks in a conversation (`model` or `model@node`) wins over the table. Requests through
@@ -173,6 +179,11 @@ jobs wait; `node-nvidia` is free but has no model they may use").
 
 **After a restart** the queue is empty. An answer has its own hub task (D39) and fails visibly;
 schedulers create their background work again. A durable queue was dropped before and stays dropped.
+
+**One list for all nodes and every kind of work** ([D143](decisions/D143.md)) is built in steps next to the
+queue of today. Step S1 is the choosing rule, `match()` in `hub/src/topcoat_hub/work_match.py`: a pure function
+from the waiting jobs and all places to the jobs that start now. Nothing calls it yet, so nothing on this page
+changes until the later steps switch over.
 
 ## 4. Context and checks
 

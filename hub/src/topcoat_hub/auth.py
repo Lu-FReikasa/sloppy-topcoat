@@ -294,6 +294,18 @@ async def require_admin(user: CurrentUser = Depends(api_user)) -> CurrentUser:
     return user
 
 
+async def admin_user(user: CurrentUser = Depends(api_user)) -> CurrentUser:
+    """The steps around the issue programs, which start for an administrator only too
+    (project_runs.check_program): the plan, the brief, a large task. Unlike :func:`require_admin`
+    an administrator's API key passes; a route that needs the click asks :func:`person_user`."""
+    if not user.is_admin:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail={"code": "admin_only", "message": "only an administrator can do this"},
+        )
+    return user
+
+
 async def person_user(user: CurrentUser = Depends(api_user)) -> CurrentUser:
     """Endpoints that stand for the person's own click (D15, D83): not an API key, which an agent
     or a script could hold, and with OIDC only a sign-in session (:attr:`CurrentUser.is_person`)."""

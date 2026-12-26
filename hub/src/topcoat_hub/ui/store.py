@@ -153,8 +153,16 @@ class TemplateStore:
             **fields,
         )
         self.db.add(row)
+        await self._drop_lines(key)
         await self.db.flush()
         return row
+
+    async def _drop_lines(self, key: str) -> None:
+        """The lines of the profiles about the workspace ``key`` live as long as it does: a new one
+        is offered to people only by a line written for it."""
+        await self.db.execute(
+            delete(UiGrant).where(UiGrant.kind == "workspace", UiGrant.key == key)
+        )
 
     async def replace(
         self, row: UiTemplate, fields: dict[str, Any], user_id: uuid.UUID
@@ -174,6 +182,7 @@ class TemplateStore:
     async def delete(self, row: UiTemplate) -> None:
         if row.builtin:
             raise UiError(409, "builtin", "a built-in workspace cannot be deleted")
+        await self._drop_lines(row.key)
         await self.db.delete(row)
         await self.db.flush()
 
