@@ -10,6 +10,7 @@ cannot be applied leaves no project behind; another person's project and templat
 
 import io
 import json
+import uuid
 import zipfile
 from datetime import datetime, timedelta
 from typing import Any
@@ -19,6 +20,7 @@ from sqlalchemy import create_engine, text
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.users import make_user
+from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.project_links import DEFAULT_ABLAGEN
 
 START = "2026-11-02T09:00:00+01:00"
@@ -395,6 +397,66 @@ def test_templates_can_be_deleted(client: TestClient) -> None:
     assert client.delete(f"/api/project/templates/{tpl['id']}", headers=AUTH).status_code == 204
     assert _get(client, "/templates").json()["templates"] == []
     _get(client, f"/templates/{tpl['id']}", status=404)
+
+
+def test_the_confidential_switch_goes_into_the_template_and_the_copy(client: TestClient) -> None:
+    from topcoat_hub.project_templates import TemplateStore
+
+    copies = TemplateStore(client.app.state.sessionmaker)
+
+    def switch(project: dict[str, Any], on: bool) -> dict[str, Any]:
+        path = f"/api/project/projects/{project['id']}/confidential"
+        r = client.put(path, json={"revision": project["revision"], "on": on}, headers=AUTH)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def project(pid: Any) -> dict[str, Any]:
+        found = _get(client, "/projects").json()["projects"]
+        return next(p for p in found if p["id"] == str(pid))
+
+    def from_template(source: dict[str, Any], title: str) -> dict[str, Any]:
+        tpl = _post(client, "/templates", {"project_id": source["id"], "name": f"Kit {title}"})
+        return _post(client, f"/templates/{tpl['id']}/projects", {"title": title})
+
+    def copy(source: dict[str, Any], title: str) -> dict[str, Any]:
+        pid = uuid.UUID(source["id"])
+        new = client.portal.call(lambda: copies.duplicate(DEV_ADMIN_ID, pid, title=title))
+        return project(new)
+
+    def line(made: dict[str, Any]) -> dict[str, Any]:
+        events = _get(client, f"/projects/{made['id']}/export").json()["akte"]["events"]
+        return next(e["payload"] for e in events if e["kind"] == "project.from_template")
+
+    area = switch(_post(client, "/projects", {"title": "Closed area"}), True)
+    case = _post(client, "/projects", {"title": "Case", "parent_id": area["id"]})
+    for make in (from_template, copy):  # the area's own switch is not passed on
+        made = make(case, f"Open {make.__name__}")
+        assert made["confidential"] is False and "confidential" not in line(made)
+
+    case = switch(case, True)
+    kept = _post(client, "/templates", {"project_id": case["id"], "name": "Kept"})
+    for make in (from_template, copy):
+        made = make(case, f"Closed {make.__name__}")
+        assert made["confidential"] is True and line(made)["confidential"] is True
+        assert switch(made, False)["confidential"] is False  # the person's switch, as on any other
+
+    # the template remembers what the case was when it was saved
+    switch(case, False)
+    path = f"/templates/{kept['id']}/projects"
+    assert _post(client, path, {"title": "Later"})["confidential"] is True
+
+
+def test_a_template_saved_before_the_switch_was_kept_still_works(client: TestClient) -> None:
+    made = build(client)
+    tpl = _post(client, "/templates", {"project_id": made["project"]["id"], "name": "Old"})
+    engine = create_engine(TEST_DB_URL)
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE project_templates SET content = content #- '{project,confidential}'")
+        )
+    engine.dispose()
+    new = _post(client, f"/templates/{tpl['id']}/projects", {"title": "From old"})
+    assert new["confidential"] is False
 
 
 # --- isolation ----------------------------------------------------------------------------------
