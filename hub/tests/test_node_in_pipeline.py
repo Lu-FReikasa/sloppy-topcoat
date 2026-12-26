@@ -1,6 +1,14 @@
 """The pipeline drafts and tests node/ too, and lets it leave only through a pull request (D155)."""
 
-from topcoat_hub import code_symbols, draft_checks, fix_steps, issue_fixes, issue_investigation
+from topcoat_hub import (
+    code_symbols,
+    draft_checks,
+    failure_print,
+    fix_steps,
+    issue_fixes,
+    issue_investigation,
+)
+from topcoat_hub.models import IssueFix
 
 GO = """package reaper
 
@@ -87,3 +95,24 @@ def test_the_nodes_part_stays_when_the_web_part_is_cut_away() -> None:
     log = f"{issue_fixes.WEB_MARK}\nweb line\n=== node: gofmt, vet, test\n--- FAIL: TestX\n"
     assert "--- FAIL: TestX" in issue_fixes.without_web(log)
     assert "web line" not in issue_fixes.without_web(log)
+
+
+def test_two_red_go_tests_are_two_failures() -> None:
+    def printed(name: str) -> str:
+        log = f"--- FAIL: {name} (0.00s)\n    a_test.go:7: got 1\n=== node: failed\n"
+        return failure_print.fingerprint("the node's checks failed", log)
+
+    assert printed("TestA") != printed("TestB")
+    assert "TestA" in printed("TestA")
+    broken = failure_print.fingerprint("w", "internal/x/a.go:3:5: undefined: y\n")
+    assert "undefined: y" in broken
+
+
+def test_only_a_whole_node_diff_becomes_a_branch() -> None:
+    node = [{"path": "node/internal/gguf/a.go", "content": ""}]
+    whole = IssueFix(edits=[], files=node, tests={})
+    assert issue_fixes.pullable(whole)
+    assert issue_fixes._new_node_files(whole) == ["node/internal/gguf/a.go"]
+    cut = IssueFix(edits=[], files=node, tests={"notes": ["the diff was cut"]})
+    assert not issue_fixes.pullable(cut)
+    assert not issue_fixes.pullable(IssueFix(edits=[{"path": "hub/a.py"}], files=[], tests={}))

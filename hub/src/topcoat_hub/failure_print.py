@@ -24,6 +24,9 @@ _E_LINE = re.compile(r"^E\s+(.+)$")
 # vitest / tsc: "FAIL  src/a.test.tsx > panel > shows", "src/a.ts(3,4): error TS2304: …"
 _WEB_FAIL = re.compile(r"^\s*(?:×|FAIL)\s+(\S+)(?:\s+>\s+(.*))?$")  # noqa: RUF001 (vitest)
 _TS_ERROR = re.compile(r"error (TS\d+):\s*(.*)$")
+# go test and the compiler: "--- FAIL: TestA (0.00s)", "internal/x/a.go:12:5: undefined: y"
+_GO_FAIL = re.compile(r"^\s*--- FAIL: (\S+)")
+_GO_LINE = re.compile(r"^\s*(?:vet: )?(?:[\w./-]+/)?\w+\.go:\d+(?::\d+)?: (.+)$")
 _CLASS = re.compile(r"\b([A-Z]\w*(?:Error|Exception|Exit))\b")
 # eslint: "  425:5  error  Calling setState synchronously …  react-hooks/set-state-in-effect"
 _ESLINT = re.compile(r"^\s*\d+:\d+\s+error\s+(.*?)(?:\s{2,}([\w@/-]+))?$")
@@ -32,7 +35,7 @@ _ANY_ERROR = re.compile(r"\berror\b", re.I)
 
 _UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
 _HEX = re.compile(r"\b(?:0x)?[0-9a-f]{6,}\b", re.I)
-_PATH = re.compile(r"(?:[\w.-]*[/\\])+[\w.-]+|\b[\w-]+\.(?:py|tsx?|jsx?|json|css|md)\b")
+_PATH = re.compile(r"(?:[\w.-]*[/\\])+[\w.-]+|\b[\w-]+\.(?:py|tsx?|jsx?|json|css|md|go)\b")
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _ADDRESS = re.compile(r"\bat 0x[0-9a-f]+\b", re.I)
 MAX_PART = 160
@@ -75,6 +78,12 @@ def fingerprint(why: str, output: str = "") -> str:
             continue
         m = _E_LINE.match(s)
         if m and not line:
+            line = m.group(1)
+            continue
+        if (m := _GO_FAIL.match(s)) and not test:
+            test = m.group(1)
+            continue
+        if (m := _GO_LINE.match(s)) and not line:
             line = m.group(1)
             continue
         m = _WEB_FAIL.match(s)

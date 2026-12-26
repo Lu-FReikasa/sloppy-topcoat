@@ -2016,14 +2016,14 @@ async def live_fixes(
     """The fixes running on the hub, with their diff (scripts/dev/pull-fixes.py brings them into
     the maintainer's checkout before the next deploy from there). With ``passed`` also the tested
     ones that only a pull request can carry (``pr_only``, D155)."""
-    from topcoat_hub.issue_fixes import fix_view
+    from topcoat_hub.issue_fixes import fix_view, pullable
 
     fixes = services(request).fixes
     out = []
     store = _store(request)
     rows = await fixes.live_fixes(user.uuid)
     if passed:
-        rows += [f for f in await fixes.waiting(user.uuid) if fix_view(f)["pr_only"]]
+        rows += [f for f in await fixes.waiting(user.uuid) if pullable(f)]
     for f in rows:
         item = fix_view(f)
         with contextlib.suppress(ProjectError):
