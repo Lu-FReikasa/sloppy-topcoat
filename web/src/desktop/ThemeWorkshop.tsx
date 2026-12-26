@@ -9,7 +9,7 @@ import { UnauthorizedError, type ApiClient } from "../api/client";
 import { askConfirm } from "../components/askConfirm";
 import { describeError, toActionError } from "../errors";
 import { previewTheme } from "./preview";
-import { themeProblems, type ThemeManifest } from "./theme";
+import { BAR_POSITIONS, BASES, LAYOUT_KINDS, MOTION_STYLES, themeProblems, type ThemeManifest } from "./theme";
 import { COLOUR_VARS, asHex, playOn, readVars, setVar } from "./workshop";
 
 interface Line {
@@ -25,12 +25,15 @@ interface Draft {
   theme: ThemeManifest;
   lines: Line[];
   steps: Step[];
+  /** What the hub last found on the theme; drafts of an earlier version have none. */
+  lint?: string[];
+}
+/** What "Back" returns to: the theme and the history as they were before a step. */
+interface Before {
+  theme: ThemeManifest;
+  steps: Step[];
 }
 
-const MOTIONS = ["none", "fade", "slide", "flicker", "zoom"] as const;
-const LAYOUTS = ["cascade", "tile", "columns", "rows", "focus", "nest"] as const;
-const BARS = ["bottom", "top", "left", "right", "hidden"] as const;
-const BASES = ["terminal", "leitstand", "schreibtisch"] as const;
 const MAX_UNDO = 60;
 
 function storageKey(task?: string, base?: string, key?: string): string {
@@ -101,7 +104,9 @@ export function ThemeWorkshop({
   const [theme, setTheme] = useState<ThemeManifest | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [steps, setSteps] = useState<Step[]>([]);
-  const [undo, setUndo] = useState<ThemeManifest[]>([]);
+  const [undo, setUndo] = useState<Before[]>([]);
+  // the control of the last step: moving it on belongs to that step
+  const lastControl = useRef<string | null>(null);
   const [lint, setLint] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [keepAsRequirement, setKeepAsRequirement] = useState(false);
@@ -118,6 +123,9 @@ export function ThemeWorkshop({
     if (!(err instanceof UnauthorizedError)) setError(describeError(toActionError(err), t, i18n));
   };
 
+  /** A new theme is named by the hub in one language; the person reads theirs. */
+  const named = (th: ThemeManifest): ThemeManifest => (isNew ? { ...th, name: t("themeWorkshop.newName") } : th);
+
   // the start: a draft of this workshop the browser kept, else the theme of the result / stored
   // theme it was opened with, else an empty one
   useEffect(() => {
@@ -129,13 +137,14 @@ export function ThemeWorkshop({
         setTheme(kept.theme);
         setLines(kept.lines ?? []);
         setSteps(kept.steps ?? []);
+        setLint(kept.lint ?? []);
         setUnsaved(true);
         setRestored(true);
         return;
       }
       const s = await api.workshopStart({ base, key: themeKey });
       if (gone) return;
-      setTheme(s.theme);
+      setTheme(named(s.theme));
       setLint(s.lint);
     };
     begin().catch(fail);
@@ -166,25 +175,37 @@ export function ThemeWorkshop({
   const latest = useRef(theme);
   useEffect(() => {
     latest.current = theme;
-    if (theme && unsaved) keepDraft(place, { theme, lines: lines.slice(-80), steps });
-  }, [place, theme, lines, steps, unsaved]);
+    if (theme && unsaved) keepDraft(place, { theme, lines: lines.slice(-80), steps, lint });
+  }, [place, theme, lines, steps, lint, unsaved]);
 
-  const change = (next: ThemeManifest, step?: Step, coalesce?: string) => {
+  /** One step: "Back" takes it back whole, and it is one line of the filed history. Moving the
+   *  same `control` on (a letter of the name, a dragged colour) stays in its step. */
+  const change = (next: ThemeManifest, step: Step, control?: string) => {
     if (!theme) return;
-    setUndo((u) => [...u, theme].slice(-MAX_UNDO));
+    const goesOn = control !== undefined && control === lastControl.current;
+    lastControl.current = control ?? null;
+    if (!goesOn) setUndo((u) => [...u, { theme, steps }].slice(-MAX_UNDO));
+    setSteps((s) => [...(goesOn ? s.slice(0, -1) : s), step]);
     setTheme(next);
     setUnsaved(true);
-    if (step) {
-      setSteps((s) => {
-        const last = s.at(-1);
-        if (coalesce && last?.message.startsWith(coalesce)) return [...s.slice(0, -1), step];
-        return [...s, step];
-      });
-    }
   };
+  /** A step made with a control: what it is called and what it says now. */
+  const set = (next: ThemeManifest, control: string, value: string) =>
+    change(next, { message: `${t("themeWorkshop.control")}: ${control} = ${value}`, reply: "" }, control);
+
+  function back() {
+    const before = undo.at(-1);
+    if (!before) return;
+    lastControl.current = null;
+    setUndo((u) => u.slice(0, -1));
+    setTheme(before.theme);
+    setSteps(before.steps);
+    setUnsaved(true);
+  }
 
   async function send() {
-    if (!theme || !message.trim()) return;
+    // Enter comes here too: a second turn would build on the theme the first one is changing
+    if (busy || !theme || !message.trim()) return;
     const text = message.trim();
     setBusy(true);
     setError(null);
@@ -250,7 +271,7 @@ export function ThemeWorkshop({
       // may have left the page by now)
       const newer = latest.current !== theme ? latest.current : null;
       if (own !== place) forgetDraft(place, theme.key);
-      keepDraft(own, newer && { theme: newer, lines: lines.slice(-80), steps: [] });
+      keepDraft(own, newer && { theme: newer, lines: lines.slice(-80), steps: [], lint });
       setPlace(own);
       setUnsaved(newer !== null);
       setRestored(false);
@@ -259,7 +280,10 @@ export function ThemeWorkshop({
           ? t("themeWorkshop.savedIteration", { name: theme.name, n: out.iteration, number: out.number })
           : t("themeWorkshop.saved", { name: theme.name }),
       );
+      // what is filed is not filed again, also not after "Back"
       setSteps([]);
+      setUndo((u) => u.map((b) => ({ ...b, steps: [] })));
+      lastControl.current = null;
     } catch (err) {
       fail(err);
     } finally {
@@ -278,11 +302,12 @@ export function ThemeWorkshop({
       forgetDraft(place, theme.key);
       setUnsaved(false);
       setRestored(false);
-      setTheme(s.theme);
+      setTheme(named(s.theme));
       setLint(s.lint);
       setLines([]);
       setSteps([]);
       setUndo([]);
+      lastControl.current = null;
       nameField.current?.focus(); // the pressed button goes with the draft
     } catch (err) {
       fail(err);
@@ -302,8 +327,8 @@ export function ThemeWorkshop({
   const vars = new Map(readVars(theme.css));
   const colourNames = [...new Set([...COLOUR_VARS, ...[...vars.keys()].filter((k) => asHex(vars.get(k)))])];
   const windowEl = () => root.current?.closest<HTMLElement>(".dt-program") ?? null;
-  const setMotion = (patch: Partial<ThemeManifest["motion"]>, what: string) =>
-    change({ ...theme, motion: { ...theme.motion, ...patch } }, { message: `${t("themeWorkshop.control")}: ${what}`, reply: "" }, `${t("themeWorkshop.control")}: ${what.split("=")[0]}`);
+  const setMotion = (patch: Partial<ThemeManifest["motion"]>, control: string, value: string) =>
+    set({ ...theme, motion: { ...theme.motion, ...patch } }, control, value);
 
   return (
     <div className="workshop" ref={root} data-testid="theme-workshop">
@@ -313,7 +338,7 @@ export function ThemeWorkshop({
           aria-label={t("themeWorkshop.name")}
           value={theme.name}
           maxLength={60}
-          onChange={(e) => change({ ...theme, name: e.target.value })}
+          onChange={(e) => set({ ...theme, name: e.target.value }, t("themeWorkshop.name"), e.target.value)}
         />
         <code>{theme.key}</code>
         {taskInfo?.number && (
@@ -327,14 +352,7 @@ export function ThemeWorkshop({
         <button
           type="button"
           disabled={undo.length === 0}
-          onClick={() => {
-            const prev = undo.at(-1);
-            if (!prev) return;
-            setUndo((u) => u.slice(0, -1));
-            setTheme(prev);
-            setUnsaved(true);
-            setSteps((s) => s.slice(0, -1));
-          }}
+          onClick={back}
         >
           {t("themeWorkshop.undo")}
         </button>
@@ -429,13 +447,7 @@ export function ThemeWorkshop({
                       type="color"
                       aria-label={name}
                       value={asHex(value) ?? "#000000"}
-                      onChange={(e) =>
-                        change(
-                          { ...theme, css: setVar(theme.css, name, e.target.value) },
-                          { message: `${t("themeWorkshop.control")}: ${name} = ${e.target.value}`, reply: "" },
-                          `${t("themeWorkshop.control")}: ${name} `,
-                        )
-                      }
+                      onChange={(e) => set({ ...theme, css: setVar(theme.css, name, e.target.value) }, name, e.target.value)}
                     />{" "}
                     <code>{name}</code> {value && !asHex(value) ? <span className="muted">{value}</span> : null}
                   </label>
@@ -449,13 +461,18 @@ export function ThemeWorkshop({
               <label key={field} className="small">
                 {t(`themeWorkshop.motionField.${field}`)}{" "}
                 <select
-                  value={theme.motion[field] ?? (field === "style" ? "fade" : "")}
-                  onChange={(e) => setMotion({ [field]: e.target.value || undefined }, `${field}=${e.target.value}`)}
+                  value={theme.motion[field] ?? "none"}
+                  onChange={(e) =>
+                    setMotion(
+                      { [field]: e.target.value },
+                      t(`themeWorkshop.motionField.${field}`),
+                      t(`themes.motions.${e.target.value}`),
+                    )
+                  }
                 >
-                  {field !== "style" && <option value="">{t("themeWorkshop.likeOpen")}</option>}
-                  {MOTIONS.map((m) => (
+                  {MOTION_STYLES.map((m) => (
                     <option key={m} value={m}>
-                      {m}
+                      {t(`themes.motions.${m}`)}
                     </option>
                   ))}
                 </select>
@@ -469,7 +486,7 @@ export function ThemeWorkshop({
                 max={1200}
                 step={10}
                 value={theme.motion.ms}
-                onChange={(e) => setMotion({ ms: Number(e.target.value) }, `ms=${e.target.value}`)}
+                onChange={(e) => setMotion({ ms: Number(e.target.value) }, t("themes.motionMs"), e.target.value)}
               />
             </label>
             <div className="workshop-play">
@@ -484,9 +501,21 @@ export function ThemeWorkshop({
             <summary>{t("themeWorkshop.shape")}</summary>
             <label className="small">
               {t("themeWorkshop.base")}{" "}
-              <select value={theme.base ?? "terminal"} onChange={(e) => change({ ...theme, base: e.target.value as ThemeManifest["base"] })}>
+              <select
+                value={theme.base ?? ""}
+                onChange={(e) =>
+                  set(
+                    { ...theme, base: (e.target.value || undefined) as ThemeManifest["base"] },
+                    t("themeWorkshop.base"),
+                    e.target.selectedOptions[0]?.text ?? "",
+                  )
+                }
+              >
+                <option value="">{t("themeWorkshop.baseNone")}</option>
                 {BASES.map((b) => (
-                  <option key={b}>{b}</option>
+                  <option key={b} value={b}>
+                    {t(`desktop.looks.${b}`)}
+                  </option>
                 ))}
               </select>
             </label>
@@ -494,10 +523,18 @@ export function ThemeWorkshop({
               {t("themeWorkshop.layout")}{" "}
               <select
                 value={theme.layout.kind}
-                onChange={(e) => change({ ...theme, layout: { kind: e.target.value as ThemeManifest["layout"]["kind"] } })}
+                onChange={(e) =>
+                  set(
+                    { ...theme, layout: { kind: e.target.value as ThemeManifest["layout"]["kind"] } },
+                    t("themeWorkshop.layout"),
+                    t(`themes.layouts.${e.target.value}`),
+                  )
+                }
               >
-                {LAYOUTS.map((b) => (
-                  <option key={b}>{b}</option>
+                {LAYOUT_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {t(`themes.layouts.${k}`)}
+                  </option>
                 ))}
               </select>
             </label>
@@ -506,11 +543,17 @@ export function ThemeWorkshop({
               <select
                 value={theme.bar.position}
                 onChange={(e) =>
-                  change({ ...theme, bar: { ...theme.bar, position: e.target.value as ThemeManifest["bar"]["position"] } })
+                  set(
+                    { ...theme, bar: { ...theme.bar, position: e.target.value as ThemeManifest["bar"]["position"] } },
+                    t("themeWorkshop.bar"),
+                    t(`themes.positions.${e.target.value}`),
+                  )
                 }
               >
-                {BARS.map((b) => (
-                  <option key={b}>{b}</option>
+                {BAR_POSITIONS.map((p) => (
+                  <option key={p} value={p}>
+                    {t(`themes.positions.${p}`)}
+                  </option>
                 ))}
               </select>
             </label>
