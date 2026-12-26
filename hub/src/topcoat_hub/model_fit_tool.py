@@ -140,9 +140,10 @@ def _setting(runner: dict[str, Any], per_model: str, default: str, model: str) -
 def _split_cards(
     runner: Mapping[str, Any], reported: Any, hardware: Mapping[str, Any], model: str
 ) -> list[dict[str, Any]]:
-    """The discrete GPUs a model can be split over. The CUDA build sees NVIDIA cards only. Which
-    build runs: the model's own backend, else the node's configured one, else (auto) the one the
-    node ``reported``; a node that reported none picks it as its llamacpp.SelectBackendFor does."""
+    """The discrete GPUs a model can be split over. The CUDA build sees NVIDIA cards only, the CPU
+    build none. Which build runs: the model's own backend, else the node's configured one, else
+    (auto) the one the node ``reported``; a node that reported none picks it as its
+    llamacpp.SelectBackendFor does."""
     cards = [
         g for g in hardware.get("gpus") or [] if isinstance(g, dict) and not g.get("integrated")
     ]
@@ -151,6 +152,8 @@ def _split_cards(
         backend = runner.get("backend") or "auto"
         if backend == "auto" and reported:
             backend = reported
+    if backend == "cpu":
+        return []
     vendors = {g.get("vendor") for g in cards}
     if backend == "cuda" or (backend == "auto" and "nvidia" in vendors and "amd" not in vendors):
         return [g for g in cards if g.get("vendor") == "nvidia"]
@@ -174,13 +177,16 @@ def machine(
     cards: list[tuple[int, int]] = []  # (total, foreign)
     runner = _obj(_obj(config).get("runner"))
     reported = _obj(inv.get("runner")).get("backend")
+    # Topcoat's own model processes; a split model lies on several cards, so each MB counts once
+    own = sum(_int(m.get("vram_used_mb")) or 0 for m in loaded)
     for g in _split_cards(runner, reported, hardware, model):
         total = _int(g.get("vram_total_mb")) or 0
         used = _obj(usage.get(g.get("index")))
         foreign = _int(used.get("foreign_vram_used_mb"))
         if foreign is None:  # all use minus Topcoat's own model processes
-            own = sum(_int(m.get("vram_used_mb")) or 0 for m in loaded)
-            foreign = max((_int(used.get("vram_used_mb")) or 0) - own, 0)
+            in_use = _int(used.get("vram_used_mb")) or 0
+            foreign = max(in_use - own, 0)
+            own -= in_use - foreign
         if total > 0:
             cards.append((total, foreign))
     cards.sort(key=lambda card: card[0] - card[1], reverse=True)

@@ -207,3 +207,21 @@ def test_the_cards_follow_the_build_that_runs_the_model() -> None:
     inv["runner"] = {"backend": "cuda"}
     assert total({"backend": "auto"}) == 8192
     assert total({"backend": "vulkan"}) == 16384
+
+
+def test_a_model_on_the_cpu_build_uses_no_card() -> None:
+    row = judge("m", MODEL, "n", {"runner": {"backend": "cpu"}}, inventory(), status())
+    assert row["vram_total_mb"] == 0 and "gpu_layer_share" not in row
+
+
+def test_a_loaded_split_model_is_counted_as_free_once() -> None:
+    inv = inventory()
+    inv["hardware"]["gpus"] = [
+        {"index": i, "vendor": "nvidia", "vram_total_mb": 12288} for i in range(2)
+    ]
+    st = status(loaded=[{"name": "other", "vram_used_mb": 8000}])
+    # 4000 MB of the model on each card, and 5000 MB of another program on the second
+    st["gpus"] = [{"index": 0, "vram_used_mb": 4000}, {"index": 1, "vram_used_mb": 9000}]
+    node, _ = machine({}, inv, st, "m")
+    free = node.vram_total_mb - node.vram_foreign_mb + sum(node.other_cards_free_mb)
+    assert free == 2 * 12288 - 5000

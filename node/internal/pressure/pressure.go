@@ -563,12 +563,12 @@ func (c *Controller) canReload(s Sample, r protocol.Resident) bool {
 		return false
 	}
 	size := s.OnDisk[r.Model]
-	if len(s.GPUs) > 0 {
+	// a model whose build uses none of the cards runs from RAM, as on a node without a GPU
+	if cards := s.cardsFor(r.Model); len(cards) > 0 {
 		need := size
 		if v, ok := c.lastVRAM[r.Model]; ok {
 			need = v
 		}
-		cards := s.cardsFor(r.Model)
 		if c.reloadFreeMB(cards) < need+c.cfg.ReloadHeadroomMB {
 			return false
 		}
@@ -616,8 +616,8 @@ func (c *Controller) reloadStep(s Sample) *Action {
 		reason = ReasonPressureCleared
 	}
 	free := int64(0)
-	if len(s.GPUs) > 0 {
-		free = c.reloadFreeMB(s.cardsFor(top.Model))
+	if cards := s.cardsFor(top.Model); len(cards) > 0 {
+		free = c.reloadFreeMB(cards)
 	} else if s.RAMTotalMB > 0 {
 		free = max(s.RAMTotalMB-s.RAMUsedMB, 0)
 	}

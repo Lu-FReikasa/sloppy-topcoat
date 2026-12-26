@@ -44,11 +44,13 @@ func TestDeviceMemoryPoolsTheCardsOfTheBackend(t *testing.T) {
 // The pressure guard watches every card, so a fill load keeps its reserve on each of them, not once
 // for all: otherwise a small program on one card makes the guard unload the model.
 func TestAFillLoadKeepsTheReserveOnEveryCard(t *testing.T) {
-	const card, reserve, slots = int64(4096), int64(2048), 1
-	for _, n := range []int{1, 2, 3} {
-		gpus := make(cards, n)
-		for i := range gpus {
-			gpus[i] = gpu.GPU{Vendor: gpu.VendorNVIDIA, VRAMTotalMB: card}
+	const reserve, slots = int64(2048), 1
+	for _, sizes := range [][]int64{{4096}, {4096, 4096}, {4096, 4096, 4096}, {12288, 4096}, {4096, 12288}} {
+		var gpus cards
+		var total int64
+		for _, mb := range sizes {
+			gpus = append(gpus, gpu.GPU{Vendor: gpu.VendorNVIDIA, VRAMTotalMB: mb})
+			total += mb
 		}
 		l, data := newTestServer(t, "cuda", &fakeStarter{}, func(o *LlamaServerOptions) {
 			o.GPU = gpus
@@ -64,10 +66,12 @@ func TestAFillLoadKeepsTheReserveOnEveryCard(t *testing.T) {
 		in, _ := l.fitInput(context.Background(), m, 8192, slots, "cuda", nil)
 		in.Model.Context = got * slots
 		need := memfit.Estimate(in.Model)
-		left := int64(n)*card - need.WeightsMB - need.KVMB - need.OverheadMB
-		t.Logf("%d cards: context %d, %d MB left (%s)", n, got, left, why)
-		if left < int64(n)*reserve {
-			t.Errorf("%d cards: context %d leaves %d MB, want %d on each card", n, got, left, reserve)
+		used := need.WeightsMB + need.KVMB + need.OverheadMB
+		t.Logf("cards %v: context %d, %d MB used (%s)", sizes, got, used, why)
+		for _, mb := range sizes { // llama.cpp splits the layers by free memory
+			if left := mb - used*mb/total; left < reserve {
+				t.Errorf("cards %v: context %d leaves %d MB on the %d MB card, want %d", sizes, got, left, mb, reserve)
+			}
 		}
 	}
 }

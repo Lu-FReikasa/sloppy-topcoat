@@ -17,7 +17,7 @@ func TestSelectBackendForMixedCards(t *testing.T) {
 			t.Errorf("%s %v/%v: got %s, want %s", c.configured, c.all, c.discrete, got, c.want)
 		}
 	}
-	if UsesCard(BackendCUDA, "amd") || !UsesCard(BackendCUDA, "nvidia") || !UsesCard(BackendVulkan, "nvidia") {
-		t.Error("the CUDA build uses NVIDIA cards only, the Vulkan build every card")
+	if UsesCard(BackendCUDA, "amd") || !UsesCard(BackendCUDA, "nvidia") || !UsesCard(BackendVulkan, "nvidia") || UsesCard(BackendCPU, "nvidia") {
+		t.Error("the CUDA build uses NVIDIA cards only, the Vulkan build every card, the CPU build none")
 	}
 }

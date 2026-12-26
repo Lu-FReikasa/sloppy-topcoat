@@ -913,3 +913,21 @@ func TestReloadCountsOnlyTheCardsTheBuildCanUse(t *testing.T) {
 		t.Fatal("a program busy on the AMD card must not hold up a CUDA model")
 	}
 }
+
+// A model whose build uses none of the cards runs from RAM: the cards say nothing about it.
+func TestReloadOfAModelThatUsesNoCardLooksAtTheRAM(t *testing.T) {
+	c := New(defaults(), nil)
+	r := resident("m", 1, true)
+	for _, backend := range []string{"cpu", "cuda"} {
+		s := Sample{Now: t0, Backend: "vulkan", ModelBackends: map[string]string{"m": backend},
+			OnDisk: map[string]int64{"m": 20000}, RAMTotalMB: 65536, RAMUsedMB: 8000,
+			GPUs: []GPU{{Vendor: "amd", TotalMB: 8192, UsedMB: 8000}}}
+		if !c.canReload(s, r) {
+			t.Errorf("%s: the RAM holds the model, a full card must not hold it up", backend)
+		}
+		s.RAMUsedMB, s.GPUs[0] = 60000, GPU{Vendor: "amd", TotalMB: 65536}
+		if c.canReload(s, r) {
+			t.Errorf("%s: the RAM is full, a free card is no room for the model", backend)
+		}
+	}
+}
