@@ -469,6 +469,12 @@ label + .project-actions {
   font-size: 0.85rem;
 }
 
+/* fields keep to a narrow window instead of their own 20 letters */
+.project-templates .project-form,
+.project-templates .project-form label {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* the add row: the title takes the free width, the selects only what they need (#623; as a grid
    the title sat in an auto column of ~215 px and the parent select took the 1fr) */
 .project-inline {

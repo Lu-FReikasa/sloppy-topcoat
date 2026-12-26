@@ -448,6 +448,8 @@ describe("the issue programs are an administrator's", () => {
   };
   const STARTS = [
     "Fix entwerfen",
+    "Plan vorgeben",
+    "Brief öffnen",
     "Mit dem lokalen Modell entwerfen",
     "Mockup entwerfen",
     "Plan umsetzen",

@@ -1914,6 +1914,8 @@ export interface SchedulingNode {
   loaded: string[];
   /** the models on the node's disk: what a row of the table can name */
   models: string[];
+  /** their families as a row names them ("family:qwen3-4b"): every quantisation of the model */
+  families: string[];
 }
 
 export interface SchedulingView {

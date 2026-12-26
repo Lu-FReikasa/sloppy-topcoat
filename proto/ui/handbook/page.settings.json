@@ -1490,8 +1490,8 @@
             "en": "Add to {{name}}",
             "de": "Zu {{name}} hinzufügen"
           },
-          "en": "Adds a node, in some rows also the model of the answer. Nodes that are not in the list are then not used for this work. \"all other machines\" allows them, but not while a node has a house model.",
-          "de": "Fügt einen Node hinzu, in manchen Zeilen auch das Modell der Antwort. Nodes, die nicht in der Liste stehen, werden für diese Arbeit dann nicht genutzt. „alle übrigen Nodes“ erlaubt sie, aber nicht, solange ein Node ein Hausmodell hat."
+          "en": "Adds a node, or a model in any version; some rows also offer the model of the answer. A row with nodes uses only those. \"all other machines\" allows the rest, but not while a node has a house model.",
+          "de": "Fügt einen Node hinzu oder ein Modell in jeder Fassung (jede Quantisierung davon), in manchen Zeilen auch das Modell der Antwort. Nodes, die nicht in der Liste stehen, werden für diese Arbeit dann nicht genutzt. „alle übrigen Nodes“ erlaubt sie, aber nicht, solange ein Node ein Hausmodell hat."
         },
         {
           "key": "scheduling.save",
@@ -2423,8 +2423,8 @@
             "en": "Delete",
             "de": "Löschen"
           },
-          "en": "For admins: deletes the application after a question, or the profile at once without one. People with a deleted profile get the profile for those who have none.",
-          "de": "Für Admins: löscht die Anwendung nach einer Rückfrage, das Profil sofort und ohne. Wer ein gelöschtes Profil hatte, bekommt das Profil für Personen ohne eigenes."
+          "en": "For admins: deletes the application after a question, with its lines in the profiles, or the profile at once without one. People with a deleted profile get the profile for those who have none.",
+          "de": "Für Admins: löscht die Anwendung nach einer Rückfrage, samt ihren Zeilen in den Profilen, das Profil sofort und ohne. Wer ein gelöschtes Profil hatte, bekommt das Profil für Personen ohne eigenes."
         },
         {
           "key": "layout.admin.newWorkspace",
@@ -2441,8 +2441,8 @@
             "en": "Key",
             "de": "Schlüssel"
           },
-          "en": "For admins: the fixed short name of the application: lower-case letters, digits and dashes. The key of any application that is not built in replaces that one without a question.",
-          "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer vorhandenen Anwendung, die nicht eingebaut ist, ersetzt diese ohne Rückfrage."
+          "en": "For admins: the fixed short name: lower-case letters, digits, dashes. The key of an application not built in replaces it without asking; only what this form does not show, like tone and rules, stays.",
+          "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer vorhandenen Anwendung, die nicht eingebaut ist, ersetzt diese ohne Rückfrage; nur was dieses Formular nicht zeigt, etwa Ton und Regeln, bleibt."
         },
         {
           "key": "layout.admin.title",
@@ -2575,8 +2575,8 @@
             "en": "Take away: {{group}}",
             "de": "Wegnehmen: {{group}}"
           },
-          "en": "For admins: people with this profile do not get these tools. One exception: an application always keeps its own, such as the sheet tools in Sheets. To keep people out of it, do not offer it to them.",
-          "de": "Für Admins: Wer dieses Profil hat, bekommt diese Werkzeuge nicht. Ausnahme: Eine Anwendung behält immer ihre eigenen, etwa Sheets die für Sheets. Soll jemand sie nicht nutzen, biete ihm die Anwendung nicht an."
+          "en": "For admins: people with this profile do not get these tools, in any application.",
+          "de": "Für Admins: Wer dieses Profil hat, bekommt diese Werkzeuge nicht, in keiner Anwendung."
         }
       ]
     },
@@ -2938,8 +2938,8 @@
             "en": "Open in the workshop",
             "de": "In der Werkstatt öffnen"
           },
-          "en": "For admins: opens the theme in the theme workshop, where you change it by talking about it. If this browser still has a draft of it, you see the draft.",
-          "de": "Für Admins: öffnet das Theme in der Theme-Werkstatt, wo du es im Gespräch änderst. Hat dieser Browser noch einen Entwurf davon, siehst du den Entwurf."
+          "en": "For admins: opens the theme in the theme workshop, where you change it by talking about it. If this browser still has changes to it that you have not saved, you see those.",
+          "de": "Für Admins: öffnet das Theme in der Theme-Werkstatt, wo du es im Gespräch änderst. Hat dieser Browser noch Änderungen daran, die du nicht gespeichert hast, siehst du diese."
         },
         {
           "key": "themes.delete",
@@ -2965,8 +2965,8 @@
             "en": "New theme in the workshop",
             "de": "Neues Theme in der Werkstatt"
           },
-          "en": "For admins: opens the theme workshop for a new theme. The first time it begins empty; later this browser shows the last one you made this way again.",
-          "de": "Für Admins: öffnet die Theme-Werkstatt für ein neues Theme. Beim ersten Mal beginnt es leer; später zeigt dieser Browser wieder das letzte, das du so gebaut hast."
+          "en": "For admins: opens the theme workshop for a new theme. It begins empty, unless this browser still keeps a new theme that you have not saved.",
+          "de": "Für Admins: öffnet die Theme-Werkstatt für ein neues Theme. Sie beginnt leer, außer dieser Browser hat noch ein neues Theme, das du nicht gespeichert hast."
         }
       ]
     },
