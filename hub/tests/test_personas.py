@@ -417,6 +417,53 @@ def test_the_old_system_prompt_setting_is_the_personal_persona_eigener_text(
         json={"system_prompt": "Mein Passwort ist Sommer2024xyz"},
     )
     assert r.status_code == 422
+    # and nothing of it is kept, or every later save of any setting would be refused as well
+    user = client.get("/api/chat/settings", headers=AUTH).json()["user"]
+    assert user["system_prompt"] is None
+
+
+def test_the_own_text_edited_as_a_persona_is_the_system_prompt_too(
+    client: TestClient, chat_node: Any
+) -> None:
+    def stored() -> dict[str, Any]:
+        return dict(client.get("/api/chat/settings", headers=AUTH).json()["user"])
+
+    def save(**changes: Any) -> None:
+        body = {k: v for k, v in stored().items() if k != "persona_id"} | changes
+        assert client.put("/api/chat/settings", headers=AUTH, json=body).status_code == 200
+
+    save(system_prompt="Antworte in Reimen.")
+    [mine] = library(client)["own"]
+    edited = {"components": {"free_text": "Antworte kurz."}}
+    assert client.put(f"/api/personas/{mine['id']}", headers=AUTH, json=edited).status_code == 200
+    assert stored()["system_prompt"] == "Antworte kurz."
+    save(memory_enabled=False)  # another setting does not bring the old text back
+    assert library(client)["own"][0]["components"] == edited["components"]
+    # it stays one text: blocks would leave the system prompt empty
+    blocks = {"components": {"role": {"de": "Du bist ein Butler."}}}
+    assert client.put(f"/api/personas/{mine['id']}", headers=AUTH, json=blocks).status_code == 422
+    assert stored()["system_prompt"] == "Antworte kurz."
+    # nor does it choose the persona again once the person chose none
+    client.put("/api/personas/default", headers=AUTH, json={"persona_id": None})
+    save(memory_enabled=True)
+    assert stored()["persona_id"] is None
+    # removed as a persona it is no system prompt either, and stays away
+    assert client.delete(f"/api/personas/{mine['id']}", headers=AUTH).status_code == 204
+    assert stored()["system_prompt"] is None
+    save(memory_enabled=False)
+    assert library(client)["own"] == []
+
+
+def test_another_persona_leaves_the_system_prompt_alone(client: TestClient) -> None:
+    client.put("/api/chat/settings", headers=AUTH, json={"system_prompt": "Antworte kurz."})
+    other = client.post(
+        "/api/personas", headers=AUTH, json={"name": "Zweite", "components": {"free_text": "Lang."}}
+    ).json()
+    text = {"components": {"free_text": "Sehr lang."}}
+    client.put(f"/api/personas/{other['id']}", headers=AUTH, json=text)
+    client.delete(f"/api/personas/{other['id']}", headers=AUTH)
+    user = client.get("/api/chat/settings", headers=AUTH).json()["user"]
+    assert user["system_prompt"] == "Antworte kurz."
 
 
 # --- the count per persona --------------------------------------------------------------------

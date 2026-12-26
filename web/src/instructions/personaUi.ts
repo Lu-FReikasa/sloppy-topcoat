@@ -11,6 +11,12 @@ export function announceInstructionsChange(): void {
   window.dispatchEvent(new Event(INSTRUCTIONS_CHANGED));
 }
 
+/** Calls `again` whenever the instructions changed; returns how to stop. */
+export function onInstructionsChange(again: () => void): () => void {
+  window.addEventListener(INSTRUCTIONS_CHANGED, again);
+  return () => window.removeEventListener(INSTRUCTIONS_CHANGED, again);
+}
+
 /** The persona library, loaded once and again whenever the instructions changed. */
 export function usePersonas(api: ApiClient): {
   library: PersonaLibrary | null;
@@ -22,8 +28,7 @@ export function usePersonas(api: ApiClient): {
   }, [api]);
   useEffect(() => {
     reload();
-    window.addEventListener(INSTRUCTIONS_CHANGED, reload);
-    return () => window.removeEventListener(INSTRUCTIONS_CHANGED, reload);
+    return onInstructionsChange(reload);
   }, [reload]);
   return { library, reload };
 }

@@ -1067,6 +1067,11 @@ export class ApiClient {
     return this.request("GET", "/api/voice");
   }
 
+  /** The names of the nodes' voices, to pick one from: for everybody (the node list is not). */
+  voiceNames(): Promise<string[]> {
+    return this.request<string[]>("GET", "/api/voice/names");
+  }
+
   /** Where the voice WebSocket is and what its first frame signs in with (a browser cannot put
    *  a header on a WebSocket). */
   voiceSocket(): { url: string; token: string } {

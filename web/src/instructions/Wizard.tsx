@@ -9,13 +9,13 @@ import { announceInstructionsChange, pickLang } from "./personaUi";
 interface Props {
   api: ApiClient;
   onClose: () => void;
-  /** The persona was created (the user confirmed) or the wizard was put away (later / skipped). */
+  /** The persona was created (the user confirmed) or the wizard was put away for later. */
   onDone: () => void;
 }
 
 /** The first-start questionnaire: three scenes (the same answer in three tones, or "none fits"),
  *  six short questions with defaults, and a preview ("This is how I would sound") to confirm.
- *  Never a compulsion: "later" and "skip" are always there. The scenes, answers and questions are
+ *  Never a compulsion: "later" is always there. The scenes, answers and questions are
  *  a file of the hub (German and English), not code. */
 export function Wizard({ api, onClose, onDone }: Props) {
   const { t, i18n } = useTranslation();
@@ -54,9 +54,9 @@ export function Wizard({ api, onClose, onDone }: Props) {
     };
   }, [api, q, step, sceneCount, answers, t, i18n]);
 
-  async function away(state: "later" | "skipped") {
+  async function away() {
     try {
-      await api.setWizardState(state);
+      await api.setWizardState("later");
     } catch (err) {
       setError(describeError(toActionError(err), t, i18n));
       return;
@@ -194,11 +194,8 @@ export function Wizard({ api, onClose, onDone }: Props) {
             </button>
           )}
           <span className="spacer" />
-          <button type="button" onClick={() => void away("later")}>
+          <button type="button" onClick={() => void away()}>
             {t("persona.wizard.later")}
-          </button>
-          <button type="button" onClick={() => void away("skipped")}>
-            {t("persona.wizard.skip")}
           </button>
         </div>
       </div>

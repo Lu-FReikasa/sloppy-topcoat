@@ -86,7 +86,7 @@ from topcoat_hub.models import (
     Node,
     User,
 )
-from topcoat_hub.personas import PersonaError, PersonaStore
+from topcoat_hub.personas import PersonaError, PersonaStore, clean_components
 from topcoat_hub.project_base import ProjectError
 from topcoat_hub.project_events import SYSTEM
 from topcoat_hub.project_store import ProjectStore
@@ -986,6 +986,11 @@ async def get_chat_settings(request: Request, user: CurrentUser = Depends(api_us
 async def put_chat_settings(
     body: ChatSettingsUpdate, request: Request, user: CurrentUser = Depends(api_user)
 ) -> Any:
+    if prompt := (body.system_prompt or "").strip():
+        try:  # a text that looks like a secret is refused before anything of it is stored
+            clean_components({"free_text": prompt})
+        except PersonaError as exc:
+            raise _http(exc.status, exc.code, exc.message) from exc
     async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         await store.set_settings(

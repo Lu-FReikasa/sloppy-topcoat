@@ -410,7 +410,12 @@ class PersonaStore:
         changed = False
         if name is not None and (new := _text(name, NAME_MAX, "name")) != p.name and new:
             p.name, changed = new, True
-        if components is not None and (new_c := clean_components(components)) != p.components:
+        new_c = p.components if components is None else clean_components(components)
+        if p.key == LEGACY_KEY and not new_c.get("free_text"):
+            # it is the system prompt of the chat settings, which is one text: blocks would leave
+            # that empty, and the next save of a chat setting would remove the persona
+            raise PersonaError(422, "invalid_persona", "this persona is one text, without blocks")
+        if new_c != p.components:
             p.components, changed = new_c, True
         if example is not ... and (new_e := clean_example(example)) != p.example:
             p.example, changed = new_e, True

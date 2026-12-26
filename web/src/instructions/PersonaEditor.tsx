@@ -44,11 +44,8 @@ export function PersonaEditor({ api, persona, template, onSaved, onCancel }: Pro
   useEffect(() => {
     let live = true;
     api
-      .listNodes()
-      .then((nodes) => {
-        const names = nodes.flatMap((n) => n.voice?.speak?.voices ?? []);
-        if (live) setVoices([...new Set(names)]);
-      })
+      .voiceNames()
+      .then((names) => live && setVoices(names))
       .catch(() => undefined); // without the list the name is typed
     return () => {
       live = false;

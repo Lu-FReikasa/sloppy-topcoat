@@ -76,6 +76,7 @@ export function chatIn(lang) {
     "/api/incognito": { tabs },
     [`/api/incognito/${TAB_ID}`]: { ...tabs[0], messages: say.secret.map((content, i) => ({ role: i ? "assistant" : "user", content })) },
     "/api/voice": { transcribe: true, speak: true, dialogue: true },
+    "/api/voice/names": ["de_DE-thorsten-medium", "en_US-amy-medium"],
     "/api/personas": { ...library, wizard: { ...library.wizard, banner: false }, own: [persona(PERSONA_ID, say.personas[0]), persona(uuid(911), say.personas[1])], templates: [], default_id: PERSONA_ID },
     "/api/conversations?channel=voice": voices,
     [`/api/conversations/${VOICE_ID}`]: {

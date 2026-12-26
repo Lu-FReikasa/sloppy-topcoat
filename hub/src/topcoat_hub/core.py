@@ -137,9 +137,9 @@ class CoreService:
         self, user_id: uuid.UUID, system_prompt: str | None, address: str | None
     ) -> None:
         """The chat settings were saved (the old API): the form of address note follows, the system
-        prompt is the user's personal persona "Eigener Text" (a new version when it changed) and, as
-        the old setting always did, the persona new conversations start with. A text that looks
-        like a secret is refused (:class:`personas.PersonaError`)."""
+        prompt is the user's personal persona "Eigener Text" (a new version when it changed). When
+        the text changed and no other persona is chosen, new conversations start with it. A text
+        that looks like a secret is refused (:class:`personas.PersonaError`)."""
         async with self.sessionmaker() as db:
             store = MemoryStore(db, user_id)
             await self.ensure_user(db, user_id)
@@ -161,6 +161,7 @@ class CoreService:
         legacy = next((p for p in await pstore.own(True) if p.key == personas.LEGACY_KEY), None)
         current = await pstore.default()
         if text:
+            changed = True
             if legacy is None:
                 legacy = await pstore.create(
                     "Eigener Text", {"free_text": text}, key=personas.LEGACY_KEY
@@ -168,7 +169,10 @@ class CoreService:
             elif legacy.components.get("free_text") != text or legacy.status != "active":
                 legacy.status = "active"
                 await pstore.update(legacy.id, components={"free_text": text})
-            if current is None or current.id == legacy.id or current.key == personas.LEGACY_KEY:
+            else:
+                changed = False
+            # only a new text chooses its persona: saving another setting leaves "none" as it is
+            if changed and (current is None or current.key == personas.LEGACY_KEY):
                 await pstore.select_default(legacy.id)
         elif legacy is not None and legacy.status == "active":
             if current is not None and current.id == legacy.id:

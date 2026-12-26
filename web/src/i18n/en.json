@@ -677,7 +677,7 @@
   "settings": {
     "heading": "My settings",
     "systemPrompt": "Your system prompt",
-    "systemPromptHint": "Added after a fixed rule that makes the assistant answer in the language of your question. The GUI language is not affected.",
+    "systemPromptHint": "It is the persona “Your own text” and counts only in conversations with that persona. About the first 1200 characters reach the assistant. It still answers in the language of your question.",
     "temperature": "Temperature (0–2)",
     "temperatureDefault": "Model default",
     "temperatureInvalid": "Enter a number between 0 and 2.",
@@ -686,7 +686,7 @@
     "address": "Form of address",
     "addressDu": "Informal (German “du”)",
     "addressSie": "Formal (German “Sie”)",
-    "addressHint": "Applies to German answers and other languages that have an informal and a formal form.",
+    "addressHint": "For German and other languages with an informal and a formal form. It counts where your own system prompt is used; every other persona brings its own form of address, also the application's own.",
     "memory": "The assistant keeps notes about me",
     "memoryHint": "Facts and preferences from your conversations become notes and are used in later answers.",
     "chatSection": "Chat",
@@ -1667,8 +1667,8 @@
     "verifying": "{{model}} is checking the answer …",
     "verified": "Second look by {{model}}: the answer rests on the evidence.",
     "notVerified": "Second look by {{model}}: not everything is backed by the evidence:",
-    "defaultLabel": "Quality of new conversations",
-    "defaultHint": "Fast uses the fast model and two tool calls at most; thorough takes more steps and has the big model read the answer again. Each conversation can change it.",
+    "defaultLabel": "Quality of your conversations",
+    "defaultHint": "Fast uses the fast model and two tool calls at most; thorough takes more steps and has the big model read the answer again. It counts in every conversation, older ones too, that has no choice of its own.",
     "hubHint": "The model per quality level. A level without a model uses the default model; a model picked in a conversation always wins for the answer. Thorough also uses its model for the second look.",
     "hubModel": "Model for \"{{level}}\"",
     "useDefault": "the default model",
@@ -1703,8 +1703,8 @@
     "hint": "Switch on to let the assistant search the web and read public pages in this conversation.",
     "via": "The assistant may search the web and read public pages (via {{node}}).",
     "unavailable": "No tool node is released for web search.",
-    "defaultLabel": "Internet is on in new conversations",
-    "defaultHint": "Web search and reading public pages. Each conversation can switch it on or off for itself; nothing private is put into a query."
+    "defaultLabel": "Internet is on in your conversations",
+    "defaultHint": "Web search and reading public pages. It counts in every conversation, older ones too, that was not switched for itself; nothing private is put into a query."
   },
   "instructions": {
     "heading": "Instructions",
@@ -1817,7 +1817,7 @@
     "intro": "How the assistant sounds. A persona is built from blocks, never made up by a model; its text may take 400 tokens of the core.",
     "defaultLabel": "Persona for new conversations",
     "defaultNote": "Conversations that already exist keep theirs; change it inside a conversation if you like.",
-    "none": "None",
+    "none": "The application's own",
     "default": "default",
     "templates": "Templates",
     "own": "Your own",
@@ -1871,11 +1871,6 @@
       "helped": "Helped",
       "unfit": "Did not fit"
     },
-    "banner": {
-      "text": "You have not chosen a voice for the assistant yet.",
-      "start": "Set it up",
-      "link": "Instructions"
-    },
     "wizard": {
       "start": "Start the questionnaire",
       "title": "How should the assistant sound?",
@@ -1889,9 +1884,11 @@
       "next": "Next",
       "back": "Back",
       "confirm": "That is me, use it",
-      "later": "Later",
-      "skip": "Skip"
-    }
+      "later": "Later"
+    },
+    "confirmRemove": "Remove the persona “{{name}}”? It cannot be brought back. Its conversations go on without it.",
+    "confirmRemoveTemplate": "Remove the template “{{name}}” for all users? It cannot be brought back. Conversations that use it go on without it.",
+    "confirmRemoveLegacy": "Remove “{{name}}”? Your system prompt is deleted with it. Its conversations go on without it."
   },
   "report": {
     "proposalsHeading": "Proposed changes",

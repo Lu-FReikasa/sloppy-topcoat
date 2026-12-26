@@ -667,7 +667,7 @@ a note file has `source_type=kb`, `source_ref {path, sha256, source, verified, c
 |---|---|
 | `GET /api/personas` | `templates[]`, `own[]` (each `{id, key, name, version, scope, status, components, example{de,en}, defaults, text, tokens, truncated, ref}` — `text` is the rendered persona in the user's language, at most 400 tokens, `truncated` says something was left out), `default_id`, `max_tokens`, `wizard {state, show, banner}` |
 | `POST /api/personas` `{name, components, example?, scope?}` | a personal persona from blocks (`components`: `role{de,en}`, `address` du/sie, `humor` 0/1/2, `length` short/long, `ask` ask_first/read_first, `transparency`, `emojis`; or `{free_text}`); `scope: household` is an admin's template. The secret filter runs on every text |
-| `PUT /api/personas/{id}` · `DELETE /api/personas/{id}` | change (a new version if the content changed) / archive; templates: admin only (`403`); another user's persona is `404`. `{voice}` (D127) names the voice of `voice.speak` the persona speaks with (`null` = the node's own); it is kept in `defaults.voice` and makes no new version |
+| `PUT /api/personas/{id}` · `DELETE /api/personas/{id}` | change (a new version if the content changed) / archive; templates: admin only (`403`); another user's persona is `404`. `{voice}` (D127) names the voice of `voice.speak` the persona speaks with (`null` = the node's own); it is kept in `defaults.voice` and makes no new version. The text of the persona `key: "legacy"` ("Eigener Text") is the person's `system_prompt` in the chat settings: a change here is written there, archiving empties it |
 | `PUT /api/personas/default` `{persona_id}` | the persona new conversations start with (null = none); existing conversations keep theirs |
 | `GET /api/personas/stats` | per persona the user's own count: `answers`, `helped`, `unfit` |
 | `GET /api/personas/questionnaire` | the first-start questionnaire (a file of the hub): `scenes[]` (three, each with three answers in different tones), `questions[]` (six, with defaults), `roles`, `none_role` |
@@ -766,7 +766,7 @@ capability call). Then, in any order, each request with an `id` of the client's 
 |---|---|
 | `{"type": "listen", "id", "rate"?: 8000–48000 (16000), "language"?: "auto"\|"de"…, "incognito"?: bool}`, then **binary frames**: raw 16-bit little-endian mono samples at `rate`, any chunk size | — |
 | `{"type": "end", "id"}` (the key is let go) | `{"type": "transcript", "id", "text", "language"}` (`text` may be empty: nothing heard) |
-| `{"type": "speak", "id", "text" (1–8000 characters), "conversation_id"?, "incognito"?: bool}` | per piece `{"type": "audio", "id", "seq", "format": "wav", "text", "bytes"}` and right behind it one **binary frame** with that WAV; at the end `{"type": "spoken", "id", "pieces"}` |
+| `{"type": "speak", "id", "text" (1–8000 characters), "conversation_id"?, "voice"?, "incognito"?: bool}` | per piece `{"type": "audio", "id", "seq", "format": "wav", "text", "bytes"}` and right behind it one **binary frame** with that WAV; at the end `{"type": "spoken", "id", "pieces"}` |
 | `{"type": "cancel", "id"?}` (no `id`: everything; barge-in) | `{"type": "cancelled", "id"}` per request it stopped |
 | `{"type": "ping"}` | `{"type": "pong"}` |
 | | `{"type": "error", "id", "code", "message"}`: `no_voice_node`, `too_long`, `not_listening`, `invalid_input`, `busy`, `error` (an unexpected failure of this one recording or answer; the next is served), or the code of the capability call (`not_granted`, `node_offline`, `timeout`, …). The socket stays open. |
@@ -777,7 +777,9 @@ asked**; the hub cuts each text into sentences without their Markdown (code is n
 is its text) of at most 600 characters, so the first sound comes after the first sentence. The client
 can therefore send an answer sentence by sentence while the chat still writes it. `conversation_id`
 picks the voice: the persona of that conversation of this person (else their default persona),
-`defaults.voice`; a voice the node does not have falls back to the node's own.
+`defaults.voice`; a voice the node does not have falls back to the node's own. `voice` names one to hear whatever the
+persona says (`""` = the node's own; the button "Listen" in Settings). `GET /api/voice/names` → the names of the voices
+the nodes offer, sorted, for everybody and with nothing else of a node.
 
 **What is kept:** nothing of the audio. Each node call is audited like any capability call, but its
 input and output are withheld (`{"withheld": "voice: …"}`, no excerpt), and so is the text of a

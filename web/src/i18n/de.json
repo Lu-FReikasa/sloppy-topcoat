@@ -677,7 +677,7 @@
   "settings": {
     "heading": "Meine Einstellungen",
     "systemPrompt": "Dein System-Prompt",
-    "systemPromptHint": "Wird hinter eine feste Regel gesetzt, die den Assistenten in der Sprache deiner Frage antworten lässt. Die Sprache der Oberfläche bleibt unberührt.",
+    "systemPromptHint": "Er ist die Persona „Eigener Text“ und gilt nur in Chats mit dieser Persona. Etwa die ersten 1200 Zeichen erreichen den Assistenten. Er antwortet trotzdem in der Sprache deiner Frage.",
     "temperature": "Temperatur (0–2)",
     "temperatureDefault": "Modell-Standard",
     "temperatureInvalid": "Gib eine Zahl zwischen 0 und 2 ein.",
@@ -686,7 +686,7 @@
     "address": "Anrede",
     "addressDu": "Du",
     "addressSie": "Sie",
-    "addressHint": "Gilt für deutsche Antworten und andere Sprachen mit förmlicher und vertraulicher Anrede.",
+    "addressHint": "Für Deutsch und andere Sprachen mit förmlicher und vertraulicher Anrede. Sie gilt, wo dein eigener System-Prompt verwendet wird; jede andere Persona bringt ihre eigene Anrede mit, auch die der Anwendung.",
     "memory": "Der Assistent führt Notizen über mich",
     "memoryHint": "Fakten und Vorlieben aus deinen Chats werden zu Notizen und in späteren Antworten genutzt.",
     "chatSection": "Chat",
@@ -1667,8 +1667,8 @@
     "verifying": "{{model}} prüft die Antwort …",
     "verified": "Nachprüfung durch {{model}}: Die Antwort stützt sich auf die Belege.",
     "notVerified": "Nachprüfung durch {{model}}: Nicht alles ist durch die Belege gedeckt:",
-    "defaultLabel": "Qualität neuer Chats",
-    "defaultHint": "Schnell nutzt das schnelle Modell und höchstens zwei Werkzeugaufrufe; gründlich macht mehr Schritte und lässt das große Modell die Antwort noch einmal lesen. Jeder Chat kann das ändern.",
+    "defaultLabel": "Qualität deiner Chats",
+    "defaultHint": "Schnell nutzt das schnelle Modell und höchstens zwei Werkzeugaufrufe; gründlich macht mehr Schritte und lässt das große Modell die Antwort noch einmal lesen. Das gilt in jedem Chat ohne eigene Wahl, auch in älteren.",
     "hubHint": "Das Modell je Qualitätsstufe. Eine Stufe ohne Modell nutzt das Standardmodell; ein im Chat gewähltes Modell gilt für die Antwort immer. „Gründlich“ nutzt sein Modell auch für die Nachprüfung.",
     "hubModel": "Modell für „{{level}}“",
     "useDefault": "das Standardmodell",
@@ -1703,8 +1703,8 @@
     "hint": "Einschalten, damit der Assistent in diesem Chat im Web suchen und öffentliche Seiten lesen darf.",
     "via": "Der Assistent darf im Web suchen und öffentliche Seiten lesen (über {{node}}).",
     "unavailable": "Für die Websuche ist kein Werkzeug-Node freigegeben.",
-    "defaultLabel": "Internet ist in neuen Chats eingeschaltet",
-    "defaultHint": "Websuche und Lesen öffentlicher Seiten. Jeder Chat kann es für sich ein- oder ausschalten; nichts Privates kommt in eine Anfrage."
+    "defaultLabel": "Internet ist in deinen Chats eingeschaltet",
+    "defaultHint": "Websuche und Lesen öffentlicher Seiten. Das gilt in jedem Chat, auch in älteren, der nicht für sich umgeschaltet wurde; nichts Privates kommt in eine Anfrage."
   },
   "instructions": {
     "heading": "Anweisungen",
@@ -1817,7 +1817,7 @@
     "intro": "Wie der Assistent klingt. Eine Persona wird aus Bausteinen gebaut, nie von einem Modell erfunden; ihr Text darf 400 Token des Kerns belegen.",
     "defaultLabel": "Persona für neue Chats",
     "defaultNote": "Bestehende Chats behalten ihre; im Chat kannst du sie wechseln.",
-    "none": "Keine",
+    "none": "Die der Anwendung",
     "default": "Standard",
     "templates": "Vorlagen",
     "own": "Deine eigenen",
@@ -1871,11 +1871,6 @@
       "helped": "Hat geholfen",
       "unfit": "Unpassend"
     },
-    "banner": {
-      "text": "Du hast noch keine Stimme für den Assistenten gewählt.",
-      "start": "Einrichten",
-      "link": "Anweisungen"
-    },
     "wizard": {
       "start": "Fragebogen starten",
       "title": "Wie soll der Assistent klingen?",
@@ -1889,9 +1884,11 @@
       "next": "Weiter",
       "back": "Zurück",
       "confirm": "Das bin ich, übernehmen",
-      "later": "Später",
-      "skip": "Überspringen"
-    }
+      "later": "Später"
+    },
+    "confirmRemove": "Die Persona „{{name}}“ entfernen? Sie lässt sich nicht zurückholen. Ihre Chats laufen ohne sie weiter.",
+    "confirmRemoveTemplate": "Die Vorlage „{{name}}“ für alle Nutzer entfernen? Sie lässt sich nicht zurückholen. Chats mit ihr laufen ohne sie weiter.",
+    "confirmRemoveLegacy": "„{{name}}“ entfernen? Dein System-Prompt wird damit gelöscht. Seine Chats laufen ohne ihn weiter."
   },
   "report": {
     "proposalsHeading": "Vorgeschlagene Änderungen",
