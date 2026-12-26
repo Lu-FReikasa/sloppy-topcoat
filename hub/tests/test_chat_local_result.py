@@ -24,13 +24,18 @@ def test_the_node_state_read_goes_through_the_service_tools() -> None:
     tools = _Tools()
     state = SimpleNamespace(agents=SimpleNamespace(tools=tools))
     user = SimpleNamespace(uuid=uuid.uuid4(), is_admin=True, via_key=False)
-    turn = SimpleNamespace(application="admin", scope=None, decide_available=[])
+    offer = {"node_id": str(TOPCOAT_NODE_ID), "capability": local_tools.NODE_STATE_CAPABILITY}
+    turn = SimpleNamespace(application="admin", scope=None, decide_available=[offer])
     text = asyncio.run(
         _local_result(state, user, turn, local_tools.NODE_STATE, {"node": "node-nvidia"})
     )
     assert tools.calls and tools.calls[0][1] == TOPCOAT_NODE_ID
     assert tools.calls[0][2] == local_tools.NODE_STATE_CAPABILITY
     assert isinstance(text, str) and text
+    # a chat that was not offered it does not read it either
+    turn.decide_available = []
+    text = asyncio.run(_local_result(state, user, turn, local_tools.NODE_STATE, {}))
+    assert "not in this chat's scope" in text and len(tools.calls) == 1
 
 
 def test_the_monitors_that_are_down_are_named() -> None:

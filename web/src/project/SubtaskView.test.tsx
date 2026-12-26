@@ -160,7 +160,7 @@ describe("nextKey", () => {
 describe("SubtaskView", () => {
   it("shows each sub-task with its state, what it waits for, its result and next step (English)", async () => {
     await i18n.changeLanguage("en");
-    render(<SubtaskView api={fakeApi(view(PLAN))} nodeId="lt" />);
+    render(<SubtaskView api={fakeApi(view(PLAN))} nodeId="lt" isAdmin />);
     const cards = await screen.findAllByTestId("subtask");
     expect(cards).toHaveLength(PLAN.length);
     expect(screen.getByText("topcoat/v-3-2-1")).toBeTruthy();
@@ -191,7 +191,7 @@ describe("SubtaskView", () => {
         problems: ["s2: file x missing", "loop s1 -> s3"],
       }),
     );
-    render(<SubtaskView api={api} nodeId="lt" />);
+    render(<SubtaskView api={api} nodeId="lt" isAdmin />);
     fireEvent.click(
       await screen.findByRole("button", { name: "In Teilaufgaben zerlegen" }),
     );
@@ -216,7 +216,7 @@ describe("SubtaskView", () => {
       model: "m",
       large_task: view([]),
     });
-    render(<SubtaskView api={api} nodeId="lt" />);
+    render(<SubtaskView api={api} nodeId="lt" isAdmin />);
     fireEvent.click(
       await screen.findByRole("button", { name: "In Teilaufgaben zerlegen" }),
     );
@@ -227,7 +227,7 @@ describe("SubtaskView", () => {
 
   it("shows the whole workshop scope before the click (catalogue text for an older hub) and asks the hub for nothing else", async () => {
     const api = fakeApi(view(PLAN));
-    render(<SubtaskView api={api} nodeId="lt" />);
+    render(<SubtaskView api={api} nodeId="lt" isAdmin />);
     const card = await screen.findByTestId("workshop-scope");
     expect(
       within(card).getByText(having("genau dem Zweig topcoat/v-3-2-1")),
@@ -259,7 +259,7 @@ describe("SubtaskView", () => {
     const api = fakeApi(
       view(PLAN, { scope_text: { de: hubText, en: enText } }),
     );
-    render(<SubtaskView api={api} nodeId="lt" />);
+    render(<SubtaskView api={api} nodeId="lt" isAdmin />);
     const card = await screen.findByTestId("workshop-scope");
     expect(within(card).getByText(hubText)).toBeTruthy();
     expect(within(card).queryByText(enText)).toBeNull();
@@ -282,7 +282,7 @@ describe("SubtaskView", () => {
       const api = fakeApi(
         view(PLAN, { scope_text: { de: "Vorhaben 3.2.1", en: enText } }),
       );
-      render(<SubtaskView api={api} nodeId="lt" />);
+      render(<SubtaskView api={api} nodeId="lt" isAdmin />);
       const card = await screen.findByTestId("workshop-scope");
       expect(within(card).getByText(enText)).toBeTruthy();
       fireEvent.click(
@@ -303,7 +303,7 @@ describe("SubtaskView", () => {
       expires_at: "2026-12-10T10:00:00+00:00",
     };
     const api = fakeApi(view(PLAN, { scope }));
-    const { unmount } = render(<SubtaskView api={api} nodeId="lt" />);
+    const { unmount } = render(<SubtaskView api={api} nodeId="lt" isAdmin />);
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Werkstatt-Umfang widerrufen",
@@ -315,14 +315,14 @@ describe("SubtaskView", () => {
     unmount();
 
     const reading = [sub({ id: "s1", layer: "research", state: "running" })];
-    render(<SubtaskView api={fakeApi(view(reading))} nodeId="lt" />);
+    render(<SubtaskView api={fakeApi(view(reading))} nodeId="lt" isAdmin />);
     await screen.findAllByTestId("subtask");
     expect(screen.queryByTestId("workshop-scope")).toBeNull();
   });
 
   it("goes on one step and says what started, by the sub-tasks' numbers", async () => {
     const api = fakeApi(view(PLAN));
-    render(<SubtaskView api={api} nodeId="lt" />);
+    render(<SubtaskView api={api} nodeId="lt" isAdmin />);
     fireEvent.click(await screen.findByRole("button", { name: "Weiter" }));
     expect(await screen.findByText("Gestartet: 3.2.1.4.")).toBeTruthy();
   });
@@ -339,7 +339,7 @@ describe("SubtaskView", () => {
       },
       large_task: view(PLAN),
     });
-    render(<SubtaskView api={api} nodeId="lt" />);
+    render(<SubtaskView api={api} nodeId="lt" isAdmin />);
     fireEvent.click(await screen.findByRole("button", { name: "Weiter" }));
     expect(
       await screen.findByText(
@@ -356,7 +356,7 @@ describe("SubtaskView", () => {
       state: "done" as const,
       next: "fertig",
     }));
-    render(<SubtaskView api={fakeApi(view(done))} nodeId="lt" />);
+    render(<SubtaskView api={fakeApi(view(done))} nodeId="lt" isAdmin />);
     const rollout = await screen.findByTestId("large-task-rollout");
     expect(
       (within(rollout).getByRole("button") as HTMLButtonElement).disabled,
@@ -369,7 +369,7 @@ describe("SubtaskView", () => {
     const api = fakeApi(
       view(PLAN.map((s) => ({ ...s, state: "waiting" as const }))),
     );
-    render(<SubtaskView api={api} nodeId="lt" events={bus} />);
+    render(<SubtaskView api={api} nodeId="lt" isAdmin events={bus} />);
     await screen.findAllByTestId("subtask");
     act(() =>
       bus.publish({
@@ -391,7 +391,7 @@ describe("SubtaskView", () => {
 
   it("looks again while a sub-task runs", async () => {
     const api = fakeApi(view(PLAN));
-    render(<SubtaskView api={api} nodeId="lt" pollMs={20} />);
+    render(<SubtaskView api={api} nodeId="lt" isAdmin pollMs={20} />);
     await screen.findAllByTestId("subtask");
     await waitFor(() =>
       expect(api.largeTask.mock.calls.length).toBeGreaterThanOrEqual(
@@ -401,11 +401,53 @@ describe("SubtaskView", () => {
   });
 });
 
+describe("a large task for people who are not administrators", () => {
+  const STEPS = ["Split into sub-tasks", "Give the workshop scope", "Go on"];
+  const steps = () => STEPS.filter((name) => screen.queryByRole("button", { name }));
+
+  it.each([true, false])("the steps show for an administrator only (administrator: %s)", async (isAdmin) => {
+    await i18n.changeLanguage("en");
+    const { unmount } = render(<SubtaskView api={fakeApi(view(PLAN))} nodeId="lt" isAdmin={isAdmin} />);
+    expect(await screen.findAllByTestId("subtask")).toHaveLength(PLAN.length);
+    expect(steps()).toEqual(isAdmin ? STEPS.slice(1) : []);
+    expect(screen.queryByText(/for administrators only/) !== null).toBe(!isAdmin);
+    unmount();
+
+    render(<SubtaskView api={fakeApi(view([]))} nodeId="lt" isAdmin={isAdmin} />);
+    await screen.findByText("topcoat/v-3-2-1");
+    expect(steps()).toEqual(isAdmin ? STEPS.slice(0, 1) : []);
+  });
+
+  it("a finished task says nothing about steps nobody has left", async () => {
+    await i18n.changeLanguage("en");
+    const done = PLAN.map((s) => ({ ...s, state: "done" as const }));
+    render(<SubtaskView api={fakeApi(view(done))} nodeId="lt" isAdmin={false} />);
+    expect(await screen.findAllByTestId("subtask")).toHaveLength(PLAN.length);
+    expect(screen.queryByText(/for administrators only/)).toBeNull();
+  });
+
+  it("anybody can take back a workshop scope that runs", async () => {
+    await i18n.changeLanguage("en");
+    const scope = { id: "m1", state: "active", expires_at: "2027-01-01T00:00:00Z" } as never;
+    const api = fakeApi(view(PLAN, { scope }));
+    render(<SubtaskView api={api} nodeId="lt" isAdmin={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke the workshop scope" }));
+    await waitFor(() => expect(api.revokeProjectMandate).toHaveBeenCalledWith("m1"));
+  });
+
+  it("a task without sub-tasks shows no panel", () => {
+    const { container } = render(
+      <LargeTaskPanel api={fakeApi(view([]))} nodeId="t1" isAdmin={false} open={false} />,
+    );
+    expect(container.innerHTML).toBe("");
+  });
+});
+
 describe("LargeTaskPanel", () => {
   it("loads nothing for a plain task until it is unfolded", async () => {
     const api = fakeApi(view([]));
     const { container } = render(
-      <LargeTaskPanel api={api} nodeId="t1" open={false} />,
+      <LargeTaskPanel api={api} nodeId="t1" isAdmin open={false} />,
     );
     expect(api.largeTask).not.toHaveBeenCalled();
     const details = container.querySelector("details")!;
@@ -416,7 +458,7 @@ describe("LargeTaskPanel", () => {
 
   it("is open on a task with sub-tasks", async () => {
     const api = fakeApi(view(PLAN));
-    render(<LargeTaskPanel api={api} nodeId="lt" open />);
+    render(<LargeTaskPanel api={api} nodeId="lt" isAdmin open />);
     expect(await screen.findAllByTestId("subtask")).toHaveLength(PLAN.length);
   });
 });

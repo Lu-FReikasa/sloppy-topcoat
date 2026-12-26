@@ -101,17 +101,13 @@ export function IssuePanel({
   return (
     <section className="project-issue" aria-label={t("issues.panel")}>
       <h4>{t("issues.panel")}</h4>
-      <div className="project-form">
-        {isAdmin ? (
+      {isAdmin ? (
+        <div className="project-form">
           <label>
             {t("issues.hint")}
             <textarea rows={2} value={hint} maxLength={4000} onChange={(e) => setHint(e.target.value)} />
           </label>
-        ) : (
-          <p className="project-muted small">{t("issues.adminOnly")}</p>
-        )}
-        <div className="project-actions">
-          {isAdmin && (
+          <div className="project-actions">
             <button
               type="button"
               disabled={busy || running}
@@ -124,20 +120,22 @@ export function IssuePanel({
             >
               {t("issues.draftFix")}
             </button>
-          )}
-          <button
-            type="button"
-            disabled={busy || running}
-            onClick={() => {
-              setPlanError(null);
-              setOwnPlan(ownPlan === null ? JSON.stringify(plan ? planForm(plan) : PLAN_TEMPLATE, null, 2) : null);
-            }}
-          >
-            {t("issues.ownPlan")}
-          </button>
+            <button
+              type="button"
+              disabled={busy || running}
+              onClick={() => {
+                setPlanError(null);
+                setOwnPlan(ownPlan === null ? JSON.stringify(plan ? planForm(plan) : PLAN_TEMPLATE, null, 2) : null);
+              }}
+            >
+              {t("issues.ownPlan")}
+            </button>
+          </div>
         </div>
-      </div>
-      {ownPlan !== null && (
+      ) : (
+        <p className="project-muted small">{t("issues.adminOnly")}</p>
+      )}
+      {isAdmin && ownPlan !== null && (
         <div className="project-form" data-testid="issue-own-plan">
           <label>
             {t("issues.ownPlanHelp")}
@@ -182,7 +180,7 @@ export function IssuePanel({
         </div>
       )}
       {running && <p className="project-muted small">{t("issues.running")}</p>}
-      <BriefPanel api={api} task={task} isAdmin={isAdmin} busy={busy} act={act} onError={onError} />
+      {isAdmin && <BriefPanel api={api} task={task} busy={busy} act={act} onError={onError} />}
 
       {isAdmin && probeScope && (
         // the scope card of the investigation's tries (hub issue_probes.py, D83): the whole scope

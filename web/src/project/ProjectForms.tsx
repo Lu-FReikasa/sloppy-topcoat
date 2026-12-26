@@ -20,6 +20,32 @@ const REPORT_KINDS: readonly ProjectReportKind[] = [
   "fact",
 ];
 
+/** Which Ablage a new Akte goes into; "" makes a new Ablage instead. */
+export function AblageField({
+  ablagen,
+  value,
+  onChange,
+}: {
+  ablagen: Project[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <label>
+      {t("project.inAblage")}
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{t("project.newAblage")}</option>
+        {ablagen.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.title}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function NewProject({
   ablagen,
   onCreate,
@@ -55,17 +81,7 @@ export function NewProject({
           maxLength={200}
         />
       </label>
-      <label>
-        {t("project.inAblage")}
-        <select value={parentId} onChange={(e) => setParent(e.target.value)}>
-          <option value="">{t("project.newAblage")}</option>
-          {ablagen.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.title}
-            </option>
-          ))}
-        </select>
-      </label>
+      <AblageField ablagen={ablagen} value={parentId} onChange={setParent} />
       <label>
         {t("project.description")}
         <textarea

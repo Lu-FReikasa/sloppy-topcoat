@@ -54,7 +54,8 @@ describe("PolicyHistoryPanel", () => {
     });
     const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
     const restored = vi.fn();
-    render(<PolicyHistoryPanel api={api} onRestored={restored} />);
+    window.addEventListener("node-policy-replaced", restored); // the other cards read again
+    render(<PolicyHistoryPanel api={api} />);
     const [first, second] = (await screen.findAllByTestId("policy-change")) as [
       HTMLElement,
       HTMLElement,
