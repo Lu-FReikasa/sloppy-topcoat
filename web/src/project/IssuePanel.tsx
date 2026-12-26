@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatInt } from "../format";
+import { showDirections } from "../shell/directionMarks";
 import { TrustedSurface } from "../shell/TrustedSurface";
 import { summarizeTestOutput } from "../summaries";
 import { BriefPanel } from "./BriefPanel";
@@ -244,7 +245,7 @@ export function IssuePanel({
       )}
 
       {plan && !running && (
-        <div className="project-form" data-testid="issue-plan">
+        <div ref={showDirections} className="project-form" data-testid="issue-plan">
           <p>
             <strong>{t("issues.plan")}</strong> {plan.summary}
           </p>
@@ -370,7 +371,7 @@ function FixHistoryRow({
   // a diff into the hub's security core goes through the maintainer's checkout, not this button
   const core = f.core_paths ?? [];
   return (
-    <li className="project-fix" data-testid={`fix-${f.state}`}>
+    <li ref={showDirections} className="project-fix" data-testid={`fix-${f.state}`}>
       <p className="project-fix-head">
         <span className={`badge fix-${f.state}`}>{t(`issues.state.${f.state}`)}</span>
         {row.times > 1 && (
