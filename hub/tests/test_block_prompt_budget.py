@@ -181,6 +181,35 @@ async def test_a_thinking_planner_gets_room_for_its_reasoning_beside_its_answer(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("floor", [16384, 0])
+async def test_a_small_node_reads_the_prompt_instead_of_thinking(floor: int) -> None:
+    """The node is not reloaded with more context: the reasoning's 6000 tokens would leave the
+    prompt 2000 characters of 8192 tokens."""
+    gw = Gateway(context=8192, reload=False)
+    messages = [{"role": "user", "content": findings(80)}]
+    p = ports(gw, block_planner_min_context=floor, block_planner_think_tokens=6000)
+    await p.ask(messages, PICKED, 2500, 0.0, think=True, role="planner")  # type: ignore[arg-type]
+    sent = gw.sent[0]
+    assert sent["max_tokens"] == 2500 and "reasoning_budget_tokens" not in sent
+    assert "reasoning_effort" not in sent and sent["min_context"] == floor
+    assert sent["chat_template_kwargs"] == {"enable_thinking": False}
+    room = prompt_budget.budget_chars(8192, 2500)
+    assert room * 0.8 < prompt_budget.message_chars(sent["messages"]) <= room
+
+
+@pytest.mark.asyncio
+async def test_a_model_without_a_thinking_mode_gets_no_room_for_it() -> None:
+    gw = Gateway(context=8192)
+    coder = SimpleNamespace(
+        requested="qwen3-coder@node-a", model="qwen3-coder", exclusive=False, node="node-a"
+    )
+    p = ports(gw, block_planner_min_context=16384, block_planner_think_tokens=6000)
+    messages = [{"role": "user", "content": findings(80)}]
+    await p.ask(messages, coder, 2500, 0.0, think=True, role="planner")  # type: ignore[arg-type]
+    assert gw.sent[0]["max_tokens"] == 2500 and gw.upsized == [16384]
+
+
+@pytest.mark.asyncio
 async def test_with_no_think_tokens_the_planner_does_not_think() -> None:
     gw = Gateway(context=8192)
     messages = [{"role": "user", "content": "plan this"}]

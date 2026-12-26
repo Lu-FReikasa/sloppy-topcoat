@@ -76,6 +76,7 @@ AROUND = 25  # lines before and after a step's place that the second look reads
 # 400-line function, not the place the step meant, and refused a right plan. A node with a small
 # context gets it cut by the prompt budget (#604).
 REVIEW_CODE_CHARS = 40_000
+CUT_SHORT = "\n[... this place goes on; the rest is not shown here]"
 SAME_QUESTION = 0.8  # a question this close to one asked before is not sent again
 ANSWER_CHARS = 4000  # of one probe's answer, in the findings
 ANSWER_SHOWN = 1500  # of one probe's answer, in the report
@@ -495,11 +496,12 @@ def around_places(plan: Any, files: dict[str, str | None]) -> str:
         share = room // left
         text = wholes[key]
         if len(text) > share:
-            head = text[:share].rsplit("\n", 1)[0]  # whole lines only
+            fits = text[: share - len(CUT_SHORT)].count("\n") - 1  # whole lines, not the heading
             near = places[key][2]
-            if near and near[1] > key[1] + head.count("\n"):  # the place lies further down
-                head = block(key, *near)[:share]
-            text = head
+            if near and near[1] > key[1] + fits:  # the place lies further down
+                text = block(key, *near)[:share]
+            else:  # the heading names the lines shown, so the reader knows what is missing
+                text = block(key, key[1], key[1] + fits) + CUT_SHORT
         parts[key] = text
         room -= len(text) + 2
         left -= 1
