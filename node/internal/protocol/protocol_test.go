@@ -660,6 +660,11 @@ func TestFitMarginIsPartOfTheRunnerConfig(t *testing.T) {
 	if c.Runner.Equal(other) || !c.Runner.Equal(c.Runner) {
 		t.Fatal("RunnerConfig.Equal ignores the fit margin")
 	}
+	other = c.Runner
+	other.MaxContextLength = 65536
+	if c.Runner.Equal(other) {
+		t.Fatal("RunnerConfig.Equal ignores the largest context: the runner gets it when it is made")
+	}
 }
 
 // The KV cache type of a model is read, refused outside the enum, and a change of it is a changed

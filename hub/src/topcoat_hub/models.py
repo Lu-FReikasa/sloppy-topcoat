@@ -1694,6 +1694,9 @@ class Handover(Base):
     file: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     file_markdown: Mapped[str | None] = mapped_column(Text)
     knowledge_path: Mapped[str | None] = mapped_column(String(200))
+    # where the turns were filed that it was written from, for when the filings are gone
+    # (handover_akte.py): [{"message", "project", "confidential"}]; the project may be gone, too
+    akten: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class Order(Base):
