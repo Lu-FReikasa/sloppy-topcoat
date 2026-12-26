@@ -2853,6 +2853,8 @@
     },
     "archive": "Archivieren",
     "archived": "Archiviert.",
+    "unarchive": "Aus dem Archiv holen",
+    "unarchived": "Nicht mehr archiviert.",
     "scope": "Freigaben für den Agenten",
     "scopeHelp": "Was der Planungsagent in dieser Akte darf. Was nicht gesetzt ist, ist nicht erlaubt.",
     "scopeNever": "Nie erlaubt: Pushen, Mergen, Aktualisierungen einspielen, Deployen, Löschen.",
@@ -3027,7 +3029,7 @@
     "complete": "Als erledigt markieren",
     "runNode": "Starten",
     "runBatch": "Batch freigeben",
-    "runBatchConfirm": "Diese {{count}} Aufgaben nacheinander ausführen? Jede läuft nur, solange ihr Ergebnis zur Ergebnisform passt; die erste, die nicht passt, stoppt den Batch.\n\n{{titles}}",
+    "runBatchConfirm": "Diese {{count}} Aufgaben ausführen? Sie laufen nebeneinander, so viele, wie auf den Nodes Platz ist. Eine Aufgabe, deren Ergebnis nicht zur Ergebnisform passt, steht danach auf „Blockiert“; nur die Aufgaben, die auf sie warten, bleiben liegen.\n\n{{titles}}",
     "runBatchStopped": "Batch gestoppt: {{reason}}",
     "batchStop": "Batch stoppen",
     "completed": "Als erledigt markiert.",
@@ -3144,6 +3146,7 @@
     "actors": {
       "person": "Person",
       "agent": "Agent",
+      "app": "Anwendung",
       "system": "System"
     },
     "verifyChain": "Verlauf prüfen",

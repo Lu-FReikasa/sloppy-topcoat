@@ -1044,6 +1044,7 @@
         {"key":"project.reopen","kind":"button","en":"Reopen…","de":"Wieder öffnen …"},
         {"key":"project.close","kind":"button","en":"Close…","de":"Abschließen …"},
         {"key":"project.archive","kind":"button","en":"Archive","de":"Archivieren"},
+        {"key":"project.unarchive","kind":"button","en":"Take out of the archive","de":"Aus dem Archiv holen"},
         {"key":"project.reasonLabel","kind":"field","en":"Why?","de":"Warum?"},
         {"key":"project.closeDo","kind":"button","en":"Close","de":"Abschließen"},
         {"key":"project.reopenDo","kind":"button","en":"Reopen","de":"Wieder öffnen"},
