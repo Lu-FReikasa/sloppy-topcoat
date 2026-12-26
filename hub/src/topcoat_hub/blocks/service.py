@@ -403,16 +403,20 @@ class HubBlockPorts:
         messages: list[dict[str, str]],
         max_tokens: int,
         min_context: int,
+        memory_error: bool = False,
     ) -> tuple[list[dict[str, str]], Placement | None]:
         """The step's messages cut to the context of the node that will serve it (#604): the
         gateway reserves that node (and loads the model there), so its context length is known
         before the prompt goes out. A prompt that fits every node needs no reservation; a
-        reservation that fails leaves the prompt as it is and the call routes as before."""
+        reservation that fails leaves the prompt as it is and the call routes as before.
+        ``memory_error``: raise when no node has the memory for ``min_context``."""
         if not prompt_budget.may_overflow(messages, max_tokens):
             return messages, None
         try:
             placement = await self.gateway.reserve(requested, min_context)
         except GatewayError as exc:
+            if memory_error and exc.reason == "insufficient_memory":
+                raise
             log.info("block step: no reservation for %s (%s)", requested, exc.message)
             return messages, None
         context = placement.context_length
@@ -459,26 +463,30 @@ class HubBlockPorts:
         """Fit ``messages`` into ``payload`` for the node that will serve it; returns that node
         and the context asked of it. ``budget``: reasoning tokens on top of the answer's
         ``max_tokens`` and of ``floor``. A node that could not be given that much context does
-        the step without thinking: its prompt would be cut to pay for the reasoning."""
+        the step without thinking, as if ``budget`` were 0: its prompt would be cut to pay for
+        the reasoning, or the model would not load at all."""
         answer = payload["max_tokens"]
         if budget:
             wanted = floor + budget if floor else 0
-            fitted, placement = await self._fit(requested, messages, answer + budget, wanted)
-            context = placement.context_length if placement is not None else None
-            chars = prompt_budget.message_chars(messages)
-            room = prompt_budget.tokens(chars) + answer + budget + prompt_budget.MARGIN_TOKENS
-            if not context or context >= (min(room, wanted) if floor else room):
-                payload["messages"] = fitted
-                payload["max_tokens"] = answer + budget
-                payload["chat_template_kwargs"] = {"enable_thinking": True}
-                payload["reasoning_effort"] = "low"
-                payload["reasoning_budget_tokens"] = budget
-                return placement, wanted
-            log.info("block step: %s has %d tokens of context, no thinking", requested, context)
-            fits = prompt_budget.budget_chars(context, answer)
-            payload["messages"], _ = prompt_budget.fit(messages, fits)
-        else:
-            payload["messages"], placement = await self._fit(requested, messages, answer, floor)
+            try:
+                fitted, placement = await self._fit(
+                    requested, messages, answer + budget, wanted, memory_error=True
+                )
+                context = placement.context_length if placement is not None else None
+                chars = prompt_budget.message_chars(messages)
+                room = prompt_budget.tokens(chars) + answer + budget + prompt_budget.MARGIN_TOKENS
+                if not context or context >= (min(room, wanted) if floor else room):
+                    payload["messages"] = fitted
+                    payload["max_tokens"] = answer + budget
+                    payload["chat_template_kwargs"] = {"enable_thinking": True}
+                    payload["reasoning_effort"] = "low"
+                    payload["reasoning_budget_tokens"] = budget
+                    return placement, wanted
+                why = f"{context} tokens of context"
+            except GatewayError as exc:
+                why = exc.message
+            log.info("block step: %s does not think (%s)", requested, why)
+        payload["messages"], placement = await self._fit(requested, messages, answer, floor)
         if "reasoning_budget_tokens" in payload or budget:
             payload["chat_template_kwargs"] = {"enable_thinking": False}
             payload.pop("reasoning_effort", None)
