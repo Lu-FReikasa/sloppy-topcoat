@@ -145,7 +145,7 @@ func splitCode(line, ext string) ([]literal, int) {
 			i = l.end
 			continue
 		case c == '/' && isScript(ext) && regexStart.MatchString(line[max(0, i-16):i]):
-			if l.end += len(regexLiteral.FindString(line[i:min(len(line), i+maxCodeWord)])); l.end == i {
+			if l.end += len(regexLiteral.FindString(line[i:min(len(line), i+maxRegex)])); l.end == i {
 				i++
 				continue
 			}
@@ -308,7 +308,10 @@ func maskSplit(line, ext string, lits []literal, comment int, n *int) string {
 	return b.String()
 }
 
-// maxCodeWord is how much of an unquoted value or a regular expression is looked at. The words of nested calls overlap, so
+// maxRegex is how long a regular expression can be. A slash that starts none is read to there.
+const maxRegex = 200
+
+// maxCodeWord is how much of an unquoted value is looked at. The words of nested calls overlap, so
 // reading each to its end would take far too long on a long line.
 const maxCodeWord = 512
 
