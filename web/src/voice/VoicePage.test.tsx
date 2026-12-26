@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { offersClipper } from "../test/figureFixtures";
 import { mockFetch } from "../test/mockFetch";
+import { inOverlay } from "../test/overlay";
 import type { ChatMessage, Conversation } from "../types";
 import { FakeMicrophone, FakePlayer, FakeVoiceLink } from "./fake";
 import { testWav } from "./level";
@@ -126,6 +127,32 @@ describe("Voice page (D127 V5)", () => {
       expect(document.activeElement).toBe(key);
     }
     await waitFor(() => expect(link.lives).toHaveLength(1));
+  });
+
+  it("Esc in the overlay answers the wake question with no, and hides the overlay only without one", async () => {
+    const { link } = setup({ asleep: "node-nvidia" });
+    const key = await talkKey();
+    key.focus();
+    const overlay = inOverlay();
+    try {
+      fireEvent.click(key);
+      await screen.findByRole("alertdialog");
+      act(() => overlay.esc());
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(document.activeElement).toBe(key);
+      expect(overlay.hidden()).toBe(0);
+      act(() => overlay.esc());
+      expect(overlay.hidden()).toBe(1);
+      // the person went on elsewhere: the question does not hold the overlay back
+      fireEvent.click(key);
+      await screen.findByRole("alertdialog");
+      key.focus();
+      act(() => overlay.esc());
+      expect(overlay.hidden()).toBe(2);
+      expect(link.lives).toHaveLength(0);
+    } finally {
+      overlay.stop();
+    }
   });
 
   it("asks anew when the key is pressed again: the old question can no longer be answered", async () => {
