@@ -392,7 +392,7 @@ def _go_raw(lines: list[str]) -> list[bool]:
     for line in lines:
         out.append(inside)
         rest = line
-        while True:
+        while True:  # until the line holds no further backquote
             if inside:
                 _, closed, rest = rest.partition("`")
                 if not closed:
