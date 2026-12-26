@@ -693,7 +693,13 @@ func realRunner(dataDir string, gpus gpu.GPUProvider, sys sysinfo.Provider, logg
 		for _, g := range detected {
 			vendors = append(vendors, g.Vendor)
 		}
-		backend := llamacpp.SelectBackend(c.Backend, vendors)
+		var discrete []string
+		for _, g := range detected {
+			if !g.Integrated {
+				discrete = append(discrete, g.Vendor)
+			}
+		}
+		backend := llamacpp.SelectBackendFor(c.Backend, vendors, discrete)
 		if _, err := pins.Build(release, runtime.GOOS, backend); err != nil {
 			return runner.Unavailable{RunnerType: c.Type, Reason: err}
 		}
