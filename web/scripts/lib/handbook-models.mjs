@@ -17,7 +17,7 @@ const WORDS = {
 
 const model = (name, gb, loaded, more) => ({
   name, loaded, available: true, kinds: ["chat"], kinds_source: "gguf", capabilities: { tools: null, embedding: null }, profile: {},
-  size_mb: Math.round(gb * 954), tps: null, tags: [], ...more,
+  size_mb: Math.round(gb * 954), tps: null, tags: [], kinds_found: more?.kinds ?? ["chat"], kinds_found_source: more?.kinds_source ?? "gguf", ...more,
 });
 const big = (loaded, tps) => model(BIG, 12, loaded, { capabilities: { tools: true, embedding: null }, tps, tags: ["chat", "qwen3moe", "30B", "A3B", "moe", "Q4_K_M", "40k ctx"] });
 const small = (loaded, tps, more) => model(SMALL, 7, loaded, { tps, tags: ["chat", "gemma3", "12B", "Q4_K_M", "128k ctx"], ...more });
@@ -48,7 +48,7 @@ function table() {
   return {
     keys: KEYS, system_keys: ["check", "background", "api", "embed"], channel_keys: ["voice"], priorities: ["high", "normal", "low"],
     rows: { chat: { priority: "high", nodes: ["node-amd", "node-nvidia"] }, research: { priority: "normal", nodes: ["node-amd", "node-nvidia"] }, background: { priority: "low", nodes: ["node-nvidia"] } },
-    preview,
+    preview, house_rows: KEYS.filter((k) => k !== "api" && k !== "embed"),
   };
 }
 

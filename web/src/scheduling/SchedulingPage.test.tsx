@@ -78,6 +78,7 @@ const TABLE: ApplicationsView = {
     check: { model: null, node: null, reason: "" },
     api: { model: null, node: null, reason: "requests name their model", why: "made_up" },
   },
+  house_rows: [],
 };
 
 function api(
@@ -221,6 +222,24 @@ describe("the table of programs", () => {
     });
   });
 
+  it("says what a row cannot decide while a node has a house model", async () => {
+    const all = { research: { models: ["gemma-12b"], nodes: ["node-amd", "all"] }, chat: { nodes: ["all"] } };
+    const table = { ...TABLE, rows: all, house_rows: ["chat", "research", "background"] };
+    await shown(api({ getApplications: vi.fn().mockResolvedValue(table) }));
+    const text = (key: string) => screen.getByTestId(`row-${key}`).textContent;
+    expect(text("research")).toContain("entscheiden diese Modelle gerade nicht");
+    expect(text("research")).toContain("wirkt nicht, solange ein Node ein Hausmodell hat");
+    expect(text("chat")).toContain("entscheiden diese Modelle gerade nicht");
+    expect(text("chat")).not.toContain("solange ein Node ein Hausmodell hat");
+    // a flow works for an application, so only those rows speak of flows
+    expect(text("chat")).toContain("welche Hausmodelle ein Flow");
+    expect(text("background")).toContain("entscheiden diese Modelle gerade nicht");
+    expect(text("background")).not.toContain("Flow");
+    // the hub says which rows: one with only machines without a house model decides itself
+    expect(text("check")).not.toContain("Hausmodell");
+    expect(text("api")).not.toContain("Hausmodell");
+  });
+
   it("offers 'same as the answer' to the second look and not to a program", async () => {
     await shown(api());
     const check = within(screen.getByTestId("row-check"));
@@ -287,7 +306,7 @@ describe("the rules that stay", () => {
       target: { value: "bge-m3-q8_0" },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: "Einbettungsmodell speichern" }),
+      screen.getByRole("button", { name: "Embedding-Modell speichern" }),
     );
     await waitFor(() => expect(a.putScheduling).toHaveBeenCalledTimes(1));
     expect(a.putScheduling.mock.calls[0]![0]).toEqual({
