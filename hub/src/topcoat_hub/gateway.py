@@ -915,6 +915,9 @@ class Gateway:
         self._upsize_locks: dict[tuple[uuid.UUID, str], asyncio.Lock] = {}
         # (node, model) -> (floor, monotonic time, fill) of the last reload for more context
         self._upsize_tried: dict[tuple[uuid.UUID, str], tuple[int, float, bool]] = {}
+        # (node, model) -> (floor, monotonic time) of the last reload that failed: until
+        # UPSIZE_RETRY_SECONDS later as much or more is not tried again, less still may fit
+        self._upsize_failed: dict[tuple[uuid.UUID, str], tuple[int, float]] = {}
         # (node, model) -> monotonic time a fill reload last gave up on a busy node: until
         # UPSIZE_RETRY_SECONDS later the next heavy request reloads only if the node is idle at
         # once, so the turns of a run on a busy node do not each wait the whole bound (D135)
@@ -1958,8 +1961,8 @@ class Gateway:
         it with the floor, so that the node sizes it again. Only while the node does nothing else
         for the hub (a fill reload waits for running requests to end, up to
         ``gateway_fill_wait_seconds``), at most once per ``UPSIZE_RETRY_SECONDS`` for the same
-        need, and if the load fails the model is brought back as it was. Returns True when it was
-        reloaded."""
+        need, and if the load fails the model is brought back as it was; a smaller need may then
+        still be tried. Returns True when it was reloaded."""
         key = (cand.node_id, model)
         last = self._upsize_tried.get(key)
         if (
@@ -1967,6 +1970,13 @@ class Gateway:
             and last[0] >= min_context
             and (last[2] or not fill)
             and time.monotonic() - last[1] < UPSIZE_RETRY_SECONDS
+        ):
+            return False
+        failed = self._upsize_failed.get(key)
+        if (
+            failed
+            and min_context >= failed[0]
+            and time.monotonic() - failed[1] < UPSIZE_RETRY_SECONDS
         ):
             return False
         lock = self._upsize_locks.setdefault(key, asyncio.Lock())
@@ -2019,6 +2029,8 @@ class Gateway:
             try:
                 await self.ensure_loaded(cand, model, min_context, fill)
             except failures:
+                self._upsize_tried.pop(key, None)
+                self._upsize_failed[key] = (min_context, time.monotonic())
                 with contextlib.suppress(*failures):
                     await self.ensure_loaded(cand, model, 0)  # the way it was
                 return False

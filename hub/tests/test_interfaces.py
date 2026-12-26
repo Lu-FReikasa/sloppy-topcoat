@@ -180,13 +180,15 @@ async def test_an_invented_attribute_is_mended_in_the_same_round() -> None:
             "files": [],
         }
     )
-    asker = Asker([invented, mend, TEST_FILE])
+    # the step is asked again for the unknown attribute and keeps it
+    asker = Asker([invented, invented, mend, TEST_FILE])
     out = await fs.run_steps(asker, read, "Frage", PLAN, "p")
     assert out.failed == ""
     # the step itself saw the class's attributes
     assert "self.waker" in asker.calls[0][1]["code"]
     # the mend was told the fault and saw the outline
-    name, inputs = asker.calls[1]
+    assert "no attribute _node_service" in asker.calls[1][1]["hint"]
+    name, inputs = asker.calls[2]
     assert name == "fix_step" and "FixService has no attribute _node_service" in inputs["step"]
     assert "self.waker" in inputs["code"]
     assert any("Nachbesserung" in line and "ok" in line for line in out.log)
@@ -215,7 +217,7 @@ async def test_a_mend_that_fixes_nothing_is_left_out() -> None:
             "files": [],
         }
     )
-    asker = Asker([invented, same, TEST_FILE])
+    asker = Asker([invented, invented, same, TEST_FILE])
     out = await fs.run_steps(asker, read, "Frage", PLAN, "p")
     assert out.failed == "" and len(out.edits) == 1  # the step's edit, not the mend
     assert any("behob nichts" in line for line in out.log)

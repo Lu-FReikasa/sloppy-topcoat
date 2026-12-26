@@ -141,6 +141,23 @@ def test_a_reload_that_cannot_be_done_is_not_tried_on_every_request(
     assert node.unloaded == ["small"]
 
 
+def test_after_a_failed_reload_less_context_is_still_tried(client: TestClient, connect) -> None:
+    """22384 tokens did not fit: 16384 may, but as much or more is not tried again at once."""
+    node = online_node(client, connect, "node-a", loaded=["small"], context_length=4096)
+    node.load_error = ("insufficient_memory", "no room")
+    with contextlib.suppress(Exception):  # the failure of the request is not what is tested
+        ask(client, "small", min_context=22384)
+    node.load_error = None
+    assert ask(client, "small", min_context=4096) == "node-a"  # loaded again, small as it was
+    eventually(lambda: _assert_context(client, node, "small", 4096))
+    tried = len(node.unloaded)
+    assert ask(client, "small", min_context=24000) == "node-a"
+    assert len(node.unloaded) == tried
+    assert ask(client, "small", min_context=16384) == "node-a"
+    assert len(node.unloaded) == tried + 1
+    eventually(lambda: _assert_context(client, node, "small", 16384))
+
+
 def test_a_load_seen_before_its_heartbeat_keeps_the_context_the_node_sized(
     client: TestClient, connect
 ) -> None:

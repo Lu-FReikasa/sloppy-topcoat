@@ -23,7 +23,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 from topcoat_hub import draft_lint
-from topcoat_hub.code_symbols import parse_python
+from topcoat_hub.code_symbols import MASKED, parse_python
 
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
 
@@ -51,7 +51,8 @@ def syntax_problems(path: str, text: str) -> list[str]:
     """A Python file that does not parse; a JSON file that does not parse or has a key twice."""
     if path.endswith(".py"):
         try:
-            compile(text, path, "exec", dont_inherit=True)
+            # a value the node masked counts as a name, as in code_symbols.parse_python
+            compile(MASKED.sub("__masked__", text), path, "exec", dont_inherit=True)
         except SyntaxError as exc:
             # the line itself goes with it: "line 49: invalid syntax" alone left the repair to
             # guess, and it wrote the next broken line (live 2026-12-18, 2.56)
