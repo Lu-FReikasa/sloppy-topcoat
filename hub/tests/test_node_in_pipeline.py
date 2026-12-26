@@ -46,9 +46,24 @@ def test_a_node_path_is_inside_with_its_test() -> None:
 
 def test_the_parts_that_guard_a_node_are_named_on_the_card() -> None:
     diff = "diff --git a/{0} b/{0}\n"
-    for path in ("node/internal/tools/files_path.go", "node/internal/pairing/new.go"):
+    for path in (
+        "node/internal/tools/cap_new.go",
+        "node/internal/winreg/list.go",
+        "node/internal/providers/capability/registry.go",
+        "node/Makefile",
+    ):
         assert issue_fixes.core_paths(diff.format(path)) == [path]
-    assert issue_fixes.core_paths(diff.format("node/internal/reaper/parse.go")) == []
+    assert issue_fixes.core_paths(diff.format("node/internal/gguf/parse.go")) == []
+
+
+def test_only_plain_paths_and_readable_headers_get_through() -> None:
+    assert not issue_fixes._path_ok("node/internal/pairing/neu_\u00fc.go")
+    assert not issue_fixes._path_ok("hub/a b.py")
+    for header in (
+        'diff --git "a/hub/x\\303.py" "b/hub/x\\303.py"\n',
+        "diff --git a/hub/a b.py b/hub/a b.py\n",
+    ):
+        assert issue_fixes.overlay_patch(header)[2]
 
 
 def test_the_overlay_refuses_node_files() -> None:

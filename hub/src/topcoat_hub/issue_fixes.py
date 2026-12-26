@@ -72,45 +72,16 @@ REBUILD_WAITS = 240  # tries, two hours: a whole suite takes about fourteen minu
 # node/ since 2026-12-26 (the maintainer, D155): drafted and tested like the rest, but the overlay
 # cannot carry it, so it leaves the workshop only through a pull request
 ALLOWED = ("hub/", "proto/", "docs/", "web/src/", "node/")
-# the parts of a node that decide what it may do, who it talks to and what it runs: a draft that
-# touches one is named on the card like the hub's security core (D155)
-NODE_CORE = (
-    "node/cmd/",
-    "node/go.mod",
-    "node/go.sum",
-    "node/internal/agent/",
-    "node/internal/deskhelper/",
-    "node/internal/hubtls/",
-    "node/internal/hubupdate/",
-    "node/internal/inputhelper/",
-    "node/internal/llamacpp/",
-    "node/internal/pairing/",
-    "node/internal/protocol/",
-    "node/internal/readproxy/",
-    "node/internal/restartproxy/",
-    "node/internal/secretkey/",
-    "node/internal/service/",
-    "node/internal/servicebus/",
-    "node/internal/sethub/",
-    "node/internal/transfer/",
-    "node/internal/update/",
-    "node/internal/workshop/",
-    "node/internal/tools/cap.go",
-    "node/internal/tools/cap_files.go",
-    "node/internal/tools/cap_files_search.go",
-    "node/internal/tools/cap_registry.go",
-    "node/internal/tools/cap_shell.go",
-    "node/internal/tools/cap_write.go",
-    "node/internal/tools/connectors.go",
-    "node/internal/tools/docker_write.go",
-    "node/internal/tools/files_path.go",
-    "node/internal/tools/files_typed.go",
-    "node/internal/tools/mask.go",
-    "node/internal/tools/release.go",
-    "node/internal/tools/release_windows.go",
-    "node/internal/tools/release_other.go",
-    "node/internal/tools/webguard.go",
-    "node/internal/tools/weborigin.go",
+# the node packages that decide nothing about what a node may do, whom it talks to or what it runs.
+# Everything else under node/ is named on the card like the hub's security core (D155): a new
+# package or file counts until somebody lists it here.
+NODE_PLAIN = (
+    "node/internal/backoff/",
+    "node/internal/diskfree/",
+    "node/internal/gguf/",
+    "node/internal/logfile/",
+    "node/internal/memfit/",
+    "node/internal/pressure/",
 )
 # what of a diff reaches the hub's overlay, and where it lands there
 OVERLAY_MAP = (
@@ -127,7 +98,6 @@ NOT_RUNTIME = ("hub/tests/", "docs/")
 # tests, and the issue it starts from may be public text. The fix machinery itself is in the list,
 # so a fix cannot loosen this check.
 SECURITY_CORE = (
-    *NODE_CORE,
     "hub/src/topcoat_hub/auth.py",
     "hub/src/topcoat_hub/oidc.py",
     "hub/src/topcoat_hub/api/signin.py",
@@ -459,10 +429,11 @@ def node_problem(paths: list[str], log: str) -> str:
     """Why a run does not count as tested for this draft's node/ part, or "". The workshop image
     runs the node's checks after the hub's and the GUI's and ends with one of the two lines; an
     image without Go prints neither."""
-    lines = {ln.strip() for ln in log.splitlines()}
-    if NODE_FAILED in lines and (_touches(paths, "node/") or _touches(paths, "proto/")):
+    # only the last line says how it went: a test can print the same words
+    last = next((ln.strip() for ln in reversed(log.splitlines()) if ln.strip()), "")
+    if last == NODE_FAILED and (_touches(paths, "node/") or _touches(paths, "proto/")):
         return "the node's checks failed"
-    if _touches(paths, "node/") and NODE_OK not in lines:
+    if _touches(paths, "node/") and last != NODE_OK:
         return (
             "the node's checks did not run (is Go in the workshop's test image? "
             "deploy/workshop/pytest/Dockerfile)"
@@ -489,12 +460,16 @@ def _texts(value: Any) -> list[str]:
     return [value] if isinstance(value, str) else []
 
 
+_PLAIN_PATH = re.compile(r"[A-Za-z0-9._/-]+")
+
+
 def _path_ok(path: str) -> bool:
     return (
         bool(path)
         and not path.startswith("/")
         and ".." not in path.split("/")
-        and "\\" not in path
+        # plain names only: git quotes others in a diff's header, where the checks read the path
+        and _PLAIN_PATH.fullmatch(path) is not None
         and path.startswith(ALLOWED)
     )
 
@@ -674,6 +649,8 @@ def core_paths(diff: str) -> list[str]:
 
 
 def _is_core(path: str) -> bool:
+    if path.startswith("node/"):
+        return not (path.startswith(NODE_PLAIN) or path.endswith("_test.go"))
     if path.startswith("web/src/") and path.endswith("/package.json"):
         return True  # Vite reads which file an import means from it ("browser")
     return any(
@@ -708,8 +685,10 @@ def overlay_patch(diff: str) -> tuple[str, list[str], list[str]]:
     left_out: list[str] = []
     refused: list[str] = []
     for section in sections:
-        m = re.match(r"diff --git a/(\S+) b/(\S+)", section)
+        m = re.match(r"diff --git a/(\S+) b/(\S+)$", section, re.MULTILINE)
         if not m:
+            if section.startswith("diff --git "):  # a header the overlay cannot read
+                refused.append(section.split("\n", 1)[0][:200])
             continue
         path = m.group(2)
         target = next(
@@ -776,6 +755,8 @@ def rollout_refusal(f: IssueFix) -> tuple[str, str] | None:
     code that runs is checked by :func:`base_refusal`)."""
     if work_repo.is_eval((f.tests or {}).get("repo")):
         return "measuring", "the fix belongs to a measuring case, not to the code the hub runs"
+    if _touches(_draft_paths(f), "node/"):
+        return "not_overlay", "the fix changes the node and goes through a pull request (D155)"
     core = core_paths(f.diff)
     if core:
         return (
@@ -810,7 +791,10 @@ def fix_view(f: IssueFix) -> dict[str, Any]:
         # the roll-out click names this print of the diff shown (like repo.push's diff_sha256)
         "diff_sha256": diff_hash(f.diff) if f.diff else None,
         # a diff into the security core is not rolled out from here (A1-01)
-        "core_paths": core_paths(f.diff),
+        # from the draft's paths too, so that the card names them before there is a diff
+        "core_paths": list(
+            dict.fromkeys([*core_paths(f.diff), *(p for p in _draft_paths(f) if _is_core(p))])
+        ),
         # node/ never goes onto the hub's overlay: the card offers no roll-out (D155)
         "pr_only": _touches(_draft_paths(f), "node/"),
         "tests": f.tests,
@@ -2580,7 +2564,8 @@ class FixService:
         """The new draft for a passed ``fix`` on an older build, or None when it is not one to make
         again: the build is current or unknown, nobody applied it, its issue is settled, or the
         issue already has a newer fix on its way."""
-        if fix.decided_by is None:
+        # a node fix waits for its pull request, not for a roll-out: a new base changes nothing
+        if fix.decided_by is None or _touches(_draft_paths(fix), "node/"):
             return None
         async with self.sessionmaker() as db:
             issue = await db.get(ProjectNode, fix.issue_id)
