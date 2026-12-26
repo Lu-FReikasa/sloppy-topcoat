@@ -1,6 +1,7 @@
 """Two gaps of the fix pipeline seen live: a step that used names which exist nowhere was taken as
 "ok", and the second look at a plan saw only the head of a long function."""
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -129,3 +130,15 @@ def test_a_place_cut_short_says_which_lines_it_shows() -> None:
     last = lines[-1].split(":")[0]
     assert heading.endswith(f"lines 1-{last}") and "not shown" in note
     assert len(shown) <= ii.REVIEW_CODE_CHARS
+
+
+def test_a_cut_place_holds_the_step_and_names_its_lines() -> None:
+    """A place without a symbol lies in the middle of its lines: cut from the top, the second look
+    got lines before it, under a heading that claimed all of them."""
+    code = "\n".join(f"a_{n} = '{'x' * 3000}'" for n in range(60))
+    step = SimpleNamespace(n=1, path=PATH, symbol="", anchor="a_40 = ")
+    shown = ii.around_places(SimpleNamespace(steps=[step]), {PATH: code})
+    heading, *lines, note = shown.splitlines()
+    first, last = lines[0].split(":")[0], lines[-1].split(":")[0]
+    assert heading.endswith(f"lines {first}-{last}") and int(first) <= 41 <= int(last)
+    assert "not shown" in note and len(shown) <= ii.REVIEW_CODE_CHARS

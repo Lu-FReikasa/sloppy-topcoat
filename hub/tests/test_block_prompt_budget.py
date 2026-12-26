@@ -198,6 +198,43 @@ async def test_a_small_node_reads_the_prompt_instead_of_thinking(floor: int) -> 
 
 
 @pytest.mark.asyncio
+async def test_a_node_without_memory_for_the_reasoning_plans_without_it() -> None:
+    """The model is not loaded and fits with the planner's floor only: the step still runs."""
+
+    class Small(Gateway):
+        async def reserve(self, requested: str, min_context: int = 0) -> SimpleNamespace:
+            if min_context > 16384:
+                raise GatewayError(
+                    503, "model_unavailable", "no room", reason="insufficient_memory"
+                )
+            return await super().reserve(requested, min_context)
+
+    gw = Small(context=16384)
+    messages = [{"role": "user", "content": findings(80)}]
+    p = ports(gw, block_planner_min_context=16384, block_planner_think_tokens=6000)
+    await p.ask(messages, PICKED, 2500, 0.0, think=True, role="planner")  # type: ignore[arg-type]
+    sent = gw.sent[0]
+    assert sent["max_tokens"] == 2500 and sent["min_context"] == 16384
+    assert sent["placement"] is not None and "reasoning_budget_tokens" not in sent
+
+
+@pytest.mark.asyncio
+async def test_a_node_that_reloads_with_the_floor_only_gets_the_floor() -> None:
+    class Middle(Gateway):
+        async def upsize(self, cand: Any, model: str, min_context: int, fill: bool = False) -> bool:
+            self.reload = min_context <= 16384
+            return await super().upsize(cand, model, min_context, fill)
+
+    gw = Middle(context=8192)
+    messages = [{"role": "user", "content": findings(80)}]
+    p = ports(gw, block_planner_min_context=16384, block_planner_think_tokens=6000)
+    await p.ask(messages, PICKED, 2500, 0.0, think=True, role="planner")  # type: ignore[arg-type]
+    assert gw.upsized == [22384, 16384] and gw.sent[0]["max_tokens"] == 2500
+    room = prompt_budget.budget_chars(16384, 2500)
+    assert room * 0.8 < prompt_budget.message_chars(gw.sent[0]["messages"]) <= room
+
+
+@pytest.mark.asyncio
 async def test_a_model_without_a_thinking_mode_gets_no_room_for_it() -> None:
     gw = Gateway(context=8192)
     coder = SimpleNamespace(
