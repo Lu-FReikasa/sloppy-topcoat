@@ -8,6 +8,7 @@ import { MessageBlock } from "../project/MessageBlock";
 import { SingleChanges } from "../project/SingleChanges";
 import { changeOfSet, isCallSet } from "../project/singleChange";
 import type { ProjectChangeSet, ProjectNode } from "../project/types";
+import { showDirections } from "../shell/directionMarks";
 import { ProposalCard } from "../shell/ProposalCard";
 import type { AgentProposal } from "../types";
 import { diffFiles, testSummary } from "./fixDiff";
@@ -109,7 +110,7 @@ function FixCard({ api, fix, onDecided, onError }: CardProps & { fix: WaitingFix
   // the click has to know: the run was red, and why that did not fail the fix
   const knownRed = fix.tests?.known_red ?? [];
   return (
-    <div className="home-fix">
+    <div ref={showDirections} className="home-fix">
       <p>{fix.summary}</p>
       <ul className="home-fix-files" aria-label={t("home.fix.files")}>
         {diffFiles(fix.diff).map((x) => (

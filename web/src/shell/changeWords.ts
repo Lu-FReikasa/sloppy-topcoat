@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import type { ChangeNote, SheetChange, SheetLine } from "../sheets/types";
+import { byNumber } from "./directionMarks";
 import { HIDDEN } from "./GuideSteps";
 
 /** The parts of a song the texts know by name (`sheets.kind.*`). */
@@ -31,9 +32,7 @@ export function changeWords(n: ChangeNote, t: TFunction): string {
 }
 
 function unhide(text: string): string {
-  return text.replace(HIDDEN, (c) =>
-    c === "\t" ? c : `[U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`,
-  );
+  return text.replace(HIDDEN, (c) => (c === "\t" ? c : byNumber(c)));
 }
 
 /** One line of a new or deleted part, each chord in brackets where it stands in the words. Its

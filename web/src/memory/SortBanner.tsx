@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { APPLICATIONS } from "../inbox/AppTag";
+import { showDirections } from "../shell/directionMarks";
 import type { MemorySortSuggestion } from "../types";
 
 interface Props {
@@ -52,7 +53,7 @@ export function SortBanner({ api, tick, onDone }: Props) {
   }
 
   return (
-    <section className="notice memory-sort" data-testid="memory-sort">
+    <section ref={showDirections} className="notice memory-sort" data-testid="memory-sort">
       <p>
         {t("memory.sort.intro", { count: list.length })}{" "}
         <button

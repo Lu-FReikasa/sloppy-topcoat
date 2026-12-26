@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
+import { showDirections } from "../shell/directionMarks";
 import type { IterateOfferData } from "../types";
 
 export function IterateOffer({ api, offer }: { api: ApiClient; offer: IterateOfferData }) {
@@ -33,7 +34,7 @@ export function IterateOffer({ api, offer }: { api: ApiClient; offer: IterateOff
   }
 
   return (
-    <div className="iterate-offer" data-testid="iterate-offer">
+    <div ref={showDirections} className="iterate-offer" data-testid="iterate-offer">
       <p>
         <strong>{t("iterations.offerTitle", { n: offer.iteration, number: offer.task_number })}</strong>{" "}
         {offer.task_title}

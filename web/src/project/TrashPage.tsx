@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { markDirections } from "../shell/directionMarks";
 import { TrustedSurface } from "../shell/TrustedSurface";
 import { nodeRef } from "./ablagen";
 import type { Project, ProjectPurgeMode, ProjectTrash } from "./types";
@@ -65,6 +66,9 @@ export function TrashPage({
 
   const empty =
     trash !== null && trash.projects.length === 0 && trash.nodes.length === 0;
+  // typed as it is stored, or as the form shows it
+  const named = purging !== null && [purging.title, markDirections(purging.title)].includes(typed);
+
   return (
     <section className="project-trash" aria-label={t("project.trash")}>
       <h2>{t("project.trash")}</h2>
@@ -135,12 +139,12 @@ export function TrashPage({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (typed !== purging.title) return;
+              if (!named) return;
               void act(
                 () =>
                   purging.kind === "project"
-                    ? api.purgeProject(purging.id, typed, mode)
-                    : api.purgeProjectNode(purging.id, typed),
+                    ? api.purgeProject(purging.id, purging.title, mode)
+                    : api.purgeProjectNode(purging.id, purging.title),
                 t("project.purged"),
               );
             }}
@@ -178,7 +182,7 @@ export function TrashPage({
               </fieldset>
             )}
             <div className="dialog-actions">
-              <button type="submit" disabled={typed !== purging.title}>
+              <button type="submit" disabled={!named}>
                 {t("project.deleteForGood")}
               </button>
               <button

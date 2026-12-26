@@ -51,6 +51,22 @@ function hub(list: Handover[] = []) {
 }
 
 describe("HandoversPage", () => {
+  it("writes a character that turns the reading direction as its number in the dossier", async () => {
+    const turned = "Look\u202e here";
+    const mock = mockFetch({
+      "GET /api/handovers": { handovers: [] },
+      "GET /api/conversations": [{ id: "c1", application: "chat", title: "t" }],
+      "POST /api/handovers": () =>
+        jsonResponse(handover({ dossier: { ...handover().dossier, question: turned, asked: turned } }), 201),
+    });
+    render(<HandoversPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} from="chat" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Verwaltung" }));
+    fireEvent.click(screen.getByRole("button", { name: "Anfrage vorbereiten" }));
+    const words = (await screen.findByTestId("dossier")).textContent!;
+    expect(words.split("Look[U+202E] here")).toHaveLength(3);
+    expect(words).not.toContain("\u202e");
+  });
+
   it("shows the dossier before anything is sent, then sends exactly its hash", async () => {
     const { api, mock } = hub();
     render(<HandoversPage api={api} from="chat" />);

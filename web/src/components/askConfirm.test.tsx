@@ -19,6 +19,12 @@ describe("askConfirm", () => {
     expect(native).toHaveBeenCalledWith("Delete?");
   });
 
+  it("writes a character that turns the reading direction as its number", async () => {
+    const native = vi.spyOn(window, "confirm").mockReturnValue(true);
+    await askConfirm("Delete a\u202eb?");
+    expect(native).toHaveBeenCalledWith("Delete a[U+202E]b?");
+  });
+
   it("asks in the page in the desktop client, never with a native dialog", async () => {
     client.on = true;
     const native = vi.spyOn(window, "confirm");
