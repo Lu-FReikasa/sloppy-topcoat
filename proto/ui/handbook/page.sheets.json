@@ -345,6 +345,15 @@
           "de": "Zeigt, worin sich eine Quelle oder eine andere Version vom offenen Sheet unterscheidet: Tonart, Ablauf, Akkorde und Text."
         },
         {
+          "key": "sheets.fullText",
+          "label": {
+            "en": "Full text",
+            "de": "Volltext"
+          },
+          "en": "Shows the whole text of a source as its page printed it, and the lyrics the chosen source was checked against.",
+          "de": "Zeigt den ganzen Text einer Quelle, wie ihn die Seite geschrieben hat, und den Liedtext, gegen den die gewählte Quelle geprüft wurde."
+        },
+        {
           "key": "sheets.tab.history",
           "label": {
             "en": "History ({{n}})",
