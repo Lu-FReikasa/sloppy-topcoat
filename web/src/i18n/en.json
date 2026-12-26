@@ -317,7 +317,7 @@
     "start": "Start benchmark",
     "run": "Start",
     "dialogTitle": "Start benchmark",
-    "dialogIntro": "Measures prompt processing (pp512) and generation (tg128) with llama-bench. On CPU backends it also finds the best thread count and stores it as the default.",
+    "dialogIntro": "Measures prompt processing (pp512) and generation (tg128) with llama-bench. On CPU backends it also finds the best thread count and stores it as the default. If that changes the number, loaded models are unloaded.",
     "models": "Models",
     "quick": "Quick",
     "quickHint": "One repetition and fewer thread variants – less accurate, but much shorter.",
@@ -435,8 +435,9 @@
     "auto": "Automatic",
     "add": "Add",
     "remove": "Remove",
-    "savedRestart": "Saved and sent to the node. The runner restarts: its models are unloaded and loaded again.",
-    "restartHint": "Changing the backend, the placement per model or the memory guard restarts the node's runner; its models are unloaded and loaded again.",
+    "expertDrops": "Saving here closes the form; its unsaved changes are dropped.",
+    "savedRestart": "Saved and sent to the node. Its program for models restarts: loaded models are unloaded; those kept ready are loaded again.",
+    "restartHint": "Changing the backend, the llama.cpp release, the CPU threads, the placement per model, the memory guard or the VRAM that stays free restarts the node's program for models: loaded models are unloaded; those kept ready are loaded again.",
     "section": {
       "runtime": "Runtime",
       "context": "Context length",
@@ -472,7 +473,7 @@
     },
     "maxContext": {
       "label": "Largest context the node picks",
-      "info": "Upper limit when a load asks for 'at least' a context. Automatic = 32768; the model's training length also caps it."
+      "info": "Upper limit for large tasks, for which the node makes the context as large as its memory allows. Automatic = the length the model was trained for (32768 if its file does not say); it never gets longer than that."
     },
     "contexts": {
       "label": "Context per model",
@@ -521,7 +522,7 @@
     },
     "grace": {
       "label": "Grace period (seconds)",
-      "info": "How long a watched program must run before the node treats it as a game."
+      "info": "How long a watched program must run before the node unloads its models. New work is refused from the start."
     },
     "cooldown": {
       "label": "Cooldown (seconds)",
@@ -580,7 +581,6 @@
     "reload_max_foreign_gpu_util": "Reload only up to this GPU load of other programs (%)",
     "min_off_seconds": "Minimum pause after yielding (s)",
     "poll_seconds": "Check interval (s)",
-    "reload_while_rule_matches": "Reload even while a game rule matches",
     "ramEnabled": "Yield RAM too (models on the CPU)",
     "ram_unload_below_free_mb": "RAM: yield when less is free than (MB)",
     "ram_margin_mb": "RAM: yield additionally (buffer, MB)",
@@ -1065,7 +1065,7 @@
     "callOk": "ok, {{bytes}} bytes",
     "callDetails": "Details",
     "grantsHeading": "Who may use what",
-    "grantsHint": "Admins may run every read-only capability. Everybody else – and every API key, even an admin's – needs a grant per node. Nothing here lets anybody change something.",
+    "grantsHint": "Admins may run every read-only capability. Everybody else needs a grant per node, and their API keys may do the same as they do. An admin's API key gets nothing here, because admins are not in the list. “All read-only” leaves out the capabilities whose box stays free beside it; tick those one by one. Nothing here lets anybody change something.",
     "noUsers": "There are no other users yet.",
     "colUser": "User",
     "grantAll": "all read-only",
