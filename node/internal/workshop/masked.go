@@ -15,7 +15,8 @@ import (
 
 // What the workshop shows of a file goes through the masking of package tools. repo.read,
 // repo.search and repo.diff show parts of a file; the functions here mask the file those parts
-// come from, so a line looks the same in all three and keeps its number.
+// come from, so a line keeps its number. repo.read and repo.search show a line the same way;
+// repo.diff also hides unquoted values in program sources (tools.MaskSource).
 
 const (
 	maxSearchFileBytes = 32 << 20 // a hit in a larger file is listed without its text
