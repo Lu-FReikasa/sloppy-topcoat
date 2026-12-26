@@ -1,6 +1,7 @@
 """The theme workshop API (api/theme_workshop.py): a turn is one patch, checked by the hub; a
 broken patch goes back to the model once; saving stores the theme and files an iteration."""
 
+import asyncio
 import json
 import uuid
 from typing import Any
@@ -10,6 +11,7 @@ from fastapi.testclient import TestClient
 from tests.conftest import AUTH
 from tests.fakenode import online_node
 from tests.test_chat import use_model
+from topcoat_hub.api.theme_workshop import Step, result_body
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.project_iterations import theme_in
 from topcoat_hub.project_store import ProjectStore
@@ -92,6 +94,32 @@ def test_a_patch_that_still_breaks_the_theme_leaves_the_draft(
     assert not out["applied"] and out["problems"] and out["theme"] == DRAFT
 
 
+def test_a_saved_theme_reaches_open_windows(client: TestClient) -> None:
+    async def listen() -> asyncio.Queue:
+        return client.app.state.bus.subscribe()
+
+    queue = client.portal.call(listen)
+    theme = {**DRAFT, "key": f"ws-{uuid.uuid4().hex[:6]}"}
+    r = client.post("/api/ui/workshop/save", json={"theme": theme}, headers=AUTH)
+    assert r.status_code == 200, r.text
+    seen = []
+    while not queue.empty():
+        seen.append(queue.get_nowait()[0])
+    assert "ui_themes" in seen
+
+
+def test_the_filed_text_is_in_the_persons_language() -> None:
+    steps = [Step(message="darker", reply="Black now.")]
+    en = result_body(DRAFT, steps, ["css: x"], "en")
+    assert "built in the theme workshop" in en and "## Findings" in en and "## Steps" in en
+    assert "**You:** darker" in en and "**Workshop:** Black now." in en
+    de = result_body(DRAFT, steps, ["css: x"], "de")
+    assert "in der Theme-Werkstatt gebaut" in de and "## Hinweise" in de and "## Verlauf" in de
+    assert "**Du:** darker" in de and "**Werkstatt:** Black now." in de
+    for text in (en, de):
+        assert theme_in(text)["key"] == DRAFT["key"]
+
+
 def test_saving_stores_the_theme_and_files_the_next_iteration(client: TestClient) -> None:
     store = ProjectStore(client.app.state.sessionmaker)
 
@@ -114,7 +142,7 @@ def test_saving_stores_the_theme_and_files_the_next_iteration(client: TestClient
             "task_id": str(task.id),
             "steps": [{"message": "dunkler", "reply": "Schwarz."}],
         },
-        headers=AUTH,
+        headers={**AUTH, "Accept-Language": "de-DE,de;q=0.9"},
     )
     assert r.status_code == 200, r.text
     out = r.json()
@@ -126,6 +154,7 @@ def test_saving_stores_the_theme_and_files_the_next_iteration(client: TestClient
     )
     result = client.portal.call(lambda: store.get_node(USER, uuid.UUID(out["result"])))
     assert theme_in(result.body)["key"] == theme["key"] and "**Du:** dunkler" in result.body
+    assert result.title == "Ergebnis: Theme"
     assert result.feedback == "dunkler" and result.iteration == 1
     start = client.get(f"/api/ui/workshop/start?base={out['result']}", headers=AUTH).json()
     assert start["theme"]["key"] == theme["key"] and start["from"] == result.number

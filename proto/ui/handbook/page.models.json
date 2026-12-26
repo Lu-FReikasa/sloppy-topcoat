@@ -132,6 +132,15 @@
           "de": "Der Node hat seinen freien Plattenplatz nicht gemeldet. Du kannst ihn trotzdem wählen; reicht der Platz nicht, schlägt die Kopie fehl."
         },
         {
+          "key": "transfer.problem.exists",
+          "label": {
+            "en": "already has a model with this name",
+            "de": "hat schon ein Modell mit diesem Namen"
+          },
+          "en": "This node cannot be the target under this name, because it already has a model called that. Type another name under \"Name on the target\" to put a second copy there.",
+          "de": "Unter diesem Namen kann dieser Node nicht das Ziel sein, denn dort heißt schon ein Modell so. Trag unter „Name auf dem Ziel“ einen anderen Namen ein, dann geht eine zweite Kopie."
+        },
+        {
           "key": "transfer.problem.noSpace",
           "label": {
             "en": "not enough space",
@@ -164,8 +173,8 @@
             "en": "Name on the target (optional)",
             "de": "Name auf dem Ziel (optional)"
           },
-          "en": "The name the model gets on the target. Left empty, it keeps its name. A name that is already taken there is refused.",
-          "de": "Der Name, den das Modell auf dem Ziel bekommt. Bleibt das Feld leer, behält es seinen Namen. Ein Name, den es dort schon gibt, wird abgelehnt."
+          "en": "The name the model gets on the target. Left empty, it keeps its name. A node that already has a model with this name cannot be the target.",
+          "de": "Der Name, den das Modell auf dem Ziel bekommt. Bleibt das Feld leer, behält es seinen Namen. Ein Node, auf dem schon ein Modell so heißt, kann nicht das Ziel sein."
         },
         {
           "key": "transfer.moveConfirm",
@@ -200,8 +209,8 @@
             "en": "Cancel",
             "de": "Abbrechen"
           },
-          "en": "Marks a running transfer as canceled. The nodes are not told: a copy on its way can still arrive on the target. When moving, the old file then stays.",
-          "de": "Markiert eine laufende Übertragung als abgebrochen. Die Nodes erfahren davon nichts: Eine Kopie, die unterwegs ist, kann trotzdem noch ankommen. Beim Verschieben bleibt die alte Datei dann stehen."
+          "en": "Stops a running transfer on both nodes. No model appears on the target, and when moving, the old file stays. The part already copied is kept there, so copying again goes on from it.",
+          "de": "Stoppt eine laufende Übertragung auf beiden Nodes. Auf dem Ziel erscheint kein Modell, und beim Verschieben bleibt die alte Datei stehen. Der schon kopierte Teil bleibt dort liegen, damit ein neuer Versuch ihn nutzen kann."
         }
       ]
     }

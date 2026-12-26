@@ -13,6 +13,10 @@ interface Props {
   api: ApiClient;
 }
 
+/** The hub reads one page of each (`read_state` in devrepos.py): so many or more. */
+const PRS_READ = 30;
+const BRANCHES_READ = 100;
+
 /** The repositories of the dev workshop (E6-01, D52, D76), in two plainly separate groups: local
  *  ones, which live in the workshop of a dev node and which the assistant edits and tests, and
  *  external ones, which live elsewhere and which it only reads (a local clone makes one editable).
@@ -109,8 +113,23 @@ export function DevRepos({ api }: Props) {
     }
   }
 
+  function cloneNames(r: DevRepo): string {
+    return (r.clones ?? [])
+      .map((id) => list?.repos.find((x) => x.id === id)?.name ?? id)
+      .join(", ");
+  }
+
   async function remove(r: DevRepo) {
-    if (!await askConfirm(t("repos.confirmRemove", { name: r.name }))) return;
+    const question = t("repos.confirmRemove", { name: r.name });
+    const clones = cloneNames(r);
+    if (
+      !await askConfirm(
+        clones
+          ? `${question}\n\n${t("repos.removeCutsClones", { names: clones })}`
+          : question,
+      )
+    )
+      return;
     setError(null);
     try {
       await api.removeDevRepo(r.id);
@@ -188,12 +207,7 @@ export function DevRepos({ api }: Props) {
                     {(r.clones?.length ?? 0) > 0 && (
                       <p className="small" data-testid="clones">
                         {t("repos.clonesHere", {
-                          names: (r.clones ?? [])
-                            .map(
-                              (id) =>
-                                list.repos.find((x) => x.id === id)?.name ?? id,
-                            )
-                            .join(", "),
+                          names: cloneNames(r),
                         })}
                       </p>
                     )}
@@ -232,11 +246,21 @@ export function DevRepos({ api }: Props) {
                           <>
                             {st.open_prs != null && (
                               <div>
-                                {t("repos.prs", { count: st.open_prs })}
+                                {t(
+                                  st.open_prs >= PRS_READ
+                                    ? "repos.prsOrMore"
+                                    : "repos.prs",
+                                  { count: st.open_prs },
+                                )}
                               </div>
                             )}
                             <div>
-                              {t("repos.branches", { count: st.branches ?? 0 })}
+                              {t(
+                                (st.branches ?? 0) >= BRANCHES_READ
+                                  ? "repos.branchesOrMore"
+                                  : "repos.branches",
+                                { count: st.branches ?? 0 },
+                              )}
                             </div>
                             {(st.test_branches?.length ?? 0) > 0 && (
                               <div className="small">
@@ -313,6 +337,11 @@ export function DevRepos({ api }: Props) {
                 ))}
               </select>
             </label>
+          )}
+          {editMode !== editing.mode && (
+            <p className="muted small" role="status">
+              {t("repos.modeNoWayBack")}
+            </p>
           )}
           <label>
             {t("repos.template")}

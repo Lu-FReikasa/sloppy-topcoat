@@ -29,6 +29,8 @@ const (
 	ActionNodeSleep           = "node.sleep"
 	ActionModelsSend          = "models.send"
 	ActionModelsReceive       = "models.receive"
+	// ActionModelsCancelTransfer stops the running models.send or models.receive of one transfer.
+	ActionModelsCancelTransfer = "models.cancel_transfer"
 	// ActionWorkshopManage runs one management capability of the dev workshop (create a local
 	// repository, branch, merge, publish …) that the person started on the hub's page (D76).
 	ActionWorkshopManage = "workshop.manage"
@@ -65,6 +67,8 @@ func (a *Agent) actionHandler(name string) (actionFunc, bool) {
 		return a.actModelsSend, true
 	case ActionModelsReceive:
 		return a.actModelsReceive, true
+	case ActionModelsCancelTransfer:
+		return a.actModelsCancelTransfer, true
 	case ActionNodeBenchmark:
 		return a.actNodeBenchmark, true
 	case ActionNodeBenchmarkCancel:

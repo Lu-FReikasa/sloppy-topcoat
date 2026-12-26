@@ -86,7 +86,9 @@
 .files-dir {
   font-weight: 600;
 }
-.files-cursor {
+/* also under the pointer: the hover ground would swallow the light text */
+.files-cursor,
+.files-cursor:hover {
   background: var(--accent);
   color: var(--accent-text);
 }

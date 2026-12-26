@@ -2,7 +2,16 @@ import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import type { MemoryItem, MemoryTag } from "../types";
+import { toActionError } from "../errors";
 import { PROGRAMS, PROGRAM_KINDS } from "./programs";
+import { tagLabel, typedTag } from "./TagTree";
+
+/** Why the hub refuses a typed tag, and the text that says so at the field. */
+const REFUSED = new Map([
+  ["unknown_tag", "unknownTag"],
+  ["name", "badName"],
+  ["too_deep", "tooDeep"],
+]);
 
 interface Props {
   api: ApiClient;
@@ -18,15 +27,30 @@ interface Props {
 export function Placement({ api, item, tags, act }: Props) {
   const { t } = useTranslation();
   const [tag, setTag] = useState("");
+  // the tag the hub refused and why: said at the field, not on top of a long list
+  const [refused, setRefused] = useState<{ tag: string; text: string } | null>(null);
   const list = useId();
+  const label = (name: string) => {
+    const found = tags.find((x) => x.name === name);
+    return found ? tagLabel(found, t) : name;
+  };
   const current = item.tags ?? [];
 
   function add(e: FormEvent) {
     e.preventDefault();
     const next = tag.trim();
     if (!next) return;
-    setTag("");
-    void act(() => api.placeMemory(item.id, { tags: [...current, next] }));
+    setRefused(null);
+    void act(async () => {
+      try {
+        await api.placeMemory(item.id, { tags: [...current, typedTag(next, tags, t)] });
+        setTag("");
+      } catch (err) {
+        const text = REFUSED.get(toActionError(err).code);
+        if (!text) throw err;
+        setRefused({ tag: next, text });
+      }
+    });
   }
 
   return (
@@ -54,11 +78,11 @@ export function Placement({ api, item, tags, act }: Props) {
       <span className="memory-tags">
         {current.map((x) => (
           <span key={x} className="chip" data-testid="memory-tag">
-            {x}{" "}
+            {label(x)}{" "}
             <button
               type="button"
               className="linklike"
-              aria-label={t("memory.placement.removeTag", { tag: x })}
+              aria-label={t("memory.placement.removeTag", { tag: label(x) })}
               onClick={() =>
                 void act(() =>
                   api.placeMemory(item.id, {
@@ -79,15 +103,24 @@ export function Placement({ api, item, tags, act }: Props) {
             placeholder={t("memory.placement.addTag")}
             value={tag}
             maxLength={61}
-            onChange={(e) => setTag(e.target.value)}
+            aria-invalid={refused !== null}
+            onChange={(e) => {
+              setTag(e.target.value);
+              setRefused(null);
+            }}
           />
           <datalist id={list}>
             {tags.map((x) => (
-              <option key={x.id} value={x.name} />
+              <option key={x.id} value={tagLabel(x, t)} />
             ))}
           </datalist>
         </form>
       </span>
+      {refused && (
+        <p className="error small" role="alert">
+          {t(`memory.placement.${refused.text}`, { tag: refused.tag })}
+        </p>
+      )}
     </div>
   );
 }

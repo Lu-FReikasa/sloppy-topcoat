@@ -678,6 +678,8 @@ export interface MemoryItem {
     conversation_id?: string;
     message_id?: number;
     correction?: boolean;
+    /** A rule the hub took over from the chat settings (`language`, `address`). */
+    legacy?: string;
   };
   version: number;
   /** How often the user said it again (no new version) and when the last time was. */
@@ -788,6 +790,13 @@ export interface CareChange {
   /** The version the change made (none for what changed no content). */
   version: number | null;
   reason: string;
+  /** A reason of the hub's own, for the person's language; one a model gave stands in `reason`. */
+  why?:
+    | { code: "expired"; at: string | null }
+    | { code: "unused"; useful: number; reliable: number; days: number }
+    | { code: "unconfirmed"; days: number }
+    | { code: "bound"; node: string }
+    | { code: "no_machine" };
   /** `restore`: bring the struck / archived note back; `revert`: back to `from_version`. */
   undo: "restore" | "revert" | null;
   from_version?: number;
@@ -818,7 +827,11 @@ export interface MemoryOverview {
   items: MemoryItem[];
   /** Live notes per application; `shared` = about the person, in every application. */
   applications?: Record<string, number>;
+  /** Per status, for the application (or the core) that was asked for. */
   counts: Record<MemoryStatus, number>;
+  /** How many deleted notes the purge of this page removes (the person's own page: of every
+   *  application). */
+  purgeable?: number;
   blocked: number;
   enabled: boolean;
   /** `transitional`: the model-free hashing embedder (search by shared words). */
@@ -940,6 +953,8 @@ export interface NodeCapabilities {
   enabled: string[];
   /** What the signed-in user may run right now. */
   usable: string[];
+  /** Offered, but not covered by a grant for "*": each needs a grant that names it. */
+  named_only: string[];
   grants: string[];
 }
 
@@ -1362,6 +1377,9 @@ export interface CoreOverview {
   rules: CoreItem[];
   profile: CoreItem[];
   household: CoreItem[];
+  /** Removed rules and styles, and (for an admin) removed household entries: they can come back. */
+  removed?: CoreItem[];
+  household_removed?: CoreItem[];
   system: CoreSystemRules[];
   /** The latest chats of the program as a new chat reads them: key terms, oldest first. */
   recent: CoreRecentChat[];
@@ -1927,6 +1945,8 @@ export interface SchedulingNode {
   loaded: string[];
   /** the models on the node's disk: what a row of the table can name */
   models: string[];
+  /** their families as a row names them ("family:qwen3-4b"): every quantisation of the model */
+  families: string[];
 }
 
 export interface SchedulingView {
@@ -1985,6 +2005,8 @@ export interface ApplicationsView {
   /** what is stored; PUT replaces all of it, so a row left out is cleared */
   rows: Record<string, ApplicationRow>;
   preview: Record<string, RowPreview>;
+  /** the rows whose work goes to house models now: their own models do not decide */
+  house_rows: string[];
 }
 
 export interface SchedulingEvent {
@@ -2363,6 +2385,9 @@ interface PoolModel {
   available: boolean;
   kinds: string[];
   kinds_source: "detected" | "manual" | "proven" | "gguf";
+  /** what the hub found out itself, whatever was set by hand, and where from */
+  kinds_found: string[];
+  kinds_found_source: "detected" | "proven" | "gguf";
   /** what the probes proved: true = proven, false = tested and not proven, null = never tested */
   capabilities?: { tools: boolean | null; embedding: boolean | null };
   /** the setting taken from the bench per kind of work, e.g. { tools: "nothink" } */

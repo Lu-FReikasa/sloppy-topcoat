@@ -23,7 +23,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import handover_file, memory_scope, plugin_registry, report_class, screen_reads
@@ -33,6 +33,7 @@ from topcoat_hub.auth import CurrentUser
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.config import Settings
 from topcoat_hub.gateway import Gateway
+from topcoat_hub.handover_akte import CONTEXT_MESSAGES
 from topcoat_hub.inbox import Candidate, InboxStore
 from topcoat_hub.incognito import IncognitoStore
 from topcoat_hub.job_log import job_context
@@ -54,7 +55,6 @@ log = logging.getLogger(__name__)
 
 INCOGNITO = "incognito"
 AKTEN_SOURCE = "Akten"  # the person's knowledge source that holds the files of finished hand-overs
-CONTEXT_MESSAGES = 8  # how much of the conversation the draft is made from
 CONTEXT_QUOTES = 4  # how many quotes the dossier may hold
 QUOTE_CHARS = 400
 FIELD_CHARS = 1500
@@ -388,6 +388,9 @@ class HandoverService:
                 with_context = True
             else:
                 raise HandoverError(422, "no_source", "name a conversation or an incognito tab")
+            # when the conversation was read, not when the model was done with the draft: what was
+            # said in between is not in it (handover_akte.py)
+            read_at = await db.scalar(select(func.clock_timestamp()))
         if from_app == memory_scope.clean_application(to_application):
             raise HandoverError(
                 409, "same_application", "the request is already in that application"
@@ -410,6 +413,7 @@ class HandoverService:
             dossier=dossier,
             dossier_hash=dossier_hash(from_app, key, dossier),
             status="proposed",
+            created_at=read_at,
         )
         async with self.sessionmaker() as db:
             db.add(row)
