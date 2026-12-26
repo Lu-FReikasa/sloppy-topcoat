@@ -442,6 +442,49 @@ class HubBlockPorts:
             )  # fmt: skip
         return fitted, placement
 
+    def _think_budget(self, model: str) -> int:
+        """The reasoning tokens of a planner step that thinks; 0 for a model that cannot."""
+        if model_profiles.family_of(model) == "qwen-coder":
+            return 0
+        return max(int(getattr(self.settings, "block_planner_think_tokens", 0) or 0), 0)
+
+    async def _prepare(
+        self,
+        payload: dict[str, Any],
+        requested: str,
+        messages: list[dict[str, str]],
+        budget: int,
+        floor: int,
+    ) -> tuple[Placement | None, int]:
+        """Fit ``messages`` into ``payload`` for the node that will serve it; returns that node
+        and the context asked of it. ``budget``: reasoning tokens on top of the answer's
+        ``max_tokens`` and of ``floor``. A node that could not be given that much context does
+        the step without thinking: its prompt would be cut to pay for the reasoning."""
+        answer = payload["max_tokens"]
+        if budget:
+            wanted = floor + budget if floor else 0
+            fitted, placement = await self._fit(requested, messages, answer + budget, wanted)
+            context = placement.context_length if placement is not None else None
+            chars = prompt_budget.message_chars(messages)
+            room = prompt_budget.tokens(chars) + answer + budget + prompt_budget.MARGIN_TOKENS
+            if not context or context >= (min(room, wanted) if floor else room):
+                payload["messages"] = fitted
+                payload["max_tokens"] = answer + budget
+                payload["chat_template_kwargs"] = {"enable_thinking": True}
+                payload["reasoning_effort"] = "low"
+                payload["reasoning_budget_tokens"] = budget
+                return placement, wanted
+            log.info("block step: %s has %d tokens of context, no thinking", requested, context)
+            fits = prompt_budget.budget_chars(context, answer)
+            payload["messages"], _ = prompt_budget.fit(messages, fits)
+        else:
+            payload["messages"], placement = await self._fit(requested, messages, answer, floor)
+        if "reasoning_budget_tokens" in payload or budget:
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
+            payload.pop("reasoning_effort", None)
+            payload.pop("reasoning_budget_tokens", None)
+        return placement, floor
+
     async def ask(
         self,
         messages: list[dict[str, str]],
@@ -468,17 +511,11 @@ class HubBlockPorts:
         }
         if schema is not None and model_profiles.family_of(model) in SCHEMA_WITHOUT_THINKING:
             think = False
-        budget = 0
-        if think and role == "planner":
-            budget = int(getattr(self.settings, "block_planner_think_tokens", 0) or 0)
+        budget = self._think_budget(model) if think and role == "planner" else 0
+        if role == "planner" and think:
             think = budget > 0
         if think is not None:  # the program's own word on reasoning (a check that must answer JSON)
             payload["chat_template_kwargs"] = {"enable_thinking": think}
-        if budget > 0:  # the reasoning gets its own room, the answer keeps what the block gave it
-            max_tokens += budget
-            payload["max_tokens"] = max_tokens
-            payload["reasoning_effort"] = "low"
-            payload["reasoning_budget_tokens"] = budget
         if schema is not None and model not in _NO_SCHEMA:
             payload["response_format"] = {
                 "type": "json_schema",
@@ -487,10 +524,8 @@ class HubBlockPorts:
         if picked is not None and picked.exclusive and picked.node:
             await self.gateway.unload_others(picked.node, picked.model)
         floor = int(getattr(self.settings, "block_planner_min_context", 0) or 0)
-        min_context = floor + budget if role == "planner" and floor else 0
-        payload["messages"], placement = await self._fit(
-            requested, messages, max_tokens, min_context
-        )
+        floor = floor if role == "planner" else 0
+        placement, min_context = await self._prepare(payload, requested, messages, budget, floor)
         try:
             data = await self._call(requested, model, payload, min_context, placement)
         except GatewayError as exc:
@@ -505,8 +540,10 @@ class HubBlockPorts:
             log.warning("block step: %s broke off (%s), once more on %s", requested, exc, again[0])
             requested, model = again
             # the prompt was cut for the node that broke off: cut it again for the other one
-            payload["messages"], placement = await self._fit(
-                requested, messages, max_tokens, min_context
+            payload["max_tokens"] = max_tokens
+            budget = self._think_budget(model) if budget else 0
+            placement, min_context = await self._prepare(
+                payload, requested, messages, budget, floor
             )
             try:
                 data = await self._call(requested, model, payload, min_context, placement)
@@ -530,7 +567,7 @@ class HubBlockPorts:
             thought = message.get("reasoning_content") if isinstance(message, dict) else None
             raise EmptyAnswer(
                 f"{model} answered with nothing (finish: {finish}, tokens: {used}, "
-                f"max_tokens: {max_tokens})",
+                f"max_tokens: {payload['max_tokens']})",
                 thought if isinstance(thought, str) else "",
             )
         return text, model
