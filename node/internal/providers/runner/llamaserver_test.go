@@ -1649,7 +1649,7 @@ func TestTheExpertCacheFitsWhatTheCardHasLeft(t *testing.T) {
 			o.GPU = card(c.used)
 			o.ModelBackends = map[string]ModelBackend{"m": {MoECacheMiB: 4000}}
 		})
-		l.vramMB = map[string]int64{"m": c.need}
+		l.setDeviceMB("m", c.need)
 		if got := strings.Join(l.capMoECache(context.Background(), "m", args), " "); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
@@ -1665,7 +1665,7 @@ func TestTheExpertCacheFitsWhatTheCardHasLeft(t *testing.T) {
 			o.GPU = card(used)
 			o.ModelBackends = map[string]ModelBackend{"m": {MoECacheMiB: 300}}
 		})
-		l.vramMB = map[string]int64{"m": 2800}
+		l.setDeviceMB("m", 2800)
 		if got := strings.Join(l.capMoECache(context.Background(), "m", small), " "); got != want {
 			t.Errorf("a configured 300 with %d MB used: %q, want %q", used, got, want)
 		}
