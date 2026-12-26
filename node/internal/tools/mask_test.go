@@ -291,6 +291,18 @@ func TestMaskSourceHidesALiteralAnywhereInTheValue(t *testing.T) {
 		{"a.ts", "const token = ok ? `§` : x;", ""},
 		{"a.rs", `const PASSWORD: &'static str = "§";`, ""},
 		{"a.rs", `password: String::from("§"),`, ""},
+		{"a.rs", `let password = r#"§ "x" y"#;`, `let password = «masked:secret_key»"§"#;`},
+		{"a.go", `const password string = "§"`, ""},
+		{"a.go", `var password = "§"`, ""},
+		{"a.go", `/* c */ password := "§"`, ""},
+		{"a.go", `// password := "§"`, ""},
+		{"a.py", `# password: str = "§"`, ""},
+		{"a.py", `password = f"{x or '§'}"`, `password = f"§"`},
+		{"a.py", `password = f"{{§}}"`, `password = f"§"`},
+		{"a.py", `    Don't call it with password = f(1, '§')`, ""},
+		{"a.js", `x.replace(/"/g, ""); const token = "§";`, ""},
+		{"a.js", "const token = `${a ? `§` : ``}`;", "const token = `§`;"},
+		{"a.tsx", `<p>Don't</p><X token='§' />`, ""},
 	} {
 		want := c.want
 		if want == "" {
@@ -330,9 +342,38 @@ func TestMaskSourceReadsStringsAndCommentsAsText(t *testing.T) {
 	}
 }
 
+func TestMaskSourceHidesUnquotedWordsWithDigits(t *testing.T) {
+	// the inner lines of a string over several lines, for instance a configuration
+	for _, pw := range []string{"Summer!2024", "Winter.2024", "Pass:w0rd9", "Pass|w0rd9", "ab<cd9", "ab(cd9", "(ab9cd", "correct-horse9"} {
+		if got, n := MaskSource("a.go", "  DB_PASSWORD: "+pw); got != "  DB_PASSWORD: «masked:secret_key»" || n != 1 {
+			t.Errorf("%s: %q (%d)", pw, got, n)
+		}
+	}
+}
+
+func TestMaskSourceKeepsTheBracketsOfTheCode(t *testing.T) {
+	const m = "«masked:secret_key»"
+	for _, c := range []struct{ path, line, want string }{
+		{"a.py", `token = sha256(x)`, ""},
+		{"a.py", `f(token=b64encode(a1, b).decode(), n=row1["x"])`, ""},
+		{"a.go", `x := T{Secret: []byte(x1), Token: x2.Token}`, `x := T{Secret: []byte(x1), Token: ` + m + `}`},
+		{"a.py", `token = {**a1, b: 1}`, `token = {**` + m + `, b: 1}`},
+		{"a.rs", `struct K { token: [u8; 32], secret: Vec<u8>, pw: i64 }`, ""},
+		{"a.ts", `f(token!, a.token?.x1); const secret = <T1>(y);`, `f(token!, a.token?.x1); const secret = ` + m + `;`},
+	} {
+		want := c.want
+		if want == "" {
+			want = c.line
+		}
+		if got, _ := MaskSource(c.path, c.line); got != want {
+			t.Errorf("%s: %q, want %q", c.path, got, want)
+		}
+	}
+}
+
 func TestMaskSourceReadsALongLineInOneGo(t *testing.T) {
 	start := time.Now()
-	for _, part := range []string{`token="a",`, `f(token=`, `"token",`, `token: basic 'a `, "token=`"} {
+	for _, part := range []string{`token="a",`, `f(token=`, `"token",`, `token: basic 'a `, "token=`", `,/[a`, `token=((`, "${`"} {
 		MaskSource("a.js", strings.Repeat(part, 1<<18/len(part)))
 	}
 	if d := time.Since(start); d > 20*time.Second {
