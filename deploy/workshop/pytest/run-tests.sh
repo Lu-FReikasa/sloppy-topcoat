@@ -185,7 +185,7 @@ if [ -f "$WORK/node/go.mod" ] && [ -x /usr/local/go/bin/go ]; then
     && export HOME=/tmp GOCACHE=/tmp/go-build GOMODCACHE=/opt/gomod GOPROXY=off GOTOOLCHAIN=local \
          PATH="/usr/local/go/bin:$PATH" \
     && unformatted=$(gofmt -l .) && echo "$unformatted" && [ -z "$unformatted" ] \
-    && go vet ./... && go test ./... ) > /tmp/node.log 2>&1 || node=$?
+    && go vet ./... && GOOS=windows go vet ./... && go test ./... ) > /tmp/node.log 2>&1 || node=$?
   grep -v '^ok ' /tmp/node.log | tail -n 30 | cut -c1-300
   if [ "$node" -eq 0 ]; then echo "=== node: ok"; else echo "=== node: failed"; fi
 fi
