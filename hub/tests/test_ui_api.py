@@ -391,6 +391,45 @@ def test_a_save_keeps_the_views_an_application_opens_with(client: TestClient) ->
     assert client.put(url, headers=AUTH, json=fewer).json()["open"] == ["page.memory"]
 
 
+def test_the_profile_lines_of_an_application_live_as_long_as_it(
+    client: TestClient, user_b: dict
+) -> None:
+    body = {"title": "Room", "modules": ["page.memory"]}
+    url = "/api/ui/templates/room"
+
+    def offer() -> None:
+        grants = [
+            {"kind": "workspace", "key": "chat", "effect": "allow"},
+            {"kind": "workspace", "key": "room", "effect": "allow"},
+            {"kind": "tool", "key": "shell", "effect": "deny"},
+        ]
+        r = client.put(
+            "/api/ui/profiles/default", headers=AUTH, json={"default": True, "grants": grants}
+        )
+        assert r.status_code == 200, r.text
+
+    def lines() -> list[str]:
+        found = client.get("/api/ui/profiles", headers=AUTH).json()["profiles"]
+        return [g["key"] for p in found if p["name"] == "default" for g in p["grants"]]
+
+    assert client.put(url, headers=AUTH, json=body).status_code == 201
+    offer()
+    assert "room" in by_key(boot(client, user_b["h"]))
+    # a save of the application leaves its lines alone
+    assert client.put(url, headers=AUTH, json=body).status_code == 200
+    assert "room" in lines()
+
+    assert client.delete(url, headers=AUTH).status_code == 200
+    assert sorted(lines()) == ["chat", "shell"]
+    # a line written while there is no such application says nothing about a later one
+    offer()
+    assert client.put(url, headers=AUTH, json=body).status_code == 201
+    assert "room" not in by_key(boot(client, user_b["h"]))
+    assert sorted(lines()) == ["chat", "shell"]
+    offer()
+    assert "room" in by_key(boot(client, user_b["h"]))
+
+
 def test_a_built_in_workspace_cannot_be_changed_or_deleted(client: TestClient) -> None:
     body = {"title": "Chat!", "modules": ["page.chat"]}
     r = client.put("/api/ui/templates/chat", headers=AUTH, json=body)

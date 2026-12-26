@@ -21,7 +21,6 @@ export interface Pressure {
   reload_headroom_mb: number;
   reload_max_foreign_gpu_util: number;
   min_off_seconds: number;
-  reload_while_rule_matches: boolean;
   foreign_shared_trigger_mb: number;
   ram: RamPressure;
 }
@@ -36,7 +35,6 @@ export const PRESSURE_DEFAULTS: Pressure = {
   reload_headroom_mb: 2048,
   reload_max_foreign_gpu_util: 30,
   min_off_seconds: 120,
-  reload_while_rule_matches: false,
   foreign_shared_trigger_mb: 1024,
   ram: { enabled: false, unload_below_free_mb: 2048, margin_mb: 1024, reload_headroom_mb: 1024 },
 };

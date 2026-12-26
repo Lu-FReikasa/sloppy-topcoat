@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { AblageField } from "./ProjectForms";
 import { fromInputValue } from "./time";
 import type { Project, ProjectTemplate } from "./types";
 
@@ -9,6 +10,7 @@ import type { Project, ProjectTemplate } from "./types";
  *  project from a template is made all or nothing. */
 export function TemplatesPage({
   api,
+  ablagen,
   zone,
   tick,
   onCreated,
@@ -16,6 +18,7 @@ export function TemplatesPage({
   onError,
 }: {
   api: ApiClient;
+  ablagen: Project[];
   zone: string;
   tick: number;
   onCreated: (project: Project) => void;
@@ -27,6 +30,9 @@ export function TemplatesPage({
   const [using, setUsing] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [start, setStart] = useState("");
+  const [parent, setParent] = useState("");
+  // an Ablage that went away (trashed, deleted) is no longer offered
+  const parentId = ablagen.some((a) => a.id === parent) ? parent : "";
 
   const load = useCallback(async () => {
     try {
@@ -47,10 +53,12 @@ export function TemplatesPage({
       const project = await api.createProjectFromTemplate(template.id, {
         title: title.trim(),
         ...(startAt ? { start_at: startAt } : {}),
+        ...(parentId ? { parent_id: parentId } : {}),
       });
       setUsing(null);
       setTitle("");
       setStart("");
+      setParent("");
       onCreated(project);
     } catch (err) {
       onError(err);
@@ -108,6 +116,11 @@ export function TemplatesPage({
                     maxLength={200}
                   />
                 </label>
+                <AblageField
+                  ablagen={ablagen}
+                  value={parentId}
+                  onChange={setParent}
+                />
                 <label>
                   {t("project.startAt")}
                   <input

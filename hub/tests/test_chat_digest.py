@@ -16,7 +16,7 @@ from tests.fakenode import online_node
 from tests.test_chat import new_conv, use_model
 from tests.test_chat_review import LONG
 from tests.test_memory import chat_once
-from topcoat_hub import chat_digest
+from topcoat_hub import chat_digest, chat_policy
 from topcoat_hub.digest_store import DigestStore
 from topcoat_hub.gateway import (
     _IN_BACKGROUND_WORK,
@@ -421,6 +421,122 @@ def test_a_catch_up_for_one_user_reaches_back_as_far_as_asked(client: TestClient
 
     short, long, keys = client.portal.call(go)
     assert short == 0 and long == 1 and keys == {uuid.UUID(old)}
+
+
+def test_the_night_leaves_a_chat_alone_whose_quality_writes_no_notes(
+    client: TestClient, world
+) -> None:
+    """The chat policy's "write notes: off" holds for the catch-up too, at the quality of each
+    conversation; the person's own "Digest chats now" still works."""
+    digester, _ = world
+    conv = two_questions(client)
+    digester.stop()
+
+    async def queued(policy: dict, quality: str | None) -> int:
+        async with client.app.state.sessionmaker() as db:
+            await chat_policy.save(db, chat_policy.check(policy))
+            await db.execute(
+                text("UPDATE conversations SET quality = :q WHERE id = :c"),
+                {"q": quality, "c": uuid.UUID(conv)},
+            )
+            await db.commit()
+        n = await digester.catch_up(A_ID, hours=24 * 365)
+        digester.stop()
+        return n
+
+    def ask(policy: dict, quality: str | None = None) -> int:
+        return client.portal.call(queued, policy, quality)
+
+    assert ask({}) == 1
+    assert ask({"write_memory": False}) == 0
+    only_fast = {"write_memory": {"effort": {"fast": False, "balanced": True}}}
+    assert ask(only_fast, "fast") == 0
+    assert ask(only_fast, "thorough") == 1  # a missing level takes the balanced value
+    assert ask(only_fast) == 1  # the person's own default quality
+
+    async def by_hand() -> int:
+        n = await digester.run_now(A_ID)
+        digester.stop()
+        return n
+
+    ask({"write_memory": False})
+    assert client.portal.call(by_hand) == 1
+
+
+def set_write_notes(client: TestClient, on: bool) -> None:
+    async def go() -> None:
+        async with client.app.state.sessionmaker() as db:
+            await chat_policy.save(db, {} if on else {"write_memory": False})
+            await db.commit()
+
+    client.portal.call(go)
+
+
+async def drained(digester: Any) -> None:
+    for _ in range(250):
+        if not (digester._pending or digester._checks or digester._active):
+            return
+        await asyncio.sleep(0.02)
+    raise AssertionError("the queue did not finish")
+
+
+@pytest.mark.parametrize("during", ["digest_summary", "digest_check"])
+def test_write_notes_off_stops_a_night_that_is_already_running(
+    client: TestClient, world, during: str
+) -> None:
+    """The switch counts at once: the call that runs stores nothing, and the chats that still wait
+    for a node are let go without a model."""
+    digester, _ = world
+    first, second = two_questions(client), two_questions(client)
+    digester.stop()
+    real_call, asked = digester.gateway.call, []
+
+    async def call(target: str, path: str, payload: dict, **kw: Any) -> Any:
+        asked.append(kw.get("label"))
+        answer = await real_call(target, path, payload, **kw)
+        if kw.get("label") == during and asked.count(during) == 1:
+            async with client.app.state.sessionmaker() as db:  # an admin saves it meanwhile
+                await chat_policy.save(db, {"write_memory": False})
+                await db.commit()
+        return answer
+
+    digester.gateway.call = call
+
+    async def night() -> None:
+        assert await digester.catch_up(A_ID, hours=24 * 365) == 2
+        del digester.kick  # the real queue
+        digester.kick()
+        await drained(digester)
+        asked.append("restart")
+        assert await digester.catch_up() == 0  # a hub that starts now leaves them alone too
+
+    client.portal.call(night)
+    assert asked.count(during) == 1 and asked[-1] == "restart"
+    if during == "digest_summary":
+        assert digest_of(client, first) is None and digest_of(client, second) is None
+    assert not [n for n in notes(client) if n["source_type"] == "chat_digest"]
+
+
+def test_digest_now_works_with_write_notes_off_and_only_for_the_chats_it_took(
+    client: TestClient, world
+) -> None:
+    digester, _ = world
+    asked_for = two_questions(client)
+    digester.stop()
+    set_write_notes(client, False)
+
+    async def go() -> None:
+        assert await digester.run_now(A_ID) == 1
+        del digester.kick  # the real queue
+        digester.kick()
+        await drained(digester)
+        assert not digester._by_hand  # served: the next answer is the hub's own work again
+
+    client.portal.call(go)
+    assert digest_of(client, asked_for).status == "checked"
+    assert [n for n in notes(client) if n["source_type"] == "chat_digest"]
+    chat_once(client, "Und der Port?", asked_for)
+    assert client.portal.call(lambda: digester.close(A_ID, uuid.UUID(asked_for))) == "skipped"
 
 
 def test_a_digest_of_another_user_is_not_visible(client: TestClient, world) -> None:

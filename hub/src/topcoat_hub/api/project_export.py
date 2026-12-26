@@ -43,6 +43,7 @@ class FromTemplate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     start_at: datetime | None = None
     identifier: str | None = Field(default=None, max_length=10)
+    parent_id: uuid.UUID | None = None  # the Ablage the new Akte goes into
 
 
 def _templates(request: Request) -> TemplateStore:
@@ -155,6 +156,7 @@ async def create_from_template(
             title=body.title,
             start_at=body.start_at,
             identifier=body.identifier,
+            parent_id=body.parent_id,
         )
         store = ProjectStore(
             services(request).sessionmaker, PERSON, services(request).settings.hub_timezone

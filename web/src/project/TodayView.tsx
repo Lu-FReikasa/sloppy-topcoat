@@ -5,8 +5,8 @@ import { DoneBox, LabelChips, PriorityMark, DueText } from "./parts";
 import { nodeRef } from "./ablagen";
 import type { Project, ProjectFound, ProjectNode } from "./types";
 
-/** The filter of the built-in view "Today" (hub: project_view_defs.BUILTIN). */
-export const TODAY_FILTER = "done = false && dueDate < now/d+1d";
+/** The filter of the built-in view "Today" (hub: project_saved_views.BUILTIN). */
+export const TODAY_FILTER = "done = false && status != dropped && dueDate < now/d+1d";
 const TODAY_SORT = "dueDate,priority:desc";
 
 /** What is due, across all projects: the late tasks first, then today's. */

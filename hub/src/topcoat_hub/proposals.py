@@ -1300,6 +1300,10 @@ class ProposalService:
                 "repo_read_only",
                 f"{row.name} is read only: change its mode to test-branch first",
             )
+        if node_id is None:
+            # a local repository, or an external one's local clone, lives on one node (D76)
+            worked = await self.repos.workshop_row(caller.user_id, ref)
+            node_id = worked.node_id if worked is not None else None
         tool = next(
             (
                 t

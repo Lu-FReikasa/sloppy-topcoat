@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { askConfirm } from "../components/askConfirm";
 import { describeError, toActionError } from "../errors";
 import { blockProgramTitle } from "../i18n/shipped";
 import type { BlockCatalogue, BlockProgramInfo, BlockRunView } from "../types";
@@ -106,6 +107,8 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
   const [run, setRun] = useState<BlockRunView | null>(null);
   const [catalogue, setCatalogue] = useState<BlockCatalogue | null>(null);
   const [history, setHistory] = useState<string[]>([]); // earlier texts of the source, for Undo
+  // typing into the source is one step for Undo, until a block changes or a flow is loaded
+  const typing = useRef(false);
   // the run being followed until it ends (its id), read every RUN_POLL_MS while shown
   const [following, setFollowing] = useState<string | null>(null);
 
@@ -120,6 +123,7 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
         setPrograms(list);
         const pick = list.find((p) => p.name === (keep ?? selected)) ?? list[0];
         if (pick) {
+          typing.current = false;
           setSelected(pick.name);
           setText(JSON.stringify(pick.program, null, 2));
           setSaveAs(pick.builtin ? `${pick.name}_copy` : pick.name);
@@ -148,6 +152,7 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
   usePoll(followRun, RUN_POLL_MS, following !== null);
 
   const current = programs.find((p) => p.name === selected);
+  const unsaved = current !== undefined && text !== JSON.stringify(current.program, null, 2);
   const parsed = parse(text);
   const stack = Array.isArray(parsed.program?.stack) ? (parsed.program?.stack as Block[]) : [];
   const inputNames = Object.keys((parsed.program?.inputs as Record<string, string>) ?? {});
@@ -158,7 +163,9 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
     return p ? blockProgramTitle(p, t) : name;
   };
 
-  function choose(p: BlockProgramInfo) {
+  async function choose(p: BlockProgramInfo) {
+    if (unsaved && !(await askConfirm(t("blocksPage.confirmDrop", { name: titleOf(selected) })))) return;
+    typing.current = false;
     setSelected(p.name);
     setText(JSON.stringify(p.program, null, 2));
     setSaveAs(p.builtin ? `${p.name}_copy` : p.name);
@@ -183,15 +190,27 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
         return false;
       }
     }
+    typing.current = false;
     setHistory((h) => [...h.slice(-49), text]);
     setText(JSON.stringify(next, null, 2));
     setMessage(null);
     return true;
   }
 
+  /** Typing into the source: the text before it is kept once, so Undo takes back the typing alone
+   *  and never the block change before it. */
+  function type(next: string) {
+    if (!typing.current) {
+      typing.current = true;
+      setHistory((h) => [...h.slice(-49), text]);
+    }
+    setText(next);
+  }
+
   function undo() {
     const last = history[history.length - 1];
     if (last === undefined) return;
+    typing.current = false;
     setHistory(history.slice(0, -1));
     setText(last);
     setMessage(null);
@@ -237,10 +256,12 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
 
   async function remove() {
     if (!current || current.builtin) return;
+    if (!(await askConfirm(t("blocksPage.confirmDelete", { name: titleOf(current.name) })))) return;
     try {
       await api.deleteBlockProgram(current.name);
       setMessage({ kind: "ok", text: t("blocksPage.deleted", { name: current.name }) });
       setSelected("");
+      setHistory([]);
       await load("");
     } catch (err) {
       fail(err);
@@ -342,7 +363,7 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
                 type="button"
                 className={p.name === selected ? "primary" : ""}
                 aria-pressed={p.name === selected}
-                onClick={() => choose(p)}
+                onClick={() => void choose(p)}
               >
                 {blockProgramTitle(p, t)}
               </button>{" "}
@@ -415,7 +436,7 @@ export function ProgramsPage({ api }: { api: ApiClient }) {
               spellCheck={false}
               className="mono"
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => type(e.target.value)}
             />
             <div className="actions">
               <button type="button" onClick={() => void validate()}>

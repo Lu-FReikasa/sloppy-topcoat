@@ -116,6 +116,7 @@ export function homelabIn(lang, nodes) {
     [`/api/nodes/${TOOLS_ID}`]: nodeDetail(tools, { capabilities: CAPABILITIES, tools: { read_roots: [LOG], docker_host: "unix:///run/topcoat-readproxy/docker.sock" } }),
     [`/api/nodes/${TOOLS_ID}/capabilities`]: {
       node: { id: TOOLS_ID, name: tools.name, roles: tools.roles }, enabled: CAPABILITIES, usable: CAPABILITIES, grants: [],
+      named_only: CAPABILITIES.filter((name) => name.startsWith("files.")),
       offered: CAPABILITIES.map((name) => ({ name, description: name, read_only: true, input_schema: { type: "object", properties: {} } })),
     },
     [`/api/nodes/${TOOLS_ID}/grants`]: [],
