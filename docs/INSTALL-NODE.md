@@ -939,7 +939,8 @@ copy and run their tests. It never merges, signs or uploads anything.
    docker build -f deploy/workshop/pytest/Dockerfile -t topcoat-pytest:2 .
    ```
 
-   Then name it in `images` (`"pytest": "topcoat-pytest:2"`). For other repositories a plain
+   The image also holds Go and the modules of `node/go.mod`, so that the node's checks run too (D155); build it
+   again when `node/go.mod` or `node/go.sum` changes. Then name it in `images` (`"pytest": "topcoat-pytest:2"`). For other repositories a plain
    `python:3.12-slim` is enough.
 
    `repo.test_start` starts the same run in the background (`repo.test_status` shows it,

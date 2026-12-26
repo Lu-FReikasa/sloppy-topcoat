@@ -56,14 +56,12 @@ function setup(
   isAdmin = true,
 ) {
   const api = {
-    issueFixes: vi
-      .fn()
-      .mockResolvedValue({
-        fixes,
-        plan,
-        probe_mandate,
-        probe_scope: "Die Untersuchung darf …",
-      }),
+    issueFixes: vi.fn().mockResolvedValue({
+      fixes,
+      plan,
+      probe_mandate,
+      probe_scope: "Die Untersuchung darf …",
+    }),
     allowProbes: vi.fn().mockResolvedValue({ mandate: {} }),
     revokeProjectMandate: vi.fn().mockResolvedValue({ mandate: {} }),
     iterateProjectNode: vi.fn().mockResolvedValue({ task: "t1", run: "r" }),
@@ -291,6 +289,19 @@ describe("an issue's way to the fix", () => {
     ).toBeNull();
   });
 
+  it("a passed fix of the node offers no roll-out and names the pull request", async () => {
+    const node = {
+      diff: "diff --git a/x b/x",
+      diff_sha256: "d".repeat(64),
+      pr_only: true,
+    };
+    setup([fix("passed", node)]);
+    expect((await screen.findByTestId("fix-pr-only")).textContent).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Auf den Hub einspielen" }),
+    ).toBeNull();
+  });
+
   it("a test run opens with its counts and first failure, the whole log one click away", async () => {
     const output = [
       "E       assert 3 == 2",
@@ -315,9 +326,15 @@ describe("an issue's way to the fix", () => {
   });
 
   it("a passed fix names the tests that are red without it too", async () => {
-    const output = "FAILED tests/test_x.py::test_x - assert 3 == 2\n1 failed, 40 passed in 6s";
+    const output =
+      "FAILED tests/test_x.py::test_x - assert 3 == 2\n1 failed, 40 passed in 6s";
     const known_red = ["tests/test_x.py::test_x"];
-    setup([fix("passed", { id: "f-1", tests: { state: "failed", output, known_red } })]);
+    setup([
+      fix("passed", {
+        id: "f-1",
+        tests: { state: "failed", output, known_red },
+      }),
+    ]);
     const note = await screen.findByTestId("known-red");
     expect(note.textContent).toBe(
       "Auch ohne diesen Fix rot, also nicht seine Schuld: tests/test_x.py::test_x",
@@ -463,14 +480,16 @@ describe("the issue programs are an administrator's", () => {
   it("shows an administrator every start", async () => {
     setup(fixes, plan);
     await screen.findByText("Einklappen");
-    for (const name of STARTS) expect(screen.getByRole("button", { name })).toBeTruthy();
+    for (const name of STARTS)
+      expect(screen.getByRole("button", { name })).toBeTruthy();
     expect(screen.queryByText(/nur Admins/)).toBeNull();
   });
 
   it("shows anybody else the plan and the fixes, no start, and says why", async () => {
     setup(fixes, plan, null, false);
     await screen.findByText("Einklappen");
-    for (const name of STARTS) expect(screen.queryByRole("button", { name })).toBeNull();
+    for (const name of STARTS)
+      expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.getByText(/nur Admins/)).toBeTruthy();
     expect(screen.getByTestId("fix-draft")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Geht" })).toBeTruthy();

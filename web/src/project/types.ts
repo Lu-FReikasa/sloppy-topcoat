@@ -209,6 +209,8 @@ export interface IssueFix {
   diff_sha256?: string | null;
   /** files of the hub's security core the diff touches: such a fix is not rolled out from here */
   core_paths?: string[];
+  /** it changes node/: tested in the workshop, but it leaves only through a pull request */
+  pr_only?: boolean;
   tests: {
     state?: string;
     output?: string;

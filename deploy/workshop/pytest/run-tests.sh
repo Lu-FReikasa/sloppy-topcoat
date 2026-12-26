@@ -172,4 +172,21 @@ if [ -f "$WORK/web/package.json" ] && [ -d /opt/web/node_modules ]; then
   [ "$rc" -eq 0 ] && rc=$web
 fi
 [ "$rc" -eq 0 ] || say_again
+
+# The node (Go, D155), last so that its result stands at the end of the kept output. It does not
+# change the exit code: the hub judges a draft that touches node/ or proto/ by the last line
+# (issue_fixes.NODE_OK), and a red node part is not the fault of a draft that touches neither. No
+# network: the modules of node/go.sum are in the image.
+if [ -f "$WORK/node/go.mod" ] && [ -x /usr/local/go/bin/go ]; then
+  echo "=== node: gofmt, vet, test"
+  rm -rf /tmp/pgdata /tmp/gate /tmp/mypy-cache /tmp/ruff-cache
+  node=0
+  ( cd "$WORK/node" \
+    && export HOME=/tmp GOCACHE=/tmp/go-build GOMODCACHE=/opt/gomod GOPROXY=off GOTOOLCHAIN=local \
+         PATH="/usr/local/go/bin:$PATH" \
+    && unformatted=$(gofmt -l .) && echo "$unformatted" && [ -z "$unformatted" ] \
+    && go vet ./... && go test ./... ) > /tmp/node.log 2>&1 || node=$?
+  grep -v '^ok ' /tmp/node.log | tail -n 30 | cut -c1-300
+  if [ "$node" -eq 0 ]; then echo "=== node: ok"; else echo "=== node: failed"; fi
+fi
 exit $rc

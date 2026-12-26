@@ -1184,8 +1184,9 @@ ISSUE_STEPS: dict[str, Any] = {
                 'the symbol "imports". The hub '
                 "finds the lines and lists the nearest names when a symbol is not there. A fix "
                 "that failed before keeps its edits: plan only what repairs it. Paths lie under "
-                "hub/, proto/, docs/ or web/src/ "
-                "(the GUI; its test is web/src/<dir>/<name>.test.tsx). The test file must be "
+                "hub/, proto/, docs/, web/src/ "
+                "(the GUI; its test is web/src/<dir>/<name>.test.tsx) or node/ (the Go agent; "
+                "its test is node/<dir>/<name>_test.go). The test file must be "
                 "NEW (not one of the files read)."
             ),
             "out": "draft",
@@ -1363,9 +1364,9 @@ INVESTIGATE_ROUND: dict[str, Any] = {
                 '"do", it counts once); a place is named by its symbol, never by a line number '
                 '("in" changes it, "before"/"after" adds new code next to it, "end" at the end '
                 'of the file, "new" names code that does not exist yet, placed after "near"). '
-                "Paths lie under hub/, proto/, docs/ or web/src/ (the "
-                "GUI; then the test is web/src/<dir>/<name>.test.tsx); the test file "
-                "is new."
+                "Paths lie under hub/, proto/, docs/, web/src/ (the "
+                "GUI; then the test is web/src/<dir>/<name>.test.tsx) or node/ (the Go agent; "
+                "then the test is node/<dir>/<name>_test.go); the test file is new."
             ),
             "out": "draft",
         },

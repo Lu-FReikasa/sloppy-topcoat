@@ -1,0 +1,74 @@
+"""The pipeline drafts and tests node/ too, and lets it leave only through a pull request (D155)."""
+
+from topcoat_hub import code_symbols, draft_checks, fix_steps, issue_fixes, issue_investigation
+
+GO = """package reaper
+
+import (
+	"io"
+)
+
+// Settings of REAPER.ini.
+type Settings struct {
+	Theme string
+}
+
+const (
+	maxInput = 1 << 20
+)
+
+// ParseSettings reads them.
+func ParseSettings(r io.Reader) Settings {
+	return Settings{}
+}
+
+func (s *Settings) Empty() bool { return s.Theme == "" }
+"""
+
+
+def test_go_files_have_named_places() -> None:
+    found = {s.name: (s.start, s.end) for s in code_symbols.symbols("node/a.go", GO)}
+    assert found["imports"] == (2, 5)
+    assert found["Settings"] == (6, 10)
+    assert found["maxInput"] == (12, 13)
+    assert found["ParseSettings"] == (15, 19)
+    assert found["Settings.Empty"] == (20, 21)
+
+
+def test_a_node_path_is_inside_with_its_test() -> None:
+    assert issue_fixes._path_ok("node/internal/reaper/parse.go")
+    assert not issue_fixes._path_ok("desktop/src-tauri/src/main.rs")
+    test = "node/internal/reaper/parse_test.go"
+    assert draft_checks.is_test_file(test) and fix_steps._is_test_file(test)
+    assert fix_steps.nearest_tests("node/internal/reaper/parse.go") == [test]
+    assert issue_investigation.outside_part(["node/a.go"], {"node/a.go": "x"}) == ""
+
+
+def test_the_parts_that_guard_a_node_are_named_on_the_card() -> None:
+    diff = "diff --git a/{0} b/{0}\n"
+    for path in ("node/internal/tools/files_path.go", "node/internal/pairing/new.go"):
+        assert issue_fixes.core_paths(diff.format(path)) == [path]
+    assert issue_fixes.core_paths(diff.format("node/internal/reaper/parse.go")) == []
+
+
+def test_the_overlay_refuses_node_files() -> None:
+    diff = "diff --git a/node/internal/reaper/a.go b/node/internal/reaper/a.go\n"
+    assert issue_fixes.overlay_patch(diff)[2] == ["node/internal/reaper/a.go"]
+
+
+def test_a_node_draft_passes_only_with_the_nodes_own_line() -> None:
+    node, hub, proto = ["node/a.go"], ["hub/a.py"], ["proto/a.json"]
+    ok = "1 passed\n=== node: ok\n"
+    red = "1 passed\n=== node: failed\n"
+    assert issue_fixes.node_problem(node, ok) == ""
+    assert "did not run" in issue_fixes.node_problem(node, "1 passed\n")
+    assert "failed" in issue_fixes.node_problem(node, red)
+    assert "failed" in issue_fixes.node_problem(proto, red)
+    assert issue_fixes.node_problem(proto, "1 passed\n") == ""
+    assert issue_fixes.node_problem(hub, red) == ""
+
+
+def test_the_nodes_part_stays_when_the_web_part_is_cut_away() -> None:
+    log = f"{issue_fixes.WEB_MARK}\nweb line\n=== node: gofmt, vet, test\n--- FAIL: TestX\n"
+    assert "--- FAIL: TestX" in issue_fixes.without_web(log)
+    assert "web line" not in issue_fixes.without_web(log)
