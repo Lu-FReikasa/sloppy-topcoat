@@ -154,6 +154,36 @@ describe("InstructionsPage", () => {
     );
   });
 
+  it("shows the history of the fixed rules and puts an old text into the form", async () => {
+    const mock = setup(
+      core({ admin: true, system: [{ id: "s1", lang: "en", text: "Stick to evidence.", version: 2 }] }),
+      {
+        "GET /api/core/system/en/versions": [
+          { version: 2, text: "Stick to evidence.", actor: "user", reason: "changed", created_at: "2026-12-01T10:00:00Z" },
+          { version: 1, text: "The first text.", actor: "system", reason: "seed", created_at: "2026-11-01T10:00:00Z" },
+        ],
+        "PUT /api/core/system/en": { version: 3, text: "The first text." },
+      },
+      library(),
+      "care",
+    );
+    await screen.findByText("Stick to evidence.");
+    const system = screen.getByRole("region", { name: "Feste Regeln" });
+    fireEvent.click(within(system).getAllByRole("button", { name: "Verlauf" })[0]!);
+    const history = await within(system).findByTestId("system-history");
+    expect(history.textContent).toContain("The first text.");
+    // the text in force needs no way back
+    const back = within(history).getAllByRole("button");
+    expect(back).toHaveLength(1);
+    fireEvent.click(back[0]!);
+    expect((within(system).getByRole("textbox") as HTMLTextAreaElement).value).toBe("The first text.");
+    // what is being written now is not replaced by a second press
+    expect((within(history).getAllByRole("button")[0] as HTMLButtonElement).disabled).toBe(true);
+    expect(mock.calls.some((c) => c.method === "PUT")).toBe(false);
+    fireEvent.click(within(system).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ text: "The first text." }));
+  });
+
   it("adds a style with an example and edits and pins an entry", async () => {
     const mock = setup(core(), {
       "POST /api/core/items": coreItem({ id: "n", text: "x", kind: "style" }),

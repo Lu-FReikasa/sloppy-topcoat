@@ -1622,8 +1622,15 @@
     "none": "No source yet.",
     "counts": "{{files}} files, {{chunks}} passages",
     "embedded": "{{embedded}} of {{chunks}} passages with a vector",
-    "kept": "Kept out: {{excluded}} entries by the exclude list, {{blocked}} passages by the secret filter.",
+    "keptExcluded": "Exclude list: {{count}} entries left out.",
+    "keptExcluded_one": "Exclude list: {{count}} entry left out.",
+    "keptBlocked": "Secret filter: {{count}} passages left out.",
+    "keptBlocked_one": "Secret filter: {{count}} passage left out.",
     "showBlocked": "Which files?",
+    "showFiles": "Show files",
+    "hideFiles": "Hide files",
+    "removeFile": "Remove {{file}}",
+    "confirmRemoveFile": "Remove {{file}} from {{name}}? Its text is gone for good.",
     "status": {
       "new": "queued",
       "indexing": "indexing …",
@@ -1638,6 +1645,8 @@
     "reindex": "Index again",
     "delete": "Remove",
     "confirmDelete": "Remove the source {{name}} and its index? The files stay where they are.",
+    "confirmDeleteUpload": "Remove the source {{name}}? The text you uploaded is gone for good.",
+    "confirmDeleteAutomatic": "Remove the source {{name}}? The hub fills it itself: as long as there are reports, it comes back.",
     "add": "Add a source",
     "addHint": "The folder must be released on the tool node (tools.docs_roots in its config). Leave the path empty when the node releases only one folder.",
     "name": "Name",
@@ -1650,6 +1659,7 @@
     "uploadFiles": "Files",
     "uploadButton": "Upload",
     "uploadAdd": "Add files",
+    "automatic": "Written by the hub ({{count}} files)",
     "uploaded": "By hand ({{count}} files)",
     "uploadFailed": "{{file}}: {{message}}",
     "exclude": "Never read (file or folder names matching, case-insensitive): {{list}}"
@@ -1773,7 +1783,8 @@
       "lang": {
         "en": "English",
         "de": "German"
-      }
+      },
+      "takeOver": "Put version {{version}} into the form"
     },
     "recent": {
       "heading": "Discussed last",
@@ -2742,13 +2753,10 @@
       "allGroups": "All tool groups",
       "internet": "Internet",
       "memory": "Memory",
-      "modelRole": "Model",
       "useDefault": "as the person has it",
       "on": "on",
       "off": "off",
       "incognito": "incognito (no notes)",
-      "fast": "fast",
-      "deep": "thorough",
       "save": "Save",
       "cancel": "Cancel",
       "builtin": "built in",
@@ -2757,11 +2765,16 @@
       "delete": "Delete",
       "copyAs": "Copy of {{key}} as",
       "confirmDelete": "Delete the application {{key}}?",
+      "confirmReplace": "The application {{key}} exists already. Save over it?",
+      "confirmReplaceProfile": "The profile {{name}} exists already. Save over it?",
+      "confirmDiscard": "Drop the unsaved changes in the open form?",
+      "confirmDeleteProfile": "Delete the profile {{name}}? People who have it get the default profile.",
       "done": "Done.",
       "saved": "Saved.",
       "profileName": "Name",
       "description": "Description",
       "defaultProfile": "The profile of people who have none",
+      "defaultProfileFixed": "To change this, tick it at another profile.",
       "workspaceRights": "Applications",
       "toolRights": "Tool groups",
       "notOffered": "not offered",
@@ -2776,12 +2789,6 @@
       "confirmEndSessions": "End every sign-in of {{name}}? Their browsers are signed out at once; the next sign-in reads their role again. API keys stay.",
       "endSessionsConfirm": "End sign-ins",
       "sessionsEnded": "Sign-ins of {{name}} ended."
-    },
-    "group": {
-      "docs": "Documents",
-      "mail": "E-mail drafts",
-      "image": "Image editing",
-      "chords": "Chord sheets (PDF)"
     }
   },
   "inbox": {
@@ -3852,6 +3859,7 @@
     "remove": "Remove",
     "cancel": "Cancel",
     "confirmRemove": "Remove the plug-in {{key}} with all its versions?",
+    "confirmRollBack": "Put version {{version}} of {{key}} in force for everybody?",
     "removed": "{{key}} removed.",
     "enabledNote": "{{key}} is on.",
     "disabledNote": "{{key}} is off.",
@@ -3944,7 +3952,7 @@
     "preview": "Preview",
     "previewEnd": "End preview",
     "create": "Create theme",
-    "saved": "\"{{name}}\" is stored. You can choose it under Look."
+    "saved": "\"{{name}}\" is stored. You can choose it under Appearance."
   },
   "themes": {
     "heading": "Themes",
@@ -3957,6 +3965,8 @@
     "new": "New theme",
     "copyName": "{{name}} (copy)",
     "confirmDelete": "Delete the theme {{key}}? Whoever chose it sees the terminal afterwards.",
+    "confirmReplace": "The theme {{key}} exists already. Save over it?",
+    "confirmDiscard": "Drop the unsaved changes to {{name}}?",
     "newHeading": "New theme",
     "editHeading": "Change {{name}}",
     "key": "Key",
@@ -3982,9 +3992,9 @@
     },
     "barItems": "What the taskbar holds",
     "items": {
-      "start": "Start button (palette)",
+      "start": "Start button (start page)",
       "programs": "Applications",
-      "clock": "Clock (UTC)",
+      "clock": "Clock",
       "status": "Connection",
       "me": "Person's menu"
     },
@@ -4727,9 +4737,10 @@
     "notApplied": "Not applied, the theme would break: {{list}}",
     "noReply": "(no answer)",
     "savedIteration": "\"{{name}}\" is stored and filed as iteration {{n}} ({{number}}).",
-    "saved": "\"{{name}}\" is stored; choose it under Look.",
+    "saved": "\"{{name}}\" is stored; choose it under Appearance.",
     "control": "Control",
     "name": "Name of the theme",
+    "newName": "New theme",
     "forTask": "for {{number}} {{title}}",
     "live": "Live on the desktop",
     "undo": "Back",
@@ -4751,7 +4762,6 @@
       "close": "Close",
       "overlay": "Overlay"
     },
-    "likeOpen": "like opening",
     "ms": "Length: {{ms}} ms",
     "play": {
       "open": "Play opening",
@@ -4760,6 +4770,7 @@
     },
     "shape": "Base, layout, taskbar",
     "base": "Base",
+    "baseNone": "none",
     "layout": "Layout",
     "bar": "Taskbar",
     "findings": "Findings of the hub",

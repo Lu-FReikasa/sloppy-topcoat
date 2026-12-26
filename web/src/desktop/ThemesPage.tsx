@@ -56,6 +56,8 @@ export function ThemesPage({ api }: { api: ApiClient }) {
   const [custom, setCustom] = useState<ThemeManifest[]>([]);
   const [draft, setDraft] = useState<ThemeManifest | null>(null);
   const [isNew, setIsNew] = useState(false);
+  // the draft as it was opened or saved last: what differs from it is not saved
+  const [kept, setKept] = useState<ThemeManifest | null>(null);
   const [live, setLive] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -82,11 +84,20 @@ export function ThemesPage({ api }: { api: ApiClient }) {
   function edit(theme: ThemeManifest, fresh: boolean) {
     // the gallery pictures come with a served theme; they are no field of the theme
     const { previews: _previews, ...doc } = theme;
-    setDraft({ ...doc, css: doc.css ?? "" });
+    const opened = { ...doc, css: doc.css ?? "" };
+    setDraft(opened);
+    setKept(opened);
     setIsNew(fresh);
     setNotice(null);
     setError(null);
   }
+  /** Do what takes the open form away; asks first when it holds changes nobody saved. */
+  async function leave(then: () => void) {
+    const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(kept);
+    if (dirty && !(await askConfirm(t("themes.confirmDiscard", { name: draft.name })))) return;
+    then();
+  }
+  const open = (theme: ThemeManifest, fresh: boolean) => void leave(() => edit(theme, fresh));
   const change = (patch: Partial<ThemeManifest>) => setDraft((d) => (d ? { ...d, ...patch } : d));
 
   async function save() {
@@ -96,7 +107,13 @@ export function ThemesPage({ api }: { api: ApiClient }) {
     try {
       const doc: ThemeManifest = { ...draft };
       if (!doc.css) delete doc.css;
+      if (isNew) {
+        // asked anew: the workshop or somebody else may have saved one since this page was read
+        const taken = (await api.uiThemes()).some((th) => th.key === doc.key);
+        if (taken && !(await askConfirm(t("themes.confirmReplace", { key: doc.key })))) return;
+      }
       await api.putTheme(doc.key, doc);
+      setKept(draft);
       setNotice(t("themes.saved", { name: doc.name }));
       setIsNew(false);
       load();
@@ -145,12 +162,12 @@ export function ThemesPage({ api }: { api: ApiClient }) {
         themes={[...BUILTIN_THEMES, ...custom]}
         actions={(th) =>
           isBuiltin(th.key) ? (
-            <button type="button" onClick={() => edit(copyOf(th), true)}>
+            <button type="button" onClick={() => open(copyOf(th), true)}>
               {t("themes.copy")}
             </button>
           ) : (
             <>
-              <button type="button" onClick={() => edit(th, false)}>
+              <button type="button" onClick={() => open(th, false)}>
                 {t("themes.edit")}
               </button>
               <button
@@ -159,7 +176,7 @@ export function ThemesPage({ api }: { api: ApiClient }) {
               >
                 {t("themeWorkshop.open")}
               </button>
-              <button type="button" onClick={() => edit(copyOf(th), true)}>
+              <button type="button" onClick={() => open(copyOf(th), true)}>
                 {t("themes.copy")}
               </button>
               <button type="button" disabled={busy} onClick={() => void remove(th.key)}>
@@ -170,7 +187,7 @@ export function ThemesPage({ api }: { api: ApiClient }) {
         }
       />
       <p>
-        <button type="button" onClick={() => edit(NEW_THEME, true)}>
+        <button type="button" onClick={() => open(NEW_THEME, true)}>
           {t("themes.new")}
         </button>{" "}
         <button type="button" onClick={() => requestOpen({ module: "page.theme-workshop", props: {} })}>
@@ -425,7 +442,7 @@ export function ThemesPage({ api }: { api: ApiClient }) {
             <button type="submit" className="primary" disabled={busy || problems.length > 0}>
               {t("themes.save")}
             </button>
-            <button type="button" onClick={() => setDraft(null)}>
+            <button type="button" onClick={() => void leave(() => setDraft(null))}>
               {t("themes.close")}
             </button>
           </div>

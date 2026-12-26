@@ -1272,6 +1272,10 @@ export interface KnowledgeSource {
   indexed_at: string | null;
   created_at: string | null;
   blocked_files?: { path: string; rules: string[] }[];
+  /** The hub writes the files itself (reports); what a person changes there does not last. */
+  automatic?: boolean;
+  /** The files of an upload source of one's own (only in the answer about a single source). */
+  upload_files?: string[];
 }
 
 export interface KnowledgeHit {
@@ -1350,6 +1354,15 @@ export interface CoreSystemRules {
   lang: "en" | "de";
   text: string;
   version: number;
+}
+
+/** One version of the fixed rules (`GET /api/core/system/{lang}/versions`). */
+export interface SystemRulesVersion {
+  version: number;
+  text: string;
+  actor: string;
+  reason: string;
+  created_at: string | null;
 }
 
 export interface CoreOverview {

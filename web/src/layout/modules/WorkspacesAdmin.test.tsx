@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../api/client";
 import { AGENT, bootstrap, workspace } from "../../test/layoutFixtures";
 import { jsonResponse, mockFetch } from "../../test/mockFetch";
@@ -47,6 +47,8 @@ function setup(routes: Record<string, unknown> = {}) {
 const sent = (mock: ReturnType<typeof setup>, method: string, url: string) =>
   mock.calls.find((c) => c.method === method && c.url === url);
 
+afterEach(() => vi.restoreAllMocks());
+
 describe("WorkspacesAdmin", () => {
   it("shows one half when asked: the applications with their profiles, or the people", async () => {
     const mock = mockFetch({
@@ -93,10 +95,13 @@ describe("WorkspacesAdmin", () => {
     fireEvent.click(within(form).getByLabelText("Ergebnisse"));
     fireEvent.click(within(form).getByLabelText("nur Admin"));
     fireEvent.click(within(form).getByLabelText("Alle Werkzeuggruppen"));
-    fireEvent.click(within(form).getByLabelText("Dokumente"));
-    fireEvent.click(within(form).getByLabelText("E-Mail-Entwürfe"));
+    // only groups that have tools stand there, and all of them
+    expect(within(form).queryByLabelText("Dokumente")).toBeNull();
+    expect(within(form).queryByLabelText("Akkordblätter (PDF)")).toBeNull();
+    fireEvent.click(within(form).getByLabelText("Sheets"));
+    fireEvent.click(within(form).getByLabelText("Akten"));
     fireEvent.change(within(form).getByLabelText("Internet"), { target: { value: "off" } });
-    fireEvent.change(within(form).getByLabelText("Modell"), { target: { value: "deep" } });
+    expect(within(form).queryByLabelText("Modell")).toBeNull();
     fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(sent(mock, "PUT", "/api/ui/templates/office")).toBeDefined());
     expect(sent(mock, "PUT", "/api/ui/templates/office")?.body).toEqual({
@@ -105,7 +110,7 @@ describe("WorkspacesAdmin", () => {
       position: 50,
       modules: ["page.chat", "page.library"],
       requires_role: "admin",
-      agent: { tool_scope: { groups: ["docs", "mail"], internet: false, memory: null }, model_role: "deep" },
+      agent: { tool_scope: { groups: ["project", "sheets"], internet: false, memory: null } },
     });
     expect(await screen.findByText("Gespeichert.")).toBeTruthy();
     expect(screen.queryByRole("form", { name: "Neue Anwendung" })).toBeNull();
@@ -198,6 +203,138 @@ describe("WorkspacesAdmin", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(sent(mock, "PUT", "/api/ui/profiles/guest")).toBeDefined());
     expect(sent(mock, "PUT", "/api/ui/profiles/guest")?.body).toMatchObject({ grants: [{ kind: "tool", key: "shell", effect: "deny" }] });
+  });
+
+  it("keeps the tool groups of an application the form does not offer", async () => {
+    const room = tpl("room", { agent: { ...AGENT, tool_scope: { ...AGENT.tool_scope, groups: ["docker", "docs", "newer"] } } });
+    const mock = setup({ "GET /api/ui/templates": { templates: [room] }, "PUT /api/ui/templates/room": room });
+    const row = (await screen.findByText("Room")).closest("tr") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Bearbeiten" }));
+    fireEvent.click(within(screen.getByRole("form")).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(sent(mock, "PUT", "/api/ui/templates/room")).toBeDefined());
+    const body = sent(mock, "PUT", "/api/ui/templates/room")?.body as { agent: { tool_scope: { groups: string[] } } };
+    expect(body.agent.tool_scope.groups).toEqual(["docker", "docs", "newer"]);
+  });
+
+  it("asks before a new application replaces one with the same key", async () => {
+    const mock = setup({ "PUT /api/ui/templates/room": tpl("room") });
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(await screen.findByRole("button", { name: "Neue Anwendung" }));
+    const form = screen.getByRole("form", { name: "Neue Anwendung" });
+    fireEvent.change(within(form).getByLabelText("Schlüssel"), { target: { value: "room" } });
+    fireEvent.change(within(form).getByLabelText("Anwendung"), { target: { value: "Zimmer" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringContaining("room")));
+    expect(sent(mock, "PUT", "/api/ui/templates/room")).toBeUndefined();
+    expect((within(form).getByLabelText("Anwendung") as HTMLInputElement).value).toBe("Zimmer");
+    ask.mockReturnValue(true);
+    fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(sent(mock, "PUT", "/api/ui/templates/room")).toBeDefined());
+  });
+
+  it("asks before a new profile replaces one with the same name", async () => {
+    const mock = setup({ "PUT /api/ui/profiles/family": PROFILES[2] });
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(await screen.findByRole("button", { name: "Neues Profil" }));
+    const form = screen.getByRole("form", { name: "Neues Profil" });
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "family" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringContaining("family")));
+    expect(sent(mock, "PUT", "/api/ui/profiles/family")).toBeUndefined();
+  });
+
+  it("knows the name of a profile also when it is typed with more spaces, as the hub stores it", async () => {
+    const mock = setup({ "GET /api/ui/profiles": { profiles: [{ ...PROFILES[1]!, name: "our guests" }] } });
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await screen.findByText("our guests", { selector: "strong" });
+    fireEvent.click(screen.getByRole("button", { name: "Neues Profil" }));
+    const form = screen.getByRole("form", { name: "Neues Profil" });
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: " our   guests" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringContaining("our guests")));
+    expect(mock.calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("shows the profile whose Edit was pressed, also while another form is open, and asks before typed text goes", async () => {
+    setup();
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const edit = (name: string) =>
+      fireEvent.click(
+        within(screen.getByText(name, { selector: "strong" }).closest("li") as HTMLElement).getByRole("button", { name: "Bearbeiten" }),
+      );
+    const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+    await screen.findByText("family", { selector: "strong" });
+    edit("default");
+    edit("family");
+    await waitFor(() => expect(field("Name").value).toBe("family"));
+    expect(field("Das Profil für Personen ohne eigenes").checked).toBe(false);
+    expect(ask).not.toHaveBeenCalled();
+
+    fireEvent.change(field("Beschreibung"), { target: { value: "Us" } });
+    edit("default");
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(field("Beschreibung").value).toBe("Us");
+    ask.mockReturnValue(true);
+    edit("default");
+    await waitFor(() => expect(field("Name").value).toBe("default"));
+  });
+
+  it("shows the application whose Edit was pressed, also while the form of a new one is open", async () => {
+    setup({ "GET /api/ui/templates": { templates: [tpl("room"), tpl("cellar")] } });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await screen.findByText("Cellar");
+    fireEvent.click(screen.getByRole("button", { name: "Neue Anwendung" }));
+    fireEvent.change(screen.getByLabelText("Schlüssel"), { target: { value: "room" } });
+    const row = screen.getByText("Cellar").closest("tr") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Bearbeiten" }));
+    await waitFor(() => expect((screen.getByLabelText("Schlüssel") as HTMLInputElement).value).toBe("cellar"));
+  });
+
+  it("asks before it deletes a profile", async () => {
+    const mock = setup({ "DELETE /api/ui/profiles/family": new Response(null, { status: 204 }) });
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const family = (await screen.findByText("family", { selector: "strong" })).closest("li") as HTMLElement;
+    fireEvent.click(within(family).getByRole("button", { name: "Löschen" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(sent(mock, "DELETE", "/api/ui/profiles/family")).toBeUndefined();
+    ask.mockReturnValue(true);
+    fireEvent.click(within(family).getByRole("button", { name: "Löschen" }));
+    await waitFor(() => expect(sent(mock, "DELETE", "/api/ui/profiles/family")).toBeDefined());
+  });
+
+  it("shows what a profile is for, and offers no tick to take from the default one", async () => {
+    setup();
+    const family = (await screen.findByText("family", { selector: "strong" })).closest("li") as HTMLElement;
+    expect(family.textContent).toContain("The family");
+    const first = screen.getByText("default", { selector: "strong" }).closest("li") as HTMLElement;
+    fireEvent.click(within(first).getByRole("button", { name: "Bearbeiten" }));
+    const tick = screen.getByLabelText("Das Profil für Personen ohne eigenes") as HTMLInputElement;
+    expect(tick.checked).toBe(true);
+    expect(tick.disabled).toBe(true);
+    expect(tick.getAttribute("aria-describedby")).toBeTruthy();
+    expect(screen.getByText(/bei einem anderen Profil/)).toBeTruthy();
+  });
+
+  it("takes away every tool group the hub has and keeps lines the form does not know", async () => {
+    const guest: UiProfileView = {
+      ...PROFILES[1]!,
+      grants: [{ kind: "tool", key: "newer", effect: "deny" }, { kind: "tool", key: "wiki", effect: "deny" }],
+    };
+    const mock = setup({ "GET /api/ui/profiles": { profiles: [guest] }, "PUT /api/ui/profiles/guest": guest });
+    const item = (await screen.findByText("guest", { selector: "strong" })).closest("li") as HTMLElement;
+    fireEvent.click(within(item).getByRole("button", { name: "Bearbeiten" }));
+    const form = screen.getByRole("form", { name: "Profil bearbeiten" });
+    expect((within(form).getByLabelText("Wegnehmen: Handbuch") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(form).getByLabelText("Wegnehmen: Sheets"));
+    fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(sent(mock, "PUT", "/api/ui/profiles/guest")).toBeDefined());
+    expect(sent(mock, "PUT", "/api/ui/profiles/guest")?.body).toMatchObject({
+      grants: [
+        { kind: "tool", key: "wiki", effect: "deny" },
+        { kind: "tool", key: "sheets", effect: "deny" },
+        { kind: "tool", key: "newer", effect: "deny" },
+      ],
+    });
   });
 
   it("does not delete the built-in or the default profile", async () => {

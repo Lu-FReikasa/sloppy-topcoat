@@ -1622,8 +1622,15 @@
     "none": "Noch keine Quelle.",
     "counts": "{{files}} Dateien, {{chunks}} Abschnitte",
     "embedded": "{{embedded}} von {{chunks}} Abschnitten mit Vektor",
-    "kept": "Ausgelassen: {{excluded}} Einträge durch die Ausschlussliste, {{blocked}} Abschnitte durch den Geheimnisfilter.",
+    "keptExcluded": "Ausschlussliste: {{count}} Einträge ausgelassen.",
+    "keptExcluded_one": "Ausschlussliste: {{count}} Eintrag ausgelassen.",
+    "keptBlocked": "Geheimnisfilter: {{count}} Abschnitte ausgelassen.",
+    "keptBlocked_one": "Geheimnisfilter: {{count}} Abschnitt ausgelassen.",
     "showBlocked": "Welche Dateien?",
+    "showFiles": "Dateien zeigen",
+    "hideFiles": "Dateien ausblenden",
+    "removeFile": "{{file}} entfernen",
+    "confirmRemoveFile": "{{file}} aus {{name}} entfernen? Der Text ist endgültig weg.",
     "status": {
       "new": "wartet",
       "indexing": "indexiert …",
@@ -1638,6 +1645,8 @@
     "reindex": "Neu indexieren",
     "delete": "Entfernen",
     "confirmDelete": "Quelle {{name}} und ihren Index entfernen? Die Dateien bleiben, wo sie sind.",
+    "confirmDeleteUpload": "Quelle {{name}} entfernen? Der hochgeladene Text ist endgültig weg.",
+    "confirmDeleteAutomatic": "Quelle {{name}} entfernen? Der Hub füllt sie selbst: Solange es Berichte gibt, kommt sie wieder.",
     "add": "Quelle hinzufügen",
     "addHint": "Der Ordner muss auf dem Tool-Node freigegeben sein (tools.docs_roots in dessen Konfiguration). Pfad leer lassen, wenn der Node nur einen Ordner freigibt.",
     "name": "Name",
@@ -1650,6 +1659,7 @@
     "uploadFiles": "Dateien",
     "uploadButton": "Hochladen",
     "uploadAdd": "Dateien hinzufügen",
+    "automatic": "Schreibt der Hub selbst ({{count}} Dateien)",
     "uploaded": "Von Hand ({{count}} Dateien)",
     "uploadFailed": "{{file}}: {{message}}",
     "exclude": "Wird nie gelesen (passende Datei- oder Ordnernamen, ohne Groß-/Kleinschreibung): {{list}}"
@@ -1773,7 +1783,8 @@
       "lang": {
         "en": "Englisch",
         "de": "Deutsch"
-      }
+      },
+      "takeOver": "Version {{version}} ins Formular übernehmen"
     },
     "recent": {
       "heading": "Zuletzt besprochen",
@@ -2742,13 +2753,10 @@
       "allGroups": "Alle Werkzeuggruppen",
       "internet": "Internet",
       "memory": "Gedächtnis",
-      "modelRole": "Modell",
       "useDefault": "wie die Person es eingestellt hat",
       "on": "an",
       "off": "aus",
       "incognito": "inkognito (keine Notizen)",
-      "fast": "schnell",
-      "deep": "gründlich",
       "save": "Speichern",
       "cancel": "Abbrechen",
       "builtin": "eingebaut",
@@ -2757,11 +2765,16 @@
       "delete": "Löschen",
       "copyAs": "Kopie von {{key}} als",
       "confirmDelete": "Die Anwendung {{key}} löschen?",
+      "confirmReplace": "Die Anwendung {{key}} gibt es schon. Überschreiben?",
+      "confirmReplaceProfile": "Das Profil {{name}} gibt es schon. Überschreiben?",
+      "confirmDiscard": "Die nicht gespeicherten Änderungen im offenen Formular verwerfen?",
+      "confirmDeleteProfile": "Das Profil {{name}} löschen? Wer es hat, bekommt das Standardprofil.",
       "done": "Erledigt.",
       "saved": "Gespeichert.",
       "profileName": "Name",
       "description": "Beschreibung",
       "defaultProfile": "Das Profil für Personen ohne eigenes",
+      "defaultProfileFixed": "Zum Ändern setzt du das Häkchen bei einem anderen Profil.",
       "workspaceRights": "Anwendungen",
       "toolRights": "Werkzeuggruppen",
       "notOffered": "nicht angeboten",
@@ -2776,12 +2789,6 @@
       "confirmEndSessions": "Alle Anmeldungen von {{name}} beenden? Die Browser sind sofort abgemeldet; bei der nächsten Anmeldung wird die Rolle neu gelesen. API-Schlüssel bleiben.",
       "endSessionsConfirm": "Anmeldungen beenden",
       "sessionsEnded": "Anmeldungen von {{name}} beendet."
-    },
-    "group": {
-      "docs": "Dokumente",
-      "mail": "E-Mail-Entwürfe",
-      "image": "Bildbearbeitung",
-      "chords": "Akkordblätter (PDF)"
     }
   },
   "inbox": {
@@ -3852,6 +3859,7 @@
     "remove": "Entfernen",
     "cancel": "Abbrechen",
     "confirmRemove": "Das Plug-in {{key}} mit allen Versionen entfernen?",
+    "confirmRollBack": "Version {{version}} von {{key}} für alle in Kraft setzen?",
     "removed": "{{key}} entfernt.",
     "enabledNote": "{{key}} ist an.",
     "disabledNote": "{{key}} ist aus.",
@@ -3944,7 +3952,7 @@
     "preview": "Vorschau",
     "previewEnd": "Vorschau beenden",
     "create": "Theme anlegen",
-    "saved": "\"{{name}}\" ist abgelegt. Du kannst es unter Look auswählen."
+    "saved": "\"{{name}}\" ist abgelegt. Du kannst es unter Aussehen auswählen."
   },
   "themes": {
     "heading": "Themes",
@@ -3957,6 +3965,8 @@
     "new": "Neues Theme",
     "copyName": "{{name}} (Kopie)",
     "confirmDelete": "Das Theme {{key}} löschen? Wer es gewählt hatte, sieht danach das Terminal.",
+    "confirmReplace": "Das Theme {{key}} gibt es schon. Überschreiben?",
+    "confirmDiscard": "Die nicht gespeicherten Änderungen an {{name}} verwerfen?",
     "newHeading": "Neues Theme",
     "editHeading": "{{name}} ändern",
     "key": "Schlüssel",
@@ -3982,9 +3992,9 @@
     },
     "barItems": "Was die Taskleiste enthält",
     "items": {
-      "start": "Startknopf (Palette)",
+      "start": "Startknopf (Startseite)",
       "programs": "Anwendungen",
-      "clock": "Uhr (UTC)",
+      "clock": "Uhr",
       "status": "Verbindung",
       "me": "Menü der Person"
     },
@@ -4727,9 +4737,10 @@
     "notApplied": "Nicht übernommen, das Theme wäre kaputt: {{list}}",
     "noReply": "(keine Antwort)",
     "savedIteration": "„{{name}}“ ist gespeichert und als Iteration {{n}} ({{number}}) abgelegt.",
-    "saved": "„{{name}}“ ist gespeichert; du wählst es unter „Look“.",
+    "saved": "„{{name}}“ ist gespeichert; du wählst es unter „Aussehen“.",
     "control": "Regler",
     "name": "Name des Themes",
+    "newName": "Neues Theme",
     "forTask": "für {{number}} {{title}}",
     "live": "Live auf dem Desktop",
     "undo": "Zurück",
@@ -4751,7 +4762,6 @@
       "close": "Schließen",
       "overlay": "Overlay"
     },
-    "likeOpen": "wie Öffnen",
     "ms": "Dauer: {{ms}} ms",
     "play": {
       "open": "Öffnen abspielen",
@@ -4760,6 +4770,7 @@
     },
     "shape": "Basis, Anordnung, Taskleiste",
     "base": "Basis",
+    "baseNone": "keine",
     "layout": "Anordnung",
     "bar": "Taskleiste",
     "findings": "Befunde des Hubs",

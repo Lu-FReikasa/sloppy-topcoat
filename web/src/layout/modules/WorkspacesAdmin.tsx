@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../../api/client";
+import { askConfirm } from "../../components/askConfirm";
 import { type UiBootstrap, type UiProfileView, type UiTemplateView, type UiUserView } from "../types";
 import { ProfileEditor } from "./admin/ProfileEditor";
 import { TemplateEditor } from "./admin/TemplateEditor";
@@ -18,6 +19,9 @@ interface Props {
 function describe(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
+
+/** A profile name as the hub stores it: one space between words. */
+const oneSpaced = (name: string): string => name.trim().split(/\s+/).join(" ");
 
 /** Workspaces, profiles and who has which, for the admin. A change reaches open pages at once. */
 export function WorkspacesAdmin({ api, boot, part }: Props) {
@@ -71,6 +75,38 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
     [load],
   );
 
+  // whether something was typed in the open form of an application / a profile
+  const typed = useRef({ app: false, profile: false });
+  /** Open a form for another object; asks first when that drops what was typed in the open one. */
+  const openApp = async (w: UiTemplateView | "new") => {
+    if (editing && editing !== "new" && w !== "new" && editing.key === w.key) return; // open already
+    if (editing && typed.current.app && !(await askConfirm(t("layout.admin.confirmDiscard")))) return;
+    typed.current.app = false;
+    setEditing(w);
+  };
+  const openProfile = async (p: UiProfileView | "new") => {
+    if (editingProfile && editingProfile !== "new" && p !== "new" && editingProfile.name === p.name) return;
+    if (editingProfile && typed.current.profile && !(await askConfirm(t("layout.admin.confirmDiscard")))) return;
+    typed.current.profile = false;
+    setEditingProfile(p);
+  };
+
+  /** Save the form of an application. A new one with the key of another would replace that one. */
+  const saveTemplate = async (key: string, body: Parameters<ApiClient["putUiTemplate"]>[1]) => {
+    const taken = editing === "new" && templates.some((w) => w.key === key);
+    if (taken && !(await askConfirm(t("layout.admin.confirmReplace", { key })))) return;
+    if (await run(() => api.putUiTemplate(key, body), t("layout.admin.saved"))) setEditing(null);
+  };
+  const saveProfile = async (name: string, body: Parameters<ApiClient["putUiProfile"]>[1]) => {
+    const taken = editingProfile === "new" && profiles.some((p) => p.name === oneSpaced(name));
+    if (taken && !(await askConfirm(t("layout.admin.confirmReplaceProfile", { name: oneSpaced(name) })))) return;
+    if (await run(() => api.putUiProfile(name, body), t("layout.admin.saved"))) setEditingProfile(null);
+  };
+  const deleteProfile = async (name: string) => {
+    if (!(await askConfirm(t("layout.admin.confirmDeleteProfile", { name })))) return;
+    await run(() => api.deleteUiProfile(name), t("layout.admin.done"));
+  };
+
   const title = (w: UiTemplateView) => programTitle(w, t);
   const moduleChoices = useMemo(
     () =>
@@ -122,7 +158,7 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
                   <div className="actions">
                     {/* a built-in one can only be copied */}
                     {!w.builtin && (
-                      <button type="button" disabled={busy} onClick={() => setEditing(w)}>
+                      <button type="button" disabled={busy} onClick={() => void openApp(w)}>
                         {t("layout.admin.edit")}
                       </button>
                     )}
@@ -177,16 +213,19 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
         </p>
       )}
       {editing ? (
-        <TemplateEditor
-          template={editing === "new" ? null : editing}
-          modules={moduleChoices}
-          busy={busy}
-          onSave={(key, body) => void run(() => api.putUiTemplate(key, body), t("layout.admin.saved")).then((ok) => ok && setEditing(null))}
-          onCancel={() => setEditing(null)}
-        />
+        <div onChange={() => (typed.current.app = true)}>
+          <TemplateEditor
+            key={editing === "new" ? "" : editing.key}
+            template={editing === "new" ? null : editing}
+            modules={moduleChoices}
+            busy={busy}
+            onSave={(key, body) => void saveTemplate(key, body)}
+            onCancel={() => setEditing(null)}
+          />
+        </div>
       ) : (
         <p>
-          <button type="button" onClick={() => setEditing("new")}>
+          <button type="button" onClick={() => void openApp("new")}>
             {t("layout.admin.newWorkspace")}
           </button>
         </p>
@@ -198,15 +237,16 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
           <li key={p.name}>
             <strong>{p.name}</strong>
             {p.default && <span className="badge"> {t("layout.admin.default")}</span>}
-            <span className="muted"> {t("layout.admin.grants", { count: p.grants.length })}</span>{" "}
-            <button type="button" disabled={busy} onClick={() => setEditingProfile(p)}>
+            <span className="muted"> {t("layout.admin.grants", { count: p.grants.length })}</span>
+            {p.description && <span className="muted"> · {p.description}</span>}{" "}
+            <button type="button" disabled={busy} onClick={() => void openProfile(p)}>
               {t("layout.admin.edit")}
             </button>{" "}
             {!p.builtin && (
               <button
                 type="button"
                 disabled={busy || p.default}
-                onClick={() => void run(() => api.deleteUiProfile(p.name), t("layout.admin.done"))}
+                onClick={() => void deleteProfile(p.name)}
               >
                 {t("layout.admin.delete")}
               </button>
@@ -215,16 +255,19 @@ export function WorkspacesAdmin({ api, boot, part }: Props) {
         ))}
       </ul>
       {editingProfile ? (
-        <ProfileEditor
-          profile={editingProfile === "new" ? null : editingProfile}
-          workspaces={workspaceChoices}
-          busy={busy}
-          onSave={(name, body) => void run(() => api.putUiProfile(name, body), t("layout.admin.saved")).then((ok) => ok && setEditingProfile(null))}
-          onCancel={() => setEditingProfile(null)}
-        />
+        <div onChange={() => (typed.current.profile = true)}>
+          <ProfileEditor
+            key={editingProfile === "new" ? "" : editingProfile.name}
+            profile={editingProfile === "new" ? null : editingProfile}
+            workspaces={workspaceChoices}
+            busy={busy}
+            onSave={(name, body) => void saveProfile(name, body)}
+            onCancel={() => setEditingProfile(null)}
+          />
+        </div>
       ) : (
         <p>
-          <button type="button" onClick={() => setEditingProfile("new")}>
+          <button type="button" onClick={() => void openProfile("new")}>
             {t("layout.admin.newProfile")}
           </button>
         </p>

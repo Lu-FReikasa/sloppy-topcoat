@@ -147,6 +147,10 @@ describe("PluginsPage", () => {
     await waitFor(() => expect(diff.querySelector(".plugin-diff-add")?.textContent).toContain('"1.1.0"'));
     expect(diff.querySelector(".plugin-diff-del")?.textContent).toContain('"1.0.0"');
 
+    const ask = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.click(within(older).getByRole("button", { name: "Hierauf zurückrollen" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringContaining("1.0.0")));
+    expect(mock.calls.some((c) => c.url === "/api/plugins/board/rollback")).toBe(false);
     fireEvent.click(within(older).getByRole("button", { name: "Hierauf zurückrollen" }));
     await waitFor(() =>
       expect(mock.calls.find((c) => c.url === "/api/plugins/board/rollback")?.body).toEqual({ version: "1.0.0" }),
