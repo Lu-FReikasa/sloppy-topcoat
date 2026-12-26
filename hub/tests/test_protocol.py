@@ -97,6 +97,7 @@ def test_default_config_is_valid(os_name: str) -> None:
         "node.update",
         "models.send",
         "models.receive",
+        "models.cancel_transfer",
     ]
     assert cfg["idle_ttl_seconds"] == 1800
     assert cfg["fill_idle_ttl_seconds"] == 300  # D135: a fill load goes sooner

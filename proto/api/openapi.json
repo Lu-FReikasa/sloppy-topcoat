@@ -626,6 +626,13 @@
       "title": "Channel Keys",
       "type": "array"
      },
+     "house_rows": {
+      "items": {
+       "type": "string"
+      },
+      "title": "House Rows",
+      "type": "array"
+     },
      "keys": {
       "items": {
        "type": "string"
@@ -669,7 +676,8 @@
      "channel_keys",
      "priorities",
      "rows",
-     "preview"
+     "preview",
+     "house_rows"
     ],
     "title": "ApplicationTable",
     "type": "object"
@@ -4973,6 +4981,13 @@
       "title": "Household",
       "type": "array"
      },
+     "household_removed": {
+      "items": {
+       "$ref": "#/components/schemas/MemoryItemOut"
+      },
+      "title": "Household Removed",
+      "type": "array"
+     },
      "preview": {
       "title": "Preview",
       "type": "string"
@@ -4998,6 +5013,13 @@
       "title": "Recent",
       "type": "array"
      },
+     "removed": {
+      "items": {
+       "$ref": "#/components/schemas/MemoryItemOut"
+      },
+      "title": "Removed",
+      "type": "array"
+     },
      "rules": {
       "items": {
        "$ref": "#/components/schemas/CoreNote"
@@ -5018,6 +5040,8 @@
      "rules",
      "profile",
      "household",
+     "removed",
+     "household_removed",
      "system",
      "recent",
      "proposals",
@@ -6981,6 +7005,18 @@
        }
       ],
       "title": "Identifier"
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
      },
      "start_at": {
       "anyOf": [
@@ -11949,6 +11985,10 @@
       "title": "Kinds",
       "type": "object"
      },
+     "purgeable": {
+      "title": "Purgeable",
+      "type": "integer"
+     },
      "questions": {
       "items": {
        "$ref": "#/components/schemas/MemoryQuestionOut"
@@ -11975,6 +12015,7 @@
      "items",
      "applications",
      "counts",
+     "purgeable",
      "blocked",
      "enabled",
      "embedder",
@@ -13008,6 +13049,13 @@
       "title": "Grants",
       "type": "array"
      },
+     "named_only": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Named Only",
+      "type": "array"
+     },
      "node": {
       "$ref": "#/components/schemas/CapabilityNode"
      },
@@ -13032,6 +13080,7 @@
      "offered",
      "enabled",
      "usable",
+     "named_only",
      "grants"
     ],
     "title": "NodeCapabilities",
@@ -17208,6 +17257,17 @@
       "title": "Kinds",
       "type": "array"
      },
+     "kinds_found": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Kinds Found",
+      "type": "array"
+     },
+     "kinds_found_source": {
+      "title": "Kinds Found Source",
+      "type": "string"
+     },
      "kinds_source": {
       "title": "Kinds Source",
       "type": "string"
@@ -17264,6 +17324,8 @@
      "kinds",
      "tags",
      "kinds_source",
+     "kinds_found",
+     "kinds_found_source",
      "capabilities",
      "profile",
      "size_mb",
@@ -21902,6 +21964,13 @@
       "title": "Connected",
       "type": "boolean"
      },
+     "families": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Families",
+      "type": "array"
+     },
      "id": {
       "title": "Id",
       "type": "string"
@@ -21940,7 +22009,8 @@
      "connected",
      "kind",
      "loaded",
-     "models"
+     "models",
+     "families"
     ],
     "title": "SchedulingNode",
     "type": "object"
@@ -32297,7 +32367,7 @@
   },
   "/api/chat/tools": {
    "get": {
-    "description": "What the user could let the assistant use in a conversation: the nodes and tool groups of\nthe capabilities they may run (their grants, D20) — the choice never goes beyond this. With\n``application``: only what that application allows (its ceiling, app_scope.py).",
+    "description": "What the user could let the assistant use in a conversation: the nodes and tool groups of\nthe capabilities they may run (their grants, D20) — the choice never goes beyond this. With\n``application``: only what that application allows (its ceiling, app_scope.py); without one:\nwhat the person's profile leaves.",
     "operationId": "chat_tools_overview_api_chat_tools_get",
     "parameters": [
      {
@@ -33721,6 +33791,45 @@
     },
     "summary": "Delete Household Item"
    },
+   "get": {
+    "description": "One household entry with its history: readable by everybody like the entry itself, a\nremoved one by an admin only.",
+    "operationId": "household_item_api_core_household_items__item_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "item_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Item Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MemoryItemWithVersions"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Household Item"
+   },
    "patch": {
     "operationId": "update_household_item_api_core_household_items__item_id__patch",
     "parameters": [
@@ -33768,6 +33877,81 @@
      }
     },
     "summary": "Update Household Item"
+   }
+  },
+  "/api/core/household/items/{item_id}/purge": {
+   "post": {
+    "description": "Remove a removed household entry for good, with its history (an admin).",
+    "operationId": "purge_household_item_api_core_household_items__item_id__purge_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "item_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Item Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Purge Household Item"
+   }
+  },
+  "/api/core/household/items/{item_id}/restore": {
+   "post": {
+    "description": "Bring a removed household entry back (an admin).",
+    "operationId": "restore_household_item_api_core_household_items__item_id__restore_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "item_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Item Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MemoryItemOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Restore Household Item"
    }
   },
   "/api/core/items": {
@@ -33896,6 +34080,40 @@
      }
     },
     "summary": "Update Item"
+   }
+  },
+  "/api/core/items/{item_id}/purge": {
+   "post": {
+    "description": "Remove a removed rule or style for good, with its history (never the ones the hub writes\nitself: the language and the form of address).",
+    "operationId": "purge_item_api_core_items__item_id__purge_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "item_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Item Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Purge Item"
    }
   },
   "/api/core/proposals": {
@@ -37350,8 +37568,28 @@
   },
   "/api/memory/forget-all": {
    "post": {
-    "description": "Soft-delete everything (each note keeps its history and can be restored).",
+    "description": "Soft-delete everything, or everything one application noted (each note keeps its history\nand can be restored).",
     "operationId": "forget_all_api_memory_forget_all_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "application",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "pattern": "^[a-z0-9][a-z0-9-]*$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Application"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -37362,6 +37600,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "summary": "Forget All"
@@ -37369,8 +37617,28 @@
   },
   "/api/memory/purge-deleted": {
    "post": {
-    "description": "Permanently remove the notes that were deleted (history included).",
+    "description": "Permanently remove the notes that were deleted (history included), of all applications or\nof one. Removed rules and styles are not among them (``/api/core/items/{id}/purge``).",
     "operationId": "purge_deleted_api_memory_purge_deleted_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "application",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "pattern": "^[a-z0-9][a-z0-9-]*$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Application"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -37381,6 +37649,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "summary": "Purge Deleted"
@@ -46150,7 +46428,7 @@
   },
   "/api/scheduling": {
    "delete": {
-    "description": "Back to the environment's order and background nodes, nothing kept free, no pause.",
+    "description": "Back to the environment's order and background nodes, nothing kept free, no pause. The nodes\nno longer keep their former house models loaded.",
     "operationId": "reset_scheduling_api_scheduling_delete",
     "responses": {
      "200": {

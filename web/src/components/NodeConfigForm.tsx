@@ -46,6 +46,13 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
     setForm((current) => (current ? { ...current, ...patch } : current));
   }
 
+  /** After a save, here or in the expert view: the open form would hold the values from before. */
+  function close(next: Record<string, unknown>) {
+    setSaved(restartNeeded(config, next) ? t("nodeConfig.savedRestart") : t("config.saved"));
+    setForm(null);
+    onSaved();
+  }
+
   async function save() {
     if (!form) return;
     const problems = formProblems(form);
@@ -58,9 +65,7 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
     setError(null);
     try {
       await api.putNodeConfig(nodeId, next);
-      setSaved(restartNeeded(config, next) ? t("nodeConfig.savedRestart") : t("config.saved"));
-      setForm(null);
-      onSaved();
+      close(next);
     } catch (err) {
       if (err instanceof UnauthorizedError) return;
       if (err instanceof ApiError && err.code === "invalid_config") {
@@ -95,6 +100,9 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
     );
   }
 
+  const stored = applyForm(config ?? {}, formFromConfig(config));
+  const unsaved = JSON.stringify(applyForm(config ?? {}, form)) !== JSON.stringify(stored);
+
   return (
     <div className="node-config-form">
       <div className="dialog-actions">
@@ -107,7 +115,10 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
       </div>
 
       {expert ? (
-        <ConfigEditor api={api} nodeId={nodeId} config={config} onSaved={onSaved} />
+        <>
+          {unsaved && <p className="muted small">{t("nodeConfig.expertDrops")}</p>}
+          <ConfigEditor api={api} nodeId={nodeId} config={config} onSaved={close} />
+        </>
       ) : (
         <>
           <Section title={t("nodeConfig.section.runtime")}>

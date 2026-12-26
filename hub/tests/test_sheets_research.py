@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
+from tests.users import make_user
 from topcoat_hub import web_access
 from topcoat_hub.models import DEV_ADMIN_ID, Report, SheetRow
 from topcoat_hub.sheets import plaintext, research, sources
@@ -271,6 +272,32 @@ def test_the_api_needs_a_node_that_reads_markup(client: TestClient) -> None:
     missing = client.get(f"/api/sheets/research/{uuid.uuid4()}", headers=AUTH)
     assert missing.status_code == 404
     assert client.post("/api/sheets/research", headers=AUTH, json={"song": ""}).status_code == 422
+
+
+def test_the_research_follows_the_profile(client: TestClient, clean_db: str, monkeypatch) -> None:
+    _, headers = make_user(clean_db, "user-b")
+    service: SheetResearchService = client.app.state.sheet_research
+
+    async def web_node(_caller: Any) -> uuid.UUID:
+        return uuid.uuid4()
+
+    async def run(*_: Any) -> None:
+        return None
+
+    monkeypatch.setattr(service, "web_node", web_node)
+    monkeypatch.setattr(service, "_run", run)
+
+    def start(*denied: str) -> int:
+        lines = [{"kind": "tool", "key": k, "effect": "deny"} for k in denied]
+        r = client.put(
+            "/api/ui/profiles/default", headers=AUTH, json={"default": True, "grants": lines}
+        )
+        assert r.status_code == 200, r.text
+        body = {"song": "Example Song"}
+        return client.post("/api/sheets/research", headers=headers, json=body).status_code
+
+    assert start() == 202
+    assert start("web") == 409
 
 
 def test_reads_markup() -> None:

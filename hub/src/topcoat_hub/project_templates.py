@@ -17,6 +17,11 @@ read the screen (``screen_reads.projects_marked``) keeps ``screen_read``; a proj
 it says so in its ``project.from_template`` line (``screen_read: true``), and the screen-read
 rules count that project as marked from its start.
 
+Confidential (D138): the document remembers the switch of the project it was saved from. A project
+created from it, and a copy of a project, start with the same switch; its ``project.from_template``
+line says so (``confidential: true``) and the person can change it afterwards. Only the project
+itself counts: the switch of the Ablage it lies in is not passed on.
+
 Known limit: a date is kept as a number of seconds after the anchor, so a copy that crosses a
 daylight-saving change shows the same instants, not the same wall-clock hours.
 """
@@ -148,7 +153,11 @@ async def build_content(
     relations.sort(key=lambda r: (r["node"], r["other"], r["kind"]))
     return {
         "version": VERSION,
-        "project": {"description": project.description, "color": project.color},
+        "project": {
+            "description": project.description,
+            "color": project.color,
+            "confidential": project.confidential,
+        },
         "has_dates": anchor is not None,
         "labels": [
             {"title": t, "color": label.color, "description": label.description}
@@ -315,8 +324,10 @@ class TemplateStore:
         title: str,
         start_at: datetime | None = None,
         identifier: str | None = None,
+        parent_id: uuid.UUID | None = None,
     ) -> uuid.UUID:
-        """A new project from a template, in one transaction; returns the id of the project."""
+        """A new project from a template, in one transaction; returns the id of the project.
+        ``parent_id``: the Ablage it goes into; without one it is an Ablage itself."""
         _check_start(start_at)
         async with self._sessionmaker() as db:
             row = await _get(db, user_id, template_id)
@@ -327,6 +338,7 @@ class TemplateStore:
                     "template": row.name,
                     **({"screen_read": True} if row.screen_read else {}),
                 },
+                parent_id=parent_id,
             )  # fmt: skip
             await db.commit()
             return project.id
@@ -363,6 +375,7 @@ class TemplateStore:
         start_at: datetime | None,
         identifier: str | None,
         origin: dict[str, Any],
+        parent_id: uuid.UUID | None = None,
     ) -> Project:
         ops = operations_of(content, start_at)
         store = ProjectStore(_SharedMaker(_Shared(db)), self.actor, self.default_zone)  # type: ignore[arg-type]
@@ -372,7 +385,12 @@ class TemplateStore:
             description=content["project"]["description"],
             color=content["project"]["color"],
             identifier=identifier,
+            parent_id=parent_id,
         )
+        # a template saved before the switch was kept has no such key
+        project.confidential = content["project"].get("confidential", False)
+        if project.confidential:
+            origin = {**origin, "confidential": True}
         try:
             await run_operations(
                 db, user_id, project.id, ops, set(range(len(ops))), self.actor, self.default_zone

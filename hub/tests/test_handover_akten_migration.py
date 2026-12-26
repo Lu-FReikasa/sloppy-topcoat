@@ -17,7 +17,7 @@ def test_the_named_akte_moves_to_the_hand_over(migrated_db: str) -> None:
     named = {uuid.uuid4(): state for state in (None, False, True)}
     unnamed = uuid.uuid4()
     ids = {"i": [*named, unnamed]}
-    command.downgrade(cfg, "dw01_dev_worktrees")
+    command.downgrade(cfg, "tc01_transfer_cancel")
     try:
         with engine.begin() as conn:
             for akte, confidential in named.items():
@@ -57,7 +57,7 @@ def test_the_named_akte_moves_to_the_hand_over(migrated_db: str) -> None:
             a: [{"message": 7, "project": str(a), "confidential": state is not False}]
             for a, state in named.items()
         }
-        command.downgrade(cfg, "dw01_dev_worktrees")
+        command.downgrade(cfg, "tc01_transfer_cancel")
     finally:
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM inbox_items WHERE id = ANY(:i)"), ids)

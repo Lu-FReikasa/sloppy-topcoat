@@ -49,9 +49,6 @@ describe("PressureSettings", () => {
     fireEvent.change(field("Wieder laden nur bis zu dieser GPU-Last anderer Programme (%)"), {
       target: { value: "12.5" },
     });
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Auch wieder laden, während eine Spiele-Regel greift" }),
-    );
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     const body = mock.calls[0]?.body as Record<string, unknown>;
@@ -60,9 +57,36 @@ describe("PressureSettings", () => {
       ...PRESSURE_DEFAULTS,
       unload_below_free_mb: 2048,
       reload_max_foreign_gpu_util: 12.5,
-      reload_while_rule_matches: true,
     });
     expect(screen.getByRole("status").textContent).toMatch(/gespeichert/);
+  });
+
+  it("keeps what the form does not show", async () => {
+    const byHand = { reload_by: "node", reload_while_rule_matches: true };
+    const { mock, onSaved } = setup({ ...CONFIG, pressure: { ...PRESSURE_DEFAULTS, ...byHand } });
+    fireEvent.click(screen.getByRole("button", { name: "Einstellungen ändern" }));
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect((mock.calls[0]?.body as { pressure: unknown }).pressure).toEqual({ ...PRESSURE_DEFAULTS, ...byHand });
+  });
+
+  it("locks only the fields that count for nothing while a switch is off", () => {
+    setup(CONFIG);
+    fireEvent.click(screen.getByRole("button", { name: "Einstellungen ändern" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^VRAM automatisch freigeben/ }));
+    const locked = () =>
+      (screen.getAllByRole("spinbutton") as HTMLInputElement[])
+        .filter((f) => f.disabled)
+        .map((f) => f.closest("label")!.querySelector("span")!.textContent);
+    const vram = [
+      "Freigeben, wenn weniger VRAM frei ist als (MB)",
+      "Zusätzlich freigeben (Puffer, MB)",
+      "Freigeben, wenn ein anderes Programm so viel in den Systemspeicher ausweichen muss (MB, 0 = aus)",
+    ];
+    const ram = ["RAM: freigeben, wenn weniger frei ist als (MB)", "RAM: zusätzlich freigeben (Puffer, MB)"];
+    expect(locked()).toEqual([...vram, "Engpass muss so lange anhalten (s)", ...ram]);
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Auch Arbeitsspeicher freigeben/ }));
+    expect(locked()).toEqual(vram);
   });
 
   it("rejects values outside the schema range before saving", () => {

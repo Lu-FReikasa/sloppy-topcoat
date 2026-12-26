@@ -317,7 +317,7 @@
     "start": "Benchmark starten",
     "run": "Starten",
     "dialogTitle": "Benchmark starten",
-    "dialogIntro": "Misst Prompt-Verarbeitung (pp512) und Generierung (tg128) mit llama-bench. Auf CPU-Backends wird zusätzlich die beste Thread-Anzahl ermittelt und als Standard gespeichert.",
+    "dialogIntro": "Misst Prompt-Verarbeitung (pp512) und Generierung (tg128) mit llama-bench. Auf CPU-Backends wird zusätzlich die beste Thread-Anzahl ermittelt und als Standard gespeichert. Ändert sich die Zahl dadurch, werden geladene Modelle entladen.",
     "models": "Modelle",
     "quick": "Schnell",
     "quickHint": "Eine Wiederholung und weniger Thread-Varianten – ungenauer, aber deutlich kürzer.",
@@ -397,7 +397,7 @@
     },
     "media": {
       "heading": "Wiedergabeverlauf von Medienservern",
-      "hint": "Die Datenbankdatei von Plex oder Jellyfin, die media.history mit festen Abfragen liest: wer was auf welchem Gerät abgespielt hat, und die Wiedergabeeinstellungen. Passwörter und Tokens werden nie gelesen. Die Datei ist kein freigegebener Ordner: Die Dateiwerkzeuge sehen weder sie noch die Dateien daneben. Binden Sie den Ordner der Datenbank schreibgeschützt in den Node ein und nennen Sie hier die Datei.",
+      "hint": "Die Datenbankdatei von Plex oder Jellyfin, die media.history mit festen Abfragen liest: wer was auf welchem Gerät abgespielt hat, und die Wiedergabeeinstellungen. Passwörter und Tokens werden nie gelesen. Die Datei ist kein freigegebener Ordner: Die Dateiwerkzeuge sehen weder sie noch die Dateien daneben. Binde den Ordner der Datenbank schreibgeschützt in den Node ein und nenne hier die Datei.",
       "plexLabel": "Plex-Datenbankdatei",
       "jellyfinLabel": "Jellyfin-Datenbankdatei",
       "plexPlaceholder": "/…/Plug-in Support/Databases/com.plexapp.plugins.library.db",
@@ -435,8 +435,9 @@
     "auto": "Automatisch",
     "add": "Hinzufügen",
     "remove": "Entfernen",
-    "savedRestart": "Gespeichert und an den Node gesendet. Der Runner startet neu: seine Modelle werden entladen und wieder geladen.",
-    "restartHint": "Eine Änderung am Backend, an der Verteilung pro Modell oder am Speicherwächter startet den Runner des Nodes neu; seine Modelle werden entladen und wieder geladen.",
+    "expertDrops": "Speichern schließt hier das Formular; seine ungespeicherten Änderungen gehen verloren.",
+    "savedRestart": "Gespeichert und an den Node gesendet. Sein Programm für Modelle startet neu: Geladene Modelle werden entladen, bereitgehaltene danach wieder geladen.",
+    "restartHint": "Eine Änderung am Backend, an der llama.cpp-Version, an den CPU-Threads, an der Verteilung pro Modell, am Speicherwächter oder am VRAM, der frei bleibt, startet das Programm des Nodes für Modelle neu: Geladene Modelle werden entladen, bereitgehaltene danach wieder geladen.",
     "section": {
       "runtime": "Laufzeit",
       "context": "Kontextlänge",
@@ -472,7 +473,7 @@
     },
     "maxContext": {
       "label": "Größter Kontext, den der Node wählt",
-      "info": "Obergrenze, wenn ein Ladevorgang „mindestens“ einen Kontext verlangt. Automatisch = 32768; die Trainingslänge des Modells begrenzt zusätzlich."
+      "info": "Obergrenze für große Aufgaben, für die der Node den Kontext so groß macht, wie sein Speicher es zulässt. Automatisch = die Länge, für die das Modell trainiert ist (32768, wenn seine Datei keine nennt); länger wird er nie."
     },
     "contexts": {
       "label": "Kontext pro Modell",
@@ -521,7 +522,7 @@
     },
     "grace": {
       "label": "Wartezeit (Sekunden)",
-      "info": "Wie lange ein überwachtes Programm laufen muss, bevor der Node es als Spiel behandelt."
+      "info": "Wie lange ein überwachtes Programm laufen muss, bevor der Node seine Modelle entlädt. Neue Arbeit lehnt er von Anfang an ab."
     },
     "cooldown": {
       "label": "Nachlaufzeit (Sekunden)",
@@ -580,7 +581,6 @@
     "reload_max_foreign_gpu_util": "Wieder laden nur bis zu dieser GPU-Last anderer Programme (%)",
     "min_off_seconds": "Mindestpause nach dem Freigeben (s)",
     "poll_seconds": "Prüfintervall (s)",
-    "reload_while_rule_matches": "Auch wieder laden, während eine Spiele-Regel greift",
     "ramEnabled": "Auch Arbeitsspeicher freigeben (Modelle auf der CPU)",
     "ram_unload_below_free_mb": "RAM: freigeben, wenn weniger frei ist als (MB)",
     "ram_margin_mb": "RAM: zusätzlich freigeben (Puffer, MB)",
@@ -758,10 +758,10 @@
       "interrupted": "abgebrochen (Hub neu gestartet)"
     },
     "forgetAll": "Alles vergessen",
-    "confirmForget": "Alle Notizen löschen? Sie werden nur ausgeblendet und lassen sich wiederherstellen, bis du sie endgültig entfernst.",
+    "confirmForget": "Die Notizen aller Anwendungen löschen? Sie werden nur ausgeblendet und lassen sich wiederherstellen, bis du sie endgültig entfernst.",
     "forgotten": "Alle Notizen wurden gelöscht (wiederherstellbar).",
     "purge": "Gelöschte Notizen endgültig entfernen",
-    "confirmPurge": "Alle gelöschten Notizen samt Verlauf endgültig entfernen? Das lässt sich nicht rückgängig machen.",
+    "confirmPurge": "Die gelöschten Notizen aller Anwendungen samt Verlauf endgültig entfernen? Das lässt sich nicht rückgängig machen.",
     "purged": "Gelöschte Notizen wurden endgültig entfernt.",
     "blockedTotal": "{{count}} Kandidaten wurden nicht gespeichert, weil sie wie Geheimnisse aussahen (Passwörter, Schlüssel, Kontonummern).",
     "used": "{{count}} Notizen verwendet",
@@ -885,6 +885,13 @@
         "archived": "Archiviert",
         "bound": "Seinem Node zugeordnet"
       },
+      "why": {
+        "expired": "Abgelaufen am {{at}}: Ein vorübergehender Zustand bleibt höchstens einen Tag.",
+        "unused": "Selten nützlich ({{useful}} %), nicht mehr verlässlich ({{reliable}} %) und seit {{days}} Tagen nicht gebraucht.",
+        "unconfirmed": "Nur eine Annahme, inzwischen veraltet, und {{days}} Tage nach der Rückfrage hat sie niemand bestätigt.",
+        "bound": "Gehört zum Node {{node}}, den sie nennt.",
+        "noMachine": "Handelt von der Hardware eines Geräts, nennt aber keines, das der Hub kennt. Darum zählt sie nicht mehr als Tatsache über dich."
+      },
       "was": "war: {{text}}",
       "undoRestore": "Zurückholen",
       "undoRevert": "Korrektur rückgängig",
@@ -926,9 +933,12 @@
     "emptyApp": "Hier ist noch nichts. Notizen entstehen, sobald diese Anwendung etwas lernt, das nur zu ihr gehört.",
     "placement": {
       "label": "Steht in",
-      "addTag": "Schlagwort hinzufügen",
-      "removeTag": "Schlagwort {{tag}} entfernen",
-      "core": "dem Kern (über dich, alle Anwendungen)"
+      "addTag": "Tag hinzufügen",
+      "removeTag": "Tag {{tag}} entfernen",
+      "core": "dem Kern (über dich, alle Anwendungen)",
+      "unknownTag": "Den Tag „{{tag}}“ gibt es nicht. Für einen neuen schreib zuerst den Tag, unter den er gehört, zum Beispiel „Gesundheit/Allergie“.",
+      "badName": "„{{tag}}“ geht nicht als Tag. Ein Tag ist ein Wort aus Buchstaben, Ziffern, - und _.",
+      "tooDeep": "Unter diesen Tag passt keiner mehr: Der Baum hat höchstens vier Ebenen."
     },
     "sort": {
       "intro": "{{count}} Notiz(en) aus der Zeit vor den Anwendungen sehen aus, als gehörten sie zur Entwicklung oder zur Verwaltung.",
@@ -944,7 +954,7 @@
     "allTags": "Alle Tags",
     "tagTree": {
       "title": "Tags",
-      "hint": "Jede Erinnerung trägt ein paar Tags, die sagen, worum es geht. Die oberste Ebene ist fest; darunter legen du und die Assistenten Tags an (die Assistenten nur, wenn keiner passt). Ein Zweig sagt, welche Anwendung entscheidet, wenn zwei Anwendungen sein Thema verschieden erinnern, und ob er heikel ist.",
+      "hint": "Jede Notiz trägt ein paar Tags, die sagen, worum es geht. Die oberste Ebene ist fest; darunter legen du und die Assistenten Tags an (die Assistenten nur, wenn keiner passt). Ein Zweig sagt, welche Anwendung entscheidet, wenn zwei Anwendungen sein Thema verschieden erinnern, und ob er heikel ist.",
       "root": {
         "person": "Person",
         "preferences": "Vorlieben",
@@ -973,9 +983,9 @@
       "mergeInto": "Zusammenführen mit",
       "merge": "Zusammenführen",
       "delete": "Entfernen",
-      "confirmDelete": "Den Tag {{tag}} entfernen? Seine Erinnerungen und die Tags darunter gehen an den Tag darüber.",
+      "confirmDelete": "Den Tag {{tag}} entfernen? Seine Notizen und die Tags darunter gehen an den Tag darüber.",
       "addChild": "Neuer Tag unter {{tag}}",
-      "notes": "{{count}} Erinnerung(en)",
+      "notes": "{{count}} Notiz(en)",
       "unreviewed": "Assistenten haben {{count}} Tag(s) angelegt. Behalte sie, benenne sie um oder führe sie mit anderen zusammen.",
       "rootHint": {
         "person": "Wer du bist: Familie, Zuhause, Arbeit, Gesundheit, Leben",
@@ -999,9 +1009,9 @@
     },
     "reports": {
       "title": "Abgleich",
-      "hint": "Wenn zwei Anwendungen ein Thema dieser Anwendung verschieden erinnern, entscheidet diese Anwendung: Sie behält, berichtigt oder verwirft jede Erinnerung und sagt der anderen Anwendung, was sie wissen muss.",
-      "hintPerson": "Deine eigenen Themen (über dich oder heikel) entscheidet nie eine Anwendung: Ein Unterschied wird eine Frage an dich.",
-      "notice": "{{sender}} hat deine Erinnerung „{{note}}“ geändert:",
+      "hint": "Wenn zwei Anwendungen ein Thema dieser Anwendung verschieden erinnern, entscheidet diese Anwendung: Sie behält, berichtigt oder verwirft jede Notiz und sagt der anderen Anwendung, was sie wissen muss.",
+      "hintPerson": "Deine eigenen Themen (über dich oder heikel) entscheidet nie eine Anwendung. Der Hub klärt einen Unterschied selbst, wenn eine Notiz besser belegt ist oder du es später anders gesagt hast. Sind beide nur Annahmen, legt er beide ins Archiv. Sonst wird er eine Frage an dich.",
+      "notice": "{{sender}} hat deine Notiz „{{note}}“ geändert:",
       "seen": "Gelesen",
       "none": "Bisher keine Unterschiede.",
       "noTopic": "ohne Thema",
@@ -1015,7 +1025,10 @@
         "seen": "gelesen"
       }
     },
-    "headingCore": "Notizen über dich"
+    "headingCore": "Notizen über dich",
+    "confirmPurgeOwn": "Die gelöschten Notizen von „{{program}}“ samt Verlauf endgültig entfernen? Die der anderen Anwendungen bleiben. Das lässt sich nicht rückgängig machen.",
+    "confirmForgetOwn": "Alle Notizen von „{{program}}“ löschen? Die der anderen Anwendungen bleiben. Sie werden nur ausgeblendet und lassen sich wiederherstellen, bis du sie endgültig entfernst.",
+    "forgottenOwn": "Alle Notizen von „{{program}}“ wurden gelöscht (wiederherstellbar)."
   },
   "tools": {
     "heading": "Fähigkeiten",
@@ -1059,7 +1072,7 @@
     "callOk": "ok, {{bytes}} Bytes",
     "callDetails": "Details",
     "grantsHeading": "Wer was nutzen darf",
-    "grantsHint": "Admins dürfen jede lesende Fähigkeit ausführen. Alle anderen – und jeder API-Schlüssel, auch der eines Admins – brauchen eine Freigabe je Node. Nichts hier erlaubt es, etwas zu verändern.",
+    "grantsHint": "Admins dürfen jede lesende Fähigkeit ausführen. Alle anderen brauchen eine Freigabe je Node, und ihre API-Schlüssel dürfen dasselbe wie sie. Der API-Schlüssel eines Admins bekommt hier nichts, weil Admins nicht in der Liste stehen. „Alle lesenden“ lässt die Fähigkeiten aus, deren Kästchen daneben frei bleibt; hak diese einzeln an. Nichts hier erlaubt es, etwas zu verändern.",
     "noUsers": "Es gibt noch keine weiteren Benutzer.",
     "colUser": "Benutzer",
     "grantAll": "alle lesenden",
@@ -1479,7 +1492,7 @@
     "incomplete": "Check unvollständig, das wurde gesehen ({{evidence}} Beleg(e) unten): {{message}}"
   },
   "agent": {
-    "back": "Alle Aufgaben",
+    "back": "Übersicht",
     "status": {
       "queued": "wartet",
       "running": "läuft",
@@ -1705,8 +1718,6 @@
     "save": "Speichern",
     "edit": "Bearbeiten",
     "remove": "Entfernen",
-    "removed": "Entfernt.",
-    "undo": "Rückgängig",
     "empty": "Noch nichts da.",
     "history": "Verlauf",
     "hideHistory": "Verlauf ausblenden",
@@ -1795,7 +1806,11 @@
     "preview": {
       "heading": "So sieht die KI das jetzt",
       "note": "Der Kern genau so, wie ihn ein neuer Chat bekommt. Nur lesbar."
-    }
+    },
+    "removedList": "Entfernt ({{count}})",
+    "bringBack": "Zurückholen",
+    "purge": "Endgültig entfernen",
+    "confirmPurge": "Diesen Eintrag samt Verlauf endgültig entfernen? Das lässt sich nicht rückgängig machen."
   },
   "persona": {
     "heading": "Persona (Ton und Stil)",
@@ -1989,7 +2004,7 @@
       "host": "Läuft auf",
       "ip": "IP-Adresse",
       "mac": "MAC-Adresse",
-      "services": "Topcoat-Dienste",
+      "services": "Topcoat-Nodes",
       "vlans": "VLANs",
       "link": "Verbunden mit"
     },
@@ -2224,6 +2239,7 @@
     "problem": {
       "offline": "offline",
       "noAction": "Übertragungen auf diesem Node nicht erlaubt",
+      "exists": "hat schon ein Modell mit diesem Namen",
       "noSpace": "nicht genug Platz"
     },
     "name": "Name auf dem Ziel (optional)",
@@ -2250,6 +2266,7 @@
       "insufficient_disk": "Auf dem Ziel-Node ist nicht genug Platz frei.",
       "timeout": "Die Übertragung kam nicht voran und wurde gestoppt.",
       "canceled": "Die Übertragung wurde abgebrochen.",
+      "canceledNotStopped": "Die Übertragung wurde abgebrochen, aber nicht jeder Node hat davon erfahren. Eine Kopie kann trotzdem noch ankommen.",
       "busy": "Ein Node war beschäftigt (Spiel, Pause oder eine andere Übertragung).",
       "internal": "Interner Fehler auf einem Node."
     },
@@ -2300,7 +2317,7 @@
     "save": "Speichern",
     "discard": "Verwerfen",
     "reset": "Auf Hub-Konfiguration zurücksetzen",
-    "confirmReset": "Alles hier Eingestellte, auch die Tabelle der Anwendungen, auf die Konfiguration des Hubs zurücksetzen?",
+    "confirmReset": "Diese ganze Seite auf die Konfiguration des Hubs zurücksetzen? Das löscht Pools, Hausmodelle, Worker, Grenzen, Arten, die Tabelle der Anwendungen und das Embedding-Modell und beendet eine Pause; die Nodes halten ihre Hausmodelle nicht mehr geladen. Die Policy-Historie kann es zurückholen.",
     "manage": {
       "heading": "Hintergrundarbeit je Node",
       "hint": "Hintergrundarbeit jetzt anstoßen. Sie läuft auf den Nodes, die oben für Hintergrundarbeit vorgesehen sind.",
@@ -2337,7 +2354,11 @@
         "house": "Hausmodelle geändert",
         "max_loaded": "Grenzen geladener Modelle geändert",
         "model_kinds": "Modellarten geändert",
-        "restore": "Policy wiederhergestellt"
+        "restore": "Policy wiederhergestellt",
+        "chat_policy": "Chat-Richtlinie geändert",
+        "quality_floor": "Untergrenze des zweiten Blicks geändert",
+        "model_profile": "Einstellung eines Modells geändert",
+        "choice": "Wahl des ersten Nodes geändert"
       }
     },
     "embeddingLabel": "Embedding-Modell (Notizen und Wissenssuche)",
@@ -2362,6 +2383,7 @@
     "modelsName": "{{row}}: Modelle",
     "nodesName": "{{row}}: Nodes",
     "sameAsAnswer": "dasselbe Modell wie die Antwort",
+    "family": "{{model}} (jede Fassung)",
     "allNodes": "alle übrigen Nodes",
     "itemUp": "Eintrag {{n}} von {{name}} nach oben",
     "itemDown": "Eintrag {{n}} von {{name}} nach unten",
@@ -2380,10 +2402,11 @@
       "apiHint": "Anfragen über das Gateway nennen ihr Modell selbst; die Zeile sagt, auf welchen Nodes sie laufen und wie wichtig sie sind.",
       "embed": "Einbettungen",
       "embedHint": "Erinnerung und Wissensbasis berechnen ihre Vektoren hier, egal welches Programm fragt. Leer gelassen: zuerst die Worker-Nodes, dann jeder andere Node mit dem Embedding-Modell (gewählt unter Regeln).",
-      "systemHint": "Leer folgt sie der Antwort: dasselbe Modell, auf einem Node, der frei ist."
+      "systemHint": "Leer folgt sie der Antwort: dasselbe Modell, auf einem Node, der frei ist.",
+      "checkPriority": "Die Priorität wirkt in dieser Zeile nicht."
     },
     "rulesHeading": "Regeln",
-    "saveRules": "Einbettungsmodell speichern",
+    "saveRules": "Embedding-Modell speichern",
     "why": {
       "person": "von der Person gewählt",
       "first_free": "der erste Eintrag der Zeile {{row}}, der jetzt frei ist ({{node}})",
@@ -2420,7 +2443,10 @@
         "restore": "Wiederhergestellt",
         "convert": "Ältere Listen umgewandelt"
       }
-    }
+    },
+    "houseModels": "Ein Node hat ein Hausmodell, darum entscheiden diese Modelle gerade nicht.",
+    "houseModelsFlow": "Sie grenzen nur ein, welche Hausmodelle ein Flow nehmen darf.",
+    "houseAllNodes": "„Alle übrigen Nodes“ wirkt nicht, solange ein Node ein Hausmodell hat: Nur die hier genannten Nodes werden genutzt."
   },
   "talk": {
     "screenReadShort": "Bildschirm gelesen, kein Gedächtnis",
@@ -2496,11 +2522,12 @@
     "repo": "Repository",
     "repoPh": "owner/name oder https://github.com/owner/name",
     "token": "Zugriffstoken",
-    "tokenHint": "Ein Fine-grained-Token mit Lesezugriff (Contents, Pull requests, Issues, Metadata) auf genau dieses Repository genügt.",
+    "tokenHint": "Zum Lesen genügt ein Fine-grained-Token mit Lesezugriff (Contents, Pull requests, Issues, Metadata) auf genau dieses Repository. Um aus einem lokalen Klon dorthin zu veröffentlichen, braucht das Token Schreibzugriff auf Contents.",
     "mode": "Modus",
     "moderead": "Nur lesen",
     "modetest-branch": "Lesen, später auch Test-Branches",
-    "template": "Testbefehl (für später)",
+    "modeNoWayBack": "Ist „Nur lesen“ einmal gespeichert, gibt es auf dieser Seite keinen Weg zurück.",
+    "template": "Testbefehl",
     "templatenone": "Keiner",
     "templatemake-check": "make check",
     "templatenpm-test": "npm test",
@@ -2510,13 +2537,16 @@
     "colBranch": "Standard-Branch",
     "colMode": "Modus",
     "prs": "{{count}} offene Pull Request(s)",
+    "prsOrMore": "{{count}} oder mehr offene Pull Requests",
     "branches": "{{count}} Branch(es)",
+    "branchesOrMore": "{{count}} oder mehr Branches",
     "testBranches": "Test-Branches: {{names}}",
     "private": "privat",
     "checked": "Geprüft {{when}}",
     "refresh": "Neu prüfen",
     "remove": "Entfernen",
     "confirmRemove": "„{{name}}“ aus der Liste entfernen? Das Repository selbst bleibt unberührt.",
+    "removeCutsClones": "Seine lokalen Klone bleiben in der Werkstatt, verlieren aber die Verbindung: {{names}}.",
     "failed": "Die letzte Prüfung ist fehlgeschlagen: {{message}}",
     "push": "Prüfen und pushen …",
     "pushMessage": "Commit-Nachricht",
@@ -2560,6 +2590,7 @@
     "published": "{{branch}} wurde veröffentlicht.",
     "pull": "Von {{name}} aktualisieren",
     "pulled": "{{branch}} ist auf dem Stand von {{name}}.",
+    "pullOwnCommits": "{{branch}} bleibt, wie er ist: Er hat eigene Commits, die {{name}} nicht hat.",
     "connect": "Verbundenes externes Repo",
     "notConnected": "keins",
     "createLocal": "Neues lokales Repository",
@@ -2581,6 +2612,7 @@
     "noNode": "Noch kein Dev-Node gekoppelt.",
     "noRepos": "Noch kein Repository: füge eines unter Repositories hinzu.",
     "repo": "Repository",
+    "viaClone": "Die Dateien seines lokalen Klons {{name}} auf {{node}}",
     "filter": "Dateien filtern …",
     "reload": "Neu laden",
     "sync": "Abrufen",
@@ -2589,6 +2621,7 @@
     "empty": "Keine Dateien.",
     "pick": "Wähle links eine Datei.",
     "lines": "Zeilen {{from}}–{{to}} von {{total}}",
+    "lineCut": "(der Rest dieser Zeile ist zu lang für die Anzeige)",
     "earlier": "Frühere Zeilen",
     "later": "Weitere Zeilen",
     "copyPath": "Pfad kopieren",
@@ -2605,8 +2638,10 @@
     "noNode": "Noch kein Dev-Node gekoppelt. Koppel einen mit --role dev.",
     "node": "Dev-Node",
     "offline": "offline",
-    "noRepos": "Noch kein Repository. Füge eines unter Repositories hinzu (Modus: Testbranch, damit der Assistent es ändern darf).",
+    "noRepos": "Noch kein Repository. Füge eines unter Repositories hinzu. Lokale bearbeitet der Assistent, externe liest er nur.",
     "nodeOffline": "Der Dev-Node ist offline.",
+    "localHere": "Der Assistent bearbeitet und testet es hier, auf {{node}}.",
+    "viaClone": "Die Schritte hier wirken auf seinen lokalen Klon {{name}} auf {{node}}.",
     "sync": "Abrufen",
     "status": "Stand und Änderung",
     "test": "Tests laufen lassen",
@@ -2797,6 +2832,7 @@
     "context": "Zitate aus dem Chat",
     "withheld": "Zurückgehalten",
     "withheldNone": "Nichts wurde zurückgehalten.",
+    "review": "Prüfen und senden",
     "sendHint": "Gesendet wird genau diese Anfrage. Die Antwort kommt als Zusammenfassung in deine Übersicht; sie wird nicht in diesen Chat geschrieben.",
     "send": "Senden",
     "discard": "Verwerfen",
@@ -2853,6 +2889,8 @@
     },
     "archive": "Archivieren",
     "archived": "Archiviert.",
+    "unarchive": "Aus dem Archiv holen",
+    "unarchived": "Nicht mehr archiviert.",
     "scope": "Freigaben für den Agenten",
     "scopeHelp": "Was der Planungsagent in dieser Akte darf. Was nicht gesetzt ist, ist nicht erlaubt.",
     "scopeNever": "Nie erlaubt: Pushen, Mergen, Aktualisierungen einspielen, Deployen, Löschen.",
@@ -3027,7 +3065,7 @@
     "complete": "Als erledigt markieren",
     "runNode": "Starten",
     "runBatch": "Batch freigeben",
-    "runBatchConfirm": "Diese {{count}} Aufgaben nacheinander ausführen? Jede läuft nur, solange ihr Ergebnis zur Ergebnisform passt; die erste, die nicht passt, stoppt den Batch.\n\n{{titles}}",
+    "runBatchConfirm": "Diese {{count}} Aufgaben ausführen? Sie laufen nebeneinander, so viele, wie auf den Nodes Platz ist. Eine Aufgabe, deren Ergebnis nicht zur Ergebnisform passt, steht danach auf „Blockiert“; nur die Aufgaben, die auf sie warten, bleiben liegen.\n\n{{titles}}",
     "runBatchStopped": "Batch gestoppt: {{reason}}",
     "batchStop": "Batch stoppen",
     "completed": "Als erledigt markiert.",
@@ -3144,6 +3182,7 @@
     "actors": {
       "person": "Person",
       "agent": "Agent",
+      "app": "Anwendung",
       "system": "System"
     },
     "verifyChain": "Verlauf prüfen",
@@ -3497,7 +3536,7 @@
     "noTools": "Keine Werkzeuge: diese Anwendung spricht nur.",
     "web": "Das Web (Suche und Seiten lesen)",
     "handoverHint": "Was darüber hinausgeht, fragt man per Übergabe bei einer anderen Anwendung an.",
-    "notes": "Heikle Erinnerungen, die diese Anwendung sehen darf",
+    "notes": "Heikle Notizen, die diese Anwendung sehen darf",
     "unreachable": "gerade bietet es kein verbundener Node an",
     "allTools": "alle Werkzeuggruppen, die du nutzen darfst",
     "frame": "Rahmen dieser Anwendung",
@@ -3510,7 +3549,7 @@
     "contractClick": "Was deinen Klick braucht",
     "contractAsks": "Wen er fragt",
     "tone": "Ton:",
-    "releasesHint": "Erinnerungen über dich mit einem Tag aus einem heiklen Zweig sind für jede Anwendung verborgen, bis du den Zweig für eine freigibst.",
+    "releasesHint": "Notizen über dich mit einem Tag aus einem heiklen Zweig sind für jede Anwendung verborgen, bis du den Zweig für eine freigibst.",
     "release": "{{tag}} darf hier gesehen werden",
     "noSensitive": "Kein heikler Zweig.",
     "releasesFailed": "Die heiklen Zweige konnten nicht geladen oder gespeichert werden."
@@ -3661,7 +3700,9 @@
       "issue_handbook": "Die fehlenden Texte einer Handbuchseite aus dem Code ihres Fensters entwerfen",
       "handbook_describe": "Sagen, was einige Bedienelemente eines Fensters tun, aus ihrem Code",
       "handbook_check": "Zweiter Blick auf neue Handbuchtexte: Zeigt der Code, was sie sagen?"
-    }
+    },
+    "confirmDrop": "Die ungespeicherten Änderungen an „{{name}}“ verwerfen?",
+    "confirmDelete": "„{{name}}“ endgültig löschen?"
   },
   "pools": {
     "title": "Modell-Pools",
@@ -3710,7 +3751,12 @@
     "tagFilter": "Nach Tags filtern",
     "search": "Modelle suchen",
     "addTag": "Tag hinzufügen …",
-    "removeTag": "{{tag}} entfernen"
+    "removeTag": "{{tag}} entfernen",
+    "nothingOn": "{{node}}: Kein Modell ist an. Schalte mindestens eins ein, oder alle für keinen Pool.",
+    "limitBad": "{{node}}: Die Höchstzahl gleichzeitig geladener Modelle ist eine Zahl von 1 bis 16. Leer heißt keine Grenze.",
+    "kindManual": "von Hand gesetzt",
+    "kindNone": "{{model}}: Hake mindestens eine Art an, oder nimm, was der Hub gefunden hat.",
+    "probeNotSaved": "Nur ein als verfügbar gespeichertes Modell lässt sich prüfen"
   },
   "bench": {
     "title": "Bench",
@@ -3749,6 +3795,12 @@
       "tools": "Werkzeug wählen und ausfüllen",
       "german": "Deutsch",
       "review2": "Feine Fehler erkennen"
+    },
+    "function": {
+      "answer": "Antworten",
+      "tools": "Werkzeugaufrufe",
+      "extract": "Auslesen von Daten",
+      "review": "Prüfen von Antworten"
     }
   },
   "measurements": {
@@ -4083,10 +4135,10 @@
   },
   "machines": {
     "arrange": "Nodes ordnen",
-    "title": "Nodes und die Dienste, die darauf laufen",
-    "hint": "Ein Node ist ein Rechner; was darauf läuft, sind seine Dienste (Rechnen, Werkzeuge, Entwicklung, später Build). Ein Dienst gehört zu dem Node, auf den sein Name zeigt (tools-alpha ist der Werkzeug-Dienst von alpha). Sag hier, welcher Node eine virtuelle Maschine ist und wo sie läuft, und verschiebe einen Dienst auf einen anderen Node.",
-    "machines": "Nodes",
-    "nodes": "Dienste",
+    "title": "Rechner und die Nodes darauf",
+    "hint": "Ein Node ist das Programm von Topcoat auf einem Rechner; ein Rechner kann mehrere haben (Rechnen, Werkzeuge, Entwicklung, Build). Ein Node gehört zu dem Rechner, auf den sein Name zeigt: tools-alpha ist der Werkzeug-Node von alpha. Sag hier, welcher Rechner eine virtuelle Maschine ist und wo sie läuft, und ordne einen Node einem anderen Rechner zu.",
+    "machines": "Rechner",
+    "nodes": "Nodes",
     "name": "Name von {{key}}",
     "kind": "Art von {{key}}",
     "host": "Host von {{key}}",
@@ -4096,8 +4148,8 @@
     "vmOn": "VM auf {{host}}",
     "remove": "Entfernen",
     "removeNamed": "{{name}} entfernen",
-    "removeHint": "Entfernen lässt sich ein Node, auf dem kein Dienst läuft und den keine VM als Host nennt.",
-    "nodeOn": "Node von {{node}}",
+    "removeHint": "Entfernen lässt sich ein Rechner, auf dem kein Node läuft und den keine VM als Host nennt.",
+    "nodeOn": "Rechner von {{node}}",
     "save": "Speichern",
     "cancel": "Abbrechen",
     "saveFailed": "Das ließ sich nicht speichern. Eine virtuelle Maschine braucht einen physischen Host."
@@ -4168,8 +4220,8 @@
     "rolloutFailed": "fehlgeschlagen {{error}}"
   },
   "machineTable": {
-    "caption": "Nodes mit Last und aktueller Arbeit",
-    "machine": "Node",
+    "caption": "Rechner mit ihrer Last und ihrer aktuellen Arbeit",
+    "machine": "Rechner",
     "state": "Zustand",
     "gpu": "GPU",
     "doing": "Arbeit / Modelle",
@@ -4263,7 +4315,11 @@
       "review": "Fertige Antworten im Hintergrund noch einmal lesen (Nachlese)",
       "reactions": "Ein schlichtes Danke mit einem Emoji beantworten",
       "node": "Node, der die Antworten macht"
-    }
+    },
+    "asBalanced": "wie Ausgewogen",
+    "limitsHint": "Ein leeres Feld unter Schnell oder Gründlich nimmt den Wert von Ausgewogen. Die drei Grenzen gelten für die Prüfungen einer Chat-Antwort; Recherche und Arbeit am Code haben eigene.",
+    "nodeHint": "Zählt nur, wenn sonst nichts entscheidet: keine Zeile der Tabelle der Anwendungen, kein Hausmodell, keine Wahl im Chat. Der Name wird nicht geprüft.",
+    "confirmReset": "Das ganze Formular leeren und zu den Regeln des Hubs zurückkehren? Es gilt sofort, für alle Nutzer, und es gibt keinen Weg zurück."
   },
   "rename": {
     "heading": "Name",
@@ -4465,7 +4521,7 @@
       "client": "Was nur dieser Desktop-Client kennt: Tasten, Hintergrund, Fenster. Es liegt auf diesem Rechner, nicht auf dem Hub.",
       "assistant": "Wie der Assistent dir antwortet: Anrede, Qualität, Stimme und deine Regeln.",
       "approvals": "Was der Assistent tun oder lesen darf, ohne dich jedes Mal zu fragen. Du kannst jede Freigabe zurücknehmen.",
-      "apps": "Jede Anwendung: ihr Rahmen, was sie nutzen darf, welche heiklen Erinnerungen sie sieht, und was sie selbst weiß.",
+      "apps": "Jede Anwendung: ihr Rahmen, was sie nutzen darf, welche heiklen Notizen sie sieht, und was sie selbst weiß.",
       "memory": "Was der Assistent über dich weiß. „Im Kern festhalten“ sorgt dafür, dass eine Notiz in jeder Antwort steht.",
       "household": "Grundlagen für alle in diesem Haushalt.",
       "appearance": "Die Optik und ihre Farben. Sie gelten für dich auf jedem Gerät."

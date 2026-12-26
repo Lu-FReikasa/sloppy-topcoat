@@ -1,7 +1,7 @@
 """a hand-over keeps where the turns were filed that it was written from (D138)
 
 Revision ID: ho01_handover_akten
-Revises: dw01_dev_worktrees
+Revises: tc01_transfer_cancel
 Create Date: 2026-12-24
 
 ``handovers.akten`` is written right before a message, its chat or an Akte is deleted
@@ -16,7 +16,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "ho01_handover_akten"
-down_revision: str | None = "dw01_dev_worktrees"
+down_revision: str | None = "tc01_transfer_cancel"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

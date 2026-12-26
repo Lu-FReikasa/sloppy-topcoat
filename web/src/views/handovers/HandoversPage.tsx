@@ -1,13 +1,27 @@
-import { useCallback, useEffect, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../../api/client";
 import { Markdown, copyToClipboard } from "../../chat/Markdown";
 import { APPLICATIONS, AppTag } from "../../inbox/AppTag";
+import { handoverHref } from "../../route";
 import type { Handover } from "../../types";
 import { HANDOVER_GROUPS, type HandoverGroup, groupHandovers } from "./groups";
 
 /** Groups that have ended start folded (issue #177). */
 const FOLDED: ReadonlySet<HandoverGroup> = new Set(["done", "withdrawn"]);
+
+/** The second half of a double click comes this soon (Windows allows up to 900 ms). */
+const DOUBLE_CLICK_MS = 900;
+
+/** A click so soon after a request opened belongs to the button that opened it, not to a request
+ *  nobody has read. The keyboard and a screen reader (detail 0) go to a button first: never held. */
+function tooSoon(e: MouseEvent, openedAt: number): boolean {
+  return e.detail > 0 && performance.now() - openedAt < DOUBLE_CLICK_MS;
+}
+
+function goTo(id: string) {
+  window.location.hash = handoverHref(id).slice(1);
+}
 
 interface Props {
   api: ApiClient;
@@ -30,8 +44,8 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
   const [prepared, setDraft] = useState<Handover | null>(null);
   // a dossier the assistant proposed (the address names it) is shown like one prepared here
   const [dismissed, setDismissed] = useState<string | null>(null);
-  // the explicit approval of this send for a dossier that holds a secret (only that click)
-  const [approveCritical, setApproveCritical] = useState(false);
+  // the dossier with a secret whose send was approved (only that one, only that click)
+  const [approved, setApproved] = useState<string | null>(null);
   const [target, setTarget] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,6 +71,19 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
     : undefined;
   const draft =
     prepared ?? (proposed && proposed.id !== dismissed ? proposed : null);
+  const approveCritical = draft !== null && approved === draft.id;
+  // a dossier the address names stands above the list: go there, its row in the list is gone
+  const heading = useRef<HTMLHeadingElement>(null);
+  const reviewed = draft && draft.id === id ? draft.id : null;
+  useEffect(() => {
+    if (reviewed) heading.current?.focus();
+  }, [reviewed]);
+  // it can open right under the pointer, with its buttons where the row's button was
+  const openedAt = useRef(0);
+  const draftId = draft?.id;
+  useLayoutEffect(() => {
+    if (draftId) openedAt.current = performance.now();
+  }, [draftId]);
   const canStart = from !== undefined || incognito !== undefined;
   const targets = APPLICATIONS.filter((a) => a !== from);
 
@@ -97,7 +124,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
     setError(null);
     try {
       await api.sendHandover(draft.id, draft.hash, approveCritical);
-      setApproveCritical(false);
+      setApproved(null);
       setDraft(null);
       setDismissed(draft.id);
       setNote("");
@@ -107,6 +134,16 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Opens a waiting request to read and send it. One that was just prepared here makes way: it
+   *  waits in the list like the others. */
+  function review(id: string) {
+    setDraft(null);
+    setApproved(null);
+    setDismissed(null);
+    reload();
+    goTo(id);
   }
 
   async function openFile(id: string) {
@@ -171,6 +208,12 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
         <DossierFields dossier={h.dossier} />
       </details>
       <div className="actions">
+        {h.status === "proposed" && (
+          // no sending from the row: the request is read above first, with its own checks
+          <button type="button" onClick={() => review(h.id)}>
+            {t("handover.review")}
+          </button>
+        )}
         <button
           type="button"
           aria-expanded={file?.id === h.id}
@@ -181,7 +224,12 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
             : t("handover.fileOpen")}
         </button>
         {(h.status === "proposed" || h.status === "sent") && (
-          <button type="button" onClick={() => void withdraw(h.id)}>
+          <button
+            type="button"
+            onClick={(e) => {
+              if (!tooSoon(e, openedAt.current)) void withdraw(h.id);
+            }}
+          >
             {t("handover.discard")}
           </button>
         )}
@@ -258,7 +306,7 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
       )}
       {draft && (
         <div className="handover-dossier" data-testid="dossier">
-          <h3>
+          <h3 ref={heading} tabIndex={-1}>
             {t("handover.dossier")}{" "}
             <AppTag application={draft.from_application} />
             {" → "}
@@ -269,11 +317,16 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
             {t("handover.class.label")}: {t(`handover.class.${draft.class ?? "public"}`)}
           </p>
           {draft.class === "critical" && (
-            <label className="notice-line">
+            <label
+              className="notice-line"
+              onClick={(e) => {
+                if (tooSoon(e, openedAt.current)) e.preventDefault();
+              }}
+            >
               <input
                 type="checkbox"
                 checked={approveCritical}
-                onChange={(e) => setApproveCritical(e.target.checked)}
+                onChange={(e) => setApproved(e.target.checked ? draft.id : null)}
                 data-testid="approve-critical"
               />{" "}
               {t("handover.criticalHint")}
@@ -285,14 +338,18 @@ export function HandoversPage({ api, from, incognito, id, tick = 0 }: Props) {
               type="button"
               className="primary"
               disabled={busy || (draft.class === "critical" && !approveCritical)}
-              onClick={() => void send()}
+              onClick={(e) => {
+                if (!tooSoon(e, openedAt.current)) void send();
+              }}
             >
               {t("handover.send")}
             </button>
             <button
               type="button"
               disabled={busy}
-              onClick={() => void withdraw(draft.id)}
+              onClick={(e) => {
+                if (!tooSoon(e, openedAt.current)) void withdraw(draft.id);
+              }}
             >
               {t("handover.discard")}
             </button>

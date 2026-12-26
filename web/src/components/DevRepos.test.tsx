@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
@@ -374,5 +374,64 @@ describe("local and external repositories (D76)", () => {
         test_template: "none",
       }),
     );
+  });
+
+  it.each([
+    [{ updated: true }, "trunk ist auf dem Stand von acme/app."],
+    [{ updated: false, reason: "already up to date" }, "trunk ist auf dem Stand von acme/app."],
+    [
+      { updated: false, reason: "the branch has commits the remote does not have: take them over there first" },
+      "trunk bleibt, wie er ist: Er hat eigene Commits, die acme/app nicht hat.",
+    ],
+  ])("says what an update did (%j)", async (answer, text) => {
+    const mock = mockFetch({
+      "GET /api/dev/repos": BOTH,
+      "POST /api/dev/repos/l1/pull": answer,
+    });
+    render(<DevRepos api={api(mock)} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Von acme/app aktualisieren" }));
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it("keeps the name of a branch that was refused", async () => {
+    let refuse = true;
+    const mock = mockFetch({
+      "GET /api/dev/repos": BOTH,
+      "GET /api/dev/repos/l1/branches": BRANCHES,
+      "POST /api/dev/repos/l1/branches": () =>
+        refuse
+          ? jsonResponse({ detail: { code: "invalid", message: "exists already" } }, 502)
+          : jsonResponse({ created: true }, 201),
+    });
+    render(<DevRepos api={api(mock)} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Branches" }));
+    const field = (await screen.findByLabelText(/Neuer Branch in app-local/)) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "feature" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lokalen Branch anlegen" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(field.value).toBe("feature");
+    refuse = false;
+    fireEvent.click(screen.getByRole("button", { name: "Lokalen Branch anlegen" }));
+    await waitFor(() => expect(field.value).toBe(""));
+  });
+
+  it("names the local clones that lose their connection before it removes an external one", async () => {
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<DevRepos api={api(mockFetch({ "GET /api/dev/repos": BOTH }))} />);
+    const external = await screen.findByTestId("external-repos");
+    fireEvent.click(within(external).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(ask.mock.calls[0]?.[0]).toMatch(/verlieren aber die Verbindung: app-local\.$/);
+  });
+
+  it("says when the hub counted no further, and that read only cannot be taken back here", async () => {
+    const old = { ...REPO, mode: "test-branch", state: { open_prs: 30, branches: 100 } };
+    render(<DevRepos api={api(mockFetch({ "GET /api/dev/repos": { ...LIST, repos: [old] } }))} />);
+    expect(await screen.findByText("30 oder mehr offene Pull Requests")).toBeTruthy();
+    expect(screen.getByText("100 oder mehr Branches")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    expect(screen.queryByText(/keinen Weg zurück/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Modus"), { target: { value: "read" } });
+    expect(screen.getByText(/keinen Weg zurück/)).toBeTruthy();
   });
 });
