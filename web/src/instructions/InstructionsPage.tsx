@@ -134,6 +134,7 @@ export function InstructionsPage({
               title={t("instructions.rules.heading")}
               intro={t("instructions.rules.intro")}
               items={core.rules}
+              removed={core.removed}
               mode="personal"
               editable
               canAdd
@@ -150,6 +151,7 @@ export function InstructionsPage({
               bare={parts.length === 1}
               intro={core.admin ? t("instructions.household.adminNote") : t("instructions.household.readOnly")}
               items={core.household}
+              removed={core.household_removed}
               mode="household"
               editable={core.admin}
               canAdd={core.admin}
@@ -203,6 +205,7 @@ export function InstructionsPage({
         title={t("instructions.rules.heading")}
         intro={t("instructions.rules.intro")}
         items={core.rules}
+        removed={core.removed}
         mode="personal"
         editable
         canAdd
@@ -232,6 +235,7 @@ export function InstructionsPage({
           core.admin ? t("instructions.household.adminNote") : t("instructions.household.readOnly")
         }
         items={core.household}
+        removed={core.household_removed}
         mode="household"
         editable={core.admin}
         canAdd={core.admin}

@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import agent_contract, plugin_registry
+from topcoat_hub import agent_contract, app_scope, plugin_registry
 from topcoat_hub.api.ui_answers import (
     Bootstrap,
     Commands,
@@ -382,6 +382,8 @@ async def duplicate_template(
             source = await store.get(key)
             if source is None:
                 raise _not_found()
+            # what its plug-in took from the application, its copy does not get back (D105)
+            agent = await plugin_registry.program_agent(db, source)
             fields = clean_template_fields(
                 {
                     "title": body.title or f"{source.title} (copy)",
@@ -389,7 +391,7 @@ async def duplicate_template(
                     "position": source.position,
                     "modules": source.modules,
                     "open": source.open,
-                    "agent": source.agent,
+                    "agent": app_scope.named_groups(agent, source.key),
                     "requires_role": source.requires_role,
                 },
                 runtime.manifest,

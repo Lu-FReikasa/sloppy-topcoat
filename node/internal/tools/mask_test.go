@@ -3,6 +3,7 @@ package tools
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMaskHidesSecretsAndKeepsTheRest(t *testing.T) {
@@ -190,5 +191,41 @@ func TestMaskKeysWhateverTheValueLooksLike(t *testing.T) {
 				t.Errorf("not idempotent: %q -> %q (%d)", out, again, n2)
 			}
 		})
+	}
+}
+
+func TestMaskLinesKeepsTheLines(t *testing.T) {
+	const key = "-----BEGIN RSA PRIVATE KEY-----\nAAAA\n\nBBBB\n-----END RSA PRIVATE KEY-----"
+	m := PrivateKeyMarker
+	for name, c := range map[string]struct {
+		in, out string
+		n       int
+	}{
+		"no secret":     {"a\nb\n", "a\nb\n", 0},
+		"key":           {"a\n" + key + "\nb\n", "a\n" + strings.Repeat(m+"\n", 5) + "b\n", 1},
+		"text around":   {"k: \"" + key + "\" # x", "k: \"" + strings.Repeat(m+"\n", 4) + m + "\" # x", 1},
+		"no end":        {"a\n-----BEGIN PRIVATE KEY-----\nAAAA\n", "a\n" + m + "\n" + m + "\n", 1},
+		"other secrets": {key + "\nPASSWORD=hunter2\nc", strings.Repeat(m+"\n", 5) + "PASSWORD=«masked:password»\nc", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if out, n := MaskLines(c.in); out != c.out || n != c.n {
+				t.Errorf("%q (%d), want %q (%d)", out, n, c.out, c.n)
+			}
+			if out, _ := MaskKeyBlocks(strings.ReplaceAll(c.in, "\n", "\r\n")); strings.Count(out, "\r\n") != strings.Count(c.in, "\n") {
+				t.Errorf("line ends changed: %q", out)
+			}
+		})
+	}
+}
+
+func TestMaskReadsALongLineInOneGo(t *testing.T) {
+	line := strings.Repeat("a=", 256<<10) + " token=abc"
+	start := time.Now()
+	out, n := Mask(line)
+	if n != 1 || !strings.HasSuffix(out, " token=«masked:secret_key»") {
+		t.Fatalf("masked %d: …%q", n, out[len(out)-40:])
+	}
+	if d := time.Since(start); d > time.Minute {
+		t.Fatalf("took %s", d)
 	}
 }

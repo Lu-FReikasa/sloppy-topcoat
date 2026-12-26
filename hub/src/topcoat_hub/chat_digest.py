@@ -30,7 +30,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import memory_care, memory_filter, screen_reads
+from topcoat_hub import chat_policy, memory_care, memory_filter, quality, screen_reads
 from topcoat_hub.background import Background, current
 from topcoat_hub.chat_review import ChatReviewer, pick_reviewer
 from topcoat_hub.config import Settings
@@ -309,6 +309,7 @@ class ChatDigester:
         self._dirty: set[uuid.UUID] = set()  # got a new answer while a look at it was running
         self._owners: dict[uuid.UUID, uuid.UUID] = {}  # chat -> user, for the status
         self._active: dict[uuid.UUID, uuid.UUID] = {}  # chats being digested right now
+        self._by_hand: set[uuid.UUID] = set()  # the person asked for them ("Digest chats now")
 
     def status(self, user_id: uuid.UUID | None = None) -> dict[str, int]:
         """How many chats are being digested now and how many wait for a node that can take the
@@ -363,6 +364,7 @@ class ChatDigester:
         self._wake()
 
     def _wake(self) -> None:
+        self._by_hand &= {*self._pending, *self._checks, *self._active}  # the ask is served
         if self._pumping:
             self._again = True  # a node freed while we look: look once more before stopping
             return
@@ -491,16 +493,21 @@ class ChatDigester:
         again after the restart)."""
         self._pending.clear()
         self._checks.clear()
+        self._by_hand.clear()
 
     async def catch_up(self, user_id: uuid.UUID | None = None, hours: int | None = None) -> int:
         """After a restart: queue every chat that finished (or half-finished) while the hub was
         down, newest first, a few only. The care run calls it for one user with a long look-back.
-        Returns how many were queued."""
+        Returns how many were queued.
+
+        A conversation at a quality where the chat policy says "write no notes" is left out, so
+        that it does not take one of the few places (``_quiet`` asks again when its turn comes)."""
         if not self.settings.chat_digest_enabled:
             return 0
         # a chat with a screen-read message is never digested (``close``, #456): left out here, it
         # does not take one of the few places from a chat that can be (``run_now`` the same)
         async with self.sessionmaker() as db:
+            quiet = chat_policy.quiet_levels(await chat_policy.stored(db))
             rows = (
                 await db.execute(
                     text(
@@ -510,6 +517,7 @@ class ChatDigester:
                         "LEFT JOIN chat_digests d ON d.conversation_id = c.id "
                         "WHERE COALESCE(s.memory_enabled, true) "
                         "AND (CAST(:uid AS uuid) IS NULL OR c.user_id = CAST(:uid AS uuid)) "
+                        "AND NOT (COALESCE(c.quality, s.chat_quality, :level) = ANY(:quiet)) "
                         "AND c.title NOT LIKE 'TEST%' "
                         "AND NOT EXISTS (SELECT 1 FROM messages k WHERE k.conversation_id = c.id "
                         "AND k.user_id = c.user_id AND k.screen_read) "
@@ -525,6 +533,8 @@ class ChatDigester:
                         "minm": self.settings.chat_digest_min_messages,
                         "h": hours or self.settings.chat_digest_catchup_hours,
                         "uid": str(user_id) if user_id else None,
+                        "level": chat_policy.DEFAULT_LEVEL,
+                        "quiet": quiet,
                         "n": self.settings.chat_digest_catchup_max,
                     },
                 )
@@ -560,6 +570,7 @@ class ChatDigester:
                 )
             ).all()
         for r in rows:
+            self._by_hand.add(r.cid)
             self.enqueue(user_id, r.cid)
         return len(rows)
 
@@ -679,6 +690,8 @@ class ChatDigester:
             return "skipped"
         if await self._test_chat(user_id, conversation_id):
             return "skipped"
+        if await self._quiet(user_id, conversation_id):
+            return "skipped"  # what a filed turn left in the summary is out already (``_load``)
         bg = self._bg()
         if not bg.on or not bg.step("summary").on:
             return "skipped"  # the flow switched the work (or its first step) off
@@ -710,10 +723,31 @@ class ChatDigester:
             return "stale"
         if digest.status == "checked":
             return "skipped"
-        if not self._bg().step("check").on:
+        if not self._bg().step("check").on or await self._quiet(user_id, conversation_id):
             return "skipped"
         author = (digest.author_model, digest.author_node)
         return await self._check(user_id, conversation_id, rows, digest.summary, author, picked)
+
+    async def _quiet(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> bool:
+        """The chat policy says "write no notes" at the quality of this conversation, and the
+        person did not ask for the digest themselves (``run_now``). Asked when a stage starts and
+        before anything is stored: a chat may wait for a node for hours, and the switch counts
+        from the moment it is saved."""
+        if conversation_id in self._by_hand:
+            return False
+        async with self.sessionmaker() as db:
+            quiet = chat_policy.quiet_levels(await chat_policy.stored(db))
+            if not quiet:
+                return False
+            level = await db.scalar(
+                text(
+                    "SELECT COALESCE(c.quality, s.chat_quality) FROM conversations c "
+                    "LEFT JOIN user_settings s ON s.user_id = c.user_id "
+                    "WHERE c.id = :c AND c.user_id = :u"
+                ),
+                {"c": conversation_id, "u": user_id},
+            )
+        return quality.level_of(level) in quiet
 
     async def _test_chat(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> bool:
         """A test chat (title ``TEST …``, written by the scripts in scripts/dev) teaches nothing:
@@ -818,7 +852,7 @@ class ChatDigester:
         verified = verified[-STATEMENTS_MAX:]
         shown = [*verified, *[c for c in checked if not c["verified"]]][-REFS_KEPT:]
         note = compose_summary(verified)
-        if len(note) < 10:
+        if len(note) < 10 or await self._quiet(user_id, conversation_id):
             return None
         async with self.sessionmaker() as db:
             await DigestStore(db, user_id).put(
@@ -890,6 +924,8 @@ class ChatDigester:
             # free of background work, a node gone, a busy one)
             log.info("chat summary not checked by %s: %s [%s]", target, exc.message, exc.code)
             return "failed"
+        if await self._quiet(user_id, conversation_id):
+            return "skipped"  # switched off while the check ran: nothing is learned
         _corrected, learned = parse_check(_answer_text(data)[0])
         final = summary  # only verified statements are text: the check does not rewrite it
         count = (

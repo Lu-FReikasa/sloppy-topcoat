@@ -10,10 +10,13 @@ import type { AgentProposal, DevRepo } from "../types";
 export function PushPanel({
   api,
   repo,
+  nodeId,
   offline = false,
 }: {
   api: ApiClient;
   repo: DevRepo;
+  /** The dev node whose change is shown; left out, the hub picks it. */
+  nodeId?: string;
   /** The workshop's node is not connected: the text stays, the diff cannot be read. */
   offline?: boolean;
 }) {
@@ -29,7 +32,7 @@ export function PushPanel({
     setBusy(true);
     setError(null);
     try {
-      setProposal(await api.proposeDevPush(repo.id, message.trim()));
+      setProposal(await api.proposeDevPush(repo.id, message.trim(), nodeId));
       setMessage("");
     } catch (err) {
       if (!(err instanceof UnauthorizedError))

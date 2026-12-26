@@ -104,6 +104,8 @@ export function PushToTalkButton({
         aria-label={t("voice.hold")}
         title={t("voice.holdHint")}
         disabled={disabled && state === "idle"}
+        // the overlay would hide on Esc, and a talk key that loses the focus sends what was said
+        data-esc-first={state === "idle" ? undefined : ""}
         onPointerDown={pointerDown}
         onPointerUp={pointerUp}
         onPointerCancel={pointerUp}

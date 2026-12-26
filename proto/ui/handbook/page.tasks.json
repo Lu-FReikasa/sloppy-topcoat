@@ -48,11 +48,11 @@
         {
           "key": "agent.back",
           "label": {
-            "en": "All tasks",
-            "de": "Alle Aufgaben"
+            "en": "Overview",
+            "de": "Übersicht"
           },
-          "en": "Leaves the open task. There is no list: the window then only says that no task is open. Open the next one from the Overview or from a check in a chat.",
-          "de": "Verlässt die offene Aufgabe. Eine Liste gibt es nicht: Im Fenster steht danach nur, dass keine Aufgabe geöffnet ist. Die nächste öffnest du aus der Übersicht oder aus einer Prüfung in einem Chat."
+          "en": "Leaves the task and opens the Overview, where you find the tasks that are new to you or still at work. There is no list of all tasks.",
+          "de": "Verlässt die Aufgabe und öffnet die Übersicht. Dort findest du die Aufgaben, die neu für dich sind oder noch laufen. Eine Liste aller Aufgaben gibt es nicht."
         },
         {
           "key": "proposal.check",
