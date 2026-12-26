@@ -229,3 +229,154 @@ func TestMaskReadsALongLineInOneGo(t *testing.T) {
 		t.Fatalf("took %s", d)
 	}
 }
+
+func TestMaskSourceKeepsCodeAndHidesLiterals(t *testing.T) {
+	for _, code := range []string{
+		`    def for_repo(cls, settings: Settings, token: str, repo: str) -> "GitHubReader":`,
+		`        reader._token = token`,
+		`                "Authorization": f"Bearer {self._token}",`,
+		`            .where(ApiKey.user_id == uuid.UUID(user.id), ApiKey.revoked_at.is_(None))`,
+		`    key = load_pem_private_key(path.read_bytes(), password=None)`,
+		`                    "code_verifier": login.verifier,`,
+		`def dev_token_problem(token: str) -> str | None:`,
+		`    token: str = ""`,
+		`_SECRET_PARTS = {`,
+		`    for x in history[-SECRETARY_TURNS:]`,
+		`        if secretary:  # a reading task goes back to it`,
+	} {
+		if got, n := MaskSource("hub/x.py", code); got != code || n != 0 {
+			t.Errorf("code changed: %q -> %q", code, got)
+		}
+	}
+	for in, gone := range map[string]string{
+		`PASSWORD = "hunter2hunter2"`:                    "hunter2hunter2",
+		`    api_token = b"s3cr3t-value"`:                "s3cr3t-value",
+		`    connect(password='pw with space')`:          "pw with space",
+		`# password: hunter2hunter2`:                     "hunter2hunter2",
+		`    KEY = "ghp_abcdefghijklmnopqrstuvwxyz0123"`: "ghp_abcdefghijklmnopqrstuvwxyz0123",
+		`dsn = "postgres://app:pa55w0rd@db/app"`:         "pa55w0rd",
+	} {
+		if got, _ := MaskSource("hub/x.py", in); strings.Contains(got, gone) {
+			t.Errorf("secret left in %q", got)
+		}
+	}
+	in := "a\n-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\ntoken = token"
+	if got, n := MaskLinesSource("x.py", in); n != 1 || strings.Contains(got, "AAAA") || !strings.HasSuffix(got, "token = token") {
+		t.Errorf("%q (%d)", got, n)
+	}
+	// other files are read as before
+	if got, _ := MaskSource("deploy/app.env", "DB_PASSWORD=swordfish"); strings.Contains(got, "swordfish") {
+		t.Errorf("secret left in %q", got)
+	}
+}
+
+func TestMaskSourceHidesALiteralAnywhereInTheValue(t *testing.T) {
+	// § stands for the secret in the line, and for the mask in the result
+	for _, c := range []struct{ path, line, want string }{
+		{"a.go", `	token := "§"`, ""},
+		{"a.go", "	password := `§`", ""},
+		{"a.go", "	password := `§", ""},
+		{"a.go", `	h := Header{Token: string("§"), Name: "n"}`, ""},
+		{"a.py", `password: str = "§"`, ""},
+		{"a.py", `    api_key: str | None = '§'`, ""},
+		{"a.py", `password = SecretStr("§")`, ""},
+		{"a.py", `password = os.getenv("PW") or "§"`, ""},
+		{"a.py", `password = os.getenv("PW", "§")`, ""},
+		{"a.py", `passwords = {"admin": "§"}`, `passwords = {"§": "§"}`},
+		{"a.py", `if password == "§":`, ""},
+		{"a.py", `password = """§"""`, ""},
+		{"a.py", "token = \"\"\"§\r", ""},
+		{"a.py", `token = f"§-{name}"`, `token = f"§"`},
+		{"a.ts", `const password: string = "§";`, ""},
+		{"a.ts", "const token = ok ? `§` : x;", ""},
+		{"a.rs", `const PASSWORD: &'static str = "§";`, ""},
+		{"a.rs", `password: String::from("§"),`, ""},
+		{"a.rs", `let password = r#"§ "x" y"#;`, `let password = «masked:secret_key»"§"#;`},
+		{"a.go", `const password string = "§"`, ""},
+		{"a.go", `var password = "§"`, ""},
+		{"a.go", `/* c */ password := "§"`, ""},
+		{"a.go", `// password := "§"`, ""},
+		{"a.py", `# password: str = "§"`, ""},
+		{"a.py", `password = f"{x or '§'}"`, `password = f"§"`},
+		{"a.py", `password = f"{{§}}"`, `password = f"§"`},
+		{"a.py", `    Don't call it with password = f(1, '§')`, ""},
+		{"a.js", `x.replace(/"/g, ""); const token = "§";`, ""},
+		{"a.js", "const token = `${a ? `§` : ``}`;", "const token = `§`;"},
+		{"a.tsx", `<p>Don't</p><X token='§' />`, ""},
+	} {
+		want := c.want
+		if want == "" {
+			want = c.line
+		}
+		want = strings.ReplaceAll(want, "§", "«masked:secret_key»")
+		if got, n := MaskSource(c.path, strings.ReplaceAll(c.line, "§", "correct horse9")); got != want || n == 0 {
+			t.Errorf("%s: %q, want %q", c.path, got, want)
+		}
+	}
+}
+
+func TestMaskSourceReadsStringsAndCommentsAsText(t *testing.T) {
+	for in, want := range map[string]string{
+		`run("app --password swordfish")`:            `run("app --password «masked:password»")`,
+		`x = "host=db password=swordfish user=x"`:    `x = "host=db password=«masked:secret_key» user=x"`,
+		`h = "Authorization: Basic swordfish"`:       `h = "Authorization: Basic «masked:secret_key»"`,
+		`x = 1  # password: sword.fish9`:             `x = 1  # password: «masked:secret_key»`,
+		`x = 1  # password: swordfish`:               `x = 1  # password: «masked:secret_key»`,
+		`log("no token: the hub asks for one")`:      `log("no token: the hub asks for one")`,
+		`x = 1  # no token: the hub asks for one`:    `x = 1  # no token: the hub asks for one`,
+		`url = f"/x?token={row['id']}"`:              `url = f"/x?token={row['id']}"`,
+		`token = row["token"] or os.getenv("TOKEN")`: `token = row["token"] or os.getenv("TOKEN")`,
+	} {
+		if got, _ := MaskSource("a.py", in); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	for path, code := range map[string]string{
+		"a.tsx": `<Page token={token} secret={() => null} />`,
+		"a.rs":  `let e = TOKEN::default(); f(token: &'a str, b: &'a str)`,
+		"a.go":  `func f(token []string, m map[string]string) { token = !ok; password = (a.b) }`,
+	} {
+		if got, n := MaskSource(path, code); got != code || n != 0 {
+			t.Errorf("code changed: %q -> %q", code, got)
+		}
+	}
+}
+
+func TestMaskSourceHidesUnquotedWordsWithDigits(t *testing.T) {
+	// the inner lines of a string over several lines, for instance a configuration
+	for _, pw := range []string{"Summer!2024", "Winter.2024", "Pass:w0rd9", "Pass|w0rd9", "ab<cd9", "ab(cd9", "(ab9cd", "correct-horse9"} {
+		if got, n := MaskSource("a.go", "  DB_PASSWORD: "+pw); got != "  DB_PASSWORD: «masked:secret_key»" || n != 1 {
+			t.Errorf("%s: %q (%d)", pw, got, n)
+		}
+	}
+}
+
+func TestMaskSourceKeepsTheBracketsOfTheCode(t *testing.T) {
+	const m = "«masked:secret_key»"
+	for _, c := range []struct{ path, line, want string }{
+		{"a.py", `token = sha256(x)`, ""},
+		{"a.py", `f(token=b64encode(a1, b).decode(), n=row1["x"])`, ""},
+		{"a.go", `x := T{Secret: []byte(x1), Token: x2.Token}`, `x := T{Secret: []byte(x1), Token: ` + m + `}`},
+		{"a.py", `token = {**a1, b: 1}`, `token = {**` + m + `, b: 1}`},
+		{"a.rs", `struct K { token: [u8; 32], secret: Vec<u8>, pw: i64 }`, ""},
+		{"a.ts", `f(token!, a.token?.x1); const secret = <T1>(y);`, `f(token!, a.token?.x1); const secret = ` + m + `;`},
+	} {
+		want := c.want
+		if want == "" {
+			want = c.line
+		}
+		if got, _ := MaskSource(c.path, c.line); got != want {
+			t.Errorf("%s: %q, want %q", c.path, got, want)
+		}
+	}
+}
+
+func TestMaskSourceReadsALongLineInOneGo(t *testing.T) {
+	start := time.Now()
+	for _, part := range []string{`token="a",`, `f(token=`, `"token",`, `token: basic 'a `, "token=`", `,/[a`, `token=((`, "${`"} {
+		MaskSource("a.js", strings.Repeat(part, 1<<15/len(part)))
+	}
+	if d := time.Since(start); d > 20*time.Second {
+		t.Fatalf("took %s", d)
+	}
+}
