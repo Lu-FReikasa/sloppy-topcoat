@@ -62,7 +62,50 @@ function event(seq: number, over: Partial<ProjectEvent> = {}): ProjectEvent {
   };
 }
 
+describe("an archived case", () => {
+  it("comes back from the archive through its menu", async () => {
+    const api = fakeApi({ project: project({ status: "dropped" }), nodes: [] });
+    await open(api);
+    chooseProjectAction("Take out of the archive");
+    await waitFor(() =>
+      expect(api.updateProject).toHaveBeenCalledWith(
+        "p1",
+        expect.objectContaining({ status: "active" }),
+      ),
+    );
+    expect(await screen.findByText("No longer archived.")).toBeTruthy();
+  });
+});
+
 describe("the timeline", () => {
+  it("names an application as the one who did it, and filters by it", async () => {
+    const api = fakeApi({ project: project(), nodes: [] });
+    api.projectTimeline.mockResolvedValue({
+      events: [
+        event(1, {
+          actor: {
+            kind: "app",
+            app: "Notes",
+            agent_task_id: null,
+            chain_id: null,
+            change_set_id: null,
+          },
+        }),
+        event(2, { node_title: "By hand" }),
+      ],
+      next_after: null,
+    });
+    await open(api);
+    fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
+    const line = (await screen.findByText(/Plan/)).closest("li")!;
+    expect(line.textContent).toContain("Application");
+    expect(line.textContent).not.toContain("project.actors");
+    const filter = screen.getByLabelText("Made by") as HTMLSelectElement;
+    fireEvent.change(filter, { target: { value: "app" } });
+    await waitFor(() => expect(screen.queryByText(/By hand/)).toBeNull());
+    expect(screen.getByText(/Plan/)).toBeTruthy();
+  });
+
   it("shows who made each line and in the person's language", async () => {
     const api = fakeApi({ project: project(), nodes: [] });
     api.projectTimeline.mockResolvedValue({
@@ -308,6 +351,43 @@ describe("the trash", () => {
         "remove_everything",
       ),
     );
+  });
+
+  it("asks anew for another case: no typed title, the timeline stays", async () => {
+    const api = fakeApi({ project: project(), nodes: [] });
+    api.projectTrash.mockResolvedValue({
+      projects: [
+        project({ id: "p8", title: "First" }),
+        project({ id: "p9", title: "Second" }),
+      ],
+      nodes: [],
+    });
+    render(<ProjectPage api={api_(api)} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Trash" }));
+    const ask = async (title: string) =>
+      fireEvent.click(
+        await screen.findByRole("button", { name: `Delete for good: ${title}` }),
+      );
+    const all = () =>
+      screen.getByLabelText(
+        "Remove everything, the timeline as well",
+      ) as HTMLInputElement;
+    const typed = (title: string) =>
+      screen.getByLabelText(
+        `Type the title to confirm: ${title}`,
+      ) as HTMLInputElement;
+    await ask("First");
+    fireEvent.click(all());
+    fireEvent.change(typed("First"), { target: { value: "First" } });
+    expect(all().checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await ask("Second");
+    expect(all().checked).toBe(false);
+    fireEvent.click(all());
+    fireEvent.change(typed("Second"), { target: { value: "Sec" } });
+    await ask("First"); // without Cancel in between
+    expect(all().checked).toBe(false);
+    expect(typed("First").value).toBe("");
   });
 
   it("deletes an entry for good, always keeping the timeline", async () => {

@@ -25,14 +25,15 @@ const node = (name: string, extra: Record<string, unknown> = {}) => ({
   kind: "compute" as const,
   loaded: [],
   models: ["gemma-12b", "qwen-30b"],
+  families: ["family:gemma-12b", "family:qwen-30b"],
   ...extra,
 });
 
 const VIEW: SchedulingView = {
   nodes: [
     node("node-amd", { loaded: ["gemma-12b"] }),
-    node("node-laptop", { models: ["qwen-30b"] }),
-    node("tools-alpha", { kind: "tools", models: [] }),
+    node("node-laptop", { models: ["qwen-30b"], families: ["family:qwen-30b"] }),
+    node("tools-alpha", { kind: "tools", models: [], families: [] }),
   ],
   paused_until: null,
   embedding_model: "",
@@ -168,6 +169,24 @@ describe("the table of programs", () => {
       chat: { models: ["qwen-30b"], nodes: ["node-laptop"] },
       research: { models: ["gemma-12b", "qwen-30b"], nodes: ["node-amd"] },
       dev: { priority: "high" },
+    });
+  });
+
+  it("adds a model in any version and shows it by its name", async () => {
+    const a = api();
+    await shown(a);
+    const row = within(screen.getByTestId("row-chat"));
+    fireEvent.change(row.getByLabelText(/^Zu .*Chat: Modelle.* hinzufügen/), {
+      target: { value: "family:qwen-30b" },
+    });
+    expect(
+      within(row.getByTestId("row-chat-models")).getByText("qwen-30b (jede Fassung)"),
+    ).toBeTruthy();
+    expect(row.queryByRole("status")).toBeNull(); // the row's machines have it
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(a.putApplications).toHaveBeenCalled());
+    expect(a.putApplications.mock.calls[0]![0].chat).toMatchObject({
+      models: ["family:qwen-30b"],
     });
   });
 
@@ -344,6 +363,9 @@ describe("helpers", () => {
       [],
     );
     expect(problemsOf({ models: ["gemma-12b"] }, nodes)).toEqual([]);
+    expect(
+      problemsOf({ models: ["family:gemma-12b", "family:gone"], nodes: ["node-amd"] }, nodes),
+    ).toEqual(["family:gone"]);
     // the model of the answer is not a name to look for, and a tools machine has no models
     expect(problemsOf({ models: ["same_as_answer"], nodes: ["tools-alpha"] }, nodes)).toEqual([]);
   });

@@ -12,6 +12,8 @@ from tests.fakenode import eventually
 from tests.test_chat_tools import ask_with, new_conv, sent_messages, world  # noqa: F401
 from tests.users import make_user
 from topcoat_hub import servers_check
+from topcoat_hub.auth import CurrentUser
+from topcoat_hub.chat_engine.answer import _server_tools, _servers_text
 from topcoat_hub.tools import Caller
 
 NOW = datetime(2026, 12, 23, 18, 0, tzinfo=UTC)
@@ -212,6 +214,71 @@ def test_a_person_without_grants_hears_of_no_server(
     tnode.close()
     eventually(lambda: check(client.portal.call(seen, admin) == (False, ["vm-docker"])))
     assert client.portal.call(seen, bob) == (False, [])
+
+
+def test_the_look_keeps_to_the_profile(client: Any, clean_db: str) -> None:
+    """Of the machines' groups it adds to the chat's own, only what the person's profile leaves."""
+    who, _ = make_user(clean_db, "bob")
+    bob = CurrentUser(id=str(who), name="bob", role="user")
+    offered = [tool("nas", "health.check"), tool("nas", "kuma.status")]
+
+    async def available(_caller: Caller) -> list[dict[str, Any]]:
+        return offered
+
+    state = SimpleNamespace(
+        sessionmaker=client.app.state.sessionmaker,
+        agents=SimpleNamespace(tools=SimpleNamespace(available=available)),
+    )
+    scope = {"nodes": None, "groups": ["topcoat"], "internet": False}
+    turn: Any = SimpleNamespace(application="chat", scope=scope)
+
+    def looked(*denied: str) -> list[str]:
+        lines = [{"kind": "tool", "key": k, "effect": "deny"} for k in denied]
+        r = client.put(
+            "/api/ui/profiles/default", headers=AUTH, json={"default": True, "grants": lines}
+        )
+        assert r.status_code == 200, r.text
+        return [t["capability"] for t in client.portal.call(_server_tools, state, bob, turn)]
+
+    assert looked() == ["health.check", "kuma.status"]
+    assert looked("host") == ["kuma.status"]
+    assert looked("host", "monitors") == []
+
+
+def test_a_server_that_is_off_is_named_only_with_the_host_tools(client: Any, clean_db: str) -> None:
+    who, _ = make_user(clean_db, "bob")
+    bob = CurrentUser(id=str(who), name="bob", role="user")
+
+    async def names(*_: Any) -> list[str]:
+        return ["nas"]
+
+    async def nothing(*_: Any) -> list[Any]:
+        return []
+
+    async def awake(_name: str) -> bool:
+        return False
+
+    state = SimpleNamespace(
+        sessionmaker=client.app.state.sessionmaker,
+        agents=SimpleNamespace(tools=SimpleNamespace(available=nothing)),
+        tools=SimpleNamespace(away_with=names),
+        gateway=SimpleNamespace(fell_asleep_by_itself=awake),
+    )
+    scope = {"nodes": None, "groups": ["topcoat"], "internet": False}
+    turn: Any = SimpleNamespace(application="chat", scope=scope)
+
+    def said(*denied: str) -> str:
+        lines = [{"kind": "tool", "key": k, "effect": "deny"} for k in denied]
+        r = client.put(
+            "/api/ui/profiles/default", headers=AUTH, json={"default": True, "grants": lines}
+        )
+        assert r.status_code == 200, r.text
+        caller = Caller.of(bob, "agent")
+        text: str = client.portal.call(_servers_text, state, bob, turn, caller, False)
+        return text
+
+    assert "nas" in said()
+    assert "nas" not in said("host")
 
 
 def check(true: bool) -> None:
