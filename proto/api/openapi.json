@@ -32309,7 +32309,7 @@
   },
   "/api/chat/tools": {
    "get": {
-    "description": "What the user could let the assistant use in a conversation: the nodes and tool groups of\nthe capabilities they may run (their grants, D20) — the choice never goes beyond this. With\n``application``: only what that application allows (its ceiling, app_scope.py).",
+    "description": "What the user could let the assistant use in a conversation: the nodes and tool groups of\nthe capabilities they may run (their grants, D20) — the choice never goes beyond this. With\n``application``: only what that application allows (its ceiling, app_scope.py); without one:\nwhat the person's profile leaves.",
     "operationId": "chat_tools_overview_api_chat_tools_get",
     "parameters": [
      {
