@@ -1487,6 +1487,7 @@ class FixService:
         paths = {e.get("path", "") for e in edits}
         news = [f.get("path", "") for f in new_files or []]
         files = await self.read_live(user_id, sorted(paths | set(news)))
+        unread = sorted(p for p in paths | set(news) if p not in files)
         live = {p: t for p, t in files.items() if p in paths}
         edits, problems, after = check_edits(edits, live)
         if not problems:
@@ -1535,9 +1536,12 @@ class FixService:
                 return await self.read_live(user_id, more)
 
             problems += await draft_checks.draft_problems(
-                done, read_more, {f["path"] for f in new_files or []}, files
+                done,
+                read_more,
+                {f["path"] for f in new_files or []},
+                files,
+                whole=not unread,
             )
-        unread = sorted(p for p in paths | set(news) if p not in files)
         log.info(
             "fix check: %d edit(s), %d of %d file(s) read%s, %d problem(s)",
             len(edits),

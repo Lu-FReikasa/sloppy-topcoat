@@ -1597,12 +1597,30 @@ def unwired_problems(files: Mapping[str, str], new: set[str] | frozenset[str]) -
 # --- new parameters nobody passes ---------------------------------------------------------------
 
 NEVER_PASSED = "is passed by no caller"
+# a parameter with one of these, as its default or in ``Annotated``: FastAPI calls the function (a
+# dependency has no decorator) and fills its parameters from the request
+_FILLED_BY_FASTAPI = frozenset(
+    {"Body", "Cookie", "Depends", "File", "Form", "Header", "Path", "Query", "Security"}
+)
+
+
+def _fastapi_calls(args: ast.arguments) -> bool:
+    parts = [*args.defaults, *(d for d in args.kw_defaults if d)]
+    parts += [
+        a.annotation for a in [*args.posonlyargs, *args.args, *args.kwonlyargs] if a.annotation
+    ]
+    return any(
+        isinstance(n, ast.Call) and _base_name(n.func) in _FILLED_BY_FASTAPI
+        for part in parts
+        for n in ast.walk(part)
+    )
 
 
 def _functions_by_name(tree: ast.Module) -> dict[str, tuple[ast.arguments, ast.stmt, str, bool]]:
     """``name`` / ``Class.name`` -> (arguments, node, the name a call uses, a method), of the
-    functions whose parameters only their callers fill: no decorator that hands them in, and no
-    method of a class with a base (another caller knows the interface)."""
+    functions whose parameters only their callers fill: no decorator that hands them in, no
+    dependency FastAPI calls, and no method of a class with a base (another caller knows the
+    interface)."""
     out: dict[str, tuple[ast.arguments, ast.stmt, str, bool]] = {}
     for top in tree.body:
         cls = top if isinstance(top, ast.ClassDef) else None
@@ -1612,7 +1630,7 @@ def _functions_by_name(tree: ast.Module) -> dict[str, tuple[ast.arguments, ast.s
             if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             decorators = {_base_name(d) for d in fn.decorator_list}
-            if decorators - _PLAIN_DECORATORS:
+            if decorators - _PLAIN_DECORATORS or _fastapi_calls(fn.args):
                 continue
             called = cls.name if cls is not None and fn.name == "__init__" else fn.name
             method = cls is not None and "staticmethod" not in decorators
@@ -1625,16 +1643,47 @@ def _added_parameters(
     had: ast.arguments, args: ast.arguments, method: bool
 ) -> list[tuple[str, int, ast.expr]]:
     """``(name, position in a call or -1, default)`` of the parameters with a default that
-    ``args`` has and ``had`` has not."""
+    ``args`` has and ``had`` has not, and that no call written for ``had`` can fill: one that took
+    ``**`` took every name, and a place that took a value before still gets it (a renamed one)."""
+    if had.kwarg is not None:
+        return []
+    places = len(had.posonlyargs) + len(had.args)
     known = {a.arg for a in [*had.posonlyargs, *had.args, *had.kwonlyargs]}
     positional = [*args.posonlyargs, *args.args]
     first = len(positional) - len(args.defaults)
     added = [
         (a.arg, i - method, d)
         for i, (a, d) in enumerate(zip(positional[first:], args.defaults, strict=True), first)
+        if i >= places and had.vararg is None
     ]
     added += [(a.arg, -1, d) for a, d in zip(args.kwonlyargs, args.kw_defaults, strict=True) if d]
     return [entry for entry in added if entry[0] not in known]
+
+
+def _calls_by_name(tree: ast.Module) -> list[tuple[str, ast.Call]]:
+    """The calls of a module with the name of what they call: an import under another name as the
+    name it has at home, and ``cls(...)`` in a class as the class."""
+    home = {
+        alias.asname: alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if alias.asname
+    }
+    own = {
+        id(call.func): cls.name
+        for cls in ast.walk(tree)
+        if isinstance(cls, ast.ClassDef)
+        for call in _walk_own(cls)
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "cls"
+    }
+    out: list[tuple[str, ast.Call]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and (name := _base_name(node.func)):
+            if isinstance(node.func, ast.Name):
+                name = own.get(id(node.func)) or home.get(name) or name
+            out.append((name, node))
+    return out
 
 
 def unpassed_parameters(files: Mapping[str, str], before: Mapping[str, str | None]) -> list[str]:
@@ -1653,10 +1702,9 @@ def unpassed_parameters(files: Mapping[str, str], before: Mapping[str, str | Non
     handed_on: set[str] = set()  # read but not called: a callback, whose calls are not seen
     for tree in trees.values():
         called: set[int] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and (name := _base_name(node.func)):
-                calls.setdefault(name, []).append(node)
-                called.add(id(node.func))
+        for callee, call in _calls_by_name(tree):
+            calls.setdefault(callee, []).append(call)
+            called.add(id(call.func))
         handed_on |= {
             name
             for node in ast.walk(tree)
@@ -1725,10 +1773,13 @@ async def draft_problems(
     read: Read,
     new: frozenset[str] | set[str] = frozenset(),
     before: Mapping[str, str | None] | None = None,
+    *,
+    whole: bool = True,
 ) -> list[str]:
     """Every problem of the draft's files as they will stand (``files``: path -> text after the
     draft; ``new``: the paths it creates; ``before``: their live texts). ``read`` gives live texts
-    of the modules they import."""
+    of the modules they import. ``whole``: False when a file the draft edits could not be read and
+    is missing from ``files``; what only the whole draft can show is not checked then."""
     problems: list[str] = []
     for path, text in files.items():
         was = (before or {}).get(path)
@@ -1743,5 +1794,6 @@ async def draft_problems(
     problems += await attribute_problems(files, read, before)
     problems += await catalogue_problems(files, read)
     problems += unwired_problems(files, new)
-    problems += unpassed_parameters(files, before or {})
+    if whole:  # the file that is missing may be the one that passes it
+        problems += unpassed_parameters(files, before or {})
     return problems
