@@ -75,6 +75,7 @@ const CARDS: [string, () => ReactElement, number, string?][] = [
         },
       })}
       nodeId="lt"
+      isAdmin
     />
   ), 4],
   ["a suggested case", () => (

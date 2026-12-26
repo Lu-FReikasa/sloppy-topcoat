@@ -169,7 +169,7 @@ describe("BenchPanel", () => {
       { ...rating("answer", 0.95), variant: "nothink" },
     ]);
     render(<BenchPanel api={api} />);
-    fireEvent.click(await screen.findByRole("button", { name: "big@node-nvidia (nothink): Nutzen für answer" }));
+    fireEvent.click(await screen.findByRole("button", { name: "big@node-nvidia (nothink): Nutzen für Antworten" }));
     await waitFor(() => expect(mock.calls.some((c) => c.method === "PUT")).toBe(true));
     expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({
       model: "big",
@@ -177,8 +177,8 @@ describe("BenchPanel", () => {
       variant: "nothink",
     });
     // now it is in use, and the plain row offers to give it back
-    expect(await screen.findByText(/in Gebrauch für answer/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "big@node-nvidia: Schlichtes Modell für answer" }));
+    expect(await screen.findByText(/in Gebrauch für Antworten/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "big@node-nvidia: Schlichtes Modell für Antworten" }));
     await waitFor(() => expect(mock.calls.filter((c) => c.method === "PUT")).toHaveLength(2));
     expect(mock.calls.filter((c) => c.method === "PUT")[1]?.body).toEqual({
       model: "big",

@@ -38,9 +38,18 @@ const RAM_FIELDS: NumField<RamNumKey>[] = [
   { key: "reload_headroom_mb", min: 0, max: MB, integer: true },
 ];
 
+/**
+ * Whether a field counts with these switches. The two switches are for yielding; when a model kept
+ * ready may come back, and how often the node looks, counts without them too.
+ */
+function counts(key: NumKey, form: Form): boolean {
+  if (key === "sustain_seconds") return form.enabled || form.ramEnabled;
+  const vramOnly = ["unload_below_free_mb", "margin_mb", "foreign_shared_trigger_mb"];
+  return form.enabled || !vramOnly.includes(key);
+}
+
 interface Form {
   enabled: boolean;
-  reloadWhileRule: boolean;
   ramEnabled: boolean;
   values: Record<string, string>;
   ram: Record<string, string>;
@@ -49,7 +58,6 @@ interface Form {
 function toForm(p: Pressure): Form {
   return {
     enabled: p.enabled,
-    reloadWhileRule: p.reload_while_rule_matches,
     ramEnabled: p.ram.enabled,
     values: Object.fromEntries(FIELDS.map((f) => [f.key, String(p[f.key])])),
     ram: Object.fromEntries(RAM_FIELDS.map((f) => [f.key, String(p.ram[f.key])])),
@@ -111,11 +119,13 @@ export function PressureSettings({ api, nodeId, config, onSaved, dedicatedGpu = 
       }
       ram[f.key] = n;
     }
+    // what the form does not show (reload_by, set by hand) stays as it is
+    const stored = (config.pressure ?? {}) as Record<string, unknown>;
     const pressure = {
+      ...stored,
       enabled: form.enabled,
       ...values,
-      reload_while_rule_matches: form.reloadWhileRule,
-      ram: { enabled: form.ramEnabled, ...ram },
+      ram: { ...((stored.ram ?? {}) as object), enabled: form.ramEnabled, ...ram },
     };
     setBusy(true);
     setError(null);
@@ -183,20 +193,12 @@ export function PressureSettings({ api, nodeId, config, onSaved, dedicatedGpu = 
               max={f.max}
               step={f.integer ? 1 : "any"}
               value={form.values[f.key] ?? ""}
-              disabled={!form.enabled}
+              disabled={!counts(f.key, form)}
               onChange={(e) => setValue(f.key, e.target.value)}
             />
           </label>
         ))}
       </div>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={form.reloadWhileRule}
-          onChange={(e) => setForm({ ...form, reloadWhileRule: e.target.checked })}
-        />
-        {t("pressure.reload_while_rule_matches")}
-      </label>
       <label className="check">
         <input
           type="checkbox"
@@ -215,7 +217,7 @@ export function PressureSettings({ api, nodeId, config, onSaved, dedicatedGpu = 
               max={f.max}
               step={1}
               value={form.ram[f.key] ?? ""}
-              disabled={!form.ramEnabled}
+              disabled={!form.ramEnabled && f.key !== "reload_headroom_mb"}
               onChange={(e) => setRam(f.key, e.target.value)}
             />
           </label>
