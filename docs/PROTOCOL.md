@@ -264,6 +264,10 @@ new node version plus a hub config change. While the build downloads, the runner
   Vulkan refuses a cache buffer above 2 GiB. It is an upper bound: from the second load of a model
   on, the node passes only what the card has left beside it, less a reserve of 512 MB. A cache that
   would shrink below 512 MiB is left out; a smaller configured one that fits is passed as it is.
+  The node keeps what a model needs on the card in `<data dir>/memfit-device.json`, per model and
+  settings that change it (backend, layers or the fit margin, experts, KV cache type, tensors in
+  RAM), so a restart does not forget it and the first load with changed settings counts as a first
+  load.
 - `models.download` accepts the first part of a split GGUF (`…-00001-of-0000N.gguf`): the node
   fetches every part, last part first, verifies each against its SHA-256 and stores them as
   `<name>-0000i-of-0000N.gguf`; the model appears once part 1 is there. A model transfer between
