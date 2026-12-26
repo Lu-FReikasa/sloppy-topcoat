@@ -26,6 +26,8 @@ from topcoat_hub.api.workshop_answers import (
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.gateway import GatewayError
 from topcoat_hub.memory import _answer_text as answer_text
+from topcoat_hub.models import User
+from topcoat_hub.overview_titles import lang_of
 from topcoat_hub.project_base import ProjectError
 from topcoat_hub.project_events import PERSON
 from topcoat_hub.project_iterations import IterationStore, theme_in
@@ -266,21 +268,51 @@ class SaveBody(BaseModel):
     store: bool = True  # also store the theme for everybody to choose (admin)
 
 
-def _result_body(theme: dict[str, Any], steps: list[Step], lint: list[str]) -> str:
+# the words of a filed theme; the person's language decides (``_language``)
+WORDS = {
+    "en": {
+        "title": "Result: {title}",
+        "state": "**State:** built in the theme workshop ({n} steps)",
+        "findings": "Findings",
+        "steps": "Steps",
+        "person": "You",
+        "workshop": "Workshop",
+    },
+    "de": {
+        "title": "Ergebnis: {title}",
+        "state": "**Stand:** in der Theme-Werkstatt gebaut ({n} Schritte)",
+        "findings": "Hinweise",
+        "steps": "Verlauf",
+        "person": "Du",
+        "workshop": "Werkstatt",
+    },
+}
+
+
+def result_body(theme: dict[str, Any], steps: list[Step], lint: list[str], lang: str) -> str:
+    words = WORDS[lang]
     text = (
-        f"**Stand:** in der Theme-Werkstatt gebaut ({len(steps)} Schritte)\n\n```json\n"
+        words["state"].format(n=len(steps))
+        + "\n\n```json\n"
         + json.dumps(theme, ensure_ascii=False, indent=2)
         + "\n```"
     )
     if lint:
-        text += "\n\n## Hinweise\n\n" + "\n".join(f"- {h}" for h in lint)
+        text += f"\n\n## {words['findings']}\n\n" + "\n".join(f"- {h}" for h in lint)
     if steps:
-        text += "\n\n## Verlauf\n\n" + "\n".join(
-            f"- **Du:** {s.message.strip()}"
-            + (f"\n  **Werkstatt:** {s.reply.strip()}" if s.reply.strip() else "")
+        text += f"\n\n## {words['steps']}\n\n" + "\n".join(
+            f"- **{words['person']}:** {s.message.strip()}"
+            + (f"\n  **{words['workshop']}:** {s.reply.strip()}" if s.reply.strip() else "")
             for s in steps
         )
     return text
+
+
+async def _language(request: Request, user: CurrentUser) -> str:
+    """The language the person chose, else the one their browser asks for."""
+    async with services(request).sessionmaker() as db:
+        person = await db.get(User, user.uuid)
+    return lang_of((person.language if person else None) or request.headers.get("accept-language"))
 
 
 @router.post("/save", response_model=WorkshopSaved, response_model_exclude_unset=True)
@@ -308,8 +340,11 @@ async def workshop_save(
             await db.commit()
             out["stored"] = True
             out["theme"] = themes.view(row)
+        # open windows read the themes again, as after a save in the settings
+        services(request).bus.publish("ui_themes", {})
     if body.task_id is not None:
         store = ProjectStore(services(request).sessionmaker, PERSON)
+        lang = await _language(request, user)
         try:
             task = await store.get_node(user.uuid, body.task_id)
             if task.kind != "task":
@@ -321,8 +356,8 @@ async def workshop_save(
                 task.project_id,
                 kind="report",
                 report_kind="document",
-                title=f"Ergebnis: {task.title}"[:200],
-                body=_result_body(doc, body.steps, lint),
+                title=WORDS[lang]["title"].format(title=task.title)[:200],
+                body=result_body(doc, body.steps, lint, lang),
                 parent_id=task.id,
             )
             feedback = "; ".join(s.message.strip() for s in body.steps)[:4000]

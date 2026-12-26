@@ -240,6 +240,7 @@ function WakeQuestion({ node, onAnswer }: { node: string; onAnswer: (yes: boolea
       className="voice-wake"
       role="alertdialog"
       aria-label={question}
+      data-esc-first="focus"
       onKeyDown={(e) => {
         // the Enter still held down from the Live key must not answer the question
         if (e.repeat && e.key === "Enter") e.preventDefault();

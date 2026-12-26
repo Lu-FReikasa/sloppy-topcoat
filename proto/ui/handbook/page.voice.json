@@ -42,8 +42,8 @@
             "en": "Not now",
             "de": "Nicht jetzt"
           },
-          "en": "Leaves the node asleep; no talk starts. Esc does the same.",
-          "de": "Lässt den Node schlafen; es beginnt kein Gespräch. Esc tut dasselbe."
+          "en": "Leaves the node asleep; no talk starts. Esc does the same, unless you clicked something else first.",
+          "de": "Lässt den Node schlafen; es beginnt kein Gespräch. Esc tut dasselbe, solange du nichts anderes angeklickt hast."
         },
         {
           "key": "voice.page.stop",

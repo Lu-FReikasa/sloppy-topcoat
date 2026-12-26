@@ -116,6 +116,7 @@ using the machine, E2-05 B) · `offline` (hub-side only). Precedence when severa
 | `node.update` | optional `version` (`MAJOR.MINOR.PATCH[-pre]`) | fetch the newest (or the named) signed build of the node's channel and stage it for the updater (E2-06, see "Signed updates"); answers `{"started": true, "channel": …}` at once |
 | `models.send` | `transfer_id` (uuid), `model`, `token`, `peer_addresses` | open the single-use transfer socket for one model and report `transfer_ready` (E2-07, see "Direct model transfer"); answers `{"started": true}` |
 | `models.receive` | `transfer_id`, `model` (target name), `size`, `sha256`, `token`, `cert_sha256`, `endpoints` | pull the model from the source node's socket (E2-07); answers `{"started": true, "model": …}` |
+| `models.cancel_transfer` | `transfer_id` (uuid) | stop the running `models.send` or `models.receive` of this transfer (see "Direct model transfer") |
 
 Unknown action names and invalid args are rejected by the node with `error.code = "not_allowed"` / `"invalid_args"`.
 An action is only executed if its name is in the node's `config.allowed_actions` (assigned by
@@ -1743,13 +1744,18 @@ a `model_dirs` entry), `token` (43 chars), `peer_addresses`; refused with `busy`
 transfer already open) or `invalid_args` (unknown model, split GGUF). `models.receive`:
 `transfer_id`, `model`, `size`, `sha256`, `token`, `cert_sha256`, `endpoints` (1-16); refused with
 `busy`, `invalid_args` (name exists) or `insufficient_disk`.
+`models.cancel_transfer`: `transfer_id`; `result: {"cancelled": true, "transfer_id", "role"}`. The
+source closes its socket, the target stops reading and keeps `<name>.gguf.part` for a later resume;
+each ends with `transfer_progress` `failed`, `error_code: "canceled"`. The node answers once its transfer
+slot is free (it waits up to 5 s). A transfer that does not run there is `invalid_args`.
 
 **Wire protocol.** HTTP/1.1 over TLS 1.3 on the single-use socket. `GET /model` with
 `Authorization: Bearer <token>` and optional `Range: bytes=N-`; the source answers 200/206 with
 `Content-Length` and `X-Topcoat-Sha256`; 401 for a wrong token, 403 for a wrong peer address, 404
 otherwise. The socket accepts requests until one has delivered the file to its end, then closes (also
 after `ttl_seconds`, on error, on gaming). The target writes `<name>.gguf.part`, hashes while
-writing, verifies, renames, and deletes the file on a hash mismatch.
+writing, verifies, renames, and deletes the file on a hash mismatch. A target whose `.part` was already
+complete asks for the last byte only, so that the source closes its socket at once.
 
 **Events** (node to hub; kinds `transfer_ready` and `transfer_progress`, only the first delivery of
 a message id has an effect).
@@ -1776,12 +1782,18 @@ The GUI node summary exposes it as `addresses`, and `allowed_actions` from the n
 - Errors: `not_found` (404), `node_offline`, `model_missing`, `model_exists`, `insufficient_disk`,
   `busy`, `not_active` (409), `not_allowed` (403), `invalid_request` (400).
 - A transfer without progress from either node for 15 minutes (`TOPCOAT_MODEL_TRANSFER_TIMEOUT_SECONDS`)
-  fails with `timeout`. Cancel is best effort: the hub forgets the transfer and its token and marks it
-  `canceled`; the nodes close their sockets on their own (`ttl_seconds`).
+  fails with `timeout`. Cancel: the hub forgets the transfer and its token, marks it `canceled` and sends
+  `models.cancel_transfer` to the nodes it had asked to take part. A node that could not be told
+  (offline, or an older version without the action) is named in `error`; a copy may still arrive
+  there, and its socket closes on its own (`ttl_seconds`).
+- A transfer that fails or times out is stopped the same way on the other node, so that node does not
+  stay `busy` until its socket expires. After a hub restart (`interrupted`) the nodes are not told: they
+  finish or expire on their own.
 - GUI stream: SSE event `model_transfer` = `{transfer: <row>, transferred_bytes?, total_bytes?}`,
   sent to the streams of the owner only.
 - New nodes get `models.send` and `models.receive` in `allowed_actions`; migration 0043 adds them to
-  existing nodes that allow `models.list` (tool nodes are left alone).
+  existing nodes that allow `models.list` (tool nodes are left alone). A node with either of them
+  also gets `models.cancel_transfer` (migration `tc01`).
 
 ## Versioning
 `v` is the protocol version; the schemas of each version live in `proto/v<N>/` with examples
@@ -1843,6 +1855,8 @@ Additive changes in v1 (no version bump):
   `benchmark_progress` (additive).
 - #424: action `models.cancel_download`, default action for nodes with `models.download`;
   `download_progress` status `cancelled` and field `bytes_per_second` (all additive).
+- Action `models.cancel_transfer`, default action for nodes with `models.send` or `models.receive`
+  (additive; an older node answers `not_allowed`).
 - #250: messages `dialogue_open`, `dialogue_audio`, `dialogue_hang_up`, `dialogue_frame`, `dialogue_end`;
   `config.tools.voice.dialogue`; capability `voice.dialogue`; `models.download.target_kind` `dialogue` (all additive).
 - E3-05 (hub only): memory notes `kind`, `stage`, `expires_at`, `verify_with`, usage and feedback

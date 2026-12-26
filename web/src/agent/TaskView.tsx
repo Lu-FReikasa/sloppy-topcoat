@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime, formatInt } from "../format";
+import { moduleHref } from "../layout/modules/meta";
 import { tasksHref } from "../route";
 import type {
   AgentEvidence,
@@ -70,7 +71,7 @@ export function TaskView({ api, id, tick, onChanged }: Props) {
     return (
       <section>
         <p>
-          <a href={tasksHref()}>← {t("agent.back")}</a>
+          <a href={moduleHref("page.home")}>← {t("agent.back")}</a>
         </p>
         {error && (
           <p className="error" role="alert">
@@ -85,7 +86,7 @@ export function TaskView({ api, id, tick, onChanged }: Props) {
   return (
     <section className="task">
       <p>
-        <a href={tasksHref()}>← {t("agent.back")}</a>
+        <a href={moduleHref("page.home")}>← {t("agent.back")}</a>
       </p>
       <div className="detail-head">
         <h1>{task.title}</h1>

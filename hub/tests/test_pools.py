@@ -165,6 +165,9 @@ def test_the_api_shows_and_sets_kinds(client: TestClient, world) -> None:
     assert r.status_code == 200, r.text
     by_name = {m["name"]: m for m in r.json()["nodes"][0]["models"]}
     assert by_name["big"]["kinds"] == ["embedding"] and by_name["big"]["kinds_source"] == "manual"
+    # beside it what the hub found itself: what the model would go back to
+    found = by_name["big"]["kinds_found"], by_name["big"]["kinds_found_source"]
+    assert found == (["chat"], "detected")
     bad = client.put(
         "/api/scheduling/model-kinds", headers=AUTH, json={"model_kinds": {"big": ["x"]}}
     )

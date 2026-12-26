@@ -46,7 +46,14 @@ from topcoat_hub.models import (
     NodeInventory,
     NodeSpeed,
 )
-from topcoat_hub.node_policy import ALL_NODES, EMBED, POLICY_KEY, SAME_AS_ANSWER, NodePolicy
+from topcoat_hub.node_policy import (
+    ALL_NODES,
+    EMBED,
+    FAMILY,
+    POLICY_KEY,
+    SAME_AS_ANSWER,
+    NodePolicy,
+)
 from topcoat_hub.pool_queue import PoolQueue, QueueFull
 from topcoat_hub.protocol import envelope
 from topcoat_hub.views import node_summary, voice_holds_gpu
@@ -968,11 +975,13 @@ class Gateway:
         # the nodes background work tries first: those of the row ``background``
         self._background_nodes = set(self._policy.row_nodes("background"))
         # background chat work asks for the one model of its row (the first that is named), so that
-        # the node it prefers keeps one model loaded and never loads a second one next to it
+        # the node it prefers keeps one model loaded and never loads a second one next to it. A
+        # family names no file: the request keeps the one the row's choice found
         background = self._policy.applications.get("background")
-        self._background_model = next(
+        first = next(
             (m for m in (background.models if background else ()) if m != SAME_AS_ANSWER), ""
         )
+        self._background_model = "" if first.startswith(FAMILY) else first
 
     @property
     def policy(self) -> NodePolicy:

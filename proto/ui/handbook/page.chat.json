@@ -51,8 +51,8 @@
             "en": "Hold to talk",
             "de": "Gedrückt halten zum Sprechen"
           },
-          "en": "Records while you hold it (or Ctrl+Space). Letting go sends what you said at once, without showing it first; in the browser, Esc drops it. One recording may take about a minute.",
-          "de": "Nimmt auf, solange du die Taste (oder Strg+Leertaste) hältst. Beim Loslassen geht das Gesagte sofort ab, ohne dass du es vorher siehst; im Browser verwirft Esc die Aufnahme. Eine Aufnahme darf etwa eine Minute dauern."
+          "en": "Records while you hold it (or Ctrl+Space). Letting go sends what you said at once, without showing it first. While you hold it with the mouse, Esc drops it. One recording may take about a minute.",
+          "de": "Nimmt auf, solange du die Taste (oder Strg+Leertaste) hältst. Beim Loslassen geht das Gesagte sofort ab, ohne dass du es vorher siehst. Hältst du sie mit der Maus, verwirft Esc die Aufnahme. Eine Aufnahme darf etwa eine Minute dauern."
         },
         {
           "key": "voice.live.label",
@@ -78,8 +78,8 @@
             "en": "Not now",
             "de": "Nicht jetzt"
           },
-          "en": "Leaves the node asleep; no talk starts. Esc does the same.",
-          "de": "Lässt den Node schlafen; es beginnt kein Gespräch. Esc tut dasselbe."
+          "en": "Leaves the node asleep; no talk starts. Esc does the same, unless you clicked something else first.",
+          "de": "Lässt den Node schlafen; es beginnt kein Gespräch. Esc tut dasselbe, solange du nichts anderes angeklickt hast."
         }
       ]
     },

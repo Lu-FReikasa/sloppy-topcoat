@@ -7,6 +7,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
+import { routeToModule } from "../layout/modules/meta";
+import { parseRoute } from "../route";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import type { AgentTask, AgentTaskDetail } from "../types";
 import { TasksPage } from "./TasksPage";
@@ -131,6 +133,12 @@ describe("TaskView", () => {
     );
     return mock;
   }
+
+  it("leads back to the Overview: there is no list of tasks", async () => {
+    open(detail());
+    const back = await screen.findByRole("link", { name: /Overview|Übersicht/ });
+    expect(routeToModule(parseRoute(back.getAttribute("href")!))?.module).toBe("page.home");
+  });
 
   it("shows the diagnosis with tagged findings, the evidence and the steps", async () => {
     open(detail());
