@@ -146,7 +146,7 @@ export function Timeline({
           {t("project.timelineActor")}
           <select value={actor} onChange={(e) => setActor(e.target.value)}>
             <option value="">{t("project.timelineAllActors")}</option>
-            {(["person", "agent", "system"] as const).map((a) => (
+            {(["person", "agent", "app", "system"] as const).map((a) => (
               <option key={a} value={a}>
                 {t(`project.actors.${a}`)}
               </option>

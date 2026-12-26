@@ -231,10 +231,11 @@ async def run_read(
         )  # fmt: skip
     if capability == "project.agenda":
         days = args.get("days", 7)
+        open_ = "done = false && status != dropped"
         groups = {
-            "overdue": "done = false && kind = task && dueDate < now/d",
-            "today": "done = false && kind = task && dueDate >= now/d && dueDate < now/d+1d",
-            "upcoming": "done = false && kind = task && dueDate >= now/d+1d "
+            "overdue": f"{open_} && kind = task && dueDate < now/d",
+            "today": f"{open_} && kind = task && dueDate >= now/d && dueDate < now/d+1d",
+            "upcoming": f"{open_} && kind = task && dueDate >= now/d+1d "
             f"&& dueDate < now/d+{days + 1}d",
         }
         return {

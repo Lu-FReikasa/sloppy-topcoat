@@ -7,7 +7,8 @@ interface Props {
   api: ApiClient;
   nodeId: string;
   config: Record<string, unknown> | null;
-  onSaved: () => void;
+  /** With the configuration that was saved. */
+  onSaved: (saved: Record<string, unknown>) => void;
 }
 
 /** Raw JSON editor for a node's config; the hub validates it against the schema. */
@@ -39,7 +40,7 @@ export function ConfigEditor({ api, nodeId, config, onSaved }: Props) {
       await api.putNodeConfig(nodeId, parsed);
       setText(null);
       setSaved(true);
-      onSaved();
+      onSaved(parsed as Record<string, unknown>);
     } catch (err) {
       if (err instanceof UnauthorizedError) return;
       if (err instanceof ApiError && err.code === "invalid_config") {

@@ -154,6 +154,36 @@ describe("InstructionsPage", () => {
     );
   });
 
+  it("shows the history of the fixed rules and puts an old text into the form", async () => {
+    const mock = setup(
+      core({ admin: true, system: [{ id: "s1", lang: "en", text: "Stick to evidence.", version: 2 }] }),
+      {
+        "GET /api/core/system/en/versions": [
+          { version: 2, text: "Stick to evidence.", actor: "user", reason: "changed", created_at: "2026-12-01T10:00:00Z" },
+          { version: 1, text: "The first text.", actor: "system", reason: "seed", created_at: "2026-11-01T10:00:00Z" },
+        ],
+        "PUT /api/core/system/en": { version: 3, text: "The first text." },
+      },
+      library(),
+      "care",
+    );
+    await screen.findByText("Stick to evidence.");
+    const system = screen.getByRole("region", { name: "Feste Regeln" });
+    fireEvent.click(within(system).getAllByRole("button", { name: "Verlauf" })[0]!);
+    const history = await within(system).findByTestId("system-history");
+    expect(history.textContent).toContain("The first text.");
+    // the text in force needs no way back
+    const back = within(history).getAllByRole("button");
+    expect(back).toHaveLength(1);
+    fireEvent.click(back[0]!);
+    expect((within(system).getByRole("textbox") as HTMLTextAreaElement).value).toBe("The first text.");
+    // what is being written now is not replaced by a second press
+    expect((within(history).getAllByRole("button")[0] as HTMLButtonElement).disabled).toBe(true);
+    expect(mock.calls.some((c) => c.method === "PUT")).toBe(false);
+    fireEvent.click(within(system).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ text: "The first text." }));
+  });
+
   it("adds a style with an example and edits and pins an entry", async () => {
     const mock = setup(core(), {
       "POST /api/core/items": coreItem({ id: "n", text: "x", kind: "style" }),
@@ -237,17 +267,63 @@ describe("InstructionsPage", () => {
     expect(within(history).queryByRole("button", { name: "Zurück zu Version 2" })).toBeNull();
   });
 
-  it("removes an entry and offers to undo it", async () => {
-    const mock = setup(core(), {
-      "DELETE /api/core/items/r1": coreItem({ id: "r1", text: "x", status: "deleted" }),
-      "POST /api/memory/r1/restore": coreItem({ id: "r1", text: "x" }),
+  it("keeps a removed entry in reach: back into use, or gone for good after a question", async () => {
+    let removed: CoreOverview["rules"] = [];
+    const gone = coreItem({ id: "r1", text: "Nenne immer zuerst das Ergebnis.", status: "deleted" });
+    const builtIn = coreItem({ id: "r0", text: "Sprache", status: "deleted", source_ref: { legacy: "language" } });
+    const mock = mockFetch({
+      "GET /api/core?context=16384": () =>
+        jsonResponse(core({ rules: removed.length ? [] : core().rules, removed })),
+      "GET /api/personas": library(),
+      "GET /api/personas/stats": [],
+      "DELETE /api/core/items/r1": () => {
+        removed = [gone, builtIn];
+        return jsonResponse(gone);
+      },
+      "POST /api/memory/r1/restore": gone,
+      "POST /api/core/items/r1/purge": () => jsonResponse(null, 200),
     });
+    render(<InstructionsPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
     await screen.findByText("Nenne immer zuerst das Ergebnis.");
-    fireEvent.click(screen.getByRole("button", { name: "Entfernen" }));
-    const removed = await screen.findByTestId("core-item-removed");
-    fireEvent.click(within(removed).getByRole("button", { name: "Rückgängig" }));
+    const remove = screen.getByRole("button", { name: "Entfernen" });
+    remove.focus();
+    fireEvent.click(remove);
+    // the list has loaded again and the entry is still in sight
+    const list = await screen.findByTestId("core-removed");
+    expect(list).toHaveProperty("open", true);
+    // the pressed button is gone with its row: the keyboard goes on here
+    await waitFor(() => expect(document.activeElement).toBe(list.querySelector("summary")));
+    const [own, hub] = within(list).getAllByTestId("core-item-removed");
+    // the hub would write its own rule again, so that one can only come back
+    expect(within(hub!).queryByRole("button", { name: "Endgültig entfernen" })).toBeNull();
+
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+    const purge = within(own!).getByRole("button", { name: "Endgültig entfernen" });
+    fireEvent.click(purge);
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(mock.calls.some((c) => c.url === "/api/core/items/r1/purge")).toBe(false);
+    fireEvent.click(purge);
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/core/items/r1/purge")).toBe(true));
+    fireEvent.click(within(own!).getByRole("button", { name: "Zurückholen" }));
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/memory/r1/restore")).toBe(true));
+  });
+
+  it("reads and restores household entries through the household's own routes", async () => {
+    const h2 = coreItem({ id: "h2", kind: "operational", scope: "household", text: "Alt", status: "deleted" });
+    const mock = setup(core({ admin: true, rules: [], household_removed: [h2] }), {
+      "GET /api/core/household/items/h1": {
+        ...core().household[0],
+        versions: [{ version: 1, text: "Eine Etage", status: "active", evidence: "doc", confidence: 1, reason: "x", actor: "admin", created_at: null }],
+      },
+      "POST /api/core/household/items/h2/restore": h2,
+    });
+    const household = await screen.findByRole("region", { name: "Haushalt" });
+    fireEvent.click(within(household).getByRole("button", { name: "Verlauf" }));
+    expect((await within(household).findByTestId("item-history")).textContent).toContain("Eine Etage");
+    fireEvent.click(within(household).getByText("Entfernt (1)"));
+    fireEvent.click(within(household).getByRole("button", { name: "Zurückholen" }));
     await waitFor(() =>
-      expect(mock.calls.some((c) => c.url === "/api/memory/r1/restore")).toBe(true),
+      expect(mock.calls.some((c) => c.url === "/api/core/household/items/h2/restore")).toBe(true),
     );
   });
 
@@ -395,18 +471,26 @@ describe("InstructionsPage", () => {
   });
 
   it("suggests the voices of the nodes in the persona form", async () => {
-    setup(core(), {
-      "GET /api/nodes": [
-        { id: "a", name: "node-a", voice: { speak: { installed: true, voices: ["piper-one", "pokka-de"] } } },
-        { id: "b", name: "node-b", voice: { speak: { installed: true, voices: ["pokka-de"] } } },
-        { id: "c", name: "node-c", voice: null },
-      ],
-    });
+    setup(core(), { "GET /api/voice/names": ["piper-one", "pokka-de"] });
     fireEvent.click(await screen.findByRole("button", { name: "Neue Persona aus Bausteinen" }));
     await waitFor(() => {
       const names = [...document.querySelectorAll("#persona-voices option")].map((o) => o.getAttribute("value"));
       expect(names).toEqual(["piper-one", "pokka-de"]);
     });
+  });
+
+  it("asks before a persona is removed, and names the system prompt that goes with one", async () => {
+    const own = persona({ id: "own", key: "legacy", name: "Eigener Text", components: { free_text: "Kurz." } });
+    const mock = setup(core(), { "DELETE /api/personas/own": null }, library({ own: [own] }));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const card = (await screen.findAllByTestId("persona-card")).at(-1)!;
+    const gone = () => mock.calls.filter((c) => c.method === "DELETE");
+    fireEvent.click(within(card).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => expect(confirm.mock.calls[0]?.[0]).toContain("Dein System-Prompt wird damit gelöscht"));
+    expect(gone()).toHaveLength(0);
+    confirm.mockReturnValue(true);
+    fireEvent.click(within(card).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => expect(gone()).toHaveLength(1));
   });
 
   it("builds a personal persona from blocks", async () => {

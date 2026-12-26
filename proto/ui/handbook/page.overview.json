@@ -24,8 +24,8 @@
             "en": "Show details of {{name}}",
             "de": "Details zu {{name}} anzeigen"
           },
-          "en": "Opens the page of this node, with its models, rights and settings. If several services run on one machine, each has its own link below the name.",
-          "de": "Öffnet die Seite dieses Nodes mit seinen Modellen, Rechten und Einstellungen. Laufen auf einem Rechner mehrere Dienste, hat jeder unter dem Namen seinen eigenen Link."
+          "en": "Opens the page of this node, with its models, rights and settings. If several nodes run on one machine, each has its own link below the name.",
+          "de": "Öffnet die Seite dieses Nodes mit seinen Modellen, Rechten und Einstellungen. Laufen auf einem Rechner mehrere Nodes, hat jeder unter dem Namen seinen eigenen Link."
         },
         {
           "key": "benchmark.cancel",
@@ -133,8 +133,8 @@
       "picture": {
         "name": "arrange",
         "shows": {
-          "en": "The window that says which service runs on which machine.",
-          "de": "Das Fenster, das festhält, welcher Dienst auf welchem Rechner läuft."
+          "en": "The window that says which node runs on which machine.",
+          "de": "Das Fenster, das festhält, welcher Node auf welchem Rechner läuft."
         }
       },
       "controls": [
@@ -144,8 +144,8 @@
             "en": "Arrange nodes",
             "de": "Nodes ordnen"
           },
-          "en": "Opens a window where you say which machine is virtual, where it runs and which service belongs to which machine. Nothing changes on the machines, only how Topcoat shows and names them.",
-          "de": "Öffnet ein Fenster, in dem du angibst, welcher Rechner eine VM ist, wo sie läuft und welcher Dienst zu welchem Rechner gehört. An den Rechnern ändert sich nichts, nur daran, wie Topcoat sie zeigt und nennt."
+          "en": "Opens a window where you say which machine is virtual, where it runs and which node belongs to which machine. Nothing changes on the machines, only how Topcoat shows and names them.",
+          "de": "Öffnet ein Fenster, in dem du angibst, welcher Rechner eine VM ist, wo sie läuft und welcher Node zu welchem Rechner gehört. An den Rechnern ändert sich nichts, nur daran, wie Topcoat sie zeigt und nennt."
         },
         {
           "key": "machines.name",
@@ -180,17 +180,17 @@
             "en": "Remove",
             "de": "Entfernen"
           },
-          "en": "Takes a leftover machine out of the list once you save. It is there only for a machine with no service on it that is no host either.",
-          "de": "Nimmt einen übrig gebliebenen Rechner aus der Liste, sobald du speicherst. Den Knopf gibt es nur bei einem Rechner, auf dem kein Dienst läuft und der kein Host ist."
+          "en": "Takes a leftover machine out of the list once you save. It is there only for a machine with no node on it that is no host either.",
+          "de": "Nimmt einen übrig gebliebenen Rechner aus der Liste, sobald du speicherst. Den Knopf gibt es nur bei einem Rechner, auf dem kein Node läuft und der kein Host ist."
         },
         {
           "key": "machines.nodeOn",
           "label": {
-            "en": "Node of {{node}}",
-            "de": "Node von {{node}}"
+            "en": "Machine of {{node}}",
+            "de": "Rechner von {{node}}"
           },
-          "en": "The machine this service runs on. Topcoat guesses it from the name of the service; here you correct it.",
-          "de": "Der Rechner, auf dem dieser Dienst läuft. Topcoat schließt ihn aus dem Namen des Dienstes; hier berichtigst du das."
+          "en": "The machine this node runs on. Topcoat guesses it from the name of the node; here you correct it.",
+          "de": "Der Rechner, auf dem dieser Node läuft. Topcoat schließt ihn aus dem Namen des Nodes; hier berichtigst du das."
         },
         {
           "key": "machines.save",

@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, text
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.fakenode import FakeNode, eventually, pair
-from tests.test_dev_workshop import TOKEN, _schema, dev_inventory
+from tests.test_dev_workshop import DIFF, TOKEN, _schema, dev_inventory
 from tests.test_tools import set_config
 from tests.users import make_user
 
@@ -412,3 +412,55 @@ def test_a_dev_node_is_paired_with_the_workshop_steps(client: TestClient) -> Non
     config = cfg.get("config") or cfg.get("desired_config") or {}
     assert "workshop.manage" in config["allowed_actions"]
     assert {"workshop.create", "repo.branches", "repo.commit"} <= set(config["capabilities"])
+
+
+def test_a_push_is_read_on_the_node_the_repository_lives_on(client: TestClient, connect) -> None:
+    """With two development nodes the card holds the change of the repository's own node, not of
+    the first one that can push."""
+    client.app.state.settings.proposals_enabled = True
+    try:
+        nodes = dict(dev_node(client, connect, name) for name in ("dev-alpha", "dev-beta"))
+        for node in nodes.values():
+            node.capability_answers["repo.diff"] = DIFF
+        for i, home in enumerate(nodes):
+            body = {"name": f"notes-{i}", "node_id": home}
+            assert client.post("/api/dev/repos/local", headers=AUTH, json=body).status_code == 201
+            r = client.post(
+                f"/api/dev/repos/notes-{i}/push-proposal", headers=AUTH, json={"message": "Add it"}
+            )
+            assert r.status_code == 200, r.text
+            asked = {n for n, node in nodes.items() if node.capability_calls}
+            assert asked == {home}
+            nodes[home].capability_calls.clear()
+    finally:
+        client.app.state.settings.proposals_enabled = False
+
+
+def test_the_test_command_of_a_local_repository_can_be_changed(
+    client: TestClient, connect, clean_db: str
+) -> None:
+    from tests.test_tools import run
+
+    node_id, node = dev_node(client, connect)
+    client.post("/api/dev/repos/local", headers=AUTH, json={"name": "notes"})
+    r = client.patch("/api/dev/repos/notes", headers=AUTH, json={"test_template": "pytest"})
+    assert r.status_code == 200 and r.json()["test_template"] == "pytest", r.text
+    assert repos(client)["notes"]["test_template"] == "pytest"
+    # the next step on the node runs with it
+    assert run(client, node_id, "repo.sync", {"repo": "notes"}).status_code == 200
+    assert node.capability_calls[-1]["repo"]["template"] == "pytest"
+    for body, code in (
+        ({"test_template": "rm -rf /"}, "invalid_template"),
+        ({"mode": "read"}, "local_repo"),
+        ({"token": "github_pat_x"}, "local_repo"),
+    ):
+        r = client.patch("/api/dev/repos/notes", headers=AUTH, json=body)
+        assert r.status_code == 422 and r.json()["detail"]["code"] == code, r.text
+    assert repos(client)["notes"]["test_template"] == "pytest"
+    # only the admin on the page: no API key, not even one of an admin
+    _, key = make_user(clean_db, "guest", role="admin")
+    for headers, status in ((key, 403), ({}, 401)):
+        body = {"test_template": "make-check"}
+        r = client.patch("/api/dev/repos/notes", headers=headers, json=body)
+        assert r.status_code == status, r.text
+    assert repos(client)["notes"]["test_template"] == "pytest"

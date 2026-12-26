@@ -23,7 +23,7 @@ function routes(extra: Record<string, unknown> = {}) {
     "GET /api/personas/questionnaire": QUESTIONNAIRE,
     "POST /api/personas/questionnaire/preview": PREVIEW,
     "POST /api/personas/questionnaire/confirm": persona({ id: "new", name: "Meine Persona" }),
-    "PUT /api/personas/wizard": { state: "skipped" },
+    "PUT /api/personas/wizard": { state: "later" },
     ...extra,
   };
 }
@@ -73,21 +73,13 @@ describe("Wizard", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("can be put away at any step: later and skip", async () => {
-    const first = open();
-    await screen.findByText(/Szene 1/);
-    fireEvent.click(screen.getByRole("button", { name: "Überspringen" }));
-    await waitFor(() => expect(first.onClose).toHaveBeenCalled());
-    expect(first.mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ state: "skipped" });
-    expect(first.mock.calls.some((c) => c.url.endsWith("/confirm"))).toBe(false);
-  });
-
-  it("later is recorded as later and nothing is created", async () => {
+  it("can be put away at any step: recorded as later, nothing is created", async () => {
     const { mock, onClose } = open({ "PUT /api/personas/wizard": { state: "later" } });
     await screen.findByText(/Szene 1/);
     fireEvent.click(screen.getByRole("button", { name: "Später" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ state: "later" });
+    expect(mock.calls.some((c) => c.url.endsWith("/confirm"))).toBe(false);
   });
 
   it("goes back without losing the answers", async () => {
@@ -111,38 +103,17 @@ describe("PersonaPrompt", () => {
   it("opens the wizard for a new user", async () => {
     mount(library({ wizard: { state: null, show: true, banner: false } }));
     expect(await screen.findByTestId("wizard")).toBeTruthy();
-    expect(screen.queryByTestId("persona-banner")).toBeNull();
   });
 
-  it("shows only a banner to an existing user, never the wizard", async () => {
-    mount(library({ wizard: { state: null, show: false, banner: true } }));
-    expect(await screen.findByTestId("persona-banner")).toBeTruthy();
-    expect(screen.queryByTestId("wizard")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Einrichten" }));
-    expect(await screen.findByTestId("wizard")).toBeTruthy();
-  });
-
-  it("the banner can be closed for now or skipped for good", async () => {
+  it("never opens by itself for an existing user", async () => {
     const mock = mount(library({ wizard: { state: null, show: false, banner: true } }));
-    const banner = await screen.findByTestId("persona-banner");
-    fireEvent.click(within(banner).getByRole("button", { name: "Später" }));
-    expect(screen.queryByTestId("persona-banner")).toBeNull();
-    expect(mock.calls.some((c) => c.method === "PUT")).toBe(false);
-  });
-
-  it("skip tells the hub", async () => {
-    const mock = mount(library({ wizard: { state: "later", show: false, banner: true } }));
-    const banner = await screen.findByTestId("persona-banner");
-    fireEvent.click(within(banner).getByRole("button", { name: "Überspringen" }));
-    await waitFor(() =>
-      expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ state: "skipped" }),
-    );
+    await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/personas")).toBe(true));
+    expect(screen.queryByTestId("wizard")).toBeNull();
   });
 
   it("shows nothing to a user who has a persona", async () => {
     const mock = mount(library({ default_id: BUTLER.id }));
     await waitFor(() => expect(mock.calls.some((c) => c.url === "/api/personas")).toBe(true));
-    expect(screen.queryByTestId("persona-banner")).toBeNull();
     expect(screen.queryByTestId("wizard")).toBeNull();
   });
 });

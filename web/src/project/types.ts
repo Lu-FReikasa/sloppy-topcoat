@@ -86,7 +86,7 @@ export interface ProjectLinkedConversation {
   last_at: string;
 }
 
-/** One approval of several task nodes, run one after another (project_runs.py). */
+/** One approval of several task nodes, run side by side (project_runs.py). */
 export interface ProjectBatch {
   id: string;
   project_id: string;
@@ -363,13 +363,13 @@ export type ProjectRelationKind =
   | "copied_from"
   | "supersedes";
 
+/** The kinds a person can choose. "supersedes" needs two reports and is made with the newer report. */
 export const RELATION_KINDS: readonly ProjectRelationKind[] = [
   "blocked_by",
   "related",
   "duplicate_of",
   "precedes",
   "copied_from",
-  "supersedes",
 ];
 
 export interface ProjectRelation {

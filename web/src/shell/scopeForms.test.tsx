@@ -133,7 +133,7 @@ const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: Shadow
       giveWorkshopScope: vi.fn(async () => ({})),
     };
     return {
-      ui: <SubtaskView api={api as unknown as ApiClient} nodeId="lt" />,
+      ui: <SubtaskView api={api as unknown as ApiClient} nodeId="lt" isAdmin />,
       words: "Not covered: merge",
       click: (r) => fireEvent.click(button(r, "Give the workshop scope")),
       call: api.giveWorkshopScope,
@@ -210,6 +210,22 @@ describe("the forms and cards that wait for a click are drawn in the trusted sur
     expect(container.textContent).not.toContain(form.words);
     form.click(root);
     await waitFor(() => expect(form.call).toHaveBeenCalledWith(...form.with));
+  });
+
+  it("deletes a project whose title is typed the way the form shows it", async () => {
+    const title = "Old\u202e";
+    const api = {
+      projectTrash: vi.fn(async () => ({ projects: [{ id: "p9", title }], nodes: [] })),
+      purgeProject: vi.fn(async () => undefined),
+    };
+    const { container, findByRole } = render(
+      <TrashPage api={api as unknown as ApiClient} projects={[]} tick={0} onChanged={noop} onError={noop} />,
+    );
+    fireEvent.click(await findByRole("button", { name: /^Delete for good: Old/ }));
+    const root = await surface(container, "Old[U+202E]");
+    fill(root, "input", "Old[U+202E]");
+    fireEvent.click(button(root, i18n.t("project.deleteForGood")));
+    await waitFor(() => expect(api.purgeProject).toHaveBeenCalledWith("p9", title, "keep_timeline"));
   });
 
   it("deletes for good only after the title is typed into the form in the surface", async () => {
