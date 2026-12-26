@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"topcoat/node/internal/llamacpp"
 	"topcoat/node/internal/memfit"
 	"topcoat/node/internal/protocol"
 )
@@ -59,6 +60,8 @@ const (
 
 // GPU is one discrete GPU in a sample.
 type GPU struct {
+	// Vendor tells which cards a model's llama.cpp build can use (gpu.Vendor* values).
+	Vendor  string
 	TotalMB int64
 	// UsedMB is dedicated VRAM used by all processes.
 	UsedMB int64
@@ -99,12 +102,14 @@ type Model struct {
 // Sample is what the agent measured at one poll.
 type Sample struct {
 	Now time.Time
-	// GPUs are the node's discrete GPUs (iGPUs are not watched). The first
-	// one with the most VRAM is used for reload decisions.
-	GPUs       []GPU
-	RAMTotalMB int64
-	RAMUsedMB  int64
-	Loaded     []Model
+	// GPUs are the node's discrete GPUs (iGPUs are not watched).
+	GPUs []GPU
+	// Backend is the node's llama.cpp backend, ModelBackends the models that use another one.
+	Backend       string
+	ModelBackends map[string]string
+	RAMTotalMB    int64
+	RAMUsedMB     int64
+	Loaded        []Model
 	// OnDisk maps model names to their file size in MB; only models on disk
 	// can be reloaded.
 	OnDisk map[string]int64
@@ -525,8 +530,23 @@ func (c *Controller) reloadCandidates(s Sample) []protocol.Resident {
 	return out
 }
 
-// reloadFreeMB is the VRAM a model may come back to: the free memory of all discrete cards, since
-// a model is split over them. Memory another program waits for in system memory is not free.
+// cardsFor returns the cards the llama.cpp build of a model can use.
+func (s Sample) cardsFor(model string) []GPU {
+	backend := s.Backend
+	if b := s.ModelBackends[model]; b != "" {
+		backend = b
+	}
+	var out []GPU
+	for _, g := range s.GPUs {
+		if llamacpp.UsesCard(backend, g.Vendor) {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// reloadFreeMB is the VRAM a model may come back to: the free memory of the cards it can use, since
+// it is split over them. Memory another program waits for in system memory is not free.
 func (c *Controller) reloadFreeMB(gpus []GPU) int64 {
 	free := make([]int64, 0, len(gpus))
 	for _, g := range gpus {
@@ -548,11 +568,12 @@ func (c *Controller) canReload(s Sample, r protocol.Resident) bool {
 		if v, ok := c.lastVRAM[r.Model]; ok {
 			need = v
 		}
-		if c.reloadFreeMB(s.GPUs) < need+c.cfg.ReloadHeadroomMB {
+		cards := s.cardsFor(r.Model)
+		if c.reloadFreeMB(cards) < need+c.cfg.ReloadHeadroomMB {
 			return false
 		}
-		// a program busy on any of the cards would share it with the split model
-		for _, g := range s.GPUs {
+		// a program busy on any of these cards would share it with the split model
+		for _, g := range cards {
 			if g.UtilKnown && g.ForeignUtil > c.cfg.ReloadMaxForeignUtil {
 				return false
 			}
@@ -596,7 +617,7 @@ func (c *Controller) reloadStep(s Sample) *Action {
 	}
 	free := int64(0)
 	if len(s.GPUs) > 0 {
-		free = c.reloadFreeMB(s.GPUs)
+		free = c.reloadFreeMB(s.cardsFor(top.Model))
 	} else if s.RAMTotalMB > 0 {
 		free = max(s.RAMTotalMB-s.RAMUsedMB, 0)
 	}

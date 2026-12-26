@@ -32,8 +32,10 @@ DEFAULT_MARGIN_MB = 300
 
 #: RAM a discrete-GPU load needs on the host besides the spill-over (staging, host buffers), as
 #: ``memfit.Estimate``.
-EXTRA_CARD_OVERHEAD_MB = 300  # compute buffers of each further card (memfit)
 HOST_STAGING_MB = 512
+
+#: Compute buffers of each further card a model is split over, as ``memfit.PoolFreeMB``.
+EXTRA_CARD_OVERHEAD_MB = 300
 
 Verdict = Literal["fits", "partial_offload", "does_not_fit"]
 

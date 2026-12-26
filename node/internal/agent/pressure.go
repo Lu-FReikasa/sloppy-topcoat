@@ -175,6 +175,15 @@ func modelOnCPU(l runner.LoadedModel, haveGPU bool) bool {
 func (a *Agent) pressureSample(ctx context.Context, r runner.ModelRunner, cfg *protocol.NodeConfig) pressure.Sample {
 	s := pressure.Sample{Now: a.opts.Now(), RuleActive: a.isGaming(), Paused: a.isPaused(), SelfActivity: a.selfActivity(),
 		VoiceHolds: a.voiceHoldsGPU()}
+	if d, ok := r.(runner.Describer); ok {
+		s.Backend = d.RuntimeInfo().Backend
+	}
+	if cfg != nil {
+		s.ModelBackends = make(map[string]string, len(cfg.Runner.ModelBackends))
+		for m, mb := range cfg.Runner.ModelBackends {
+			s.ModelBackends[m] = mb.Backend
+		}
+	}
 	loaded, err := r.Loaded(ctx)
 	if err != nil {
 		s.RunnerDown = true
@@ -201,7 +210,7 @@ func (a *Agent) pressureSample(ctx context.Context, r runner.ModelRunner, cfg *p
 		g, u := gpus[i], usageAt(usage, i)
 		own, measured := ownVRAM(i, primary, u, estimate)
 		s.GPUs = append(s.GPUs, pressure.GPU{
-			TotalMB: g.VRAMTotalMB, UsedMB: g.VRAMUsedMB, OwnMB: own, OwnMeasured: measured,
+			Vendor: normVendor(g.Vendor), TotalMB: g.VRAMTotalMB, UsedMB: g.VRAMUsedMB, OwnMB: own, OwnMeasured: measured,
 			OwnSharedMB: u.OwnSharedMB, SharedMeasured: u.SharedKnown,
 			ForeignUtil: u.ForeignUtilPercent, UtilKnown: u.ForeignUtilKnown,
 			ForeignSharedMaxMB: u.ForeignSharedMaxMB, ForeignSharedKnown: u.ForeignSharedKnown,
