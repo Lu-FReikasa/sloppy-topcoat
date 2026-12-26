@@ -3944,6 +3944,13 @@ pre.diff {
   }
 }
 
+/* the kinds of a model set by hand, beside its select */
+.kind-choice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.8rem;
+}
+
 /* the table of programs (Scheduling): an ordered list of names with its buttons beside each */
 .name-list {
   list-style: none;

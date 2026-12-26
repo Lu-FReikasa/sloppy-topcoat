@@ -626,6 +626,13 @@
       "title": "Channel Keys",
       "type": "array"
      },
+     "house_rows": {
+      "items": {
+       "type": "string"
+      },
+      "title": "House Rows",
+      "type": "array"
+     },
      "keys": {
       "items": {
        "type": "string"
@@ -669,7 +676,8 @@
      "channel_keys",
      "priorities",
      "rows",
-     "preview"
+     "preview",
+     "house_rows"
     ],
     "title": "ApplicationTable",
     "type": "object"
@@ -17241,6 +17249,17 @@
       "title": "Kinds",
       "type": "array"
      },
+     "kinds_found": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Kinds Found",
+      "type": "array"
+     },
+     "kinds_found_source": {
+      "title": "Kinds Found Source",
+      "type": "string"
+     },
      "kinds_source": {
       "title": "Kinds Source",
       "type": "string"
@@ -17297,6 +17316,8 @@
      "kinds",
      "tags",
      "kinds_source",
+     "kinds_found",
+     "kinds_found_source",
      "capabilities",
      "profile",
      "size_mb",
@@ -46399,7 +46420,7 @@
   },
   "/api/scheduling": {
    "delete": {
-    "description": "Back to the environment's order and background nodes, nothing kept free, no pause.",
+    "description": "Back to the environment's order and background nodes, nothing kept free, no pause. The nodes\nno longer keep their former house models loaded.",
     "operationId": "reset_scheduling_api_scheduling_delete",
     "responses": {
      "200": {

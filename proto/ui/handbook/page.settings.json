@@ -1385,8 +1385,8 @@
             "en": "All off",
             "de": "Alle aus"
           },
-          "en": "Takes all ticks away, so you can pick a few. Saved without any tick, the node offers every model again, not none.",
-          "de": "Nimmt alle Haken weg, damit du einige wählen kannst. Ohne einen Haken gespeichert, bietet der Node wieder alle Modelle an, nicht keines."
+          "en": "Takes all ticks away, so you can pick a few. Without any tick the pools cannot be saved.",
+          "de": "Nimmt alle Haken weg, damit du einige wählen kannst. Ganz ohne Haken lassen sich die Pools nicht speichern."
         },
         {
           "key": "pools.available",
@@ -1403,8 +1403,8 @@
             "en": "Kind",
             "de": "Art"
           },
-          "en": "What the model is for. The first entry leaves that to what the hub finds out. Any other replaces it with this one kind, on every node that has the model.",
-          "de": "Wofür das Modell da ist. Der erste Eintrag überlässt das dem, was der Hub herausfindet. Jeder andere ersetzt es durch diese eine Art, auf jedem Node mit diesem Modell."
+          "en": "What the model is for. The first entry names what the hub found and leaves it to that. \"set by hand\" shows a tick per kind; it counts on every node that has the model.",
+          "de": "Wofür das Modell da ist. Der erste Eintrag nennt, was der Hub gefunden hat, und überlässt es ihm. „von Hand gesetzt“ zeigt einen Haken je Art; das gilt auf jedem Node mit diesem Modell."
         },
         {
           "key": "pools.probe",
@@ -1412,8 +1412,8 @@
             "en": "Prove",
             "de": "Prüfen"
           },
-          "en": "Tests whether the model can call a tool and compute embeddings; for that it may be loaded. It needs its tick and a save first: the test drops most unsaved changes in this card.",
-          "de": "Testet, ob das Modell ein Werkzeug aufrufen und Einbettungen berechnen kann; dafür wird es vielleicht geladen. Es braucht vorher seinen Haken und ein Speichern: Der Test verwirft die meisten ungespeicherten Änderungen dieser Karte."
+          "en": "Tests whether the model can call a tool and compute embeddings; for that it may be loaded. Only for a model that is saved as available. Changes you have not saved stay.",
+          "de": "Testet, ob das Modell ein Werkzeug aufrufen und Einbettungen berechnen kann; dafür wird es vielleicht geladen. Nur für ein Modell, das als verfügbar gespeichert ist. Ungespeicherte Änderungen bleiben."
         },
         {
           "key": "pools.save",
@@ -1534,14 +1534,14 @@
             "en": "Embedding model (notes and knowledge search)",
             "de": "Embedding-Modell (Notizen und Wissenssuche)"
           },
-          "en": "The model that makes notes and documents searchable by meaning. \"Automatic\" takes the first bge-m3 a node offers; going back to it from another model counts only after the hub has restarted.",
-          "de": "Das Modell, mit dem sich Notizen und Dokumente nach ihrem Sinn durchsuchen lassen. „Automatisch“ nimmt das erste bge-m3, das ein Node anbietet; der Wechsel dorthin zurück gilt erst nach einem Neustart des Hubs."
+          "en": "The model that makes notes and documents searchable by meaning. \"Automatic\" takes the first bge-m3 a node offers; until one does, the model used so far stays.",
+          "de": "Das Modell, mit dem sich Notizen und Dokumente nach ihrem Sinn durchsuchen lassen. „Automatisch“ nimmt das erste bge-m3, das ein Node anbietet; bis dahin bleibt das bisherige Modell."
         },
         {
           "key": "scheduling.saveRules",
           "label": {
             "en": "Save embedding model",
-            "de": "Einbettungsmodell speichern"
+            "de": "Embedding-Modell speichern"
           },
           "en": "Saves only the embedding model. After a change, notes and documents are computed again in the background.",
           "de": "Speichert nur das Embedding-Modell. Nach einer Änderung werden Notizen und Dokumente im Hintergrund neu berechnet."
@@ -1615,8 +1615,8 @@
             "en": "Restore this state",
             "de": "Diesen Stand wiederherstellen"
           },
-          "en": "Asks first, then puts all settings of this page back to how they were right after this change; a running pause stays. Open the page again to see the pools.",
-          "de": "Fragt nach und setzt dann alle Einstellungen dieser Seite auf den Stand direkt nach dieser Änderung zurück; eine laufende Pause bleibt. Öffne die Seite neu, um die Pools zu sehen."
+          "en": "Asks first, then puts all settings of this page back to how they were right after this change; a running pause stays. Changes on the page you have not saved are gone.",
+          "de": "Fragt nach und setzt dann alle Einstellungen dieser Seite auf den Stand direkt nach dieser Änderung zurück; eine laufende Pause bleibt. Was auf der Seite noch nicht gespeichert war, ist weg."
         },
         {
           "key": "scheduling.reset",
@@ -1624,8 +1624,8 @@
             "en": "Reset to hub configuration",
             "de": "Auf Hub-Konfiguration zurücksetzen"
           },
-          "en": "Asks first, then clears the whole page: table, pools, house models, limits, kinds and embedding model; a pause ends. The policy history can bring it back.",
-          "de": "Fragt nach und leert dann die ganze Seite: Tabelle, Pools, Hausmodelle, Grenzen, Arten und Embedding-Modell; eine Pause endet. Die Policy-Historie kann alles zurückholen."
+          "en": "Asks first, then clears the whole page: table, pools, house models, limits, kinds, embedding model; a pause ends. Nodes let go of their house models. The policy history can bring it back.",
+          "de": "Fragt nach und leert dann die ganze Seite: Tabelle, Pools, Hausmodelle, Grenzen, Arten und Embedding-Modell; eine Pause endet. Die Nodes halten ihre Hausmodelle nicht mehr geladen. Die Policy-Historie kann alles zurückholen."
         }
       ]
     },

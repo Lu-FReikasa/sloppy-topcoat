@@ -2308,7 +2308,7 @@
     "save": "Save",
     "discard": "Discard",
     "reset": "Reset to hub configuration",
-    "confirmReset": "Reset everything set here, including the table of applications, to the hub's configuration?",
+    "confirmReset": "Reset this whole page to the hub's configuration? That clears the pools, house models, workers, limits, kinds, the table of applications and the embedding model, ends a pause, and the nodes no longer keep their house models loaded. The policy history can bring it back.",
     "manage": {
       "heading": "Background work by machine",
       "hint": "Start background work now. It runs on the nodes set up for background work above.",
@@ -2345,7 +2345,11 @@
         "house": "House models changed",
         "max_loaded": "Loaded-model limits changed",
         "model_kinds": "Model kinds changed",
-        "restore": "Policy restored"
+        "restore": "Policy restored",
+        "chat_policy": "Chat policy changed",
+        "quality_floor": "Floor of the second look changed",
+        "model_profile": "Setting of a model changed",
+        "choice": "Choice of the first machine changed"
       }
     },
     "embeddingLabel": "Embedding model (notes and knowledge search)",
@@ -2389,7 +2393,8 @@
       "apiHint": "Requests through the gateway name their model; the row says on which machines they run and how important they are.",
       "embed": "Embeddings",
       "embedHint": "Memory recall and the knowledge base compute their vectors here, whatever program asks. Left empty: the worker machines first, then every other machine that has the embedding model (chosen under Rules).",
-      "systemHint": "Left empty it follows the answer: the same model, on a machine that is free."
+      "systemHint": "Left empty it follows the answer: the same model, on a machine that is free.",
+      "checkPriority": "The priority has no effect in this row."
     },
     "rulesHeading": "Rules",
     "saveRules": "Save embedding model",
@@ -2429,7 +2434,10 @@
         "restore": "Restored",
         "convert": "Older lists converted"
       }
-    }
+    },
+    "houseModels": "A machine has a house model, so these models do not decide now.",
+    "houseModelsFlow": "They only narrow down which house models a flow may use.",
+    "houseAllNodes": "“All other machines” has no effect while a machine has a house model: only the machines named here are used."
   },
   "talk": {
     "screenReadShort": "Screen read, no memory",
@@ -3732,7 +3740,12 @@
     "tagFilter": "Filter by tags",
     "search": "Search models",
     "addTag": "Add tag …",
-    "removeTag": "Remove {{tag}}"
+    "removeTag": "Remove {{tag}}",
+    "nothingOn": "{{node}}: no model is switched on. Switch on at least one, or all of them for no pool.",
+    "limitBad": "{{node}}: the most models loaded at once is a number from 1 to 16. Empty means no limit.",
+    "kindManual": "set by hand",
+    "kindNone": "{{model}}: tick at least one kind, or take what the hub found.",
+    "probeNotSaved": "Only a model that is saved as available can be proven"
   },
   "bench": {
     "title": "Bench",

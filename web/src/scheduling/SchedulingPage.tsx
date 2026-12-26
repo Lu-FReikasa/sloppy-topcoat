@@ -13,6 +13,7 @@ import type {
 import { askConfirm } from "../components/askConfirm";
 import { usePoll } from "../data/usePoll";
 import { PolicyHistoryPanel } from "./PolicyHistoryPanel";
+import { announcePolicyReplaced, onPolicyReplaced } from "./policyReplaced";
 
 const POLL_MS = 5000;
 /** Pause lengths offered next to "resume", in minutes. */
@@ -216,6 +217,15 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
     load();
   }, [load]);
   usePoll(load, POLL_MS);
+  useEffect(
+    () =>
+      onPolicyReplaced(() => {
+        setDraft(null);
+        setEmbedding(null);
+        load();
+      }),
+    [load],
+  );
 
   async function run(call: () => Promise<unknown>, after?: () => void) {
     setBusy(true);
@@ -305,6 +315,9 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
         const problems = problemsOf(row, view.nodes);
         const decides = (row.models?.length ?? 0) + (row.nodes?.length ?? 0) > 0;
         const name = rowName(key);
+        const onHouse = table.house_rows.includes(key);
+        // "all" adds nothing to the nodes named beside it; alone it is every house model
+        const allIdle = onHouse && (row.nodes?.length ?? 0) > 1 && row.nodes!.includes(ALL_NODES);
         return (
           <div className="card" key={key} data-testid={`row-${key}`}>
             <h3>{name}</h3>
@@ -353,9 +366,17 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
                 ))}
               </select>
             </label>
+            {key === "check" && <p className="muted small">{t("scheduling.row.checkPriority")}</p>}
             {!isApi && !isEmbed && (
               <>
                 <h4>{t("scheduling.modelsOf")}</h4>
+                {onHouse && (
+                  <p className="muted small">
+                    {t("scheduling.houseModels")}
+                    {/* a flow works for an application, never for a system or channel row */}
+                    {!isSystem && !channelKeys.includes(key) && ` ${t("scheduling.houseModelsFlow")}`}
+                  </p>
+                )}
                 <NameList
                   name={t("scheduling.modelsName", { row: name })}
                   items={row.models ?? []}
@@ -386,6 +407,9 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
               idPrefix={`row-${key}-nodes`}
               onChange={(nodes) => edit(key, { nodes })}
             />
+            {allIdle && (
+              <p className="muted small">{t("scheduling.houseAllNodes")}</p>
+            )}
             {isSystem && !isApi && !isEmbed && (
               <p className="muted small">{t("scheduling.row.systemHint")}</p>
             )}
@@ -540,7 +564,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
             if (await askConfirm(t("scheduling.confirmReset")))
               void run(
                 () => api.resetScheduling(),
-                () => setDraft(null),
+                announcePolicyReplaced,
               );
           }}
         >
