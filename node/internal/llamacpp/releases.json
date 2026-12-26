@@ -3,6 +3,24 @@
   "default": "b11223",
   "base_url": "https://github.com/ggml-org/llama.cpp/releases/download",
   "releases": {
+    "b13689": {
+      "builds": [
+        {"os": "windows", "backend": "vulkan", "assets": [
+          {"name": "llama-b13689-bin-win-vulkan-x64.zip", "sha256": "3511cbf8e60bcaa85bc11d5ad52ac5f1524992f76ff96f260975c1d8215c00f5"}]},
+        {"os": "windows", "backend": "cpu", "assets": [
+          {"name": "llama-b13689-bin-win-cpu-x64.zip", "sha256": "31a6fbf02585597785f319d1b2a2a28e23af658fb9e9bd67637d7ce36463ed03"}]},
+        {"os": "windows", "backend": "cuda", "assets": [
+          {"name": "llama-b13689-bin-win-cuda-12.4-x64.zip", "sha256": "f389291623dfdc36f42696112aa26e68e70a27a183c82307827df29c296a202d"},
+          {"name": "cudart-llama-bin-win-cuda-12.4-x64.zip", "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"}]},
+        {"os": "linux", "backend": "cpu", "assets": [
+          {"name": "llama-b13689-bin-ubuntu-x64.tar.gz", "sha256": "f84fd92b0566fde76df8951272fa713927506731fb66cfcd00d5c975467a668f"}]},
+        {"os": "linux", "backend": "vulkan", "assets": [
+          {"name": "llama-b13689-bin-ubuntu-vulkan-x64.tar.gz", "sha256": "83cf4b986f4c8d05b0318ed838b5175612177a0aebcaa277c7bf457f46ae5b8c"}]},
+        {"os": "linux", "backend": "cuda", "assets": [
+          {"name": "llama-b13689-bin-ubuntu-cuda-12.8-x64.tar.gz", "sha256": "ffa0bc3461b9b395b26bacfe1eae9510725985e4f11042863e1df27ca1d423c0"},
+          {"name": "cudart-llama-b13689-bin-ubuntu-cuda-12.8-x64.tar.gz", "sha256": "69ce15cf83e070d65208ad14df7edf9944b88873cf4e4c33c43f17541d2dc512"}]}
+      ]
+    },
     "b13132": {
       "builds": [
         {"os": "windows", "backend": "vulkan", "assets": [
