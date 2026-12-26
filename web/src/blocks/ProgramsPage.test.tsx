@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import { ProgramsPage, childStacks, summary } from "./ProgramsPage";
@@ -122,6 +122,69 @@ describe("ProgramsPage", () => {
     expect(await screen.findByText(/Recherchebericht mit Überarbeitung führt wieder/)).toBeTruthy();
     expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ program: null });
     expect(saveAs.value).toBe("started_copy"); // binding does not reload the editor
+  });
+
+  function two() {
+    const quick = { ...PROGRAM, name: "quick", title: "Quick" };
+    const mock = mockFetch({
+      "GET /api/blocks/programs": [
+        { name: "research_report", title: "Research report", inputs: PROGRAM.inputs, program: PROGRAM, builtin: true },
+        { name: "quick", title: "Quick", inputs: PROGRAM.inputs, program: quick, builtin: false, serves: [] },
+      ],
+      "GET /api/blocks/catalogue": CATALOGUE,
+      "DELETE /api/blocks/programs/quick": { deleted: "quick" },
+    });
+    render(<ProgramsPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    return mock;
+  }
+
+  it("asks before another flow drops unsaved changes, and only then", async () => {
+    two();
+    const ask = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    ask.mockClear();
+    const field = (await screen.findByLabelText("Quelltext")) as HTMLTextAreaElement;
+    const typed = field.value.replace("{{question}}", "typed");
+    fireEvent.change(field, { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: "Quick" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(field.value).toBe(typed);
+    fireEvent.click(screen.getByRole("button", { name: "Quick" }));
+    await waitFor(() => expect(field.value).toContain('"name": "quick"'));
+    // nothing changed here: no question
+    fireEvent.click(screen.getByRole("button", { name: "Recherchebericht mit Überarbeitung" }));
+    await waitFor(() => expect(field.value).toContain('"name": "research_report"'));
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks before it deletes a flow", async () => {
+    const mock = two();
+    const ask = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    ask.mockClear();
+    fireEvent.click(await screen.findByRole("button", { name: "Quick" }));
+    const remove = await screen.findByRole("button", { name: "Löschen" });
+    fireEvent.click(remove);
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(mock.calls.some((c) => c.method === "DELETE")).toBe(false);
+    fireEvent.click(remove);
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "DELETE")).toBe(true));
+  });
+
+  it("undoes typing in the source by itself, and the block change before it after that", async () => {
+    const { api } = setup();
+    render(<ProgramsPage api={api} />);
+    fireEvent.click((await screen.findAllByTestId("block-agent"))[0]!);
+    const field = screen.getByLabelText("Quelltext") as HTMLTextAreaElement;
+    const first = field.value;
+    fireEvent.click(screen.getByRole("button", { name: "Block hinzufügen: ask" }));
+    const added = field.value;
+    fireEvent.change(field, { target: { value: `${added} ` } });
+    fireEvent.change(field, { target: { value: `${added}  ` } });
+    const undo = screen.getByRole("button", { name: "Rückgängig" }) as HTMLButtonElement;
+    fireEvent.click(undo);
+    expect(field.value).toBe(added);
+    fireEvent.click(undo);
+    expect(field.value).toBe(first);
+    expect(undo.disabled).toBe(true);
   });
 
   it("says when the source is not valid JSON", async () => {

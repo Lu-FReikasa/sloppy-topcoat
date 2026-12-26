@@ -13,6 +13,7 @@ import type {
 import { askConfirm } from "../components/askConfirm";
 import { usePoll } from "../data/usePoll";
 import { PolicyHistoryPanel } from "./PolicyHistoryPanel";
+import { announcePolicyReplaced, onPolicyReplaced } from "./policyReplaced";
 
 const POLL_MS = 5000;
 /** Pause lengths offered next to "resume", in minutes. */
@@ -22,6 +23,8 @@ const TASKS: BackgroundTask[] = ["digest", "care", "consolidate"];
 /** The values of a row that stand for something instead of a name (D85). */
 const SAME_AS_ANSWER = "same_as_answer";
 const ALL_NODES = "all";
+/** The mark of a model that stands for every quantisation of it (D143). */
+const FAMILY = "family:";
 
 type Rows = Record<string, ApplicationRow>;
 
@@ -42,7 +45,7 @@ export function cleanRows(rows: Rows): Rows {
  *  names, so this is the only place that can say it. */
 export function problemsOf(
   row: ApplicationRow,
-  nodes: { name: string; kind: string; models: string[] }[],
+  nodes: { name: string; kind: string; models: string[]; families: string[] }[],
 ): string[] {
   const models = (row.models ?? []).filter((m) => m !== SAME_AS_ANSWER);
   if (models.length === 0) return [];
@@ -52,7 +55,9 @@ export function problemsOf(
     named.length === 0 || (row.nodes ?? []).includes(ALL_NODES)
       ? compute
       : compute.filter((n) => named.includes(n.name));
-  return models.filter((m) => !allowed.some((n) => n.models.includes(m)));
+  return models.filter(
+    (m) => !allowed.some((n) => n.models.includes(m) || n.families.includes(m)),
+  );
 }
 
 interface ListProps {
@@ -64,6 +69,8 @@ interface ListProps {
   /** a model can be typed, a node can only be picked */
   free?: boolean;
   suggestions?: string[];
+  /** how an entry reads that is not among the options any more */
+  nameOf?: (value: string) => string;
   idPrefix: string;
   onChange: (next: string[]) => void;
 }
@@ -75,13 +82,14 @@ function NameList({
   options,
   free,
   suggestions,
+  nameOf = (value) => value,
   idPrefix,
   onChange,
 }: ListProps) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState("");
   const label = (value: string) =>
-    options.find((o) => o.value === value)?.label ?? value;
+    options.find((o) => o.value === value)?.label ?? nameOf(value);
   const move = (i: number, by: -1 | 1) => {
     const j = i + by;
     if (j < 0 || j >= items.length) return;
@@ -209,6 +217,15 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
     load();
   }, [load]);
   usePoll(load, POLL_MS);
+  useEffect(
+    () =>
+      onPolicyReplaced(() => {
+        setDraft(null);
+        setEmbedding(null);
+        load();
+      }),
+    [load],
+  );
 
   async function run(call: () => Promise<unknown>, after?: () => void) {
     setBusy(true);
@@ -244,6 +261,11 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
     setDraft({ ...rows, [key]: { ...(rows[key] ?? {}), ...patch } });
   const compute = view.nodes.filter((n) => n.kind === "compute");
   const modelNames = [...new Set(compute.flatMap((n) => n.models))].sort();
+  const modelName = (m: string) =>
+    m.startsWith(FAMILY)
+      ? t("scheduling.family", { model: m.slice(FAMILY.length) })
+      : m;
+  const families = [...new Set(compute.flatMap((n) => n.families))].sort();
   const nodeOptions = [
     ...compute.map((n) => ({ value: n.name, label: n.name })),
     { value: ALL_NODES, label: t("scheduling.allNodes") },
@@ -293,6 +315,9 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
         const problems = problemsOf(row, view.nodes);
         const decides = (row.models?.length ?? 0) + (row.nodes?.length ?? 0) > 0;
         const name = rowName(key);
+        const onHouse = table.house_rows.includes(key);
+        // "all" adds nothing to the nodes named beside it; alone it is every house model
+        const allIdle = onHouse && (row.nodes?.length ?? 0) > 1 && row.nodes!.includes(ALL_NODES);
         return (
           <div className="card" key={key} data-testid={`row-${key}`}>
             <h3>{name}</h3>
@@ -307,7 +332,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
             {preview && preview.model && (
               <p className="small" data-testid={`row-${key}-now`}>
                 {t("scheduling.rowNow", {
-                  model: preview.model,
+                  model: modelName(preview.model),
                   node: preview.node ?? t("scheduling.anyNode"),
                 })}{" "}
                 <span className="muted">({reasonText(preview)})</span>
@@ -318,7 +343,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
             )}
             {problems.map((m) => (
               <p className="warn-text small" role="status" key={m}>
-                {t("scheduling.warnModel", { model: m })}
+                {t("scheduling.warnModel", { model: modelName(m) })}
               </p>
             ))}
             <label>
@@ -341,22 +366,32 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
                 ))}
               </select>
             </label>
+            {key === "check" && <p className="muted small">{t("scheduling.row.checkPriority")}</p>}
             {!isApi && !isEmbed && (
               <>
                 <h4>{t("scheduling.modelsOf")}</h4>
+                {onHouse && (
+                  <p className="muted small">
+                    {t("scheduling.houseModels")}
+                    {/* a flow works for an application, never for a system or channel row */}
+                    {!isSystem && !channelKeys.includes(key) && ` ${t("scheduling.houseModelsFlow")}`}
+                  </p>
+                )}
                 <NameList
                   name={t("scheduling.modelsName", { row: name })}
                   items={row.models ?? []}
-                  options={
-                    followsAnswer
+                  options={[
+                    ...(followsAnswer
                       ? [
                           {
                             value: SAME_AS_ANSWER,
                             label: t("scheduling.sameAsAnswer"),
                           },
                         ]
-                      : []
-                  }
+                      : []),
+                    ...families.map((f) => ({ value: f, label: modelName(f) })),
+                  ]}
+                  nameOf={modelName}
                   free
                   suggestions={modelNames}
                   idPrefix={`row-${key}-models`}
@@ -372,6 +407,9 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
               idPrefix={`row-${key}-nodes`}
               onChange={(nodes) => edit(key, { nodes })}
             />
+            {allIdle && (
+              <p className="muted small">{t("scheduling.houseAllNodes")}</p>
+            )}
             {isSystem && !isApi && !isEmbed && (
               <p className="muted small">{t("scheduling.row.systemHint")}</p>
             )}
@@ -526,7 +564,7 @@ export function SchedulingPage({ api }: { api: ApiClient }) {
             if (await askConfirm(t("scheduling.confirmReset")))
               void run(
                 () => api.resetScheduling(),
-                () => setDraft(null),
+                announcePolicyReplaced,
               );
           }}
         >

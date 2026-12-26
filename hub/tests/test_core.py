@@ -409,6 +409,67 @@ def test_the_core_of_one_user_is_never_in_the_prompt_of_another_not_even_for_an_
     assert all("A-GEHEIM" not in i.text for i in store_view)
 
 
+def test_a_household_entry_has_a_history_and_comes_back(client: TestClient, clean_db: str) -> None:
+    _b_id, b = make_user(clean_db, "user-b")
+    url = "/api/core/household/items"
+    item_id = client.post(url, headers=AUTH, json={"text": "The bins go out on Monday."}).json()[
+        "id"
+    ]
+    client.patch(f"{url}/{item_id}", headers=AUTH, json={"text": "The bins go out on Friday."})
+    # everybody reads the entry, so everybody reads how it came about
+    seen = client.get(f"{url}/{item_id}", headers=b)
+    assert seen.status_code == 200, seen.text
+    assert [v["text"] for v in seen.json()["versions"]] == [
+        "The bins go out on Friday.",
+        "The bins go out on Monday.",
+    ]
+    assert client.post(f"{url}/{item_id}/restore", headers=AUTH).status_code == 409  # still there
+    assert client.post(f"{url}/{item_id}/purge", headers=AUTH).status_code == 409
+
+    client.delete(f"{url}/{item_id}", headers=AUTH)
+    assert client.get(f"{url}/{item_id}", headers=b).status_code == 404
+    assert client.get("/api/core", headers=b).json()["household_removed"] == []
+    for step in ("restore", "purge"):
+        assert client.post(f"{url}/{item_id}/{step}", headers=b).status_code == 403
+    removed = client.get("/api/core", headers=AUTH).json()["household_removed"]
+    assert [i["id"] for i in removed] == [item_id]
+    assert client.post(f"{url}/{item_id}/restore", headers=AUTH).status_code == 200
+    core = client.get("/api/core", headers=b).json()
+    assert [i["text"] for i in core["household"]] == ["The bins go out on Friday."]
+
+    client.delete(f"{url}/{item_id}", headers=AUTH)
+    assert client.post(f"{url}/{item_id}/purge", headers=AUTH).status_code == 204
+    assert client.get(f"{url}/{item_id}", headers=AUTH).status_code == 404
+
+
+def test_removed_rules_survive_the_notes_purge_and_go_one_by_one(
+    client: TestClient, clean_db: str
+) -> None:
+    _b_id, b = make_user(clean_db, "user-b")
+    rule = client.post(
+        "/api/core/items", headers=AUTH, json={"kind": "rule", "text": "Never use tables."}
+    ).json()["id"]
+    built_in = next(
+        i["id"]
+        for i in client.get("/api/core", headers=AUTH).json()["rules"]
+        if i["source_ref"].get("legacy") == "language"
+    )
+    assert client.post(f"/api/core/items/{rule}/purge", headers=AUTH).status_code == 409
+    for item in (rule, built_in):
+        client.delete(f"/api/core/items/{item}", headers=AUTH)
+    assert client.post("/api/memory/purge-deleted", headers=AUTH).json() == {"purged": 0}
+    core = client.get("/api/core", headers=AUTH).json()
+    # the rule the hub wrote itself does not come back by the purge of the notes
+    assert {i["id"] for i in core["removed"]} == {rule, built_in}
+    assert built_in not in {i["id"] for i in core["rules"]}
+
+    assert client.post(f"/api/core/items/{rule}/purge", headers=b).status_code == 404
+    assert client.post(f"/api/core/items/{rule}/purge", headers=AUTH).status_code == 204
+    assert client.post(f"/api/core/items/{built_in}/purge", headers=AUTH).status_code == 409
+    left = client.get("/api/core", headers=AUTH).json()["removed"]
+    assert [i["id"] for i in left] == [built_in]
+
+
 def test_the_household_is_read_by_everybody_and_written_by_an_admin_only(
     client: TestClient, chat_node: Any, clean_db: str
 ) -> None:

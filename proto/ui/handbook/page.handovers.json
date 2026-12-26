@@ -37,6 +37,15 @@
           "de": "Schreibt die Anfrage an die gewählte Anwendung und zeigt sie dir; gesendet wird noch nichts. Grundlage ist das neueste Gespräch der Anwendung, aus der du kommst, bei einem Inkognito-Tab nur die Frage."
         },
         {
+          "key": "handover.review",
+          "label": {
+            "en": "Review and send",
+            "de": "Prüfen und senden"
+          },
+          "en": "Stands on a request in the list that waits for you, also one the assistant proposed: opens it above the list, where you read it and send or discard it. Nothing is sent by this click.",
+          "de": "Steht in der Liste bei einer Anfrage, die auf dich wartet, auch bei einer, die der Assistent vorgeschlagen hat: öffnet sie über der Liste, wo du sie liest und sendest oder verwirfst. Dieser Klick sendet nichts."
+        },
+        {
           "key": "handover.criticalHint",
           "label": {
             "en": "I approve sending this secret-bearing hand-over once",
