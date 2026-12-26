@@ -197,6 +197,10 @@ def main(argv: list[str], root: Path = ROOT, fixes: list[dict[str, Any]] | None 
         state = "?"
         if LABEL.match(label) and f.get("diff"):
             state = state_of(root, label, lf_patch(f["diff"]), str(f.get("id") or ""))
+        # a diff the workshop cut or masked is not the change: never a branch of it
+        notes = (f.get("tests") or {}).get("notes")
+        if f.get("pr_only") and notes and state == "missing":
+            state = "skipped: " + "; ".join(str(n) for n in notes)
         number = str(issue.get("number", "?"))
         print(f"{label or '?':<20} {number:<10} {state:<8} {str(f.get('summary', ''))[:70]}")
         if state == "missing":

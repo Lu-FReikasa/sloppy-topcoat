@@ -127,3 +127,13 @@ def test_an_unknown_base_is_made_on_head_and_said(repo: Path, capsys: Any) -> No
     pf.main([], root=repo, fixes=[fix("0123456789ab")])
     assert "not in this checkout: made on HEAD" in capsys.readouterr().out
     assert git(repo, "rev-parse", "topcoat/fix-2.1^") == git(repo, "rev-parse", "HEAD")
+
+
+def test_a_cut_or_masked_node_diff_is_named_and_gets_no_branch(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    f = fix(git(repo, "rev-parse", "HEAD"))
+    f.update(pr_only=True, rollout=None, tests={"notes": ["the diff was cut"]})
+    assert pf.main([], root=repo, fixes=[f]) == 0
+    assert "skipped: the diff was cut" in capsys.readouterr().out
+    assert git(repo, "branch", "--list", "topcoat/*") == ""

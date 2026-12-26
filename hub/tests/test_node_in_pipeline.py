@@ -108,11 +108,11 @@ def test_two_red_go_tests_are_two_failures() -> None:
     assert "undefined: y" in broken
 
 
-def test_only_a_whole_node_diff_becomes_a_branch() -> None:
+def test_which_fixes_pull_fixes_is_given() -> None:
     node = [{"path": "node/internal/gguf/a.go", "content": ""}]
     whole = IssueFix(edits=[], files=node, tests={})
     assert issue_fixes.pullable(whole)
     assert issue_fixes._new_node_files(whole) == ["node/internal/gguf/a.go"]
     cut = IssueFix(edits=[], files=node, tests={"notes": ["the diff was cut"]})
-    assert not issue_fixes.pullable(cut)
+    assert issue_fixes.pullable(cut)  # the script names it and makes no branch
     assert not issue_fixes.pullable(IssueFix(edits=[{"path": "hub/a.py"}], files=[], tests={}))

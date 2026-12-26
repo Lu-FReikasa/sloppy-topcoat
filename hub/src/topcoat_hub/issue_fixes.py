@@ -457,13 +457,10 @@ def _new_node_files(fix: IssueFix) -> list[str]:
 
 
 def pullable(fix: IssueFix) -> bool:
-    """A tested node fix whose recorded diff can become a branch (scripts/dev/pull-fixes.py): not
-    one of a measuring case, and not one whose diff was cut or masked (D155)."""
-    tests = fix.tests or {}
-    return (
-        _touches(_draft_paths(fix), "node/")
-        and not tests.get("notes")
-        and not work_repo.is_eval(tests.get("repo"))
+    """A tested node fix for scripts/dev/pull-fixes.py (D155): not one of a measuring case. The
+    script itself leaves out, and says so, one whose recorded diff was cut or masked."""
+    return _touches(_draft_paths(fix), "node/") and not work_repo.is_eval(
+        (fix.tests or {}).get("repo")
     )
 
 
