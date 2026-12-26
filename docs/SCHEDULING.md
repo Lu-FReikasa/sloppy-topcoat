@@ -174,6 +174,11 @@ jobs wait; `node-nvidia` is free but has no model they may use").
 **After a restart** the queue is empty. An answer has its own hub task (D39) and fails visibly;
 schedulers create their background work again. A durable queue was dropped before and stays dropped.
 
+**One list for all nodes and every kind of work** ([D143](decisions/D143.md)) is built in steps next to the
+queue of today. Step S1 is the choosing rule, `match()` in `hub/src/topcoat_hub/work_match.py`: a pure function
+from the waiting jobs and all places to the jobs that start now. Nothing calls it yet, so nothing on this page
+changes until the later steps switch over.
+
 ## 4. Context and checks
 
 The hub already holds context the right way, and that is what makes all of this possible.
