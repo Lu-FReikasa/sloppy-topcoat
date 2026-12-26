@@ -7,10 +7,11 @@ now names a *symbol* (``Class.method``, a function, a component, a JSON key path
 heading, a CSS selector) and the hub finds its lines here. When a name is not there, the hub
 lists the nearest names (never lines).
 
-Works on the text the hub read with ``repo.read`` (no node change): Python by ``ast``, TS/TSX/JS
-by patterns on the declaration lines and brace counting, JSON by its key lines, Markdown by its
-headings, CSS by its rule heads. Every file kind also has the symbol ``imports`` (the import lines
-at its top, or the first line when there are none), where a step adds an import.
+Works on the text the hub read with ``repo.read`` (no node change): Python by ``ast``, TS/TSX/JS by
+patterns on the declaration lines and brace counting, JSON by its key lines, Markdown by its
+headings, CSS by its rule heads, Go by the declarations gofmt puts at the start of a line. Every
+file kind also has the symbol ``imports`` (the import lines at its top, or the first line when there
+are none), where a step adds an import.
 
 Pure functions, no I/O.
 """
@@ -58,6 +59,7 @@ def _kind_of(path: str) -> str:
         ((".json",), "json"),
         ((".md",), "md"),
         ((".css",), "css"),
+        ((".go",), "go"),
     ):
         if name.endswith(ext):
             return kind
@@ -354,6 +356,50 @@ def _css(text: str) -> list[Symbol]:
     return out
 
 
+# --- Go -------------------------------------------------------------------------------------------
+
+_GO_FUNC = re.compile(r"^func\s+(?:\(\s*(?:\w+\s+)?\*?(\w+)(?:\[[^\]]*\])?\s*\)\s*)?(\w+)")
+_GO_DECL = re.compile(r"^(type|var|const)\s+(\w+)")
+_GO_GROUPED = re.compile(r"^\t(\w+)")
+
+
+def _go_end(lines: list[str], start: int) -> int:
+    """A declaration that opens a block ends at the next ``}`` or ``)`` at the start of a line."""
+    if not lines[start].rstrip().endswith(("{", "(")):
+        return start + 1
+    for i in range(start + 1, len(lines)):
+        if lines[i].startswith(("}", ")")):
+            return i + 1
+    return len(lines)
+
+
+def _go_start(lines: list[str], start: int) -> int:
+    while start and lines[start - 1].startswith("//"):
+        start -= 1
+    return start
+
+
+def _go(text: str) -> list[Symbol]:
+    lines = text.splitlines()
+    out: list[Symbol] = []
+    for i, line in enumerate(lines):
+        if f := _GO_FUNC.match(line):
+            receiver, name = f.groups()
+            full = f"{receiver}.{name}" if receiver else name
+            kind = "method" if receiver else "function"
+            out.append(Symbol(full, kind, _go_start(lines, i), _go_end(lines, i)))
+        elif d := _GO_DECL.match(line):
+            kind = "type" if d.group(1) == "type" else "const"
+            out.append(Symbol(d.group(2), kind, _go_start(lines, i), _go_end(lines, i)))
+        elif line.rstrip() in ("var (", "const (", "type ("):
+            for j in range(i + 1, _go_end(lines, i) - 1):
+                if g := _GO_GROUPED.match(lines[j]):
+                    out.append(Symbol(g.group(1), "const", j, j + 1))
+        elif line.startswith("import "):
+            out.append(Symbol(IMPORTS, IMPORTS, i, _go_end(lines, i)))
+    return out
+
+
 # --- public ---------------------------------------------------------------------------------------
 
 
@@ -366,6 +412,7 @@ def symbols(path: str, text: str) -> list[Symbol]:
         "json": _json,
         "md": _markdown,
         "css": _css,
+        "go": _go,
     }.get(kind, lambda _t: [])(text)
     if kind and not any(s.name == IMPORTS for s in found):
         found.append(Symbol(IMPORTS, IMPORTS, 0, min(1, len(text.splitlines()))))

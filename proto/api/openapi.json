@@ -6286,6 +6286,10 @@
       "title": "Issue Id",
       "type": "string"
      },
+     "pr_only": {
+      "title": "Pr Only",
+      "type": "boolean"
+     },
      "rollout": {
       "anyOf": [
        {
@@ -6343,6 +6347,7 @@
      "diff",
      "diff_sha256",
      "core_paths",
+     "pr_only",
      "tests",
      "rollout",
      "error",
@@ -27977,6 +27982,10 @@
       "title": "Issue Id",
       "type": "string"
      },
+     "pr_only": {
+      "title": "Pr Only",
+      "type": "boolean"
+     },
      "rollout": {
       "anyOf": [
        {
@@ -28045,6 +28054,7 @@
      "diff",
      "diff_sha256",
      "core_paths",
+     "pr_only",
      "tests",
      "rollout",
      "error",
@@ -41137,8 +41147,20 @@
   },
   "/api/project/fixes": {
    "get": {
-    "description": "The fixes running on the hub, with their diff (scripts/dev/pull-fixes.py brings them into\nthe maintainer's checkout before the next deploy from there).",
+    "description": "The fixes running on the hub, with their diff (scripts/dev/pull-fixes.py brings them into\nthe maintainer's checkout before the next deploy from there). With ``passed`` also the tested\nones that only a pull request can carry (``pr_only``, D155).",
     "operationId": "live_fixes_api_project_fixes_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "passed",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Passed",
+       "type": "boolean"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -41149,6 +41171,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "summary": "Live Fixes"

@@ -2,7 +2,7 @@
 
 1. **Draft.** A run of a fix program (fix_steps.py) writes the fix as JSON: a summary, exact edits
    (``{path, old, new}``) and new files (a test). :func:`parse_fix` checks the form and the paths
-   (only ``hub/``, ``proto/``, ``docs/``); the draft is a row of ``issue_fixes``, shown as a diff.
+   (only :data:`ALLOWED`); the draft is a row of ``issue_fixes``, shown as a diff.
 2. **Apply and test** (the person's one click on the whole set, D103). In the workshop of the dev
    node: a work branch ``topcoat/issue-<number>``, every edit, the diff, a commit, the tests started
    in the background on a copy of the worktree, and the workshop goes straight back to
@@ -69,7 +69,49 @@ REBUILD_MAX_AGE = timedelta(days=3)  # an older passed fix is not made again by 
 REBUILD_WAITS = 240  # tries, two hours: a whole suite takes about fourteen minutes
 # web/src since 2026-11-20 (the maintainer: Topcoat fixes its own GUI too); the roll-out builds it
 # on the hub host (deploy/fix-overlay/hub-fix-overlay.sh), package files stay out of reach
-ALLOWED = ("hub/", "proto/", "docs/", "web/src/")
+# node/ since 2026-12-26 (the maintainer, D155): drafted and tested like the rest, but the overlay
+# cannot carry it, so it leaves the workshop only through a pull request
+ALLOWED = ("hub/", "proto/", "docs/", "web/src/", "node/")
+# the parts of a node that decide what it may do, who it talks to and what it runs: a draft that
+# touches one is named on the card like the hub's security core (D155)
+NODE_CORE = (
+    "node/cmd/",
+    "node/go.mod",
+    "node/go.sum",
+    "node/internal/agent/",
+    "node/internal/deskhelper/",
+    "node/internal/hubtls/",
+    "node/internal/hubupdate/",
+    "node/internal/inputhelper/",
+    "node/internal/llamacpp/",
+    "node/internal/pairing/",
+    "node/internal/protocol/",
+    "node/internal/readproxy/",
+    "node/internal/restartproxy/",
+    "node/internal/secretkey/",
+    "node/internal/service/",
+    "node/internal/servicebus/",
+    "node/internal/sethub/",
+    "node/internal/transfer/",
+    "node/internal/update/",
+    "node/internal/workshop/",
+    "node/internal/tools/cap.go",
+    "node/internal/tools/cap_files.go",
+    "node/internal/tools/cap_files_search.go",
+    "node/internal/tools/cap_registry.go",
+    "node/internal/tools/cap_shell.go",
+    "node/internal/tools/cap_write.go",
+    "node/internal/tools/connectors.go",
+    "node/internal/tools/docker_write.go",
+    "node/internal/tools/files_path.go",
+    "node/internal/tools/files_typed.go",
+    "node/internal/tools/mask.go",
+    "node/internal/tools/release.go",
+    "node/internal/tools/release_windows.go",
+    "node/internal/tools/release_other.go",
+    "node/internal/tools/webguard.go",
+    "node/internal/tools/weborigin.go",
+)
 # what of a diff reaches the hub's overlay, and where it lands there
 OVERLAY_MAP = (
     ("hub/src/topcoat_hub/", "topcoat_hub/"),
@@ -85,6 +127,7 @@ NOT_RUNTIME = ("hub/tests/", "docs/")
 # tests, and the issue it starts from may be public text. The fix machinery itself is in the list,
 # so a fix cannot loosen this check.
 SECURITY_CORE = (
+    *NODE_CORE,
     "hub/src/topcoat_hub/auth.py",
     "hub/src/topcoat_hub/oidc.py",
     "hub/src/topcoat_hub/api/signin.py",
@@ -326,7 +369,7 @@ def next_branch(topic: str, last: str | None) -> str:
     return f"{topic}-{int(found[1] or 1) + 1}" if found else topic
 
 
-PLACES = "hub/, proto/, docs/ or web/src/"
+PLACES = "hub/, proto/, docs/, web/src/ or node/"
 
 
 def tidy_edits(
@@ -406,6 +449,25 @@ def quick_tests(
         parts = path.removeprefix("hub/src/topcoat_hub/").removesuffix(".py").split("/")
         maybe += [f"hub/tests/test_{parts[-1]}.py", f"hub/tests/test_{'_'.join(parts)}.py"]
     return own, [p for p in dict.fromkeys(maybe) if p not in own]
+
+
+def _touches(paths: list[str], root: str) -> bool:
+    return any(p.startswith(root) for p in paths)
+
+
+def node_problem(paths: list[str], log: str) -> str:
+    """Why a run does not count as tested for this draft's node/ part, or "". The workshop image
+    runs the node's checks after the hub's and the GUI's and ends with one of the two lines; an
+    image without Go prints neither."""
+    lines = {ln.strip() for ln in log.splitlines()}
+    if NODE_FAILED in lines and (_touches(paths, "node/") or _touches(paths, "proto/")):
+        return "the node's checks failed"
+    if _touches(paths, "node/") and NODE_OK not in lines:
+        return (
+            "the node's checks did not run (is Go in the workshop's test image? "
+            "deploy/workshop/pytest/Dockerfile)"
+        )
+    return ""
 
 
 def touches_web(paths: list[str]) -> bool:
@@ -749,6 +811,8 @@ def fix_view(f: IssueFix) -> dict[str, Any]:
         "diff_sha256": diff_hash(f.diff) if f.diff else None,
         # a diff into the security core is not rolled out from here (A1-01)
         "core_paths": core_paths(f.diff),
+        # node/ never goes onto the hub's overlay: the card offers no roll-out (D155)
+        "pr_only": _touches(_draft_paths(f), "node/"),
         "tests": f.tests,
         "rollout": f.rollout,
         "error": f.error,
@@ -770,7 +834,12 @@ WEB_MARK = "=== web: lint, typecheck, tests"
 # the line after a red web gate, before the hub's checks (same script): the run goes on, because
 # only the hub knows whether the draft can have caused it (#981)
 WEB_GATE_FAILED = "=== web gate failed"
-_WEB_PART = re.compile(r"^=== web\b.*?(?=^=== (?:hub|the errors)\b|\Z)", re.MULTILINE | re.DOTALL)
+# the last line of the node's checks in the same output
+NODE_OK = "=== node: ok"
+NODE_FAILED = "=== node: failed"
+_WEB_PART = re.compile(
+    r"^=== web\b.*?(?=^=== (?:hub|the errors|node)\b|\Z)", re.MULTILINE | re.DOTALL
+)
 _PASSED_LINE = re.compile(r"\b\d+ passed\b")
 _RED = re.compile(r"\b\d+ (?:failed|errors?)\b")
 
@@ -2174,20 +2243,28 @@ class FixService:
             why = f"the test run broke off: {RUN_BROKEN[out['exit_code']]}"
             await self._infra(fix_id, why, tests)
             return
+        # before any way to "passed": a red hub test known from before, or a web part that is the
+        # image's fault, says nothing about the node
+        node = node_problem(_draft_paths(fix), str(out.get("log") or ""))
+        if node and (state == "passed" or NODE_FAILED in str(out.get("log") or "")):
+            tests["state"] = "failed"
+            await self._set(fix_id, tests=tests)
+            await self._failed(caller, fix_id, node, retry=NODE_FAILED in tests["output"])
+            return
         if state == "passed":
             await self._set(fix_id, state="passed", tests=tests)
             return
         if not touches_web(_draft_paths(fix)):
             # a fix of the hub alone: a red web part is the image's (older packages), not the fix's
             web = web_only_failure(tests["output"])
-            if web is not None:
+            if web is not None and not node:
                 tests["web"] = f"the web checks of the workshop failed, not part of this fix: {web}"
                 await self._set(fix_id, state="passed", tests=tests)
                 return
             tests["output"] = without_web(str(out.get("log") or ""))[-6000:]
         if known_red:
             tests["known_red"] = list(known_red)
-            if excused:
+            if excused and not node:
                 await self._set(fix_id, state="passed", tests=tests)
                 return
         await self._set(fix_id, tests=tests)

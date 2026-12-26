@@ -128,8 +128,10 @@ MAX_ALL_STEPS = 20
 
 def _is_test_file(path: str) -> bool:
     name = path.rsplit("/", 1)[-1]
-    return (path.startswith("web/src/") and path.endswith((".test.ts", ".test.tsx"))) or (
-        path.startswith("hub/tests/") and name.startswith("test_") and name.endswith(".py")
+    return (
+        (path.startswith("web/src/") and path.endswith((".test.ts", ".test.tsx")))
+        or (path.startswith("hub/tests/") and name.startswith("test_") and name.endswith(".py"))
+        or (path.startswith("node/") and name.endswith("_test.go"))
     )
 
 
@@ -276,10 +278,11 @@ def parse_plan(text: str, *, repair: bool = False) -> tuple[Plan | None, list[st
     test_path = str(test.get("path") or "").strip()
     test_do = " ".join(str(test.get("do") or "").split())
     web_test = test_path.startswith("web/src/") and test_path.endswith((".test.ts", ".test.tsx"))
-    if not (test_path.startswith("hub/tests/") or web_test) or not _path_ok(test_path):
+    node_test = test_path.startswith("node/") and test_path.endswith("_test.go")
+    if not (test_path.startswith("hub/tests/") or web_test or node_test) or not _path_ok(test_path):
         problems.append(
             f"the test {test_path!r} is not a new file under hub/tests/ "
-            "(or web/src/…/<name>.test.ts(x) for the GUI)"
+            "(or web/src/…/<name>.test.ts(x) for the GUI, node/…/<name>_test.go for the node)"
         )
     elif not test_do:
         problems.append("the test does not say what it checks")
@@ -1003,7 +1006,7 @@ def data_shapes(path: str, text: str) -> list[str]:
     return out
 
 
-_NAMED_TEST = re.compile(r"\bhub/tests/test_\w+\.py\b")
+_NAMED_TEST = re.compile(r"\bhub/tests/test_\w+\.py\b|\bnode/[\w/]+_test\.go\b")
 
 
 def named_tests(question: str) -> list[str]:
@@ -1039,6 +1042,8 @@ def nearest_tests(path: str) -> list[str]:
         return [stem + ".test.tsx", stem + ".test.ts"]
     if path.startswith("hub/src/topcoat_hub/") and path.endswith(".py"):
         return ["hub/tests/test_" + path.rsplit("/", 1)[1]]
+    if path.startswith("node/") and path.endswith(".go") and not path.endswith("_test.go"):
+        return [path.removesuffix(".go") + "_test.go"]
     return []
 
 

@@ -2010,15 +2010,21 @@ async def list_fixes(
 
 
 @router.get("/fixes", response_model=LiveFixes, response_model_exclude_unset=True)
-async def live_fixes(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
+async def live_fixes(
+    request: Request, passed: bool = False, user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
     """The fixes running on the hub, with their diff (scripts/dev/pull-fixes.py brings them into
-    the maintainer's checkout before the next deploy from there)."""
+    the maintainer's checkout before the next deploy from there). With ``passed`` also the tested
+    ones that only a pull request can carry (``pr_only``, D155)."""
     from topcoat_hub.issue_fixes import fix_view
 
     fixes = services(request).fixes
     out = []
     store = _store(request)
-    for f in await fixes.live_fixes(user.uuid):
+    rows = await fixes.live_fixes(user.uuid)
+    if passed:
+        rows += [f for f in await fixes.waiting(user.uuid) if fix_view(f)["pr_only"]]
+    for f in rows:
         item = fix_view(f)
         with contextlib.suppress(ProjectError):
             issue = await store.get_node(user.uuid, f.issue_id)
