@@ -21,7 +21,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import chat_images, web_access
+from topcoat_hub import app_scope, chat_images, web_access
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.config import Settings
 from topcoat_hub.gateway import Gateway
@@ -194,6 +194,10 @@ class IncognitoService:
         best = min(count, key=lambda n: (-count[n], n))
         return uuid.UUID(best), best
 
+    async def _web_left(self, user: CurrentUser) -> bool:
+        async with self.sessionmaker() as db:
+            return await app_scope.web_left(db, user)
+
     async def _run_tool(
         self,
         caller: Caller,
@@ -311,7 +315,7 @@ class IncognitoService:
         content = content[:MAX_MESSAGE_CHARS]
         ids = [uuid.uuid4().hex for _ in images]
         caller = Caller.of(user, "agent")
-        node = await self._web_node(caller) if tab.internet else None
+        node = await self._web_node(caller) if tab.internet and await self._web_left(user) else None
         model, turns, vision = await self._with_images(
             await self._model(),
             _shown(tab.messages),

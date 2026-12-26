@@ -16,6 +16,7 @@ class SchedulingNode(Answer):
     kind: str
     loaded: list[str]
     models: list[str]
+    families: list[str]
 
 
 class PolicyChange(Answer):
@@ -73,6 +74,7 @@ class ApplicationTable(Answer):
     priorities: list[str]
     rows: dict[str, dict[str, Any]]
     preview: dict[str, RowPreview]
+    house_rows: list[str]
 
 
 class PoolModel(Answer):
@@ -82,6 +84,8 @@ class PoolModel(Answer):
     kinds: list[str]
     tags: list[str]
     kinds_source: str
+    kinds_found: list[str]
+    kinds_found_source: str
     capabilities: dict[str, bool | None]
     profile: dict[str, str]
     size_mb: int | None

@@ -17,6 +17,7 @@ import type {
   MemoryQuestion,
   MemoryRun,
 } from "../types";
+import { CareSection } from "./CareSection";
 import { MemoryPage } from "./MemoryPage";
 import { QuestionCards } from "./QuestionCard";
 
@@ -201,6 +202,28 @@ const CORE_PAGE = "GET /api/memory?application=core";
 const ADMIN_PAGE = "GET /api/memory?application=admin";
 
 describe("MemoryPage tabs (E3-05)", () => {
+  it("says the hub's own reasons in the person's language and a model's as it gave it", async () => {
+    const line = (why: CareChange["why"], reason = "care: English"): CareChange => ({ ...CHANGES[1]!, reason, why });
+    const changes = [
+      line({ code: "expired", at: "2026-09-30T10:00:00Z" }),
+      line({ code: "unused", useful: 0.12, reliable: 0.2, days: 95 }),
+      line({ code: "unconfirmed", days: 30 }),
+      line({ code: "bound", node: "node-amd" }),
+      line({ code: "no_machine" }),
+      line(undefined, "Port ist 8081"),
+    ];
+    const care = { running: false, runs: [run({ stats: { changes } })], settings: CARE_SETTINGS };
+    render(<CareSection api={{} as ApiClient} care={care} locale="de" act={vi.fn()} onError={vi.fn()} onMessage={vi.fn()} reload={vi.fn()} />);
+    const said = screen.getAllByTestId("care-change").map((el) => el.querySelectorAll("p")[1]?.textContent);
+    expect(said[0]).toMatch(/^Abgelaufen am 30\.09\.26/);
+    expect(said[1]).toContain("12 %");
+    expect(said[1]).toContain("95 Tagen");
+    expect(said[2]).toContain("30 Tage nach der Rückfrage");
+    expect(said[3]).toContain("node-amd");
+    expect(said[4]).toContain("Hardware eines Geräts");
+    expect(said[5]).toBe("Port ist 8081");
+  });
+
   it("shows the core in Settings, with its archive and the tags, and no program's memory", async () => {
     const mock = setup({ [CORE_PAGE]: CORE, [ADMIN_PAGE]: ADMIN });
     const cards = await screen.findAllByTestId("memory-item");

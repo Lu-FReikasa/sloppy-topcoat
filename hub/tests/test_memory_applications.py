@@ -233,6 +233,69 @@ def test_a_programs_page_shows_its_own_memory_only(client: TestClient) -> None:
     assert dev["applications"] == {"dev": 2, "core": 1, "chat": 1}
 
 
+def test_counts_forget_and_purge_keep_to_the_application_asked_for(client: TestClient) -> None:
+    dev, chat, core = (
+        seed("alpha dev", application="dev"),
+        seed("alpha chat", application="chat"),
+        seed("alpha core", kind="person", application=None),
+    )
+
+    def page(application: str) -> dict:
+        return client.get(f"/api/memory?application={application}", headers=AUTH).json()
+
+    assert page("dev")["counts"]["active"] == 1 and page("core")["counts"]["active"] == 1
+    r = client.post("/api/memory/forget-all?application=dev", headers=AUTH)
+    assert r.json() == {"forgotten": 1}
+    assert page("dev")["counts"]["deleted"] == 1 and page("chat")["counts"]["active"] == 1
+    client.delete(f"/api/memory/{chat}", headers=AUTH)
+    # the person's own page removes the deleted notes of all applications, and says how many
+    assert page("core")["counts"]["deleted"] == 0 and page("core")["purgeable"] == 2
+    assert page("dev")["purgeable"] == 1
+    r = client.post("/api/memory/purge-deleted?application=dev", headers=AUTH)
+    assert r.json() == {"purged": 1}
+    assert client.get(f"/api/memory/{dev}", headers=AUTH).status_code == 404
+    assert client.get(f"/api/memory/{chat}", headers=AUTH).json()["status"] == "deleted"
+    assert client.post("/api/memory/purge-deleted", headers=AUTH).json() == {"purged": 1}
+    assert client.get(f"/api/memory/{core}", headers=AUTH).json()["status"] == "active"
+
+
+def test_forgetting_one_application_ends_its_disputes_with_another(client: TestClient) -> None:
+    dev = seed("alpha dev", application="dev", status="disputed")
+    core = seed("alpha core", kind="person", application=None, status="disputed")
+    engine = create_engine(TEST_DB_URL)
+    with Session(engine) as s:
+        s.get(MemoryItem, uuid.UUID(core)).disputed_with = uuid.UUID(dev)
+        s.commit()
+    engine.dispose()
+    client.post("/api/memory/forget-all?application=dev", headers=AUTH)
+    left = client.get(f"/api/memory/{core}", headers=AUTH).json()
+    assert left["status"] == "active" and left["disputed_with"] is None
+
+
+def test_a_new_tag_the_tree_does_not_allow_says_why(client: TestClient) -> None:
+    item = seed("alpha tagged", kind="person", application=None)
+    url = f"/api/memory/{item}/placement"
+    deep = client.patch(url, headers=AUTH, json={"tags": ["health/allergy"]})
+    assert deep.status_code == 200
+    client.patch(url, headers=AUTH, json={"tags": ["allergy/pollen"]})
+    for tag, code in (("pollen/birch", "too_deep"), ("health/!?", "name")):
+        r = client.patch(url, headers=AUTH, json={"tags": [tag]})
+        assert r.status_code == 422 and r.json()["detail"]["code"] == code
+    assert client.get(f"/api/memory/{item}", headers=AUTH).json()["tags"] == ["pollen"]
+
+
+def test_a_tag_that_does_not_exist_is_refused_with_a_reason(client: TestClient) -> None:
+    item = seed("alpha tagged", kind="person", application=None)
+    url = f"/api/memory/{item}/placement"
+    client.patch(url, headers=AUTH, json={"tags": ["health"]})
+    for wrong in ("allergy", "nowhere/allergy"):
+        r = client.patch(url, headers=AUTH, json={"tags": ["health", wrong]})
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "unknown_tag"
+    assert client.get(f"/api/memory/{item}", headers=AUTH).json()["tags"] == ["health"]
+    r = client.patch(url, headers=AUTH, json={"tags": ["health", "health/allergy"]})
+    assert r.json()["tags"] == ["allergy", "health"]
+
+
 def test_the_person_moves_a_note_and_tags_it(client: TestClient) -> None:
     item = seed("alpha moving", kind="person", application="chat")
     r = client.patch(

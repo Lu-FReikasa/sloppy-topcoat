@@ -12,7 +12,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import web_access
+from topcoat_hub import app_scope, web_access
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.models import User
 from topcoat_hub.report_store import ReportStore
@@ -120,6 +120,9 @@ class SheetResearchService:
         running = [j for j in self.jobs_of(user.uuid) if j.status == "running"]
         if len(running) >= MAX_RUNNING:
             raise SheetError(429, "busy", f"at most {MAX_RUNNING} researches run at once")
+        async with self.sessionmaker() as db:
+            if not await app_scope.web_left(db, user):
+                raise SheetError(409, "no_web", "your profile leaves out the web")
         caller = Caller.of(user, "agent")
         node_id = await self.web_node(caller)
         job = Job(uuid.uuid4(), user.uuid, req)
