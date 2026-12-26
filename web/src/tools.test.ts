@@ -45,12 +45,15 @@ describe("tools helpers", () => {
     expect(outputText({ containers: [{ name: "web" }] })).toContain('"name": "web"');
   });
 
-  it("toggles grants; all replaces the single names", () => {
-    expect(toggleGrant([], "docker.ps")).toEqual(["docker.ps"]);
-    expect(toggleGrant(["docker.ps"], "docker.logs")).toEqual(["docker.logs", "docker.ps"]);
-    expect(toggleGrant(["docker.ps", "docker.logs"], "docker.ps")).toEqual(["docker.logs"]);
-    expect(toggleGrant(["docker.ps"], "*")).toEqual(["*"]);
-    expect(toggleGrant(["*"], "*")).toEqual([]);
-    expect(toggleGrant(["*"], "docker.ps")).toEqual(["docker.ps"]);
+  it("toggles grants; all replaces the single names it covers and keeps the others", () => {
+    const covered = ["docker.logs", "docker.ps"];
+    expect(toggleGrant([], "docker.ps", covered)).toEqual(["docker.ps"]);
+    expect(toggleGrant(["docker.ps"], "docker.logs", covered)).toEqual(["docker.logs", "docker.ps"]);
+    expect(toggleGrant(["docker.ps", "docker.logs"], "docker.ps", covered)).toEqual(["docker.logs"]);
+    expect(toggleGrant(["docker.ps", "files.read"], "*", covered)).toEqual(["*", "files.read"]);
+    expect(toggleGrant(["*"], "files.read", covered)).toEqual(["*", "files.read"]);
+    expect(toggleGrant(["*", "files.read"], "*", covered)).toEqual(["files.read"]);
+    // a grant the table does not show: a capability that changes something, or one not offered now
+    expect(toggleGrant(["docker.ps", "docker.restart"], "*", covered)).toEqual(["*", "docker.restart"]);
   });
 });

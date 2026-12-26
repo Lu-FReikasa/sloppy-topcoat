@@ -23,6 +23,7 @@ from sqlalchemy import String, and_, case, cast, delete, exists, func, or_, sele
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import task_titles, work_repo
+from topcoat_hub.handover_akte import filed_in
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.models import (
     AgentTask,
@@ -66,6 +67,7 @@ TASKS_SHOWN = 60
 BATCH_ORIGIN = "batch"  # a run of a task of an Akte (agent_service.ORIGIN_BATCH)
 TASK_KINDS = ("task_failed", "task_done")
 KIND_RESUMED = "tasks_resumed"  # tasks go on because a node came online (resume_stuck.py)
+HANDOVER_KINDS = ("handover_result", "handover_failed")  # handover.py
 KIND_DIGEST = "project_digest"  # the day's overdue tasks (project_tick.py)
 KIND_SPOKEN = "voice_answer"  # an answer that came after the talk had ended (voice.py)
 # a mistake the second look found is worth an item while it is fresh (2026-11-13: the inbox held
@@ -1024,6 +1026,56 @@ async def _refresh_proposal_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
     return changed
 
 
+async def _refresh_handover_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Name the Akte a hand-over that ended belongs to (:func:`handover_akte.filed_in`):
+    ``ref["akte"]``, and in ``ref["filed"]`` the answer whose filing says so. When that answer was
+    deleted, or its chat, what is named holds. One whose Akte was deleted for good is settled. True
+    when an item changed."""
+    rows = await db.execute(
+        select(InboxItem, Handover)
+        .join(Handover, cast(Handover.id, String) == InboxItem.source_ref)
+        .where(
+            InboxItem.user_id == user_id,
+            Handover.user_id == user_id,
+            InboxItem.kind.in_(HANDOVER_KINDS),
+            InboxItem.source_type == "handover",
+            InboxItem.resolved_at.is_(None),
+            or_(InboxItem.read_at.is_(None), InboxItem.urgent.is_(True)),
+        )
+    )
+    changed = False
+    for item, handover in rows.all():
+        filed = await filed_in(db, handover)
+        akte, by = (filed.akte, filed.message_id) if filed else (None, None)
+        gone = filed is not None and akte is None
+        if "akte" in item.ref:
+            named = await db.scalar(
+                select(Project).where(
+                    Project.user_id == user_id, Project.id == uuid.UUID(item.ref["akte"]["id"])
+                )
+            )
+            said_by = item.ref["filed"]
+            stands = await db.scalar(
+                select(TurnFiling.id).where(
+                    TurnFiling.user_id == user_id, TurnFiling.message_id == said_by
+                )
+            )
+            gone = named is None
+            if stands is None and not _is_confidential(akte):
+                akte, by = named, said_by
+        if gone:
+            InboxStore._resolve(item, handled_elsewhere=True)
+            changed = True
+            continue
+        ref = {k: v for k, v in item.ref.items() if k not in ("akte", "filed")}
+        if akte is not None:
+            ref |= {"akte": {"id": str(akte.id), "title": akte.title}, "filed": by}
+        if item.ref != ref:
+            item.ref = ref
+            changed = True
+    return changed
+
+
 def _akte_ref(akte: Project) -> dict[str, Any]:
     """Where an item about an Akte leads: the Akte's page, and the Akte it belongs to (D111 as
     D138 amends it: inbox items carry their Akte)."""
@@ -1143,5 +1195,6 @@ async def sync(
         changed = await _refresh_spoken_items(db, user_id) or changed
         changed = await _refresh_digest_items(db, user_id) or changed
         changed = await _refresh_proposal_items(db, user_id) or changed
+        changed = await _refresh_handover_items(db, user_id) or changed
         await db.commit()
     return changed

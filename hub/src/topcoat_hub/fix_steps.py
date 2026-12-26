@@ -1182,6 +1182,11 @@ def _edit_step_check(
     return check
 
 
+def _no_line(problem: str) -> str:
+    """A finding without its line number: a line added above moves an old one."""
+    return re.sub(r":\d+: ", ": ", problem, count=1)
+
+
 async def unknown_names(
     path: str, before: dict[str, Any], after: dict[str, Any], read: Read
 ) -> list[str]:
@@ -1209,10 +1214,10 @@ async def unknown_names(
     was = before.get(path)
     if was is not None:  # what the file had before the step is not the step's
         try:
-            old = set(await draft_checks.import_problems({path: was}, read_now))
+            old = {_no_line(p) for p in await draft_checks.import_problems({path: was}, read_now)}
         except Exception:  # the file before cannot be checked: keep every finding
             old = set()
-        found = [f for f in found if f not in old]
+        found = [f for f in found if _no_line(f) not in old]
     return list(dict.fromkeys(found))
 
 

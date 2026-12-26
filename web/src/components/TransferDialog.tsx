@@ -18,12 +18,20 @@ export function sourceProblem(node: NodeSummary): SourceProblem {
   return null;
 }
 
-type TargetProblem = "offline" | "noAction" | "noSpace" | null;
+type TargetProblem = "offline" | "noAction" | "exists" | "noSpace" | null;
 
-/** Why a node cannot be the target of a transfer of `sizeBytes` bytes (null = it can). */
-export function targetProblem(node: NodeSummary, sizeBytes: number | undefined): TargetProblem {
+/**
+ * Why a node cannot be the target of a transfer of `sizeBytes` bytes under the name `name`
+ * (null = it can). The hub refuses a name the target already has (`model_exists`).
+ */
+export function targetProblem(
+  node: NodeSummary,
+  sizeBytes: number | undefined,
+  name: string,
+): TargetProblem {
   if (!node.connected || node.state === "offline") return "offline";
   if (node.allowed_actions && !node.allowed_actions.includes("models.receive")) return "noAction";
+  if (node.models.some((m) => m.name === name)) return "exists";
   if (sizeBytes !== undefined && node.disk_free_mb != null) {
     if (node.disk_free_mb * 1024 * 1024 < sizeBytes + DISK_RESERVE_BYTES) return "noSpace";
   }
@@ -89,8 +97,12 @@ export function TransferDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, node.id, mode, model.name]);
 
-  const fixedProblem = from ? targetProblem(node, model.size_bytes) : null;
-  const valid = picked !== "" && fixedProblem === null && (!doMove || confirmed);
+  const targetName = name.trim() || model.name;
+  const target = from ? node : nodes?.find((n) => n.id === picked);
+  // checked again after the pick: the name typed later can be one the target already has
+  const pickProblem = target ? targetProblem(target, model.size_bytes, targetName) : null;
+  const fixedProblem = from ? pickProblem : null;
+  const valid = picked !== "" && pickProblem === null && (!doMove || confirmed);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -141,7 +153,7 @@ export function TransferDialog({
             <p className="muted">{t(from ? "transfer.noSources" : "transfer.noTargets")}</p>
           )}
           {nodes?.map((n) => {
-            const problem = from ? sourceProblem(n) : targetProblem(n, model.size_bytes);
+            const problem = from ? sourceProblem(n) : targetProblem(n, model.size_bytes, targetName);
             const key = from ? "transfer.sourceProblem" : "transfer.problem";
             const free =
               n.disk_free_mb != null
@@ -157,10 +169,12 @@ export function TransferDialog({
                   disabled={problem !== null}
                   onChange={() => setPicked(n.id)}
                 />{" "}
-                <span className="model-name">{n.name}</span>{" "}
-                {!from && <span className="muted small">{free}</span>}{" "}
-                <span className={problem ? "error small" : "muted small"}>
-                  {problem ? t(`${key}.${problem}`) : from ? "" : t("transfer.fits")}
+                <span>
+                  <span className="model-name">{n.name}</span>{" "}
+                  {!from && <span className="muted small">{free}</span>}{" "}
+                  <span className={problem ? "error small" : "muted small"}>
+                    {problem ? t(`${key}.${problem}`) : from ? "" : t("transfer.fits")}
+                  </span>
                 </span>
               </label>
             );

@@ -317,10 +317,7 @@ def _json(text: str) -> list[Symbol]:
                 (
                     j + 1
                     for j in range(i + 1, len(lines))
-                    if lines[j].strip()
-                    and len(lines[j]) - len(lines[j].lstrip()) <= indent
-                    # the closing bracket of a signature over several lines is not its end
-                    and not lines[j].lstrip().startswith((")", "]", "}"))
+                    if lines[j].strip() and len(lines[j]) - len(lines[j].lstrip()) <= indent
                 ),
                 len(lines),
             )
@@ -393,10 +390,12 @@ def find(path: str, text: str, name: str) -> tuple[list[Symbol], list[str]]:
         return [], []
     # the name as it stands first: _clean drops a trailing "(...)", which belongs to a heading
     # like "### The agent (D30)" or a selector like "li:not(.done)"
-    exact = [s for s in every if s.name == name.strip()] or [s for s in every if s.name == want]
+    raw = name.strip().strip("`'\" ")
+    exact = [s for s in every if s.name == raw] or [s for s in every if s.name == want]
     if not exact and _kind_of(path) == "md":
-        bare = want.lstrip("#").strip().lower()
-        exact = [s for s in every if s.name.lstrip("#").strip().lower() == bare]
+        for title in (raw, want):
+            bare = title.lstrip("#").strip().lower()
+            exact = exact or [s for s in every if s.name.lstrip("#").strip().lower() == bare]
     if exact:
         return exact, []
     # a bare name means the one symbol of that name (``ask`` for ``HubBlockPorts.ask``), or the

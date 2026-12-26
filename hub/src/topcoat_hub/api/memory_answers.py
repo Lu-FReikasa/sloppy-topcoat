@@ -154,6 +154,7 @@ class MemoryPage(Answer):
     items: list[MemoryItemOut]
     applications: dict[str, int]
     counts: dict[str, int]
+    purgeable: int
     blocked: int
     enabled: bool
     embedder: EmbedderInfo

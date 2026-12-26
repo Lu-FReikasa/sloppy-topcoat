@@ -417,7 +417,8 @@ class Settings(BaseSettings):
     block_planner_min_context: int = 16384
     # A planner step that thinks ("think": true: the plan of an issue) reasons with low effort and
     # at most this many tokens, on top of the room for its answer and of the context above. Without
-    # it a thinking planner spends the answer's room and writes no plan. 0 = it does not think.
+    # it a thinking planner spends the answer's room and writes no plan. On a node whose context
+    # cannot hold that much, the step runs without thinking. 0 = it does not think.
     block_planner_think_tokens: int = 6000
 
     # Chat (E2-01). The default model is the default of the pool (PRG-00 R2): the admin picks
