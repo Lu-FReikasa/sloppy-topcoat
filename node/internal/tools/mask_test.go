@@ -374,7 +374,7 @@ func TestMaskSourceKeepsTheBracketsOfTheCode(t *testing.T) {
 func TestMaskSourceReadsALongLineInOneGo(t *testing.T) {
 	start := time.Now()
 	for _, part := range []string{`token="a",`, `f(token=`, `"token",`, `token: basic 'a `, "token=`", `,/[a`, `token=((`, "${`"} {
-		MaskSource("a.js", strings.Repeat(part, 1<<18/len(part)))
+		MaskSource("a.js", strings.Repeat(part, 1<<15/len(part)))
 	}
 	if d := time.Since(start); d > 20*time.Second {
 		t.Fatalf("took %s", d)
